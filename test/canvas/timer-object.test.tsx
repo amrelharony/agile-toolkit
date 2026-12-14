@@ -1,0 +1,357 @@
+/**
+ * The timer widget's end (Canvas round 2, PR 5).
+ *
+ * - Time's up is read from what the timer saves (stopped at zero, or
+ *   running past its end): it stays red, with +1m in Start's place, until
+ *   Reset or +1m, so a peer who opens the board late sees it too.
+ * - The alarm rings once per run, as the time runs out while the board is
+ *   open: never for a timer already over when the board opens.
+ * - +1m, from the widget or the status slot (lib/timer-clock).
+ * - A locked timer still starts, pauses and resets; its clock adds no
+ *   undo step, and Cmd+Z never winds it back.
+ *
+ * Wall time is moved with a Date subclass (not fake timers), as the
+ * board's own intervals and React's scheduling run on real ones.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { stickyFixture, timerFixture } from "./object-fixtures";
+import { pointerAt, stubBoardLayout } from "./touch-harness";
+
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+vi.mock("@/lib/celebrate/chime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/celebrate/chime")>()),
+  timesUp: vi.fn(),
+}));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
+import {
+  TIMER_FINISHED,
+  formatClock,
+  parseClock,
+  timerAdd,
+  timerPause,
+  timerRemaining,
+  timerStart,
+  timerTimesUp,
+} from "@/app/(tools)/canvas/lib/timer-clock";
+import { isClockPatch, patchForUse, withLiveClock } from "@/app/(tools)/canvas/lib/widget-use";
+import { timesUp } from "@/lib/celebrate/chime";
+import { useAlarmPrefs } from "@/lib/celebrate/alarm-prefs";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardObject, WhiteboardTimer } from "@/lib/stores/workspace-types";
+
+const BOARD = "board-timer";
+const RealDate = Date;
+/** How far the board's clock runs ahead of the real one, ms. */
+let shiftMs = 0;
+class ShiftedDate extends RealDate {
+  constructor(...args: unknown[]) {
+    if (args.length === 0) super(RealDate.now() + shiftMs);
+    else super(...(args as [number]));
+  }
+  static now(): number {
+    return RealDate.now() + shiftMs;
+  }
+}
+
+let restoreLayout: () => void;
+
+function reset(objects: WhiteboardObject[]) {
+  localStorage.clear();
+  useBoardChromeStore.setState({ selectMore: false, sheet: null });
+  useWorkspaceStore.setState({ whiteboardObjects: objects });
+  useCanvasStore.setState({
+    activeBoardId: BOARD,
+    selection: [],
+    tool: "select",
+    editingObjectId: null,
+    editPoint: null,
+    camera: { x: 0, y: 0, zoom: 1 },
+    drag: null,
+    marquee: null,
+    tagFilter: [],
+    presentationFrameIndex: null,
+  });
+}
+
+beforeEach(() => {
+  shiftMs = 0;
+  globalThis.Date = ShiftedDate as unknown as DateConstructor;
+  restoreLayout = stubBoardLayout();
+  vi.mocked(timesUp).mockClear();
+});
+
+afterEach(() => {
+  cleanup();
+  globalThis.Date = RealDate;
+  localStorage.clear();
+  restoreLayout();
+});
+
+function UndoProbe() {
+  const { canUndo } = useUndoAvailability(BOARD);
+  return <span data-testid="can-undo">{String(canUndo)}</span>;
+}
+
+function renderBoard(objects: WhiteboardObject[]) {
+  reset(objects);
+  return render(
+    <BoardPortalHost>
+      <WhiteboardCanvas boardId={BOARD} />
+      <UndoProbe />
+    </BoardPortalHost>
+  );
+}
+
+const timer = (extra: Partial<WhiteboardTimer> = {}) =>
+  timerFixture({ id: "t1", boardId: BOARD, x: 100, y: 100, w: 140, h: 100, z: 1, ...extra });
+const live = () =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
+    (o) => o.id === "t1"
+  ) as WhiteboardTimer;
+const timerEl = () => document.querySelector('[data-canvas-object-id="t1"]') as HTMLElement;
+const board = () => screen.getByRole("application");
+const canUndo = () => screen.getByTestId("can-undo").textContent === "true";
+const slot = () => screen.queryByTestId("board-status-slot");
+const press = (name: string) => fireEvent.click(within(timerEl()).getByRole("button", { name }));
+
+describe("lib/timer-clock", () => {
+  const now = 1_000_000_000;
+  const base = { durationSec: 300, running: false } as const;
+
+  it("reads time's up from what's saved: stopped at zero, or running past its end", () => {
+    expect(timerTimesUp({ ...base, remainingSec: 0 }, now)).toBe(true);
+    expect(timerTimesUp({ ...base, remainingSec: 12 }, now)).toBe(false);
+    expect(timerTimesUp(base, now)).toBe(false);
+    const running = { ...base, running: true, startedAt: now - 300_000 };
+    expect(timerTimesUp(running, now)).toBe(true);
+    expect(timerTimesUp(running, now - 1)).toBe(false);
+    expect(timerRemaining(running, now - 60_000)).toBe(60);
+  });
+
+  it("starts from where it paused, and again from its length once time's up", () => {
+    expect(timerStart({ ...base, remainingSec: 120 }, now)).toEqual({
+      running: true,
+      startedAt: now - 180_000,
+      remainingSec: 120,
+    });
+    expect(timerStart({ ...base, remainingSec: 0 }, now)).toMatchObject({ startedAt: now });
+    expect(timerPause({ ...base, running: true, startedAt: now - 60_000 }, now)).toEqual({
+      running: false,
+      startedAt: undefined,
+      remainingSec: 240,
+    });
+  });
+
+  it("adds or takes a minute: its length before it starts, the time left after", () => {
+    // Not started: the length (−1m never under a minute's worth).
+    expect(timerAdd(base, 60, now)).toMatchObject({ durationSec: 360, remainingSec: 360 });
+    expect(timerAdd(base, -60, now)).toMatchObject({ durationSec: 240 });
+    expect(timerAdd({ ...base, durationSec: 60 }, -60, now)).toBeNull();
+    // Paused: the time left.
+    expect(timerAdd({ ...base, remainingSec: 90 }, 60, now)).toEqual({ remainingSec: 150 });
+    expect(timerAdd({ ...base, remainingSec: 30 }, -60, now)).toEqual({ remainingSec: 0 });
+    // Running: its start moves, so the end does.
+    const running = { ...base, running: true, startedAt: now - 100_000 };
+    const later = { ...running, ...timerAdd(running, 60, now) };
+    expect(timerRemaining(later, now)).toBe(260);
+    // Running, −1m in its last minute ends it: time's up.
+    const last = { ...base, running: true, startedAt: now - 270_000 };
+    expect(timerAdd(last, -60, now)).toEqual(TIMER_FINISHED);
+    // Time's up: +1m runs it a minute more; −1m has nothing to take.
+    const up = { ...base, remainingSec: 0 };
+    const again = { ...up, ...timerAdd(up, 60, now) };
+    expect(again.running).toBe(true);
+    expect(timerRemaining(again, now)).toBe(60);
+    expect(timerTimesUp(again, now)).toBe(false);
+    expect(timerAdd(up, -60, now)).toBeNull();
+  });
+
+  it("reads a typed length as minutes, m:ss or h:mm:ss, and writes m:ss", () => {
+    expect(parseClock("7")).toBe(420);
+    expect(parseClock(" 7:30 ")).toBe(450);
+    expect(parseClock("90:00")).toBe(5400);
+    expect(parseClock("1:30:00")).toBe(5400);
+    for (const bad of ["", "0", "0:00", "7:75", "abc", "25:00:00"]) {
+      expect(parseClock(bad)).toBeNull();
+    }
+    expect(formatClock(450)).toBe("7:30");
+    expect(formatClock(59.9)).toBe("0:59");
+  });
+});
+
+describe("lib/widget-use", () => {
+  it("lets a locked timer or vote take only its use", () => {
+    const t = timer({ locked: true });
+    expect(
+      patchForUse(t, { running: true, x: 400, label: "x" } as Partial<WhiteboardObject>)
+    ).toEqual({
+      running: true,
+    });
+    expect(patchForUse(t, { x: 400 })).toBeNull();
+    expect(isClockPatch(t, { running: true, startedAt: 1 } as Partial<WhiteboardObject>)).toBe(
+      true
+    );
+    expect(isClockPatch(t, { running: true, label: "x" } as Partial<WhiteboardObject>)).toBe(false);
+  });
+
+  it("keeps a timer's clock live through an undo or redo step", () => {
+    const before = timer({ label: "Old", running: false, remainingSec: 300 });
+    const now = timer({ label: "New", running: true, startedAt: 123, remainingSec: 300 });
+    expect(withLiveClock(before, now)).toMatchObject({
+      label: "Old",
+      running: true,
+      startedAt: 123,
+    });
+    // A clock field the live timer doesn't have goes from the copy too.
+    const paused = withLiveClock(timer({ running: true, startedAt: 5 }), timer({ running: false }));
+    expect("startedAt" in paused).toBe(false);
+  });
+});
+
+describe("a timer on the board", () => {
+  it("stays red at time's up, as saved, for anyone who opens the board, and rings nothing", () => {
+    renderBoard([timer({ label: "Retro", remainingSec: 0 })]);
+    expect(timerEl()).toHaveAttribute("data-times-up");
+    expect(timerEl()).toHaveTextContent("Time’s up");
+    // +1m takes Start's place; Reset stays.
+    expect(within(timerEl()).getByRole("button", { name: "Add a minute" })).toBeInTheDocument();
+    expect(within(timerEl()).queryByRole("button", { name: "Start timer" })).toBeNull();
+    expect(within(timerEl()).getByRole("button", { name: "Reset timer" })).toBeInTheDocument();
+    expect(timesUp).not.toHaveBeenCalled();
+    expect(slot()).toBeNull();
+  });
+
+  it("never rings for a run that ended before the board opened", async () => {
+    const now = Date.now();
+    renderBoard([timer({ running: true, startedAt: now - 400_000 })]);
+    expect(timerEl()).toHaveAttribute("data-times-up");
+    // The first board to see it over saves it so.
+    await waitFor(() => expect(live()).toMatchObject({ running: false, remainingSec: 0 }));
+    expect(timesUp).not.toHaveBeenCalled();
+    expect(timerEl()).toHaveAttribute("data-times-up");
+  });
+
+  it("rings once as its time runs out, says so in the status, and stays red", async () => {
+    const now = Date.now();
+    // A minute and a half left.
+    renderBoard([timer({ label: "Retro", running: true, startedAt: now - 210_000 })]);
+    expect(timerEl()).not.toHaveAttribute("data-times-up");
+    // The board's clock runs on past its end.
+    shiftMs = 91_000;
+    await waitFor(() => expect(timesUp).toHaveBeenCalledTimes(1));
+    expect(timesUp).toHaveBeenCalledWith({ title: "Time's up · Retro" });
+    await waitFor(() => expect(live()).toMatchObject({ running: false, remainingSec: 0 }));
+    expect(timerEl()).toHaveAttribute("data-times-up");
+    expect(slot()).toHaveTextContent("Time's up · Retro");
+    expect(board().querySelector('[role="status"][aria-live="polite"]')?.textContent).toContain(
+      "Time's up: Retro"
+    );
+    // Saved finished, and seen again: still the one ring.
+    act(() => {
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject(stickyFixture({ id: "s1", boardId: BOARD, x: 600, y: 400, z: 2 }));
+    });
+    expect(timesUp).toHaveBeenCalledTimes(1);
+  });
+
+  it("rings as a peer saves it finished, if that comes first", () => {
+    const now = Date.now();
+    renderBoard([timer({ running: true, startedAt: now - 100_000 })]);
+    act(() => {
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject({ ...live(), ...TIMER_FINISHED, version: live().version + 1 });
+    });
+    expect(timesUp).toHaveBeenCalledTimes(1);
+    expect(timesUp).toHaveBeenCalledWith({ title: "Time's up" });
+  });
+
+  it("chimes only with the chime on: timesUp reads the shared setting", () => {
+    // The board passes no sound of its own: off unless turned on.
+    expect(useAlarmPrefs.getState().sound).toBe(false);
+    renderBoard([timer({ running: true, startedAt: Date.now() - 100_000 })]);
+    act(() => {
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject({ ...live(), ...TIMER_FINISHED, version: live().version + 1 });
+    });
+    expect(vi.mocked(timesUp).mock.calls[0][0]).not.toHaveProperty("sound");
+  });
+
+  it("+1m runs it a minute more, from the widget or the status slot", () => {
+    renderBoard([timer({ label: "Retro", running: true, startedAt: Date.now() - 100_000 })]);
+    act(() => {
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject({ ...live(), ...TIMER_FINISHED, version: live().version + 1 });
+    });
+    expect(slot()).toHaveTextContent("Time's up · Retro");
+    fireEvent.click(within(slot()!).getByRole("button", { name: "+1m, add a minute" }));
+    expect(live().running).toBe(true);
+    expect(Math.round(timerRemaining(live(), Date.now()))).toBe(60);
+    expect(timerEl()).not.toHaveAttribute("data-times-up");
+    expect(slot()).toBeNull();
+    cleanup();
+    vi.mocked(timesUp).mockClear();
+
+    renderBoard([timer({ remainingSec: 0 })]);
+    press("Add a minute");
+    expect(live().running).toBe(true);
+    expect(Math.round(timerRemaining(live(), Date.now()))).toBe(60);
+    expect(timesUp).not.toHaveBeenCalled();
+  });
+
+  it("goes back to its length with Reset, and the red goes", () => {
+    renderBoard([timer({ remainingSec: 0 })]);
+    press("Reset timer");
+    expect(live()).toMatchObject({ running: false, remainingSec: 300 });
+    expect(timerEl()).not.toHaveAttribute("data-times-up");
+    expect(timerEl()).toHaveTextContent("5:00");
+  });
+
+  it("still starts, pauses and resets when locked; nothing else of it changes", () => {
+    renderBoard([timer({ locked: true })]);
+    press("Start timer");
+    expect(live().running).toBe(true);
+    press("Pause timer");
+    expect(live().running).toBe(false);
+    press("Reset timer");
+    expect(live().remainingSec).toBe(300);
+    expect(live()).toMatchObject({ x: 100, y: 100, locked: true });
+  });
+
+  it("adds no undo step as it starts and pauses, and Cmd+Z never stops it", () => {
+    renderBoard([timer()]);
+    press("Start timer");
+    expect(live().running).toBe(true);
+    expect(canUndo()).toBe(false);
+    press("Pause timer");
+    expect(canUndo()).toBe(false);
+    press("Start timer");
+    // A move is an edit: a step.
+    fireEvent(timerEl(), pointerAt("pointerdown", "mouse", 120, 120));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 160, 120));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 220, 120));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 220, 120));
+    expect(live().x).toBe(200);
+    expect(canUndo()).toBe(true);
+    const startedAt = live().startedAt;
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    // The move goes back; the countdown runs on as it was.
+    expect(live().x).toBe(100);
+    expect(live()).toMatchObject({ running: true, startedAt });
+  });
+});

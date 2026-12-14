@@ -12,6 +12,9 @@
  * rows are the board's controls (data-board-control), whose presses are
  * never the object's, and 44 px on a coarse pointer (min-touch-coarse).
  *
+ * Its buttons go through onUse (the board's onObjectUse), so a locked
+ * vote still takes ballots and its reveal.
+ *
  * Bidirectional sync with Story.points: when `storyId` is set and the
  * vote is revealed, the canvas-level handler can push the most common
  * vote back into `Story.points`. That logic lives in the canvas (so
@@ -28,7 +31,8 @@ interface VotingObjectProps {
   selected: boolean;
   selfId: string;
   onPointerDown?: (e: React.PointerEvent) => void;
-  onMutate: (patch: Partial<WhiteboardVoting>) => void;
+  /** A ballot or the reveal (the board's onObjectUse). */
+  onUse: (patch: Partial<WhiteboardVoting>) => void;
 }
 
 function VotingObjectImpl({
@@ -36,7 +40,7 @@ function VotingObjectImpl({
   selected,
   selfId,
   onPointerDown,
-  onMutate,
+  onUse,
 }: VotingObjectProps) {
   const myVote = o.votes[selfId];
 
@@ -89,7 +93,7 @@ function VotingObjectImpl({
     } else {
       next[selfId] = opt;
     }
-    onMutate({ votes: next });
+    onUse({ votes: next });
   };
 
   return (
@@ -143,7 +147,7 @@ function VotingObjectImpl({
             type="button"
             data-board-control
             className="min-touch-coarse"
-            onClick={() => onMutate({ revealed: !o.revealed })}
+            onClick={() => onUse({ revealed: !o.revealed })}
             aria-label={o.revealed ? "Hide votes" : "Reveal votes"}
             title={o.revealed ? "Hide votes" : "Reveal votes"}
             style={iconBtn}
@@ -158,7 +162,7 @@ function VotingObjectImpl({
             type="button"
             data-board-control
             className="min-touch-coarse"
-            onClick={() => onMutate({ votes: {}, revealed: false })}
+            onClick={() => onUse({ votes: {}, revealed: false })}
             aria-label="Reset votes"
             title="Reset"
             style={iconBtn}

@@ -7,20 +7,21 @@
  *   1. a connector waiting for its target (or its source), or a
  *      Reconnect for its object
  *   2. the mic open
- *   3. a board note, for a few seconds (lib/board-note)
- *   4. following someone
- *   5. a spotlight from someone
- *   6. Select more, or what is selected
- *   7. a tool armed
- *   8. a tag filter
+ *   3. a timer's time up, for a few seconds (hooks/use-timer-alarm)
+ *   4. a board note, for a few seconds (lib/board-note)
+ *   5. following someone
+ *   6. a spotlight from someone
+ *   7. Select more, or what is selected
+ *   8. a tool armed
+ *   9. a tag filter
  *
- * Each has one action (Cancel, Stop, OK, Done, Clear). Wider screens keep
- * their own banner, pill and chips, so there only Select more, a
- * Reconnect (which has no banner) and a board note show here, as Select
- * more's pill always did; on a touch screen (a tablet) the connector's
- * too, as the banner says click and Esc and has no button. A note shows
- * on a viewer's board too. While presenting, the slides are the board:
- * only an open mic shows.
+ * Each has one action (Cancel, Stop, +1m, OK, Done, Clear). Wider
+ * screens keep their own banner, pill and chips, so there only Select
+ * more, a Reconnect (which has no banner), a timer's time up and a board
+ * note show here, as Select more's pill always did; on a touch screen (a
+ * tablet) the connector's too, as the banner says click and Esc and has
+ * no button. A note shows on a viewer's board too. While presenting, the
+ * slides are the board: only an open mic shows.
  *
  * Pure: the slot works the input out and announces what this returns.
  */
@@ -47,6 +48,8 @@ export interface BoardStatusInput {
   armedTool: string | null;
   /** The tags the board is filtered by. */
   tagFilter: readonly string[];
+  /** A timer's time just ran out: its label ("" for none). */
+  timesUp?: { label: string } | null;
   /**
    * A board note (lib/board-note): its words, and its button's label and
    * name in place of OK.
@@ -64,6 +67,7 @@ export type BoardStatusId =
   | "reconnect"
   | "connector"
   | "voice"
+  | "timesUp"
   | "note"
   | "following"
   | "spotlight"
@@ -133,6 +137,18 @@ export function pickStatus(
       text: input.voice === "connecting" ? "Opening mic" : "Listening",
       action: { label: "Stop", name: "Stop voice input" },
       announce: null,
+    };
+  }
+  if (input.timesUp) {
+    const { label } = input.timesUp;
+    // A viewer can't add the minute: its button only puts the line away.
+    return {
+      id: "timesUp",
+      text: label ? `Time's up · ${label}` : "Time's up",
+      action: input.readOnly
+        ? { label: "OK", name: "OK, dismiss" }
+        : { label: "+1m", name: "+1m, add a minute" },
+      announce: label ? `Time's up: ${label}` : "Time's up",
     };
   }
   if (input.note && !input.presenting) {

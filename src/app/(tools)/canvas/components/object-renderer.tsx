@@ -55,6 +55,10 @@ interface ObjectRendererProps {
   /** Stateful object mutators (timer / voting / card) — version-bumps
    * + persists via the canvas's diff-sync upstream. */
   onMutate?: (id: string, patch: Partial<WhiteboardObject>) => void;
+  /** A widget's own buttons (a timer's clock, a vote's ballots): the
+   * board's onObjectUse, which a locked one still takes (lib/widget-use).
+   * Falls back to onMutate. */
+  onUse?: (id: string, patch: Partial<WhiteboardObject>) => void;
   /** Current user id — passed to voting widget so it knows which
    * vote belongs to "me". */
   selfId?: string;
@@ -97,6 +101,7 @@ function ObjectRendererImpl({
   onDoubleClick,
   onCommitEdit,
   onMutate,
+  onUse,
   selfId,
   readOnly = false,
   onMindMapStructural,
@@ -105,6 +110,7 @@ function ObjectRendererImpl({
   stickyNextNeedsText,
 }: ObjectRendererProps) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
+  const use = (patch: Partial<WhiteboardObject>) => (onUse ?? onMutate)?.(o.id, patch);
 
   switch (o.type) {
     case "sticky":
@@ -180,7 +186,7 @@ function ObjectRendererImpl({
           object={o as WhiteboardTimer}
           selected={selected}
           onPointerDown={handle}
-          onMutate={(patch) => onMutate?.(o.id, patch as Partial<WhiteboardObject>)}
+          onUse={(patch) => use(patch as Partial<WhiteboardObject>)}
         />
       );
 
@@ -191,7 +197,7 @@ function ObjectRendererImpl({
           selected={selected}
           selfId={selfId ?? "anonymous"}
           onPointerDown={handle}
-          onMutate={(patch) => onMutate?.(o.id, patch as Partial<WhiteboardObject>)}
+          onUse={(patch) => use(patch as Partial<WhiteboardObject>)}
         />
       );
 

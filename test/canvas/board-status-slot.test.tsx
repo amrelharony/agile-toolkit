@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { stickyFixture } from "./object-fixtures";
+import { stickyFixture, timerFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -17,6 +17,10 @@ vi.mock("@/lib/utils/toast", () => ({
   toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
 }));
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+vi.mock("@/lib/celebrate/chime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/celebrate/chime")>()),
+  timesUp: vi.fn(),
+}));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { STATUS_SLOT_COMPACT } from "@/app/(tools)/canvas/components/board-status-slot";
@@ -45,6 +49,8 @@ import {
 } from "@/app/(tools)/canvas/lib/live-boards";
 import { STORY_TITLE_KEPT_NOTE } from "@/app/(tools)/canvas/lib/live-card-writer";
 import { DOCK_EDGE_REM, dockPlacement } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
+import { TIMER_FINISHED, timerRemaining } from "@/app/(tools)/canvas/lib/timer-clock";
+import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
 
 const BOARD = "board-1";
 const a = stickyFixture({ id: "a", boardId: BOARD, x: 100, y: 100, w: 100, h: 100, z: 1 });
@@ -320,6 +326,42 @@ describe("the status slot's button", () => {
     expect(slot()).toHaveTextContent("Filtered by risk");
     press("Clear the tag filter");
     expect(useCanvasStore.getState().tagFilter).toEqual([]);
+    expect(slot()).toBeNull();
+  });
+
+  it("+1m gives a timer whose time is up a minute more, for ten seconds after", () => {
+    // Running, with time left; then saved finished, as a peer's board does.
+    const t = timerFixture({
+      id: "t1",
+      boardId: BOARD,
+      x: 500,
+      y: 300,
+      w: 140,
+      h: 100,
+      z: 3,
+      label: "Retro",
+      running: true,
+      startedAt: Date.now() - 100_000,
+    });
+    useWorkspaceStore.setState({ whiteboardObjects: [a, b, t] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    expect(slot()).toBeNull();
+    const live = () =>
+      useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === "t1") as WhiteboardTimer;
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject({ ...live(), ...TIMER_FINISHED, version: live().version + 1 })
+    );
+    // On a compact board it stands where every status does: over the
+    // dock's row, never under Amr.
+    expect(slot()).toHaveTextContent("Time's up · Retro");
+    expect(slot()).toHaveAttribute("data-status", "timesUp");
+    expect(slot()).toHaveClass(...STATUS_SLOT_COMPACT.split(" "));
+    expect(liveRegion()).toHaveTextContent("Time's up: Retro");
+    press("+1m, add a minute");
+    expect(live().running).toBe(true);
+    expect(Math.round(timerRemaining(live(), Date.now()))).toBe(60);
     expect(slot()).toBeNull();
   });
 

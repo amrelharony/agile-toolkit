@@ -14,6 +14,8 @@
  *  - Undo restores all objects on the active board, not just the touched
  *    ones — simpler and matches Miro's "step back" semantics
  *  - Doesn't snapshot the camera or selection
+ *  - Never winds a timer's clock back: it runs on as it is now (a
+ *    timer's Start and Pause add no step; lib/widget-use)
  *
  * Why not `withTimeTravel`? It registers a per-tool middleware and binds
  * to a single Zustand store. The workspace store is shared; per-tool
@@ -31,6 +33,7 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { withLiveClock } from "./lib/widget-use";
 
 const STACK_LIMIT = 50;
 
@@ -396,7 +399,7 @@ function applyBoardSlice(boardId: string, slice: WhiteboardObject[]) {
     const live = currentById.get(o.id);
     const liveVersion = live?.version ?? 0;
     const baseVersion = Math.max(o.version, liveVersion);
-    return { ...o, version: baseVersion + 1, updatedAt: now };
+    return { ...withLiveClock(o, live), version: baseVersion + 1, updatedAt: now };
   });
   store.replaceBoardWhiteboardObjects(boardId, bumped);
 }

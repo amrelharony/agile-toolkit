@@ -121,6 +121,8 @@ import { DRAG_SLOP_PX, pastDragSlop } from "../lib/gesture-constants";
 import { localBoxToWorld, tableCellBox, titleTabBox } from "../lib/board-hit-test";
 import { tableFractions } from "../lib/table-edit";
 import { liveContainerOf } from "../lib/live-board-ids";
+import { TIMER_STEP_SEC, timerAdd } from "../lib/timer-clock";
+import { useTimerAlarm } from "../hooks/use-timer-alarm";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 import { KeyboardProxy } from "./keyboard-proxy";
@@ -716,6 +718,16 @@ export function WhiteboardCanvas({
 
   useFollowMode(followUserId, members, setCamera, getSafeRect);
 
+  // A timer reaching zero (on screen or not): the alarm, and a few
+  // seconds of "Time's up · <label> · +1m" in the status slot.
+  const { notice: timesUpNotice, dismiss: dismissTimesUp } = useTimerAlarm(objects);
+  const timesUpStatus = useMemo(
+    () => (timesUpNotice ? { label: timesUpNotice.label } : null),
+    [timesUpNotice]
+  );
+  // The widgets' own use (onObjectUse), from further down.
+  const objectUseRef = useRef<(id: string, patch: Partial<WhiteboardObject>) => void>(() => {});
+
   // The status slot's one line (lib/pick-status) and its button.
   const setTagFilter = useCanvasStore((s) => s.setTagFilter);
   const boardNote = useBoardNote();
@@ -730,6 +742,7 @@ export function WhiteboardCanvas({
     spotlight: shownSpotlight !== null,
     selectionCount: selectedObjects.length,
     presenting: presentationFrameIndex !== null,
+    timesUp: timesUpStatus,
     note: boardNote,
   });
   useSayBoardStatus(boardStatus, boardNote);
@@ -751,6 +764,17 @@ export function WhiteboardCanvas({
         case "voice":
           voice?.stop();
           break;
+        case "timesUp": {
+          // +1m (a viewer's OK only puts the line away).
+          const id = timesUpNotice?.id;
+          const t = (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
+          if (!readOnly && t?.type === "timer") {
+            const patch = timerAdd(t, TIMER_STEP_SEC, Date.now());
+            if (patch) objectUseRef.current(t.id, patch as Partial<WhiteboardObject>);
+          }
+          dismissTimesUp();
+          break;
+        }
         case "note": {
           // Its action ("Tidy up instead"), if it has one, then it goes; a
           // note the action says in its place stays.
@@ -784,6 +808,9 @@ export function WhiteboardCanvas({
       setPendingConnectorFromId,
       setTool,
       voice,
+      timesUpNotice,
+      readOnly,
+      dismissTimesUp,
       setFollowUserId,
       spotlightRect,
       setSelectMore,
@@ -1507,6 +1534,7 @@ export function WhiteboardCanvas({
     onCommitObjectEdit,
     onPatchStyles,
     onObjectMutate,
+    onObjectUse,
     onConnectorPointerDown,
     onResizeHandlePointerDown,
     onRotateByDelta,
@@ -1566,6 +1594,8 @@ export function WhiteboardCanvas({
     },
     [keepNoteBeingArranged, onRotateStart]
   );
+
+  objectUseRef.current = onObjectUse;
 
   // An edit's commit, through the fresh notes' gate: a new note committed
   // empty writes nothing, its edit only ends, and the note goes with it
@@ -2313,6 +2343,7 @@ export function WhiteboardCanvas({
         onObjectDoubleClick={onObjectDoubleClick}
         onCommitObjectEdit={commitObjectEdit}
         onObjectMutate={onObjectMutate}
+        onObjectUse={onObjectUse}
         onMindMapStructural={onMindMapStructural}
         onStickyNext={readOnly ? undefined : onStickyNext}
         stickyNextNeedsText={stickyNextNeedsText}

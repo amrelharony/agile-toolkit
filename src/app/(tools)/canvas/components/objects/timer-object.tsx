@@ -8,13 +8,20 @@
  * recomputes the current remaining seconds on every animation frame
  * by subtracting `(now - startedAt) / 1000` from `durationSec`.
  *
- * Play / pause / reset buttons mutate the data model via the supplied
- * onMutate prop; the canvas's diff-sync pipeline broadcasts the
- * change so all peers see synchronised counts.
+ * Play / pause / reset buttons change the clock via the supplied onUse
+ * prop (the board's onObjectUse: it works on a locked timer, and adds no
+ * undo step); the canvas's diff-sync pipeline broadcasts the change so
+ * all peers see synchronised counts.
+ *
+ * Time's up is read from those same fields (lib/timer-clock): stopped at
+ * zero, or running past its end. It stays red, with +1m in Start's place,
+ * until Reset or +1m, so a peer who joins late sees it too. The alarm
+ * (the chime, the title, the board's status) is the board's, which rings
+ * for timers off screen as well (hooks/use-timer-alarm).
  */
 
 import { memo, useEffect, useState } from "react";
-import { Play, Pause, RotateCcw, Timer as TimerIcon } from "lucide-react";
+import { AlarmClockPlus, Play, Pause, RotateCcw, Timer as TimerIcon } from "lucide-react";
 import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
@@ -22,12 +29,24 @@ import {
   WORLD_TOUCH_HIT_PAIR_FIRST_CLASS,
   WORLD_TOUCH_HIT_PAIR_SECOND_CLASS,
 } from "../../lib/touch-hit";
+import {
+  TIMER_FINISHED,
+  TIMER_STEP_SEC,
+  formatClock,
+  timerAdd,
+  timerPause,
+  timerRemaining,
+  timerReset,
+  timerStart,
+  timerTimesUp,
+} from "../../lib/timer-clock";
 
 interface TimerObjectProps {
   object: WhiteboardTimer;
   selected: boolean;
   onPointerDown?: (e: React.PointerEvent) => void;
-  onMutate: (patch: Partial<WhiteboardTimer>) => void;
+  /** Its clock changed by its own buttons (the board's onObjectUse). */
+  onUse: (patch: Partial<WhiteboardTimer>) => void;
 }
 
 /** Its text's line height: its own, so timerButtonsBox lays it out as drawn. */
@@ -58,14 +77,7 @@ export function timerButtonsBox(o: Pick<WhiteboardTimer, "x" | "y" | "w" | "h" |
   return { x: o.x + (o.w - w) / 2, y: o.y + (o.h + column) / 2 - BUTTON_PX, w, h: BUTTON_PX };
 }
 
-function format(seconds: number): string {
-  const s = Math.max(0, Math.floor(seconds));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${r.toString().padStart(2, "0")}`;
-}
-
-function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: TimerObjectProps) {
+function TimerObjectImpl({ object: o, selected, onPointerDown, onUse }: TimerObjectProps) {
   // R11-fix: initial state 0 → real value in useEffect. The previous
   // `useState(() => Date.now())` produced a different timestamp on
   // SSR vs client, triggering a hydration mismatch for every timer
@@ -81,11 +93,10 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
   // Extracted into useVisibilityTick — same contract as ceremony-timer.
   useVisibilityTick(o.running, 250, () => setNow(Date.now()));
 
-  const remaining =
-    o.running && o.startedAt
-      ? Math.max(0, o.durationSec - (now - o.startedAt) / 1000)
-      : (o.remainingSec ?? o.durationSec);
-  const finished = remaining <= 0 && o.running;
+  const remaining = timerRemaining(o, now);
+  // Before the first tick (now 0) only what's saved counts.
+  const timesUp = now > 0 ? timerTimesUp(o, now) : !o.running && o.remainingSec === 0;
+  const finished = timesUp && o.running;
 
   // R5: when the running timer reaches 0, persist running=false ONCE so
   // the next reload doesn't see "running with negative remaining" (the
@@ -101,34 +112,25 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
     // running=false → o.running becomes false → `finished` turns false → this
     // effect's cleanup clears every other peer's pending write. The display
     // already reads 0:00 from `remaining`, so the deferral is invisible.
-    const t = setTimeout(
-      () => onMutate({ running: false, startedAt: undefined, remainingSec: 0 }),
-      Math.floor(Math.random() * 400)
-    );
+    const t = setTimeout(() => onUse({ ...TIMER_FINISHED }), Math.floor(Math.random() * 400));
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [finished]);
 
-  const onStart = () => {
-    if (o.running) return;
-    onMutate({
-      running: true,
-      startedAt: Date.now() - (o.durationSec - (o.remainingSec ?? o.durationSec)) * 1000,
-    });
+  const use = (patch: Partial<WhiteboardTimer> | null) => {
+    if (patch) onUse(patch);
   };
-  const onPause = () => {
-    if (!o.running) return;
-    onMutate({ running: false, remainingSec: remaining, startedAt: undefined });
-  };
-  const onReset = () => {
-    onMutate({ running: false, startedAt: undefined, remainingSec: o.durationSec });
-  };
+  const onStart = () => use(timerStart(o, Date.now()));
+  const onPause = () => use(timerPause(o, Date.now()));
+  const onReset = () => use(timerReset(o));
+  const onAddMinute = () => use(timerAdd(o, TIMER_STEP_SEC, Date.now()));
 
   return (
     <div
       onPointerDown={onPointerDown}
       data-canvas-object-kind="timer"
       data-canvas-object-id={o.id}
+      data-times-up={timesUp ? "" : undefined}
       style={{
         position: "absolute",
         left: 0,
@@ -136,8 +138,8 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
         transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
         width: o.w,
         height: o.h,
-        background: finished ? "rgba(239, 68, 68, 0.15)" : "#0b0f17",
-        border: `2px solid ${selected ? "var(--accent)" : finished ? "#f87171" : "#475569"}`,
+        background: timesUp ? "rgba(239, 68, 68, 0.15)" : "#0b0f17",
+        border: `2px solid ${selected ? "var(--accent)" : timesUp ? "#f87171" : "#475569"}`,
         borderRadius: 10,
         boxShadow: selected
           ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
@@ -171,12 +173,18 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
         style={{
           fontSize: timeFontPx(o.h),
           fontFamily: "ui-monospace, SFMono-Regular, monospace",
-          color: finished ? "#fecaca" : "#e5e7eb",
+          color: timesUp ? "#fecaca" : "#e5e7eb",
           fontVariantNumeric: "tabular-nums",
           fontWeight: 700,
+          whiteSpace: "nowrap",
         }}
       >
-        {format(remaining)}
+        {timesUp ? (
+          // Smaller in the same line, so the buttons stay where they were.
+          <span style={{ fontSize: "0.5em" }}>Time&rsquo;s up</span>
+        ) : (
+          formatClock(remaining)
+        )}
       </div>
       <div
         style={{ display: "flex", gap: BUTTON_GAP_PX, marginTop: ROW_GAP_PX }}
@@ -188,7 +196,19 @@ function TimerObjectImpl({ object: o, selected, onPointerDown, onMutate }: Timer
         data-board-control
         onPointerDown={(e) => e.stopPropagation()}
       >
-        {o.running ? (
+        {timesUp ? (
+          <button
+            type="button"
+            onClick={onAddMinute}
+            data-board-control
+            className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
+            aria-label="Add a minute"
+            title="+1m"
+            style={{ ...btn, background: "rgba(239,68,68,0.2)", color: "#fecaca" }}
+          >
+            <AlarmClockPlus style={{ width: 12, height: 12 }} />
+          </button>
+        ) : o.running ? (
           <button
             type="button"
             onClick={onPause}

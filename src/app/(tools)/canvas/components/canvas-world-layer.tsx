@@ -58,6 +58,8 @@ export function CanvasWorldLayer(props: {
   onObjectDoubleClick: (id: string) => void;
   onCommitObjectEdit: (id: string, text: string) => void;
   onObjectMutate: (id: string, patch: Partial<WhiteboardObject>) => void;
+  /** A widget's own buttons (ObjectRenderer's onUse). */
+  onObjectUse?: (id: string, patch: Partial<WhiteboardObject>) => void;
   onMindMapStructural?: (
     id: string,
     action: "child" | "sibling" | "promote",
@@ -88,6 +90,7 @@ export function CanvasWorldLayer(props: {
     onObjectDoubleClick,
     onCommitObjectEdit,
     onObjectMutate,
+    onObjectUse,
     onMindMapStructural,
     onStickyNext,
     stickyNextNeedsText,
@@ -182,6 +185,7 @@ export function CanvasWorldLayer(props: {
                 onDoubleClick={onObjectDoubleClick}
                 onCommitEdit={onCommitObjectEdit}
                 onMutate={onObjectMutate}
+                onUse={onObjectUse}
                 onMindMapStructural={onMindMapStructural}
                 onStickyNext={onStickyNext}
                 stickyNextNeedsText={stickyNextNeedsText}
@@ -202,6 +206,7 @@ export function CanvasWorldLayer(props: {
                 onDoubleClick={onObjectDoubleClick}
                 onCommitEdit={onCommitObjectEdit}
                 onMutate={onObjectMutate}
+                onUse={onObjectUse}
                 onMindMapStructural={onMindMapStructural}
                 onStickyNext={onStickyNext}
                 stickyNextNeedsText={stickyNextNeedsText}

@@ -71,6 +71,8 @@ export function useBoardStatus(params: {
   selectionCount: number;
   /** Presentation mode is on (only an open mic shows over the slides). */
   presenting: boolean;
+  /** A timer's time just ran out (hooks/use-timer-alarm): its label. */
+  timesUp?: { label: string } | null;
   /** The board's note showing (lib/board-note's useBoardNote). */
   note?: BoardNote | null;
 }): BoardStatus | null {
@@ -83,6 +85,7 @@ export function useBoardStatus(params: {
     spotlight,
     selectionCount,
     presenting,
+    timesUp = null,
     note = null,
   } = params;
   const compact = useCompactBoard();
@@ -109,6 +112,7 @@ export function useBoardStatus(params: {
           armedTool,
           tagFilter,
           presenting,
+          timesUp,
           note: note
             ? {
                 text: note.text,
@@ -133,6 +137,7 @@ export function useBoardStatus(params: {
       armedTool,
       tagFilter,
       presenting,
+      timesUp,
       note,
       compact,
       coarse,
@@ -190,10 +195,11 @@ export function useSayBoardStatus(status: BoardStatus | null, note: BoardNote | 
 /**
  * The board's status slot: one line over the board's bottom edge saying
  * what it is doing now, with the one button that stops it ("Selecting
- * more · Done", "Following Sam · Stop", "Pen on · Done"). A compact board
- * shows every kind there, one at a time (lib/pick-status); wider screens
- * only Select more, as its pill did before, a Reconnect and a board note,
- * and on a touch screen the connector's too.
+ * more · Done", "Following Sam · Stop", "Pen on · Done", "Time's up ·
+ * Retro · +1m"). A compact board shows every kind there, one at a time
+ * (lib/pick-status); wider screens only Select more, as its pill did
+ * before, a Reconnect, a timer's time up and a board note, and on a
+ * touch screen the connector's too.
  *
  * A board note ("Already tidy · OK", lib/board-note) wraps to two lines
  * rather than truncate, so its meaning isn't cut, up to 28rem wide; where

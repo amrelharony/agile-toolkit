@@ -248,13 +248,14 @@ describe("pickStatus for a board note (canvas round 2)", () => {
     action: { label: "Tidy up instead", name: "Tidy up instead" },
   };
 
-  it("comes after a connector, a Reconnect and the mic, before the rest", () => {
+  it("comes after a connector, a Reconnect, the mic and a time up, before the rest", () => {
     const order: string[] = [];
-    let input: BoardStatusInput = { ...ALL, reconnect: "end", note };
+    let input: BoardStatusInput = { ...ALL, reconnect: "end", timesUp: { label: "Retro" }, note };
     const clear: Record<string, Partial<BoardStatusInput>> = {
       reconnect: { reconnect: null },
       connector: { connector: null },
       voice: { voice: null },
+      timesUp: { timesUp: null },
       note: { note: null },
       following: { following: null },
       spotlight: { spotlight: false },
@@ -273,6 +274,7 @@ describe("pickStatus for a board note (canvas round 2)", () => {
       "reconnect",
       "connector",
       "voice",
+      "timesUp",
       "note",
       "following",
       "spotlight",
@@ -325,5 +327,48 @@ describe("pickStatus for a board note (canvas round 2)", () => {
     for (const s of [status, pickStatus({ ...NONE, note }, compact)!]) {
       expect(s.action.name.startsWith(s.action.label)).toBe(true);
     }
+  });
+});
+
+describe("pickStatus for a timer's time up (Canvas round 2, PR 5)", () => {
+  const up = { timesUp: { label: "Retro" } };
+
+  it("says it with +1m, after the mic and before following", () => {
+    expect(pickStatus({ ...NONE, ...up }, compact)).toEqual({
+      id: "timesUp",
+      text: "Time's up · Retro",
+      action: { label: "+1m", name: "+1m, add a minute" },
+      announce: "Time's up: Retro",
+    });
+    expect(pickStatus({ ...NONE, timesUp: { label: "" } }, compact)).toMatchObject({
+      text: "Time's up",
+      announce: "Time's up",
+    });
+    // A connector or Reconnect in hand, and the mic, come first; the rest after.
+    expect(pickStatus({ ...ALL, ...up }, compact)?.id).toBe("connector");
+    expect(pickStatus({ ...ALL, ...up, connector: null }, compact)?.id).toBe("voice");
+    expect(pickStatus({ ...ALL, ...up, connector: null, voice: null }, compact)?.id).toBe(
+      "timesUp"
+    );
+  });
+
+  it("names its button starting with what it says (WCAG 2.5.3)", () => {
+    for (const readOnly of [false, true]) {
+      const { label, name } = pickStatus({ ...NONE, ...up, readOnly }, compact)!.action;
+      expect(name.startsWith(label)).toBe(true);
+    }
+  });
+
+  it("gives a viewer only an OK: they can't add the minute", () => {
+    expect(pickStatus({ ...NONE, ...up, readOnly: true }, compact)?.action).toEqual({
+      label: "OK",
+      name: "OK, dismiss",
+    });
+  });
+
+  it("shows on wider screens too, but never over the slides", () => {
+    expect(pickStatus({ ...NONE, ...up }, { compact: false })?.id).toBe("timesUp");
+    expect(pickStatus({ ...NONE, ...up, presenting: true }, compact)).toBeNull();
+    expect(pickStatus({ ...NONE, ...up, presenting: true }, { compact: false })).toBeNull();
   });
 });
