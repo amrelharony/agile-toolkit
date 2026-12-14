@@ -106,9 +106,38 @@ function dueDay(due: string | undefined): string | undefined {
  * What `o` hands over: a sticky's first line is its title and the rest its
  * description; a card gives its title, description, assignee (the owner),
  * points, due day and tags. `rating`: a risk's likelihood and impact, which
- * the board doesn't keep and the dialog asks for.
+ * the board doesn't keep and the dialog asks for. `route`: where it goes,
+ * when that changes what goes (onRoute).
  */
 export function handoffSourceOf(
+  o: WhiteboardSticky | WhiteboardCard,
+  boardId: string,
+  rating?: { likelihood?: number; impact?: number },
+  route?: CanvasSendRouteId
+): HandoffSource {
+  const src = sourceOf(o, boardId, rating);
+  return route ? onRoute(src, route) : src;
+}
+
+/**
+ * `src` as `route` takes it. A retro action is one line of text with no
+ * notes (lib/handoffs/targets/retro-board), so the rest of a sticky's lines
+ * and a card's notes join its title ("Improve onboarding — Pair each new
+ * joiner for a week") rather than being lost; the card ends in "…" past its
+ * limit, and its source link leads back to the whole.
+ */
+function onRoute(src: HandoffSource, route: CanvasSendRouteId): HandoffSource {
+  // A card with notes and no title stays one with no text, as on every route.
+  if (route !== "retro-action" || !src.title || !src.description) return src;
+  const { description, ...rest } = src;
+  const more = description
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  return { ...rest, title: [src.title, ...more].join(" — ") };
+}
+
+function sourceOf(
   o: WhiteboardSticky | WhiteboardCard,
   boardId: string,
   rating?: { likelihood?: number; impact?: number }

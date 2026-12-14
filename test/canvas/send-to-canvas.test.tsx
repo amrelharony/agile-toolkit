@@ -228,6 +228,30 @@ describe("what a board's object hands over", () => {
     });
   });
 
+  it("a retro action keeps every line, as it has no notes: they join its title", () => {
+    expect(handoffSourceOf(s2, BOARD, undefined, "retro-action")).toEqual({
+      title: "Book the room — Ask facilities",
+      sourceRef: { tool: "canvas", id: "s2", doc: BOARD },
+    });
+    const card = cardFixture({
+      id: "c2",
+      boardId: BOARD,
+      title: "Ship it",
+      description: "Before\nFriday",
+    });
+    expect(handoffSourceOf(card, BOARD, undefined, "retro-action").title).toBe(
+      "Ship it — Before — Friday"
+    );
+    // Every other route keeps them as its description.
+    expect(handoffSourceOf(s2, BOARD, undefined, "backlog-story").description).toBe(
+      "Ask facilities"
+    );
+    // Notes and no title: still no text.
+    expect(handoffSourceOf({ ...card, title: "" }, BOARD, undefined, "retro-action").title).toBe(
+      ""
+    );
+  });
+
   it("canvas is a source with a back-link to the boards", () => {
     expect(SOURCE_TOOLS[CANVAS_HANDOFF_TOOL]).toBeDefined();
     const ref = { tool: CANVAS_HANDOFF_TOOL, id: "s1", doc: BOARD };
@@ -418,6 +442,20 @@ describe("Send to… with a mouse", () => {
     act(() => undo.last!.revert());
     expect(ws().stories).toEqual([]);
     expect(badge("s1")).toBeNull();
+  });
+
+  it("sends a sticky's every line as a retro action, the route it opens on", () => {
+    setBoard([s2], ["s2"]);
+    renderBoard();
+    const dialog = openFromMenu("s2", 350, 150);
+    expect(within(dialog).getByRole("radio", { name: /Retro action/ })).toBeChecked();
+    expect(within(dialog).getByRole("listitem")).toHaveTextContent(
+      "Book the room — Ask facilities"
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send 1" }));
+    expect(ws().retroBoards?.[0]?.cards.map((c) => c.text)).toEqual([
+      "Book the room — Ask facilities",
+    ]);
   });
 
   it("doesn't send an object twice to one place, and links to where it went", () => {

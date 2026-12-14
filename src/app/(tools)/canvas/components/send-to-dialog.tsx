@@ -181,7 +181,8 @@ export function SendToDialog({
     for (const id of ids) {
       const o = byId.get(id);
       if (!o || !isSendable(o)) continue;
-      const src = handoffSourceOf(o, boardId);
+      // As it will go: a retro action's text is all of it (handoffSourceOf).
+      const src = handoffSourceOf(o, boardId, undefined, route);
       const row = { object: o, title: src.title, owner: src.owner };
       const link = sentLinks.get(id)?.find((l) => l.route === route);
       const block = sendBlock(o, route, byId);
@@ -226,7 +227,7 @@ export function SendToDialog({
     const rating =
       route === "risk" ? { likelihood: likelihood ?? undefined, impact: impact ?? undefined } : {};
     const items: HandoffBatchItem[] = ready.map((r) => ({
-      src: handoffSourceOf(r.object, boardId, rating),
+      src: handoffSourceOf(r.object, boardId, rating, route),
       links: { getLinks: () => now.get(r.object.id), setLinks: () => {} },
     }));
     const sent = sendHandoffBatch(route, items, sendDoneLabel(route, items.length));
