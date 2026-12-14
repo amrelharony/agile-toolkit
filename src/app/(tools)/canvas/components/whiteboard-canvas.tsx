@@ -101,6 +101,7 @@ import {
 } from "./board-context-menu";
 import { BoardStatusSlot, useBoardStatus, useSayBoardStatus } from "./board-status-slot";
 import type { BoardStatusId } from "../lib/pick-status";
+import { dismissBoardNote, getBoardNote, useBoardNote } from "../lib/board-note";
 import type { VoiceInput } from "../hooks/use-voice-input";
 import {
   afterBoardChromeSettles,
@@ -449,6 +450,8 @@ export function WhiteboardCanvas({
       // The selection's sheets go with the board.
       useBoardChromeStore.getState().closeSheet("style");
       useBoardChromeStore.getState().closeSheet("more");
+      // So does its note ("Already tidy"): it was about that board.
+      dismissBoardNote();
     };
   }, [boardId, setSelectMore, setCardDetailId, setActiveCommentThreadId]);
   useEffect(() => {
@@ -715,6 +718,7 @@ export function WhiteboardCanvas({
 
   // The status slot's one line (lib/pick-status) and its button.
   const setTagFilter = useCanvasStore((s) => s.setTagFilter);
+  const boardNote = useBoardNote();
   const boardStatus = useBoardStatus({
     readOnly,
     tool,
@@ -726,6 +730,7 @@ export function WhiteboardCanvas({
     spotlight: shownSpotlight !== null,
     selectionCount: selectedObjects.length,
     presenting: presentationFrameIndex !== null,
+    note: boardNote,
   });
   useSayBoardStatus(boardStatus);
   const onStatusAction = useCallback(
@@ -746,6 +751,15 @@ export function WhiteboardCanvas({
         case "voice":
           voice?.stop();
           break;
+        case "note": {
+          // Its action ("Tidy up instead"), if it has one, then it goes; a
+          // note the action says in its place stays.
+          const note = getBoardNote();
+          if (!note) break;
+          note.action?.onClick();
+          dismissBoardNote(note);
+          break;
+        }
         case "following":
           setFollowUserId(null);
           break;

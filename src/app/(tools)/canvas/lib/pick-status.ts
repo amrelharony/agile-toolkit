@@ -7,18 +7,20 @@
  *   1. a connector waiting for its target (or its source), or a
  *      Reconnect for its object
  *   2. the mic open
- *   3. following someone
- *   4. a spotlight from someone
- *   5. Select more, or what is selected
- *   6. a tool armed
- *   7. a tag filter
+ *   3. a board note, for a few seconds (lib/board-note)
+ *   4. following someone
+ *   5. a spotlight from someone
+ *   6. Select more, or what is selected
+ *   7. a tool armed
+ *   8. a tag filter
  *
- * Each has one action (Cancel, Stop, Done, Clear). Wider screens keep
- * their own banner, pill and chips, so there only Select more and a
- * Reconnect (which has no banner) show here, as Select more's pill always
- * did; on a touch screen (a tablet) the connector's too, as the banner
- * says click and Esc and has no button. While presenting, the slides are
- * the board: only an open mic shows.
+ * Each has one action (Cancel, Stop, OK, Done, Clear). Wider screens keep
+ * their own banner, pill and chips, so there only Select more, a
+ * Reconnect (which has no banner) and a board note show here, as Select
+ * more's pill always did; on a touch screen (a tablet) the connector's
+ * too, as the banner says click and Esc and has no button. A note shows
+ * on a viewer's board too. While presenting, the slides are the board:
+ * only an open mic shows.
  *
  * Pure: the slot works the input out and announces what this returns.
  */
@@ -46,6 +48,11 @@ export interface BoardStatusInput {
   /** The tags the board is filtered by. */
   tagFilter: readonly string[];
   /**
+   * A board note (lib/board-note): its words, and its button's label and
+   * name in place of OK.
+   */
+  note?: { text: string; action?: { label: string; name: string } } | null;
+  /**
    * Presentation mode is on: the slides are all the board shows, so the
    * slot keeps off them, but for an open mic (nothing else shows it on a
    * compact board).
@@ -57,6 +64,7 @@ export type BoardStatusId =
   | "reconnect"
   | "connector"
   | "voice"
+  | "note"
   | "following"
   | "spotlight"
   | "selectMore"
@@ -125,6 +133,17 @@ export function pickStatus(
       text: input.voice === "connecting" ? "Opening mic" : "Listening",
       action: { label: "Stop", name: "Stop voice input" },
       announce: null,
+    };
+  }
+  if (input.note && !input.presenting) {
+    const { text, action } = input.note;
+    return {
+      id: "note",
+      text,
+      action: action
+        ? { label: action.label, name: action.name }
+        : { label: "OK", name: "OK, dismiss the note" },
+      announce: text,
     };
   }
   if (compact && input.following) {

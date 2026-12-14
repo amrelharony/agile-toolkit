@@ -240,3 +240,90 @@ describe("pickStatus for a Reconnect (mobile-first PR 12)", () => {
     expect(pickStatus({ ...NONE, reconnect: "end", presenting: true }, compact)).toBeNull();
   });
 });
+
+describe("pickStatus for a board note (canvas round 2)", () => {
+  const note = { text: "Already tidy" };
+  const tidy = {
+    text: "No room to space these out: they overlap",
+    action: { label: "Tidy up instead", name: "Tidy up instead" },
+  };
+
+  it("comes after a connector, a Reconnect and the mic, before the rest", () => {
+    const order: string[] = [];
+    let input: BoardStatusInput = { ...ALL, reconnect: "end", note };
+    const clear: Record<string, Partial<BoardStatusInput>> = {
+      reconnect: { reconnect: null },
+      connector: { connector: null },
+      voice: { voice: null },
+      note: { note: null },
+      following: { following: null },
+      spotlight: { spotlight: false },
+      selectMore: { selectMore: false },
+      selection: { selectionCount: 0 },
+      tool: { armedTool: null },
+      tagFilter: { tagFilter: [] },
+    };
+    for (;;) {
+      const status = pickStatus(input, compact);
+      if (!status) break;
+      order.push(status.id);
+      input = { ...input, ...clear[status.id] };
+    }
+    expect(order).toEqual([
+      "reconnect",
+      "connector",
+      "voice",
+      "note",
+      "following",
+      "spotlight",
+      "selectMore",
+      "selection",
+      "tool",
+      "tagFilter",
+    ]);
+  });
+
+  it("shows on wider screens too, before Select more, with a mouse or a finger", () => {
+    for (const opts of [{ compact: false }, { compact: false, coarse: true }]) {
+      expect(pickStatus({ ...NONE, note }, opts)).toMatchObject({ id: "note" });
+      expect(pickStatus({ ...NONE, selectMore: true, note }, opts)?.id).toBe("note");
+      // Following, a spotlight, Select more, the selection, a tool, a tag filter.
+      expect(pickStatus({ ...ALL, connector: null, voice: null, note }, opts)?.id).toBe("note");
+    }
+    // A tablet's connector prompt comes first, as on a compact board.
+    expect(pickStatus({ ...ALL, note }, { compact: false, coarse: true })?.id).toBe("connector");
+    // A compact board's mic still comes first.
+    expect(pickStatus({ ...NONE, voice: "listening", note }, compact)?.id).toBe("voice");
+  });
+
+  it("shows on a viewer's board", () => {
+    expect(pickStatus({ ...NONE, readOnly: true, note }, compact)?.id).toBe("note");
+    expect(pickStatus({ ...NONE, readOnly: true, note }, { compact: false })?.id).toBe("note");
+  });
+
+  it("keeps off the slides while presenting, and is back after", () => {
+    expect(pickStatus({ ...NONE, note, presenting: true }, compact)).toBeNull();
+    expect(pickStatus({ ...NONE, note, presenting: false }, compact)?.id).toBe("note");
+    expect(pickStatus({ ...NONE, note, presenting: true }, { compact: false })).toBeNull();
+    // An open mic still shows over them, as before.
+    expect(pickStatus({ ...NONE, note, voice: "listening", presenting: true }, compact)?.id).toBe(
+      "voice"
+    );
+  });
+
+  it("says its words, with OK to put it away, or its own action", () => {
+    expect(pickStatus({ ...NONE, note }, compact)).toEqual({
+      id: "note",
+      text: "Already tidy",
+      action: { label: "OK", name: "OK, dismiss the note" },
+      announce: "Already tidy",
+    });
+    const status = pickStatus({ ...NONE, note: tidy }, { compact: false })!;
+    expect(status.action).toEqual({ label: "Tidy up instead", name: "Tidy up instead" });
+    expect(status.announce).toBe(tidy.text);
+    // Label in name (WCAG 2.5.3).
+    for (const s of [status, pickStatus({ ...NONE, note }, compact)!]) {
+      expect(s.action.name.startsWith(s.action.label)).toBe(true);
+    }
+  });
+});

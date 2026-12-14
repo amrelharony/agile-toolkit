@@ -2,7 +2,8 @@
  * The board's status slot on a compact board (mobile-first Canvas PR 7):
  * one line saying what the board is doing, with the one button that ends
  * it. pick-status.test covers which status shows; this covers the slot on
- * the board: what it says, and what its buttons do.
+ * the board: what it says, and what its buttons do. And a board note
+ * there (lib/board-note, canvas round 2), on a desktop board and a phone's.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -27,6 +28,11 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
 import { describeSelection } from "@/lib/whiteboard/search";
 import type { VoiceInput } from "@/app/(tools)/canvas/hooks/use-voice-input";
+import {
+  getBoardNote,
+  sayBoardNote,
+  type BoardNoteAction,
+} from "@/app/(tools)/canvas/lib/board-note";
 
 const BOARD = "board-1";
 const a = stickyFixture({ id: "a", boardId: BOARD, x: 100, y: 100, w: 100, h: 100, z: 1 });
@@ -348,5 +354,110 @@ describe("on a tablet (a touch screen, not compact)", () => {
     fireEvent.click(cancel);
     expect(useCanvasStore.getState().pendingConnectorFromId).toBeNull();
     expect(useCanvasStore.getState().tool).toBe("connector");
+  });
+});
+
+describe("a board note in the status slot (canvas round 2)", () => {
+  const realW = window.innerWidth;
+  const realH = window.innerHeight;
+  afterEach(() => {
+    window.innerWidth = realW;
+    window.innerHeight = realH;
+  });
+  function viewport(w: number, h: number) {
+    window.innerWidth = w;
+    window.innerHeight = h;
+  }
+  /** Says `text` and lets the task end, as a press on the board does. */
+  async function say(text: string, action?: BoardNoteAction) {
+    await act(async () => {
+      sayBoardNote(text, action);
+      await Promise.resolve();
+    });
+  }
+  const tidyInstead = (onClick: () => void): BoardNoteAction => ({
+    label: "Tidy up instead",
+    name: "Tidy up instead",
+    onClick,
+  });
+
+  it("shows on a 1440x900 desktop board, its words wrapping to two lines, not cut", async () => {
+    localStorage.clear();
+    viewport(1440, 900);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    expect(slot()).toBeNull();
+    await say("Nothing to tidy: locked objects stay put");
+    const el = slot()!;
+    expect(el).toHaveAttribute("data-status", "note");
+    expect(el).toHaveTextContent("Nothing to tidy: locked objects stay put");
+    // Bottom-centre with a mouse, where Select more's pill was.
+    expect(el).toHaveClass("left-1/2", "-translate-x-1/2", "flex-wrap");
+    const [text, button] = Array.from(el.children) as HTMLElement[];
+    expect(text).toHaveClass("line-clamp-2", "break-words", "min-w-0");
+    expect(text).not.toHaveClass("truncate");
+    // The 44 px button never shrinks.
+    expect(button).toHaveClass("min-h-11", "min-w-11", "shrink-0");
+    expect(liveRegion()).toHaveTextContent("Nothing to tidy: locked objects stay put");
+    fireEvent.click(within(el).getByRole("button", { name: "OK, dismiss the note" }));
+    expect(slot()).toBeNull();
+    expect(getBoardNote()).toBeNull();
+  });
+
+  it("shows on a 375x812 compact board over its dock, clear of Amr's corner; its action runs", async () => {
+    viewport(375, 812);
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    const tidy = vi.fn();
+    await say("No room to space these out: they overlap", tidyInstead(tidy));
+    const el = slot()!;
+    expect(el).toHaveTextContent("No room to space these out: they overlap");
+    // The row's box: from its start to Amr's reserve, never under him.
+    expect(el).toHaveClass(...STATUS_SLOT_COMPACT.split(" "));
+    expect(el.children[0]).toHaveClass("line-clamp-2");
+    expect(el.children[0]).not.toHaveClass("truncate");
+    // The button goes under the words where they can't share a line.
+    expect(el.children[1]).toHaveClass("ml-auto", "min-h-11");
+    fireEvent.click(within(el).getByRole("button", { name: "Tidy up instead" }));
+    expect(tidy).toHaveBeenCalledTimes(1);
+    expect(slot()).toBeNull();
+  });
+
+  it("keeps the note its action says in its place", async () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    await say(
+      "No room to space these across",
+      tidyInstead(() => sayBoardNote("Already tidy"))
+    );
+    await act(async () => {
+      fireEvent.click(within(slot()!).getByRole("button", { name: "Tidy up instead" }));
+      await Promise.resolve();
+    });
+    expect(slot()).toHaveTextContent("Already tidy");
+  });
+
+  it("takes the selection's place for a moment, then gives it back", async () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    tap(stickyEl(0), 150, 150);
+    expect(slot()).toHaveTextContent("1 selected");
+    await say("Already tidy");
+    expect(slot()).toHaveTextContent("Already tidy");
+    fireEvent.click(within(slot()!).getByRole("button", { name: "OK, dismiss the note" }));
+    expect(slot()).toHaveTextContent("1 selected");
+  });
+
+  it("shows on a viewer's board", async () => {
+    render(<WhiteboardCanvas boardId={BOARD} readOnly />);
+    await say("Edit this card in Story Mapper");
+    expect(slot()).toHaveTextContent("Edit this card in Story Mapper");
+  });
+
+  it("goes with its board: another board, or none", async () => {
+    const { rerender, unmount } = render(<WhiteboardCanvas boardId={BOARD} />);
+    await say("Already tidy");
+    rerender(<WhiteboardCanvas boardId="board-2" />);
+    expect(slot()).toBeNull();
+    expect(getBoardNote()).toBeNull();
+    await say("Already tidy");
+    unmount();
+    expect(getBoardNote()).toBeNull();
   });
 });

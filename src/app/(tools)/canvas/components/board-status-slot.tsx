@@ -10,6 +10,7 @@ import type { VoiceInput } from "../hooks/use-voice-input";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
 import { toolDef } from "../lib/tool-catalog";
+import type { BoardNote } from "../lib/board-note";
 import { pickStatus, type BoardStatus, type BoardStatusId } from "../lib/pick-status";
 import { CONNECTOR_BANNER_PLACE } from "./canvas-overlays";
 
@@ -58,6 +59,8 @@ export function useBoardStatus(params: {
   selectionCount: number;
   /** Presentation mode is on (only an open mic shows over the slides). */
   presenting: boolean;
+  /** The board's note showing (lib/board-note's useBoardNote). */
+  note?: BoardNote | null;
 }): BoardStatus | null {
   const {
     readOnly,
@@ -68,6 +71,7 @@ export function useBoardStatus(params: {
     spotlight,
     selectionCount,
     presenting,
+    note = null,
   } = params;
   const compact = useCompactBoard();
   const coarse = useMediaQuery("(pointer: coarse)");
@@ -93,6 +97,14 @@ export function useBoardStatus(params: {
           armedTool,
           tagFilter,
           presenting,
+          note: note
+            ? {
+                text: note.text,
+                ...(note.action
+                  ? { action: { label: note.action.label, name: note.action.name } }
+                  : {}),
+              }
+            : null,
         },
         { compact, coarse }
       ),
@@ -109,6 +121,7 @@ export function useBoardStatus(params: {
       armedTool,
       tagFilter,
       presenting,
+      note,
       compact,
       coarse,
     ]
@@ -152,8 +165,14 @@ export function useSayBoardStatus(status: BoardStatus | null): void {
  * what it is doing now, with the one button that stops it ("Selecting
  * more · Done", "Following Sam · Stop", "Pen on · Done"). A compact board
  * shows every kind there, one at a time (lib/pick-status); wider screens
- * only Select more, as its pill did before, and a Reconnect, and on a
- * touch screen the connector's too.
+ * only Select more, as its pill did before, a Reconnect and a board note,
+ * and on a touch screen the connector's too.
+ *
+ * A board note ("Already tidy · OK", lib/board-note) wraps to two lines
+ * rather than truncate, so its meaning isn't cut, up to 28rem wide; where
+ * its words don't fit one line beside its button (a phone, a long action
+ * like "Tidy up instead"), the button goes under them, at the end, and the
+ * words take the slot's whole width.
  *
  * It sits where the connector banner does (CONNECTOR_BANNER_PLACE): above
  * the zoom controls on touch, bottom-centre with a mouse; on a compact
@@ -170,6 +189,7 @@ export function BoardStatusSlot({
   onAction: (id: BoardStatusId) => void;
 }) {
   if (!status) return null;
+  const note = status.id === "note";
   return (
     <div
       data-canvas-export-ignore="true"
@@ -180,11 +200,18 @@ export function BoardStatusSlot({
       // As wide as it says, up to the board less its margins. On touch it
       // starts 4.5rem in (CONNECTOR_BANNER_PLACE), where a width of its
       // own outranks its `right`, so the cap counts that start too: a
-      // long status truncates rather than run its button off the board.
-      className={`absolute ${CONNECTOR_BANNER_PLACE} ${STATUS_SLOT_WIDTH} ${STATUS_SLOT_COMPACT} flex items-center gap-1 rounded-full border border-accent/50 bg-card/95 py-0 pl-3 pr-0 text-xs font-mono text-text shadow-lg backdrop-blur-sm`}
+      // long status truncates rather than run its button off the board (a
+      // note wraps instead, its button going under it).
+      className={`absolute ${CONNECTOR_BANNER_PLACE} ${STATUS_SLOT_WIDTH} ${STATUS_SLOT_COMPACT} flex items-center gap-1 ${note ? "flex-wrap rounded-3xl pr-2" : "rounded-full pr-0"} border border-accent/50 bg-card/95 py-0 pl-3 text-xs font-mono text-text shadow-lg backdrop-blur-sm`}
       style={{ zIndex: BOARD_Z.statusSlot }}
     >
-      <span className="min-w-0 truncate">{status.text}</span>
+      <span
+        className={
+          note ? "min-w-0 max-w-[28rem] py-1.5 line-clamp-2 break-words" : "min-w-0 truncate"
+        }
+      >
+        {status.text}
+      </span>
       <button
         type="button"
         aria-label={status.action.name === status.action.label ? undefined : status.action.name}
@@ -199,7 +226,9 @@ export function BoardStatusSlot({
           }
           onAction(status.id);
         }}
-        className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3 font-semibold text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent"
+        // A note's button reaches the slot's end (its pr-2), beside the
+        // words or under them.
+        className={`${note ? "-mr-2 ml-auto " : ""}inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3 font-semibold text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent`}
       >
         {status.action.label}
       </button>
