@@ -9,6 +9,9 @@ import {
   ArrowRight,
   Type,
   PenTool,
+  Highlighter,
+  Eraser,
+  WandSparkles,
   GitBranch,
   Frame,
   Hand,
@@ -71,9 +74,10 @@ const tool = (
  *   2. Notes — Sticky + Card (the two text-bearing primitives)
  *   3. Shapes — Rectangle / Ellipse / Diamond / Triangle
  *   4. Lines — Line / Arrow / Connector
- *   5. Text & Pen — Text / Pen
- *   6. Containers — Frame / Kanban / Table / Mind map
- *   7. Interactive — Timer / Vote / Comment
+ *   5. Text
+ *   6. Pen — Pen / Highlighter / Eraser / Laser (the drawing kit)
+ *   7. Containers — Frame / Kanban / Table / Mind map
+ *   8. Interactive — Timer / Vote / Comment
  *
  * Without the grouping every tool sat in a single column with no visual
  * hierarchy, making it harder to find a known tool quickly and creating
@@ -109,10 +113,19 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
       tool("connector", "Connector", GitBranch, "C", true),
     ],
   },
+  { id: "text", label: "Text", tools: [tool("text", "Text", Type, "T")] },
   {
-    id: "text",
-    label: "Text & pen",
-    tools: [tool("text", "Text", Type, "T"), tool("freehand", "Pen", PenTool, "P", true)],
+    // The Highlighter draws see-through ink; the Eraser takes away the pen
+    // strokes it crosses and nothing else; the Laser points, its trail
+    // fading as everyone watches, and is never saved.
+    id: "pen",
+    label: "Pen",
+    tools: [
+      tool("freehand", "Pen", PenTool, "P", true),
+      tool("highlighter", "Highlighter", Highlighter, "I", true),
+      tool("eraser", "Eraser", Eraser, "E", true),
+      tool("laser", "Laser", WandSparkles, "X", true),
+    ],
   },
   {
     id: "containers",
@@ -141,6 +154,18 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
  */
 export const DIAGRAM_TOOL: ToolDef = tool("diagramShape", "Diagram shapes", Boxes);
 
+/**
+ * The Pen's kit: the Pen, the Highlighter, the Eraser and the Laser. A
+ * compact board's dock has one slot for them (the Pen's, showing the one
+ * armed), whose peek switches between them.
+ */
+export const PEN_KIT: readonly CanvasTool[] = ["freehand", "highlighter", "eraser", "laser"];
+
+/** Whether `id` is one of the Pen's kit (PEN_KIT). */
+export function isPenKitTool(id: CanvasTool): boolean {
+  return PEN_KIT.includes(id);
+}
+
 /** Every tool: the grouped ones in order, then the diagram shapes. */
 export const TOOL_CATALOG: readonly ToolDef[] = [
   ...TOOL_GROUPS.flatMap((g) => g.tools),
@@ -162,6 +187,19 @@ export interface ToolUse {
 }
 
 /**
+ * The tools that are modes, like Pan, rather than makers: the Eraser and
+ * the Laser. Each stays on until another tool is picked (a mouse's too),
+ * a press with one goes over whatever is under it (drawsOverObjects), and
+ * there's nothing of theirs to keep (isCreationTool).
+ */
+const SWEEPS: ReadonlySet<CanvasTool> = new Set<CanvasTool>(["eraser", "laser"]);
+
+/** The Eraser or the Laser: a mode whose drag sweeps over the board (SWEEPS). */
+export function isSweepTool(id: CanvasTool): boolean {
+  return SWEEPS.has(id);
+}
+
+/**
  * Whether a used tool stays armed rather than going back to Select: the
  * drawing tools (`touchArmed`) on touch and pen, so a second line or a few
  * pen strokes don't each need the tool picked again; and any tool while
@@ -169,7 +207,8 @@ export interface ToolUse {
  * compact board, a double-click on the rail or Q on the desktop layout.
  * Either layout shows it (the switch, or a lock on the rail's and the
  * dock's tool), so a window resized with it on still says so. With a
- * mouse and nothing kept, every tool goes back to Select, as it always did.
+ * mouse and nothing kept, every tool goes back to Select, as it always did,
+ * but the Eraser and the Laser (isSweepTool), which are modes.
  *
  * While a tool stays armed, what it made isn't selected: the selection's
  * handles and bars show only on Select, and a pen's next stroke would
@@ -179,7 +218,7 @@ export function toolStaysArmed(
   use: ToolUse,
   keepLocked: boolean = useBoardChromeStore.getState().keepToolLocked
 ): boolean {
-  if (keepLocked) return true;
+  if (keepLocked || isSweepTool(use.tool)) return true;
   const touchOrPen = use.pointerType === "touch" || use.pointerType === "pen";
   return touchOrPen && toolDef(use.tool).touchArmed;
 }
@@ -198,7 +237,9 @@ const PRESSES_OBJECTS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
  * (toolStaysArmed), its next stroke or shape goes over whatever is under
  * it (an eye inside a drawn circle, a note over a sticky) rather than
  * selecting that. A one-shot tool's press on an object, a mouse's
- * included, still selects the object, as it always did.
+ * included, still selects the object, as it always did. The Eraser's and
+ * the Laser's always go over (they stay armed): they never select, move or
+ * open what they cross.
  */
 export function drawsOverObjects(use: ToolUse): boolean {
   return placesOnBoard(use.tool) && toolStaysArmed(use);
@@ -222,9 +263,12 @@ export function resetToolAfterUse(setTool: (t: CanvasTool) => void, use: ToolUse
   return true;
 }
 
-/** Select and Pan: modes, never "kept" (there is nothing to place again). */
+/**
+ * Select, Pan, the Eraser and the Laser: modes, never "kept" (there is
+ * nothing to place again; the Eraser and the Laser stay on anyway).
+ */
 export function isCreationTool(id: CanvasTool): boolean {
-  return id !== "select" && id !== "hand";
+  return id !== "select" && id !== "hand" && !isSweepTool(id);
 }
 
 /**

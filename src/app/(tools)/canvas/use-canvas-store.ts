@@ -41,6 +41,11 @@ export type CanvasTool =
   | "arrow"
   | "text"
   | "freehand"
+  // The Pen's kit (Canvas round 2, PR 12): a see-through stroke, a stroke
+  // eraser, and a pointer whose fading trail is never saved.
+  | "highlighter"
+  | "eraser"
+  | "laser"
   | "connector"
   | "frame"
   | "comment"

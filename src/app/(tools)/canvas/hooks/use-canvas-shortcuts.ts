@@ -34,7 +34,11 @@ import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { fitRectsInto } from "../lib/board-safe-rect";
 import { canvasAuthor } from "../lib/canvas-author";
 import { objectsFromPaste, pastedCount } from "../lib/paste-objects";
-import { releaseToolLock, toggleToolLock as toggleKeptTool } from "../lib/tool-catalog";
+import {
+  isSweepTool,
+  releaseToolLock,
+  toggleToolLock as toggleKeptTool,
+} from "../lib/tool-catalog";
 import { selectToolStyles, useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
@@ -931,6 +935,13 @@ export function useCanvasShortcuts(params: {
         // A kept tool lets go, back to Select (the desktop layout's lock:
         // Q or a double-click on the rail).
         if (releaseToolLock(useCanvasStore.getState().setTool)) return;
+        // The Eraser and the Laser are modes, not kept tools: Esc puts
+        // them away too, back to Select (a drag of the Eraser's is its own
+        // Esc's: hooks/use-eraser).
+        if (isSweepTool(useCanvasStore.getState().tool)) {
+          useCanvasStore.getState().setTool("select");
+          return;
+        }
         if (selection.length > 0) clearSelection();
       },
       toggleToolLock: () => {

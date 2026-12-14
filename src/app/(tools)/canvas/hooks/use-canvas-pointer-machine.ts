@@ -78,8 +78,11 @@ import {
   makeConnector,
   makeDragDraft,
   makeFreehandDraft,
+  makeHighlighterDraft,
   makeLine,
 } from "../lib/create-object";
+import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
+import type { SweepGesture } from "../lib/sweep-gesture";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -168,8 +171,9 @@ export type PointerMachineRefs = {
  *    value so object-level code can write to it.
  *
  * Behaviour:
- *  - Pointer-down dispatches per tool: pan → marquee/lasso →
- *    line/arrow/freehand draft → connector cancel → comment thread →
+ *  - Pointer-down dispatches per tool: pan → marquee/lasso → the
+ *    Eraser's or the Laser's sweep (`sweeps`) → line/arrow/freehand
+ *    (Pen, Highlighter) draft → connector cancel → comment thread →
  *    drag-to-create draft → fall-through `addObjectAt` click-create.
  *  - A finger or a pen on an object with the Connector tool
  *    (onConnectorPress): a tap picks the source, or connects it to this
@@ -309,6 +313,12 @@ export function useCanvasPointerMachine(params: {
   settleParked?: () => void;
   log: LogFn;
   logActivity: (kind: string, summary: string) => void;
+  /**
+   * The Eraser's and the Laser's drags (hooks/use-eraser, hooks/use-laser):
+   * a press with either is theirs, wherever it lands, and so are its
+   * pointer's moves and lift. A pinch drops a finger's.
+   */
+  sweeps?: { eraser?: SweepGesture; laser?: SweepGesture };
 }): {
   onCanvasPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
   onCanvasPointerMove: (e: React.PointerEvent<HTMLDivElement>) => void;
@@ -392,7 +402,26 @@ export function useCanvasPointerMachine(params: {
     settleParked,
     log,
     logActivity,
+    sweeps,
   } = params;
+
+  // The sweeps as they are now, for the handlers and the cleanups.
+  const sweepsRef = useRef(sweeps);
+  sweepsRef.current = sweeps;
+  /** The sweep following `pointerId`'s press, if one is. */
+  const sweepOf = useCallback((pointerId: number): SweepGesture | undefined => {
+    const s = sweepsRef.current;
+    if (s?.eraser?.holds(pointerId)) return s.eraser;
+    if (s?.laser?.holds(pointerId)) return s.laser;
+    return undefined;
+  }, []);
+  /** Drops the sweeps on now whose pointer `ends` (all of them, left out). */
+  const cancelSweeps = useCallback((ends: (pointerType: string) => boolean = () => true) => {
+    for (const sweep of [sweepsRef.current?.eraser, sweepsRef.current?.laser]) {
+      const type = sweep?.pointerType();
+      if (sweep && type != null && ends(type)) sweep.cancel();
+    }
+  }, []);
 
   // Pan latches
   const isPanningRef = useRef(false);
@@ -568,6 +597,9 @@ export function useCanvasPointerMachine(params: {
       wetInkApiRef.current?.reset();
     }
     if (!keepsDrawing) createStartRef.current = null;
+    // A finger's Eraser or Laser drag goes (two fingers pan, and nothing it
+    // crossed is erased); a pen's goes on.
+    cancelSweeps(ends);
     // A finger's connector, tapped or pulled out, goes back to the source
     // picked before it; a pen's goes on.
     const cp = connectorPressRef.current;
@@ -606,6 +638,7 @@ export function useCanvasPointerMachine(params: {
     setPreviewCursor,
     dragGuidesRef,
     wetInkApiRef,
+    cancelSweeps,
   ]);
 
   // Native listeners: on the viewport, a pointerdown reaches them before
@@ -683,6 +716,7 @@ export function useCanvasPointerMachine(params: {
       createStartRef.current = null;
       dragSnapIndexRef.current = null;
       lastPointerRef.current = null;
+      cancelSweeps();
       // Clear the wet-ink preview too — without this, a mid-stroke board
       // switch leaves the previous stroke painted on the new board.
       // Intentionally read the LATEST ref value at cleanup time; the
@@ -705,6 +739,7 @@ export function useCanvasPointerMachine(params: {
     setDragGuides,
     setEditingObjectId,
     wetInkApiRef,
+    cancelSweeps,
   ]);
 
   // Cancel in-flight interactions when the tab is hidden. Without this,
@@ -723,6 +758,7 @@ export function useCanvasPointerMachine(params: {
       stopEdgePan();
       endTouchPress();
       connectorPressRef.current = null;
+      cancelSweeps();
       if (drag) setDrag(null);
       if (resize) setResize(null);
       if (rotation) setRotation(null);
@@ -770,6 +806,7 @@ export function useCanvasPointerMachine(params: {
     dragGuidesRef,
     spaceHeldRef,
     wetInkApiRef,
+    cancelSweeps,
   ]);
 
   /** Starts a touch press (touchPressRef) at `e`. */
@@ -858,6 +895,8 @@ export function useCanvasPointerMachine(params: {
    */
   const onTouchLongPress = useCallback(
     (p: { pointerId: number; clientX: number; clientY: number; pen?: true }) => {
+      // The Eraser or the Laser held still (pointing at something): no menu.
+      if (sweepOf(p.pointerId)) return true;
       if (p.pen) {
         // A pen held still. On bare board with Select, its marquee (not
         // begun) becomes the hold a finger's press does: lifting opens the
@@ -921,7 +960,7 @@ export function useCanvasPointerMachine(params: {
       if (d?.tap) setDrag({ ...d, tap: undefined });
       return false;
     },
-    [endTouchPress, setDrag, setSelection, setMarquee, clientToWorld, tool, readOnly]
+    [endTouchPress, setDrag, setSelection, setMarquee, clientToWorld, tool, readOnly, sweepOf]
   );
 
   // ─── Pointer down on empty canvas ────────────────────────────────────
@@ -1091,8 +1130,18 @@ export function useCanvasPointerMachine(params: {
 
       const world = clientToWorld(e.clientX, e.clientY);
 
+      // ─── The Eraser and the Laser: a sweep over what's under them ────
+      // Never a selection, a move or an edit of what they cross.
+      if (tool === "eraser" || tool === "laser") {
+        const sweep = tool === "eraser" ? sweepsRef.current?.eraser : sweepsRef.current?.laser;
+        if (!sweep || e.button !== 0) return;
+        sweep.press(e, world);
+        viewportRef.current?.setPointerCapture(e.pointerId);
+        return;
+      }
+
       // ─── Drag-to-draw: line / arrow / freehand ───────────────────────
-      if (tool === "line" || tool === "arrow" || tool === "freehand") {
+      if (tool === "line" || tool === "arrow" || tool === "freehand" || tool === "highlighter") {
         drawingPointerRef.current = e.pointerType;
       }
       // New objects come from lib/create-object: this board, the next z,
@@ -1123,6 +1172,14 @@ export function useCanvasPointerMachine(params: {
           wetInkApiRef.current?.begin({ color: pen.color, width: pen.width });
           wetInkApiRef.current?.push(world.x, world.y, pressure);
         }
+        viewportRef.current?.setPointerCapture(e.pointerId);
+        return;
+      }
+      if (tool === "highlighter") {
+        // A Pen stroke drawn see-through, as wide all along: no pressures,
+        // and no wet ink (its opaque preview would show under the stroke).
+        const style = styles.highlighter ?? DEFAULT_TOOL_STYLES.highlighter;
+        setDrawing(makeHighlighterDraft(create(), world, style));
         viewportRef.current?.setPointerCapture(e.pointerId);
         return;
       }
@@ -1586,6 +1643,13 @@ export function useCanvasPointerMachine(params: {
       // ~16 fps to stay under Supabase's 10-events/sec budget).
       publish({ cursor: world });
 
+      // ─── The Eraser's or the Laser's drag ────────────────────────────
+      const sweep = sweepOf(e.pointerId);
+      if (sweep) {
+        sweep.move(world);
+        return;
+      }
+
       // Track cursor for connector preview when a source is pending.
       if (pendingConnectorFromId) {
         setPreviewCursor(world);
@@ -1845,6 +1909,7 @@ export function useCanvasPointerMachine(params: {
       publish,
       setPreviewCursor,
       wetInkApiRef,
+      sweepOf,
     ]
   );
 
@@ -1869,6 +1934,17 @@ export function useCanvasPointerMachine(params: {
       // not show that yet, so don't read it).
       if (e.pointerType === "touch" && multiTouchRef.current) {
         cancelForPinch();
+        if (viewportRef.current?.hasPointerCapture?.(e.pointerId)) {
+          viewportRef.current.releasePointerCapture(e.pointerId);
+        }
+        return;
+      }
+      // The Eraser's or the Laser's drag ends: what the Eraser crossed goes,
+      // unless the browser took the pointer (a cancel erases nothing).
+      const sweep = sweepOf(e.pointerId);
+      if (sweep) {
+        if (e.type === "pointercancel") sweep.cancel();
+        else sweep.lift(clientToWorld(e.clientX, e.clientY));
         if (viewportRef.current?.hasPointerCapture?.(e.pointerId)) {
           viewportRef.current.releasePointerCapture(e.pointerId);
         }
@@ -2467,6 +2543,7 @@ export function useCanvasPointerMachine(params: {
       dragGuidesRef,
       wetInkApiRef,
       topZRef,
+      sweepOf,
     ]
   );
 

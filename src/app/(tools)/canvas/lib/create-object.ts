@@ -25,6 +25,8 @@ import { DIAGRAM_SHAPE_DEFAULT, DIAGRAM_SHAPE_KINDS } from "../components/object
 import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import {
   DEFAULT_TOOL_STYLES,
+  HIGHLIGHTER_OPACITY,
+  type HighlighterStyle,
   type LineStyle,
   type PenStyle,
   type ShapeStyle,
@@ -194,6 +196,19 @@ export function makeFreehandDraft(
     stroke: style.color,
     strokeWidth: style.width,
   };
+}
+
+/**
+ * A Highlighter stroke's first point: a pen stroke drawn see-through
+ * (HIGHLIGHTER_OPACITY), so the text under it shows. Never with pressures:
+ * a highlighter is as wide all along, whatever draws it.
+ */
+export function makeHighlighterDraft(
+  ctx: CreateContext,
+  at: Vec2,
+  style: HighlighterStyle = DEFAULT_TOOL_STYLES.highlighter
+): WhiteboardFreehand {
+  return { ...makeFreehandDraft(ctx, at, style), opacity: HIGHLIGHTER_OPACITY };
 }
 
 /** A frame, 640 x 400 when placed with a click. */

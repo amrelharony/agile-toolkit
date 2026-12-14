@@ -363,7 +363,7 @@ describe("ThumbDock", () => {
     expect(slot("Tools")).toHaveAttribute("aria-expanded", "true");
     const sheet = screen.getByTestId("tools-sheet");
     // The catalog's groups, as labelled tiles.
-    for (const group of ["Cursor", "Notes", "Shapes", "Lines", "Text & pen", "Containers"]) {
+    for (const group of ["Cursor", "Notes", "Shapes", "Lines", "Text", "Pen", "Containers"]) {
       expect(within(sheet).getByRole("region", { name: group })).toBeInTheDocument();
     }
     const rect = within(sheet).getByRole("button", { name: "Rectangle" });

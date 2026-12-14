@@ -105,6 +105,8 @@ interface ObjectRendererProps {
    */
   childCount?: number;
   dropTarget?: boolean;
+  /** An Eraser's drag has crossed this pen stroke: it fades until the drag ends. */
+  erasing?: boolean;
 }
 
 /**
@@ -139,6 +141,7 @@ function ObjectRendererImpl({
   lowDetail = false,
   childCount = 0,
   dropTarget = false,
+  erasing = false,
 }: ObjectRendererProps) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const use = (patch: Partial<WhiteboardObject>, change?: ClockChange) =>
@@ -208,7 +211,14 @@ function ObjectRendererImpl({
       return <LineObject object={o} selected={selected} onPointerDown={onPointerDown} />;
 
     case "freehand":
-      return <FreehandObject object={o} selected={selected} onPointerDown={onPointerDown} />;
+      return (
+        <FreehandObject
+          object={o}
+          selected={selected}
+          onPointerDown={onPointerDown}
+          erasing={erasing}
+        />
+      );
 
     case "image":
       return <ImageObject object={o} selected={selected} onPointerDown={onPointerDown} />;

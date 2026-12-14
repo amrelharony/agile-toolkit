@@ -91,6 +91,11 @@ import { pairTouchHitBox } from "../lib/touch-hit";
 import { collapseToggleBox } from "./objects/mind-map-node";
 import { timerButtonsBox } from "./objects/timer-object";
 import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
+import { LaserLayer } from "./laser-layer";
+import { useEraser } from "../hooks/use-eraser";
+import { useLaserPointer, useLaserStore, usePeerLasers } from "../hooks/use-laser";
+import { drawsOverObjects } from "../lib/tool-catalog";
+import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
 import { CanvasObjectMenu, type ObjectMenuApi } from "./canvas-object-menu";
@@ -182,6 +187,14 @@ const DOUBLE_CLICK_SLOP_PX = 6;
 
 /** No corner a finger's handles give way to (useHandleSubset's avoid). */
 const NO_HANDLES: readonly ResizeHandle[] = [];
+
+/**
+ * A finger's press with the tool armed now goes over what it's on, to draw,
+ * erase or point (lib/tool-catalog's drawsOverObjects): its double-tap
+ * neither opens an object nor fits the board.
+ */
+const fingerDraws = () =>
+  drawsOverObjects({ tool: useCanvasStore.getState().tool, pointerType: "touch" });
 
 interface WhiteboardCanvasProps {
   boardId: string;
@@ -1106,8 +1119,11 @@ export function WhiteboardCanvas({
     getCamera: () => useCanvasStore.getState().camera,
     onLongPress: (p) => boardLongPressRef.current(p),
     onObjectDoubleTap: (id, world) => objectDoubleTapRef.current(id, world),
-    // Bare board: fit into the safe rect (an empty board goes home).
+    // Bare board: fit into the safe rect (an empty board goes home). Not
+    // under a finger's armed drawing tool (fingerDraws): its taps draw,
+    // erase or point, and two of them move nothing.
     fit: () => {
+      if (fingerDraws()) return;
       if (objectsRef.current.length === 0) setCamera({ x: 0, y: 0, zoom: 1 });
       else boardView.fitToContent();
     },
@@ -1528,6 +1544,25 @@ export function WhiteboardCanvas({
     [readOnly, openBoardMenu, clientToWorld]
   );
 
+  // The Eraser's and the Laser's drags (Canvas round 2, PR 12), which the
+  // pointer machine hands their presses to. The Eraser takes only pen
+  // strokes, in one undo step per drag; the Laser's trail is never saved,
+  // riding on the presence cursor for everyone, guests included.
+  const reducedMotion = usePrefersReducedMotion();
+  const eraser = useEraser({
+    boardId,
+    getObjects: () => objectsRef.current,
+    removeMany,
+    pushSnapshot,
+    log,
+    logActivity,
+  });
+  const laser = useLaserPointer({ self, publish, reduced: reducedMotion });
+  usePeerLasers(members, self.id, reducedMotion);
+  // Another board: no trail of this one's stays on it.
+  useEffect(() => () => useLaserStore.getState().clear(), [boardId]);
+  const sweeps = useMemo(() => ({ eraser: eraser.gesture, laser }), [eraser.gesture, laser]);
+
   // The canvas pointer state machine owns the three viewport pointer
   // handlers + every ref they share (pan latches, lasso fast-path,
   // drag-create origin, snap index). Returns the refs that the
@@ -1602,6 +1637,7 @@ export function WhiteboardCanvas({
     settleParked: fresh.settleParked,
     log,
     logActivity,
+    sweeps,
   });
   useEffect(() => {
     boardLongPressRef.current = onTouchLongPress;
@@ -1965,9 +2001,13 @@ export function WhiteboardCanvas({
   );
 
   useEffect(() => {
-    // In Select more a tap adds or takes out, so two of them edit nothing.
+    // In Select more a tap adds or takes out, so two of them edit nothing;
+    // nor do two taps of a finger's armed drawing tool (a Pen's, the
+    // Eraser's, the Laser's), which go over what's under them, as a
+    // mouse's double-click with one does (onBoardDoubleClick: Select only).
     objectDoubleTapRef.current = (id, world) => {
-      if (!useBoardChromeStore.getState().selectMore) onObjectDoubleClick(id, world);
+      if (useBoardChromeStore.getState().selectMore || fingerDraws()) return;
+      onObjectDoubleClick(id, world);
     };
   }, [onObjectDoubleClick]);
 
@@ -2789,6 +2829,7 @@ export function WhiteboardCanvas({
         onTextMeasured={onObjectMeasured}
         lowDetail={lowDetail}
         dragFrom={drag?.initialRects ?? null}
+        erasing={eraser.erasing}
       />
 
       {/* Low-latency wet-ink preview for the in-progress freehand stroke. */}
@@ -3015,6 +3056,9 @@ export function WhiteboardCanvas({
       {/* Remote cursors + selection boxes from peers. Silent no-op when
           Supabase env vars aren't configured (solo mode). */}
       <CursorOverlay members={members} selfId={self.id} camera={camera} objectsById={objectsById} />
+      {/* Laser trails, this person's and their teammates' (guests see them
+          too): over the board and the presentation's lightbox. */}
+      <LaserLayer camera={camera} reduced={reducedMotion} />
 
       {/* Cursor-chat composer — extracted into its own component so
           per-keystroke setState doesn't re-render the entire canvas

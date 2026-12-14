@@ -151,6 +151,8 @@ export function CanvasWorldLayer(props: {
    * the frames it takes them into light up (lib/frame-membership).
    */
   dragFrom?: Readonly<Record<string, Rect>> | null;
+  /** The pen strokes an Eraser's drag has crossed so far (hooks/use-eraser). */
+  erasing?: ReadonlySet<string> | null;
 }) {
   const {
     camera,
@@ -181,6 +183,7 @@ export function CanvasWorldLayer(props: {
     onTextMeasured,
     lowDetail,
     dragFrom = null,
+    erasing = null,
   } = props;
 
   // Each sticky's low detail is its own boolean: a zoom draws a note again
@@ -225,6 +228,10 @@ export function CanvasWorldLayer(props: {
     o.type === "frame"
       ? { childCount: frameHeld.get(o.id) ?? 0, dropTarget: dropInto?.has(o.id) ?? false }
       : undefined;
+
+  // A stroke the Eraser's drag has crossed fades: its own boolean, as above.
+  const strokeProps = (o: WhiteboardObject) =>
+    erasing && o.type === "freehand" && erasing.has(o.id) ? { erasing: true } : undefined;
 
   // The connector's source, ringed while the Connector tool waits for
   // its target (a finger's tap or drag picked it, or a mouse's click).
@@ -301,6 +308,7 @@ export function CanvasWorldLayer(props: {
                 lowDetail={brief(o)}
                 hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
                 {...frameProps(o)}
+                {...strokeProps(o)}
                 selfId={selfId}
                 readOnly={readOnly}
               />
@@ -326,6 +334,7 @@ export function CanvasWorldLayer(props: {
                 lowDetail={brief(o)}
                 hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
                 {...frameProps(o)}
+                {...strokeProps(o)}
                 selfId={selfId}
                 readOnly={readOnly}
               />

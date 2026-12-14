@@ -16,7 +16,12 @@ import {
   type ResizeState,
   type RotationState,
 } from "../use-canvas-store";
-import { drawsOverObjects, placesOnBoard, resetToolAfterUse } from "../lib/tool-catalog";
+import {
+  drawsOverObjects,
+  isSweepTool,
+  placesOnBoard,
+  resetToolAfterUse,
+} from "../lib/tool-catalog";
 import { frameCarry, frameMembers, isHoldingFrame } from "../lib/frame-membership";
 import { createGestureStep } from "../lib/gesture-step";
 import {
@@ -591,6 +596,9 @@ export function useObjectInteractions(params: {
   const onObjectDoubleClick = useCallback(
     (id: string, world?: Vec2) => {
       if (readOnly) return;
+      // The Eraser's and the Laser's presses go over what they're on: two
+      // of them open nothing, whichever way their double-click comes.
+      if (isSweepTool(useCanvasStore.getState().tool)) return;
       const obj = objectsById.get(id);
       if (!obj) return;
       // A card's title and a frame's name open too. A table opens the

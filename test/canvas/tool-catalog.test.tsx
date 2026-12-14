@@ -11,11 +11,18 @@ import { render, screen, within } from "@testing-library/react";
 
 import {
   DIAGRAM_TOOL,
+  PEN_KIT,
   TOOL_CATALOG,
   TOOL_GROUPS,
+  drawsOverObjects,
+  isCreationTool,
+  isSweepTool,
+  keepTool,
   resetToolAfterUse,
   toolDef,
+  toolStaysArmed,
 } from "@/app/(tools)/canvas/lib/tool-catalog";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
 import type { CanvasTool } from "@/app/(tools)/canvas/use-canvas-store";
 import { defaultCanvasShortcuts } from "@/lib/whiteboard/keyboard";
@@ -33,6 +40,9 @@ const EVERY_TOOL: Record<CanvasTool, true> = {
   arrow: true,
   text: true,
   freehand: true,
+  highlighter: true,
+  eraser: true,
+  laser: true,
   connector: true,
   frame: true,
   comment: true,
@@ -46,9 +56,9 @@ const EVERY_TOOL: Record<CanvasTool, true> = {
 };
 
 describe("the tool catalog", () => {
-  it("holds 20 grouped tools plus the diagram shapes, each once", () => {
+  it("holds 23 grouped tools plus the diagram shapes, each once", () => {
     const grouped = TOOL_GROUPS.flatMap((g) => g.tools);
-    expect(grouped).toHaveLength(20);
+    expect(grouped).toHaveLength(23);
     expect(TOOL_CATALOG).toEqual([...grouped, DIAGRAM_TOOL]);
     const ids = TOOL_CATALOG.map((t) => t.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -61,7 +71,8 @@ describe("the tool catalog", () => {
       ["sticky", "card"],
       ["rect", "ellipse", "diamond", "triangle"],
       ["line", "arrow", "connector"],
-      ["text", "freehand"],
+      ["text"],
+      ["freehand", "highlighter", "eraser", "laser"],
       ["frame", "kanban", "table", "mindMap"],
       ["timer", "voting", "comment"],
     ]);
@@ -72,12 +83,24 @@ describe("the tool catalog", () => {
     expect(toolDef("freehand")).toMatchObject({ label: "Pen", shortcut: "P" });
   });
 
+  it("gives the Pen's group its kit: Highlighter (I), Eraser (E) and Laser (X)", () => {
+    const pen = TOOL_GROUPS.find((g) => g.id === "pen");
+    expect(pen?.label).toBe("Pen");
+    expect(pen?.tools.map((t) => t.id)).toEqual([...PEN_KIT]);
+    expect(toolDef("highlighter")).toMatchObject({ label: "Highlighter", shortcut: "I" });
+    expect(toolDef("eraser")).toMatchObject({ label: "Eraser", shortcut: "E" });
+    expect(toolDef("laser")).toMatchObject({ label: "Laser", shortcut: "X" });
+  });
+
   it("arms only the drawing tools on touch", () => {
     expect(TOOL_CATALOG.filter((t) => t.touchArmed).map((t) => t.id)).toEqual([
       "line",
       "arrow",
       "connector",
       "freehand",
+      "highlighter",
+      "eraser",
+      "laser",
     ]);
   });
 
@@ -115,8 +138,10 @@ describe("the tool catalog", () => {
 });
 
 describe("resetToolAfterUse", () => {
-  it("puts every tool back on Select with a mouse, as before the catalog", () => {
+  it("puts every tool back on Select with a mouse, as before the catalog, but the modes", () => {
     for (const t of TOOL_CATALOG) {
+      // The Eraser and the Laser are modes, as Pan is: they stay on.
+      if (isSweepTool(t.id)) continue;
       for (const pointerType of [undefined, "mouse"]) {
         const setTool = vi.fn();
         expect(resetToolAfterUse(setTool, { tool: t.id, pointerType })).toBe(true);
@@ -124,6 +149,29 @@ describe("resetToolAfterUse", () => {
         expect(setTool).toHaveBeenCalledWith("select");
       }
     }
+  });
+
+  it("keeps the Eraser and the Laser on for every pointer, and nothing of theirs is kept", () => {
+    useBoardChromeStore.setState({ keepToolLocked: false });
+    for (const id of ["eraser", "laser"] as const) {
+      expect(isSweepTool(id)).toBe(true);
+      expect(isCreationTool(id)).toBe(false);
+      expect(keepTool(id)).toBe(false);
+      for (const pointerType of [undefined, "mouse", "touch", "pen"]) {
+        const setTool = vi.fn();
+        expect(resetToolAfterUse(setTool, { tool: id, pointerType })).toBe(false);
+        expect(setTool).not.toHaveBeenCalled();
+        expect(toolStaysArmed({ tool: id, pointerType }, false)).toBe(true);
+        // A press on a sticky, a shape or a frame goes on to the board: it
+        // never selects, moves or opens what it's on.
+        expect(drawsOverObjects({ tool: id, pointerType })).toBe(true);
+      }
+    }
+    // The Highlighter is a pen: a mouse's stroke goes back to Select, a
+    // finger's keeps it on, and only then does its press go over objects.
+    expect(isSweepTool("highlighter")).toBe(false);
+    expect(drawsOverObjects({ tool: "highlighter", pointerType: "mouse" })).toBe(false);
+    expect(drawsOverObjects({ tool: "highlighter", pointerType: "touch" })).toBe(true);
   });
 
   it("leaves the drawing tools armed on touch and pen, and puts the rest back", () => {
