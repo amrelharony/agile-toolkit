@@ -413,7 +413,12 @@ export function VotingSection({ sel, onPatch }: SectionProps) {
       className="flex w-64 flex-col gap-2"
       data-testid="voting-scale-popover"
       trigger={
-        <ChipButton label={`Voting scale: ${preset ? preset.name : name}`}>
+        // Named by what it shows ("Fib"), so a voice command finds it; the
+        // preset's full name in its title.
+        <ChipButton
+          label={`Voting scale: ${name}`}
+          title={`Voting scale: ${preset ? preset.name : name}`}
+        >
           <span className="font-mono">{name}</span>
         </ChipButton>
       }

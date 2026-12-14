@@ -264,15 +264,23 @@ describe("the desktop bar (1440 x 900)", () => {
   it("keeps to its tab stops, the scale folded into one chip", () => {
     renderBar([votingFixture({ options: FIB })]);
     expect(tabStops(bar()).length).toBeLessThanOrEqual(BAR_BUDGET.voting);
-    expect(
-      within(bar()).getByRole("button", { name: "Voting scale: Fibonacci scale" })
-    ).toBeVisible();
+    const chip = within(bar()).getByRole("button", { name: "Voting scale: Fib" });
+    expect(chip).toBeVisible();
+    // Named by what it shows, so "click Fib" finds it; the full name is its title.
+    expect(chip).toHaveTextContent("Fib");
+    expect(chip).toHaveAttribute("title", "Voting scale: Fibonacci scale");
+  });
+
+  it("names a dot vote's chip by what it shows too", () => {
+    renderBar([votingFixture({ options: ["+1", "+2", "+3"] })]);
+    const chip = within(bar()).getByRole("button", { name: "Voting scale: Dots" });
+    expect(chip).toHaveTextContent("Dots");
   });
 
   it("a preset or a comma list starts the next round with no votes", async () => {
     const v = votingFixture({ id: "v", options: FIB, round: 1, votes: { a: "3" } });
     const onPatch = renderBar([v]);
-    fireEvent.click(within(bar()).getByRole("button", { name: "Voting scale: Fibonacci scale" }));
+    fireEvent.click(within(bar()).getByRole("button", { name: "Voting scale: Fib" }));
     const pop = await screen.findByTestId("voting-scale-popover");
     expect(within(pop).getByRole("button", { name: "Fibonacci scale" })).toHaveAttribute(
       "aria-pressed",
@@ -285,7 +293,7 @@ describe("the desktop bar (1440 x 900)", () => {
         patch: { options: ["XS", "S", "M", "L", "XL"], votes: {}, revealed: false, round: 2 },
       },
     ]);
-    fireEvent.click(within(bar()).getByRole("button", { name: "Voting scale: Fibonacci scale" }));
+    fireEvent.click(within(bar()).getByRole("button", { name: "Voting scale: Fib" }));
     const field = within(await screen.findByTestId("voting-scale-popover")).getByRole("textbox", {
       name: "Vote options, separated by commas",
     });
@@ -299,7 +307,7 @@ describe("the desktop bar (1440 x 900)", () => {
 
   it("Escape in the comma list sets nothing", async () => {
     const onPatch = renderBar([votingFixture({ id: "v", options: FIB })]);
-    fireEvent.click(within(bar()).getByRole("button", { name: "Voting scale: Fibonacci scale" }));
+    fireEvent.click(within(bar()).getByRole("button", { name: "Voting scale: Fib" }));
     const field = within(await screen.findByTestId("voting-scale-popover")).getByRole("textbox");
     field.focus();
     fireEvent.change(field, { target: { value: "yes, no" } });
@@ -385,7 +393,7 @@ describe("on the board", () => {
   it("a new scale that clears votes offers an Undo, which brings them back", async () => {
     setBoard([vote, note], ["v"]);
     renderBoard();
-    fireEvent.click(screen.getByRole("button", { name: "Voting scale: Fibonacci scale" }));
+    fireEvent.click(screen.getByRole("button", { name: "Voting scale: Fib" }));
     const pop = await screen.findByTestId("voting-scale-popover");
     fireEvent.click(within(pop).getByRole("button", { name: "T-shirt sizes" }));
     expect(find("v")).toMatchObject({ options: ["XS", "S", "M", "L", "XL"], votes: {}, round: 1 });
@@ -412,7 +420,7 @@ describe("on the board", () => {
   it("a scale picked with no votes in offers nothing to undo in a toast", async () => {
     setBoard([{ ...vote, votes: {} }], ["v"]);
     renderBoard();
-    fireEvent.click(screen.getByRole("button", { name: "Voting scale: Fibonacci scale" }));
+    fireEvent.click(screen.getByRole("button", { name: "Voting scale: Fib" }));
     const pop = await screen.findByTestId("voting-scale-popover");
     fireEvent.click(within(pop).getByRole("button", { name: "T-shirt sizes" }));
     expect(undo.last).toBeNull();

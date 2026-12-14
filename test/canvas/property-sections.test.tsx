@@ -618,7 +618,7 @@ describe("pressed states", () => {
     // A vote's scale is one chip on the bar (PR 11), naming the preset it
     // has; its popover shows that preset picked.
     renderBar([votingFixture({ options: ["1", "2", "3", "5", "8", "13", "?", "☕"] })]);
-    fireEvent.click(screen.getByRole("button", { name: "Voting scale: Fibonacci scale" }));
+    fireEvent.click(screen.getByRole("button", { name: "Voting scale: Fib" }));
     const voting = await screen.findByRole("group", { name: "Voting scale" });
     expect(within(voting).getByRole("button", { name: "Fibonacci scale" })).toHaveAttribute(
       "aria-pressed",
