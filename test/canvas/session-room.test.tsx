@@ -175,6 +175,23 @@ describe("a join, answered by one peer", () => {
     expect(gus.session).toEqual(sam.session);
   });
 
+  it("a guest whose own board hasn't come leaves the answer to a peer that has it", async () => {
+    // My delay before Cal's: I would answer first.
+    expect(answerDelayMs("abe", "bea", false) + 40).toBeLessThan(
+      answerDelayMs("cal", "bea", false)
+    );
+    const { channel, hook } = mount({ me: "abe", anchor: "owner", join: true });
+    // My join went out before anyone was here: my board hasn't come.
+    await run(channel, 20);
+    expect(hook.result.current.synced).toBe(false);
+    sessionPeer("cal", channel, { initial: many(3), session: ownerRecord() });
+    const bea = sessionPeer("bea", channel);
+    bea.join();
+    await run(channel);
+    expect(answersFor(channel, "bea").map((a) => a.from)).toEqual(["cal"]);
+    expect(bea.objects.map((o) => o.id)).toEqual(["s0", "s1", "s2"]);
+  });
+
   it("a viewer hands on the record, never an object", async () => {
     const start = many(2);
     const { channel } = mount({ me: "viewer", anchor: "owner", readOnly: true, start });

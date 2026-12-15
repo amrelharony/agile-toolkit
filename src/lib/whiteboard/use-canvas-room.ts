@@ -467,6 +467,10 @@ export function useCanvasRoom({
         roomRef.current.broadcast("whiteboard:session", msg);
         return;
       }
+      // A guest whose own board hasn't come yet has nothing to hand on:
+      // its empty (or partial) board would tell the joiner its board had
+      // come, and hold the answer of a peer that has it.
+      if (joinRef.current && !syncedRef.current) return;
       // The board as this peer has it, in runs; an empty board is one
       // empty run, which still tells the joiner it has come.
       const list = boardSlice(boardId);
