@@ -51,7 +51,7 @@ import { WALL_KIND_SETUP } from "@/app/(tools)/audience-wall/kinds";
 import { saveWallRound } from "@/app/(tools)/audience-wall/save";
 import { updateWall, useAudienceWallStore } from "@/lib/audience-wall/store";
 import { liveWall } from "@/lib/audience-wall/live";
-import type { WallKind } from "@/lib/audience-wall/model";
+import { mergeSessionPosts, type WallKind } from "@/lib/audience-wall/model";
 import type { HandoffLink } from "@/lib/stores/workspace-types";
 import { registry } from "@/lib/actions/registry";
 import "@/lib/actions/tools/audience-wall";
@@ -473,6 +473,51 @@ describe("saveWallRound saved again", () => {
     expect(walls()[0].posts.map((p) => p.text)).toEqual(["Long status meetings", "Late reviews"]);
     undoFirst();
     expect(walls()).toEqual([]);
+  });
+
+  it("keeps a merge the host made on the saved wall when the round is saved again", () => {
+    saveWallRound({ ...RESULT, roundId: "round_resave_03" }, "answers", { log: history.log });
+    const first = walls()[0];
+    const late = first.posts.find((p) => p.text === "Late reviews")!;
+    const meetings = first.posts.find((p) => p.text === "Long status meetings")!;
+    // On the saved wall (its Duplicates panel), not in the room.
+    updateWall(first.id, (s) => mergeSessionPosts(s, late.id, meetings.id));
+    expect(walls()[0].posts.map((p) => [p.text, p.merged])).toEqual([
+      ["Long status meetings", ["Late reviews"]],
+    ]);
+
+    saveWallRound(
+      {
+        ...RESULT,
+        roundId: "round_resave_03",
+        posts: [...RESULT.posts, { text: "Status emails", votes: 1, merged: [] }],
+      },
+      "answers",
+      { log: history.log }
+    );
+    expect(walls()).toHaveLength(1);
+    expect(walls()[0].posts.map((p) => [p.text, p.votes, p.merged])).toEqual([
+      ["Long status meetings", 3, ["Late reviews"]],
+      ["Status emails", 1, []],
+    ]);
+  });
+
+  it("follows the room when a merge the room made is taken back before the round is saved again", () => {
+    saveWallRound(
+      {
+        ...RESULT,
+        roundId: "round_resave_04",
+        posts: [{ text: "Long status meetings", votes: 3, merged: ["Late reviews"] }],
+      },
+      "answers",
+      { log: history.log }
+    );
+    saveWallRound({ ...RESULT, roundId: "round_resave_04" }, "answers", { log: history.log });
+    expect(walls()).toHaveLength(1);
+    expect(walls()[0].posts.map((p) => [p.text, p.merged])).toEqual([
+      ["Long status meetings", []],
+      ["Late reviews", []],
+    ]);
   });
 
   it("adds a new wall when the one it made was deleted since", () => {
