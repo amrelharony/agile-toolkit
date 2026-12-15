@@ -61,10 +61,18 @@ export function topLockedAt(
 }
 
 /**
+ * Whether only a marquee or lasso round all of `o` takes it: a locked
+ * object (a page in the background) or a frame (a section of the board,
+ * whose body a press starts a marquee on), so one drawn inside it picks
+ * up what's on it, not it.
+ */
+function takenWhole(o: WhiteboardObject, byId: ReadonlyMap<string, WhiteboardObject>): boolean {
+  return o.type === "frame" || isUserLocked(o, byId);
+}
+
+/**
  * Whether a marquee over `rect` takes `o`: any overlap does, but a locked
- * object (a column frame, a page in the background) only when the
- * marquee holds all of it, so a marquee drawn inside one doesn't pick it
- * up with what's on it.
+ * object or a frame only when the marquee holds all of it (takenWhole).
  */
 export function marqueeTakes(
   o: WhiteboardObject,
@@ -73,7 +81,7 @@ export function marqueeTakes(
 ): boolean {
   // normalizedRect: an up-left line has negative w/h.
   const box = normalizedRect(o);
-  return isUserLocked(o, byId) ? aabbContains(rect, box) : aabbIntersect(rect, box);
+  return takenWhole(o, byId) ? aabbContains(rect, box) : aabbIntersect(rect, box);
 }
 
 /** marqueeTakes for a lasso (`flat`: its points, x and y in turn). */
@@ -83,7 +91,7 @@ export function lassoTakes(
   byId: ReadonlyMap<string, WhiteboardObject>
 ): boolean {
   const box = normalizedRect(o);
-  if (!isUserLocked(o, byId)) return rectOverlapsPolygon(box, flat);
+  if (!takenWhole(o, byId)) return rectOverlapsPolygon(box, flat);
   const { x, y, w, h } = box;
   return [
     { x, y },

@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { Ellipsis, GitBranchPlus, Palette, Pencil, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { useDotVoting } from "@/lib/whiteboard/dot-vote-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
   ROVING_TOOLBAR_ATTR,
@@ -13,8 +14,13 @@ import {
 import { useCanvasStore } from "../use-canvas-store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
-import { NO_SELECTION_ACTIONS, useSelectionActions } from "../hooks/use-selection-actions";
+import {
+  NO_SELECTION_ACTIONS,
+  frameMenuOptions,
+  useSelectionActions,
+} from "../hooks/use-selection-actions";
 import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
+import { useIsFacilitator } from "../hooks/use-board-session";
 import { isInlineEditable } from "../hooks/use-contextual-shortcuts";
 import { DOCK_SLOT_REM, dockWidthRem } from "../lib/thumb-dock-layout";
 import { isUserLocked } from "../lib/locked-background";
@@ -103,13 +109,19 @@ export function useHasSelectedObjects(): boolean {
  * Whether a compact board's bottom row has the selection bar in place of
  * the thumb dock: something is selected with the Select tool, on a board
  * this person can edit (a commenter or a viewer gets no edit actions;
- * the status slot's Done still clears their selection).
+ * the status slot's Done still clears their selection). Not while they
+ * place dots in a dot vote (hooks/use-dot-vote): that is a mode of its
+ * own, whose status and Done are in the status slot over the dock. A
+ * facilitator's slot has Reveal there, not Done, so theirs stays: they
+ * run the board while the room votes, and place dots on it the same.
  */
 export function useSelectionBarShown(): boolean {
   const edit = useOpenCanvasActions();
   const selected = useHasSelectedObjects();
   const select = useCanvasStore((s) => s.tool === "select");
-  return edit !== null && selected && select;
+  const voting = useDotVoting();
+  const facilitating = useIsFacilitator();
+  return edit !== null && selected && select && !(voting && !facilitating);
 }
 
 /**
@@ -142,7 +154,8 @@ export function SelectionActionBar() {
   const ref = useRef<HTMLDivElement>(null);
   useBottomBarFocus(ref);
   const allLocked = objects.length > 0 && objects.every((o) => o.locked);
-  const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, { allLocked });
+  const frameOptions = frameMenuOptions(objects);
+  const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, { allLocked, ...frameOptions });
   // Delete passes by what its user locked (lib/locked-background): with
   // only that selected it would do nothing, so it's off, and says why. A
   // live board's cards keep it, as it says where to change them.
@@ -240,10 +253,18 @@ export function SelectionActionBar() {
               />
             );
           case "delete":
+            // A frame's Delete leaves what it holds, which its name says to
+            // a screen reader and in its tooltip; the slot shows "Delete",
+            // as "Delete frame" is wider than it.
             return (
               <Slot
                 key={slot}
-                label={actions.delete.label}
+                label={
+                  frameOptions.frames === 0
+                    ? actions.delete.label
+                    : `${actions.delete.label}, ${frameOptions.frames === 1 ? "its" : "their"} contents stay`
+                }
+                name="Delete"
                 icon={actions.delete.icon}
                 destructive
                 disabled={nothingDeletes}
@@ -259,6 +280,7 @@ export function SelectionActionBar() {
 
 function Slot({
   label,
+  name = label,
   icon: Icon,
   title,
   popup,
@@ -268,8 +290,10 @@ function Slot({
   destructive = false,
   onClick,
 }: {
-  /** Its name: shown under the icon, and its aria-label. */
+  /** Its name: its aria-label, and shown under the icon unless `name` is given. */
   label: string;
+  /** A shorter name to show under the icon, where `label` wouldn't fit. */
+  name?: string;
   icon: LucideIcon;
   title?: string;
   /** It opens a sheet (Style, More), open now or not. */
@@ -290,7 +314,7 @@ function Slot({
       aria-expanded={popup ? popup.open : undefined}
       title={title ?? label}
       disabled={disabled}
-      data-selection-slot={label}
+      data-selection-slot={name}
       // A slot that opens a sheet takes focus, for the sheet to give back.
       onMouseDown={popup ? undefined : keepBoardFocus}
       onClick={onClick}
@@ -305,7 +329,7 @@ function Slot({
     >
       <Icon className="h-5 w-5" aria-hidden="true" />
       <span aria-hidden="true" className={S.name}>
-        {label}
+        {name}
       </span>
     </button>
   );

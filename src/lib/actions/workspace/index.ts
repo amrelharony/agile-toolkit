@@ -243,6 +243,7 @@ import { RESPONDENT_MAX, VERBATIM_MAX, normalizeTags, tagsProblem } from "@/lib/
 import { withMirroredCheckIns } from "@/lib/okrs/progress";
 import { targetClashes } from "@/lib/opportunity-tree/model";
 import { isDay } from "@/lib/notebook/model";
+import { savedSession, validateSession } from "@/lib/whiteboard/session";
 import { CATEGORY_MAX, CAUSE_COUNT_MAX } from "@/lib/root-cause/model";
 import { kickoffCatalogProblem } from "@/lib/kickoff/model";
 import { communityCatalogProblem } from "@/lib/community/charter";
@@ -4967,9 +4968,31 @@ const WhiteboardSchema = z.object({
   name: z.string(),
   defaultCamera: z.object({ x: z.number(), y: z.number(), zoom: z.number() }).optional(),
   template: z.string().optional(),
+  // Listed so an update keeps it (the parse drops what it doesn't list);
+  // read by the CRUD's prepare (boardSession), never by the schema.
+  session: z
+    .unknown()
+    .optional()
+    .describe(
+      "The board session the owner's canvas saved (who runs the board, its settings). Leave it as it is."
+    ),
   createdAt: z.string(),
   updatedAt: z.string(),
 }) as unknown as z.ZodType<Whiteboard>;
+
+/**
+ * A board's session (lib/whiteboard/session) as the board keeps it: a
+ * record for this board, its live run never kept, or none. The owner's
+ * canvas saves it; an update carries it through as it was.
+ */
+function boardSession(next: Whiteboard): Whiteboard {
+  if (next.session === undefined) return next;
+  const read = validateSession(next.session, next.id);
+  const out: Whiteboard = { ...next };
+  if (read) out.session = savedSession(read);
+  else delete out.session;
+  return out;
+}
 
 defineCrudActions<Whiteboard>({
   toolId: "workspace.whiteboard",
@@ -4978,6 +5001,7 @@ defineCrudActions<Whiteboard>({
   selectAll: () => ws().whiteboards ?? [],
   upsert: (x) => ws().upsertWhiteboard(x),
   remove: (id) => ws().removeWhiteboard(id),
+  prepare: (next) => boardSession(next),
   // A board id names its Realtime channels (tool:canvas:room:<id>), so it
   // must not be guessable: nanoid's full 21 characters (~126 bits).
   generateId: () => `wb_${nanoid()}`,

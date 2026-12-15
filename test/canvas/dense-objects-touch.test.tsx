@@ -1035,13 +1035,14 @@ describe("votes and timers", () => {
     expect(option).toHaveClass("min-touch-coarse", "min-w-8");
     expect(option.style.minWidth).toBe("");
     expect(option.style.height).toBe("32px");
-    for (const name of ["Vote 3", "Reveal votes", "Reset votes", "Start timer", "Reset timer"]) {
+    // A round runs Reveal, then New round (PR 11): no Hide or Reset now.
+    for (const name of ["Vote 3", "Reveal votes", "Start timer", "Reset timer"]) {
       const button = screen.getByRole("button", { name });
       expect(button).toHaveAttribute("data-board-control");
       // Their rows are the controls' too, gaps and all.
       expect(button.parentElement).toHaveAttribute("data-board-control");
     }
-    for (const name of ["Vote 3", "Reveal votes", "Reset votes"]) {
+    for (const name of ["Vote 3", "Reveal votes"]) {
       expect(screen.getByRole("button", { name })).toHaveClass("min-touch-coarse");
     }
   });

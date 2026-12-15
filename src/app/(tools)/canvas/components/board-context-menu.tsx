@@ -3,6 +3,7 @@
 import { useState, type RefObject } from "react";
 import {
   ClipboardPaste,
+  EyeOff,
   Keyboard,
   LockOpen,
   Maximize2,
@@ -10,7 +11,9 @@ import {
   MessageSquareText,
   SquareDashedMousePointer,
   StickyNote,
+  Timer,
   Type,
+  Vote,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -102,18 +105,38 @@ export function boardMenuPadding(insets: BoardMenuPadding): BoardMenuPadding {
 const ROW_H = 44;
 const SIDE_OFFSET = 12;
 
+/** Rows a menu has beyond its role's (BoardContextMenu's own). */
+export interface BoardMenuExtras {
+  /** A facilitator's Session timer…, after a separator. */
+  sessionTimer?: boolean;
+  /** A facilitator's Dot vote…, with the session timer's row. */
+  dotVote?: boolean;
+  /** A facilitator's Private writing…, with the session timer's row. */
+  privateWriting?: boolean;
+}
+
 /**
  * The menu's size on touch: its 44 px rows, a separator between groups
  * and its padding; as wide as an editor's six 44 px reactions, which
  * are its widest row.
  */
-export function boardMenuSize(role: BoardRole): { width: number; height: number } {
+export function boardMenuSize(
+  role: BoardRole,
+  extras: BoardMenuExtras = {}
+): { width: number; height: number } {
   const groups = boardMenuItems(role);
   const rows = groups.reduce((n, g) => n + g.length, 0);
   const reacts = groups.some((g) => g.includes("react"));
   return {
     width: reacts ? 6 * ROW_H + 10 : 160,
-    height: rows * ROW_H + (groups.length - 1) * 9 + 8,
+    height:
+      rows * ROW_H +
+      (groups.length - 1) * 9 +
+      8 +
+      (extras.sessionTimer || extras.dotVote || extras.privateWriting ? 9 : 0) +
+      (extras.sessionTimer ? ROW_H : 0) +
+      (extras.dotVote ? ROW_H : 0) +
+      (extras.privateWriting ? ROW_H : 0),
   };
 }
 
@@ -144,9 +167,10 @@ export function boardMenuPlacement(
   at: { clientX: number; clientY: number },
   board: { left: number; top: number; width: number; height: number },
   screen: { width: number; height: number },
-  pad: BoardMenuPadding = BOARD_MENU_COLLISION_PADDING
+  pad: BoardMenuPadding = BOARD_MENU_COLLISION_PADDING,
+  extras: BoardMenuExtras = {}
 ): BoardMenuPlacement {
-  const { width, height } = boardMenuSize(role);
+  const { width, height } = boardMenuSize(role, extras);
   // The board on screen, less its chrome.
   const inBoard = {
     left: Math.max(board.left, 0) + pad.left,
@@ -212,6 +236,17 @@ interface BoardContextMenuProps {
   onUnlock?: () => void;
   /** Opens the keyboard shortcuts: a row for it, last (a mouse's menu only). */
   onShowShortcuts?: () => void;
+  /**
+   * Opens the board's session timer (session-timer-sheet): a row for it,
+   * before the keyboard shortcuts, for the board's facilitators. A guest
+   * co-facilitator has no board toolbar or Board menu: this is their way
+   * to start one.
+   */
+  onSessionTimer?: () => void;
+  /** Opens the dot vote's sheet (dot-vote-sheet): a row for it, the board's facilitators'. */
+  onDotVote?: () => void;
+  /** Opens private writing's sheet (private-writing-sheet): a row for it, the board's facilitators'. */
+  onPrivateWriting?: () => void;
 }
 
 /**
@@ -221,7 +256,8 @@ interface BoardContextMenuProps {
  * wider board, or Shift+F10 with nothing selected. Its rows: paste, add
  * a sticky or text there, comment, cursor chat and reactions, select all
  * or Select more, fit; Unlock first for a hold on a locked object (a
- * finger's way to it), and the keyboard shortcuts last for a mouse.
+ * finger's way to it), the session timer, the dot vote and private
+ * writing for a facilitator, and the keyboard shortcuts last for a mouse.
  *
  * Portalled into the board's portal host (board-portal-host), which
  * carries the board's theme; it keeps the theme class (`board-stage`) for
@@ -238,6 +274,9 @@ export function BoardContextMenu({
   viewportRef,
   onUnlock,
   onShowShortcuts,
+  onSessionTimer,
+  onDotVote,
+  onPrivateWriting,
 }: BoardContextMenuProps) {
   const groups = boardMenuItems(role);
   // The point it opened at, kept as it closes: Radix plays the menu's way
@@ -348,6 +387,25 @@ export function BoardContextMenu({
             })}
           </DropdownMenuGroup>
         ))}
+        {(onSessionTimer || onDotVote || onPrivateWriting) && <DropdownMenuSeparator />}
+        {onSessionTimer && (
+          <DropdownMenuItem className={ITEM} onSelect={onSessionTimer}>
+            <Timer aria-hidden="true" />
+            Session timer…
+          </DropdownMenuItem>
+        )}
+        {onDotVote && (
+          <DropdownMenuItem className={ITEM} onSelect={onDotVote}>
+            <Vote aria-hidden="true" />
+            Dot vote…
+          </DropdownMenuItem>
+        )}
+        {onPrivateWriting && (
+          <DropdownMenuItem className={ITEM} onSelect={onPrivateWriting}>
+            <EyeOff aria-hidden="true" />
+            Private writing…
+          </DropdownMenuItem>
+        )}
         {onShowShortcuts && (
           <DropdownMenuItem className={ITEM} onSelect={onShowShortcuts}>
             <Keyboard aria-hidden="true" />

@@ -136,6 +136,12 @@ describe("the board's edit API", () => {
         "zoomToSelection",
         "openLink",
         "unlockObjects",
+        // A frame's menu rows (canvas round 2 PR 10).
+        "tidyContents",
+        "selectContents",
+        "setFrameStickyColor",
+        "toggleFrameAlone",
+        "deleteWithContents",
       ].sort()
     );
     unmount();

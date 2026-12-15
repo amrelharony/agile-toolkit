@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, type CSSProperties } from "react";
+import { memo, useMemo, type CSSProperties, type ReactNode } from "react";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { ClockChange } from "../lib/widget-use";
@@ -9,6 +9,9 @@ import { ObjectRenderer } from "./object-renderer";
 import { MindMapEdges } from "./mind-map-edges";
 import { BOARD_ZOOM_VAR } from "../lib/thin-stroke-hit";
 import { stickyDrawnTextTooSmall } from "../lib/fit-text";
+import { dropTargets, frameCounts } from "../lib/frame-membership";
+import type { DotVoteView } from "../hooks/use-dot-vote";
+import { DotVoteContext, type DotVoteKeys } from "./objects/sticky-dot-vote";
 
 // Module-scope dimmed-wrapper style for tag-filter dimming. Hoisted
 // out of the render path so a 1000-object board doesn't allocate
@@ -145,6 +148,17 @@ export function CanvasWorldLayer(props: {
    * draw their colour and first line (ObjectRenderer, lib/sticky-font).
    */
   lowDetail?: boolean;
+  /**
+   * Where a drag's objects started (its initialRects), while one is on:
+   * the frames it takes them into light up (lib/frame-membership).
+   */
+  dragFrom?: Readonly<Record<string, Rect>> | null;
+  /** The pen strokes an Eraser's drag has crossed so far (hooks/use-eraser). */
+  erasing?: ReadonlySet<string> | null;
+  /** A dot vote running: what each sticky it covers shows (hooks/use-dot-vote). */
+  dotVote?: DotVoteView | null;
+  /** The dot buttons' shared part, while this person places dots (sticky-dot-vote). */
+  dotVoteKeys?: DotVoteKeys | null;
 }) {
   const {
     camera,
@@ -174,6 +188,10 @@ export function CanvasWorldLayer(props: {
     sentBadges,
     onTextMeasured,
     lowDetail,
+    dragFrom = null,
+    erasing = null,
+    dotVote = null,
+    dotVoteKeys = null,
   } = props;
 
   // Each sticky's low detail is its own boolean: a zoom draws a note again
@@ -206,13 +224,44 @@ export function CanvasWorldLayer(props: {
     return out;
   }, [objects]);
 
+  // What each frame holds, for its tab's count, and the frames a drag is
+  // taking objects into: each frame is handed its own number and boolean,
+  // never the map or the set, as with mindMapParents above.
+  const frameHeld = useMemo(() => frameCounts(objects), [objects]);
+  const dropInto = useMemo(
+    () => (dragFrom ? dropTargets(objects, dragFrom) : null),
+    [objects, dragFrom]
+  );
+  const frameProps = (o: WhiteboardObject) =>
+    o.type === "frame"
+      ? { childCount: frameHeld.get(o.id) ?? 0, dropTarget: dropInto?.has(o.id) ?? false }
+      : undefined;
+
+  // A stroke the Eraser's drag has crossed fades: its own boolean, as above.
+  const strokeProps = (o: WhiteboardObject) =>
+    erasing && o.type === "freehand" && erasing.has(o.id) ? { erasing: true } : undefined;
+
+  // The dot buttons' shared part (the dots left, the cast), for them alone.
+  const withKeys = (layer: ReactNode) => (
+    <DotVoteContext.Provider value={dotVoteKeys}>{layer}</DotVoteContext.Provider>
+  );
+
+  // A dot vote's numbers for each sticky it covers, as above: a dot placed
+  // draws again only the note whose numbers changed.
+  const dotProps = (o: WhiteboardObject) => {
+    if (!dotVote || o.type !== "sticky") return undefined;
+    const count = dotVote.counts.get(o.id);
+    if (count === undefined) return undefined;
+    return { dotsCount: count, dotsMine: dotVote.mine?.get(o.id) };
+  };
+
   // The connector's source, ringed while the Connector tool waits for
   // its target (a finger's tap or drag picked it, or a mouse's click).
   const connectorSource = pendingConnectorFromId
     ? objects.find((o) => o.id === pendingConnectorFromId)
     : undefined;
 
-  return (
+  return withKeys(
     <div
       // Amr never steps aside for the board's own objects: they move with
       // the camera (mascot-nudge's AMR_PASS_ATTR). Only this layer and the
@@ -280,6 +329,9 @@ export function CanvasWorldLayer(props: {
                 onTextMeasured={onTextMeasured}
                 lowDetail={brief(o)}
                 hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
+                {...frameProps(o)}
+                {...strokeProps(o)}
+                {...dotProps(o)}
                 selfId={selfId}
                 readOnly={readOnly}
               />
@@ -304,6 +356,9 @@ export function CanvasWorldLayer(props: {
                 onTextMeasured={onTextMeasured}
                 lowDetail={brief(o)}
                 hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
+                {...frameProps(o)}
+                {...strokeProps(o)}
+                {...dotProps(o)}
                 selfId={selfId}
                 readOnly={readOnly}
               />
@@ -337,8 +392,11 @@ export function CanvasWorldLayer(props: {
         )}
         {/* In-progress drawing preview — rendered through the same
             renderer as committed objects so what-you-see-is-what-you-
-            get during drag. */}
-        {drawing && <ObjectRenderer key="drawing-preview" object={drawing} selected={false} />}
+            get during drag. As this person's (`selfId`): a sticky drawn
+            out in private writing is their own, not a teammate's. */}
+        {drawing && (
+          <ObjectRenderer key="drawing-preview" object={drawing} selected={false} selfId={selfId} />
+        )}
       </div>
     </div>
   );

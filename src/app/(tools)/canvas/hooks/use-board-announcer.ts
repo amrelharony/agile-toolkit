@@ -59,14 +59,20 @@ export function clearBoardAnnouncement(): void {
  */
 export function useBoardAnnouncer(
   selection: readonly string[],
-  objectsById: ReadonlyMap<string, WhiteboardObject>
+  objectsById: ReadonlyMap<string, WhiteboardObject>,
+  /** Who wrote the one sticky selected, where the board says so: said with it. */
+  author: string | null = null,
+  /** The dot-vote count the one sticky selected shows, where a vote covers it (describeObject). */
+  votes?: number
 ): string {
   const selectionText = useMemo(
     () =>
       describeSelection(
-        selection.map((id) => objectsById.get(id)).filter((o): o is WhiteboardObject => !!o)
+        selection.map((id) => objectsById.get(id)).filter((o): o is WhiteboardObject => !!o),
+        author,
+        votes
       ),
-    [selection, objectsById]
+    [selection, objectsById, author, votes]
   );
   const latest = useSyncExternalStore(
     subscribe,

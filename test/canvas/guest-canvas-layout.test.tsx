@@ -27,6 +27,8 @@ const h = vi.hoisted(() => ({
   realtime: true,
   // The board's edit API, which the stubbed board doesn't publish.
   edit: null as unknown,
+  // The props the board was given.
+  props: null as null | Record<string, unknown>,
 }));
 
 vi.mock("@/lib/realtime/supabase-client", () => ({ isRealtimeAvailable: () => h.realtime }));
@@ -38,11 +40,9 @@ vi.mock("@/app/(tools)/canvas/components/whiteboard-canvas", async () => {
   const { useEffect } = await import("react");
   return {
     // Reports its measured size, as the real board does once it lays out.
-    WhiteboardCanvas: ({
-      onViewportSize,
-    }: {
-      onViewportSize?: (s: { w: number; h: number }) => void;
-    }) => {
+    WhiteboardCanvas: (props: { onViewportSize?: (s: { w: number; h: number }) => void }) => {
+      const { onViewportSize } = props;
+      h.props = props;
       useEffect(() => {
         onViewportSize?.(h.size);
       }, [onViewportSize]);
@@ -76,7 +76,9 @@ import { stickyFixture } from "./object-fixtures";
 const PROFILE = { id: "guest-1", displayName: "Guest", color: "#888888" };
 
 function renderGuest(role: "editor" | "viewer" | "commenter" = "editor") {
-  return render(<GuestCanvasClient boardId="board-1" role={role} profile={PROFILE} />);
+  return render(
+    <GuestCanvasClient boardId="board-1" role={role} profile={PROFILE} ownerId="owner-1" />
+  );
 }
 
 beforeEach(() => {
@@ -92,6 +94,12 @@ afterEach(() => {
 });
 
 describe("guest board chrome", () => {
+  it("hands the board the invite's owner, the board session's anchor (PR 13)", async () => {
+    renderGuest("viewer");
+    await screen.findByTestId("whiteboard");
+    expect(h.props).toMatchObject({ isGuest: true, ownerId: "owner-1", readOnly: true });
+  });
+
   it("gives the tool rail a full-size, click-through box, like the zoom controls", async () => {
     renderGuest();
     const rail = await screen.findByRole("toolbar", { name: "Canvas tools" });

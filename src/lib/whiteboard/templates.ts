@@ -125,8 +125,18 @@ export function templateBuilders(build: TemplateBuildContext = {}) {
       w = 200,
       h = 160
     ) => makeSticky(next(), { x, y, w, h }, { content, style: { color } }),
-    frame: (x: number, y: number, w: number, h: number, label: string, fill?: string) =>
-      makeFrame(next(), { x, y, w, h }, label, fill),
+    frame: (
+      x: number,
+      y: number,
+      w: number,
+      h: number,
+      label: string,
+      fill?: string,
+      stickyColor?: string
+    ) => {
+      const frame = makeFrame(next(), { x, y, w, h }, label, fill);
+      return stickyColor ? { ...frame, stickyColor } : frame;
+    },
     text: (
       x: number,
       y: number,

@@ -13,6 +13,7 @@ import { objectLink, openWebLink, webLink } from "@/app/(tools)/canvas/lib/objec
 import {
   cardFixture,
   embedFixture,
+  freehandFixture,
   imageFixture,
   lineFixture,
   shapeFixture,
@@ -172,6 +173,25 @@ describe("style-clip", () => {
     // No outline is a shape's own: a line with none would vanish.
     const bare = shapeFixture("rect", { stroke: "transparent", strokeWidth: 2 });
     expect(stylePatchFor(lineFixture("line", { strokeWidth: 2 }), styleOf(bare)!)).toBeNull();
+  });
+
+  it("carries a highlight's see-through ink to a pen stroke and back, never to a line", () => {
+    const pen = freehandFixture({ id: "p", stroke: "#111111", strokeWidth: 3 });
+    const mark = freehandFixture({ id: "h", stroke: "#facc15", strokeWidth: 20, opacity: 0.35 });
+    expect(stylePatchFor(pen, styleOf(mark)!)).toEqual({
+      stroke: "#facc15",
+      strokeWidth: 20,
+      opacity: 0.35,
+    });
+    // A pen stroke's opaque ink: the highlight's opacity goes (unset is opaque).
+    const back = stylePatchFor(mark, styleOf(pen)!)!;
+    expect(back).toEqual({ stroke: "#111111", strokeWidth: 3, opacity: undefined });
+    expect(Object.prototype.hasOwnProperty.call(back, "opacity")).toBe(true);
+    // A line takes the colour and width, but stays opaque.
+    expect(stylePatchFor(lineFixture("line", { strokeWidth: 2 }), styleOf(mark)!)).toEqual({
+      stroke: "#facc15",
+      strokeWidth: 20,
+    });
   });
 
   it("is null when nothing would change, or the kind takes no style", () => {

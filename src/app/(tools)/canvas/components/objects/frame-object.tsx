@@ -3,7 +3,9 @@
 /**
  * Frame object view. Extracted verbatim from object-renderer's `case "frame"` —
  * a dashed container with an editable label tab and, when selected, the
- * speaker-notes affordance (wired via onMutate).
+ * speaker-notes affordance (wired via onMutate). The tab counts what the
+ * frame holds ("Glad · 7", lib/frame-membership), and the frame lights up
+ * while a drag is taking objects into it.
  */
 
 import React from "react";
@@ -21,9 +23,15 @@ export function FrameObject({
   onDoubleClick,
   onCommitEdit,
   onMutate,
+  childCount = 0,
+  dropTarget = false,
 }: ObjectViewBaseProps & {
   object: WhiteboardFrame;
   onMutate?: (id: string, patch: Partial<WhiteboardObject>) => void;
+  /** What it holds, its text boxes aside. */
+  childCount?: number;
+  /** A drag is taking objects into it. */
+  dropTarget?: boolean;
 }) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const dblClick = () => onDoubleClick?.(o.id);
@@ -34,6 +42,16 @@ export function FrameObject({
           "0 0 0 2px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)",
       }
     : undefined;
+  // Where a drag's objects will land: a solid accent edge and a wash.
+  const dropStyle = dropTarget
+    ? {
+        border: "2px solid var(--accent)",
+        boxShadow: "inset 0 0 0 9999px color-mix(in srgb, var(--accent) 8%, transparent)",
+      }
+    : undefined;
+  // A mouse's press on an unselected frame's body starts a marquee (its
+  // tab takes the frame), so only a selected one shows it moves.
+  const grabs = !editing && !o.locked;
 
   return (
     // Pointer surface only: keyboard users select objects with Tab and
@@ -43,6 +61,7 @@ export function FrameObject({
     <div
       data-canvas-object-kind="frame"
       data-canvas-object-id={o.id}
+      data-drop-target={dropTarget ? "true" : undefined}
       onPointerDown={editing ? undefined : handle}
       onDoubleClick={dblClick}
       style={{
@@ -57,9 +76,10 @@ export function FrameObject({
         background: o.fill ?? "transparent",
         zIndex: o.z,
         pointerEvents: "auto",
-        cursor: editing ? "text" : o.locked ? "default" : "move",
+        cursor: editing ? "text" : grabs && selected ? "move" : "default",
         opacity: o.locked ? 0.85 : 1,
         ...selectionStyle,
+        ...dropStyle,
       }}
     >
       {/* Label tab above the frame. Bumped from 12 → 14 px so it's
@@ -88,6 +108,7 @@ export function FrameObject({
           minHeight: 20,
           display: "flex",
           alignItems: "center",
+          cursor: grabs ? "move" : undefined,
         }}
         // Stop drag from starting when the user clicks the label tab
         // to enter edit mode.
@@ -106,6 +127,11 @@ export function FrameObject({
           />
         ) : (
           o.label || <span style={{ opacity: 0.5 }}>Frame</span>
+        )}
+        {!editing && childCount > 0 && (
+          <span data-frame-count="" style={{ opacity: 0.7, whiteSpace: "pre" }}>
+            {` · ${childCount}`}
+          </span>
         )}
         {/* A live story map is read-only here: point to where it's edited. */}
         {!editing && isStoryMapBoard(o) && (

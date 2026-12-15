@@ -28,12 +28,14 @@ import { cn } from "@/lib/utils";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { AMR_SHEET_ATTR, isAmrSheetOpen } from "@/lib/layout/amr-sheet";
 import { readHeaderBottom } from "@/lib/layout/use-visible-area";
+import { useBoardSessionStore } from "@/lib/whiteboard/session-store";
 import { useVoiceInputState, type VoiceInput } from "../hooks/use-voice-input";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { measureChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
 import { SAFE_RECT_AMR } from "../lib/board-safe-rect";
 import { BoardSurface } from "./board-portal-host";
+import { SESSION_TIMER_PILL_ATTR } from "./session-timer-pill";
 
 interface Props {
   /** The board's dictation (useVoiceInput in canvas-client). */
@@ -62,18 +64,26 @@ export const SPOT_MIN_W = 160;
  * side each is on. Never over the site's header (`headerBottom`, its
  * bottom edge on screen, 0 out of sight): with the page scrolled so the
  * board's top is under it, they stand 8 px under the header, and the room
- * and what's in the way are reckoned there. Null where the stage has no
- * such room on screen (scrolled off, or too narrow): they stay at the
- * screen's foot then (AT_FOOT).
+ * and what's in the way are reckoned there. Under what already stands at
+ * the stage's top centre (`under`: the session timer's pill), 8 px down,
+ * so its countdown and its controls stay in sight while the mic is open.
+ * Null where the stage has no such room on screen (scrolled off, or too
+ * narrow): they stay at the screen's foot then (AT_FOOT).
  */
 export function voiceSpotInStage(
   stage: Box,
   insets: Readonly<{ top: number; left: number }>,
   avoid: readonly Box[],
   screenH: number,
-  headerBottom = 0
+  headerBottom = 0,
+  under: readonly Box[] = []
 ): { top: number; left: number; maxWidth: number } | null {
-  const top = Math.round(Math.max(stage.top + insets.top + 8, headerBottom + 8));
+  let top = Math.round(Math.max(stage.top + insets.top + 8, headerBottom + 8));
+  for (const u of under) {
+    if (u.right <= stage.left || u.left >= stage.right) continue;
+    if (u.bottom <= top || u.top >= top + SPOT_H) continue;
+    top = Math.round(u.bottom + 8);
+  }
   if (top + SPOT_H > Math.min(stage.bottom, screenH)) return null;
   let left = stage.left + insets.left + 8;
   let right = stage.right - 8;
@@ -116,12 +126,16 @@ function useStageSpot(
       const avoid = Array.from(document.querySelectorAll<HTMLElement>(SPOT_AVOID)).map((el) =>
         el.getBoundingClientRect()
       );
+      const under = Array.from(
+        document.querySelectorAll<HTMLElement>(`[${SESSION_TIMER_PILL_ATTR}]`)
+      ).map((el) => el.getBoundingClientRect());
       const at = voiceSpotInStage(
         stage.getBoundingClientRect(),
         measureChromeInsets(stage),
         avoid,
         window.innerHeight,
-        readHeaderBottom()
+        readHeaderBottom(),
+        under
       );
       setSpot((prev) => {
         if (!at) return null;
@@ -287,11 +301,11 @@ const OVER_AMR_SHEET = cn(
  * hidden behind a sheet is one people forget is still recording.
  *
  * On a board that isn't compact (a tablet, a desktop) they stand inside
- * the board's stage (`stageRef`), under its toolbar, clear of the rail,
- * an open panel, the Find bar and Amr (voiceSpotInStage), not at the
- * screen's foot over the zoom bar and the page; still in the host,
- * positioned from the stage's box. Where the stage has no room on screen,
- * the foot as before.
+ * the board's stage (`stageRef`), under its toolbar and the session
+ * timer's pill, clear of the rail, an open panel, the Find bar and Amr
+ * (voiceSpotInStage), not at the screen's foot over the zoom bar and the
+ * page; still in the host, positioned from the stage's box. Where the
+ * stage has no room on screen, the foot as before.
  */
 export function VoiceStatus({
   voice,
@@ -304,6 +318,8 @@ export function VoiceStatus({
   const { connecting, listening, active, liveText, interim, error } = useVoiceInputState(voice);
   const sheet = useBoardChromeStore((s) => s.sheet);
   const findOpen = useBoardChromeStore((s) => s.findOpen);
+  // The session timer's pill coming and going (it stands under it).
+  const timerOn = useBoardSessionStore((s) => s.session?.timer !== undefined);
   const boardSheetOpen = sheet !== null;
   const amrSheetOpen = useSyncExternalStore(subscribeAmrSheet, isAmrSheetOpen, () => false);
   const compact = useCompactBoard();
@@ -311,6 +327,7 @@ export function VoiceStatus({
   const inStage = useStageSpot(stageRef, !compact && !amrSheetOpen && (active || !!error), [
     sheet,
     findOpen,
+    timerOn,
   ]);
   const spot = inStage
     ? BOARD_Z.voiceListening

@@ -130,6 +130,27 @@ describe("a mouse's double-click", () => {
     expect(editing()).toBeNull();
   });
 
+  it("on an unselected frame's body is the board's, as a finger's is; its name tab renames it", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    doubleClick(objectEl("f1"), 550, 190);
+    expect(editing()).toBeNull();
+    const tab = objectEl("f1").querySelector<HTMLElement>("[data-canvas-title-tab]")!;
+    expect(tab).toBeTruthy();
+    doubleClick(tab, 420, 30);
+    expect(editing()).toBe("f1");
+  });
+
+  it("with Shift or Cmd on a frame's body takes the frame, as its press does, and renames it", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    // The first press adds the frame, the second takes it out again: it
+    // ends unselected, but neither press went through it to the board.
+    doubleClick(objectEl("f1"), 550, 190, "mouse", undefined, { shiftKey: true });
+    expect(editing()).toBe("f1");
+    act(() => useCanvasStore.setState({ editingObjectId: null, selection: [] }));
+    doubleClick(objectEl("f1"), 550, 190, "mouse", undefined, { metaKey: true });
+    expect(editing()).toBe("f1");
+  });
+
   it("edits nothing with an armed tool, whose presses go over what's under them", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     // Kept, the Pen's stroke and the Sticky's new note go over the sticky

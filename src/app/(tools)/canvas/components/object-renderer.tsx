@@ -97,6 +97,23 @@ interface ObjectRendererProps {
    * only as it crosses (canvas-world-layer, lib/sticky-font).
    */
   lowDetail?: boolean;
+  /**
+   * How many things a frame holds, for its tab ("Glad · 7"), and whether
+   * a drag is taking objects into it (its highlight). Frames only, worked
+   * out upstream (canvas-world-layer, lib/frame-membership) and handed as
+   * a number and a boolean, so the memo holds.
+   */
+  childCount?: number;
+  dropTarget?: boolean;
+  /** An Eraser's drag has crossed this pen stroke: it fades until the drag ends. */
+  erasing?: boolean;
+  /**
+   * A dot vote on a sticky (hooks/use-dot-vote): this person's dots on it
+   * while they place dots, and the count it shows while a vote covers it.
+   * Numbers, worked out upstream (canvas-world-layer), so the memo holds.
+   */
+  dotsMine?: number;
+  dotsCount?: number;
 }
 
 /**
@@ -129,6 +146,11 @@ function ObjectRendererImpl({
   stickyNextNeedsText,
   onTextMeasured,
   lowDetail = false,
+  childCount = 0,
+  dropTarget = false,
+  erasing = false,
+  dotsMine,
+  dotsCount,
 }: ObjectRendererProps) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const use = (patch: Partial<WhiteboardObject>, change?: ClockChange) =>
@@ -147,6 +169,9 @@ function ObjectRendererImpl({
           onStickyNext={readOnly ? undefined : onStickyNext}
           stickyNextNeedsText={stickyNextNeedsText}
           lowDetail={lowDetail}
+          dotsMine={dotsMine}
+          dotsCount={dotsCount}
+          selfId={selfId}
         />
       );
 
@@ -188,6 +213,8 @@ function ObjectRendererImpl({
           onDoubleClick={onDoubleClick}
           onCommitEdit={onCommitEdit}
           onMutate={onMutate}
+          childCount={childCount}
+          dropTarget={dropTarget}
         />
       );
 
@@ -196,7 +223,14 @@ function ObjectRendererImpl({
       return <LineObject object={o} selected={selected} onPointerDown={onPointerDown} />;
 
     case "freehand":
-      return <FreehandObject object={o} selected={selected} onPointerDown={onPointerDown} />;
+      return (
+        <FreehandObject
+          object={o}
+          selected={selected}
+          onPointerDown={onPointerDown}
+          erasing={erasing}
+        />
+      );
 
     case "image":
       return <ImageObject object={o} selected={selected} onPointerDown={onPointerDown} />;
