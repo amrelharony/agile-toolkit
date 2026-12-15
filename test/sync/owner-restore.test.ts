@@ -106,7 +106,7 @@ function makeCloud() {
           return { data: out, error: null };
         }
         if (table === "user_entities") {
-          const rows = [...userEntities.values()]
+          const rows = Array.from(userEntities.values())
             .filter((r) => r.kind === filters.kind)
             .filter((r) => filters.deleted === undefined || r.deleted === filters.deleted)
             .filter((r) => gtId === null || r.entity_id > gtId)
@@ -121,7 +121,10 @@ function makeCloud() {
           return { data: rows, error: null };
         }
         // user_state listed by key.
-        return { data: [...userState.keys()].map((store_key) => ({ store_key })), error: null };
+        return {
+          data: Array.from(userState.keys()).map((store_key) => ({ store_key })),
+          error: null,
+        };
       };
       const b: Record<string, unknown> = {
         select: () => b,
@@ -182,7 +185,7 @@ function makeCloud() {
     userState.set(key, { payload, updated_at: stamp(), client_id: "peer" });
 
   const liveStories = () =>
-    [...userEntities.values()]
+    Array.from(userEntities.values())
       .filter((r) => r.kind === STORY && !r.deleted)
       .map((r) => (r.payload as { title: string }).title)
       .sort();
@@ -196,7 +199,7 @@ class MapStorage {
     return this.records.size;
   }
   key(i: number) {
-    return [...this.records.keys()][i] ?? null;
+    return Array.from(this.records.keys())[i] ?? null;
   }
   getItem(k: string) {
     return this.records.get(k) ?? null;
