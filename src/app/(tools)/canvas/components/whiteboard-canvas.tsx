@@ -643,7 +643,11 @@ export function WhiteboardCanvas({
   });
   const authorsShown = useAuthorsShown();
   // The owner or a co-facilitator: the session timer's controls are theirs.
-  const facilitating = useIsFacilitator();
+  // On /canvas a read-only board is its owner previewing a role (?view=,
+  // their own share link), so it shows only that role's board: none of
+  // them. A guest co-facilitator runs the board from whatever role it has.
+  const facilitator = useIsFacilitator();
+  const facilitating = facilitator && (isGuest || !readOnly);
 
   const channelName = boardId ? `tool:canvas:presence:${boardId}` : null;
   // R11-fix: unify identities. useCanvasRoom uses localStorage-backed

@@ -1704,6 +1704,24 @@ describe("on the board", () => {
     expect(screen.getByTestId("session-timer-sheet")).toBeInTheDocument();
   });
 
+  it("the owner previewing a role (?view=, read-only) sees that role's board: no Session timer…, a pill with no controls", () => {
+    render(
+      <BoardPortalHost>
+        <WhiteboardCanvas boardId={BOARD} readOnly canComment />
+      </BoardPortalHost>
+    );
+    // Started where they edit (the store's own call): still theirs.
+    act(() => void startBoardTimer(180_000, "Retro"));
+    fireEvent.keyDown(screen.getByRole("application"), { key: "F10", shiftKey: true });
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getAllByRole("menuitem").length).toBeGreaterThan(0);
+    expect(within(menu).queryByRole("menuitem", { name: "Session timer…" })).toBeNull();
+    expect(pill()).toHaveTextContent("Retro");
+    expect(within(pill()).queryAllByRole("button")).toEqual([]);
+    act(() => useBoardChromeStore.getState().openSheet("sessionTimer"));
+    expect(screen.queryByTestId("session-timer-sheet")).toBeNull();
+  });
+
   it("a phone's facilitator gets its last minute in the status slot, +1m there adding one", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
