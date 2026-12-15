@@ -1369,6 +1369,60 @@ class ConsolidatedRange(Base):
         self.assertTrue(skipped["AAW-050"]["problems"][0].startswith("broken.zip isn't a readable zip"))
 
 
+class OutOfRunDuplicates(Base):
+    """Outside the run, an archived copy is ranked and compared only as far as the run read it."""
+
+    def setUp(self):
+        super().setUp()
+        single = [(1672, 941)], [WIDE[3][0]]
+        a = [Piece(5, "Kept", (1254, 1254), GRID_SIZES, GRID[3]),
+             Piece(20, "Beside A Kept One", (1672, 941), *single, "16:9")]
+        b = [Piece(30, "Never Opened", (1254, 1254), GRID_SIZES, GRID[3]),
+             Piece(31, "Never Opened Either", (1672, 941), *single, "16:9")]
+        archive = build_archive(self.tmp / "Consolidated.zip", [("a.zip", "A", a), ("b.zip", "A", b)])
+        # Byte copies of the archive's layout-A zips read as batches, and other art for AAW-031.
+        self.sources = []
+        with zipfile.ZipFile(archive) as z:
+            for member in ("a.zip", "b.zip"):
+                self.sources.append(self.tmp / f"Same_{member}")
+                self.sources[-1].write_bytes(z.read(member))
+        self.sources.append(build_zip(self.tmp / "Weekly_2026-01-01.zip", [Edition(31, layout=WIDE)]))
+        self.sources.append(archive)  # given last: on a full tie with its byte copies, it wins
+
+    def dups(self, out, *extra):
+        code, printed, report = self.write(self.sources, *extra, out=self.out(out))
+        self.assertEqual(code, 0, printed)
+        md = (self.out(out) / "report.md").read_text(encoding="utf-8")
+        return {d["episode_id"]: d for d in report["duplicates"]}, md
+
+    def test_in_the_run_every_copy_is_ranked_and_compared(self):
+        dups, _ = self.dups("all")
+        self.assertEqual(sorted(dups), ["AAW-005", "AAW-020", "AAW-030", "AAW-031"])
+        for eid, d in dups.items():
+            zip_name = "a.zip" if eid in ("AAW-005", "AAW-020") else "b.zip"
+            self.assertEqual((d["winner"], d["decided_by"], d["art_differs"], d["not_opened"]),
+                             (f"Consolidated.zip > {zip_name}", "order given", eid == "AAW-031", []), eid)
+
+    def test_outside_the_run_a_copy_in_a_zip_not_opened_is_neither_ranked_nor_compared(self):
+        dups, md = self.dups("to-10", "--to", "10")
+        b = "Consolidated.zip > b.zip"
+        self.assertEqual({eid: (d["in_run"], d["winner"], d["decided_by"], d["art_differs"], d["not_opened"])
+                          for eid, d in dups.items()}, {
+            "AAW-005": (True, "Consolidated.zip > a.zip", "order given", False, []),
+            # a.zip was opened for AAW-005: AAW-020 ranks as in the run, its art compared as the indexes list it.
+            "AAW-020": (False, "Consolidated.zip > a.zip", "order given", False, []),
+            # b.zip holds nothing the run keeps: no newest file to rank its copies by, no panel checksums.
+            "AAW-030": (False, None, None, None, [b]),
+            "AAW-031": (False, None, None, True, [b]),  # its strips' checksums differ: that much is known
+        })
+        self.assertIn("- AAW-020: Consolidated.zip > a.zip wins over Same_a.zip by order given; art identical "
+                      "(outside this run)\n", md)
+        self.assertIn(f"- AAW-030: in Same_b.zip, {b}; not ranked, this run didn't open {b}; art not compared "
+                      "(outside this run)\n", md)
+        self.assertIn(f"- AAW-031: in Same_b.zip, Weekly_2026-01-01.zip, {b}; not ranked, this run didn't open {b}; "
+                      "art differs (outside this run)\n", md)
+
+
 class ArchiveParts(unittest.TestCase):
     def test_a_combined_note_is_found_by_its_whole_id(self):
         for first, second in (("1000", "100"), ("100", "1000")):

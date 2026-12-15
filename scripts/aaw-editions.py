@@ -84,7 +84,10 @@ edition's nested zip; never a parent's; with none, the date of its newest file),
 then its Part_NN number, then its newest file's time, then the order the
 --source options were given.
 Every duplicate is listed with the rule that decided it. Copies that differ yet
-tie on all of these (two zips in one folder source, say) are an error.
+tie on all of these (two zips in one folder source, say) are an error. An
+edition outside the run with a copy in an archive's nested zip that the run
+didn't open is listed unranked (that zip's newest file is unknown), its art
+compared by the strips' checksums alone.
 
 Every panel's and strip's SHA-256 is checked against the csvs. An edition with a
 missing, unreadable or mismatched file is skipped and listed, and the run ends
@@ -440,6 +443,20 @@ def decided_by(winner, runner_up):
         if a != b:
             return ORDER_RULES[i]
     return ORDER_RULES[-1]
+
+
+def art_differs(copies):
+    """
+    Whether the copies' art differs, by the checksums they list; None when that
+    can't be told: their strips match, but an archived copy's panels went unread
+    (its zip wasn't opened, or not for that edition).
+    """
+    sigs = {c.art_sig for c in copies}
+    if len({sig[0] for sig in sigs}) > 1:
+        return True
+    if any(sig[1] is None for sig in sigs):
+        return None
+    return len(sigs) > 1
 
 
 def resolve(base, rel):
@@ -852,8 +869,9 @@ class Copy:
         self.panel_count = self.strip_w = self.strip_h = 0
         self.field_note = None
         self.manuscript = None
-        self.art_sig = None
+        self.art_sig = None  # (strip sha256, ((panel, sha256), ...)), the panels None while unread
         self.text_sig = None
+        self.zip_unopened = False  # an archived copy whose nested zip this run didn't open: no newest file
 
 
 class NestedIndex:
@@ -865,6 +883,15 @@ class NestedIndex:
         self.cols = {}  # field -> the column holding it
         self.rows = defaultdict(list)  # n -> its rows
         self.titles, self.ratios = {}, {}
+
+
+def listed_art_sig(copy, idx):
+    """An archived copy's art as its archive row and its zip's own index list it, as a batch's art_sig."""
+    cols = idx.cols
+    return (
+        copy.row.get("strip_sha256", "").lower(),
+        tuple(sorted((r.get(cols["panel"], ""), r.get(cols["sha256"], "").lower()) for r in idx.rows.get(copy.n, []))),
+    )
 
 
 class Scan:
@@ -1017,8 +1044,9 @@ class Scan:
             self.seq += 1
             copy = Copy(n, raw.strip(), dict(row), " > ".join(chain + [zip_name or zip_listed or csv_name]),
                         source_order(own) + (self.arg, self.seq))
-            # Its panels' checksums are in its zip: this run reads them only if it keeps the edition.
+            # Its zip's newest file and its panels' checksums are known only once its zip is opened.
             copy.art_sig = (row.get("strip_sha256", "").lower(), None)
+            copy.zip_unopened = True
             self.copies.append(copy)
             src["editions"] += 1
             if zip_name:
@@ -1077,8 +1105,13 @@ class Scan:
         order = source_order(own, newest) + (self.arg,)
         for copy in copies:  # dated by this zip's own name, then its newest file, as a batch is
             copy.order = order + (copy.order[-1],)
+            copy.zip_unopened = False
         arts = [copy for kind, copy in jobs if kind == "art"]
         idx = self.nested_index(nbox, label) if arts else None
+        if idx and not idx.problem:
+            for copy in copies:
+                if not self.keep(copy.n):  # outside this run: its art as listed, for the duplicates
+                    copy.art_sig = listed_art_sig(copy, idx)
         self.sources.append({
             "label": label,
             "archive": archive_src["label"],
@@ -1195,10 +1228,7 @@ class Scan:
                 errors.append(f"{idx.name} lists panel {p} twice")
                 return
             by_p[p] = r
-        copy.art_sig = (
-            row.get("strip_sha256", "").lower(),
-            tuple(sorted((r.get(cols["panel"], ""), r.get(cols["sha256"], "").lower()) for r in listed_rows)),
-        )
+        copy.art_sig = listed_art_sig(copy, idx)
 
         strip_listed = row.get("strip_member", "")
         strip_sha = row.get("strip_sha256", "").lower()
@@ -1667,18 +1697,22 @@ def assemble(scan, opts, themes, rep):
             continue
         winner = winners[n]
         kept = scan.keep(n)
+        not_opened = [c for c in copies if c.zip_unopened]
+        # Outside the run, an archived copy whose zip wasn't opened has no newest file to rank it by.
+        ranked = kept or not not_opened
         dup = {
             "episode_id": episode_id(n),
             "in_run": kept,
-            "copies": [c.source for c in copies],
-            "winner": winner.source,
-            "decided_by": decided_by(winner.order, copies[-2].order),
-            "art_differs": len({c.art_sig for c in copies}) > 1,
+            "copies": [c.source for c in (copies if ranked else sorted(copies, key=lambda c: c.order[-1]))],
+            "winner": winner.source if ranked else None,
+            "decided_by": decided_by(winner.order, copies[-2].order) if ranked else None,
+            "not_opened": [c.source for c in not_opened],
+            "art_differs": art_differs(copies),
             "text_differs": (len({c.text_sig for c in copies}) > 1) if kept else None,
             "superseded_problems": [f"{c.source}: {e}" for c in copies if c is not winner for e in c.errors],
         }
         rep["duplicates"].append(dup)
-        if kept and dup["decided_by"] == "scan order" and (dup["art_differs"] or dup["text_differs"]):
+        if kept and dup["decided_by"] == "scan order" and (dup["art_differs"] is not False or dup["text_differs"]):
             rep["ambiguous_duplicates"].append(
                 f"{dup['episode_id']}: {winner.source} and {copies[-2].source} differ, and neither has a later "
                 f"date, a higher part, a newer file or a later --source; {winner.source} was used. "
@@ -1796,6 +1830,23 @@ def archive_line(s):
     return "; ".join(parts)
 
 
+def duplicate_line(d):
+    if d["winner"] is None:
+        line = (f"{d['episode_id']}: in {', '.join(d['copies'])}; not ranked, this run didn't open "
+                f"{', '.join(d['not_opened'])}")
+    else:
+        others = ", ".join(x for x in d["copies"] if x != d["winner"]) or "the same source"
+        line = f"{d['episode_id']}: {d['winner']} wins over {others} by {d['decided_by']}"
+    line += f"; art {({True: 'differs', False: 'identical', None: 'not compared'})[d['art_differs']]}"
+    if d["text_differs"] is not None:
+        line += f", text {'differs' if d['text_differs'] else 'identical'}"
+    if not d["in_run"]:
+        line += " (outside this run)"
+    if d["superseded_problems"]:
+        line += f"; superseded copy problems: {'; '.join(d['superseded_problems'])}"
+    return line
+
+
 def render_report(rep):
     c = rep["counts"]
     lines = ["# Agile at Work Weekly editions: import report", ""]
@@ -1850,13 +1901,7 @@ def render_report(rep):
     section("Held but not in any source (errors: a typo here lets the edition through)", rep["held_not_found"], str)
     section("Duplicates nothing tells apart (errors)", rep["ambiguous_duplicates"], str)
     section("Held", rep["held"], str)
-    section("Duplicates (the latest source wins)", rep["duplicates"], lambda d: (
-        f"{d['episode_id']}: {d['winner']} wins over {', '.join(x for x in d['copies'] if x != d['winner']) or 'the same source'}"
-        f" by {d['decided_by']}; art {'differs' if d['art_differs'] else 'identical'}"
-        + ("" if d["text_differs"] is None else f", text {'differs' if d['text_differs'] else 'identical'}")
-        + ("" if d["in_run"] else " (outside this run)")
-        + (f"; superseded copy problems: {'; '.join(d['superseded_problems'])}" if d["superseded_problems"] else "")
-    ))
+    section("Duplicates (the latest source wins)", rep["duplicates"], duplicate_line)
     section("Editions in more than one manuscript section (the later one used)", rep["manuscript_duplicates"], str)
     if rep["unknown_cast"]:
         lines.extend(["", f"## Unknown cast, dropped ({len(rep['unknown_cast'])} names)", ""])
