@@ -29,6 +29,16 @@ export const WORLD_CORNER_TOUCH_HIT_CLASS =
   "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:bottom-0 pointer-coarse:before:left-0 pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%,44px/var(--board-zoom,1))]";
 
 /**
+ * A small control in the world layer near its object's bottom-right corner
+ * (a sticky's dot vote button): its hit area TOUCH_HIT_PX on screen at the
+ * board's zoom, never under its own size, centred on its height and grown
+ * to the left, into its own object, never out over the next one. The 44
+ * is TOUCH_HIT_PX.
+ */
+export const WORLD_FOOT_TOUCH_HIT_CLASS =
+  "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:right-0 pointer-coarse:before:top-[calc((100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%,44px/var(--board-zoom,1))]";
+
+/**
  * A widget's pair of small buttons side by side in the world layer, 4 px
  * apart (a timer's Start or Pause, then its Reset): each one's hit area
  * TOUCH_HIT_PX on screen at the board's zoom, centred on the button's

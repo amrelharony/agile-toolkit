@@ -6,7 +6,8 @@
  * set an explicit fontSize (lib/sticky-font), and long text steps down to fit
  * the note; a set size keeps its size and fades out at the foot instead
  * (lib/fit-text). Zoomed out past 25% (`lowDetail`) it draws its colour and
- * its first line only, which is all that reads at that size.
+ * its first line only, which is all that reads at that size. A dot vote
+ * puts its buttons or its count at the note's foot (sticky-dot-vote).
  */
 
 import React from "react";
@@ -18,6 +19,7 @@ import { STICKY_FONT_FAMILY, STICKY_LINE_HEIGHT, STICKY_PADDING } from "../../li
 import { stickyFitBox, useFitText } from "../../lib/fit-text";
 import { RichContent, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
+import { StickyDotVote } from "./sticky-dot-vote";
 
 /**
  * Text that runs past the note at its size: clipped at the note's padding,
@@ -49,6 +51,8 @@ export function StickyObject({
   onStickyNext,
   stickyNextNeedsText,
   lowDetail = false,
+  dotsMine,
+  dotsCount,
 }: ObjectViewBaseProps & {
   object: WhiteboardSticky;
   /** Zoomed out past 25%: its colour and first line only (whiteboard-canvas). */
@@ -57,6 +61,13 @@ export function StickyObject({
   onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
   /** Whether it has no next while it's blank: a new sticky (hooks/use-fresh-edits). */
   stickyNextNeedsText?: (id: string) => boolean;
+  /** A dot vote covers it and this person places dots: theirs on it (its buttons show). */
+  dotsMine?: number;
+  /**
+   * A dot vote covers it: the count it shows in place of its stamped one
+   * (`dotVotes`), 0 for none. Unset: no vote covers it, and the stamp shows.
+   */
+  dotsCount?: number;
 }) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const dblClick = () => onDoubleClick?.(o.id);
@@ -152,6 +163,15 @@ export function StickyObject({
         text
       )}
       {o.locked && !editing && <LockBadge z={o.z} />}
+      {!editing && (
+        <StickyDotVote
+          id={o.id}
+          content={o.content}
+          // Too small to press zoomed out: the count only.
+          mine={brief ? undefined : dotsMine}
+          count={dotsCount ?? o.dotVotes ?? 0}
+        />
+      )}
     </div>
   );
 }
