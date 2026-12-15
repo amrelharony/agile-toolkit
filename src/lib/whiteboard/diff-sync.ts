@@ -404,7 +404,10 @@ export function applyPatch(
 export interface InboundMerge {
   /** The board after every patch. */
   merged: WhiteboardObject[];
-  /** The objects new or changed (their version moved). */
+  /**
+   * The objects new or changed: their version moved, or a vote took a
+   * ballot at the same version (mergeVoting).
+   */
   upserted: WhiteboardObject[];
   /** The ids gone. */
   removed: string[];
@@ -436,7 +439,11 @@ export function mergeInbound(
   for (const o of merged) {
     kept.add(o.id);
     const was = localById.get(o.id);
-    if (!was || was.version !== o.version) upserted.push(o);
+    // A vote's ballots merge at the same version (a teammate's vote cast
+    // from the same copy, a ballot a joiner asked for): applyPatch hands
+    // back a new copy only when its ballots or its reveal changed.
+    const ballots = was !== undefined && was !== o && o.type === "voting";
+    if (!was || was.version !== o.version || ballots) upserted.push(o);
   }
   const removed = local.filter((o) => !kept.has(o.id)).map((o) => o.id);
   return { merged, upserted, removed };

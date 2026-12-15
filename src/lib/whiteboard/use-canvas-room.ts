@@ -27,7 +27,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRoom } from "@/lib/realtime/use-room";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { WhiteboardActivityEvent } from "@/lib/stores/workspace-types";
+import type { WhiteboardActivityEvent, WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
   MAX_PATCH_ITEMS,
   buildHeartbeat,
@@ -97,6 +97,8 @@ const SPOTLIGHT_PAST_TOLERANCE_MS = 30_000;
 const ANSWER_EVERY_MS = 5_000;
 /** A guest whose board hasn't come asks again at most this often, ms, as peers show up. */
 const REJOIN_EVERY_MS = 3_000;
+/** How long a joiner gathers the votes in its answer's runs before asking for their ballots, ms. */
+const BALLOT_ASK_MS = 250;
 
 /** A join's answer comes in two parts, each from whoever sends it first. */
 type AnswerPart = "session" | "objects";
@@ -500,6 +502,26 @@ export function useCanvasRoom({
       if (Date.now() - lastAskedRef.current < REJOIN_EVERY_MS) return;
       askRoom();
     };
+    // A vote in a join's answer: the joiner took only the answering
+    // peer's own ballot from it (diff-sync takes nothing else from a
+    // sender on a vote it hasn't seen), and its version already matches
+    // every heartbeat, so no drift request would bring the rest. It asks
+    // for the votes with a plain request, which every editor answers,
+    // old clients too, each with its copy and so its own ballot, as the
+    // heartbeat's drift requests did before joins.
+    const ballotAsk = new Set<string>();
+    let ballotTimer: ReturnType<typeof setTimeout> | null = null;
+    const askForBallots = (votes: readonly WhiteboardObject[]) => {
+      for (const o of votes) ballotAsk.add(o.id);
+      if (ballotAsk.size === 0 || ballotTimer !== null) return;
+      ballotTimer = setTimeout(() => {
+        ballotTimer = null;
+        const ids = Array.from(ballotAsk);
+        ballotAsk.clear();
+        const req: WhiteboardRequest = { ids, by: roomRef.current.userId };
+        roomRef.current.broadcast("whiteboard:request", req);
+      }, BALLOT_ASK_MS);
+    };
 
     const flushInbound = () => {
       flushRaf = null;
@@ -569,6 +591,7 @@ export function useCanvasRoom({
       const removed = patch.removed;
       if (upserted.length === 0 && removed.length === 0) return;
       if (upserted.length > 0) markSynced();
+      if (patch.for === me) askForBallots(upserted.filter((o) => o.type === "voting"));
       // A peer claimed these ids — if we have pending requests for any
       // of them, the upcoming patch makes the request redundant.
       for (const o of upserted) pendingDriftIds.delete(o.id);
@@ -745,6 +768,7 @@ export function useCanvasRoom({
       offSession();
       offActivity();
       if (driftTimer !== null) clearTimeout(driftTimer);
+      if (ballotTimer !== null) clearTimeout(ballotTimer);
       answerTimers.forEach((timer) => clearTimeout(timer));
       answerTimers.clear();
       // R9: cancel the pending rAF too. Previously a queued patch could

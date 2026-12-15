@@ -21,7 +21,8 @@ vi.mock("@/lib/realtime/use-room", () => ({ useRoom: () => wire.room }));
 
 import { useBoardSessionHost } from "@/app/(tools)/canvas/hooks/use-board-session";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
+import type { WhiteboardRequest } from "@/lib/whiteboard/diff-sync";
 import {
   answerDelayMs,
   changeSession,
@@ -35,7 +36,7 @@ import {
   useBoardSessionStore,
 } from "@/lib/whiteboard/session-store";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
-import { stickyFixture } from "./object-fixtures";
+import { stickyFixture, votingFixture } from "./object-fixtures";
 import { FakeChannel, Peer, SessionPeer, fakeRoom } from "./room-harness";
 
 const BOARD = "board-session-room";
@@ -207,6 +208,48 @@ describe("a join, answered by one peer", () => {
     expect(channel.patches.filter((p) => p.from === "old")).toEqual([]);
     expect(old.objects).toHaveLength(2);
     expect(owner.objects).toHaveLength(2);
+  });
+
+  describe("a vote's ballots", () => {
+    // Owner, Sam and Ana (an OLD client) have each voted. A receiver takes
+    // only its sender's own ballot from a vote it hasn't seen
+    // (diff-sync), so the one answer to a join brings the owner's alone.
+    const ballots = { owner: "3", sam: "5", ana: "8" };
+    const poll = (extra: Partial<WhiteboardVoting> = {}) =>
+      votingFixture({ id: "v1", boardId: BOARD, version: 7, votes: ballots, ...extra });
+    const vote = () => board().find((o) => o.id === "v1") as WhiteboardVoting | undefined;
+
+    async function joinVotedRoom(start: WhiteboardObject[]) {
+      const { channel } = mount({ me: "gus", anchor: "owner", join: true });
+      const asked: WhiteboardRequest[] = [];
+      channel.subscribe("spy", "whiteboard:request", (r) => asked.push(r as WhiteboardRequest));
+      const owner = sessionPeer("owner", channel, { initial: start, session: ownerRecord() });
+      sessionPeer("sam", channel, { initial: start, session: ownerRecord() });
+      new Peer("ana", channel, "old", start);
+      await run(channel, 600);
+      return { channel, owner, asked };
+    }
+
+    it("the joiner asks every peer for the votes once the board comes, so it holds every ballot", async () => {
+      const { channel, owner, asked } = await joinVotedRoom([poll(), sticky("s0")]);
+      // One answer to the join: the owner's.
+      expect(answersFor(channel, "gus").map((a) => a.from)).toEqual(["owner"]);
+      // Then a plain request for the votes alone, which old clients answer too.
+      expect(asked).toEqual([
+        { ids: [], by: "gus", all: true },
+        { ids: ["v1"], by: "gus" },
+      ]);
+      expect(vote()?.votes).toEqual(ballots);
+      // The facilitator's reveal freezes the tally this screen holds: all three.
+      owner.update("v1", { revealed: true } as Partial<WhiteboardObject>);
+      await run(channel, 50);
+      expect(vote()).toMatchObject({ revealed: true, votes: ballots });
+    });
+
+    it("a vote revealed before the join comes whole too", async () => {
+      await joinVotedRoom([poll({ revealed: true })]);
+      expect(vote()).toMatchObject({ revealed: true, votes: ballots });
+    });
   });
 
   it("an empty board's answer still says the board has come", async () => {
