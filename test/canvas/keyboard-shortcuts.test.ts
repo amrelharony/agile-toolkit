@@ -157,9 +157,10 @@ describe("canvas keyboard shortcuts — the object menu's keys", () => {
     expect(copyStyle).toHaveBeenCalledTimes(1);
     expect(zoomToSelection).toHaveBeenCalledTimes(1);
     // Without Alt a letter is its character: "c" isn't read from KeyC.
+    // ("j" is a letter no tool takes; "x" is the Laser's since PR 12.)
     const setTool = vi.fn();
     const tools = makeShortcutHandler(defaultCanvasShortcuts({ setTool }));
-    press(tools, { key: "x", code: "KeyC" });
+    press(tools, { key: "j", code: "KeyC" });
     expect(setTool).not.toHaveBeenCalled();
   });
 

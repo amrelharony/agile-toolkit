@@ -6,6 +6,36 @@ import { controlOwnsKey, isInsideScope } from "@/lib/whiteboard/keyboard";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { sayBoardNote } from "../lib/board-note";
 import { isUserLocked, keptLockedNote, splitUserLocked } from "../lib/locked-background";
+import { frameCarry, frameMembers, isHoldingFrame } from "../lib/frame-membership";
+import { useBoardChromeStore } from "./use-board-chrome-store";
+
+/**
+ * What the frames among `ids` (the selection, but for what's locked)
+ * carry on a nudge, as a drag does (lib/frame-membership): what each
+ * holds, and a group that crosses its edge, but for locked things. None
+ * with Alt held, as Alt-drag; nor for Move frame alone's frame, which
+ * the nudge uses up as a drag does.
+ */
+function carriedBy(
+  ids: readonly string[],
+  objectsById: ReadonlyMap<string, WhiteboardObject>,
+  altKey: boolean
+): string[] {
+  if (altKey) return [];
+  const chrome = useBoardChromeStore.getState();
+  const alone = chrome.frameAloneId;
+  const frames = ids.map((id) => objectsById.get(id)).filter(isHoldingFrame);
+  if (alone && frames.some((f) => f.id === alone)) chrome.setFrameAloneId(null);
+  const carriers = frames.filter((f) => f.id !== alone);
+  if (carriers.length === 0) return [];
+  const objects = Array.from(objectsById.values());
+  const held = frameMembers(objects, objectsById);
+  const out = new Set<string>();
+  for (const f of carriers) {
+    for (const c of frameCarry(f, held, objects, objectsById).carried) out.add(c.id);
+  }
+  return Array.from(out);
+}
 
 /**
  * Arrow-key nudge — independent of `makeShortcutHandler` because that
@@ -31,6 +61,9 @@ import { isUserLocked, keptLockedNote, splitUserLocked } from "../lib/locked-bac
  * Locked objects stay put, the board's background (lib/locked-background):
  * the burst says once how many it kept, in the board's status slot
  * (lib/board-note).
+ *
+ * A frame takes what it holds along (carriedBy), as a drag does, worked
+ * out once as the burst starts; with Alt held it moves by itself.
  */
 export function useArrowKeyNudge(params: {
   selection: readonly string[];
@@ -61,6 +94,8 @@ export function useArrowKeyNudge(params: {
   const gesturePushedRef = useRef(false);
   // The burst has said how many locked objects it kept.
   const lockedToldRef = useRef(false);
+  // What the burst's frames carry, for the selection it started with.
+  const carryRef = useRef<{ selection: readonly string[]; ids: string[] } | null>(null);
 
   useEffect(() => {
     let pendingDx = 0;
@@ -74,7 +109,9 @@ export function useArrowKeyNudge(params: {
       pendingDx = 0;
       pendingDy = 0;
       const updates: WhiteboardObject[] = [];
-      for (const id of selection) {
+      const carry = carryRef.current?.selection === selection ? carryRef.current.ids : [];
+      const moving = new Set([...selection, ...carry]);
+      for (const id of Array.from(moving)) {
         const o = objectsById.get(id);
         if (!o || isUserLocked(o, objectsById)) continue;
         // Bump version so peers receive the nudge — see C14.
@@ -134,6 +171,7 @@ export function useArrowKeyNudge(params: {
       if (!gesturePushedRef.current) {
         pushSnapshot();
         gesturePushedRef.current = true;
+        carryRef.current = { selection, ids: carriedBy(rest, objectsById, e.altKey) };
       }
       pendingDx += dx;
       pendingDy += dy;
@@ -151,6 +189,7 @@ export function useArrowKeyNudge(params: {
       ) {
         gesturePushedRef.current = false;
         lockedToldRef.current = false;
+        carryRef.current = null;
       }
     };
     window.addEventListener("keydown", onKey);

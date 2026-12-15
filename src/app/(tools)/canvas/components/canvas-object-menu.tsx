@@ -28,6 +28,7 @@ import { useTableEdit } from "../hooks/use-table-edit";
 import { isCanvasLongPress } from "../hooks/use-canvas-touch-gestures";
 import {
   availableGroups,
+  frameMenuOptions,
   objectMenuFacts,
   objectMenuGroups,
   useSelectionActions,
@@ -278,7 +279,11 @@ export function CanvasObjectMenu({
     world: Vec2 | null;
   } | null>(null);
   const [open, setOpen] = useState(false);
-  const items = useSelectionActions(actions, { allLocked, pasteAt: at?.world ?? null });
+  const items = useSelectionActions(actions, {
+    allLocked,
+    pasteAt: at?.world ?? null,
+    ...frameMenuOptions(selected),
+  });
   const groups = availableGroups(objectMenuGroups(objectMenuFacts(selected, readOnly)), items);
   const host = useBoardPortal();
   const showReconnect = !readOnly && !!reconnect;
@@ -439,10 +444,15 @@ export function CanvasObjectMenu({
         // outside press, Esc or a pick should close the menu.
         onFocusOutside={(e) => e.preventDefault()}
         // Back to the board, not the invisible anchor, so its shortcuts
-        // stay live for anyone with a keyboard attached.
+        // stay live for anyone with a keyboard attached. Unless a row
+        // opened something that took focus (Dot vote…'s sheet): Radix
+        // moves focus after the row has run, and would pull it out.
         onCloseAutoFocus={(e) => {
           e.preventDefault();
-          viewportRef.current?.focus({ preventScroll: true });
+          const active = document.activeElement;
+          if (!active || active === document.body) {
+            viewportRef.current?.focus({ preventScroll: true });
+          }
         }}
       >
         <ObjectMenuGroups groups={groups.filter((g) => g.id !== "delete")} items={items} />

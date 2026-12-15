@@ -18,7 +18,17 @@ import {
   type MutableRefObject,
   type ReactNode,
 } from "react";
-import { ArrowRightCircle, Bell, BellOff, Columns3, Plus, SquarePlus, X } from "lucide-react";
+import {
+  ArrowRightCircle,
+  Bell,
+  BellOff,
+  Columns3,
+  Eye,
+  Plus,
+  RotateCcw,
+  SquarePlus,
+  X,
+} from "lucide-react";
 import type {
   WhiteboardCard,
   WhiteboardObject,
@@ -57,6 +67,8 @@ import {
   timerAdd,
   timerLength,
 } from "../../lib/timer-clock";
+import { newRoundPatch, parseVoteOptions, sameOptions } from "../../lib/vote-stats";
+import { useNewRoundTooSoon } from "../../hooks/use-new-round-guard";
 import {
   KANBAN_MAX_COLUMNS,
   addColumnPatch,
@@ -280,7 +292,12 @@ function ChimeButton() {
   );
 }
 
-/** Voting option presets (Phase 27): each resets the votes. */
+/**
+ * Voting scale presets (Phase 27): each starts the next round, with no
+ * votes. Its old Dot vote (+1, +2, +3) went with the board's own dot vote
+ * on the stickies (hooks/use-dot-vote): a vote that has it keeps it, as
+ * its own options (Custom), and works as before.
+ */
 const VOTING_PRESETS: { name: string; hint: string; label: string; options: string[] }[] = [
   {
     name: "Fibonacci scale",
@@ -294,33 +311,186 @@ const VOTING_PRESETS: { name: string; hint: string; label: string; options: stri
     label: "T-shirt",
     options: ["XS", "S", "M", "L", "XL"],
   },
-  { name: "Dot vote", hint: "Dot vote: +1, +2, +3", label: "Dots", options: ["+1", "+2", "+3"] },
 ];
 
-/** Voting scale presets (Phase 27). */
+/**
+ * A vote's round (lib/vote-stats): Reveal while any selected vote is
+ * hidden, then New round, which clears the votes for everyone. Use, not
+ * an edit: a locked vote takes it too (`usableWhenLocked`).
+ */
+export function VoteRoundSection({ sel, onPatch }: SectionProps) {
+  const { votings } = sel;
+  const layout = useBarLayout();
+  const hidden = votings.filter((v) => !v.revealed);
+  const reveal = hidden.length > 0;
+  // The same button turns into New round: a second Enter or click as it
+  // does is Reveal's, and clears nobody's votes. Picking a revealed vote
+  // turns it too, as it stays mounted: by the votes' ids, that isn't held.
+  const newRoundTooSoon = useNewRoundTooSoon(
+    !reveal,
+    votings.map((v) => v.id)
+  );
+  return (
+    <button
+      type="button"
+      title={reveal ? "Reveal everyone's votes" : "New round: clears the votes for everyone"}
+      onClick={() => {
+        if (reveal) {
+          onPatch(
+            hidden.map((v) => ({
+              id: v.id,
+              patch: { revealed: true } as Partial<WhiteboardVoting>,
+            }))
+          );
+        } else if (!newRoundTooSoon()) {
+          onPatch(votings.map((v) => ({ id: v.id, patch: newRoundPatch(v) })));
+        }
+      }}
+      className={cn(
+        controlBox(layout),
+        "flex shrink-0 items-center justify-center gap-1 rounded px-2 font-medium transition-colors",
+        IDLE
+      )}
+    >
+      {reveal ? (
+        <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+      ) : (
+        <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+      )}
+      {reveal ? "Reveal votes" : "New round"}
+    </button>
+  );
+}
+
+/**
+ * A vote's scale: a preset (the one it has shows picked) or its own
+ * options typed as a comma list. Either starts the next round, with no
+ * votes; the board offers an Undo when that clears any. On the bar, one
+ * chip naming the scale opens them; the phone's sheet shows them as rows.
+ */
 export function VotingSection({ sel, onPatch }: SectionProps) {
   const { votings } = sel;
-  const options = sharedValue(votings, (o) => JSON.stringify(o.options ?? []));
+  const sheet = useBarLayout() === "sheet";
+  const [open, setOpen] = useState(false);
+  // Escape closes the popover before the field in it blurs: that blur
+  // puts back the options, never sets what was typed.
+  const escaped = useRef(false);
+  const shared = sharedValue(votings, (o) => JSON.stringify(o.options ?? []));
+  const options: string[] | null = shared === null ? null : (JSON.parse(shared) as string[]);
+  const preset = options && VOTING_PRESETS.find((p) => sameOptions(p.options, options));
+  const setOptions = (next: readonly string[]) => {
+    const entries = votings.flatMap((v) =>
+      sameOptions(v.options ?? [], next)
+        ? []
+        : [{ id: v.id, patch: newRoundPatch(v, { options: [...next] }) }]
+    );
+    if (entries.length > 0) onPatch(entries);
+    setOpen(false);
+  };
+  const body = (
+    <>
+      <PresetRow label="Voting scale">
+        {VOTING_PRESETS.map((p) => (
+          <ToggleButton
+            key={p.name}
+            label={p.name}
+            title={p.hint}
+            pressed={preset === p}
+            onClick={() => setOptions(p.options)}
+          >
+            {p.label}
+          </ToggleButton>
+        ))}
+      </PresetRow>
+      <VoteOptionsField options={options} onOptions={setOptions} escaped={escaped} />
+    </>
+  );
+  if (sheet) return body;
+  const name = options === null ? "Mixed" : preset ? preset.label : "Custom";
   return (
-    <PresetRow label="Voting options">
-      {VOTING_PRESETS.map((p) => (
-        <ToggleButton
-          key={p.name}
-          label={p.name}
-          title={p.hint}
-          pressed={options === JSON.stringify(p.options)}
-          onClick={() =>
-            patchAll(onPatch, votings, {
-              options: [...p.options],
-              votes: {},
-              revealed: false,
-            } as Partial<WhiteboardVoting>)
-          }
+    <BarPopover
+      label="Voting scale"
+      open={open}
+      onOpenChange={(next) => {
+        if (next) escaped.current = false;
+        setOpen(next);
+      }}
+      onEscape={() => {
+        escaped.current = true;
+      }}
+      className="flex w-64 flex-col gap-2"
+      data-testid="voting-scale-popover"
+      trigger={
+        // Named by what it shows ("Fib"), so a voice command finds it; the
+        // preset's full name in its title.
+        <ChipButton
+          label={`Voting scale: ${name}`}
+          title={`Voting scale: ${preset ? preset.name : name}`}
         >
-          {p.label}
-        </ToggleButton>
-      ))}
-    </PresetRow>
+          <span className="font-mono">{name}</span>
+        </ChipButton>
+      }
+    >
+      {body}
+    </BarPopover>
+  );
+}
+
+/**
+ * A vote's options as a comma list ("0, ½, 1, 2, 3, 5, 8"). Enter or
+ * leaving the field sets them (lib/vote-stats parses it); a list with
+ * nothing in it, or Escape, puts back what the vote has. Mixed scales
+ * show an empty field.
+ */
+function VoteOptionsField({
+  options,
+  onOptions,
+  escaped,
+}: {
+  options: readonly string[] | null;
+  onOptions: (options: readonly string[]) => void;
+  /** Set as Escape closes the popover the field is in: its blur then sets nothing. */
+  escaped?: MutableRefObject<boolean>;
+}) {
+  const layout = useBarLayout();
+  const shown = options === null ? "" : options.join(", ");
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => setDraft(shown), [shown]);
+  const commit = () => {
+    if (escaped?.current) {
+      escaped.current = false;
+      setDraft(shown);
+      return;
+    }
+    const next = parseVoteOptions(draft);
+    if (next.length === 0 || (options !== null && sameOptions(next, options))) setDraft(shown);
+    else onOptions(next);
+  };
+  return (
+    <input
+      type="text"
+      enterKeyHint="done"
+      aria-label="Vote options, separated by commas"
+      title="Your own options, separated by commas"
+      placeholder={options === null ? "Mixed: type options, comma separated" : "1, 2, 3, 5, 8"}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commit();
+        } else if (e.key === "Escape") {
+          // Handled here: the board keeps its selection (in the bar's
+          // popover, Escape then closes it too).
+          setDraft(shown);
+        }
+      }}
+      onBlur={commit}
+      className={cn(
+        layout === "sheet" ? "min-h-11 w-full text-sm" : `${TOUCH} h-7 w-full text-xs`,
+        "rounded border border-border bg-surface-deep px-2 font-mono text-text focus:border-accent focus:outline-none"
+      )}
+    />
   );
 }
 

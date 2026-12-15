@@ -77,6 +77,7 @@ beforeEach(() => {
     keepProportions: null,
     boardPointer: null,
     sheet: null,
+    frameAloneId: null,
   });
   useWorkspaceStore.setState({ whiteboardObjects: [s1, r1, img, root, frame, card] });
   useCanvasStore.setState({
@@ -284,6 +285,24 @@ describe("the selection bar on a compact board", () => {
     for (const name of ["Style", "More", "Delete"]) {
       expect(within(bar()).getByRole("button", { name })).toHaveClass("flex");
     }
+  });
+
+  it("shows a frame's Delete as Delete, in its 44 px slot, and names what stays", () => {
+    // "Delete frame" is wider than the slot: it would run into More's name.
+    renderBoard();
+    select("f1");
+    const del = within(bar()).getByRole("button", { name: "Delete frame, its contents stay" });
+    expect(del).toHaveClass("w-11");
+    expect(del).toHaveTextContent(/^Delete$/);
+    expect(del).toHaveAttribute("title", "Delete frame, its contents stay");
+    const frame2 = frameFixture({ id: "f2", boardId: BOARD, x: 1400, y: 100 });
+    act(() =>
+      useWorkspaceStore.setState({ whiteboardObjects: [s1, r1, img, root, frame, card, frame2] })
+    );
+    select("f1", "f2");
+    expect(
+      within(bar()).getByRole("button", { name: "Delete frames, their contents stay" })
+    ).toHaveTextContent(/^Delete$/);
   });
 
   it("has Add child for a mind-map node, and it adds one", () => {
@@ -610,6 +629,71 @@ describe("the More sheet", () => {
     expect(tile("Add child")).toBeEnabled();
     expect(tile("Add sibling")).toBeDisabled();
     expect(tile("Promote")).toBeDisabled();
+  });
+
+  it("has a frame's Move frame alone, its contents' rows and its new stickies' colour", () => {
+    // A sticky inside the frame, for its contents' rows (Canvas round 2, PR 10).
+    const inside = stickyFixture({ id: "in", boardId: BOARD, x: 950, y: 150, w: 60, h: 60, z: 2 });
+    useWorkspaceStore.setState({ whiteboardObjects: [s1, r1, img, root, frame, card, inside] });
+    renderBoard();
+    select("f1");
+    openMore();
+    // The sticky tool's colour, the frame's until it's given one: named as
+    // the menu names it, and ticked, not only ringed (gone in high contrast).
+    const toolColour = () => tile("New sticky colour: Sticky tool's colour");
+    expect(toolColour()).toHaveAttribute("aria-pressed", "true");
+    expect(toolColour()).toHaveAttribute("title", "Sticky tool's colour");
+    expect(within(toolColour()).getByTestId("sticky-tool-colour-check")).toBeInTheDocument();
+    // A colour is a choice: the sheet stays open on it.
+    fireEvent.click(tile("New sticky colour: Lime"));
+    expect(find("f1")).toMatchObject({ stickyColor: "#bef264" });
+    expect(tile("New sticky colour: Lime")).toHaveAttribute("aria-pressed", "true");
+    expect(toolColour()).toHaveAttribute("aria-pressed", "false");
+    expect(within(toolColour()).queryByTestId("sticky-tool-colour-check")).toBeNull();
+
+    fireEvent.click(tile("Move frame alone"));
+    expect(useBoardChromeStore.getState()).toMatchObject({ frameAloneId: "f1", sheet: null });
+    expect(screen.getByTestId("board-status-slot")).toHaveTextContent("Frame moves alone");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cancel, the frame moves with its contents" })
+    );
+    expect(useBoardChromeStore.getState().frameAloneId).toBeNull();
+    // A toggle: pressed, it turns it off again.
+    openMore();
+    fireEvent.click(tile("Move frame alone"));
+    openMore();
+    expect(tile("Move frame alone")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(tile("Move frame alone"));
+    expect(useBoardChromeStore.getState().frameAloneId).toBeNull();
+
+    openMore();
+    fireEvent.click(tile("Select contents"));
+    expect(useCanvasStore.getState().selection).toEqual(["in"]);
+    select("f1");
+    openMore();
+    // A bulk delete: last of the Frame tiles, in the danger colour.
+    const frameTiles = within(within(sheet()).getByRole("region", { name: "Frame" }))
+      .getAllByRole("button")
+      .filter((b) => !b.getAttribute("aria-label")?.startsWith("New sticky colour"));
+    expect(frameTiles.at(-1)).toHaveTextContent("Delete with contents");
+    expect(tile("Delete with contents")).toHaveClass("text-danger", "hover:bg-danger/10");
+    expect(tile("Select contents")).not.toHaveClass("text-danger");
+    fireEvent.click(tile("Delete with contents"));
+    expect(find("f1")).toBeUndefined();
+    expect(find("in")).toBeUndefined();
+  });
+
+  it("keeps a locked frame's new stickies' colour, and its Move frame alone", () => {
+    const locked = { ...frame, locked: true };
+    useWorkspaceStore.setState({ whiteboardObjects: [s1, r1, img, root, locked, card] });
+    renderBoard();
+    select("f1");
+    openMore();
+    for (const name of ["New sticky colour: Lime", "New sticky colour: Sticky tool's colour"]) {
+      expect(tile(name)).toBeDisabled();
+    }
+    expect(tile("Move frame alone")).toBeDisabled();
+    expect(tile("Delete with contents")).toBeDisabled();
   });
 
   it("switches Keep proportions and Select more, staying open", () => {

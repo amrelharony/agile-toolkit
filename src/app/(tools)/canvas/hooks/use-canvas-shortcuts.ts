@@ -16,6 +16,7 @@ import {
   type CanvasShortcutActions,
 } from "@/lib/whiteboard/keyboard";
 import {
+  PASTE_OFFSET,
   copyObjects,
   duplicateObjects,
   readClipboard,
@@ -33,12 +34,18 @@ import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { fitRectsInto } from "../lib/board-safe-rect";
 import { canvasAuthor } from "../lib/canvas-author";
 import { objectsFromPaste, pastedCount } from "../lib/paste-objects";
-import { releaseToolLock, toggleToolLock as toggleKeptTool } from "../lib/tool-catalog";
+import {
+  isSweepTool,
+  releaseToolLock,
+  toggleToolLock as toggleKeptTool,
+} from "../lib/tool-catalog";
 import { selectToolStyles, useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
 import { mindMapActionChangesTree, type MindMapAction } from "./use-mind-map-structural";
 import { sayBoardNote } from "../lib/board-note";
+import { isHiddenFrom } from "@/lib/whiteboard/private-writing";
+import { HIDDEN_COPY_NOTE } from "./use-private-writing";
 import {
   LIVE_LOCK_NOTE,
   keptLiveNote,
@@ -56,6 +63,9 @@ import { objectLink, openWebLink } from "../lib/object-link";
 import { STYLE_COPIED_NOTE, styleOf, stylePatchFor } from "../lib/style-clip";
 import { stepZ } from "../lib/z-step";
 import { selectionBox } from "../lib/selection-box";
+import { askTextHeights } from "../lib/text-height";
+import { besideFrames, placedCopies, placedNew } from "../lib/frame-membership";
+import type { FrameActions } from "./use-frame-actions";
 import { focusBoardBar } from "./use-tab-navigation";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
@@ -103,6 +113,29 @@ export interface CanvasObjectActions {
    * gives it to its menus only for its owner, never a guest or a viewer.
    */
   sendTo?: () => void;
+  /**
+   * Pin to header: the one timer selected as the board's session timer,
+   * for everyone (hooks/use-session-timer's pinTimerToHeader). No key;
+   * the board gives it to its menus only for a facilitator.
+   */
+  pinTimer?: () => void;
+  /**
+   * Dot vote…: the Dot vote sheet, set to the selection's stickies or
+   * frames (hooks/use-dot-vote). No key; the board gives it to its menus
+   * only for a facilitator.
+   */
+  dotVote?: () => void;
+  /**
+   * The selected frames' rows (hooks/use-frame-actions): what they hold
+   * as a grid that fits each, selected, deleted with them, and the colour
+   * stickies made in them take (null: the sticky tool's).
+   */
+  tidyContents?: () => void;
+  selectContents?: () => void;
+  deleteWithContents?: () => void;
+  setFrameStickyColor?: (color: string | null) => void;
+  /** Move frame alone on or off for the one frame selected (Alt-drag's, for a finger or a menu). */
+  toggleFrameAlone?: () => void;
 }
 
 /** A style patch per object, as the property panel sends it. */
@@ -132,6 +165,8 @@ export interface BoardEdits {
   importImages?: (files: readonly File[], at?: Vec2) => void;
   /** Tidy up: the selection as a grid in reading order (use-align-distribute). */
   tidyUp?: () => void;
+  /** The selected frames' rows (hooks/use-frame-actions). */
+  frames?: FrameActions;
 }
 
 /**
@@ -141,8 +176,14 @@ export interface BoardEdits {
  * Ungroup and Esc (`cancel`) are the keymap's own handlers, like the
  * object actions; the rest are the board's edits (BoardEdits).
  */
-export interface BoardEditApi extends CanvasObjectActions, Omit<BoardEdits, "mindMapStructural"> {
+export interface BoardEditApi
+  extends CanvasObjectActions, Omit<BoardEdits, "mindMapStructural" | "frames"> {
   selectAll: () => void;
+  tidyContents: () => void;
+  selectContents: () => void;
+  deleteWithContents: () => void;
+  setFrameStickyColor: (color: string | null) => void;
+  toggleFrameAlone: () => void;
   cut: () => void;
   /**
    * Cmd+V's paste: a copy of the board's objects offset from where the
@@ -589,6 +630,19 @@ export function useCanvasShortcuts(params: {
         .map((id) => byId.get(id))
         .filter((o): o is WhiteboardObject => o !== undefined);
     };
+    // A teammate's private note has no words here (private writing): a
+    // copy of it would be a blank note that hides that it was one, so a
+    // copy, a cut and a duplicate leave it out, and say so.
+    const copyable = (ids: readonly string[]): Set<string> => {
+      const byId = byIdNow();
+      const me = canvasAuthor()?.id;
+      const out = ids.filter((id) => {
+        const o = byId.get(id);
+        return !o || !isHiddenFrom(o, me);
+      });
+      if (out.length < ids.length) sayBoardNote(HIDDEN_COPY_NOTE);
+      return new Set(out);
+    };
 
     // Text that isn't a copy of the board's objects: a sticky a line, a
     // table, or a link's embed or card (lib/paste-objects), at `pasteAt`
@@ -606,15 +660,18 @@ export function useCanvasShortcuts(params: {
         selectToolStyles(useCanvasStore.getState()).sticky
       );
       if (!made) return false;
+      // In the frame each lands in, a sticky in its colour (lib/frame-membership).
+      const board = objectsRef.current ?? [];
+      const placed = made.objects.map((o) => placedNew(o, board));
       latestRef.current.settleParked?.();
       const token = pushSnapshot();
-      upsertMany(made.objects);
+      upsertMany(placed);
       log(CANVAS_ACTIONS.OBJECTS_PASTED, {
         count: made.objects.length,
         action: `text-${paste.kind}`,
       });
       logActivity("added", made.summary);
-      setSelection(made.objects.map((o) => o.id));
+      setSelection(placed.map((o) => o.id));
       onUndoable?.(made.label, token ?? null);
       return true;
     };
@@ -645,7 +702,21 @@ export function useCanvasShortcuts(params: {
         // O(1) read via cached topZRef instead of scanning the
         // entire object list.
         const topZ = topZRef.current ?? 0;
-        const repositioned = pasted.map((p, i) => ({ ...p, z: topZ + i + 1 }));
+        // A copied frame lands clear of the board's frames, not over its
+        // original (where, topmost, it would take all that one holds);
+        // pasted here, it lands where it's put, under the frames it lands
+        // across. Under what it holds either way, and each copy is in the
+        // frame it lands in (lib/frame-membership).
+        const board = objectsRef.current ?? [];
+        const stacked = pasted.map((p, i) => ({ ...p, z: topZ + i + 1 }));
+        const placed = pasteAt
+          ? stacked
+          : besideFrames(stacked, board, { x: PASTE_OFFSET, y: PASTE_OFFSET });
+        const repositioned = placedCopies(placed, board);
+        // A copied text box keeps its source's height, room under its
+        // text included, and grows only when its text runs past it here
+        // (lib/text-height), as a duplicate does.
+        askTextHeights(repositioned, "grow");
         upsertMany(repositioned);
         log(CANVAS_ACTIONS.OBJECTS_PASTED, { count: repositioned.length });
         setSelection(repositioned.map((p) => p.id));
@@ -707,14 +778,19 @@ export function useCanvasShortcuts(params: {
       // A live card copied without its board pastes as a plain card.
       copy: () => {
         const all = objectsRef.current ?? [];
-        const sel = all.filter((o) => selection.includes(o.id));
+        const picked = copyable(selection);
+        const sel = all.filter((o) => picked.has(o.id));
         if (sel.length > 0) void copyObjects(withoutLiveChildren(sel, all));
       },
       cut: guardMut(() => {
         const all = objectsRef.current ?? [];
         const { locked, rest } = splitUserLocked(selection, byIdNow());
         if (locked.length > 0) sayBoardNote(keptLockedNote(locked.length));
-        const { ids, kept, keptFrom } = liveDeletion(rest, all);
+        const shown = copyable(rest);
+        const { ids, kept, keptFrom } = liveDeletion(
+          rest.filter((id) => shown.has(id)),
+          all
+        );
         if (kept > 0) sayBoardNote(keptLiveNote(keptFrom));
         const cutIds = new Set(ids);
         const sel = all.filter((o) => cutIds.has(o.id));
@@ -742,15 +818,23 @@ export function useCanvasShortcuts(params: {
       pasteAt: guardMut((at: Vec2) => pasteFrom(at)),
       duplicate: guardMut(() => {
         const all = objectsRef.current ?? [];
+        const picked = copyable(selection);
         const sel = withoutLiveChildren(
-          all.filter((o) => selection.includes(o.id)),
+          all.filter((o) => picked.has(o.id)),
           all
         );
         if (sel.length === 0) return;
         pushSnapshot();
         const dup = duplicateObjects(sel, boardId, canvasAuthor());
         const topZ = topZRef.current ?? 0;
-        const repositioned = dup.map((p, i) => ({ ...p, z: topZ + i + 1 }));
+        const stacked = dup.map((p, i) => ({ ...p, z: topZ + i + 1 }));
+        // As a paste's: a frame's copy beside the board's frames, and each
+        // copy in the frame it lands in (lib/frame-membership).
+        const repositioned = placedCopies(
+          besideFrames(stacked, all, { x: PASTE_OFFSET, y: PASTE_OFFSET }),
+          all
+        );
+        askTextHeights(repositioned, "grow");
         upsertMany(repositioned);
         log(CANVAS_ACTIONS.OBJECTS_PASTED, { count: repositioned.length, action: "duplicate" });
         setSelection(repositioned.map((p) => p.id));
@@ -884,6 +968,13 @@ export function useCanvasShortcuts(params: {
         // A kept tool lets go, back to Select (the desktop layout's lock:
         // Q or a double-click on the rail).
         if (releaseToolLock(useCanvasStore.getState().setTool)) return;
+        // The Eraser and the Laser are modes, not kept tools: Esc puts
+        // them away too, back to Select (a drag of the Eraser's is its own
+        // Esc's: hooks/use-eraser).
+        if (isSweepTool(useCanvasStore.getState().tool)) {
+          useCanvasStore.getState().setTool("select");
+          return;
+        }
         if (selection.length > 0) clearSelection();
       },
       toggleToolLock: () => {
@@ -987,6 +1078,11 @@ export function useCanvasShortcuts(params: {
       toggleFrameBookmark: (frameId) => editsRef.current?.toggleFrameBookmark(frameId),
       importImages: (files, at) => editsRef.current?.importImages?.(files, at),
       tidyUp: () => editsRef.current?.tidyUp?.(),
+      tidyContents: () => editsRef.current?.frames?.tidyContents(),
+      selectContents: () => editsRef.current?.frames?.selectContents(),
+      deleteWithContents: () => editsRef.current?.frames?.deleteWithContents(),
+      setFrameStickyColor: (color) => editsRef.current?.frames?.setFrameStickyColor(color),
+      toggleFrameAlone: () => editsRef.current?.frames?.toggleMoveAlone(),
     }),
     // objectsByIdRef is a stable ref, read at call time.
     // eslint-disable-next-line react-hooks/exhaustive-deps

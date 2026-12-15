@@ -13,7 +13,7 @@ import {
 } from "@/app/(tools)/canvas/components/shortcuts-sheet";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useMascotStore } from "@/lib/agent/mascot/store";
-import { canvasShortcutKeys, shortcutLabel } from "@/lib/whiteboard/keyboard";
+import { altKeyName, canvasShortcutKeys, shortcutLabel } from "@/lib/whiteboard/keyboard";
 
 beforeEach(() => {
   useMascotStore.setState({ corner: "bottomRight" });
@@ -45,6 +45,11 @@ describe("shortcutSections", () => {
     const all = sections.flatMap((s) => s.rows);
     expect(all).toContainEqual({ label: "Copy style", keys: [shortcutLabel("Mod+Alt+c")] });
     expect(all).toContainEqual({ label: "Zoom to selection", keys: ["Shift+2"] });
+    // Alt-drag, the way a mouse moves a frame without what it holds.
+    expect(all).toContainEqual({
+      label: "Move a frame without its contents",
+      keys: [`${altKeyName()} + drag its name tab`],
+    });
     // "?" once: Shift+? is the same key.
     expect(all.find((r) => r.label === "This list")?.keys).toEqual(["?"]);
     // Every keymap row's keys are bound: none made up.

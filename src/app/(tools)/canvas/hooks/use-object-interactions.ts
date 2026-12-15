@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, type RefObject, type MutableRefObject } from "react";
+import { useCallback, useRef, type RefObject, type MutableRefObject } from "react";
 import { buildSpatialIndex, type SpatialIndex } from "@/lib/whiteboard/snap";
 import { claimNextZ } from "@/lib/whiteboard/z-order";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { normalizedRect } from "@/lib/geometry/bbox";
 import type { Rect, Vec2 } from "@/lib/geometry/bbox";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
 import {
   useCanvasStore,
   type CanvasTool,
@@ -16,7 +16,13 @@ import {
   type ResizeState,
   type RotationState,
 } from "../use-canvas-store";
-import { drawsOverObjects, resetToolAfterUse } from "../lib/tool-catalog";
+import {
+  drawsOverObjects,
+  isSweepTool,
+  placesOnBoard,
+  resetToolAfterUse,
+} from "../lib/tool-catalog";
+import { frameCarry, frameMembers, isHoldingFrame, withFrameId } from "../lib/frame-membership";
 import { createGestureStep } from "../lib/gesture-step";
 import {
   isLiveContainer,
@@ -24,18 +30,41 @@ import {
   liveChildrenOf,
   liveContainerOf,
 } from "../lib/live-board-ids";
-import { isClockPatch, patchForUse, touchesClock, type ClockChange } from "../lib/widget-use";
+import {
+  isClockPatch,
+  isUsePatch,
+  patchForUse,
+  touchesClock,
+  type ClockChange,
+} from "../lib/widget-use";
 import { isPlainKanban } from "../lib/kanban-columns";
 import { writeLiveCardEdit } from "../lib/live-card-writer";
 import { clockOf } from "../lib/timer-clock";
+import { TEXT_HEIGHT_STEP, askTextHeight, changesTextHeight } from "../lib/text-height";
 import type { CanvasUndoEffect, ClockSet, UndoToken } from "../use-undo-stack";
 import { isInlineEditable } from "./use-contextual-shortcuts";
 import { useBoardChromeStore } from "./use-board-chrome-store";
-import { isTextBearing, pansAsBoard, titleTabOf } from "../lib/board-hit-test";
+import { useStableCallbacks } from "./use-stable-callbacks";
+import {
+  framePressPassesToBoard,
+  isTextBearing,
+  pansAsBoard,
+  titleTabOf,
+} from "../lib/board-hit-test";
 import { fingerOnlyPans, ignoresTouch } from "../lib/palm-rejection";
 import { canReconnectTo, isConnectable } from "../lib/connector-pick";
 import { canvasAuthor } from "../lib/canvas-author";
-import { makeConnector } from "../lib/create-object";
+import { sayBoardNote } from "../lib/board-note";
+import { HIDDEN_EDIT_NOTE, WROTE_FIRST_NOTE } from "./use-private-writing";
+import {
+  PRIVATE_EDIT_SUMMARY,
+  isHiddenFrom,
+  privateAuthor,
+} from "@/lib/whiteboard/private-writing";
+import { privateFields } from "@/lib/whiteboard/object-author";
+import { isBlankText } from "../lib/fresh-edits";
+import { makeConnector, makeSticky } from "../lib/create-object";
+import { nextStickyRect } from "../lib/next-sticky";
 import { lockedHintOnce, passPressToBoard, pressPassesLocked } from "../lib/locked-background";
 import { isMacContextClick } from "../lib/secondary-click";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -124,8 +153,13 @@ function palmTook(
  *
  *  - `onObjectUse` — the same for a widget's own buttons (a timer's, a
  *    vote's): using it, not editing it, so a locked one still works for
- *    its clock or its ballots (lib/widget-use). A timer's Start and Pause
- *    add no undo step; its Reset and +1m do.
+ *    its clock, or its ballots, reveal and rounds (lib/widget-use). A
+ *    timer's Start and Pause add no undo step; its Reset and +1m do.
+ *
+ *  - `onObjectMeasured` — a text box's measured height, saved as its `h`
+ *    after a change made here (lib/text-height): part of that change, so
+ *    no undo step of its own, and one write for every box measured in
+ *    the same render.
  *
  *  - `onConnectorPointerDown` — toggle-select a connector path. No
  *    drag because connectors don't have a draggable bbox.
@@ -276,8 +310,9 @@ export function useObjectInteractions(params: {
     (e: React.PointerEvent, id: string) => {
       // Presenting holds the board still (presentingFinger): a finger on an
       // object taps it (selects it, so an embed can play) or swipes to
-      // another frame, and never drags it along or draws over it.
-      const presenting = !readOnly && !!onBoardPress && presentingFinger(e);
+      // another frame, and never drags it along or draws over it. But the
+      // Laser's finger points there, over objects as on bare board.
+      const presenting = !readOnly && !!onBoardPress && presentingFinger(e) && tool !== "laser";
       // An armed tool (a finger's Pen, Line or Arrow) draws over what's on
       // the board (drawsOverObjects): the press goes on to the board's own
       // handler, which starts the stroke, rather than selecting this.
@@ -297,6 +332,24 @@ export function useObjectInteractions(params: {
       ) {
         passPressToBoard(e.nativeEvent);
         lockedHintOnce();
+        return;
+      }
+      // A frame is a section of the board: a mouse's press on an
+      // unselected one's body starts a marquee there, and a tool that puts
+      // something on the board puts it there, in the frame (its name tab
+      // still takes it: lib/board-hit-test).
+      if (
+        !readOnly &&
+        !presenting &&
+        !useCanvasStore.getState().reconnecting &&
+        framePressPassesToBoard(e, objectsById.get(id), {
+          onTab: titleTabOf(e.target) === id,
+          select: tool === "select",
+          places: placesOnBoard(tool),
+          selection,
+        })
+      ) {
+        passPressToBoard(e.nativeEvent);
         return;
       }
       e.stopPropagation();
@@ -466,6 +519,25 @@ export function useObjectInteractions(params: {
           initialRects[child.id] ??= { x: child.x, y: child.y, w: child.w, h: child.h };
         }
       }
+      // A frame carries what it holds (lib/frame-membership), and a group
+      // that crosses its edge whole, but for locked things, which stay
+      // put. Alt, or a finger's Move frame alone (the More sheet's, once),
+      // moves the frame by itself. It goes under what it carries as the
+      // drag starts, so all of it shows over it.
+      const zAtStart: Record<string, number> = {};
+      const frameAlone = useBoardChromeStore.getState().frameAloneId;
+      const draggedFrames = Object.keys(initialRects)
+        .map((sid) => objectsById.get(sid))
+        .filter(isHoldingFrame)
+        .filter((f) => !e.altKey && f.id !== frameAlone);
+      if (draggedFrames.length > 0) {
+        const held = frameMembers(objects, objectsById);
+        for (const f of draggedFrames) {
+          const { carried, z } = frameCarry(f, held, objects, objectsById);
+          for (const c of carried) initialRects[c.id] ??= { x: c.x, y: c.y, w: c.w, h: c.h };
+          if (z !== f.z) zAtStart[f.id] = z;
+        }
+      }
       // Snapshot BEFORE the drag starts mutating the store. The
       // pointer-move handler updates positions on every frame, so by
       // pointer-up the store is already at post-drag — snapshot there
@@ -494,7 +566,13 @@ export function useObjectInteractions(params: {
         candidateRects.push({ x: o.x, y: o.y, w: o.w, h: o.h });
       }
       dragSnapIndexRef.current = buildSpatialIndex(candidateRects);
-      setDrag({ startWorld: world, initialRects, step, ...(tap ? { tap } : {}) });
+      setDrag({
+        startWorld: world,
+        initialRects,
+        step,
+        ...(tap ? { tap } : {}),
+        ...(Object.keys(zAtStart).length > 0 ? { zAtStart } : {}),
+      });
       viewportRef.current?.setPointerCapture(e.pointerId);
     },
     [
@@ -529,8 +607,17 @@ export function useObjectInteractions(params: {
   const onObjectDoubleClick = useCallback(
     (id: string, world?: Vec2) => {
       if (readOnly) return;
+      // The Eraser's and the Laser's presses go over what they're on: two
+      // of them open nothing, whichever way their double-click comes.
+      if (isSweepTool(useCanvasStore.getState().tool)) return;
       const obj = objectsById.get(id);
       if (!obj) return;
+      // A teammate's private note has no words here to edit: only its
+      // writer opens it, until the reveal.
+      if (isHiddenFrom(obj, canvasAuthor()?.id)) {
+        sayBoardNote(HIDDEN_EDIT_NOTE);
+        return;
+      }
       // A card's title and a frame's name open too. A table opens the
       // cell under a touch double-tap's board point; a mouse's
       // double-click reaches its cells directly (TableObject).
@@ -603,6 +690,36 @@ export function useObjectInteractions(params: {
     [readOnly, objectsById, selection, setSelection, setDrag, setMarquee, setEditingObjectId]
   );
 
+  /**
+   * What this person wrote in a blank sticky that a teammate made theirs
+   * first, while the editor here was open on it (their words claimed it:
+   * the commit below): kept in a new note of this person's beside it, in
+   * its colour, as a chain's next would be (lib/next-sticky), and said.
+   * Theirs keeps their words; neither's are dropped.
+   */
+  const keepBeside = useCallback(
+    (taken: WhiteboardSticky, text: string) => {
+      const rect = nextStickyRect(taken, "right", objects);
+      const note: WhiteboardObject = withFrameId(
+        {
+          ...makeSticky({ boardId, z: claimNextZ(topZRef), author: canvasAuthor() }, rect, {
+            content: text,
+            style: { color: taken.color, fontSize: taken.fontSize, fontFamily: taken.fontFamily },
+          }),
+          ...(taken.textColor ? { textColor: taken.textColor } : {}),
+        },
+        objects
+      );
+      pushSnapshot();
+      upsert(note);
+      log(CANVAS_ACTIONS.OBJECT_ADDED, { id: note.id, type: note.type });
+      logActivity("added", "Created sticky");
+      setSelection([note.id]);
+      sayBoardNote(WROTE_FIRST_NOTE);
+    },
+    [boardId, objects, topZRef, pushSnapshot, upsert, log, logActivity, setSelection]
+  );
+
   const onCommitObjectEdit = useCallback(
     (id: string, text: string) => {
       // The edit ends, if it's still this object's: an editor's late
@@ -621,6 +738,17 @@ export function useObjectInteractions(params: {
       }
       const obj = objectsById.get(id);
       if (!obj) {
+        endEdit();
+        return;
+      }
+      // A teammate's private note never takes words from here: it has
+      // none to show, and they're its writer's alone until the reveal.
+      // Only an editor open before it was theirs commits to one (a blank
+      // note they wrote in first): what was written here goes in a new
+      // note beside it, never lost.
+      if (isHiddenFrom(obj, canvasAuthor()?.id)) {
+        if (obj.type === "sticky" && !isBlankText(text)) keepBeside(obj, text);
+        else if (useCanvasStore.getState().editingObjectId === id) sayBoardNote(HIDDEN_EDIT_NOTE);
         endEdit();
         return;
       }
@@ -675,26 +803,49 @@ export function useObjectInteractions(params: {
       const current = typeof currentRaw === "string" ? currentRaw : "";
       if (current !== text) {
         pushSnapshot();
-        upsert({
+        // A text box's foot moves with its text: it saves its height once
+        // the new text shows (lib/text-height).
+        if (obj.type === "text") askTextHeight(id, obj.version + 1);
+        // A blank sticky written in while private writing is on (a
+        // template's starter note, one made before it began) becomes its
+        // writer's, as a new one would be: its words never leave here
+        // until the reveal (lib/whiteboard/private-writing). One with
+        // words already is the room's, and stays so.
+        // Left blank (a letter typed and taken back), it stays the room's.
+        const claimed =
+          obj.type === "sticky" &&
+          obj.privateBy === undefined &&
+          isBlankText(obj.content) &&
+          !obj.tags?.length &&
+          !isBlankText(text)
+            ? privateFields("sticky", canvasAuthor())
+            : {};
+        const next = {
           ...obj,
+          ...claimed,
           [field]: text,
           version: obj.version + 1,
           updatedAt: new Date().toISOString(),
-        } as WhiteboardObject);
+        } as WhiteboardObject;
+        upsert(next);
         log(CANVAS_ACTIONS.OBJECT_UPDATED, { id, action: "edit-text" });
         // Truncate preview to 40 chars so a 5kb sticky doesn't bloat
-        // the activity stream.
-        const preview = text.trim().slice(0, 40);
+        // the activity stream. A private note's words stay out of it
+        // (lib/whiteboard/private-writing): the line goes to the room.
+        const hidden = privateAuthor(next) !== undefined;
+        const preview = hidden ? "" : text.trim().slice(0, 40);
         logActivity(
           "edited",
-          preview
-            ? `Edited ${obj.type}: "${preview}${text.length > 40 ? "…" : ""}"`
-            : `Edited ${obj.type} (cleared text)`
+          hidden
+            ? PRIVATE_EDIT_SUMMARY
+            : preview
+              ? `Edited ${obj.type}: "${preview}${text.length > 40 ? "…" : ""}"`
+              : `Edited ${obj.type} (cleared text)`
         );
       }
       endEdit();
     },
-    [objectsById, upsert, log, logActivity, pushSnapshot, setEditingObjectId, readOnly]
+    [objectsById, upsert, log, logActivity, pushSnapshot, setEditingObjectId, readOnly, keepBeside]
   );
 
   const onPatchStyles = useCallback(
@@ -702,12 +853,12 @@ export function useObjectInteractions(params: {
       entries: { id: string; patch: Partial<WhiteboardObject> }[],
       /** What the edit changed elsewhere (a Sprint board card's story), for Cmd+Z. */
       effect?: CanvasUndoEffect
-    ) => {
+    ): UndoToken | null => {
       // ReadOnly: a viewer's or a commenter's property bar has nothing
       // that patches (only a card's Details and the random pick), but
       // defense-in-depth against a hacked DOM or a stray caller.
-      if (readOnly) return;
-      if (entries.length === 0) return;
+      if (readOnly) return null;
+      if (entries.length === 0) return null;
       const updates: WhiteboardObject[] = [];
       // A timer's new length or ±1m from the bar sets its clock: the
       // step's undo takes that back too (use-undo-stack).
@@ -716,8 +867,9 @@ export function useObjectInteractions(params: {
         const obj = objectsById.get(id);
         if (!obj) continue;
         // A locked object keeps its style; a locked timer still takes a
-        // new length or ±1m from the bar, its clock alone (lib/widget-use).
-        if (obj.locked && !isClockPatch(obj, patch)) continue;
+        // new length or ±1m from the bar, its clock alone, and a locked
+        // vote its Reveal and New round (lib/widget-use).
+        if (obj.locked && !isUsePatch(obj, patch)) continue;
         const next = {
           ...obj,
           ...patch,
@@ -727,13 +879,15 @@ export function useObjectInteractions(params: {
         if (next.type === "timer" && touchesClock(obj, patch)) {
           clock.push({ id, clock: clockOf(next) });
         }
+        // A new size, font, weight or width moves a text box's foot.
+        if (next.type === "text" && changesTextHeight(patch)) askTextHeight(id, next.version);
         updates.push(next);
       }
-      if (updates.length === 0) return;
-      if (clock.length > 0) pushSnapshot(effect, clock);
-      else pushSnapshot(effect);
+      if (updates.length === 0) return null;
+      const token = clock.length > 0 ? pushSnapshot(effect, clock) : pushSnapshot(effect);
       upsertMany(updates);
       log(CANVAS_ACTIONS.OBJECT_UPDATED, { count: updates.length, action: "style" });
+      return token ?? null;
     },
     [objectsById, upsertMany, log, pushSnapshot, readOnly]
   );
@@ -752,35 +906,73 @@ export function useObjectInteractions(params: {
 
   // A widget used, not edited (lib/widget-use): a locked timer still
   // starts, pauses, resets and takes ±1m, and a locked vote still takes
-  // ballots and its reveal; nothing else of a locked one changes. A
+  // ballots, its reveal and a new round; nothing else of a locked one
+  // changes. A
   // timer's Start, Pause and end are live (`change` "live"): no undo
   // step. Its Reset and +1m ("step") are a step whose undo takes back
   // that change; a ballot is one too, as it was. Read from the store, as
   // a vote is cast: two presses in one render must not write over each
   // other.
   const onObjectUse = useCallback(
-    (id: string, patch: Partial<WhiteboardObject>, change: ClockChange = "live") => {
-      if (readOnly) return;
+    (
+      id: string,
+      patch: Partial<WhiteboardObject>,
+      change: ClockChange = "live"
+    ): UndoToken | null => {
+      if (readOnly) return null;
       const obj =
         (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id) ??
         objectsById.get(id);
-      if (!obj) return;
+      if (!obj) return null;
       const next = obj.locked ? patchForUse(obj, patch) : patch;
-      if (!next || Object.keys(next).length === 0) return;
+      if (!next || Object.keys(next).length === 0) return null;
       const used = {
         ...obj,
         ...next,
         version: obj.version + 1,
         updatedAt: new Date().toISOString(),
       } as WhiteboardObject;
-      if (!isClockPatch(obj, next)) pushSnapshot();
+      let token: UndoToken | null = null;
+      if (!isClockPatch(obj, next)) token = pushSnapshot();
       else if (change === "step" && used.type === "timer") {
-        pushSnapshot(undefined, [{ id, clock: clockOf(used) }]);
+        token = pushSnapshot(undefined, [{ id, clock: clockOf(used) }]);
       }
       upsert(used);
       log(CANVAS_ACTIONS.OBJECT_UPDATED, { id, action: "use" });
+      // The step's token (none for a live clock), for an Undo toast.
+      return token ?? null;
     },
     [readOnly, objectsById, pushSnapshot, upsert, log]
+  );
+
+  // Text boxes' measured heights (TextObject), written together once the
+  // render that measured them is done: a bar's new size on ten boxes is
+  // one write. No undo step: the change that moved their feet made one,
+  // and its undo puts the old height back with the old text.
+  const measuredRef = useRef<Map<string, number> | null>(null);
+  const onObjectMeasured = useCallback(
+    (id: string, h: number) => {
+      if (readOnly) return;
+      if (measuredRef.current) {
+        measuredRef.current.set(id, h);
+        return;
+      }
+      const measured = new Map([[id, h]]);
+      measuredRef.current = measured;
+      queueMicrotask(() => {
+        measuredRef.current = null;
+        const now = new Date().toISOString();
+        const updates: WhiteboardObject[] = [];
+        for (const o of useWorkspaceStore.getState().whiteboardObjects ?? []) {
+          const to = measured.get(o.id);
+          if (to === undefined || o.type !== "text" || o.locked) continue;
+          if (Math.abs(o.h - to) < TEXT_HEIGHT_STEP) continue;
+          updates.push({ ...o, h: to, version: o.version + 1, updatedAt: now });
+        }
+        if (updates.length > 0) upsertMany(updates);
+      });
+    },
+    [readOnly, upsertMany]
   );
 
   const onConnectorPointerDown = useCallback(
@@ -984,15 +1176,26 @@ export function useObjectInteractions(params: {
     ]
   );
 
-  return {
+  // What every object on the board is handed (ObjectRenderer, the
+  // connector layer): one identity each for the board's life, reading the
+  // objects and the selection as they are when called
+  // (hooks/use-stable-callbacks). The handlers above close over both, and
+  // a drag frame writes the objects, so they used to be made anew on every
+  // frame and every object drew again with them.
+  const perObject = useStableCallbacks({
     onObjectPointerDown,
     onObjectDoubleClick,
-    onEditObject,
     onCommitObjectEdit,
-    onPatchStyles,
     onObjectMutate,
     onObjectUse,
+    onObjectMeasured,
     onConnectorPointerDown,
+  });
+
+  return {
+    ...perObject,
+    onEditObject,
+    onPatchStyles,
     onResizeHandlePointerDown,
     onRotateByDelta,
     onRotateStart,
