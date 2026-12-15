@@ -12,6 +12,7 @@ import {
 import type { CanvasTool } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
 import { bringPeersToView, spotlightForPeers } from "../hooks/use-board-presence";
+import { BOARD_PANEL_ATTR } from "../hooks/use-tab-navigation";
 import {
   setCoFacilitator,
   useBoardOwnerId,
@@ -156,6 +157,8 @@ export function PresenceChips(props: {
       ref={clusterRef}
       className={`absolute top-3 right-3 ${BOARD_Z.presenceChips} flex items-center gap-1 ${hideOnCompact ? "compact-board:hidden" : ""}`}
       data-canvas-export-ignore="true"
+      // Tab goes chip to chip, not round the board's objects.
+      {...{ [BOARD_PANEL_ATTR]: "" }}
     >
       {members
         .filter((m) => m.id !== selfId)

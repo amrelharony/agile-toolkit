@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Eye, Hourglass, Loader2 } from "lucide-react";
+import { CANVAS_BOARD_ATTR, claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { BOARD_Z } from "../lib/layers";
+import { BOARD_PANEL_ATTR } from "../hooks/use-tab-navigation";
 import { CanvasSheet } from "./canvas-sheet";
 
 /**
@@ -18,7 +20,8 @@ import { CanvasSheet } from "./canvas-sheet";
  *   board's Follow), once one is on the board; "Got it" puts the card
  *   away. A peek sheet on a phone (above Amr's band, as every board sheet
  *   keeps); with a mouse, a card at the board's bottom centre, over the
- *   status slot, clear of the corners.
+ *   status slot, clear of the corners: a non-modal dialog that takes the
+ *   board's focus as it comes, and closes on Escape.
  */
 
 /** How long the board says it is syncing before it says it waits for the host, ms. */
@@ -102,17 +105,51 @@ export function GuestRoleCard(props: {
   const key = roleCardKey(boardId, role);
   const [open, setOpen] = useState(false);
   const headingId = useId();
+  const bodyId = useId();
+  const cardRef = useRef<HTMLElement>(null);
+  const gotItRef = useRef<HTMLButtonElement>(null);
   // After mount: the server can't read the mark, and the card isn't the
   // board's first paint.
   useEffect(() => {
     setOpen(!seen(key));
   }, [key]);
-  if (!open) return null;
-  const { title, body } = ROLE_CARD[role];
-  const close = () => {
+  const desktop = open && !compact;
+  const closeRef = useRef<() => void>(() => {});
+  closeRef.current = () => {
+    // Focus in the card goes back to the board, not to the page's top.
+    const card = cardRef.current;
+    const board = card?.closest<HTMLElement>(`[${CANVAS_BOARD_ATTR}]`);
+    if (card?.contains(document.activeElement)) board?.focus({ preventScroll: true });
     markSeen(key);
     setOpen(false);
   };
+  // With a mouse and a keyboard, the card takes the board's focus as it
+  // comes (on "Got it"): inside the board's application, Tab goes round
+  // its objects, so a card reached by Tab was a lap of the board away,
+  // and a screen reader never heard it came. Never from a field on the
+  // page. Escape there, or on the board, puts it away.
+  useEffect(() => {
+    if (!desktop) return;
+    const card = cardRef.current;
+    const board = card?.closest<HTMLElement>(`[${CANVAS_BOARD_ATTR}]`);
+    const active = document.activeElement;
+    if (!active || active === document.body || active === board) {
+      gotItRef.current?.focus({ preventScroll: true });
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || escapeTakenAbove(e)) return;
+      const t = e.target as Node | null;
+      if (!t || !(card?.contains(t) || t === board || t === document.body)) return;
+      claimPanelEscape(e);
+      closeRef.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [desktop]);
+
+  if (!open) return null;
+  const { title, body } = ROLE_CARD[role];
+  const close = () => closeRef.current();
   const buttons = (
     <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
       {onFollow ? (
@@ -133,6 +170,7 @@ export function GuestRoleCard(props: {
         </p>
       )}
       <button
+        ref={gotItRef}
         type="button"
         onClick={close}
         className="inline-flex min-h-11 items-center rounded-lg bg-accent px-4 text-sm font-semibold text-bg hover:bg-accent/90"
@@ -163,16 +201,24 @@ export function GuestRoleCard(props: {
   }
   return (
     <section
+      ref={cardRef}
+      role="dialog"
+      aria-modal="false"
       aria-labelledby={headingId}
+      aria-describedby={bodyId}
       data-testid="guest-role-card"
       data-canvas-export-ignore="true"
       className="absolute bottom-[calc(4rem+var(--board-bottom-note,0px))] left-1/2 w-[min(22rem,calc(100%-2rem))] -translate-x-1/2 rounded-xl border border-border bg-card/95 p-4 shadow-lg backdrop-blur-sm pointer-coarse:bottom-[calc(8rem+var(--board-bottom-note,0px))]"
       style={{ zIndex: BOARD_Z.roleCard }}
+      // Tab goes from one of its buttons to the next, not round the board.
+      {...{ [BOARD_PANEL_ATTR]: "" }}
     >
       <h2 id={headingId} className="text-sm font-semibold text-text">
         {title}
       </h2>
-      <p className="mt-1 text-sm text-sub">{body}</p>
+      <p id={bodyId} className="mt-1 text-sm text-sub">
+        {body}
+      </p>
       {buttons}
     </section>
   );

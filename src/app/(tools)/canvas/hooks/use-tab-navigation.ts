@@ -10,6 +10,14 @@ type ObjectLike = { id: string; x: number; y: number; w: number; h: number; z: n
 /** The selection's property bar (PropertyPanel's BarFrame). */
 const BAR_SELECTOR = "[data-board-bar]";
 
+/**
+ * Marks a group of controls inside the board (the presence chips, a
+ * guest's role card) whose Tab is the browser's, from one control to the
+ * next: Tab there used to select the board's next object, so each
+ * control was a whole lap of the board away from the one before.
+ */
+export const BOARD_PANEL_ATTR = "data-board-panel";
+
 /** What Tab lands on in the bar: shown, enabled controls, a radiogroup once. */
 export function barTabStops(bar: Element): HTMLElement[] {
   return Array.from(
@@ -61,6 +69,7 @@ export function focusBoardBar(viewport: HTMLElement | null): boolean {
  * click), Tab and Shift+Tab go round its controls instead, as a dialog's
  * do: they used to select the next object, which swapped the bar for
  * another. Escape there takes focus back to the board, selection kept.
+ * In a board panel (BOARD_PANEL_ATTR) they are the browser's.
  *
  * The listener is bound once and reads the board through a ref when Tab
  * is pressed: it used to be bound again on every drag frame, pan and
@@ -114,6 +123,7 @@ export function useTabNavigation(params: {
         return;
       }
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (t?.closest?.(`[${BOARD_PANEL_ATTR}]`)) return;
       const viewport = viewportRef.current;
       if (!viewport || !t || !viewport.contains(t)) return;
       const {

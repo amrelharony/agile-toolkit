@@ -8,8 +8,9 @@
  * notes. And a role card, once per board and role: what this guest can
  * do ("You're an editor: add stickies, vote and react"), "Follow
  * facilitator" (or that none is here yet) and "Got it": a card at the
- * bottom centre with a mouse (1440 x 900), over the status slot; a peek
- * sheet on a phone (375 x 812).
+ * bottom centre with a mouse (1440 x 900), over the status slot, that
+ * keyboard and screen-reader users meet as it comes; a peek sheet on a
+ * phone (375 x 812).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -276,6 +277,32 @@ describe("the guest's role card", () => {
       fireEvent.click(follow);
       expect(onFollow).toHaveBeenCalledTimes(1);
       expect(screen.queryByTestId("guest-role-card")).toBeNull();
+    });
+
+    it("is a dialog that takes the board's focus as it comes, with its words, and Tab goes its own way", () => {
+      useWorkspaceStore.setState({ whiteboardObjects: notes(3) });
+      guestBoard("editor");
+      const card = screen.getByRole("dialog", { name: ROLE_CARD.editor.title });
+      expect(card).toBe(screen.getByTestId("guest-role-card"));
+      expect(card).toHaveAttribute("aria-modal", "false");
+      expect(card).toHaveAccessibleDescription(ROLE_CARD.editor.body);
+      const gotIt = within(card).getByRole("button", { name: "Got it" });
+      expect(gotIt).toHaveFocus();
+      // Tab from it is the browser's: it used to select the board's next sticky.
+      const tab = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+      gotIt.dispatchEvent(tab);
+      expect(tab.defaultPrevented).toBe(false);
+      expect(useCanvasStore.getState().selection).toEqual([]);
+    });
+
+    it("Escape puts it away for good, and the board has the focus back", () => {
+      guestBoard("viewer");
+      const gotIt = screen.getByRole("button", { name: "Got it" });
+      expect(gotIt).toHaveFocus();
+      fireEvent.keyDown(gotIt, { key: "Escape" });
+      expect(screen.queryByTestId("guest-role-card")).toBeNull();
+      expect(localStorage.getItem(roleCardKey(BOARD, "viewer"))).toBe("1");
+      expect(screen.getByRole("application")).toHaveFocus();
     });
 
     it("shows once per board and role", () => {
