@@ -1,6 +1,6 @@
 import { create, type StateCreator } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { otherTabsFollower } from "./follow-other-tabs";
+import { otherTabsFollower, type OtherTabsFollower } from "./follow-other-tabs";
 import { reportStorageWriteFailure } from "./storage-health";
 
 export interface PersistedStoreActions {
@@ -19,9 +19,11 @@ export interface PersistedStoreActions {
  * cloud row that injects unknown keys gets filtered out instead of
  * silently corrupting the in-memory store.
  *
- * `fromOtherTab` is true while another tab's save is applied to the store
- * (follow-other-tabs.ts): not a local edit, so it doesn't mark the blob
- * dirty. The tab that saved it pushes it, or records it when sync is off.
+ * `otherTabs` keeps the store in step with this browser's other tabs
+ * (follow-other-tabs.ts). Another tab's save applied here is not a local
+ * edit, so it doesn't mark the blob dirty: the tab that saved it pushes it,
+ * or records it when sync is off. And a row this browser pushed is read
+ * back from localStorage, not applied (blob-adapter.ts, `thisBrowser`).
  */
 function registerForCloudSync(
   storeKey: string,
@@ -31,7 +33,7 @@ function registerForCloudSync(
     setState: (next: unknown) => void;
     subscribe: (cb: () => void) => () => void;
   },
-  fromOtherTab: () => boolean
+  otherTabs: OtherTabsFollower
 ): void {
   if (typeof window === "undefined") return;
   void import("@/lib/sync/register").then(({ registerBlobStore }) => {
@@ -66,8 +68,12 @@ function registerForCloudSync(
       },
       subscribe: (onChange) =>
         store.subscribe(() => {
-          if (!fromOtherTab()) onChange();
+          if (!otherTabs.applying) onChange();
         }),
+      thisBrowser: {
+        inStep: () => otherTabs.inStep,
+        readStored: () => otherTabs.readAgain(),
+      },
     });
   });
   // Silently swallow import failures so the store still works when the
@@ -213,6 +219,7 @@ export function createPersistedStore<T extends object>(
                 );
                 reportStorageWriteFailure();
               }
+              otherTabs.wrote(v);
             },
             removeItem: (k: string) => {
               try {
@@ -237,7 +244,7 @@ export function createPersistedStore<T extends object>(
       setState: (next: unknown) => void;
       subscribe: (cb: () => void) => () => void;
     },
-    () => otherTabs.applying
+    otherTabs
   );
   otherTabs.follow(store);
 

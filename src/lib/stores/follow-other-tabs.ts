@@ -19,6 +19,11 @@
  * key would come back) nor push it to the cloud (the tab that saved it
  * does that, and records it when sync is off).
  *
+ * Cloud sync reads the key again too (`readAgain`) when a row this browser
+ * pushed comes back: localStorage holds that row or something newer, and a
+ * tab that missed a `storage` event (frozen in the background) catches up.
+ * See blob-adapter.ts, `thisBrowser`.
+ *
  * One listener per store, added when the store is created; none on the
  * server.
  */
@@ -36,8 +41,22 @@ export interface FollowedStore<S> {
 export interface OtherTabsFollower {
   /** True while a save from another tab is being applied to the store. */
   readonly applying: boolean;
+  /**
+   * False when the store's last save didn't reach localStorage (quota, site
+   * data blocked): this tab then holds a change no other tab can read, and
+   * reading the key again would lose it.
+   */
+  readonly inStep: boolean;
+  /** The store's storage calls this after each save it tries. */
+  wrote(value: string): void;
   /** Start following the key. Once per store, right after it is created. */
   follow<S>(store: FollowedStore<S>): void;
+  /**
+   * Read the key again now, as a `storage` event would. False when nothing
+   * is stored under it (or storage is blocked); true when something is,
+   * and the store now holds it, or will when it first reads the key.
+   */
+  readAgain(): boolean;
 }
 
 /** The key's saved value; undefined when storage is blocked. */
@@ -61,28 +80,60 @@ function fromLocalStorage(e: StorageEvent): boolean {
 
 export function otherTabsFollower(key: string): OtherTabsFollower {
   let applying = false;
+  let inStep = true;
+  // What this store last saved or read under the key, when known: the
+  // store holds exactly that.
+  let known: string | null | undefined;
+  let followed: { hydrated: () => boolean; take: (saved: string | null) => void } | null = null;
+
   return {
     get applying() {
       return applying;
     },
+    get inStep() {
+      return inStep;
+    },
+    wrote(value) {
+      // Read back rather than trust the write: it may have thrown (quota).
+      inStep = savedValue(key) === value;
+      known = inStep ? value : undefined;
+    },
     follow(store) {
       if (typeof window === "undefined") return;
+      const target = {
+        hydrated: () => store.persist.hasHydrated(),
+        /** Take the stored value (a removal: the starting state). */
+        take: (saved: string | null) => {
+          applying = true;
+          try {
+            // localStorage is synchronous, so the whole read happens here.
+            if (saved === null) store.setState(store.getInitialState());
+            else void store.persist.rehydrate();
+          } finally {
+            applying = false;
+          }
+          known = saved;
+          inStep = true;
+        },
+      };
+      followed = target;
       window.addEventListener("storage", (e) => {
         // A null key: the whole storage was cleared.
         if (e.key !== null && e.key !== key) return;
         if (!fromLocalStorage(e)) return;
-        if (!store.persist.hasHydrated()) return;
+        if (!target.hydrated()) return;
         const saved = savedValue(key);
         if (saved === undefined) return;
-        applying = true;
-        try {
-          // localStorage is synchronous, so the whole read happens here.
-          if (saved === null) store.setState(store.getInitialState());
-          else void store.persist.rehydrate();
-        } finally {
-          applying = false;
-        }
+        target.take(saved);
       });
+    },
+    readAgain() {
+      const saved = savedValue(key);
+      if (saved === undefined || saved === null) return false;
+      // Not read yet: its own first read gets this copy.
+      if (!followed || !followed.hydrated()) return true;
+      if (saved !== known) followed.take(saved);
+      return true;
     },
   };
 }

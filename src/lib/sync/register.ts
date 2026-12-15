@@ -23,6 +23,8 @@ interface RegisterBlobOptions {
    *  the sync provider. The subscribe callback should fire whenever
    *  the snapshot might have changed — the adapter handles diffing. */
   subscribe: (onChange: () => void) => () => void;
+  /** The store follows this browser's other tabs (blob-adapter.ts). */
+  thisBrowser?: { inStep: () => boolean; readStored: () => boolean };
   /** Optional debounce. */
   pushIntervalMs?: number;
 }
@@ -45,6 +47,7 @@ export function registerBlobStore(opts: RegisterBlobOptions): void {
     storeKey: opts.storeKey,
     getSnapshot: opts.getSnapshot,
     setSnapshot: opts.setSnapshot,
+    thisBrowser: opts.thisBrowser,
     pushIntervalMs: opts.pushIntervalMs,
   });
   blobAdapters.set(opts.storeKey, adapter);
