@@ -946,7 +946,7 @@ describe("at 1440 x 900, with a mouse", () => {
     expect(useBoardChromeStore.getState().sheet).toBeNull();
   });
 
-  it("the board toolbar's Timer and its Board menu open it, for a facilitator only", () => {
+  it("the board toolbar's Timer and its Board menu open it, for a facilitator only", async () => {
     asOwner();
     render(<ToolbarTop />);
     const button = screen.getByRole("button", { name: "Session timer" });
@@ -962,12 +962,42 @@ describe("at 1440 x 900, with a mouse", () => {
     act(() => {
       fireEvent.click(screen.getByRole("menuitem", { name: "Session timer…" }));
     });
+    // Once the menu has gone (its close is a timeout).
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
     expect(useBoardChromeStore.getState().sheet).toBe("sessionTimer");
     cleanup();
     closeBoardSession(BOARD);
     asGuest();
     render(<ToolbarTop />);
     expect(screen.queryByRole("button", { name: "Session timer" })).toBeNull();
+  });
+
+  it("the Board menu's Session timer… leaves focus in its panel, not on the menu's button", async () => {
+    asOwner();
+    render(
+      <BoardPortalHost>
+        <ToolbarTop />
+        <SessionTimerSheet boardId={BOARD} />
+      </BoardPortalHost>
+    );
+    const menuButton = screen.getByRole("button", { name: "Board" });
+    act(() => menuButton.focus());
+    fireEvent.keyDown(menuButton, { key: "Enter" });
+    const item = await screen.findByRole("menuitem", { name: "Session timer…" });
+    act(() => item.focus());
+    fireEvent.keyDown(item, { key: "Enter" });
+    // The menu's close hands focus back after it has gone (a timeout).
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    const sheet = screen.getByTestId("session-timer-sheet");
+    expect(sheet).toHaveAttribute("data-sheet-placement", "panel");
+    expect(sheet).toContainElement(document.activeElement as HTMLElement);
+    // Closed, it gives focus back to the menu's button.
+    act(() => useBoardChromeStore.getState().closeSheet());
+    expect(menuButton).toHaveFocus();
   });
 
   it("the board's own menu has it for a facilitator (a guest co-facilitator's way in)", () => {

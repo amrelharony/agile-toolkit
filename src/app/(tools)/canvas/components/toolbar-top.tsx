@@ -85,10 +85,12 @@ export function ToolbarTop({
   // Delete asks first, in a dialog (DeleteBoardDialog), on every screen.
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement | null>(null);
-  // A pick that moves focus itself (Rename's field, Delete's dialog)
-  // starts once the menu has closed: the closing menu would otherwise
-  // take focus back to its button, blurring (and so ending) the rename.
-  const pendingRef = useRef<"rename" | "delete" | null>(null);
+  // A pick that moves focus itself (Rename's field, Delete's dialog, the
+  // session timer's panel) starts once the menu has closed: the closing
+  // menu would otherwise take focus back to its button, blurring (and so
+  // ending) the rename, or pulling it out of the panel, which on a wider
+  // screen keeps no hold on focus.
+  const pendingRef = useRef<"rename" | "delete" | "timer" | null>(null);
   // On phones the controls overflow the bar and its scrollbar is hidden,
   // so a faded end shows there is more to scroll to.
   const stripRef = useRef<HTMLDivElement | null>(null);
@@ -190,6 +192,14 @@ export function ToolbarTop({
               onCloseAutoFocus={(e) => {
                 const pending = pendingRef.current;
                 pendingRef.current = null;
+                if (pending === "timer") {
+                  e.preventDefault();
+                  // On the menu's button as it opens, so its close gives
+                  // focus back there; its own autofocus takes it in.
+                  menuButtonRef.current?.focus({ preventScroll: true });
+                  openTimer();
+                  return;
+                }
                 if (!pending || !board) return;
                 e.preventDefault();
                 if (pending === "rename") {
@@ -229,7 +239,12 @@ export function ToolbarTop({
               {facilitator && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={openTimer} className="cursor-pointer text-text">
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      pendingRef.current = "timer";
+                    }}
+                    className="cursor-pointer text-text"
+                  >
                     <Timer className="text-sub" aria-hidden="true" />
                     Session timer…
                   </DropdownMenuItem>
