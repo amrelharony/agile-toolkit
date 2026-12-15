@@ -67,6 +67,7 @@ import {
   leftOutLockedNote,
 } from "@/app/(tools)/canvas/lib/locked-background";
 import { STYLE_COPIED_NOTE } from "@/app/(tools)/canvas/lib/style-clip";
+import { NEW_ROUND_TOO_SOON_NOTE } from "@/app/(tools)/canvas/hooks/use-new-round-guard";
 import {
   END_VOTE_FIRST_NOTE,
   HIDDEN_COPY_NOTE,
@@ -702,6 +703,8 @@ const NOTES: [string, string][] = [
   ["Nothing in these frames", "OK"],
   ["No room to tidy this frame", "OK"],
   ["No room to tidy 12 of them", "OK"],
+  // A vote widget's New round pressed as its Reveal turned into it (PR 17).
+  [NEW_ROUND_TOO_SOON_NOTE, "OK"],
   // A dot vote's (PR 15): its start refused, a dot that can't go, and
   // its results' Sort by votes and Select top 3.
   ["Reveal the private notes first", "OK"],

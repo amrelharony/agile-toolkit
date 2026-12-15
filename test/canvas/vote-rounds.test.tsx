@@ -45,7 +45,8 @@ import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-b
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { NO_SELECTION_ACTIONS } from "@/app/(tools)/canvas/hooks/use-selection-actions";
 import { useBoardPeopleStore } from "@/app/(tools)/canvas/lib/board-people";
-import { dismissBoardNote } from "@/app/(tools)/canvas/lib/board-note";
+import { dismissBoardNote, getBoardNote } from "@/app/(tools)/canvas/lib/board-note";
+import { NEW_ROUND_TOO_SOON_NOTE } from "@/app/(tools)/canvas/hooks/use-new-round-guard";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { toast } from "@/lib/utils/toast";
@@ -57,8 +58,15 @@ const FIB = ["1", "2", "3", "5", "8", "13", "?", "☕"];
 
 afterEach(() => {
   cleanup();
+  dismissBoardNote();
   useBoardPeopleStore.setState({ people: new Map(), key: "" });
 });
+
+/** The board's notes are said as the task ends (lib/board-note). */
+const flushNotes = () =>
+  act(async () => {
+    await Promise.resolve();
+  });
 
 describe("the vote widget", () => {
   const people = () =>
@@ -100,7 +108,7 @@ describe("the vote widget", () => {
     expect(screen.queryByText(/Round \d/)).toBeNull();
   });
 
-  it("a second press as Reveal turns into New round (a double-click) clears nothing", () => {
+  it("a second press as Reveal turns into New round (a double-click) clears nothing, and says so", async () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(50_000);
     try {
       const onUse = vi.fn();
@@ -118,13 +126,21 @@ describe("the vote widget", () => {
           onUse={onUse}
         />
       );
+      await flushNotes();
+      expect(getBoardNote()).toBeNull();
       now.mockReturnValue(50_300);
       fireEvent.click(screen.getByRole("button", { name: "New round" }));
       expect(onUse).toHaveBeenCalledTimes(1);
-      // A second on, it's a New round meant as one.
+      // Never dropped without a word (PR 17): the board says why.
+      await flushNotes();
+      expect(getBoardNote()?.text).toBe(NEW_ROUND_TOO_SOON_NOTE);
+      dismissBoardNote();
+      // A second on, it's a New round meant as one, with no note.
       now.mockReturnValue(51_100);
       fireEvent.click(screen.getByRole("button", { name: "New round" }));
       expect(onUse).toHaveBeenLastCalledWith({ votes: {}, revealed: false, round: 1 });
+      await flushNotes();
+      expect(getBoardNote()).toBeNull();
     } finally {
       now.mockRestore();
     }
@@ -238,7 +254,7 @@ describe("the desktop bar (1440 x 900)", () => {
     ]);
   });
 
-  it("Enter pressed twice on Reveal votes doesn't start a new round", () => {
+  it("Enter pressed twice on Reveal votes doesn't start a new round, and says so", async () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(50_000);
     try {
       const onPatch = vi.fn();
@@ -266,6 +282,8 @@ describe("the desktop bar (1440 x 900)", () => {
       fireEvent.click(screen.getByRole("button", { name: "New round" }));
       expect(onPatch).toHaveBeenCalledTimes(1);
       expect(onPatch).toHaveBeenLastCalledWith([{ id: "v", patch: { revealed: true } }]);
+      await flushNotes();
+      expect(getBoardNote()?.text).toBe(NEW_ROUND_TOO_SOON_NOTE);
     } finally {
       now.mockRestore();
     }
@@ -522,7 +540,7 @@ describe("on the board", () => {
       }
     });
 
-    it("New round in the More sheet waits out a teammate's reveal landing under the thumb", () => {
+    it("New round in the More sheet waits out a teammate's reveal landing under the thumb, and says so", async () => {
       let t = 50_000;
       const now = vi.spyOn(Date, "now").mockImplementation(() => t);
       try {
@@ -541,6 +559,9 @@ describe("on the board", () => {
         // Taken as the Reveal it was meant for: the round stays, to be read.
         expect(find("v")).toMatchObject({ revealed: true, votes: { ana: "3", sam: "5" } });
         expect(undo.last).toBeNull();
+        // The sheet closed on it, and the board's slot says why (PR 17).
+        await flushNotes();
+        expect(screen.getByTestId("board-status-slot")).toHaveTextContent(NEW_ROUND_TOO_SOON_NOTE);
         // A second on, New round is meant as one.
         t += 1_000;
         openMore();
