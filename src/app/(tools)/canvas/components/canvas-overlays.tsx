@@ -1,15 +1,58 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
+import { Eye, EyeOff, Star, StarOff } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { CanvasTool } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
 import { bringPeersToView, spotlightForPeers } from "../hooks/use-board-presence";
+import {
+  setCoFacilitator,
+  useBoardOwnerId,
+  useFacilitatorIds,
+  useIsBoardOwner,
+} from "../hooks/use-board-session";
+import { useBoardPortal } from "./board-portal-host";
 
 type PeerMember = {
   id: string;
   name: string;
   color: string;
+  /** The id their patches carry (and the board session names them by), when it isn't `id`. */
+  roomId?: string;
+};
+
+/**
+ * Who runs the board, as a person's chip or row says it: the owner is its
+ * facilitator, a co-facilitator one they named (the board session), each
+ * with a star; null for anyone else. Matched by room id, the id the
+ * session keeps.
+ */
+export function facilitatorRole(
+  peer: { id: string; roomId?: string },
+  ownerId: string | null,
+  facilitators: readonly string[]
+): "facilitator" | "co-facilitator" | null {
+  const roomId = peer.roomId ?? peer.id;
+  if (ownerId !== null && roomId === ownerId) return "facilitator";
+  return facilitators.includes(roomId) ? "co-facilitator" : null;
+}
+
+/** The star on a facilitator's chip, at its top-right. */
+const STAR_STYLE: CSSProperties = {
+  position: "absolute",
+  top: -6,
+  right: -4,
+  fontSize: 10,
+  lineHeight: 1,
+  color: "var(--accent)",
+  textShadow: "0 0 2px #0b0f17",
 };
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -57,7 +100,11 @@ function usePresenceRoom(ref: RefObject<HTMLDivElement | null>, shown: boolean) 
  * Top-right cluster of peer chips + Bring-all + Spotlight buttons.
  *
  * Clicking a peer chip toggles "follow user" mode so the local camera
- * tracks their viewport. The local user's own chip is filtered out.
+ * tracks their viewport. The local user's own chip is filtered out. The
+ * board's facilitators (its owner and the co-facilitators they named,
+ * the board session) carry a star, said in the chip's name. For the
+ * owner, a chip opens a menu instead: Follow, and Make or Remove
+ * co-facilitator.
  *
  * Bring-all broadcasts the local camera's world rect to every peer
  * so they fit-to-rect on receipt. Spotlight broadcasts the current
@@ -97,6 +144,10 @@ export function PresenceChips(props: {
 
   const clusterRef = useRef<HTMLDivElement>(null);
   usePresenceRoom(clusterRef, members.length > 0);
+  const owner = useIsBoardOwner();
+  const ownerId = useBoardOwnerId();
+  const facilitators = useFacilitatorIds();
+  const portal = useBoardPortal();
 
   if (members.length === 0) return null;
 
@@ -111,33 +162,89 @@ export function PresenceChips(props: {
         .slice(0, 8)
         .map((m) => {
           const isFollowing = followUserId === m.id;
+          const role = facilitatorRole(m, ownerId, facilitators);
+          const star = role ? (
+            <span aria-hidden="true" style={STAR_STYLE}>
+              ★
+            </span>
+          ) : null;
+          const chipStyle: CSSProperties = {
+            width: 26,
+            height: 26,
+            borderRadius: "50%",
+            background: m.color,
+            color: "#0b0f17",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: 11,
+            fontWeight: 700,
+            border: isFollowing ? "2px solid var(--accent)" : "2px solid #0b0f17",
+            marginLeft: -6,
+            cursor: "pointer",
+            position: "relative",
+            boxShadow: isFollowing
+              ? "0 0 8px color-mix(in srgb, var(--accent) 60%, transparent)"
+              : undefined,
+          };
+          const who = role ? `${m.name}, ${role}` : m.name;
+          if (owner) {
+            const roomId = m.roomId ?? m.id;
+            const coFacilitator = role === "co-facilitator";
+            return (
+              <DropdownMenu key={m.id}>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" title={who} aria-label={who} style={chipStyle}>
+                    {m.name.charAt(0).toUpperCase()}
+                    {star}
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  container={portal ?? undefined}
+                  className="min-w-[200px] bg-surface border-border"
+                >
+                  <DropdownMenuItem
+                    onSelect={() => setFollowUserId(isFollowing ? null : m.id)}
+                    className="cursor-pointer text-text"
+                  >
+                    {isFollowing ? (
+                      <EyeOff className="text-sub" aria-hidden="true" />
+                    ) : (
+                      <Eye className="text-sub" aria-hidden="true" />
+                    )}
+                    {isFollowing ? `Stop following ${m.name}` : `Follow ${m.name}`}
+                  </DropdownMenuItem>
+                  {/* The owner's own other screen runs the board already. */}
+                  {role !== "facilitator" && (
+                    <DropdownMenuItem
+                      onSelect={() => setCoFacilitator(roomId, !coFacilitator)}
+                      className="cursor-pointer text-text"
+                    >
+                      {coFacilitator ? (
+                        <StarOff className="text-sub" aria-hidden="true" />
+                      ) : (
+                        <Star className="text-sub" aria-hidden="true" />
+                      )}
+                      {coFacilitator ? "Remove co-facilitator" : "Make co-facilitator"}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            );
+          }
+          const name = isFollowing ? `Stop following ${who}` : `Follow ${who}`;
           return (
             <button
               key={m.id}
               type="button"
-              title={isFollowing ? `Stop following ${m.name}` : `Follow ${m.name}`}
-              aria-label={isFollowing ? `Stop following ${m.name}` : `Follow ${m.name}`}
+              title={name}
+              aria-label={name}
               onClick={() => setFollowUserId(isFollowing ? null : m.id)}
-              style={{
-                width: 26,
-                height: 26,
-                borderRadius: "50%",
-                background: m.color,
-                color: "#0b0f17",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: 11,
-                fontWeight: 700,
-                border: isFollowing ? "2px solid var(--accent)" : "2px solid #0b0f17",
-                marginLeft: -6,
-                cursor: "pointer",
-                boxShadow: isFollowing
-                  ? "0 0 8px color-mix(in srgb, var(--accent) 60%, transparent)"
-                  : undefined,
-              }}
+              style={chipStyle}
             >
               {m.name.charAt(0).toUpperCase()}
+              {star}
             </button>
           );
         })}
