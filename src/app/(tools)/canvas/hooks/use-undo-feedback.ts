@@ -7,7 +7,7 @@ import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { useCanvasStore } from "../use-canvas-store";
 import { readBoardSafeRect } from "../lib/board-safe-rect";
-import { sayBoardNote } from "../lib/board-note";
+import { noteFits, noteName, sayBoardNote } from "../lib/board-note";
 import { keptNote, keptWho } from "../lib/scoped-undo";
 import { selectionBox } from "../lib/selection-box";
 import type { UndoOutcome } from "../use-undo-stack";
@@ -18,10 +18,24 @@ import type { UndoOutcome } from "../use-undo-stack";
  * step's objects as it is; or "Nothing undone: Sam changed it" when it
  * kept every one. Where something was kept, whose change kept it is the
  * news, and the step's name gives way to it (the board shows what changed),
- * so the note fits its two lines on a 320 px phone. Nothing for a step
- * that names nothing (a live card's move, which its board lays out again).
+ * so the note fits its two lines on a 320 px phone: a long name is cut
+ * short (lib/board-note's noteName), and two names that still don't fit
+ * are "teammates". Nothing for a step that names nothing (a live card's
+ * move, which its board lays out again).
  */
 export function undoStepText(
+  outcome: UndoOutcome,
+  way: "undo" | "redo",
+  nameOf: (id: string) => string | null
+): string | null {
+  const named = stepText(outcome, way, (id) => {
+    const name = nameOf(id);
+    return name ? noteName(name) : null;
+  });
+  return named === null || noteFits(named) ? named : stepText(outcome, way, () => null);
+}
+
+function stepText(
   outcome: UndoOutcome,
   way: "undo" | "redo",
   nameOf: (id: string) => string | null

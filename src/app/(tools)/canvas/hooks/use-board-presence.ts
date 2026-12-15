@@ -9,6 +9,8 @@ export interface BoardPeer {
   id: string;
   name: string;
   color: string;
+  /** The id their patches carry (the board session names people by it), when it isn't `id`. */
+  roomId?: string;
 }
 
 /** Who is on the open board, read-only. */
@@ -169,7 +171,9 @@ export function usePublishBoardPresence(params: {
   // Only who is here: a member's record also carries its cursor, viewport
   // and reactions, which change far more often than the list.
   const peersJson = JSON.stringify(
-    members.filter((m) => m.id !== selfId).map(({ id, name, color }) => ({ id, name, color }))
+    members
+      .filter((m) => m.id !== selfId)
+      .map(({ id, name, color, roomId }) => ({ id, name, color, ...(roomId ? { roomId } : {}) }))
   );
   const peers = useMemo<BoardPeer[]>(() => JSON.parse(peersJson), [peersJson]);
   const snapshot = useMemo<BoardPresenceSnapshot>(

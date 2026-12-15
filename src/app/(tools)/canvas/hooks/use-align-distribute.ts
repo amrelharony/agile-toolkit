@@ -167,6 +167,22 @@ function unitMoves(
   return out;
 }
 
+/** Each unit's movers moved to its new top-left in `spots` (tidyUp's), what moves at all. */
+function movesTo(
+  units: readonly TidyUnit[],
+  spots: Record<string, { x: number; y: number }>
+): WhiteboardObject[] {
+  const stamp = new Date().toISOString();
+  const updates: WhiteboardObject[] = [];
+  for (const u of units) {
+    const dx = spots[u.id].x - u.rect.x;
+    const dy = spots[u.id].y - u.rect.y;
+    if (!isMove(dx, dy)) continue;
+    for (const o of u.movers) updates.push(moved(o, dx, dy, stamp));
+  }
+  return updates;
+}
+
 const unitTargets = (units: readonly TidyUnit[]): AlignTarget[] =>
   units.map((u) => ({ id: u.id, rect: u.rect }));
 
@@ -267,14 +283,7 @@ export function useAlignDistribute(params: {
     }
     const nodes: TidyNode[] = units.map((u) => ({ id: u.id, ...u.rect }));
     const spots = tidyUp(nodes);
-    const stamp = new Date().toISOString();
-    const updates: WhiteboardObject[] = [];
-    for (const u of units) {
-      const dx = spots[u.id].x - u.rect.x;
-      const dy = spots[u.id].y - u.rect.y;
-      if (!isMove(dx, dy)) continue;
-      for (const o of u.movers) updates.push(moved(o, dx, dy, stamp));
-    }
+    const updates = movesTo(units, spots);
     if (updates.length === 0) {
       sayBoardNote("Already tidy");
       return;
@@ -287,6 +296,46 @@ export function useAlignDistribute(params: {
   }, []);
 
   const onTidyUp = useCallback(() => tidyIds(selection), [tidyIds, selection]);
+
+  /**
+   * A dot vote's Sort by votes: each lot of stickies (a frame's, the loose
+   * ones) tidied where it is, most votes first (`votes`, by id: a group's
+   * members' added up), a tie in reading order. All of it one undo step.
+   */
+  const sortByVotes = useCallback(
+    (lots: readonly (readonly string[])[], votes: ReadonlyMap<string, number>) => {
+      const now = latest.current;
+      if (now.readOnly) return;
+      const updates: WhiteboardObject[] = [];
+      let count = 0;
+      let sortable = false;
+      for (const ids of lots) {
+        const { units } = tidyUnits(ids, now.objectsById);
+        if (units.length < 2) continue;
+        sortable = true;
+        const score = new Map(
+          units.map((u) => [u.id, u.members.reduce((n, o) => n + (votes.get(o.id) ?? 0), 0)])
+        );
+        const nodes: TidyNode[] = units.map((u) => ({ id: u.id, ...u.rect }));
+        const moves = movesTo(units, tidyUp(nodes, { rank: (id) => score.get(id) ?? 0 }));
+        updates.push(...moves);
+        count += units.reduce((n, u) => n + u.members.length, 0);
+      }
+      if (!sortable) {
+        sayBoardNote("Nothing to sort: too few stickies");
+        return;
+      }
+      if (updates.length === 0) {
+        sayBoardNote("Already in vote order");
+        return;
+      }
+      const token = now.pushSnapshot();
+      now.upsertMany(updates);
+      now.log(CANVAS_ACTIONS.OBJECTS_MOVED, { count, action: "sort-by-votes" });
+      now.onUndoable?.(`Sorted ${countObjects(count)} by votes`, token ?? null);
+    },
+    []
+  );
 
   const onDistribute = useCallback(
     (op: DistributeOp) => {
@@ -326,5 +375,5 @@ export function useAlignDistribute(params: {
     [selection, objectsById, upsertMany, log, pushSnapshot, readOnly, tidyIds]
   );
 
-  return { onAlign, onDistribute, onTidyUp };
+  return { onAlign, onDistribute, onTidyUp, sortByVotes };
 }

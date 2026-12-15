@@ -1,6 +1,7 @@
 import type { RetroFormat } from "@/lib/constants/retro-formats";
 import type { QuizBoardMode, QuizItemKind, QuizSeconds } from "@/lib/quiz/limits";
 import type { CeremonyCadence } from "@/lib/sprints/cadence";
+import type { SavedBoardSession } from "@/lib/whiteboard/session";
 
 export type ISODateString = string;
 
@@ -2054,6 +2055,17 @@ export interface WhiteboardSticky extends WhiteboardObjectBase {
   fontSize?: number;
   /** Optional font family override. Defaults to ui-sans-serif when unset. */
   fontFamily?: string;
+  /**
+   * Its dots in the last dot vote that covered it, as the reveal stamped
+   * them (lib/whiteboard/dot-vote): 1 to 999, no key for none.
+   */
+  dotVotes?: number;
+  /**
+   * Written in private writing (lib/whiteboard/private-writing): its
+   * writer's room id until the reveal. Everyone else gets it with no
+   * words, and shows its colour only.
+   */
+  privateBy?: string;
 }
 
 export interface WhiteboardShape extends WhiteboardObjectBase {
@@ -2119,6 +2131,12 @@ export interface WhiteboardFreehand extends WhiteboardObjectBase {
   stroke: string;
   strokeWidth: number;
   smoothness?: number;
+  /**
+   * How opaque the ink is, 0.1 to 1 (unset: 1). The Highlighter draws at
+   * 0.35, so the text under it shows through. A client from before it
+   * draws the stroke opaque.
+   */
+  opacity?: number;
 }
 
 export interface WhiteboardImage extends WhiteboardObjectBase {
@@ -2327,6 +2345,14 @@ export interface Whiteboard {
   name: string;
   defaultCamera?: { x: number; y: number; zoom: number };
   template?: string;
+  /**
+   * The board session's lasting part (lib/whiteboard/session): its owner,
+   * co-facilitators and settings (who wrote a sticky shown or not). Saved
+   * by the owner only, as it changes; the live run (a timer, a vote,
+   * private writing) is never saved, and a saved record opens at time 0,
+   * so the live room's record of the same epoch wins.
+   */
+  session?: SavedBoardSession;
   createdAt: ISODateString;
   updatedAt: ISODateString;
 }

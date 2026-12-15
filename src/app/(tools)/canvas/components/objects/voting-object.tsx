@@ -43,6 +43,10 @@ import { InlineEditor } from "./object-render-primitives";
 interface VotingObjectProps {
   object: WhiteboardVoting;
   selected: boolean;
+  /**
+   * Whose ballot is this client's: its room id, the id its patches carry,
+   * which a peer's merge holds each sender's writes to (diff-sync).
+   */
   selfId: string;
   /** Its question's editor is open. */
   editing?: boolean;
@@ -68,7 +72,15 @@ function VotingObjectImpl({
   onCommitEdit,
   onUse,
 }: VotingObjectProps) {
-  const myVote = o.votes[selfId];
+  // A ballot cast before the vote keyed this client by its room id sat
+  // under its presence id (on /canvas, the device's id from before the
+  // sign-in), which peers never took: still read as this client's, and
+  // moved to the room id with its next press.
+  const legacyId = useBoardPeopleStore((s) => {
+    const id = s.byRoomId.get(selfId)?.id;
+    return id !== undefined && id !== selfId ? id : null;
+  });
+  const myVote = o.votes[selfId] ?? (legacyId !== null ? o.votes[legacyId] : undefined);
   const results = useMemo(() => voteResults(o), [o]);
   const voters = Object.keys(o.votes);
   // A tie is listed, not settled: no option is singled out then.
@@ -94,7 +106,9 @@ function VotingObjectImpl({
     // — only a sub-RTT collision can still race, and that's bounded by
     // the 100ms patch throttle.
     const next: Record<string, string> = { ...live().votes };
-    if (next[selfId] === opt) {
+    const mine = next[selfId] ?? (legacyId !== null ? next[legacyId] : undefined);
+    if (legacyId !== null) delete next[legacyId];
+    if (mine === opt) {
       delete next[selfId]; // toggle off
     } else {
       next[selfId] = opt;

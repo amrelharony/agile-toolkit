@@ -226,9 +226,12 @@ describe("CanvasTouchTips", () => {
       "utf8"
     );
     expect(src.match(/<CanvasTouchTips\b/g)).toHaveLength(1);
-    // Paused while presenting (presentation-touch has the behaviour).
+    // Paused while presenting (presentation-touch has the behaviour), and
+    // on a phone while a guest's role card is up (guest-first-run has it).
     expect(src).toMatch(/\{objects\.length > 0 && \(?\s*<CanvasTouchTips\b/);
-    expect(src).toMatch(/paused=\{presentationFrameIndex !== null\}/);
+    expect(src).toMatch(
+      /paused=\{presentationFrameIndex !== null \|\| \(compactBoard && roleCardOpen\)\}/
+    );
     expect(src).not.toMatch(/presentationFrameIndex === null && \(?\s*<CanvasTouchTips\b/);
   });
 });

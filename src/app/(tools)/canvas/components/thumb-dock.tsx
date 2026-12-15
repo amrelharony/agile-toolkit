@@ -27,7 +27,7 @@ import {
 } from "../hooks/use-board-bottom-row";
 import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
 import { BOARD_Z } from "../lib/layers";
-import { isCreationTool, toolDef } from "../lib/tool-catalog";
+import { PEN_KIT, isCreationTool, isPenKitTool, toolDef } from "../lib/tool-catalog";
 import type { DockSlotId } from "../lib/thumb-dock-layout";
 import { PenPeekSheet, StickyPeekSheet, ToolsSheet } from "./tools-sheet";
 
@@ -106,12 +106,12 @@ interface BottomRowShape {
 }
 const BottomRowContext = createContext<BottomRowShape>({ column: false, side: null });
 
-/** The tools the dock has a slot of its own for. */
+/** The tools the dock has a slot for: the Pen's holds its whole kit (PEN_KIT). */
 const DOCK_TOOLS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
   "select",
   "sticky",
   "text",
-  "freehand",
+  ...PEN_KIT,
 ]);
 
 /**
@@ -189,7 +189,10 @@ const ROW_BOX: CSSProperties = {
  * a Tab stop of its own (no roving tabindex: Tab cycling on touch waits,
  * by plan). Pen stays armed between strokes; a tap on it while it's
  * armed opens its colour and width (PenPeekSheet; Tools has a way in too,
- * for when the dock has no room for Pen), and a tap on the armed Sticky
+ * for when the dock has no room for Pen). The Pen's slot is its whole kit:
+ * with the Highlighter, the Eraser or the Laser on, it shows that one's
+ * icon, pressed, and its tap opens the same peek, where the kit's row
+ * switches between them. A tap on the armed Sticky
  * its colour (StickyPeekSheet, Tools' way in again; the dot on it is the
  * colour it places).
  * The armed tool shows a lock while it's kept on. Tools opens every tool
@@ -248,19 +251,23 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
 
   const toolSlot = (id: Exclude<DockSlotId, "tools">) => {
     const def = toolDef(id);
-    const armed = tool === id;
+    // The Pen's slot is armed with any of its kit, and shows that one.
+    const kit = id === "freehand" && isPenKitTool(tool) ? tool : null;
+    const armed = tool === id || kit !== null;
     // Armed, the Pen opens its colour and width and the Sticky its colour
     // (their peeks) rather than toggling off: say so, as Tools does.
     const peek = armed ? PEEKS[id] : undefined;
+    const peekLabel =
+      kit && kit !== "freehand" ? `Pen tools (${toolDef(kit).label} on)` : peek?.label;
     return (
       <Slot
         key={id}
         id={id}
         label={def.label}
-        icon={def.icon}
+        icon={kit ? toolDef(kit).icon : def.icon}
         pressed={armed}
-        popup={peek ? { label: peek.label, open: sheet === peek.sheet } : undefined}
-        locked={armed && kept && isCreationTool(id)}
+        popup={peek && peekLabel ? { label: peekLabel, open: sheet === peek.sheet } : undefined}
+        locked={armed && kept && isCreationTool(kit ?? id)}
         dot={id === "sticky" ? stickyColor : undefined}
         className={id === "select" ? undefined : (column ? DOCK_COLUMN_SHOW : DOCK_SLOT_SHOW)[id]}
         onClick={() => {

@@ -7,7 +7,7 @@ import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { normalizedRect } from "@/lib/geometry/bbox";
 import type { Rect, Vec2 } from "@/lib/geometry/bbox";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
 import {
   useCanvasStore,
   type CanvasTool,
@@ -16,8 +16,13 @@ import {
   type ResizeState,
   type RotationState,
 } from "../use-canvas-store";
-import { drawsOverObjects, placesOnBoard, resetToolAfterUse } from "../lib/tool-catalog";
-import { frameCarry, frameMembers, isHoldingFrame } from "../lib/frame-membership";
+import {
+  drawsOverObjects,
+  isSweepTool,
+  placesOnBoard,
+  resetToolAfterUse,
+} from "../lib/tool-catalog";
+import { frameCarry, frameMembers, isHoldingFrame, withFrameId } from "../lib/frame-membership";
 import { createGestureStep } from "../lib/gesture-step";
 import {
   isLiveContainer,
@@ -49,7 +54,17 @@ import {
 import { fingerOnlyPans, ignoresTouch } from "../lib/palm-rejection";
 import { canReconnectTo, isConnectable } from "../lib/connector-pick";
 import { canvasAuthor } from "../lib/canvas-author";
-import { makeConnector } from "../lib/create-object";
+import { sayBoardNote } from "../lib/board-note";
+import { HIDDEN_EDIT_NOTE, WROTE_FIRST_NOTE } from "./use-private-writing";
+import {
+  PRIVATE_EDIT_SUMMARY,
+  isHiddenFrom,
+  privateAuthor,
+} from "@/lib/whiteboard/private-writing";
+import { privateFields } from "@/lib/whiteboard/object-author";
+import { isBlankText } from "../lib/fresh-edits";
+import { makeConnector, makeSticky } from "../lib/create-object";
+import { nextStickyRect } from "../lib/next-sticky";
 import { lockedHintOnce, passPressToBoard, pressPassesLocked } from "../lib/locked-background";
 import { isMacContextClick } from "../lib/secondary-click";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -295,8 +310,9 @@ export function useObjectInteractions(params: {
     (e: React.PointerEvent, id: string) => {
       // Presenting holds the board still (presentingFinger): a finger on an
       // object taps it (selects it, so an embed can play) or swipes to
-      // another frame, and never drags it along or draws over it.
-      const presenting = !readOnly && !!onBoardPress && presentingFinger(e);
+      // another frame, and never drags it along or draws over it. But the
+      // Laser's finger points there, over objects as on bare board.
+      const presenting = !readOnly && !!onBoardPress && presentingFinger(e) && tool !== "laser";
       // An armed tool (a finger's Pen, Line or Arrow) draws over what's on
       // the board (drawsOverObjects): the press goes on to the board's own
       // handler, which starts the stroke, rather than selecting this.
@@ -591,8 +607,17 @@ export function useObjectInteractions(params: {
   const onObjectDoubleClick = useCallback(
     (id: string, world?: Vec2) => {
       if (readOnly) return;
+      // The Eraser's and the Laser's presses go over what they're on: two
+      // of them open nothing, whichever way their double-click comes.
+      if (isSweepTool(useCanvasStore.getState().tool)) return;
       const obj = objectsById.get(id);
       if (!obj) return;
+      // A teammate's private note has no words here to edit: only its
+      // writer opens it, until the reveal.
+      if (isHiddenFrom(obj, canvasAuthor()?.id)) {
+        sayBoardNote(HIDDEN_EDIT_NOTE);
+        return;
+      }
       // A card's title and a frame's name open too. A table opens the
       // cell under a touch double-tap's board point; a mouse's
       // double-click reaches its cells directly (TableObject).
@@ -665,6 +690,36 @@ export function useObjectInteractions(params: {
     [readOnly, objectsById, selection, setSelection, setDrag, setMarquee, setEditingObjectId]
   );
 
+  /**
+   * What this person wrote in a blank sticky that a teammate made theirs
+   * first, while the editor here was open on it (their words claimed it:
+   * the commit below): kept in a new note of this person's beside it, in
+   * its colour, as a chain's next would be (lib/next-sticky), and said.
+   * Theirs keeps their words; neither's are dropped.
+   */
+  const keepBeside = useCallback(
+    (taken: WhiteboardSticky, text: string) => {
+      const rect = nextStickyRect(taken, "right", objects);
+      const note: WhiteboardObject = withFrameId(
+        {
+          ...makeSticky({ boardId, z: claimNextZ(topZRef), author: canvasAuthor() }, rect, {
+            content: text,
+            style: { color: taken.color, fontSize: taken.fontSize, fontFamily: taken.fontFamily },
+          }),
+          ...(taken.textColor ? { textColor: taken.textColor } : {}),
+        },
+        objects
+      );
+      pushSnapshot();
+      upsert(note);
+      log(CANVAS_ACTIONS.OBJECT_ADDED, { id: note.id, type: note.type });
+      logActivity("added", "Created sticky");
+      setSelection([note.id]);
+      sayBoardNote(WROTE_FIRST_NOTE);
+    },
+    [boardId, objects, topZRef, pushSnapshot, upsert, log, logActivity, setSelection]
+  );
+
   const onCommitObjectEdit = useCallback(
     (id: string, text: string) => {
       // The edit ends, if it's still this object's: an editor's late
@@ -683,6 +738,17 @@ export function useObjectInteractions(params: {
       }
       const obj = objectsById.get(id);
       if (!obj) {
+        endEdit();
+        return;
+      }
+      // A teammate's private note never takes words from here: it has
+      // none to show, and they're its writer's alone until the reveal.
+      // Only an editor open before it was theirs commits to one (a blank
+      // note they wrote in first): what was written here goes in a new
+      // note beside it, never lost.
+      if (isHiddenFrom(obj, canvasAuthor()?.id)) {
+        if (obj.type === "sticky" && !isBlankText(text)) keepBeside(obj, text);
+        else if (useCanvasStore.getState().editingObjectId === id) sayBoardNote(HIDDEN_EDIT_NOTE);
         endEdit();
         return;
       }
@@ -740,26 +806,46 @@ export function useObjectInteractions(params: {
         // A text box's foot moves with its text: it saves its height once
         // the new text shows (lib/text-height).
         if (obj.type === "text") askTextHeight(id, obj.version + 1);
-        upsert({
+        // A blank sticky written in while private writing is on (a
+        // template's starter note, one made before it began) becomes its
+        // writer's, as a new one would be: its words never leave here
+        // until the reveal (lib/whiteboard/private-writing). One with
+        // words already is the room's, and stays so.
+        // Left blank (a letter typed and taken back), it stays the room's.
+        const claimed =
+          obj.type === "sticky" &&
+          obj.privateBy === undefined &&
+          isBlankText(obj.content) &&
+          !obj.tags?.length &&
+          !isBlankText(text)
+            ? privateFields("sticky", canvasAuthor())
+            : {};
+        const next = {
           ...obj,
+          ...claimed,
           [field]: text,
           version: obj.version + 1,
           updatedAt: new Date().toISOString(),
-        } as WhiteboardObject);
+        } as WhiteboardObject;
+        upsert(next);
         log(CANVAS_ACTIONS.OBJECT_UPDATED, { id, action: "edit-text" });
         // Truncate preview to 40 chars so a 5kb sticky doesn't bloat
-        // the activity stream.
-        const preview = text.trim().slice(0, 40);
+        // the activity stream. A private note's words stay out of it
+        // (lib/whiteboard/private-writing): the line goes to the room.
+        const hidden = privateAuthor(next) !== undefined;
+        const preview = hidden ? "" : text.trim().slice(0, 40);
         logActivity(
           "edited",
-          preview
-            ? `Edited ${obj.type}: "${preview}${text.length > 40 ? "…" : ""}"`
-            : `Edited ${obj.type} (cleared text)`
+          hidden
+            ? PRIVATE_EDIT_SUMMARY
+            : preview
+              ? `Edited ${obj.type}: "${preview}${text.length > 40 ? "…" : ""}"`
+              : `Edited ${obj.type} (cleared text)`
         );
       }
       endEdit();
     },
-    [objectsById, upsert, log, logActivity, pushSnapshot, setEditingObjectId, readOnly]
+    [objectsById, upsert, log, logActivity, pushSnapshot, setEditingObjectId, readOnly, keepBeside]
   );
 
   const onPatchStyles = useCallback(

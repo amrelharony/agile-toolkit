@@ -19,7 +19,10 @@ import type {
   ConnectorRouting,
 } from "@/lib/stores/workspace-types";
 import { SHAPE_STROKE_DEFAULT, SHAPE_TEXT_DEFAULT } from "../objects/shape-object";
+import { isHighlighterStroke } from "../../lib/tool-styles";
 import {
+  HIGHLIGHTER_COLORS,
+  HIGHLIGHTER_WIDTHS,
   PAINT_COLORS,
   STROKE_WIDTHS,
   PaletteRow,
@@ -42,6 +45,11 @@ import {
 /** The selected objects with a stroke: shapes, lines, connectors and pen strokes. */
 function stroked(sel: SectionProps["sel"]) {
   return [...sel.shapes, ...sel.lines, ...sel.connectors, ...sel.freehands];
+}
+
+/** Every stroked object is a Highlighter's stroke: its own colours and widths show. */
+function onlyHighlights(targets: readonly WhiteboardObject[]): boolean {
+  return targets.length > 0 && targets.every(isHighlighterStroke);
 }
 
 /** Shape fill. */
@@ -91,7 +99,11 @@ export function StrokeColorSection({ sel, onPatch }: SectionProps) {
   const [open, setOpen] = useState(false);
   const sheet = useBarLayout() === "sheet";
   const onlyShapes = targets.length === sel.shapes.length;
-  const colors = onlyShapes ? [...PAINT_COLORS, "transparent"] : PAINT_COLORS;
+  const colors = onlyShapes
+    ? [...PAINT_COLORS, "transparent"]
+    : onlyHighlights(targets)
+      ? HIGHLIGHTER_COLORS
+      : PAINT_COLORS;
   const current = sharedValue(targets, drawnStroke);
   const pick = (c: string) => {
     if (c !== current) patchAll(onPatch, targets, { stroke: c } as Partial<WhiteboardObject>);
@@ -239,9 +251,14 @@ export function ShapeInkSection({ sel, onPatch }: SectionProps) {
   );
 }
 
-/** Stroke width: the pill on the width every stroked object has. */
+/**
+ * Stroke width: the pill on the width every stroked object has. Highlighter
+ * strokes alone get the Highlighter's widths, each drawn a third as thick.
+ */
 export function StrokeWidthSection({ sel, onPatch }: SectionProps) {
   const targets = stroked(sel);
+  const highlights = onlyHighlights(targets);
+  const widths = highlights ? HIGHLIGHTER_WIDTHS : STROKE_WIDTHS;
   // A shape with no width of its own draws at 1.5.
   const shapeIds = new Set(sel.shapes.map((o) => o.id));
   const current = sharedValue(targets, (o) =>
@@ -249,19 +266,29 @@ export function StrokeWidthSection({ sel, onPatch }: SectionProps) {
   );
   return (
     <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="Stroke width">
-      {STROKE_WIDTHS.map((w) => (
-        <ToggleButton
-          key={w}
-          label={`Stroke width ${w}`}
-          title={`${w}px`}
-          pressed={current === String(w)}
-          onClick={() =>
-            patchAll(onPatch, targets, { strokeWidth: w } as Partial<WhiteboardObject>)
-          }
-        >
-          <div style={{ width: 14, height: w, background: "currentColor", borderRadius: w / 2 }} />
-        </ToggleButton>
-      ))}
+      {widths.map((w) => {
+        const line = highlights ? Math.round(w / 3) : w;
+        return (
+          <ToggleButton
+            key={w}
+            label={`Stroke width ${w}`}
+            title={`${w}px`}
+            pressed={current === String(w)}
+            onClick={() =>
+              patchAll(onPatch, targets, { strokeWidth: w } as Partial<WhiteboardObject>)
+            }
+          >
+            <div
+              style={{
+                width: 14,
+                height: line,
+                background: "currentColor",
+                borderRadius: line / 2,
+              }}
+            />
+          </ToggleButton>
+        );
+      })}
     </div>
   );
 }

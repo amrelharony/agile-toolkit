@@ -75,6 +75,8 @@ export const MAX_COORD = 1e7; // anything outside ±10M world units is hostile
  * Without the cap, `rotation: 1e8` deg passes Number.isFinite and the
  * renderer's matrix math hits floating-point precision cliffs. */
 export const MAX_ROTATION_DEG = 1080;
+/** A sticky's stamped dot-vote count (`dotVotes`, lib/whiteboard/dot-vote). */
+export const MAX_DOT_VOTES = 999;
 /** Version cap — must fit in a uint32 so a hostile peer can't send
  * Number.MAX_SAFE_INTEGER and lock an object forever (no future write
  * can win the LWW comparison). 2^32 is plenty for a per-object monotonic
@@ -266,6 +268,21 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
   // never sees garbage values.
   switch (r.type) {
     case "sticky":
+      // A dot vote's count, as its reveal stamped it (lib/whiteboard/dot-vote):
+      // optional, so an old client's stickies pass, and a whole number up to
+      // MAX_DOT_VOTES. A stamp of 0 is written as no key at all.
+      if (
+        r.dotVotes !== undefined &&
+        (typeof r.dotVotes !== "number" ||
+          !Number.isInteger(r.dotVotes) ||
+          r.dotVotes < 0 ||
+          r.dotVotes > MAX_DOT_VOTES)
+      )
+        return false;
+      // Its writer's room id while it is private (lib/whiteboard/private-
+      // writing): optional, so an old client's stickies pass, and an id.
+      if (!optStrNonEmpty(r.privateBy, MAX_ID_LEN)) return false;
+      break;
     case "text":
       // content was already validated above.
       break;
@@ -400,6 +417,9 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
       if (r.points.length % 2 !== 0) return false;
       if ((r.points as unknown[]).some((p) => typeof p !== "number" || !Number.isFinite(p)))
         return false;
+      // A highlighter's see-through ink. Never under 0.1, so no peer can
+      // put an invisible stroke on the board.
+      if (!optNum(r.opacity, 0.1, 1)) return false;
       break;
     case "image":
     case "embed":

@@ -147,6 +147,8 @@ export function sanitizeCanvasPresence(v: unknown): SimplePresence | null {
   ) {
     out.roomId = r.roomId;
   }
+  // The laser pointer: only `true` counts, and only with a cursor to draw it at.
+  if (r.laser === true && out.cursor) out.laser = true;
   if (r.chatBubble && typeof r.chatBubble === "object") {
     const cb = r.chatBubble as { text?: unknown; expiresAt?: unknown };
     if (

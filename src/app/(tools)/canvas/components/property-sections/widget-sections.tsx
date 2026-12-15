@@ -292,7 +292,12 @@ function ChimeButton() {
   );
 }
 
-/** Voting scale presets (Phase 27): each starts the next round, with no votes. */
+/**
+ * Voting scale presets (Phase 27): each starts the next round, with no
+ * votes. Its old Dot vote (+1, +2, +3) went with the board's own dot vote
+ * on the stickies (hooks/use-dot-vote): a vote that has it keeps it, as
+ * its own options (Custom), and works as before.
+ */
 const VOTING_PRESETS: { name: string; hint: string; label: string; options: string[] }[] = [
   {
     name: "Fibonacci scale",
@@ -306,7 +311,6 @@ const VOTING_PRESETS: { name: string; hint: string; label: string; options: stri
     label: "T-shirt",
     options: ["XS", "S", "M", "L", "XL"],
   },
-  { name: "Dot vote", hint: "Dot vote: +1, +2, +3", label: "Dots", options: ["+1", "+2", "+3"] },
 ];
 
 /**

@@ -1,15 +1,59 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
+import { Eye, EyeOff, Star, StarOff } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import type { CanvasTool } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
 import { bringPeersToView, spotlightForPeers } from "../hooks/use-board-presence";
+import { BOARD_PANEL_ATTR } from "../hooks/use-tab-navigation";
+import {
+  setCoFacilitator,
+  useBoardOwnerId,
+  useFacilitatorIds,
+  useIsBoardOwner,
+} from "../hooks/use-board-session";
+import { useBoardPortal } from "./board-portal-host";
 
 type PeerMember = {
   id: string;
   name: string;
   color: string;
+  /** The id their patches carry (and the board session names them by), when it isn't `id`. */
+  roomId?: string;
+};
+
+/**
+ * Who runs the board, as a person's chip or row says it: the owner is its
+ * facilitator, a co-facilitator one they named (the board session), each
+ * with a star; null for anyone else. Matched by room id, the id the
+ * session keeps.
+ */
+export function facilitatorRole(
+  peer: { id: string; roomId?: string },
+  ownerId: string | null,
+  facilitators: readonly string[]
+): "facilitator" | "co-facilitator" | null {
+  const roomId = peer.roomId ?? peer.id;
+  if (ownerId !== null && roomId === ownerId) return "facilitator";
+  return facilitators.includes(roomId) ? "co-facilitator" : null;
+}
+
+/** The star on a facilitator's chip, at its top-right. */
+const STAR_STYLE: CSSProperties = {
+  position: "absolute",
+  top: -6,
+  right: -4,
+  fontSize: 10,
+  lineHeight: 1,
+  color: "var(--accent)",
+  textShadow: "0 0 2px #0b0f17",
 };
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -23,6 +67,13 @@ const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : us
  */
 export const PRESENCE_ROOM_VAR = "--board-presence-room";
 export const PRESENCE_ROOM_GAP_PX = 8;
+
+/**
+ * Marks the presence cluster, for the session timer's pill
+ * (session-timer-pill), which steps under it where the two would share
+ * the board's top row: the guest board's, which has no toolbar above.
+ */
+export const PRESENCE_CLUSTER_ATTR = "data-presence-cluster";
 
 function usePresenceRoom(ref: RefObject<HTMLDivElement | null>, shown: boolean) {
   useIsomorphicLayoutEffect(() => {
@@ -57,7 +108,11 @@ function usePresenceRoom(ref: RefObject<HTMLDivElement | null>, shown: boolean) 
  * Top-right cluster of peer chips + Bring-all + Spotlight buttons.
  *
  * Clicking a peer chip toggles "follow user" mode so the local camera
- * tracks their viewport. The local user's own chip is filtered out.
+ * tracks their viewport. The local user's own chip is filtered out. The
+ * board's facilitators (its owner and the co-facilitators they named,
+ * the board session) carry a star, said in the chip's name. For the
+ * owner, a chip opens a menu instead: Follow, and Make or Remove
+ * co-facilitator.
  *
  * Bring-all broadcasts the local camera's world rect to every peer
  * so they fit-to-rect on receipt. Spotlight broadcasts the current
@@ -97,6 +152,10 @@ export function PresenceChips(props: {
 
   const clusterRef = useRef<HTMLDivElement>(null);
   usePresenceRoom(clusterRef, members.length > 0);
+  const owner = useIsBoardOwner();
+  const ownerId = useBoardOwnerId();
+  const facilitators = useFacilitatorIds();
+  const portal = useBoardPortal();
 
   if (members.length === 0) return null;
 
@@ -105,39 +164,98 @@ export function PresenceChips(props: {
       ref={clusterRef}
       className={`absolute top-3 right-3 ${BOARD_Z.presenceChips} flex items-center gap-1 ${hideOnCompact ? "compact-board:hidden" : ""}`}
       data-canvas-export-ignore="true"
+      {...{ [PRESENCE_CLUSTER_ATTR]: "" }}
+      // Tab goes chip to chip, not round the board's objects.
+      {...{ [BOARD_PANEL_ATTR]: "" }}
     >
       {members
         .filter((m) => m.id !== selfId)
         .slice(0, 8)
         .map((m) => {
           const isFollowing = followUserId === m.id;
+          const role = facilitatorRole(m, ownerId, facilitators);
+          const star = role ? (
+            <span aria-hidden="true" style={STAR_STYLE}>
+              ★
+            </span>
+          ) : null;
+          const chipStyle: CSSProperties = {
+            width: 26,
+            height: 26,
+            borderRadius: "50%",
+            background: m.color,
+            color: "#0b0f17",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: 11,
+            fontWeight: 700,
+            border: isFollowing ? "2px solid var(--accent)" : "2px solid #0b0f17",
+            marginLeft: -6,
+            cursor: "pointer",
+            position: "relative",
+            boxShadow: isFollowing
+              ? "0 0 8px color-mix(in srgb, var(--accent) 60%, transparent)"
+              : undefined,
+          };
+          const who = role ? `${m.name}, ${role}` : m.name;
+          if (owner) {
+            const roomId = m.roomId ?? m.id;
+            const coFacilitator = role === "co-facilitator";
+            return (
+              <DropdownMenu key={m.id}>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" title={who} aria-label={who} style={chipStyle}>
+                    {m.name.charAt(0).toUpperCase()}
+                    {star}
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align="end"
+                  container={portal ?? undefined}
+                  className="min-w-[200px] bg-surface border-border"
+                >
+                  <DropdownMenuItem
+                    onSelect={() => setFollowUserId(isFollowing ? null : m.id)}
+                    className="cursor-pointer text-text"
+                  >
+                    {isFollowing ? (
+                      <EyeOff className="text-sub" aria-hidden="true" />
+                    ) : (
+                      <Eye className="text-sub" aria-hidden="true" />
+                    )}
+                    {isFollowing ? `Stop following ${m.name}` : `Follow ${m.name}`}
+                  </DropdownMenuItem>
+                  {/* The owner's own other screen runs the board already. */}
+                  {role !== "facilitator" && (
+                    <DropdownMenuItem
+                      onSelect={() => setCoFacilitator(roomId, !coFacilitator)}
+                      className="cursor-pointer text-text"
+                    >
+                      {coFacilitator ? (
+                        <StarOff className="text-sub" aria-hidden="true" />
+                      ) : (
+                        <Star className="text-sub" aria-hidden="true" />
+                      )}
+                      {coFacilitator ? "Remove co-facilitator" : "Make co-facilitator"}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            );
+          }
+          const name = isFollowing ? `Stop following ${who}` : `Follow ${who}`;
           return (
             <button
               key={m.id}
               type="button"
-              title={isFollowing ? `Stop following ${m.name}` : `Follow ${m.name}`}
-              aria-label={isFollowing ? `Stop following ${m.name}` : `Follow ${m.name}`}
+              title={name}
+              aria-label={name}
               onClick={() => setFollowUserId(isFollowing ? null : m.id)}
-              style={{
-                width: 26,
-                height: 26,
-                borderRadius: "50%",
-                background: m.color,
-                color: "#0b0f17",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: 11,
-                fontWeight: 700,
-                border: isFollowing ? "2px solid var(--accent)" : "2px solid #0b0f17",
-                marginLeft: -6,
-                cursor: "pointer",
-                boxShadow: isFollowing
-                  ? "0 0 8px color-mix(in srgb, var(--accent) 60%, transparent)"
-                  : undefined,
-              }}
+              style={chipStyle}
             >
               {m.name.charAt(0).toUpperCase()}
+              {star}
             </button>
           );
         })}
@@ -259,23 +377,34 @@ export const CONNECTOR_BANNER_PLACE =
   "bottom-[calc(0.75rem+var(--board-bottom-note,0px))] left-1/2 -translate-x-1/2 pointer-coarse:bottom-[4.75rem] pointer-coarse:left-[4.5rem] pointer-coarse:right-3 pointer-coarse:translate-x-0";
 
 /**
+ * Just above a one-line status slot in its place, with a mouse: the slot's
+ * button (min-h-11) and border over its 0.75rem, and a 0.5rem gap. A dot
+ * vote's line keeps the slot while the connector is armed (lib/pick-status).
+ */
+export const CONNECTOR_BANNER_ABOVE_SLOT =
+  "bottom-[calc(4rem+2px+var(--board-bottom-note,0px))] left-1/2 -translate-x-1/2";
+
+/**
  * Tiny instructional banner when the connector tool is active
  * (CONNECTOR_BANNER_PLACE). Two states: pre-source-click and
  * post-source-click. Hidden outside connector tool. pointer-events: none
  * so it never steals clicks from the canvas underneath. A compact board,
  * and any touch screen (it says click and Esc, and has no button), shows
- * it in its status slot instead, with Cancel (board-status-slot).
+ * it in its status slot instead, with Cancel (board-status-slot). Over a
+ * status that keeps the slot with it (`aboveSlot`, a dot vote's), it
+ * stands just above it (CONNECTOR_BANNER_ABOVE_SLOT).
  */
 export function ConnectorBanner(props: {
   tool: CanvasTool;
   pendingConnectorFromId: string | null;
+  aboveSlot?: boolean;
 }) {
-  const { tool, pendingConnectorFromId } = props;
+  const { tool, pendingConnectorFromId, aboveSlot = false } = props;
   if (tool !== "connector") return null;
   return (
     <div
       data-testid="connector-banner"
-      className={`absolute ${CONNECTOR_BANNER_PLACE} ${BOARD_Z.connectorBanner} pointer-events-none pointer-coarse:hidden compact-board:hidden`}
+      className={`absolute ${aboveSlot ? CONNECTOR_BANNER_ABOVE_SLOT : CONNECTOR_BANNER_PLACE} ${BOARD_Z.connectorBanner} pointer-events-none pointer-coarse:hidden compact-board:hidden`}
     >
       <div className="w-max max-w-full bg-card border border-accent text-accent text-xs px-3 py-1.5 rounded-2xl font-mono backdrop-blur-sm">
         {pendingConnectorFromId

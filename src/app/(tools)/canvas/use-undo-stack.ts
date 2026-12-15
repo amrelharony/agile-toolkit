@@ -44,6 +44,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { onRemoteChange } from "@/lib/whiteboard/remote-changes";
 import { withLiveClock } from "./lib/widget-use";
+import { withLivePrivacy } from "@/lib/whiteboard/private-writing";
 import { clockOf, sameClock, timerCarry, type TimerClock } from "./lib/timer-clock";
 import {
   describeStep,
@@ -134,7 +135,7 @@ export interface UndoOutcome {
 
 /** What UI outside the canvas can do to an open board's stack. */
 interface OpenBoardStack {
-  push: () => UndoToken | null;
+  push: (effect?: CanvasUndoEffect) => UndoToken | null;
   isTop: (token: UndoToken) => boolean;
   discard: (token: UndoToken) => boolean;
   /** Whether a step to undo or redo was recorded at or after `token`'s. */
@@ -152,11 +153,13 @@ const openBoards = new Map<string, OpenBoardStack>();
  * Record an undo step on `boardId`'s canvas, if it is open, before
  * changing the board's objects from outside it. Without one, Cmd+Z right
  * after would restore the snapshot from before the previous edit: the
- * change and that earlier edit would both go. Returns the step's token
- * (see `pushSnapshot`), or null when the board isn't open.
+ * change and that earlier edit would both go. `effect` is what the change
+ * sets beyond the objects (a template's board settings), for Cmd+Z and
+ * Cmd+Shift+Z to take back and make again with them. Returns the step's
+ * token (see `pushSnapshot`), or null when the board isn't open.
  */
-export function pushBoardSnapshot(boardId: string): UndoToken | null {
-  return openBoards.get(boardId)?.push() ?? null;
+export function pushBoardSnapshot(boardId: string, effect?: CanvasUndoEffect): UndoToken | null {
+  return openBoards.get(boardId)?.push(effect) ?? null;
 }
 
 /**
@@ -480,7 +483,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   useEffect(() => {
     if (!activeBoardId) return;
     const stack: OpenBoardStack = {
-      push: () => pushSnapshot(),
+      push: (effect) => pushSnapshot(effect),
       isTop: isTopSnapshot,
       discard: discardSnapshot,
       // Ids only grow: a step with `token` or a later one is that step
@@ -601,9 +604,10 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
  * stays as they left it (lib/scoped-undo). Other boards' objects stay
  * untouched. A timer keeps the clock it has now, unless it's one of
  * `clock` (the step set its clock: restoredClock); a vote never goes back
- * a round (restoredVote). Returns the clocks it leaves those timers with,
- * for the step's way back, and what it did. `way`: whether it undoes the
- * step (the slice is from before it) or redoes it (from after).
+ * a round (restoredVote); a sticky keeps its privacy (withLivePrivacy).
+ * Returns the clocks it leaves those timers with, for the step's way
+ * back, and what it did. `way`: whether it undoes the step (the slice is
+ * from before it) or redoes it (from after).
  *
  * BUG-T1-canvas-5: use the atomic `replaceBoardWhiteboardObjects`
  * action so the restore is ONE setState (one subscriber wave, one
@@ -632,7 +636,9 @@ function applyBoardStep(
           ? structuredClone(o)
           : (JSON.parse(JSON.stringify(o)) as WhiteboardObject);
       const set = clock.find((c) => c.id === o.id);
-      const back = restoredVote(restoredClock(copy, live, set, at), live);
+      // A note stays as private as it is now (lib/whiteboard/private-
+      // writing): an undo never hides a revealed note, nor shows a hidden one.
+      const back = withLivePrivacy(restoredVote(restoredClock(copy, live, set, at), live), live);
       // Version-bump anchored to live-max so concurrent peer broadcasts
       // can't override the restore under LWW.
       const version = Math.max(o.version, live?.version ?? 0) + 1;
