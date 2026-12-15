@@ -123,7 +123,9 @@ export function YourDataDialog({
   }, [open]);
 
   const download = () => {
-    flash(`Backup downloaded: ${downloadBackup()} items saved.`);
+    const { items, partial } = downloadBackup();
+    // A partial file says so in its own warning.
+    if (!partial) flash(`Backup downloaded: ${items} items saved.`);
   };
 
   const pickFile = async (file: File) => {
@@ -148,7 +150,8 @@ export function YourDataDialog({
     // back in (lib/sync/restore-account.ts).
     setError(null);
     setRestoring(true);
-    void restoreBackupToAccount(backup.keys).then((result) => {
+    const partial = backup.partial === true;
+    void restoreBackupToAccount(backup.keys, { partial }).then((result) => {
       if (result.ok) {
         replaceHere(backup);
         return;

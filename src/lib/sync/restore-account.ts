@@ -137,20 +137,22 @@ async function cloudStoreKeys(supabase: SupabaseClient, userId: string): Promise
 }
 
 /**
- * What the backup holds for every registered store. Throws when a store's
- * own source can't read its part of the file.
+ * What the backup holds for every registered store, leaving out the stores
+ * whose key it can't speak for (`unknown`). Throws when a store's own
+ * source can't read its part of the file.
  */
 function changeSetFrom(
   read: (key: string) => unknown,
-  sources: ReturnType<typeof registeredBackupSources>
+  sources: ReturnType<typeof registeredBackupSources>,
+  unknown: (key: string) => boolean
 ): ChangeSet {
   const entities = new Map<string, Entity[]>();
   sources.entities.forEach((source, kind) => {
-    entities.set(kind, byId(source.read(read(source.key))));
+    if (!unknown(source.key)) entities.set(kind, byId(source.read(read(source.key))));
   });
   const blobs = new Map<string, unknown>();
   sources.blobs.forEach((source, storeKey) => {
-    if (source) addBlob(blobs, storeKey, source.read(read(source.key)));
+    if (source && !unknown(source.key)) addBlob(blobs, storeKey, source.read(read(source.key)));
   });
   return { entities, blobs };
 }
@@ -165,9 +167,14 @@ function addBlob(blobs: Map<string, unknown>, storeKey: string, payload: unknown
  * the account holds the backup; sync then stays paused, and the caller
  * writes this browser's copy and reloads. Otherwise resolves with the error
  * to show, this browser's copy unwritten and sync running again.
+ *
+ * A partial file (made while storage couldn't be read, lib/data/backup.ts)
+ * speaks only for the keys it holds: a store whose key it lacks is left
+ * as the account has it, never emptied.
  */
 export async function restoreBackupToAccount(
-  keys: Readonly<Record<string, string>>
+  keys: Readonly<Record<string, string>>,
+  { partial = false }: { partial?: boolean } = {}
 ): Promise<AccountRestoreResult> {
   const sources = registeredBackupSources();
   if (!syncEngine.session() || sources.entities.size === 0) {
@@ -178,7 +185,7 @@ export async function restoreBackupToAccount(
   const read = reader(keys);
   let changes: ChangeSet;
   try {
-    changes = changeSetFrom(read, sources);
+    changes = changeSetFrom(read, sources, (key) => partial && !(key in keys));
   } catch {
     return { ok: false, error: RESTORE_UNREADABLE };
   }

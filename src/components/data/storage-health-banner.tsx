@@ -10,8 +10,10 @@ import { downloadBackup } from "@/lib/data/download-backup";
  * still exists in memory at this point, so offer the backup right here —
  * after a reload it would be gone.
  *
- * Note: collectBackup reads localStorage, so it captures what was saved up
- * to the failure; in-memory state newer than that is exported per tool.
+ * The backup holds what was saved plus every change that failed to save
+ * (lib/stores/storage-health keeps those), so the file has the work as the
+ * page holds it. If the storage can't be read at all, the file is partial
+ * and the download says so.
  */
 export function StorageHealthBanner() {
   const writeFailed = useStorageHealth((s) => s.writeFailed);

@@ -28,7 +28,7 @@ describe("storage health", () => {
   });
 
   it("offers a backup download and can be dismissed", () => {
-    reportStorageWriteFailure();
+    reportStorageWriteFailure("agile-toolkit:retro", "{}");
     render(<StorageHealthBanner />);
     expect(screen.getByRole("alert")).toHaveTextContent("stopped saving");
     fireEvent.click(screen.getByRole("button", { name: /Download backup/ }));

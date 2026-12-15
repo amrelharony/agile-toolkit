@@ -9,7 +9,7 @@ import {
 import { cleanStoryFields } from "@/lib/stories/fields";
 import { stampBoardBlocks, stampStoryBlocks } from "@/lib/flow/block-stamps";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { reportStorageWriteFailure } from "./storage-health";
+import { reportStorageWriteFailure, reportStorageWriteSuccess } from "./storage-health";
 import type {
   Workspace,
   TeamMember,
@@ -2428,21 +2428,24 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
           setItem: (k: string, v: string) => {
             try {
               localStorage.setItem(k, v);
+              reportStorageWriteSuccess(k);
             } catch (err) {
               // eslint-disable-next-line no-console
               console.warn(
                 "[workspace-store] localStorage quota exceeded — workspace held in memory only. Export to JSON to back it up.",
                 err
               );
-              reportStorageWriteFailure();
+              reportStorageWriteFailure(k, v);
             }
           },
           removeItem: (k: string) => {
             try {
               localStorage.removeItem(k);
+              reportStorageWriteSuccess(k);
             } catch (err) {
               // eslint-disable-next-line no-console
               console.warn("[workspace-store] localStorage.removeItem blocked.", err);
+              reportStorageWriteFailure(k, null);
             }
           },
         };

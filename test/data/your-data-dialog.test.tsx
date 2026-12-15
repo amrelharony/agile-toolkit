@@ -145,7 +145,10 @@ describe("YourDataDialog: restoring a backup", () => {
     const confirm = await pickBackup();
     fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
 
-    expect(h.toAccount).toHaveBeenCalledWith({ [WS]: expect.stringContaining("Backup team") });
+    expect(h.toAccount).toHaveBeenCalledWith(
+      { [WS]: expect.stringContaining("Backup team") },
+      { partial: false }
+    );
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Replacing the copy in your account."
     );

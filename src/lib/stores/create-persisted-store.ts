@@ -1,6 +1,6 @@
 import { create, type StateCreator } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { reportStorageWriteFailure } from "./storage-health";
+import { reportStorageWriteFailure, reportStorageWriteSuccess } from "./storage-health";
 
 export interface PersistedStoreActions {
   exportJSON: () => string;
@@ -191,21 +191,24 @@ export function createPersistedStore<T extends object>(
             setItem: (k: string, v: string) => {
               try {
                 localStorage.setItem(k, v);
+                reportStorageWriteSuccess(k);
               } catch (err) {
                 // eslint-disable-next-line no-console
                 console.warn(
                   `[${name}] localStorage write failed (quota / private mode) — state held in memory only.`,
                   err
                 );
-                reportStorageWriteFailure();
+                reportStorageWriteFailure(k, v);
               }
             },
             removeItem: (k: string) => {
               try {
                 localStorage.removeItem(k);
+                reportStorageWriteSuccess(k);
               } catch (err) {
                 // eslint-disable-next-line no-console
                 console.warn(`[${name}] localStorage.removeItem blocked.`, err);
+                reportStorageWriteFailure(k, null);
               }
             },
           };

@@ -541,6 +541,28 @@ describe("when the owner's restore can't go through", () => {
     page.syncEngine.stop();
   });
 
+  it("leaves the stores a partial file lacks as the account has them", async () => {
+    const { cloud, page } = await oldPage();
+    // Made while storage couldn't be read: no workspace in it.
+    const keys = { [TOOL]: JSON.stringify(["partial note"]) };
+    expect(await page.restoreBackupToAccount(keys, { partial: true })).toEqual({ ok: true });
+    expect(cloud.liveStories()).toEqual(["Cloud s1"]);
+    expect((cloud.userState.get(SCALARS_KEY)?.payload as { teamName: string }).teamName).toBe(
+      "Cloud team"
+    );
+    page.syncEngine.resume();
+    page.syncEngine.stop();
+  });
+
+  it("empties the workspace for a whole file without one (control)", async () => {
+    const { cloud, page } = await oldPage();
+    const keys = { [TOOL]: JSON.stringify(["whole note"]) };
+    expect(await page.restoreBackupToAccount(keys)).toEqual({ ok: true });
+    expect(cloud.liveStories()).toEqual([]);
+    page.syncEngine.resume();
+    page.syncEngine.stop();
+  });
+
   it("refuses when sync isn't running, so the restore can't be merged away later", async () => {
     const { cloud, page, backup } = await oldPage();
     page.syncEngine.stop();
