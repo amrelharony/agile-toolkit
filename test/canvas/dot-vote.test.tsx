@@ -1,0 +1,1161 @@
+/**
+ * A dot vote on the stickies (Canvas round 2, PR 15): the board session's
+ * vote slot (lib/whiteboard/dot-vote), each person's ballot on its own
+ * room event (`whiteboard:ballot`, dot-vote-store, use-canvas-room), and
+ * the board's dot buttons, status line and sheet (hooks/use-dot-vote).
+ *
+ * - What a vote covers is worked out on each client from the board as it
+ *   is: a selection, frames (a sticky put into one during the vote joins
+ *   it) or the whole board; never someone else's private sticky.
+ * - A ballot is read and clamped as it arrives; of each sender's, the
+ *   highest seq is kept; one for another vote is dropped.
+ * - Before the reveal each person sees their own dots only.
+ * - Editors and commenters vote, a viewer only sees the results; a voter
+ *   sends at most one ballot a second, again with each heartbeat (not
+ *   while hidden) and to a joiner. An old client knows none of it.
+ * - The reveal stamps the counts on the stickies: on exactly one client,
+ *   as one change and one undo step (three clients in the room).
+ * - At 1440 x 900 with a mouse and 375 x 812 on a phone.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
+import { useMemo, type Context, type ReactNode } from "react";
+import { stubBoardLayout } from "./touch-harness";
+import { frameFixture, stickyFixture } from "./object-fixtures";
+
+const wire = vi.hoisted(() => ({ room: null as unknown, ctx: null as unknown }));
+// A room from the tree (a client of the three-client room, each in its own
+// module graph), else the one set for the test.
+vi.mock("@/lib/realtime/use-room", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/realtime/use-room")>();
+  const { createContext, useContext } = await import("react");
+  const ctx = createContext<unknown>(null);
+  wire.ctx = ctx;
+  type UseRoom = typeof actual.useRoom;
+  const useRoom = ((...args: Parameters<UseRoom>) => {
+    const scoped = useContext(ctx);
+    return (scoped ?? wire.room ?? actual.useRoom(...args)) as ReturnType<UseRoom>;
+  }) as UseRoom;
+  return { ...actual, useRoom };
+});
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), {
+    info: vi.fn(),
+    error: vi.fn(),
+    success: vi.fn(),
+    dismiss: vi.fn(),
+  }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+vi.mock("@/lib/history/use-history-logger", () => ({
+  useHistoryLogger: () => ({ log: vi.fn() }),
+}));
+
+import {
+  chooseStamper,
+  countedDots,
+  newDotVote,
+  rankByVotes,
+  readBallotMessage,
+  readDotVote,
+  stampValue,
+  stepDots,
+  tallyDots,
+  topVoted,
+  type DotVote,
+} from "@/lib/whiteboard/dot-vote";
+import {
+  receiveBallot,
+  resetDotVoteStoreForTest,
+  setMyDots,
+  useDotVoteStore,
+} from "@/lib/whiteboard/dot-vote-store";
+import { defaultSession, validateSession, type WhiteboardSession } from "@/lib/whiteboard/session";
+import {
+  changeBoardSession,
+  closeBoardSession,
+  openBoardSession,
+  useBoardSessionStore,
+} from "@/lib/whiteboard/session-store";
+import { isValidObject } from "@/lib/whiteboard/object-validator";
+import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
+import { FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
+import {
+  dotVoteScopeChoices,
+  resolveDotVoteScope,
+  stickiesByFrame,
+} from "@/app/(tools)/canvas/lib/dot-vote-scope";
+import { useBoardSessionHost } from "@/app/(tools)/canvas/hooks/use-board-session";
+import {
+  STAMP_SETTLE_MS,
+  openDotVoteSheet,
+  startBoardDotVote,
+} from "@/app/(tools)/canvas/hooks/use-dot-vote";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import {
+  objectMenuFacts,
+  objectMenuGroups,
+} from "@/app/(tools)/canvas/hooks/use-selection-actions";
+import { dismissBoardNote, getBoardNote } from "@/app/(tools)/canvas/lib/board-note";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
+import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
+import { boardMenuSize } from "@/app/(tools)/canvas/components/board-context-menu";
+import { ToolbarTop } from "@/app/(tools)/canvas/components/toolbar-top";
+import { FakeChannel, Peer, SessionPeer, fakeRoom } from "./room-harness";
+
+const BOARD = "board-dot-vote";
+
+const sticky = (id: string, extra: Partial<WhiteboardSticky> = {}) =>
+  stickyFixture({
+    id,
+    boardId: BOARD,
+    content: `Idea ${id.toUpperCase()}`,
+    x: 0,
+    y: 0,
+    w: 120,
+    h: 120,
+    version: 1,
+    ...extra,
+  }) as WhiteboardObject;
+
+/** Three stickies in a row: a, b, c. */
+const three = () => [sticky("a", { x: 0 }), sticky("b", { x: 200 }), sticky("c", { x: 400 })];
+
+/** The owner's record, with `cofa` a co-facilitator. */
+const ownerRecord = (extra: Partial<WhiteboardSession> = {}): WhiteboardSession => ({
+  ...defaultSession(BOARD, "owner"),
+  epoch: 2,
+  facilitators: ["cofa"],
+  updatedAt: 1000,
+  ...extra,
+});
+
+/** A vote on the whole board, 3 dots each, stacking, started by the owner. */
+const aVote = (extra: Partial<DotVote> = {}): DotVote => ({
+  ...newDotVote({ scope: { kind: "board", ids: [] }, budget: 3 }, "owner", "v1"),
+  ...extra,
+});
+
+const vote = () => useBoardSessionStore.getState().session?.vote;
+const board = () => screen.getByRole("application");
+const slot = () => screen.getByTestId("board-status-slot");
+const objectEl = (id: string) =>
+  document.querySelector(`[data-canvas-object-id="${id}"]`) as HTMLElement;
+const find = (id: string) =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id) as
+    | WhiteboardSticky
+    | undefined;
+
+/** Lets the room's timers run, `ms` in 10 ms steps, delivering what's sent at each. */
+async function run(channel: FakeChannel, ms = 400) {
+  for (let t = 0; t < ms; t += 10) {
+    await act(() => new Promise((r) => setTimeout(r, 10)));
+    channel.deliver();
+  }
+  await act(async () => {});
+}
+
+/** The ballots `channel` carried, by sender. */
+function ballotsSent(sends: { mock: { calls: unknown[][] } }, from?: string) {
+  return sends.mock.calls
+    .filter(([by, event]) => event === "whiteboard:ballot" && (from === undefined || by === from))
+    .map(([, , payload]) => payload as { by: string; dots: Record<string, number>; seq: number });
+}
+
+const peers: SessionPeer[] = [];
+
+function sessionPeer(id: string, channel: FakeChannel, session: WhiteboardSession | null = null) {
+  const p = new SessionPeer(id, channel, { boardId: BOARD, anchor: "owner", session });
+  peers.push(p);
+  return p;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  dismissBoardNote();
+  resetDotVoteStoreForTest();
+  useBoardChromeStore.setState({ sheet: null });
+  useWorkspaceStore.setState({ whiteboardObjects: [], whiteboards: [] });
+});
+
+afterEach(() => {
+  cleanup();
+  closeBoardSession(BOARD);
+  peers.splice(0).forEach((p) => p.stop());
+  wire.room = null;
+  resetDotVoteStoreForTest();
+  localStorage.clear();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+// ─── What a vote covers ──────────────────────────────────────────────────
+
+describe("what a vote covers", () => {
+  // Two frames side by side, a sticky in each, one loose.
+  const frameL = frameFixture({
+    id: "fL",
+    boardId: BOARD,
+    label: "Went well",
+    x: 0,
+    y: 0,
+    w: 300,
+    h: 300,
+  });
+  const frameR = frameFixture({
+    id: "fR",
+    boardId: BOARD,
+    label: "To change",
+    x: 400,
+    y: 0,
+    w: 300,
+    h: 300,
+  });
+  const inL = sticky("l", { x: 20, y: 20, w: 100, h: 100 });
+  const inR = sticky("r", { x: 420, y: 20, w: 100, h: 100 });
+  const loose = sticky("o", { x: 900, y: 900, w: 100, h: 100 });
+  const objects = [frameL, frameR, inL, inR, loose] as WhiteboardObject[];
+
+  it("a selection: the stickies it named still on the board", () => {
+    const scope = resolveDotVoteScope(
+      { kind: "selection", ids: ["l", "o", "gone", "fL"] },
+      objects,
+      "me"
+    );
+    expect(Array.from(scope).sort()).toEqual(["l", "o"]);
+  });
+
+  it("frames: what they hold now, so a sticky put into one during the vote joins it", () => {
+    const frames = { kind: "frames" as const, ids: ["fL"] };
+    expect(Array.from(resolveDotVoteScope(frames, objects, "me"))).toEqual(["l"]);
+    // The loose one dragged into the left frame: it counts there now.
+    const moved = objects.map((o) => (o.id === "o" ? { ...o, x: 150, y: 150 } : o));
+    expect(Array.from(resolveDotVoteScope(frames, moved, "me")).sort()).toEqual(["l", "o"]);
+    // Out again: it leaves.
+    const out = objects.map((o) => (o.id === "l" ? { ...o, x: 1500, y: 0 } : o));
+    expect(Array.from(resolveDotVoteScope(frames, out, "me"))).toEqual([]);
+  });
+
+  it("the whole board: every sticky", () => {
+    expect(resolveDotVoteScope({ kind: "board", ids: [] }, objects, "me").size).toBe(3);
+  });
+
+  it("never someone else's private sticky (PR 16's mark), in any scope; one's own counts", () => {
+    // PR 16 adds the field; until then it is read loosely.
+    const hidden = { ...inR, privateBy: "sam" } as unknown as WhiteboardObject;
+    const mine = { ...inL, privateBy: "me" } as unknown as WhiteboardObject;
+    const withPrivate = [frameL, frameR, mine, hidden, loose];
+    for (const scope of [
+      { kind: "board" as const, ids: [] },
+      { kind: "selection" as const, ids: ["l", "r"] },
+      { kind: "frames" as const, ids: ["fL", "fR"] },
+    ]) {
+      const ids = resolveDotVoteScope(scope, withPrivate, "me");
+      expect(ids.has("r")).toBe(false);
+      expect(ids.has("l")).toBe(true);
+    }
+  });
+
+  it("the sheet's choices: two stickies or more, their frames, the whole board", () => {
+    expect(dotVoteScopeChoices(["l"], objects, "me")).toEqual({
+      selection: null,
+      frames: { ids: ["fL"], count: 1, names: ["Went well"] },
+      board: { count: 3 },
+    });
+    const both = dotVoteScopeChoices(["l", "r"], objects, "me");
+    expect(both.selection).toEqual({ ids: ["l", "r"], count: 2 });
+    expect(both.frames?.names).toEqual(["Went well", "To change"]);
+    // Frames selected on their own.
+    expect(dotVoteScopeChoices(["fR"], objects, "me").frames).toEqual({
+      ids: ["fR"],
+      count: 1,
+      names: ["To change"],
+    });
+  });
+
+  it("Sort by votes lays out each frame's stickies apart from the loose ones", () => {
+    expect(stickiesByFrame(["l", "o", "r"], objects)).toEqual([["l"], ["o"], ["r"]]);
+  });
+
+  it("is offered on two stickies or more, or frames: Dot vote… in the menus, a viewer's too", () => {
+    const facts = objectMenuFacts([inL, inR], false);
+    expect(facts.dotVote).toBe(true);
+    expect(objectMenuGroups(facts).find((g) => g.id === "vote")?.ids).toEqual(["dotVote"]);
+    expect(objectMenuGroups(objectMenuFacts([inL, inR], true)).at(-1)?.ids).toEqual(["dotVote"]);
+    expect(objectMenuFacts([frameL], false).dotVote).toBe(true);
+    expect(objectMenuFacts([inL], false).dotVote).toBe(false);
+  });
+});
+
+// ─── The record's vote and the stamp ─────────────────────────────────────
+
+describe("the record's vote", () => {
+  it("is read narrowly: a bad budget clamped, a bad one dropped, never saved", () => {
+    expect(readDotVote(aVote())).toEqual(aVote());
+    expect(readDotVote({ ...aVote(), budget: 50 })?.budget).toBe(10);
+    expect(readDotVote({ ...aVote(), budget: 0 })?.budget).toBe(1);
+    expect(readDotVote({ ...aVote(), stacking: undefined })?.stacking).toBe(true);
+    for (const raw of [null, {}, { ...aVote(), id: "" }, { ...aVote(), scope: { kind: "all" } }]) {
+      expect(readDotVote(raw)).toBeUndefined();
+    }
+    // The record's slot: an older client's loose shape is dropped.
+    expect(validateSession({ ...ownerRecord(), vote: aVote() }, BOARD)?.vote).toEqual(aVote());
+    expect(validateSession({ ...ownerRecord(), vote: { on: true } }, BOARD)).not.toHaveProperty(
+      "vote"
+    );
+  });
+
+  it("the stamp is an optional whole number to 999 on a sticky, 0 never kept", () => {
+    expect(isValidObject(sticky("a", { dotVotes: 7 }))).toBe(true);
+    expect(isValidObject(sticky("a"))).toBe(true);
+    for (const bad of [-1, 1.5, 1000, Number.NaN]) {
+      expect(isValidObject(sticky("a", { dotVotes: bad }))).toBe(false);
+    }
+    expect(stampValue(0)).toBeUndefined();
+    expect(stampValue(4)).toBe(4);
+    expect(stampValue(5000)).toBe(999);
+  });
+
+  it("names one stamper: the revealer who edits, else the owner here, else the lowest editor facilitator here", () => {
+    const base = {
+      revealer: "cofa",
+      revealerEdits: false,
+      owner: "owner",
+      present: new Set(["owner", "cofa", "zed", "amy"]),
+      facilitators: ["zed", "cofa", "amy"],
+      editors: new Set(["zed", "amy"]),
+    };
+    expect(chooseStamper({ ...base, revealerEdits: true })).toBe("cofa");
+    expect(chooseStamper(base)).toBe("owner");
+    const away = { ...base, present: new Set(["cofa", "zed", "amy"]) };
+    expect(chooseStamper(away)).toBe("amy");
+    expect(chooseStamper({ ...away, editors: new Set() })).toBeNull();
+  });
+});
+
+// ─── Ballots ─────────────────────────────────────────────────────────────
+
+describe("a ballot", () => {
+  const msg = (extra: Record<string, unknown> = {}) => ({
+    v: 1,
+    voteId: "v1",
+    by: "sam",
+    seq: 5,
+    dots: { a: 2 },
+    ...extra,
+  });
+
+  it("is read and clamped: counts whole, 1 to 10, the rest dropped; a bad one is null", () => {
+    expect(readBallotMessage(msg())).toEqual(msg());
+    expect(readBallotMessage(msg({ dots: { a: 2.7, b: 40, c: 0, d: -3, e: "2" } }))?.dots).toEqual({
+      a: 2,
+      b: 10,
+    });
+    expect(readBallotMessage(msg({ edits: true }))?.edits).toBe(true);
+    const many = Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`s${i}`, 1]));
+    for (const raw of [
+      null,
+      msg({ v: 0 }),
+      msg({ voteId: "" }),
+      msg({ seq: -1 }),
+      msg({ seq: 1.5 }),
+      msg({ dots: [] }),
+      msg({ dots: many }),
+    ]) {
+      expect(readBallotMessage(raw)).toBeNull();
+    }
+  });
+
+  it("counts within the vote: the budget in all, the most per sticky, only stickies it covers", () => {
+    const scope = new Set(["a", "b", "c"]);
+    const stacking = { budget: 3, stacking: true };
+    // 5 on a: 3 count. An id outside the vote counts nothing; one not here
+    // yet (a sticky still on its way) is kept but not counted.
+    expect(Object.fromEntries(countedDots({ a: 5, z: 2 }, stacking, scope))).toEqual({ a: 3 });
+    expect(Object.fromEntries(countedDots({ a: 2, b: 2 }, stacking, scope))).toEqual({
+      a: 2,
+      b: 1,
+    });
+    // Stacking off: one a sticky.
+    expect(
+      Object.fromEntries(countedDots({ a: 2, b: 1 }, { budget: 3, stacking: false }, scope))
+    ).toEqual({ a: 1, b: 1 });
+    // The sticky arrives: its dots count now.
+    expect(Object.fromEntries(countedDots({ z: 1 }, stacking, new Set(["z"])))).toEqual({ z: 1 });
+  });
+
+  it("steps one dot on or off, never past the budget or the sticky's most", () => {
+    const v = { budget: 2, stacking: false };
+    const scope = new Set(["a", "b", "c"]);
+    expect(stepDots({}, "a", 1, v, scope)).toEqual({ a: 1 });
+    expect(stepDots({ a: 1 }, "a", 1, v, scope)).toBeNull();
+    expect(stepDots({ a: 1, b: 1 }, "c", 1, v, scope)).toBeNull();
+    expect(stepDots({ a: 1, b: 1 }, "a", -1, v, scope)).toEqual({ b: 1 });
+    expect(stepDots({}, "a", -1, v, scope)).toBeNull();
+    expect(stepDots({}, "out", 1, v, scope)).toBeNull();
+  });
+
+  it("is kept by its highest seq per sender; one for another or ended vote is dropped", () => {
+    openBoardSession({ boardId: BOARD, selfId: "owner", anchorOwnerId: "owner" });
+    act(() => void changeBoardSession({ vote: aVote() }));
+    expect(receiveBallot({ v: 1, voteId: "v1", by: "sam", seq: 5, dots: { a: 2 } })).toBe(true);
+    expect(receiveBallot({ v: 1, voteId: "v1", by: "sam", seq: 4, dots: { b: 2 } })).toBe(false);
+    expect(receiveBallot({ v: 1, voteId: "v1", by: "sam", seq: 5, dots: { b: 2 } })).toBe(false);
+    expect(useDotVoteStore.getState().ballots.get("sam")?.dots).toEqual({ a: 2 });
+    expect(receiveBallot({ v: 1, voteId: "v1", by: "sam", seq: 9, dots: { b: 1 } })).toBe(true);
+    expect(useDotVoteStore.getState().ballots.get("sam")?.dots).toEqual({ b: 1 });
+    expect(receiveBallot({ v: 1, voteId: "old", by: "ana", seq: 9, dots: { a: 1 } })).toBe(false);
+    // Ended: the ballots go, and a late one is dropped.
+    act(() => void changeBoardSession({ vote: undefined }));
+    expect(useDotVoteStore.getState().ballots.size).toBe(0);
+    expect(receiveBallot({ v: 1, voteId: "v1", by: "sam", seq: 99, dots: { a: 1 } })).toBe(false);
+  });
+
+  it("tallies who voted and each sticky's total; the top 3 takes a tie at the cut", () => {
+    const scope = new Set(["a", "b", "c", "d", "e"]);
+    const ballots = new Map<string, { dots: Record<string, number> }>([
+      ["sam", { dots: { a: 2, b: 1 } }],
+      ["ana", { dots: { b: 1, c: 1, d: 1 } }],
+      ["kim", { dots: {} }],
+      ["out", { dots: { z: 3 } }],
+    ]);
+    const { totals, voters } = tallyDots(ballots, { budget: 3, stacking: true }, scope);
+    expect(Object.fromEntries(totals)).toEqual({ a: 2, b: 2, c: 1, d: 1 });
+    expect(Array.from(voters).sort()).toEqual(["ana", "sam"]);
+    const ranked = rankByVotes(["e", "d", "c", "b", "a"], totals);
+    // Most first, a tie in the order given; none for no votes.
+    expect(ranked).toEqual(["b", "a", "d", "c"]);
+    expect(topVoted(ranked, totals, 3)).toEqual(["b", "a", "d", "c"]);
+    expect(topVoted(["b", "a"], totals, 3)).toEqual(["b", "a"]);
+  });
+});
+
+// ─── In the room ─────────────────────────────────────────────────────────
+
+/** The real canvas room on a fake wire, as `me`. */
+function mountRoom(me: string, opts: { readOnly?: boolean; canVote?: boolean } = {}) {
+  vi.stubGlobal("requestAnimationFrame", undefined);
+  const channel = new FakeChannel();
+  const sends = vi.spyOn(channel, "send");
+  wire.room = fakeRoom(channel, me);
+  useWorkspaceStore.setState({
+    whiteboardObjects: structuredClone(three()),
+    whiteboards: [{ id: BOARD, name: "Retro", createdAt: "2026-12-01", updatedAt: "2026-12-01" }],
+  });
+  renderHook(() => {
+    useCanvasRoom({ roomId: BOARD, boardId: BOARD, ...opts });
+    useBoardSessionHost({ boardId: BOARD, selfId: me, anchorOwnerId: "owner" });
+  });
+  return { channel, sends };
+}
+
+/** The owner on the wire, its record holding a running vote, sent. */
+async function ownerWithVote(channel: FakeChannel, v: DotVote = aVote()) {
+  const owner = sessionPeer("owner", channel, ownerRecord({ vote: v }));
+  owner.sendSession();
+  await run(channel, 30);
+  return owner;
+}
+
+describe("in the room", () => {
+  it("a commenter votes: a burst of dots goes as one ballot a second, the last dots in it", async () => {
+    const { channel, sends } = mountRoom("cora", { readOnly: true, canVote: true });
+    await ownerWithVote(channel);
+    expect(vote()?.id).toBe("v1");
+    act(() => {
+      setMyDots("cora", { a: 1 });
+      setMyDots("cora", { a: 2 });
+      setMyDots("cora", { a: 2, b: 1 });
+    });
+    await run(channel, 100);
+    expect(ballotsSent(sends, "cora").map((b) => b.dots)).toEqual([{ a: 1 }]);
+    await run(channel, 1_000);
+    const sent = ballotsSent(sends, "cora");
+    expect(sent.map((b) => b.dots)).toEqual([{ a: 1 }, { a: 2, b: 1 }]);
+    expect(sent[1].seq).toBeGreaterThan(sent[0].seq);
+    // A commenter's says it doesn't edit (the reveal's stamper).
+    expect(sent[0]).not.toHaveProperty("edits");
+  });
+
+  it("a voter sends its ballot again with each heartbeat, not while the tab is hidden", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const { channel, sends } = mountRoom("eve");
+    await ownerWithVote(channel);
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    await run(channel, 30);
+    // No dots yet: an empty one, saying this editor can edit.
+    expect(ballotsSent(sends, "eve")).toEqual([
+      expect.objectContaining({ voteId: "v1", by: "eve", dots: {}, edits: true }),
+    ]);
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    await run(channel, 30);
+    expect(ballotsSent(sends, "eve")).toHaveLength(1);
+    hidden.mockRestore();
+  });
+
+  it("a voter sends its ballot to a joiner, after the record has gone", async () => {
+    const { channel, sends } = mountRoom("cora", { readOnly: true, canVote: true });
+    await ownerWithVote(channel);
+    act(() => void setMyDots("cora", { c: 1 }));
+    await run(channel, 1_100);
+    sends.mockClear();
+    const gus = sessionPeer("gus", channel);
+    gus.join();
+    await run(channel, 300);
+    expect(ballotsSent(sends, "cora")).toEqual([]);
+    await run(channel, 500);
+    expect(ballotsSent(sends, "cora").map((b) => b.dots)).toEqual([{ c: 1 }]);
+  });
+
+  it("a viewer takes ballots in and sends none, not even to a joiner", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const { channel, sends } = mountRoom("vic", { readOnly: true, canVote: false });
+    await ownerWithVote(channel);
+    channel.send("cora", "whiteboard:ballot", {
+      v: 1,
+      voteId: "v1",
+      by: "cora",
+      seq: 3,
+      dots: { a: 1 },
+    });
+    await run(channel, 30);
+    expect(useDotVoteStore.getState().ballots.get("cora")?.dots).toEqual({ a: 1 });
+    sessionPeer("gus", channel).join();
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    await run(channel, 900);
+    expect(ballotsSent(sends, "vic")).toEqual([]);
+  });
+
+  it("an old client ignores ballots: its board and its answers are as they were", async () => {
+    const { channel } = mountRoom("cora", { readOnly: true, canVote: true });
+    const start = three();
+    const old = new Peer("old", channel, "old", start);
+    await ownerWithVote(channel);
+    act(() => void setMyDots("cora", { a: 2 }));
+    channel.send("sam", "whiteboard:ballot", {
+      v: 1,
+      voteId: "v1",
+      by: "sam",
+      seq: 1,
+      dots: { b: 1 },
+    });
+    await run(channel, 1_100);
+    expect(old.objects).toEqual(start);
+    expect(channel.patches.filter((p) => p.from === "old")).toEqual([]);
+    // Its own edits still reach the room as ever.
+    old.update("c", { x: 444 });
+    await run(channel, 30);
+    expect(find("c")?.x).toBe(444);
+  });
+});
+
+// ─── On the board ────────────────────────────────────────────────────────
+
+function stubMedia(match: (query: string) => boolean) {
+  vi.stubGlobal(
+    "matchMedia",
+    (query: string) =>
+      ({
+        matches: match(query),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      }) as unknown as MediaQueryList
+  );
+}
+
+function setScreen(w: number, h: number) {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: w });
+  Object.defineProperty(window, "innerHeight", { configurable: true, value: h });
+}
+
+describe("on the board", () => {
+  let restoreLayout: () => void;
+  beforeEach(() => {
+    restoreLayout = stubBoardLayout();
+    useCanvasStore.setState({
+      activeBoardId: BOARD,
+      selection: [],
+      tool: "select",
+      editingObjectId: null,
+      camera: { x: 0, y: 0, zoom: 1 },
+      presentationFrameIndex: null,
+      followUserId: null,
+      drag: null,
+      resize: null,
+      rotation: null,
+      marquee: null,
+      drawing: null,
+      tagFilter: [],
+    });
+  });
+  afterEach(() => restoreLayout());
+
+  /** The board on a fake room, as its owner, or a guest of the owner on it. */
+  function openBoard(opts: { as?: "owner" | "cora" | "vic"; bottomRow?: boolean } = {}) {
+    const me = opts.as ?? "owner";
+    // Frames as timeouts: the bottom row's focus waits for one.
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) =>
+      setTimeout(() => cb(performance.now()), 0)
+    );
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
+    const channel = new FakeChannel();
+    const sends = vi.spyOn(channel, "send");
+    wire.room = fakeRoom(channel, me);
+    useWorkspaceStore.setState({
+      whiteboardObjects: three(),
+      whiteboards: [{ id: BOARD, name: "Retro", createdAt: "2026-12-01", updatedAt: "2026-12-01" }],
+    });
+    const guest = me !== "owner";
+    render(
+      <BoardPortalHost>
+        {guest ? (
+          <WhiteboardCanvas
+            boardId={BOARD}
+            isGuest
+            ownerId="owner"
+            readOnly
+            canComment={me === "cora"}
+          />
+        ) : (
+          <WhiteboardCanvas boardId={BOARD} />
+        )}
+        {opts.bottomRow && (
+          <BoardBottomRow side="right">
+            <BottomRowBar role={guest ? (me === "cora" ? "commenter" : "viewer") : "editor"} />
+          </BoardBottomRow>
+        )}
+      </BoardPortalHost>
+    );
+    return { channel, sends };
+  }
+
+  describe("at 1440 x 900, with a mouse", () => {
+    beforeEach(() => {
+      setScreen(1440, 900);
+      stubMedia((q) => q === "(pointer: fine)" || q === "(orientation: landscape)");
+    });
+
+    it("a facilitator starts one on two stickies from their menu, in the Dot vote sheet", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(() => useCanvasStore.getState().setSelection(["a", "b"]));
+      fireEvent.keyDown(board(), { key: "F10", shiftKey: true });
+      fireEvent.click(
+        within(screen.getByRole("menu")).getByRole("menuitem", { name: "Dot vote…" })
+      );
+      const sheet = screen.getByTestId("dot-vote-sheet");
+      expect(sheet).toHaveAttribute("data-sheet-placement", "panel");
+      expect(within(sheet).getByRole("radio", { name: /^Selection/ })).toBeChecked();
+      expect(within(sheet).getByRole("radio", { name: /^Whole board/ })).not.toBeChecked();
+      fireEvent.click(within(sheet).getByRole("button", { name: "More dots" }));
+      fireEvent.click(within(sheet).getByRole("button", { name: "Several dots on one sticky" }));
+      fireEvent.click(within(sheet).getByRole("button", { name: "Start for everyone" }));
+      expect(vote()).toMatchObject({
+        scope: { kind: "selection", ids: ["a", "b"] },
+        budget: 4,
+        stacking: false,
+        revealed: false,
+        startedBy: "owner",
+      });
+      expect(screen.queryByTestId("dot-vote-sheet")).toBeNull();
+      // Dot buttons on the two it covers only.
+      expect(
+        within(objectEl("a")).getByRole("button", { name: "Add a dot to Idea A, 4 left" })
+      ).toBeTruthy();
+      expect(within(objectEl("c")).queryByRole("button", { name: /dot/ })).toBeNull();
+    });
+
+    it("a click adds a dot, Shift-click or − takes one off; the slot counts who voted, with Reveal", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(
+        () =>
+          void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
+      );
+      const add = () => within(objectEl("a")).getByRole("button", { name: /^Add a dot to Idea A/ });
+      expect(add()).toHaveAccessibleName("Add a dot to Idea A, 3 left");
+      expect(add()).toHaveTextContent("●0");
+      expect(add()).toHaveAttribute("data-board-control");
+      fireEvent.click(add());
+      fireEvent.click(add());
+      expect(add()).toHaveAccessibleName("Add a dot to Idea A, 1 left");
+      expect(add()).toHaveTextContent("●2");
+      // Another note's says the dots left too.
+      expect(
+        within(objectEl("b")).getByRole("button", { name: "Add a dot to Idea B, 1 left" })
+      ).toBeTruthy();
+      fireEvent.click(add(), { shiftKey: true });
+      expect(add()).toHaveTextContent("●1");
+      fireEvent.click(within(objectEl("a")).getByRole("button", { name: "Take a dot off Idea A" }));
+      expect(add()).toHaveTextContent("●0");
+      expect(within(objectEl("a")).queryByRole("button", { name: /^Take a dot off/ })).toBeNull();
+      // The press is the button's: the note isn't selected.
+      expect(useCanvasStore.getState().selection).toEqual([]);
+      fireEvent.click(add());
+      expect(slot()).toHaveAttribute("data-status", "dotVote");
+      expect(slot()).toHaveTextContent("1 of 1 voted · 2 left");
+      expect(within(slot()).getByRole("button", { name: "Reveal everyone's votes" })).toBeTruthy();
+    });
+
+    it("Tab from a selected sticky goes to its dot button; Tab there is the browser's", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(
+        () =>
+          void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
+      );
+      act(() => useCanvasStore.getState().setSelection(["a"]));
+      board().focus();
+      fireEvent.keyDown(board(), { key: "Tab" });
+      const add = within(objectEl("a")).getByRole("button", { name: /^Add a dot to Idea A/ });
+      expect(document.activeElement).toBe(add);
+      expect(useCanvasStore.getState().selection).toEqual(["a"]);
+      // Tab there selects no other object.
+      fireEvent.keyDown(add, { key: "Tab" });
+      expect(useCanvasStore.getState().selection).toEqual(["a"]);
+      fireEvent.keyDown(add, { key: "Escape" });
+      expect(document.activeElement).toBe(board());
+    });
+
+    it("hides the room's dots until the reveal, then shows every count and stamps it", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(
+        () =>
+          void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
+      );
+      await run(channel, 30);
+      channel.send("sam", "whiteboard:ballot", {
+        v: 1,
+        voteId: vote()!.id,
+        by: "sam",
+        seq: 1,
+        dots: { b: 2 },
+      });
+      await run(channel, 30);
+      expect(
+        within(objectEl("b")).getByRole("button", { name: /^Add a dot to Idea B/ })
+      ).toHaveTextContent("●0");
+      expect(within(objectEl("b")).queryByRole("img", { name: /votes?$/ })).toBeNull();
+      expect(slot()).toHaveTextContent("1 of 2 voted · 3 left");
+      fireEvent.click(within(slot()).getByRole("button", { name: "Reveal everyone's votes" }));
+      expect(vote()).toMatchObject({ revealed: true, stamper: "owner" });
+      expect(within(objectEl("b")).getByRole("img", { name: "2 votes" })).toHaveTextContent("●2");
+      expect(within(objectEl("b")).queryByRole("button", { name: /dot/ })).toBeNull();
+      expect(slot()).toHaveTextContent("Votes revealed");
+      await run(channel, STAMP_SETTLE_MS + 200);
+      expect(find("b")?.dotVotes).toBe(2);
+      expect(find("a")).not.toHaveProperty("dotVotes");
+      expect(vote()?.stamped).toBe(true);
+      // Results: the sheet's sort, top 3 and Retro actions (the owner's own board).
+      fireEvent.click(within(slot()).getByRole("button", { name: /^Results/ }));
+      const sheet = screen.getByTestId("dot-vote-sheet");
+      expect(within(sheet).getByRole("button", { name: "Sort by votes" })).toBeTruthy();
+      expect(within(sheet).getByRole("button", { name: "Top 3 → Retro actions" })).toBeTruthy();
+      fireEvent.click(within(sheet).getByRole("button", { name: "Select top 3" }));
+      expect(useCanvasStore.getState().selection).toEqual(["b"]);
+      await act(async () => {});
+      expect(getBoardNote()?.text).toBe("Only 1 sticky has votes");
+    });
+
+    it("refuses a new vote while private writing is on, with a board note", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(() => void changeBoardSession({ privateWriting: { by: "owner" } }));
+      act(() => openDotVoteSheet());
+      await act(async () => {});
+      expect(useBoardChromeStore.getState().sheet).toBeNull();
+      expect(getBoardNote()?.text).toBe("Reveal the private notes first");
+      expect(
+        startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
+      ).toBe(false);
+      expect(vote()).toBeUndefined();
+    });
+
+    it("the board's own menu has Dot vote… for its facilitators, under Session timer…", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      fireEvent.keyDown(board(), { key: "F10", shiftKey: true });
+      const rows = within(screen.getByRole("menu"))
+        .getAllByRole("menuitem")
+        .map((r) => r.textContent);
+      expect(rows[rows.indexOf("Session timer…") + 1]).toBe("Dot vote…");
+      fireEvent.click(
+        within(screen.getByRole("menu")).getByRole("menuitem", { name: "Dot vote…" })
+      );
+      expect(
+        within(screen.getByTestId("dot-vote-sheet")).getByRole("radio", { name: /^Whole board/ })
+      ).toBeChecked();
+      // Measured for where it opens: one separator, a row each.
+      expect(boardMenuSize("editor", { sessionTimer: true, dotVote: true }).height).toBe(
+        boardMenuSize("editor").height + 9 + 44 + 44
+      );
+    });
+
+    it("the board toolbar's Board menu has Dot vote…, a facilitator's only", async () => {
+      openBoardSession({ boardId: BOARD, selfId: "owner", anchorOwnerId: "owner" });
+      render(<ToolbarTop />);
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Board" }), {
+        button: 0,
+        pointerType: "mouse",
+      });
+      act(() => {
+        fireEvent.click(screen.getByRole("menuitem", { name: "Dot vote…" }));
+      });
+      // Once the menu has gone (its close is a timeout).
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 30));
+      });
+      expect(useBoardChromeStore.getState().sheet).toBe("dotVote");
+      cleanup();
+      closeBoardSession(BOARD);
+      openBoardSession({ boardId: BOARD, selfId: "gus", anchorOwnerId: "owner" });
+      render(<ToolbarTop />);
+      fireEvent.pointerDown(screen.getByRole("button", { name: "Board" }), {
+        button: 0,
+        pointerType: "mouse",
+      });
+      expect(screen.queryByRole("menuitem", { name: "Dot vote…" })).toBeNull();
+    });
+
+    it("a guest who doesn't run the board has no Dot vote… and no sheet", async () => {
+      const { channel } = openBoard({ as: "cora" });
+      await ownerWithVote(channel);
+      act(() => useBoardChromeStore.getState().openSheet("dotVote"));
+      expect(screen.queryByTestId("dot-vote-sheet")).toBeNull();
+      fireEvent.keyDown(board(), { key: "F10", shiftKey: true });
+      expect(
+        within(screen.getByRole("menu")).queryByRole("menuitem", { name: "Dot vote…" })
+      ).toBeNull();
+    });
+  });
+
+  describe("on a phone, 375 x 812", () => {
+    beforeEach(() => {
+      localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+      setScreen(375, 812);
+      stubMedia((q) => q === "(pointer: coarse)");
+    });
+
+    it("voting is a mode: the selection bar steps aside, the slot has the status and its button", async () => {
+      const { channel } = openBoard({ bottomRow: true });
+      await run(channel, 30);
+      act(() => useCanvasStore.getState().setSelection(["a"]));
+      expect(screen.getByTestId("selection-action-bar")).toBeTruthy();
+      act(
+        () =>
+          void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
+      );
+      expect(screen.queryByTestId("selection-action-bar")).toBeNull();
+      expect(screen.getByTestId("thumb-dock")).toBeTruthy();
+      expect(slot()).toHaveAttribute("data-status", "dotVote");
+      expect(slot()).toHaveTextContent("0 of 1 voted · 3 left");
+      // A fingertip's 44 px for each dot button, at any zoom.
+      const add = within(objectEl("a")).getByRole("button", { name: /^Add a dot to Idea A/ });
+      expect(add).toHaveClass(
+        "pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))]",
+        "pointer-coarse:before:w-[max(100%,44px/var(--board-zoom,1))]"
+      );
+      fireEvent.click(add);
+      const take = within(objectEl("a")).getByRole("button", { name: "Take a dot off Idea A" });
+      expect(take.className).toContain("pointer-coarse:before:");
+      expect(add.className).toContain("pointer-coarse:before:");
+    });
+
+    it("two stickies' More sheet has Dot vote…, which opens its sheet", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(() => useCanvasStore.getState().setSelection(["a", "b"]));
+      act(() => useBoardChromeStore.getState().openSheet("more"));
+      fireEvent.click(
+        within(screen.getByTestId("more-sheet")).getByRole("button", { name: "Dot vote…" })
+      );
+      const sheet = screen.getByTestId("dot-vote-sheet");
+      expect(within(sheet).getByRole("radio", { name: /^Selection/ })).toBeChecked();
+    });
+
+    it("its setup is a sheet from the bottom, every control 44 px", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(() => openDotVoteSheet());
+      const sheet = screen.getByTestId("dot-vote-sheet");
+      expect(sheet).toHaveAttribute("data-sheet-placement", "bottom");
+      for (const name of [
+        "Fewer dots",
+        "More dots",
+        "Several dots on one sticky",
+        "Start for everyone",
+      ]) {
+        expect(within(sheet).getByRole("button", { name })).toHaveClass("min-h-11");
+      }
+      const radio = within(sheet).getByRole("radio", { name: /^Whole board/ });
+      expect(radio.closest("label")).toHaveClass("min-h-11");
+    });
+
+    it("a commenter votes: Voting · Done, then the way back in", async () => {
+      const { channel, sends } = openBoard({ as: "cora", bottomRow: true });
+      await ownerWithVote(channel);
+      expect(slot()).toHaveTextContent("Voting · 3 left");
+      fireEvent.click(within(objectEl("a")).getByRole("button", { name: /^Add a dot to Idea A/ }));
+      expect(slot()).toHaveTextContent("Voting · 2 left");
+      await run(channel, 30);
+      expect(ballotsSent(sends, "cora").map((b) => b.dots)).toEqual([{ a: 1 }]);
+      fireEvent.click(within(slot()).getByRole("button", { name: "Done voting" }));
+      expect(within(objectEl("a")).queryByRole("button", { name: /dot/ })).toBeNull();
+      expect(slot()).toHaveTextContent("Dot vote on");
+      fireEvent.click(within(slot()).getByRole("button", { name: "Vote, change your dots" }));
+      expect(
+        within(objectEl("a")).getByRole("button", { name: /^Add a dot to Idea A/ })
+      ).toHaveTextContent("●1");
+    });
+
+    it("a viewer has no dots to place, and sees the results once revealed", async () => {
+      const { channel, sends } = openBoard({ as: "vic", bottomRow: true });
+      const owner = await ownerWithVote(channel);
+      expect(within(objectEl("a")).queryByRole("button", { name: /dot/ })).toBeNull();
+      expect(screen.queryByTestId("board-status-slot")?.getAttribute("data-status")).not.toBe(
+        "dotVote"
+      );
+      channel.send("cora", "whiteboard:ballot", {
+        v: 1,
+        voteId: "v1",
+        by: "cora",
+        seq: 1,
+        dots: { a: 2 },
+      });
+      owner.sendSession({ ...ownerRecord({ vote: aVote({ revealed: true }) }), updatedAt: 2000 });
+      await run(channel, 30);
+      expect(within(objectEl("a")).getByRole("img", { name: "2 votes" })).toBeTruthy();
+      expect(slot()).toHaveTextContent("Votes revealed");
+      fireEvent.click(within(slot()).getByRole("button", { name: "OK, dismiss" }));
+      expect(screen.queryByTestId("board-status-slot")?.getAttribute("data-status")).not.toBe(
+        "dotVote"
+      );
+      expect(ballotsSent(sends, "vic")).toEqual([]);
+    });
+  });
+});
+
+// ─── Three clients: the stamp, once ──────────────────────────────────────
+
+/** A client in its own module graph: its own stores, room and board. */
+async function clientGraph() {
+  vi.resetModules();
+  return {
+    room: await import("@/lib/whiteboard/use-canvas-room"),
+    session: await import("@/app/(tools)/canvas/hooks/use-board-session"),
+    sessionStore: await import("@/lib/whiteboard/session-store"),
+    dotVote: await import("@/app/(tools)/canvas/hooks/use-dot-vote"),
+    ballots: await import("@/lib/whiteboard/dot-vote-store"),
+    workspace: await import("@/lib/stores/workspace-store"),
+    people: await import("@/app/(tools)/canvas/lib/board-people"),
+  };
+}
+type Graph = Awaited<ReturnType<typeof clientGraph>>;
+
+/** `me` on the room in graph `g`, its own copy of the board and the people here. */
+function mountClient(
+  g: Graph,
+  channel: FakeChannel,
+  me: string,
+  opts: { readOnly: boolean; canVote: boolean }
+) {
+  const pushSnapshot = vi.fn(() => null);
+  const upserts: WhiteboardObject[][] = [];
+  g.workspace.useWorkspaceStore.setState({
+    whiteboardObjects: structuredClone(three()),
+    whiteboards: [{ id: BOARD, name: "Retro", createdAt: "2026-12-01", updatedAt: "2026-12-01" }],
+  });
+  const here = ["owner", "cofa", "cora"].map((id) => ({ id, name: id, color: "#000" }));
+  g.people.useBoardPeopleStore.setState({
+    key: "here",
+    people: new Map(here.map((p) => [p.id, p])),
+    byRoomId: new Map(),
+  });
+  const room = fakeRoom(channel, me);
+  const Room = wire.ctx as Context<unknown>;
+  const hook = renderHook(
+    () => {
+      g.room.useCanvasRoom({ roomId: BOARD, boardId: BOARD, ...opts });
+      g.session.useBoardSessionHost({ boardId: BOARD, selfId: me, anchorOwnerId: "owner" });
+      const facilitating = g.session.useIsFacilitator();
+      const all = g.workspace.useWorkspaceStore((s) => s.whiteboardObjects);
+      const objects = useMemo(() => (all ?? []).filter((o) => o.boardId === BOARD), [all]);
+      const objectsById = useMemo(() => new Map(objects.map((o) => [o.id, o])), [objects]);
+      return g.dotVote.useDotVote({
+        boardId: BOARD,
+        selfId: me,
+        objects,
+        objectsById,
+        canVote: opts.canVote,
+        canEdit: !opts.readOnly,
+        facilitating,
+        upsertMany: (xs) => {
+          upserts.push(xs);
+          g.workspace.useWorkspaceStore.getState().upsertWhiteboardObjects(xs);
+        },
+        pushSnapshot,
+        setSelection: () => {},
+        sortByVotes: () => {},
+      });
+    },
+    {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <Room.Provider value={room}>{children}</Room.Provider>
+      ),
+    }
+  );
+  const stickyOf = (id: string) =>
+    (g.workspace.useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id) as
+      | WhiteboardSticky
+      | undefined;
+  return { hook, pushSnapshot, upserts, stickyOf, g };
+}
+
+describe("three clients in the room", () => {
+  it("the reveal is stamped once, by one client, as one change and one undo step; nobody saw anyone's dots before", async () => {
+    vi.stubGlobal("requestAnimationFrame", undefined);
+    const channel = new FakeChannel();
+    const sends = vi.spyOn(channel, "send");
+    // The owner edits; Cofa runs the board with them but only views it;
+    // Cora comments. An old client watches.
+    const owner = mountClient(await clientGraph(), channel, "owner", {
+      readOnly: false,
+      canVote: true,
+    });
+    const cofa = mountClient(await clientGraph(), channel, "cofa", {
+      readOnly: true,
+      canVote: false,
+    });
+    const cora = mountClient(await clientGraph(), channel, "cora", {
+      readOnly: true,
+      canVote: true,
+    });
+    const old = new Peer("old", channel, "old", three());
+    await run(channel, 30);
+    act(() => void owner.g.session.setCoFacilitator("cofa", true));
+    await run(channel, 30);
+    expect(cofa.hook.result.current.status).toBeNull();
+    act(
+      () =>
+        void owner.g.dotVote.startBoardDotVote({
+          scope: { kind: "board", ids: [] },
+          budget: 3,
+          stacking: true,
+        })
+    );
+    await run(channel, 30);
+    for (const c of [owner, cofa, cora]) {
+      expect(c.g.sessionStore.useBoardSessionStore.getState().session?.vote?.budget).toBe(3);
+    }
+    // The owner puts 2 on a; Cora 1 on a and 1 on b. The viewer can't.
+    act(() => {
+      owner.hook.result.current.keys!.cast("a", 1);
+      owner.hook.result.current.keys!.cast("a", 1);
+    });
+    act(() => {
+      cora.hook.result.current.keys!.cast("a", 1);
+      cora.hook.result.current.keys!.cast("b", 1);
+    });
+    expect(cofa.hook.result.current.keys).toBeNull();
+    await run(channel, 1_200);
+    // Before the reveal, each sees their own dots only; the viewer none.
+    expect(owner.hook.result.current.view?.counts.get("a")).toBe(2);
+    expect(owner.hook.result.current.view?.counts.get("b")).toBe(0);
+    expect(cora.hook.result.current.view?.counts.get("a")).toBe(1);
+    expect(cofa.hook.result.current.view?.counts.get("a")).toBe(0);
+    // The facilitators see who voted: 2 of the 3 here.
+    expect(cofa.hook.result.current.status).toMatchObject({ voted: 2, present: 3 });
+    expect(ballotsSent(sends, "cofa")).toEqual([]);
+
+    // Cofa reveals: it can't edit, so the owner here stamps.
+    act(() => void cofa.g.dotVote.revealBoardDotVote(false));
+    await run(channel, 30);
+    expect(owner.g.sessionStore.useBoardSessionStore.getState().session?.vote).toMatchObject({
+      revealed: true,
+      stamper: "owner",
+    });
+    // Everyone's counts now, the viewer's too.
+    for (const c of [owner, cofa, cora]) {
+      expect(c.hook.result.current.view?.counts.get("a")).toBe(3);
+      expect(c.hook.result.current.view?.counts.get("b")).toBe(1);
+    }
+    expect(owner.upserts).toEqual([]);
+    await run(channel, STAMP_SETTLE_MS + 300);
+
+    // Stamped once: one patch with the counts, from the owner alone, one undo step.
+    const stamps = channel.patches.filter((p) =>
+      p.patch.upserted.some((o) => (o as WhiteboardSticky).dotVotes !== undefined)
+    );
+    expect(stamps.map((p) => p.from)).toEqual(["owner"]);
+    expect(owner.pushSnapshot).toHaveBeenCalledTimes(1);
+    expect(owner.upserts).toHaveLength(1);
+    expect(cofa.pushSnapshot).not.toHaveBeenCalled();
+    expect(cora.pushSnapshot).not.toHaveBeenCalled();
+    expect(cofa.upserts).toEqual([]);
+    expect(cora.upserts).toEqual([]);
+    for (const c of [owner, cofa, cora]) {
+      expect(c.stickyOf("a")?.dotVotes).toBe(3);
+      expect(c.stickyOf("b")?.dotVotes).toBe(1);
+      expect(c.stickyOf("c")).not.toHaveProperty("dotVotes");
+      expect(c.g.sessionStore.useBoardSessionStore.getState().session?.vote?.stamped).toBe(true);
+    }
+    // The old client takes the stamp as data, and keeps it through its own edit.
+    expect((old.find("a") as WhiteboardSticky).dotVotes).toBe(3);
+    old.update("a", { x: 7 });
+    await run(channel, 30);
+    expect(cora.stickyOf("a")).toMatchObject({ x: 7, dotVotes: 3 });
+
+    // End after the reveal: the stamps stay, and show.
+    act(() => void owner.g.dotVote.endBoardDotVote());
+    await run(channel, 30);
+    expect(cora.hook.result.current.view).toBeNull();
+    expect(cora.stickyOf("a")?.dotVotes).toBe(3);
+    // A new vote hides them while it runs, where it covers them.
+    act(
+      () =>
+        void owner.g.dotVote.startBoardDotVote({
+          scope: { kind: "selection", ids: ["a", "b"] },
+          budget: 2,
+          stacking: false,
+        })
+    );
+    await run(channel, 30);
+    expect(cora.hook.result.current.view?.counts.get("a")).toBe(0);
+    expect(cora.hook.result.current.view?.counts.has("c")).toBe(false);
+    // End before its reveal: nothing stamped, the old stamps as they were.
+    act(() => void owner.g.dotVote.endBoardDotVote());
+    await run(channel, STAMP_SETTLE_MS + 100);
+    expect(owner.pushSnapshot).toHaveBeenCalledTimes(1);
+    expect(cora.stickyOf("a")?.dotVotes).toBe(3);
+  }, 30_000);
+});

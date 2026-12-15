@@ -4,7 +4,8 @@
  * object at all; nor does a pan, a zoom, or a change to one object. This
  * is the guard for every later change to the board: an object component
  * gains only primitive props from memoised maps and callbacks that keep
- * their identity (hooks/use-stable-callbacks), or this fails.
+ * their identity (hooks/use-stable-callbacks), or this fails. A dot vote
+ * (PR 15) too: a ballot draws only the stickies whose numbers changed.
  *
  * Each object component is wrapped to count its renders by object id.
  */
@@ -73,6 +74,13 @@ import { sanitizeRichHtml } from "@/lib/utils/safe-html";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
+import { closeBoardSession, useBoardSessionStore } from "@/lib/whiteboard/session-store";
+import {
+  receiveBallot,
+  resetDotVoteStoreForTest,
+  setMyDots,
+} from "@/lib/whiteboard/dot-vote-store";
+import { revealBoardDotVote, startBoardDotVote } from "@/app/(tools)/canvas/hooks/use-dot-vote";
 
 const BOARD = "board-1";
 const COLS = 20;
@@ -159,6 +167,8 @@ afterEach(() => {
   cleanup();
   restoreLayout();
   restoreMeasures();
+  closeBoardSession(BOARD);
+  resetDotVoteStoreForTest();
 });
 
 const board = () => screen.getByRole("application");
@@ -291,5 +301,41 @@ describe("a 300-object board draws only what changes", () => {
     sanitise.mockClear();
     renderBoard();
     expect(sanitise).not.toHaveBeenCalled();
+  });
+
+  it("a dot vote's ballots draw only the stickies whose numbers changed", () => {
+    renderBoard();
+    const me = useBoardSessionStore.getState().selfId!;
+    // The vote starts: each sticky it covers shows its dot button, once.
+    act(() => {
+      startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true });
+    });
+    const stickies = bigBoard().filter((o) => o.type === "sticky");
+    expect(othersDrawn(...stickies.map((o) => o.id))).toEqual([]);
+    expect(Math.max(...Array.from(renders.values()))).toBe(1);
+    const voteId = useBoardSessionStore.getState().session!.vote!.id;
+    renders.clear();
+    // My dot on one: that sticky alone (the dots left reach the others'
+    // buttons, never the stickies).
+    act(() => void setMyDots(me, { s1: 1 }));
+    expect(Array.from(renders.keys())).toEqual(["s1"]);
+    expect(
+      objectEl("s2").querySelector('[aria-label="Add a dot to Idea 2, 2 left"]')
+    ).not.toBeNull();
+    renders.clear();
+    // A click on another's button: that one.
+    act(() => {
+      fireEvent.click(objectEl("s2").querySelector("[data-dot-add]")!);
+    });
+    expect(Array.from(renders.keys())).toEqual(["s2"]);
+    renders.clear();
+    // Someone else's ballot before the reveal: nothing shows, nothing draws.
+    act(() => void receiveBallot({ v: 1, voteId, by: "sam", seq: 1, dots: { s3: 2 } }));
+    expect(othersDrawn()).toEqual([]);
+    // Revealed: then a ballot that moves a dot draws its two stickies only.
+    act(() => void revealBoardDotVote(true));
+    renders.clear();
+    act(() => void receiveBallot({ v: 1, voteId, by: "sam", seq: 2, dots: { s3: 1, s4: 1 } }));
+    expect(Array.from(renders.keys()).sort()).toEqual(["s3", "s4"]);
   });
 });

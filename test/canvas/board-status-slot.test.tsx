@@ -670,6 +670,18 @@ const NOTES: [string, string][] = [
   ["Nothing in these frames", "OK"],
   ["No room to tidy this frame", "OK"],
   ["No room to tidy 12 of them", "OK"],
+  // A dot vote's (PR 15): its start refused, a dot that can't go, and
+  // its results' Sort by votes and Select top 3.
+  ["Reveal the private notes first", "OK"],
+  ["No dots left: take one off to move it", "OK"],
+  ["One dot per sticky in this vote", "OK"],
+  ["No votes yet: nothing to sort", "OK"],
+  ["Nothing to sort: too few stickies", "OK"],
+  ["Already in vote order", "OK"],
+  ["No votes yet: nothing to pick", "OK"],
+  ["12 picked: a tie for third", "OK"],
+  ["Only 1 sticky has votes", "OK"],
+  ["Only 2 stickies have votes", "OK"],
   // An undo's note names its step, or whose change kept what (two
   // teammates named, or more as "teammates").
   ["Undone: deleted a sticky", "OK"],
