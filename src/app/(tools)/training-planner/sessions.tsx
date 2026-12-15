@@ -21,13 +21,12 @@ import { TOOL_LIST_MAX, type TrainingDelivery } from "@/lib/stores/workspace-typ
 import {
   PEOPLE_MAX,
   ROTI_COUNT_MAX,
-  ROTI_MIN_ANSWERS,
   TRAINING_CHANGE_MAX,
   dayLabel,
   deliveryFrom,
   newTrainingItemId,
-  rotiAverage,
   rotiResponses,
+  rotiWords,
   validateDelivery,
   type DeliveryDraft,
   type DeliveryField,
@@ -46,16 +45,10 @@ const SOURCE_TEXT: Record<TrainingDelivery["source"], string> = {
 
 /** A session in one line: its day, how many came and the ROTI. */
 export function deliveryLine(d: TrainingDelivery): string {
-  const n = rotiResponses(d.roti);
-  const average = rotiAverage(d.roti);
   return [
     dayLabel(d.date),
     d.people !== undefined ? `${d.people} ${unitAfter(d.people, "people")}` : "",
-    d.roti
-      ? average !== null
-        ? `ROTI ${average.toFixed(1)} of 4 from ${n} ${n === 1 ? "answer" : "answers"}`
-        : `ROTI: not enough answers (fewer than ${ROTI_MIN_ANSWERS})`
-      : "",
+    rotiWords(d.roti),
     SOURCE_TEXT[d.source],
   ]
     .filter(Boolean)

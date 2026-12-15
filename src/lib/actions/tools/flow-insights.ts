@@ -23,6 +23,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -52,7 +53,13 @@ import {
   unsortedItems,
   type FlowBoard,
 } from "@/lib/flow/distribution";
-import { validateTargetSplit, withTargetSplit, type TargetSplit } from "@/lib/flow/work-types";
+import {
+  WORK_TYPE_LABEL,
+  targetSplitWords,
+  validateTargetSplit,
+  withTargetSplit,
+  type TargetSplit,
+} from "@/lib/flow/work-types";
 import { todayIso } from "@/lib/sprints/series";
 import { isExampleId } from "@/lib/utils/example-id";
 
@@ -320,8 +327,21 @@ const EXAMPLE_ERROR = {
   hint: "That is an example item from Load example; sort the team's own work instead.",
 };
 
-async function setWorkType(store: FlowStore, p: z.infer<typeof TypeParams>) {
+/**
+ * What set_work_type writes: the story or card's title, `save` (null when
+ * nothing changes) and what the verb returns; or why not (an example, or no
+ * such story or card). Writes nothing, so the confirm card reads the same
+ * rules.
+ */
+async function planWorkType(store: FlowStore, p: z.infer<typeof TypeParams>) {
   if (isExampleId(p.id)) return EXAMPLE_ERROR;
+  const done = (row: { workType?: WorkType; demand?: WorkDemand }) => ({
+    ok: true as const,
+    kind: p.kind,
+    id: p.id,
+    type: row.workType ?? null,
+    demand: row.demand ?? null,
+  });
   if (p.kind === "story") {
     const current = await store.getStory(p.id);
     if (!current) {
@@ -332,13 +352,11 @@ async function setWorkType(store: FlowStore, p: z.infer<typeof TypeParams>) {
       };
     }
     const next = withType(current, p.type, p.demand);
-    if (next !== current) await store.putStory(next, current);
     return {
       ok: true as const,
-      kind: p.kind,
-      id: p.id,
-      type: next.workType ?? null,
-      demand: next.demand ?? null,
+      title: current.title,
+      save: next !== current ? () => store.putStory(next, current) : null,
+      result: done(next),
     };
   }
   const board = await store.getBoard();
@@ -351,19 +369,51 @@ async function setWorkType(store: FlowStore, p: z.infer<typeof TypeParams>) {
     };
   }
   const nextCard = withType(card, p.type, p.demand);
-  if (nextCard !== card) {
-    await store.putBoard(
-      { ...board, cards: board.cards.map((c) => (c.id === p.id ? nextCard : c)) },
-      board
-    );
-  }
   return {
     ok: true as const,
-    kind: p.kind,
-    id: p.id,
-    type: nextCard.workType ?? null,
-    demand: nextCard.demand ?? null,
+    title: card.title,
+    save:
+      nextCard !== card
+        ? () =>
+            store.putBoard(
+              { ...board, cards: board.cards.map((c) => (c.id === p.id ? nextCard : c)) },
+              board
+            )
+        : null,
+    result: done(nextCard),
   };
+}
+
+async function setWorkType(store: FlowStore, p: z.infer<typeof TypeParams>) {
+  const plan = await planWorkType(store, p);
+  if (!plan.ok) return plan;
+  if (plan.save) await plan.save();
+  return plan.result;
+}
+
+/** Repeat work as the page's "Repeat work" toggle says it; null clears it. */
+const DEMAND_WORDS: Record<WorkDemand, string> = {
+  failure: "Repeat work",
+  value: "Not repeat work",
+};
+
+/**
+ * set_work_type's confirm card line: the story or card by its title, its
+ * type as the page names it ("Type: Defect", or "Clears the type"), and
+ * whether it is repeat work, when the call says. Never an id. Null, for the
+ * arguments read one by one, when set_work_type would refuse.
+ */
+async function workTypeDetail(p: z.infer<typeof TypeParams>): Promise<string | null> {
+  const plan = await planWorkType(browserStore, p);
+  if (!plan.ok) return null;
+  const fields: DetailField[] = [
+    [p.kind === "story" ? "Story" : "Card", quotedWords(plan.title)],
+    p.type ? ["Type", WORK_TYPE_LABEL[p.type]] : ["Clears the type", ""],
+  ];
+  if (p.demand !== undefined) {
+    fields.push([p.demand ? DEMAND_WORDS[p.demand] : "Clears repeat work", ""]);
+  }
+  return detailLine(fields);
 }
 
 registry.register({
@@ -375,6 +425,7 @@ registry.register({
   description:
     "Set or clear what kind of work a story or a Flow-board card is (feature, defect, debt, risk), and optionally whether it was repeat work (demand: failure) or new value. Returns {ok: true, kind, id, type | null, demand | null}, or {ok: false, error: not_found | example_item, hint}.",
   paramsSchema: TypeParams,
+  confirmDetail: workTypeDetail,
   handler: async (p) => setWorkType(browserStore, p),
   mcpHandler: async (p, ctx) => setWorkType(serverStore(ctx.userId), p),
 });
@@ -388,13 +439,17 @@ const SplitParams = z.object({
   risk: Share,
 });
 
-async function setTargetSplit(store: FlowStore, p: z.infer<typeof SplitParams>) {
-  const checked = validateTargetSplit({
+/** The four shares checked, as set_target_split reads them. */
+const checkSplit = (p: z.infer<typeof SplitParams>) =>
+  validateTargetSplit({
     feature: p.feature,
     defect: p.defect,
     debt: p.debt,
     risk: p.risk,
   });
+
+async function setTargetSplit(store: FlowStore, p: z.infer<typeof SplitParams>) {
+  const checked = checkSplit(p);
   if (!checked.ok) {
     return {
       ok: false as const,
@@ -409,6 +464,22 @@ async function setTargetSplit(store: FlowStore, p: z.infer<typeof SplitParams>) 
   return { ok: true as const, target: split };
 }
 
+/**
+ * set_target_split's confirm card line: the mix, all four, as the target
+ * mix shows it ("Target mix: Feature 60%, Defect 20%, Debt 10%, Risk
+ * 10%"), or "Clears the target mix". Null, for the arguments read one by
+ * one, when the four don't add up.
+ */
+function targetSplitDetail(p: z.infer<typeof SplitParams>): string | null {
+  const checked = checkSplit(p);
+  if (!checked.ok) return null;
+  return detailLine([
+    checked.values
+      ? ["Target mix", targetSplitWords(checked.values)]
+      : ["Clears the target mix", ""],
+  ]);
+}
+
 registry.register({
   id: "tool.flow_insights.set_target_split",
   toolId: "tool.flow_insights",
@@ -418,6 +489,7 @@ registry.register({
   description:
     "Set the team's target mix of finished work: four whole-number percentages (feature, defect, debt, risk) that add up to 100, or all four null to clear it. It is the same target Kanban's Definition of Workflow shows, and applies to both boards. Returns {ok: true, target | null} or {ok: false, error: invalid_split, hint}.",
   paramsSchema: SplitParams,
+  confirmDetail: targetSplitDetail,
   handler: async (p) => setTargetSplit(browserStore, p),
   mcpHandler: async (p, ctx) => setTargetSplit(serverStore(ctx.userId), p),
 });

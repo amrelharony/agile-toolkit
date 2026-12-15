@@ -341,6 +341,131 @@ describe("tool.example_mapping.send_to_story", () => {
   });
 });
 
+describe("the confirm cards", () => {
+  const action = (name: string) => registry.get(`tool.example_mapping.${name}`)!;
+  const detail = (name: string, p: Record<string, unknown>) =>
+    action(name).confirmDetail!(action(name).paramsSchema.parse(p) as never);
+  const label = (name: string, p: Record<string, unknown>) =>
+    (action(name).confirmLabel as (params: unknown) => string)(action(name).paramsSchema.parse(p));
+
+  beforeEach(() => {
+    ws().upsertExampleMap(
+      map({
+        storyId: "st1",
+        questions: [
+          { id: "q1", text: "Business accounts?", status: "open" },
+          { id: "q2", text: "Who pays the fee?", status: "answered", answer: "The holder." },
+        ],
+        examples: [
+          {
+            id: "e1",
+            ruleId: "r1",
+            text: "A",
+            given: "an expired card",
+            when: "I pay",
+            then: "it is refused",
+          },
+        ],
+      })
+    );
+    ws().upsertExampleMap(
+      map({
+        id: "exmap_full",
+        title: "Full map",
+        rules: Array.from({ length: 12 }, (_, i) => ({ id: `r${i}`, text: `Rule ${i}` })),
+      })
+    );
+    ws().upsertExampleMap(map({ id: "example-map", storyId: "st1" }));
+    ws().upsertStory(story({ title: "Saved cards" }));
+  });
+
+  it("name the map, and the rule or question by its words, never an id", async () => {
+    expect(
+      await detail("add_rule", { mapId: "exmap_a", text: "Only the holder saves a card" })
+    ).toBe("Map: “Pay with a saved card” · Rule: “Only the holder saves a card”");
+    expect(
+      await detail("add_example", {
+        mapId: "exmap_a",
+        ruleId: "r1",
+        text: "Ana's card ran out in May",
+        given: "Ana's card ran out",
+        when: "she pays",
+        then: "it is refused",
+      })
+    ).toBe(
+      "Map: “Pay with a saved card” · Rule: “An expired card is refused” · Example: “Ana's card ran out in May”"
+    );
+    expect(
+      await detail("add_question", {
+        mapId: "exmap_a",
+        text: "Business accounts?",
+        ruleId: "r1",
+        owner: "Priya",
+      })
+    ).toBe(
+      "Map: “Pay with a saved card” · Question: “Business accounts?” · Priya finds out · 1 more"
+    );
+    expect(
+      await detail("add_question", { mapId: "exmap_a", text: "Gift cards?", ruleId: "r1" })
+    ).toBe(
+      "Map: “Pay with a saved card” · Question: “Gift cards?” · About: “An expired card is refused”"
+    );
+    expect(await detail("set_verdict", { mapId: "exmap_a", verdict: "ready" })).toBe(
+      "Map: “Pay with a saved card” · Verdict: Ready to build"
+    );
+    expect(await detail("set_verdict", { mapId: "exmap_a", verdict: null })).toBe(
+      "Map: “Pay with a saved card” · Clears the verdict"
+    );
+    expect(await detail("send_to_story", { mapId: "exmap_a" })).toBe(
+      "Map: “Pay with a saved card” · Story: “Saved cards” · Sends: 1 rule and 1 example"
+    );
+    await run("tool.example_mapping.send_to_story", { mapId: "exmap_a" });
+    expect(await detail("send_to_story", { mapId: "exmap_a" })).toBe(
+      "Map: “Pay with a saved card” · Story: “Saved cards” · Already has these rules and examples"
+    );
+  });
+
+  it("say whether a question is answered, dropped or opened again", async () => {
+    const answer = { mapId: "exmap_a", questionId: "q1", answer: "Not yet." };
+    expect(label("answer_question", answer)).toBe("Answer this question");
+    expect(await detail("answer_question", answer)).toBe(
+      "Map: “Pay with a saved card” · Question: “Business accounts?” · Answer: “Not yet.”"
+    );
+    const drop = { mapId: "exmap_a", questionId: "q1", status: "dropped" };
+    expect(label("answer_question", drop)).toBe("Drop this question");
+    expect(await detail("answer_question", drop)).toBe(
+      "Map: “Pay with a saved card” · Question: “Business accounts?”"
+    );
+    const reopen = { mapId: "exmap_a", questionId: "q2", status: "open", answer: "" };
+    expect(label("answer_question", reopen)).toBe("Open this question again");
+    expect(await detail("answer_question", reopen)).toBe(
+      "Map: “Pay with a saved card” · Question: “Who pays the fee?” · Clears the answer"
+    );
+  });
+
+  it("fall back to the arguments when the verb would refuse", async () => {
+    expect(await detail("add_rule", { mapId: "nope", text: "x" })).toBeNull();
+    expect(await detail("add_rule", { mapId: "exmap_full", text: "Thirteenth" })).toBeNull();
+    expect(
+      await detail("add_example", { mapId: "exmap_a", ruleId: "ghost", text: "x" })
+    ).toBeNull();
+    expect(
+      await detail("add_question", { mapId: "exmap_a", text: "x", ruleId: "ghost" })
+    ).toBeNull();
+    expect(
+      await detail("answer_question", { mapId: "exmap_a", questionId: "ghost", answer: "x" })
+    ).toBeNull();
+    expect(await detail("answer_question", { mapId: "exmap_a", questionId: "q1" })).toBeNull();
+    expect(
+      await detail("answer_question", { mapId: "exmap_a", questionId: "q1", status: "answered" })
+    ).toBeNull();
+    expect(await detail("set_verdict", { mapId: "nope", verdict: "split" })).toBeNull();
+    expect(await detail("send_to_story", { mapId: "example-map" })).toBeNull();
+    expect(await detail("send_to_story", { mapId: "exmap_full" })).toBeNull();
+    expect(await detail("send_to_story", { mapId: "nope" })).toBeNull();
+  });
+});
+
 describe("a map the CRUD took with more than ten examples under a rule", () => {
   it("keeps them all through a verb's write, and lists them", async () => {
     const examples = Array.from({ length: 12 }, (_, i) => ({

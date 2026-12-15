@@ -12,10 +12,11 @@
  *   3. get_instrument: the scale and the statements in the phones' order
  *   4. log_round: counts checked as the count entry checks them, thin
  *      statements held back, the future, a missing sprint and nothing left
- *      refused
+ *      refused; its confirm card names the check, the round and the people
  *   5. set_round / remove_round: examples refused, a day in the future
- *      refused, the note cleared, a removal final; set_round's confirm card
- *      names the round and the one it pairs with, never their ids
+ *      refused, the note cleared, a removal final; both confirm cards name
+ *      the round (set_round the one it pairs with too), never their ids;
+ *      log_conflict_view's names the view and the level it reaches
  *   6. the MCP path reads and writes the user's rows (the day after the
  *      server's allowed)
  *   7. a coach's own conflict views: what the engine's round CRUD may list
@@ -341,6 +342,60 @@ describe("tool.team_assessments.log_round", () => {
       reason: "Every statement had fewer than 3 answers, so there is nothing to save.",
     });
   });
+
+  it("names the check, the round and the people on the confirm card, never a statement's id", async () => {
+    const action = registry.get("tool.team_assessments.log_round")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    const manifesto = await check("manifesto");
+    const counts = countsAt(manifesto, every(manifesto, 3), 5);
+    // The check as the page heads its results; the name the round will take.
+    const card = await detail({
+      instrument: "manifesto",
+      counts,
+      responses: 5,
+      date: "2026-12-01",
+    });
+    expect(card).toBe("Manifesto check: “Round 1”, 1 Dec 2026 · Responses: 5 · 16 statements");
+    expect(card).not.toContain("values-");
+    // A statement with too few answers is held back, as it is saved; the sprint by its name.
+    useWorkspaceStore.setState({ sprints: [{ id: "s1", name: "Sprint 14" } as never] });
+    const fluency = await check("fluency-zones");
+    const thin = { ...countsAt(fluency, every(fluency, 3), 6), "focusing-1": [1, 1, 0, 0] };
+    expect(
+      await detail({
+        instrument: "fluency-zones",
+        name: "Sprint 14 check",
+        counts: thin,
+        responses: 6,
+        date: "2026-12-01",
+        sprintId: "s1",
+      })
+    ).toBe("Fluency zones: “Sprint 14 check”, 1 Dec 2026 · Responses: 6 · 11 statements · 1 more");
+    // log_round would refuse: the card falls back to its own reading.
+    const five = await check("five-layers");
+    expect(
+      await detail({
+        instrument: "five-layers",
+        counts: countsAt(five, every(five, 3), 4),
+        responses: 4,
+      })
+    ).toBeNull();
+    expect(
+      await detail({
+        instrument: "manifesto",
+        counts,
+        responses: 5,
+        date: addDays(todayLocalISO(), 2),
+      })
+    ).toBeNull();
+    expect(
+      await detail({ instrument: "manifesto", counts, responses: 5, sprintId: "s9" })
+    ).toBeNull();
+    expect(
+      await detail({ instrument: "conflict-level", counts: { "l1-1": [1, 0, 0] }, responses: 1 })
+    ).toBeNull();
+  });
 });
 
 describe("tool.team_assessments.set_round and remove_round", () => {
@@ -391,6 +446,25 @@ describe("tool.team_assessments.set_round and remove_round", () => {
       removed: false,
       reason: "not_found",
     });
+  });
+
+  it("names the round on remove_round's confirm card, never its id", async () => {
+    const action = registry.get("tool.team_assessments.remove_round")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    ws().upsertAssessmentRound(await five({ id: exampleId("five") }));
+    ws().upsertAssessmentRound(await five());
+    ws().upsertAssessmentRound(conflictView(await check("conflict-level"), { l2: [2, 2, 2] }));
+    const card = await detail({ roundId: "asmt_five0001" });
+    expect(card).toBe("Five layers of teamwork: “Q3 check”, 2 Nov 2026");
+    expect(card).not.toContain("asmt_");
+    // A coach's own view, as the Just you list names it.
+    expect(await detail({ roundId: "asmt_view001" })).toBe(
+      "Your view: “Release-date disagreement”, 2 Nov 2026"
+    );
+    // remove_round would refuse: the card falls back to its own reading.
+    expect(await detail({ roundId: exampleId("five") })).toBeNull();
+    expect(await detail({ roundId: "asmt_nope" })).toBeNull();
   });
 });
 
@@ -572,6 +646,29 @@ describe("tool.team_assessments, P3.1b", () => {
       await run("log_conflict_view", { name: "x", answers, date: addDays(todayLocalISO(), 2) })
     ).toEqual({ logged: false, reason: "A round can't be dated in the future." });
     expect(ws().assessmentRounds).toEqual([]);
+  });
+
+  it("names the view, the level it reaches and how much was answered on the confirm card, never an answer", async () => {
+    const action = registry.get("tool.team_assessments.log_conflict_view")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    const answers = await conflictAnswers("l4");
+    const card = await detail({ name: "Release-date disagreement", date: "2026-12-01", answers });
+    expect(card).toBe(
+      "Your view: “Release-date disagreement”, 1 Dec 2026 · Level 4: Taking sides for good · 15 statements"
+    );
+    expect(card).not.toMatch(/l\d-\d/);
+    // Nothing seen anywhere: no level shows, as the page's list says.
+    const calm = Object.fromEntries(Object.keys(answers).map((id) => [id, 1]));
+    expect(await detail({ name: "Office move", date: "2026-12-01", answers: calm })).toBe(
+      "Your view: “Office move”, 1 Dec 2026 · No clear level · 15 statements"
+    );
+    // log_conflict_view would refuse: the card falls back to its own reading.
+    const { ["l5-3"]: dropped, ...missing } = answers;
+    void dropped;
+    expect(await detail({ name: "x", answers: missing })).toBeNull();
+    expect(await detail({ name: "x", answers: { ...answers, "nope-1": 1 } })).toBeNull();
+    expect(await detail({ name: "x", answers, date: addDays(todayLocalISO(), 2) })).toBeNull();
   });
 
   it("sends Levels of conflict to log_conflict_view, and logs a stakeholders' round of the outside set", async () => {

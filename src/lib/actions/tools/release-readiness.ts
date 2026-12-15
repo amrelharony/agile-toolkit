@@ -40,6 +40,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { detailLine, quotedList, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverGetEntity,
@@ -93,6 +94,7 @@ import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
 import { storyKind } from "@/lib/stories/kind";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
+  AUDIENCE_LABEL,
   LINKS_ROW_FULL,
   NOTES_AUDIENCES,
   NOTES_ROW_FULL,
@@ -666,11 +668,14 @@ const LinkParams = z.object({
     ),
 });
 
-async function linkStories(store: ReleaseStore, params: z.infer<typeof LinkParams>) {
+/** What a link would do, or why it is refused: link_stories runs it and its confirm card reads it. */
+async function planLink(store: ReleaseStore, params: z.infer<typeof LinkParams>) {
   const doc = await store.getDoc();
   const r = doc?.releases.find((x) => x.id === params.releaseId);
-  if (!doc || !r) return { updated: false as const, reason: "No release with that id." };
-  const known = new Set((await store.stories()).filter((s) => !isExampleId(s.id)).map((s) => s.id));
+  if (!doc || !r)
+    return { refused: { updated: false as const, reason: "No release with that id." } };
+  const stories = await store.stories();
+  const known = new Set(stories.filter((s) => !isExampleId(s.id)).map((s) => s.id));
   const others = otherLinkedIds(doc, r.id);
   const skipped: { id: string; reason: "unknown" | "linked_elsewhere" }[] = [];
   const wanted: string[] = [];
@@ -685,8 +690,17 @@ async function linkStories(store: ReleaseStore, params: z.infer<typeof LinkParam
   if (ids.length > 0) next.storyIds = ids;
   else delete next.storyIds;
   if (growsPastRow(doc, next)) {
-    return { updated: false as const, reason: "too_large", message: LINKS_ROW_FULL };
+    return {
+      refused: { updated: false as const, reason: "too_large", message: LINKS_ROW_FULL },
+    };
   }
+  return { doc, release: r, next, ids, before, skipped, stories };
+}
+
+async function linkStories(store: ReleaseStore, params: z.infer<typeof LinkParams>) {
+  const plan = await planLink(store, params);
+  if ("refused" in plan) return plan.refused;
+  const { doc, next, ids, before, skipped } = plan;
   await store.putDoc(withRelease(doc, next));
   return {
     updated: true as const,
@@ -695,6 +709,32 @@ async function linkStories(store: ReleaseStore, params: z.infer<typeof LinkParam
     removed: before.filter((id) => !ids.includes(id)).length,
     skipped,
   };
+}
+
+/** A release on a confirm card: its name, quoted. */
+const releaseField = (r: Pick<Release, "name">): DetailField => ["Release", quotedWords(r.name)];
+
+/**
+ * link_stories' confirm card line: the release by its name, then the
+ * stories it starts linking and, for set, those it stops linking, by their
+ * titles ("Links nothing new" when the list stays as it is), and how many
+ * of the asked-for stories are skipped (unknown, or another release's).
+ * Null, for the arguments read one by one, when the write would refuse.
+ */
+async function linkDetail(params: z.infer<typeof LinkParams>): Promise<string | null> {
+  const plan = await planLink(browserStore, params);
+  if ("refused" in plan) return null;
+  const { release, ids, before, skipped, stories } = plan;
+  const title = new Map(stories.map((s) => [s.id, s.title]));
+  const titles = (list: string[]) => quotedList(list.map((id) => title.get(id) ?? ""));
+  const added = ids.filter((id) => !before.includes(id));
+  const removed = before.filter((id) => !ids.includes(id));
+  const fields: DetailField[] = [releaseField(release)];
+  if (added.length > 0) fields.push(["Links", titles(added)]);
+  if (removed.length > 0) fields.push(["Unlinks", titles(removed)]);
+  if (added.length === 0 && removed.length === 0) fields.push(["Links nothing new", ""]);
+  if (skipped.length > 0) fields.push([`${skipped.length} skipped`, ""]);
+  return detailLine(fields, fields.length);
 }
 
 registry.register({
@@ -706,6 +746,12 @@ registry.register({
   description:
     "Link the stories a release ships, as the page's 'Link N stories' does: mode add (default) adds to its list, set replaces it ([] unlinks all). A story another release links, an unknown id and an example story are skipped. Linking changes two numbers: for a release in planning, the Definition of Done gate checks the linked stories instead of the DoD's old team-level ticks, and DORA's lead time uses the link. Every release lives in one saved row, so a link that would grow it past the row's cap is refused (reason 'too_large'). Params: releaseId, storyIds, mode?. Returns {updated: true, storyIds, added, removed, skipped: {id, reason: 'unknown' | 'linked_elsewhere'}[]} or {updated: false, reason, message?}.",
   paramsSchema: LinkParams,
+  // set with [] unlinks them all: the button says so.
+  confirmLabel: ({ mode, storyIds }) =>
+    mode === "set" && storyIds.length === 0
+      ? "Unlink every story from this release"
+      : "Link stories to this release",
+  confirmDetail: linkDetail,
   handler: async (params) => linkStories(browserStore, params),
   mcpHandler: async (params, ctx) => linkStories(serverStore(ctx.userId), params),
 });
@@ -776,20 +822,47 @@ const SetNotesParams = z.object({
     .describe("The notes as plain text, at most 3,000 characters; '' clears them."),
 });
 
-async function setNotes(store: ReleaseStore, params: z.infer<typeof SetNotesParams>) {
-  const doc = await store.getDoc();
+/** What saving the notes would do, or why it is refused: set_notes runs it and its confirm card reads it. */
+function planNotes(doc: ReleaseReadiness | null, params: z.infer<typeof SetNotesParams>) {
   const r = doc?.releases.find((x) => x.id === params.releaseId);
-  if (!doc || !r) return { updated: false as const, reason: "No release with that id." };
+  if (!doc || !r)
+    return { refused: { updated: false as const, reason: "No release with that id." } };
   const text = params.text.trim();
   const next: Release = { ...r };
   if (text) {
     next.releaseNotes = { audience: params.audience, text, updatedAt: new Date().toISOString() };
   } else delete next.releaseNotes;
   if (growsPastRow(doc, next)) {
-    return { updated: false as const, reason: "too_large", message: NOTES_ROW_FULL };
+    return {
+      refused: { updated: false as const, reason: "too_large", message: NOTES_ROW_FULL },
+    };
   }
+  return { doc, release: r, next, text };
+}
+
+async function setNotes(store: ReleaseStore, params: z.infer<typeof SetNotesParams>) {
+  const plan = planNotes(await store.getDoc(), params);
+  if ("refused" in plan) return plan.refused;
+  const { doc, next, text } = plan;
   await store.putDoc(withRelease(doc, next));
   return { updated: true as const, cleared: !text, length: text.length };
+}
+
+/**
+ * set_notes' confirm card line, in the words of the page's notes form: the
+ * release by its name, who the notes are "Written for" and the notes
+ * themselves, quoted, or "Clears the notes" for an empty text. Null, for
+ * the arguments read one by one, when the write would refuse.
+ */
+async function notesDetail(params: z.infer<typeof SetNotesParams>): Promise<string | null> {
+  const plan = planNotes(await browserStore.getDoc(), params);
+  if ("refused" in plan) return null;
+  if (!plan.text) return detailLine([releaseField(plan.release), ["Clears the notes", ""]]);
+  return detailLine([
+    releaseField(plan.release),
+    ["Written for", AUDIENCE_LABEL[params.audience]],
+    ["Notes", quotedWords(plan.text)],
+  ]);
 }
 
 registry.register({
@@ -801,6 +874,10 @@ registry.register({
   description:
     "Save a release's notes, as the page's Save does: plain text for customers or for the team, stamped now. An empty text clears them. Reopening and shipping again keep the notes; the page then asks to check them before the next ship. Every release lives in one saved row, so notes that would grow it past the row's cap are refused (reason 'too_large': shorten them, or remove old releases). Params: releaseId, audience (customers | team), text (at most 3,000 characters). Returns {updated: true, cleared, length} or {updated: false, reason, message?}.",
   paramsSchema: SetNotesParams,
+  // An empty text clears the notes: the button says which will happen.
+  confirmLabel: ({ text }) =>
+    text.trim() ? "Save this release's notes" : "Clear this release's notes",
+  confirmDetail: notesDetail,
   handler: async (params) => setNotes(browserStore, params),
   mcpHandler: async (params, ctx) => setNotes(serverStore(ctx.userId), params),
 });

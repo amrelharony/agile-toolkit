@@ -236,6 +236,62 @@ describe("log, triage, close and reopen", () => {
     expect(await detail({ id: "bug_gone", reason: "fixed" })).toBeNull();
   });
 
+  it("the triage and reopen cards name the bug by its title and its cell as the grid says it", async () => {
+    useWorkspaceStore.setState({
+      bugReports: [
+        bug({ id: "bug_A1b2C3d4", title: "Crash on save" }),
+        placed({ id: "bug_P8sL2vN4", title: "Login fails on Safari", checks: { reach: "all" } }),
+        placed({ id: "bug_c", title: "Receipt in pounds", status: "closed", closeReason: "fixed" }),
+        bug({
+          id: "bug_d",
+          title: "Typo on the banner",
+          status: "closed",
+          closeReason: "wont-fix",
+        }),
+      ],
+    });
+    const detail = (name: string, params: Record<string, unknown>) => {
+      const a = registry.get(`tool.bug_triage.${name}`)!;
+      return a.confirmDetail!(a.paramsSchema.parse(params) as never);
+    };
+    expect(
+      await detail("triage", {
+        id: "bug_A1b2C3d4",
+        severity: "critical",
+        priority: "now",
+        checks: { dataLoss: true, security: false, reach: "many" },
+      })
+    ).toBe("Bug: “Crash on save” · Place at: Critical × Now · Quick checks: 3 answers");
+    // One on the grid moves; an empty set of checks clears the ones it had.
+    expect(
+      await detail("triage", {
+        id: "bug_P8sL2vN4",
+        severity: "minor",
+        priority: "someday",
+        checks: {},
+      })
+    ).toBe("Bug: “Login fails on Safari” · Move to: Minor × Some day · Clears the quick checks");
+    expect(
+      await detail("triage", { id: "bug_P8sL2vN4", severity: "major", priority: "next" })
+    ).toBe("Bug: “Login fails on Safari” · Move to: Major × Next");
+    // triage would refuse: the card falls back to its own reading.
+    expect(
+      await detail("triage", { id: "bug_c", severity: "minor", priority: "later" })
+    ).toBeNull();
+    expect(
+      await detail("triage", { id: "bug_gone", severity: "minor", priority: "later" })
+    ).toBeNull();
+
+    expect(await detail("reopen", { id: "bug_c" })).toBe(
+      "Bug: “Receipt in pounds” · Back on the grid: Critical × Now"
+    );
+    expect(await detail("reopen", { id: "bug_d" })).toBe(
+      "Bug: “Typo on the banner” · Back in the triage queue"
+    );
+    expect(await detail("reopen", { id: "bug_A1b2C3d4" })).toBeNull();
+    expect(await detail("reopen", { id: "bug_gone" })).toBeNull();
+  });
+
   it("reopens a bug where it was: on the grid when it was placed", async () => {
     useWorkspaceStore.setState({
       bugReports: [
@@ -303,6 +359,44 @@ describe("send", () => {
       sourceRef: { tool: "bug-triage", id: "bug_a" },
     });
     expect(story?.notes).toContain("Steps: Pay");
+  });
+
+  it("the send card names the bug and the panel's send button, never an id", async () => {
+    useWorkspaceStore.setState({
+      bugReports: [
+        placed({ id: "bug_A1b2C3d4", title: "Crash on save" }),
+        placed({ id: "example-1" }),
+        placed({ id: "bug_c", status: "closed" }),
+        placed({
+          id: "bug_s",
+          title: "Sent already",
+          priority: "next",
+          sentTo: [{ route: "backlog-story", targetId: "s1", at: "2026-11-13T10:00:00Z" }],
+        }),
+      ],
+      sprints: [sprint()],
+    });
+    ws().upsertStory({ id: "s1", title: "Sent already", status: "backlog" });
+    const detail = (params: Record<string, unknown>) => {
+      const a = registry.get("tool.bug_triage.send")!;
+      return a.confirmDetail!(a.paramsSchema.parse(params) as never);
+    };
+    expect(await detail({ id: "bug_A1b2C3d4", route: "interrupt" })).toBe(
+      "Bug: “Crash on save” · Log as an interrupt"
+    );
+    expect(await detail({ id: "bug_A1b2C3d4", route: "backlog-story" })).toBe(
+      "Bug: “Crash on save” · Add to the backlog"
+    );
+    // send would refuse: the card falls back to its own reading.
+    expect(await detail({ id: "example-1", route: "interrupt" })).toBeNull();
+    expect(await detail({ id: "bug_c", route: "backlog-story" })).toBeNull();
+    expect(await detail({ id: "bug_s", route: "backlog-story" })).toBeNull();
+    expect(await detail({ id: "bug_gone", route: "backlog-story" })).toBeNull();
+    useWorkspaceStore.setState({ sprints: [] });
+    expect(await detail({ id: "bug_A1b2C3d4", route: "interrupt" })).toBeNull();
+    expect(await detail({ id: "bug_A1b2C3d4", route: "backlog-story" })).toBe(
+      "Bug: “Crash on save” · Add to the backlog"
+    );
   });
 
   it("never sends an example or a closed bug", async () => {

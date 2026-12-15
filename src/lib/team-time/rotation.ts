@@ -37,6 +37,18 @@ import { wallToUtc } from "./zones";
 
 /** How many meetings ahead the page and the verbs plan. */
 export const ROTATION_PLAN_COUNT = 8;
+
+/** How a rotation moves, as the Rotate tab's "How it moves" names each way. */
+export const ROTATION_MODE_LABEL: Readonly<Record<TeamTimeRotation["mode"], string>> = {
+  "in-turn": "In turn",
+  fairest: "Fairest",
+};
+
+/** What each way of moving does, as the Rotate tab says it beside its name. */
+export const ROTATION_MODE_HINT: Readonly<Record<TeamTimeRotation["mode"], string>> = {
+  "in-turn": "each time in order",
+  fairest: "the time that keeps the worst-off person's points lowest",
+};
 /** A meeting that started less than this ago still shows, to be marked. */
 export const MARK_GRACE_MS = DAY_MS;
 /** How far ahead the plan looks before it gives up (holidays, a far start date). */

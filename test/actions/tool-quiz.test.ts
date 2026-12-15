@@ -405,6 +405,101 @@ describe("tool.quiz writes", () => {
   });
 });
 
+describe("tool.quiz confirm cards", () => {
+  const detail = (verb: string, p: Record<string, unknown>) => {
+    const action = registry.get(`tool.quiz.${verb}`)!;
+    return action.confirmDetail!(action.paramsSchema.parse(p) as never);
+  };
+  const full = () => Array.from({ length: QUIZ_CAPS.bankItems }, (_, i) => q(`qq_f${i}`));
+
+  it("names the quiz and the question remove_question takes out", async () => {
+    useWorkspaceStore.setState({
+      quizBanks: [
+        quiz({ id: "quiz_dod", questions: [q("qq_1", { prompt: "Who reviews our code?" })] }),
+        quiz({ id: exampleId("quiz-dod"), questions: [q("qq_1")] }),
+      ],
+    });
+    expect(await detail("remove_question", { quizId: "quiz_dod", questionId: "qq_1" })).toBe(
+      "Quiz: “Our Definition of Done” · Question: “Who reviews our code?”"
+    );
+    // remove_question would refuse: the card falls back to its own reading.
+    expect(await detail("remove_question", { quizId: "quiz_dod", questionId: "qq_9" })).toBeNull();
+    expect(await detail("remove_question", { quizId: "quiz_no", questionId: "qq_1" })).toBeNull();
+    expect(
+      await detail("remove_question", { quizId: exampleId("quiz-dod"), questionId: "qq_1" })
+    ).toBeNull();
+  });
+
+  it("names the quiz and quotes the first questions add_questions adds, never a repeat", async () => {
+    useWorkspaceStore.setState({
+      quizBanks: [
+        quiz({ id: "quiz_dod", questions: [q("qq_1", { prompt: "Who merges?" })] }),
+        quiz({ id: "quiz_full", questions: full() }),
+      ],
+    });
+    const questions = [
+      { ...NEW_QUESTION, prompt: "who merges?" },
+      NEW_QUESTION,
+      { ...NEW_QUESTION, prompt: "Who deploys?" },
+      { ...NEW_QUESTION, prompt: "Who tests?" },
+    ];
+    expect(await detail("add_questions", { quizId: "quiz_dod", questions })).toBe(
+      "Quiz: “Our Definition of Done” · Questions: “Who reviews our code?”, “Who deploys?” and 1 more"
+    );
+    // add_questions would refuse: nothing goes in, or the quiz is full, unknown or an example.
+    const bad = { kind: "single", prompt: "Bad?", options: ["a", "b"], answer: [7] };
+    expect(await detail("add_questions", { quizId: "quiz_dod", questions: [bad] })).toBeNull();
+    expect(
+      await detail("add_questions", { quizId: "quiz_full", questions: [NEW_QUESTION] })
+    ).toBeNull();
+    expect(
+      await detail("add_questions", { quizId: "quiz_no", questions: [NEW_QUESTION] })
+    ).toBeNull();
+  });
+
+  it("names the quiz and the built-in set copy_questions copies from, and how much", async () => {
+    useWorkspaceStore.setState({
+      quizBanks: [
+        quiz({ id: "quiz_dod" }),
+        quiz({ id: "quiz_two", title: "Scrum basics" }),
+        quiz({ id: "quiz_full", questions: full() }),
+        quiz({ id: exampleId("quiz-dod") }),
+      ],
+    });
+    // Without questionIds: the whole set, or what the quiz doesn't hold yet.
+    expect(await detail("copy_questions", { quizId: "quiz_dod", builtInId: "scrum-guide" })).toBe(
+      "Quiz: “Our Definition of Done” · Built-in set: The Scrum Guide · All 20 questions"
+    );
+    await run("copy_questions", {
+      quizId: "quiz_two",
+      builtInId: "scrum-guide",
+      questionIds: ["scrum-guide-01", "scrum-guide-02"],
+    });
+    expect(await detail("copy_questions", { quizId: "quiz_two", builtInId: "scrum-guide" })).toBe(
+      "Quiz: “Scrum basics” · Built-in set: The Scrum Guide · 18 of its 20 questions"
+    );
+    // With questionIds: the first quoted, by their words.
+    expect(
+      await detail("copy_questions", {
+        quizId: "quiz_dod",
+        builtInId: "scrum-guide",
+        questionIds: ["scrum-guide-01", "nope", "scrum-guide-02"],
+      })
+    ).toBe(
+      "Quiz: “Our Definition of Done” · Built-in set: The Scrum Guide · Questions: “How does the 2020 Scrum Guide describe…”, “Scrum rests on empiricism and on which…”"
+    );
+    // copy_questions would refuse: the card falls back to its own reading.
+    const refused = [
+      { quizId: "quiz_two", builtInId: "scrum-guide", questionIds: ["scrum-guide-01"] },
+      { quizId: "quiz_dod", builtInId: "nope" },
+      { quizId: "quiz_full", builtInId: "flow" },
+      { quizId: exampleId("quiz-dod"), builtInId: "flow" },
+      { quizId: "quiz_no", builtInId: "flow" },
+    ];
+    for (const p of refused) expect(await detail("copy_questions", p), p.quizId).toBeNull();
+  });
+});
+
 describe("tool.quiz over MCP", () => {
   it("reads and writes the user's rows on the server, never the browser store", async () => {
     server.rows.set(`${QUIZ_BANK_KIND}/quiz_srv`, quiz({ id: "quiz_srv", questions: [q("qq_1")] }));

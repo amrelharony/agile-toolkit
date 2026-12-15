@@ -30,7 +30,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
-import { detailLine, quotedWords, type DetailField } from "../confirm-words";
+import { detailLine, quotedList, quotedWords, shownList, type DetailField } from "../confirm-words";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -325,13 +325,26 @@ const AddSessionsParams = z.object({
     .max(10),
 });
 
-async function addSessions(store: Store, params: z.infer<typeof AddSessionsParams>) {
-  const n = params.sessions.length;
-  const found = await writable(store, params.eventId);
-  if (!("event" in found)) return { added: false as const, skipped: n, reason: found.reason };
+type AddSessionsInput = z.infer<typeof AddSessionsParams>;
+
+/** Whether an event, stamped as save writes it, still fits its row. */
+const fits = (e: OpenSpaceEvent) => fitsRow({ ...e, updatedAt: nowIso() });
+
+/**
+ * The event with add_sessions' sessions in, the sessions that went in and
+ * whether the event filled up, or why none could. Shared with its confirm
+ * line, so the card reads the rules the write does.
+ */
+function planAddSessions(
+  found: Awaited<ReturnType<typeof writable>>,
+  params: AddSessionsInput
+):
+  | { event: OpenSpaceEvent; next: OpenSpaceEvent; added: OpenSpaceSession[]; full: boolean }
+  | { reason: "not_found" | "example" | "full" | "already_there" | "too_big" } {
+  if (!("event" in found)) return { reason: found.reason };
   let e = found.event;
   const keys = new Set(e.sessions.map((s) => lineKey(s.text)));
-  let added = 0;
+  const added: OpenSpaceSession[] = [];
   let full = false;
   for (const fields of params.sessions) {
     const key = lineKey(fields.title);
@@ -341,19 +354,39 @@ async function addSessions(store: Store, params: z.infer<typeof AddSessionsParam
       break;
     }
     keys.add(key);
-    e = { ...e, sessions: [...e.sessions, newSession(e, { id: newSessionId(), ...fields })] };
-    added += 1;
+    const session = newSession(e, { id: newSessionId(), ...fields });
+    e = { ...e, sessions: [...e.sessions, session] };
+    added.push(session);
   }
-  if (added === 0) {
-    return {
-      added: false as const,
-      skipped: n,
-      reason: full ? ("full" as const) : ("already_there" as const),
-    };
-  }
-  if (!(await save(store, e)))
+  if (added.length === 0) return { reason: full ? "full" : "already_there" };
+  if (!fits(e)) return { reason: "too_big" };
+  return { event: found.event, next: e, added, full };
+}
+
+async function addSessions(store: Store, params: AddSessionsInput) {
+  const n = params.sessions.length;
+  const plan = planAddSessions(await writable(store, params.eventId), params);
+  if ("reason" in plan) return { added: false as const, skipped: n, reason: plan.reason };
+  if (!(await save(store, plan.next)))
     return { added: false as const, skipped: n, reason: "too_big" as const };
-  return { added, skipped: n - added, ...(full ? { reason: "full" as const } : {}) };
+  const added = plan.added.length;
+  return { added, skipped: n - added, ...(plan.full ? { reason: "full" as const } : {}) };
+}
+
+/**
+ * add_sessions' confirm card line: the event by its title and the first
+ * sessions that go into its marketplace, quoted ("Sessions: “Flaky tests”,
+ * “Pairing” and 1 more"). It reads add_sessions' own plan, so a title the
+ * event holds is left out as the write leaves it out; null, for the
+ * arguments read one by one, when add_sessions would refuse.
+ */
+async function addSessionsDetail(params: AddSessionsInput): Promise<string | null> {
+  const plan = planAddSessions(await writable(browserStore, params.eventId), params);
+  if ("reason" in plan) return null;
+  return detailLine([
+    ["Event", quotedWords(plan.event.title)],
+    ["Sessions", quotedList(plan.added.map((s) => s.text))],
+  ]);
 }
 
 registry.register({
@@ -364,6 +397,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Add sessions to an event's marketplace, not placed on the agenda yet (place them with place_session, or ask suggest_layout). A title the event already holds (case ignored) is skipped; an event holds ${OPEN_SPACE_MAX.sessions} sessions. Returns {added, skipped, reason?}: {added: false, reason: 'not_found' | 'example' (example events aren't changed) | 'already_there' | 'full' | 'too_big'}, or reason 'full' beside a count when only some fitted.`,
   paramsSchema: AddSessionsParams,
+  confirmDetail: addSessionsDetail,
   handler: (params) => addSessions(browserStore, params),
   mcpHandler: (params, ctx) => addSessions(serverStore(ctx.userId), params),
 });
@@ -562,17 +596,35 @@ const AddNotesParams = z
     message: "give at least one note or action",
   });
 
-async function addNotes(store: Store, params: z.infer<typeof AddNotesParams>) {
-  const asked = (params.notes?.length ?? 0) + (params.actions?.length ?? 0);
-  const refuse = (reason: string) => ({ added: false as const, skipped: asked, reason });
-  const found = await writable(store, params.eventId);
-  if (!("event" in found)) return refuse(found.reason);
+type AddNotesInput = z.infer<typeof AddNotesParams>;
+type NoteAction = NonNullable<OpenSpaceSession["actions"]>[number];
+
+/**
+ * The event with add_notes' notes and actions on the session, the session,
+ * the notes and actions that went in and whether a list filled up, or why
+ * none could. Shared with its confirm line, so the card reads the rules the
+ * write does.
+ */
+function planAddNotes(
+  found: Awaited<ReturnType<typeof writable>>,
+  params: AddNotesInput
+):
+  | {
+      next: OpenSpaceEvent;
+      session: OpenSpaceSession;
+      newNotes: string[];
+      newActions: NoteAction[];
+      full: boolean;
+    }
+  | { reason: string } {
+  if (!("event" in found)) return { reason: found.reason };
   const e = found.event;
   const session = e.sessions.find((s) => s.id === params.sessionId);
-  if (!session) return refuse("not_found");
+  if (!session) return { reason: "not_found" };
   const notes = [...(session.notes ?? [])];
   const actions = [...(session.actions ?? [])];
-  let added = 0;
+  const newNotes: string[] = [];
+  const newActions: NoteAction[] = [];
   let full = false;
   for (const raw of params.notes ?? []) {
     const note = cutText(raw.trim(), OPEN_SPACE_MAX.note).trimEnd();
@@ -582,7 +634,7 @@ async function addNotes(store: Store, params: z.infer<typeof AddNotesParams>) {
       continue;
     }
     notes.push(note);
-    added += 1;
+    newNotes.push(note);
   }
   for (const a of params.actions ?? []) {
     const text = cutLine(a.text, OPEN_SPACE_MAX.action);
@@ -592,10 +644,11 @@ async function addNotes(store: Store, params: z.infer<typeof AddNotesParams>) {
       continue;
     }
     const owner = cutLine(a.owner ?? "", OPEN_SPACE_MAX.owner);
-    actions.push({ id: newActionId(), text, ...(owner ? { owner } : {}) });
-    added += 1;
+    const action: NoteAction = { id: newActionId(), text, ...(owner ? { owner } : {}) };
+    actions.push(action);
+    newActions.push(action);
   }
-  if (added === 0) return refuse(full ? "full" : "already_there");
+  if (newNotes.length + newActions.length === 0) return { reason: full ? "full" : "already_there" };
   const next: OpenSpaceEvent = {
     ...e,
     sessions: e.sessions.map((s) =>
@@ -608,8 +661,39 @@ async function addNotes(store: Store, params: z.infer<typeof AddNotesParams>) {
         : s
     ),
   };
-  if (!(await save(store, next))) return refuse("too_big");
-  return { added, skipped: asked - added, ...(full ? { reason: "full" } : {}) };
+  if (!fits(next)) return { reason: "too_big" };
+  return { next, session, newNotes, newActions, full };
+}
+
+async function addNotes(store: Store, params: AddNotesInput) {
+  const asked = (params.notes?.length ?? 0) + (params.actions?.length ?? 0);
+  const refuse = (reason: string) => ({ added: false as const, skipped: asked, reason });
+  const plan = planAddNotes(await writable(store, params.eventId), params);
+  if ("reason" in plan) return refuse(plan.reason);
+  if (!(await save(store, plan.next))) return refuse("too_big");
+  const added = plan.newNotes.length + plan.newActions.length;
+  return { added, skipped: asked - added, ...(plan.full ? { reason: "full" } : {}) };
+}
+
+/**
+ * add_notes' confirm card line: the session by its title, then the first
+ * notes and actions that go in, quoted, an action with who does it ("“Book
+ * the room” (Ana)"). It reads add_notes' own plan, so a note or action the
+ * session holds is left out as the write leaves it out; null, for the
+ * arguments read one by one, when add_notes would refuse.
+ */
+async function addNotesDetail(params: AddNotesInput): Promise<string | null> {
+  const plan = planAddNotes(await writable(browserStore, params.eventId), params);
+  if ("reason" in plan) return null;
+  const fields: DetailField[] = [["Session", quotedWords(plan.session.text)]];
+  if (plan.newNotes.length > 0) fields.push(["Notes", quotedList(plan.newNotes)]);
+  if (plan.newActions.length > 0) {
+    const said = plan.newActions.map((a) =>
+      a.owner ? `${quotedWords(a.text)} (${oneLine(a.owner)})` : quotedWords(a.text)
+    );
+    fields.push(["Actions", shownList(said)]);
+  }
+  return detailLine(fields);
 }
 
 registry.register({
@@ -620,6 +704,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Add notes and actions to one session of an event (its proceedings). A session holds ${OPEN_SPACE_MAX.notes} notes and ${OPEN_SPACE_MAX.actions} actions; one it already has (case ignored) is skipped. Sending an action on to Retro Actions or the backlog stays on the page. Returns {added, skipped, reason?}: {added: false, reason: 'not_found' | 'example' | 'already_there' | 'full' | 'too_big'}, or reason 'full' beside a count when only some fitted.`,
   paramsSchema: AddNotesParams,
+  confirmDetail: addNotesDetail,
   handler: (params) => addNotes(browserStore, params),
   mcpHandler: (params, ctx) => addNotes(serverStore(ctx.userId), params),
 });
@@ -644,12 +729,25 @@ async function setStatus(store: Store, params: z.infer<typeof SetStatusParams>) 
   return { set: true as const, status: params.status };
 }
 
+/**
+ * set_status' confirm card line: the event by its title. Null, for the
+ * arguments read one by one, when set_status would refuse (an event it
+ * can't find, or an example).
+ */
+async function setStatusDetail(params: z.infer<typeof SetStatusParams>): Promise<string | null> {
+  const found = await writable(browserStore, params.eventId);
+  return "event" in found ? detailLine([["Event", quotedWords(found.event.title)]]) : null;
+}
+
 registry.register({
   id: `${TOOL}.set_status`,
   toolId: TOOL,
   name: "set_status",
   category: "write",
   requiresConfirmation: false,
+  // One verb either way, in the event's own buttons' words (Close the event, Reopen).
+  confirmLabel: ({ status }) => (status === "closed" ? "Close this event" : "Reopen this event"),
+  confirmDetail: setStatusDetail,
   description:
     "Close an open space event once it is over, or open it again. Returns {set: true, status}, or {set: false, reason: 'not_found' | 'example' | 'too_big' (the event is too big to save)}.",
   paramsSchema: SetStatusParams,

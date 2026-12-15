@@ -25,6 +25,7 @@ import {
 } from "@/lib/stores/workspace-types";
 import { addDaysIso, readPack } from "@/lib/estimation/async-pack";
 import { todayIso } from "@/lib/sprints/series";
+import { dateWords } from "@/lib/actions/confirm-words";
 import "@/lib/actions/tools/planning-poker";
 
 const ctx = (source: "agent" | "mcp" = "agent") => ({
@@ -225,6 +226,35 @@ describe("create_async_round", () => {
     expect(huge).toEqual({ created: false, problem: expect.stringMatching(/Split/) });
     expect(useWorkspaceStore.getState().pokerAsyncRounds).toEqual([]);
   });
+
+  it("says on the confirm card the round, its stories, the deck by the page's name and the due day", async () => {
+    const a = action("create_async_round");
+    const detail = (p: Record<string, unknown>) =>
+      a.confirmDetail!(a.paramsSchema.parse(p) as never);
+    expect(
+      await detail({
+        title: "Checkout",
+        scale: "tshirt",
+        stories: ["Pay by phone", "Refund a payment", "Split the bill"],
+        dueDate: SOON,
+      })
+    ).toBe(
+      `Round: “Checkout” · Stories: “Pay by phone”, “Refund a payment” and 1 more · Deck: T-Shirt · Due day: ${dateWords(SOON)}`
+    );
+    expect(await detail({ title: "Sizes", stories: ["Pay by phone"] })).toBe(
+      "Round: “Sizes” · Story: “Pay by phone” · Deck: Fibonacci"
+    );
+    expect(
+      await detail({ title: "Sizes", scale: "custom", deck: ["1", "2", "4", "8"], stories: ["A"] })
+    ).toBe("Round: “Sizes” · Story: “A” · Deck: Custom (1, 2, 4, 8)");
+    // The round can't be made: the card falls back to its own reading.
+    expect(await detail({ title: "X", scale: "custom", stories: ["A"] })).toBeNull();
+    expect(await detail({ title: "X", stories: ["A"], dueDate: "2000-01-01" })).toBeNull();
+    expect(
+      await detail({ title: "X", stories: Array.from({ length: 20 }, () => "估".repeat(120)) })
+    ).toBeNull();
+    expect(useWorkspaceStore.getState().pokerAsyncRounds).toEqual([]);
+  });
 });
 
 describe("reveal_async_round", () => {
@@ -258,6 +288,26 @@ describe("reveal_async_round", () => {
       revealed: false,
       reason: "no_replies",
     });
+  });
+
+  it("names the round on the confirm card, with its counts and never a name or a card", async () => {
+    useWorkspaceStore.setState({
+      pokerAsyncRounds: [
+        round(),
+        round({ id: "async_shown00001", status: "revealed" }),
+        round({ id: "async_empty00001", replies: [] }),
+      ],
+    });
+    const a = action("reveal_async_round");
+    const detail = (id: string) => a.confirmDetail!(a.paramsSchema.parse({ id }) as never);
+    expect(await detail("async_round000001")).toBe(
+      "Round: “Checkout stories” · 2 replies · 2 stories"
+    );
+    // The reveal would be refused: the card falls back to its own reading.
+    for (const id of ["async_nope000001", "async_shown00001", "async_empty00001"]) {
+      expect(await detail(id), id).toBeNull();
+    }
+    expect(useWorkspaceStore.getState().pokerAsyncRounds?.[0].status).toBe("open");
   });
 
   it("reveals the synced row over MCP", async () => {

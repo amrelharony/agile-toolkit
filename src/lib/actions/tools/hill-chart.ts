@@ -24,6 +24,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import { countWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -42,6 +43,7 @@ import { isExampleId } from "@/lib/utils/example-id";
 import {
   HILL_CHECK_IN_ID_PREFIX,
   HILL_SCOPE_ID_PREFIX,
+  SIDE_WORD,
   checkIn,
   clampPosition,
   daysSinceMove,
@@ -129,6 +131,12 @@ const stamped = (chart: HillChart, at = new Date().toISOString()): HillChart => 
 
 const NOT_FOUND = { reason: "not_found", message: "No hill chart with that id (see list_state)." };
 
+/** The chart as a confirm card names it, by its title. */
+const chartField = (chart: HillChart): DetailField => ["Chart", quotedWords(chart.title)];
+
+/** A position as a dot says it: "30, uphill". */
+const placeWords = (position: number) => `${position}, ${SIDE_WORD[sideOf(position)]}`;
+
 /* ── tool.hill_chart.list_state ──────────────────────────────────────── */
 
 const ListParams = z.object({
@@ -214,17 +222,23 @@ const AddParams = z.object({
   epicId: z.string().max(TOOL_TEXT_MAX.short).optional().describe("An epic it follows."),
 });
 
-async function addScope(store: HillStore, params: z.infer<typeof AddParams>): Promise<Out> {
+/** The chart add_scope adds to, or why not: no such chart, or a full one. Shared with its confirm line. */
+async function planAddScope(store: HillStore, params: z.infer<typeof AddParams>) {
   const found = await findChart(store, params.chartId);
-  if (!found) return { added: false, ...NOT_FOUND };
-  const { chart } = found;
-  if (!hasRoomForScope(chart)) {
+  if (!found) return NOT_FOUND;
+  if (!hasRoomForScope(found.chart)) {
     return {
-      added: false,
       reason: "full",
       message: "A chart holds 30 scopes. Remove one, or start a chart for the rest.",
     };
   }
+  return found;
+}
+
+async function addScope(store: HillStore, params: z.infer<typeof AddParams>): Promise<Out> {
+  const plan = await planAddScope(store, params);
+  if ("reason" in plan) return { added: false, ...plan };
+  const { chart } = plan;
   const at = new Date().toISOString();
   const scope = newScope(
     {
@@ -240,6 +254,27 @@ async function addScope(store: HillStore, params: z.infer<typeof AddParams>): Pr
   return { added: true, scopeId: scope.id, position: scope.position, side: sideOf(scope.position) };
 }
 
+/**
+ * add_scope's confirm card line: the chart by its title, the scope, quoted,
+ * and where it starts as its dot says it ("0, uphill"), then the story it
+ * follows by its title when this browser has it. Never an id. Null, for the
+ * arguments read one by one, when add_scope would refuse.
+ */
+async function addScopeDetail(params: z.infer<typeof AddParams>): Promise<string | null> {
+  const plan = await planAddScope(browserStore, params);
+  if ("reason" in plan) return null;
+  const fields: DetailField[] = [
+    chartField(plan.chart),
+    ["Scope", quotedWords(params.title)],
+    ["Starts at", placeWords(params.position ?? 0)],
+  ];
+  const story = params.storyId
+    ? (ws().stories ?? []).find((s) => s.id === params.storyId)
+    : undefined;
+  if (story) fields.push(["Follows", quotedWords(story.title)]);
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.hill_chart.add_scope",
   toolId: "tool.hill_chart",
@@ -249,6 +284,7 @@ registry.register({
   description:
     "Add a scope (a piece of work) to a hill chart, as the page's Add scope does. Params: chartId, title, position? (0–100, default 0), storyId?, epicId? (what it follows). A chart holds at most 30 scopes. Returns {added: true, scopeId, position, side} or {added: false, reason: 'not_found' | 'full', message}.",
   paramsSchema: AddParams,
+  confirmDetail: addScopeDetail,
   handler: async (params) => addScope(browserStore, params),
   mcpHandler: async (params, ctx) => addScope(serverStore(ctx.userId), params),
 });
@@ -261,15 +297,26 @@ const MoveParams = z.object({
   position: Position.describe("The new position, 0–100: 50 is the top of the hill, 100 is done."),
 });
 
-async function move(store: HillStore, params: z.infer<typeof MoveParams>): Promise<Out> {
+/**
+ * The scope move_scope moves and where to, or why not: no such chart or
+ * scope, or a position it already has. Shared with its confirm line.
+ */
+async function planMove(store: HillStore, params: z.infer<typeof MoveParams>) {
   const found = await findChart(store, params.chartId);
-  if (!found) return { moved: false, ...NOT_FOUND };
+  if (!found) return NOT_FOUND;
   const scope = found.chart.scopes.find((s) => s.id === params.scopeId);
-  if (!scope) return { moved: false, reason: "scope_not_found" };
+  if (!scope) return { reason: "scope_not_found" };
   const to = clampPosition(params.position);
-  if (scope.position === to) return { moved: false, reason: "unchanged", position: to };
+  if (scope.position === to) return { reason: "unchanged", position: to };
+  return { chart: found.chart, scope, to };
+}
+
+async function move(store: HillStore, params: z.infer<typeof MoveParams>): Promise<Out> {
+  const plan = await planMove(store, params);
+  if ("reason" in plan) return { moved: false, ...plan };
+  const { chart, scope, to } = plan;
   const at = new Date().toISOString();
-  await store.put(stamped(moveScope(found.chart, scope.id, to, at), at));
+  await store.put(stamped(moveScope(chart, scope.id, to, at), at));
   return {
     moved: true,
     from: scope.position,
@@ -277,6 +324,21 @@ async function move(store: HillStore, params: z.infer<typeof MoveParams>): Promi
     side: sideOf(to),
     done: reachedDone(scope.position, to),
   };
+}
+
+/**
+ * move_scope's confirm card line: the chart and the scope by their titles,
+ * and where it moves as its dot says it ("60, downhill"). Never an id. Null,
+ * for the arguments read one by one, when move_scope would refuse.
+ */
+async function moveDetail(params: z.infer<typeof MoveParams>): Promise<string | null> {
+  const plan = await planMove(browserStore, params);
+  if ("reason" in plan) return null;
+  return detailLine([
+    chartField(plan.chart),
+    ["Scope", quotedWords(plan.scope.title)],
+    ["Move to", placeWords(plan.to)],
+  ]);
 }
 
 registry.register({
@@ -288,6 +350,7 @@ registry.register({
   description:
     "Move a scope on the hill, as dragging its dot does: stamps when it moved, and marks it done at 100. Params: chartId, scopeId, position (0–100). Returns {moved: true, from, to, side, done (it just reached 100)} or {moved: false, reason: 'not_found' | 'scope_not_found' | 'unchanged'}.",
   paramsSchema: MoveParams,
+  confirmDetail: moveDetail,
   handler: async (params) => move(browserStore, params),
   mcpHandler: async (params, ctx) => move(serverStore(ctx.userId), params),
 });
@@ -303,17 +366,26 @@ const CheckInParams = z.object({
     .describe("The week's note, such as what moved and what is stuck."),
 });
 
-async function doCheckIn(store: HillStore, params: z.infer<typeof CheckInParams>): Promise<Out> {
+/** The chart check_in saves, or why not: no such chart, or one with no scopes. Shared with its confirm line. */
+async function planCheckIn(store: HillStore, params: z.infer<typeof CheckInParams>) {
   const found = await findChart(store, params.chartId);
-  if (!found) return { checkedIn: false, ...NOT_FOUND };
+  if (!found) return NOT_FOUND;
   if (found.chart.scopes.length === 0) {
-    return { checkedIn: false, reason: "empty", message: "Add a scope before checking in." };
+    return { reason: "empty", message: "Add a scope before checking in." };
   }
+  return found;
+}
+
+/** Whether a check-in now replaces today's (known before the write: at 52 a new day's drops the oldest). */
+const replacesToday = (chart: HillChart, now: Date) =>
+  chart.checkIns.some((c) => localDay(c.at) === localDay(now));
+
+async function doCheckIn(store: HillStore, params: z.infer<typeof CheckInParams>): Promise<Out> {
+  const plan = await planCheckIn(store, params);
+  if ("reason" in plan) return { checkedIn: false, ...plan };
   const now = new Date();
-  // Known before the write: at 52 a new day's check-in drops the oldest,
-  // so the count after it can't tell a replacement from a new one.
-  const replacedToday = found.chart.checkIns.some((c) => localDay(c.at) === localDay(now));
-  const next = checkIn(found.chart, now, params.note, `${HILL_CHECK_IN_ID_PREFIX}${nanoid(8)}`);
+  const replacedToday = replacesToday(plan.chart, now);
+  const next = checkIn(plan.chart, now, params.note, `${HILL_CHECK_IN_ID_PREFIX}${nanoid(8)}`);
   await store.put(stamped(next, now.toISOString()));
   const entry = lastCheckIn(next);
   return {
@@ -325,6 +397,28 @@ async function doCheckIn(store: HillStore, params: z.infer<typeof CheckInParams>
   };
 }
 
+/**
+ * check_in's confirm card line: the chart by its title and how many scopes
+ * it saves, as the page's toast says it ("4 scopes saved"), led by
+ * "Replaces today's check-in" when there is one, then the note, quoted.
+ * Never the chart's id. Null, for the arguments read one by one, when
+ * check_in would refuse.
+ */
+async function checkInDetail(params: z.infer<typeof CheckInParams>): Promise<string | null> {
+  const plan = await planCheckIn(browserStore, params);
+  if ("reason" in plan) return null;
+  const now = new Date();
+  const entry = lastCheckIn(checkIn(plan.chart, now, params.note));
+  const saved = `${countWords(entry?.positions.length ?? 0, "scope")} saved`;
+  const fields: DetailField[] = [
+    chartField(plan.chart),
+    replacesToday(plan.chart, now) ? ["Replaces today's check-in", saved] : ["", saved],
+  ];
+  const note = quotedWords(entry?.note ?? "");
+  if (note) fields.push(["Note", note]);
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.hill_chart.check_in",
   toolId: "tool.hill_chart",
@@ -334,6 +428,7 @@ registry.register({
   description:
     "Check in on a hill chart, as the page's Check in does: saves every scope's position now, with an optional note. One check-in per day: a second the same day replaces the first. The oldest is dropped past 52. Params: chartId, note?. Returns {checkedIn: true, checkInId, at, scopes, replacedToday} or {checkedIn: false, reason: 'not_found' | 'empty', message}.",
   paramsSchema: CheckInParams,
+  confirmDetail: checkInDetail,
   handler: async (params) => doCheckIn(browserStore, params),
   mcpHandler: async (params, ctx) => doCheckIn(serverStore(ctx.userId), params),
 });
@@ -345,25 +440,36 @@ const RaiseParams = z.object({
   scopeId: z.string().min(1).max(64),
 });
 
-async function raiseStuck(store: HillStore, params: z.infer<typeof RaiseParams>): Promise<Out> {
+/**
+ * The stuck scope raise_stuck raises, or why not: no such chart or scope,
+ * an example chart, a scope that isn't stuck, or one already raised to an
+ * impediment still there. Shared with its confirm line.
+ */
+async function planRaise(store: HillStore, params: z.infer<typeof RaiseParams>, now: Date) {
   const found = await findChart(store, params.chartId);
-  if (!found) return { raised: false, ...NOT_FOUND };
+  if (!found) return NOT_FOUND;
   const { chart } = found;
   const scope = chart.scopes.find((s) => s.id === params.scopeId);
-  if (!scope) return { raised: false, reason: "scope_not_found" };
-  if (isExampleId(chart.id)) return { raised: false, reason: "example" };
-  const now = new Date();
+  if (!scope) return { reason: "scope_not_found" };
+  if (isExampleId(chart.id)) return { reason: "example" };
   if (!isStuck(scope, now)) {
     return {
-      raised: false,
       reason: "not_stuck",
       message: "Only a scope that has sat uphill for 7 days or more is raised.",
     };
   }
   const existing = (scope.sentTo ?? []).find((l) => l.route === "impediment");
   if (existing && (await store.target(existing)) !== "gone") {
-    return { raised: false, reason: "already_raised", impedimentId: existing.targetId };
+    return { reason: "already_raised", impedimentId: existing.targetId };
   }
+  return { chart, scope };
+}
+
+async function raiseStuck(store: HillStore, params: z.infer<typeof RaiseParams>): Promise<Out> {
+  const now = new Date();
+  const plan = await planRaise(store, params, now);
+  if ("reason" in plan) return { raised: false, ...plan };
+  const { chart, scope } = plan;
   const impedimentId = await store.raise(scopeSource(chart, scope, now));
   const link: HandoffLink = { route: "impediment", targetId: impedimentId, at: now.toISOString() };
   await store.put(
@@ -380,6 +486,23 @@ async function raiseStuck(store: HillStore, params: z.infer<typeof RaiseParams>)
   return { raised: true, impedimentId, href: impedimentRoute.targetHref(impedimentId) };
 }
 
+/**
+ * raise_stuck's confirm card line: the chart and the scope by their titles,
+ * and how long it hasn't moved, as the impediment it raises says it. Never
+ * an id. Null, for the arguments read one by one, when raise_stuck would
+ * refuse.
+ */
+async function raiseDetail(params: z.infer<typeof RaiseParams>): Promise<string | null> {
+  const now = new Date();
+  const plan = await planRaise(browserStore, params, now);
+  if ("reason" in plan) return null;
+  return detailLine([
+    chartField(plan.chart),
+    ["Scope", quotedWords(plan.scope.title)],
+    ["", `Hasn't moved for ${countWords(daysSinceMove(plan.scope, now), "day")}`],
+  ]);
+}
+
 registry.register({
   id: "tool.hill_chart.raise_stuck",
   toolId: "tool.hill_chart",
@@ -389,6 +512,7 @@ registry.register({
   description:
     "Raise a stuck scope as an open impediment of medium severity, as the page's 'Raise as an impediment' does: the impediment says how long it has sat uphill on which chart and links back (sourceRef hill-chart), and the scope records the link (sentTo). Only a stuck scope (uphill, not moved for 7 days or more); never an example chart's. Params: chartId, scopeId. Returns {raised: true, impedimentId, href} or {raised: false, reason: 'not_found' | 'scope_not_found' | 'example' | 'not_stuck' | 'already_raised', impedimentId?, message?}.",
   paramsSchema: RaiseParams,
+  confirmDetail: raiseDetail,
   handler: async (params) => raiseStuck(browserStore, params),
   mcpHandler: async (params, ctx) => raiseStuck(serverStore(ctx.userId), params),
 });

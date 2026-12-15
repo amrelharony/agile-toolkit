@@ -11,7 +11,8 @@
  *      and over MCP through serverPatchUserStateBlob running `mutate`)
  *   4. every set_up_round refusal, and the team member found by name
  *   5. log_counts: under 5 refused, statements under 5 withheld, a round
- *      asked once (by its stamp and by a saved row), examples refused
+ *      asked once (by its stamp and by a saved row), examples refused; its
+ *      confirm card names the round, the people and the statements kept
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -482,6 +483,26 @@ describe("log_counts", () => {
       code: "not_found",
     });
     expect(ws().assessmentRounds).toEqual([]);
+  });
+
+  it("names the round, the people and the statements kept on the confirm card, never their ids", async () => {
+    const action = registry.get("tool.feedback_studio.log_counts")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    seed({ asks: [ask({ subject: "Alex" }), ask({ id: exampleId("ask") })] });
+    // As the page's list names a round, where the card said "C1: 5 items · 7 more".
+    const card = await detail({ askId: "fbask_me", responses: 6, counts });
+    expect(card).toBe("Round: “Alex” (Scrum Master) · Responses: 6 · 8 statements");
+    expect(card).not.toContain("sm1");
+    // log_counts would refuse: the card falls back to its own reading.
+    expect(await detail({ askId: "fbask_me", responses: 4, counts })).toBeNull();
+    expect(
+      await detail({ askId: "fbask_me", responses: 6, counts: { nope: [1, 1, 1, 1, 1] } })
+    ).toBeNull();
+    expect(await detail({ askId: exampleId("ask"), responses: 6, counts })).toBeNull();
+    expect(await detail({ askId: "nope", responses: 6, counts })).toBeNull();
+    seed({ asks: [ask({ subject: "Alex", askedAt: AT })] });
+    expect(await detail({ askId: "fbask_me", responses: 6, counts })).toBeNull();
   });
 
   it("asks once: refused once stamped, and once a row exists even without the stamp", async () => {

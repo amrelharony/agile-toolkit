@@ -32,6 +32,7 @@ import {
   HYPOTHESIS_TRACKER_ID,
   applyHypothesisValues,
   formatMetric,
+  hypothesisTitle,
   hypothesisVerdict,
   missingFields,
   suggestionText,
@@ -127,7 +128,7 @@ function editButtonOf(id: string): HTMLElement | undefined {
   );
 }
 
-const titleOf = (h: Pick<Hypothesis, "believe">) => h.believe?.trim() || "Untitled hypothesis";
+const titleOf = hypothesisTitle;
 
 /**
  * Hypothesis Tracker: product bets as testable hypotheses. A new one is

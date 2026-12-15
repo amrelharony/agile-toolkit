@@ -150,6 +150,35 @@ describe("the card's own reading of the arguments", () => {
     expect(story).not.toContain("in_progress");
   });
 
+  it("reads an object inside a patch or an entity by its fields, where the card showed nothing", async () => {
+    // A test session's charter: the card left it out, and showed only minutes and status.
+    const session = await detailOf("workspace_test_session_create", {
+      entity: {
+        charter: { target: "Checkout", toLearn: "where coupons fail" },
+        minutes: 60,
+        status: "planned",
+        notes: [],
+      },
+    });
+    expect(session).toBe(
+      "Target: “Checkout” · To learn: “where coupons fail” · Minutes: 60 · 1 more"
+    );
+    // A product canvas's intake: the card was empty.
+    const intake = await detailOf("workspace_product_canvas_update", {
+      id: "pcanvas_1",
+      patch: { intake: { requesters: ["Sales"], source: "customer", demand: 3 } },
+    });
+    expect(intake).toBe("Requesters: “Sales” · Source: Customer · Demand: 3");
+  });
+
+  it("leaves out the plan a hiring plan was copied from: an id", async () => {
+    const detail = await detailOf("workspace_hiring_plan_update", {
+      id: "hire_1",
+      patch: { role: "Scrum Master", copiedFrom: "hire_Ab12Cd34" },
+    });
+    expect(detail).toBe("Role: “Scrum Master”");
+  });
+
   it("checks an update exactly as before: a value the entity doesn't have is quoted, not dressed up", async () => {
     const update = registry.get("workspace.story.update")!;
     expect(update.paramsSchema.safeParse({ id: "s", patch: { status: "bogus" } }).success).toBe(

@@ -44,7 +44,10 @@ import {
   readBlockers,
   type BlockerRow,
 } from "@/lib/impediments/blockers";
-import { DEFAULT_BLOCKER_CLUSTERS } from "@/lib/impediments/clusters";
+import {
+  BLOCK_SIDE_LABEL as SIDE_LABEL,
+  DEFAULT_BLOCKER_CLUSTERS,
+} from "@/lib/impediments/clusters";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   BLOCKER_CLUSTER_MAX,
@@ -85,8 +88,6 @@ function focusSoon(find: () => HTMLElement | null | undefined) {
 
 const NO_STORIES: Story[] = [];
 const NO_BOARDS: KanbanBoard[] = [];
-
-const SIDE_LABEL: Record<BlockSide, string> = { internal: "Inside", external: "Outside" };
 
 type View = "30" | "90" | "180" | "months";
 

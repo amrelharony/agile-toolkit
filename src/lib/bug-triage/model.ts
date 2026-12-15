@@ -444,6 +444,12 @@ export const ROUTE_PLACE: Readonly<Record<BugRoute, string>> = {
   "backlog-story": "the backlog",
 };
 
+/** Each route's send button on a bug's panel. */
+export const ROUTE_BUTTON: Readonly<Record<BugRoute, string>> = {
+  interrupt: "Log as an interrupt",
+  "backlog-story": "Add to the backlog",
+};
+
 /** The steps, what was expected and what happened, as labelled lines ("" with none). */
 export function bugDescription(
   bug: Pick<BugReport, "steps" | "expected" | "actual" | "environment" | "area">

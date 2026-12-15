@@ -44,6 +44,7 @@ import {
   HYPOTHESIS_TEXT_MAX,
   formatMetric,
   hypothesisDraftFrom,
+  hypothesisTitle,
   isResolved,
   missingFields,
   suggestVerdict,
@@ -121,7 +122,7 @@ export function HypothesisCard({
   const missing = missingFields(h);
   const resolved = isResolved(h.status);
   const suggestion = suggestVerdict(h);
-  const title = h.believe?.trim() || "Untitled hypothesis";
+  const title = hypothesisTitle(h);
 
   // Value checks and the A/B line (P2.5), read live from the workspace.
   const sources = { metrics: context.metrics, okrs: context.okrs };

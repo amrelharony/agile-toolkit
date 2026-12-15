@@ -29,6 +29,7 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import * as serverStore from "@/lib/actions/server-store";
 import { registry } from "@/lib/actions/registry";
+import { dateWords } from "@/lib/actions/confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   COMMUNITY_KIND,
@@ -329,6 +330,39 @@ describe("tool.community_of_practice.set_votes", () => {
     expect(await runMcp(V("set_votes"), params)).toEqual({ set: false, reason: "too_large" });
     expect(serverStore.serverUpsertEntity).not.toHaveBeenCalled();
   });
+
+  it("names the community and the topics voted on, with their counts, on the confirm card", async () => {
+    const action = registry.get(V("set_votes"))!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    useWorkspaceStore.setState({
+      practiceCommunities: [
+        community({
+          topics: [
+            topic("t1", { title: "Contract tests" }),
+            topic("t2", { title: "Flaky builds" }),
+            topic("t3", { title: "Test data" }),
+          ],
+        }),
+        community({ id: exampleId("cop"), topics: [topic("t1")] }),
+      ],
+    });
+    const votes = (...pairs: [string, number][]) =>
+      pairs.map(([topicId, n]) => ({ topicId, votes: n }));
+    expect(
+      await detail({ communityId: "cop_1", votes: votes(["t2", 5], ["t1", 1], ["t3", 0]) })
+    ).toBe(
+      "Community: “Testing guild” · Votes: “Flaky builds” (5 votes), “Contract tests” (1 vote) and 1 more"
+    );
+    // set_votes would refuse: the card falls back to its own reading.
+    expect(await detail({ communityId: "cop_1", votes: votes(["zz", 1]) })).toBeNull();
+    expect(await detail({ communityId: exampleId("cop"), votes: votes(["t1", 1]) })).toBeNull();
+    expect(await detail({ communityId: "cop_9", votes: votes(["t1", 1]) })).toBeNull();
+    useWorkspaceStore.setState({
+      practiceCommunities: [nearCap(community({ topics: [topic("t1", { votes: 9 })] }), 0)],
+    });
+    expect(await detail({ communityId: "cop_1", votes: votes(["t1", 10]) })).toBeNull();
+  });
 });
 
 describe("tool.community_of_practice.log_session", () => {
@@ -376,6 +410,48 @@ describe("tool.community_of_practice.log_session", () => {
     expect(await log({ date: "2999-01-01" })).toEqual({ logged: false, reason: "future" });
     expect(await log({ date: "2026-02-30" })).toEqual({ logged: false, reason: "invalid" });
     expect(ws().communitySessions).toEqual([]);
+  });
+
+  it("names the community, the session and the topics it covers by their titles on the confirm card", async () => {
+    const action = registry.get(V("log_session"))!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(
+        action.paramsSchema.parse({
+          communityId: "cop_1",
+          date: "2026-11-01",
+          title: "Pairing",
+          format: "workshop",
+          ...p,
+        }) as never
+      );
+    useWorkspaceStore.setState({
+      practiceCommunities: [
+        community({
+          topics: [
+            topic("t1", { title: "Contract tests" }),
+            topic("t2", { title: "Flaky builds", status: "dropped" }),
+            topic("t3", { title: "Test data" }),
+          ],
+        }),
+        community({ id: exampleId("cop"), topics: [topic("t1")] }),
+      ],
+    });
+    const day = dateWords("2026-11-01");
+    expect(await detail({ topicIds: ["t2", "t1", "t3"], attendees: 7 })).toBe(
+      `Community: “Testing guild” · Session: “Pairing” (Hands-on workshop), ${day} · Topics: “Flaky builds”, “Contract tests” and 1 more · 1 more`
+    );
+    expect(await detail({ format: "lean-coffee", host: "Ana", attendees: 12 })).toBe(
+      `Community: “Testing guild” · Session: “Pairing” (Lean Coffee), ${day} · Host: Ana · 1 more`
+    );
+    // The card reads the plan only: nothing is logged or marked done.
+    expect(ws().communitySessions).toEqual([]);
+    expect(stored("cop_1")?.topics?.map((t) => t.status)).toEqual(["open", "dropped", "open"]);
+    // log_session would refuse: the card falls back to its own reading.
+    expect(await detail({ topicIds: ["nope"] })).toBeNull();
+    expect(await detail({ date: "2999-01-01" })).toBeNull();
+    expect(await detail({ date: "2026-02-30" })).toBeNull();
+    expect(await detail({ communityId: exampleId("cop") })).toBeNull();
+    expect(await detail({ communityId: "cop_9" })).toBeNull();
   });
 });
 

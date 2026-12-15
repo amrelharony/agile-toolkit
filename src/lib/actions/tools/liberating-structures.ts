@@ -40,6 +40,15 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import {
+  countWords,
+  dateWords,
+  detailLine,
+  quotedList,
+  quotedWords,
+  shownList,
+  type DetailField,
+} from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -58,7 +67,11 @@ import {
 } from "@/lib/stores/workspace-types";
 import { CEREMONY_KINDS, type CeremonyKind } from "@/lib/sprints/cadence";
 import { LS_DOC_ID } from "@/lib/liberating-structures/doc";
-import { captureFormat } from "@/lib/liberating-structures/capture";
+import {
+  captureFormat,
+  captureSection,
+  type LsCaptureSectionDef,
+} from "@/lib/liberating-structures/capture";
 import { isRunDay } from "@/lib/liberating-structures/run-head";
 import { runStarted } from "@/lib/liberating-structures/run-events";
 import {
@@ -66,7 +79,9 @@ import {
   RUN_PEOPLE_MIN,
   RUN_SCALE_MAX,
   RUN_VOTES_MAX,
+  COLOUR_LABEL,
   blankRun,
+  findItem,
   formatOfRun,
   itemsOf,
   readWorkshopRun,
@@ -76,6 +91,8 @@ import {
   withMarks,
   withStatus,
   writeFits,
+  type AddRefusal,
+  type RunMarkPatch,
 } from "@/lib/liberating-structures/runs";
 import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
 import { WA_ID, WA_KIND, normalizeAgreement } from "@/lib/working-agreement/model";
@@ -478,12 +495,33 @@ async function startRun(store: RunStore, params: z.infer<typeof StartRunParams>)
   return { started: true as const, runId: run.id };
 }
 
+/**
+ * start_run's confirm card line: the structure by its name, then the run
+ * as blankRun makes it, under the run header's labels (What it's about,
+ * The question, Day, People). Null, for the arguments read one by one, for
+ * a format that keeps nothing, which start_run refuses.
+ */
+function startRunDetail(params: z.infer<typeof StartRunParams>): string | null {
+  const run = blankRun(params.structureId, params, nowIso());
+  if (!run) return null;
+  const fields: DetailField[] = [
+    ["Structure", formatOfRun(run).name],
+    ["What it's about", quotedWords(run.title)],
+  ];
+  if (run.invite) fields.push(["The question", quotedWords(run.invite)]);
+  const day = run.date ? dateWords(run.date) : null;
+  if (day) fields.push(["Day", day]);
+  if (run.people !== undefined) fields.push(["People", String(run.people)]);
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.liberating_structures.start_run",
   toolId: "tool.liberating_structures",
   name: "start_run",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: startRunDetail,
   description:
     "Start a workshop run of a format that keeps the room's results (get_run_aids says captures: true): its sections start empty, STAR's four qualities already in. Params: structureId, title, invite? (the question), date? (YYYY-MM-DD), people? (2-10000). Returns {started: true, runId}, or {started: false, reason: 'no_capture'} for a format that keeps nothing. In the browser the page opens it, unless a live room is up there.",
   paramsSchema: StartRunParams,
@@ -518,25 +556,62 @@ const AddRunItemsParams = z.object({
     .describe("Replace the section's lines instead of adding to them."),
 });
 
-async function addRunItems(store: RunStore, params: z.infer<typeof AddRunItemsParams>) {
-  const target = await writableRun(store, params.runId);
-  if ("reason" in target) return { added: false as const, skipped: 0, reason: target.reason };
+type AddRunItemsInput = z.infer<typeof AddRunItemsParams>;
+
+/**
+ * The run with add_run_items' lines in its section, and what went in, or
+ * why not. Shared with its confirm line, so the card reads the rules the
+ * write does.
+ */
+function planAddRunItems(
+  target: Awaited<ReturnType<typeof writableRun>>,
+  params: AddRunItemsInput
+):
+  | { run: WorkshopRun; out: ReturnType<typeof withAddedLines> }
+  | {
+      reason: "not_found" | "example" | AddRefusal | "already_there" | "too_big";
+      skipped: number;
+    } {
+  if ("reason" in target) return { reason: target.reason, skipped: 0 };
   const { run } = target;
   const out = withAddedLines(run, params.section, params.items, nowIso(), {
     replace: params.replace,
   });
   if (out.refused || out.added.length === 0) {
-    return {
-      added: false as const,
-      skipped: out.skipped,
-      reason: out.refused ?? ("already_there" as const),
-    };
+    return { reason: out.refused ?? "already_there", skipped: out.skipped };
   }
-  if (!writeFits(run, out.run)) {
-    return { added: false as const, skipped: params.items.length, reason: "too_big" as const };
-  }
+  if (!writeFits(run, out.run)) return { reason: "too_big", skipped: params.items.length };
+  return { run, out };
+}
+
+async function addRunItems(store: RunStore, params: AddRunItemsInput) {
+  const plan = planAddRunItems(await writableRun(store, params.runId), params);
+  if ("reason" in plan)
+    return { added: false as const, skipped: plan.skipped, reason: plan.reason };
+  const { out } = plan;
   await store.put(out.run);
   return { added: out.added.length, skipped: out.skipped, itemIds: out.added };
+}
+
+/**
+ * add_run_items' confirm card line: the run by its title, the section by
+ * the label the run shows ("Pushing for it", not "push"), then the first
+ * lines that go in, saying when they take the place of its lines. It reads
+ * add_run_items' own plan; null, for the arguments read one by one, when
+ * add_run_items would refuse.
+ */
+async function addRunItemsDetail(params: AddRunItemsInput): Promise<string | null> {
+  const plan = planAddRunItems(await writableRun(browserRuns, params.runId), params);
+  if ("reason" in plan) return null;
+  const def = captureSection(formatOfRun(plan.run), params.section);
+  if (!def) return null;
+  const added = new Set(plan.out.added);
+  const lines = itemsOf(plan.out.run, def.id).filter((i) => added.has(i.id));
+  return detailLine([
+    ["Run", quotedWords(plan.run.title)],
+    ["Section", def.label],
+    [params.replace ? "Replaces its lines with" : "Lines", quotedList(lines.map((i) => i.text))],
+  ]);
 }
 
 registry.register({
@@ -545,6 +620,7 @@ registry.register({
   name: "add_run_items",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: addRunItemsDetail,
   description:
     "Add up to 10 lines to one section of a workshop run (or replace its lines with replace: true), within the section's room; lines it already holds are left out. Params: runId, section, items: {text, owner?}[], replace?. Returns {added (how many), skipped (lines that didn't fit), itemIds}, or {added: false, skipped, reason: 'not_found' | 'example' | 'unknown_section' | 'fixed' (STAR's ratings hold only their four qualities) | 'full' | 'single_filled' | 'already_there' | 'too_big'}.",
   paramsSchema: AddRunItemsParams,
@@ -574,19 +650,95 @@ const MarkItemsParams = z.object({
     .max(30),
 });
 
-async function markItems(store: RunStore, params: z.infer<typeof MarkItemsParams>) {
-  const target = await writableRun(store, params.runId);
-  if ("reason" in target) return { updated: false as const, skipped: 0, reason: target.reason };
+type MarkItemsInput = z.infer<typeof MarkItemsParams>;
+
+/** A mark withMarks set, and the line it went on as it was. */
+interface AppliedMark {
+  patch: RunMarkPatch;
+  def: LsCaptureSectionDef;
+  text: string;
+}
+
+/**
+ * The run with mark_items' marks on, one patch at a time as withMarks
+ * takes them, the patches it set (a skipped one is left out), or why not.
+ * Shared with its confirm line, so the card names only the marks the write
+ * sets.
+ */
+function planMarks(
+  target: Awaited<ReturnType<typeof writableRun>>,
+  marks: MarkItemsInput["marks"]
+):
+  | { run: WorkshopRun; next: WorkshopRun; applied: AppliedMark[] }
+  | { reason: "not_found" | "example" | "no_match" | "too_big"; skipped: number } {
+  if ("reason" in target) return { reason: target.reason, skipped: 0 };
   const { run } = target;
-  const out = withMarks(run, params.marks, nowIso());
-  if (out.updated === 0) {
-    return { updated: false as const, skipped: out.skipped, reason: "no_match" as const };
+  const now = nowIso();
+  let next = run;
+  const applied: AppliedMark[] = [];
+  for (const patch of marks) {
+    const found = findItem(next, patch.itemId);
+    const out = withMarks(next, [patch], now);
+    if (!found || out.updated === 0) continue;
+    applied.push({ patch, def: found.def, text: found.item.text });
+    next = out.run;
   }
-  if (!writeFits(run, out.run)) {
-    return { updated: false as const, skipped: params.marks.length, reason: "too_big" as const };
+  if (applied.length === 0) return { reason: "no_match", skipped: marks.length };
+  if (!writeFits(run, next)) return { reason: "too_big", skipped: marks.length };
+  return { run, next, applied };
+}
+
+async function markItems(store: RunStore, params: MarkItemsInput) {
+  const plan = planMarks(await writableRun(store, params.runId), params.marks);
+  if ("reason" in plan) {
+    return { updated: false as const, skipped: plan.skipped, reason: plan.reason };
   }
-  await store.put(out.run);
-  return { updated: out.updated, skipped: out.skipped };
+  await store.put(plan.next);
+  const updated = plan.applied.length;
+  return { updated, skipped: params.marks.length - updated };
+}
+
+/**
+ * What a mark sets on a line, as the run's marks read it (marksText):
+ * "3 votes" (or "score 7" where the section counts a score), "strength
+ * 4/5", "Wow", "effort 2/5", "impact 5/5"; a null takes it off ("no
+ * votes", "no colour").
+ */
+function markWords(def: LsCaptureSectionDef, patch: RunMarkPatch): string {
+  const scale = (name: string, v: number | null | undefined) =>
+    v === undefined ? "" : v === null ? `no ${name}` : `${name} ${v}/${RUN_SCALE_MAX}`;
+  const votes = def.votesLabel?.toLowerCase();
+  const parts = [
+    patch.votes === undefined
+      ? ""
+      : patch.votes === null
+        ? `no ${votes ?? "votes"}`
+        : votes
+          ? `${votes} ${patch.votes}`
+          : countWords(patch.votes, "vote"),
+    scale("strength", patch.strength),
+    patch.colour === undefined ? "" : patch.colour ? COLOUR_LABEL[patch.colour] : "no colour",
+    scale("effort", patch.effort),
+    scale("impact", patch.impact),
+  ];
+  return parts.filter(Boolean).join(", ");
+}
+
+/**
+ * mark_items' confirm card line: the run by its title, then the first
+ * lines marked, each by its words with what it gets in the run's own words
+ * ("“Rewrite the app for watches” (Wow)"). It reads mark_items' own plan,
+ * so a mark it would skip isn't named; null, for the arguments read one by
+ * one, when mark_items would refuse.
+ */
+async function markItemsDetail(params: MarkItemsInput): Promise<string | null> {
+  const plan = planMarks(await writableRun(browserRuns, params.runId), params.marks);
+  if ("reason" in plan) return null;
+  const lines = plan.applied.map((a) => `${quotedWords(a.text)} (${markWords(a.def, a.patch)})`);
+  return detailLine([
+    ["Run", quotedWords(plan.run.title)],
+    ["Marks", shownList(lines)],
+  ]);
 }
 
 registry.register({
@@ -595,6 +747,7 @@ registry.register({
   name: "mark_items",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: markItemsDetail,
   description:
     "Mark up to 30 lines of a workshop run, by itemId (list_state lists them): votes (0-999), strength (1-5: Force Field's forces, STAR's qualities), colour (now | how | wow: How-Now-Wow's ideas), effort and impact (1-5: the Lightning Decision Jam's ideas); null takes a mark off. A line whose section doesn't take a mark it names, or a value off its scale, is skipped. Returns {updated, skipped}, or {updated: false, skipped, reason: 'not_found' | 'example' | 'no_match' | 'too_big'}.",
   paramsSchema: MarkItemsParams,
@@ -616,12 +769,27 @@ async function setRunStatus(store: RunStore, params: z.infer<typeof SetRunStatus
   return { set: true as const, status: params.status };
 }
 
+/**
+ * set_run_status' confirm card line: the run by its title. Null, for the
+ * arguments read one by one, when set_run_status would refuse (a run it
+ * can't find, or an example).
+ */
+async function setRunStatusDetail(
+  params: z.infer<typeof SetRunStatusParams>
+): Promise<string | null> {
+  const target = await writableRun(browserRuns, params.runId);
+  return "run" in target ? detailLine([["Run", quotedWords(target.run.title)]]) : null;
+}
+
 registry.register({
   id: "tool.liberating_structures.set_run_status",
   toolId: "tool.liberating_structures",
   name: "set_run_status",
   category: "write",
   requiresConfirmation: false,
+  // One verb either way, in the run's own buttons' words (Done, Reopen).
+  confirmLabel: ({ status }) => (status === "done" ? "Mark this run done" : "Reopen this run"),
+  confirmDetail: setRunStatusDetail,
   description:
     "Mark a workshop run done, or open it again. Params: runId, status (open | done). Returns {set: true, status}, or {set: false, reason: 'not_found' | 'example'}.",
   paramsSchema: SetRunStatusParams,

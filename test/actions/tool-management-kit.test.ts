@@ -9,7 +9,9 @@
  *      left out of the totals; personal sorts as counts only, from rows full
  *      of planted names that never come back
  *   3. create_board / add_areas / set_level: the writes as the page does
- *      them, and every refusal named as {flag: false, reason}
+ *      them, and every refusal named as {flag: false, reason}; add_areas'
+ *      confirm card names the board and quotes the areas; set_level's names
+ *      the area and the level's label, and what a null clears
  *   4. the MCP path reads and writes the user's rows
  */
 
@@ -563,6 +565,41 @@ describe("tool.management_kit.add_areas", () => {
     expect(await add("dlg_1", "TOOLS")).toEqual({ added: false, reason: "nothing_new" });
     expect(stored(exampleId("dlg"))!.areas).toEqual([]);
   });
+
+  it("names the board and quotes the areas it adds on the confirm card, null when it would refuse", async () => {
+    const action = registry.get("tool.management_kit.add_areas")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    const full = Array.from({ length: MANAGEMENT_KIT_MAX.areas }, (_, i) => area(`x${i}`, `A${i}`));
+    useWorkspaceStore.setState({
+      delegationBoards: [
+        board("dlg_1", [area("a1", "Tools")]),
+        board("dlg_2", [], { title: "Payments" }),
+        board("dlg_full", full),
+        board(exampleId("dlg"), []),
+      ],
+    });
+    // The areas by their words, a repeated one counted, never shown.
+    expect(
+      await detail({
+        boardId: "dlg_1",
+        areas: [
+          { text: "tools" },
+          { text: "Hours", situation: "Summer rota" },
+          { text: "Who we hire" },
+          { text: "Budget" },
+        ],
+      })
+    ).toBe("Board: “Checkout” · Areas: “Hours”, “Who we hire” and 1 more · 1 area skipped");
+    expect(await detail({ boardId: "dlg_2", areas: [{ text: "Tools" }] })).toBe(
+      "Board: “Payments” · Areas: “Tools”"
+    );
+    // add_areas would refuse: the card falls back to its own reading.
+    expect(await detail({ boardId: "missing", areas: [{ text: "New" }] })).toBeNull();
+    expect(await detail({ boardId: exampleId("dlg"), areas: [{ text: "New" }] })).toBeNull();
+    expect(await detail({ boardId: "dlg_full", areas: [{ text: "New" }] })).toBeNull();
+    expect(await detail({ boardId: "dlg_1", areas: [{ text: "TOOLS" }] })).toBeNull();
+  });
 });
 
 describe("tool.management_kit.set_level", () => {
@@ -621,6 +658,43 @@ describe("tool.management_kit.set_level", () => {
         level: 8,
       }).success
     ).toBe(false);
+  });
+
+  it("names the area and the level's label on the confirm card, and says what a null clears", async () => {
+    const action = registry.get("tool.management_kit.set_level")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    useWorkspaceStore.setState({
+      delegationBoards: [
+        board("dlg_1", [
+          area("a1", "Which tools we use", { level: 3, agreedAt: AT, reviewBy: "2027-01-10" }),
+          area("a2", "Hiring"),
+        ]),
+        board(exampleId("dlg"), [area("e1", "Hours")]),
+      ],
+    });
+    const at = { boardId: "dlg_1", areaId: "a1" };
+    // The level by its label, where the card said "Level: 6".
+    const card = await detail({ ...at, level: 6, reviewBy: "2027-02-01" });
+    expect(card).toBe(
+      "Area: “Which tools we use” · Level: 6 Inquire: team decides, then reports · Check again by: 1 Feb 2027"
+    );
+    expect(card).not.toContain("a1");
+    expect(await detail({ ...at, level: 4 })).toBe(
+      "Area: “Which tools we use” · Level: 4 Agree: one decision, made jointly"
+    );
+    expect(await detail({ ...at, level: 4, reviewBy: null })).toBe(
+      "Area: “Which tools we use” · Level: 4 Agree: one decision, made jointly · Clears the check-again day"
+    );
+    // A null level clears it, its check-again day with it: the card said nothing.
+    expect(await detail({ ...at, level: null })).toBe(
+      "Area: “Which tools we use” · Clears the level"
+    );
+    // set_level would refuse: the card falls back to its own reading.
+    expect(await detail({ ...at, boardId: "missing", level: 2 })).toBeNull();
+    expect(await detail({ ...at, areaId: "missing", level: 2 })).toBeNull();
+    expect(await detail({ boardId: exampleId("dlg"), areaId: "e1", level: 2 })).toBeNull();
+    expect(await detail({ ...at, level: 2, reviewBy: "2027-02-30" })).toBeNull();
   });
 
   it("reads and writes the user's rows over MCP, with the agreement's rules", async () => {

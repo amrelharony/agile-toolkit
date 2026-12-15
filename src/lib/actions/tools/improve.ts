@@ -33,6 +33,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import { dateWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -51,6 +52,8 @@ import { latestCheckInDay } from "@/lib/okrs/progress";
 import { readAnalyses } from "@/lib/root-cause/model";
 import { todayIso } from "@/lib/sprints/series";
 import {
+  METHOD_LABEL,
+  STEP_STATUS_LABEL,
   coachingDue,
   fitsRow,
   gapsIn,
@@ -60,6 +63,8 @@ import {
   newestFirst,
   progressToTarget,
   readImprovement,
+  stepLabel,
+  valueText,
   readImprovements,
   stepDoneIn,
   withObstacle,
@@ -244,9 +249,25 @@ const AddStepParams = z.object({
     .describe("The obstacle a Kata experiment works on (see list_state)."),
 });
 
-async function addStep(store: Store, params: z.infer<typeof AddStepParams>) {
+/** An improvement as a confirm card names it: headed by its method ("A3"), by its title. */
+const itemField = (item: Improvement): DetailField => [
+  METHOD_LABEL[item.method],
+  quotedWords(item.title),
+];
+
+/** A step's words as a confirm card says them: given, quoted; "" clears ("Clears what happened"). */
+const textField = (label: string, text: string): DetailField =>
+  text ? [label, quotedWords(text)] : [`Clears ${label.toLowerCase()}`, ""];
+
+/**
+ * What add_step writes: the improvement, the new step's id and the
+ * improvement with it; or why not (no such improvement, a full list, an
+ * obstacle that isn't there, a due day off the calendar, a record too big
+ * to save). Shared with its confirm line.
+ */
+async function planStep(store: Store, params: z.infer<typeof AddStepParams>) {
   const item = await load(store, params.itemId);
-  if (!item) return { added: false as const, reason: "not_found" as const };
+  if (!item) return { reason: "not_found" as const };
   const stepId = nanoid(8);
   const changed = withStep(
     item,
@@ -265,11 +286,40 @@ async function addStep(store: Store, params: z.infer<typeof AddStepParams>) {
       changed.reason === "unknown_obstacle" || changed.reason === "list_full"
         ? changed.reason
         : ("bad_date" as const);
-    return { added: false as const, reason };
+    return { reason };
   }
-  if (!(await save(store, changed.item)))
-    return { added: false as const, reason: "too_big" as const };
-  return { added: true as const, stepId, count: changed.item.steps.length };
+  if (!fitsRow(changed.item)) return { reason: "too_big" as const };
+  return { item, stepId, next: changed.item };
+}
+
+async function addStep(store: Store, params: z.infer<typeof AddStepParams>) {
+  const plan = await planStep(store, params);
+  if ("reason" in plan) return { added: false as const, reason: plan.reason };
+  if (!(await save(store, plan.next))) return { added: false as const, reason: "too_big" as const };
+  return { added: true as const, stepId: plan.stepId, count: plan.next.steps.length };
+}
+
+/**
+ * add_step's confirm card line: the improvement by its title, the new step
+ * as the page heads it ("Experiment 3: “Pair on reviews”"), then what the
+ * team expects, the obstacle it works on, its owner and due day, as given.
+ * Never an id. Null, for the arguments read one by one, when add_step would
+ * refuse.
+ */
+async function addStepDetail(params: z.infer<typeof AddStepParams>): Promise<string | null> {
+  const plan = await planStep(browserStore, params);
+  if ("reason" in plan) return null;
+  const { item } = plan;
+  const fields: DetailField[] = [
+    itemField(item),
+    [stepLabel(item.method, item.steps.length), quotedWords(params.text)],
+  ];
+  if (params.expect) fields.push(["What we expect", quotedWords(params.expect)]);
+  const obstacle = item.obstacles.find((o) => o.id === params.obstacleId);
+  if (obstacle) fields.push(["Works on", quotedWords(obstacle.text)]);
+  if (params.owner) fields.push(["Owner", params.owner]);
+  if (params.due) fields.push(["Due", dateWords(params.due) ?? params.due]);
+  return detailLine(fields);
 }
 
 // ──────── tool.improve.add_step ────────
@@ -282,6 +332,7 @@ registry.register({
   description:
     "Add a planned step to an improvement: a countermeasure on an A3 (with an owner and a due day) or the next experiment on a Kata (with what the team expects, and the obstacle it works on). Returns {added: true, stepId, count}, or {added: false, reason: 'not_found' | 'list_full' (50 steps at most) | 'unknown_obstacle' | 'bad_date' (a due day that isn't on the calendar) | 'too_big' (the record would pass one saved row)}. Sending a countermeasure to Retro Actions or the backlog is done on the page.",
   paramsSchema: AddStepParams,
+  confirmDetail: addStepDetail,
   handler: (params) => addStep(browserStore, params),
   mcpHandler: (params, ctx) => addStep(serverStore(ctx.userId), params),
 });
@@ -298,9 +349,14 @@ const RecordResultParams = z.object({
   learned: z.string().trim().max(TOOL_TEXT_MAX.text).optional().describe("What the team learned."),
 });
 
-async function recordResult(store: Store, params: z.infer<typeof RecordResultParams>) {
+/**
+ * What record_result writes: the improvement and the improvement with the
+ * step changed; or why not (no such improvement or step, a Kata try with
+ * nothing expected, a record too big to save). Shared with its confirm line.
+ */
+async function planResult(store: Store, params: z.infer<typeof RecordResultParams>) {
   const item = await load(store, params.itemId);
-  if (!item) return { updated: false as const, reason: "not_found" as const };
+  if (!item) return { reason: "not_found" as const };
   const changed = withStepPatch(
     item,
     params.stepId,
@@ -314,13 +370,45 @@ async function recordResult(store: Store, params: z.infer<typeof RecordResultPar
   );
   if (!changed.ok) {
     const reason = changed.reason === "needs_expect" ? changed.reason : "unknown_step";
-    return { updated: false as const, reason };
+    return { reason };
   }
-  if (!(await save(store, changed.item))) {
+  if (!fitsRow(changed.item)) return { reason: "too_big" as const };
+  return { item, next: changed.item };
+}
+
+async function recordResult(store: Store, params: z.infer<typeof RecordResultParams>) {
+  const plan = await planResult(store, params);
+  if ("reason" in plan) return { updated: false as const, reason: plan.reason };
+  if (!(await save(store, plan.next))) {
     return { updated: false as const, reason: "too_big" as const };
   }
-  const step = changed.item.steps.find((s) => s.id === params.stepId);
+  const step = plan.next.steps.find((s) => s.id === params.stepId);
   return { updated: true as const, status: step?.status ?? "planned" };
+}
+
+/**
+ * record_result's confirm card line: the improvement by its title, the step
+ * as the page heads it with its words, then each field given in the step's
+ * own words ("Status: Done", "What happened: “…”"; an empty one "Clears
+ * what happened"). Never an id. Null, for the arguments read one by one,
+ * when record_result would refuse.
+ */
+async function recordResultDetail(
+  params: z.infer<typeof RecordResultParams>
+): Promise<string | null> {
+  const plan = await planResult(browserStore, params);
+  if ("reason" in plan) return null;
+  const { item } = plan;
+  const index = item.steps.findIndex((s) => s.id === params.stepId);
+  const fields: DetailField[] = [
+    itemField(item),
+    [stepLabel(item.method, index), quotedWords(item.steps[index]?.text ?? "")],
+  ];
+  if (params.status) fields.push(["Status", STEP_STATUS_LABEL[params.status]]);
+  if (params.expect !== undefined) fields.push(textField("What we expect", params.expect));
+  if (params.result !== undefined) fields.push(textField("What happened", params.result));
+  if (params.learned !== undefined) fields.push(textField("What we learned", params.learned));
+  return detailLine(fields);
 }
 
 // ──────── tool.improve.record_result ────────
@@ -333,6 +421,7 @@ registry.register({
   description:
     "Record how a step went: its status, what the team expected, what happened and what it learned (fields left out stay; an empty string clears one). A Kata experiment can't be running or done without what the team expects. Returns {updated: true, status}, or {updated: false, reason: 'not_found' | 'unknown_step' | 'needs_expect' | 'too_big'}.",
   paramsSchema: RecordResultParams,
+  confirmDetail: recordResultDetail,
   handler: (params) => recordResult(browserStore, params),
   mcpHandler: (params, ctx) => recordResult(serverStore(ctx.userId), params),
 });
@@ -344,27 +433,60 @@ const LogReadingParams = z.object({
   note: z.string().trim().max(TOOL_TEXT_MAX.short).optional().describe("A short note."),
 });
 
-async function logReading(store: Store, params: z.infer<typeof LogReadingParams>) {
+/**
+ * What log_reading writes: the improvement, the day and the improvement
+ * with the reading; or why not (no such improvement, a full list, a later
+ * day or one off the calendar, a record too big to save). Shared with its
+ * confirm line.
+ */
+async function planReading(store: Store, params: z.infer<typeof LogReadingParams>) {
   const item = await load(store, params.itemId);
-  if (!item) return { added: false as const, reason: "not_found" as const };
+  if (!item) return { reason: "not_found" as const };
+  const date = params.date ?? todayIso();
   const changed = withReading(
     item,
-    { date: params.date ?? todayIso(), value: params.value, note: params.note },
+    { date, value: params.value, note: params.note },
     nanoid(8),
     nowIso(),
     store.latestDay()
   );
   if (!changed.ok) {
     const reason = changed.reason === "bad_value" ? ("bad_date" as const) : changed.reason;
-    return { added: false as const, reason };
+    return { reason };
   }
-  if (!(await save(store, changed.item)))
-    return { added: false as const, reason: "too_big" as const };
+  if (!fitsRow(changed.item)) return { reason: "too_big" as const };
+  return { item, date, next: changed.item };
+}
+
+async function logReading(store: Store, params: z.infer<typeof LogReadingParams>) {
+  const plan = await planReading(store, params);
+  if ("reason" in plan) return { added: false as const, reason: plan.reason };
+  if (!(await save(store, plan.next))) return { added: false as const, reason: "too_big" as const };
   return {
     added: true as const,
-    count: changed.item.readings.length,
-    progressPct: progressToTarget(changed.item),
+    count: plan.next.readings.length,
+    progressPct: progressToTarget(plan.next),
   };
+}
+
+/**
+ * log_reading's confirm card line: the improvement by its title, the
+ * reading in its target's unit and its day, as the run chart says it ("19
+ * h on 8 Dec 2026"), and the note. Never an id. Null, for the arguments
+ * read one by one, when log_reading would refuse.
+ */
+async function logReadingDetail(params: z.infer<typeof LogReadingParams>): Promise<string | null> {
+  const plan = await planReading(browserStore, params);
+  if ("reason" in plan) return null;
+  const { item, date } = plan;
+  const unit = item.target.unit ?? item.current.unit;
+  const fields: DetailField[] = [
+    itemField(item),
+    ["Reading", `${valueText({ value: params.value, unit })} on ${dateWords(date)}`],
+  ];
+  const note = quotedWords(params.note ?? "");
+  if (note) fields.push(["Note", note]);
+  return detailLine(fields);
 }
 
 // ──────── tool.improve.log_reading ────────
@@ -377,6 +499,7 @@ registry.register({
   description:
     "Log a dated reading of an improvement's number (the one its target names). The day defaults to today and can be earlier, never later. Returns {added: true, count, progressPct|null}, or {added: false, reason: 'not_found' | 'list_full' (100 readings at most) | 'future_date' | 'bad_date' (a day that isn't on the calendar) | 'too_big'}.",
   paramsSchema: LogReadingParams,
+  confirmDetail: logReadingDetail,
   handler: (params) => logReading(browserStore, params),
   mcpHandler: (params, ctx) => logReading(serverStore(ctx.userId), params),
 });
@@ -391,18 +514,42 @@ const AddObstacleParams = z.object({
     .describe("Something in the way of the Kata's target."),
 });
 
-async function addObstacle(store: Store, params: z.infer<typeof AddObstacleParams>) {
+/**
+ * What add_obstacle writes: the Kata, the new obstacle's id and the Kata
+ * with it; or why not (no such improvement, an A3, a full list, a record
+ * too big to save). Shared with its confirm line.
+ */
+async function planObstacle(store: Store, params: z.infer<typeof AddObstacleParams>) {
   const item = await load(store, params.itemId);
-  if (!item) return { added: false as const, reason: "not_found" as const };
+  if (!item) return { reason: "not_found" as const };
   const obstacleId = nanoid(8);
   const changed = withObstacle(item, params.text, obstacleId, nowIso());
   if (!changed.ok) {
     const reason = changed.reason === "not_kata" ? changed.reason : "list_full";
-    return { added: false as const, reason };
+    return { reason };
   }
-  if (!(await save(store, changed.item)))
-    return { added: false as const, reason: "too_big" as const };
-  return { added: true as const, obstacleId, count: changed.item.obstacles.length };
+  if (!fitsRow(changed.item)) return { reason: "too_big" as const };
+  return { item, obstacleId, next: changed.item };
+}
+
+async function addObstacle(store: Store, params: z.infer<typeof AddObstacleParams>) {
+  const plan = await planObstacle(store, params);
+  if ("reason" in plan) return { added: false as const, reason: plan.reason };
+  if (!(await save(store, plan.next))) return { added: false as const, reason: "too_big" as const };
+  return { added: true as const, obstacleId: plan.obstacleId, count: plan.next.obstacles.length };
+}
+
+/**
+ * add_obstacle's confirm card line: the Kata by its title and the obstacle
+ * by its words. Never an id. Null, for the arguments read one by one, when
+ * add_obstacle would refuse.
+ */
+async function addObstacleDetail(
+  params: z.infer<typeof AddObstacleParams>
+): Promise<string | null> {
+  const plan = await planObstacle(browserStore, params);
+  if ("reason" in plan) return null;
+  return detailLine([itemField(plan.item), ["Obstacle", quotedWords(params.text)]]);
 }
 
 // ──────── tool.improve.add_obstacle ────────
@@ -415,6 +562,7 @@ registry.register({
   description:
     "Add an obstacle to an Improvement Kata, open. Picking the one being worked on is done on the page (or with workspace.improvement.update: at most one is 'working'). Returns {added: true, obstacleId, count}, or {added: false, reason: 'not_found' | 'not_kata' | 'list_full' (30 at most) | 'too_big'}.",
   paramsSchema: AddObstacleParams,
+  confirmDetail: addObstacleDetail,
   handler: (params) => addObstacle(browserStore, params),
   mcpHandler: (params, ctx) => addObstacle(serverStore(ctx.userId), params),
 });

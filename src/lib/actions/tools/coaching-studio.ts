@@ -31,11 +31,20 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import {
+  countWords,
+  dateWords,
+  detailLine,
+  quotedList,
+  quotedWords,
+  shownList,
+  type DetailField,
+} from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import { builtInDeck } from "@/lib/card-decks/decks";
 import { reviewDue } from "@/lib/coaching/agreement";
-import { COACH_FORMATS, coachStep, commitmentStep } from "@/lib/coaching/models";
+import { COACH_FORMATS, coachStep, commitmentStep, type CoachStepDef } from "@/lib/coaching/models";
 import {
   agreementLabel,
   blankSession,
@@ -56,7 +65,13 @@ import {
 } from "@/lib/coaching/model";
 import { readPracticePlans, readStanceReadings } from "@/lib/coaching/rows";
 import { OWN_SCENE, sceneById } from "@/lib/coaching/scenes";
-import { latestReading, misreadShare, sharesOf, validateReading } from "@/lib/coaching/stances";
+import {
+  latestReading,
+  misreadShare,
+  sharesOf,
+  stanceInfo,
+  validateReading,
+} from "@/lib/coaching/stances";
 import { lineKey, roomLeft } from "@/lib/sectioned/model";
 import { todayIso } from "@/lib/sprints/series";
 import {
@@ -374,17 +389,27 @@ async function ownSession(
   return { session };
 }
 
-async function addLines(store: Store, params: z.infer<typeof AddLinesParams>) {
-  const found = await ownSession(store, params.sessionId);
-  if (!("session" in found)) return refuse(found.reason);
+/**
+ * The session with add_lines' lines in its step, the step, the session as
+ * it is and the lines that go in (a line the step holds is skipped, and
+ * the rest cut to its room), or why not. Shared with its confirm line, so
+ * the card reads the rules the write does.
+ */
+function planAddLines(
+  found: Awaited<ReturnType<typeof ownSession>>,
+  params: z.infer<typeof AddLinesParams>
+):
+  | { session: CoachingSession; def: CoachStepDef; added: CoachingItem[]; next: CoachingSession }
+  | { reason: AddReason } {
+  if (!("session" in found)) return { reason: found.reason };
   const s = found.session;
-  if (s.status === "done") return refuse("done");
+  if (s.status === "done") return { reason: "done" };
   const def = coachStep(s.model, params.step);
-  if (!def) return refuse("unknown_step");
+  if (!def) return { reason: "unknown_step" };
   const due = def.commitment ? params.due : undefined;
-  if (due && !isDay(due)) return refuse("bad_date");
+  if (due && !isDay(due)) return { reason: "bad_date" };
   const current = stepItems(s, def.id);
-  if (roomLeft(def, current) === 0) return refuse("full");
+  if (roomLeft(def, current) === 0) return { reason: "full" };
   const seen = new Set(current.map((i) => lineKey(i.text)));
   let room = roomLeft(def, current);
   const added: CoachingItem[] = [];
@@ -402,11 +427,38 @@ async function addLines(store: Store, params: z.infer<typeof AddLinesParams>) {
     added.push({ id: newCoachingItemId(), text, ...(due ? { due } : {}) });
     room--;
   }
-  if (added.length === 0) return refuse(duplicates > 0 ? "duplicate" : "full");
+  if (added.length === 0) return { reason: duplicates > 0 ? "duplicate" : "full" };
   const next = withStepItems(s, def.id, [...current, ...added], nowIso());
-  if (!fitsRow(next)) return refuse("too_large");
-  await store.putSession(next);
-  return { added: true as const, count: added.length, skipped: params.lines.length - added.length };
+  if (!fitsRow(next)) return { reason: "too_large" };
+  return { session: s, def, added, next };
+}
+
+async function addLines(store: Store, params: z.infer<typeof AddLinesParams>) {
+  const plan = planAddLines(await ownSession(store, params.sessionId), params);
+  if ("reason" in plan) return refuse(plan.reason);
+  await store.putSession(plan.next);
+  const count = plan.added.length;
+  return { added: true as const, count, skipped: params.lines.length - count };
+}
+
+/**
+ * add_lines' confirm card line: the session by its title, the step by the
+ * label its card shows ("Reality", not "reality"), and the first lines that
+ * go in, with the action step's due day as the step shows it ("by 12 Dec
+ * 2026"). It reads add_lines' own plan; null, for the arguments read one by
+ * one, when add_lines would refuse.
+ */
+async function addLinesDetail(params: z.infer<typeof AddLinesParams>): Promise<string | null> {
+  const plan = planAddLines(await ownSession(browserStore, params.sessionId), params);
+  if ("reason" in plan) return null;
+  const due = plan.added[0]?.due;
+  const day = due ? dateWords(due) : null;
+  const lines = quotedList(plan.added.map((i) => i.text));
+  return detailLine([
+    ["Session", quotedWords(plan.session.title)],
+    ["Step", plan.def.label],
+    ["Lines", day ? `${lines}, by ${day}` : lines],
+  ]);
 }
 
 // ──────── tool.coaching_studio.add_lines ────────
@@ -416,6 +468,7 @@ registry.register({
   name: "add_lines",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: addLinesDetail,
   description: `Add lines to one step of your own coaching session (one about your own situation, still open), up to the room the step has left; a line it already holds is skipped. Your own sessions only: a session with someone you coach is never written by Amr. 'due' (YYYY-MM-DD) goes only on the action step (${COACH_MODELS.map((m) => `${COACH_FORMATS[m].name} ${commitmentStep(m).id}`).join(", ")}). Returns {added: true, count, skipped}, or {added: false, count: 0, reason}: 'not_found', 'example' (example sessions aren't changed), 'not_self' (a session with someone you coach), 'unknown_step', 'full', 'duplicate', 'done' (open it again first), 'too_large' or 'bad_date'.`,
   paramsSchema: AddLinesParams,
   handler: (params) => addLines(browserStore, params),
@@ -438,6 +491,16 @@ async function setStatus(store: Store, params: z.infer<typeof SetStatusParams>) 
   return { set: true as const, status: params.status };
 }
 
+/**
+ * set_status' confirm card line: the session by its title. Null, for the
+ * arguments read one by one, when set_status would refuse (a session it
+ * can't find, an example, or one with someone you coach).
+ */
+async function setStatusDetail(params: z.infer<typeof SetStatusParams>): Promise<string | null> {
+  const found = await ownSession(browserStore, params.sessionId);
+  return "session" in found ? detailLine([["Session", quotedWords(found.session.title)]]) : null;
+}
+
 // ──────── tool.coaching_studio.set_status ────────
 registry.register({
   id: "tool.coaching_studio.set_status",
@@ -445,6 +508,10 @@ registry.register({
   name: "set_status",
   category: "write",
   requiresConfirmation: false,
+  // One verb either way, in the session's own buttons' words (Mark done, Open again).
+  confirmLabel: ({ status }) =>
+    status === "done" ? "Mark this session done" : "Open this session again",
+  confirmDetail: setStatusDetail,
   description:
     "Mark your own coaching session done, or open it again. Your own sessions only: a session with someone you coach is changed on the page. Returns {set: true, status}, or {set: false, reason: 'not_found' | 'example' | 'not_self'}.",
   paramsSchema: SetStatusParams,
@@ -481,35 +548,75 @@ const latestReadingDay = (onServer: boolean): string =>
 
 const isStance = (id: string): id is StanceId => (STANCE_IDS as readonly string[]).includes(id);
 
-async function logStances(
-  store: Store,
-  params: z.infer<typeof LogStancesParams>,
+type LogStancesInput = z.infer<typeof LogStancesParams>;
+
+/**
+ * The reading log_stances saves, or why not. Shared with its confirm line,
+ * so the card reads the rules the write does.
+ */
+function planReading(
+  params: LogStancesInput,
   onServer: boolean
-) {
+):
+  | { reading: StanceReading }
+  | { refused: "unknown_stance" | "bad_date" }
+  | { refused: "bad_total"; left: number } {
   const keys = Object.keys(params.points);
-  if (keys.some((k) => !isStance(k))) {
-    return { logged: false as const, reason: "unknown_stance" as const };
-  }
+  if (keys.some((k) => !isStance(k))) return { refused: "unknown_stance" };
   const points: Partial<Record<StanceId, number>> = {};
   for (const k of keys) if (isStance(k)) points[k] = params.points[k];
   const checked = validateReading(points);
-  if (!checked.ok)
-    return { logged: false as const, reason: "bad_total" as const, left: checked.left };
+  if (!checked.ok) return { refused: "bad_total", left: checked.left };
   // A reading records time already spent. A day still to come would stay the
   // latest reading, and quiet the stances next step, until that day came.
   if (params.date && (!isDay(params.date) || params.date > latestReadingDay(onServer)))
-    return { logged: false as const, reason: "bad_date" as const };
+    return { refused: "bad_date" };
   const note = params.note ? cutText(params.note.trim(), COACHING_MAX.note) : "";
-  const reading: StanceReading = {
-    id: newReadingId(),
-    date: params.date ?? todayIso(),
-    source: "self",
-    points: checked.points,
-    ...(note ? { note } : {}),
-    createdAt: nowIso(),
+  return {
+    reading: {
+      id: newReadingId(),
+      date: params.date ?? todayIso(),
+      source: "self",
+      points: checked.points,
+      ...(note ? { note } : {}),
+      createdAt: nowIso(),
+    },
   };
+}
+
+async function logStances(store: Store, params: LogStancesInput, onServer: boolean) {
+  const plan = planReading(params, onServer);
+  if ("refused" in plan) {
+    return plan.refused === "bad_total"
+      ? { logged: false as const, reason: plan.refused, left: plan.left }
+      : { logged: false as const, reason: plan.refused };
+  }
+  const { reading } = plan;
   await store.putReading(reading);
   return { logged: true as const, readingId: reading.id, misreadShare: misreadShare(reading) };
+}
+
+/**
+ * log_stances' confirm card line: the stances by their names on the page,
+ * most points first, with their points ("Coach (8 points), Facilitator (6
+ * points) and 2 more"), then the day when one is given and the note. It
+ * reads log_stances' own plan; null, for the arguments read one by one,
+ * when log_stances would refuse.
+ */
+async function logStancesDetail(params: LogStancesInput): Promise<string | null> {
+  const plan = planReading(params, false);
+  if ("refused" in plan) return null;
+  const { reading } = plan;
+  const spread = STANCE_IDS.flatMap((id) => {
+    const n = reading.points[id] ?? 0;
+    return n > 0 ? [{ id, n }] : [];
+  })
+    .sort((a, b) => b.n - a.n)
+    .map(({ id, n }) => `${stanceInfo(id).name} (${countWords(n, "point")})`);
+  const fields: DetailField[] = [["Stances", shownList(spread)]];
+  if (params.date) fields.push(["Day", dateWords(reading.date) ?? reading.date]);
+  if (reading.note) fields.push(["Note", quotedWords(reading.note)]);
+  return detailLine(fields);
 }
 
 // ──────── tool.coaching_studio.log_stances ────────
@@ -521,6 +628,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Log where your own time went as a Scrum Master: ${COACHING_MAX.readingPoints} whole points spread over the stances (the eight, then the four easy to slip into: note-taker, process-police, team-boss, go-between). Returns {logged: true, readingId, misreadShare (the four's whole percent)}, or {logged: false, reason: 'bad_total' (the points don't add up to ${COACHING_MAX.readingPoints}; left says how many are still to spread) | 'unknown_stance' | 'bad_date' (not a day, or one still to come)}.`,
   paramsSchema: LogStancesParams,
+  confirmDetail: logStancesDetail,
   handler: (params) => logStances(browserStore, params, false),
   mcpHandler: (params, ctx) => logStances(serverStore(ctx.userId), params, true),
 });

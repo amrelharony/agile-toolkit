@@ -458,6 +458,64 @@ describe("tool.open_space writes", () => {
     });
   });
 
+  it("names the event and quotes the sessions add_sessions adds on the confirm card", async () => {
+    const action = registry.get("tool.open_space.add_sessions")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    seed(event({ sessions: [session("a", "Flaky tests")] }), event({ id: "example-os-event" }));
+    expect(
+      await detail({
+        eventId: "ospace_1",
+        sessions: [
+          { title: "flaky TESTS" },
+          { title: "Docs", convener: "Ana" },
+          { title: "Pairing" },
+          { title: "docs" },
+          { title: "On-call" },
+        ],
+      })
+    ).toBe("Event: “Guild day” · Sessions: “Docs”, “Pairing” and 1 more");
+    // The card reads the plan only: nothing is written.
+    expect(stored().sessions).toHaveLength(1);
+    // add_sessions would refuse: the card falls back to its own reading.
+    const one = [{ title: "X" }];
+    expect(await detail({ eventId: "ospace_1", sessions: [{ title: "Flaky tests" }] })).toBeNull();
+    expect(await detail({ eventId: "nope", sessions: one })).toBeNull();
+    expect(await detail({ eventId: "example-os-event", sessions: one })).toBeNull();
+    seed(event({ sessions: Array.from({ length: 48 }, (_, i) => session(`s${i}`, `S${i}`)) }));
+    expect(await detail({ eventId: "ospace_1", sessions: one })).toBeNull();
+  });
+
+  it("names the session and quotes the notes and actions add_notes adds on the confirm card", async () => {
+    const action = registry.get("tool.open_space.add_notes")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    seed(event({ sessions: [session("a", "Tests", { notes: ["One"] })] }));
+    expect(
+      await detail({
+        eventId: "ospace_1",
+        sessionId: "a",
+        notes: ["one", "Two"],
+        actions: [{ text: "Quarantine the flakiest", owner: "Bo" }, { text: "Ask QA" }],
+      })
+    ).toBe("Session: “Tests” · Notes: “Two” · Actions: “Quarantine the flakiest” (Bo), “Ask QA”");
+    expect(
+      await detail({ eventId: "ospace_1", sessionId: "a", actions: [{ text: "Ask QA" }] })
+    ).toBe("Session: “Tests” · Actions: “Ask QA”");
+    // The card reads the plan only: nothing is written.
+    expect(stored().sessions[0].notes).toEqual(["One"]);
+    // add_notes would refuse: the card falls back to its own reading.
+    expect(await detail({ eventId: "ospace_1", sessionId: "a", notes: ["ONE"] })).toBeNull();
+    expect(await detail({ eventId: "ospace_1", sessionId: "zz", notes: ["Two"] })).toBeNull();
+    expect(await detail({ eventId: "nope", sessionId: "a", notes: ["Two"] })).toBeNull();
+    seed(
+      event({
+        sessions: [session("a", "Tests", { notes: Array.from({ length: 6 }, (_, i) => `n${i}`) })],
+      })
+    );
+    expect(await detail({ eventId: "ospace_1", sessionId: "a", notes: ["More"] })).toBeNull();
+  });
+
   it("closes and reopens an event", async () => {
     seed(event());
     expect(await run("set_status", { eventId: "ospace_1", status: "closed" })).toEqual({
@@ -475,6 +533,21 @@ describe("tool.open_space writes", () => {
       set: false,
       reason: "example",
     });
+  });
+
+  it("names the event on the confirm card, and says whether it closes or reopens", async () => {
+    const action = registry.get("tool.open_space.set_status")!;
+    const label = (p: Record<string, unknown>) =>
+      (action.confirmLabel as (params: unknown) => string)(p);
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    seed(event(), event({ id: "example-os-event" }));
+    expect(label({ eventId: "ospace_1", status: "closed" })).toBe("Close this event");
+    expect(label({ eventId: "ospace_1", status: "open" })).toBe("Reopen this event");
+    expect(await detail({ eventId: "ospace_1", status: "closed" })).toBe("Event: “Guild day”");
+    // set_status would refuse: the card falls back to its own reading.
+    expect(await detail({ eventId: "example-os-event", status: "closed" })).toBeNull();
+    expect(await detail({ eventId: "ospace_9", status: "closed" })).toBeNull();
   });
 });
 

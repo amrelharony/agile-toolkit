@@ -45,6 +45,7 @@ import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
 import { TRACKER_FULL } from "@/lib/hypotheses/value";
 import { addDays } from "@/lib/flow/days";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { dateWords } from "@/lib/actions/confirm-words";
 import "@/lib/actions/tools/hypothesis-tracker";
 
 const TODAY = todayLocalISO();
@@ -451,6 +452,113 @@ describe("set_measured_by", () => {
       updated: false,
       reason: "not_found",
     });
+  });
+});
+
+describe("the confirm cards", () => {
+  const detail = (verb: string, p: Record<string, unknown>) =>
+    action(verb).confirmDetail!(action(verb).paramsSchema.parse(p) as never);
+
+  it("name the shipped work, the hypothesis and the measure, never an id", async () => {
+    seed([hyp("h1", { believe: "A shorter form lifts sign-ups" }), hyp("h2", { believe: "  " })], {
+      stories: [story("s1", { title: "Onboarding checklist" })],
+      productMetrics: [metric],
+    });
+    expect(
+      await detail("add_value_check", {
+        kind: "story",
+        id: "s1",
+        lookAfterDays: 14,
+        measuredBy: { kind: "metric", metricId: "m1" },
+        target: { direction: "increase", value: 55, unit: "teams", baseline: 45 },
+      })
+    ).toBe(
+      `Story: “Onboarding checklist” · Check on: ${dateWords(addDays(ago(5), 14) ?? "")} · Measured by: Weekly active teams (a product metric)`
+    );
+    expect(
+      await detail("add_value_check", {
+        kind: "story",
+        id: "s1",
+        measuredBy: { kind: "words", note: "Fewer support tickets" },
+      })
+    ).toBe(
+      `Story: “Onboarding checklist” · Check on: ${dateWords(addDays(ago(5), 30) ?? "")} · Measured by: “Fewer support tickets”`
+    );
+    expect(
+      await detail("set_measured_by", {
+        hypothesisId: "h1",
+        measuredBy: { kind: "metric", metricId: "m1" },
+      })
+    ).toBe(
+      "Hypothesis: “A shorter form lifts sign-ups” · Measured by: Weekly active teams (a product metric)"
+    );
+    expect(await detail("set_measured_by", { hypothesisId: "h2", measuredBy: null })).toBe(
+      "Hypothesis: “Untitled hypothesis” · Clears the measure"
+    );
+    // The verb would refuse: the card falls back to its own reading.
+    expect(
+      await detail("add_value_check", {
+        kind: "story",
+        id: "s1",
+        measuredBy: { kind: "metric", metricId: "m1" },
+      })
+    ).toBeNull();
+    expect(
+      await detail("add_value_check", {
+        kind: "story",
+        id: "nope",
+        measuredBy: { kind: "words", note: "x" },
+      })
+    ).toBeNull();
+    expect(
+      await detail("set_measured_by", {
+        hypothesisId: "h1",
+        measuredBy: { kind: "metric", metricId: "gone" },
+      })
+    ).toBeNull();
+    expect(await detail("set_measured_by", { hypothesisId: "x", measuredBy: null })).toBeNull();
+    await run("add_value_check", {
+      kind: "story",
+      id: "s1",
+      measuredBy: { kind: "words", note: "x" },
+    });
+    expect(
+      await detail("add_value_check", {
+        kind: "story",
+        id: "s1",
+        measuredBy: { kind: "words", note: "x" },
+      })
+    ).toBeNull();
+  });
+
+  it("name the hypothesis and its A/B test, and the result it sets", async () => {
+    const pct = hyp("h1", {
+      believe: "A shorter form lifts sign-ups",
+      target: { direction: "increase", value: 11.5, unit: "%", baseline: 10 },
+    });
+    seed([pct], { abTests: [abTest()] });
+    expect(await detail("use_ab_result", { hypothesisId: "h1" })).toBe(
+      "Hypothesis: “A shorter form lifts sign-ups” · A/B test: “Shorter form” · Measured result: 11.98%"
+    );
+    seed([pct], {
+      abTests: [
+        abTest({
+          variants: [
+            { id: "a", name: "A", visitors: 600, conversions: 48 },
+            { id: "b", name: "B", visitors: 600, conversions: 84 },
+          ],
+        }),
+      ],
+    });
+    expect(await detail("use_ab_result", { hypothesisId: "h1" })).toBe(
+      "Hypothesis: “A shorter form lifts sign-ups” · A/B test: “Shorter form”"
+    );
+    // use_ab_result would refuse: the card falls back to its own reading.
+    await run("use_ab_result", { hypothesisId: "h1" });
+    expect(await detail("use_ab_result", { hypothesisId: "h1" })).toBeNull();
+    seed([pct]);
+    expect(await detail("use_ab_result", { hypothesisId: "h1" })).toBeNull();
+    expect(await detail("use_ab_result", { hypothesisId: "x" })).toBeNull();
   });
 });
 

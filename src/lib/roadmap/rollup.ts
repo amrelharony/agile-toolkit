@@ -2,6 +2,15 @@ import type { Epic, Story } from "@/lib/stores/workspace-types";
 import { completionPct } from "@/lib/sprints/metrics";
 import { currentQuarterIndex, quarterIndex } from "./quarters";
 
+/**
+ * The epic's name as the page shows and announces it. The old blur editor
+ * saved a blank title, which left rows, bars and button names ("Edit ")
+ * with nothing to say.
+ */
+export function epicName(epic: Pick<Epic, "title">): string {
+  return (epic.title ?? "").trim() || "Untitled epic";
+}
+
 export const STORY_STATUS_LABEL: Record<Story["status"], string> = {
   backlog: "Backlog",
   todo: "To do",
