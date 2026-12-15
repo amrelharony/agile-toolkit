@@ -1,33 +1,56 @@
 "use client";
 
 /**
- * Text controls: text colour, a sticky's text colour, font size, font
- * family, and a text's bold and alignment. Each renders nothing when the
- * selection has nothing it edits.
+ * Text controls: a text's colour, the text size of stickies and texts
+ * (Auto, S, M, L, XL and a custom size), font family, and a text's bold
+ * and alignment. Which of them a selection gets is the registry's call
+ * (index.tsx); each draws only its controls, never a divider.
  */
 
-import { Bold, AlignLeft, AlignCenter, AlignRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ALargeSmall, AlignCenter, AlignLeft, AlignRight, Bold, Minus, Plus } from "lucide-react";
+import {
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import type {
   WhiteboardObject,
   WhiteboardSticky,
   WhiteboardText,
 } from "@/lib/stores/workspace-types";
+import { stickyDrawnFontSize } from "../../lib/fit-text";
 import {
   FONT_FAMILIES,
-  FONT_SIZES,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
+  FONT_SIZE_STEPS,
   PAINT_COLORS,
-  TOUCH,
   PaletteRow,
-  SectionDivider,
+  clampFontSize,
+  fontFamilyId,
+  nextFontSize,
   patchAll,
   sharedValue,
+  type FontFamilyId,
+  type FontSizeStepId,
   type SectionProps,
 } from "./shared";
+import {
+  BarPopover,
+  ChipButton,
+  IDLE,
+  Segmented,
+  ToggleButton,
+  controlBox,
+  useBarLayout,
+  type SegmentedOption,
+} from "./primitives";
 
 /** A text object's colour. */
 export function TextColorSection({ sel, onPatch }: SectionProps) {
   const { texts } = sel;
-  if (texts.length === 0) return null;
   return (
     <PaletteRow
       label="Color"
@@ -38,110 +61,334 @@ export function TextColorSection({ sel, onPatch }: SectionProps) {
   );
 }
 
-/** The text colour on a sticky. */
-export function StickyTextColorSection({ sel, onPatch }: SectionProps) {
-  const { stickies } = sel;
-  if (stickies.length === 0) return null;
+type SizeValue = "auto" | FontSizeStepId;
+
+/** The size a sticky or a text draws its text at (a sticky's long text fit: lib/fit-text). */
+function drawnFontSize(o: WhiteboardSticky | WhiteboardText): number {
+  return o.type === "sticky" ? stickyDrawnFontSize(o) : o.fontSize;
+}
+
+/** What the size control shows for a selection of stickies and texts. */
+export function readTextSize(targets: readonly (WhiteboardSticky | WhiteboardText)[]): {
+  /** The segment to mark: Auto, a named step, or none. */
+  value: SizeValue | null;
+  /** A size off the steps that every target has ("Custom 16"), or null. */
+  custom: number | null;
+  /** The size every target draws at, or null when they differ. */
+  drawn: number | null;
+} {
+  // "auto" for a sticky with no size of its own: it fits the note.
+  const shared = sharedValue(targets, (o) =>
+    o.fontSize === undefined ? "auto" : String(o.fontSize)
+  );
+  const step = FONT_SIZE_STEPS.find((s) => String(s.px) === shared);
+  const drawn = sharedValue(targets, (o) => String(drawnFontSize(o)));
+  return {
+    value: shared === "auto" ? "auto" : step ? step.id : null,
+    custom: shared !== null && shared !== "auto" && !step ? Number(shared) : null,
+    drawn: drawn === null ? null : Number(drawn),
+  };
+}
+
+/**
+ * Text size: Auto, S, M, L and XL, then a custom size. Auto (stickies only:
+ * a text's size is required) clears `fontSize`, so the note scales its
+ * text again, and is marked whenever a sticky has no size of its own; its
+ * tooltip says what that draws at (lib/sticky-font), long text's smaller
+ * size to fit included (lib/fit-text). A size off the steps shows as
+ * "Custom n" on the stepper, which reaches 10 to 96 px.
+ */
+export function SizeSection({ sel, onPatch }: SectionProps) {
+  const { stickies, texts } = sel;
+  const targets = [...stickies, ...texts];
+  const { value, custom, drawn } = readTextSize(targets);
+  const autos = stickies.map((o) => stickyDrawnFontSize(o, true));
+  const lo = Math.min(...autos);
+  const hi = Math.max(...autos);
+  const options: SegmentedOption<SizeValue>[] = FONT_SIZE_STEPS.map((s) => ({
+    value: s.id,
+    // Named from what it shows (WCAG 2.5.3), so "tap XL" finds it:
+    // "Small" for S, "XL, extra large" for XL.
+    name: s.name.startsWith(s.id) ? s.name : `${s.id}, ${s.name.toLowerCase()}`,
+    title: `${s.name} · ${s.px} px`,
+    label: s.id,
+  }));
+  if (texts.length === 0) {
+    options.unshift({
+      value: "auto",
+      name: "Auto",
+      title: lo === hi ? `Auto · ${lo} px` : `Auto · ${lo}–${hi} px`,
+      label: "Auto",
+    });
+  }
+  const sheet = useBarLayout() === "sheet";
   return (
-    <PaletteRow
-      label="Text"
-      colors={PAINT_COLORS}
-      current={sharedValue(stickies, (o) => o.textColor)}
-      onPick={(c) => patchAll(onPatch, stickies, { textColor: c } as Partial<WhiteboardSticky>)}
+    <div className={cn("flex items-center", sheet ? "flex-wrap gap-1" : "shrink-0 gap-0.5")}>
+      <Segmented
+        label="Font size"
+        options={options}
+        value={value}
+        onChange={(v) => {
+          if (v === "auto") {
+            patchAll(onPatch, stickies, { fontSize: undefined });
+            return;
+          }
+          const px = FONT_SIZE_STEPS.find((s) => s.id === v)?.px;
+          if (px !== undefined) patchAll(onPatch, targets, { fontSize: px });
+        }}
+        className="font-mono"
+      />
+      <SizeStepper
+        custom={custom}
+        drawn={drawn}
+        sizes={targets.map(drawnFontSize)}
+        onSize={(px) => patchAll(onPatch, targets, { fontSize: px })}
+        onStep={(dir) => stepEach(onPatch, targets, dir)}
+      />
+    </div>
+  );
+}
+
+/**
+ * Each of `targets` one rung up (1) or down (-1) the ladder from the size
+ * it draws at, as one undo step: a mix of sizes keeps its spread rather
+ * than all jumping to an end of the range. One already at that end (or
+ * past it, from before the range) is left as it is.
+ */
+function stepEach(
+  onPatch: SectionProps["onPatch"],
+  targets: readonly (WhiteboardSticky | WhiteboardText)[],
+  dir: 1 | -1
+): void {
+  const updates = targets.flatMap((o) => {
+    const from = drawnFontSize(o);
+    const next = clampFontSize(nextFontSize(from, dir));
+    if (dir > 0 ? next <= from : next >= from) return [];
+    return [{ id: o.id, patch: { fontSize: next } as Partial<WhiteboardObject> }];
+  });
+  if (updates.length > 0) onPatch(updates);
+}
+
+/**
+ * The custom size: a chip that reads "Custom n" when the size is off the
+ * steps, opening a − / field / + stepper. The buttons go up and down the
+ * ladder of usual sizes (shared FONT_SIZE_LADDER), each object from its
+ * own size when they differ (the field then says "Mixed"); the field
+ * takes any whole size from 10 to 96 px for them all, set on Enter or as
+ * focus leaves it, and left as it was on Escape.
+ */
+function SizeStepper({
+  custom,
+  drawn,
+  sizes,
+  onSize,
+  onStep,
+}: {
+  custom: number | null;
+  /** The size the selection draws at, or null when it differs. */
+  drawn: number | null;
+  /** The size each object draws at. */
+  sizes: readonly number[];
+  onSize: (px: number) => void;
+  /** Every object a rung up or down from its own size. */
+  onStep: (dir: 1 | -1) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const cancelledRef = useRef(false);
+  const layout = useBarLayout();
+  useEffect(() => {
+    if (open) setDraft(drawn === null ? "" : String(drawn));
+  }, [open, drawn]);
+  // An Escape with focus off the field (on − or +) leaves no blur to clear it.
+  useEffect(() => {
+    if (open) cancelledRef.current = false;
+  }, [open]);
+  const set = (px: number) => {
+    const next = clampFontSize(px);
+    setDraft(String(next));
+    if (next !== drawn) onSize(next);
+  };
+  const commitDraft = () => {
+    const n = Number(draft);
+    if (draft.trim() !== "" && Number.isFinite(n)) set(n);
+  };
+  // One size: the field shows where it went. A mix steps each its own way.
+  const step = (dir: 1 | -1) => {
+    if (drawn !== null) set(nextFontSize(drawn, dir));
+    else onStep(dir);
+  };
+  const smallest = Math.min(...sizes);
+  const largest = Math.max(...sizes);
+  const stepButton = cn(
+    controlBox(layout),
+    "flex items-center justify-center rounded transition-colors disabled:opacity-40",
+    IDLE
+  );
+  return (
+    <BarPopover
+      label="Custom size"
+      open={open}
+      onOpenChange={setOpen}
+      initialFocus={(root) => root?.querySelector("input") ?? null}
+      onEscape={() => {
+        cancelledRef.current = true;
+      }}
+      trigger={
+        <ChipButton
+          // Its name starts with what it shows ("Custom 16").
+          label={custom !== null ? `Custom ${custom} px` : "Custom size"}
+          title={custom !== null ? `Custom size · ${custom} px` : "Custom size (10–96 px)"}
+          pressed={custom !== null}
+          chevron={false}
+        >
+          {custom !== null ? (
+            <span className="whitespace-nowrap font-mono">Custom {custom}</span>
+          ) : (
+            <ALargeSmall className="h-4 w-4" aria-hidden="true" />
+          )}
+        </ChipButton>
+      }
+    >
+      <div role="group" aria-label="Custom size" className="flex items-center gap-1">
+        <button
+          type="button"
+          aria-label="Smaller"
+          title="Smaller"
+          disabled={largest <= FONT_SIZE_MIN}
+          onClick={() => step(-1)}
+          className={stepButton}
+        >
+          <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+        <input
+          type="number"
+          inputMode="numeric"
+          min={FONT_SIZE_MIN}
+          max={FONT_SIZE_MAX}
+          step={1}
+          aria-label="Font size in px"
+          placeholder={drawn === null ? "Mixed" : undefined}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            e.preventDefault();
+            commitDraft();
+          }}
+          onBlur={() => {
+            if (cancelledRef.current) cancelledRef.current = false;
+            else commitDraft();
+          }}
+          className="w-14 rounded border border-border bg-surface-deep px-1.5 py-1 text-center text-xs text-text focus:border-accent focus:outline-none"
+        />
+        <span className="text-xs text-sub">px</span>
+        <button
+          type="button"
+          aria-label="Larger"
+          title="Larger"
+          disabled={smallest >= FONT_SIZE_MAX}
+          onClick={() => step(1)}
+          className={stepButton}
+        >
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </div>
+    </BarPopover>
+  );
+}
+
+const FONT_OPTIONS: readonly SegmentedOption<FontFamilyId>[] = FONT_FAMILIES.map((f) => ({
+  value: f.id,
+  name: `Font ${f.label}`,
+  title: f.label,
+  label: f.label,
+  style: { fontFamily: f.value },
+}));
+
+/** The font every sticky and text shares, or null when they differ. */
+function readFont(sel: SectionProps["sel"]): FontFamilyId | null {
+  const id = sharedValue([...sel.stickies, ...sel.texts], (o) => fontFamilyId(o.fontFamily));
+  return id === null || id === "other" ? null : (id as FontFamilyId);
+}
+
+function setFont(sel: SectionProps["sel"], onPatch: SectionProps["onPatch"], id: string) {
+  const f = FONT_FAMILIES.find((x) => x.id === id);
+  if (!f) return;
+  patchAll(onPatch, [...sel.stickies, ...sel.texts], {
+    fontFamily: f.value,
+  } as Partial<WhiteboardObject>);
+}
+
+/** Font family: Sans, Serif or Mono, each shown in its own face. */
+export function FontFamilySection({ sel, onPatch }: SectionProps) {
+  return (
+    <Segmented
+      label="Font family"
+      options={FONT_OPTIONS}
+      value={readFont(sel)}
+      onChange={(id) => setFont(sel, onPatch, id)}
     />
   );
 }
 
-/** Font size — tighter button rhythm. Each size compares to the current
- * selected fontSize: active size gets the accent pill, others stay sub.
- * Without the active indicator, the previous 7 plain numbers looked like
- * decoration rather than a state picker. */
-export function FontSizeSection({ sel, onPatch }: SectionProps) {
-  const { stickies, texts } = sel;
-  if (stickies.length === 0 && texts.length === 0) return null;
+/** Font family as the ⋯ menu's rows, for a sticky's compact bar. */
+export function FontMenuRows({ sel, onPatch }: SectionProps) {
+  const current = readFont(sel);
   return (
-    <div className="flex items-center gap-0.5 shrink-0" role="group" aria-label="Font size">
-      {FONT_SIZES.map((s) => {
-        const activeSticky = stickies.length > 0 && stickies.every((o) => (o.fontSize ?? 16) === s);
-        const activeText = texts.length > 0 && texts.every((o) => o.fontSize === s);
-        const active = activeSticky || activeText;
-        return (
-          <button
-            key={s}
-            type="button"
-            aria-label={`Font size ${s}`}
-            aria-pressed={active}
-            title={`${s}px`}
-            onClick={() => {
-              if (stickies.length > 0)
-                patchAll(onPatch, stickies, { fontSize: s } as Partial<WhiteboardSticky>);
-              if (texts.length > 0)
-                patchAll(onPatch, texts, { fontSize: s } as Partial<WhiteboardText>);
-            }}
-            className={`${TOUCH} min-w-[22px] h-6 px-1 rounded text-xs font-mono transition-colors ${
-              active ? "bg-accent/20 text-accent" : "text-sub hover:text-text hover:bg-surface-deep"
-            }`}
-          >
-            {s}
-          </button>
-        );
-      })}
-      <SectionDivider />
-    </div>
+    <>
+      <DropdownMenuLabel className="text-xs font-semibold uppercase tracking-wider text-sub">
+        Font
+      </DropdownMenuLabel>
+      <DropdownMenuRadioGroup
+        value={current ?? ""}
+        onValueChange={(id) => {
+          if (id !== current) setFont(sel, onPatch, id);
+        }}
+      >
+        {FONT_FAMILIES.map((f) => (
+          <DropdownMenuRadioItem key={f.id} value={f.id} style={{ fontFamily: f.value }}>
+            {f.label}
+          </DropdownMenuRadioItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </>
   );
 }
 
-/** Font family — same active-pill treatment for consistency. */
-export function FontFamilySection({ sel, onPatch }: SectionProps) {
-  const { stickies, texts } = sel;
-  if (stickies.length === 0 && texts.length === 0) return null;
-  return (
-    <div className="flex items-center gap-0.5 shrink-0" role="group" aria-label="Font family">
-      {FONT_FAMILIES.map((f) => {
-        const activeSticky =
-          stickies.length > 0 && stickies.every((o) => (o.fontFamily ?? undefined) === f.value);
-        const activeText =
-          texts.length > 0 && texts.every((o) => (o.fontFamily ?? undefined) === f.value);
-        const active = activeSticky || activeText;
-        return (
-          <button
-            key={f.label}
-            type="button"
-            aria-label={`Font ${f.label}`}
-            aria-pressed={active}
-            title={f.label}
-            onClick={() => {
-              if (stickies.length > 0)
-                patchAll(onPatch, stickies, { fontFamily: f.value } as Partial<WhiteboardSticky>);
-              if (texts.length > 0)
-                patchAll(onPatch, texts, { fontFamily: f.value } as Partial<WhiteboardText>);
-            }}
-            className={`${TOUCH} h-6 px-1.5 rounded text-xs transition-colors ${
-              active ? "bg-accent/20 text-accent" : "text-sub hover:text-text hover:bg-surface-deep"
-            }`}
-            style={{ fontFamily: f.value }}
-          >
-            {f.label}
-          </button>
-        );
-      })}
-      <SectionDivider />
-    </div>
-  );
-}
+const ALIGN_OPTIONS: readonly SegmentedOption<"left" | "center" | "right">[] = [
+  {
+    value: "left",
+    name: "Align left",
+    label: <AlignLeft className="w-3.5 h-3.5" aria-hidden="true" />,
+  },
+  {
+    value: "center",
+    name: "Align center",
+    label: <AlignCenter className="w-3.5 h-3.5" aria-hidden="true" />,
+  },
+  {
+    value: "right",
+    name: "Align right",
+    label: <AlignRight className="w-3.5 h-3.5" aria-hidden="true" />,
+  },
+];
 
 /** Text bold + alignment. */
 export function TextStyleSection({ sel, onPatch }: SectionProps) {
   const { texts } = sel;
-  if (texts.length === 0) return null;
+  const sheet = useBarLayout() === "sheet";
+  const align = sharedValue(texts, (t) => t.align ?? "left") as "left" | "center" | "right" | null;
   return (
-    <div className="flex items-center gap-0.5" role="group" aria-label="Text style">
-      <button
-        type="button"
-        aria-label="Bold"
-        aria-pressed={texts.every((t) => (t.fontWeight ?? 400) >= 600)}
-        title="Bold"
-        onClick={() => {
+    <div
+      className={sheet ? "flex flex-wrap items-center gap-1" : "flex shrink-0 items-center gap-0.5"}
+      role="group"
+      aria-label="Text style"
+    >
+      <ToggleButton
+        label="Bold"
+        pressed={texts.every((t) => (t.fontWeight ?? 400) >= 600)}
+        onClick={() =>
           // Per-text toggle so mixed bold/regular selections flip
           // each independently rather than homogenising.
           onPatch(
@@ -151,42 +398,17 @@ export function TextStyleSection({ sel, onPatch }: SectionProps) {
                 fontWeight: (t.fontWeight ?? 400) >= 600 ? 400 : 700,
               } as Partial<WhiteboardObject>,
             }))
-          );
-        }}
-        className={`${TOUCH} w-6 h-6 rounded flex items-center justify-center shrink-0 text-sub hover:text-text hover:bg-surface-deep transition-colors`}
+          )
+        }
       >
         <Bold className="w-3.5 h-3.5" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        aria-label="Align left"
-        aria-pressed={texts.every((t) => (t.align ?? "left") === "left")}
-        title="Align left"
-        onClick={() => patchAll(onPatch, texts, { align: "left" } as Partial<WhiteboardText>)}
-        className={`${TOUCH} w-6 h-6 rounded flex items-center justify-center shrink-0 text-sub hover:text-text hover:bg-surface-deep transition-colors`}
-      >
-        <AlignLeft className="w-3.5 h-3.5" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        aria-label="Align center"
-        aria-pressed={texts.every((t) => (t.align ?? "left") === "center")}
-        title="Align center"
-        onClick={() => patchAll(onPatch, texts, { align: "center" } as Partial<WhiteboardText>)}
-        className={`${TOUCH} w-6 h-6 rounded flex items-center justify-center shrink-0 text-sub hover:text-text hover:bg-surface-deep transition-colors`}
-      >
-        <AlignCenter className="w-3.5 h-3.5" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        aria-label="Align right"
-        aria-pressed={texts.every((t) => (t.align ?? "left") === "right")}
-        title="Align right"
-        onClick={() => patchAll(onPatch, texts, { align: "right" } as Partial<WhiteboardText>)}
-        className={`${TOUCH} w-6 h-6 rounded flex items-center justify-center shrink-0 text-sub hover:text-text hover:bg-surface-deep transition-colors`}
-      >
-        <AlignRight className="w-3.5 h-3.5" aria-hidden="true" />
-      </button>
+      </ToggleButton>
+      <Segmented
+        label="Text align"
+        options={ALIGN_OPTIONS}
+        value={align}
+        onChange={(a) => patchAll(onPatch, texts, { align: a } as Partial<WhiteboardText>)}
+      />
     </div>
   );
 }

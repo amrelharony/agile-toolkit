@@ -126,6 +126,22 @@ describe("the board's edit API", () => {
         "toggleFrameBookmark",
         // The Board menu's Photo or image (mobile-first PR 7).
         "importImages",
+        // The align bar's and the More sheet's Tidy up (canvas round 2 PR 4).
+        "tidyUp",
+        // The object menu's and the More sheet's own rows (canvas round 2 PR 7).
+        "forwardOne",
+        "backOne",
+        "copyStyle",
+        "pasteStyle",
+        "zoomToSelection",
+        "openLink",
+        "unlockObjects",
+        // A frame's menu rows (canvas round 2 PR 10).
+        "tidyContents",
+        "selectContents",
+        "setFrameStickyColor",
+        "toggleFrameAlone",
+        "deleteWithContents",
       ].sort()
     );
     unmount();
@@ -145,8 +161,12 @@ describe("the board's edit API", () => {
     const apis = readApis();
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => apis.edit().selectAll());
+    // Locked objects are the board's background: Select all passes them by.
     expect(useCanvasStore.getState().selection.slice().sort()).toEqual(
-      seed.map((o) => o.id).sort()
+      seed
+        .filter((o) => o !== locked)
+        .map((o) => o.id)
+        .sort()
     );
 
     act(() => useCanvasStore.getState().setSelection(["s1", "r1"]));

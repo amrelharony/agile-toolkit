@@ -14,8 +14,9 @@
  * - The edited object is panned (never zoomed) clear of the keyboard and
  *   the bar.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import type { Editor } from "@tiptap/react";
 import {
   cardFixture,
   frameFixture,
@@ -81,6 +82,22 @@ const m3 = mindMapNodeFixture({ ...node, id: "m3", x: 500, parentNodeId: "m2" })
 const ALL: WhiteboardObject[] = [s1, r1, card, frame, table, root, m2, m3];
 
 let restoreLayout: () => void;
+
+// Tiptap's focus scrolls the caret into view a frame later, and jsdom's
+// ranges have no boxes to measure. An editor that opens as a test ends (a
+// chain's next sticky) can take that frame before it's destroyed, and its
+// throw lands in the file's run as an unhandled error. A browser's ranges
+// have boxes; these are empty ones, for the whole file.
+const rangeProto = Range.prototype as unknown as Record<string, unknown>;
+const rangeHad = [rangeProto.getClientRects, rangeProto.getBoundingClientRect];
+beforeAll(() => {
+  const none = { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
+  rangeProto.getClientRects = () => [];
+  rangeProto.getBoundingClientRect = () => none;
+});
+afterAll(() => {
+  [rangeProto.getClientRects, rangeProto.getBoundingClientRect] = rangeHad;
+});
 
 function reset(compact: boolean) {
   localStorage.clear();
@@ -528,16 +545,35 @@ describe("the keyboard proxy", () => {
     expect(seen).not.toContain(proxy());
   });
 
-  it("leaves a mouse's new sticky selected, not edited, as it always was", () => {
+  it("opens a mouse's new sticky for its text at once, without the keyboard proxy", () => {
+    // Canvas round 2: typed into straight away, so Tab chains the next.
     reset(false);
     renderBoard();
     act(() => state().setTool("sticky"));
+    const seen = focusedDuring(() => {
+      fireEvent(board(), pointerAt("pointerdown", "mouse", 600, 500));
+      fireEvent(board(), pointerAt("pointerup", "mouse", 600, 500));
+    });
+    const added = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
+      (o) => !ALL.some((a) => a.id === o.id)
+    );
+    expect(added?.type).toBe("sticky");
+    expect(state().tool).toBe("select");
+    expect(state().editingObjectId).toBe(added!.id);
+    expect(state().selection).toEqual([added!.id]);
+    expect(seen).not.toContain(proxy());
+  });
+
+  it("leaves a mouse's new text box selected, not edited, as it always was", () => {
+    reset(false);
+    renderBoard();
+    act(() => state().setTool("text"));
     fireEvent(board(), pointerAt("pointerdown", "mouse", 600, 500));
     fireEvent(board(), pointerAt("pointerup", "mouse", 600, 500));
     const added = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
       (o) => !ALL.some((a) => a.id === o.id)
     );
-    expect(added?.type).toBe("sticky");
+    expect(added?.type).toBe("text");
     expect(state().tool).toBe("select");
     // N, Delete and the arrows act on it, not on its text.
     expect(state().editingObjectId).toBeNull();
@@ -749,11 +785,13 @@ describe("the edit bar", () => {
     act(() => (document.activeElement as HTMLElement).blur());
     select("s1");
     tap(objectEl("s1"), 150, 150);
-    // A sticky's: B and I from the start, on once its rich editor is up.
-    expect(names()).toEqual(EDIT_BAR_KEYS.rich);
+    // A sticky's: Next, B and I from the start, on once its rich editor is up.
+    expect(names()).toEqual(EDIT_BAR_KEYS.sticky);
+    expect(names()).toEqual(["Done", "Next", "Bold", "Italic", "Style"]);
     await waitFor(() =>
       expect(within(editBar()).getByRole("button", { name: "Bold" })).toBeEnabled()
     );
+    expect(within(editBar()).getByRole("button", { name: "Next" })).toBeEnabled();
     expect(within(editBar()).getByRole("button", { name: "Bold" })).toHaveAttribute(
       "aria-pressed",
       "false"
@@ -785,6 +823,250 @@ describe("the edit bar", () => {
       ],
     });
     expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Row 2, column 1" }));
+  });
+
+  it("has Next for a sticky only: a text box's rich text has B and I, no Next", async () => {
+    const text = {
+      ...s1,
+      id: "x1",
+      type: "text" as const,
+      x: 620,
+      y: 100,
+      color: "#e2e8f0",
+    } as WhiteboardObject;
+    useWorkspaceStore.setState({ whiteboardObjects: [...ALL, text] });
+    renderBoard();
+    act(() => state().setEditingObjectId("x1"));
+    const names = () =>
+      within(editBar())
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("aria-label"));
+    expect(names()).toEqual(EDIT_BAR_KEYS.rich);
+    await waitFor(() =>
+      expect(within(editBar()).getByRole("button", { name: "Bold" })).toBeEnabled()
+    );
+    expect(within(editBar()).queryByRole("button", { name: "Next" })).toBeNull();
+  });
+
+  it("Next keeps the sticky's text and opens a new one below, the keyboard kept up", async () => {
+    renderBoard();
+    select("s1");
+    tap(objectEl("s1"), 150, 150);
+    const next = await waitFor(() => {
+      const key = within(editBar()).getByRole("button", { name: "Next" });
+      expect(key).toBeEnabled();
+      return key;
+    });
+    // Typing in it: its editor has the keyboard from the proxy by now.
+    const field = objectEl("s1").querySelector<HTMLElement>('[role="textbox"]')!;
+    act(() => field.focus());
+    const seen = focusedDuring(() => tapButton(next));
+    const added = (useWorkspaceStore.getState().whiteboardObjects ?? []).find(
+      (o) => !ALL.some((a) => a.id === o.id)
+    );
+    expect(added).toMatchObject({
+      type: "sticky",
+      x: s1.x,
+      y: s1.y + s1.h + 16,
+      w: s1.w,
+      h: s1.h,
+      color: s1.color,
+    });
+    expect(find("s1")).toMatchObject({ content: s1.content });
+    expect(state().editingObjectId).toBe(added!.id);
+    // The new editor's keyboard comes up in the same tap.
+    expectProxyFirst(seen, added!.id);
+    // Left blank, Done takes it away again.
+    tapButton(within(editBar()).getByRole("button", { name: "Done" }));
+    expect(state().editingObjectId).toBeNull();
+    expect(find(added!.id)).toBeUndefined();
+  });
+
+  it("has Next off on a new sticky until something is typed: a blank one has no next", async () => {
+    touchScreen();
+    renderBoard();
+    act(() => state().setTool("sticky"));
+    tap(board(), 600, 500);
+    const placed = state().editingObjectId!;
+    const field = await waitFor(() => {
+      const f = objectEl(placed)?.querySelector<HTMLElement>('[role="textbox"]');
+      expect(f).toBeTruthy();
+      return f!;
+    });
+    await waitFor(() =>
+      expect(within(editBar()).getByRole("button", { name: "Bold" })).toBeEnabled()
+    );
+    const next = () => within(editBar()).getByRole("button", { name: "Next" });
+    expect(next()).toBeDisabled();
+    expect(next()).toHaveAttribute("title", "Type something first");
+    // On a touch screen the placeholder has no Tab hint (there's no Tab).
+    expect(field).toHaveAttribute("aria-placeholder", "Type an idea");
+    const editor = (field as HTMLElement & { editor?: Editor }).editor!;
+    act(() => {
+      editor.commands.insertContent("Idea");
+    });
+    expect(next()).toBeEnabled();
+    expect(next()).toHaveAttribute("title", "Next sticky, below this one");
+  });
+
+  it("keeps Next off, and the placeholder up, through spaces alone: they're still blank", async () => {
+    touchScreen();
+    renderBoard();
+    act(() => state().setTool("sticky"));
+    tap(board(), 600, 500);
+    const placed = state().editingObjectId!;
+    const field = await waitFor(() => {
+      const f = objectEl(placed)?.querySelector<HTMLElement>('[role="textbox"]');
+      expect(f).toBeTruthy();
+      return f!;
+    });
+    await waitFor(() =>
+      expect(within(editBar()).getByRole("button", { name: "Bold" })).toBeEnabled()
+    );
+    const next = () => within(editBar()).getByRole("button", { name: "Next" });
+    const hint = () => objectEl(placed).querySelector("[data-editor-placeholder]");
+    const editor = (field as HTMLElement & { editor?: Editor }).editor!;
+    // A space, as a thumb can tap by accident: a blank sticky still has no
+    // next, so Next must not turn on only to do nothing.
+    act(() => {
+      editor.commands.insertContent(" ");
+    });
+    expect(editor.getText()).toBe(" ");
+    expect(next()).toBeDisabled();
+    expect(next()).toHaveAttribute("title", "Type something first");
+    expect(hint()).toHaveTextContent("Type an idea");
+    act(() => {
+      editor.commands.insertContent("Idea");
+    });
+    expect(next()).toBeEnabled();
+    expect(hint()).toBeNull();
+  });
+
+  it("Style keeps a new sticky, empty as it is, for the Style peek", () => {
+    renderBoard();
+    act(() => state().setTool("sticky"));
+    tap(board(), 600, 500);
+    const placed = state().editingObjectId!;
+    expect(find(placed)).toMatchObject({ type: "sticky" });
+    tapButton(within(editBar()).getByRole("button", { name: "Style" }));
+    expect(state().editingObjectId).toBeNull();
+    expect(find(placed)).toBeDefined();
+    expect(useBoardChromeStore.getState().sheet).toBe("style");
+  });
+
+  describe("with Sticky kept selected (Keep tool selected)", () => {
+    /** A tap on the board with Sticky kept: the new sticky, opened for its text. */
+    function placeKept(x = 600, y = 500) {
+      tap(board(), x, y);
+      const placed = state().editingObjectId!;
+      expect(find(placed)).toMatchObject({ type: "sticky" });
+      expect(state().tool).toBe("sticky");
+      return placed;
+    }
+    function renderKept() {
+      useBoardChromeStore.setState({ keepToolLocked: true });
+      renderBoard();
+      act(() => state().setTool("sticky"));
+    }
+    /** `id`'s editor, once up, with the keyboard (as the proxy hands it on). */
+    async function fieldOf(id: string) {
+      const field = await waitFor(() => {
+        const f = objectEl(id)?.querySelector<HTMLElement>('[role="textbox"]');
+        expect(f).toBeTruthy();
+        return f!;
+      });
+      act(() => field.focus());
+      return field;
+    }
+    function typeInto(field: HTMLElement, text: string) {
+      const editor = (field as HTMLElement & { editor?: Editor }).editor!;
+      act(() => {
+        editor.commands.insertContent(text);
+      });
+    }
+    const key = (name: string) => within(editBar()).getByRole("button", { name });
+
+    it("Next still chains below: a press on the edit bar isn't the board's", async () => {
+      renderKept();
+      const a = placeKept();
+      typeInto(await fieldOf(a), "One");
+      await waitFor(() => expect(key("Next")).toBeEnabled());
+      tapButton(key("Next"));
+      expect(find(a)).toMatchObject({ content: "<p>One</p>" });
+      const b = state().editingObjectId!;
+      expect(b).not.toBe(a);
+      expect(find(b)).toMatchObject({ type: "sticky", y: find(a)!.y + find(a)!.h + 16 });
+      expect(state().tool).toBe("sticky");
+    });
+
+    it("B and I keep the edit open", async () => {
+      // (B and I focus the editor, which scrolls its caret into view: the
+      // file's empty range boxes stand in for a browser's.)
+      renderKept();
+      const a = placeKept();
+      typeInto(await fieldOf(a), "Two");
+      await waitFor(() => expect(key("Bold")).toBeEnabled());
+      tapButton(key("Bold"));
+      tapButton(key("Italic"));
+      expect(state().editingObjectId).toBe(a);
+      expect(key("Bold")).toHaveAttribute("aria-pressed", "true");
+      expect(key("Italic")).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("Style keeps a blank new sticky", async () => {
+      renderKept();
+      const a = placeKept();
+      await fieldOf(a);
+      tapButton(key("Style"));
+      // (The peek itself is the selection's, with Select on: a kept tool
+      // closes it, as it did before.)
+      expect(state().editingObjectId).toBeNull();
+      expect(find(a)).toBeDefined();
+    });
+
+    it("a pinch's fingers make nothing and leave the edit open, a blank new sticky with it", async () => {
+      renderKept();
+      const a = placeKept();
+      await fieldOf(a);
+      const count = (useWorkspaceStore.getState().whiteboardObjects ?? []).length;
+      fireEvent(board(), pointerAt("pointerdown", "touch", 300, 400));
+      fireEvent(
+        board(),
+        pointerAt("pointerdown", "touch", 500, 400, { pointerId: 2, isPrimary: false })
+      );
+      fireEvent(
+        board(),
+        pointerAt("pointerup", "touch", 500, 400, { pointerId: 2, isPrimary: false })
+      );
+      fireEvent(board(), pointerAt("pointerup", "touch", 300, 400));
+      expect(state().editingObjectId).toBe(a);
+      expect(find(a)).toBeDefined();
+      expect((useWorkspaceStore.getState().whiteboardObjects ?? []).length).toBe(count);
+    });
+
+    it("a tap on the board ends the edit and opens the next, the keyboard kept up", async () => {
+      renderKept();
+      const a = placeKept();
+      const field = await fieldOf(a);
+      typeInto(field, "Three");
+      // Focus never goes to nothing on the way: the next editor's proxy takes it.
+      const dropped: EventTarget[] = [];
+      const onOut = (e: FocusEvent) => {
+        if (e.relatedTarget === null) dropped.push(e.target!);
+      };
+      document.addEventListener("focusout", onOut, true);
+      let seen: Element[];
+      try {
+        seen = focusedDuring(() => tap(board(), 300, 300));
+      } finally {
+        document.removeEventListener("focusout", onOut, true);
+      }
+      expect(dropped).toEqual([]);
+      expect(find(a)).toMatchObject({ content: "<p>Three</p>" });
+      const b = state().editingObjectId!;
+      expect(b).not.toBe(a);
+      expectProxyFirst(seen, b);
+    });
   });
 
   it("has a mind map's Sibling and Promote off where its tree can't take them, as More does", () => {
@@ -849,13 +1131,29 @@ describe("the edit bar", () => {
     expect(useBoardChromeStore.getState().sheet).toBeNull();
     expect(screen.queryByTestId("style-sheet")).toBeNull();
     expect(editBar()).toBeInTheDocument();
-    // The Pen's peek and the AI insights, the other two, the same.
-    for (const sheet of ["pen", "ai"] as const) {
+    // The Pen's peek, the Sticky's and the AI insights, the others, the same.
+    for (const sheet of ["pen", "sticky", "ai"] as const) {
       endEdit();
       act(() => useBoardChromeStore.getState().openSheet(sheet, { focus: false }));
       act(() => state().setEditingObjectId("r1"));
       expect(useBoardChromeStore.getState().sheet).toBeNull();
     }
+  });
+
+  it("is never under the Sticky's peek, which gives way to each sticky it places", () => {
+    // Sticky kept on, a colour picked in its peek, then a tap on the board:
+    // the sticky placed opens for its text, and the peek goes.
+    useBoardChromeStore.setState({ keepToolLocked: true });
+    renderBoard();
+    act(() => state().setTool("sticky"));
+    act(() => useBoardChromeStore.getState().openSheet("sticky", { focus: false }));
+    expect(useBoardChromeStore.getState().sheet).toBe("sticky");
+    tap(board(), 720, 420);
+    const placed = state().editingObjectId;
+    expect(placed).not.toBeNull();
+    expect(find(placed!)).toMatchObject({ type: "sticky" });
+    expect(useBoardChromeStore.getState().sheet).toBeNull();
+    expect(state().tool).toBe("sticky");
   });
 
   it("Style finishes the edit, keeping the text, and opens the Style peek", () => {

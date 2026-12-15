@@ -152,6 +152,9 @@ export function useWheelZoom(params: {
     if (!el) return;
     const handler = (e: WheelEvent) => {
       if (presentationFrameIndex !== null) return;
+      // The property bar scrolls sideways under the wheel (its own
+      // listener): the board under it doesn't zoom.
+      if (e.target instanceof Element && e.target.closest("[data-board-bar]")) return;
       // Only consume wheel when the pointer is over the canvas viewport.
       e.preventDefault();
       const rect = viewportRectRef.current;

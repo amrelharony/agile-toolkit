@@ -17,7 +17,8 @@ import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
  *
  * PR 14: on a board that isn't compact, the pill stands inside the board's
  * stage, under its toolbar and clear of the rail, an open panel and Amr
- * (voiceSpotInStage), not at the screen's foot.
+ * (voiceSpotInStage), not at the screen's foot. Round 2's PR 14: under the
+ * session timer's pill too, which stands at the same spot.
  */
 
 type Listener = (e: { matches: boolean; media: string }) => void;
@@ -236,6 +237,25 @@ describe("the Listening pill's spot in the stage", () => {
     expect(voiceSpotInStage(stage, insets, [low], 800)).toEqual(
       voiceSpotInStage(stage, insets, [], 800)
     );
+  });
+
+  it("stands under the session timer's pill, which has the same spot", async () => {
+    const { voiceSpotInStage } = await actual();
+    // The pill: centred, 8 px under the toolbar, 34 px tall.
+    const timerPill = { top: 184, right: 720, bottom: 218, left: 620 };
+    expect(voiceSpotInStage(stage, insets, [], 800, 0, [timerPill])).toEqual({
+      top: 218 + 8,
+      left: (80 + 60 + 8 + 1260 - 8) / 2,
+      maxWidth: 1260 - 8 - (80 + 60 + 8),
+    });
+    // Out of its row (scrolled off with the board's top), it changes nothing.
+    const above = { top: -40, right: 720, bottom: -6, left: 620 };
+    expect(voiceSpotInStage(stage, insets, [], 800, 0, [above])).toEqual(
+      voiceSpotInStage(stage, insets, [], 800)
+    );
+    // No room left under it on screen: the foot.
+    const low = { ...stage, bottom: 260 };
+    expect(voiceSpotInStage(low, insets, [], 800, 0, [timerPill])).toBeNull();
   });
 
   it("goes back to the screen's foot where the stage has no room on screen", async () => {

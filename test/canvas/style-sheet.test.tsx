@@ -129,25 +129,56 @@ describe("the Style peek", () => {
     // The row steps aside for it.
     expect(document.querySelector("[data-board-dock-row]")).toHaveClass("hidden");
     // The property bar's sections, swatches named.
-    fireEvent.click(within(p).getByRole("button", { name: "Sticky color Lime" }));
+    fireEvent.click(within(p).getByRole("button", { name: "Sticky colour Lime" }));
     expect(find("s1")).toMatchObject({ color: "#bef264" });
-    expect(within(p).getByRole("button", { name: "Sticky color Lime" })).toHaveAttribute(
+    expect(within(p).getByRole("button", { name: "Sticky colour Lime" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
     expect(within(p).getByRole("button", { name: "Tags" })).toBeInTheDocument();
   });
 
+  it("lays a sticky's sections out as titled rows of 44 px targets that wrap", () => {
+    renderBoard();
+    act(() => useCanvasStore.getState().setSelection(["s1"]));
+    openStyle();
+    const p = peek();
+    // A heading per row, in the bar's order; no ⋯ (everything shows here).
+    const rows = within(p).getAllByRole("region");
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual([
+      "Colour",
+      "Size",
+      "Text colour",
+      "Font",
+      "Tags",
+    ]);
+    for (const r of rows) {
+      expect(within(r).getByRole("heading", { level: 3 })).toHaveTextContent(
+        r.getAttribute("aria-label")!
+      );
+    }
+    expect(within(p).queryByRole("button", { name: "More options" })).toBeNull();
+    // Swatches 44 px whatever the pointer, rows that wrap inside a phone.
+    const colours = within(p).getByRole("group", { name: "Sticky colour" });
+    expect(colours).toHaveClass("flex-wrap");
+    for (const b of within(colours).getAllByRole("button")) expect(b).toHaveClass("h-11", "w-11");
+    const inks = within(p).getByRole("group", { name: "Text colour" });
+    expect(within(inks).getByRole("button", { name: "Text colour Auto" })).toHaveClass("min-h-11");
+    for (const r of within(p).getAllByRole("radio")) expect(r).toHaveClass("min-h-11", "min-w-11");
+    // No separators: the headings part the rows.
+    expect(p.querySelector("[data-bar-separator]")).toBeNull();
+  });
+
   it("a tap on the board, on another object, keeps it open and makes it that object's", () => {
     renderBoard();
     act(() => useCanvasStore.getState().setSelection(["s1"]));
     openStyle();
-    expect(within(peek()).getByRole("group", { name: "Sticky color" })).toBeInTheDocument();
+    expect(within(peek()).getByRole("group", { name: "Sticky colour" })).toBeInTheDocument();
     tap(objectEl("r1"), 450, 150);
     expect(useCanvasStore.getState().selection).toEqual(["r1"]);
     expect(useBoardChromeStore.getState().sheet).toBe("style");
     const p = peek();
-    expect(within(p).queryByRole("group", { name: "Sticky color" })).toBeNull();
+    expect(within(p).queryByRole("group", { name: "Sticky colour" })).toBeNull();
     expect(within(p).getByRole("group", { name: "Fill" })).toBeInTheDocument();
   });
 

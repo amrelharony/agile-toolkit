@@ -85,13 +85,26 @@ describe("anchorScreenY and clampBarCenterX with the chrome's reach", () => {
   });
 
   it("doesn't count room above the selection that the chrome covers", () => {
-    // Its top 100 px down: 44 px above would be under a toolbar ending at 54.
+    // Its top 100 px down: 30 px above (the bar's 70 px slot, clear of
+    // the rotation knob) would be under a toolbar ending at 54.
     const one = { x: 300, y: 100, w: 120, h: 80 };
-    expect(anchorScreenY(one, camera, 600, false)).toEqual({ top: 44, below: false });
+    expect(anchorScreenY(one, camera, 600, false)).toEqual({ top: 30, below: false });
     expect(anchorScreenY(one, camera, 600, false, 54)).toEqual({ top: 188, below: true });
     // Well clear of it, above as always.
     expect(anchorScreenY({ ...one, y: 200 }, camera, 600, false, 54)).toEqual({
-      top: 144,
+      top: 130,
+      below: false,
+    });
+  });
+
+  it("needs room below only for the bar, the rotation knob being above", () => {
+    // Its bottom at 525: the bar starts at 533 and ends by 567, well
+    // inside 600. Only the slot above makes room for the knob.
+    const tall = { x: 300, y: 100, w: 300, h: 425 };
+    expect(anchorScreenY(tall, camera, 600, false, 54)).toEqual({ top: 533, below: true });
+    // Too low for even that: just under the chrome, as a last resort.
+    expect(anchorScreenY({ ...tall, h: 450 }, camera, 600, false, 54)).toEqual({
+      top: 62,
       below: false,
     });
   });
@@ -144,7 +157,7 @@ describe("the align bar beside the property bar", () => {
   it("stays 12 px under the selection while the property bar is above it, or hidden", () => {
     const two = { x: 300, y: 200, w: 300, h: 100 };
     const property = propertyBarSpan(two, camera, 600, false, 52);
-    expect(property.top).toBe(144);
+    expect(property.top).toBe(130);
     expect(alignBarTop(two, camera, 600, 52, property)).toBe(312);
     // Touch: the bar is taller and sits higher; the align bar doesn't move.
     expect(alignBarTop(two, camera, 600, 52, propertyBarSpan(two, camera, 600, true, 52))).toBe(

@@ -52,12 +52,7 @@ import {
   SAFE_CSS_COLOR_RE,
   isValidObject,
 } from "@/lib/whiteboard/object-validator";
-import {
-  SPRINT_COLUMNS,
-  closedBoardNote,
-  isClosedSprint,
-  sprintColumnOf,
-} from "../../kanban/sprint-view";
+import { SPRINT_COLUMNS, isClosedSprint, sprintColumnOf } from "../../kanban/sprint-view";
 import { sliceSummary } from "../../story-mapper/estimate";
 import {
   SPRINT_BOARD_TOOL,
@@ -675,13 +670,31 @@ export interface StoryMove {
   status: StoryStatus;
 }
 
+/*
+ * The notes from here on (keptLiveNote's too) are board notes
+ * (lib/board-note), said in the board's status slot: each fits its two
+ * lines on a 320 px phone (test/canvas/board-status-slot.test.tsx).
+ */
+
 /** Why a Sprint board card dropped off its board went back. */
-export const LIVE_OFF_BOARD_NOTE =
-  "Sprint board cards stay on their board: drag one to another column to move its story.";
+export const LIVE_OFF_BOARD_NOTE = "Sprint cards move only between columns";
 
 /** Why the lock shortcut skipped a live board's cards. */
-export const LIVE_LOCK_NOTE =
-  "A live board lays out its own cards, so they can't be locked one by one. Lock the whole board instead.";
+export const LIVE_LOCK_NOTE = "Live cards lock only with their whole board";
+
+/** Why a story card from elsewhere didn't move its story: it isn't in the board's sprint. */
+export const LIVE_NOT_PLANNED_NOTE = "Plan this story in Sprint Planning first";
+
+/** Why a story map card's details don't open: it mirrors the map. */
+export const LIVE_MAP_CARD_NOTE = "Edit this card in Story Mapper";
+
+/**
+ * Why a closed sprint's board can't change (a record of what the sprint
+ * delivered). Kanban's closedBoardNote says more, where there's room.
+ */
+export function closedSprintNote(sprint: Pick<Sprint, "status">): string {
+  return `Sprint ${sprint.status === "cancelled" ? "cancelled" : "completed"}: its board is read-only`;
+}
 
 /** What the canvas knows at the end of a drag, for `liveDrop`. */
 export interface LiveDropContext {
@@ -720,15 +733,9 @@ function storyCardDrop(
 ): LiveDropResult {
   const sprint = sprintOf(board, ctx.sprints);
   if (!sprint) return { move: null };
-  if (isClosedSprint(sprint)) return { move: null, note: closedBoardNote(sprint) };
+  if (isClosedSprint(sprint)) return { move: null, note: closedSprintNote(sprint) };
   const story = ctx.stories.find((s) => s.id === card.sourceRef?.entityId);
-  if (!story || story.sprintId !== sprint.id) {
-    const title = (story?.title ?? card.title).trim() || "This story";
-    return {
-      move: null,
-      note: `“${title}” isn't planned into ${sprint.name}, so it can't go on its board. Plan it in from Sprint Planning.`,
-    };
-  }
+  if (!story || story.sprintId !== sprint.id) return { move: null, note: LIVE_NOT_PLANNED_NOTE };
   const status = columnUnder(card, board);
   if (!isStoryStatus(status) || sprintColumnOf(story.status) === status) return { move: null };
   return { move: { storyId: story.id, status } };
@@ -772,11 +779,9 @@ export function liveDrop(
  * a record of what the sprint delivered.
  */
 export function liveLockNote(container: LiveContainer, sprints: readonly Sprint[]): string | null {
-  if (isStoryMapBoard(container)) {
-    return "This card mirrors your story map. Edit it in Story Mapper.";
-  }
+  if (isStoryMapBoard(container)) return LIVE_MAP_CARD_NOTE;
   const sprint = sprintOf(container, sprints);
-  return sprint && isClosedSprint(sprint) ? closedBoardNote(sprint) : null;
+  return sprint && isClosedSprint(sprint) ? closedSprintNote(sprint) : null;
 }
 
 export interface LiveDeletion {
@@ -823,11 +828,15 @@ export function liveDeletion(
   return { ids, kept, keptFrom };
 }
 
-/** The note for cards Delete left in place. */
+/**
+ * The note for cards Delete left in place: where they're removed, in the
+ * words of that page's own control (Sprint Planning's "Remove from
+ * sprint").
+ */
 export function keptLiveNote(from: LiveDeletion["keptFrom"]): string {
   return from === "story-map"
-    ? "Story map cards follow your story map. Change them in Story Mapper, or delete the whole board."
-    : "Live cards follow the sprint. Remove the story from the sprint in Sprint Planning, or delete the whole board.";
+    ? "Remove story map cards in Story Mapper"
+    : "Remove from sprint in Sprint Planning";
 }
 
 /**

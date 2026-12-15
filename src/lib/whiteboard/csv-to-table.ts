@@ -1,9 +1,11 @@
 /**
- * CSV → WhiteboardTable converter for the import-modal flow.
+ * CSV → WhiteboardTable converter for the import-modal flow and a table
+ * pasted on the board (lib/whiteboard/paste-text).
  *
  * The parsing is lib/utils/csv's (shared with the other CSV imports):
  * optional header row, quoted cells with embedded commas / quotes / line
- * breaks, CRLF / LF / CR line endings, a byte-order mark.
+ * breaks, CRLF / LF / CR line endings, a byte-order mark. Comma- or
+ * tab-separated: a spreadsheet's copy (Excel, Google Sheets) is tabs.
  *
  * Empty trailing rows / fully-blank rows are dropped. Ragged rows
  * (shorter than the longest row) are padded with "" so the table
@@ -15,12 +17,20 @@ import { padRows, parseCsv as parseCsvCells } from "@/lib/utils/csv";
 import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-types";
 
 /**
+ * A table's delimiter: a tab when its first line has one (a spreadsheet's
+ * copy, whose header can have a comma in it), a comma otherwise.
+ */
+export function tableDelimiter(input: string): "," | "\t" {
+  const first = input.split(/\r\n|\n|\r/).find((line) => line.trim().length > 0) ?? "";
+  return first.includes("\t") ? "\t" : ",";
+}
+
+/**
  * Parse a CSV string into a 2D array for a table: lib/utils/csv's rows,
- * padded to the widest one. Comma-separated only; a tab-separated paste
- * stays one column per line, as before.
+ * split on tabs or commas (tableDelimiter), padded to the widest one.
  */
 export function parseCsv(input: string): string[][] {
-  return padRows(parseCsvCells(input));
+  return padRows(parseCsvCells(input, tableDelimiter(input)));
 }
 
 /**

@@ -119,10 +119,13 @@ function counts(): Record<Helper, number> {
   return out;
 }
 
-/** Ceilings measured after the PR G sweep. They only ever go down. */
+/**
+ * Ceilings measured after the PR G sweep. They only ever go down.
+ * Info: the canvas board's notes moved to the board's status slot.
+ */
 const CEILING: Partial<Record<Helper, number>> = {
   success: 22,
-  info: 19,
+  info: 11,
   message: 1,
   plain: 10,
 };

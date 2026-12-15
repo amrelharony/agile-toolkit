@@ -22,9 +22,22 @@
  * higher `version`. Concurrent edits to different objects merge cleanly;
  * concurrent edits to the *same* object resolve to whichever client wrote
  * last (the version field is bumped by the writer before broadcasting).
+ *
+ * Deletes stick: a peer takes a removal only from the object's maker or
+ * its last writer (applyPatch), so a removal goes out with a copy of each
+ * removed object one version on, in the same patch (outgoingPatches).
+ * Every receiver, an old client too, takes the copy first and records
+ * the sender as its last writer, then takes the removal. It's no more
+ * trust than before: any editor could already move an object, then
+ * delete it.
+ *
+ * A vote's round decides before its version does: a higher round is taken
+ * over whatever a peer holds (a reset reaches everyone), a lower one never
+ * (an old client, which knows no rounds, can't put an old round back).
  */
 
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
+import { MAX_VERSION } from "./object-validator";
 
 export interface WhiteboardPatch {
   /** Objects fully replaced (new objects use the same array). */
@@ -35,6 +48,11 @@ export interface WhiteboardPatch {
   by: string;
   /** ISO timestamp — used for heartbeats / drift detection. */
   at: string;
+  /**
+   * The joiner this answers (use-canvas-room's join: the whole board, in
+   * runs): the other peers hold their own answer. Old clients ignore it.
+   */
+  for?: string;
 }
 
 export interface WhiteboardHeartbeat {
@@ -47,6 +65,14 @@ export interface WhiteboardHeartbeat {
 export interface WhiteboardRequest {
   ids: string[];
   by: string;
+  /**
+   * A join (a guest opening the board): the whole board and its session
+   * record, from one peer. Sent with no ids, so an old client answers
+   * nothing.
+   */
+  all?: true;
+  /** The board's session record only (the owner coming back to a live room). */
+  session?: true;
 }
 
 /**
@@ -98,15 +124,35 @@ export interface Differ {
    * Compute the patch from the last-seen state to `next`. Returns
    * `{ empty: true }` when nothing changed (avoids broadcasting a no-op
    * patch that just stamps `at` and `by`). Otherwise advances the
-   * internal baseline to `next` automatically.
+   * internal baseline to `next` automatically. `removedCopies`: the
+   * baseline's copy of each removed object, for the removal's tombstones
+   * (outgoingPatches).
    */
   diff(
     next: readonly WhiteboardObject[],
     by: string
-  ): { empty: true } | { empty: false; value: WhiteboardPatch };
+  ): { empty: true } | { empty: false; value: WhiteboardPatch; removedCopies: WhiteboardObject[] };
   /** Reset the baseline — call on boardId change so the new board's
    *  initial state isn't diffed against the old board's. */
   reset(initial?: readonly WhiteboardObject[]): void;
+  /**
+   * Take what an inbound merge changed as sent (the room's echo
+   * suppression): `before` and `after` are the board around the merge's
+   * writes, `incoming` the copies it wrote. An object the merge removed
+   * leaves the baseline; one it wrote takes `after`'s copy, as does one
+   * its removals cascaded to (a connector, a frame's child) unless a
+   * local change to it is still waiting to go, which then goes with the
+   * cascade in it; an open vote the merge wrote with a teammate's ballot
+   * and my waiting one goes again too. Everything else keeps its baseline, so a local change
+   * made inside the room's gap between patches still goes out: a reset to
+   * the whole board here took it as sent, and peers got it only from a
+   * heartbeat's drift request.
+   */
+  settle(
+    before: readonly WhiteboardObject[],
+    after: readonly WhiteboardObject[],
+    incoming: readonly WhiteboardObject[]
+  ): void;
   /** Read-only view for debugging / heartbeat sampling. */
   size(): number;
 }
@@ -117,6 +163,7 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
     diff(next, by) {
       const upserted: WhiteboardObject[] = [];
       const removed: string[] = [];
+      const removedCopies: WhiteboardObject[] = [];
       const nextIds = new Set<string>();
       for (const o of next) {
         nextIds.add(o.id);
@@ -128,8 +175,10 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
       // O(N) in board size but O(mutations) per call after the first).
       // Use forEach for older lib-es targets that don't support
       // iterator-spread without downlevelIteration.
-      prevById.forEach((_v, id) => {
-        if (!nextIds.has(id)) removed.push(id);
+      prevById.forEach((copy, id) => {
+        if (nextIds.has(id)) return;
+        removed.push(id);
+        removedCopies.push(copy);
       });
       if (upserted.length === 0 && removed.length === 0) return { empty: true };
       // R11-fix: advance the baseline INCREMENTALLY instead of rebuilding
@@ -141,16 +190,117 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
       // bend the immutable contract).
       for (const o of upserted) prevById.set(o.id, { ...o });
       for (const id of removed) prevById.delete(id);
-      return { empty: false, value: { upserted, removed, by, at: new Date().toISOString() } };
+      return {
+        empty: false,
+        value: { upserted, removed, by, at: new Date().toISOString() },
+        removedCopies,
+      };
     },
     reset(initial) {
       prevById.clear();
       if (initial) for (const o of initial) prevById.set(o.id, { ...o });
     },
+    settle(before, after, incoming) {
+      const was = new Map(before.map((o) => [o.id, o]));
+      const now = new Map(after.map((o) => [o.id, o]));
+      const written = new Set(incoming);
+      was.forEach((o, id) => {
+        if (!now.has(id)) prevById.delete(id);
+      });
+      now.forEach((o, id) => {
+        const old = was.get(id);
+        // The store keeps an object it didn't write as it was.
+        if (old === o) return;
+        // A cascade's change goes too if mine to it hasn't yet; so does a
+        // vote whose teammate's ballot merged in with mine still waiting
+        // (mergeVoting keeps my slot): a receiver takes only my slot from
+        // it. A revealed vote's tally is frozen, so it stays settled.
+        if (!written.has(o) || openVoteMerge(old, o)) {
+          const base = prevById.get(id);
+          if (old && (base === undefined || base.version !== old.version)) return;
+        }
+        prevById.set(id, { ...o });
+      });
+    },
     size() {
       return prevById.size;
     },
   };
+}
+
+/** A vote merged over another in the same round, neither revealed: its ballots are each voter's own (mergeVoting). */
+function openVoteMerge(old: WhiteboardObject | undefined, merged: WhiteboardObject): boolean {
+  return (
+    old?.type === "voting" &&
+    merged.type === "voting" &&
+    !old.revealed &&
+    !merged.revealed &&
+    voteRound(old) === voteRound(merged)
+  );
+}
+
+/** Most objects, and most removed ids, one patch may carry: a receiver drops a bigger one whole (use-canvas-room's isValidPatch). */
+export const MAX_PATCH_ITEMS = 5_000;
+
+/** Most ids one removal patch carries, each with its tombstone beside it. */
+export const REMOVAL_CHUNK = 2_000;
+
+/**
+ * A removed object's last copy, one version on and written now: sent in
+ * the removal's own patch, it makes the sender the object's last writer
+ * on every receiver, whose ownership check then takes the removal.
+ */
+function tombstone(copy: WhiteboardObject, at: string): WhiteboardObject {
+  return { ...copy, version: Math.min(copy.version + 1, MAX_VERSION), updatedAt: at };
+}
+
+/**
+ * What to broadcast for a local change (`patch`, from Differ.diff): as it
+ * is when it removes nothing. A removal goes with its tombstones (the
+ * baseline's `removedCopies`, one version on) in the same patch, so a
+ * receiver, old or new, upserts them first and then takes the removal
+ * from their now last writer: a teammate's delete sticks. Removals go in
+ * patches of at most REMOVAL_CHUNK ids; the change's other objects lead
+ * the first, or go alone first when the two would pass a receiver's cap.
+ */
+export function outgoingPatches(
+  patch: WhiteboardPatch,
+  removedCopies: readonly WhiteboardObject[]
+): WhiteboardPatch[] {
+  if (patch.removed.length === 0) return [patch];
+  const copyById = new Map(removedCopies.map((o) => [o.id, o]));
+  const out: WhiteboardPatch[] = [];
+  let lead = patch.upserted;
+  if (lead.length + REMOVAL_CHUNK > MAX_PATCH_ITEMS) {
+    out.push({ ...patch, upserted: lead, removed: [] });
+    lead = [];
+  }
+  for (let i = 0; i < patch.removed.length; i += REMOVAL_CHUNK) {
+    const ids = patch.removed.slice(i, i + REMOVAL_CHUNK);
+    const tombstones: WhiteboardObject[] = [];
+    for (const id of ids) {
+      const copy = copyById.get(id);
+      if (copy) tombstones.push(tombstone(copy, patch.at));
+    }
+    out.push({ ...patch, upserted: i === 0 ? lead.concat(tombstones) : tombstones, removed: ids });
+  }
+  return out;
+}
+
+/**
+ * The ballots a receiver held in a vote's earlier rounds, by vote id (the
+ * latest choice of each voter). A new round may bring back exactly these
+ * (an undone "New round"), and only these: what this receiver saw itself.
+ */
+export type PriorBallots = ReadonlyMap<string, Readonly<Record<string, string>>>;
+
+export interface ApplyPatchOptions {
+  priorBallots?: PriorBallots;
+}
+
+/** A vote's round: unset is 0. */
+export function voteRound(o: { round?: number }): number {
+  return typeof o.round === "number" && Number.isFinite(o.round) ? o.round : 0;
 }
 
 /**
@@ -167,12 +317,15 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
  *     same-user revote at equal version is not silently dropped (C11).
  *   - Freeze the vote set once `revealed` is true on either side — late
  *     votes can't leak in after reveal (C12).
+ *   - Take a higher round whatever its version, and never a lower one
+ *     (nextRound): those rules hold within one round.
  *
  * Pure function, deterministic given the inputs.
  */
 export function applyPatch(
   local: readonly WhiteboardObject[],
-  patch: WhiteboardPatch
+  patch: WhiteboardPatch,
+  opts: ApplyPatchOptions = {}
 ): WhiteboardObject[] {
   const map = new Map(local.map((o) => [o.id, o]));
   // SECURITY: stamp the local copy of every accepted upsert with
@@ -216,6 +369,19 @@ export function applyPatch(
         map.set(incoming.id, stamp(incoming));
       }
       continue;
+    }
+    if (incoming.type === "voting" && existing.type === "voting") {
+      // A round decides before the version: the new round's ballots go
+      // in at any version (a facilitator's reset may carry a lower one
+      // than ballots it hadn't seen yet), and an older round is never
+      // taken back (an old client's frozen reveal, a late echo).
+      const ahead = voteRound(incoming) - voteRound(existing);
+      if (ahead < 0) continue;
+      if (ahead > 0) {
+        const prior = opts.priorBallots?.get(incoming.id);
+        map.set(incoming.id, stamp(nextRound(existing, incoming, patch.by, prior), existing));
+        continue;
+      }
     }
     if (incoming.version > existing.version) {
       if (incoming.type === "voting" && existing.type === "voting") {
@@ -283,6 +449,76 @@ export function applyPatch(
     // confirmation, but the local object survives.
   }
   return Array.from(map.values());
+}
+
+/** What a batch of peers' patches does to a board. */
+export interface InboundMerge {
+  /** The board after every patch. */
+  merged: WhiteboardObject[];
+  /**
+   * The objects new or changed: their version moved, or a vote took a
+   * ballot at the same version (mergeVoting).
+   */
+  upserted: WhiteboardObject[];
+  /** The ids gone. */
+  removed: string[];
+}
+
+/**
+ * Fold a batch of peers' patches into `local` (one board's objects), and
+ * say what changed. `priorBallots` is the receiver's memory of earlier
+ * rounds' ballots (applyPatch): a vote whose round moves on leaves its
+ * ballots there, merged over any it held before, as each patch lands. A
+ * later patch in the same batch may need them: a "New round" and its
+ * undo queued together (a tab in the background holds every frame's
+ * patches) bring back what the first cleared.
+ */
+export function mergeInbound(
+  local: readonly WhiteboardObject[],
+  batch: readonly WhiteboardPatch[],
+  priorBallots?: Map<string, Record<string, string>>
+): InboundMerge {
+  let merged: WhiteboardObject[] = local.slice();
+  for (const patch of batch) {
+    const next = applyPatch(merged, patch, { priorBallots });
+    if (priorBallots) rememberBallots(merged, next, patch, priorBallots);
+    merged = next;
+  }
+  const localById = new Map(local.map((o) => [o.id, o]));
+  const upserted: WhiteboardObject[] = [];
+  const kept = new Set<string>();
+  for (const o of merged) {
+    kept.add(o.id);
+    const was = localById.get(o.id);
+    // A vote's ballots merge at the same version (a teammate's vote cast
+    // from the same copy, a ballot a joiner asked for): applyPatch hands
+    // back a new copy only when its ballots or its reveal changed.
+    const ballots = was !== undefined && was !== o && o.type === "voting";
+    if (!was || was.version !== o.version || ballots) upserted.push(o);
+  }
+  const removed = local.filter((o) => !kept.has(o.id)).map((o) => o.id);
+  return { merged, upserted, removed };
+}
+
+/** The ballots of each vote `patch` moved to a later round (`before` → `after`), kept in `prior`. */
+function rememberBallots(
+  before: readonly WhiteboardObject[],
+  after: readonly WhiteboardObject[],
+  patch: WhiteboardPatch,
+  prior: Map<string, Record<string, string>>
+): void {
+  const ids = new Set(patch.upserted.filter((o) => o.type === "voting").map((o) => o.id));
+  if (ids.size === 0) return;
+  const was = new Map<string, WhiteboardVoting>();
+  for (const o of before) if (o.type === "voting" && ids.has(o.id)) was.set(o.id, o);
+  if (was.size === 0) return;
+  for (const o of after) {
+    const old = was.get(o.id);
+    if (!old || o.type !== "voting" || voteRound(o) <= voteRound(old)) continue;
+    if (old.votes && Object.keys(old.votes).length > 0) {
+      prior.set(o.id, { ...prior.get(o.id), ...old.votes });
+    }
+  }
 }
 
 /** Deterministic tie-break for same-version concurrent edits on
@@ -385,6 +621,44 @@ function mergeVoting(
   return { ...baseFromWinner, votes: nextVotes };
 }
 
+/**
+ * A vote in a later round than this receiver's (`incoming`'s round is
+ * higher): its question, options and reveal, with the ballots a sender
+ * may put there. Its own (the sender's to cast), and any the receiver
+ * already knows as they stand: in its copy (a round started that keeps
+ * the ballots, as an undone Reveal does) or in an earlier round of its
+ * own (`prior`: an undone "New round" brings back what everyone saw).
+ * Anything else would be the sender's word for someone else's vote.
+ *
+ * Its version is the sender's, or, when this receiver's is as high
+ * (ballots the sender hadn't seen when it started the round), one past
+ * that: the next heartbeat then carries the round on to a peer still in
+ * the old one, whose own version would otherwise keep it from asking.
+ */
+function nextRound(
+  existing: WhiteboardVoting,
+  incoming: WhiteboardVoting,
+  sender: string,
+  prior?: Readonly<Record<string, string>>
+): WhiteboardVoting {
+  const held: Readonly<Record<string, string>> =
+    existing.votes && typeof existing.votes === "object" ? existing.votes : {};
+  const sent: Readonly<Record<string, string>> =
+    incoming.votes && typeof incoming.votes === "object" ? incoming.votes : {};
+  const votes: Record<string, string> = {};
+  for (const [voter, choice] of Object.entries(sent)) {
+    if (typeof choice !== "string") continue;
+    if (voter === sender || held[voter] === choice || prior?.[voter] === choice) {
+      votes[voter] = choice;
+    }
+  }
+  const version =
+    incoming.version > existing.version
+      ? incoming.version
+      : Math.min(existing.version + 1, MAX_VERSION);
+  return { ...incoming, votes, version };
+}
+
 /** Compare two voting objects: same `votes` map AND same revealed flag
  * AND same options. Used to skip no-op replacements that would otherwise
  * remount the voting widget. */
@@ -393,6 +667,7 @@ function sameVoting(
   b: WhiteboardObject & { type: "voting" }
 ): boolean {
   if (a.revealed !== b.revealed) return false;
+  if (voteRound(a) !== voteRound(b)) return false;
   // Non-vote fields that the user can edit. Without comparing these,
   // an at-same-version edit to `question` would be silently skipped.
   const aQuestion = (a as { question?: string }).question ?? "";

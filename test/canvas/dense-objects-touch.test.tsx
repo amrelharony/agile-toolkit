@@ -634,6 +634,40 @@ describe("the edited cell kept above the keyboard", () => {
     act(() => frames.run(2));
     expect(500 - state().camera.y).toBe(236);
   });
+
+  it("keeps a kanban column's name in view as it's edited, not the kanban's name tab", () => {
+    // Three columns of 400: Done's from 900 to 1300 on the board.
+    const wide = kanbanFixture({
+      id: "wk",
+      boardId: BOARD,
+      x: 100,
+      y: 100,
+      w: 1200,
+      h: 300,
+      z: 1,
+      label: "Team",
+      columns: ["todo", "doing", "done"],
+      columnLabels: ["To Do", "Doing", "Done"],
+    });
+    reset([wide]);
+    stubChrome();
+    keyboard(300);
+    renderBoard();
+    // Panned to Done: 300 to 700 on the 800 px screen.
+    act(() => useCanvasStore.setState({ camera: { x: 600, y: 0, zoom: 1 } }));
+    const head = objectEl("wk").querySelector('[data-kanban-column="2"]')!;
+    tap(head, 500, 114);
+    tap(head, 500, 114);
+    expect(state().editingObjectId).toBe("wk");
+    expect(field("Column name")).toHaveValue("Done");
+    act(() => frames.run(2));
+    // Done's name still on screen (the name tab, at 106, would take the
+    // board back left and Done off its right edge).
+    const left = 900 - state().camera.x;
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left + 400).toBeLessThanOrEqual(800);
+    expect(state().camera.zoom).toBe(1);
+  });
 });
 
 describe("the More sheet's Table group", () => {
@@ -1001,13 +1035,14 @@ describe("votes and timers", () => {
     expect(option).toHaveClass("min-touch-coarse", "min-w-8");
     expect(option.style.minWidth).toBe("");
     expect(option.style.height).toBe("32px");
-    for (const name of ["Vote 3", "Reveal votes", "Reset votes", "Start timer", "Reset timer"]) {
+    // A round runs Reveal, then New round (PR 11): no Hide or Reset now.
+    for (const name of ["Vote 3", "Reveal votes", "Start timer", "Reset timer"]) {
       const button = screen.getByRole("button", { name });
       expect(button).toHaveAttribute("data-board-control");
       // Their rows are the controls' too, gaps and all.
       expect(button.parentElement).toHaveAttribute("data-board-control");
     }
-    for (const name of ["Vote 3", "Reveal votes", "Reset votes"]) {
+    for (const name of ["Vote 3", "Reveal votes"]) {
       expect(screen.getByRole("button", { name })).toHaveClass("min-touch-coarse");
     }
   });
@@ -1242,8 +1277,11 @@ describe("a kanban's column headers", () => {
   it("are a 44 px band to a finger, a coarse pointer's only, after the name tab", () => {
     renderBoard();
     const tabs = objectEl("k").querySelectorAll('[data-canvas-title-tab="k"]');
-    expect(tabs).toHaveLength(2);
+    // The name tab, the band, and each column's name over it (a
+    // double-tap there renames the column: Canvas round 2, PR 5).
+    expect(tabs).toHaveLength(2 + kanban.columns.length);
     expect(tabs[0]).toHaveTextContent("Sprint board");
+    expect(tabs[2]).toHaveAttribute("data-kanban-column", "0");
     expect(strip()).toHaveAttribute("aria-hidden", "true");
     expect(strip().className).toBe(KANBAN_HEADER_HIT_CLASS);
     expect(strip()).toHaveClass("hidden", "pointer-coarse:block");

@@ -1,13 +1,15 @@
 "use client";
 
 import { useCallback, type RefObject } from "react";
-import { wbId } from "@/lib/whiteboard/clipboard";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import type { CanvasTool } from "../use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { selectToolStyles, useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { resetToolAfterUse } from "../lib/tool-catalog";
-import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
-import { MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
-import { DIAGRAM_SHAPE_DEFAULT, DIAGRAM_SHAPE_KINDS } from "../components/objects/diagram-shape";
+import { canvasAuthor } from "../lib/canvas-author";
+import { makeForTool } from "../lib/create-object";
+import { withKanbanColumn } from "../lib/kanban-columns";
+import { placedNew } from "../lib/frame-membership";
+import type { UndoToken } from "../use-undo-stack";
 
 /**
  * Click-to-create factory: spawns a tool-appropriate object at the
@@ -27,13 +29,19 @@ import { DIAGRAM_SHAPE_DEFAULT, DIAGRAM_SHAPE_KINDS } from "../components/object
  * `kind` creates that object instead of the current tool's, leaving the
  * tool as it is (the board menu's "Add sticky here" / "Add text here").
  *
+ * The object comes from lib/create-object, in the tool's remembered
+ * style (a sticky in the colour last picked) and stamped with its maker.
+ * A card made in a plain kanban's column is in that column (its status
+ * and frameId), as one dropped there would be (lib/kanban-columns); else
+ * what is made in a frame is in it, a sticky in the frame's sticky colour
+ * (lib/frame-membership).
+ *
  * `topZRef.current` is read directly so this stays O(1) — previously
  * a full `nextZAbove(objects)` scan ran on every click, which got
  * hot when stamping rows of widgets quickly.
  */
 export function useAddObjectAt(params: {
   boardId: string;
-  stickyColor: string;
   tool: CanvasTool;
   topZRef: RefObject<number>;
   pickedDiagramShape: string;
@@ -42,12 +50,22 @@ export function useAddObjectAt(params: {
   setSelection: (ids: string[]) => void;
   setEditingObjectId: (id: string | null) => void;
   /** Snapshots the board slice for undo — see the call below. */
-  pushSnapshot: () => void;
+  pushSnapshot: () => UndoToken | null | void;
   logActivity: (kind: string, summary: string) => void;
+  /**
+   * A sticky or text box made here opens for its text: it's fresh
+   * (hooks/use-fresh-edits), with `token` the step that made it.
+   */
+  markFresh?: (id: string, token: UndoToken | null) => void;
+  /**
+   * Lets go of a mouse's new text box left selected and blank (parked,
+   * hooks/use-fresh-edits) before this one is made: it goes with its own
+   * step, not in one after this one's.
+   */
+  settleParked?: () => void;
 }) {
   const {
     boardId,
-    stickyColor,
     tool,
     topZRef,
     pickedDiagramShape,
@@ -57,200 +75,42 @@ export function useAddObjectAt(params: {
     setEditingObjectId,
     pushSnapshot,
     logActivity,
+    markFresh,
+    settleParked,
   } = params;
 
   return useCallback(
     (worldX: number, worldY: number, kind?: CanvasTool) => {
       const make = kind ?? tool;
-      const id = wbId("wb");
-      const now = new Date().toISOString();
-      const base = {
-        id,
-        boardId,
-        version: 1,
-        z: (topZRef.current ?? 0) + 1,
-        createdAt: now,
-        updatedAt: now,
-      };
-      let obj: WhiteboardObject | null = null;
-      switch (make) {
-        case "sticky":
-          obj = {
-            ...base,
-            type: "sticky",
-            x: worldX - STICKY_DEFAULT.w / 2,
-            y: worldY - STICKY_DEFAULT.h / 2,
-            w: STICKY_DEFAULT.w,
-            h: STICKY_DEFAULT.h,
-            content: "",
-            color: stickyColor,
-          };
-          break;
-        case "rect":
-        case "ellipse":
-        case "diamond":
-        case "triangle":
-          obj = {
-            ...base,
-            type: make,
-            x: worldX - SHAPE_DEFAULT.w / 2,
-            y: worldY - SHAPE_DEFAULT.h / 2,
-            w: SHAPE_DEFAULT.w,
-            h: SHAPE_DEFAULT.h,
-            stroke: "#94a3b8",
-            strokeWidth: 1.5,
-            // Soft translucent fill so the shape has visual presence
-            // when created. Previously shapes shipped as a thin gray
-            // outline only — visually indistinguishable from background
-            // grid lines on a dark theme, and easy to lose-track-of in
-            // a busy board. The 12% alpha keeps it subtle so it
-            // doesn't compete with stickies or filled shapes the user
-            // explicitly colours.
-            fill: "rgba(148, 163, 184, 0.12)",
-          };
-          break;
-        case "text":
-          obj = {
-            ...base,
-            type: "text",
-            x: worldX - TEXT_DEFAULT.w / 2,
-            y: worldY,
-            w: TEXT_DEFAULT.w,
-            h: TEXT_DEFAULT.h,
-            content: "Text",
-            fontSize: 18,
-            color: "#e5e7eb",
-            align: "left",
-          };
-          break;
-        case "frame":
-          obj = {
-            ...base,
-            type: "frame",
-            x: worldX - 320,
-            y: worldY - 200,
-            w: 640,
-            h: 400,
-            label: "Frame",
-          };
-          break;
-        case "card":
-          obj = {
-            ...base,
-            type: "card",
-            x: worldX - 100,
-            y: worldY - 60,
-            w: 200,
-            h: 120,
-            title: "New card",
-            color: "#00f0ff",
-          };
-          break;
-        case "kanban":
-          obj = {
-            ...base,
-            type: "kanban",
-            x: worldX - 360,
-            y: worldY - 200,
-            w: 720,
-            h: 400,
-            label: "Kanban",
-            columns: ["todo", "in_progress", "done"],
-            columnLabels: ["To Do", "In Progress", "Done"],
-          };
-          break;
-        case "timer":
-          obj = {
-            ...base,
-            type: "timer",
-            x: worldX - 70,
-            y: worldY - 50,
-            w: 140,
-            h: 100,
-            durationSec: 300, // 5-minute default
-            running: false,
-            remainingSec: 300,
-            label: "Timer",
-          };
-          break;
-        case "voting":
-          obj = {
-            ...base,
-            type: "voting",
-            x: worldX - 140,
-            y: worldY - 90,
-            w: 280,
-            h: 180,
-            question: "How would you estimate this?",
-            options: ["1", "2", "3", "5", "8", "13", "?", "☕"],
-            votes: {},
-            revealed: false,
-          };
-          break;
-        case "table":
-          // 3-column × 3-row starter (header + 2 data rows). Empty
-          // cells are fine — double-clicking starts editing.
-          obj = {
-            ...base,
-            type: "table",
-            x: worldX - 240,
-            y: worldY - 60,
-            w: 480,
-            h: 120,
-            rows: [
-              ["Column A", "Column B", "Column C"],
-              ["", "", ""],
-              ["", "", ""],
-            ],
-            headerRow: true,
-          };
-          break;
-        case "diagramShape": {
-          // Use whatever kind the user picked in the diagram-shape
-          // palette. Fall back to "database" if the picker hasn't
-          // run yet (first-time tool selection).
-          const kind = DIAGRAM_SHAPE_KINDS[pickedDiagramShape] ? pickedDiagramShape : "database";
-          obj = {
-            ...base,
-            type: "diagramShape",
-            x: worldX - DIAGRAM_SHAPE_DEFAULT.w / 2,
-            y: worldY - DIAGRAM_SHAPE_DEFAULT.h / 2,
-            w: DIAGRAM_SHAPE_DEFAULT.w,
-            h: DIAGRAM_SHAPE_DEFAULT.h,
-            kind,
-            label: "",
-          };
-          break;
-        }
-        case "mindMap": {
-          // Creates JUST a root node — Tab/Enter from the keyboard
-          // hook adds descendants. The mindMapId groups the tree
-          // for layout; using the root's id keeps the value stable
-          // even if the user later reparents.
-          const mindMapId = id;
-          obj = {
-            ...base,
-            type: "mindMapNode",
-            x: worldX - MIND_MAP_NODE_DEFAULT.w / 2,
-            y: worldY - MIND_MAP_NODE_DEFAULT.h / 2,
-            w: MIND_MAP_NODE_DEFAULT.w,
-            h: MIND_MAP_NODE_DEFAULT.h,
-            text: "",
-            mindMapId,
-          };
-          break;
-        }
-        default:
-          break;
-      }
+      // The one creation path (lib/create-object): this board, the next z,
+      // its maker, and the tool's style as last picked.
+      const made = makeForTool(
+        { boardId, z: (topZRef.current ?? 0) + 1, author: canvasAuthor() },
+        make,
+        { x: worldX, y: worldY },
+        selectToolStyles(useCanvasStore.getState()),
+        { diagramKind: pickedDiagramShape }
+      );
+      const board = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+        (o) => o.boardId === boardId
+      );
+      // A card in the kanban column it's made in, else anything in the
+      // frame there, a sticky in its colour (lib/frame-membership).
+      const obj = made
+        ? placedNew(made.type === "card" ? withKanbanColumn(made, board) : made, board)
+        : null;
       if (obj) {
         // Snapshot the PRE-creation slice, like every sibling mutation
         // hook does. `undo()` restores the whole board slice, so a
         // click-created widget with no snapshot of its own meant Cmd+Z
         // rolled the board back past the previous edit as well.
-        pushSnapshot();
+        settleParked?.();
+        const token = pushSnapshot();
         upsert(obj);
         logActivity("added", `Created ${obj.type}`);
+        if (obj.type === "sticky" || obj.type === "text") {
+          markFresh?.(obj.id, typeof token === "number" ? token : null);
+        }
         // Revert to select so we don't keep spawning more.
         if (!kind) resetToolAfterUse(setTool, { tool });
         // Auto-enter edit mode for text-bearing objects so the user
@@ -271,7 +131,6 @@ export function useAddObjectAt(params: {
     // grumble about the destructured-ref access.
     [
       boardId,
-      stickyColor,
       tool,
       upsert,
       setTool,
@@ -279,6 +138,8 @@ export function useAddObjectAt(params: {
       setEditingObjectId,
       pushSnapshot,
       logActivity,
+      markFresh,
+      settleParked,
       topZRef,
       pickedDiagramShape,
     ]

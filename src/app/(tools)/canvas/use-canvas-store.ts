@@ -18,6 +18,16 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { AlignmentGuide } from "@/lib/whiteboard/snap";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import type { GestureStep } from "./lib/gesture-step";
+import type { StyleClip } from "./lib/style-clip";
+import {
+  DEFAULT_TOOL_STYLES,
+  mergeStyle,
+  readToolStyles,
+  type StyleKind,
+  type ToolStyles,
+} from "./lib/tool-styles";
+
+export { PEN_DEFAULTS } from "./lib/tool-styles";
 
 export type CanvasTool =
   | "select"
@@ -31,6 +41,11 @@ export type CanvasTool =
   | "arrow"
   | "text"
   | "freehand"
+  // The Pen's kit (Canvas round 2, PR 12): a see-through stroke, a stroke
+  // eraser, and a pointer whose fading trail is never saved.
+  | "highlighter"
+  | "eraser"
+  | "laser"
   | "connector"
   | "frame"
   | "comment"
@@ -42,6 +57,30 @@ export type CanvasTool =
   | "table"
   | "mindMap"
   | "diagramShape";
+
+/**
+ * The tools that are modes, like Pan, rather than makers: the Eraser and
+ * the Laser. Each stays on until another tool is picked (a mouse's too),
+ * a press with one goes over whatever is under it (lib/tool-catalog's
+ * drawsOverObjects), and there's nothing of theirs to keep (isCreationTool).
+ */
+const SWEEPS: ReadonlySet<CanvasTool> = new Set<CanvasTool>(["eraser", "laser"]);
+
+/** The Eraser or the Laser: a mode whose drag sweeps over the board (SWEEPS). */
+export function isSweepTool(id: CanvasTool): boolean {
+  return SWEEPS.has(id);
+}
+
+/**
+ * The tool a reload starts on: the one armed, but Select for the Eraser
+ * and the Laser (isSweepTool). They stay on for a mouse too, so one
+ * restored would erase, or point, at the next click on a board where
+ * nobody picked it. The user's other devices aren't sent either, nor this
+ * Select: they keep the tool picked before (canvasSnapshot's syncedTool).
+ */
+export function lastingTool(tool: CanvasTool): CanvasTool {
+  return isSweepTool(tool) ? "select" : tool;
+}
 
 /** 8 resize handles + 1 rotation handle (rotation comes in a later PR). */
 export type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
@@ -72,6 +111,12 @@ export interface DragState {
    * selection in Select more. `at`: where a tap that edits a table landed
    * (world coords), so the cell under it opens (editPoint). */
   tap?: { edit?: string; at?: Vec2; remove?: string[] };
+  /**
+   * The z a dragged object takes as the drag starts moving, when it
+   * changes: a frame goes under what it carries (lib/frame-membership),
+   * so all of it shows over the frame wherever it lands.
+   */
+  zAtStart?: Record<string, number>;
 }
 
 export interface ResizeState {
@@ -122,9 +167,6 @@ export interface MarqueeState {
   lassoPoints?: number[];
 }
 
-/** The Pen's colour and width before one is picked (a light grey, 3 px). */
-export const PEN_DEFAULTS = { color: "#e5e7eb", width: 3 } as const;
-
 interface CanvasUiState {
   activeBoardId: string | null;
   camera: Camera;
@@ -133,9 +175,21 @@ interface CanvasUiState {
   showGrid: boolean;
   showMiniMap: boolean;
   showAIPanel: boolean;
-  /** Sticky color picked from the palette — applied to newly created stickies. */
+  /**
+   * The style each creating tool gives what it makes, the last picked
+   * (lib/tool-styles): a sticky's colour, size and font, a shape's fill
+   * and stroke, a text's colour and size, a line's stroke, the Pen's
+   * colour and width. Set through rememberStyle; read with
+   * selectToolStyles, which lays the three fields below over it.
+   */
+  toolStyles: ToolStyles;
+  /**
+   * The new sticky's colour, and the Pen's colour and width: the same as
+   * `toolStyles.sticky.color` and `toolStyles.pen`, kept as their own
+   * fields because a canvas saved or synced before toolStyles has only
+   * these (and an older client still reads and writes them).
+   */
   stickyColor: string;
-  /** The Pen's colour and width for new strokes (the dock's Pen peek sets them). */
   penColor: string;
   penWidth: number;
   /** Ephemeral interaction state — none of this is persisted. */
@@ -195,6 +249,16 @@ interface CanvasUiState {
    * lands the right shape. Persisted so the picker remembers the
    * last selection across sessions. */
   pickedDiagramShape: string;
+  /**
+   * The style Copy style took (Cmd+Alt+C, the object menu), for Paste
+   * style. Ephemeral: a tab's, never persisted (lib/style-clip).
+   */
+  styleClip: StyleClip | null;
+  /**
+   * An export is drawing the whole board (hooks/use-board-export): objects
+   * draw in full detail at any zoom while it does. Ephemeral, never persisted.
+   */
+  exporting: boolean;
 
   setActiveBoard: (id: string | null) => void;
   setCamera: (c: Camera) => void;
@@ -202,6 +266,8 @@ interface CanvasUiState {
   setSelection: (ids: string[]) => void;
   toggleSelection: (id: string, additive?: boolean) => void;
   clearSelection: () => void;
+  /** Make `patch` part of `kind`'s style for the next object it makes. */
+  rememberStyle: <K extends StyleKind>(kind: K, patch: Partial<ToolStyles[K]>) => void;
   setStickyColor: (color: string) => void;
   setPenColor: (color: string) => void;
   setPenWidth: (width: number) => void;
@@ -228,6 +294,8 @@ interface CanvasUiState {
   setTagFilter: (tags: string[]) => void;
   toggleTagFilter: (tag: string) => void;
   setPickedDiagramShape: (kind: string) => void;
+  setStyleClip: (clip: StyleClip | null) => void;
+  setExporting: (v: boolean) => void;
 }
 
 export const useCanvasStore = create<CanvasUiState>()(
@@ -240,9 +308,10 @@ export const useCanvasStore = create<CanvasUiState>()(
       showGrid: true,
       showMiniMap: true,
       showAIPanel: false,
-      stickyColor: "#fde68a",
-      penColor: PEN_DEFAULTS.color,
-      penWidth: PEN_DEFAULTS.width,
+      toolStyles: DEFAULT_TOOL_STYLES,
+      stickyColor: DEFAULT_TOOL_STYLES.sticky.color,
+      penColor: DEFAULT_TOOL_STYLES.pen.color,
+      penWidth: DEFAULT_TOOL_STYLES.pen.width,
       drag: null,
       resize: null,
       rotation: null,
@@ -261,6 +330,8 @@ export const useCanvasStore = create<CanvasUiState>()(
       presentationFrameIndex: null,
       tagFilter: [],
       pickedDiagramShape: "database",
+      styleClip: null,
+      exporting: false,
 
       setActiveBoard: (id) => set({ activeBoardId: id, selection: [] }),
       setCamera: (c) => set({ camera: c }),
@@ -276,9 +347,15 @@ export const useCanvasStore = create<CanvasUiState>()(
           return { selection: [...cur, id] };
         }),
       clearSelection: () => set({ selection: [] }),
-      setStickyColor: (c) => set({ stickyColor: c }),
-      setPenColor: (c) => set({ penColor: c }),
-      setPenWidth: (w) => set({ penWidth: w }),
+      rememberStyle: (kind, patch) =>
+        set((state) => {
+          const current = selectToolStyles(state);
+          const next = { ...current, [kind]: mergeStyle(kind, current[kind], patch) };
+          return withStyleAliases(next);
+        }),
+      setStickyColor: (c) => get().rememberStyle("sticky", { color: c }),
+      setPenColor: (c) => get().rememberStyle("pen", { color: c }),
+      setPenWidth: (w) => get().rememberStyle("pen", { width: w }),
       setShowGrid: (v) => set({ showGrid: v }),
       setShowMiniMap: (v) => set({ showMiniMap: v }),
       setShowAIPanel: (v) => set({ showAIPanel: v }),
@@ -319,6 +396,8 @@ export const useCanvasStore = create<CanvasUiState>()(
             : [...(state.tagFilter ?? []), tag],
         })),
       setPickedDiagramShape: (kind) => set({ pickedDiagramShape: kind }),
+      setStyleClip: (clip) => set({ styleClip: clip }),
+      setExporting: (v) => set({ exporting: v }),
     }),
     {
       name: "agile-toolkit:canvas",
@@ -373,10 +452,11 @@ export const useCanvasStore = create<CanvasUiState>()(
       partialize: (s) => ({
         activeBoardId: s.activeBoardId,
         camera: s.camera,
-        tool: s.tool,
+        tool: lastingTool(s.tool),
         showGrid: s.showGrid,
         showMiniMap: s.showMiniMap,
         showAIPanel: s.showAIPanel,
+        toolStyles: selectToolStyles(s),
         stickyColor: s.stickyColor,
         penColor: s.penColor,
         penWidth: s.penWidth,
@@ -385,32 +465,141 @@ export const useCanvasStore = create<CanvasUiState>()(
         frameBookmarks: s.frameBookmarks,
         pickedDiagramShape: s.pickedDiagramShape,
       }),
+      // A copy saved before toolStyles has only the single fields, and
+      // either may hold a value no peer would take: read both through
+      // readToolStyles, and set the single fields from what it keeps.
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<CanvasUiState>;
+        const styles = readToolStyles(p.toolStyles, p, DEFAULT_TOOL_STYLES);
+        // A copy saved with the Eraser or the Laser on opens on Select (lastingTool).
+        const tool = lastingTool(p.tool ?? current.tool);
+        return { ...current, ...p, tool, ...withStyleAliases(styles) };
+      },
     }
   )
 );
 
 /**
+ * Every tool's style as new objects take it: `toolStyles`, with the new
+ * sticky's colour and the Pen's from their own fields (which code and
+ * older copies may set on their own).
+ */
+export function selectToolStyles(
+  s: Pick<CanvasUiState, "toolStyles" | "stickyColor" | "penColor" | "penWidth">
+): ToolStyles {
+  const styles = s.toolStyles ?? DEFAULT_TOOL_STYLES;
+  if (
+    styles.sticky.color === s.stickyColor &&
+    styles.pen.color === s.penColor &&
+    styles.pen.width === s.penWidth
+  ) {
+    return styles;
+  }
+  return {
+    ...styles,
+    sticky: { ...styles.sticky, color: s.stickyColor ?? styles.sticky.color },
+    pen: { color: s.penColor ?? styles.pen.color, width: s.penWidth ?? styles.pen.width },
+  };
+}
+
+/** `styles`, with the single fields that mirror it. */
+function withStyleAliases(
+  styles: ToolStyles
+): Pick<CanvasUiState, "toolStyles" | "stickyColor" | "penColor" | "penWidth"> {
+  return {
+    toolStyles: styles,
+    stickyColor: styles.sticky.color,
+    penColor: styles.pen.color,
+    penWidth: styles.pen.width,
+  };
+}
+
+/**
  * Applies the canvas prefs synced from another device. The tool is left
  * alone on a compact board: there the dock arms a tool on purpose, and a
  * Pen picked on a laptop would arm a phone's board under the user's
- * finger, the first touch drawing a stroke instead of panning.
+ * finger, the first touch drawing a stroke instead of panning. Nor is the
+ * Eraser or the Laser ever taken (lastingTool: they're never sent, but a
+ * copy from before that may still hold one).
  */
 export function applyCanvasSnapshot(next: unknown): void {
   const v = (next ?? {}) as Partial<CanvasUiState>;
   const s = useCanvasStore.getState();
+  // A snapshot from an older client has only stickyColor (and no Pen):
+  // the rest of the styles stay as they are here.
+  const styles = readToolStyles(v.toolStyles, v, selectToolStyles(s));
   useCanvasStore.setState({
+    ...withStyleAliases(styles),
     activeBoardId: v.activeBoardId ?? null,
     camera: v.camera ?? s.camera,
-    tool: isCompactBoardViewport() ? s.tool : (v.tool ?? s.tool),
+    tool: isCompactBoardViewport() || !v.tool || isSweepTool(v.tool) ? s.tool : v.tool,
     showGrid: v.showGrid ?? s.showGrid,
     showMiniMap: v.showMiniMap ?? s.showMiniMap,
     showAIPanel: v.showAIPanel ?? s.showAIPanel,
-    stickyColor: v.stickyColor ?? s.stickyColor,
     snapToGrid: v.snapToGrid ?? s.snapToGrid,
     snapToObjects: v.snapToObjects ?? s.snapToObjects,
     frameBookmarks: v.frameBookmarks ?? s.frameBookmarks,
     pickedDiagramShape: v.pickedDiagramShape ?? s.pickedDiagramShape,
   });
+}
+
+/**
+ * The tool the user's other devices take from this one: the last picked
+ * here that isn't the Eraser or the Laser (isSweepTool). Those are never
+ * sent, and neither is the Select a reload opens them on (lastingTool):
+ * picking one after the Pen leaves the other desktops on their Pen, not
+ * dropped to Select.
+ */
+let syncedTool: CanvasTool = lastingTool(useCanvasStore.getState().tool);
+useCanvasStore.subscribe((s) => {
+  if (!isSweepTool(s.tool)) syncedTool = s.tool;
+});
+
+/** The canvas prefs another device takes (applyCanvasSnapshot reads them). */
+export function canvasSnapshot() {
+  const s = useCanvasStore.getState();
+  return {
+    activeBoardId: s.activeBoardId,
+    camera: s.camera,
+    tool: isSweepTool(s.tool) ? syncedTool : s.tool,
+    showGrid: s.showGrid,
+    showMiniMap: s.showMiniMap,
+    showAIPanel: s.showAIPanel,
+    // Both shapes: an older client on another device reads only the
+    // single fields (and has no Pen settings, which it leaves alone).
+    toolStyles: selectToolStyles(s),
+    stickyColor: s.stickyColor,
+    penColor: s.penColor,
+    penWidth: s.penWidth,
+    snapToGrid: s.snapToGrid,
+    snapToObjects: s.snapToObjects,
+    frameBookmarks: s.frameBookmarks,
+    pickedDiagramShape: s.pickedDiagramShape,
+  };
+}
+
+/**
+ * Whether a change of the store is one for the user's other devices
+ * (canvasSnapshot's prefs). Picking the Eraser or the Laser isn't: they
+ * never go across (syncedTool).
+ */
+export function canvasPrefsChanged(curr: CanvasUiState, prev: CanvasUiState): boolean {
+  return (
+    curr.activeBoardId !== prev.activeBoardId ||
+    curr.camera !== prev.camera ||
+    (curr.tool !== prev.tool && !isSweepTool(curr.tool)) ||
+    curr.showGrid !== prev.showGrid ||
+    curr.showMiniMap !== prev.showMiniMap ||
+    curr.showAIPanel !== prev.showAIPanel ||
+    curr.toolStyles !== prev.toolStyles ||
+    curr.stickyColor !== prev.stickyColor ||
+    curr.penColor !== prev.penColor ||
+    curr.penWidth !== prev.penWidth ||
+    curr.snapToGrid !== prev.snapToGrid ||
+    curr.snapToObjects !== prev.snapToObjects ||
+    curr.frameBookmarks !== prev.frameBookmarks ||
+    curr.pickedDiagramShape !== prev.pickedDiagramShape
+  );
 }
 
 // ── Cross-device sync ─────────────────────────────────────────────────
@@ -422,40 +611,11 @@ if (typeof window !== "undefined") {
   void import("@/lib/sync/register").then(({ registerBlobStore }) => {
     registerBlobStore({
       storeKey: "agile-toolkit:canvas",
-      getSnapshot: () => {
-        const s = useCanvasStore.getState();
-        return {
-          activeBoardId: s.activeBoardId,
-          camera: s.camera,
-          tool: s.tool,
-          showGrid: s.showGrid,
-          showMiniMap: s.showMiniMap,
-          showAIPanel: s.showAIPanel,
-          stickyColor: s.stickyColor,
-          snapToGrid: s.snapToGrid,
-          snapToObjects: s.snapToObjects,
-          frameBookmarks: s.frameBookmarks,
-          pickedDiagramShape: s.pickedDiagramShape,
-        };
-      },
+      getSnapshot: canvasSnapshot,
       setSnapshot: applyCanvasSnapshot,
       subscribe: (onChange) =>
         useCanvasStore.subscribe((curr, prev) => {
-          if (
-            curr.activeBoardId !== prev.activeBoardId ||
-            curr.camera !== prev.camera ||
-            curr.tool !== prev.tool ||
-            curr.showGrid !== prev.showGrid ||
-            curr.showMiniMap !== prev.showMiniMap ||
-            curr.showAIPanel !== prev.showAIPanel ||
-            curr.stickyColor !== prev.stickyColor ||
-            curr.snapToGrid !== prev.snapToGrid ||
-            curr.snapToObjects !== prev.snapToObjects ||
-            curr.frameBookmarks !== prev.frameBookmarks ||
-            curr.pickedDiagramShape !== prev.pickedDiagramShape
-          ) {
-            onChange();
-          }
+          if (canvasPrefsChanged(curr, prev)) onChange();
         }),
     });
   });

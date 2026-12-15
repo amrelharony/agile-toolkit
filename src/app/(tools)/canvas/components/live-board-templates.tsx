@@ -15,7 +15,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import { isClosedSprint } from "../../kanban/sprint-view";
-import { pushBoardSnapshot } from "../use-undo-stack";
+import { pushBoardSnapshot, takeBackBoardStep } from "../use-undo-stack";
 import {
   liveChildrenOf,
   livePlacement,
@@ -123,8 +123,9 @@ export function LiveBoardTemplates({
     const objects = Array.from(seeded.values());
     const placed = seeded.get(container.id) ?? container;
 
-    // The canvas's Cmd+Z takes the new board away too (and only it).
-    pushBoardSnapshot(boardId);
+    // The canvas's Cmd+Z takes the new board away too (and only it), and
+    // the toast's Undo is that same step.
+    const token = pushBoardSnapshot(boardId);
     undoable({
       label:
         kind === "sprint-board" && sprint
@@ -133,9 +134,11 @@ export function LiveBoardTemplates({
       apply: () => useWorkspaceStore.getState().upsertWhiteboardObjects(objects),
       // The board and every card it has now, including any it gained since.
       revert: () => {
-        const st = useWorkspaceStore.getState();
-        const children = liveChildrenOf(container.id, st.whiteboardObjects ?? []);
-        st.removeWhiteboardObjects([container.id, ...children.map((o) => o.id)]);
+        takeBackBoardStep(boardId, token, () => {
+          const st = useWorkspaceStore.getState();
+          const children = liveChildrenOf(container.id, st.whiteboardObjects ?? []);
+          st.removeWhiteboardObjects([container.id, ...children.map((o) => o.id)]);
+        });
       },
     });
     log(CANVAS_ACTIONS.TEMPLATE_APPLIED, { template: kind, count: objects.length });
@@ -160,7 +163,8 @@ export function LiveBoardTemplates({
       <p className="text-xs text-sub mb-2">
         Bound to your sprint and story map, so they never go stale.
       </p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* One column on a phone, as the gallery's templates are. */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 compact-board:!grid-cols-1 gap-3">
         {sprintEntry && (
           <div className="border border-border rounded-lg p-4 bg-surface-deep flex flex-col gap-2 min-w-0">
             <div className="font-semibold text-sm text-text">{sprintEntry.name}</div>

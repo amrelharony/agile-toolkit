@@ -117,6 +117,21 @@ export function amrFigureBandPx(width: number): number {
 }
 
 /**
+ * Where his figure starts, px down from the top of a `height` px screen,
+ * standing in a bottom corner and stepped `lift` px up from it
+ * (mascot-nudge), with no safe area: the top of his hit box (the figure,
+ * not the clear space around it in his box), as mascot-assistant's
+ * buttonPos and hitBox place it. A bottom sheet's edge stays at or above
+ * this (components/canvas-sheet's sheetBottom).
+ */
+export function amrFigureTopY(width: number, height: number, lift = 0): number {
+  const box = amrFigureBox(width);
+  const scale = box.h / SHEET.cellH;
+  const inset = BUTTON_INSET - FEET_TRIM * scale;
+  return height - inset - box.h + FIGURE_TOP * scale - lift;
+}
+
+/**
  * The same as CSS, the plate counted: what a row lifted over him (the dock
  * at a large text size) keeps under it.
  */

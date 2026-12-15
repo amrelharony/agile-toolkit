@@ -22,7 +22,7 @@
 
 import { memo, useEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { useGesture } from "@use-gesture/react";
-import { ChevronLeft, ChevronRight, X, PlayCircle } from "lucide-react";
+import { ChevronLeft, ChevronRight, X, PlayCircle, WandSparkles } from "lucide-react";
 import type { WhiteboardFrame } from "@/lib/stores/workspace-types";
 import { controlOwnsKey } from "@/lib/whiteboard/keyboard";
 import { cn } from "@/lib/utils";
@@ -64,14 +64,17 @@ interface SwipeMemo {
  * frame, right to the previous; a tap (finger or pen) on an edge zone
  * (PRESENT_EDGE_ATTR) steps that way. A mouse is left alone, its look and
  * keys as they were; a palm under a pen and a pinch's fingers do nothing.
+ * Nor does a press with the Laser on (`laserOn`): it points, and the bar's
+ * arrows step.
  */
 export function usePresentationSwipe(
   viewportRef: RefObject<HTMLElement | null> | undefined,
   onPrev: () => void,
-  onNext: () => void
+  onNext: () => void,
+  laserOn = false
 ) {
-  const steps = useRef({ onPrev, onNext });
-  steps.current = { onPrev, onNext };
+  const steps = useRef({ onPrev, onNext, laserOn });
+  steps.current = { onPrev, onNext, laserOn };
   // A stand-in ref while there's no viewport: binds to nothing.
   const none = useRef<HTMLElement | null>(null);
   useGesture(
@@ -85,7 +88,11 @@ export function usePresentationSwipe(
               ? target.closest(`[${PRESENT_EDGE_ATTR}]`)?.getAttribute(PRESENT_EDGE_ATTR)
               : null;
           m = {
-            skip: pointerType === "mouse" || pointerType === "" || ignoresTouch(pointerType),
+            skip:
+              pointerType === "mouse" ||
+              pointerType === "" ||
+              ignoresTouch(pointerType) ||
+              steps.current.laserOn,
             swipes: pointerType === "touch",
             edge: zone === "prev" ? -1 : zone === "next" ? 1 : 0,
           };
@@ -144,6 +151,12 @@ interface PresentationModeProps {
   onExit: () => void;
   /** The board viewport, where a finger's swipe and edge taps are read. */
   viewportRef?: RefObject<HTMLElement | null>;
+  /**
+   * The Laser is on (an editor's board; left out, the bar has no Laser):
+   * the bar's toggle shows it pressed, and `onLaserToggle` turns it on or off.
+   */
+  laserOn?: boolean;
+  onLaserToggle?: () => void;
 }
 
 /**
@@ -219,9 +232,11 @@ function PresentationModeImpl({
   onNext,
   onExit,
   viewportRef,
+  laserOn = false,
+  onLaserToggle,
 }: PresentationModeProps) {
   // No frames, nothing to step through.
-  usePresentationSwipe(frames.length > 0 ? viewportRef : undefined, onPrev, onNext);
+  usePresentationSwipe(frames.length > 0 ? viewportRef : undefined, onPrev, onNext, laserOn);
 
   // Window-level keys are handled in whiteboard-canvas.tsx; here we
   // also handle them as a safety net in case focus is inside the
@@ -321,9 +336,16 @@ function PresentationModeImpl({
         background: "radial-gradient(circle at center, transparent 40%, rgba(0,0,0,0.55) 100%)",
       }}
     >
-      {/* A finger's way to step, beside the swipe: a tap down either side. */}
-      <EdgeZone edge="prev" can={index > 0} />
-      <EdgeZone edge="next" can={index < frames.length - 1} />
+      {/* A finger's way to step, beside the swipe: a tap down either side.
+          Not while the Laser is on: a finger there points, as it does
+          anywhere on the board (the strips would take its press, and step
+          nothing either), and the bar's arrows step. */}
+      {!laserOn && (
+        <>
+          <EdgeZone edge="prev" can={index > 0} />
+          <EdgeZone edge="next" can={index < frames.length - 1} />
+        </>
+      )}
 
       {/* Control bar at the bottom-centre, clear of Amr (BAR_BOX) */}
       <div className={BAR_BOX} data-testid="presentation-bar-box">
@@ -429,6 +451,21 @@ function PresentationModeImpl({
           >
             <ChevronRight className={BAR_ICON} />
           </button>
+          {onLaserToggle && (
+            <button
+              type="button"
+              onClick={onLaserToggle}
+              aria-label="Laser pointer"
+              aria-pressed={laserOn}
+              title="Laser pointer (X): point, and everyone sees a fading trail"
+              className={cn(
+                BAR_BUTTON,
+                laserOn ? "bg-accent/20 text-accent" : "text-sub hover:text-text"
+              )}
+            >
+              <WandSparkles className={BAR_ICON} />
+            </button>
+          )}
           <div style={{ width: 1, height: 18, background: "#475569", margin: "0 4px" }} />
           <button
             type="button"

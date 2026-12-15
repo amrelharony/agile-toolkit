@@ -40,6 +40,7 @@ import { useBoardBottomRow } from "@/app/(tools)/canvas/hooks/use-board-bottom-r
 import { amrFigureBox, amrReservePx } from "@/app/(tools)/canvas/lib/amr-reserve";
 import { notePenDown, notePenUp } from "@/app/(tools)/canvas/lib/palm-rejection";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useLaserStore } from "@/app/(tools)/canvas/hooks/use-laser";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   BUTTON_SIDE,
@@ -94,7 +95,12 @@ const tap = (el: Element, pointerType: string, x: number, y: number) =>
   drag(el, pointerType, x, y, 0, 0);
 
 /** PresentationMode on a stand-in board viewport. */
-function Presenting(props: { index?: number; onPrev: () => void; onNext: () => void }) {
+function Presenting(props: {
+  index?: number;
+  onPrev: () => void;
+  onNext: () => void;
+  laserOn?: boolean;
+}) {
   const viewportRef = useRef<HTMLDivElement>(null);
   return (
     <div ref={viewportRef} data-testid="viewport">
@@ -106,6 +112,7 @@ function Presenting(props: { index?: number; onPrev: () => void; onNext: () => v
         onNext={props.onNext}
         onExit={() => {}}
         viewportRef={viewportRef}
+        laserOn={props.laserOn}
       />
     </div>
   );
@@ -263,6 +270,28 @@ describe("the edge zones", () => {
     drag(zone("next"), "touch", 790, 300, -150, 0);
     expect(onNext).toHaveBeenCalledTimes(1);
     expect(onPrev).not.toHaveBeenCalled();
+  });
+
+  it("are gone while the Laser is on, when a finger's swipe or tap steps nothing", () => {
+    const onPrev = vi.fn();
+    const onNext = vi.fn();
+    const { rerender } = render(<Presenting laserOn onPrev={onPrev} onNext={onNext} />);
+    // A finger there points, as anywhere on the board: no strip takes it.
+    expect(screen.queryByTestId("presentation-edge-prev")).toBeNull();
+    expect(screen.queryByTestId("presentation-edge-next")).toBeNull();
+    const bare = screen.getByTestId("bare-board");
+    drag(bare, "touch", 400, 300, -150, 0);
+    drag(bare, "touch", 300, 300, 150, 0);
+    tap(bare, "touch", 10, 300);
+    tap(bare, "pen", 790, 300);
+    expect(onNext).not.toHaveBeenCalled();
+    expect(onPrev).not.toHaveBeenCalled();
+    // The Laser off: they're back, and a swipe steps again.
+    rerender(<Presenting onPrev={onPrev} onNext={onNext} />);
+    expect(zone("prev")).toBeInTheDocument();
+    expect(zone("next")).toBeInTheDocument();
+    drag(bare, "touch", 400, 300, -150, 0);
+    expect(onNext).toHaveBeenCalledTimes(1);
   });
 
   it("shows a chevron only where there's a frame to go to", () => {
@@ -528,6 +557,30 @@ describe("on the board", () => {
       expect({ x: s1.x, y: s1.y }).toEqual({ x: 60, y: 60 });
     });
   }
+
+  it("with the Laser on, a finger points from anywhere, the edges too, and never steps", () => {
+    useLaserStore.setState({ trails: {} });
+    useCanvasStore.setState({ tool: "laser" });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    expect(screen.queryByTestId("presentation-edge-prev")).toBeNull();
+    expect(screen.queryByTestId("presentation-edge-next")).toBeNull();
+    // A sideways drag from the sticky, near the frame's left side: a
+    // trail, not the next frame, and the sticky neither picked nor moved.
+    const el = document.querySelector('[data-canvas-object-id="s1"]') as HTMLElement;
+    const r = el.getBoundingClientRect();
+    drag(el, "touch", r.left + 10, r.top + 10, -150, 0);
+    expect(index()).toBe(0);
+    const trails = Object.values(useLaserStore.getState().trails);
+    expect(trails).toHaveLength(1);
+    expect(trails[0].points.length).toBeGreaterThan(1);
+    expect(useCanvasStore.getState().selection).toEqual([]);
+    const s1 = useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === "s1")!;
+    expect({ x: s1.x, y: s1.y }).toEqual({ x: 60, y: 60 });
+    // The bar's arrows still step.
+    fireEvent.click(screen.getByRole("button", { name: "Next frame" }));
+    expect(index()).toBe(1);
+    act(() => useLaserStore.getState().clear());
+  });
 
   it("a swipe that starts on a selected object's handle steps, and resizes nothing", () => {
     useCanvasStore.setState({ selection: ["s1"] });

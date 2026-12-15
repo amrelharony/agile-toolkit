@@ -23,7 +23,11 @@ import { objectText } from "./search";
 /** Build the prompt that drives "Brainstorm N stickies about TOPIC".
  * Includes sprint/risk/OKR context so the AI's suggestions land in the
  * team's actual situation, not generic platitudes. */
-export function generateStickiesPrompt(topic: string, count = 10, workspace?: Workspace | null): PromptDefinition {
+export function generateStickiesPrompt(
+  topic: string,
+  count = 10,
+  workspace?: Workspace | null
+): PromptDefinition {
   const ctx = buildWorkspaceContext(workspace ?? undefined);
   // Clamp `count` so a malicious or buggy caller can't blow the prompt
   // length budget by passing 9_999_999. 50 is plenty for any realistic
@@ -58,7 +62,10 @@ Return a JSON array of strings, exactly ${safeCount} items long, no commentary:
 }
 
 /** Translate selected stickies to a target language. */
-export function translateStickiesPrompt(objects: readonly WhiteboardObject[], targetLanguage: string): PromptDefinition {
+export function translateStickiesPrompt(
+  objects: readonly WhiteboardObject[],
+  targetLanguage: string
+): PromptDefinition {
   const items = objects
     .map((o, i) => ({ i, id: o.id, text: objectText(o) ?? "" }))
     .filter((x) => x.text.length > 0);
@@ -93,7 +100,7 @@ Return JSON keyed by object id, no commentary:
 /** Rewrite tone — bulk-apply over selection. */
 export function rewriteTonePrompt(
   objects: readonly WhiteboardObject[],
-  tone: "formal" | "casual" | "concise" | "actionable",
+  tone: "formal" | "casual" | "concise" | "actionable"
 ): PromptDefinition {
   const items = objects
     .map((o, i) => ({ i, id: o.id, text: objectText(o) ?? "" }))
@@ -145,7 +152,7 @@ type ActivityEventInput = {
  */
 export function catchUpPrompt(
   events: readonly ActivityEventInput[],
-  since: number,
+  since: number
 ): PromptDefinition {
   const sorted = [...events].sort((a, b) => b.at - a.at).slice(0, 200);
   const lines = sorted.map((e) => {
@@ -211,7 +218,11 @@ function formatRelative(at: number, since: number): string {
  * mindMapNode objects with the right parent/child links and a
  * shared mindMapId.
  */
-export function generateMindMapPrompt(topic: string, maxDepth = 3, maxBranches = 5): PromptDefinition {
+export function generateMindMapPrompt(
+  topic: string,
+  maxDepth = 3,
+  maxBranches = 5
+): PromptDefinition {
   const safeTopic = sanitizePromptCell(topic, 200);
   const safeDepth = Math.max(2, Math.min(5, Math.floor(Number(maxDepth) || 3)));
   const safeBranches = Math.max(2, Math.min(8, Math.floor(Number(maxBranches) || 5)));
@@ -299,7 +310,7 @@ Maximum 280 characters.`,
  * and assigns owners drawn from teamMembers. */
 export function extractActionItemsPrompt(
   objects: readonly WhiteboardObject[],
-  workspace?: Workspace | null,
+  workspace?: Workspace | null
 ): PromptDefinition {
   const items = objects
     .map((o) => objectText(o))
@@ -323,7 +334,7 @@ export function extractActionItemsPrompt(
 Walk the board content below and extract concrete action items. For each:
 - Phrase as an imperative starting with a verb ("Schedule…", "Draft…", "Investigate…")
 - Suggest an owner from the team members list (id field), if a natural fit exists
-- Suggest a target tool to track it in: "backlog" (story), "risk-register" (risk), "decision-log" (decision), "okrs" (key result), or "none"
+- Suggest a target tool to track it in: "retro-actions" (a team improvement), "backlog" (story), "impediments" (a blocker to clear), "risk-register" (risk), "decision-log" (decision), "okrs" (key result), or "none"
 
 ## Team members
 ${members || "(no team members declared)"}

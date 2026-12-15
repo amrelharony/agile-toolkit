@@ -25,7 +25,12 @@ vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { ThumbDock } from "@/app/(tools)/canvas/components/thumb-dock";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
-import { applyCanvasSnapshot, useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import {
+  applyCanvasSnapshot,
+  canvasPrefsChanged,
+  canvasSnapshot,
+  useCanvasStore,
+} from "@/app/(tools)/canvas/use-canvas-store";
 import { resetToolAfterUse, toolStaysArmed } from "@/app/(tools)/canvas/lib/tool-catalog";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
@@ -65,6 +70,11 @@ afterEach(() => {
 });
 
 const board = () => screen.getByRole("application");
+/** What the board's live region says now (spaces as a screen reader hears them). */
+const said = () =>
+  (board().querySelector('[role="status"][aria-live="polite"]')?.textContent ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
 const dock = () => screen.getByRole("toolbar", { name: "Board tools" });
 /** The selection's handles: its resize grips and its rotate slider. */
 const handlesShown = () =>
@@ -212,6 +222,65 @@ describe("the tool on a compact board's load", () => {
   });
 });
 
+describe("the Eraser and the Laser, saved and synced", () => {
+  // The desktop layout, where a saved or synced tool is taken.
+  beforeEach(() => localStorage.removeItem(FORCE_COMPACT_STORAGE_KEY));
+  const saved = () => JSON.parse(localStorage.getItem("agile-toolkit:canvas")!).state.tool;
+
+  it("are saved as Select and never sent: a reload never wakes up erasing, another device keeps its tool", () => {
+    act(() => useCanvasStore.setState({ tool: "select" }));
+    for (const tool of ["eraser", "laser"] as const) {
+      act(() => useCanvasStore.setState({ tool }));
+      expect(useCanvasStore.getState().tool).toBe(tool);
+      expect(canvasSnapshot().tool).toBe("select");
+      expect(saved()).toBe("select");
+    }
+    // Every other tool goes across as it always did.
+    act(() => useCanvasStore.setState({ tool: "freehand" }));
+    expect(canvasSnapshot().tool).toBe("freehand");
+    expect(saved()).toBe("freehand");
+  });
+
+  it("picked after the Pen, send the Pen still: the owner's other desktops never drop to Select (PR 17)", () => {
+    act(() => useCanvasStore.setState({ tool: "freehand" }));
+    for (const tool of ["eraser", "laser"] as const) {
+      const prev = useCanvasStore.getState();
+      act(() => useCanvasStore.setState({ tool }));
+      // Nothing for another device in the switch itself.
+      expect(canvasPrefsChanged(useCanvasStore.getState(), prev)).toBe(false);
+      // And a sync that goes for another reason (a pan) carries the Pen.
+      act(() => useCanvasStore.setState({ camera: { x: 40, y: 0, zoom: 1 } }));
+      expect(canvasSnapshot().tool).toBe("freehand");
+      // A reload here still opens on Select.
+      expect(saved()).toBe("select");
+    }
+    // Back on a maker tool: that one goes across.
+    const prev = useCanvasStore.getState();
+    act(() => useCanvasStore.setState({ tool: "rect" }));
+    expect(canvasPrefsChanged(useCanvasStore.getState(), prev)).toBe(true);
+    expect(canvasSnapshot().tool).toBe("rect");
+  });
+
+  it("aren't taken from another device's sync, the rest of its prefs are", () => {
+    useCanvasStore.setState({ tool: "rect", showGrid: true });
+    applyCanvasSnapshot({ tool: "eraser", showGrid: false });
+    expect(useCanvasStore.getState()).toMatchObject({ tool: "rect", showGrid: false });
+    applyCanvasSnapshot({ tool: "laser", showGrid: true });
+    expect(useCanvasStore.getState()).toMatchObject({ tool: "rect", showGrid: true });
+    applyCanvasSnapshot({ tool: "freehand" });
+    expect(useCanvasStore.getState().tool).toBe("freehand");
+  });
+
+  it("open on Select from a copy saved with one on", async () => {
+    localStorage.setItem(
+      "agile-toolkit:canvas",
+      JSON.stringify({ state: { tool: "eraser" }, version: 0 })
+    );
+    await useCanvasStore.persist.rehydrate();
+    expect(useCanvasStore.getState().tool).toBe("select");
+  });
+});
+
 describe("toolStaysArmed", () => {
   it("keeps the drawing tools on touch and pen, and nothing for a mouse", () => {
     for (const tool of ["freehand", "line", "arrow", "connector"] as const) {
@@ -237,30 +306,83 @@ describe("toolStaysArmed", () => {
     expect(setTool).toHaveBeenCalledWith("select");
   });
 
-  it("counts the switch only on a compact board, where it can be seen", () => {
-    // Turned on in a narrow window, which is then widened: the desktop
-    // layout has no switch to show it or turn it off.
+  it("counts the switch on every layout, where a lock on the tool shows it", () => {
+    // Turned on in a narrow window, which is then widened: the rail's
+    // armed tool shows the lock, and Esc, V or Select lets go of it.
     useBoardChromeStore.setState({ keepToolLocked: true });
     const setTool = vi.fn();
-    expect(resetToolAfterUse(setTool, { tool: "rect", pointerType: "mouse" })).toBe(true);
-    expect(setTool).toHaveBeenCalledWith("select");
+    expect(resetToolAfterUse(setTool, { tool: "rect", pointerType: "mouse" })).toBe(false);
+    expect(setTool).not.toHaveBeenCalled();
   });
 });
 
-describe("Keep tool selected off a compact board", () => {
-  it("leaves a mouse's rectangle selected and the board back on Select", () => {
-    localStorage.removeItem(FORCE_COMPACT_STORAGE_KEY);
+describe("a kept tool on the desktop layout", () => {
+  beforeEach(() => localStorage.removeItem(FORCE_COMPACT_STORAGE_KEY));
+
+  const drawRect = (x: number) => {
+    fireEvent(board(), pointerAt("pointerdown", "mouse", x, 100));
+    fireEvent(board(), pointerAt("pointermove", "mouse", x + 100, 180));
+    fireEvent(board(), pointerAt("pointerup", "mouse", x + 100, 180));
+  };
+  const rects = () =>
+    (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+      (o) => o.boardId === BOARD && o.type === "rect"
+    );
+
+  it("draws one rectangle after another with a mouse, selecting none", () => {
     useBoardChromeStore.setState({ keepToolLocked: true });
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useCanvasStore.getState().setTool("rect"));
-    fireEvent(board(), pointerAt("pointerdown", "mouse", 100, 100));
-    fireEvent(board(), pointerAt("pointermove", "mouse", 200, 180));
-    fireEvent(board(), pointerAt("pointerup", "mouse", 200, 180));
-    const rects = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
-      (o) => o.boardId === BOARD && o.type === "rect"
-    );
-    expect(rects).toHaveLength(1);
+    drawRect(100);
+    drawRect(300);
+    expect(rects()).toHaveLength(2);
+    expect(useCanvasStore.getState().tool).toBe("rect");
+    expect(useCanvasStore.getState().selection).toEqual([]);
+  });
+
+  it("is kept with Q, and let go of with Esc, back on Select", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("rect"));
+    fireEvent.keyDown(board(), { key: "q" });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
+    // Focus stays on the board, so the board's live region says so.
+    expect(said()).toBe("Rectangle kept selected");
+    drawRect(100);
+    expect(useCanvasStore.getState().tool).toBe("rect");
+    fireEvent.keyDown(board(), { key: "Escape" });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);
     expect(useCanvasStore.getState().tool).toBe("select");
-    expect(useCanvasStore.getState().selection).toEqual([rects[0].id]);
+    expect(said()).toBe("Rectangle no longer kept");
+  });
+
+  it("is let go of with V, or a second Q", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("sticky"));
+    fireEvent.keyDown(board(), { key: "q" });
+    fireEvent.keyDown(board(), { key: "q" });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);
+    expect(said()).toBe("Sticky no longer kept");
+    fireEvent.keyDown(board(), { key: "q" });
+    fireEvent.keyDown(board(), { key: "v" });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);
+    expect(useCanvasStore.getState().tool).toBe("select");
+  });
+
+  it("isn't Select or Pan: Q there keeps nothing", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent.keyDown(board(), { key: "q" });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);
+  });
+});
+
+describe("Keep tool selected on a compact board", () => {
+  it("stays on through Esc and Select, until it's turned off in Tools", () => {
+    useBoardChromeStore.setState({ keepToolLocked: true });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    act(() => useCanvasStore.getState().setTool("rect"));
+    fireEvent.keyDown(board(), { key: "Escape" });
+    fireEvent.keyDown(board(), { key: "v" });
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
+    expect(useCanvasStore.getState().tool).toBe("select");
   });
 });

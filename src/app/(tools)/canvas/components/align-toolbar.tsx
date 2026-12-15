@@ -8,8 +8,9 @@
  * single-select (no align math possible) and on resize/drag in progress
  * (avoid UI thrash).
  *
- * Six align buttons + 2 distribute buttons. Distribute only enables
- * with 3+ objects (with 2, distribute is identical to align).
+ * Six align buttons + 2 distribute buttons, then Tidy up (a grid in
+ * reading order: use-align-distribute). Distribute only enables with 3+
+ * objects (with 2, distribute is identical to align).
  *
  * Mirrors Miro/Figma conventions:
  *   - Align targets = union bbox of the selection
@@ -26,6 +27,7 @@ import {
   AlignEndVertical,
   AlignHorizontalDistributeCenter,
   AlignVerticalDistributeCenter,
+  Grid2x2Check,
 } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
@@ -43,6 +45,8 @@ interface AlignToolbarProps {
   canDistribute: boolean;
   onAlign: (op: AlignOp) => void;
   onDistribute: (op: DistributeOp) => void;
+  /** Tidy up: the selection as a grid in reading order. Left out, no button. */
+  onTidyUp?: () => void;
   /** How far the stage's chrome (board toolbar, tag row, tool rail)
    * reaches into the board, px: the bar stays under it and right of the
    * rail, as the chrome paints over the board (useStageChromeInsets). */
@@ -126,6 +130,9 @@ export function alignBarTop(
 /** 28 px with a mouse, 44 px on touch. */
 const BTN =
   "min-touch-coarse w-7 h-7 rounded flex items-center justify-center text-sub hover:text-text hover:bg-surface-deep transition-colors";
+/** Tidy up's, as tall, with its name beside the icon: a new action says what it does. */
+const TIDY_BTN =
+  "min-touch-coarse h-7 px-2 gap-1 rounded flex items-center justify-center whitespace-nowrap text-xs font-medium text-sub hover:text-text hover:bg-surface-deep transition-colors";
 
 function AlignToolbarImpl({
   selectionBbox,
@@ -133,6 +140,7 @@ function AlignToolbarImpl({
   canDistribute,
   onAlign,
   onDistribute,
+  onTidyUp,
   chromeInsets = NO_CHROME_INSETS,
   viewportHeight = Infinity,
   viewportWidth = 0,
@@ -256,6 +264,20 @@ function AlignToolbarImpl({
             onClick={() => onDistribute("distribute-v")}
           >
             <AlignVerticalDistributeCenter className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </>
+      )}
+      {onTidyUp && (
+        <>
+          <div className="w-px h-4 bg-border mx-0.5" />
+          <button
+            type="button"
+            className={TIDY_BTN}
+            title="Tidy up: a grid in reading order, 16 px apart"
+            onClick={onTidyUp}
+          >
+            <Grid2x2Check className="w-4 h-4" aria-hidden="true" />
+            Tidy up
           </button>
         </>
       )}

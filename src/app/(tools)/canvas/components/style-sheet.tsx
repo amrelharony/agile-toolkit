@@ -1,7 +1,9 @@
 "use client";
 
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { useStylePatch } from "../hooks/use-style-patch";
 import { CanvasSheet } from "./canvas-sheet";
 import { PropertySections, type PatchStyles } from "./property-sections";
 
@@ -13,19 +15,38 @@ import { PropertySections, type PatchStyles } from "./property-sections";
  * another object makes the peek that one's; it closes with the selection
  * (WhiteboardCanvas). The board keeps the selection clear of it
  * (`boardChrome`, the touch reveal).
+ *
+ * Laid out for a phone (layout "sheet"): a titled row per section
+ * (Colour, Size, Text colour, Font, Tags …), 44 px swatches and buttons
+ * that wrap inside a 375 px screen, where the bar's row of unlabelled
+ * dots read as one palette.
  */
 export function StyleSheet({
   selection,
   onPatch,
   onOpenCardDetail,
+  onAddKanbanCard,
+  lockedIds,
+  liveIds,
+  actions,
 }: {
   /** The selected objects. */
   selection: readonly WhiteboardObject[];
   onPatch: PatchStyles;
   onOpenCardDetail?: (cardId: string) => void;
+  /** A plain kanban column's "+ Add card". */
+  onAddKanbanCard?: (kanbanId: string, col: number) => void;
+  /** The selected objects that are locked (their style is left as it is). */
+  lockedIds?: ReadonlySet<string>;
+  /** The selected objects a live board lays out, whose lock is the board's. */
+  liveIds?: ReadonlySet<string>;
+  /** The board's handlers: Unlock for a locked selection. */
+  actions?: CanvasObjectActions;
 }) {
   const open = useBoardChromeStore((s) => s.sheet === "style");
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
+  // A style picked for one kind becomes its tool's next (use-style-patch).
+  const patchAndRemember = useStylePatch(selection, onPatch);
   const what =
     selection.length === 1 ? "the selected object" : `the ${selection.length} selected objects`;
   return (
@@ -42,13 +63,16 @@ export function StyleSheet({
       data-testid="style-sheet"
       bodyClassName="px-3 pb-3 pt-1"
     >
-      <div className="flex flex-wrap items-center gap-1">
-        <PropertySections
-          selection={selection}
-          onPatch={onPatch}
-          onOpenCardDetail={onOpenCardDetail}
-        />
-      </div>
+      <PropertySections
+        selection={selection}
+        onPatch={patchAndRemember}
+        onOpenCardDetail={onOpenCardDetail}
+        onAddKanbanCard={onAddKanbanCard}
+        layout="sheet"
+        lockedIds={lockedIds}
+        liveIds={liveIds}
+        actions={actions}
+      />
     </CanvasSheet>
   );
 }

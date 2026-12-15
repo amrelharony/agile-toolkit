@@ -27,7 +27,7 @@ import { ExportMenu } from "@/app/(tools)/canvas/components/export-menu";
 import { FindBar } from "@/app/(tools)/canvas/components/find-bar";
 import { PropertyPanel } from "@/app/(tools)/canvas/components/property-panel";
 import { useCanvasStore, type CanvasTool } from "@/app/(tools)/canvas/use-canvas-store";
-import { stickyFixture, tableFixture } from "./object-fixtures";
+import { shapeFixture, stickyFixture, tableFixture } from "./object-fixtures";
 
 /**
  * WCAG 2.1.4 / 2.1.1 regressions for the whiteboard keyboard model:
@@ -428,7 +428,7 @@ describe("one Escape, one layer", () => {
       <>
         <ActivityStream boardId="b1" onClose={closeDrawer} />
         <PropertyPanel
-          selection={[stickyFixture({ tags: ["alpha"] })]}
+          selection={[shapeFixture("rect", { tags: ["alpha"] })]}
           selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
           camera={{ x: 0, y: 0, zoom: 1 }}
           viewportHeight={600}
@@ -444,6 +444,31 @@ describe("one Escape, one layer", () => {
     expect(fireEvent.keyDown(remove, { key: "Escape" })).toBe(false);
     expect(screen.queryByRole("dialog", { name: "Tags" })).toBeNull();
     expect(document.activeElement).toBe(tagsButton);
+    expect(closeDrawer).not.toHaveBeenCalled();
+  });
+
+  it("so does a sticky's colour popover, focus back on its chip", () => {
+    const closeDrawer = vi.fn();
+    render(
+      <>
+        <ActivityStream boardId="b1" onClose={closeDrawer} />
+        <PropertyPanel
+          selection={[stickyFixture({ color: "#bef264" })]}
+          selectionBbox={{ x: 100, y: 200, w: 200, h: 160 }}
+          camera={{ x: 0, y: 0, zoom: 1 }}
+          viewportHeight={600}
+          onPatch={vi.fn()}
+        />
+      </>
+    );
+    const chip = screen.getByRole("button", { name: "Sticky colour: Lime" });
+    fireEvent.click(chip);
+    // Focus starts on the colour the note has.
+    const lime = screen.getByRole("button", { name: "Sticky colour Lime" });
+    expect(document.activeElement).toBe(lime);
+    expect(fireEvent.keyDown(lime, { key: "Escape" })).toBe(false);
+    expect(screen.queryByRole("dialog", { name: "Sticky colour" })).toBeNull();
+    expect(document.activeElement).toBe(chip);
     expect(closeDrawer).not.toHaveBeenCalled();
   });
 });

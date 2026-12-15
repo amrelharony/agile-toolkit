@@ -9,7 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { LayoutGrid, type LucideIcon } from "lucide-react";
+import { LayoutGrid, Lock, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AmrSide } from "@/components/agent/mascot/amr-geometry";
 import {
@@ -18,7 +18,7 @@ import {
   rovingToolbarKeyDown,
 } from "@/lib/whiteboard/keyboard";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
-import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { useBoardChromeStore, type BoardSheetId } from "../hooks/use-board-chrome-store";
 import {
   DOCK_COLUMN_ATTR,
   DOCK_ROW_ATTR,
@@ -27,9 +27,9 @@ import {
 } from "../hooks/use-board-bottom-row";
 import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
 import { BOARD_Z } from "../lib/layers";
-import { toolDef } from "../lib/tool-catalog";
+import { PEN_KIT, isCreationTool, isPenKitTool, toolDef } from "../lib/tool-catalog";
 import type { DockSlotId } from "../lib/thumb-dock-layout";
-import { PenPeekSheet, ToolsSheet } from "./tools-sheet";
+import { PenPeekSheet, StickyPeekSheet, ToolsSheet } from "./tools-sheet";
 
 /**
  * When each droppable slot shows: from the dock's container width in
@@ -106,12 +106,12 @@ interface BottomRowShape {
 }
 const BottomRowContext = createContext<BottomRowShape>({ column: false, side: null });
 
-/** The tools the dock has a slot of its own for. */
+/** The tools the dock has a slot for: the Pen's holds its whole kit (PEN_KIT). */
 const DOCK_TOOLS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
   "select",
   "sticky",
   "text",
-  "freehand",
+  ...PEN_KIT,
 ]);
 
 /**
@@ -189,7 +189,13 @@ const ROW_BOX: CSSProperties = {
  * a Tab stop of its own (no roving tabindex: Tab cycling on touch waits,
  * by plan). Pen stays armed between strokes; a tap on it while it's
  * armed opens its colour and width (PenPeekSheet; Tools has a way in too,
- * for when the dock has no room for Pen). Tools opens every tool
+ * for when the dock has no room for Pen). The Pen's slot is its whole kit:
+ * with the Highlighter, the Eraser or the Laser on, it shows that one's
+ * icon, pressed, and its tap opens the same peek, where the kit's row
+ * switches between them. A tap on the armed Sticky
+ * its colour (StickyPeekSheet, Tools' way in again; the dot on it is the
+ * colour it places).
+ * The armed tool shows a lock while it's kept on. Tools opens every tool
  * (ToolsSheet); it lights up while a tool without a slot here is armed.
  *
  * A commenter gets [Pan] [Comment]: a finger pans the board, and with
@@ -202,6 +208,9 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
   const sheet = useBoardChromeStore((s) => s.sheet);
   const openSheet = useBoardChromeStore((s) => s.openSheet);
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
+  // "Keep tool selected" (Tools, the Sticky peek): the armed slot shows a lock.
+  const kept = useBoardChromeStore((s) => s.keepToolLocked);
+  const stickyColor = useCanvasStore((s) => s.stickyColor);
   // Its sheets go with it (the board no longer compact, or presenting):
   // left open with nothing to show them, one would hold the board's one
   // sheet slot, and the AI panel couldn't come back into it.
@@ -210,6 +219,7 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
       const chrome = useBoardChromeStore.getState();
       chrome.closeSheet("tools");
       chrome.closeSheet("pen");
+      chrome.closeSheet("sticky");
     },
     []
   );
@@ -241,23 +251,29 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
 
   const toolSlot = (id: Exclude<DockSlotId, "tools">) => {
     const def = toolDef(id);
-    const armed = tool === id;
-    const pen = id === "freehand";
+    // The Pen's slot is armed with any of its kit, and shows that one.
+    const kit = id === "freehand" && isPenKitTool(tool) ? tool : null;
+    const armed = tool === id || kit !== null;
+    // Armed, the Pen opens its colour and width and the Sticky its colour
+    // (their peeks) rather than toggling off: say so, as Tools does.
+    const peek = armed ? PEEKS[id] : undefined;
+    const peekLabel =
+      kit && kit !== "freehand" ? `Pen tools (${toolDef(kit).label} on)` : peek?.label;
     return (
       <Slot
         key={id}
         id={id}
         label={def.label}
-        icon={def.icon}
+        icon={kit ? toolDef(kit).icon : def.icon}
         pressed={armed}
-        // Armed, the Pen opens its colour and width rather than toggling
-        // off: say so, as Tools does.
-        popup={pen && armed ? { label: "Pen colour and width", open: sheet === "pen" } : undefined}
+        popup={peek && peekLabel ? { label: peekLabel, open: sheet === peek.sheet } : undefined}
+        locked={armed && kept && isCreationTool(kit ?? id)}
+        dot={id === "sticky" ? stickyColor : undefined}
         className={id === "select" ? undefined : (column ? DOCK_COLUMN_SHOW : DOCK_SLOT_SHOW)[id]}
         onClick={() => {
-          if (pen && armed) {
-            if (sheet === "pen") closeSheet("pen");
-            else openSheet("pen");
+          if (peek) {
+            if (sheet === peek.sheet) closeSheet(peek.sheet);
+            else openSheet(peek.sheet);
             return;
           }
           setTool(id);
@@ -268,6 +284,7 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
   const toolsOpen = sheet === "tools";
   // Pan included: picked from Tools by mistake, it's why taps stop selecting.
   const elsewhere = !DOCK_TOOLS.has(tool);
+  const elsewhereLocked = elsewhere && kept && isCreationTool(tool);
 
   return (
     <>
@@ -279,22 +296,28 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
         <button
           type="button"
           data-dock-slot="tools"
-          aria-label={elsewhere ? `Tools (${toolDef(tool).label} on)` : "Tools"}
+          aria-label={
+            elsewhere
+              ? `Tools (${toolDef(tool).label} on${elsewhereLocked ? ", kept selected" : ""})`
+              : "Tools"
+          }
           title="All tools"
           aria-haspopup="dialog"
           aria-expanded={toolsOpen}
           onMouseDown={keepBoardFocus}
           onClick={() => (toolsOpen ? closeSheet("tools") : openSheet("tools"))}
-          className={cn("flex", SLOT, SLOT_W, toolsOpen || elsewhere ? SLOT_ON : SLOT_OFF)}
+          className={cn("relative flex", SLOT, SLOT_W, toolsOpen || elsewhere ? SLOT_ON : SLOT_OFF)}
         >
           <LayoutGrid className="h-5 w-5" aria-hidden="true" />
           <span aria-hidden="true" className={SLOT_NAME}>
             Tools
           </span>
+          {elsewhereLocked && <LockMark />}
         </button>
       </Dock>
       <ToolsSheet />
       <PenPeekSheet />
+      <StickyPeekSheet />
     </>
   );
 }
@@ -330,6 +353,24 @@ function Dock({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** The armed slots that open a peek of their own, and what it's called. */
+const PEEKS: Partial<Record<DockSlotId, { sheet: BoardSheetId; label: string }>> = {
+  freehand: { sheet: "pen", label: "Pen colour and width" },
+  sticky: { sheet: "sticky", label: "Sticky colour" },
+};
+
+/** A small lock in a slot's corner: its tool stays on after each use. */
+function LockMark() {
+  return (
+    <Lock
+      aria-hidden="true"
+      data-testid="dock-lock"
+      className="absolute left-1 top-1 h-3 w-3"
+      strokeWidth={2.5}
+    />
+  );
+}
+
 function Slot({
   id,
   label,
@@ -337,6 +378,8 @@ function Slot({
   pressed,
   title,
   popup,
+  locked = false,
+  dot,
   className,
   wide = false,
   onClick,
@@ -349,16 +392,21 @@ function Slot({
   title?: string;
   /** It opens a sheet now, named `label` (its aria-label and title). */
   popup?: { label: string; open: boolean };
+  /** Its tool is kept on after each use: a lock in its corner. */
+  locked?: boolean;
+  /** The colour its tool places (the Sticky's), as a dot in its corner. */
+  dot?: string;
   className?: string;
   /** As wide as its name needs (the commenter's dock), not 44 px. */
   wide?: boolean;
   onClick: () => void;
 }) {
+  const name = popup?.label ?? label;
   return (
     <button
       type="button"
       data-dock-slot={id}
-      aria-label={popup?.label ?? label}
+      aria-label={locked ? `${name} (kept selected)` : name}
       aria-pressed={pressed}
       aria-haspopup={popup ? "dialog" : undefined}
       aria-expanded={popup ? popup.open : undefined}
@@ -367,6 +415,7 @@ function Slot({
       onClick={onClick}
       className={cn(
         className ?? "flex",
+        "relative",
         SLOT,
         wide ? SLOT_W_WIDE : SLOT_W,
         pressed ? SLOT_ON : SLOT_OFF
@@ -376,6 +425,15 @@ function Slot({
       <span aria-hidden="true" className={SLOT_NAME}>
         {label}
       </span>
+      {dot && (
+        <span
+          aria-hidden="true"
+          data-testid="dock-color-dot"
+          className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full border border-black/20"
+          style={{ background: dot }}
+        />
+      )}
+      {locked && <LockMark />}
     </button>
   );
 }

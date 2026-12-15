@@ -9,3 +9,8 @@
 export const STICKY_DEFAULT = { w: 200, h: 160 } as const;
 export const SHAPE_DEFAULT = { w: 160, h: 120 } as const;
 export const TEXT_DEFAULT = { w: 240, h: 40 } as const;
+/**
+ * A new text box's size, px: the property bar's M step (its S, M, L, XL
+ * are 14, 20, 28, 40), so a fresh text marks M there, not "Custom".
+ */
+export const TEXT_DEFAULT_FONT_SIZE = 20;

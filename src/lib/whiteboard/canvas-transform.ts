@@ -68,7 +68,8 @@ export function centerOn(cam: Camera, worldPoint: Vec2, screenW: number, screenH
 
 /**
  * Fit the union of `rects` into the viewport with a margin (default 10% on
- * each side). If `rects` is empty, returns the camera unchanged.
+ * each side), zoomed in no further than `maxZoom` (it is then centred).
+ * If `rects` is empty, returns the camera unchanged.
  *
  * Defensive: rejects non-finite or negative-size rects so a corrupt object
  * (e.g. one that survived a buggy resize) doesn't poison the zoom math.
@@ -77,7 +78,8 @@ export function fitToRects(
   rects: readonly Rect[],
   screenW: number,
   screenH: number,
-  padding = 0.1
+  padding = 0.1,
+  maxZoom = ZOOM_MAX
 ): Camera | null {
   if (rects.length === 0 || screenW <= 0 || screenH <= 0) return null;
   // Filter rects to finite + non-negative dimensions. Without this, a
@@ -110,7 +112,7 @@ export function fitToRects(
   const padH = Math.max(union.h * padding, 20);
   const targetW = union.w + padW * 2;
   const targetH = union.h + padH * 2;
-  const zoom = clampZoom(Math.min(screenW / targetW, screenH / targetH));
+  const zoom = clampZoom(Math.min(screenW / targetW, screenH / targetH, maxZoom));
   const x = union.x - padW - (screenW / zoom - targetW) / 2;
   const y = union.y - padH - (screenH / zoom - targetH) / 2;
   // Final sanity check — even with input validation, downstream zoom can

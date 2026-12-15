@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, type RefObject } from "react";
-import { wbId } from "@/lib/whiteboard/clipboard";
-import { layoutMindMap, MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
+import { layoutMindMap } from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardObject, WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import { lastPressWasTouch } from "./use-edit-on-touch";
+import { canvasAuthor } from "../lib/canvas-author";
+import { makeMindMapNode } from "../lib/create-object";
 
 export type MindMapAction = "child" | "sibling" | "promote";
 
@@ -114,23 +115,12 @@ export function useMindMapStructural(params: {
       let newSubtree: WhiteboardMindMapNode[] = [];
 
       if (action === "child") {
-        newNodeId = wbId("wb");
-        const newNode: WhiteboardMindMapNode = {
-          id: newNodeId,
-          boardId,
-          type: "mindMapNode",
-          x: node.x + node.w + 64,
-          y: node.y,
-          w: MIND_MAP_NODE_DEFAULT.w,
-          h: MIND_MAP_NODE_DEFAULT.h,
-          z: (topZRef.current ?? 0) + 1,
-          version: 1,
-          createdAt: now,
-          updatedAt: now,
-          text: "",
-          parentNodeId: nodeId,
-          mindMapId: node.mindMapId,
-        };
+        const newNode = makeMindMapNode(
+          { boardId, z: (topZRef.current ?? 0) + 1, author: canvasAuthor(), now },
+          { x: node.x + node.w + 64, y: node.y },
+          { parentNodeId: nodeId, mindMapId: node.mindMapId }
+        );
+        newNodeId = newNode.id;
         newSubtree = [newNode];
         familyById.set(newNodeId, newNode);
       } else if (action === "sibling") {
@@ -141,23 +131,12 @@ export function useMindMapStructural(params: {
           setEditingObjectId(null);
           return;
         }
-        newNodeId = wbId("wb");
-        const newNode: WhiteboardMindMapNode = {
-          id: newNodeId,
-          boardId,
-          type: "mindMapNode",
-          x: node.x,
-          y: node.y + node.h + 18,
-          w: MIND_MAP_NODE_DEFAULT.w,
-          h: MIND_MAP_NODE_DEFAULT.h,
-          z: (topZRef.current ?? 0) + 1,
-          version: 1,
-          createdAt: now,
-          updatedAt: now,
-          text: "",
-          parentNodeId: node.parentNodeId,
-          mindMapId: node.mindMapId,
-        };
+        const newNode = makeMindMapNode(
+          { boardId, z: (topZRef.current ?? 0) + 1, author: canvasAuthor(), now },
+          { x: node.x, y: node.y + node.h + 18 },
+          { parentNodeId: node.parentNodeId, mindMapId: node.mindMapId }
+        );
+        newNodeId = newNode.id;
         newSubtree = [newNode];
         familyById.set(newNodeId, newNode);
       } else if (action === "promote") {

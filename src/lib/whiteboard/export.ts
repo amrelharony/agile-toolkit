@@ -483,6 +483,11 @@ function svgForObject(
         flat.push(o.points[i] + offX, o.points[i + 1] + offY);
       }
       const hasPressures = Array.isArray(o.pressures) && o.pressures.length === o.points.length / 2;
+      // A highlighter's see-through ink, as the board draws it.
+      const ink =
+        typeof o.opacity === "number" && o.opacity >= 0.1 && o.opacity < 1
+          ? ` opacity="${o.opacity}"`
+          : "";
       if (hasPressures) {
         // Interleave pressures into stride-3 for perfect-freehand. Same
         // `size = strokeWidth` mapping as the live renderer so exports
@@ -494,13 +499,13 @@ function svgForObject(
         const d = flatPointsToPath(tri, { size: o.strokeWidth }, true);
         const bb = boundingBoxOfFlatPoints(flat);
         void bb;
-        return `<path d="${d}" fill="${escapeAttr(o.stroke)}" />`;
+        return `<path d="${d}" fill="${escapeAttr(o.stroke)}"${ink} />`;
       }
       const pts = [];
       for (let i = 0; i < flat.length; i += 2) pts.push(`${flat[i]},${flat[i + 1]}`);
       const bb = boundingBoxOfFlatPoints(flat); // ensure import is used
       void bb;
-      return `<polyline points="${pts.join(" ")}" fill="none" stroke="${escapeAttr(o.stroke)}" stroke-width="${o.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" />`;
+      return `<polyline points="${pts.join(" ")}" fill="none" stroke="${escapeAttr(o.stroke)}" stroke-width="${o.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${ink} />`;
     }
     case "image":
       // SECURITY: o.src is user-controlled (data URL or paste-from-other-canvas)
