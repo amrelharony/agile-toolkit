@@ -1218,6 +1218,61 @@ describe("on the board", () => {
       expect(getBoardNote()?.text).toBe(HIDDEN_EDIT_NOTE);
     });
 
+    for (const typed of [false, true]) {
+      it(`my new sticky, its editor still open${typed ? " with words in it" : ""}, that a teammate writes in first stays theirs: never removed as left blank`, async () => {
+        const { channel, sends } = openBoard();
+        await run(channel, 30);
+        // A new sticky of mine from the chain, its editor open: fresh,
+        // made before the round starts, so the room's.
+        const { field } = await openEditor("pub");
+        fireEvent.keyDown(field, { key: "Tab" });
+        const id = useCanvasStore.getState().editingObjectId;
+        expect(id).toBeTruthy();
+        expect(id).not.toBe("pub");
+        const made = find(id!)!;
+        expect(made.content).toBe("");
+        act(() => void startPrivateWriting());
+        if (typed) {
+          const editor = ((await editorOf(id!)) as HTMLElement & { editor?: Editor }).editor!;
+          act(() => {
+            editor.commands.insertContent(SECRET);
+          });
+        }
+        // Sam writes in it first: his, one version on, with no words.
+        const at = new Date().toISOString();
+        channel.send("sam", "whiteboard:patch", {
+          upserted: [
+            {
+              ...made,
+              privateBy: "sam",
+              updatedBy: "sam",
+              updatedAt: at,
+              version: made.version + 1,
+            },
+          ],
+          removed: [],
+          by: "sam",
+          at,
+        });
+        await run(channel, 300);
+        // My edit on it has ended, and it was never mine to remove: it
+        // stays, Sam's, on every board.
+        expect(useCanvasStore.getState().editingObjectId).not.toBe(id);
+        expect(find(id!)).toMatchObject({ privateBy: "sam", version: made.version + 1 });
+        const removed = sent<WhiteboardPatch>(sends, "whiteboard:patch").flatMap((p) => p.removed);
+        expect(removed).not.toContain(id);
+        // What I wrote is in a new note of mine, and never on the wire.
+        if (typed) {
+          const mine = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+            (o): o is WhiteboardSticky => o.type === "sticky" && o.content.includes(SECRET)
+          );
+          expect(mine).toHaveLength(1);
+          expect(mine[0]).toMatchObject({ privateBy: "owner" });
+          expect(onWire(sends, SECRET)).toBe(false);
+        }
+      });
+    }
+
     it("a facilitator starts it from the board's menu, with a session timer, in its sheet", async () => {
       const { channel } = openBoard();
       await run(channel, 30);

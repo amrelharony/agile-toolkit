@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { isHiddenFrom } from "@/lib/whiteboard/private-writing";
 import { useCanvasStore } from "../use-canvas-store";
+import { canvasAuthor } from "../lib/canvas-author";
 import { createFreshEdits, freshText, isBlankText, type FreshEdits } from "../lib/fresh-edits";
 import type { UndoToken } from "../use-undo-stack";
 
@@ -58,7 +60,9 @@ export interface BoardFreshEdits extends FreshEdits {
  * removed, with what else its making changed (FreshEdits.mark), its
  * making's undo step taken back off the stack while it's the newest;
  * under a newer step, the removal is a step of its own. Any
- * other note's edit ending leaves it be. None is carried to another board.
+ * other note's edit ending leaves it be, and so does one a teammate made
+ * theirs under the open editor (private writing): it only looks blank
+ * here. None is carried to another board.
  * Its making was logged, and told to the room's activity: so is its going.
  */
 export function useFreshEdits(params: {
@@ -107,6 +111,10 @@ export function useFreshEdits(params: {
       const token = base.take(id);
       if (token === undefined) return false;
       const note = (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
+      // A teammate's private note shows no words here, written in or not:
+      // one that became theirs (they wrote in it first, private writing
+      // on) is theirs to keep, never a blank note of ours to take away.
+      if (note && isHiddenFrom(note, canvasAuthor()?.id)) return false;
       const text = note ? freshText(note) : null;
       if (!note || text === null || !isBlankText(text)) return false;
       const { removeMany, pushSnapshot, discardSnapshot, log, logActivity } = paramsRef.current;
