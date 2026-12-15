@@ -1600,14 +1600,16 @@ export function WhiteboardCanvas({
           // elsewhere.
           viewportRef.current && isCompactBoardViewport()
             ? boardMenuPadding(readBoardInsets(viewportRef.current, true))
-            : undefined
+            : undefined,
+          // A facilitator's has Session timer… too.
+          { sessionTimer: facilitating }
         ),
         clientX: at.clientX,
         clientY: at.clientY,
         world: at.world,
       });
     },
-    [viewportRectRef, viewportRef, boardRole, readOnly, objectsRef, objectsByIdRef]
+    [viewportRectRef, viewportRef, boardRole, readOnly, objectsRef, objectsByIdRef, facilitating]
   );
   // A mouse's right-click on bare board (a wider board's: a compact one
   // keeps the browser's menu there): the board menu at the pointer. With

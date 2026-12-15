@@ -103,18 +103,27 @@ export function boardMenuPadding(insets: BoardMenuPadding): BoardMenuPadding {
 const ROW_H = 44;
 const SIDE_OFFSET = 12;
 
+/** Rows a menu has beyond its role's (BoardContextMenu's own). */
+export interface BoardMenuExtras {
+  /** A facilitator's Session timer…, after a separator. */
+  sessionTimer?: boolean;
+}
+
 /**
  * The menu's size on touch: its 44 px rows, a separator between groups
  * and its padding; as wide as an editor's six 44 px reactions, which
  * are its widest row.
  */
-export function boardMenuSize(role: BoardRole): { width: number; height: number } {
+export function boardMenuSize(
+  role: BoardRole,
+  extras: BoardMenuExtras = {}
+): { width: number; height: number } {
   const groups = boardMenuItems(role);
   const rows = groups.reduce((n, g) => n + g.length, 0);
   const reacts = groups.some((g) => g.includes("react"));
   return {
     width: reacts ? 6 * ROW_H + 10 : 160,
-    height: rows * ROW_H + (groups.length - 1) * 9 + 8,
+    height: rows * ROW_H + (groups.length - 1) * 9 + 8 + (extras.sessionTimer ? ROW_H + 9 : 0),
   };
 }
 
@@ -145,9 +154,10 @@ export function boardMenuPlacement(
   at: { clientX: number; clientY: number },
   board: { left: number; top: number; width: number; height: number },
   screen: { width: number; height: number },
-  pad: BoardMenuPadding = BOARD_MENU_COLLISION_PADDING
+  pad: BoardMenuPadding = BOARD_MENU_COLLISION_PADDING,
+  extras: BoardMenuExtras = {}
 ): BoardMenuPlacement {
-  const { width, height } = boardMenuSize(role);
+  const { width, height } = boardMenuSize(role, extras);
   // The board on screen, less its chrome.
   const inBoard = {
     left: Math.max(board.left, 0) + pad.left,
