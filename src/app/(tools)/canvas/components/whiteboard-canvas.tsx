@@ -164,6 +164,13 @@ import { SessionTimerSheet } from "./session-timer-sheet";
 import { DotVoteSheet } from "./dot-vote-sheet";
 import { DOT_VOTE_INSET, stickyDotBox } from "./objects/sticky-dot-vote";
 import { openDotVoteSheet, useDotVote } from "../hooks/use-dot-vote";
+import {
+  HIDDEN_EDIT_NOTE,
+  openPrivateWritingSheet,
+  usePrivateWriting,
+} from "../hooks/use-private-writing";
+import { PrivateWritingSheet } from "./private-writing-sheet";
+import { isHiddenFrom } from "@/lib/whiteboard/private-writing";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 import { SendToDialog } from "./send-to-dialog";
@@ -971,6 +978,32 @@ export function WhiteboardCanvas({
   useEffect(() => {
     if (!facilitating) useBoardChromeStore.getState().closeSheet("dotVote");
   }, [facilitating]);
+  // Private writing (PR 16): its reveal (each writer's own notes), a
+  // guest's stash of its own words, and its line in the status slot.
+  const privateWriting = usePrivateWriting({
+    boardId,
+    selfId: roomUserId,
+    objects,
+    facilitating,
+    canEdit: !readOnly,
+    stash: isGuest,
+    upsertMany,
+    removeMany,
+    pushSnapshot,
+    onUndoable: offerUndo,
+  });
+  useEffect(() => {
+    if (!facilitating) useBoardChromeStore.getState().closeSheet("privateWriting");
+  }, [facilitating]);
+  // A teammate's private note has no words here to edit, whichever way
+  // its editor was asked for (Enter, a menu's Edit): it never opens.
+  useEffect(() => {
+    if (!editingObjectId) return;
+    const o = objectsById.get(editingObjectId);
+    if (!o || !isHiddenFrom(o, roomUserId)) return;
+    setEditingObjectId(null);
+    sayBoardNote(HIDDEN_EDIT_NOTE);
+  }, [editingObjectId, objectsById, roomUserId, setEditingObjectId]);
   // The widgets' own use (onObjectUse), from further down.
   const objectUseRef = useRef<
     (id: string, patch: Partial<WhiteboardObject>, change?: ClockChange) => void
@@ -1003,9 +1036,11 @@ export function WhiteboardCanvas({
     sessionTimer: sessionTimerStatus,
     note: boardNote,
     dotVote: dotVote.status,
+    privateWriting: privateWriting.status,
   });
   useSayBoardStatus(boardStatus, boardNote);
   const onDotVoteStatus = dotVote.onStatusAction;
+  const onPrivateWritingStatus = privateWriting.onStatusAction;
   const onStatusAction = useCallback(
     (id: BoardStatusId) => {
       switch (id) {
@@ -1063,6 +1098,9 @@ export function WhiteboardCanvas({
         case "dotVote":
           onDotVoteStatus();
           break;
+        case "privateWriting":
+          onPrivateWritingStatus();
+          break;
         case "selection":
           setSelection([]);
           break;
@@ -1087,6 +1125,7 @@ export function WhiteboardCanvas({
       setSelection,
       setTagFilter,
       onDotVoteStatus,
+      onPrivateWritingStatus,
     ]
   );
 
@@ -1671,8 +1710,9 @@ export function WhiteboardCanvas({
           viewportRef.current && isCompactBoardViewport()
             ? boardMenuPadding(readBoardInsets(viewportRef.current, true))
             : undefined,
-          // A facilitator's has Session timer… and Dot vote… too.
-          { sessionTimer: facilitating, dotVote: facilitating }
+          // A facilitator's has Session timer…, Dot vote… and Private
+          // writing… too.
+          { sessionTimer: facilitating, dotVote: facilitating, privateWriting: facilitating }
         ),
         clientX: at.clientX,
         clientY: at.clientY,
@@ -3223,10 +3263,18 @@ export function WhiteboardCanvas({
         onShowShortcuts={boardMenu?.by === "pointer" ? showShortcuts : undefined}
         onSessionTimer={facilitating ? openSessionTimer : undefined}
         onDotVote={facilitating ? openDotVoteSheet : undefined}
+        onPrivateWriting={facilitating ? openPrivateWritingSheet : undefined}
       />
       {/* The session timer's sheet: a new run and its controls, for the
           board's facilitators (a guest co-facilitator's too). */}
       {facilitating && <SessionTimerSheet boardId={boardId} />}
+      {facilitating && (
+        <PrivateWritingSheet
+          boardId={boardId}
+          on={privateWriting.on}
+          hidden={privateWriting.hidden}
+        />
+      )}
       {facilitating && (
         <DotVoteSheet
           boardId={boardId}

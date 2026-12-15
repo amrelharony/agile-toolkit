@@ -23,6 +23,7 @@ import {
   type BoardStatus,
   type BoardStatusId,
   type DotVoteStatusInput,
+  type PrivateWritingStatusInput,
 } from "../lib/pick-status";
 import { useSecondTicks } from "../hooks/use-session-timer";
 import { formatTimerLeft } from "@/lib/whiteboard/session-timer";
@@ -91,6 +92,8 @@ export function useBoardStatus(params: {
   note?: BoardNote | null;
   /** A dot vote running, as this person takes part (hooks/use-dot-vote). */
   dotVote?: DotVoteStatusInput | null;
+  /** Private writing on, or notes it left hidden (hooks/use-private-writing). */
+  privateWriting?: PrivateWritingStatusInput | null;
 }): BoardStatus | null {
   const {
     readOnly,
@@ -106,6 +109,7 @@ export function useBoardStatus(params: {
     sessionTimer = null,
     note = null,
     dotVote = null,
+    privateWriting = null,
   } = params;
   const compact = useCompactBoard();
   const coarse = useMediaQuery("(pointer: coarse)");
@@ -137,6 +141,7 @@ export function useBoardStatus(params: {
           timesUp,
           sessionTimer,
           dotVote,
+          privateWriting,
           note: note
             ? {
                 text: note.text,
@@ -167,6 +172,7 @@ export function useBoardStatus(params: {
       sessionTimer,
       note,
       dotVote,
+      privateWriting,
       compact,
       coarse,
     ]

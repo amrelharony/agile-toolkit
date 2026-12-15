@@ -14,12 +14,16 @@
  *   7. Move frame alone, waiting for the frame's drag
  *   8. Select more
  *   9. the session timer's last minute, for a facilitator (PR 14)
- *  10. a dot vote: a voter's dots left, a facilitator's count of who
+ *  10. private writing on: a facilitator's count of hidden notes and
+ *      Reveal, everyone else's word that only they see theirs (PR 16)
+ *  11. a dot vote: a voter's dots left, a facilitator's count of who
  *      voted, the reveal (PR 15)
- *  11. what is selected
- *  12. a tool armed
- *  13. a tag filter
- *  14. a dot vote this person has said Done to, with the way back in
+ *  12. notes private writing left hidden, for a facilitator: Reveal
+ *      while their writers are here, Delete once they have gone
+ *  13. what is selected
+ *  14. a tool armed
+ *  15. a tag filter
+ *  16. a dot vote this person has said Done to, with the way back in
  *
  * The session timer's last minute ("0:42 · +1m") comes under the modes
  * whose one way out on a compact board is the slot's button (following,
@@ -41,11 +45,25 @@
  * on. Once this person says Done, the vote only waits for the way back
  * in ("Dot vote on · Vote"), under everything else.
  *
- * Each has one action (Cancel, Stop, +1m, OK, Done, Reveal, Clear).
- * Wider screens keep their own banner, pill and chips, so there only Move
- * frame alone, Select more, a dot vote, a Reconnect (which has no banner),
+ * Private writing sits where a dot vote does, and for the same reasons:
+ * it lasts minutes, under what lasts seconds or was just turned on, and
+ * under the session timer's last minute (often its own clock); over the
+ * selection, an armed tool and a tag filter, whose ways out are
+ * elsewhere (a phone's selection bar stays, as it does for a
+ * facilitator's vote: writing is editing). The two never run together
+ * (each refuses to start while the other is on), so while it is on it
+ * simply comes first. What it leaves hidden once it is off (a reload, a
+ * room that emptied) is a facilitator's to clear, and waits under a dot
+ * vote, which runs once and is everyone's. Everyone but a facilitator
+ * puts their line away with OK; it says nothing they need again.
+ *
+ * Each has one action (Cancel, Stop, +1m, OK, Done, Reveal, Delete,
+ * Clear). Wider screens keep their own banner, pill and chips, so there
+ * only Move frame alone, Select more, a dot vote, private writing, a
+ * Reconnect (which has no banner),
  * a timer's time up and a board note show here, as Select more's pill
- * always did; a dot vote's gives way to the connector's banner, which
+ * always did; a dot vote's and private writing's give way to the
+ * connector's banner, which
  * stands in the slot's place and shows only while it is empty (with a
  * mouse, the connector armed: Esc or the tool rail puts it away); on a
  * touch screen (a tablet) the connector's too, as the banner says click
@@ -103,6 +121,8 @@ export interface BoardStatusInput {
   note?: { text: string; action?: { label: string; name: string } } | null;
   /** A dot vote running (hooks/use-dot-vote's), as this person takes part in it. */
   dotVote?: DotVoteStatusInput | null;
+  /** Private writing on, or notes it left hidden (hooks/use-private-writing's). */
+  privateWriting?: PrivateWritingStatusInput | null;
   /**
    * Presentation mode is on: the slides are all the board shows, so the
    * slot keeps off them, but for an open mic (nothing else shows it on a
@@ -129,6 +149,22 @@ export interface DotVoteStatusInput {
   dismissed?: boolean;
 }
 
+/** Private writing, as the slot reads it. */
+export interface PrivateWritingStatusInput {
+  /** On (started, not yet revealed); else notes it left hidden. */
+  on: boolean;
+  /** Runs it (the owner, a co-facilitator): the count, and Reveal or Delete. */
+  facilitator: boolean;
+  /** Writes notes of their own (an editor); a viewer or commenter only reads. */
+  canWrite: boolean;
+  /** Private notes on the board while it is on; once off, those whose writers are here. */
+  hidden: number;
+  /** Once off, the hidden notes whose writers have all gone (their words went with them). */
+  gone: number;
+  /** Its line put away here (OK). */
+  dismissed?: boolean;
+}
+
 export type BoardStatusId =
   | "reconnect"
   | "connector"
@@ -140,6 +176,7 @@ export type BoardStatusId =
   | "frameAlone"
   | "selectMore"
   | "sessionTimer"
+  | "privateWriting"
   | "dotVote"
   | "selection"
   | "tool"
@@ -227,6 +264,70 @@ function dotVoteWaiting(vote: DotVoteStatusInput | null | undefined): BoardStatu
     action: { label: "Vote", name: "Vote, change your dots" },
     announce: null,
   };
+}
+
+/** What the board's live region says as private writing reaches a writer. */
+export const PRIVATE_WRITING_ANNOUNCEMENT =
+  "Private writing on. Only you see your new notes until the reveal.";
+
+/** Reveal, named in full (WCAG 2.5.3: it starts with what it shows). */
+export const PRIVATE_REVEAL_NAME = "Reveal everyone's private notes";
+
+/**
+ * Private writing's line: a facilitator's count of hidden notes and
+ * Reveal while it is on, then what it left hidden (Reveal while their
+ * writers are here, Delete once they've gone); everyone else's word that
+ * only they see theirs, until they put it away. Null for nothing to say.
+ */
+function privateWritingStatus(pw: PrivateWritingStatusInput): BoardStatus | null {
+  if (pw.on) {
+    if (pw.facilitator) {
+      return {
+        id: "privateWriting",
+        text: `Private writing · ${pw.hidden} hidden`,
+        action: { label: "Reveal", name: PRIVATE_REVEAL_NAME },
+        announce: "Private writing on",
+      };
+    }
+    if (pw.dismissed) return null;
+    return pw.canWrite
+      ? {
+          id: "privateWriting",
+          text: "Private writing: only you see yours",
+          action: { label: "OK", name: "OK, dismiss" },
+          announce: PRIVATE_WRITING_ANNOUNCEMENT,
+        }
+      : {
+          id: "privateWriting",
+          text: "Private writing: notes stay hidden",
+          action: { label: "OK", name: "OK, dismiss" },
+          announce: "Private writing on. Notes stay hidden until the reveal.",
+        };
+  }
+  if (!pw.facilitator) return null;
+  if (pw.hidden > 0) {
+    const text = `${plural(pw.hidden, "note")} still hidden`;
+    return {
+      id: "privateWriting",
+      text,
+      action: { label: "Reveal", name: PRIVATE_REVEAL_NAME },
+      announce: text,
+    };
+  }
+  if (pw.gone > 0) {
+    const text =
+      pw.gone === 1 ? "1 hidden: its writer left" : `${pw.gone} hidden: their writers left`;
+    return {
+      id: "privateWriting",
+      text,
+      action: {
+        label: "Delete",
+        name: `Delete ${pw.gone === 1 ? "the hidden note" : "the hidden notes"}`,
+      },
+      announce: text,
+    };
+  }
+  return null;
 }
 
 /** The session timer's +1m, named in full (WCAG 2.5.3: it starts with what it shows). */
@@ -348,8 +449,14 @@ export function pickStatus(
   // Every width's, as Select more is: a wider screen has no other line
   // for it. Not over a mouse's connector banner, in the slot's place.
   const mouseConnector = !touch && !!input.connector && !input.readOnly;
+  // Private writing on first: a dot vote never runs with it. What it left
+  // hidden waits under a vote.
+  const writing =
+    input.privateWriting && !mouseConnector ? privateWritingStatus(input.privateWriting) : null;
+  if (writing && input.privateWriting?.on) return writing;
   const vote = input.dotVote && !mouseConnector ? dotVoteStatus(input.dotVote) : null;
   if (vote) return vote;
+  if (writing) return writing;
   const waiting = mouseConnector ? null : dotVoteWaiting(input.dotVote);
   // A touch screen wider than a phone (a tablet) has no hover to say who
   // wrote a sticky, so the one selected says it here, as on a phone.

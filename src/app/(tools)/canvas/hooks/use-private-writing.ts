@@ -1,0 +1,256 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
+import {
+  hiddenNotes,
+  isMyPrivate,
+  newPrivateWriting,
+  revealedCopy,
+  revealedPrivateWriting,
+} from "@/lib/whiteboard/private-writing";
+import {
+  clearPrivateStash,
+  nextPrivateStash,
+  privateStashKey,
+  readPrivateStash,
+  writePrivateStash,
+} from "@/lib/whiteboard/private-stash";
+import { privateWritingOn } from "@/lib/whiteboard/session";
+import { changeBoardSession, useBoardSessionStore } from "@/lib/whiteboard/session-store";
+import type { UndoToken } from "../use-undo-stack";
+import { useBoardPeopleStore } from "../lib/board-people";
+import { sayBoardNote } from "../lib/board-note";
+import type { PrivateWritingStatusInput } from "../lib/pick-status";
+import { useBoardChromeStore } from "./use-board-chrome-store";
+import { startBoardTimer } from "./use-session-timer";
+
+/**
+ * Private writing on the canvas (Canvas round 2, PR 16): the session's
+ * slot (lib/whiteboard/private-writing) as the board runs it.
+ *
+ * - A facilitator starts it (the Board menu, the board's own menu, a
+ *   phone's Board sheet: private-writing-sheet), with the session timer
+ *   if they like, and reveals it (the sheet, the status slot's Reveal).
+ *   It never starts over a dot vote, nor a vote over it (use-dot-vote).
+ * - The reveal is each writer's own: every client sends its own private
+ *   notes again, `privateBy` gone and one version on, as one change, for
+ *   as long as the record says revealed (an old client that hid one again
+ *   is answered with it revealed again), and forgets its stash.
+ * - A guest's words wait in its stash (lib/whiteboard/private-stash) for
+ *   a reload. Only its own: the stash takes notes by `privateBy`.
+ * - The status slot's line: a facilitator's count and Reveal while it is
+ *   on; once it is off (a reload alone, a room that emptied: nothing is
+ *   revealed by accident), what it left hidden, with Reveal while their
+ *   writers are here and Delete once all have gone (their words went with
+ *   them). Everyone else's says only they see theirs, until put away.
+ */
+
+/** A refusal: private writing doesn't start over a dot vote. */
+export const END_VOTE_FIRST_NOTE = "End the dot vote first";
+/** A refusal: a teammate's private note doesn't open in an editor here. */
+export const HIDDEN_EDIT_NOTE = "Hidden until reveal: only its writer edits";
+/** A copy, a cut or a duplicate that left a teammate's private notes out. */
+export const HIDDEN_COPY_NOTE = "Hidden until reveal: not copied";
+/** What the session timer says it times, started with private writing. */
+export const PRIVATE_WRITING_TIMER_LABEL = "Private writing";
+
+/**
+ * Starts private writing for everyone, and the session timer with it
+ * (`timerMs`) if asked. Refused over a dot vote (END_VOTE_FIRST_NOTE).
+ */
+export function startPrivateWriting(timerMs?: number | null): boolean {
+  const st = useBoardSessionStore.getState();
+  if (!st.selfId || privateWritingOn(st.session)) return false;
+  if (st.session?.vote) {
+    sayBoardNote(END_VOTE_FIRST_NOTE);
+    return false;
+  }
+  const started = changeBoardSession({
+    privateWriting: newPrivateWriting(st.selfId, Date.now()),
+  });
+  if (started && timerMs) startBoardTimer(timerMs, PRIVATE_WRITING_TIMER_LABEL);
+  return started;
+}
+
+/**
+ * Reveals everyone's private notes: the run on now, or with none (notes
+ * a run the board no longer has left hidden) a revealed one of its own.
+ */
+export function revealPrivateWriting(): boolean {
+  const st = useBoardSessionStore.getState();
+  if (!st.selfId) return false;
+  const slot = st.session?.privateWriting;
+  return changeBoardSession({
+    privateWriting: revealedPrivateWriting(
+      slot && !slot.revealed ? slot : undefined,
+      st.selfId,
+      Date.now()
+    ),
+  });
+}
+
+/**
+ * Opens the Private writing sheet (a facilitator's): its start, or its
+ * Reveal while it is on. Not over a dot vote, as startPrivateWriting says.
+ */
+export function openPrivateWritingSheet(): void {
+  const session = useBoardSessionStore.getState().session;
+  if (session?.vote && !privateWritingOn(session)) {
+    sayBoardNote(END_VOTE_FIRST_NOTE);
+    return;
+  }
+  useBoardChromeStore.getState().openSheet("privateWriting");
+}
+
+/** The room ids of the people here, this client's own among them. */
+function useRoomIdsHere(selfId: string): ReadonlySet<string> {
+  const people = useBoardPeopleStore((s) => s.people);
+  return useMemo(() => {
+    const out = new Set<string>([selfId]);
+    people.forEach((p) => out.add(p.roomId ?? p.id));
+    return out;
+  }, [people, selfId]);
+}
+
+export interface PrivateWritingView {
+  /** On: started and not yet revealed. */
+  on: boolean;
+  /** The private notes on the board (everyone's). */
+  hidden: number;
+  /** The status slot's input, or null for none. */
+  status: PrivateWritingStatusInput | null;
+  /** Its button: Reveal, Delete or OK. */
+  onStatusAction: () => void;
+}
+
+/** Private writing on the open board, for its status slot and its reveal. */
+export function usePrivateWriting(opts: {
+  boardId: string;
+  /** This client's room id. */
+  selfId: string;
+  /** The board's objects. */
+  objects: readonly WhiteboardObject[];
+  /** Runs the board: starts and reveals it. */
+  facilitating: boolean;
+  /** Edits the board: writes notes, and reveals its own. */
+  canEdit: boolean;
+  /** Keeps its own words for a reload (a guest, whose board isn't saved here). */
+  stash: boolean;
+  upsertMany: (objects: WhiteboardObject[]) => void;
+  removeMany: (ids: string[]) => void;
+  pushSnapshot: () => UndoToken | null;
+  /** Offers the undo of a change (Delete's): its label and step. */
+  onUndoable?: (label: string, token: UndoToken | null) => void;
+}): PrivateWritingView {
+  const {
+    boardId,
+    selfId,
+    objects,
+    facilitating,
+    canEdit,
+    stash,
+    upsertMany,
+    removeMany,
+    pushSnapshot,
+    onUndoable,
+  } = opts;
+  const slot = useBoardSessionStore((st) =>
+    st.boardId === boardId ? (st.session?.privateWriting ?? null) : null
+  );
+  const on = slot !== null && slot.revealed !== true;
+
+  // A guest's own words, kept as they change (and as a note comes back
+  // from the room after a reload, its words from here).
+  const kept = useRef<{
+    key: string;
+    json: string;
+    words: ReturnType<typeof readPrivateStash>;
+  } | null>(null);
+  useEffect(() => {
+    if (!stash || !selfId) return;
+    const key = privateStashKey(boardId, selfId);
+    let was = kept.current;
+    if (was?.key !== key) {
+      const words = readPrivateStash(boardId, selfId);
+      was = { key, words, json: JSON.stringify(words) };
+    }
+    const words = nextPrivateStash(was.words, objects, boardId, selfId);
+    const json = JSON.stringify(words);
+    if (json !== was.json) writePrivateStash(boardId, selfId, words);
+    kept.current = { key, words, json };
+  }, [stash, boardId, selfId, objects]);
+
+  // The reveal: this client's own notes go out with their words, as one
+  // change, whenever the record says revealed and one is still private.
+  useEffect(() => {
+    if (!slot?.revealed || !selfId) return;
+    if (stash && kept.current?.json !== "{}") {
+      clearPrivateStash(boardId, selfId);
+      kept.current = { key: privateStashKey(boardId, selfId), words: {}, json: "{}" };
+    }
+    if (!canEdit) return;
+    const mine = objects.filter(
+      (o): o is WhiteboardSticky => o.type === "sticky" && isMyPrivate(o, selfId)
+    );
+    if (mine.length === 0) return;
+    const now = new Date().toISOString();
+    upsertMany(mine.map((o) => revealedCopy(o, selfId, now)));
+  }, [slot, selfId, boardId, stash, canEdit, objects, upsertMany]);
+
+  const here = useRoomIdsHere(selfId);
+  const notes = useMemo(() => hiddenNotes(objects, here), [objects, here]);
+  const hidden = notes.here.length + notes.gone.length;
+
+  // Everyone else's line, put away for this run (OK).
+  const [dismissed, setDismissed] = useState<string | null>(null);
+
+  const status = useMemo((): PrivateWritingStatusInput | null => {
+    if (on) {
+      return {
+        on: true,
+        facilitator: facilitating,
+        canWrite: canEdit,
+        hidden,
+        gone: 0,
+        ...(dismissed === slot?.id ? { dismissed: true } : {}),
+      };
+    }
+    if (!facilitating || hidden === 0) return null;
+    return {
+      on: false,
+      facilitator: true,
+      canWrite: canEdit,
+      hidden: notes.here.length,
+      // Deleting them is an edit.
+      gone: canEdit ? notes.gone.length : 0,
+    };
+  }, [on, facilitating, canEdit, hidden, dismissed, slot, notes]);
+
+  const latest = useRef({ status, slot, gone: notes.gone });
+  latest.current = { status, slot, gone: notes.gone };
+  const onStatusAction = useCallback(() => {
+    const { status: now, slot: run, gone } = latest.current;
+    if (!now) return;
+    if (now.on) {
+      if (now.facilitator) revealPrivateWriting();
+      else if (run) setDismissed(run.id);
+      return;
+    }
+    if (now.hidden > 0) {
+      revealPrivateWriting();
+      return;
+    }
+    if (gone.length === 0 || !canEdit) return;
+    // Their words went with their writers: all there is to do is delete
+    // what's left (an undo step, as any delete).
+    const token = pushSnapshot();
+    removeMany(gone.map((o) => o.id));
+    onUndoable?.(
+      gone.length === 1 ? "Deleted a hidden note" : `Deleted ${gone.length} hidden notes`,
+      token
+    );
+  }, [canEdit, pushSnapshot, removeMany, onUndoable]);
+
+  return { on, hidden, status, onStatusAction };
+}

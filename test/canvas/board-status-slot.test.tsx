@@ -59,6 +59,11 @@ import {
   leftOutLockedNote,
 } from "@/app/(tools)/canvas/lib/locked-background";
 import { STYLE_COPIED_NOTE } from "@/app/(tools)/canvas/lib/style-clip";
+import {
+  END_VOTE_FIRST_NOTE,
+  HIDDEN_COPY_NOTE,
+  HIDDEN_EDIT_NOTE,
+} from "@/app/(tools)/canvas/hooks/use-private-writing";
 import { DOCK_EDGE_REM, dockPlacement } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
 import { undoStepText } from "@/app/(tools)/canvas/hooks/use-undo-feedback";
 import { TIMER_FINISHED, timerRemaining } from "@/app/(tools)/canvas/lib/timer-clock";
@@ -682,6 +687,19 @@ const NOTES: [string, string][] = [
   ["12 picked: a tie for third", "OK"],
   ["Only 1 sticky has votes", "OK"],
   ["Only 2 stickies have votes", "OK"],
+  // Private writing's (PR 16): its start refused over a vote, a
+  // teammate's hidden note that doesn't open or copy, and its own lines in
+  // the slot (a facilitator's count and what it left hidden, everyone
+  // else's reminder), at their longest.
+  [END_VOTE_FIRST_NOTE, "OK"],
+  [HIDDEN_EDIT_NOTE, "OK"],
+  [HIDDEN_COPY_NOTE, "OK"],
+  ["Private writing · 140 hidden", "Reveal"],
+  ["Private writing: only you see yours", "OK"],
+  ["Private writing: notes stay hidden", "OK"],
+  ["120 notes still hidden", "Reveal"],
+  ["120 hidden: their writers left", "Delete"],
+  ["1 hidden: its writer left", "Delete"],
   // An undo's note names its step, or whose change kept what (two
   // teammates named, or more as "teammates").
   ["Undone: deleted a sticky", "OK"],
