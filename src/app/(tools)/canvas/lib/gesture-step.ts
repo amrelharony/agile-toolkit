@@ -45,6 +45,13 @@ export interface GestureStep {
    * gesture that never started; only the first call does anything.
    */
   revert(): void;
+  /**
+   * As a started gesture ends: when every object it touched ended where
+   * it began (a text box pulled up into its text grows back to hold it),
+   * takes its undo step back off unused and returns true, so the gesture
+   * logs nothing either. False otherwise, the step left as it is.
+   */
+  dropIfUnchanged(): boolean;
 }
 
 /** The board's objects as they are now. */
@@ -52,8 +59,9 @@ const liveObjects = () => useWorkspaceStore.getState().whiteboardObjects ?? [];
 
 /**
  * What a drag, resize or rotate changes: place, size, rotation, and a
- * freehand stroke's points. Connectors have none of their own to put
- * back; they follow the objects they join.
+ * freehand stroke's points, and the z a dragged frame takes under what it
+ * carries. Connectors have none of their own to put back; they follow the
+ * objects they join.
  */
 function sameGeometry(a: WhiteboardObject, b: WhiteboardObject): boolean {
   return (
@@ -61,6 +69,7 @@ function sameGeometry(a: WhiteboardObject, b: WhiteboardObject): boolean {
     a.y === b.y &&
     a.w === b.w &&
     a.h === b.h &&
+    a.z === b.z &&
     a.rotation === b.rotation &&
     (a.type !== "freehand" || b.type !== "freehand" || a.points === b.points)
   );
@@ -74,6 +83,7 @@ function withGeometryOf(now: WhiteboardObject, was: WhiteboardObject, at: string
     y: was.y,
     w: was.w,
     h: was.h,
+    z: was.z,
     rotation: was.rotation,
     version: now.version + 1,
     updatedAt: at,
@@ -134,6 +144,19 @@ export function createGestureStep(options: {
       }
       if (updates.length > 0) upsertMany(updates);
       if (token != null) discardSnapshot(token);
+    },
+    dropIfUnchanged() {
+      if (!started || reverted) return false;
+      const live = new Map(liveObjects().map((o) => [o.id, o]));
+      // Deleted since counts as a change: its step keeps it to undo.
+      const unchanged = before.every((was) => {
+        const now = live.get(was.id);
+        return !!now && sameGeometry(now, was);
+      });
+      if (!unchanged) return false;
+      reverted = true;
+      if (token != null) discardSnapshot(token);
+      return true;
     },
   };
 }

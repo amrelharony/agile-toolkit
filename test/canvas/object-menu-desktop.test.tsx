@@ -129,6 +129,8 @@ describe("a right-click on an object", () => {
       "Arrange",
       "Lock",
       "Zoom to selection",
+      // A sticky's or a card's, on its owner's board (send-to-canvas.test).
+      "Send to…",
       "Delete",
     ]);
     expect(within(rows[3]).getByText("Ctrl+D")).toBeInTheDocument();

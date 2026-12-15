@@ -2,7 +2,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
 /**
  * Using a widget, as against editing it. A timer's buttons run its clock
- * and a vote's buttons cast and reveal ballots: neither moves, restyles
+ * and a vote's buttons cast and reveal ballots and start the next round: neither moves, restyles
  * or renames anything, so a locked timer or vote (locked so nobody drags
  * it away mid-retro) still works. The board's onObjectUse lets a locked
  * object take these fields only.
@@ -33,8 +33,8 @@ export const TIMER_CLOCK_FIELDS: readonly string[] = [
   "durationSec",
 ];
 
-/** A vote's ballots and its reveal. */
-export const VOTE_USE_FIELDS: readonly string[] = ["votes", "revealed"];
+/** A vote's ballots, its reveal and its round (New round: lib/vote-stats). */
+export const VOTE_USE_FIELDS: readonly string[] = ["votes", "revealed", "round"];
 
 /** The fields using `o` may change: none for anything but a timer or a vote. */
 export function fieldsInUse(o: WhiteboardObject): readonly string[] {
@@ -54,6 +54,17 @@ export function patchForUse(
     if (allowed.includes(key)) out[key] = value;
   }
   return Object.keys(out).length > 0 ? (out as Partial<WhiteboardObject>) : null;
+}
+
+/**
+ * Whether `patch` only uses `o` (a timer's clock, a vote's ballots, reveal
+ * or round): what a locked one still takes, from its own buttons or the
+ * bar's.
+ */
+export function isUsePatch(o: WhiteboardObject, patch: Partial<WhiteboardObject>): boolean {
+  const allowed = fieldsInUse(o);
+  const keys = Object.keys(patch);
+  return keys.length > 0 && keys.every((k) => allowed.includes(k));
 }
 
 /** Whether `patch` changes any of `o`'s clock (`o` a timer). */

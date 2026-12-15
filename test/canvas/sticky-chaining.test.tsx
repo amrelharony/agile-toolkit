@@ -293,8 +293,10 @@ describe("chaining from a sticky's editor", () => {
     expect(state().editingObjectId).toBe(added()[0].id);
   });
 
-  it("keeps the source's frame, and passes a spot something stands on", async () => {
+  it("joins the frame it lands in, and passes a spot something stands on", async () => {
     const inFrame = { ...s1, frameId: "f1" };
+    // The frame the next one lands in (lib/frame-membership), under them all.
+    const frame = frameFixture({ id: "f1", boardId: BOARD, x: 80, y: 80, w: 440, h: 160, z: 0 });
     const blocker = shapeFixture("rect", {
       id: "blocker",
       boardId: BOARD,
@@ -304,11 +306,13 @@ describe("chaining from a sticky's editor", () => {
       h: 60,
       z: 3,
     });
-    reset([inFrame, r1, blocker]);
+    reset([frame, inFrame, r1, blocker]);
     renderBoard();
     const field = await editS1();
     fireEvent.keyDown(field, { key: "Tab" });
-    const next = objects().find((o) => o.id !== "s1" && o.id !== "r1" && o.id !== "blocker");
+    const next = objects().find(
+      (o) => o.id !== "s1" && o.id !== "r1" && o.id !== "blocker" && o.id !== "f1"
+    );
     expect(next).toMatchObject({ x: s1.x + 2 * (s1.w + 16), y: s1.y, frameId: "f1" });
   });
 
@@ -631,6 +635,14 @@ describe("a mouse's new sticky", () => {
     click(600, 300);
     const a = added()[0];
     const field = await editorOf(a.id);
+    // Typed into, the editor has focus, as Tiptap's autofocus gives it in
+    // a browser (jsdom's contenteditable takes none, nor says it is one):
+    // the next click's press blurs it, which commits it before the board
+    // lets go of a blank note. The board no longer writes a note back once
+    // it's gone (its handlers read the board as it is, hooks/use-stable-
+    // callbacks), so the commit must come first, as it does in a browser.
+    Object.defineProperty(field, "isContentEditable", { value: true });
+    act(() => field.focus());
     typeInto(field, "One");
     click(300, 450);
     expect(find(a.id)).toMatchObject({ content: "<p>One</p>" });

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   Check,
+  EyeOff,
   Frame,
   Grid3X3,
   ImagePlus,
@@ -14,7 +15,10 @@ import {
   PlayCircle,
   Plus,
   Tag,
+  Timer,
   Trash2,
+  UserRound,
+  Vote,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -29,7 +33,15 @@ import { SavedChip } from "@/components/data/saved-chip";
 import { ToolHistoryDrawer } from "@/components/history/tool-history-drawer";
 import { useCanvasStore } from "../use-canvas-store";
 import { useBoardManagement } from "../hooks/use-board-management";
+import {
+  setShowAuthors,
+  useIsBoardOwner,
+  useIsFacilitator,
+  useShowAuthorsSetting,
+} from "../hooks/use-board-session";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { openDotVoteSheet } from "../hooks/use-dot-vote";
+import { openPrivateWritingSheet } from "../hooks/use-private-writing";
 import { useBoardViewApi, useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import type { BoardAction, BoardActionId } from "../hooks/use-board-actions";
 import { BOARD_EXPORT_FORMATS, type BoardExportFormat } from "./export-menu";
@@ -140,7 +152,10 @@ export interface BoardMenuSheetProps {
  * the page around the board, in one sheet of 44 px rows.
  *
  *  - Board: Rename, New, Delete (asks first), Templates, Import, Export,
- *    Share, Activity, and a photo or image from the device.
+ *    Share, Activity, a photo or image from the device, the session timer,
+ *    the dot vote and private writing (its facilitators': session-timer-
+ *    sheet, dot-vote-sheet, private-writing-sheet), and (the owner's alone,
+ *    the board session's setting) Show who wrote stickies.
  *  - View: snapping, the grid, Fit, Find, the keyboard shortcuts (with a
  *    mouse or trackpad), Present frames, the frames and
  *    comments lists (a pick fits it into the board's safe rect). No
@@ -179,6 +194,9 @@ export function BoardMenuSheet({
   const openCommentThread = useBoardChromeStore((s) => s.openCommentThread);
   const upsertThread = useWorkspaceStore((s) => s.upsertWhiteboardCommentThread);
   const { tags, tagFilter, toggleTagFilter, setTagFilter } = useBoardTags(objects);
+  const boardOwner = useIsBoardOwner();
+  const facilitator = useIsFacilitator();
+  const showAuthors = useShowAuthorsSetting();
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -318,6 +336,25 @@ export function BoardMenuSheet({
               onPicked={onClose}
               data-testid="board-menu-image-input"
             />
+            {facilitator && (
+              <Row
+                icon={Timer}
+                label="Session timer…"
+                onClick={then(() => useBoardChromeStore.getState().openSheet("sessionTimer"))}
+              />
+            )}
+            {facilitator && <Row icon={Vote} label="Dot vote…" onClick={then(openDotVoteSheet)} />}
+            {facilitator && (
+              <Row icon={EyeOff} label="Private writing…" onClick={then(openPrivateWritingSheet)} />
+            )}
+            {boardOwner && (
+              <Row
+                icon={UserRound}
+                label="Show who wrote stickies"
+                pressed={showAuthors}
+                onClick={() => setShowAuthors(!showAuthors)}
+              />
+            )}
           </Section>
         )}
 

@@ -14,11 +14,13 @@ import {
   BetweenHorizontalEnd,
   BetweenVerticalEnd,
   Bookmark,
+  Check,
   ChevronLeft,
   ChevronRight,
   ClipboardPaste,
   CreditCard,
   Dices,
+  Eye,
   FoldHorizontal,
   FoldVertical,
   GitBranchPlus,
@@ -28,30 +30,43 @@ import {
   ListPlus,
   Minus,
   Plus,
+  RotateCcw,
   Scissors,
+  Send,
   SquareDashedMousePointer,
   Sparkles,
+  StickyNote,
   Ungroup,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-types";
+import type {
+  WhiteboardObject,
+  WhiteboardTable,
+  WhiteboardVoting,
+} from "@/lib/stores/workspace-types";
 import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import {
+  FRAME_STICKY_CHOICES,
   NO_SELECTION_ACTIONS,
+  frameMenuOptions,
   objectMenuFacts,
   useSelectionActions,
 } from "../hooks/use-selection-actions";
+import { isHoldingFrame } from "../lib/frame-membership";
 import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
+import { isSendable } from "../lib/canvas-handoffs";
+import { newRoundPatch } from "../lib/vote-stats";
+import { useNewRoundTooSoon } from "../hooks/use-new-round-guard";
 import { useCanvasStore } from "../use-canvas-store";
 import { keepProportionsShown, keepsShapeByDefault } from "../lib/resize-proportions";
 import { useTableEdit } from "../hooks/use-table-edit";
 import { CanvasSheet } from "./canvas-sheet";
 import { Section } from "./section";
-import { TILE, TILE_NAME, TILE_ON } from "./tools-sheet";
+import { PeekSwatch, TILE, TILE_NAME, TILE_ON } from "./tools-sheet";
 
 const ALIGN_TILES: readonly { op: AlignOp; label: string; icon: LucideIcon }[] = [
   { op: "align-left", label: "Align left", icon: AlignStartVertical },
@@ -73,6 +88,7 @@ function Tile({
   onClick,
   disabled = false,
   pressed,
+  destructive = false,
 }: {
   label: string;
   icon: LucideIcon;
@@ -80,6 +96,8 @@ function Tile({
   disabled?: boolean;
   /** A tile that turns something on and off (Bookmark), on now or not. */
   pressed?: boolean;
+  /** Deletes something: in the danger colour, as the menus' and the bar's Delete are. */
+  destructive?: boolean;
 }) {
   return (
     <button
@@ -87,7 +105,12 @@ function Tile({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={cn(TILE, pressed && TILE_ON, "disabled:opacity-40 disabled:hover:bg-transparent")}
+      className={cn(
+        TILE,
+        pressed && TILE_ON,
+        destructive && "text-danger hover:bg-danger/10",
+        "disabled:opacity-40 disabled:hover:bg-transparent"
+      )}
     >
       <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
       <span className={TILE_NAME}>{label}</span>
@@ -270,12 +293,16 @@ function SwitchRow({
  * long-press on an object, or a mouse's right-click on one: everything
  * else that can be done to the selection, in groups. Arrange, Clipboard
  * and Group always; Align (with Tidy up) with two objects or more,
- * Distribute with three; a frame's bookmark, a card's details, a
+ * Distribute with three; a frame's bookmark, Move frame alone (a finger's
+ * Alt-drag, once), Tidy contents, Select contents, Delete with contents and
+ * the colour its new stickies take, a card's details, a
  * connector's Reconnect start and end, a mind-map node's Add child, Add
- * sibling and Promote, and a
+ * sibling and Promote, a timer's Pin to header (for the board's
+ * facilitators), and a
  * table's rows, columns and column widths for one of those; Keep
- * proportions and Select more; a random sticky's pick and the AI insights
- * where they are offered. Each tile runs the board's own handler (the
+ * proportions and Select more; a random sticky's pick, Send to… (for
+ * stickies and cards) and the AI insights where they are offered. Each
+ * tile runs the board's own handler (the
  * edit API, the align bar's) and closes the sheet; the switches, and the
  * table's tiles (taken one after another), leave it open.
  */
@@ -286,6 +313,9 @@ export function MoreSheet({
   onAlign,
   onDistribute,
   onPickRandomSticky,
+  onSendTo,
+  onPinTimer,
+  onDotVote,
   onOpenAi,
 }: {
   boardId: string;
@@ -296,6 +326,12 @@ export function MoreSheet({
   onDistribute: (op: DistributeOp) => void;
   /** Two stickies or more to pick from (the property bar's dice). */
   onPickRandomSticky?: () => void;
+  /** Send to… for the selection's stickies and cards (its owner's board only). */
+  onSendTo?: () => void;
+  /** Pin to header for the one timer selected (the board's facilitators only). */
+  onPinTimer?: () => void;
+  /** Dot vote… on the selected stickies or frames (the board's facilitators only). */
+  onDotVote?: () => void;
   /** The AI insights (not on the guest board). */
   onOpenAi?: () => void;
 }) {
@@ -315,7 +351,10 @@ export function MoreSheet({
   const bookmarks = useCanvasStore((s) => s.frameBookmarks?.[boardId]);
   const edit = useOpenCanvasActions();
   const allLocked = selection.length > 0 && selection.every((o) => o.locked);
-  const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, { allLocked });
+  const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, {
+    allLocked,
+    ...frameMenuOptions(selection),
+  });
   const close = () => closeSheet("more");
   // Closed first, in the same update: the sheet gives focus back as it
   // goes, to the More slot, or to the board when the action took the
@@ -327,16 +366,30 @@ export function MoreSheet({
 
   const one = selection.length === 1 ? selection[0] : null;
   const frame = one?.type === "frame" ? one : null;
+  // A frame that holds what's in it (not a story map's): its own rows.
+  const holding = isHoldingFrame(frame);
   const card = one?.type === "card" ? one : null;
   const node = one?.type === "mindMapNode" ? one : null;
   const connector = one?.type === "connector" ? one : null;
   const table = one?.type === "table" ? one : null;
+  const timer = one?.type === "timer" ? one : null;
+  const votes = selection.filter((o): o is WhiteboardVoting => o.type === "voting");
+  const hiddenVotes = votes.filter((v) => !v.revealed);
+  // Reveal turns into New round under the thumb as a teammate's reveal
+  // lands while this is open: a tap as it does is Reveal's, and clears
+  // nobody's votes (it only closes the sheet, as Reveal would).
+  const newRoundTooSoon = useNewRoundTooSoon(
+    votes.length > 0 && hiddenVotes.length === 0,
+    votes.map((v) => v.id)
+  );
   const setReconnecting = useCanvasStore((s) => s.setReconnecting);
   const grouped = selection.some((o) => o.groupId);
   const bookmarked = !!frame && (bookmarks ?? []).includes(frame.id);
   // Paste style waits for a style copied first (Copy style).
   const styleCopied = useCanvasStore((s) => s.styleClip !== null);
-  const hasLink = objectMenuFacts(selection, false).hasLink;
+  const facts = objectMenuFacts(selection, false);
+  const hasLink = facts.hasLink;
+  const voteable = facts.dotVote === true;
 
   return (
     <CanvasSheet
@@ -431,13 +484,99 @@ export function MoreSheet({
             </Section>
           )}
           {frame && (
-            <Section title="Frame">
+            <Section
+              title="Frame"
+              after={
+                holding && (
+                  // The colour its new stickies take: a choice, so the
+                  // sheet stays open on it. A locked frame's is kept.
+                  <div
+                    role="group"
+                    aria-label="New sticky colour"
+                    className="flex flex-wrap items-center gap-1 px-1 pt-1"
+                  >
+                    <span className="w-full text-xs text-sub">New sticky colour</span>
+                    {FRAME_STICKY_CHOICES.map(({ id, color }) => {
+                      const a = actions[id];
+                      return color ? (
+                        <PeekSwatch
+                          key={id}
+                          color={color}
+                          label={`New sticky colour: ${a.label}`}
+                          on={!!a.checked}
+                          onPick={a.run}
+                          disabled={!!frame.locked}
+                        />
+                      ) : (
+                        // The sticky tool's own colour, the one a frame
+                        // has until it's given one: named in its tooltip,
+                        // and ticked when it's the one, as a swatch is
+                        // (the ring is a shadow, gone in high contrast).
+                        <button
+                          key={id}
+                          type="button"
+                          aria-label={`New sticky colour: ${a.label}`}
+                          title={a.label}
+                          aria-pressed={!!a.checked}
+                          disabled={!!frame.locked}
+                          onClick={a.run}
+                          className={cn(
+                            "relative flex h-11 w-11 items-center justify-center rounded-full text-text hover:bg-surface-deep disabled:opacity-40 disabled:hover:bg-transparent",
+                            a.checked && "ring-2 ring-accent"
+                          )}
+                        >
+                          <StickyNote className="h-5 w-5" aria-hidden="true" />
+                          {a.checked && (
+                            <Check
+                              aria-hidden="true"
+                              data-testid="sticky-tool-colour-check"
+                              className="absolute bottom-1 right-1 h-3.5 w-3.5 rounded-full bg-accent text-bg"
+                              strokeWidth={3.5}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )
+              }
+            >
               <Tile
                 label="Bookmark"
                 icon={Bookmark}
                 pressed={bookmarked}
                 onClick={run(() => edit.toggleFrameBookmark(frame.id))}
               />
+              {holding && (
+                <>
+                  {/* A finger's Alt-drag: the next move leaves what it holds. On and off. */}
+                  <Tile
+                    label={actions.moveFrameAlone.label}
+                    icon={actions.moveFrameAlone.icon}
+                    pressed={actions.moveFrameAlone.pressed}
+                    disabled={!actions.moveFrameAlone.available}
+                    onClick={run(actions.moveFrameAlone.run)}
+                  />
+                  <Tile
+                    label={actions.tidyContents.label}
+                    icon={actions.tidyContents.icon}
+                    onClick={run(edit.tidyContents)}
+                  />
+                  <Tile
+                    label={actions.selectContents.label}
+                    icon={actions.selectContents.icon}
+                    onClick={run(edit.selectContents)}
+                  />
+                  {/* Last, and in the danger colour, away from the rows a thumb reaches for. */}
+                  <Tile
+                    label={actions.deleteWithContents.label}
+                    icon={actions.deleteWithContents.icon}
+                    destructive
+                    disabled={!!frame.locked}
+                    onClick={run(edit.deleteWithContents)}
+                  />
+                </>
+              )}
             </Section>
           )}
           {card && (
@@ -447,6 +586,32 @@ export function MoreSheet({
                 icon={CreditCard}
                 onClick={run(() => edit.openCardDetail(card.id))}
               />
+            </Section>
+          )}
+          {votes.length > 0 && (
+            // The round's one action, as on the vote and the bar: Reveal
+            // while any is hidden, then New round. A locked vote's too.
+            <Section title="Vote">
+              {hiddenVotes.length > 0 ? (
+                <Tile
+                  label="Reveal votes"
+                  icon={Eye}
+                  onClick={run(() =>
+                    edit.patchStyles(
+                      hiddenVotes.map((v) => ({ id: v.id, patch: { revealed: true } }))
+                    )
+                  )}
+                />
+              ) : (
+                <Tile
+                  label="New round"
+                  icon={RotateCcw}
+                  onClick={run(() => {
+                    if (newRoundTooSoon()) return;
+                    edit.patchStyles(votes.map((v) => ({ id: v.id, patch: newRoundPatch(v) })));
+                  })}
+                />
+              )}
             </Section>
           )}
           {connector && (
@@ -496,9 +661,36 @@ export function MoreSheet({
               }}
             />
           )}
-          {onPickRandomSticky && (
+          {timer && onPinTimer && (
+            // The board's session timer takes its time and label, for
+            // everyone; a locked timer's too (it changes nothing on it).
+            <Section title="Timer">
+              <Tile
+                label={actions.pinTimer.label}
+                icon={actions.pinTimer.icon}
+                onClick={run(onPinTimer)}
+              />
+            </Section>
+          )}
+          {(onPickRandomSticky || (onDotVote && voteable)) && (
             <Section title="Stickies">
-              <Tile label="Pick a random sticky" icon={Dices} onClick={run(onPickRandomSticky)} />
+              {onPickRandomSticky && (
+                <Tile label="Pick a random sticky" icon={Dices} onClick={run(onPickRandomSticky)} />
+              )}
+              {onDotVote && voteable && (
+                // Takes the board's one sheet slot from this one.
+                <Tile
+                  label={actions.dotVote.label}
+                  icon={actions.dotVote.icon}
+                  onClick={onDotVote}
+                />
+              )}
+            </Section>
+          )}
+          {onSendTo && selection.some(isSendable) && (
+            <Section title="Send">
+              {/* Takes the board's one sheet slot from this one: a half sheet. */}
+              <Tile label="Send to…" icon={Send} onClick={onSendTo} />
             </Section>
           )}
           {onOpenAi && (

@@ -7,7 +7,9 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
  * a shape's fill, outline and text colour). Across kinds only what means
  * the same on both: a stroke's colour, width and dash, and a text's size
  * and font. A sticky's colour is its paper, a text's is its ink, so one
- * never lands on the other.
+ * never lands on the other. A highlight's see-through ink (`opacity`) is a
+ * pen stroke's style too, so a pen stroke and a highlight trade looks
+ * whole; a line or an arrow never takes it.
  */
 
 /**
@@ -30,7 +32,7 @@ const STYLE_FIELDS: Partial<Record<ObjectType, readonly string[]>> = {
   line: ["stroke", "strokeWidth", "dashed"],
   arrow: ["stroke", "strokeWidth", "dashed"],
   connector: ["stroke", "strokeWidth", "dashed", "routing", "arrowStart", "arrowEnd"],
-  freehand: ["stroke", "strokeWidth"],
+  freehand: ["stroke", "strokeWidth", "opacity"],
   frame: ["fill"],
   card: ["color"],
 };

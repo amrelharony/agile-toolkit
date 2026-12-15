@@ -5,7 +5,7 @@
  * rows from. Each row runs the board's own shortcut handler.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import {
   ArrowDown,
   ArrowUp,
@@ -18,15 +18,24 @@ import {
   Trash2,
 } from "lucide-react";
 import type { CanvasObjectActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import {
   availableGroups,
+  frameMenuOptions,
   objectMenuFacts,
   objectMenuGroups,
   useSelectionActions,
   type ObjectMenuFacts,
   type SelectionActionId,
 } from "@/app/(tools)/canvas/hooks/use-selection-actions";
-import { cardFixture, embedFixture, shapeFixture, stickyFixture } from "./object-fixtures";
+import {
+  cardFixture,
+  embedFixture,
+  frameFixture,
+  shapeFixture,
+  stickyFixture,
+  timerFixture,
+} from "./object-fixtures";
 
 afterEach(cleanup);
 
@@ -100,9 +109,120 @@ describe("objectMenuGroups", () => {
     expect(ids).toEqual(expect.arrayContaining(["copy", "duplicate", "toggleLock"]));
   });
 
+  it("puts Send to… for stickies and cards before Delete, a locked one's too", () => {
+    expect(view(facts({ canSend: true })).slice(-2)).toEqual([["sendTo"], ["delete"]]);
+    expect(view(facts({ canSend: true, allLocked: true })).slice(-1)).toEqual([["sendTo"]]);
+    expect(view(facts({ canSend: true, readOnly: true })).flat()).not.toContain("sendTo");
+  });
+
+  it("gives frames their rows, New sticky colour ▸, and Delete with contents (PR 10)", () => {
+    expect(view(facts({ frames: true }))).toEqual([
+      ["cut", "copy", "paste", "duplicate"],
+      ["copyStyle", "pasteStyle"],
+      { Arrange: ["forwardOne", "backOne", "bringToFront", "sendToBack"] },
+      ["toggleLock", "zoomToSelection"],
+      ["moveFrameAlone", "tidyContents", "selectContents"],
+      {
+        "New sticky colour": [
+          "stickyColorTool",
+          "stickyColorYellow",
+          "stickyColorCoral",
+          "stickyColorLime",
+          "stickyColorAqua",
+          "stickyColorPink",
+          "stickyColorLavender",
+        ],
+      },
+      ["delete", "deleteWithContents"],
+    ]);
+    expect(view(facts({ frames: true, readOnly: true })).flat()).not.toContain("tidyContents");
+    // A lock keeps its colour: no New sticky colour ▸ to pick from.
+    const locked = objectMenuGroups(facts({ frames: true, allLocked: true })).map((g) => g.id);
+    expect(locked).toContain("frame");
+    expect(locked).not.toContain("frameStickyColor");
+    const frame = frameFixture({ stickyColor: "#bef264" });
+    expect(objectMenuFacts([frame], false).frames).toBe(true);
+    expect(objectMenuFacts([frame, stickyFixture()], false).frames).toBe(false);
+    expect(frameMenuOptions([frame])).toEqual({
+      frames: 1,
+      stickyColor: "#bef264",
+      frameId: frame.id,
+    });
+    expect(frameMenuOptions([frame, frameFixture()])).toEqual({ frames: 2 });
+    expect(frameMenuOptions([stickyFixture()])).toEqual({ frames: 0 });
+  });
+
+  it("names a frame's Delete, and ticks its sticky colour", () => {
+    const setFrameStickyColor = vi.fn();
+    const { result } = renderHook(() =>
+      useSelectionActions(
+        { ...boardActions(), setFrameStickyColor },
+        { allLocked: false, frames: 1, stickyColor: "" }
+      )
+    );
+    expect(result.current.delete.label).toBe("Delete frame");
+    expect(result.current.stickyColorTool).toMatchObject({ checked: true, available: true });
+    expect(result.current.stickyColorLime).toMatchObject({
+      label: "Lime",
+      swatch: "#bef264",
+      checked: false,
+    });
+    result.current.stickyColorLime.run();
+    expect(setFrameStickyColor).toHaveBeenCalledWith("#bef264");
+    result.current.stickyColorTool.run();
+    expect(setFrameStickyColor).toHaveBeenLastCalledWith(null);
+    // Not given: the rows aren't there.
+    expect(result.current.tidyContents.available).toBe(false);
+  });
+
+  it("turns Move frame alone on and off for one unlocked frame, and says which it is", () => {
+    const toggleFrameAlone = vi.fn();
+    const actions = { ...boardActions(), toggleFrameAlone };
+    const { result, rerender } = renderHook(
+      ({ allLocked, frameId }: { allLocked: boolean; frameId?: string }) =>
+        useSelectionActions(actions, { allLocked, frames: 1, frameId }),
+      {
+        initialProps: { allLocked: false, frameId: "f" } as {
+          allLocked: boolean;
+          frameId?: string;
+        },
+      }
+    );
+    expect(result.current.moveFrameAlone).toMatchObject({
+      label: "Move frame alone",
+      available: true,
+      pressed: false,
+    });
+    result.current.moveFrameAlone.run();
+    expect(toggleFrameAlone).toHaveBeenCalledTimes(1);
+    act(() => useBoardChromeStore.getState().setFrameAloneId("f"));
+    expect(result.current.moveFrameAlone.pressed).toBe(true);
+    // A locked frame doesn't move; several frames have no one to name.
+    rerender({ allLocked: true, frameId: "f" });
+    expect(result.current.moveFrameAlone.available).toBe(false);
+    rerender({ allLocked: false, frameId: undefined });
+    expect(result.current.moveFrameAlone).toMatchObject({ available: false, pressed: false });
+    act(() => useBoardChromeStore.getState().setFrameAloneId(null));
+  });
+
   it("gives a viewer or a commenter only what changes nothing", () => {
     expect(view(facts({ readOnly: true }))).toEqual([["copy"], ["zoomToSelection"]]);
     expect(view(facts({ readOnly: true, hasLink: true }))[0]).toEqual(["openLink"]);
+  });
+
+  it("gives one timer Pin to header, after Lock (before Delete), an editor's and a viewer's (PR 14: the board decides who)", () => {
+    expect(objectMenuFacts([timerFixture()], false).timer).toBe(true);
+    expect(objectMenuFacts([timerFixture(), timerFixture({ id: "t2" })], false).timer).toBe(false);
+    expect(view(facts({ timer: true })).slice(-3)).toEqual([
+      ["toggleLock", "zoomToSelection"],
+      ["pinTimer"],
+      ["delete"],
+    ]);
+    expect(view(facts({ readOnly: true, timer: true }))).toEqual([
+      ["copy"],
+      ["zoomToSelection"],
+      ["pinTimer"],
+    ]);
   });
 
   it("reads its facts from the selection", () => {
@@ -114,7 +234,17 @@ describe("objectMenuGroups", () => {
       canGroup: true,
       canUngroup: true,
       hasLink: false,
+      // A sticky: Send to… takes it.
+      canSend: true,
+      frames: false,
+      // Not one timer: no Pin to header (PR 14).
+      timer: false,
+      // One sticky and a shape: no Dot vote… (PR 15), which takes two.
+      dotVote: false,
     });
+    expect(objectMenuFacts([a, { ...a, id: "a2" }], false).dotVote).toBe(true);
+    expect(objectMenuFacts([b], false).canSend).toBe(false);
+    expect(objectMenuFacts([a], true).canSend).toBe(false);
     // Two of one group already: nothing more to group.
     expect(objectMenuFacts([a, { ...a, id: "a2" }], false).canGroup).toBe(false);
     expect(objectMenuFacts([b], true)).toMatchObject({ readOnly: true, allLocked: true });

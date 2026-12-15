@@ -28,8 +28,10 @@ import {
   livePlacement,
   withoutLiveChildren,
 } from "../lib/live-boards";
-import { canvasAuthor } from "../lib/canvas-author";
+import { canvasAuthorInPublic } from "../lib/canvas-author";
 import { asNewObject } from "../lib/create-object";
+import { askTextHeights } from "../lib/text-height";
+import { templateDefaultsStep } from "../hooks/use-board-session";
 import { pushBoardSnapshot, takeBackBoardStep } from "../use-undo-stack";
 import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
 import { useCompactBoard } from "@/hooks/use-compact-board";
@@ -163,6 +165,7 @@ function savedTemplateObjects(
       if (next.type === "voting") {
         next.votes = {};
         next.revealed = false;
+        delete next.round;
       }
       return next;
     })
@@ -284,9 +287,11 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
   const apply = (entry: GalleryEntry) => {
     const ws = useWorkspaceStore.getState();
     const onBoard = (ws.whiteboardObjects ?? []).filter((o) => o.boardId === boardId);
-    // On top of everything the board has, made by whoever applies it.
+    // On top of everything the board has, made by whoever applies it, in
+    // public: its starter notes are the room's to write in, private
+    // writing or not.
     const zBase = onBoard.reduce((top, o) => Math.max(top, o.z), 0);
-    const author = canvasAuthor();
+    const author = canvasAuthorInPublic();
     const now = new Date().toISOString();
     const built = entry.def
       ? entry.def.build({ boardId, author, z: zBase + 1, now })
@@ -302,12 +307,25 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
     const { objects, bounds } = placeTemplate(built, livePlacement(onBoard));
     const ids = objects.map((o) => o.id);
     const liveIds = objects.filter(isLiveContainer).map((o) => o.id);
+    // A board made from it (it was empty) starts with its settings: a
+    // retro's notes say nobody's name. Never over the owner's own choice,
+    // and part of the template's step: its undo unsets them again.
+    const settings =
+      onBoard.length === 0 ? templateDefaultsStep(boardId, entry.def?.defaults) : null;
     // The canvas's Cmd+Z takes the template away too (and only it), and
     // the toast's Undo is that same step.
-    const token = pushBoardSnapshot(boardId);
+    const token = pushBoardSnapshot(boardId, settings ?? undefined);
     undoable({
       label: `Added ${entry.name}`,
-      apply: () => useWorkspaceStore.getState().upsertWhiteboardObjects(objects),
+      apply: () => {
+        // Its text boxes take the height their text sets on this screen
+        // (lib/text-height): a template's box can end above its last line.
+        // One the team saved is a copy of a board's: it only grows, so a
+        // box saved with room under its text keeps it.
+        askTextHeights(objects, entry.saved ? "grow" : "fit");
+        useWorkspaceStore.getState().upsertWhiteboardObjects(objects);
+        settings?.redo();
+      },
       // What it added, and every card a live board in it (a saved Sprint
       // board or Story map) has filled itself with since: with the board
       // gone, nothing would take those away.
@@ -317,6 +335,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
           const all = st.whiteboardObjects ?? [];
           const cards = liveIds.flatMap((id) => liveChildrenOf(id, all).map((o) => o.id));
           st.removeWhiteboardObjects([...ids, ...cards]);
+          settings?.undo();
         });
       },
     });

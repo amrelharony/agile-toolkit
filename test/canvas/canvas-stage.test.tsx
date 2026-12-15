@@ -597,6 +597,34 @@ describe("VoiceStatus", () => {
     }
   });
 
+  it("stands under the session timer's pill, which has the same spot at the board's top centre", async () => {
+    const { stage, box } = desktopStage();
+    const { openBoardSession, closeBoardSession } = await import("@/lib/whiteboard/session-store");
+    const { startBoardTimer, stopBoardTimer } =
+      await import("@/app/(tools)/canvas/hooks/use-session-timer");
+    // The pill: centred, 8 px under the toolbar (184), 34 px tall.
+    const timerPill = box(document.createElement("div"), 184, 720, 218, 620);
+    timerPill.setAttribute("data-session-timer-pill", "");
+    openBoardSession({ boardId: "voice-board", selfId: "owner", anchorOwnerId: "owner" });
+    try {
+      await renderStatus(true, { stage });
+      const pill = screen.getByTestId("voice-listening-pill");
+      expect(pill.style.top).toBe("184px");
+      // A facilitator starts one: the mic's pill steps under it, 8 px down.
+      stage.append(timerPill);
+      act(() => void startBoardTimer(180_000, "Silent writing"));
+      expect(pill.style.top).toBe("226px");
+      // Stopped: back up.
+      timerPill.remove();
+      act(() => void stopBoardTimer());
+      expect(pill.style.top).toBe("184px");
+    } finally {
+      closeBoardSession("voice-board");
+      timerPill.remove();
+      stage.remove();
+    }
+  });
+
   it("stands under the site's header, and reckons its room there, with the page scrolled", async () => {
     const { stage, box } = desktopStage();
     // A 56 px header over the page.

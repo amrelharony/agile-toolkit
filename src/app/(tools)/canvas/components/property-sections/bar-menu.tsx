@@ -9,7 +9,8 @@
  *
  * A row can open a popover beside ⋯ (Tags…): it opens once the menu has
  * closed, as the menu otherwise takes focus back to ⋯ and the popover,
- * losing it, closes at once.
+ * losing it, closes at once. A row that opens one of the board's sheets
+ * (Dot vote…) leaves focus in that sheet as the menu closes.
  */
 
 import { Fragment, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -24,6 +25,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { BOARD_Z } from "../../lib/layers";
 import {
   availableGroups,
+  frameMenuOptions,
   objectMenuFacts,
   objectMenuGroups,
   useSelectionActions,
@@ -31,7 +33,9 @@ import {
   type SelectionActionId,
 } from "../../hooks/use-selection-actions";
 import type { CanvasObjectActions } from "../../hooks/use-canvas-shortcuts";
+import { useBoardChromeStore, type BoardSheetId } from "../../hooks/use-board-chrome-store";
 import { useBoardPortal } from "../board-portal-host";
+import { focusSheetStart } from "../canvas-sheet";
 import { ObjectMenuGroupRows } from "../object-menu-rows";
 import { ChipButton, boardOf } from "./primitives";
 
@@ -96,7 +100,7 @@ export function SelectionMenuButton({
   allLocked: boolean;
   readOnly?: boolean;
 }) {
-  const items = useSelectionActions(actions, { allLocked });
+  const items = useSelectionActions(actions, { allLocked, ...frameMenuOptions(selection) });
   return <BarOverflowMenu groups={selectionMenuGroups(selection, items, readOnly)} />;
 }
 
@@ -115,6 +119,8 @@ export function BarOverflowMenu({
   const boardRef = useRef<HTMLElement | null>(null);
   // The popover a row asked for, opened as the menu finishes closing.
   const pendingRef = useRef<string | null>(null);
+  // The board's sheet open as the menu opened: one a row opens differs.
+  const sheetRef = useRef<BoardSheetId | null>(null);
   const [popover, setPopover] = useState<string | null>(null);
   const api: BarMenuApi = {
     openPopover: (id) => {
@@ -125,7 +131,9 @@ export function BarOverflowMenu({
     <>
       <DropdownMenu
         onOpenChange={(open) => {
-          if (open) boardRef.current = boardOf(triggerRef.current);
+          if (!open) return;
+          boardRef.current = boardOf(triggerRef.current);
+          sheetRef.current = useBoardChromeStore.getState().sheet;
         }}
       >
         <DropdownMenuTrigger asChild>
@@ -148,6 +156,18 @@ export function BarOverflowMenu({
             if (next) {
               e.preventDefault();
               setPopover(next);
+              return;
+            }
+            // A row opened one of the board's sheets (Dot vote…): into it,
+            // its own move having come while this menu held focus.
+            const sheet = useBoardChromeStore.getState().sheet;
+            const box =
+              sheet !== null && sheet !== sheetRef.current
+                ? document.querySelector<HTMLElement>('[role="dialog"][data-sheet-placement]')
+                : null;
+            if (box) {
+              e.preventDefault();
+              if (!box.contains(document.activeElement)) focusSheetStart(box);
               return;
             }
             // Back on ⋯, as Radix does, unless the row took it away:
