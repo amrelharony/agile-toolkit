@@ -107,6 +107,7 @@ import {
   HIDDEN_COPY_NOTE,
   HIDDEN_EDIT_NOTE,
   PRIVATE_WRITING_TIMER_LABEL,
+  REVEAL_GRACE_MS,
   openPrivateWritingSheet,
   revealPrivateWriting,
   startPrivateWriting,
@@ -120,7 +121,7 @@ import { makeSticky } from "@/app/(tools)/canvas/lib/create-object";
 import { othersPrivate } from "@/app/(tools)/canvas/lib/dot-vote-scope";
 import { useBoardPeopleStore } from "@/app/(tools)/canvas/lib/board-people";
 import { dismissBoardNote, getBoardNote } from "@/app/(tools)/canvas/lib/board-note";
-import { pickStatus } from "@/app/(tools)/canvas/lib/pick-status";
+import { NOTES_REVEALED, pickStatus } from "@/app/(tools)/canvas/lib/pick-status";
 import { authorOf } from "@/app/(tools)/canvas/components/author-tag";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
@@ -746,6 +747,8 @@ describe("in the room", () => {
     expect(useBoardSessionStore.getState().session?.privateWriting).toMatchObject({
       revealed: true,
     });
+    // Back after it, she didn't see it happen: nothing to say.
+    expect(second.hook.result.current.pw.status).toBeNull();
     second.channel.send("owner", "whiteboard:patch", {
       upserted: [owner.find("e1")],
       removed: [],
@@ -806,7 +809,53 @@ describe("in the room", () => {
     await run(channel, 100);
     expect(find("p1")).not.toHaveProperty("privateBy");
     expect(find("p1")).toMatchObject({ content: SECRET, version: 2 });
+    // Its own reveal, which it says, until OK.
+    expect(hook.result.current.pw.status).toMatchObject({ revealed: true });
+    act(() => hook.result.current.pw.onStatusAction());
     expect(hook.result.current.pw.status).toBeNull();
+  });
+
+  it("a reveal waits a moment for its writers before a note counts as left hidden, and says it happened", async () => {
+    const { channel, hook } = await ownersRoom();
+    // Sam is here, writing h1 on a client that won't reveal it.
+    act(() => {
+      useBoardPeopleStore.setState({
+        people: new Map([["sam-p", { id: "sam-p", name: "Sam", color: "#3b82f6", roomId: "sam" }]]),
+      });
+      useWorkspaceStore.getState().upsertWhiteboardObject(note("h1", { privateBy: "sam", x: 600 }));
+    });
+    const status = () =>
+      pickStatus(
+        { ...NO_STATUS, privateWriting: hook.result.current.pw.status },
+        { compact: true }
+      );
+    expect(status()?.text).toMatch(/3 hidden$/);
+    vi.useFakeTimers();
+    act(() => void revealPrivateWriting());
+    // Not "1 note still hidden · Reveal": Sam's client is sending his.
+    expect(status()).toMatchObject({
+      text: NOTES_REVEALED,
+      action: { label: "OK" },
+      announce: NOTES_REVEALED,
+    });
+    act(() => hook.result.current.pw.onStatusAction());
+    expect(status()).toBeNull();
+    act(() => void vi.advanceTimersByTime(REVEAL_GRACE_MS - 100));
+    expect(status()).toBeNull();
+    // Still hidden after it: his client didn't send it.
+    act(() => void vi.advanceTimersByTime(100));
+    expect(status()).toMatchObject({ text: "1 note still hidden", action: { label: "Reveal" } });
+    vi.useRealTimers();
+    // It comes, revealed: nothing left to say.
+    channel.send("sam", "whiteboard:patch", {
+      upserted: [{ ...note("h1", { x: 600, content: "Sam's" }), version: 2 }],
+      removed: [],
+      by: "sam",
+      at: new Date().toISOString(),
+    });
+    await run(channel, 50);
+    expect(find("h1")).not.toHaveProperty("privateBy");
+    expect(status()).toBeNull();
   });
 
   it("doesn't start over a dot vote, nor a vote over it", async () => {
@@ -1122,6 +1171,10 @@ describe("on the board", () => {
       expect(find("m1")).not.toHaveProperty("privateBy");
       expect(objectEl("m1").querySelector("[data-only-you]")).toBeNull();
       expect(onWire(sends, SECRET)).toBe(true);
+      // Said, in the slot and to a screen reader.
+      expect(slot()).toHaveTextContent(NOTES_REVEALED);
+      expect(board().querySelector('[role="status"]')).toHaveTextContent(NOTES_REVEALED);
+      fireEvent.click(within(slot()).getByRole("button", { name: "OK, dismiss" }));
       // Sam has gone, and his words with him: his note stays hidden, and
       // the facilitator can delete it.
       expect(slot()).toHaveTextContent("1 hidden: its writer left");
@@ -1191,6 +1244,9 @@ describe("on the board", () => {
       await run(channel, 200);
       expect(owner.find("e1")).toMatchObject({ content: SECRET, version: 2 });
       expect(objectEl("e1")).not.toHaveAttribute("data-private");
+      // She saw the run end: her board says so, her line long put away.
+      expect(slot()).toHaveTextContent(NOTES_REVEALED);
+      expect(board().querySelector('[role="status"]')).toHaveTextContent(NOTES_REVEALED);
     });
   });
 });

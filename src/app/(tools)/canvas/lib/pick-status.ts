@@ -18,8 +18,9 @@
  *      Reveal, everyone else's word that only they see theirs (PR 16)
  *  11. a dot vote: a voter's dots left, a facilitator's count of who
  *      voted, the reveal (PR 15)
- *  12. notes private writing left hidden, for a facilitator: Reveal
- *      while their writers are here, Delete once they have gone
+ *  12. private writing's "Notes revealed", a moment as it ends; then the
+ *      notes it left hidden, for a facilitator: Reveal while their
+ *      writers are here, Delete once they have gone
  *  13. what is selected
  *  14. a tool armed
  *  15. a tag filter
@@ -161,6 +162,8 @@ export interface PrivateWritingStatusInput {
   hidden: number;
   /** Once off, the hidden notes whose writers have all gone (their words went with them). */
   gone: number;
+  /** Just revealed, as this person saw it happen: the line that says so, for a moment. */
+  revealed?: boolean;
   /** Its line put away here (OK). */
   dismissed?: boolean;
 }
@@ -273,11 +276,15 @@ export const PRIVATE_WRITING_ANNOUNCEMENT =
 /** Reveal, named in full (WCAG 2.5.3: it starts with what it shows). */
 export const PRIVATE_REVEAL_NAME = "Reveal everyone's private notes";
 
+/** What the slot says, and the board's live region with it, as the notes are revealed. */
+export const NOTES_REVEALED = "Notes revealed";
+
 /**
  * Private writing's line: a facilitator's count of hidden notes and
  * Reveal while it is on, then what it left hidden (Reveal while their
  * writers are here, Delete once they've gone); everyone else's word that
- * only they see theirs, until they put it away. Null for nothing to say.
+ * only they see theirs, until they put it away; and everyone's "Notes
+ * revealed" as it ends. Null for nothing to say.
  */
 function privateWritingStatus(pw: PrivateWritingStatusInput): BoardStatus | null {
   if (pw.on) {
@@ -303,6 +310,14 @@ function privateWritingStatus(pw: PrivateWritingStatusInput): BoardStatus | null
           action: { label: "OK", name: "OK, dismiss" },
           announce: "Private writing on. Notes stay hidden until the reveal.",
         };
+  }
+  if (pw.revealed) {
+    return {
+      id: "privateWriting",
+      text: NOTES_REVEALED,
+      action: { label: "OK", name: "OK, dismiss" },
+      announce: NOTES_REVEALED,
+    };
   }
   if (!pw.facilitator) return null;
   if (pw.hidden > 0) {

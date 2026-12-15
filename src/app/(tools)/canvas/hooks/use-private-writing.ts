@@ -46,6 +46,10 @@ import { startBoardTimer } from "./use-session-timer";
  *   revealed by accident), what it left hidden, with Reveal while their
  *   writers are here and Delete once all have gone (their words went with
  *   them). Everyone else's says only they see theirs, until put away.
+ * - A reveal takes its writers a moment (each client sends its own), so
+ *   for REVEAL_GRACE_MS after one comes no note whose writer is here
+ *   counts as left hidden; and everyone who saw the run end hears "Notes
+ *   revealed", in the slot, for as long.
  */
 
 /** A refusal: private writing doesn't start over a dot vote. */
@@ -56,6 +60,15 @@ export const HIDDEN_EDIT_NOTE = "Hidden until reveal: only its writer edits";
 export const HIDDEN_COPY_NOTE = "Hidden until reveal: not copied";
 /** What the session timer says it times, started with private writing. */
 export const PRIVATE_WRITING_TIMER_LABEL = "Private writing";
+/**
+ * How long a reveal waits for its writers' copies (ms): a note whose
+ * writer is here counts as left hidden only after it, and the slot says
+ * "Notes revealed" for as long.
+ */
+export const REVEAL_GRACE_MS = 5_000;
+
+/** The run this client revealed last, by id: its own reveal is one it saw happen. */
+let ownReveal: string | null = null;
 
 /**
  * Starts private writing for everyone, and the session timer with it
@@ -83,13 +96,13 @@ export function revealPrivateWriting(): boolean {
   const st = useBoardSessionStore.getState();
   if (!st.selfId) return false;
   const slot = st.session?.privateWriting;
-  return changeBoardSession({
-    privateWriting: revealedPrivateWriting(
-      slot && !slot.revealed ? slot : undefined,
-      st.selfId,
-      Date.now()
-    ),
-  });
+  const next = revealedPrivateWriting(
+    slot && !slot.revealed ? slot : undefined,
+    st.selfId,
+    Date.now()
+  );
+  ownReveal = next.id;
+  return changeBoardSession({ privateWriting: next });
 }
 
 /**
@@ -201,7 +214,27 @@ export function usePrivateWriting(opts: {
   const notes = useMemo(() => hiddenNotes(objects, here), [objects, here]);
   const hidden = notes.here.length + notes.gone.length;
 
-  // Everyone else's line, put away for this run (OK).
+  // A reveal as it comes (its run's id), for REVEAL_GRACE_MS: its writers
+  // here are sending their notes, so none counts as left hidden yet. Seen
+  // happen (the run was on here, or this client revealed it), the slot
+  // says so; one that came revealed (a join after it) goes unsaid.
+  const [seenSlot, setSeenSlot] = useState(slot);
+  const [reveal, setReveal] = useState<{ id: string; seen: boolean } | null>(null);
+  if (slot !== seenSlot) {
+    setSeenSlot(slot);
+    if (slot?.revealed && !(seenSlot?.id === slot.id && seenSlot.revealed)) {
+      setReveal({ id: slot.id, seen: seenSlot?.id === slot.id || ownReveal === slot.id });
+    }
+  }
+  useEffect(() => {
+    if (!reveal) return;
+    const t = setTimeout(() => setReveal(null), REVEAL_GRACE_MS);
+    return () => clearTimeout(t);
+  }, [reveal]);
+  const revealing = reveal !== null && slot?.revealed === true && reveal.id === slot.id;
+
+  // A line put away (OK): everyone else's while it is on, by its run's
+  // id; anyone's "Notes revealed", by `${id}:revealed`.
   const [dismissed, setDismissed] = useState<string | null>(null);
 
   const status = useMemo((): PrivateWritingStatusInput | null => {
@@ -215,16 +248,23 @@ export function usePrivateWriting(opts: {
         ...(dismissed === slot?.id ? { dismissed: true } : {}),
       };
     }
-    if (!facilitating || hidden === 0) return null;
-    return {
-      on: false,
-      facilitator: true,
-      canWrite: canEdit,
-      hidden: notes.here.length,
-      // Deleting them is an edit.
-      gone: canEdit ? notes.gone.length : 0,
-    };
-  }, [on, facilitating, canEdit, hidden, dismissed, slot, notes]);
+    if (revealing && reveal?.seen && dismissed !== `${slot?.id}:revealed`) {
+      return {
+        on: false,
+        revealed: true,
+        facilitator: facilitating,
+        canWrite: canEdit,
+        hidden: 0,
+        gone: 0,
+      };
+    }
+    // Their writers are sending them: none is left hidden yet.
+    const left = revealing ? 0 : notes.here.length;
+    // Deleting them is an edit.
+    const gone = canEdit ? notes.gone.length : 0;
+    if (!facilitating || left + gone === 0) return null;
+    return { on: false, facilitator: true, canWrite: canEdit, hidden: left, gone };
+  }, [on, facilitating, canEdit, hidden, dismissed, slot, notes, revealing, reveal]);
 
   const latest = useRef({ status, slot, gone: notes.gone });
   latest.current = { status, slot, gone: notes.gone };
@@ -234,6 +274,10 @@ export function usePrivateWriting(opts: {
     if (now.on) {
       if (now.facilitator) revealPrivateWriting();
       else if (run) setDismissed(run.id);
+      return;
+    }
+    if (now.revealed) {
+      if (run) setDismissed(`${run.id}:revealed`);
       return;
     }
     if (now.hidden > 0) {

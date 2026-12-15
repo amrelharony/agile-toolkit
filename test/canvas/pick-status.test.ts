@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DOT_VOTE_ANNOUNCEMENT,
+  NOTES_REVEALED,
   PRIVATE_REVEAL_NAME,
   PRIVATE_WRITING_ANNOUNCEMENT,
   pickStatus,
@@ -774,6 +775,21 @@ describe("pickStatus for private writing (Canvas round 2, PR 16)", () => {
     expect(
       pickStatus({ ...NONE, privateWriting: { ...off, facilitator: false, gone: 2 } }, compact)
     ).toBeNull();
+  });
+
+  it("as it ends, everyone who saw it hears Notes revealed, a facilitator before what it left hidden", () => {
+    const told = { ...running, on: false, revealed: true, hidden: 0, gone: 0 };
+    for (const pw of [told, { ...told, facilitator: false }, { ...told, canWrite: false }]) {
+      expect(pickStatus({ ...NONE, privateWriting: pw }, compact)).toEqual({
+        id: "privateWriting",
+        text: NOTES_REVEALED,
+        action: { label: "OK", name: "OK, dismiss" },
+        announce: NOTES_REVEALED,
+      });
+    }
+    expect(pickStatus({ ...NONE, privateWriting: { ...told, gone: 2 } }, compact)?.text).toBe(
+      NOTES_REVEALED
+    );
   });
 
   it("on, it comes under the session timer's last minute and the modes over it, and over a dot vote, the selection, a tool and a tag filter", () => {
