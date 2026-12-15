@@ -1058,8 +1058,9 @@ export function CanvasClient() {
             <TemplateGallery
               boardId={activeBoardId}
               onClose={() => closePanel("templates")}
-              // Into the board's safe rect (lib/board-safe-rect).
-              onApplied={(rect) => boardView?.fitRect(rect, 0.1)}
+              // Into the board's safe rect (lib/board-safe-rect), at 100% at
+              // most: a small saved template isn't blown up past it.
+              onApplied={(rect) => boardView?.fitRect(rect, 0.1, 1)}
             />
           )}
           {panels.import && activeBoardId && (

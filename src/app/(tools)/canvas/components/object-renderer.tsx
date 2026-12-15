@@ -79,15 +79,41 @@ interface ObjectRendererProps {
     action: "child" | "sibling" | "promote",
     committedText: string
   ) => void;
-  /** Set of mind-map node ids that have at least one child. Used to
-   * decide whether the collapse/expand toggle renders. Precomputed
-   * upstream so ObjectRenderer doesn't walk the whole object list
-   * per node. */
-  mindMapHasChildrenSet?: ReadonlySet<string>;
+  /** Whether this mind-map node has at least one child, which decides
+   * whether the collapse/expand toggle renders. Precomputed upstream
+   * (CanvasWorldLayer) so ObjectRenderer doesn't walk the whole object
+   * list per node, and handed as a boolean, not the shared Set, so the
+   * memo holds while the board around it changes. */
+  hasChildren?: boolean;
   /** A sticky's chain from its editor (Tab, Shift+Tab, Mod+Enter, Next). Stickies only. */
   onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
   /** Whether a sticky has no next while it's blank (a new one). */
   stickyNextNeedsText?: (id: string) => boolean;
+  /** Saves a text box's measured height as its `h` (lib/text-height). Text only. */
+  onTextMeasured?: (id: string, h: number) => void;
+  /**
+   * Zoomed out past 25%, its text too small to read: a sticky draws its
+   * colour and first line only. A boolean, so a zoom draws a note again
+   * only as it crosses (canvas-world-layer, lib/sticky-font).
+   */
+  lowDetail?: boolean;
+  /**
+   * How many things a frame holds, for its tab ("Glad · 7"), and whether
+   * a drag is taking objects into it (its highlight). Frames only, worked
+   * out upstream (canvas-world-layer, lib/frame-membership) and handed as
+   * a number and a boolean, so the memo holds.
+   */
+  childCount?: number;
+  dropTarget?: boolean;
+  /** An Eraser's drag has crossed this pen stroke: it fades until the drag ends. */
+  erasing?: boolean;
+  /**
+   * A dot vote on a sticky (hooks/use-dot-vote): this person's dots on it
+   * while they place dots, and the count it shows while a vote covers it.
+   * Numbers, worked out upstream (canvas-world-layer), so the memo holds.
+   */
+  dotsMine?: number;
+  dotsCount?: number;
 }
 
 /**
@@ -97,7 +123,10 @@ interface ObjectRendererProps {
  *
  * The renderer is split per-type via a switch, each branch kept simple
  * so future tweaks land cleanly. Memoised so a 100-object board doesn't
- * re-render every object on every camera tick.
+ * re-render every object on every camera tick or drag frame: every prop
+ * is the object itself, a primitive, or a callback that keeps its
+ * identity (hooks/use-stable-callbacks). A new prop must be one of those
+ * too, or test/canvas/render-isolation fails.
  */
 function ObjectRendererImpl({
   object: o,
@@ -112,9 +141,16 @@ function ObjectRendererImpl({
   selfId,
   readOnly = false,
   onMindMapStructural,
-  mindMapHasChildrenSet,
+  hasChildren = false,
   onStickyNext,
   stickyNextNeedsText,
+  onTextMeasured,
+  lowDetail = false,
+  childCount = 0,
+  dropTarget = false,
+  erasing = false,
+  dotsMine,
+  dotsCount,
 }: ObjectRendererProps) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const use = (patch: Partial<WhiteboardObject>, change?: ClockChange) =>
@@ -132,6 +168,10 @@ function ObjectRendererImpl({
           onCommitEdit={onCommitEdit}
           onStickyNext={readOnly ? undefined : onStickyNext}
           stickyNextNeedsText={stickyNextNeedsText}
+          lowDetail={lowDetail}
+          dotsMine={dotsMine}
+          dotsCount={dotsCount}
+          selfId={selfId}
         />
       );
 
@@ -159,6 +199,7 @@ function ObjectRendererImpl({
           onPointerDown={onPointerDown}
           onDoubleClick={onDoubleClick}
           onCommitEdit={onCommitEdit}
+          onMeasured={readOnly ? undefined : onTextMeasured}
         />
       );
 
@@ -172,6 +213,8 @@ function ObjectRendererImpl({
           onDoubleClick={onDoubleClick}
           onCommitEdit={onCommitEdit}
           onMutate={onMutate}
+          childCount={childCount}
+          dropTarget={dropTarget}
         />
       );
 
@@ -180,7 +223,14 @@ function ObjectRendererImpl({
       return <LineObject object={o} selected={selected} onPointerDown={onPointerDown} />;
 
     case "freehand":
-      return <FreehandObject object={o} selected={selected} onPointerDown={onPointerDown} />;
+      return (
+        <FreehandObject
+          object={o}
+          selected={selected}
+          onPointerDown={onPointerDown}
+          erasing={erasing}
+        />
+      );
 
     case "image":
       return <ImageObject object={o} selected={selected} onPointerDown={onPointerDown} />;
@@ -261,9 +311,8 @@ function ObjectRendererImpl({
           selected={selected}
           editing={editing ?? false}
           // hasChildren is precomputed upstream so we don't walk the
-          // full object list per render. CanvasWorldLayer builds the
-          // Set once per object-array change and passes it in.
-          hasChildren={mindMapHasChildrenSet?.has(o.id) ?? false}
+          // full object list per render (CanvasWorldLayer).
+          hasChildren={hasChildren}
           onPointerDown={handle}
           onDoubleClick={() => onDoubleClick?.(o.id)}
           onCommitEdit={(text) => onCommitEdit?.(o.id, text)}

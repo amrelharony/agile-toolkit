@@ -21,6 +21,11 @@ const h = vi.hoisted(() => ({
   zoomProps: [] as Record<string, unknown>[],
   // The board's edit API, which the stubbed board doesn't publish.
   edit: null as unknown,
+  // Its view API, likewise, and the template gallery's props.
+  view: null as unknown,
+  gallery: null as {
+    onApplied?: (rect: { x: number; y: number; w: number; h: number }) => void;
+  } | null,
 }));
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -67,7 +72,10 @@ vi.mock("@/app/(tools)/canvas/components/zoom-controls", () => ({
   },
 }));
 vi.mock("@/app/(tools)/canvas/components/template-gallery", () => ({
-  TemplateGallery: () => <div role="dialog" aria-label="Templates" />,
+  TemplateGallery: (props: NonNullable<typeof h.gallery>) => {
+    h.gallery = props;
+    return <div role="dialog" aria-label="Templates" />;
+  },
 }));
 vi.mock("@/app/(tools)/canvas/components/import-modal", () => ({ ImportModal: () => null }));
 vi.mock("@/app/(tools)/canvas/components/find-bar", () => ({ FindBar: () => null }));
@@ -84,6 +92,7 @@ vi.mock("@/app/(tools)/canvas/components/board-top-bar", () => ({ BoardTopBar: (
 vi.mock("@/app/(tools)/canvas/hooks/use-canvas-shortcuts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/(tools)/canvas/hooks/use-canvas-shortcuts")>()),
   useOpenCanvasActions: () => h.edit,
+  useBoardViewApi: () => h.view,
 }));
 
 import { BOARD_COMPACT_ATTR, CanvasClient } from "@/app/(tools)/canvas/canvas-client";
@@ -383,6 +392,21 @@ describe("CanvasClient text fields on touch", () => {
     expect(stage).toHaveClass(FLOOR);
   });
 
+  it("fits a template the gallery adds into view, at 100% at most", async () => {
+    const fitRect = vi.fn();
+    h.view = { fitRect };
+    try {
+      render(<CanvasClient />);
+      fireEvent.click(await screen.findByRole("button", { name: "Templates" }));
+      // One small saved note: fitted freely, it would fill the board at 400%.
+      const rect = { x: 320, y: 0, w: 200, h: 160 };
+      act(() => h.gallery?.onApplied?.(rect));
+      expect(fitRect).toHaveBeenCalledWith(rect, 0.1, 1);
+    } finally {
+      h.view = null;
+    }
+  });
+
   it("floors the board's dialogs' fields too, without adding a box", async () => {
     render(<CanvasClient />);
     fireEvent.click(await screen.findByRole("button", { name: "Templates" }));
@@ -569,6 +593,34 @@ describe("VoiceStatus", () => {
     } finally {
       act(() => useBoardChromeStore.getState().setFindOpen(false));
       find.remove();
+      stage.remove();
+    }
+  });
+
+  it("stands under the session timer's pill, which has the same spot at the board's top centre", async () => {
+    const { stage, box } = desktopStage();
+    const { openBoardSession, closeBoardSession } = await import("@/lib/whiteboard/session-store");
+    const { startBoardTimer, stopBoardTimer } =
+      await import("@/app/(tools)/canvas/hooks/use-session-timer");
+    // The pill: centred, 8 px under the toolbar (184), 34 px tall.
+    const timerPill = box(document.createElement("div"), 184, 720, 218, 620);
+    timerPill.setAttribute("data-session-timer-pill", "");
+    openBoardSession({ boardId: "voice-board", selfId: "owner", anchorOwnerId: "owner" });
+    try {
+      await renderStatus(true, { stage });
+      const pill = screen.getByTestId("voice-listening-pill");
+      expect(pill.style.top).toBe("184px");
+      // A facilitator starts one: the mic's pill steps under it, 8 px down.
+      stage.append(timerPill);
+      act(() => void startBoardTimer(180_000, "Silent writing"));
+      expect(pill.style.top).toBe("226px");
+      // Stopped: back up.
+      timerPill.remove();
+      act(() => void stopBoardTimer());
+      expect(pill.style.top).toBe("184px");
+    } finally {
+      closeBoardSession("voice-board");
+      timerPill.remove();
       stage.remove();
     }
   });

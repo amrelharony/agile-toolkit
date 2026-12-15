@@ -3,21 +3,27 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   Check,
+  EyeOff,
   Frame,
   Grid3X3,
   ImagePlus,
   Info,
+  Keyboard,
   Magnet,
   MessageCircle,
   Pencil,
   PlayCircle,
   Plus,
   Tag,
+  Timer,
   Trash2,
+  UserRound,
+  Vote,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { BoardInsight } from "@/lib/analytics/board-insights";
@@ -27,7 +33,15 @@ import { SavedChip } from "@/components/data/saved-chip";
 import { ToolHistoryDrawer } from "@/components/history/tool-history-drawer";
 import { useCanvasStore } from "../use-canvas-store";
 import { useBoardManagement } from "../hooks/use-board-management";
+import {
+  setShowAuthors,
+  useIsBoardOwner,
+  useIsFacilitator,
+  useShowAuthorsSetting,
+} from "../hooks/use-board-session";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { openDotVoteSheet } from "../hooks/use-dot-vote";
+import { openPrivateWritingSheet } from "../hooks/use-private-writing";
 import { useBoardViewApi, useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import type { BoardAction, BoardActionId } from "../hooks/use-board-actions";
 import { BOARD_EXPORT_FORMATS, type BoardExportFormat } from "./export-menu";
@@ -138,8 +152,12 @@ export interface BoardMenuSheetProps {
  * the page around the board, in one sheet of 44 px rows.
  *
  *  - Board: Rename, New, Delete (asks first), Templates, Import, Export,
- *    Share, Activity, and a photo or image from the device.
- *  - View: snapping, the grid, Fit, Find, Present frames, the frames and
+ *    Share, Activity, a photo or image from the device, the session timer,
+ *    the dot vote and private writing (its facilitators': session-timer-
+ *    sheet, dot-vote-sheet, private-writing-sheet), and (the owner's alone,
+ *    the board session's setting) Show who wrote stickies.
+ *  - View: snapping, the grid, Fit, Find, the keyboard shortcuts (with a
+ *    mouse or trackpad), Present frames, the frames and
  *    comments lists (a pick fits it into the board's safe rect). No
  *    mini-map: it doesn't show on a compact board, where the dock and the
  *    utility pill have the board's bottom corners.
@@ -176,10 +194,16 @@ export function BoardMenuSheet({
   const openCommentThread = useBoardChromeStore((s) => s.openCommentThread);
   const upsertThread = useWorkspaceStore((s) => s.upsertWhiteboardCommentThread);
   const { tags, tagFilter, toggleTagFilter, setTagFilter } = useBoardTags(objects);
+  const boardOwner = useIsBoardOwner();
+  const facilitator = useIsFacilitator();
+  const showAuthors = useShowAuthorsSetting();
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  // A mouse or a trackpad (a narrow window, a tablet's keyboard cover):
+  // the board's keys are worth listing, as a finger has none.
+  const finePointer = useMediaQuery("(pointer: fine)");
 
   const frames = objects.filter(
     (o): o is Extract<WhiteboardObject, { type: "frame" }> => o.type === "frame"
@@ -312,6 +336,25 @@ export function BoardMenuSheet({
               onPicked={onClose}
               data-testid="board-menu-image-input"
             />
+            {facilitator && (
+              <Row
+                icon={Timer}
+                label="Session timer…"
+                onClick={then(() => useBoardChromeStore.getState().openSheet("sessionTimer"))}
+              />
+            )}
+            {facilitator && <Row icon={Vote} label="Dot vote…" onClick={then(openDotVoteSheet)} />}
+            {facilitator && (
+              <Row icon={EyeOff} label="Private writing…" onClick={then(openPrivateWritingSheet)} />
+            )}
+            {boardOwner && (
+              <Row
+                icon={UserRound}
+                label="Show who wrote stickies"
+                pressed={showAuthors}
+                onClick={() => setShowAuthors(!showAuthors)}
+              />
+            )}
           </Section>
         )}
 
@@ -345,6 +388,13 @@ export function BoardMenuSheet({
             onClick={run("fit")}
           />
           <Row icon={actions.find.icon} label={actions.find.label} onClick={run("find")} />
+          {finePointer && (
+            <Row
+              icon={Keyboard}
+              label="Keyboard shortcuts"
+              onClick={then(() => useBoardChromeStore.getState().openSheet("shortcuts"))}
+            />
+          )}
           {!editor && <ExportRows onExport={(f) => then(() => onExport(f))()} />}
           <Row
             icon={PlayCircle}

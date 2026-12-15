@@ -150,6 +150,20 @@ describe("Fit on a compact board", () => {
     expect((r.x - x) * zoom).toBeGreaterThanOrEqual(-0.01);
   });
 
+  it("an added template's fit (a most zoom) stops at 100%, still clear of the bars", () => {
+    render(<Stage />);
+    const view = renderHook(() => useBoardViewApi()).result.current!;
+    // One small note: fitted freely it would fill the room at over 200%.
+    const r = { x: 320, y: 0, w: 200, h: 160 };
+    act(() => view.fitRect(r, 0.1, 1));
+    const { x, y, zoom } = useCanvasStore.getState().camera;
+    expect(zoom).toBe(1);
+    expect((r.y - y) * zoom).toBeGreaterThanOrEqual(TOP_BAR.bottom - 0.01);
+    expect((r.y + r.h - y) * zoom).toBeLessThanOrEqual(BOTTOM_ROW.top + 0.01);
+    expect((r.x - x) * zoom).toBeGreaterThanOrEqual(-0.01);
+    expect((r.x + r.w - x) * zoom).toBeLessThanOrEqual(SIZE.w + 0.01);
+  });
+
   it("from Ctrl+1 does the same", () => {
     render(<Stage />);
     act(() => {
@@ -164,6 +178,19 @@ describe("Fit on a wider screen", () => {
     render(<Stage />);
     fireEvent.click(screen.getByRole("button", { name: "Fit to content" }));
     expect(useCanvasStore.getState().camera).toEqual(fitToRects(seed, SIZE.w, SIZE.h, 0.1));
+  });
+
+  it("stops a fit at its most zoom, centred in the viewport", () => {
+    render(<Stage />);
+    const view = renderHook(() => useBoardViewApi()).result.current!;
+    const r = { x: 320, y: 0, w: 200, h: 160 };
+    expect(fitToRects([r], SIZE.w, SIZE.h, 0.1)!.zoom).toBeGreaterThan(2);
+    act(() => view.fitRect(r, 0.1, 1));
+    const { x, y, zoom } = useCanvasStore.getState().camera;
+    expect(zoom).toBe(1);
+    // The note's middle at the viewport's.
+    expect((r.x + r.w / 2 - x) * zoom).toBeCloseTo(SIZE.w / 2);
+    expect((r.y + r.h / 2 - y) * zoom).toBeCloseTo(SIZE.h / 2);
   });
 });
 

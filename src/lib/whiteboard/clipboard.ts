@@ -11,13 +11,14 @@
  * browsers in incognito with permissions denied).
  */
 
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
 import { isValidObject } from "./object-validator";
 import { translateFlatPoints } from "./freehand";
 import { withAuthor, type ObjectAuthor } from "./object-author";
 
 const SCHEMA = "agile-toolkit/canvas-clipboard/v1";
-const PASTE_OFFSET = 24;
+/** How far a paste or a duplicate lands from its original, each way. */
+export const PASTE_OFFSET = 24;
 
 /**
  * Stable whiteboard-object id helper. Shared across clipboard /
@@ -105,6 +106,18 @@ function isSafeUrl(url: string): boolean {
   return false;
 }
 
+/**
+ * `o` without a dot vote's stamped count (`dotVotes`, lib/whiteboard/
+ * dot-vote): a copy (a paste, a duplicate, a saved template) starts with
+ * no votes, as the room voted on the original, not on it.
+ */
+export function withoutDotVotes<T extends WhiteboardObject>(o: T): T {
+  if (o.type !== "sticky" || (o as WhiteboardSticky).dotVotes === undefined) return o;
+  const next = { ...o } as T & { dotVotes?: number };
+  delete next.dotVotes;
+  return next;
+}
+
 let fallbackBuffer: ClipboardEnvelope | null = null;
 // The mark of the copy too big for the system clipboard, while the buffer
 // holds it.
@@ -145,6 +158,36 @@ async function readSystemText(): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * The images on the system clipboard, as files (a screenshot, a picture
+ * copied from a page): none when it holds no image, or can't be read
+ * (no Async Clipboard API, permission refused). Read only after its text,
+ * which wins when it holds both.
+ */
+export async function readClipboardImages(): Promise<File[]> {
+  const clip = typeof navigator !== "undefined" ? navigator.clipboard : undefined;
+  if (!clip || typeof clip.read !== "function") return [];
+  let items: readonly ClipboardItem[];
+  try {
+    items = await clip.read();
+  } catch {
+    return [];
+  }
+  const files: File[] = [];
+  for (const item of items) {
+    const type = item.types.find((t) => t.startsWith("image/"));
+    if (!type) continue;
+    try {
+      const blob = await item.getType(type);
+      const ext = type.slice("image/".length).replace(/[^a-z0-9]/gi, "") || "png";
+      files.push(new File([blob], `pasted-image.${ext}`, { type }));
+    } catch {
+      // One that can't be read is left out; the rest still paste.
+    }
+  }
+  return files;
 }
 
 /**
@@ -232,7 +275,8 @@ export async function readClipboardObjects(
  * that point (used by "paste here" right-click action).
  *
  * The copies are new objects, made by whoever pastes them (`author`): the
- * originals' maker and last writer don't come with them.
+ * originals' maker and last writer don't come with them, nor a sticky's
+ * stamped votes.
  */
 function placeCopies(
   objects: readonly WhiteboardObject[],
@@ -285,7 +329,7 @@ function placeCopies(
       const next: WhiteboardObject = withAuthor(
         o.type === "freehand"
           ? { ...o, ...stamp, points: translateFlatPoints(o.points, dx, dy) }
-          : { ...o, ...stamp },
+          : withoutDotVotes({ ...o, ...stamp }),
         options.author
       );
       if (next.type === "connector") {
@@ -303,7 +347,7 @@ function placeCopies(
 
 /**
  * Synchronous duplicate — used by Cmd+D. Bypasses the system clipboard.
- * The copies are `author`'s, as a paste's are.
+ * The copies are `author`'s, as a paste's are, with no stamped votes.
  */
 export function duplicateObjects(
   objects: readonly WhiteboardObject[],
@@ -328,7 +372,7 @@ export function duplicateObjects(
     const next: WhiteboardObject = withAuthor(
       o.type === "freehand"
         ? { ...o, ...stamp, points: translateFlatPoints(o.points, PASTE_OFFSET, PASTE_OFFSET) }
-        : { ...o, ...stamp },
+        : withoutDotVotes({ ...o, ...stamp }),
       author
     );
     if (next.type === "connector") {

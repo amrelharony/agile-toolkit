@@ -48,6 +48,17 @@ export type CanvasSheetSize = "peek" | "half" | "full";
 export type CanvasSheetPlacement = "bottom" | "left" | "right" | "panel";
 
 /**
+ * The open sheets that stand beside the board, by their placement: the
+ * panels on wider screens (a session's, AI insights, a comment thread,
+ * Activity) and a landscape phone's side sheets. A bottom sheet or a
+ * dialog is over the board, not beside it. What stands over the board's
+ * top or side (the Find bar, the session timer's pill) keeps clear of them.
+ */
+export const SIDE_SHEET_SELECTOR = ["panel", "left", "right"]
+  .map((p) => `[data-sheet-placement="${p}"]`)
+  .join(", ");
+
+/**
  * The sheet's top edge on a compact board: under the site header and Amr's
  * top band when he is docked there. The bottom one stops above his bottom
  * band (it includes the home indicator), as the trophy case's does
@@ -187,6 +198,15 @@ function tabEdges(box: HTMLElement): [HTMLElement | null, HTMLElement | null] {
   const first = all.find((el) => !isHidden(el, box)) ?? null;
   const last = [...all].reverse().find((el) => !isHidden(el, box)) ?? null;
   return [first, last];
+}
+
+/**
+ * Focus into an open sheet, `box`: its first control, as it opens. For a
+ * modal menu whose row opened it: the sheet's own move came while the
+ * menu still held focus, and the menu's trap took it back.
+ */
+export function focusSheetStart(box: HTMLElement): void {
+  (tabEdges(box)[0] ?? box).focus({ preventScroll: true });
 }
 
 /**
@@ -355,6 +375,11 @@ export interface CanvasSheetProps {
   /** Classes for the panel on wider screens (its width, top and bottom). */
   panelClassName?: string;
   /**
+   * Inline styles for the panel on wider screens, for a place measured
+   * from the page (the board's own edge) that a class can't name.
+   */
+  panelStyle?: CSSProperties;
+  /**
    * Escape closes it wherever focus is, not only from inside it: what the
    * drawers (a comment thread, Activity) always did. A sheet that isn't
    * modal and stays open beside the board (the AI insights) leaves an
@@ -417,6 +442,7 @@ export function CanvasSheet({
   children,
   autoFocus = true,
   panelClassName,
+  panelStyle,
   escapeAnywhere = false,
   bodyClassName,
   boardChrome = false,
@@ -512,7 +538,7 @@ export function CanvasSheet({
     hadFocusRef.current = false;
     const box = contentRef.current;
     if (optionsRef.current.autoFocus && box && !box.contains(document.activeElement)) {
-      (tabEdges(box)[0] ?? box).focus({ preventScroll: true });
+      focusSheetStart(box);
     }
     // Focus is inside now, moved here or already here: a second run of this
     // effect (React's StrictMode runs it, its cleanup, then it again) finds
@@ -658,7 +684,10 @@ export function CanvasSheet({
         PLACEMENT_CLASS[placement],
         placement === "panel" && panelClassName
       )}
-      style={sheetStyle(placement, size, kb, { edge: amrEdge, lift: amrLift })}
+      style={{
+        ...sheetStyle(placement, size, kb, { edge: amrEdge, lift: amrLift }),
+        ...(placement === "panel" ? panelStyle : undefined),
+      }}
       onFocus={(e) => {
         lastFocusedRef.current = e.target as HTMLElement;
         hadFocusRef.current = true;
