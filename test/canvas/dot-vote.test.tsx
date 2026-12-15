@@ -674,7 +674,11 @@ describe("in the room", () => {
     gus.join();
     await run(channel, 300);
     expect(ballotsSent(sends, "cora")).toEqual([]);
-    await run(channel, 500);
+    // Its answer waits 400 ms past the join's own (643 ms in all, for
+    // these two), then the ballot's 1 s gap since its last one: sent
+    // just before Gus joined, that ends about 900 ms after the join.
+    // `run` counts 10 ms steps of real time, at least that long each.
+    await run(channel, 800);
     expect(ballotsSent(sends, "cora").map((b) => b.dots)).toEqual([{ c: 1 }]);
   });
 
