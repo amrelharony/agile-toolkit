@@ -11,6 +11,27 @@
  *      the diff vs the previous snapshot.
  *   3. Emit a heartbeat every 10s for drift recovery.
  *   4. Respond to peers' `whiteboard:request` for specific IDs.
+ *   5. The board session (lib/whiteboard/session, PR 13) on its own
+ *      `whiteboard:session` event: this client's changes as made, a
+ *      facilitator's record with every heartbeat, the owner's own again
+ *      over a record it rejects. A guest joins with
+ *      `whiteboard:request {all: true}`, which ONE peer answers (the board
+ *      in runs of JOIN_CHUNK, and the record), and the room says when the
+ *      board has come (`synced`).
+ *   6. Dot vote ballots (lib/whiteboard/dot-vote, PR 15) on their own
+ *      `whiteboard:ballot` event: each voter sends its own, coalesced to
+ *      one a second, again with every heartbeat and to a joiner. A
+ *      commenter votes, so neither way is behind the read-only gate; a
+ *      viewer only takes them in.
+ *   7. Private writing (lib/whiteboard/private-writing, PR 16): every
+ *      send of board objects goes through its forWire, which blanks the
+ *      words of this client's own private notes: a change's patch and
+ *      its removal copies, the heartbeat, a join's answer and a
+ *      request's answer. Activity lines go through activityForWire. What
+ *      comes in goes through guardInbound: a copy of one of this
+ *      client's private notes keeps its words here (or a guest's stash
+ *      after a reload, lib/whiteboard/private-stash), and a teammate's
+ *      keeps none.
  *
  * Uses `useRoom`'s primitive event channel — we don't use its built-in
  * `setState` / state-sync at all (that's the full-state pattern we're
@@ -20,7 +41,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRoom } from "@/lib/realtime/use-room";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { WhiteboardActivityEvent } from "@/lib/stores/workspace-types";
+import type { WhiteboardActivityEvent, WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
   MAX_PATCH_ITEMS,
   buildHeartbeat,
@@ -34,7 +55,27 @@ import {
   type WhiteboardRequest,
 } from "./diff-sync";
 import { isValidObject, MAX_ID_LEN, MAX_COORD, MAX_VERSION } from "./object-validator";
+import { activityForWire, forWire, guardInbound } from "./private-writing";
+import { readPrivateStash } from "./private-stash";
 import { boardChanges, noteRemoteChange } from "./remote-changes";
+import {
+  JOIN_CHUNK,
+  answerDelayMs,
+  chunked,
+  isFacilitator,
+  readSessionMessage,
+  type SessionMessage,
+} from "./session";
+import { reassertBoardSession, receiveBoardSession, useBoardSessionStore } from "./session-store";
+import { sessionForWire } from "./session-timer";
+import { BALLOT_VERSION, readBallotMessage, type BallotMessage } from "./dot-vote";
+import {
+  bumpMyBallot,
+  currentDotVote,
+  myBallot,
+  receiveBallot,
+  useDotVoteStore,
+} from "./dot-vote-store";
 
 const HEARTBEAT_MS = 10_000;
 
@@ -77,6 +118,27 @@ const DRIFT_REQUEST_JITTER_MS = 400;
  * legitimate spotlight events as already-expired and silently drop them.
  * 30 s comfortably covers typical NTP drift. */
 const SPOTLIGHT_PAST_TOLERANCE_MS = 30_000;
+/** A requester gets one answer to its join (or session request) at most this often, ms. */
+const ANSWER_EVERY_MS = 5_000;
+/** A guest whose board hasn't come asks again at most this often, ms, as peers show up. */
+const REJOIN_EVERY_MS = 3_000;
+/** How long a joiner gathers the votes in its answer's runs before asking for their ballots, ms. */
+const BALLOT_ASK_MS = 250;
+
+/**
+ * A voter sends its ballot at most this often, ms: a burst of dots goes
+ * as one message, well inside the room's per-client budget (10 a second).
+ */
+const BALLOT_EVERY_MS = 1_000;
+/**
+ * How long a voter waits before sending its ballot to a joiner, ms, past
+ * the join's own answers (answerDelayMs: 300 at most), so the record of
+ * the vote has come first: a ballot for a vote not seen yet is dropped.
+ */
+const BALLOT_ANSWER_AFTER_MS = 400;
+
+/** A join's answer comes in two parts, each from whoever sends it first. */
+type AnswerPart = "session" | "objects";
 
 // ─── Runtime payload guards ─────────────────────────────────────────────
 // Remote peers can in principle send anything on the channel (compromised
@@ -97,6 +159,12 @@ function isValidPatch(raw: unknown): raw is WhiteboardPatch {
   // computePatch. Bound to a sane string length so a hostile peer
   // can't blow memory with a 50 MB ISO timestamp.
   if (typeof r.at !== "string" || r.at.length === 0 || r.at.length > 64) return false;
+  // The joiner a join's answer is for (optional).
+  if (
+    r.for !== undefined &&
+    (typeof r.for !== "string" || r.for.length === 0 || r.for.length > MAX_ID_LEN)
+  )
+    return false;
   if (!Array.isArray(r.upserted) || !Array.isArray(r.removed)) return false;
   // Cap the payload to avoid memory blow-up via a hostile peer.
   if (r.upserted.length > MAX_PATCH_ITEMS || r.removed.length > MAX_PATCH_ITEMS) return false;
@@ -143,6 +211,9 @@ function isValidRequest(raw: unknown): raw is WhiteboardRequest {
   for (const id of r.ids) {
     if (typeof id !== "string" || id.length === 0 || id.length > MAX_ID_LEN) return false;
   }
+  // A join or a session request (optional flags, `true` when present).
+  if (r.all !== undefined && r.all !== true) return false;
+  if (r.session !== undefined && r.session !== true) return false;
   return true;
 }
 
@@ -158,6 +229,20 @@ export interface CanvasRoomOptions {
    * Defense-in-depth against a hostile browser extension that flips
    * `readOnly` in the UI but can't suppress the broadcast effect. */
   readOnly?: boolean;
+  /**
+   * This peer votes in a dot vote (an editor, or a commenter): it sends
+   * its ballot (`whiteboard:ballot`), read-only or not. Unset: an editor
+   * does. Everyone takes the room's ballots in, a viewer too, for the
+   * counts once revealed.
+   */
+  canVote?: boolean;
+  /**
+   * A guest opening the board: it asks the room for the whole board and
+   * its session record as it connects (`whiteboard:request {all: true}`),
+   * again as peers show up until the board comes, and `synced` says when
+   * it has. Anyone else asks only for the session record.
+   */
+  join?: boolean;
 }
 
 export interface FocusBroadcast {
@@ -263,9 +348,17 @@ export function useCanvasRoom({
   roomId,
   boardId,
   readOnly = false,
+  canVote = !readOnly,
+  join = false,
 }: CanvasRoomOptions): {
   isConnected: boolean;
   userId: string;
+  /**
+   * The board has come: for a joining guest, once a peer's answer (or
+   * any of the board's objects) arrives; always, for anyone else, and
+   * without a live room.
+   */
+  synced: boolean;
   /** Broadcast a "follow me" / "look here" event to peers. `snap` is
    * the "Bring everyone to me" gesture — peers' cameras fit to the
    * supplied rect. `spotlight` highlights the rect without moving
@@ -326,6 +419,33 @@ export function useCanvasRoom({
   const currentBoardIdRef = useRef(boardId);
   currentBoardIdRef.current = boardId;
 
+  // A join: whether this board has come yet (state for the page, a ref
+  // for the handlers), and when it was last asked for.
+  const joinRef = useRef(join);
+  joinRef.current = join;
+  const [synced, setSynced] = useState(false);
+  const syncedRef = useRef(false);
+  const lastAskedRef = useRef(0);
+  const markSynced = useCallback(() => {
+    // Only a join waits for its board.
+    if (syncedRef.current || !joinRef.current) return;
+    syncedRef.current = true;
+    setSynced(true);
+  }, []);
+  useEffect(() => {
+    syncedRef.current = false;
+    lastAskedRef.current = 0;
+    setSynced(false);
+  }, [boardId]);
+  /** Asks the room for the board (a join) or its session record. */
+  const askRoom = useCallback(() => {
+    lastAskedRef.current = Date.now();
+    const req: WhiteboardRequest = joinRef.current
+      ? { ids: [], by: roomRef.current.userId, all: true }
+      : { ids: [], by: roomRef.current.userId, session: true };
+    roomRef.current.broadcast("whiteboard:request", req);
+  }, []);
+
   // Subscribe to peer patches / heartbeats / requests. The effect only
   // mounts on board / room changes — we read the current room handle
   // via roomRef inside callbacks.
@@ -367,6 +487,95 @@ export function useCanvasRoom({
     // here, so an undone "New round" can bring back what this screen saw
     // (diff-sync's PriorBallots). Kept for this board's session.
     const priorBallots = new Map<string, Record<string, string>>();
+
+    // ─── A join's answer: one peer's ───────────────────────────────────
+    // Each part waits its delay (session's answerDelayMs: the same for
+    // the pair every time, facilitators first), and is held if another
+    // peer's answer for the same requester shows up first. A requester
+    // gets one at most every ANSWER_EVERY_MS.
+    const answerTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    const answeredAt = new Map<string, number>();
+    const answerKey = (requester: string, part: AnswerPart) => `${part}\u0000${requester}`;
+    const holdAnswer = (requester: string, part: AnswerPart) => {
+      const key = answerKey(requester, part);
+      const timer = answerTimers.get(key);
+      if (timer === undefined) return;
+      clearTimeout(timer);
+      answerTimers.delete(key);
+    };
+    const sendAnswer = (requester: string, part: AnswerPart) => {
+      const me = roomRef.current.userId;
+      if (part === "session") {
+        const st = useBoardSessionStore.getState();
+        if (st.boardId !== boardId || !st.session) return;
+        const session = sessionForWire(st.session, st.timerAnchor, Date.now());
+        const msg: SessionMessage = { session, by: me, for: requester };
+        roomRef.current.broadcast("whiteboard:session", msg);
+        return;
+      }
+      // The board as this peer has it, in runs; an empty board is one
+      // empty run, which still tells the joiner it has come.
+      const list = boardSlice(boardId);
+      // A guest whose own board hasn't come yet, and that holds nothing,
+      // has nothing to hand on: its empty board would tell the joiner its
+      // board had come, and hold the answer of a peer that has it. What it
+      // does hold is its own (any peer's object would have brought its
+      // board), so a guest that came first answers the next with its notes.
+      if (joinRef.current && !syncedRef.current && list.length === 0) return;
+      const at = new Date().toISOString();
+      const wire = forWire(list, me);
+      for (const upserted of wire.length === 0 ? [[]] : chunked(wire, JOIN_CHUNK)) {
+        const patch: WhiteboardPatch = { upserted, removed: [], by: me, at, for: requester };
+        roomRef.current.broadcast("whiteboard:patch", patch);
+      }
+    };
+    const scheduleAnswer = (requester: string, part: AnswerPart) => {
+      const key = answerKey(requester, part);
+      if (answerTimers.has(key)) return;
+      const last = answeredAt.get(key);
+      if (last !== undefined && Date.now() - last < ANSWER_EVERY_MS) return;
+      const me = roomRef.current.userId;
+      const st = useBoardSessionStore.getState();
+      const facilitator = st.boardId === boardId && isFacilitator(st.session, me, st.anchorOwnerId);
+      answerTimers.set(
+        key,
+        setTimeout(
+          () => {
+            answerTimers.delete(key);
+            answeredAt.set(key, Date.now());
+            sendAnswer(requester, part);
+          },
+          answerDelayMs(me, requester, facilitator)
+        )
+      );
+    };
+    /** A guest still waiting for its board asks again, as someone shows up. */
+    const askAgain = () => {
+      if (!joinRef.current || syncedRef.current) return;
+      if (Date.now() - lastAskedRef.current < REJOIN_EVERY_MS) return;
+      askRoom();
+    };
+    // A vote in a join's answer: the joiner took only the answering
+    // peer's own ballot from it (diff-sync takes nothing else from a
+    // sender on a vote it hasn't seen), and its version already matches
+    // every heartbeat, so no drift request would bring the rest. It asks
+    // for the votes with a plain request, which every editor answers,
+    // old clients too, each with its copy and so its own ballot, as the
+    // heartbeat's drift requests did before joins.
+    const ballotAsk = new Set<string>();
+    let ballotTimer: ReturnType<typeof setTimeout> | null = null;
+    const askForBallots = (votes: readonly WhiteboardObject[]) => {
+      for (const o of votes) ballotAsk.add(o.id);
+      if (ballotAsk.size === 0 || ballotTimer !== null) return;
+      ballotTimer = setTimeout(() => {
+        ballotTimer = null;
+        const ids = Array.from(ballotAsk);
+        ballotAsk.clear();
+        const req: WhiteboardRequest = { ids, by: roomRef.current.userId };
+        roomRef.current.broadcast("whiteboard:request", req);
+      }, BALLOT_ASK_MS);
+    };
+
     const flushInbound = () => {
       flushRaf = null;
       if (inboundQueue.length === 0) return;
@@ -378,7 +587,22 @@ export function useCanvasRoom({
       const before = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId
       );
-      const { upserted: toUpsert, removed: toRemove } = mergeInbound(before, batch, priorBallots);
+      const merge = mergeInbound(before, batch, priorBallots);
+      const toRemove = merge.removed;
+      // My private notes keep their words here, a teammate's keep none
+      // (lib/whiteboard/private-writing): a guest's own come from its
+      // stash after a reload.
+      const me = roomRef.current.userId;
+      let stash: ReturnType<typeof readPrivateStash> | null = null;
+      const toUpsert = guardInbound(
+        merge.upserted,
+        new Map(before.map((o) => [o.id, o])),
+        me,
+        (id) => {
+          stash ??= readPrivateStash(boardId, me);
+          return stash[id];
+        }
+      );
       // Suppress the echo: prime the differ baseline so the outbound
       // listener's next diff against the freshly-written store is empty.
       // `removeWhiteboardObjects` CASCADES (drops connectors pointing at a
@@ -417,6 +641,12 @@ export function useCanvasRoom({
       const patch = raw;
       const me = roomRef.current.userId;
       if (patch.by === me) return;
+      // A join's answer: the other peers hold theirs, and for its joiner
+      // the board has come (an empty board too).
+      if (patch.for !== undefined) {
+        holdAnswer(patch.for, "objects");
+        if (patch.for === me) markSynced();
+      }
       // R10: if the local user (or a peer) deleted this board, drop
       // inbound patches for it. Without this, a still-alive peer
       // patch could re-upsert objects whose board no longer exists,
@@ -428,6 +658,8 @@ export function useCanvasRoom({
       const upserted = patch.upserted.filter((o) => o.boardId === boardId);
       const removed = patch.removed;
       if (upserted.length === 0 && removed.length === 0) return;
+      if (upserted.length > 0) markSynced();
+      if (patch.for === me) askForBallots(upserted.filter((o) => o.type === "voting"));
       // A peer claimed these ids — if we have pending requests for any
       // of them, the upcoming patch makes the request redundant.
       for (const o of upserted) pendingDriftIds.delete(o.id);
@@ -451,6 +683,7 @@ export function useCanvasRoom({
       const hb = raw;
       const me = roomRef.current.userId;
       if (hb.by === me) return;
+      askAgain();
       const localObjects = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId
       );
@@ -486,25 +719,33 @@ export function useCanvasRoom({
       // Suppress our pending requests for these ids — the answer is
       // about to come back from whichever peer responds.
       for (const id of req.ids) pendingDriftIds.delete(id);
+      // A join, or the owner back in a live room, asks for the session
+      // record: one peer answers, a viewer too (it is no board object).
+      // Only the record goes out ahead of the gate below.
+      if (req.all === true || req.session === true) scheduleAnswer(req.by, "session");
       // Read-only viewers must not answer drift requests. A viewer
       // could otherwise broadcast a `whiteboard:patch` carrying
       // version-bumped objects from devtools-tampered local state and
       // editors would accept them via LWW. The heartbeat is already
       // gated above; this is the other half of the same escalation.
       if (readOnly) return;
+      // A join takes the whole board, from one peer.
+      if (req.all === true) scheduleAnswer(req.by, "objects");
       const requested = new Set(req.ids);
       const have = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId && requested.has(o.id)
       );
       if (have.length !== 0) {
         const patch: WhiteboardPatch = {
-          upserted: have,
+          upserted: forWire(have, me),
           removed: [],
           by: roomRef.current.userId,
           at: new Date().toISOString(),
         };
         roomRef.current.broadcast("whiteboard:patch", patch);
       }
+      // A request for the session record alone wants nothing else.
+      if (req.ids.length === 0 && req.all !== true) return;
       // Bootstrap the requester's activity stream. A guest who joined
       // mid-session has an empty local log; without this they'd never
       // see entries created before they arrived. We piggyback on the
@@ -514,8 +755,9 @@ export function useCanvasRoom({
       const recentActivity = (useWorkspaceStore.getState().whiteboardActivityLog ?? [])
         .filter((e) => e.boardId === boardId)
         .slice(-ACTIVITY_BOOTSTRAP_MAX);
+      const board = boardSlice(boardId);
       for (const ev of recentActivity) {
-        roomRef.current.broadcast("whiteboard:activity", ev);
+        roomRef.current.broadcast("whiteboard:activity", activityForWire(ev, board, me));
       }
     });
 
@@ -547,6 +789,21 @@ export function useCanvasRoom({
     // `whiteboard:request` re-delivering recent events.
     // `appendWhiteboardActivity` in the workspace store does NOT
     // dedup by id — it just appends — so the guard lives here.
+    // ─── whiteboard:session — the board session record ──────────────
+    // Taken if it beats ours and its sender may make it (session-store's
+    // receiveBoardSession); the owner sends its own again over one it
+    // rejects. A join's answer holds the other peers' own.
+    const offSession = roomRef.current.subscribeToEvent("whiteboard:session", (raw) => {
+      const msg = readSessionMessage(raw, boardId);
+      if (!msg) return;
+      if (msg.for !== undefined) holdAnswer(msg.for, "session");
+      if (useBoardSessionStore.getState().boardId !== boardId) return;
+      if (receiveBoardSession(msg.session, msg.by) === "rejected") {
+        reassertBoardSession(msg.session, msg.by);
+      }
+      if (msg.by !== roomRef.current.userId) askAgain();
+    });
+
     const offActivity = roomRef.current.subscribeToEvent("whiteboard:activity", (raw) => {
       if (!isValidActivityEvent(raw)) return;
       if (raw.boardId !== boardId) return;
@@ -577,8 +834,12 @@ export function useCanvasRoom({
       offHeartbeat();
       offRequest();
       offFocus();
+      offSession();
       offActivity();
       if (driftTimer !== null) clearTimeout(driftTimer);
+      if (ballotTimer !== null) clearTimeout(ballotTimer);
+      answerTimers.forEach((timer) => clearTimeout(timer));
+      answerTimers.clear();
       // R9: cancel the pending rAF too. Previously a queued patch could
       // fire AFTER teardown, mutating `lastBroadcastRef.current` and
       // calling `useWorkspaceStore.getState()` on the wrong board.
@@ -593,7 +854,7 @@ export function useCanvasRoom({
     // NOTE: we intentionally omit `room` from the dep list — it's a new
     // object every render. We read through roomRef.current instead.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId, room.isLocalOnly, boardId, upsertMany, removeMany]);
+  }, [roomId, room.isLocalOnly, boardId, upsertMany, removeMany, askRoom, markSynced]);
 
   // Spotlight auto-clear: when `remoteFocus.expiresAt` passes, drop
   // the local state so the overlay disappears even if no follow-up
@@ -654,9 +915,11 @@ export function useCanvasRoom({
       // A buggy emit-site elsewhere (or a future code path) that ships
       // the wrong `by` would otherwise pass identity-binding gates on
       // receivers under a spoofed id.
-      const stamped: WhiteboardActivityEvent = { ...event, by: roomRef.current.userId };
+      const me = roomRef.current.userId;
+      const stamped: WhiteboardActivityEvent = { ...event, by: me };
       if (!isValidActivityEvent(stamped)) return;
-      roomRef.current.broadcast("whiteboard:activity", stamped);
+      const board = event.boardId ? boardSlice(event.boardId) : [];
+      roomRef.current.broadcast("whiteboard:activity", activityForWire(stamped, board, me));
     },
     [readOnly]
   );
@@ -712,11 +975,14 @@ export function useCanvasRoom({
       if (currentBoardIdRef.current !== boardId) return;
       const state = useWorkspaceStore.getState();
       const list = (state.whiteboardObjects ?? []).filter((o) => o.boardId === boardId);
-      const result = differRef.current?.diff(list, roomRef.current.userId);
+      const me = roomRef.current.userId;
+      const result = differRef.current?.diff(list, me);
       if (!result || result.empty) return;
       // A removal rides with its tombstones, so it sticks on every peer
-      // (diff-sync's outgoingPatches); a big one in a few patches.
-      for (const patch of outgoingPatches(result.value, result.removedCopies)) {
+      // (diff-sync's outgoingPatches); a big one in a few patches. My
+      // private notes go with no words, their tombstones too.
+      const change = { ...result.value, upserted: forWire(result.value.upserted, me) };
+      for (const patch of outgoingPatches(change, forWire(result.removedCopies, me))) {
         roomRef.current.broadcast("whiteboard:patch", patch);
       }
     };
@@ -763,10 +1029,9 @@ export function useCanvasRoom({
       const list = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId
       );
-      roomRef.current.broadcast(
-        "whiteboard:heartbeat",
-        buildHeartbeat(list, roomRef.current.userId)
-      );
+      // Versions only, but through the wire's one way out all the same.
+      const me = roomRef.current.userId;
+      roomRef.current.broadcast("whiteboard:heartbeat", buildHeartbeat(forWire(list, me), me));
     };
     tick();
     const handle = setInterval(tick, HEARTBEAT_MS);
@@ -786,9 +1051,156 @@ export function useCanvasRoom({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, room.isLocalOnly, room.isConnected, boardId, readOnly]);
 
+  // ─── The board session's sends ─────────────────────────────────────
+  // Whether the board's session is open here (the board opens it,
+  // useBoardSessionHost), and whether this client runs the board.
+  const sessionOpen = useBoardSessionStore((s) => s.boardId === boardId);
+  const facilitating = useBoardSessionStore(
+    (s) => s.boardId === boardId && isFacilitator(s.session, room.userId, s.anchorOwnerId)
+  );
+  const live = !!roomId && !room.isLocalOnly && room.isConnected && sessionOpen;
+  // Connected: a guest asks for the board, anyone else for the session
+  // record (the owner back in a room that ran on without it).
+  useEffect(() => {
+    if (live) askRoom();
+  }, [live, boardId, askRoom]);
+  // This client's changes, as made (a viewer's too: a co-facilitator can
+  // be one; only the record, never an object).
+  useEffect(() => {
+    if (!live) return;
+    let seq = useBoardSessionStore.getState().localSeq;
+    return useBoardSessionStore.subscribe((st) => {
+      if (st.localSeq === seq) return;
+      seq = st.localSeq;
+      if (st.boardId !== boardId || !st.session) return;
+      const session = sessionForWire(st.session, st.timerAnchor, Date.now());
+      const msg: SessionMessage = { session, by: roomRef.current.userId };
+      roomRef.current.broadcast("whiteboard:session", msg);
+    });
+  }, [live, boardId]);
+  // A facilitator's record with every heartbeat, at once as it connects,
+  // so a peer that missed a change (or just came) catches up. Each send
+  // carries a running session timer's time left as it is then
+  // (session-timer's sessionForWire): never this client's clock.
+  useEffect(() => {
+    if (!live || !facilitating) return;
+    const tick = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      const st = useBoardSessionStore.getState();
+      if (st.boardId !== boardId || !st.session) return;
+      const session = sessionForWire(st.session, st.timerAnchor, Date.now());
+      const msg: SessionMessage = { session, by: roomRef.current.userId };
+      roomRef.current.broadcast("whiteboard:session", msg);
+    };
+    tick();
+    const handle = setInterval(tick, HEARTBEAT_MS);
+    return () => clearInterval(handle);
+  }, [live, facilitating, boardId]);
+
+  // ─── Dot vote ballots (PR 15) ───────────────────────────────────────
+  // Not behind the read-only gate: a commenter votes. What it sends is its
+  // own ballot only, never an object.
+  const canVoteRef = useRef(canVote);
+  canVoteRef.current = canVote;
+  const editsRef = useRef(!readOnly);
+  editsRef.current = !readOnly;
+  /** Sends this client's ballot now, or at most once a second (the heartbeat's too). */
+  const sendBallotRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!roomId || room.isLocalOnly) return;
+    let lastSent = 0;
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    const answers = new Map<string, ReturnType<typeof setTimeout>>();
+    const send = () => {
+      pending = null;
+      if (!canVoteRef.current) return;
+      if (useBoardSessionStore.getState().boardId !== boardId) return;
+      const ballot = myBallot(roomRef.current.userId, editsRef.current);
+      if (!ballot) return;
+      lastSent = Date.now();
+      const msg: BallotMessage = { v: BALLOT_VERSION, ...ballot };
+      roomRef.current.broadcast("whiteboard:ballot", msg);
+    };
+    const sendSoon = () => {
+      if (pending !== null) return;
+      const wait = lastSent + BALLOT_EVERY_MS - Date.now();
+      if (wait <= 0) send();
+      else pending = setTimeout(send, wait);
+    };
+    sendBallotRef.current = sendSoon;
+    const offBallot = roomRef.current.subscribeToEvent("whiteboard:ballot", (raw) => {
+      const msg = readBallotMessage(raw);
+      if (!msg || msg.by === roomRef.current.userId) return;
+      if (useBoardSessionStore.getState().boardId !== boardId) return;
+      receiveBallot(msg);
+    });
+    // A joiner (a guest's join, anyone's session request) has no ballots:
+    // each voter sends its own, once the record of the vote has gone.
+    const offRequest = roomRef.current.subscribeToEvent("whiteboard:request", (raw) => {
+      if (!isValidRequest(raw)) return;
+      const me = roomRef.current.userId;
+      if (raw.by === me || (raw.all !== true && raw.session !== true)) return;
+      if (!canVoteRef.current || !currentDotVote() || answers.has(raw.by)) return;
+      const delay = BALLOT_ANSWER_AFTER_MS + answerDelayMs(me, raw.by, false);
+      answers.set(
+        raw.by,
+        setTimeout(() => {
+          answers.delete(raw.by);
+          sendSoon();
+        }, delay)
+      );
+    });
+    // This client's dots, as they change.
+    const offMine = useDotVoteStore.subscribe((st, prev) => {
+      if (st.mySeq !== prev.mySeq) sendSoon();
+    });
+    // A vote seen here for the first time (started here, or come in): this
+    // voter's ballot goes at once, an empty one before any dot, so a
+    // facilitator's "N of M voted" counts them now, not at their next
+    // heartbeat. A moment on, past the task that brought the vote: one
+    // started here has sent its record by then, and a ballot for a vote a
+    // peer hasn't seen is dropped there. A viewer never sends.
+    const offNewVote = useDotVoteStore.subscribe((st, prev) => {
+      const voteId = st.voteId;
+      if (voteId === null || voteId === prev.voteId) return;
+      queueMicrotask(() => {
+        if (!canVoteRef.current) return;
+        if (useBoardSessionStore.getState().boardId !== boardId) return;
+        if (useDotVoteStore.getState().voteId !== voteId) return;
+        bumpMyBallot(roomRef.current.userId);
+      });
+    });
+    return () => {
+      offBallot();
+      offRequest();
+      offMine();
+      offNewVote();
+      if (pending !== null) clearTimeout(pending);
+      answers.forEach((t) => clearTimeout(t));
+      answers.clear();
+      if (sendBallotRef.current === sendSoon) sendBallotRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId, room.isLocalOnly, boardId]);
+  // A voter's ballot with every heartbeat while a vote runs, so a peer
+  // that missed one (or just came) catches up: an empty one too, which
+  // says this voter can edit (the reveal's stamper, dot-vote's
+  // chooseStamper). Skipped while the tab is hidden.
+  const voteRunning = useBoardSessionStore((s) => s.boardId === boardId && !!s.session?.vote);
+  useEffect(() => {
+    if (!roomId || room.isLocalOnly || !room.isConnected || !voteRunning || !canVote) return;
+    const tick = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      sendBallotRef.current?.();
+    };
+    const handle = setInterval(tick, HEARTBEAT_MS);
+    return () => clearInterval(handle);
+  }, [roomId, room.isLocalOnly, room.isConnected, voteRunning, canVote]);
+
   return {
     isConnected: room.isConnected,
     userId: room.userId,
+    synced: !join || !roomId || room.isLocalOnly || synced,
     broadcastFocus,
     remoteFocus,
     broadcastActivity,

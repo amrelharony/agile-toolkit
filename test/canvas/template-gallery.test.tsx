@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 /**
  * The template gallery (components/template-gallery): its category filter
@@ -36,6 +36,12 @@ import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/brea
 import { TemplateGallery } from "@/app/(tools)/canvas/components/template-gallery";
 import { useCanvasUndoStack } from "@/app/(tools)/canvas/use-undo-stack";
 import { setCanvasAuthorForTest } from "@/app/(tools)/canvas/lib/canvas-author";
+import {
+  changeBoardSession,
+  closeBoardSession,
+  openBoardSession,
+  useBoardSessionStore,
+} from "@/lib/whiteboard/session-store";
 import { stickyFixture, timerFixture, votingFixture } from "./object-fixtures";
 
 const BOARD = "b1";
@@ -446,6 +452,71 @@ describe("applying a template", () => {
     // The saved template itself is left as it was.
     const saved = useWorkspaceStore.getState().whiteboardSavedTemplates?.[0];
     expect(saved?.objects.find((o) => o.id === "v")).toMatchObject({ revealed: true });
+  });
+});
+
+describe("a template's board settings (Show who wrote stickies)", () => {
+  // The owner's board, its session open (WhiteboardCanvas's host does this).
+  beforeEach(() => openBoardSession({ boardId: BOARD, selfId: "me", anchorOwnerId: "me" }));
+  afterEach(() => closeBoardSession(BOARD));
+
+  const showAuthors = () => useBoardSessionStore.getState().session?.settings.showAuthors;
+
+  /** The gallery over the board's canvas: its Cmd+Z and Cmd+Shift+Z. */
+  function overCanvas() {
+    const stack = { undo: () => {}, redo: () => {} };
+    function Canvas() {
+      const { undo, redo } = useCanvasUndoStack(BOARD);
+      stack.undo = () => void undo();
+      stack.redo = () => void redo();
+      return null;
+    }
+    render(
+      <>
+        <Canvas />
+        <TemplateGallery boardId={BOARD} onClose={() => {}} />
+      </>
+    );
+    return stack;
+  }
+
+  it("a retro on an empty board turns authors off, and its Cmd+Z and redo take that with it", () => {
+    const stack = overCanvas();
+    fireEvent.click(screen.getByRole("button", { name: "Starfish" }));
+    expect(getTemplate("retro-starfish")?.defaults).toEqual({ showAuthors: false });
+    expect(showAuthors()).toBe(false);
+    act(() => stack.undo());
+    expect(boardObjects()).toEqual([]);
+    // Unset again: on, as every board starts, for the next template to set.
+    expect(showAuthors()).toBeUndefined();
+    act(() => stack.redo());
+    expect(showAuthors()).toBe(false);
+  });
+
+  it("its toast's Undo takes the setting back too, and a planning template then leaves it unset", () => {
+    overCanvas();
+    fireEvent.click(screen.getByRole("button", { name: "Starfish" }));
+    act(() => lastToast().undo());
+    expect(boardObjects()).toEqual([]);
+    expect(showAuthors()).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Sprint goal" }));
+    expect(boardObjects().length).toBeGreaterThan(0);
+    expect(showAuthors()).toBeUndefined();
+  });
+
+  it("sets nothing on a board that already has content, nor over the owner's own choice", () => {
+    useWorkspaceStore
+      .getState()
+      .upsertWhiteboardObjects([stickyFixture({ id: "s1", boardId: BOARD, x: 0, y: 0 })]);
+    overCanvas();
+    fireEvent.click(screen.getByRole("button", { name: "Starfish" }));
+    expect(showAuthors()).toBeUndefined();
+    cleanup();
+    useWorkspaceStore.getState().resetWorkspace();
+    act(() => void changeBoardSession({ settings: { showAuthors: true } }));
+    overCanvas();
+    fireEvent.click(screen.getByRole("button", { name: "Starfish" }));
+    expect(showAuthors()).toBe(true);
   });
 });
 

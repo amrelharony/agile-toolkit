@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import {
+  BOARD_PANEL_ATTR,
   barTabStops,
   focusBoardBar,
   useTabNavigation,
@@ -83,6 +84,20 @@ describe("canvas Tab navigation", () => {
     const e = tab(viewport);
     expect(e.defaultPrevented).toBe(false);
     expect(setSelection).toHaveBeenCalledWith([]);
+  });
+
+  it("leaves Tab to the browser in a board panel (the presence chips, a guest's role card)", () => {
+    const { viewport, setSelection, tab } = setup([]);
+    const panel = document.createElement("div");
+    panel.setAttribute(BOARD_PANEL_ATTR, "");
+    const chip = document.createElement("button");
+    panel.append(chip);
+    viewport.append(panel);
+    // Each used to select the board's next object: a lap of the board
+    // between one chip and the next.
+    expect(tab(chip).defaultPrevented).toBe(false);
+    expect(tab(chip, true).defaultPrevented).toBe(false);
+    expect(setSelection).not.toHaveBeenCalled();
   });
 });
 

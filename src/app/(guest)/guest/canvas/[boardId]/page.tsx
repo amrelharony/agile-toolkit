@@ -36,6 +36,9 @@ export default async function GuestCanvasPage({ params }: { params: Params }) {
     <GuestCanvasClient
       boardId={params.boardId}
       role={invite.role}
+      // The board's owner, from the invite: the board session's anchor,
+      // so only the owner's record (and its co-facilitators') is taken.
+      ownerId={invite.ownerId}
       profile={{
         id: session.profileId,
         displayName: session.displayName,

@@ -165,6 +165,18 @@ describe("mergeInbound: an undone New round brings back what each peer saw", () 
     expect(prior.get("v")).toEqual(ballots);
   });
 
+  it("a ballot taken at the same version is a change to write, and an unchanged copy none", () => {
+    const here = vote({ version: 7, votes: { fac: "3" } });
+    // Sam's copy of the same version: his own ballot comes in, nothing else.
+    const sams = vote({ version: 7, votes: { fac: "3", sam: "5", ana: "8" } });
+    const out = mergeInbound([here], [patch({ by: "sam", upserted: [sams] })]);
+    expect(only(out.merged)).toMatchObject({ version: 7, votes: { fac: "3", sam: "5" } });
+    expect(out.upserted.map((o) => o.id)).toEqual(["v"]);
+    // The same copy again brings nothing new: nothing to write.
+    const again = mergeInbound(out.merged, [patch({ by: "sam", upserted: [sams] })]);
+    expect(again.upserted).toEqual([]);
+  });
+
   it("says what went: removals and new objects", () => {
     const here = vote({ createdBy: "fac", updatedBy: "fac" });
     const out = mergeInbound([here], [patch({ removed: ["v"] })]);

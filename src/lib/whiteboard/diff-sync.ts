@@ -48,6 +48,11 @@ export interface WhiteboardPatch {
   by: string;
   /** ISO timestamp — used for heartbeats / drift detection. */
   at: string;
+  /**
+   * The joiner this answers (use-canvas-room's join: the whole board, in
+   * runs): the other peers hold their own answer. Old clients ignore it.
+   */
+  for?: string;
 }
 
 export interface WhiteboardHeartbeat {
@@ -60,6 +65,14 @@ export interface WhiteboardHeartbeat {
 export interface WhiteboardRequest {
   ids: string[];
   by: string;
+  /**
+   * A join (a guest opening the board): the whole board and its session
+   * record, from one peer. Sent with no ids, so an old client answers
+   * nothing.
+   */
+  all?: true;
+  /** The board's session record only (the owner coming back to a live room). */
+  session?: true;
 }
 
 /**
@@ -391,7 +404,10 @@ export function applyPatch(
 export interface InboundMerge {
   /** The board after every patch. */
   merged: WhiteboardObject[];
-  /** The objects new or changed (their version moved). */
+  /**
+   * The objects new or changed: their version moved, or a vote took a
+   * ballot at the same version (mergeVoting).
+   */
   upserted: WhiteboardObject[];
   /** The ids gone. */
   removed: string[];
@@ -423,7 +439,11 @@ export function mergeInbound(
   for (const o of merged) {
     kept.add(o.id);
     const was = localById.get(o.id);
-    if (!was || was.version !== o.version) upserted.push(o);
+    // A vote's ballots merge at the same version (a teammate's vote cast
+    // from the same copy, a ballot a joiner asked for): applyPatch hands
+    // back a new copy only when its ballots or its reveal changed.
+    const ballots = was !== undefined && was !== o && o.type === "voting";
+    if (!was || was.version !== o.version || ballots) upserted.push(o);
   }
   const removed = local.filter((o) => !kept.has(o.id)).map((o) => o.id);
   return { merged, upserted, removed };

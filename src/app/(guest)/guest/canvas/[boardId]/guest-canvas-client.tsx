@@ -18,9 +18,10 @@
  *
  * Initial sync:
  *   * Whiteboard objects never persist to Supabase — they live purely
- *     in the realtime channel. A fresh guest sees an empty board until
- *     the owner's next heartbeat (≤10 s). We display a hint instead of
- *     a broken-looking empty state.
+ *     in the realtime channel. The board joins as it connects
+ *     (`whiteboard:request {all: true}`, answered by one peer), and says
+ *     "Syncing board…" until the board comes, then "Waiting for the
+ *     host…" if nobody answers (WhiteboardCanvas's guest first run).
  *
  * Persistence isolation:
  *   * The workspace store's persist slot (`agile-toolkit:workspace`) is
@@ -95,9 +96,11 @@ interface Props {
   boardId: string;
   role: "editor" | "viewer" | "commenter";
   profile: { id: string; displayName: string; color: string };
+  /** The board's owner (the invite's): the board session's anchor. */
+  ownerId?: string;
 }
 
-export function GuestCanvasClient({ boardId, role, profile }: Props) {
+export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
   const [ready, setReady] = useState(false);
   const [realtimeOn, setRealtimeOn] = useState(false);
   const readOnly = role !== "editor";
@@ -313,6 +316,7 @@ export function GuestCanvasClient({ boardId, role, profile }: Props) {
               presenceName={profile.displayName}
               presenceColor={profile.color}
               isGuest
+              ownerId={ownerId}
             />
           </div>
           {!realtimeOn && (

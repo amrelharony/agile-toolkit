@@ -446,6 +446,25 @@ describe("BoardContextMenu", () => {
       expect(menu).toEqual({ width: 274, height: 431 });
     });
 
+    it("counts a facilitator's Session timer… row: beside the finger where only a shorter menu fits above", () => {
+      // Its 44 px row and a separator.
+      expect(boardMenuSize("editor", { sessionTimer: true })).toEqual({
+        width: 274,
+        height: 431 + 44 + 9,
+      });
+      expect(boardMenuSize("viewer", { sessionTimer: true }).height).toBe(
+        boardMenuSize("viewer").height + 53
+      );
+      // 434 px above the finger: an editor's 431 px menu fits there, a
+      // facilitator's 484 doesn't, and opens beside it instead.
+      const board = { left: 200, top: 150, width: 1100, height: 700 };
+      const screen = { width: 1440, height: 900 };
+      expect(boardMenuPlacement("editor", at(700, 660), board, screen).side).toBe("top");
+      expect(
+        boardMenuPlacement("editor", at(700, 660), board, screen, undefined, { sessionTimer: true })
+      ).toEqual({ side: "right", within: "board" });
+    });
+
     it("opens above the finger inside the board, clear of its chrome, on a desktop", () => {
       const board = { left: 200, top: 150, width: 1100, height: 700 };
       const screen = { width: 1440, height: 900 };

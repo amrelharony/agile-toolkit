@@ -37,6 +37,7 @@ import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardViewApi } from "../hooks/use-canvas-shortcuts";
 import { BOARD_CHROME_ATTR } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
+import { SIDE_SHEET_SELECTOR } from "./canvas-sheet";
 
 /** The bar's gap from the stage's edges (its `top-3 right-3`), and from a sheet beside it, px. */
 const FIND_EDGE = 12;
@@ -61,16 +62,6 @@ export interface FindBarPlace {
 
 /** Its own place, in the stage's top-right corner. */
 export const FIND_BAR_HOME: FindBarPlace = { right: FIND_EDGE, maxWidth: null };
-
-/**
- * The sheets that stand beside the board (CanvasSheet's placement): the
- * panels on wider screens (AI insights, a comment thread, Activity) and a
- * landscape phone's side sheets. A bottom sheet or a dialog is over the
- * board, not beside it.
- */
-const SIDE_SHEETS = ["panel", "left", "right"]
-  .map((p) => `[data-sheet-placement="${p}"]`)
-  .join(", ");
 
 /**
  * Where the bar goes in the stage `stage` (its box on screen) with the
@@ -140,7 +131,7 @@ function useFindBarPlace(barRef: RefObject<HTMLElement | null>): {
     const bar = barRef.current;
     const stage = bar?.parentElement;
     if (!stage) return;
-    const sheetEls = Array.from(document.querySelectorAll<HTMLElement>(SIDE_SHEETS));
+    const sheetEls = Array.from(document.querySelectorAll<HTMLElement>(SIDE_SHEET_SELECTOR));
     const read = () => {
       const next = findBarPlace(
         stage.getBoundingClientRect(),
@@ -353,8 +344,13 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
       {...(compact ? { [BOARD_CHROME_ATTR]: "top" } : null)}
     >
       {/* In a bar narrowed beside a sheet, the count and buttons wrap
-          under the field. */}
-      <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-border">
+          under the field. The session timer's pill steps under this row,
+          not the results list that comes and goes under it with the query
+          (session-timer-pill). */}
+      <div
+        data-find-bar-field=""
+        className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-border"
+      >
         <Search className="w-4 h-4 text-sub flex-shrink-0" aria-hidden="true" />
         <input
           ref={inputRef}

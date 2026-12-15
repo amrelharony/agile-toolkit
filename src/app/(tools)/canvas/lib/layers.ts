@@ -66,6 +66,8 @@ export const BOARD_Z = {
   presenceChips: "z-[3]",
   /** "Click the source object…" while the Connector tool is armed. */
   connectorBanner: "z-[3]",
+  /** A guest's "Syncing board…" / "Waiting for the host…" while its board comes. */
+  syncState: "z-[3]",
   /** Presentation mode's lightbox over the board. */
   presentation: 4,
   /** Presentation mode's "No frames to present" card. */
@@ -88,6 +90,14 @@ export const BOARD_Z = {
   reactions: 9,
   /** AI cluster outlines. */
   clusters: 9,
+  /** Who wrote the sticky a mouse rests on (author-tag). */
+  authorTag: 9,
+  /**
+   * The board's session timer, top centre (session-timer-pill): over the
+   * presentation's lightbox and the cursors, so it shows for everyone
+   * while presenting too; under the selection's bars and handles.
+   */
+  sessionTimer: 9,
   /** Snap guides while dragging. */
   alignGuides: 10,
   /** The align and distribute bar. */
@@ -112,6 +122,8 @@ export const BOARD_Z = {
    * board's bottom edge never hides the button that ends it.
    */
   statusSlot: 14,
+  /** A guest's first-run role card with a mouse, above the status slot (guest-first-run). */
+  roleCard: 14,
   /**
    * The edit bar while an object's text is edited on a compact board
    * (edit-accessory-bar): in the bottom row's place, above the keyboard,
@@ -164,6 +176,7 @@ export const IN_VIEWPORT_LAYERS = [
   "miniMap",
   "presenceChips",
   "connectorBanner",
+  "syncState",
   "presentation",
   "presentationEmpty",
   "commentPins",
@@ -175,6 +188,8 @@ export const IN_VIEWPORT_LAYERS = [
   "laser",
   "reactions",
   "clusters",
+  "authorTag",
+  "sessionTimer",
   "alignGuides",
   "alignToolbar",
   "propertyPanel",
@@ -185,5 +200,6 @@ export const IN_VIEWPORT_LAYERS = [
   "handles",
   "lassoFullNote",
   "statusSlot",
+  "roleCard",
   "editAccessoryBar",
 ] as const satisfies readonly (keyof typeof BOARD_Z)[];
