@@ -395,6 +395,28 @@ export function renameInLog(
 }
 
 /**
+ * `next`, the interviews as a write sets them, with each interview whose
+ * participant differs from the one stored under its id in `before`
+ * renamed as the page renames one (renameInLog), one after another. For a
+ * write that sets the labels directly: the generic workspace update.
+ */
+export function renameChangedParticipants(
+  next: readonly Interview[],
+  before: readonly Interview[]
+): { interviews: Interview[]; changed: number } {
+  const was = new Map(before.map((i) => [i.id, i.participant]));
+  let interviews = [...next];
+  let changed = 0;
+  for (const i of next) {
+    if (!was.has(i.id) || was.get(i.id) === i.participant) continue;
+    const r = renameInLog(interviews, i.id, was.get(i.id));
+    interviews = r.interviews;
+    changed += r.changed;
+  }
+  return { interviews, changed };
+}
+
+/**
  * The order interviews were logged in, oldest first: by day, and on one
  * day the later in `interviews` first. The log keeps the newest logged at
  * the front (the page's add and tool.user_interviews.add_interview both

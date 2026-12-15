@@ -1,10 +1,11 @@
 /**
  * tool.user_interviews.* after Phase 8, on both transports: themes counted
  * per participant (lib/interviews), add_interview dated by a day and put
- * first, update_interview renaming as the page does (the old name replaced
- * in the context, quotes and tags unless replaceMentions is false), and a
- * quote raised as an opportunity under a picked node (redacted, no name, a
- * former one included, once while that node exists, never an example).
+ * first, update_interview and the generic workspace update renaming as the
+ * page does (the old name replaced in the context, quotes and tags unless
+ * replaceMentions is false), and a quote raised as an opportunity under a
+ * picked node (redacted, no name, a former one included, once while that
+ * node exists, never an example).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,6 +41,7 @@ import {
 import { OPPORTUNITY_TREE_ID, opportunityFromSource } from "@/lib/opportunity-tree/model";
 
 import "@/lib/actions/tools/user-interviews";
+import "@/lib/actions/workspace";
 
 type Path = "handler" | "mcpHandler";
 const TRANSPORTS: Path[] = ["handler", "mcpHandler"];
@@ -370,6 +372,25 @@ describe.each(TRANSPORTS)("%s", (path) => {
     expect(n).toEqual(RENAMED);
     expect(b.quotes[0].tags).toEqual(["customer 3"]);
     expect(JSON.stringify(anonymiseInterviews(interviewsOf(path)))).not.toMatch(/nora|orbit/i);
+  });
+
+  it("the generic workspace update renames a participant as update_interview does", async () => {
+    const update = (patch: Record<string, unknown>) => {
+      const action = registry.get("workspace.user_interview_log.update")!;
+      return action[path]!(action.paramsSchema.parse({ id: UI_ID, patch }), ctx);
+    };
+    seed(path, TAGGED);
+    const rename = TAGGED.map((i) => (i.id === "n" ? { ...i, participant: "Customer 3" } : i));
+    expect(await update({ interviews: rename })).toEqual({ updated: true });
+    const [n, b] = interviewsOf(path);
+    expect(n).toEqual(RENAMED);
+    expect(b.quotes[0].tags).toEqual(["customer 3"]);
+    expect(JSON.stringify(anonymiseInterviews(interviewsOf(path)))).not.toMatch(/nora|orbit/i);
+    // Control: a patch that keeps every name leaves the text as typed.
+    seed(path, TAGGED);
+    const edit = TAGGED.map((i) => (i.id === "n" ? { ...i, context: "Nora Orbit, again." } : i));
+    expect(await update({ interviews: edit })).toEqual({ updated: true });
+    expect(interviewsOf(path)).toEqual(edit);
   });
 
   it("never sends an example, an unknown quote, or under a node that can't hold it", async () => {

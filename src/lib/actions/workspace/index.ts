@@ -242,6 +242,7 @@ import { personProblems, pollProblems, rotationProblems, samePerson } from "@/li
 import { RESPONDENT_MAX, VERBATIM_MAX, normalizeTags, tagsProblem } from "@/lib/nps/score";
 import { withMirroredCheckIns } from "@/lib/okrs/progress";
 import { targetClashes } from "@/lib/opportunity-tree/model";
+import { renameChangedParticipants } from "@/lib/interviews/model";
 import { isDay } from "@/lib/notebook/model";
 import { savedSession, validateSession } from "@/lib/whiteboard/session";
 import { CATEGORY_MAX, CAUSE_COUNT_MAX } from "@/lib/root-cause/model";
@@ -3125,6 +3126,19 @@ defineCrudActions<UserInterviewLog>({
   upsert: (x) => ws().upsertUserInterviewLog(x),
   remove: (id) => ws().removeUserInterviewLog(id),
   generateId: () => `userInterviewLog_${nanoid(8)}`,
+  // A patch that gives an interview a new participant renames it as the
+  // page does: the old name goes where the new one stands in that
+  // interview's context, quotes and tags and in the log's other tags, so
+  // no anonymised export meets it again (E01). To keep the text as typed,
+  // use tool.user_interviews.update_interview with replaceMentions: false.
+  prepare: (next, current) =>
+    current
+      ? {
+          ...next,
+          interviews: renameChangedParticipants(next.interviews ?? [], current.interviews ?? [])
+            .interviews,
+        }
+      : next,
 });
 
 defineCrudActions<PsychSafetyLog>({

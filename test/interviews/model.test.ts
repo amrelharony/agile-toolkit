@@ -16,6 +16,7 @@ import {
   participantKey,
   quoteOpportunitySource,
   quotesTagged,
+  renameChangedParticipants,
   renameInLog,
   renameMentions,
   sentOpportunity,
@@ -364,6 +365,12 @@ describe("renameInLog", () => {
   it("changes nothing for an unknown interview or no old name", () => {
     expect(renameInLog(log, "gone", "Nora Orbit")).toEqual({ interviews: log, changed: 0 });
     expect(renameInLog(log, "n", "")).toEqual({ interviews: log, changed: 0 });
+  });
+
+  it("renames each interview whose participant a write changed (renameChangedParticipants)", () => {
+    const before = [iv("n", "Nora Orbit", log[0].quotes), log[1], log[2]];
+    expect(renameChangedParticipants(log, before)).toEqual(renameInLog(log, "n", "Nora Orbit"));
+    expect(renameChangedParticipants(log, log)).toEqual({ interviews: log, changed: 0 });
   });
 });
 

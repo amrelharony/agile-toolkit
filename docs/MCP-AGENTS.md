@@ -1182,7 +1182,7 @@ One document, `hypothesisTracker:current`. A hypothesis is we believe / we will 
 
 #### User Interview Log — `tool.user_interviews.*`
 
-One document, `userInterviewLog:current`. Themes count participants, not quotes: participants match by name ignoring case, and an unnamed interview counts on its own.
+One document, `userInterviewLog:current`. Themes count participants, not quotes: participants match by name ignoring case, and an unnamed interview counts on its own. The generic `workspace.user_interview_log.update` renames as `update_interview` does: a patch whose `interviews` give an interview a new `participant` replaces the old name in the same places. Use `update_interview` with `replaceMentions: false` to keep the text as typed.
 
 - **`list_state`** (read) `{}` — `{exists, totalInterviews, totalQuotes, participants, themes[{tag, participants, quotes}], topTags[{tag, count (quotes), participants}], interviews}`. `themes` holds every tag, most participants first; `topTags` the first five. A quote's `sentTo` names the opportunity it was raised as.
 - **`add_interview`** (write) `{participant (≤200), date?, context? (≤2,000)}` — first in the list; `date` can be backdated. Returns `{added: true, id}` or `{added: false, reason: not_a_day | future_day}`.
