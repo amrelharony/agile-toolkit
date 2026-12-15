@@ -1,6 +1,7 @@
 import type { RetroFormat } from "@/lib/constants/retro-formats";
 import type { QuizBoardMode, QuizItemKind, QuizSeconds } from "@/lib/quiz/limits";
 import type { CeremonyCadence } from "@/lib/sprints/cadence";
+import type { SavedBoardSession } from "@/lib/whiteboard/session";
 
 export type ISODateString = string;
 
@@ -2333,6 +2334,14 @@ export interface Whiteboard {
   name: string;
   defaultCamera?: { x: number; y: number; zoom: number };
   template?: string;
+  /**
+   * The board session's lasting part (lib/whiteboard/session): its owner,
+   * co-facilitators and settings (who wrote a sticky shown or not). Saved
+   * by the owner only, as it changes; the live run (a timer, a vote,
+   * private writing) is never saved, and a saved record opens at time 0,
+   * so the live room's record of the same epoch wins.
+   */
+  session?: SavedBoardSession;
   createdAt: ISODateString;
   updatedAt: ISODateString;
 }
