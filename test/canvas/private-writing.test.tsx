@@ -119,6 +119,7 @@ import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome
 import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { canvasAuthor, setCanvasAuthorForTest } from "@/app/(tools)/canvas/lib/canvas-author";
 import { makeDragDraft, makeSticky } from "@/app/(tools)/canvas/lib/create-object";
+import { isBlankText } from "@/app/(tools)/canvas/lib/fresh-edits";
 import { othersPrivate } from "@/app/(tools)/canvas/lib/dot-vote-scope";
 import { useBoardPeopleStore } from "@/app/(tools)/canvas/lib/board-people";
 import { dismissBoardNote, getBoardNote } from "@/app/(tools)/canvas/lib/board-note";
@@ -940,9 +941,19 @@ const slot = () => screen.getByTestId("board-status-slot");
 const objectEl = (id: string) =>
   document.querySelector(`[data-canvas-object-id="${id}"]`) as HTMLElement;
 
+// Tiptap's focus scrolls the caret into view a tick after its editor opens,
+// and jsdom's ranges have no boxes to measure: an editor left open while
+// the room runs would throw there (test/canvas/touch-text-editing). A
+// browser's ranges have boxes; these are empty ones.
+const rangeProto = Range.prototype as unknown as Record<string, unknown>;
+const rangeHad = [rangeProto.getClientRects, rangeProto.getBoundingClientRect];
+
 describe("on the board", () => {
   let restoreLayout: () => void;
   beforeEach(() => {
+    const none = { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
+    rangeProto.getClientRects = () => [];
+    rangeProto.getBoundingClientRect = () => none;
     restoreLayout = stubBoardLayout();
     useCanvasStore.setState({
       activeBoardId: BOARD,
@@ -960,7 +971,10 @@ describe("on the board", () => {
       tagFilter: [],
     });
   });
-  afterEach(() => restoreLayout());
+  afterEach(() => {
+    restoreLayout();
+    [rangeProto.getClientRects, rangeProto.getBoundingClientRect] = rangeHad;
+  });
 
   /** Sam's private note, and one of everyone's. */
   const teamBoard = () => [
@@ -1021,8 +1035,8 @@ describe("on the board", () => {
     });
   }
 
-  /** Writes `text` into `id`'s editor, as a keyboard would, and ends the edit (Esc). */
-  async function typeIn(id: string, text: string) {
+  /** Opens `id`'s editor, as Enter would: its field, and the Tiptap editor in it. */
+  async function openEditor(id: string): Promise<{ field: HTMLElement; editor: Editor }> {
     act(() => {
       useCanvasStore.getState().setSelection([id]);
       useCanvasStore.getState().setEditingObjectId(id);
@@ -1030,8 +1044,14 @@ describe("on the board", () => {
     const field = await editorOf(id);
     const editor = (field as HTMLElement & { editor?: Editor }).editor;
     expect(editor).toBeDefined();
+    return { field, editor: editor! };
+  }
+
+  /** Writes `text` into `id`'s editor, as a keyboard would, and ends the edit (Esc). */
+  async function typeIn(id: string, text: string) {
+    const { field, editor } = await openEditor(id);
     act(() => {
-      editor!.commands.insertContent(text);
+      editor.commands.insertContent(text);
     });
     fireEvent.keyDown(field, { key: "Escape" });
     expect(useCanvasStore.getState().editingObjectId).toBeNull();
@@ -1073,6 +1093,36 @@ describe("on the board", () => {
       await run(channel, 200);
       expect(find("pub")).not.toHaveProperty("privateBy");
       expect(onWire(sends, "too")).toBe(true);
+    });
+
+    it("a blank sticky written in and cleared again stays the room's: no words, no claim", async () => {
+      const { channel, sends } = openBoard({
+        objects: [
+          ...teamBoard(),
+          note("blank", { x: 600, y: 0, createdBy: "sam", createdByName: "Sam" }),
+        ],
+      });
+      await run(channel, 30);
+      act(() => void startPrivateWriting());
+      const { field, editor } = await openEditor("blank");
+      // A letter typed and taken back: the editor commits its empty paragraph.
+      act(() => {
+        editor.commands.insertContent("x");
+      });
+      act(() => {
+        editor.chain().selectAll().deleteSelection().run();
+      });
+      fireEvent.keyDown(field, { key: "Escape" });
+      await run(channel, 200);
+      expect(isBlankText(find("blank")?.content)).toBe(true);
+      expect(find("blank")).not.toHaveProperty("privateBy");
+      expect(objectEl("blank")).not.toHaveAttribute("data-private");
+      expect(objectEl("blank")).toHaveTextContent("Sticky note");
+      for (const copy of sent<WhiteboardPatch>(sends, "whiteboard:patch")
+        .flatMap((p) => p.upserted)
+        .filter((o) => o.id === "blank")) {
+        expect(copy).not.toHaveProperty("privateBy");
+      }
     });
 
     it("a facilitator starts it from the board's menu, with a session timer, in its sheet", async () => {

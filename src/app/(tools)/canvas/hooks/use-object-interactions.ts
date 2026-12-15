@@ -771,11 +771,13 @@ export function useObjectInteractions(params: {
         // writer's, as a new one would be: its words never leave here
         // until the reveal (lib/whiteboard/private-writing). One with
         // words already is the room's, and stays so.
+        // Left blank (a letter typed and taken back), it stays the room's.
         const claimed =
           obj.type === "sticky" &&
           obj.privateBy === undefined &&
           isBlankText(obj.content) &&
-          !obj.tags?.length
+          !obj.tags?.length &&
+          !isBlankText(text)
             ? privateFields("sticky", canvasAuthor())
             : {};
         const next = {
