@@ -179,6 +179,32 @@ export function setMyDots(me: string, dots: Dots, now: number = Date.now()): boo
   return true;
 }
 
+/**
+ * This person's ballot (`me`: their room id) one seq on as it is, an empty
+ * one before any dot, so the room sends it now: as a vote is first seen
+ * here, a facilitator's "N of M voted" counts this voter at once rather
+ * than at their next heartbeat. Only while the vote runs unrevealed.
+ * Returns whether it moved on.
+ */
+export function bumpMyBallot(me: string, now: number = Date.now()): boolean {
+  const st = useDotVoteStore.getState();
+  const vote = currentDotVote();
+  if (!vote || vote.revealed || vote.id !== st.voteId) return false;
+  const seq = Math.max(st.mySeq + 1, Math.floor(now));
+  const ballots = new Map(st.ballots);
+  const was = ballots.get(me);
+  const mine: Ballot = {
+    seq,
+    dots: was?.dots ?? {},
+    edits: was?.edits ?? false,
+    done: was?.done ?? !st.voting,
+  };
+  ballots.set(me, mine);
+  useDotVoteStore.setState({ ballots, mySeq: seq });
+  saveMyBallot(vote.id, me, mine);
+  return true;
+}
+
 /** This person's ballot as it goes on the wire, or null with no vote running. */
 export function myBallot(me: string, edits: boolean): Omit<BallotMessage, "v"> | null {
   const st = useDotVoteStore.getState();

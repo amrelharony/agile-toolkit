@@ -576,6 +576,10 @@ describe("in the room", () => {
     const { channel, sends } = mountRoom("cora", { readOnly: true, canVote: true });
     await ownerWithVote(channel);
     expect(vote()?.id).toBe("v1");
+    // Its empty ballot went as it saw the vote (PR 17): a second on, dots.
+    expect(ballotsSent(sends, "cora").map((b) => b.dots)).toEqual([{}]);
+    await run(channel, 1_000);
+    sends.mockClear();
     act(() => {
       setMyDots("cora", { a: 1 });
       setMyDots("cora", { a: 2 });
@@ -595,6 +599,9 @@ describe("in the room", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const { channel, sends } = mountRoom("eve");
     await ownerWithVote(channel);
+    // Past the empty ballot it sent as it saw the vote (PR 17).
+    await run(channel, 1_000);
+    sends.mockClear();
     await act(async () => {
       vi.advanceTimersByTime(10_000);
     });
@@ -610,6 +617,51 @@ describe("in the room", () => {
     await run(channel, 30);
     expect(ballotsSent(sends, "eve")).toHaveLength(1);
     hidden.mockRestore();
+  });
+
+  it("a voter sends an empty ballot as it first sees a vote, so a facilitator counts them at once (PR 17)", async () => {
+    const { channel, sends } = mountRoom("eve");
+    await ownerWithVote(channel);
+    // No heartbeat yet, no dot placed: one empty ballot, its seq on.
+    const sent = ballotsSent(sends, "eve");
+    expect(sent).toEqual([
+      expect.objectContaining({ voteId: "v1", by: "eve", dots: {}, edits: true }),
+    ]);
+    expect(sent[0].seq).toBeGreaterThan(0);
+    // The facilitator's "N of M voted" has Eve among those it waits for.
+    const ballots = new Map([["eve", { dots: sent[0].dots }]]);
+    const scope = new Set(["a", "b", "c"]);
+    expect(
+      dotVoteTurnout(ballots, aVote(), scope, { present: new Set(["eve"]), self: "owner" })
+    ).toEqual({ voted: 0, of: 2 });
+    // Seen again (its record re-sent), nothing more.
+    sends.mockClear();
+    await run(channel, 1_100);
+    expect(ballotsSent(sends, "eve")).toEqual([]);
+  });
+
+  it("a facilitator who starts a vote sends its record first, then its empty ballot (PR 17)", async () => {
+    const { channel, sends } = mountRoom("cofa");
+    const owner = sessionPeer("owner", channel, ownerRecord());
+    owner.sendSession();
+    await run(channel, 30);
+    act(() => void changeBoardSession({ vote: aVote({ id: "v2" }) }));
+    await run(channel, 30);
+    const order = sends.mock.calls
+      .filter(([by]) => by === "cofa")
+      .map(([, event, payload]) =>
+        event === "whiteboard:session"
+          ? (payload as { session: WhiteboardSession }).session.vote?.id
+            ? "record"
+            : "other"
+          : event === "whiteboard:ballot"
+            ? "ballot"
+            : "other"
+      )
+      .filter((e) => e !== "other");
+    expect(order).toEqual(["record", "ballot"]);
+    // A peer that learns of the vote from that record took the ballot.
+    expect(ballotsSent(sends, "cofa")[0]).toMatchObject({ voteId: "v2", dots: {} });
   });
 
   it("a voter sends its ballot to a joiner, after the record has gone", async () => {
@@ -1383,12 +1435,15 @@ describe("on the board", () => {
       const { channel, sends } = openBoard({ as: "cora", bottomRow: true });
       await ownerWithVote(channel);
       expect(slot()).toHaveTextContent("Voting · 3 left");
+      // Counted from the start (PR 17): an empty ballot as it saw the vote.
+      expect(ballotsSent(sends, "cora").map((b) => b.dots)).toEqual([{}]);
+      await run(channel, 1_000);
       fireEvent.click(
         within(objectEl("a")).getByRole("button", { name: / of your dots on Idea A, add one/ })
       );
       expect(slot()).toHaveTextContent("Voting · 2 left");
       await run(channel, 30);
-      expect(ballotsSent(sends, "cora").map((b) => b.dots)).toEqual([{ a: 1 }]);
+      expect(ballotsSent(sends, "cora").map((b) => b.dots)).toEqual([{}, { a: 1 }]);
       fireEvent.click(within(slot()).getByRole("button", { name: "Done voting" }));
       expect(within(objectEl("a")).queryByRole("button", { name: /dot/ })).toBeNull();
       expect(slot()).toHaveTextContent("Dot vote on");
@@ -1401,7 +1456,7 @@ describe("on the board", () => {
       expect(
         within(objectEl("a")).getByRole("button", { name: / of your dots on Idea A, add one/ })
       ).toHaveTextContent("●1");
-    });
+    }, 15_000);
 
     it("a viewer has no dots to place, and sees the results once revealed", async () => {
       const { channel, sends } = openBoard({ as: "vic", bottomRow: true });

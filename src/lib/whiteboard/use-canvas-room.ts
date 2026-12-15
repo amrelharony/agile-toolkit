@@ -69,7 +69,13 @@ import {
 import { reassertBoardSession, receiveBoardSession, useBoardSessionStore } from "./session-store";
 import { sessionForWire } from "./session-timer";
 import { BALLOT_VERSION, readBallotMessage, type BallotMessage } from "./dot-vote";
-import { currentDotVote, myBallot, receiveBallot, useDotVoteStore } from "./dot-vote-store";
+import {
+  bumpMyBallot,
+  currentDotVote,
+  myBallot,
+  receiveBallot,
+  useDotVoteStore,
+} from "./dot-vote-store";
 
 const HEARTBEAT_MS = 10_000;
 
@@ -1148,10 +1154,27 @@ export function useCanvasRoom({
     const offMine = useDotVoteStore.subscribe((st, prev) => {
       if (st.mySeq !== prev.mySeq) sendSoon();
     });
+    // A vote seen here for the first time (started here, or come in): this
+    // voter's ballot goes at once, an empty one before any dot, so a
+    // facilitator's "N of M voted" counts them now, not at their next
+    // heartbeat. A moment on, past the task that brought the vote: one
+    // started here has sent its record by then, and a ballot for a vote a
+    // peer hasn't seen is dropped there. A viewer never sends.
+    const offNewVote = useDotVoteStore.subscribe((st, prev) => {
+      const voteId = st.voteId;
+      if (voteId === null || voteId === prev.voteId) return;
+      queueMicrotask(() => {
+        if (!canVoteRef.current) return;
+        if (useBoardSessionStore.getState().boardId !== boardId) return;
+        if (useDotVoteStore.getState().voteId !== voteId) return;
+        bumpMyBallot(roomRef.current.userId);
+      });
+    });
     return () => {
       offBallot();
       offRequest();
       offMine();
+      offNewVote();
       if (pending !== null) clearTimeout(pending);
       answers.forEach((t) => clearTimeout(t));
       answers.clear();
