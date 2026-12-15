@@ -5,8 +5,9 @@
  * none) and its private words never leave it, so a reload would bring
  * its notes back from the room with no words. The stash keeps their
  * words, by board and by the guest's room id, until the reveal sends
- * them; the room (use-canvas-room's guardInbound) puts them back as the
- * blank copies come.
+ * them (each note's once it is on the board revealed: a guest back after
+ * the reveal gets the record before its notes); the room (use-canvas-
+ * room's guardInbound) puts them back as the blank copies come.
  *
  * Only ever this client's own notes (nextPrivateStash takes them by
  * `privateBy`): nobody else's words are here to keep.
@@ -111,14 +112,5 @@ export function writePrivateStash(
     else store?.setItem(privateStashKey(boardId, me), JSON.stringify(words));
   } catch {
     // Full or refused: the notes stay on the board as they are.
-  }
-}
-
-/** Forgets `me`'s stash on `boardId` (the reveal sent its words). */
-export function clearPrivateStash(boardId: string, me: string): void {
-  try {
-    storage()?.removeItem(privateStashKey(boardId, me));
-  } catch {
-    // Nothing to do.
   }
 }

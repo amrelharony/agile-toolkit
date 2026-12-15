@@ -708,6 +708,61 @@ describe("in the room", () => {
     expect(owner.find("e1")).toMatchObject({ content: SECRET, version: 2 });
   });
 
+  it("a guest back after the reveal sends its words: the record coming before its notes costs it none", async () => {
+    const first = mountRoom("eve", { guest: true });
+    const owner = new SessionPeer("owner", first.channel, {
+      boardId: BOARD,
+      anchor: "owner",
+      session: ownerRecord({ privateWriting: writing() }),
+    });
+    peers.push(owner);
+    owner.sendSession();
+    await run(first.channel, 30);
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject(note("e1", { privateBy: "eve", content: SECRET }))
+    );
+    await run(first.channel, 200);
+    expect(owner.find("e1")).toMatchObject({ content: "", privateBy: "eve" });
+    // Eve's tab goes (a phone puts it away), and the owner reveals while
+    // she's away: her note stays hidden, its words on her phone.
+    first.hook.unmount();
+    closeBoardSession(BOARD);
+    const revealed = { ...ownerRecord({ privateWriting: writing({ revealed: true }) }), epoch: 3 };
+
+    // Back: a join's answer brings the record first, taken at once, and
+    // her notes after it, at the next frame.
+    const second = mountRoom("eve", { guest: true });
+    second.channel.send("owner", "whiteboard:session", {
+      session: revealed,
+      by: "owner",
+      for: "eve",
+    });
+    await run(second.channel, 30);
+    expect(useBoardSessionStore.getState().session?.privateWriting).toMatchObject({
+      revealed: true,
+    });
+    second.channel.send("owner", "whiteboard:patch", {
+      upserted: [owner.find("e1")],
+      removed: [],
+      by: "owner",
+      at: new Date().toISOString(),
+      for: "eve",
+    });
+    await run(second.channel, 200);
+    // Her words come back from the stash, and go out revealed.
+    expect(find("e1")).toMatchObject({ content: SECRET, version: 2 });
+    expect(find("e1")).not.toHaveProperty("privateBy");
+    const out = sent<WhiteboardPatch>(second.sends, "whiteboard:patch", "eve")
+      .flatMap((p) => p.upserted)
+      .filter((o) => o.id === "e1");
+    expect(out.at(-1)).toMatchObject({ content: SECRET, version: 2 });
+    expect(out.at(-1)).not.toHaveProperty("privateBy");
+    // Sent, they leave the stash.
+    expect(localStorage.getItem(privateStashKey(BOARD, "eve"))).toBeNull();
+  });
+
   it("notes left hidden with no run: Reveal while their writers are here, Delete once all have gone", async () => {
     // A reload alone: no slot, so nothing is revealed by accident.
     const { channel, hook } = mountRoom("owner", {

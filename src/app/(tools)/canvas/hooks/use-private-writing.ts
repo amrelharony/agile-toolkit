@@ -10,7 +10,6 @@ import {
   revealedPrivateWriting,
 } from "@/lib/whiteboard/private-writing";
 import {
-  clearPrivateStash,
   nextPrivateStash,
   privateStashKey,
   readPrivateStash,
@@ -36,9 +35,12 @@ import { startBoardTimer } from "./use-session-timer";
  * - The reveal is each writer's own: every client sends its own private
  *   notes again, `privateBy` gone and one version on, as one change, for
  *   as long as the record says revealed (an old client that hid one again
- *   is answered with it revealed again), and forgets its stash.
+ *   is answered with it revealed again).
  * - A guest's words wait in its stash (lib/whiteboard/private-stash) for
- *   a reload. Only its own: the stash takes notes by `privateBy`.
+ *   a reload. Only its own: the stash takes notes by `privateBy`, and
+ *   lets each go once it is on the board revealed. Never all at once on
+ *   the reveal: a guest back after it has the record before its notes
+ *   (a join's answer), and they take their words from the stash.
  * - The status slot's line: a facilitator's count and Reveal while it is
  *   on; once it is off (a reload alone, a room that emptied: nothing is
  *   revealed by accident), what it left hidden, with Reveal while their
@@ -182,21 +184,18 @@ export function usePrivateWriting(opts: {
   }, [stash, boardId, selfId, objects]);
 
   // The reveal: this client's own notes go out with their words, as one
-  // change, whenever the record says revealed and one is still private.
+  // change, whenever the record says revealed and one is still private
+  // (a guest's back from the room after a reload too: the stash lets
+  // them go once they are out).
   useEffect(() => {
-    if (!slot?.revealed || !selfId) return;
-    if (stash && kept.current?.json !== "{}") {
-      clearPrivateStash(boardId, selfId);
-      kept.current = { key: privateStashKey(boardId, selfId), words: {}, json: "{}" };
-    }
-    if (!canEdit) return;
+    if (!slot?.revealed || !selfId || !canEdit) return;
     const mine = objects.filter(
       (o): o is WhiteboardSticky => o.type === "sticky" && isMyPrivate(o, selfId)
     );
     if (mine.length === 0) return;
     const now = new Date().toISOString();
     upsertMany(mine.map((o) => revealedCopy(o, selfId, now)));
-  }, [slot, selfId, boardId, stash, canEdit, objects, upsertMany]);
+  }, [slot, selfId, canEdit, objects, upsertMany]);
 
   const here = useRoomIdsHere(selfId);
   const notes = useMemo(() => hiddenNotes(objects, here), [objects, here]);
