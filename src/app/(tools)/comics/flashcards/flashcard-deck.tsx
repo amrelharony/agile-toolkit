@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
 import { playEventScene, useVisitOnce } from "@/lib/agent/mascot/event-scenes";
+import { isBookEp } from "@/lib/comics/entry";
 import type { StudyCard } from "@/lib/comics/types";
 import { ComicCover } from "../components/comic-card";
 import { useSwipe } from "../components/use-swipe";
@@ -22,8 +23,10 @@ function shuffled<T>(items: readonly T[]): T[] {
 }
 
 /**
- * The stories as flashcards: the title first, then the lesson and the question
- * to ask the team. One at a time, turned with a button, so it reads the same to
+ * The stories as flashcards: the title first, then the lesson (a weekly
+ * story's is headed "Field note", as on its page) and what to take to the
+ * team: a weekly story's "Try this week" line, else the question to ask (never
+ * an empty one). One at a time, turned with a button, so it reads the same to
  * a screen reader as to everyone else. On a touch screen a sideways swipe on
  * the card moves too. Nothing is kept.
  *
@@ -104,13 +107,22 @@ export function FlashcardDeck({ cards }: { cards: readonly StudyCard[] }) {
               {turned ? (
                 <>
                   <div>
-                    <h3 className="font-display font-semibold text-text">The lesson</h3>
+                    <h3 className="font-display font-semibold text-text">
+                      {isBookEp(card.ep) ? "The lesson" : "Field note"}
+                    </h3>
                     <p className="mt-1 text-sub">{card.lesson}</p>
                   </div>
-                  <div>
-                    <h3 className="font-display font-semibold text-text">Ask your team:</h3>
-                    <p className="mt-1 text-sub">{card.question}</p>
-                  </div>
+                  {card.tryAction ? (
+                    <div>
+                      <h3 className="font-display font-semibold text-text">Try this week</h3>
+                      <p className="mt-1 text-sub">{card.tryAction}</p>
+                    </div>
+                  ) : card.question.trim() ? (
+                    <div>
+                      <h3 className="font-display font-semibold text-text">Ask your team:</h3>
+                      <p className="mt-1 text-sub">{card.question}</p>
+                    </div>
+                  ) : null}
                 </>
               ) : (
                 <p className="text-sub">What does this story teach?</p>

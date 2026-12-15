@@ -21,6 +21,7 @@ import { isBackupKey } from "@/lib/data/backup";
 import {
   COUNTED_KEY,
   READING_KEY,
+  RETIRED_KEY,
   addSeconds,
   isLoveCounted,
   isLoved,
@@ -52,6 +53,7 @@ describe("parseStats", () => {
       events: ["view", "visitor"],
     });
     expect(parseStats({ ep: 999, events: ["time:5"] })).toEqual({ ep: 999, events: ["time:5"] });
+    expect(parseStats({ ep: 1626, events: ["view"] })).toEqual({ ep: 1626, events: ["view"] });
   });
 
   it("refuses book episodes, unknown events, repeats and too many", () => {
@@ -60,7 +62,7 @@ describe("parseStats", () => {
       [],
       "view",
       { ep: 26, events: ["view"] },
-      { ep: 1000, events: ["view"] },
+      { ep: 100_000, events: ["view"] },
       { ep: 30.5, events: ["view"] },
       { ep: "30", events: ["view"] },
       { ep: 30, events: [] },
@@ -150,6 +152,8 @@ describe("the reading record's views, loves and time", () => {
     // Restored on a second device, one love could be taken back twice.
     expect(isBackupKey(COUNTED_KEY)).toBe(false);
     expect(isBackupKey(READING_KEY)).toBe(true);
+    // The old weekly stories' reads, kept apart at the reset, travel like the record.
+    expect(isBackupKey(RETIRED_KEY)).toBe(true);
   });
 
   it("adds up active reading time", () => {

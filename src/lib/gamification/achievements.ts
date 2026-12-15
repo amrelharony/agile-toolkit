@@ -38,7 +38,7 @@ export const achievements: Achievement[] = [
   {
     id: "squad-question",
     title: "Over to the Team",
-    description: "Send a story's question to your retro.",
+    description: "Send a story to your retro.",
     category: "collaboration",
     xp: 75,
     icon: "MessagesSquare",

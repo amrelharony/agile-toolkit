@@ -4,7 +4,7 @@
  * them, so a reader never sees an error for a count.
  */
 
-import type { TapKind } from "./guess";
+import type { TapKind } from "./taps";
 
 export interface TapResult {
   counts: number[];

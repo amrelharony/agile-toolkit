@@ -15,7 +15,7 @@ export const revalidate = 600;
 // Out of search, like the book's episodes: their lessons are all here together.
 export const metadata: Metadata = comicMetadata({
   title: "Flashcards — Agile at Work",
-  description: "Each story's lesson and question, one card at a time.",
+  description: "Each story's lesson and one thing to take to your team, one card at a time.",
   canonical: FLASHCARDS_ROUTE,
   index: false,
 });
@@ -38,7 +38,7 @@ export default async function FlashcardsPage() {
     <ToolPageWrapper
       art={cardsArt}
       title="Flashcards"
-      description="Each story's lesson and question, one card at a time"
+      description="Each story's lesson and one thing to take to your team, one card at a time"
     >
       <FlashcardDeck cards={cards} />
     </ToolPageWrapper>

@@ -1,7 +1,7 @@
 "use client";
 
 import { Heart } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
 import { playEventScene, storyFeedbackKey, useVisitOnce } from "@/lib/agent/mascot/event-scenes";
@@ -81,15 +81,21 @@ function exclusive(ep: number, task: () => Promise<void>): Promise<void> {
  * so the button never changes width. The line beside it isn't a live region,
  * since it changes on mount for a returning reader; a press's outcome is
  * announced on its own.
+ *
+ * `children` sit right after the heart, before that line (the story's Share),
+ * so the line changing never moves them. On a phone the line takes a row of
+ * its own, so its length can't change the row's height after mount.
  */
 export function LoveButton({
   ep,
   initialLoves,
   initialReaders = 0,
+  children,
 }: {
   ep: number;
   initialLoves: number;
   initialReaders?: number;
+  children?: ReactNode;
 }) {
   const counting = useCounting();
   const [loved, setLovedState] = useState(false);
@@ -241,7 +247,8 @@ export function LoveButton({
         <Heart className={cn("size-5", loved && "fill-current")} aria-hidden="true" />
         Love this
       </Button>
-      <p className="text-sm text-sub">
+      {children}
+      <p className="text-sm text-sub max-sm:basis-full">
         {heartLine(shown, own, loved, uncounted)}
         {readersLine ? ` · ${readersLine}` : null}
       </p>

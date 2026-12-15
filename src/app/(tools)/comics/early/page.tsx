@@ -13,14 +13,13 @@ import {
   earlyComicHref,
   parseEp,
 } from "@/lib/comics/entry";
-import { NO_GUESS, type StoryGuessExtras } from "@/lib/comics/guess";
-import { getEarlyStory, getStoryGuess, listEarlyWeekly } from "@/lib/comics/store";
+import { getEarlyStory, listEarlyWeekly } from "@/lib/comics/store";
 import type { Story } from "@/lib/comics/types";
 import { hasVipAccess } from "@/lib/vip/access";
 import { comicMetadata } from "../comic-metadata";
 import { ComicCard } from "../components/comic-card";
 import { ComicPanels } from "../components/comic-panels";
-import { EpisodeNotes } from "../components/episode-notes";
+import { FieldNote } from "../components/field-note";
 import { RightsNotice } from "../components/rights-notice";
 import { SeenAtWork } from "../components/seen-at-work";
 import { releaseDayLabel } from "./release-day";
@@ -117,7 +116,7 @@ function NothingHere() {
   );
 }
 
-function EarlyStory({ story, guess }: { story: Story; guess: StoryGuessExtras }) {
+function EarlyStory({ story }: { story: Story }) {
   const readable = story.panels.length > 0;
   return (
     <ToolPageWrapper
@@ -125,18 +124,11 @@ function EarlyStory({ story, guess }: { story: Story; guess: StoryGuessExtras })
       title={story.title}
       description={`Episode ${story.ep}, by Amr Elharony. ${releaseDayLabel(story.releaseAt)}`}
     >
-      <div className="space-y-4">
-        <ComicPanels panels={story.panels} title={story.title} ep={story.ep} guess={guess.guess} />
-        <EpisodeNotes lesson={story.lesson} question={story.squadQuestion} />
+      {/* The public reader's column. Early reads aren't counted, so no read tracker. */}
+      <div className="mx-auto w-full max-w-[48rem] space-y-4">
+        <ComicPanels panels={story.panels} title={story.title} layout="strip" />
+        <FieldNote note={story.lesson} tryAction={story.tryAction} question={story.squadQuestion} />
         {readable ? <SeenAtWork ep={story.ep} /> : null}
-        {guess.tryAction ? (
-          <section aria-labelledby="try-heading" className="space-y-1">
-            <h2 id="try-heading" className="font-display font-semibold text-text">
-              Try it this week
-            </h2>
-            <p className="text-sub">{guess.tryAction}</p>
-          </section>
-        ) : null}
         <BackToEarly />
         <RightsNotice />
       </div>
@@ -154,9 +146,7 @@ export default async function EarlyComicsPage({ searchParams }: EarlyPageProps) 
     // Outside the attempt: redirect() works by throwing.
     if (found.status === "released") redirect(comicHref(ep));
     if (found.status !== "early") return <NothingHere />;
-    // Soft like the public page's: a story still reads without its guess.
-    const guess = await getStoryGuess(ep, { early: true }).catch(() => NO_GUESS);
-    return <EarlyStory story={found.story} guess={guess} />;
+    return <EarlyStory story={found.story} />;
   }
 
   const stories = await attempt(listEarlyWeekly);

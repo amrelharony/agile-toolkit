@@ -18,8 +18,10 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSquadAdminClient } from "@/lib/squads/server";
-import { NO_EXTRAS, pickableTool, readQuiz, type StoryExtras } from "./extras";
-import { NO_GUESS, readGuess, readTryAction, type StoryGuessExtras } from "./guess";
+import { NO_EXTRAS, pickableTool, type StoryExtras } from "./extras";
+import { readTryAction } from "./try-action";
+import { COVER_HEIGHT, COVER_WIDTH } from "./images";
+import { PAGE_SIZE, allPages, type OrderBy, type PageableQuery } from "./paged";
 import { NO_TOTALS, readTotals, type StoryTotals } from "./stats";
 import type {
   ComicCollection,
@@ -34,10 +36,18 @@ import type {
 /** Well under Vercel's limit, and short enough to give up and keep the last copy. */
 const READ_TIMEOUT_MS = 5_000;
 
+/**
+ * No cover_path: no story page needs it, and leaving it out keeps the story
+ * read working whether or not migration 0043 has run.
+ */
 const STORY_COLUMNS =
-  "ep,collection,title,lesson,squad_question,cast_names,themes,panels,share_path,book_page,release_at,updated_at";
-/** The first panel only: a gallery card has no business carrying the whole story. */
-const SUMMARY_COLUMNS = "ep,title,lesson,cast_names,themes,cover:panels->0,release_at,updated_at";
+  "ep,collection,source_id,title,lesson,squad_question,try_action,cast_names,themes,panels,share_path,book_page,release_at,updated_at";
+/**
+ * The cover card (0043) and the first panel only, the panel for a story with no
+ * cover: a gallery card has no business carrying the whole story.
+ */
+const SUMMARY_COLUMNS =
+  "ep,source_id,title,lesson,cast_names,themes,cover_path,cover:panels->0,release_at,updated_at";
 
 interface QueryResult<T> {
   data: T | null;
@@ -76,6 +86,27 @@ async function read<T>(
   }
 }
 
+/**
+ * Every row of a list read, a page at a time (lib/comics/paged): PostgREST
+ * answers 1000 rows at most, and there are well over a thousand weekly
+ * stories. A failed page is an error like any other read's, so `read` throws.
+ */
+async function everyPage<T>(
+  query: () => PageableQuery<T>,
+  order: readonly [OrderBy, ...OrderBy[]],
+  keyOf: (row: T) => string
+): Promise<QueryResult<T[]>> {
+  let failure: unknown = null;
+  const data = await allPages(query, order, keyOf, (error) => {
+    failure = error;
+  });
+  if (data) return { data, error: null };
+  const message = (failure as { message?: unknown } | null)?.message;
+  return { data: null, error: { message: typeof message === "string" ? message : "no rows" } };
+}
+
+const byEp = (row: { ep: unknown }) => String(row.ep);
+
 const isString = (v: unknown): v is string => typeof v === "string";
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter(isString) : []);
 
@@ -91,6 +122,16 @@ function toCover(raw: unknown): StoryCover | null {
   if (!p || !isString(p.pathSmall)) return null;
   if (typeof p.width !== "number" || typeof p.height !== "number") return null;
   return { pathSmall: p.pathSmall, width: p.width, height: p.height };
+}
+
+/**
+ * A card's picture: the story's cover when it has one, else its first panel.
+ * Migration 0043 checks the path's form, and every cover is one size.
+ */
+function toCardCover(coverPath: unknown, panel: unknown): StoryCover | null {
+  return isString(coverPath) && coverPath
+    ? { pathSmall: coverPath, width: COVER_WIDTH, height: COVER_HEIGHT }
+    : toCover(panel);
 }
 
 /** A panel missing its art is dropped rather than shown as a broken image. */
@@ -122,6 +163,9 @@ interface StoryRow {
   panels: unknown;
   share_path: string | null;
   book_page: number | null;
+  /** Both read as none when missing or malformed. */
+  source_id?: string | null;
+  try_action?: unknown;
   release_at: string;
   updated_at: string;
 }
@@ -138,6 +182,8 @@ function toStory(row: StoryRow): Story {
     panels: toPanels(row.panels),
     sharePath: row.share_path,
     bookPage: row.book_page,
+    sourceId: isString(row.source_id) ? row.source_id : null,
+    tryAction: readTryAction(row.try_action),
     releaseAt: row.release_at,
     updatedAt: row.updated_at,
   };
@@ -159,10 +205,13 @@ export async function getReleasedStory(ep: number): Promise<Story | null> {
 
 interface SummaryRow {
   ep: number;
+  source_id?: string | null;
   title: string;
   lesson: string;
   cast_names: unknown;
   themes: unknown;
+  cover_path?: unknown;
+  /** The first panel. */
   cover: unknown;
   release_at: string;
   updated_at: string;
@@ -175,73 +224,42 @@ function toSummary(row: SummaryRow): StorySummary {
     lesson: row.lesson,
     castNames: strings(row.cast_names),
     themes: strings(row.themes),
-    cover: toCover(row.cover),
+    sourceId: isString(row.source_id) ? row.source_id : null,
+    cover: toCardCover(row.cover_path, row.cover),
     releaseAt: row.release_at,
     updatedAt: row.updated_at,
   };
 }
 
 /**
- * A released story's quiz and own tool (migration 0033). Unlike the reads here,
- * a failure is "none": they're extras, and until that migration runs the
- * columns don't exist at all. The story read on the same page still throws in
- * an outage, and that's what keeps the page's last good copy.
+ * A released story's own tool (migration 0033). Unlike the reads here, a
+ * failure is "none": it's an extra, and until that migration runs the column
+ * doesn't exist at all. The story read on the same page still throws in an
+ * outage, and that's what keeps the page's last good copy.
  */
 export async function getStoryExtras(ep: number): Promise<StoryExtras> {
   try {
-    const row = await read<{ quiz: unknown; try_tool: unknown } | null>(
-      null,
-      (client, now, signal) =>
-        client
-          .from("comic_stories")
-          .select("quiz,try_tool")
-          .eq("ep", ep)
-          .lte("release_at", now)
-          .abortSignal(signal)
-          .maybeSingle<{ quiz: unknown; try_tool: unknown }>()
+    const row = await read<{ try_tool: unknown } | null>(null, (client, now, signal) =>
+      client
+        .from("comic_stories")
+        .select("try_tool")
+        .eq("ep", ep)
+        .lte("release_at", now)
+        .abortSignal(signal)
+        .maybeSingle<{ try_tool: unknown }>()
     );
     if (!row) return NO_EXTRAS;
     const tryTool =
       typeof row.try_tool === "string" && pickableTool(row.try_tool) ? row.try_tool : null;
-    return { quiz: readQuiz(row.quiz), tryTool };
+    return { tryTool };
   } catch {
     return NO_EXTRAS;
   }
 }
 
 /**
- * A story's guess and "Try it this week" line (migration 0035), read the same
- * soft way as getStoryExtras. Only the live columns: an import's drafts stay
- * out of every page until the owner approves them. `early` is for the VIP page
- * only, after its access check, and reaches the same window as getEarlyStory.
- */
-export async function getStoryGuess(
-  ep: number,
-  { early = false }: { early?: boolean } = {}
-): Promise<StoryGuessExtras> {
-  try {
-    const row = await read<{ guess: unknown; try_action: unknown } | null>(
-      null,
-      (client, now, signal) =>
-        client
-          .from("comic_stories")
-          .select("guess,try_action")
-          .eq("ep", ep)
-          .eq("collection", "weekly")
-          .lte("release_at", early ? earlyUntil(now) : now)
-          .abortSignal(signal)
-          .maybeSingle<{ guess: unknown; try_action: unknown }>()
-    );
-    if (!row) return NO_GUESS;
-    return { guess: readGuess(row.guess), tryAction: readTryAction(row.try_action) };
-  } catch {
-    return NO_GUESS;
-  }
-}
-
-/**
  * One story's anonymous totals (migration 0036): the heart's count and "Read by
- * N readers". Soft like getStoryGuess: before the migration runs, or in an
+ * N readers". Soft like getStoryExtras: before the migration runs, or in an
  * outage, the page shows no counts rather than failing.
  */
 export async function getStoryTotals(ep: number): Promise<StoryTotals> {
@@ -263,13 +281,17 @@ export async function getStoryTotals(ep: number): Promise<StoryTotals> {
 /** Every story's totals, for Readers' favourites. Soft: empty on any failure. */
 export async function listStoryTotals(): Promise<Map<number, StoryTotals>> {
   try {
-    const rows = await read<Record<string, unknown>[]>(
-      [],
-      (client, _now, signal) =>
+    const rows = await read<Record<string, unknown>[]>([], (client, _now, signal) =>
+      everyPage<Record<string, unknown>>(
         // An untyped RPC: its rows are read field by field in readTotals.
-        client.rpc("comic_story_totals").abortSignal(signal) as unknown as PromiseLike<
-          QueryResult<Record<string, unknown>[]>
-        >
+        () =>
+          client.rpc("comic_story_totals").abortSignal(signal) as unknown as PageableQuery<
+            Record<string, unknown>
+          >,
+        // One row per story (it groups by ep), so the number alone is a total order.
+        [["ep", "asc"]],
+        (row) => String(row.ep)
+      )
     );
     return new Map(
       rows
@@ -281,39 +303,72 @@ export async function listStoryTotals(): Promise<Map<number, StoryTotals>> {
   }
 }
 
-/** Released weekly stories, newest first. The book stays out by design. */
+/** Newest first; the number breaks a tie between stories out at the same time. */
+const NEWEST_FIRST: readonly [OrderBy, ...OrderBy[]] = [
+  ["release_at", "desc"],
+  ["ep", "desc"],
+];
+const LOWEST_FIRST: readonly [OrderBy, ...OrderBy[]] = [["ep", "asc"]];
+
+/**
+ * Released weekly stories, newest first. The book stays out by design. With a
+ * limit it's one read; the whole list (the gallery, the sitemap) takes pages.
+ */
 export async function listReleasedWeekly(limit?: number): Promise<StorySummary[]> {
   const rows = await read<SummaryRow[]>([], (client, now, signal) => {
-    const query = client
-      .from("comic_stories")
-      .select(SUMMARY_COLUMNS)
-      .eq("collection", "weekly")
-      .lte("release_at", now)
-      .order("release_at", { ascending: false })
-      .order("ep", { ascending: false });
-    return (limit ? query.limit(limit) : query).abortSignal(signal).returns<SummaryRow[]>();
+    const query = () =>
+      client
+        .from("comic_stories")
+        .select(SUMMARY_COLUMNS)
+        .eq("collection", "weekly")
+        .lte("release_at", now)
+        .abortSignal(signal)
+        .returns<SummaryRow[]>();
+    if (limit && limit <= PAGE_SIZE) {
+      return query()
+        .order("release_at", { ascending: false })
+        .order("ep", { ascending: false })
+        .limit(limit);
+    }
+    return everyPage(query, NEWEST_FIRST, byEp);
   });
-  return rows.map(toSummary);
+  return (limit ? rows.slice(0, limit) : rows).map(toSummary);
 }
 
-/** What a flashcard needs of a released weekly story, oldest first. */
+type StudyRow = {
+  ep: number;
+  title: string;
+  lesson: string;
+  squad_question: string;
+  try_action?: unknown;
+  cover: unknown;
+};
+
+/**
+ * What a flashcard needs of a released weekly story, oldest first: a weekly
+ * edition's back shows its Try line, since its question is empty.
+ */
 export async function listStudyCards(): Promise<StudyCard[]> {
-  const rows = await read<
-    { ep: number; title: string; lesson: string; squad_question: string; cover: unknown }[]
-  >([], (client, now, signal) =>
-    client
-      .from("comic_stories")
-      .select("ep,title,lesson,squad_question,cover:panels->0")
-      .eq("collection", "weekly")
-      .lte("release_at", now)
-      .order("ep", { ascending: true })
-      .abortSignal(signal)
+  const rows = await read<StudyRow[]>([], (client, now, signal) =>
+    everyPage(
+      () =>
+        client
+          .from("comic_stories")
+          .select("ep,title,lesson,squad_question,try_action,cover:panels->0")
+          .eq("collection", "weekly")
+          .lte("release_at", now)
+          .abortSignal(signal)
+          .returns<StudyRow[]>(),
+      LOWEST_FIRST,
+      byEp
+    )
   );
   return rows.map((row) => ({
     ep: row.ep,
     title: row.title,
     lesson: row.lesson,
     question: row.squad_question,
+    tryAction: readTryAction(row.try_action),
     cover: toCover(row.cover),
   }));
 }
@@ -321,14 +376,18 @@ export async function listStudyCards(): Promise<StudyCard[]> {
 /** Released episode numbers in a collection, lowest first. */
 export async function listReleasedEps(collection: ComicCollection): Promise<number[]> {
   const rows = await read<{ ep: number }[]>([], (client, now, signal) =>
-    client
-      .from("comic_stories")
-      .select("ep")
-      .eq("collection", collection)
-      .lte("release_at", now)
-      .order("ep", { ascending: true })
-      .abortSignal(signal)
-      .returns<{ ep: number }[]>()
+    everyPage(
+      () =>
+        client
+          .from("comic_stories")
+          .select("ep")
+          .eq("collection", collection)
+          .lte("release_at", now)
+          .abortSignal(signal)
+          .returns<{ ep: number }[]>(),
+      LOWEST_FIRST,
+      byEp
+    )
   );
   return rows.map((row) => row.ep);
 }
@@ -360,17 +419,24 @@ function earlySince(now: string): string {
  * bound can match it, and a story further ahead stays out of reach.
  */
 export async function listEarlyWeekly(): Promise<StorySummary[]> {
+  // A few weeks' worth, but paged all the same: nothing caps how many share a date.
   const rows = await read<SummaryRow[]>([], (client, now, signal) =>
-    client
-      .from("comic_stories")
-      .select(SUMMARY_COLUMNS)
-      .eq("collection", "weekly")
-      .gt("release_at", earlySince(now))
-      .lte("release_at", earlyUntil(now))
-      .order("release_at", { ascending: true })
-      .order("ep", { ascending: true })
-      .abortSignal(signal)
-      .returns<SummaryRow[]>()
+    everyPage(
+      () =>
+        client
+          .from("comic_stories")
+          .select(SUMMARY_COLUMNS)
+          .eq("collection", "weekly")
+          .gt("release_at", earlySince(now))
+          .lte("release_at", earlyUntil(now))
+          .abortSignal(signal)
+          .returns<SummaryRow[]>(),
+      [
+        ["release_at", "asc"],
+        ["ep", "asc"],
+      ],
+      byEp
+    )
   );
   return rows.map(toSummary);
 }

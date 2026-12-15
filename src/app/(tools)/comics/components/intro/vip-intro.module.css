@@ -202,12 +202,13 @@
 }
 
 /* The covers rise as one stack, then fan out from their bottom edges to the
-   places vip-intro.tsx gives each (--fan-x, --fan-y, --fan-tilt). The bottom
-   margin leaves room for the outer covers' lower corners. */
+   places vip-intro.tsx gives each (--fan-x, --fan-y, --fan-tilt). Each is in
+   the story cards' 1200:630 shape, which a story's 768 x 403 cover fills. The
+   bottom margin leaves room for the outer covers' lower corners. */
 .fan {
   position: relative;
   width: min(48%, 17rem);
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1200 / 630;
   margin-bottom: 5%;
 }
 

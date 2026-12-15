@@ -28,7 +28,7 @@ import {
   ReadTracker,
 } from "@/app/(tools)/comics/components/story-actions";
 import { SeenAtWork } from "@/app/(tools)/comics/components/seen-at-work";
-import { StoryNav } from "@/app/(tools)/comics/components/story-nav";
+import { ShareStoryButton } from "@/app/(tools)/comics/components/share-story-button";
 import { ToolLink } from "@/app/(tools)/comics/components/tool-link";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useMascotStore } from "@/lib/agent/mascot/store";
@@ -118,7 +118,7 @@ describe("a share", () => {
   it("counts a share that went, never a dismissed share sheet", async () => {
     const share = vi.fn(async () => {});
     Object.defineProperty(navigator, "share", { configurable: true, value: share });
-    render(<StoryNav ep={30} title="Return Address" prevEp={null} nextEp={null} />);
+    render(<ShareStoryButton ep={30} title="Return Address" />);
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Share a link" }));
     });
@@ -129,6 +129,17 @@ describe("a share", () => {
       fireEvent.click(screen.getByRole("button", { name: "Share a link" }));
     });
     expect(beacon).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts nothing for a book episode's share", async () => {
+    const share = vi.fn(async () => {});
+    Object.defineProperty(navigator, "share", { configurable: true, value: share });
+    render(<ShareStoryButton ep={12} title="But You Were Closed!" variant="ghost" />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Share a link" }));
+    });
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(beacon).not.toHaveBeenCalled();
   });
 
   describe("and Amr", () => {
@@ -148,9 +159,7 @@ describe("a share", () => {
       const share = vi.fn(async () => {});
       share.mockRejectedValueOnce(new Error("AbortError"));
       Object.defineProperty(navigator, "share", { configurable: true, value: share });
-      const { unmount } = render(
-        <StoryNav ep={30} title="Return Address" prevEp={null} nextEp={null} />
-      );
+      const { unmount } = render(<ShareStoryButton ep={30} title="Return Address" />);
       await press();
       expect(queue()).toEqual([]);
       await press();
@@ -158,7 +167,7 @@ describe("a share", () => {
       await press();
       expect(queue()).toEqual([offer]);
       unmount();
-      render(<StoryNav ep={30} title="Return Address" prevEp={null} nextEp={null} />);
+      render(<ShareStoryButton ep={30} title="Return Address" />);
       await press();
       expect(queue()).toEqual([offer, offer]);
     });
@@ -168,7 +177,7 @@ describe("a share", () => {
       writeText.mockRejectedValueOnce(new Error("denied"));
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
       Object.defineProperty(document, "execCommand", { configurable: true, value: () => false });
-      render(<StoryNav ep={31} title="Return Address" prevEp={null} nextEp={null} />);
+      render(<ShareStoryButton ep={31} title="Return Address" />);
       await press();
       expect(queue()).toEqual([]);
       await press();

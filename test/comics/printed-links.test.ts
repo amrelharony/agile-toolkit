@@ -9,6 +9,7 @@ import {
   arrivalSource,
   comicRewritePath,
   isBookEp,
+  isEditionSourceId,
   parseEp,
   thankSomeoneHref,
 } from "@/lib/comics/entry";
@@ -178,7 +179,8 @@ describe("/comics addresses", () => {
     ["a plus sign", "?ep=%2B1"],
     ["a decimal", "?ep=1.5"],
     ["too long", "?ep=012"],
-    ["past the range", "?ep=1000"],
+    ["past the range", "?ep=100000"],
+    ["a padded big number", "?ep=01626"],
     ["repeated", "?ep=01&ep=02"],
     ["space padded", "?ep=%2001"],
     ["a source alone", "?src=poster"],
@@ -194,6 +196,8 @@ describe("parsers", () => {
     expect(parseEp("26")).toBe(26);
     expect(parseEp("27")).toBe(27);
     expect(parseEp("999")).toBe(999);
+    expect(parseEp("1626")).toBe(1626);
+    expect(parseEp("99999")).toBe(99_999);
     expect(parseEp(["07"])).toBe(7);
     expect(isBookEp(26)).toBe(true);
     expect(isBookEp(27)).toBe(false);
@@ -242,5 +246,27 @@ describe("parsers", () => {
   it("links an episode's kudos to its printed card, padded like the print", () => {
     expect(thankSomeoneHref(7)).toBe("/kudos?ep=07&src=comics");
     expect(thankSomeoneHref(26)).toBe("/kudos?ep=26&src=comics");
+  });
+
+  it.each(["AAW-001", "AAW-004", "AAW-1626", "AAW-100000"])("%s is a weekly edition", (id) => {
+    expect(isEditionSourceId(id)).toBe(true);
+  });
+
+  it.each([
+    null,
+    undefined,
+    "",
+    "AAW-29",
+    "AAW-",
+    "aaw-004",
+    "N001",
+    " AAW-004",
+    "AAW-004 ",
+    "AAW-0x1",
+    // The old stories' ids, from the PDF extract: never an edition.
+    "AAW-N001",
+    "AAW-N104",
+  ])("%j is not a weekly edition", (id) => {
+    expect(isEditionSourceId(id)).toBe(false);
   });
 });

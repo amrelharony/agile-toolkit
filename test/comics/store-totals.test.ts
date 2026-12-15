@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
   calls: [] as unknown[][],
   data: null as unknown,
   error: null as { message: string } | null,
+  orders: [] as string[],
+  ranges: [] as [number, number][],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -18,7 +20,26 @@ vi.mock("@/lib/squads/server", () => ({
   getSquadAdminClient: () => ({
     rpc: (...args: unknown[]) => {
       h.calls.push(args);
-      return { abortSignal: async () => ({ data: h.data, error: h.error }) };
+      let page: [number, number] | null = null;
+      const chain = {
+        abortSignal: () => chain,
+        order: (column: string) => {
+          h.orders.push(column);
+          return chain;
+        },
+        // PostgREST's cap: 1000 rows at most, whatever the range.
+        range: (from: number, to: number) => {
+          h.ranges.push([from, to]);
+          page = [from, Math.min(to, from + 999)];
+          return chain;
+        },
+        then: (resolve: (value: unknown) => unknown) =>
+          resolve({
+            data: page && Array.isArray(h.data) ? h.data.slice(page[0], page[1] + 1) : h.data,
+            error: h.error,
+          }),
+      };
+      return chain;
     },
   }),
 }));
@@ -30,6 +51,8 @@ beforeEach(() => {
   h.calls = [];
   h.data = null;
   h.error = null;
+  h.orders = [];
+  h.ranges = [];
 });
 
 describe("getStoryTotals", () => {
@@ -67,6 +90,18 @@ describe("listStoryTotals", () => {
     expect(totals.get(30)?.loves).toBe(6);
     expect(totals.get(31)?.loves).toBe(2);
     expect(h.calls).toEqual([["comic_story_totals"]]);
+  });
+
+  it("reads every story's sums past 1000, in number order a page at a time", async () => {
+    h.data = Array.from({ length: 1626 }, (_, i) => ({ ep: 27 + i, loves: i }));
+    const totals = await listStoryTotals();
+    expect(totals.size).toBe(1626);
+    expect(totals.get(1652)?.loves).toBe(1625);
+    expect(h.orders).toEqual(["ep", "ep"]);
+    expect(h.ranges).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
   });
 
   it("is empty when the read fails", async () => {

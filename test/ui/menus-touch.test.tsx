@@ -117,6 +117,7 @@ describe("the comics Theme filter, with the canon's long theme names", () => {
     lesson: "Lesson",
     castNames: ["Amr"],
     themes,
+    sourceId: null,
     cover: null,
     releaseAt: "2026-11-01T07:00:00.000Z",
     updatedAt: "2026-11-01T07:00:00.000Z",

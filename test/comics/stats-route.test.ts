@@ -60,7 +60,6 @@ const post = (body: unknown, extra: Record<string, string> = {}, sameIp = false)
   );
 
 const released = (over: Record<string, unknown> = {}) => ({
-  guess: null,
   release_at: new Date(Date.now() - DAY).toISOString(),
   collection: "weekly",
   ...over,

@@ -51,8 +51,9 @@ export function BookIntro({ latest }: { latest: BookIntroStory | null }) {
 }
 
 /**
- * What the cover opens onto: the story's first panel with its title lettered
- * under it, the title alone while it has no art, or a blank page for Amr.
+ * What the cover opens onto: the story's cover (its first panel when it has no
+ * cover of its own) with its title lettered under it, the title alone while it
+ * has no art, or a blank page for Amr.
  */
 function InsidePage({ latest }: { latest: BookIntroStory | null }) {
   if (!latest) return <div className={styles.inside} />;

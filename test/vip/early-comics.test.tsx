@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 
 const KEY = "testkey12345";
@@ -61,12 +61,17 @@ type Row = Record<string, unknown>;
 
 const iso = (offsetDays: number) => new Date(NOW + offsetDays * DAY).toISOString();
 
+const weekly = (collection: string) => collection === "weekly";
+
 const row = (ep: number, collection: string, release_at: string | null): Row => ({
   ep,
   collection,
+  // Edition n is episode 26 + n.
+  source_id: weekly(collection) ? `AAW-${String(ep - 26).padStart(3, "0")}` : null,
   title: `Story ${ep}`,
   lesson: `Lesson ${ep}`,
   squad_question: `Question ${ep}`,
+  try_action: weekly(collection) ? `Try ${ep}` : null,
   cast_names: ["Amr"],
   themes: ["T01"],
   panels: [
@@ -127,6 +132,7 @@ function fakeClient(rows: Row[]) {
           return builder;
         },
         limit: () => builder,
+        range: () => builder,
         abortSignal: () => builder,
         returns: () => builder,
         maybeSingle() {
@@ -174,6 +180,18 @@ describe("listEarlyWeekly", () => {
     expect(first.cover?.pathSmall).toBe("s/30-768.webp");
     expect(first).not.toHaveProperty("panels");
   });
+
+  it("shows a story's cover on its card when it has one, else its first panel", async () => {
+    const coverPath = "0b9f6c1e-3a4d-4c2b-9e8f-1a2b3c4d5e6f.webp";
+    h.client = fakeClient(ROWS.map((r) => (r.ep === 31 ? { ...r, cover_path: coverPath } : r)));
+    const cards = await listEarlyWeekly();
+    expect(cards.map((s) => [s.ep, s.sourceId, s.cover?.pathSmall])).toEqual([
+      [30, "AAW-004", "s/30-768.webp"],
+      [31, "AAW-005", coverPath],
+      [32, "AAW-006", "s/32-768.webp"],
+    ]);
+    expect(cards[1].cover).toEqual({ pathSmall: coverPath, width: 768, height: 403 });
+  });
 });
 
 describe("getEarlyStory", () => {
@@ -181,6 +199,14 @@ describe("getEarlyStory", () => {
     const found = await getEarlyStory(31);
     expect(found.status).toBe("early");
     if (found.status === "early") expect(found.story.panels).toHaveLength(1);
+  });
+
+  it("brings the story's Try line and the id it was imported under", async () => {
+    const found = await getEarlyStory(31);
+    expect(found).toMatchObject({
+      status: "early",
+      story: { sourceId: "AAW-005", tryAction: "Try 31" },
+    });
   });
 
   it("calls a released story released, without its content", async () => {
@@ -272,9 +298,33 @@ describe("/comics/early", () => {
     render(await open("31"));
     expect(screen.getByRole("heading", { level: 1, name: "Story 31" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Panel of 31" })).toBeInTheDocument();
-    expect(screen.getByText("Lesson 31")).toBeInTheDocument();
-    expect(screen.getByText("Question 31")).toBeInTheDocument();
+    // The field note, with this week's Try line in the question's place.
+    const note = within(screen.getByRole("region", { name: "Field note" }));
+    expect(note.getByText("Lesson 31")).toBeInTheDocument();
+    expect(note.getByRole("heading", { level: 3, name: "Try this week" })).toBeInTheDocument();
+    expect(note.getByText("Try 31")).toBeInTheDocument();
+    expect(screen.queryByText("Question 31")).toBeNull();
+    expect(screen.queryByRole("heading", { name: /Try it this week/ })).toBeNull();
     expect(screen.getByText(/private property of this website/)).toBeInTheDocument();
+    // In the public reader's column, with no share, heart or story buttons, and no read counted.
+    const column = screen.getByRole("region", { name: "Comic panels" }).parentElement!;
+    expect(column.className.split(/\s+/)).toEqual(
+      expect.arrayContaining(["mx-auto", "w-full", "max-w-[48rem]"])
+    );
+    expect(column.contains(screen.getByRole("region", { name: "Field note" }))).toBe(true);
+    expect(screen.queryByRole("button", { name: "Share a link" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Love this" })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Stories" })).toBeNull();
+    expect(document.querySelector("[data-story-end]")).toBeNull();
+  });
+
+  it("keeps an older early story's question, as Ask your team", async () => {
+    h.client = fakeClient([{ ...row(31, "weekly", iso(8)), try_action: null }]);
+    render(await open("31"));
+    const note = within(screen.getByRole("region", { name: "Field note" }));
+    expect(note.getByRole("heading", { level: 3, name: "Ask your team:" })).toBeInTheDocument();
+    expect(note.getByText("Question 31")).toBeInTheDocument();
+    expect(note.queryByRole("heading", { name: "Try this week" })).toBeNull();
   });
 
   it("sends a released number to its public address", async () => {

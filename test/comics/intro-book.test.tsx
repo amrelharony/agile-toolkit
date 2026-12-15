@@ -61,6 +61,7 @@ const summary = (ep: number, title: string, cover: StoryCover | null = COVER): S
   lesson: `Lesson of ${title}`,
   castNames: ["Amr"],
   themes: ["T01"],
+  sourceId: null,
   cover,
   releaseAt: "2026-10-26T07:00:00.000Z",
   updatedAt: "2026-10-26T07:00:00.000Z",
@@ -296,7 +297,7 @@ describe("the book intro's timing", () => {
 
   it("lets a short landscape page's wider window outrank the base one", () => {
     // Same specificity, so the later rule wins: the override has to follow.
-    const base = css.search(/\n\.window \{[^}]*aspect-ratio: 3 \/ 2;/);
+    const base = css.search(/\n\.window \{[^}]*aspect-ratio: 1200 \/ 630;/);
     const landscape = css.search(
       /@media \(orientation: landscape\) and \(max-height: 540px\) \{\s*\.window \{\s*aspect-ratio: 2 \/ 1;/
     );

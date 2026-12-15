@@ -33,6 +33,7 @@ const STORY: StorySummary = {
   lesson: "An early lesson.",
   castNames: [],
   themes: [],
+  sourceId: null,
   cover: null,
   releaseAt: "2026-11-08T07:00:00.000Z",
   updatedAt: "2026-11-01T07:00:00.000Z",

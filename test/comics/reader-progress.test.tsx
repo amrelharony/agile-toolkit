@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { READING_KEY, READ_EVENT } from "@/lib/comics/reading";
+import { READING_KEY, READ_EVENT, RETIRED_KEY } from "@/lib/comics/reading";
 
 const h = vi.hoisted(() => ({ vip: false }));
 vi.mock("@/lib/vip/use-vip-hint", () => ({ useVipHint: () => h.vip }));
@@ -26,6 +26,18 @@ const STORIES = [
 
 function reading(read: Record<number, string>) {
   localStorage.setItem(READING_KEY, JSON.stringify({ read, sent: {}, asked: {} }));
+}
+
+/** Reads of old weekly stories, moved out of the record when the new editions came. */
+function retired(reads: Record<number, string>, seconds = 0) {
+  localStorage.setItem(
+    RETIRED_KEY,
+    JSON.stringify({
+      at: "2026-11-08T07:00:00.000Z",
+      reads: Object.entries(reads).map(([ep, at]) => ({ ep: Number(ep), at })),
+      seconds,
+    })
+  );
 }
 
 beforeEach(() => {
@@ -89,6 +101,28 @@ describe("Your reading, on /comics", () => {
     render(<ReaderProgress cast={CAST} stories={STORIES} />);
     expect(screen.getByText("Stories read: 2")).toBeTruthy();
     expect(screen.getByText("Time reading: 1 h 5 min")).toBeTruthy();
+  });
+
+  it("counts the old stories retired at the reset in the reading, the streak and the time", () => {
+    retired({ 27: "2026-10-28T09:00:00.000Z", 28: "2026-11-03T09:00:00.000Z" }, 1800);
+    localStorage.setItem(
+      READING_KEY,
+      JSON.stringify({ read: { 29: "2026-11-10T09:00:00.000Z" }, seconds: { 29: 600 } })
+    );
+    render(<ReaderProgress cast={CAST} stories={STORIES} />);
+    expect(screen.getByText("Stories read: 3")).toBeTruthy();
+    expect(screen.getByText("Weeks in a row: 3")).toBeTruthy();
+    expect(screen.getByText("Time reading: 40 min")).toBeTruthy();
+    // Story 29's cast only: 27 and 28 now name other stories, with another cast.
+    expect(screen.getByText("Cast met: 2 of 4")).toBeTruthy();
+  });
+
+  it("meets nobody in a story retired at the reset", () => {
+    retired({ 27: "2026-11-10T09:00:00.000Z" });
+    render(<ReaderProgress cast={CAST} stories={STORIES} />);
+    expect(screen.getByText("Stories read: 1")).toBeTruthy();
+    expect(screen.getByText("Weeks in a row: 1")).toBeTruthy();
+    expect(screen.getByText("Cast met: 0 of 4")).toBeTruthy();
   });
 
   it("lists the stories this browser loves, newest love first", () => {
@@ -155,5 +189,11 @@ describe("the streak at the end of a story", () => {
       window.dispatchEvent(new CustomEvent(READ_EVENT));
     });
     expect(screen.getByText("Weeks in a row: 1. A new story comes out every Sunday.")).toBeTruthy();
+  });
+
+  it("keeps a reader's streak from the stories retired at the reset", () => {
+    retired({ 27: "2026-11-03T09:00:00.000Z", 28: "2026-11-09T09:00:00.000Z" });
+    render(<StreakNote />);
+    expect(screen.getByText("Weeks in a row: 2. A new story comes out every Sunday.")).toBeTruthy();
   });
 });

@@ -1503,8 +1503,6 @@ export const EVENT_SCENES = {
   guestbook: "x016.sent",
   /** The first love given or Seen this at work answer on a story, on a visit. */
   feedback: "x017.card",
-  /** The reader's own guess at the hidden panel, the same whichever they pick. */
-  guess: "x018",
   /** A Squad Session started. */
   squadKit: "x021",
   /** Dragged from the bottom right to the bottom left (the move it draws), once he has landed. */

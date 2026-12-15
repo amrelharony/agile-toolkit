@@ -3,12 +3,12 @@
  * theme and character, and a print score for choosing stories for a printed
  * volume. Pure, from sums the database works out of the anonymous weekly totals
  * (migration 0036: comic_story_insight_totals, comic_story_weekly_totals), the
- * guess and "Seen this at work?" totals (0035) and the stories themselves.
+ * "Seen this at work?" totals (0035) and the stories themselves. Only "seen"
+ * taps count: the retired guess's rows are ignored.
  *
  * Two periods: all time, or each story's first four weeks from its release
  * week, which compares an old story and a new one on the same footing; the
- * database sums both. Taps keep no dates, so guesses and "seen" answers are all
- * time in both.
+ * database sums both. "Seen" taps keep no dates, so they are all time in both.
  */
 
 import { THEME_LABELS } from "./themes";
@@ -49,8 +49,6 @@ export interface InsightStory {
   themes: string[];
   castNames: string[];
   releaseAt: string | null;
-  /** The option the last panel shows, when the story has a guess. */
-  happened: number | null;
   shortlisted: boolean;
 }
 
@@ -72,9 +70,6 @@ export interface StoryInsight extends InsightStory {
   tools: number;
   /** Shares, retro hand-offs and tool clicks per 100 readers. */
   actionRate: number | null;
-  guessTotal: number;
-  /** Share of guesses that picked what happened. */
-  guessRight: number | null;
   seenTotal: number;
   /** Share of "Seen this at work?" answers that said yes. */
   seenYes: number | null;
@@ -170,14 +165,12 @@ export function storyInsights(
     sum[row.metric] = (sum[row.metric] ?? 0) + n;
     sums.set(row.ep, sum);
   }
-  const guesses = new Map<number, number[]>();
   const seen = new Map<number, number[]>();
   for (const tap of taps) {
-    const target = tap.kind === "guess" ? guesses : tap.kind === "seen" ? seen : null;
-    if (!target || tap.choice < 0 || tap.choice > 3) continue;
-    const list = target.get(tap.ep) ?? [0, 0, 0, 0];
+    if (tap.kind !== "seen" || tap.choice < 0 || tap.choice > 3) continue;
+    const list = seen.get(tap.ep) ?? [0, 0, 0, 0];
     list[tap.choice] += Number(tap.count) || 0;
-    target.set(tap.ep, list);
+    seen.set(tap.ep, list);
   }
 
   const insights = stories.map((story): StoryInsight => {
@@ -188,8 +181,6 @@ export function storyInsights(
     const loves = Math.max(0, get("love") - get("unlove"));
     const actions = get("share") + get("retro") + get("tool");
     const timeBands = bands.get(story.ep) ?? Array.from({ length: TIME_BAND_COUNT }, () => 0);
-    const guessCounts = guesses.get(story.ep) ?? [0, 0, 0, 0];
-    const guessTotal = guessCounts.reduce((a, b) => a + b, 0);
     const seenCounts = seen.get(story.ep) ?? [0, 0, 0, 0];
     const seenTotal = seenCounts[0] + seenCounts[1];
     return {
@@ -206,17 +197,36 @@ export function storyInsights(
       retros: get("retro"),
       tools: get("tool"),
       actionRate: rate(actions, readers, 100),
-      guessTotal,
-      guessRight:
-        story.happened === null || guessTotal === 0
-          ? null
-          : (guessCounts[story.happened] ?? 0) / guessTotal,
       seenTotal,
       seenYes: rate(seenCounts[0], seenTotal),
       score: null,
     };
   });
   return scoreStories(insights);
+}
+
+/**
+ * The episodes whose first four weeks the "first4" period can't show whole,
+ * lowest first: those released before the new editions replaced the old
+ * stories (`resetAt`, lib/comics/weekly-reset). A story's four weeks start at
+ * its release week (migration 0036), so for these they began before that
+ * moment, and the counts kept under their numbers until then were the old
+ * stories', deleted at the cutover. Counts start only at release, so a story
+ * released after the moment has its four weeks whole. None while the moment
+ * is unset, or set ahead of `now` (it may be).
+ */
+export function firstWeeksCutShort(
+  stories: readonly InsightStory[],
+  resetAt: string | null,
+  now = Date.now()
+): number[] {
+  if (resetAt === null) return [];
+  const reset = Date.parse(resetAt);
+  if (!Number.isFinite(reset) || now < reset) return [];
+  return stories
+    .filter((s) => s.releaseAt !== null && Date.parse(s.releaseAt) < reset)
+    .map((s) => s.ep)
+    .sort((a, b) => a - b);
 }
 
 export interface GroupInsight {
@@ -339,7 +349,6 @@ export const CSV_HEADERS = [
   "Retro hand-offs",
   "Tool clicks",
   "Actions per 100 readers",
-  "Guessed right %",
   "Seen this at work %",
   "Print score",
 ];
@@ -364,7 +373,6 @@ export function csvRows(insights: readonly StoryInsight[]): (string | number)[][
     s.retros,
     s.tools,
     one(s.actionRate),
-    pct(s.guessRight),
     pct(s.seenYes),
     s.score ?? "",
   ]);

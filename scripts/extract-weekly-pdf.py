@@ -15,12 +15,12 @@ cast ("HiPPO / Retrospective Turtle"), four panels in a 2x2 grid with a
 
 --check reads every page and reports what it found or what's wrong, writing
 nothing: run it on new PDFs first. --range keeps only those N numbers (for a
-pilot). --drafts merges what Claude
-drafted for each story, keyed by episode id ("AAW-N001"): guess, try_action,
-try_tool, theme_ids and, per panel, alt and dialogue. Anything else in it is
-ignored, and so are drafts for stories outside this run, so one drafts file
-serves every PDF and every --range. Drafts arrive in the portal marked for
-review and show nowhere until the owner approves them.
+pilot). --drafts merges what Claude drafted for each story, keyed by episode id
+("AAW-N001"): guess, try_action, try_tool, theme_ids and, per panel, alt and
+dialogue. Anything else in it is ignored, and so are drafts for stories outside
+this run, so one drafts file serves every PDF and every --range. The portal's
+importer leaves the drafted guess, Try line and tool out; the themes arrive as
+drafted, and each panel's description and dialogue arrive marked for review.
 
 It stops, listing every problem, if a story page doesn't have exactly four
 panels with their labels, if a number appears twice, or if numbers are missing

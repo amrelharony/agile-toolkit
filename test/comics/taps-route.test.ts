@@ -1,16 +1,15 @@
 // @vitest-environment node
 /**
- * /api/comics/taps: the public route behind the guess and "Seen this at work?".
- * Only a released weekly story counts (or one in the VIP window, for a device
- * with the book's key), only within its own choices, and nothing about the
- * reader reaches the database.
+ * /api/comics/taps: the public route behind "Seen this at work?". Only a
+ * released weekly story counts (or one in the VIP window, for a device with the
+ * book's key), only within its two choices, and nothing about the reader
+ * reaches the database. The retired guess is refused before anything is read.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 const DAY = 86_400_000;
-const GUESS = { question: "What happens next?", options: ["A", "B", "C"], happened: 1 };
 
 const h = vi.hoisted(() => ({
   story: null as Record<string, unknown> | null,
@@ -70,7 +69,6 @@ const get = (query: string) =>
   GET(new NextRequest(`https://${HOST}/api/comics/taps?${query}`, { headers: headers() }));
 
 const released = (over: Record<string, unknown> = {}) => ({
-  guess: GUESS,
   release_at: new Date(Date.now() - DAY).toISOString(),
   collection: "weekly",
   ...over,
@@ -93,31 +91,38 @@ beforeEach(() => {
 });
 
 describe("POST /api/comics/taps", () => {
-  it("counts a guess on a released story and answers with the totals", async () => {
-    const res = await post({ ep: 30, kind: "guess", choice: 2 });
+  it("counts a Seen this at work answer on a released story and answers with the totals", async () => {
+    const res = await post({ ep: 30, kind: "seen", choice: 1 });
     expect(res.status).toBe(200);
     expect(h.rpc).toHaveBeenCalledWith("comic_story_tap", {
       p_ep: 30,
-      p_kind: "guess",
-      p_choice: 2,
+      p_kind: "seen",
+      p_choice: 1,
     });
-    expect(await res.json()).toEqual({ counts: [4, 0, 1], shares: null });
+    // Two choices: a stray row past them is left out.
+    expect(await res.json()).toEqual({ counts: [4, 0], shares: null });
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("set-cookie")).toBeNull();
   });
 
-  it("counts Seen this at work on any released weekly story, guess or not", async () => {
-    h.story = released({ guess: null });
+  it("shows the shares once enough readers have answered", async () => {
     h.rpc.mockResolvedValue({ data: [{ tap_choice: 0, tap_count: 20 }], error: null });
     const res = await post({ ep: 30, kind: "seen", choice: 0 });
     expect(await res.json()).toEqual({ counts: [20, 0], shares: [100, 0] });
   });
 
-  it("refuses a choice the story doesn't have, and a guess on a story without one", async () => {
+  it("refuses a guess before reading anything", async () => {
+    const res = await post({ ep: 30, kind: "guess", choice: 0 });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_input" });
+    expect(h.filters).toEqual([]);
+    expect(h.rpc).not.toHaveBeenCalled();
+  });
+
+  it("refuses a choice past the two, and a guess on any story", async () => {
     expect((await post({ ep: 30, kind: "guess", choice: 3 })).status).toBe(400);
     expect((await post({ ep: 30, kind: "seen", choice: 2 })).status).toBe(400);
-    h.story = released({ guess: null });
-    expect((await post({ ep: 30, kind: "guess", choice: 0 })).status).toBe(404);
+    expect((await post({ ep: 30, kind: "guess", choice: 0 })).status).toBe(400);
     expect(h.rpc).not.toHaveBeenCalled();
   });
 
@@ -136,16 +141,16 @@ describe("POST /api/comics/taps", () => {
   it("counts a VIP reading ahead, inside the four-week window only", async () => {
     h.vip = true;
     h.story = released({ release_at: new Date(Date.now() + 7 * DAY).toISOString() });
-    expect((await post({ ep: 30, kind: "guess", choice: 1 })).status).toBe(200);
+    expect((await post({ ep: 30, kind: "seen", choice: 1 })).status).toBe(200);
     h.story = released({ release_at: new Date(Date.now() + 40 * DAY).toISOString() });
-    expect((await post({ ep: 30, kind: "guess", choice: 1 })).status).toBe(404);
+    expect((await post({ ep: 30, kind: "seen", choice: 1 })).status).toBe(404);
   });
 
   it.each([
     ["no number", { kind: "seen", choice: 0 }],
     ["a book number", { ep: 12, kind: "seen", choice: 0 }],
     ["another kind", { ep: 30, kind: "vote", choice: 0 }],
-    ["a choice past four", { ep: 30, kind: "guess", choice: 4 }],
+    ["a choice past two", { ep: 30, kind: "seen", choice: 2 }],
   ])("refuses %s", async (_label, body) => {
     expect((await post(body)).status).toBe(400);
   });
@@ -177,10 +182,17 @@ describe("POST /api/comics/taps", () => {
 describe("GET /api/comics/taps", () => {
   it("reads the totals back, privately cached", async () => {
     h.rows = [{ choice: 1, count: 25 }];
-    const res = await get("ep=30&kind=guess");
-    expect(await res.json()).toEqual({ counts: [0, 25, 0], shares: [0, 100, 0] });
+    const res = await get("ep=30&kind=seen");
+    expect(await res.json()).toEqual({ counts: [0, 25], shares: [0, 100] });
     expect(res.headers.get("cache-control")).toBe("private, max-age=30");
-    expect(h.filters).toContainEqual(["comic_story_taps", "kind", "guess"]);
+    expect(h.filters).toContainEqual(["comic_story_taps", "kind", "seen"]);
+  });
+
+  it("refuses the guess's totals before reading anything", async () => {
+    const res = await get("ep=30&kind=guess");
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "invalid_input" });
+    expect(h.filters).toEqual([]);
   });
 
   it("refuses a story that isn't out, and a bad query", async () => {

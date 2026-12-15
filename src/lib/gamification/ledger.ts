@@ -96,8 +96,12 @@ function toDate(at: RecordOptions["at"]): Date {
 
 /**
  * Once-ever keys that must never be evicted: a secret (100 XP), a first tool
- * visit and a story read. They are few and bounded by the catalog, while
- * entity keys (risks, sprints…) can grow with use.
+ * visit and a story read. They are bounded by the catalog, while entity keys
+ * (risks, sprints…) can grow with use. A story read is one key per story: the
+ * book's and old weekly stories' numbers ("story:30") and each weekly
+ * edition's id ("story:AAW-004"), close to 2,000 possible in all. So only a
+ * reader of nearly every story could fill ONCE_KEYS_CAP with protected keys
+ * (with the tools and secrets), and then the oldest of them go first.
  */
 const PROTECTED_ONCE_PREFIXES = ["secret:", "logo-whispered", "tool:", "story:"];
 

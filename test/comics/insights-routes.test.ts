@@ -22,7 +22,9 @@ const h = vi.hoisted(() => ({
   updateError: null as Err,
   updates: [] as unknown[],
   filters: [] as unknown[][],
+  selects: [] as unknown[][],
   rpcs: [] as string[],
+  ranges: [] as unknown[][],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -33,7 +35,10 @@ vi.mock("@/lib/squads/server", () => ({
   getSquadAdminClient: () => {
     const chain = (resolve: () => { data: unknown; error: Err }, table: string) => {
       const c: Record<string, unknown> = {
-        select: () => c,
+        select: (columns: unknown) => {
+          h.selects.push([table, columns]);
+          return c;
+        },
         eq: (...args: unknown[]) => {
           h.filters.push([table, ...args]);
           return c;
@@ -43,12 +48,19 @@ vi.mock("@/lib/squads/server", () => ({
           h.updates.push(values);
           return c;
         },
-        // Awaited directly (an RPC) or through .returns() (a table).
-        range: () => ({
-          returns: async () => resolve(),
-          then: (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) =>
-            Promise.resolve(resolve()).then(ok, no),
-        }),
+        // Awaited directly (an RPC) or through .returns() (a table), one page of it.
+        range: (from: number, to: number) => {
+          h.ranges.push([table, from, to]);
+          const page = () => {
+            const all = resolve();
+            return Array.isArray(all.data) ? { ...all, data: all.data.slice(from, to + 1) } : all;
+          };
+          return {
+            returns: async () => page(),
+            then: (ok: (v: unknown) => unknown, no: (e: unknown) => unknown) =>
+              Promise.resolve(page()).then(ok, no),
+          };
+        },
         maybeSingle: async () => ({ data: h.updated, error: h.updateError }),
         returns: async () => resolve(),
       };
@@ -103,7 +115,6 @@ beforeEach(() => {
       themes: ["T12"],
       cast_names: ["HiPPO"],
       release_at: "2026-11-08T06:33:01.316Z",
-      guess: { question: "Q?", options: ["A", "B", "C"], happened: 2 },
       print_shortlist: true,
     },
   ];
@@ -116,7 +127,9 @@ beforeEach(() => {
   h.updateError = null;
   h.updates = [];
   h.filters = [];
+  h.selects = [];
   h.rpcs = [];
+  h.ranges = [];
 });
 
 describe("GET /api/comics/insights", () => {
@@ -132,7 +145,6 @@ describe("GET /api/comics/insights", () => {
           themes: ["T12"],
           castNames: ["HiPPO"],
           releaseAt: "2026-11-08T06:33:01.316Z",
-          happened: 2,
           shortlisted: true,
         },
       ],
@@ -143,6 +155,23 @@ describe("GET /api/comics/insights", () => {
     // Weekly stories only, and the sums from the database, never raw weekly rows.
     expect(h.filters).toContainEqual(["comic_stories", "collection", "weekly"]);
     expect(h.rpcs).toEqual(["comic_story_insight_totals", "comic_story_weekly_totals"]);
+    // "Seen this at work?" taps only: the retired guess's rows are left out.
+    expect(h.filters).toContainEqual(["comic_story_taps", "kind", "seen"]);
+    expect(h.selects).toContainEqual([
+      "comic_stories",
+      "ep,title,themes,cast_names,release_at,print_shortlist",
+    ]);
+  });
+
+  it("reads every weekly story past 1000, a page at a time", async () => {
+    h.stories = Array.from({ length: 1600 }, (_, i) => ({ ...h.stories[0], ep: 27 + i }));
+    const { stories } = await (await get()).json();
+    expect(stories).toHaveLength(1600);
+    expect(stories.at(-1).ep).toBe(1626);
+    expect(h.ranges.filter(([table]) => table === "comic_stories")).toEqual([
+      ["comic_stories", 0, 999],
+      ["comic_stories", 1000, 1999],
+    ]);
   });
 
   it("says the migration is missing only when that's what the database says", async () => {

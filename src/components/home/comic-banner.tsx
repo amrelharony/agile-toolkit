@@ -29,13 +29,13 @@ function ThisWeeksStory({ story }: { story: StorySummary }) {
         story.cover ? "grid overflow-hidden sm:grid-cols-[minmax(0,18rem)_1fr]" : "overflow-hidden"
       }
     >
-      {story.cover ? <ComicCover cover={story.cover} /> : null}
+      {story.cover ? <ComicCover cover={story.cover} card /> : null}
       <div className="space-y-2 p-4 sm:p-6">
         <Eyebrow>Agile at Work, this week&apos;s story</Eyebrow>
         <h2 id="comic-banner-heading" className="font-display text-lg font-semibold text-text">
           {story.title}
         </h2>
-        <p className="text-sub">{story.lesson}</p>
+        <p className="line-clamp-3 text-sub">{story.lesson}</p>
         <Actions
           primary={{ href: comicHref(story.ep), label: "Read the story" }}
           secondary={{ href: BOOK_PATH, label: "About the book" }}

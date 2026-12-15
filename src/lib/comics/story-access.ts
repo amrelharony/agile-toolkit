@@ -1,8 +1,8 @@
 /**
- * Whether a weekly story can take a reader's count yet: the guess and "Seen
- * this at work?" taps (/api/comics/taps) and the engagement counts
- * (/api/comics/stats) share it. A story counts once it's out, or, with `early`,
- * while it's in the reader's VIP window for a device with the book's key. A
+ * Whether a weekly story can take a reader's count yet: the "Seen this at
+ * work?" taps (/api/comics/taps) and the engagement counts (/api/comics/stats)
+ * share it. A story counts once it's out, or, with `early`, while it's in the
+ * reader's VIP window for a device with the book's key. A
  * story's number can still change in a queue reorder until it's out; its taps
  * move with it (comic_reorder_queue, migration 0038), so counting them early is
  * safe. The engagement counts leave `early` off all the same: they're the
@@ -18,15 +18,11 @@ import { hasVipAccess } from "@/lib/vip/access";
 
 const DAY_MS = 86_400_000;
 
-export interface OpenStory {
-  guess: unknown;
-}
-
 export type StoryAccess =
-  | { ok: true; story: OpenStory }
+  | { ok: true }
   | { ok: false; status: 404 | 503; error: "not_found" | "service_unavailable" };
 
-type StoryRow = { guess: unknown; release_at: string | null; collection: string };
+type StoryRow = { release_at: string | null; collection: string };
 
 export async function storyOpenForCounts(
   admin: SupabaseClient,
@@ -35,7 +31,7 @@ export async function storyOpenForCounts(
 ): Promise<StoryAccess> {
   const { data, error } = await admin
     .from("comic_stories")
-    .select("guess,release_at,collection")
+    .select("release_at,collection")
     .eq("ep", ep)
     .maybeSingle<StoryRow>();
   if (error) return { ok: false, status: 503, error: "service_unavailable" };
@@ -48,5 +44,5 @@ export async function storyOpenForCounts(
     const inWindow = releaseAt <= now + EARLY_WINDOW_DAYS * DAY_MS;
     if (!inWindow || !(await hasVipAccess())) return { ok: false, status: 404, error: "not_found" };
   }
-  return { ok: true, story: { guess: data.guess } };
+  return { ok: true };
 }

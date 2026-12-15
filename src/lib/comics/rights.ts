@@ -3,6 +3,7 @@
  * read. The visible notice is components/rights-notice; both link to one page.
  */
 
+import { storyDescription } from "./describe";
 import { comicHref } from "./entry";
 import { panelImageUrl } from "./images";
 import type { Story } from "./types";
@@ -18,14 +19,17 @@ const LICENSE_URL = `${SITE_URL}${LICENSE_PATH}`;
 /**
  * ComicStory plus one ImageObject per panel, naming the licence and the credit.
  * Only the 768 px files are named here: the larger one stays a click away.
+ * The description is the field note's first sentence (lib/comics/describe),
+ * and left out when there's no note.
  */
 export function storyJsonLd(story: Story): Record<string, unknown> {
   const creator = { "@type": "Person", name: CREATOR };
+  const description = storyDescription(story.lesson);
   return {
     "@context": "https://schema.org",
     "@type": "ComicStory",
     name: story.title,
-    description: story.lesson,
+    ...(description ? { description } : {}),
     url: `${SITE_URL}${comicHref(story.ep)}`,
     datePublished: story.releaseAt,
     dateModified: story.updatedAt,

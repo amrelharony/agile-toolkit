@@ -114,8 +114,9 @@ const rules: Partial<Record<string, Rule>> = {
   "tool-hop-42": (_e, _m, s) => s.toolsVisited.length >= 42,
   // The comic: the story page dispatches tool:comics:completed once per story
   // (lib/comics/reading), with the reader's week streak in its meta.
-  // The meta's total is this browser's reading record, which a prestige reset
-  // leaves alone; the counter it clears is only a second way in.
+  // The meta's total is this browser's reading record, retired reads included,
+  // which a prestige reset leaves alone; the counter it clears is only a second
+  // way in.
   "first-story": (e, _m, s) =>
     e === "tool:comics:completed" || count(s, "tool:comics:completed") >= 1,
   "ten-stories": (e, m, s) =>

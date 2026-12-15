@@ -3,7 +3,6 @@
  * numbers a reorder may touch. Pure, so the route and the portal agree.
  */
 
-import { FIRST_WEEKLY_EP } from "./entry";
 import { everReleased, publishProblems, unreviewedPanels, type OwnerStory } from "./story-input";
 
 const DAY_MS = 86_400_000;
@@ -16,11 +15,17 @@ export const LAUNCH_EPS = [27, 28, 29, 30] as const;
 /** Under this many weeks of stories, the portal warns. */
 export const QUEUE_WARNING_WEEKS = 4;
 /**
- * Every weekly number there can be (27 to 999, the table's limit), so one
- * reorder or one schedule can cover the whole queue. The portal's arrows send
- * every queued story at once.
+ * The most stories one reorder may name. The portal's arrows swap a story with
+ * its neighbour, two stories, so this only stops a runaway request; it is still
+ * more than the whole queue of editions there are today.
  */
-export const MAX_QUEUE_STORIES = 999 - FIRST_WEEKLY_EP + 1;
+export const MAX_QUEUE_STORIES = 2_000;
+/**
+ * The most dates one schedule may carry. Each is its own write and a serverless
+ * function has only so long, so the portal sends a longer schedule in chunks of
+ * this size.
+ */
+export const MAX_SCHEDULE_ITEMS = 200;
 
 const LAUNCH_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -52,11 +57,14 @@ export interface ScheduledRelease {
 /**
  * Launch-day episodes get that date, then one per Sunday in number order. Null
  * if the date isn't a real one. Numbers are sorted here, so the caller's order
- * can't put a later story ahead of an earlier one.
+ * can't put a later story ahead of an earlier one. Without `launchDay` (a
+ * launch episode scheduled after the launch has gone), 27 to 30 take Sundays
+ * like the rest.
  */
 export function scheduleQueue(
   eps: readonly number[],
-  launchDate: string
+  launchDate: string,
+  { launchDay = true }: { launchDay?: boolean } = {}
 ): ScheduledRelease[] | null {
   const launch = releaseSlot(launchDate);
   if (!launch) return null;
@@ -64,7 +72,7 @@ export function scheduleQueue(
   const plan: ScheduledRelease[] = [];
   let last = launch;
   for (const ep of sorted) {
-    if ((LAUNCH_EPS as readonly number[]).includes(ep)) {
+    if (launchDay && (LAUNCH_EPS as readonly number[]).includes(ep)) {
       plan.push({ ep, releaseAt: launch.toISOString() });
       continue;
     }
@@ -114,8 +122,8 @@ export type ReorderCheck =
  * has a date was given a yes when it got it.
  *
  * The whole story moves: every column but its number's own (collection, book
- * page, dates), and its guess and "Seen this at work?" taps with it
- * (comic_reorder_queue, migration 0038).
+ * page, dates), and its "Seen this at work?" taps with it
+ * (comic_reorder_queue, migrations 0038 and 0043).
  */
 export function checkReorder(
   stories: readonly OwnerStory[],
@@ -148,14 +156,4 @@ export function checkReorder(
     }
   }
   return { ok: true, slots, order: eps };
-}
-
-/** The new order after swapping one queued story with its neighbour. */
-export function swapInQueue(eps: readonly number[], ep: number, step: -1 | 1): number[] | null {
-  const at = eps.indexOf(ep);
-  const to = at + step;
-  if (at < 0 || to < 0 || to >= eps.length) return null;
-  const next = [...eps];
-  [next[at], next[to]] = [next[to], next[at]];
-  return next;
 }

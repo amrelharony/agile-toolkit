@@ -113,7 +113,8 @@ describe("anything else counts as no printed piece", () => {
   it("and whatever an address says, the visit it records is one the route takes", () => {
     const hrefs = [
       "https://x.test/comics?ep=999&src=kudos",
-      "https://x.test/comics?ep=1000",
+      "https://x.test/comics?ep=1626",
+      "https://x.test/comics?ep=100000",
       "https://x.test/kudos?ep=26&src=sign",
       "https://x.test/kudos?ep=27&src=comics",
       "https://x.test/comics?ep=0&src=poster",

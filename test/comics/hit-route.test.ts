@@ -80,7 +80,7 @@ describe("POST /api/comics/hit", () => {
     ["the sign on the comics page", { path: "/comics", src: "sign", ep: 0 }],
     ["a poster on the kudos page", { path: "/kudos", src: "poster", ep: 3 }],
     ["a weekly story on the kudos page", { path: "/kudos", src: "none", ep: 40 }],
-    ["an episode past 999", { path: "/comics", src: "none", ep: 1000 }],
+    ["an episode past 99999", { path: "/comics", src: "none", ep: 100_000 }],
     ["a negative episode", { path: "/comics", src: "none", ep: -1 }],
     ["a decimal", { path: "/comics", src: "poster", ep: 1.5 }],
     ["a numeric string", { path: "/comics", src: "poster", ep: "12" }],
