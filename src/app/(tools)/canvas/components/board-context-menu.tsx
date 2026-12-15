@@ -12,6 +12,7 @@ import {
   StickyNote,
   Timer,
   Type,
+  Vote,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -107,6 +108,8 @@ const SIDE_OFFSET = 12;
 export interface BoardMenuExtras {
   /** A facilitator's Session timer…, after a separator. */
   sessionTimer?: boolean;
+  /** A facilitator's Dot vote…, with the session timer's row. */
+  dotVote?: boolean;
 }
 
 /**
@@ -123,7 +126,13 @@ export function boardMenuSize(
   const reacts = groups.some((g) => g.includes("react"));
   return {
     width: reacts ? 6 * ROW_H + 10 : 160,
-    height: rows * ROW_H + (groups.length - 1) * 9 + 8 + (extras.sessionTimer ? ROW_H + 9 : 0),
+    height:
+      rows * ROW_H +
+      (groups.length - 1) * 9 +
+      8 +
+      (extras.sessionTimer || extras.dotVote ? 9 : 0) +
+      (extras.sessionTimer ? ROW_H : 0) +
+      (extras.dotVote ? ROW_H : 0),
   };
 }
 
@@ -230,6 +239,8 @@ interface BoardContextMenuProps {
    * to start one.
    */
   onSessionTimer?: () => void;
+  /** Opens the dot vote's sheet (dot-vote-sheet): a row for it, the board's facilitators'. */
+  onDotVote?: () => void;
 }
 
 /**
@@ -239,7 +250,8 @@ interface BoardContextMenuProps {
  * wider board, or Shift+F10 with nothing selected. Its rows: paste, add
  * a sticky or text there, comment, cursor chat and reactions, select all
  * or Select more, fit; Unlock first for a hold on a locked object (a
- * finger's way to it), the session timer for a facilitator, and the
+ * finger's way to it), the session timer and the dot vote for a
+ * facilitator, and the
  * keyboard shortcuts last for a mouse.
  *
  * Portalled into the board's portal host (board-portal-host), which
@@ -258,6 +270,7 @@ export function BoardContextMenu({
   onUnlock,
   onShowShortcuts,
   onSessionTimer,
+  onDotVote,
 }: BoardContextMenuProps) {
   const groups = boardMenuItems(role);
   // The point it opened at, kept as it closes: Radix plays the menu's way
@@ -368,14 +381,18 @@ export function BoardContextMenu({
             })}
           </DropdownMenuGroup>
         ))}
+        {(onSessionTimer || onDotVote) && <DropdownMenuSeparator />}
         {onSessionTimer && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem className={ITEM} onSelect={onSessionTimer}>
-              <Timer aria-hidden="true" />
-              Session timer…
-            </DropdownMenuItem>
-          </>
+          <DropdownMenuItem className={ITEM} onSelect={onSessionTimer}>
+            <Timer aria-hidden="true" />
+            Session timer…
+          </DropdownMenuItem>
+        )}
+        {onDotVote && (
+          <DropdownMenuItem className={ITEM} onSelect={onDotVote}>
+            <Vote aria-hidden="true" />
+            Dot vote…
+          </DropdownMenuItem>
         )}
         {onShowShortcuts && (
           <DropdownMenuItem className={ITEM} onSelect={onShowShortcuts}>

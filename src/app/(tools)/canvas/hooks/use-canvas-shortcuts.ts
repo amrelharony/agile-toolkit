@@ -118,6 +118,12 @@ export interface CanvasObjectActions {
    */
   pinTimer?: () => void;
   /**
+   * Dot vote…: the Dot vote sheet, set to the selection's stickies or
+   * frames (hooks/use-dot-vote). No key; the board gives it to its menus
+   * only for a facilitator.
+   */
+  dotVote?: () => void;
+  /**
    * The selected frames' rows (hooks/use-frame-actions): what they hold
    * as a grid that fits each, selected, deleted with them, and the colour
    * stickies made in them take (null: the sticky tool's).

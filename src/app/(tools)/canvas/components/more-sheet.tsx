@@ -315,6 +315,7 @@ export function MoreSheet({
   onPickRandomSticky,
   onSendTo,
   onPinTimer,
+  onDotVote,
   onOpenAi,
 }: {
   boardId: string;
@@ -329,6 +330,8 @@ export function MoreSheet({
   onSendTo?: () => void;
   /** Pin to header for the one timer selected (the board's facilitators only). */
   onPinTimer?: () => void;
+  /** Dot vote… on the selected stickies or frames (the board's facilitators only). */
+  onDotVote?: () => void;
   /** The AI insights (not on the guest board). */
   onOpenAi?: () => void;
 }) {
@@ -384,7 +387,9 @@ export function MoreSheet({
   const bookmarked = !!frame && (bookmarks ?? []).includes(frame.id);
   // Paste style waits for a style copied first (Copy style).
   const styleCopied = useCanvasStore((s) => s.styleClip !== null);
-  const hasLink = objectMenuFacts(selection, false).hasLink;
+  const facts = objectMenuFacts(selection, false);
+  const hasLink = facts.hasLink;
+  const voteable = facts.dotVote === true;
 
   return (
     <CanvasSheet
@@ -667,9 +672,19 @@ export function MoreSheet({
               />
             </Section>
           )}
-          {onPickRandomSticky && (
+          {(onPickRandomSticky || (onDotVote && voteable)) && (
             <Section title="Stickies">
-              <Tile label="Pick a random sticky" icon={Dices} onClick={run(onPickRandomSticky)} />
+              {onPickRandomSticky && (
+                <Tile label="Pick a random sticky" icon={Dices} onClick={run(onPickRandomSticky)} />
+              )}
+              {onDotVote && voteable && (
+                // Takes the board's one sheet slot from this one.
+                <Tile
+                  label={actions.dotVote.label}
+                  icon={actions.dotVote.icon}
+                  onClick={onDotVote}
+                />
+              )}
             </Section>
           )}
           {onSendTo && selection.some(isSendable) && (

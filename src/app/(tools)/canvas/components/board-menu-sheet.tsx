@@ -17,6 +17,7 @@ import {
   Timer,
   Trash2,
   UserRound,
+  Vote,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -38,6 +39,7 @@ import {
   useShowAuthorsSetting,
 } from "../hooks/use-board-session";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { openDotVoteSheet } from "../hooks/use-dot-vote";
 import { useBoardViewApi, useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import type { BoardAction, BoardActionId } from "../hooks/use-board-actions";
 import { BOARD_EXPORT_FORMATS, type BoardExportFormat } from "./export-menu";
@@ -338,6 +340,7 @@ export function BoardMenuSheet({
                 onClick={then(() => useBoardChromeStore.getState().openSheet("sessionTimer"))}
               />
             )}
+            {facilitator && <Row icon={Vote} label="Dot vote…" onClick={then(openDotVoteSheet)} />}
             {boardOwner && (
               <Row
                 icon={UserRound}
