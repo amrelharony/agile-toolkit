@@ -558,17 +558,17 @@ describe("pickStatus for a dot vote (Canvas round 2, PR 15)", () => {
   it("a facilitator's count of who voted (and their own dots left), with Reveal", () => {
     expect(pickStatus({ ...NONE, dotVote: facilitator }, compact)).toEqual({
       id: "dotVote",
-      text: "8 of 12 voted · 2 left",
+      text: "8/12 voted · 2 left",
       action: { label: "Reveal", name: "Reveal everyone's votes" },
       announce: "Dot vote on",
     });
     // Done, or one who can't vote (a viewer co-facilitator): the count alone.
     expect(pickStatus({ ...NONE, dotVote: { ...facilitator, voting: false } }, compact)?.text).toBe(
-      "8 of 12 voted"
+      "8/12 voted"
     );
     expect(
       pickStatus({ ...NONE, dotVote: { ...facilitator, canVote: false } }, compact)?.text
-    ).toBe("8 of 12 voted");
+    ).toBe("8/12 voted");
   });
 
   it("once revealed: a facilitator's Results, everyone else's OK until put away", () => {

@@ -890,10 +890,10 @@ describe("on the board", () => {
       fireEvent.click(add());
       expect(slot()).toHaveAttribute("data-status", "dotVote");
       // One of three placed: not voted yet; every dot placed, voted.
-      expect(slot()).toHaveTextContent("0 of 1 voted · 2 left");
+      expect(slot()).toHaveTextContent("0/1 voted · 2 left");
       fireEvent.click(add());
       fireEvent.click(add());
-      expect(slot()).toHaveTextContent("1 of 1 voted · 0 left");
+      expect(slot()).toHaveTextContent("1/1 voted · 0 left");
       expect(within(slot()).getByRole("button", { name: "Reveal everyone's votes" })).toBeTruthy();
     });
 
@@ -1074,7 +1074,7 @@ describe("on the board", () => {
         within(objectEl("b")).getByRole("button", { name: / of your dots on Idea B, add one/ })
       ).toHaveTextContent("●0");
       expect(within(objectEl("b")).queryByRole("img", { name: /votes?$/ })).toBeNull();
-      expect(slot()).toHaveTextContent("1 of 2 voted · 3 left");
+      expect(slot()).toHaveTextContent("1/2 voted · 3 left");
       // Selected before the reveal, a sticky says no count: the dots there are mine.
       const liveRegion = () => board().querySelector('[role="status"]') as HTMLElement;
       act(() => useCanvasStore.getState().setSelection(["b"]));
@@ -1367,7 +1367,7 @@ describe("on the board", () => {
       );
       expect(screen.getByTestId("selection-action-bar")).toBeTruthy();
       expect(slot()).toHaveAttribute("data-status", "dotVote");
-      expect(slot()).toHaveTextContent("0 of 1 voted · 3 left");
+      expect(slot()).toHaveTextContent("0/1 voted · 3 left");
       expect(within(slot()).getByRole("button", { name: "Reveal everyone's votes" })).toBeTruthy();
       // A fingertip's 44 px for each dot button, at any zoom, grown into
       // its own note: to the left, and never more than its 12 px inset

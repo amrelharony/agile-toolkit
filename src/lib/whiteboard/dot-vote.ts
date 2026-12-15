@@ -272,7 +272,7 @@ export function tallyDots(
 }
 
 /**
- * Who has voted, of those who can: a facilitator's "8 of 12 voted", the
+ * Who has voted, of those who can: a facilitator's "8/12 voted", the
  * cue to reveal. Voted: said Done, or placed every dot that can be placed
  * (the budget, or fewer where the stickies can't take it all). Of:
  * everyone who sent a ballot and is still here (each voter sends one with

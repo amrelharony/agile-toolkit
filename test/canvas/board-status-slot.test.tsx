@@ -954,8 +954,11 @@ describe("private writing's lines on a 375 px phone", () => {
 });
 
 describe("a dot vote's lines on a 375 px phone", () => {
-  // As private writing's: the slot's width beside Amr in his corner, less
-  // its 1 px border and pl-3, the button reaching into its pr-2.
+  // As private writing's: they last the vote beside Amr, so each shares
+  // one row with its button there, at two-digit counts and the largest
+  // budget (more wraps, as a note does). The slot's width beside Amr in
+  // his corner, less its 1 px border and pl-3, the button reaching into
+  // its pr-2 past a gap-1.
   const CHAR_PX = 0.6 * 12;
   const ROW_PX =
     dockPlacement(375, 16, {
@@ -968,13 +971,14 @@ describe("a dot vote's lines on a 375 px phone", () => {
     2 -
     12;
 
-  it("a facilitator's count and dots left, with Reveal, are 4 px past one row there", () => {
-    const [text, label] = dotVoteLines(12, 15, 3)[0];
-    expect(text).toBe("12 of 15 voted · 3 left");
-    expect(label).toBe("Reveal");
-    const over = text.length * CHAR_PX + 4 + (24 + label.length * CHAR_PX) - ROW_PX;
-    expect(over).toBeGreaterThan(0);
-    expect(over).toBeLessThan(5);
+  it.each(dotVoteLines(12, 15, 10))("“%s” shares one row with its %s button", (text, label) => {
+    const button = Math.max(44, 24 + label.length * CHAR_PX);
+    expect(text.length * CHAR_PX + 4 + button).toBeLessThanOrEqual(ROW_PX);
+  });
+
+  it("a facilitator who votes too sees the count and their dots left", () => {
+    expect(dotVoteLines(12, 15, 10)[0]).toEqual(["12/15 voted · 10 left", "Reveal"]);
+    expect(dotVoteLines(12, 15, 3)[1]).toEqual(["12/15 voted", "Reveal"]);
   });
 
   it.each(dotVoteLines(12, 15, 3))(
@@ -990,7 +994,7 @@ describe("a dot vote's lines on a 375 px phone", () => {
       expect(el).toHaveClass("flex-wrap", "pr-2");
       expect(el).not.toHaveClass("pr-0");
       const [words, button] = Array.from(el.children) as HTMLElement[];
-      // Its counts are its point: never cut to "12 of 15 voted · 3 l…".
+      // Its counts are its point: never cut to "12/15 voted · 3 l…".
       expect(words).toHaveClass("line-clamp-2", "break-words", "min-w-0");
       expect(words).not.toHaveClass("truncate");
       expect(words).toHaveTextContent(text);

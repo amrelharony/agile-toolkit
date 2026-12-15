@@ -220,10 +220,13 @@ export const DOT_VOTE_ANNOUNCEMENT = "Dot vote on. Add your dots to the stickies
 /**
  * A dot vote's line while it holds the slot: a voter's dots left, a
  * facilitator's count of who voted and Reveal, then the reveal. Null when
- * it waits (a voter who said Done) or there is nothing to show. The slot
- * wraps it as it does a note's (board-status-slot), never cutting its
- * counts: beside Amr on a 375 px phone a facilitator's "12 of 15 voted ·
- * 3 left" takes two lines, its Reveal under the words.
+ * it waits (a voter who said Done) or there is nothing to show.
+ *
+ * It lasts the vote beside Amr on a phone, so, as private writing's, each
+ * line shares one row with its button on a 375 px phone at two-digit
+ * counts: a facilitator who votes too reads "12/15 voted · 10 left" (the
+ * Find bar's "3/12" count). The slot wraps it as it does a note's
+ * (board-status-slot), never cutting its counts, should one run longer.
  */
 function dotVoteStatus(vote: DotVoteStatusInput): BoardStatus | null {
   if (vote.revealed) {
@@ -245,7 +248,7 @@ function dotVoteStatus(vote: DotVoteStatusInput): BoardStatus | null {
   }
   const left = `${vote.left} left`;
   if (vote.facilitator) {
-    const voted = `${vote.voted} of ${vote.voters} voted`;
+    const voted = `${vote.voted}/${vote.voters} voted`;
     return {
       id: "dotVote",
       text: vote.canVote && vote.voting ? `${voted} · ${left}` : voted,

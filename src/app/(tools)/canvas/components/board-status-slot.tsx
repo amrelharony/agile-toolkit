@@ -243,8 +243,9 @@ function Countdown({ endsAt }: { endsAt: number }) {
  *
  * A board note ("Already tidy · OK", lib/board-note) wraps to two lines
  * rather than truncate, so its meaning isn't cut, up to 28rem wide (so do
- * private writing's and a dot vote's lines, whose counts are their point:
- * "12 of 15 voted · 3 left" beside Amr on a 375 px phone); where its
+ * private writing's and a dot vote's lines, whose counts are their point,
+ * short enough to share a row with their button beside Amr on a 375 px
+ * phone, wrapping only past that); where its
  * words don't fit one line beside its button (a phone, a long action like
  * "Tidy up instead"), the button goes under them, at the end, and the
  * words take the slot's whole width.
