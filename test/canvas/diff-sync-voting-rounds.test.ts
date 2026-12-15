@@ -10,6 +10,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyPatch,
+  keptReveal,
   mergeInbound,
   voteRound,
   type WhiteboardPatch,
@@ -121,6 +122,40 @@ describe("applyPatch with rounds", () => {
     const here = vote({ version: 2, round: 1 });
     const same = vote({ version: 2, round: 2 });
     expect(only(applyPatch([here], patch({ upserted: [same] }))).round).toBe(2);
+  });
+});
+
+describe("a reveal over a teammate's later, unrevealed copy", () => {
+  // My Reveal (v2). Sam voted twice from v1 (v2, v3) before it reached him.
+  const mine = vote({ version: 2, revealed: true, votes: { me: "3" }, updatedBy: "me" });
+  const samsLater = vote({
+    version: 3,
+    votes: { me: "3", sam: "8" },
+    updatedBy: "sam",
+    updatedAt: "2026-12-14T10:00:02.000Z",
+  });
+
+  it("stays as it was, one version past the later copy, so its holder takes the reveal", () => {
+    const got = only(applyPatch([mine], patch({ by: "sam", upserted: [samsLater] })));
+    // The tally frozen, and still mine: Sam isn't made its last writer.
+    expect(got).toEqual({ ...mine, version: 4 });
+    expect(keptReveal(mine, got)).toBe(true);
+    // Sam's peer, at v3, drops a v2 but takes this.
+    const atSams = only(applyPatch([samsLater], patch({ by: "me", upserted: [got] })));
+    expect(atSams).toMatchObject({ revealed: true, version: 4 });
+    expect(only(applyPatch([samsLater], patch({ by: "me", upserted: [mine] })))).toBe(samsLater);
+  });
+
+  it("at the same version it's unchanged: the holder of that copy takes the reveal as it is", () => {
+    const sams = vote({ version: 2, votes: { sam: "8" }, updatedBy: "sam" });
+    expect(applyPatch([mine], patch({ by: "sam", upserted: [sams] }))).toEqual([mine]);
+  });
+
+  it("a teammate's revealed copy is a change of theirs, not a kept reveal", () => {
+    const theirs = vote({ version: 3, revealed: true, votes: { sam: "8" }, updatedBy: "sam" });
+    const got = only(applyPatch([mine], patch({ by: "sam", upserted: [theirs] })));
+    expect(got).toMatchObject({ revealed: true, version: 3, votes: { me: "3", sam: "8" } });
+    expect(keptReveal(mine, got)).toBe(false);
   });
 });
 
@@ -242,6 +277,52 @@ describe("in a room, with an old client", () => {
     for (const p of [fac, ana, old]) p.heartbeat();
     channel.deliver();
     for (const p of [fac, ana]) expect(v(p)).toMatchObject({ round: 1, votes: {} });
+  });
+
+  it("a Reveal reaches a teammate who voted again before it arrived, and an old client", () => {
+    const { channel, fac, ana, sam, old } = room();
+    cast(ana, "3");
+    channel.deliver();
+    // Sam votes twice (v3, v4) as the facilitator reveals (v3): none has landed yet.
+    cast(sam, "5");
+    cast(sam, "8");
+    fac.update("v", { revealed: true } as Partial<WhiteboardVoting>);
+    channel.deliver();
+    // Every other peer holds Sam's v4 and dropped the v3 Reveal.
+    for (const p of [ana, sam, old]) expect(v(p)).toMatchObject({ revealed: false, version: 4 });
+    // The facilitator's reveal stays, past Sam's version; the heartbeats carry it.
+    expect(v(fac)).toMatchObject({ revealed: true, version: 5, votes: { ana: "3" } });
+    for (const p of [fac, ana, sam, old]) p.heartbeat();
+    channel.deliver();
+    for (const p of [fac, ana, sam, old])
+      expect(v(p)).toMatchObject({ revealed: true, version: 5 });
+    // The tally the facilitator froze never takes Sam's late ballots.
+    expect(v(fac).votes).toEqual({ ana: "3" });
+    // Settled: another round of heartbeats changes nothing.
+    const now = [fac, ana, sam, old].map(v);
+    for (const p of [fac, ana, sam, old]) p.heartbeat();
+    channel.deliver();
+    expect([fac, ana, sam, old].map(v)).toEqual(now);
+  });
+
+  it("an old client's Reveal reaches a teammate ahead of it, through a new client", () => {
+    const { channel, fac, ana, sam, old } = room();
+    cast(ana, "3");
+    channel.deliver();
+    // The old client reveals (v3) as Sam votes twice (v3, v4).
+    old.update("v", { revealed: true } as Partial<WhiteboardVoting>);
+    cast(sam, "5");
+    cast(sam, "8");
+    channel.deliver();
+    // Sam dropped the old Reveal. The new clients kept it, past his v4; the
+    // old client kept it at its own version.
+    expect(v(sam)).toMatchObject({ revealed: false, version: 4 });
+    for (const p of [fac, ana]) expect(v(p)).toMatchObject({ revealed: true, version: 5 });
+    expect(v(old)).toMatchObject({ revealed: true, version: 3 });
+    for (const p of [fac, ana, sam, old]) p.heartbeat();
+    channel.deliver();
+    for (const p of [fac, ana, sam, old])
+      expect(v(p)).toMatchObject({ revealed: true, version: 5 });
   });
 
   it("an old client that hadn't revealed follows, and its next ballot is its own only", () => {
