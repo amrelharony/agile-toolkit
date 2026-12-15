@@ -70,10 +70,11 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * counts the participants who raised it, not the quotes (lib/interviews,
  * as tool.user_interviews counts it); a theme opens the quotes behind it
  * across interviews. Anonymising (on by default) numbers the participants
- * and redacts context, quotes, tags and theme names in that view, every
- * export and the AI prompt, all read from the one logView. A quote can be
- * raised as an opportunity on the Opportunity Tree, with its redacted
- * words and never the participant's name.
+ * and redacts context, quotes, tags and theme names in that view (the
+ * interview list beside it included), every export and the AI prompt, all
+ * read from the one logView. A quote can be raised as an opportunity on
+ * the Opportunity Tree, with its redacted words and never the
+ * participant's name.
  */
 export function UserInterviewsClient() {
   const hydrated = useWorkspaceHydrated();
@@ -406,29 +407,35 @@ export function UserInterviewsClient() {
                 )}
                 <ResortChip isStale={isStale} onResort={resort} what="Dates" />
                 <ul className="space-y-2" aria-label="Interviews, newest first">
-                  {ordered.map((i) => (
-                    <li key={i.id}>
-                      <button
-                        type="button"
-                        onClick={() => open(i.id)}
-                        aria-pressed={selected === i.id}
-                        className={cn(
-                          "w-full rounded-lg border p-3 text-left transition hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                          selected === i.id
-                            ? "border-accent/60 bg-accent/5"
-                            : "border-border bg-surface"
-                        )}
-                      >
-                        <span className="block truncate text-sm font-semibold text-text">
-                          {i.participant?.trim() || "(unnamed)"}
-                        </span>
-                        <span className="block text-xs text-sub">
-                          {(i.date ?? "").slice(0, 10) || "undated"} ·{" "}
-                          {plural((i.quotes ?? []).length, "quote")}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
+                  {ordered.map((i) => {
+                    // Filtered by a theme, the list sits beside its quotes: it
+                    // names people as they do, so no row maps a pseudonym to
+                    // a name. Opening the interview shows who it was with.
+                    const who = tag ? shownAs(i) : i;
+                    return (
+                      <li key={i.id}>
+                        <button
+                          type="button"
+                          onClick={() => open(i.id)}
+                          aria-pressed={selected === i.id}
+                          className={cn(
+                            "w-full rounded-lg border p-3 text-left transition hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                            selected === i.id
+                              ? "border-accent/60 bg-accent/5"
+                              : "border-border bg-surface"
+                          )}
+                        >
+                          <span className="block truncate text-sm font-semibold text-text">
+                            {who.participant?.trim() || "(unnamed)"}
+                          </span>
+                          <span className="block text-xs text-sub">
+                            {(i.date ?? "").slice(0, 10) || "undated"} ·{" "}
+                            {plural((i.quotes ?? []).length, "quote")}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
 

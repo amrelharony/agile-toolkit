@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -13,7 +13,8 @@ import { UI_ID } from "@/lib/interviews/model";
  * What "Anonymise" (on by default) leaves in the User Interview Log's
  * anonymised outputs: no participant's name, email or phone number in the
  * CSV, the JSON, the Markdown or the AI prompt, tags and theme names
- * included, with the theme counts the page shows with it off.
+ * included, with the theme counts the page shows with it off; and an
+ * interview list beside an open theme that names people as its quotes do.
  */
 
 const toastSpy = vi.hoisted(() =>
@@ -50,6 +51,7 @@ vi.mock("@/components/shared/export-button", () => ({
 }));
 
 import { UserInterviewsClient } from "@/app/(tools)/user-interviews/user-interviews-client";
+import { buildExample } from "@/app/(tools)/user-interviews/example";
 
 const TODAY = todayLocalISO();
 const ago = (n: number) => addDays(TODAY, -n) as string;
@@ -82,6 +84,9 @@ const renderPage = () =>
       </TooltipProvider>
     </LiveAnnouncerProvider>
   );
+const list = () => screen.getByRole("list", { name: "Interviews, newest first" });
+const rows = () => within(list()).getAllByRole("button");
+const pane = () => screen.getByRole("region", { name: /^Interview with/ });
 const output = (id: (typeof OUTPUTS)[number]) => screen.getByTestId(id).textContent ?? "";
 
 /** The Markdown theme table's rows: [theme, "n of m", quotes]. */
@@ -194,5 +199,52 @@ describe("tags and themes in the anonymised outputs", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Anonymise" }));
     expect(verdict()).toHaveTextContent(/^“nora orbit” is the strongest/);
     expect(screen.getByRole("region", { name: "Quotes tagged nora orbit" })).toBeInTheDocument();
+  });
+});
+
+/* ── The interview list beside an open theme ────────────────────────── */
+
+describe("the interview list beside an open theme", () => {
+  const REAL = /Sam|engineering manager|Priya|product owner|Lee|Scrum Master/;
+
+  it("names people by the pseudonyms the quotes use while Anonymise is on", () => {
+    seed(buildExample(TODAY));
+    renderPage();
+    // Control: unfiltered, the list is where interviews are found by name.
+    expect(rows().map((b) => b.textContent)).toEqual([
+      expect.stringMatching(/^Sam, engineering manager/),
+      expect.stringMatching(/^Priya, product owner/),
+      expect.stringMatching(/^Lee, Scrum Master/),
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: /^reporting/ }));
+    const tagged = screen.getByRole("region", { name: "Quotes tagged reporting" });
+    const said = within(tagged)
+      .getAllByText(/^Participant \d · /)
+      .map((el) => el.textContent ?? "");
+    expect(said).toHaveLength(3);
+    // Each row reads, and is named, as the quotes name its person: no
+    // row maps a pseudonym to a name by its day.
+    for (const row of rows()) {
+      expect(row.textContent).not.toMatch(REAL);
+      expect(row).not.toHaveAccessibleName(REAL);
+    }
+    expect(rows().map((b) => b.textContent)).toEqual(
+      said.map((s) => {
+        const [who, day] = s.split(" · ");
+        return expect.stringMatching(new RegExp(`^${who}${day} · \\d quotes?$`));
+      })
+    );
+  });
+
+  it("opens the interview from a pseudonym, and shows names again with Anonymise off", () => {
+    seed(buildExample(TODAY));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^pricing/ }));
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toMatch(/^Participant 3/);
+    fireEvent.click(rows()[0]);
+    expect(pane()).toHaveAccessibleName("Interview with Sam, engineering manager");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Anonymise" }));
+    expect(rows()[0].textContent).toMatch(/^Sam, engineering manager/);
   });
 });
