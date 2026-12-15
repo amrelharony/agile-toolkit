@@ -15,7 +15,7 @@
  *   round, never stored.
  * - "Update Going from the board": those sessions' Going from the posts'
  *   upvotes now. A post merged away or hidden keeps its session's Going.
- * - Save round (once a round): the posts not on the agenda yet are added.
+ * - Save round (again once the round changed): the posts not on the agenda yet are added.
  *   A saved round has no post ids, so the posts this round collected are
  *   matched by their text key: their sessions refresh their Going, and a
  *   post whose session the host merged or deleted is never added again. A

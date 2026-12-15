@@ -13,7 +13,8 @@
  * post then becomes a line, most upvoted first, with the duplicates merged
  * into it as "(also: …)", cut to the item cap, and only as many as the
  * section has room for (the page says how many didn't fit). The kit's Undo
- * takes the whole round back out.
+ * takes that save back out. A round saved again (it took more posts since)
+ * adds only the answers the section doesn't hold; with none, it is saved.
  *
  * While it is live it registers with Amr's live-wall registry (counts
  * only), so his Audience Wall room verbs reach it, and tells the page
@@ -113,11 +114,14 @@ export function CollectRoom({
     if (!cur) return false;
     const { items, left } = linesFromRound(result, def, itemsOf(cur, def.id));
     if (items.length === 0) {
-      setProblem(
-        roomLeft(def, itemsOf(cur, def.id)) === 0
-          ? `“${def.label}” is full. Delete a line there, or pick another section.`
-          : "No new answers to add from this round."
-      );
+      if (left === 0) {
+        // Every answer is in the section already (saved before, say): the
+        // round is kept, so it counts as saved.
+        setProblem(null);
+        setNote(`Every answer from this round is in “${def.label}” already.`);
+        return;
+      }
+      setProblem(`“${def.label}” is full. Delete a line there, or pick another section.`);
       return false;
     }
     const w = write((c, now) =>

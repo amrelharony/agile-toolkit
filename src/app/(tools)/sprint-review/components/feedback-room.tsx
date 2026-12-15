@@ -7,7 +7,8 @@
  * the host presses Save round, and then only after picking what kind of
  * feedback the round's posts are (no default, as for a typed item); each
  * post becomes a feedback item from "Feedback room", most upvoted first,
- * and the kit's Undo takes the whole round back out.
+ * and the kit's Undo takes that save back out. A round saved again, after
+ * it took more posts, files only the posts it hasn't filed yet.
  *
  * Sprint Review hosts no room of its own: this is the Audience Wall's room
  * kind and channel (`tool="audience-wall"`), loaded only when asked for.
@@ -80,16 +81,35 @@ export function FeedbackRoom({
   const [problem, setProblem] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
   const kindId = useId();
+  // The posts this round has filed, by their feedback text: a round saved
+  // again (it took more posts since) files only the ones not filed yet.
+  const filed = useRef<{ round: string | null; texts: Set<string> }>({
+    round: null,
+    texts: new Set(),
+  });
 
   const save = (result: WallRoundResult) => {
+    if (filed.current.round !== result.roundId) {
+      filed.current = { round: result.roundId, texts: new Set() };
+    }
+    const done = filed.current.texts;
+    const posts = result.posts.filter((p) => !done.has(feedbackFromPost(p)));
+    if (posts.length === 0) {
+      // Saved before, and nothing new since: there is nothing to file or lose.
+      setProblem(null);
+      announce("Every post from this round is in the feedback already.");
+      return;
+    }
     if (!category) {
       setProblem("Pick what kind of feedback these posts are, then save the round.");
       document.getElementById(kindId)?.focus();
       return false;
     }
-    const items = feedbackFromRound(result, category);
+    const items = feedbackFromRound({ ...result, posts }, category);
     if (items.length === 0) return false;
     const ids = new Set(items.map((i) => i.id));
+    const texts = new Set(items.map((i) => i.feedback));
+    texts.forEach((t) => done.add(t));
     writer.update((d) => ({ ...d, feedbackItems: [...d.feedbackItems, ...items] }));
     log(SPRINT_REVIEW_ACTIONS.FEEDBACK_ADDED, { category, count: items.length, from: "room" });
     setProblem(null);
@@ -100,11 +120,13 @@ export function FeedbackRoom({
         items.length === 1 ? "item" : "items"
       } from the room to the feedback.`
     );
-    return () =>
+    return () => {
       writer.update((d) => ({
         ...d,
         feedbackItems: d.feedbackItems.filter((f) => !ids.has(f.id)),
       }));
+      texts.forEach((t) => done.delete(t));
+    };
   };
 
   return (

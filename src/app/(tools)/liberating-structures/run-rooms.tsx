@@ -10,8 +10,9 @@
  *   there would name its poster). Save round adds the posts to the picked
  *   section, most upvoted first, duplicates merged as "(also: …)", cut to
  *   the line cap and to the room the section has left (the page says how
- *   many didn't fit), with the kit's Undo. While it is live it registers
- *   with Amr's live-wall registry, counts only.
+ *   many didn't fit), with the kit's Undo. A round saved again adds only
+ *   the posts the section doesn't hold; with none, it is saved. While it is
+ *   live it registers with Amr's live-wall registry, counts only.
  * - "Vote in the room": Quick Vote's room. A dot vote on up to 12 of a
  *   section's lines (the Lightning Decision Jam), Now, How or Wow on each
  *   idea (How-Now-Wow), or a strength from 1 to 5 on each force or quality
@@ -137,11 +138,14 @@ export function RunCollectRoom({
       WORKSHOP_ITEM_MAX
     );
     if (texts.length === 0) {
-      setProblem(
-        roomIn(cur, def) === 0
-          ? `“${def.label}” is full. Delete a line there, or pick another section.`
-          : "No new posts to add from this round."
-      );
+      if (left === 0) {
+        // Every post is in the section already (saved before, say): the
+        // round is kept, so it counts as saved.
+        setProblem(null);
+        setNote(`Every post from this round is in “${def.label}” already.`);
+        return;
+      }
+      setProblem(`“${def.label}” is full. Delete a line there, or pick another section.`);
       return false;
     }
     let added: string[] = [];

@@ -9,7 +9,9 @@
  * Save round. Then each post becomes a leaf in Not placed yet (a tree) or
  * an answer (a look-back), most upvoted first, with its upvotes, the
  * duplicates merged into it, and only as many as the game has room for.
- * The kit's Undo takes the whole round back out.
+ * The kit's Undo takes that save back out. A round saved again (it took
+ * more posts since) adds only the posts the game doesn't hold; with none,
+ * it is saved.
  *
  * The room's game is fixed for its life: the panel keys this by the game
  * and holds it in its own slot, outside the game's view, until the host
@@ -134,6 +136,13 @@ export function CollectRoom({
       return false;
     }
     const { texts, left, votes } = collectLines(result, cur);
+    if (texts.length === 0 && left === 0) {
+      // Every post is in the game already (saved before, say): the round is
+      // kept, so it counts as saved.
+      setProblem(null);
+      setNote(`Every post from this round is ${tree ? "on the tree" : "in the answers"} already.`);
+      return;
+    }
     let added: string[] = [];
     const refused = handle.write((g) => {
       const r = tree ? addLeaves(g, texts, { votes }) : addAnswers(g, texts, { votes });
