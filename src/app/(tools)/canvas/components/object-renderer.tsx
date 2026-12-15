@@ -171,6 +171,7 @@ function ObjectRendererImpl({
           lowDetail={lowDetail}
           dotsMine={dotsMine}
           dotsCount={dotsCount}
+          selfId={selfId}
         />
       );
 

@@ -44,6 +44,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { onRemoteChange } from "@/lib/whiteboard/remote-changes";
 import { withLiveClock } from "./lib/widget-use";
+import { withLivePrivacy } from "@/lib/whiteboard/private-writing";
 import { clockOf, sameClock, timerCarry, type TimerClock } from "./lib/timer-clock";
 import {
   describeStep,
@@ -603,9 +604,10 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
  * stays as they left it (lib/scoped-undo). Other boards' objects stay
  * untouched. A timer keeps the clock it has now, unless it's one of
  * `clock` (the step set its clock: restoredClock); a vote never goes back
- * a round (restoredVote). Returns the clocks it leaves those timers with,
- * for the step's way back, and what it did. `way`: whether it undoes the
- * step (the slice is from before it) or redoes it (from after).
+ * a round (restoredVote); a sticky keeps its privacy (withLivePrivacy).
+ * Returns the clocks it leaves those timers with, for the step's way
+ * back, and what it did. `way`: whether it undoes the step (the slice is
+ * from before it) or redoes it (from after).
  *
  * BUG-T1-canvas-5: use the atomic `replaceBoardWhiteboardObjects`
  * action so the restore is ONE setState (one subscriber wave, one
@@ -634,7 +636,9 @@ function applyBoardStep(
           ? structuredClone(o)
           : (JSON.parse(JSON.stringify(o)) as WhiteboardObject);
       const set = clock.find((c) => c.id === o.id);
-      const back = restoredVote(restoredClock(copy, live, set, at), live);
+      // A note stays as private as it is now (lib/whiteboard/private-
+      // writing): an undo never hides a revealed note, nor shows a hidden one.
+      const back = withLivePrivacy(restoredVote(restoredClock(copy, live, set, at), live), live);
       // Version-bump anchored to live-max so concurrent peer broadcasts
       // can't override the restore under LWW.
       const version = Math.max(o.version, live?.version ?? 0) + 1;

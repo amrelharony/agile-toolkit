@@ -3,6 +3,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import { worldToScreen, type Camera } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { privateAuthor } from "@/lib/whiteboard/private-writing";
 import { personName } from "../lib/board-people";
 import { BOARD_Z } from "../lib/layers";
 import { measureChromeInsets, type ChromeInsets } from "../hooks/use-stage-chrome-insets";
@@ -32,9 +33,11 @@ export function authorTagPlace(
 /**
  * Who wrote `o`, as the board names them: the name its maker stamped on
  * it, else the room's name for its maker's id (lib/board-people), else
- * null.
+ * null. Never for a private note (private writing): who wrote what stays
+ * hidden with its words, until the reveal.
  */
 export function authorOf(o: WhiteboardObject): string | null {
+  if (privateAuthor(o) !== undefined) return null;
   const stamped = o.createdByName?.trim();
   if (stamped) return stamped;
   return o.createdBy ? personName(o.createdBy) : null;

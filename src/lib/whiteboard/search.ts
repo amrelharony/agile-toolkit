@@ -301,7 +301,9 @@ function objectName(o: WhiteboardObject): string {
  *
  * A sticky says the dot-vote count it shows ("Sticky note: Ship it, 5
  * votes"): `votes` where the board says what that is (a dot vote covering
- * it), else its stamped count (`dotVotes`).
+ * it), else its stamped count (`dotVotes`). A private note (private
+ * writing) says it is hidden until the reveal; a teammate's has no words
+ * here to say (lib/whiteboard/private-writing's guardInbound).
  */
 export function describeObject(o: WhiteboardObject, votes?: number): string {
   const kind = OBJECT_KIND_LABEL[o.type] ?? "Object";
@@ -309,7 +311,8 @@ export function describeObject(o: WhiteboardObject, votes?: number): string {
   const clipped = name.length > 80 ? `${name.slice(0, 79)}…` : name;
   const count = votes ?? (o.type === "sticky" ? (o.dotVotes ?? 0) : 0);
   const said = count > 0 ? `, ${count} vote${count === 1 ? "" : "s"}` : "";
-  return `${kind}${clipped ? `: ${clipped}` : ""}${said}${o.locked ? ", locked" : ""}`;
+  const hidden = o.type === "sticky" && o.privateBy ? ", hidden until reveal" : "";
+  return `${kind}${clipped ? `: ${clipped}` : ""}${hidden}${said}${o.locked ? ", locked" : ""}`;
 }
 
 /**

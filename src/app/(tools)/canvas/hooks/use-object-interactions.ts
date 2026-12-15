@@ -54,6 +54,13 @@ import {
 import { fingerOnlyPans, ignoresTouch } from "../lib/palm-rejection";
 import { canReconnectTo, isConnectable } from "../lib/connector-pick";
 import { canvasAuthor } from "../lib/canvas-author";
+import { sayBoardNote } from "../lib/board-note";
+import { HIDDEN_EDIT_NOTE } from "./use-private-writing";
+import {
+  PRIVATE_EDIT_SUMMARY,
+  isHiddenFrom,
+  privateAuthor,
+} from "@/lib/whiteboard/private-writing";
 import { makeConnector } from "../lib/create-object";
 import { lockedHintOnce, passPressToBoard, pressPassesLocked } from "../lib/locked-background";
 import { isMacContextClick } from "../lib/secondary-click";
@@ -602,6 +609,12 @@ export function useObjectInteractions(params: {
       if (isSweepTool(useCanvasStore.getState().tool)) return;
       const obj = objectsById.get(id);
       if (!obj) return;
+      // A teammate's private note has no words here to edit: only its
+      // writer opens it, until the reveal.
+      if (isHiddenFrom(obj, canvasAuthor()?.id)) {
+        sayBoardNote(HIDDEN_EDIT_NOTE);
+        return;
+      }
       // A card's title and a frame's name open too. A table opens the
       // cell under a touch double-tap's board point; a mouse's
       // double-click reaches its cells directly (TableObject).
@@ -691,7 +704,9 @@ export function useObjectInteractions(params: {
         return;
       }
       const obj = objectsById.get(id);
-      if (!obj) {
+      // A teammate's private note never takes words from here: it has
+      // none to show, and they're its writer's alone until the reveal.
+      if (!obj || isHiddenFrom(obj, canvasAuthor()?.id)) {
         endEdit();
         return;
       }
@@ -757,13 +772,16 @@ export function useObjectInteractions(params: {
         } as WhiteboardObject);
         log(CANVAS_ACTIONS.OBJECT_UPDATED, { id, action: "edit-text" });
         // Truncate preview to 40 chars so a 5kb sticky doesn't bloat
-        // the activity stream.
-        const preview = text.trim().slice(0, 40);
+        // the activity stream. A private note's words stay out of it
+        // (lib/whiteboard/private-writing): the line goes to the room.
+        const preview = privateAuthor(obj) ? "" : text.trim().slice(0, 40);
         logActivity(
           "edited",
-          preview
-            ? `Edited ${obj.type}: "${preview}${text.length > 40 ? "…" : ""}"`
-            : `Edited ${obj.type} (cleared text)`
+          privateAuthor(obj)
+            ? PRIVATE_EDIT_SUMMARY
+            : preview
+              ? `Edited ${obj.type}: "${preview}${text.length > 40 ? "…" : ""}"`
+              : `Edited ${obj.type} (cleared text)`
         );
       }
       endEdit();
