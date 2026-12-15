@@ -69,6 +69,7 @@ import {
   END_VOTE_FIRST_NOTE,
   HIDDEN_COPY_NOTE,
   HIDDEN_EDIT_NOTE,
+  WROTE_FIRST_NOTE,
 } from "@/app/(tools)/canvas/hooks/use-private-writing";
 import { DOCK_EDGE_REM, dockPlacement } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
 import { undoStepText } from "@/app/(tools)/canvas/hooks/use-undo-feedback";
@@ -712,6 +713,7 @@ const NOTES: [string, string][] = [
   // their longest (privateWritingLines).
   [END_VOTE_FIRST_NOTE, "OK"],
   [HIDDEN_EDIT_NOTE, "OK"],
+  [WROTE_FIRST_NOTE, "OK"],
   [HIDDEN_COPY_NOTE, "OK"],
   ...privateWritingLines(1_000),
   // A dot vote's lines wrap as a note's do too (PR 17), at two-digit

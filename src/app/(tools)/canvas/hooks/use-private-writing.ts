@@ -60,7 +60,7 @@ export const HIDDEN_EDIT_NOTE = "Hidden until reveal: only its writer edits";
  * A blank note a teammate wrote in first, while this person wrote in it
  * too: the teammate's now, and what was written here is a new note.
  */
-export const WROTE_FIRST_NOTE = "Someone wrote in it first: yours is a new note";
+export const WROTE_FIRST_NOTE = "Someone wrote first: yours is a new note";
 /** A copy, a cut or a duplicate that left a teammate's private notes out. */
 export const HIDDEN_COPY_NOTE = "Hidden until reveal: not copied";
 /** What the session timer says it times, started with private writing. */
