@@ -147,7 +147,7 @@ import {
   isPlainKanban,
   kanbanCardSlot,
 } from "../lib/kanban-columns";
-import { TIMER_STEP_SEC, timerAdd } from "../lib/timer-clock";
+import { TIMER_STEP_SEC, timerAdd, timerPause, timerRemaining } from "../lib/timer-clock";
 import { askTextHeights } from "../lib/text-height";
 import { isUsePatch, type ClockChange } from "../lib/widget-use";
 import { ballotsCleared, clearedLabel } from "../lib/vote-stats";
@@ -913,7 +913,7 @@ export function WhiteboardCanvas({
   );
   // The board's session timer (PR 14): its alarm for everyone here, and
   // its last minute in a facilitator's compact status slot ("0:42 · +1m").
-  useSessionTimerAlarm(boardId);
+  useSessionTimerAlarm(boardId, objects);
   const sessionTimerStatus = useSessionTimerStatus(boardId, facilitating && compactBoard);
   const openSessionTimer = useCallback(
     () => useBoardChromeStore.getState().openSheet("sessionTimer"),
@@ -2306,11 +2306,20 @@ export function WhiteboardCanvas({
     onKeyboardMenu: openKeyboardMenu,
   });
   // A timer's Pin to header: the board's session timer takes its time and
-  // label (hooks/use-session-timer), its facilitators' only.
+  // label (hooks/use-session-timer), its facilitators' only. A running one
+  // hands its run to the header: its own clock stops where it was (a
+  // widget's use, so a locked one's too, with no undo step, as the pin
+  // has none), so two clocks don't count down to one end and ring twice,
+  // and the slot's +1m at its end is the pill's. A viewer can't stop it:
+  // the session alarm stays quiet for the object's end then.
   const pinTimer = useCallback(() => {
     const ids = useCanvasStore.getState().selection;
     const one = ids.length === 1 ? objectsByIdRef.current.get(ids[0]) : undefined;
-    if (one?.type === "timer") pinTimerToHeader(one);
+    if (one?.type !== "timer") return;
+    const now = Date.now();
+    if (!pinTimerToHeader(one, now)) return;
+    const pause = timerRemaining(one, now) > 0 ? timerPause(one, now) : null;
+    if (pause) objectUseRef.current(one.id, pause as Partial<WhiteboardObject>);
   }, []);
   // The menus' rows: the board's own, Send to… and Pin to header where
   // they're offered.

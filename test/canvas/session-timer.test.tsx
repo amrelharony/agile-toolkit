@@ -557,6 +557,31 @@ describe("time's up", () => {
     expect(timesUp).toHaveBeenCalledTimes(3);
   });
 
+  it("stays quiet when a timer object ends at the same moment: its own alarm rings then", () => {
+    asOwner();
+    const now = Date.now();
+    // A running "Retro" object with 2 s left, its end the session timer's.
+    const retro = timerFixture({
+      label: "Retro",
+      durationSec: 300,
+      running: true,
+      startedAt: now - 298_000,
+    });
+    const { rerender } = renderHook(({ objects }) => useSessionTimerAlarm(BOARD, objects), {
+      initialProps: { objects: [retro] as WhiteboardObject[] },
+    });
+    act(() => void startBoardTimer(2_000, "Retro"));
+    act(() => void vi.advanceTimersByTime(2_100));
+    expect(timesUp).not.toHaveBeenCalled();
+    expect(announceOnBoard).not.toHaveBeenCalled();
+    // An object ending at another moment is no reason: it rings.
+    rerender({ objects: [{ ...retro, startedAt: Date.now() - 290_000 }] });
+    act(() => void startBoardTimer(2_000, "Silent writing"));
+    act(() => void vi.advanceTimersByTime(2_100));
+    expect(timesUp).toHaveBeenCalledTimes(1);
+    expect(announceOnBoard).toHaveBeenCalledWith("Time's up: Silent writing");
+  });
+
   it("chimes and buzzes only where the alarm's sound is on", () => {
     const buzz = vi.fn();
     Object.defineProperty(navigator, "vibrate", { configurable: true, value: buzz });
@@ -1406,6 +1431,50 @@ describe("on the board", () => {
     fireEvent.click(within(slot()!).getByRole("button", { name: SESSION_TIMER_ADD_NAME }));
     expect(timerLeftMs(anchor()!, Date.now())).toBe(100_000);
     expect(slot()).toBeNull();
+  });
+
+  it("pinning a running timer object hands its run to the header: its clock stops, and its end rings once", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    const now = Date.now();
+    useWorkspaceStore.setState({
+      whiteboardObjects: [
+        timerFixture({
+          id: "t1",
+          boardId: BOARD,
+          label: "Retro",
+          durationSec: 300,
+          running: true,
+          startedAt: now - 298_000,
+          // Locked: its clock is still the widget's to use.
+          locked: true,
+        }),
+      ] as WhiteboardObject[],
+    });
+    render(
+      <BoardPortalHost>
+        <WhiteboardCanvas boardId={BOARD} />
+      </BoardPortalHost>
+    );
+    act(() => useCanvasStore.getState().setSelection(["t1"]));
+    act(() => useBoardChromeStore.getState().openSheet("more"));
+    fireEvent.click(
+      within(screen.getByTestId("more-sheet")).getByRole("button", { name: "Pin to header" })
+    );
+    expect(timer()).toMatchObject({ running: true, remainingMs: 2_000, label: "Retro" });
+    // The object's clock stopped where it was: the header has the run.
+    const object = () =>
+      useWorkspaceStore.getState().whiteboardObjects?.find((o) => o.id === "t1") as
+        | Extract<WhiteboardObject, { type: "timer" }>
+        | undefined;
+    expect(object()).toMatchObject({ running: false, remainingSec: 2 });
+    act(() => void vi.advanceTimersByTime(2_100));
+    expect(pill()).toHaveAttribute("data-state", "up");
+    expect(timesUp).toHaveBeenCalledTimes(1);
+    expect(timesUp).toHaveBeenCalledWith({ title: "Time's up · Retro" });
+    expect(vi.mocked(announceOnBoard).mock.calls.filter(([t]) => /Time's up/.test(t))).toEqual([
+      ["Time's up: Retro"],
+    ]);
   });
 
   it("on a phone, the owner's More sheet pins a timer object to the header", () => {

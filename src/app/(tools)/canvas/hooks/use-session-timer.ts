@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
+import type { WhiteboardObject, WhiteboardTimer } from "@/lib/stores/workspace-types";
 import { timesUp } from "@/lib/celebrate/chime";
 import { changeBoardSession, useBoardSessionStore } from "@/lib/whiteboard/session-store";
 import {
@@ -14,7 +14,7 @@ import {
   type SessionTimer,
   type TimerAnchor,
 } from "@/lib/whiteboard/session-timer";
-import { timerRemaining } from "../lib/timer-clock";
+import { timerEndsAt, timerRemaining } from "../lib/timer-clock";
 import { announceOnBoard } from "./use-board-announcer";
 import { TIMES_UP_NOTICE_MS } from "./use-timer-alarm";
 
@@ -130,7 +130,9 @@ export function stopBoardTimer(): boolean {
  * A timer object's Pin to header: the board's session timer takes its
  * label and its time, left (its length where it hasn't started or its
  * time is up), running if it runs, else paused there for a facilitator
- * to start from the pill. The object stays as it is.
+ * to start from the pill. The object isn't changed here: the board stops
+ * a running one's own clock as it pins it (WhiteboardCanvas), so the run
+ * is the header's alone and its end rings once.
  */
 export function pinTimerToHeader(
   t: Pick<WhiteboardTimer, "durationSec" | "running" | "startedAt" | "remainingSec" | "label">,
@@ -147,6 +149,9 @@ export function pinTimerToHeader(
 
 // ─── Its alarm ───────────────────────────────────────────────────────────
 
+/** How near a timer object's end has to be to the session timer's to be the same moment, ms. */
+const SAME_MOMENT_MS = 1_500;
+
 /**
  * The session timer's alarm, for everyone on the board (guests too):
  * as it reaches zero, the tab's title flashes, the chime and a buzz follow
@@ -158,12 +163,24 @@ export function pinTimerToHeader(
  * it to zero; +1m runs it again, and its new end rings. Only a run this
  * client saw with time left: never on load, or on a join, for a run
  * whose time was already up (its red pill says so).
+ *
+ * Quiet when a timer object on the board (`objects`) ends at the same
+ * moment: its own alarm (use-timer-alarm) rings and says it then, so
+ * that moment has one chime, one title and one "Time's up", not two. A
+ * running object pinned to the header by someone who can't stop its own
+ * clock (a viewer co-facilitator) is that case.
  */
-export function useSessionTimerAlarm(boardId: string): void {
+export function useSessionTimerAlarm(
+  boardId: string,
+  objects: readonly WhiteboardObject[] = []
+): void {
   const anchor = useBoardSessionStore((s) => (s.boardId === boardId ? s.timerAnchor : null));
   const label = useBoardSessionStore((s) =>
     s.boardId === boardId ? (s.session?.timer?.label ?? "") : ""
   );
+  // Read as it rings: the board's objects change far more often than the run.
+  const objectsRef = useRef(objects);
+  objectsRef.current = objects;
   /** Runs seen with time left here, by id. */
   const sawLeft = useRef(new Set<string>());
   /** Changes rung, by run and change. */
@@ -182,6 +199,12 @@ export function useSessionTimerAlarm(boardId: string): void {
     const key = `${anchor.id}:${anchor.change}`;
     if (!sawLeft.current.has(anchor.id) || rung.current.has(key)) return;
     rung.current.add(key);
+    const end = anchor.endsAt ?? now;
+    const together = objectsRef.current.some((o) => {
+      const at = o.type === "timer" ? timerEndsAt(o) : null;
+      return at !== null && Math.abs(at - end) <= SAME_MOMENT_MS;
+    });
+    if (together) return;
     timesUp({ title: label ? `Time's up · ${label}` : "Time's up" });
     announceOnBoard(label ? `Time's up: ${label}` : "Time's up");
   }, [anchor, label, wake]);
