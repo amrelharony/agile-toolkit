@@ -121,18 +121,21 @@ export function sendHandoffBatch(
   if (todo.length === 0) return [];
   const previous = todo.map((item) => findLink(item.links.getLinks(), routeId));
   const sent: (HandoffLink | null)[] = todo.map(() => null);
+  // Newest first, the way they were made in reverse: a target whose send
+  // made a place for the rest (a retro action that started the current
+  // retro) goes last, when that place is empty again and can go with it.
   const takeBack = () => {
-    todo.forEach((item, i) => {
+    for (let i = todo.length - 1; i >= 0; i--) {
       const link = sent[i];
-      if (!link) return;
+      if (!link) continue;
       route.remove(link.targetId);
       const prior = previous[i];
-      item.links.setLinks((cur) => {
+      todo[i].links.setLinks((cur) => {
         const rest = withoutLink(cur, link);
         return prior && !findLink(rest, routeId) ? [...rest, prior] : rest;
       });
       sent[i] = null;
-    });
+    }
   };
   undoable({
     label: label ?? route.doneLabel,

@@ -25,6 +25,7 @@ export function StyleSheet({
   selection,
   onPatch,
   onOpenCardDetail,
+  onAddKanbanCard,
   lockedIds,
   liveIds,
   actions,
@@ -33,6 +34,8 @@ export function StyleSheet({
   selection: readonly WhiteboardObject[];
   onPatch: PatchStyles;
   onOpenCardDetail?: (cardId: string) => void;
+  /** A plain kanban column's "+ Add card". */
+  onAddKanbanCard?: (kanbanId: string, col: number) => void;
   /** The selected objects that are locked (their style is left as it is). */
   lockedIds?: ReadonlySet<string>;
   /** The selected objects a live board lays out, whose lock is the board's. */
@@ -64,6 +67,7 @@ export function StyleSheet({
         selection={selection}
         onPatch={patchAndRemember}
         onOpenCardDetail={onOpenCardDetail}
+        onAddKanbanCard={onAddKanbanCard}
         layout="sheet"
         lockedIds={lockedIds}
         liveIds={liveIds}

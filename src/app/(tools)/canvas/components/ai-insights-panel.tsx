@@ -16,8 +16,9 @@ interface Props {
   selection: readonly string[];
   clusters: readonly ClusterResult[];
   insights: readonly BoardInsight[];
-  /** Live object list — used to resolve cluster member ids to their
-   * texts when the user runs cluster summarisation. */
+  /** This board's live object list — used to resolve cluster member ids
+   * to their texts when the user runs cluster summarisation, and what
+   * Extract action items reads when nothing is selected. */
   objects: readonly WhiteboardObject[];
   onSelectCluster: (objectIds: string[]) => void;
   onClose: () => void;
@@ -96,6 +97,7 @@ export function AIInsightsPanel({
 
       <AiSelectionActions
         selection={selection}
+        objects={objects}
         onApplyTextUpdates={onApplyTextUpdates}
         onApplyActionItems={onApplyActionItems}
       />

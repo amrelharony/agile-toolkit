@@ -162,6 +162,26 @@ describe("sendHandoffBatch", () => {
     expect(a.links).toEqual([]);
     expect(b.links).toEqual([]);
   });
+
+  it("Undo of retro actions that started the current retro takes the retro away too", () => {
+    // No current retro: the first send starts one, the rest join it.
+    const stores = [linkStore(), linkStore(), linkStore()];
+    const sent = sendHandoffBatch(
+      "retro-action",
+      stores.map((links, i) => ({
+        src: { title: `Action ${i + 1}`, sourceRef: { tool: "canvas", id: `s${i + 1}` } },
+        links,
+      }))
+    );
+    expect(sent).toHaveLength(3);
+    const boards = useWorkspaceStore.getState().retroBoards ?? [];
+    expect(boards).toHaveLength(1);
+    expect(boards[0].cards.map((c) => c.text)).toEqual(["Action 1", "Action 2", "Action 3"]);
+    undo.last!.revert();
+    // Every card back, and no empty retro left where the format picker was.
+    expect(useWorkspaceStore.getState().retroBoards ?? []).toEqual([]);
+    expect(stores.map((s) => s.links)).toEqual([[], [], []]);
+  });
 });
 
 describe("a source that can't hold another link (canLink)", () => {

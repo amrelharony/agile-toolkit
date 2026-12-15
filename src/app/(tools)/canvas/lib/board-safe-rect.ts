@@ -113,11 +113,17 @@ export function safeRectFromInsets(size: { w: number; h: number }, insets: Board
 
 /**
  * A camera that fits `rects` (world units) into `safe` (viewport px), with
- * `padding` (a fraction of their size) around them: fitToRects into the
- * safe rect's size, then shifted so its top-left lands on the safe rect's.
+ * `padding` (a fraction of their size) around them and zoomed in no
+ * further than `maxZoom`: fitToRects into the safe rect's size, then
+ * shifted so its top-left lands on the safe rect's.
  */
-export function fitRectsInto(rects: readonly Rect[], safe: Rect, padding = 0.1): Camera | null {
-  const cam = fitToRects(rects, safe.w, safe.h, padding);
+export function fitRectsInto(
+  rects: readonly Rect[],
+  safe: Rect,
+  padding = 0.1,
+  maxZoom?: number
+): Camera | null {
+  const cam = fitToRects(rects, safe.w, safe.h, padding, maxZoom);
   if (!cam) return null;
   return { x: cam.x - safe.x / cam.zoom, y: cam.y - safe.y / cam.zoom, zoom: cam.zoom };
 }

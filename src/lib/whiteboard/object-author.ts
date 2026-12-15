@@ -10,6 +10,12 @@
  * is a new object, made by whoever placed it, so it gets their stamp and
  * never keeps the original's.
  *
+ * In private writing (lib/whiteboard/private-writing) the maker writes
+ * privately (`privately`): each new sticky also carries `privateBy`, their
+ * room id, a copy's too. A copy never keeps the original's: a teammate's
+ * private note pasted is not theirs any more (the board leaves their
+ * notes out of a copy: use-canvas-shortcuts).
+ *
  * Pure: the board's author source (the canvas's presence identity) lives
  * in the canvas app and is passed in.
  */
@@ -22,6 +28,8 @@ import { MAX_AUTHOR_NAME_LEN, MAX_ID_LEN } from "./object-validator";
 export interface ObjectAuthor {
   id: string;
   name?: string;
+  /** Writing privately (private writing is on): the stickies made are theirs alone to read. */
+  privately?: boolean;
 }
 
 /** The fields a new object takes from its maker. */
@@ -54,15 +62,27 @@ export function authorFields(author?: ObjectAuthor | null): AuthorFields {
   return name ? { createdBy: author.id, createdByName: name } : { createdBy: author.id };
 }
 
+/** The private mark a new object of `type` takes from `author`: a sticky's, while they write privately. */
+export function privateFields(
+  type: WhiteboardObject["type"],
+  author?: ObjectAuthor | null
+): { privateBy?: string } {
+  if (type !== "sticky" || !author?.privately) return {};
+  const { createdBy } = authorFields(author);
+  return createdBy ? { privateBy: createdBy } : {};
+}
+
 /**
- * `o` as a new object of `author`'s: the original's maker and last writer
- * dropped, the new maker's stamp in their place (none without an author;
- * receivers then record the sender, as for any object without one).
+ * `o` as a new object of `author`'s: the original's maker, last writer
+ * and private mark dropped, the new maker's stamp in their place (none
+ * without an author; receivers then record the sender, as for any object
+ * without one), and their own private mark while they write privately.
  */
 export function withAuthor<T extends WhiteboardObject>(o: T, author?: ObjectAuthor | null): T {
   const next: WhiteboardObject = { ...o };
   delete next.createdBy;
   delete next.createdByName;
   delete next.updatedBy;
-  return { ...next, ...authorFields(author) } as T;
+  if (next.type === "sticky") delete next.privateBy;
+  return { ...next, ...authorFields(author), ...privateFields(o.type, author) } as T;
 }

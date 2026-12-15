@@ -3,6 +3,7 @@
 import { useEffect, type RefObject } from "react";
 import { controlOwnsKey, isInsideScope } from "@/lib/whiteboard/keyboard";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { isPlainKanban } from "../lib/kanban-columns";
 
 const isFormTarget = (t: EventTarget | null): boolean => {
   const el = t as HTMLElement | null;
@@ -64,10 +65,15 @@ export function useFrameBookmarkShortcut(params: {
 
 /**
  * Whether Enter opens `obj`'s inline editor: the types with one. The
- * board's edit API (`editObject`) edits the same ones.
+ * board's edit API (`editObject`) edits the same ones, and so does the
+ * phone's Edit. A timer's label, a vote's question and a plain kanban's
+ * name are a widget's text (a Sprint board's is its sprint's).
  */
 export function isInlineEditable(obj: WhiteboardObject): boolean {
   return (
+    obj.type === "timer" ||
+    obj.type === "voting" ||
+    isPlainKanban(obj) ||
     obj.type === "sticky" ||
     obj.type === "text" ||
     obj.type === "card" ||
