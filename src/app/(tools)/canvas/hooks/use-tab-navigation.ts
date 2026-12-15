@@ -9,6 +9,8 @@ type ObjectLike = { id: string; x: number; y: number; w: number; h: number; z: n
 
 /** The selection's property bar (PropertyPanel's BarFrame). */
 const BAR_SELECTOR = "[data-board-bar]";
+/** A sticky's dot vote buttons (objects/sticky-dot-vote), while its person places dots. */
+const DOT_VOTE_SELECTOR = "[data-dot-vote]";
 
 /**
  * Marks a group of controls inside the board (the presence chips, a
@@ -71,6 +73,10 @@ export function focusBoardBar(viewport: HTMLElement | null): boolean {
  * another. Escape there takes focus back to the board, selection kept.
  * In a board panel (BOARD_PANEL_ATTR) they are the browser's.
  *
+ * In a dot vote, while this person places dots, Tab on a selected sticky
+ * with dot buttons goes to its buttons first; there, Tab is the browser's,
+ * on to the next note's, and Escape takes focus back to the board.
+ *
  * The listener is bound once and reads the board through a ref when Tab
  * is pressed: it used to be bound again on every drag frame, pan and
  * zoom, and to sort the whole board on every press.
@@ -97,7 +103,8 @@ export function useTabNavigation(params: {
       if (e.key !== "Escape" || escapeTakenAbove(e)) return;
       const viewport = viewportRef.current;
       const t = e.target as Element | null;
-      if (!viewport || !t?.closest?.(BAR_SELECTOR) || !viewport.contains(t)) return;
+      const inBar = t?.closest?.(BAR_SELECTOR) ?? t?.closest?.(DOT_VOTE_SELECTOR);
+      if (!viewport || !t || !inBar || !viewport.contains(t)) return;
       claimPanelEscape(e);
       viewport.focus({ preventScroll: true });
     };
@@ -124,8 +131,23 @@ export function useTabNavigation(params: {
       }
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
       if (t?.closest?.(`[${BOARD_PANEL_ATTR}]`)) return;
+      if (t?.closest?.(DOT_VOTE_SELECTOR)) return;
       const viewport = viewportRef.current;
       if (!viewport || !t || !viewport.contains(t)) return;
+      // A selected sticky's dot buttons first.
+      const one = latestRef.current.selection;
+      if (!e.shiftKey && one.length === 1 && t === viewport) {
+        const dots = Array.from(viewport.querySelectorAll<HTMLElement>(DOT_VOTE_SELECTOR)).find(
+          (el) => el.dataset.dotVote === one[0]
+        );
+        // Its add button: the one there always is.
+        const first = dots?.querySelector<HTMLElement>("[data-dot-add]");
+        if (first) {
+          e.preventDefault();
+          first.focus({ preventScroll: true });
+          return;
+        }
+      }
       const {
         objects: ordered,
         selection,

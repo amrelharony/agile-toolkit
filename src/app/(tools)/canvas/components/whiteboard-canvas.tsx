@@ -161,6 +161,9 @@ import {
 import { SESSION_TIMER_STEP_MS } from "@/lib/whiteboard/session-timer";
 import { SessionTimerPill } from "./session-timer-pill";
 import { SessionTimerSheet } from "./session-timer-sheet";
+import { DotVoteSheet } from "./dot-vote-sheet";
+import { stickyDotBox } from "./objects/sticky-dot-vote";
+import { openDotVoteSheet, useDotVote } from "../hooks/use-dot-vote";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 import { SendToDialog } from "./send-to-dialog";
@@ -632,7 +635,15 @@ export function WhiteboardCanvas({
     userId: roomUserId,
     broadcastActivity,
     synced,
-  } = useCanvasRoom({ toolId: "canvas", roomId: boardId, boardId, readOnly, join: isGuest });
+  } = useCanvasRoom({
+    toolId: "canvas",
+    roomId: boardId,
+    boardId,
+    readOnly,
+    join: isGuest,
+    // A commenter places dots in a dot vote, as an editor does.
+    canVote: !readOnly || canComment,
+  });
   // The board session (lib/whiteboard/session): who runs the board and its
   // settings. On /canvas this client owns the board (its room id is the
   // signed-in owner's); a guest's anchor is its invite's owner.
@@ -927,6 +938,39 @@ export function WhiteboardCanvas({
   useEffect(() => {
     if (!facilitating) useBoardChromeStore.getState().closeSheet("sessionTimer");
   }, [facilitating]);
+  // A dot vote on the stickies (PR 15): what each sticky it covers shows,
+  // its line in the status slot, the stamp on its reveal and its results'
+  // actions. Sort by votes is useAlignDistribute's, from further down.
+  const sortByVotesRef = useRef<
+    (lots: readonly (readonly string[])[], votes: ReadonlyMap<string, number>) => void
+  >(() => {});
+  const sortLotsByVotes = useCallback(
+    (lots: readonly (readonly string[])[], votes: ReadonlyMap<string, number>) =>
+      sortByVotesRef.current(lots, votes),
+    []
+  );
+  const sendTopToRetro = useCallback(
+    (ids: readonly string[]) => openSendTo(ids, "retro-action"),
+    [openSendTo]
+  );
+  const dotVote = useDotVote({
+    boardId,
+    selfId: roomUserId,
+    objects,
+    objectsById,
+    canVote: !readOnly || canComment,
+    canEdit: !readOnly,
+    facilitating,
+    upsertMany,
+    pushSnapshot,
+    setSelection,
+    sortByVotes: sortLotsByVotes,
+    // The owner's own board only, as Send to… is.
+    sendToRetro: sendEnabled ? sendTopToRetro : undefined,
+  });
+  useEffect(() => {
+    if (!facilitating) useBoardChromeStore.getState().closeSheet("dotVote");
+  }, [facilitating]);
   // The widgets' own use (onObjectUse), from further down.
   const objectUseRef = useRef<
     (id: string, patch: Partial<WhiteboardObject>, change?: ClockChange) => void
@@ -958,8 +1002,10 @@ export function WhiteboardCanvas({
     timesUp: timesUpStatus,
     sessionTimer: sessionTimerStatus,
     note: boardNote,
+    dotVote: dotVote.status,
   });
   useSayBoardStatus(boardStatus, boardNote);
+  const onDotVoteStatus = dotVote.onStatusAction;
   const onStatusAction = useCallback(
     (id: BoardStatusId) => {
       switch (id) {
@@ -1014,6 +1060,9 @@ export function WhiteboardCanvas({
         case "sessionTimer":
           nudgeBoardTimer(SESSION_TIMER_STEP_MS);
           break;
+        case "dotVote":
+          onDotVoteStatus();
+          break;
         case "selection":
           setSelection([]);
           break;
@@ -1037,6 +1086,7 @@ export function WhiteboardCanvas({
       setSelectMore,
       setSelection,
       setTagFilter,
+      onDotVoteStatus,
     ]
   );
 
@@ -1605,8 +1655,8 @@ export function WhiteboardCanvas({
           viewportRef.current && isCompactBoardViewport()
             ? boardMenuPadding(readBoardInsets(viewportRef.current, true))
             : undefined,
-          // A facilitator's has Session timer… too.
-          { sessionTimer: facilitating }
+          // A facilitator's has Session timer… and Dot vote… too.
+          { sessionTimer: facilitating, dotVote: facilitating }
         ),
         clientX: at.clientX,
         clientY: at.clientY,
@@ -1815,7 +1865,7 @@ export function WhiteboardCanvas({
     setSelection([id]);
   }, [randomStickies, selection, lastStickyPick, setSelection]);
 
-  const { onAlign, onDistribute, onTidyUp } = useAlignDistribute({
+  const { onAlign, onDistribute, onTidyUp, sortByVotes } = useAlignDistribute({
     selection,
     objectsById,
     upsertMany,
@@ -1825,6 +1875,7 @@ export function WhiteboardCanvas({
     onUndoable: offerUndo,
     readOnly,
   });
+  sortByVotesRef.current = sortByVotes;
   // A frame's rows: Tidy contents, Select contents, New sticky colour and
   // Delete with contents (hooks/use-frame-actions).
   const frameActions = useFrameActions({
@@ -2331,7 +2382,7 @@ export function WhiteboardCanvas({
     () => ({
       ...objectActions,
       ...(sendEnabled ? { sendTo: sendSelection } : {}),
-      ...(facilitating ? { pinTimer } : {}),
+      ...(facilitating ? { pinTimer, dotVote: openDotVoteSheet } : {}),
     }),
     [sendEnabled, objectActions, sendSelection, facilitating, pinTimer]
   );
@@ -2626,6 +2677,8 @@ export function WhiteboardCanvas({
   // would sit over the presentation's edge zones and take their taps. A
   // mouse keeps them, as before.
   const editChromeAside = presentationFrameIndex !== null && inputClass.isCoarse;
+  // The stickies with dot buttons on (a dot vote, this person placing dots).
+  const dotsShown = dotVote.view?.mine ?? null;
   const handlesAvoid = useMemo<{
     avoid: readonly ResizeHandle[];
     over: readonly ResizeHandle[];
@@ -2649,6 +2702,11 @@ export function WhiteboardCanvas({
       controls.push(pairTouchHitBox(buttons));
       drawn.push(buttons);
     }
+    if (one.type === "sticky" && dotsShown?.has(one.id)) {
+      const dots = screenBox(stickyDotBox(one), camera);
+      controls.push(pairTouchHitBox(dots));
+      drawn.push(dots);
+    }
     const pinned = commentThreads.find((t) => t.objectId === one.id);
     if (pinned) {
       const p = pinWorldPoint(pinned, objectsById);
@@ -2670,6 +2728,7 @@ export function WhiteboardCanvas({
     selectedHasToggle,
     commentThreads,
     camera,
+    dotsShown,
   ]);
   const { handles: shownHandles, knobUnder } = useHandleSubset({
     bbox: selectionBbox,
@@ -2949,6 +3008,8 @@ export function WhiteboardCanvas({
         lowDetail={lowDetail}
         dragFrom={drag?.initialRects ?? null}
         erasing={eraser.erasing}
+        dotVote={dotVote.view}
+        dotVoteKeys={dotVote.keys}
       />
 
       {/* Low-latency wet-ink preview for the in-progress freehand stroke. */}
@@ -3112,6 +3173,7 @@ export function WhiteboardCanvas({
             onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
             onSendTo={sendEnabled ? sendSelection : undefined}
             onPinTimer={facilitating ? pinTimer : undefined}
+            onDotVote={facilitating ? openDotVoteSheet : undefined}
             // The guest board has no AI insights to open.
             onOpenAi={isGuest ? undefined : toggleAIPanel}
           />
@@ -3144,10 +3206,22 @@ export function WhiteboardCanvas({
         onUnlock={boardMenuUnlock}
         onShowShortcuts={boardMenu?.by === "pointer" ? showShortcuts : undefined}
         onSessionTimer={facilitating ? openSessionTimer : undefined}
+        onDotVote={facilitating ? openDotVoteSheet : undefined}
       />
       {/* The session timer's sheet: a new run and its controls, for the
           board's facilitators (a guest co-facilitator's too). */}
       {facilitating && <SessionTimerSheet boardId={boardId} />}
+      {facilitating && (
+        <DotVoteSheet
+          boardId={boardId}
+          canVote={!readOnly || canComment}
+          canEdit={!readOnly}
+          status={dotVote.status}
+          onSortByVotes={dotVote.sortByVotes}
+          onSelectTop={dotVote.selectTop}
+          onSendTop={dotVote.sendTopToRetro}
+        />
+      )}
       {/* "?" and the board menus' Keyboard shortcuts (every role). */}
       <ShortcutsSheet viewportRef={viewportRef} />
       <HoldRing at={holdAt} />
