@@ -46,7 +46,9 @@ import type { VoiceInput } from "@/app/(tools)/canvas/hooks/use-voice-input";
 import {
   NOTE_ACTION_MS,
   NOTE_MS,
+  dismissBoardNote,
   getBoardNote,
+  noteLines,
   sayBoardNote,
   type BoardNoteAction,
 } from "@/app/(tools)/canvas/lib/board-note";
@@ -752,6 +754,20 @@ const NOTES: [string, string][] = [
 ];
 
 /**
+ * Notes the canvas says together in one press, as lib/board-note shows
+ * them: Delete (or a frame's Delete with its contents) with locked and
+ * live cards among what's selected, Cut leaving a teammate's hidden note
+ * out too, and Paste style over locked objects.
+ */
+const SAID_TOGETHER: string[][] = [
+  [keptLockedNote(12), keptLiveNote("sprint")],
+  [keptLockedNote(12), keptLiveNote("story-map")],
+  [HIDDEN_COPY_NOTE, keptLockedNote(12), keptLiveNote("sprint")],
+  [keptLockedNote(12), "Nothing selected takes that style"],
+  [keptLockedNote(2), "Nothing selected takes that style"],
+];
+
+/**
  * Private writing's lines in the slot (lib/pick-status), as a facilitator,
  * a writer and a viewer see them, with `n` notes: its count while on,
  * "Notes revealed", and what it left hidden.
@@ -856,7 +872,27 @@ describe("every board note on a 320 px phone", () => {
     expect(wrap(text, ROOM_PX).length, wrap(text, ROOM_PX).join(" / ")).toBeLessThanOrEqual(2);
     // Under the words, the button has the slot's width and its pr-2.
     expect(24 + label.length * CHAR_PX).toBeLessThanOrEqual(ROOM_PX + 8);
+    // The notes' own measure, which decides what is said together, agrees.
+    expect(noteLines(text)).toBe(wrap(text, ROOM_PX).length);
   });
+
+  it.each(SAID_TOGETHER)(
+    "“%s” and what's said with it show as notes of two lines each, nothing cut",
+    async (...said) => {
+      said.forEach((text) => sayBoardNote(text));
+      await Promise.resolve();
+      const shown: string[] = [];
+      // Each put away with its OK, the next said with it in its place.
+      for (let note = getBoardNote(); note; note = getBoardNote()) {
+        shown.push(note.text);
+        expect(wrap(note.text, ROOM_PX).length, note.text).toBeLessThanOrEqual(2);
+        dismissBoardNote(note);
+      }
+      // Every word said, in order.
+      expect(shown.join(" · ")).toBe(said.join(" · "));
+      expect(shown.length).toBeGreaterThan(1);
+    }
+  );
 });
 
 describe("private writing's lines on a 375 px phone", () => {
