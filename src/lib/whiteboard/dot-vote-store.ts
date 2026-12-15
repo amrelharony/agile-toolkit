@@ -1,0 +1,153 @@
+/**
+ * The open board's dot vote ballots (Canvas round 2, PR 15), in memory:
+ * everyone's dots in the vote the board session runs now (its `vote`
+ * slot, lib/whiteboard/session-store), this person's among them, and
+ * whether this person is placing dots.
+ *
+ * It follows the session's vote by itself: a new vote starts with no
+ * ballots and everyone placing dots; the reveal ends that for everyone;
+ * the vote's end clears it all. A ballot for any other vote (one not seen
+ * yet, or ended) is dropped, and of each sender's ballots the highest
+ * `seq` is kept. The room (use-canvas-room) sends this person's ballot
+ * and takes everyone else's; the board (hooks/use-dot-vote) counts them.
+ *
+ * Never saved: a reload starts its ballot afresh, and the room keeps the
+ * dots it last sent until it sends again (its `seq`, from the clock, is
+ * higher then).
+ */
+
+import { create } from "zustand";
+import type { BallotMessage, DotVote, Dots } from "./dot-vote";
+import { useBoardSessionStore } from "./session-store";
+
+/** A sender's ballot as kept. */
+export interface Ballot {
+  seq: number;
+  dots: Dots;
+  /** Its sender can edit the board (BallotMessage's `edits`). */
+  edits: boolean;
+}
+
+export interface DotVoteState {
+  /** The vote the ballots are for, or null with none running. */
+  voteId: string | null;
+  /** Everyone's ballots, by room id: this person's too, under their own. */
+  ballots: ReadonlyMap<string, Ballot>;
+  /** This person's ballot's last seq (0: not changed yet). */
+  mySeq: number;
+  /** This person is placing dots: from the vote's start until Done or the reveal. */
+  voting: boolean;
+  /** The reveal's line put away here (the status slot's OK), by vote id. */
+  dismissed: string | null;
+}
+
+const NONE: DotVoteState = {
+  voteId: null,
+  ballots: new Map(),
+  mySeq: 0,
+  voting: false,
+  dismissed: null,
+};
+
+export const useDotVoteStore = create<DotVoteState>(() => ({ ...NONE }));
+
+/** The vote running on the open board, or null. */
+export function currentDotVote(): DotVote | null {
+  return useBoardSessionStore.getState().session?.vote ?? null;
+}
+
+/** Follows the session's vote: a new one starts afresh, the reveal ends voting, none clears. */
+function follow(vote: DotVote | null): void {
+  const st = useDotVoteStore.getState();
+  if (!vote) {
+    if (st.voteId !== null) useDotVoteStore.setState({ ...NONE, ballots: new Map() });
+    return;
+  }
+  if (vote.id !== st.voteId) {
+    useDotVoteStore.setState({
+      voteId: vote.id,
+      ballots: new Map(),
+      mySeq: 0,
+      voting: !vote.revealed,
+      dismissed: null,
+    });
+    return;
+  }
+  if (vote.revealed && st.voting) useDotVoteStore.setState({ voting: false });
+}
+
+follow(currentDotVote());
+useBoardSessionStore.subscribe((st, prev) => {
+  if (st.session?.vote === prev.session?.vote && st.boardId === prev.boardId) return;
+  follow(st.boardId ? (st.session?.vote ?? null) : null);
+});
+
+/**
+ * Takes `msg`, a peer's ballot: kept if it is for the vote running and
+ * its seq beats the one kept from its sender. Returns whether it was.
+ */
+export function receiveBallot(msg: BallotMessage): boolean {
+  const st = useDotVoteStore.getState();
+  const vote = currentDotVote();
+  if (!vote || vote.id !== msg.voteId || st.voteId !== msg.voteId) return false;
+  const was = st.ballots.get(msg.by);
+  if (was && was.seq >= msg.seq) return false;
+  const ballots = new Map(st.ballots);
+  ballots.set(msg.by, { seq: msg.seq, dots: msg.dots, edits: msg.edits === true });
+  useDotVoteStore.setState({ ballots });
+  return true;
+}
+
+/**
+ * Sets this person's dots (`me`: their room id) in the vote running, one
+ * seq on: never under the clock, so a reload's ballot beats what it sent
+ * before. Returns whether it was set.
+ */
+export function setMyDots(me: string, dots: Dots, now: number = Date.now()): boolean {
+  const st = useDotVoteStore.getState();
+  const vote = currentDotVote();
+  if (!vote || vote.revealed || vote.id !== st.voteId) return false;
+  const seq = Math.max(st.mySeq + 1, Math.floor(now));
+  const ballots = new Map(st.ballots);
+  ballots.set(me, { seq, dots, edits: ballots.get(me)?.edits ?? false });
+  useDotVoteStore.setState({ ballots, mySeq: seq });
+  return true;
+}
+
+/** This person's ballot as it goes on the wire, or null with no vote running. */
+export function myBallot(me: string, edits: boolean): Omit<BallotMessage, "v"> | null {
+  const st = useDotVoteStore.getState();
+  const vote = currentDotVote();
+  if (!vote || vote.id !== st.voteId) return null;
+  const mine = st.ballots.get(me);
+  return {
+    voteId: vote.id,
+    by: me,
+    seq: mine?.seq ?? st.mySeq,
+    dots: mine?.dots ?? {},
+    ...(edits ? { edits: true } : {}),
+  };
+}
+
+/** Starts or ends this person's placing of dots (Done, Vote). */
+export function setDotVoting(on: boolean): void {
+  const vote = currentDotVote();
+  if (on && (!vote || vote.revealed)) return;
+  useDotVoteStore.setState({ voting: on });
+}
+
+/** Puts the reveal's line away here, for this vote. */
+export function dismissDotVoteReveal(): void {
+  const vote = currentDotVote();
+  if (vote) useDotVoteStore.setState({ dismissed: vote.id });
+}
+
+/** Whether this person is placing dots now (a phone's selection bar steps aside). */
+export function useDotVoting(): boolean {
+  return useDotVoteStore((s) => s.voteId !== null && s.voting);
+}
+
+/** For tests: no vote, no ballots. */
+export function resetDotVoteStoreForTest(): void {
+  useDotVoteStore.setState({ ...NONE, ballots: new Map() });
+}

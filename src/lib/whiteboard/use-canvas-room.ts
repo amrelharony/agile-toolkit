@@ -18,6 +18,11 @@
  *      `whiteboard:request {all: true}`, which ONE peer answers (the board
  *      in runs of JOIN_CHUNK, and the record), and the room says when the
  *      board has come (`synced`).
+ *   6. Dot vote ballots (lib/whiteboard/dot-vote, PR 15) on their own
+ *      `whiteboard:ballot` event: each voter sends its own, coalesced to
+ *      one a second, again with every heartbeat and to a joiner. A
+ *      commenter votes, so neither way is behind the read-only gate; a
+ *      viewer only takes them in.
  *
  * Uses `useRoom`'s primitive event channel — we don't use its built-in
  * `setState` / state-sync at all (that's the full-state pattern we're
@@ -52,6 +57,8 @@ import {
 } from "./session";
 import { reassertBoardSession, receiveBoardSession, useBoardSessionStore } from "./session-store";
 import { sessionForWire } from "./session-timer";
+import { BALLOT_VERSION, readBallotMessage, type BallotMessage } from "./dot-vote";
+import { currentDotVote, myBallot, receiveBallot, useDotVoteStore } from "./dot-vote-store";
 
 const HEARTBEAT_MS = 10_000;
 
@@ -100,6 +107,18 @@ const ANSWER_EVERY_MS = 5_000;
 const REJOIN_EVERY_MS = 3_000;
 /** How long a joiner gathers the votes in its answer's runs before asking for their ballots, ms. */
 const BALLOT_ASK_MS = 250;
+
+/**
+ * A voter sends its ballot at most this often, ms: a burst of dots goes
+ * as one message, well inside the room's per-client budget (10 a second).
+ */
+const BALLOT_EVERY_MS = 1_000;
+/**
+ * How long a voter waits before sending its ballot to a joiner, ms, past
+ * the join's own answers (answerDelayMs: 300 at most), so the record of
+ * the vote has come first: a ballot for a vote not seen yet is dropped.
+ */
+const BALLOT_ANSWER_AFTER_MS = 400;
 
 /** A join's answer comes in two parts, each from whoever sends it first. */
 type AnswerPart = "session" | "objects";
@@ -193,6 +212,13 @@ export interface CanvasRoomOptions {
    * Defense-in-depth against a hostile browser extension that flips
    * `readOnly` in the UI but can't suppress the broadcast effect. */
   readOnly?: boolean;
+  /**
+   * This peer votes in a dot vote (an editor, or a commenter): it sends
+   * its ballot (`whiteboard:ballot`), read-only or not. Unset: an editor
+   * does. Everyone takes the room's ballots in, a viewer too, for the
+   * counts once revealed.
+   */
+  canVote?: boolean;
   /**
    * A guest opening the board: it asks the room for the whole board and
    * its session record as it connects (`whiteboard:request {all: true}`),
@@ -305,6 +331,7 @@ export function useCanvasRoom({
   roomId,
   boardId,
   readOnly = false,
+  canVote = !readOnly,
   join = false,
 }: CanvasRoomOptions): {
   isConnected: boolean;
@@ -1031,6 +1058,89 @@ export function useCanvasRoom({
     const handle = setInterval(tick, HEARTBEAT_MS);
     return () => clearInterval(handle);
   }, [live, facilitating, boardId]);
+
+  // ─── Dot vote ballots (PR 15) ───────────────────────────────────────
+  // Not behind the read-only gate: a commenter votes. What it sends is its
+  // own ballot only, never an object.
+  const canVoteRef = useRef(canVote);
+  canVoteRef.current = canVote;
+  const editsRef = useRef(!readOnly);
+  editsRef.current = !readOnly;
+  /** Sends this client's ballot now, or at most once a second (the heartbeat's too). */
+  const sendBallotRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!roomId || room.isLocalOnly) return;
+    let lastSent = 0;
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    const answers = new Map<string, ReturnType<typeof setTimeout>>();
+    const send = () => {
+      pending = null;
+      if (!canVoteRef.current) return;
+      if (useBoardSessionStore.getState().boardId !== boardId) return;
+      const ballot = myBallot(roomRef.current.userId, editsRef.current);
+      if (!ballot) return;
+      lastSent = Date.now();
+      const msg: BallotMessage = { v: BALLOT_VERSION, ...ballot };
+      roomRef.current.broadcast("whiteboard:ballot", msg);
+    };
+    const sendSoon = () => {
+      if (pending !== null) return;
+      const wait = lastSent + BALLOT_EVERY_MS - Date.now();
+      if (wait <= 0) send();
+      else pending = setTimeout(send, wait);
+    };
+    sendBallotRef.current = sendSoon;
+    const offBallot = roomRef.current.subscribeToEvent("whiteboard:ballot", (raw) => {
+      const msg = readBallotMessage(raw);
+      if (!msg || msg.by === roomRef.current.userId) return;
+      if (useBoardSessionStore.getState().boardId !== boardId) return;
+      receiveBallot(msg);
+    });
+    // A joiner (a guest's join, anyone's session request) has no ballots:
+    // each voter sends its own, once the record of the vote has gone.
+    const offRequest = roomRef.current.subscribeToEvent("whiteboard:request", (raw) => {
+      if (!isValidRequest(raw)) return;
+      const me = roomRef.current.userId;
+      if (raw.by === me || (raw.all !== true && raw.session !== true)) return;
+      if (!canVoteRef.current || !currentDotVote() || answers.has(raw.by)) return;
+      const delay = BALLOT_ANSWER_AFTER_MS + answerDelayMs(me, raw.by, false);
+      answers.set(
+        raw.by,
+        setTimeout(() => {
+          answers.delete(raw.by);
+          sendSoon();
+        }, delay)
+      );
+    });
+    // This client's dots, as they change.
+    const offMine = useDotVoteStore.subscribe((st, prev) => {
+      if (st.mySeq !== prev.mySeq) sendSoon();
+    });
+    return () => {
+      offBallot();
+      offRequest();
+      offMine();
+      if (pending !== null) clearTimeout(pending);
+      answers.forEach((t) => clearTimeout(t));
+      answers.clear();
+      if (sendBallotRef.current === sendSoon) sendBallotRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomId, room.isLocalOnly, boardId]);
+  // A voter's ballot with every heartbeat while a vote runs, so a peer
+  // that missed one (or just came) catches up: an empty one too, which
+  // says this voter can edit (the reveal's stamper, dot-vote's
+  // chooseStamper). Skipped while the tab is hidden.
+  const voteRunning = useBoardSessionStore((s) => s.boardId === boardId && !!s.session?.vote);
+  useEffect(() => {
+    if (!roomId || room.isLocalOnly || !room.isConnected || !voteRunning || !canVote) return;
+    const tick = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      sendBallotRef.current?.();
+    };
+    const handle = setInterval(tick, HEARTBEAT_MS);
+    return () => clearInterval(handle);
+  }, [roomId, room.isLocalOnly, room.isConnected, voteRunning, canVote]);
 
   return {
     isConnected: room.isConnected,
