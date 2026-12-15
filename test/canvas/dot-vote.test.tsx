@@ -984,6 +984,39 @@ describe("on the board", () => {
       expect(getBoardNote()?.text).toBe("Only 1 sticky has votes");
     });
 
+    it("End right after the reveal still keeps each sticky's count, stamped once", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(
+        () =>
+          void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
+      );
+      await run(channel, 30);
+      channel.send("sam", "whiteboard:ballot", {
+        v: 1,
+        voteId: vote()!.id,
+        by: "sam",
+        seq: 1,
+        dots: { b: 2, c: 1 },
+      });
+      await run(channel, 30);
+      fireEvent.click(within(slot()).getByRole("button", { name: "Reveal everyone's votes" }));
+      fireEvent.click(within(slot()).getByRole("button", { name: /^Results/ }));
+      fireEvent.click(
+        within(screen.getByTestId("dot-vote-sheet")).getByRole("button", { name: "End" })
+      );
+      expect(vote()).toBeUndefined();
+      await run(channel, 30);
+      expect(find("b")?.dotVotes).toBe(2);
+      expect(find("c")?.dotVotes).toBe(1);
+      expect(find("a")).not.toHaveProperty("dotVotes");
+      // Once: nothing more as the reveal's moment passes.
+      const version = find("b")!.version;
+      await run(channel, STAMP_SETTLE_MS + 200);
+      expect(find("b")?.version).toBe(version);
+      expect(vote()).toBeUndefined();
+    });
+
     it("refuses a new vote while private writing is on, with a board note", async () => {
       const { channel } = openBoard();
       await run(channel, 30);

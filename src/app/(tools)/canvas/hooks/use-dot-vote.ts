@@ -48,7 +48,8 @@ import { useBoardChromeStore } from "./use-board-chrome-store";
  *   on the one client the record names (dot-vote's chooseStamper), once,
  *   a moment after the reveal so ballots on their way land first, as one
  *   change and one undo step. End before the reveal stamps nothing and
- *   leaves earlier stamps as they were; End after it leaves the stamps.
+ *   leaves earlier stamps as they were; End after it leaves the stamps,
+ *   and an End inside that moment stamps them as it ends.
  */
 
 /** How long the stamper waits after the reveal for ballots still on their way, ms. */
@@ -128,7 +129,8 @@ export function revealBoardDotVote(canEdit: boolean): boolean {
 
 /**
  * Ends the vote for everyone: its ballots go. Before the reveal nothing
- * is stamped; after it, the stamped counts stay on the stickies.
+ * is stamped; after it, the stamped counts stay on the stickies (a stamp
+ * still to come is made as the vote ends, useDotVote).
  */
 export function endBoardDotVote(): boolean {
   if (!useBoardSessionStore.getState().session?.vote) return false;
@@ -257,22 +259,27 @@ export function useDotVote(params: {
 
   // The stamp, on the one client the record names: once per vote (the
   // record says so after, so a reload of this client never stamps again),
-  // a moment after the reveal, from the ballots as they are then.
+  // a moment after the reveal, from the ballots as they are then. A vote
+  // ended (or replaced) on this board before then, from here or by another
+  // facilitator, is stamped as it ends, from the ballots as they last
+  // were: End keeps the counts the reveal showed.
   const stampedHere = useRef(new Set<string>());
   const stampDue = !!vote && vote.revealed && !vote.stamped && vote.stamper === selfId && canEdit;
   useEffect(() => {
     if (!stampDue || !vote || stampedHere.current.has(vote.id)) return;
-    const voteId = vote.id;
-    const handle = setTimeout(() => {
-      const now = latest.current;
-      const v = currentDotVote();
-      if (!v || v.id !== voteId || !v.revealed || v.stamped || v.stamper !== now.selfId) return;
+    const due = vote;
+    // The vote's end clears the store's ballots before this hears of it.
+    let ballots = useDotVoteStore.getState().ballots;
+    const off = useDotVoteStore.subscribe((st) => {
+      if (st.voteId === due.id) ballots = st.ballots;
+    });
+    const stamp = (v: DotVote, record: boolean) => {
       if (stampedHere.current.has(v.id)) return;
       stampedHere.current.add(v.id);
-      const all = now.objects;
+      const now = latest.current;
       const byId = now.objectsById;
-      const covered = resolveDotVoteScope(v.scope, all, now.selfId, byId);
-      const { totals } = tallyDots(useDotVoteStore.getState().ballots, v, covered);
+      const covered = resolveDotVoteScope(v.scope, now.objects, now.selfId, byId);
+      const { totals } = tallyDots(ballots, v, covered);
       const at = new Date().toISOString();
       const updates: WhiteboardObject[] = [];
       covered.forEach((id) => {
@@ -286,14 +293,28 @@ export function useDotVote(params: {
         else stamped.dotVotes = want;
         updates.push(stamped);
       });
-      // Said in the record first: a stamp is never written twice.
-      changeBoardSession({ vote: { ...v, stamped: true } });
+      // Said in the record first: a stamp is never written twice. A vote
+      // that has ended has no record to say it in, and nobody else stamps.
+      if (record) changeBoardSession({ vote: { ...v, stamped: true } });
       if (updates.length === 0) return;
       now.pushSnapshot();
       now.upsertMany(updates);
+    };
+    const handle = setTimeout(() => {
+      const v = currentDotVote();
+      if (!v || v.id !== due.id || !v.revealed || v.stamped) return;
+      if (v.stamper !== latest.current.selfId) return;
+      stamp(v, true);
     }, STAMP_SETTLE_MS);
-    return () => clearTimeout(handle);
-  }, [stampDue, vote]);
+    return () => {
+      clearTimeout(handle);
+      off();
+      // Not as this client leaves the board, or the board goes: the vote
+      // runs on there.
+      const st = useBoardSessionStore.getState();
+      if (st.boardId === boardId && st.session?.vote?.id !== due.id) stamp(due, false);
+    };
+  }, [stampDue, vote, boardId]);
 
   // The status slot's line: who has voted, of those who can.
   const status = useMemo<DotVoteStatusInput | null>(() => {
