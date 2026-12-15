@@ -5,10 +5,11 @@
  * of the board until the board comes (a peer's answer), "Waiting for the
  * host…" after 6 s with nobody to answer, and it asks again as someone
  * shows up. A board state, never a toast, and never over the guest's own
- * notes. And a role card, once per
- * board and role: what this guest can do, "Follow facilitator" and
- * "Got it": a card at the bottom centre with a mouse (1440 x 900), over
- * the status slot; a peek sheet on a phone (375 x 812).
+ * notes. And a role card, once per board and role: what this guest can
+ * do ("You're an editor: add stickies, vote and react"), "Follow
+ * facilitator" (or that none is here yet) and "Got it": a card at the
+ * bottom centre with a mouse (1440 x 900), over the status slot; a peek
+ * sheet on a phone (375 x 812).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -41,6 +42,7 @@ import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-ho
 import {
   GuestRoleCard,
   GuestSyncState,
+  NO_FACILITATOR_YET,
   ROLE_CARD,
   WAITING_FOR_HOST_MS,
   roleCardKey,
@@ -221,7 +223,13 @@ describe("the guest's role card", () => {
       Object.defineProperty(window, "innerHeight", { configurable: true, value: 900 });
     });
 
-    it("says what each role can do", () => {
+    it("says what each role can do, in a line", () => {
+      expect(ROLE_CARD.editor).toEqual({
+        title: "You're an editor",
+        body: "Add stickies, vote and react.",
+      });
+      expect(ROLE_CARD.commenter.title).toBe("You're a commenter");
+      expect(ROLE_CARD.viewer.title).toBe("You're a viewer");
       for (const role of ["editor", "commenter", "viewer"] as const) {
         const { unmount } = render(
           <GuestRoleCard boardId={BOARD} role={role} compact={false} onFollow={null} />
@@ -248,20 +256,24 @@ describe("the guest's role card", () => {
         "pointer-coarse:bottom-[calc(8rem+var(--board-bottom-note,0px))]",
         "w-[min(22rem,calc(100%-2rem))]"
       );
-      expect(within(card).getByRole("heading")).toHaveTextContent("You can comment on this board");
-      for (const name of ["Follow facilitator", "Got it"]) {
-        expect(within(card).getByRole("button", { name })).toHaveClass("min-h-11");
-      }
+      expect(within(card).getByRole("heading")).toHaveTextContent("You're a commenter");
+      expect(within(card).getByRole("button", { name: "Got it" })).toHaveClass("min-h-11");
     });
 
-    it("Follow facilitator waits for one on the board, then follows them", () => {
+    it("Follow facilitator waits for one on the board, saying so, then follows them", () => {
       const onFollow = vi.fn();
       const { rerender } = render(
         <GuestRoleCard boardId={BOARD} role="viewer" compact={false} onFollow={null} />
       );
-      expect(screen.getByRole("button", { name: "Follow facilitator" })).toBeDisabled();
+      // Said on the card, not in a disabled button's title a finger never sees.
+      expect(screen.queryByRole("button", { name: "Follow facilitator" })).toBeNull();
+      expect(screen.getByTestId("no-facilitator")).toHaveTextContent(NO_FACILITATOR_YET);
+      expect(screen.getByTestId("no-facilitator")).toHaveClass("text-xs", "text-sub");
       rerender(<GuestRoleCard boardId={BOARD} role="viewer" compact={false} onFollow={onFollow} />);
-      fireEvent.click(screen.getByRole("button", { name: "Follow facilitator" }));
+      expect(screen.queryByTestId("no-facilitator")).toBeNull();
+      const follow = screen.getByRole("button", { name: "Follow facilitator" });
+      expect(follow).toHaveClass("min-h-11");
+      fireEvent.click(follow);
       expect(onFollow).toHaveBeenCalledTimes(1);
       expect(screen.queryByTestId("guest-role-card")).toBeNull();
     });
@@ -277,7 +289,7 @@ describe("the guest's role card", () => {
       cleanup();
       // Another role on the same board is new to them.
       guestBoard("viewer");
-      expect(screen.getByTestId("guest-role-card")).toHaveTextContent("You're viewing this board");
+      expect(screen.getByTestId("guest-role-card")).toHaveTextContent("You're a viewer");
     });
   });
 
@@ -288,16 +300,16 @@ describe("the guest's role card", () => {
       Object.defineProperty(window, "innerHeight", { configurable: true, value: 812 });
     });
 
-    it("is a peek sheet from the bottom, above Amr's band, with its two buttons at 44 px", () => {
+    it("is a peek sheet from the bottom, above Amr's band, its button at 44 px", () => {
       guestBoard("viewer");
       const sheet = screen.getByTestId("guest-role-card");
       expect(sheet).toHaveAttribute("role", "dialog");
       expect(sheet).toHaveAttribute("data-sheet-size", "peek");
       expect(sheet).toHaveAttribute("data-sheet-placement", "bottom");
-      expect(sheet).toHaveTextContent("You're viewing this board");
-      for (const name of ["Follow facilitator", "Got it"]) {
-        expect(within(sheet).getByRole("button", { name })).toHaveClass("min-h-11");
-      }
+      expect(sheet).toHaveTextContent("You're a viewer");
+      // Nobody to follow yet: the sheet says so, where a finger reads it.
+      expect(within(sheet).getByTestId("no-facilitator")).toHaveTextContent(NO_FACILITATOR_YET);
+      expect(within(sheet).getByRole("button", { name: "Got it" })).toHaveClass("min-h-11");
       fireEvent.click(within(sheet).getByRole("button", { name: "Got it" }));
       expect(screen.queryByTestId("guest-role-card")).toBeNull();
       expect(localStorage.getItem(roleCardKey(BOARD, "viewer"))).toBe("1");
