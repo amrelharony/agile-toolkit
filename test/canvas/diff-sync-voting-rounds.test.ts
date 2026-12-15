@@ -159,6 +159,40 @@ describe("a reveal over a teammate's later, unrevealed copy", () => {
   });
 });
 
+describe("two copies of a vote at the same version", () => {
+  // From v5, Ana renamed the question (v6, later) as Sam voted (v6, earlier).
+  const from = vote({ version: 5, question: "Size?", updatedBy: "fac" });
+  const anas = vote({
+    ...from,
+    version: 6,
+    question: "Size of the login story?",
+    updatedBy: "ana",
+    updatedAt: "2026-12-14T10:00:02.000Z",
+  });
+  const sams = vote({
+    ...from,
+    version: 6,
+    votes: { sam: "5" },
+    updatedBy: "sam",
+    updatedAt: "2026-12-14T10:00:01.000Z",
+  });
+  const want = { question: "Size of the login story?", votes: { sam: "5" }, version: 6 };
+
+  it("each end with the later edit's question and every ballot (they used to swap)", () => {
+    expect(only(applyPatch([anas], patch({ by: "sam", upserted: [sams] })))).toMatchObject(want);
+    expect(only(applyPatch([sams], patch({ by: "ana", upserted: [anas] })))).toMatchObject(want);
+  });
+
+  it("a third peer ends the same, whichever copy reaches it last", () => {
+    for (const order of [
+      [patch({ by: "ana", upserted: [anas] }), patch({ by: "sam", upserted: [sams] })],
+      [patch({ by: "sam", upserted: [sams] }), patch({ by: "ana", upserted: [anas] })],
+    ]) {
+      expect(only(mergeInbound([from], order).merged)).toMatchObject(want);
+    }
+  });
+});
+
 describe("mergeInbound: an undone New round brings back what each peer saw", () => {
   it("remembers a round's ballots as a new one clears them, and takes them back", () => {
     const prior = new Map<string, Record<string, string>>();
@@ -323,6 +357,27 @@ describe("in a room, with an old client", () => {
     channel.deliver();
     for (const p of [fac, ana, sam, old])
       expect(v(p)).toMatchObject({ revealed: true, version: 5 });
+  });
+
+  it("an equal-version question edit and ballot settle the same, an old client's ballot too", () => {
+    const { channel, fac, ana, old } = room();
+    // From v1: the old client votes, then Ana renames the question, each at v2.
+    const at = (p: Peer, change: Partial<WhiteboardVoting>, when: string) =>
+      p.edit((list) =>
+        list.map((o) =>
+          o.id === "v" ? ({ ...o, ...change, version: 2, updatedAt: when } as WhiteboardObject) : o
+        )
+      );
+    at(old, { votes: { old: "5" } }, "2026-12-14T10:00:01.000Z");
+    at(ana, { question: "Size of the login story?" }, "2026-12-14T10:00:02.000Z");
+    channel.deliver();
+    for (const p of [fac, ana, old]) {
+      expect(v(p)).toMatchObject({
+        question: "Size of the login story?",
+        votes: { old: "5" },
+        version: 2,
+      });
+    }
   });
 
   it("an old client that hadn't revealed follows, and its next ballot is its own only", () => {

@@ -609,8 +609,15 @@ function mergeVoting(
     incoming = { ...incoming, votes: {} };
   }
   // Higher-version writer wins for non-vote fields (question,
-  // options, revealed).
-  const baseFromWinner = incoming.version >= existing.version ? incoming : existing;
+  // options, revealed, position). At the same version the winner is the
+  // same on every peer, whichever copy arrives last
+  // (sameVersionWinnerIsIncoming): taking the later arrival let a relayed
+  // copy flip them back and forth, and two peers that edited from the
+  // same copy each end with the other's.
+  const incomingWins =
+    incoming.version > existing.version ||
+    (incoming.version === existing.version && sameVersionWinnerIsIncoming(existing, incoming));
+  const baseFromWinner = incomingWins ? incoming : existing;
   // If EITHER side is revealed, freeze votes to the revealed snapshot.
   // Use the snapshot from whichever side flipped to revealed (it's the
   // authoritative tally).
