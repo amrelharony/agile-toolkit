@@ -17,7 +17,7 @@ import type {
   WhiteboardTimer,
   WhiteboardVoting,
 } from "@/lib/stores/workspace-types";
-import { wbId } from "@/lib/whiteboard/clipboard";
+import { wbId, withoutDotVotes } from "@/lib/whiteboard/clipboard";
 import { MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
 import { authorFields, withAuthor, type ObjectAuthor } from "@/lib/whiteboard/object-author";
 import type { CanvasTool } from "../use-canvas-store";
@@ -520,10 +520,11 @@ export function makeDragDraft(
 /**
  * `o` as a new object: a copy (paste, a saved template) placed by
  * `ctx.author`, with the context's id, board, z and timestamps, version 1,
- * and the copy's maker in place of the original's.
+ * and the copy's maker in place of the original's. A sticky's stamped
+ * votes stay with the original.
  */
 export function asNewObject<T extends WhiteboardObject>(o: T, ctx: CreateContext): T {
-  return withAuthor({ ...o, ...objectBase(ctx) }, ctx.author);
+  return withAuthor(withoutDotVotes({ ...o, ...objectBase(ctx) }), ctx.author);
 }
 
 /**
