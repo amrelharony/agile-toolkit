@@ -1225,6 +1225,25 @@ class Consolidated(Base):
         self.assertEqual(sorted(opened), sorted([A_ZIP, B_ZIP, C_ZIP]))
         self.assertIn("unzipped > edition_index.csv", [s["label"] for s in report["sources"]])
 
+    def test_a_zip_beside_an_unzipped_archive_is_read_as_any_other(self):
+        # The index decides for the zips in its own folder only: a part zip next to that folder is a batch.
+        src = self.tmp / "AAW"
+        with zipfile.ZipFile(self.archive) as z:
+            z.extractall(src / "Consolidated")
+        build_zip(src / "Weekly_2026-12-04_Part_40.zip", [Edition(1601, layout=PAIR)])
+        with opened_zips() as opened:
+            code, printed, report = self.write([src], out=self.out("beside"))
+        self.assertEqual(code, 0, printed)
+        self.assertEqual(sorted(self.stories(out=self.out("beside"))), sorted(self.ALL + ["AAW-1601"]))
+        self.assertEqual(report["duplicates"], [])
+        self.assertEqual(sorted(opened), sorted([f"Consolidated/{z}" for z in (A_ZIP, B_ZIP, C_ZIP)]
+                                                + ["Weekly_2026-12-04_Part_40.zip"]))
+        archive = [s for s in report["sources"] if s.get("kind") == "archive index"]
+        self.assertEqual([s["label"] for s in archive], ["AAW > Consolidated/edition_index.csv"])
+        self.assertEqual(archive[0]["unnamed_zips"], [f"Consolidated/{BACKUP_ZIP}", f"Consolidated/{GALLERY_ZIP}"])
+        batch = [s for s in report["sources"] if s["label"] == "AAW > Weekly_2026-12-04_Part_40.zip"]
+        self.assertEqual([(s["editions"], s["date"], s["part"]) for s in batch], [(1, "2026-12-04", 40)])
+
     def test_duplicates_across_sources_rank_by_the_nested_zips_name(self):
         # B's zip is dated 2026-11-20 by its name: a later zip outranks it, an earlier one doesn't.
         later = build_zip(self.tmp / "Weekly_2026-12-04_Part_40.zip", [Edition(100, layout=PAIR, salt="new")])

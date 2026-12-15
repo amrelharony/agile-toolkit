@@ -23,12 +23,13 @@ columns. Wherever a zip or folder holds one, that index decides. Each of its
 rows is one edition, read from the nested zip its source_zip_member names: the
 strip_member, checked against the row's strip_bytes and strip_sha256; the
 panel_members, in reading order; and the field_note_member of the zip that
-field_note_zip_member names. The container's other zips (backups, galleries)
-are never read, so they add no duplicates; the report counts them. An edition
-listed twice in the index is an error, and only its first row is read. A nested
-zip is opened only when it holds an edition this run keeps (--from/--to,
---hold), once, and is gone again after. Its own index, whatever its name's
-case, is in one of three layouts:
+field_note_zip_member names. The other zips in the index's folder and below it
+(backups, galleries) are never read, so they add no duplicates; the report
+counts them. Zips elsewhere in the source (a part zip beside an unzipped
+archive) are read as any others. An edition listed twice in the index is an
+error, and only its first row is read. A nested zip is opened only when it
+holds an edition this run keeps (--from/--to, --hold), once, and is gone again
+after. Its own index, whatever its name's case, is in one of three layouts:
 
     A  edition_index.csv and panel_index.csv, as a batch's above
     B  Panel_Index.csv  edition,title,format,panel,strip_path,panel_path,
@@ -454,6 +455,11 @@ def resolve(base, rel):
 
 def is_junk(name):
     return name.startswith("__MACOSX/") or posixpath.basename(name).startswith("._")
+
+
+def inside(name, base):
+    """Whether a container's member is in the folder base, at any depth ('' is the container's top)."""
+    return not base or name.startswith(base + "/")
 
 
 # ---------------------------------------------------------------- notes and manuscripts
@@ -929,15 +935,22 @@ class Scan:
                 self.index(box, chain, name)
         zips = sorted(n for n in names if n.lower().endswith(".zip"))
         if archives:
-            # A consolidated archive: its own index decides which of its zips are read, and how.
+            # A consolidated archive: its own index decides which zips in its folder are read, and how.
             named, entries = set(), []
             for name, header, rows in archives:
                 src, zips_named = self.archive(box, chain, name, header, rows)
-                entries.append(src)
+                entries.append((posixpath.dirname(name), src))
                 named |= zips_named
-            for src in entries:
-                src["unnamed_zips"] = [z for z in zips if z not in named]
-            return
+            rest = []
+            for z in zips:
+                if z in named:
+                    continue
+                owners = [entry for entry in entries if inside(z, entry[0])]
+                if owners:  # the nearest archive's, and not read
+                    max(owners, key=lambda entry: len(entry[0]))[1]["unnamed_zips"].append(z)
+                else:  # elsewhere in the container (beside an unzipped archive, say): read as any other
+                    rest.append(z)
+            zips = rest
         for name in zips:
             inner = chain + [name]
             if depth >= MAX_DEPTH:
@@ -972,7 +985,7 @@ class Scan:
             "zips_read": 0,  # of those, the ones this run opened
             "layouts": {"A": 0, "B": 0, "C": 0},  # editions read, by their zip's layout
             "corner_rule": 0,  # editions read from layout C, whose boxes come from the corner rule
-            "unnamed_zips": [],  # the container's zips it doesn't name: never read
+            "unnamed_zips": [],  # the zips in its folder it doesn't name: never read
             "date": None,
             "dated_by": None,
             "part": None,
