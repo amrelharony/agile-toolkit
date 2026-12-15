@@ -1080,6 +1080,43 @@ describe("on the board", () => {
       expect(vote()).toBeUndefined();
     });
 
+    it("Dot vote… from the object menu or the bar's ⋯ leaves focus in the sheet", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(() => useCanvasStore.getState().setSelection(["a", "b"]));
+      fireEvent.keyDown(board(), { key: "F10", shiftKey: true });
+      fireEvent.click(
+        within(screen.getByRole("menu")).getByRole("menuitem", { name: "Dot vote…" })
+      );
+      let sheet = screen.getByTestId("dot-vote-sheet");
+      // Past the menu's own focus move, made a moment after it closes.
+      await run(channel, 30);
+      expect(sheet.contains(document.activeElement)).toBe(true);
+      act(() => useBoardChromeStore.getState().closeSheet("dotVote"));
+      await run(channel, 30);
+
+      // The bar's ⋯, a modal menu: its trap holds focus as the row runs.
+      const bar = screen.getByRole("toolbar", { name: "Object properties" });
+      fireEvent.pointerDown(within(bar).getByRole("button", { name: "More options" }), {
+        button: 0,
+        ctrlKey: false,
+        pointerType: "mouse",
+      });
+      fireEvent.click(
+        within(screen.getByRole("menu")).getByRole("menuitem", { name: "Dot vote…" })
+      );
+      await run(channel, 30);
+      sheet = screen.getByTestId("dot-vote-sheet");
+      expect(document.activeElement).toBe(
+        within(sheet).getByRole("button", { name: "Close dot vote" })
+      );
+      // And it goes back to the board as the sheet closes.
+      fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+      await run(channel, 30);
+      expect(screen.queryByTestId("dot-vote-sheet")).toBeNull();
+      expect(document.activeElement).toBe(board());
+    });
+
     it("the board's own menu has Dot vote… for its facilitators, under Session timer…", async () => {
       const { channel } = openBoard();
       await run(channel, 30);

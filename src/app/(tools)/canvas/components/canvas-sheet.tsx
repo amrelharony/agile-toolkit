@@ -190,6 +190,15 @@ function tabEdges(box: HTMLElement): [HTMLElement | null, HTMLElement | null] {
 }
 
 /**
+ * Focus into an open sheet, `box`: its first control, as it opens. For a
+ * modal menu whose row opened it: the sheet's own move came while the
+ * menu still held focus, and the menu's trap took it back.
+ */
+export function focusSheetStart(box: HTMLElement): void {
+  (tabEdges(box)[0] ?? box).focus({ preventScroll: true });
+}
+
+/**
  * A text field, or one that was: an editor that committed on this very key
  * and unmounted before the key reached the document (a sticky's rich-text
  * editor) is out of the page, where isContentEditable reads false, but it
@@ -518,7 +527,7 @@ export function CanvasSheet({
     hadFocusRef.current = false;
     const box = contentRef.current;
     if (optionsRef.current.autoFocus && box && !box.contains(document.activeElement)) {
-      (tabEdges(box)[0] ?? box).focus({ preventScroll: true });
+      focusSheetStart(box);
     }
     // Focus is inside now, moved here or already here: a second run of this
     // effect (React's StrictMode runs it, its cleanup, then it again) finds
