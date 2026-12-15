@@ -367,6 +367,9 @@ describe("the decision guides follow the one decision record", () => {
       "quick-vote": "Quick Vote",
       "community-of-practice": "Community of Practice Kit",
       reteaming: "Reteaming",
+      // A board's stickies and cards, sent with Send to… (Canvas round 2, PR 8);
+      // "Product Canvas" holds the word Canvas, so the guide says which.
+      canvas: "a Canvas board",
     };
     expect(Array.from(senders)).toEqual(
       expect.arrayContaining(["community-of-practice", "kickoff", "reteaming", "six-hats"])
