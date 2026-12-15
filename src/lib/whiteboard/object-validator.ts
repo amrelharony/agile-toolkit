@@ -279,6 +279,9 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
           r.dotVotes > MAX_DOT_VOTES)
       )
         return false;
+      // Its writer's room id while it is private (lib/whiteboard/private-
+      // writing): optional, so an old client's stickies pass, and an id.
+      if (!optStrNonEmpty(r.privateBy, MAX_ID_LEN)) return false;
       break;
     case "text":
       // content was already validated above.

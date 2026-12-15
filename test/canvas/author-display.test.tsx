@@ -247,7 +247,10 @@ describe("with a mouse (1440 x 900)", () => {
     // On again, but private writing on (PR 16's slot): still nobody named.
     act(
       () =>
-        void changeBoardSession({ settings: { showAuthors: true }, privateWriting: { on: true } })
+        void changeBoardSession({
+          settings: { showAuthors: true },
+          privateWriting: { id: "w1", startedBy: "owner" },
+        })
     );
     fireEvent(stickyEl("ana-note"), pointerAt("pointermove", "mouse", 450, 150));
     fireEvent(stickyEl("sam-note"), pointerAt("pointermove", "mouse", 150, 150));

@@ -1131,7 +1131,7 @@ describe("on the board", () => {
     it("refuses a new vote while private writing is on, with a board note", async () => {
       const { channel } = openBoard();
       await run(channel, 30);
-      act(() => void changeBoardSession({ privateWriting: { by: "owner" } }));
+      act(() => void changeBoardSession({ privateWriting: { id: "w1", startedBy: "owner" } }));
       act(() => openDotVoteSheet());
       await act(async () => {});
       expect(useBoardChromeStore.getState().sheet).toBeNull();
