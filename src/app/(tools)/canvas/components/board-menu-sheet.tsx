@@ -14,6 +14,7 @@ import {
   PlayCircle,
   Plus,
   Tag,
+  Timer,
   Trash2,
   UserRound,
   X,
@@ -30,7 +31,12 @@ import { SavedChip } from "@/components/data/saved-chip";
 import { ToolHistoryDrawer } from "@/components/history/tool-history-drawer";
 import { useCanvasStore } from "../use-canvas-store";
 import { useBoardManagement } from "../hooks/use-board-management";
-import { setShowAuthors, useIsBoardOwner, useShowAuthorsSetting } from "../hooks/use-board-session";
+import {
+  setShowAuthors,
+  useIsBoardOwner,
+  useIsFacilitator,
+  useShowAuthorsSetting,
+} from "../hooks/use-board-session";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardViewApi, useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import type { BoardAction, BoardActionId } from "../hooks/use-board-actions";
@@ -142,8 +148,9 @@ export interface BoardMenuSheetProps {
  * the page around the board, in one sheet of 44 px rows.
  *
  *  - Board: Rename, New, Delete (asks first), Templates, Import, Export,
- *    Share, Activity, a photo or image from the device, and (the owner's
- *    alone, the board session's setting) Show who wrote stickies.
+ *    Share, Activity, a photo or image from the device, the session timer
+ *    (its facilitators', session-timer-sheet), and (the owner's alone,
+ *    the board session's setting) Show who wrote stickies.
  *  - View: snapping, the grid, Fit, Find, the keyboard shortcuts (with a
  *    mouse or trackpad), Present frames, the frames and
  *    comments lists (a pick fits it into the board's safe rect). No
@@ -183,6 +190,7 @@ export function BoardMenuSheet({
   const upsertThread = useWorkspaceStore((s) => s.upsertWhiteboardCommentThread);
   const { tags, tagFilter, toggleTagFilter, setTagFilter } = useBoardTags(objects);
   const boardOwner = useIsBoardOwner();
+  const facilitator = useIsFacilitator();
   const showAuthors = useShowAuthorsSetting();
   const [renaming, setRenaming] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
@@ -323,6 +331,13 @@ export function BoardMenuSheet({
               onPicked={onClose}
               data-testid="board-menu-image-input"
             />
+            {facilitator && (
+              <Row
+                icon={Timer}
+                label="Session timer…"
+                onClick={then(() => useBoardChromeStore.getState().openSheet("sessionTimer"))}
+              />
+            )}
             {boardOwner && (
               <Row
                 icon={UserRound}

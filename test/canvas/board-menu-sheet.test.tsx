@@ -349,3 +349,27 @@ describe("BoardMenuSheet's Show who wrote stickies (PR 13)", () => {
     expect(screen.queryByRole("button", { name: "Show who wrote stickies" })).toBeNull();
   });
 });
+
+describe("BoardMenuSheet's Session timer (PR 14)", () => {
+  afterEach(() => {
+    cleanup();
+    closeBoardSession(A);
+    useBoardChromeStore.setState({ sheet: null });
+  });
+
+  it("is a 44 px row in Board for a facilitator, opening the timer's sheet in the menu's place", () => {
+    openBoardSession({ boardId: A, selfId: "me", anchorOwnerId: "me" });
+    const { onClose } = sheet("editor");
+    const row = screen.getByRole("button", { name: "Session timer…" });
+    expect(row).toHaveClass("min-h-11");
+    fireEvent.click(row);
+    expect(onClose).toHaveBeenCalled();
+    expect(useBoardChromeStore.getState().sheet).toBe("sessionTimer");
+  });
+
+  it("isn't on the board of someone who doesn't run it", () => {
+    openBoardSession({ boardId: A, selfId: "gus", anchorOwnerId: "me" });
+    sheet("editor");
+    expect(screen.queryByRole("button", { name: "Session timer…" })).toBeNull();
+  });
+});

@@ -10,6 +10,7 @@ import {
   MessageSquareText,
   SquareDashedMousePointer,
   StickyNote,
+  Timer,
   Type,
   type LucideIcon,
 } from "lucide-react";
@@ -212,6 +213,13 @@ interface BoardContextMenuProps {
   onUnlock?: () => void;
   /** Opens the keyboard shortcuts: a row for it, last (a mouse's menu only). */
   onShowShortcuts?: () => void;
+  /**
+   * Opens the board's session timer (session-timer-sheet): a row for it,
+   * before the keyboard shortcuts, for the board's facilitators. A guest
+   * co-facilitator has no board toolbar or Board menu: this is their way
+   * to start one.
+   */
+  onSessionTimer?: () => void;
 }
 
 /**
@@ -221,7 +229,8 @@ interface BoardContextMenuProps {
  * wider board, or Shift+F10 with nothing selected. Its rows: paste, add
  * a sticky or text there, comment, cursor chat and reactions, select all
  * or Select more, fit; Unlock first for a hold on a locked object (a
- * finger's way to it), and the keyboard shortcuts last for a mouse.
+ * finger's way to it), the session timer for a facilitator, and the
+ * keyboard shortcuts last for a mouse.
  *
  * Portalled into the board's portal host (board-portal-host), which
  * carries the board's theme; it keeps the theme class (`board-stage`) for
@@ -238,6 +247,7 @@ export function BoardContextMenu({
   viewportRef,
   onUnlock,
   onShowShortcuts,
+  onSessionTimer,
 }: BoardContextMenuProps) {
   const groups = boardMenuItems(role);
   // The point it opened at, kept as it closes: Radix plays the menu's way
@@ -348,6 +358,15 @@ export function BoardContextMenu({
             })}
           </DropdownMenuGroup>
         ))}
+        {onSessionTimer && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem className={ITEM} onSelect={onSessionTimer}>
+              <Timer aria-hidden="true" />
+              Session timer…
+            </DropdownMenuItem>
+          </>
+        )}
         {onShowShortcuts && (
           <DropdownMenuItem className={ITEM} onSelect={onShowShortcuts}>
             <Keyboard aria-hidden="true" />

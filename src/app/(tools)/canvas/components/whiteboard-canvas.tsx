@@ -152,6 +152,15 @@ import { askTextHeights } from "../lib/text-height";
 import { isUsePatch, type ClockChange } from "../lib/widget-use";
 import { ballotsCleared, clearedLabel } from "../lib/vote-stats";
 import { useTimerAlarm } from "../hooks/use-timer-alarm";
+import {
+  nudgeBoardTimer,
+  pinTimerToHeader,
+  useSessionTimerAlarm,
+  useSessionTimerStatus,
+} from "../hooks/use-session-timer";
+import { SESSION_TIMER_STEP_MS } from "@/lib/whiteboard/session-timer";
+import { SessionTimerPill } from "./session-timer-pill";
+import { SessionTimerSheet } from "./session-timer-sheet";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 import { SendToDialog } from "./send-to-dialog";
@@ -172,6 +181,7 @@ import {
   useBoardOwnerId,
   useBoardSessionHost,
   useFacilitatorIds,
+  useIsFacilitator,
 } from "../hooks/use-board-session";
 import { AuthorTag, authorOf } from "./author-tag";
 import { GuestRoleCard, GuestSyncState, type GuestRole } from "./guest-first-run";
@@ -632,6 +642,8 @@ export function WhiteboardCanvas({
     anchorOwnerId: isGuest ? (ownerId ?? null) : (ownerId ?? roomUserId),
   });
   const authorsShown = useAuthorsShown();
+  // The owner or a co-facilitator: the session timer's controls are theirs.
+  const facilitating = useIsFacilitator();
 
   const channelName = boardId ? `tool:canvas:presence:${boardId}` : null;
   // R11-fix: unify identities. useCanvasRoom uses localStorage-backed
@@ -899,6 +911,18 @@ export function WhiteboardCanvas({
     () => (timesUpNotice ? { label: timesUpNotice.label } : null),
     [timesUpNotice]
   );
+  // The board's session timer (PR 14): its alarm for everyone here, and
+  // its last minute in a facilitator's compact status slot ("0:42 · +1m").
+  useSessionTimerAlarm(boardId);
+  const sessionTimerStatus = useSessionTimerStatus(boardId, facilitating && compactBoard);
+  const openSessionTimer = useCallback(
+    () => useBoardChromeStore.getState().openSheet("sessionTimer"),
+    []
+  );
+  // No longer one who runs the board (the owner took it back): its sheet goes.
+  useEffect(() => {
+    if (!facilitating) useBoardChromeStore.getState().closeSheet("sessionTimer");
+  }, [facilitating]);
   // The widgets' own use (onObjectUse), from further down.
   const objectUseRef = useRef<
     (id: string, patch: Partial<WhiteboardObject>, change?: ClockChange) => void
@@ -928,6 +952,7 @@ export function WhiteboardCanvas({
     selectionAuthor,
     presenting: presentationFrameIndex !== null,
     timesUp: timesUpStatus,
+    sessionTimer: sessionTimerStatus,
     note: boardNote,
   });
   useSayBoardStatus(boardStatus, boardNote);
@@ -981,6 +1006,9 @@ export function WhiteboardCanvas({
           break;
         case "selectMore":
           setSelectMore(false);
+          break;
+        case "sessionTimer":
+          nudgeBoardTimer(SESSION_TIMER_STEP_MS);
           break;
         case "selection":
           setSelection([]);
@@ -2275,10 +2303,22 @@ export function WhiteboardCanvas({
     onShowShortcuts: showShortcuts,
     onKeyboardMenu: openKeyboardMenu,
   });
-  // The menus' rows: the board's own, and Send to… where it's offered.
+  // A timer's Pin to header: the board's session timer takes its time and
+  // label (hooks/use-session-timer), its facilitators' only.
+  const pinTimer = useCallback(() => {
+    const ids = useCanvasStore.getState().selection;
+    const one = ids.length === 1 ? objectsByIdRef.current.get(ids[0]) : undefined;
+    if (one?.type === "timer") pinTimerToHeader(one);
+  }, []);
+  // The menus' rows: the board's own, Send to… and Pin to header where
+  // they're offered.
   const menuActions = useMemo(
-    () => (sendEnabled ? { ...objectActions, sendTo: sendSelection } : objectActions),
-    [sendEnabled, objectActions, sendSelection]
+    () => ({
+      ...objectActions,
+      ...(sendEnabled ? { sendTo: sendSelection } : {}),
+      ...(facilitating ? { pinTimer } : {}),
+    }),
+    [sendEnabled, objectActions, sendSelection, facilitating, pinTimer]
   );
 
   // A compact board's Style and More are the selection's: they close as it
@@ -3056,6 +3096,7 @@ export function WhiteboardCanvas({
             onDistribute={onDistribute}
             onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
             onSendTo={sendEnabled ? sendSelection : undefined}
+            onPinTimer={facilitating ? pinTimer : undefined}
             // The guest board has no AI insights to open.
             onOpenAi={isGuest ? undefined : toggleAIPanel}
           />
@@ -3087,7 +3128,11 @@ export function WhiteboardCanvas({
         viewportRef={viewportRef}
         onUnlock={boardMenuUnlock}
         onShowShortcuts={boardMenu?.by === "pointer" ? showShortcuts : undefined}
+        onSessionTimer={facilitating ? openSessionTimer : undefined}
       />
+      {/* The session timer's sheet: a new run and its controls, for the
+          board's facilitators (a guest co-facilitator's too). */}
+      {facilitating && <SessionTimerSheet boardId={boardId} />}
       {/* "?" and the board menus' Keyboard shortcuts (every role). */}
       <ShortcutsSheet viewportRef={viewportRef} />
       <HoldRing at={holdAt} />
@@ -3170,6 +3215,14 @@ export function WhiteboardCanvas({
           onLaserToggle={readOnly ? undefined : toggleLaser}
         />
       )}
+
+      {/* The board's session timer, top centre, for everyone on it. */}
+      <SessionTimerPill
+        boardId={boardId}
+        viewportRef={viewportRef}
+        facilitator={facilitating}
+        onOpen={openSessionTimer}
+      />
 
       <PresenceChips
         hideOnCompact={compactPresence}

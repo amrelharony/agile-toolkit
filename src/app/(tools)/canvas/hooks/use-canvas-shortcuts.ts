@@ -112,6 +112,12 @@ export interface CanvasObjectActions {
    */
   sendTo?: () => void;
   /**
+   * Pin to header: the one timer selected as the board's session timer,
+   * for everyone (hooks/use-session-timer's pinTimerToHeader). No key;
+   * the board gives it to its menus only for a facilitator.
+   */
+  pinTimer?: () => void;
+  /**
    * The selected frames' rows (hooks/use-frame-actions): what they hold
    * as a grid that fits each, selected, deleted with them, and the colour
    * stickies made in them take (null: the sticky tool's).

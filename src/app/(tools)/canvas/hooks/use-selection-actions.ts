@@ -17,6 +17,7 @@ import {
   Move,
   Paintbrush,
   PaintBucket,
+  Pin,
   Scissors,
   Send,
   SendToBack,
@@ -75,6 +76,7 @@ export type SelectionActionId =
   | "toggleLock"
   | "zoomToSelection"
   | "sendTo"
+  | "pinTimer"
   | "moveFrameAlone"
   | "tidyContents"
   | "selectContents"
@@ -133,6 +135,8 @@ export interface ObjectMenuFacts {
   canSend?: boolean;
   /** Only frames that hold things selected: their rows (Tidy contents and the rest). */
   frames?: boolean;
+  /** One timer selected: Pin to header (the board's session timer), for a facilitator. */
+  timer?: boolean;
 }
 
 /** The menu's facts for `selected`, the selected objects. */
@@ -149,6 +153,7 @@ export function objectMenuFacts(
     hasLink: selected.length === 1 && objectLink(selected[0]) !== null,
     canSend: !readOnly && selected.some(isSendable),
     frames: selected.length > 0 && selected.every(isHoldingFrame),
+    timer: selected.length === 1 && selected[0].type === "timer",
   };
 }
 
@@ -164,12 +169,21 @@ const STICKY_COLOUR = { label: "New sticky colour", icon: StickyNote };
  * (Copy, Duplicate, Copy style, Arrange, Unlock, Send to…), as the board
  * would skip it for the rest. Frames get their own rows (Move frame alone,
  * Tidy contents, Select contents, New sticky colour ▸), and Delete with
- * contents beside Delete, which leaves what they hold.
+ * contents beside Delete, which leaves what they hold. One timer gets Pin
+ * to header (the board's session timer), which the board offers only its
+ * facilitators, a viewer co-facilitator too: a lock doesn't stop it, and
+ * it changes nothing on the board.
  */
 export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
   const link: ObjectMenuGroup[] = f.hasLink ? [{ id: "link", ids: ["openLink"] }] : [];
+  const timer: ObjectMenuGroup[] = f.timer ? [{ id: "timer", ids: ["pinTimer"] }] : [];
   if (f.readOnly) {
-    return [...link, { id: "clipboard", ids: ["copy"] }, { id: "view", ids: ["zoomToSelection"] }];
+    return [
+      ...link,
+      { id: "clipboard", ids: ["copy"] },
+      { id: "view", ids: ["zoomToSelection"] },
+      ...timer,
+    ];
   }
   const grouping: SelectionActionId[] = [];
   if (f.canGroup) grouping.push("group");
@@ -188,6 +202,7 @@ export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
       submenu: ARRANGE,
     },
     { id: "lock", ids: ["toggleLock", "zoomToSelection"] },
+    ...timer,
     ...(f.frames
       ? [
           {
@@ -348,6 +363,7 @@ export function useSelectionActions(
         "Shift+2"
       ),
       sendTo: make("sendTo", "Send to…", Send, actions.sendTo),
+      pinTimer: make("pinTimer", "Pin to header", Pin, actions.pinTimer),
       // Alt-drag's, for a finger or a menu: the frame's next move leaves
       // what it holds. On and off; a locked frame doesn't move.
       moveFrameAlone: {

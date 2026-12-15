@@ -34,6 +34,7 @@ import {
   frameFixture,
   shapeFixture,
   stickyFixture,
+  timerFixture,
 } from "./object-fixtures";
 
 afterEach(cleanup);
@@ -209,6 +210,21 @@ describe("objectMenuGroups", () => {
     expect(view(facts({ readOnly: true, hasLink: true }))[0]).toEqual(["openLink"]);
   });
 
+  it("gives one timer Pin to header, after Lock (before Delete), an editor's and a viewer's (PR 14: the board decides who)", () => {
+    expect(objectMenuFacts([timerFixture()], false).timer).toBe(true);
+    expect(objectMenuFacts([timerFixture(), timerFixture({ id: "t2" })], false).timer).toBe(false);
+    expect(view(facts({ timer: true })).slice(-3)).toEqual([
+      ["toggleLock", "zoomToSelection"],
+      ["pinTimer"],
+      ["delete"],
+    ]);
+    expect(view(facts({ readOnly: true, timer: true }))).toEqual([
+      ["copy"],
+      ["zoomToSelection"],
+      ["pinTimer"],
+    ]);
+  });
+
   it("reads its facts from the selection", () => {
     const a = stickyFixture({ groupId: "g1" });
     const b = shapeFixture("rect", { locked: true });
@@ -221,6 +237,8 @@ describe("objectMenuGroups", () => {
       // A sticky: Send to… takes it.
       canSend: true,
       frames: false,
+      // Not one timer: no Pin to header (PR 14).
+      timer: false,
     });
     expect(objectMenuFacts([b], false).canSend).toBe(false);
     expect(objectMenuFacts([a], true).canSend).toBe(false);

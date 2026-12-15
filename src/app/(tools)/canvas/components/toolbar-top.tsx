@@ -11,6 +11,7 @@ import {
   Grid3X3,
   PlayCircle,
   Pencil,
+  Timer,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
@@ -25,7 +26,13 @@ import {
 import { useCanvasStore } from "../use-canvas-store";
 import { useAiPanel } from "../hooks/use-ai-panel";
 import { useBoardManagement } from "../hooks/use-board-management";
-import { setShowAuthors, useIsBoardOwner, useShowAuthorsSetting } from "../hooks/use-board-session";
+import {
+  setShowAuthors,
+  useIsBoardOwner,
+  useIsFacilitator,
+  useShowAuthorsSetting,
+} from "../hooks/use-board-session";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import type { VoiceInput } from "../hooks/use-voice-input";
 import {
   COARSE_SCROLL_FADE,
@@ -40,9 +47,10 @@ import { VoiceTrigger } from "./voice-input-button";
 
 /**
  * The board toolbar on wider screens: the board picker and its Board menu
- * (Rename, New, Delete), then the view toggles and the mic. A compact
- * board has its top bar instead (board-top-bar), so this one is hidden
- * there from the first paint.
+ * (Rename, New, Delete, and for its facilitators the session timer), then
+ * the view toggles, the session timer's Timer (its facilitators') and the
+ * mic. A compact board has its top bar instead (board-top-bar), so this
+ * one is hidden there from the first paint.
  */
 export function ToolbarTop({
   voice,
@@ -53,6 +61,9 @@ export function ToolbarTop({
   const { boards, board, switchBoard, createBoard, renameBoard, deleteBoard } =
     useBoardManagement();
   const boardOwner = useIsBoardOwner();
+  const facilitator = useIsFacilitator();
+  const timerOpen = useBoardChromeStore((s) => s.sheet === "sessionTimer");
+  const openTimer = () => useBoardChromeStore.getState().openSheet("sessionTimer");
   const showAuthors = useShowAuthorsSetting();
   // The synced flag on wider screens, a sheet of its own on a compact board.
   const { open: showAIPanel, toggle: toggleAIPanel } = useAiPanel();
@@ -214,6 +225,16 @@ export function ToolbarTop({
                 <Trash2 aria-hidden="true" />
                 Delete board…
               </DropdownMenuItem>
+              {/* The board's session timer: its facilitators'. */}
+              {facilitator && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={openTimer} className="cursor-pointer text-text">
+                    <Timer className="text-sub" aria-hidden="true" />
+                    Session timer…
+                  </DropdownMenuItem>
+                </>
+              )}
               {/* The board session's setting: the owner's alone. */}
               {boardOwner && (
                 <>
@@ -301,6 +322,26 @@ export function ToolbarTop({
           >
             <PlayCircle className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
+          {/* A timer everyone on the board sees (session-timer-sheet). Its
+              sheet takes focus, and gives it back here. */}
+          {facilitator && (
+            <button
+              type="button"
+              onClick={openTimer}
+              aria-haspopup="dialog"
+              aria-expanded={timerOpen}
+              aria-label="Session timer"
+              title="Session timer, for everyone on the board"
+              className={cn(
+                "min-touch-coarse w-7 h-7 rounded flex items-center justify-center transition-colors",
+                timerOpen
+                  ? "bg-accent/20 text-accent"
+                  : "text-sub hover:text-text hover:bg-text/[0.04]"
+              )}
+            >
+              <Timer className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleAIPanel}

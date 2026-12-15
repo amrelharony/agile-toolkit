@@ -297,7 +297,8 @@ function SwitchRow({
  * Alt-drag, once), Tidy contents, Select contents, Delete with contents and
  * the colour its new stickies take, a card's details, a
  * connector's Reconnect start and end, a mind-map node's Add child, Add
- * sibling and Promote, and a
+ * sibling and Promote, a timer's Pin to header (for the board's
+ * facilitators), and a
  * table's rows, columns and column widths for one of those; Keep
  * proportions and Select more; a random sticky's pick, Send to… (for
  * stickies and cards) and the AI insights where they are offered. Each
@@ -313,6 +314,7 @@ export function MoreSheet({
   onDistribute,
   onPickRandomSticky,
   onSendTo,
+  onPinTimer,
   onOpenAi,
 }: {
   boardId: string;
@@ -325,6 +327,8 @@ export function MoreSheet({
   onPickRandomSticky?: () => void;
   /** Send to… for the selection's stickies and cards (its owner's board only). */
   onSendTo?: () => void;
+  /** Pin to header for the one timer selected (the board's facilitators only). */
+  onPinTimer?: () => void;
   /** The AI insights (not on the guest board). */
   onOpenAi?: () => void;
 }) {
@@ -365,6 +369,7 @@ export function MoreSheet({
   const node = one?.type === "mindMapNode" ? one : null;
   const connector = one?.type === "connector" ? one : null;
   const table = one?.type === "table" ? one : null;
+  const timer = one?.type === "timer" ? one : null;
   const votes = selection.filter((o): o is WhiteboardVoting => o.type === "voting");
   const hiddenVotes = votes.filter((v) => !v.revealed);
   // Reveal turns into New round under the thumb as a teammate's reveal
@@ -650,6 +655,17 @@ export function MoreSheet({
                 if (patch) edit.patchStyles([{ id: table.id, patch }]);
               }}
             />
+          )}
+          {timer && onPinTimer && (
+            // The board's session timer takes its time and label, for
+            // everyone; a locked timer's too (it changes nothing on it).
+            <Section title="Timer">
+              <Tile
+                label={actions.pinTimer.label}
+                icon={actions.pinTimer.icon}
+                onClick={run(onPinTimer)}
+              />
+            </Section>
           )}
           {onPickRandomSticky && (
             <Section title="Stickies">
