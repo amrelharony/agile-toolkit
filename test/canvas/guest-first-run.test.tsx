@@ -10,7 +10,7 @@
  * facilitator" (or that none is here yet) and "Got it": a card at the
  * bottom centre with a mouse (1440 x 900), over the status slot, that
  * keyboard and screen-reader users meet as it comes; a peek sheet on a
- * phone (375 x 812).
+ * phone (375 x 812), the touch tips held while it is up.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
@@ -48,6 +48,7 @@ import {
   WAITING_FOR_HOST_MS,
   roleCardKey,
 } from "@/app/(tools)/canvas/components/guest-first-run";
+import { TOUCH_TIPS_SEEN_KEY } from "@/app/(tools)/canvas/components/canvas-touch-tips";
 import { CONNECTOR_BANNER_PLACE } from "@/app/(tools)/canvas/components/canvas-overlays";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
@@ -340,6 +341,30 @@ describe("the guest's role card", () => {
       fireEvent.click(within(sheet).getByRole("button", { name: "Got it" }));
       expect(screen.queryByTestId("guest-role-card")).toBeNull();
       expect(localStorage.getItem(roleCardKey(BOARD, "viewer"))).toBe("1");
+    });
+
+    it("holds a first visit's touch tips while it is up, over the same band", () => {
+      // A touch screen: the tips are for one.
+      vi.stubGlobal(
+        "matchMedia",
+        (query: string) =>
+          ({
+            matches: query === "(pointer: coarse)",
+            media: query,
+            addEventListener: () => {},
+            removeEventListener: () => {},
+            addListener: () => {},
+            removeListener: () => {},
+          }) as unknown as MediaQueryList
+      );
+      useWorkspaceStore.setState({ whiteboardObjects: notes(2) });
+      guestBoard("editor");
+      expect(screen.getByTestId("guest-role-card")).toBeInTheDocument();
+      expect(screen.queryByRole("note", { name: "Touch tips" })).toBeNull();
+      // Not counted as seen under the card.
+      expect(localStorage.getItem(TOUCH_TIPS_SEEN_KEY)).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Got it" }));
+      expect(screen.getByRole("note", { name: "Touch tips" })).toBeInTheDocument();
     });
   });
 });

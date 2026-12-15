@@ -1039,6 +1039,7 @@ export function WhiteboardCanvas({
     [facilitatorHereId, setFollowUserId]
   );
   const guestRole: GuestRole = !readOnly ? "editor" : canComment ? "commenter" : "viewer";
+  const [roleCardOpen, setRoleCardOpen] = useState(false);
 
   useSpaceHoldPan(spaceHeldRef, viewportRef);
   useFocusBoardOnMount(viewportRef);
@@ -3253,6 +3254,7 @@ export function WhiteboardCanvas({
           role={guestRole}
           compact={compactBoard}
           onFollow={followFacilitator}
+          onOpenChange={setRoleCardOpen}
         />
       )}
 
@@ -3263,13 +3265,14 @@ export function WhiteboardCanvas({
           short landscape board, and its hint (EmptyCanvasHint) already
           gives the drag to pan and the pinch. Back to empty, they go.
           Paused while presenting (they'd stand under the presentation's
-          bar and point to a dock that's gone), and back after it. */}
+          bar and point to a dock that's gone), and back after it; and on
+          a phone while a guest's role card is up, over the same band. */}
       {objects.length > 0 && (
         <CanvasTouchTips
           enabled={inputClass.isCoarse}
           readOnly={readOnly}
           canComment={canComment}
-          paused={presentationFrameIndex !== null}
+          paused={presentationFrameIndex !== null || (compactBoard && roleCardOpen)}
         />
       )}
     </div>

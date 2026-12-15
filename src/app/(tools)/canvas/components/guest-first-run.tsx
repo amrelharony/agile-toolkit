@@ -94,14 +94,17 @@ function markSeen(key: string) {
  * facilitator (the owner, else the first co-facilitator here); null while
  * none is on the board, when the card says so in the button's place (a
  * disabled button's reason, in a title, never reaches a finger).
+ * `onOpenChange` says whether it is up (the board holds its touch tips
+ * meanwhile, which a phone's card would cover).
  */
 export function GuestRoleCard(props: {
   boardId: string;
   role: GuestRole;
   compact: boolean;
   onFollow: (() => void) | null;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const { boardId, role, compact, onFollow } = props;
+  const { boardId, role, compact, onFollow, onOpenChange } = props;
   const key = roleCardKey(boardId, role);
   const [open, setOpen] = useState(false);
   const headingId = useId();
@@ -113,6 +116,13 @@ export function GuestRoleCard(props: {
   useEffect(() => {
     setOpen(!seen(key));
   }, [key]);
+  const openChange = useRef(onOpenChange);
+  openChange.current = onOpenChange;
+  useEffect(() => {
+    openChange.current?.(open);
+  }, [open]);
+  useEffect(() => () => openChange.current?.(false), []);
+
   const desktop = open && !compact;
   const closeRef = useRef<() => void>(() => {});
   closeRef.current = () => {
