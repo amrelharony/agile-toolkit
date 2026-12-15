@@ -31,7 +31,7 @@ import {
 import { canvasAuthor } from "../lib/canvas-author";
 import { asNewObject } from "../lib/create-object";
 import { askTextHeights } from "../lib/text-height";
-import { applyTemplateDefaults } from "../hooks/use-board-session";
+import { templateDefaultsStep } from "../hooks/use-board-session";
 import { pushBoardSnapshot, takeBackBoardStep } from "../use-undo-stack";
 import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
 import { useCompactBoard } from "@/hooks/use-compact-board";
@@ -305,9 +305,14 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
     const { objects, bounds } = placeTemplate(built, livePlacement(onBoard));
     const ids = objects.map((o) => o.id);
     const liveIds = objects.filter(isLiveContainer).map((o) => o.id);
+    // A board made from it (it was empty) starts with its settings: a
+    // retro's notes say nobody's name. Never over the owner's own choice,
+    // and part of the template's step: its undo unsets them again.
+    const settings =
+      onBoard.length === 0 ? templateDefaultsStep(boardId, entry.def?.defaults) : null;
     // The canvas's Cmd+Z takes the template away too (and only it), and
     // the toast's Undo is that same step.
-    const token = pushBoardSnapshot(boardId);
+    const token = pushBoardSnapshot(boardId, settings ?? undefined);
     undoable({
       label: `Added ${entry.name}`,
       apply: () => {
@@ -317,6 +322,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
         // box saved with room under its text keeps it.
         askTextHeights(objects, entry.saved ? "grow" : "fit");
         useWorkspaceStore.getState().upsertWhiteboardObjects(objects);
+        settings?.redo();
       },
       // What it added, and every card a live board in it (a saved Sprint
       // board or Story map) has filled itself with since: with the board
@@ -327,12 +333,10 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
           const all = st.whiteboardObjects ?? [];
           const cards = liveIds.flatMap((id) => liveChildrenOf(id, all).map((o) => o.id));
           st.removeWhiteboardObjects([...ids, ...cards]);
+          settings?.undo();
         });
       },
     });
-    // A board made from it (it was empty) starts with its settings: a
-    // retro's notes say nobody's name. Never over the owner's own choice.
-    if (onBoard.length === 0) applyTemplateDefaults(boardId, entry.def?.defaults);
     log(CANVAS_ACTIONS.TEMPLATE_APPLIED, { template: entry.id, count: objects.length });
     emitSignal({
       kind: "whiteboard.templateApplied",

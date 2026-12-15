@@ -134,7 +134,7 @@ export interface UndoOutcome {
 
 /** What UI outside the canvas can do to an open board's stack. */
 interface OpenBoardStack {
-  push: () => UndoToken | null;
+  push: (effect?: CanvasUndoEffect) => UndoToken | null;
   isTop: (token: UndoToken) => boolean;
   discard: (token: UndoToken) => boolean;
   /** Whether a step to undo or redo was recorded at or after `token`'s. */
@@ -152,11 +152,13 @@ const openBoards = new Map<string, OpenBoardStack>();
  * Record an undo step on `boardId`'s canvas, if it is open, before
  * changing the board's objects from outside it. Without one, Cmd+Z right
  * after would restore the snapshot from before the previous edit: the
- * change and that earlier edit would both go. Returns the step's token
- * (see `pushSnapshot`), or null when the board isn't open.
+ * change and that earlier edit would both go. `effect` is what the change
+ * sets beyond the objects (a template's board settings), for Cmd+Z and
+ * Cmd+Shift+Z to take back and make again with them. Returns the step's
+ * token (see `pushSnapshot`), or null when the board isn't open.
  */
-export function pushBoardSnapshot(boardId: string): UndoToken | null {
-  return openBoards.get(boardId)?.push() ?? null;
+export function pushBoardSnapshot(boardId: string, effect?: CanvasUndoEffect): UndoToken | null {
+  return openBoards.get(boardId)?.push(effect) ?? null;
 }
 
 /**
@@ -480,7 +482,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   useEffect(() => {
     if (!activeBoardId) return;
     const stack: OpenBoardStack = {
-      push: () => pushSnapshot(),
+      push: (effect) => pushSnapshot(effect),
       isTop: isTopSnapshot,
       discard: discardSnapshot,
       // Ids only grow: a step with `token` or a later one is that step

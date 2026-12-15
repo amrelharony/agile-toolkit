@@ -17,6 +17,7 @@ import {
   changeBoardSession,
   closeBoardSession,
   openBoardSession,
+  ownsBoardSession,
   useBoardSessionStore,
   type BoardSessionState,
 } from "@/lib/whiteboard/session-store";
@@ -155,15 +156,46 @@ export function setCoFacilitator(roomId: string, on: boolean): boolean {
   }));
 }
 
-/**
- * A template's board settings (TemplateDef.defaults), as a board made
- * from it starts: only what the board hasn't set (a retro's anonymous
- * notes on a fresh board, never over the owner's own choice).
- */
-export function applyTemplateDefaults(boardId: string, defaults?: TemplateDefaults): boolean {
-  if (defaults?.showAuthors === undefined) return false;
+/** Whether `boardId`'s session is open here and hasn't set "Show who wrote stickies". */
+function authorsUnset(boardId: string): boolean {
   const st = useBoardSessionStore.getState();
-  if (st.boardId !== boardId) return false;
-  if (st.session?.settings.showAuthors !== undefined) return false;
-  return setShowAuthors(defaults.showAuthors);
+  return st.boardId === boardId && st.session?.settings.showAuthors === undefined;
+}
+
+/**
+ * A template's board settings (TemplateDef.defaults) as a board made from
+ * it starts, as one undo step's change (the template gallery's, with the
+ * template's objects): `redo` sets only what the board hasn't set (a
+ * retro's anonymous notes on a fresh board, never over the owner's own
+ * choice), and `undo` unsets it again if it still stands, so the board
+ * goes back to "on unless set" and the next template's defaults apply.
+ * Null when there is nothing to set, or the board isn't this client's.
+ */
+export function templateDefaultsStep(
+  boardId: string,
+  defaults?: TemplateDefaults
+): { undo: () => void; redo: () => void } | null {
+  const value = defaults?.showAuthors;
+  if (value === undefined || !authorsUnset(boardId) || !ownsBoardSession()) return null;
+  return {
+    redo: () => {
+      if (authorsUnset(boardId)) setShowAuthors(value);
+    },
+    undo: () => {
+      const st = useBoardSessionStore.getState();
+      if (st.boardId !== boardId || st.session?.settings.showAuthors !== value) return;
+      changeBoardSession((s) => {
+        const settings = { ...s.settings };
+        delete settings.showAuthors;
+        return { settings };
+      });
+    },
+  };
+}
+
+/** A template's board settings, set now (templateDefaultsStep's redo): whether any were. */
+export function applyTemplateDefaults(boardId: string, defaults?: TemplateDefaults): boolean {
+  const step = templateDefaultsStep(boardId, defaults);
+  step?.redo();
+  return step !== null;
 }
