@@ -23,12 +23,16 @@ vi.mock("@/lib/celebrate/chime", async (importOriginal) => ({
 }));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
-import { STATUS_SLOT_COMPACT } from "@/app/(tools)/canvas/components/board-status-slot";
+import {
+  BoardStatusSlot,
+  STATUS_SLOT_COMPACT,
+} from "@/app/(tools)/canvas/components/board-status-slot";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import {
   SELECT_MORE_ANNOUNCEMENT,
   SESSION_TIMER_ADD_NAME,
   pickStatus,
+  type DotVoteStatusInput,
   type PrivateWritingStatusInput,
 } from "@/app/(tools)/canvas/lib/pick-status";
 import { startBoardTimer } from "@/app/(tools)/canvas/hooks/use-session-timer";
@@ -644,6 +648,19 @@ function undoNote(way: "undo" | "redo", kept: { id: string; by?: string }[], cha
   )!;
 }
 
+/** No status at all: each line below adds the one it is about. */
+const NO_STATUS = {
+  readOnly: false,
+  connector: null,
+  voice: null,
+  following: null,
+  spotlight: false,
+  selectMore: false,
+  selectionCount: 0,
+  armedTool: null,
+  tagFilter: [],
+};
+
 /** The board notes the canvas says, with their buttons' labels. */
 const NOTES: [string, string][] = [
   ["Nothing to tidy", "OK"],
@@ -697,6 +714,9 @@ const NOTES: [string, string][] = [
   [HIDDEN_EDIT_NOTE, "OK"],
   [HIDDEN_COPY_NOTE, "OK"],
   ...privateWritingLines(1_000),
+  // A dot vote's lines wrap as a note's do too (PR 17), at two-digit
+  // counts and the largest budget (dotVoteLines).
+  ...dotVoteLines(12, 15, 10),
   // An undo's note names its step, or whose change kept what (two
   // teammates named, or more as "teammates").
   ["Undone: deleted a sticky", "OK"],
@@ -735,17 +755,6 @@ const NOTES: [string, string][] = [
  * "Notes revealed", and what it left hidden.
  */
 function privateWritingLines(n: number): [string, string][] {
-  const none = {
-    readOnly: false,
-    connector: null,
-    voice: null,
-    following: null,
-    spotlight: false,
-    selectMore: false,
-    selectionCount: 0,
-    armedTool: null,
-    tagFilter: [],
-  };
   const base: PrivateWritingStatusInput = {
     on: true,
     facilitator: true,
@@ -763,7 +772,38 @@ function privateWritingLines(n: number): [string, string][] {
     { ...base, on: false, hidden: 0, gone: 1 },
   ];
   return inputs.map((privateWriting) => {
-    const status = pickStatus({ ...none, privateWriting }, { compact: true })!;
+    const status = pickStatus({ ...NO_STATUS, privateWriting }, { compact: true })!;
+    return [status.text, status.action.label];
+  });
+}
+
+/**
+ * A dot vote's lines in the slot (lib/pick-status), as a facilitator and a
+ * voter see them before and after the reveal, `voted` of `voters` in and
+ * `left` dots of this person's own to place: a facilitator who votes too,
+ * one who doesn't (or said Done), a voter, a voter who said Done, and the
+ * reveal's line for each.
+ */
+function dotVoteLines(voted: number, voters: number, left: number): [string, string][] {
+  const base: DotVoteStatusInput = {
+    facilitator: true,
+    canVote: true,
+    voting: true,
+    left,
+    voted,
+    voters,
+    revealed: false,
+  };
+  const inputs: DotVoteStatusInput[] = [
+    base,
+    { ...base, voting: false },
+    { ...base, facilitator: false },
+    { ...base, facilitator: false, voting: false },
+    { ...base, revealed: true },
+    { ...base, facilitator: false, revealed: true },
+  ];
+  return inputs.map((dotVote) => {
+    const status = pickStatus({ ...NO_STATUS, dotVote }, { compact: true })!;
     return [status.text, status.action.label];
   });
 }
@@ -838,4 +878,50 @@ describe("private writing's lines on a 375 px phone", () => {
     const button = Math.max(44, 24 + label.length * CHAR_PX);
     expect(text.length * CHAR_PX + 4 + button).toBeLessThanOrEqual(ROW_PX);
   });
+});
+
+describe("a dot vote's lines on a 375 px phone", () => {
+  // As private writing's: the slot's width beside Amr in his corner, less
+  // its 1 px border and pl-3, the button reaching into its pr-2.
+  const CHAR_PX = 0.6 * 12;
+  const ROW_PX =
+    dockPlacement(375, 16, {
+      width: 375,
+      height: 812,
+      compact: true,
+      corner: "bottomRight",
+      mounted: true,
+    }).containerPx -
+    2 -
+    12;
+
+  it("a facilitator's count and dots left, with Reveal, are 4 px past one row there", () => {
+    const [text, label] = dotVoteLines(12, 15, 3)[0];
+    expect(text).toBe("12 of 15 voted · 3 left");
+    expect(label).toBe("Reveal");
+    const over = text.length * CHAR_PX + 4 + (24 + label.length * CHAR_PX) - ROW_PX;
+    expect(over).toBeGreaterThan(0);
+    expect(over).toBeLessThan(5);
+  });
+
+  it.each(dotVoteLines(12, 15, 3))(
+    "“%s” wraps rather than cut, its %s button beside or under it",
+    (text, label) => {
+      render(
+        <BoardStatusSlot
+          status={{ id: "dotVote", text, action: { label, name: label }, announce: null }}
+          onAction={() => {}}
+        />
+      );
+      const el = slot()!;
+      expect(el).toHaveClass("flex-wrap", "pr-2");
+      expect(el).not.toHaveClass("pr-0");
+      const [words, button] = Array.from(el.children) as HTMLElement[];
+      // Its counts are its point: never cut to "12 of 15 voted · 3 l…".
+      expect(words).toHaveClass("line-clamp-2", "break-words", "min-w-0");
+      expect(words).not.toHaveClass("truncate");
+      expect(words).toHaveTextContent(text);
+      expect(button).toHaveClass("-mr-2", "ml-auto", "min-h-11", "shrink-0");
+    }
+  );
 });
