@@ -225,6 +225,24 @@ describe("pickStatus on a touch screen that isn't compact (a tablet)", () => {
   it("and with a mouse the banner says it, as before", () => {
     expect(pickStatus({ ...NONE, connector: { from: true } }, { compact: false })).toBeNull();
   });
+
+  it("says who wrote the one sticky selected (PR 13): a finger has no hover tag", () => {
+    const tablet = { compact: false, coarse: true };
+    expect(
+      pickStatus({ ...NONE, selectionCount: 1, selectionAuthor: "Sam" }, tablet)
+    ).toMatchObject({
+      id: "selection",
+      text: "1 selected · by Sam",
+      action: { label: "Done", name: "Done, clear the selection" },
+    });
+    // A count alone, or no author shown: the pill and the bar say enough.
+    expect(pickStatus({ ...NONE, selectionCount: 2, selectionAuthor: "Sam" }, tablet)).toBeNull();
+    expect(pickStatus({ ...NONE, selectionCount: 1 }, tablet)).toBeNull();
+    // A mouse rests on the sticky for its tag instead.
+    expect(
+      pickStatus({ ...NONE, selectionCount: 1, selectionAuthor: "Sam" }, { compact: false })
+    ).toBeNull();
+  });
 });
 
 describe("pickStatus for a Reconnect (mobile-first PR 12)", () => {

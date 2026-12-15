@@ -907,8 +907,9 @@ export function WhiteboardCanvas({
   // The status slot's one line (lib/pick-status) and its button.
   const setTagFilter = useCanvasStore((s) => s.setTagFilter);
   const boardNote = useBoardNote();
-  // Who wrote the one sticky selected, for a compact board's status
-  // ("1 selected · by Sam"), where the board shows authors.
+  // Who wrote the one sticky selected, where the board shows authors: a
+  // touch screen's status ("1 selected · by Sam", it has no hover) and
+  // the selection's announcement say it.
   const selectionAuthor = useMemo(() => {
     if (!authorsShown || selectedObjects.length !== 1) return null;
     const only = selectedObjects[0];
@@ -1093,7 +1094,7 @@ export function WhiteboardCanvas({
   useCardDetailShortcut({ selection, objectsById, cardDetailId, setCardDetailId, readOnly });
 
   // Spoken selection (and any message announced from outside the board).
-  const selectionAnnouncement = useBoardAnnouncer(selection, objectsById);
+  const selectionAnnouncement = useBoardAnnouncer(selection, objectsById, selectionAuthor);
 
   // Hand focus back to the board when an inline editor closes with
   // Enter / Esc. The editor unmounts while focused, focus drops to

@@ -195,6 +195,17 @@ describe("with a mouse (1440 x 900)", () => {
     expect(screen.queryByTestId("author-tag")).toBeNull();
   });
 
+  it("the selection's announcement says who wrote the one sticky selected (Tab, a screen reader)", () => {
+    renderBoard();
+    const said = () =>
+      screen.getByRole("application").querySelector('[role="status"][aria-live="polite"]');
+    act(() => useCanvasStore.getState().setSelection(["sam-note"]));
+    expect(said()).toHaveTextContent(/, by Sam, selected$/);
+    act(() => void setShowAuthors(false));
+    expect(said()).toHaveTextContent(/selected$/);
+    expect(said()).not.toHaveTextContent("by Sam");
+  });
+
   it("the owner's Board menu has Show who wrote stickies; a guest's board none", () => {
     openBoardSession({ boardId: BOARD, selfId: "me", anchorOwnerId: "me" });
     render(<ToolbarTop />);
@@ -245,6 +256,37 @@ describe("on a phone (375 x 812)", () => {
     act(() => void setShowAuthors(false));
     act(() => useCanvasStore.getState().setSelection(["sam-note"]));
     expect(slot().firstElementChild).toHaveTextContent(/^1 selected$/);
+  });
+});
+
+describe("on a tablet (768 x 1024, a touch screen, not compact)", () => {
+  beforeEach(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 768 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 1024 });
+    // (pointer: coarse) alone: the compact board's media want a low height too.
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === "(pointer: coarse)",
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          addListener: () => {},
+          removeListener: () => {},
+        }) as unknown as MediaQueryList
+    );
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("a finger has no hover: the selection's status says who wrote the one sticky selected", () => {
+    renderBoard();
+    act(() => useCanvasStore.getState().setSelection(["sam-note"]));
+    const slot = screen.getByTestId("board-status-slot");
+    expect(slot).toHaveAttribute("data-status", "selection");
+    expect(slot.firstElementChild).toHaveTextContent(/^1 selected · by Sam$/);
+    // Two selected: nothing of the compact board's count, as before.
+    act(() => useCanvasStore.getState().setSelection(["sam-note", "ana-note"]));
+    expect(screen.queryByTestId("board-status-slot")).toBeNull();
   });
 });
 

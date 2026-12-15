@@ -21,7 +21,8 @@
  * alone, Select more, a Reconnect (which has no banner), a timer's time up
  * and a board note show here, as Select more's pill always did; on a
  * touch screen (a tablet) the connector's too, as the banner says click
- * and Esc and has no button. A note shows on a viewer's board too. While
+ * and Esc and has no button, and the one sticky selected with who wrote
+ * it (no hover there to say). A note shows on a viewer's board too. While
  * presenting, the slides are the board: only an open mic shows.
  *
  * Pure: the slot works the input out and announces what this returns.
@@ -207,7 +208,10 @@ export function pickStatus(
       announce: SELECT_MORE_ANNOUNCEMENT,
     };
   }
-  if (!compact) return null;
+  // A touch screen wider than a phone (a tablet) has no hover to say who
+  // wrote a sticky, so the one selected says it here, as on a phone.
+  const authorHere = touch && input.selectionCount === 1 && !!input.selectionAuthor;
+  if (!compact && !authorHere) return null;
   if (input.selectionCount > 0) {
     return {
       id: "selection",

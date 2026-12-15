@@ -306,9 +306,18 @@ export function describeObject(o: WhiteboardObject): string {
   return `${kind}${clipped ? `: ${clipped}` : ""}${o.locked ? ", locked" : ""}`;
 }
 
-/** Live-region text for the current selection ("" when nothing is selected). */
-export function describeSelection(selected: readonly WhiteboardObject[]): string {
+/**
+ * Live-region text for the current selection ("" when nothing is
+ * selected). `author`: who wrote the one object selected, where the board
+ * says so ("Sticky note: Ship it, by Sam, selected").
+ */
+export function describeSelection(
+  selected: readonly WhiteboardObject[],
+  author?: string | null
+): string {
   if (selected.length === 0) return "";
-  if (selected.length === 1) return `${describeObject(selected[0])}, selected`;
+  if (selected.length === 1) {
+    return `${describeObject(selected[0])}${author ? `, by ${author}` : ""}, selected`;
+  }
   return `${selected.length} objects selected`;
 }
