@@ -285,13 +285,17 @@ export const NOTES_REVEALED = "Notes revealed";
  * writers are here, Delete once they've gone); everyone else's word that
  * only they see theirs, until they put it away; and everyone's "Notes
  * revealed" as it ends. Null for nothing to say.
+ *
+ * It lasts minutes beside Amr on a phone, so each line is short enough
+ * to share one row with its button on a 375 px phone; the slot wraps it
+ * as it does a note's (board-status-slot), never cutting its count.
  */
 function privateWritingStatus(pw: PrivateWritingStatusInput): BoardStatus | null {
   if (pw.on) {
     if (pw.facilitator) {
       return {
         id: "privateWriting",
-        text: `Private writing · ${pw.hidden} hidden`,
+        text: `Writing · ${pw.hidden} hidden`,
         action: { label: "Reveal", name: PRIVATE_REVEAL_NAME },
         announce: "Private writing on",
       };
@@ -300,13 +304,13 @@ function privateWritingStatus(pw: PrivateWritingStatusInput): BoardStatus | null
     return pw.canWrite
       ? {
           id: "privateWriting",
-          text: "Private writing: only you see yours",
+          text: "Only you see your notes",
           action: { label: "OK", name: "OK, dismiss" },
           announce: PRIVATE_WRITING_ANNOUNCEMENT,
         }
       : {
           id: "privateWriting",
-          text: "Private writing: notes stay hidden",
+          text: "Notes hidden until reveal",
           action: { label: "OK", name: "OK, dismiss" },
           announce: "Private writing on. Notes stay hidden until the reveal.",
         };
@@ -330,8 +334,7 @@ function privateWritingStatus(pw: PrivateWritingStatusInput): BoardStatus | null
     };
   }
   if (pw.gone > 0) {
-    const text =
-      pw.gone === 1 ? "1 hidden: its writer left" : `${pw.gone} hidden: their writers left`;
+    const text = pw.gone === 1 ? "A writer left 1 hidden" : `Writers left ${pw.gone} hidden`;
     return {
       id: "privateWriting",
       text,

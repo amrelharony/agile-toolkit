@@ -719,7 +719,7 @@ describe("pickStatus for private writing (Canvas round 2, PR 16)", () => {
   it("a facilitator's count of hidden notes, with Reveal named in full", () => {
     expect(pickStatus({ ...NONE, privateWriting: running }, compact)).toEqual({
       id: "privateWriting",
-      text: "Private writing · 14 hidden",
+      text: "Writing · 14 hidden",
       action: { label: "Reveal", name: PRIVATE_REVEAL_NAME },
       announce: "Private writing on",
     });
@@ -729,7 +729,7 @@ describe("pickStatus for private writing (Canvas round 2, PR 16)", () => {
   it("everyone else's: only they see theirs (a viewer: notes stay hidden), until OK", () => {
     expect(pickStatus({ ...NONE, privateWriting: writer }, compact)).toEqual({
       id: "privateWriting",
-      text: "Private writing: only you see yours",
+      text: "Only you see your notes",
       action: { label: "OK", name: "OK, dismiss" },
       announce: PRIVATE_WRITING_ANNOUNCEMENT,
     });
@@ -738,7 +738,7 @@ describe("pickStatus for private writing (Canvas round 2, PR 16)", () => {
         { ...NONE, readOnly: true, privateWriting: { ...writer, canWrite: false } },
         compact
       )?.text
-    ).toBe("Private writing: notes stay hidden");
+    ).toBe("Notes hidden until reveal");
     expect(
       pickStatus({ ...NONE, privateWriting: { ...writer, dismissed: true } }, compact)
     ).toBeNull();
@@ -759,11 +759,11 @@ describe("pickStatus for private writing (Canvas round 2, PR 16)", () => {
       "1 note still hidden"
     );
     expect(pickStatus({ ...NONE, privateWriting: { ...off, gone: 2 } }, compact)).toMatchObject({
-      text: "2 hidden: their writers left",
+      text: "Writers left 2 hidden",
       action: { label: "Delete", name: "Delete the hidden notes" },
     });
     expect(pickStatus({ ...NONE, privateWriting: { ...off, gone: 1 } }, compact)).toMatchObject({
-      text: "1 hidden: its writer left",
+      text: "A writer left 1 hidden",
       action: { label: "Delete", name: "Delete the hidden note" },
     });
     // Those still here first: once they're revealed, Delete for the rest.
@@ -865,7 +865,7 @@ describe("pickStatus for private writing (Canvas round 2, PR 16)", () => {
   it("shows on wider screens too, with a mouse or a finger, and gives way to a mouse's connector banner", () => {
     for (const opts of [{ compact: false }, { compact: false, coarse: true }]) {
       expect(pickStatus({ ...NONE, privateWriting: running, selectionCount: 2 }, opts)?.text).toBe(
-        "Private writing · 14 hidden"
+        "Writing · 14 hidden"
       );
       expect(pickStatus({ ...NONE, privateWriting: writer }, opts)?.id).toBe("privateWriting");
     }

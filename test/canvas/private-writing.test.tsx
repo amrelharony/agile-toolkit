@@ -127,6 +127,7 @@ import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { TemplateGallery } from "@/app/(tools)/canvas/components/template-gallery";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { STATUS_SLOT_COMPACT } from "@/app/(tools)/canvas/components/board-status-slot";
 import { FakeChannel, Peer, SessionPeer, fakeRoom } from "./room-harness";
 
 const BOARD = "board-private";
@@ -783,7 +784,7 @@ describe("in the room", () => {
       );
     expect(status()).toMatchObject({
       id: "privateWriting",
-      text: "2 hidden: their writers left",
+      text: "Writers left 2 hidden",
       action: { label: "Delete" },
     });
     // Sam back: his notes can be revealed (by him: his client has the words).
@@ -1096,7 +1097,7 @@ describe("on the board", () => {
       expect(screen.queryByTestId("private-writing-sheet")).toBeNull();
       // The slot: its count, and Reveal.
       expect(slot()).toHaveAttribute("data-status", "privateWriting");
-      expect(slot()).toHaveTextContent("Private writing · 1 hidden");
+      expect(slot()).toHaveTextContent("Writing · 1 hidden");
       expect(
         within(slot()).getByRole("button", { name: "Reveal everyone's private notes" })
       ).toBeTruthy();
@@ -1112,7 +1113,7 @@ describe("on the board", () => {
       expect(objectEl("m1")).toHaveAttribute("data-private", "mine");
       expect(objectEl("m1")).toHaveTextContent(SECRET);
       expect(within(objectEl("m1")).getByText("Only you")).toBeTruthy();
-      expect(slot()).toHaveTextContent("Private writing · 2 hidden");
+      expect(slot()).toHaveTextContent("Writing · 2 hidden");
       expect(onWire(sends, SECRET)).toBe(false);
 
       const sams = objectEl("h1");
@@ -1208,7 +1209,7 @@ describe("on the board", () => {
       fireEvent.click(within(slot()).getByRole("button", { name: "OK, dismiss" }));
       // Sam has gone, and his words with him: his note stays hidden, and
       // the facilitator can delete it.
-      expect(slot()).toHaveTextContent("1 hidden: its writer left");
+      expect(slot()).toHaveTextContent("A writer left 1 hidden");
       fireEvent.click(within(slot()).getByRole("button", { name: "Delete the hidden note" }));
       expect(find("h1")).toBeUndefined();
     });
@@ -1231,10 +1232,15 @@ describe("on the board", () => {
       expect(start).toHaveClass("min-h-11");
       fireEvent.click(start);
       expect(privateWritingOn(useBoardSessionStore.getState().session)).toBe(true);
-      expect(slot()).toHaveTextContent("Private writing · 1 hidden");
-      expect(
-        within(slot()).getByRole("button", { name: "Reveal everyone's private notes" })
-      ).toBeTruthy();
+      expect(slot()).toHaveTextContent("Writing · 1 hidden");
+      // Over the dock, clear of Amr's corner, its count never cut: its words
+      // wrap as a note's do, its 44 px Reveal beside or under them.
+      expect(slot()).toHaveClass(...STATUS_SLOT_COMPACT.split(" "));
+      const [words, reveal] = Array.from(slot().children) as HTMLElement[];
+      expect(words).toHaveClass("line-clamp-2", "min-w-0");
+      expect(words).not.toHaveClass("truncate");
+      expect(reveal).toHaveClass("min-h-11", "shrink-0", "ml-auto");
+      expect(reveal).toHaveAccessibleName("Reveal everyone's private notes");
       // While it is on, the sheet's Reveal.
       act(() => openPrivateWritingSheet());
       expect(screen.getByTestId("private-writing-count")).toHaveTextContent("1 note hidden");
@@ -1257,7 +1263,7 @@ describe("on the board", () => {
       owner.sendSession();
       await run(channel, 60);
       expect(slot()).toHaveAttribute("data-status", "privateWriting");
-      expect(slot()).toHaveTextContent("Private writing: only you see yours");
+      expect(slot()).toHaveTextContent("Only you see your notes");
       writeSticky("e1", SECRET);
       await run(channel, 200);
       expect(find("e1")?.privateBy).toBe("eve");

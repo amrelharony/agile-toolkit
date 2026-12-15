@@ -28,6 +28,8 @@ import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome
 import {
   SELECT_MORE_ANNOUNCEMENT,
   SESSION_TIMER_ADD_NAME,
+  pickStatus,
+  type PrivateWritingStatusInput,
 } from "@/app/(tools)/canvas/lib/pick-status";
 import { startBoardTimer } from "@/app/(tools)/canvas/hooks/use-session-timer";
 import { closeBoardSession } from "@/lib/whiteboard/session-store";
@@ -687,19 +689,14 @@ const NOTES: [string, string][] = [
   ["12 picked: a tie for third", "OK"],
   ["Only 1 sticky has votes", "OK"],
   ["Only 2 stickies have votes", "OK"],
-  // Private writing's (PR 16): its start refused over a vote, a
-  // teammate's hidden note that doesn't open or copy, and its own lines in
-  // the slot (a facilitator's count and what it left hidden, everyone
-  // else's reminder), at their longest.
+  // Private writing's (PR 16): its start refused over a vote, and a
+  // teammate's hidden note that doesn't open or copy. Its own lines in the
+  // slot wrap as a note's do (board-status-slot): they are here too, at
+  // their longest (privateWritingLines).
   [END_VOTE_FIRST_NOTE, "OK"],
   [HIDDEN_EDIT_NOTE, "OK"],
   [HIDDEN_COPY_NOTE, "OK"],
-  ["Private writing · 140 hidden", "Reveal"],
-  ["Private writing: only you see yours", "OK"],
-  ["Private writing: notes stay hidden", "OK"],
-  ["120 notes still hidden", "Reveal"],
-  ["120 hidden: their writers left", "Delete"],
-  ["1 hidden: its writer left", "Delete"],
+  ...privateWritingLines(1_000),
   // An undo's note names its step, or whose change kept what (two
   // teammates named, or more as "teammates").
   ["Undone: deleted a sticky", "OK"],
@@ -731,6 +728,45 @@ const NOTES: [string, string][] = [
   ],
   [undoNote("redo", [{ id: "x" }, { id: "y" }, { id: "z", by: "sam" }], true), "OK"],
 ];
+
+/**
+ * Private writing's lines in the slot (lib/pick-status), as a facilitator,
+ * a writer and a viewer see them, with `n` notes: its count while on,
+ * "Notes revealed", and what it left hidden.
+ */
+function privateWritingLines(n: number): [string, string][] {
+  const none = {
+    readOnly: false,
+    connector: null,
+    voice: null,
+    following: null,
+    spotlight: false,
+    selectMore: false,
+    selectionCount: 0,
+    armedTool: null,
+    tagFilter: [],
+  };
+  const base: PrivateWritingStatusInput = {
+    on: true,
+    facilitator: true,
+    canWrite: true,
+    hidden: n,
+    gone: 0,
+  };
+  const inputs: PrivateWritingStatusInput[] = [
+    base,
+    { ...base, facilitator: false },
+    { ...base, facilitator: false, canWrite: false },
+    { ...base, on: false, revealed: true },
+    { ...base, on: false },
+    { ...base, on: false, hidden: 0, gone: n },
+    { ...base, on: false, hidden: 0, gone: 1 },
+  ];
+  return inputs.map((privateWriting) => {
+    const status = pickStatus({ ...none, privateWriting }, { compact: true })!;
+    return [status.text, status.action.label];
+  });
+}
 
 describe("every board note on a 320 px phone", () => {
   // The slot's font-mono is JetBrains Mono: every character advances
@@ -778,5 +814,28 @@ describe("every board note on a 320 px phone", () => {
     expect(wrap(text, ROOM_PX).length, wrap(text, ROOM_PX).join(" / ")).toBeLessThanOrEqual(2);
     // Under the words, the button has the slot's width and its pr-2.
     expect(24 + label.length * CHAR_PX).toBeLessThanOrEqual(ROOM_PX + 8);
+  });
+});
+
+describe("private writing's lines on a 375 px phone", () => {
+  // They last minutes beside Amr, so each shares one row with its button
+  // there, at a count of up to 99 (more wraps, as a note does). The row
+  // is the slot's width less its 1 px border and pl-3; the button
+  // reaches into its pr-2 (-mr-2), past a gap-1.
+  const CHAR_PX = 0.6 * 12;
+  const ROW_PX =
+    dockPlacement(375, 16, {
+      width: 375,
+      height: 812,
+      compact: true,
+      corner: "bottomRight",
+      mounted: true,
+    }).containerPx -
+    2 -
+    12;
+
+  it.each(privateWritingLines(99))("“%s” shares one row with its %s button", (text, label) => {
+    const button = Math.max(44, 24 + label.length * CHAR_PX);
+    expect(text.length * CHAR_PX + 4 + button).toBeLessThanOrEqual(ROW_PX);
   });
 });
