@@ -2837,7 +2837,11 @@ export function WhiteboardCanvas({
         editingObjectId={editingObjectId}
         tagFilter={tagFilter}
         tagFilterSet={tagFilterSet}
-        selfId={self.id}
+        // Ballots are keyed by the room id, the id this client's patches
+        // carry: a peer takes a sender's writes to its own ballot only
+        // (diff-sync). Presence's id can be the device's from before a
+        // sign-in, whose ballots never reached anyone.
+        selfId={roomUserId}
         readOnly={readOnly}
         onConnectorPointerDown={onConnectorPointerDown}
         onObjectPointerDown={onObjectPointerDown}
