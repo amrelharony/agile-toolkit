@@ -34,10 +34,13 @@ const CUMULATIVE_BUDGET = 3.5 * 1024 * 1024;
  *   the page around. pdfjs-dist is dynamic-imported on first use so
  *   the bundle cost is opt-in.
  *
- * - Window paste listener for `Cmd+V` on an image. Skips when focus
- *   is inside a form field, an object is in inline-edit mode, or
- *   the cursor-chat composer is open — those owners should get first
- *   dibs on the paste.
+ * - Window paste listener for an image. Skips when focus is inside a
+ *   form field, an object is in inline-edit mode, or the cursor-chat
+ *   composer is open — those owners should get first dibs on the paste.
+ *   Cmd+V itself is the board keymap's (use-canvas-shortcuts reads the
+ *   clipboard's text), and handling that key cancels the browser's own
+ *   paste, so an image pasted with it never arrives here; this catches
+ *   a paste the browser sends some other way, such as its Edit menu.
  *
  * All three are no-ops in read-only mode (defense-in-depth — the
  * shortcut layer is also gated, but a future code path could
@@ -56,6 +59,12 @@ export function useCanvasImports(params: {
   chatComposerScreen: { x: number; y: number } | null;
   clientToWorld: (clientX: number, clientY: number) => { x: number; y: number };
   viewportRectRef: RefObject<DOMRect | null>;
+  /**
+   * Lets go of a parked text box (useFreshEdits settleParked) before
+   * images land, so a blank one goes with its own step rather than in
+   * one after theirs.
+   */
+  settleParked?: () => void;
 }) {
   const {
     boardId,
@@ -70,12 +79,14 @@ export function useCanvasImports(params: {
     chatComposerScreen,
     clientToWorld,
     viewportRectRef,
+    settleParked,
   } = params;
 
   const importImagesAt = useCallback(
     async (files: File[], worldOrigin: { x: number; y: number }) => {
       if (readOnly) return;
       if (files.length === 0) return;
+      settleParked?.();
       pushSnapshot();
       const updates: WhiteboardObject[] = [];
       let topZ = 0;
@@ -131,7 +142,17 @@ export function useCanvasImports(params: {
         setSelection(updates.map((u) => u.id));
       }
     },
-    [boardId, objects, upsertMany, log, pushSnapshot, setSelection, logActivity, readOnly]
+    [
+      boardId,
+      objects,
+      upsertMany,
+      log,
+      pushSnapshot,
+      setSelection,
+      logActivity,
+      readOnly,
+      settleParked,
+    ]
   );
 
   const importPdfAt = useCallback(
@@ -185,7 +206,7 @@ export function useCanvasImports(params: {
     [boardId, objects, upsertMany, log, pushSnapshot, setSelection, logActivity, readOnly]
   );
 
-  // Window-level paste listener for Cmd+V on an image.
+  // Window-level paste listener for an image (not Cmd+V's: see above).
   useEffect(() => {
     if (readOnly) return;
     const onPaste = (e: ClipboardEvent) => {

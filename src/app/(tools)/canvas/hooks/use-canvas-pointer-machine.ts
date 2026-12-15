@@ -9,13 +9,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { panBy } from "@/lib/whiteboard/canvas-transform";
-import {
-  aabbIntersect,
-  boundingBoxOfFlatPoints,
-  normalizedRect,
-  rectFromCorners,
-  rectOverlapsPolygon,
-} from "@/lib/geometry/bbox";
+import { boundingBoxOfFlatPoints, rectFromCorners } from "@/lib/geometry/bbox";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
 import type { Camera, Vec2 } from "@/lib/geometry/bbox";
 import {
@@ -32,7 +26,7 @@ import { fire } from "@/lib/haptics/engine";
 import { layoutMindMap, isMindMapDescendant } from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import { wbId } from "@/lib/whiteboard/clipboard";
-import { claimNextZ } from "@/lib/whiteboard/z-order";
+import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { setStoryStatus } from "@/lib/sprints/store";
@@ -47,16 +41,19 @@ import {
   type RotationState,
 } from "../use-canvas-store";
 import { liveDrop, type StoryMove } from "../lib/live-boards";
+import { columnIndexAt, kanbanAt, withKanbanColumn } from "../lib/kanban-columns";
+import { frameDropChange, placedNew, raiseOrder, withFrameId } from "../lib/frame-membership";
 import { moveSprintStories } from "../lib/live-card-writer";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { countObjects } from "./use-canvas-shortcuts";
-import { toast } from "@/lib/utils/toast";
+import { sayBoardNote } from "../lib/board-note";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { drawsOverObjects, resetToolAfterUse, toolStaysArmed } from "../lib/tool-catalog";
 import { objectIdOf } from "../lib/board-hit-test";
+import { isPassedPress, lassoTakes, marqueeTakes } from "../lib/locked-background";
 import { advanceGesture } from "../lib/gesture-step";
 import { DRAG_SLOP_PX, dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
 import { useBoardChromeStore } from "./use-board-chrome-store";
@@ -70,8 +67,11 @@ import {
 import { fingerOnlyPans, ignoresTouch, inPalmWindow, notePenOnBoard } from "../lib/palm-rejection";
 import { appendStrokeSamples, samplePressure, strokeSamples } from "../lib/freehand-sampling";
 import { nearestThinStroke } from "../lib/thin-stroke-hit";
+import { isStylusEraser } from "../lib/eraser";
 import { connectorTargetAt } from "../lib/connector-pick";
 import { canvasAuthor } from "../lib/canvas-author";
+import { isMacContextClick } from "../lib/secondary-click";
+import { resizedTextHeights } from "../lib/text-height";
 import {
   CARD_DEFAULT,
   FRAME_DEFAULT,
@@ -79,8 +79,11 @@ import {
   makeConnector,
   makeDragDraft,
   makeFreehandDraft,
+  makeHighlighterDraft,
   makeLine,
 } from "../lib/create-object";
+import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
+import type { SweepGesture } from "../lib/sweep-gesture";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -169,8 +172,9 @@ export type PointerMachineRefs = {
  *    value so object-level code can write to it.
  *
  * Behaviour:
- *  - Pointer-down dispatches per tool: pan → marquee/lasso →
- *    line/arrow/freehand draft → connector cancel → comment thread →
+ *  - Pointer-down dispatches per tool: pan → marquee/lasso → the
+ *    Eraser's or the Laser's sweep (`sweeps`) → line/arrow/freehand
+ *    (Pen, Highlighter) draft → connector cancel → comment thread →
  *    drag-to-create draft → fall-through `addObjectAt` click-create.
  *  - A finger or a pen on an object with the Connector tool
  *    (onConnectorPress): a tap picks the source, or connects it to this
@@ -290,13 +294,32 @@ export function useCanvasPointerMachine(params: {
   /** A hold on the board ended where it began: open the board menu. */
   openBoardMenu?: (at: { clientX: number; clientY: number; world: Vec2 }) => void;
   // Undo + logging
-  pushSnapshot: () => void;
+  pushSnapshot: () => UndoToken | null | void;
   /** Records a change made elsewhere (a live card's story move) as a Cmd+Z step. */
   pushUndoEffect?: (effect: CanvasUndoEffect) => void;
   /** Offers an Undo for a finger's move of several objects (useUndoToast). */
   onUndoable?: (label: string, token: UndoToken | null) => void;
+  /** A new sticky or text box opens for its text: fresh (hooks/use-fresh-edits). */
+  markFresh?: (id: string, token: UndoToken | null) => void;
+  /**
+   * Ends the edit open on another object, as a tap outside would, before
+   * `nextId` (a kept tool's next note, to be typed into) is made.
+   */
+  endOpenEdit?: (nextId: string) => void;
+  /**
+   * Lets go of a mouse's new text box left selected and blank (parked,
+   * hooks/use-fresh-edits) before the next object is made, so it goes
+   * with its own step rather than in one after the new object's.
+   */
+  settleParked?: () => void;
   log: LogFn;
   logActivity: (kind: string, summary: string) => void;
+  /**
+   * The Eraser's and the Laser's drags (hooks/use-eraser, hooks/use-laser):
+   * a press with either is theirs, wherever it lands, and so are its
+   * pointer's moves and lift. A pinch drops a finger's.
+   */
+  sweeps?: { eraser?: SweepGesture; laser?: SweepGesture };
 }): {
   onCanvasPointerDown: (e: React.PointerEvent<HTMLDivElement>) => void;
   onCanvasPointerMove: (e: React.PointerEvent<HTMLDivElement>) => void;
@@ -375,9 +398,39 @@ export function useCanvasPointerMachine(params: {
     pushSnapshot,
     pushUndoEffect,
     onUndoable,
+    markFresh,
+    endOpenEdit,
+    settleParked,
     log,
     logActivity,
+    sweeps,
   } = params;
+
+  // The sweeps as they are now, for the handlers and the cleanups.
+  const sweepsRef = useRef(sweeps);
+  sweepsRef.current = sweeps;
+  /** The sweep following `pointerId`'s press, if one is. */
+  const sweepOf = useCallback((pointerId: number): SweepGesture | undefined => {
+    const s = sweepsRef.current;
+    if (s?.eraser?.holds(pointerId)) return s.eraser;
+    if (s?.laser?.holds(pointerId)) return s.laser;
+    return undefined;
+  }, []);
+  /** Drops the sweeps on now whose pointer `ends` (all of them, left out). */
+  const cancelSweeps = useCallback((ends: (pointerType: string) => boolean = () => true) => {
+    for (const sweep of [sweepsRef.current?.eraser, sweepsRef.current?.laser]) {
+      const type = sweep?.pointerType();
+      if (sweep && type != null && ends(type)) sweep.cancel();
+    }
+  }, []);
+  // A sweep goes with its tool: put away mid-drag (Esc while the Laser
+  // points, V, P, the rail, the presentation bar's toggle), it erases or
+  // points no more, and its pointer's next moves and lift do nothing of it.
+  useEffect(() => {
+    const s = sweepsRef.current;
+    if (tool !== "eraser") s?.eraser?.cancel();
+    if (tool !== "laser") s?.laser?.cancel();
+  }, [tool]);
 
   // Pan latches
   const isPanningRef = useRef(false);
@@ -553,6 +606,9 @@ export function useCanvasPointerMachine(params: {
       wetInkApiRef.current?.reset();
     }
     if (!keepsDrawing) createStartRef.current = null;
+    // A finger's Eraser or Laser drag goes (two fingers pan, and nothing it
+    // crossed is erased); a pen's goes on.
+    cancelSweeps(ends);
     // A finger's connector, tapped or pulled out, goes back to the source
     // picked before it; a pen's goes on.
     const cp = connectorPressRef.current;
@@ -591,6 +647,7 @@ export function useCanvasPointerMachine(params: {
     setPreviewCursor,
     dragGuidesRef,
     wetInkApiRef,
+    cancelSweeps,
   ]);
 
   // Native listeners: on the viewport, a pointerdown reaches them before
@@ -668,6 +725,7 @@ export function useCanvasPointerMachine(params: {
       createStartRef.current = null;
       dragSnapIndexRef.current = null;
       lastPointerRef.current = null;
+      cancelSweeps();
       // Clear the wet-ink preview too — without this, a mid-stroke board
       // switch leaves the previous stroke painted on the new board.
       // Intentionally read the LATEST ref value at cleanup time; the
@@ -690,6 +748,7 @@ export function useCanvasPointerMachine(params: {
     setDragGuides,
     setEditingObjectId,
     wetInkApiRef,
+    cancelSweeps,
   ]);
 
   // Cancel in-flight interactions when the tab is hidden. Without this,
@@ -708,6 +767,7 @@ export function useCanvasPointerMachine(params: {
       stopEdgePan();
       endTouchPress();
       connectorPressRef.current = null;
+      cancelSweeps();
       if (drag) setDrag(null);
       if (resize) setResize(null);
       if (rotation) setRotation(null);
@@ -755,6 +815,7 @@ export function useCanvasPointerMachine(params: {
     dragGuidesRef,
     spaceHeldRef,
     wetInkApiRef,
+    cancelSweeps,
   ]);
 
   /** Starts a touch press (touchPressRef) at `e`. */
@@ -795,6 +856,7 @@ export function useCanvasPointerMachine(params: {
         { fromId, toId }
       );
       // Its own undo step, as a line's or a Pen stroke's.
+      settleParked?.();
       pushSnapshot();
       upsert(connector);
       log(CANVAS_ACTIONS.OBJECT_ADDED, { id: connector.id, type: "connector" });
@@ -804,7 +866,17 @@ export function useCanvasPointerMachine(params: {
         setSelection([connector.id]);
       }
     },
-    [boardId, topZRef, pushSnapshot, upsert, log, setPendingConnectorFromId, setTool, setSelection]
+    [
+      boardId,
+      topZRef,
+      pushSnapshot,
+      upsert,
+      log,
+      setPendingConnectorFromId,
+      setTool,
+      setSelection,
+      settleParked,
+    ]
   );
 
   const onConnectorPress = useCallback(
@@ -832,6 +904,8 @@ export function useCanvasPointerMachine(params: {
    */
   const onTouchLongPress = useCallback(
     (p: { pointerId: number; clientX: number; clientY: number; pen?: true }) => {
+      // The Eraser or the Laser held still (pointing at something): no menu.
+      if (sweepOf(p.pointerId)) return true;
       if (p.pen) {
         // A pen held still. On bare board with Select, its marquee (not
         // begun) becomes the hold a finger's press does: lifting opens the
@@ -895,7 +969,7 @@ export function useCanvasPointerMachine(params: {
       if (d?.tap) setDrag({ ...d, tap: undefined });
       return false;
     },
-    [endTouchPress, setDrag, setSelection, setMarquee, clientToWorld, tool, readOnly]
+    [endTouchPress, setDrag, setSelection, setMarquee, clientToWorld, tool, readOnly, sweepOf]
   );
 
   // ─── Pointer down on empty canvas ────────────────────────────────────
@@ -993,12 +1067,15 @@ export function useCanvasPointerMachine(params: {
       const target = e.target as HTMLElement;
       // BUG-T1-canvas-19: same broadened empty-canvas detection here.
       // An armed tool's press on an object comes on through it, to draw
-      // over it (onObjectPointerDown, drawsOverObjects).
+      // over it (onObjectPointerDown, drawsOverObjects), and so does a
+      // mouse's press on a locked object, the board's background
+      // (lib/locked-background): a marquee or a pan as on bare board.
       if (
         target !== viewportRef.current &&
         target !== viewportRef.current?.firstChild &&
         !target?.hasAttribute?.("data-canvas-empty") &&
-        !(objectIdOf(target) !== null && drawsOverObjects({ tool, pointerType: e.pointerType }))
+        !(objectIdOf(target) !== null && drawsOverObjects({ tool, pointerType: e.pointerType })) &&
+        !isPassedPress(e.nativeEvent)
       ) {
         return;
       }
@@ -1007,7 +1084,9 @@ export function useCanvasPointerMachine(params: {
       // another frame (presentation-mode): whatever tool is armed (a
       // finger's Pen stays armed, its dock gone while presenting), a
       // finger's press only taps or swipes. It never draws, makes or pans.
-      if (e.pointerType === "touch" && isPresenting()) {
+      // The Laser is for presenting: its finger points (the swipe leaves
+      // it be, and the bar's arrows still step).
+      if (e.pointerType === "touch" && isPresenting() && tool !== "laser") {
         onBoardPress(e);
         return;
       }
@@ -1038,8 +1117,10 @@ export function useCanvasPointerMachine(params: {
           return;
         }
         // Start a marquee — additive when shift is held. Alt-drag = lasso.
+        // A Mac's Ctrl+click is its right-click, which opens the board
+        // menu: its press is the right button's, not an added marquee.
         const world = clientToWorld(e.clientX, e.clientY);
-        const additive = e.shiftKey || e.metaKey || e.ctrlKey;
+        const additive = e.shiftKey || e.metaKey || (e.ctrlKey && !isMacContextClick(e));
         const lasso = e.altKey;
         if (!additive) clearSelection();
         if (lasso) {
@@ -1060,8 +1141,22 @@ export function useCanvasPointerMachine(params: {
 
       const world = clientToWorld(e.clientX, e.clientY);
 
+      // ─── The Eraser and the Laser: a sweep over what's under them ────
+      // Never a selection, a move or an edit of what they cross. A
+      // stylus's eraser end erases as the Eraser does with the Pen or the
+      // Highlighter armed too, which stays armed for its tip.
+      const eraserEnd =
+        isStylusEraser(e) && (tool === "freehand" || tool === "highlighter" || tool === "eraser");
+      if (tool === "eraser" || tool === "laser" || eraserEnd) {
+        const sweep = tool === "laser" ? sweepsRef.current?.laser : sweepsRef.current?.eraser;
+        if (!sweep || (e.button !== 0 && !eraserEnd)) return;
+        sweep.press(e, world);
+        viewportRef.current?.setPointerCapture(e.pointerId);
+        return;
+      }
+
       // ─── Drag-to-draw: line / arrow / freehand ───────────────────────
-      if (tool === "line" || tool === "arrow" || tool === "freehand") {
+      if (tool === "line" || tool === "arrow" || tool === "freehand" || tool === "highlighter") {
         drawingPointerRef.current = e.pointerType;
       }
       // New objects come from lib/create-object: this board, the next z,
@@ -1092,6 +1187,14 @@ export function useCanvasPointerMachine(params: {
           wetInkApiRef.current?.begin({ color: pen.color, width: pen.width });
           wetInkApiRef.current?.push(world.x, world.y, pressure);
         }
+        viewportRef.current?.setPointerCapture(e.pointerId);
+        return;
+      }
+      if (tool === "highlighter") {
+        // A Pen stroke drawn see-through, as wide all along: no pressures,
+        // and no wet ink (its opaque preview would show under the stroke).
+        const style = styles.highlighter ?? DEFAULT_TOOL_STYLES.highlighter;
+        setDrawing(makeHighlighterDraft(create(), world, style));
         viewportRef.current?.setPointerCapture(e.pointerId);
         return;
       }
@@ -1247,8 +1350,11 @@ export function useCanvasPointerMachine(params: {
       const now = new Date().toISOString();
       for (const id of ids) {
         const initial = drag.initialRects[id];
-        const obj = byId.get(id);
-        if (!obj) continue;
+        const found = byId.get(id);
+        if (!found) continue;
+        // A frame under what it carries, from the drag's first move.
+        const z = drag.zAtStart?.[id];
+        const obj = z === undefined || z === found.z ? found : { ...found, z };
         const nx = initial.x + dx;
         const ny = initial.y + dy;
         // Freehand ink lives in world-absolute `points`; translate
@@ -1552,6 +1658,13 @@ export function useCanvasPointerMachine(params: {
       // ~16 fps to stay under Supabase's 10-events/sec budget).
       publish({ cursor: world });
 
+      // ─── The Eraser's or the Laser's drag ────────────────────────────
+      const sweep = sweepOf(e.pointerId);
+      if (sweep) {
+        sweep.move(world);
+        return;
+      }
+
       // Track cursor for connector preview when a source is pending.
       if (pendingConnectorFromId) {
         setPreviewCursor(world);
@@ -1679,9 +1792,9 @@ export function useCanvasPointerMachine(params: {
               if (cur.length >= 6) {
                 const hit: string[] = [];
                 for (const o of objects) {
-                  // normalizedRect: line/arrow carry signed w/h — the
-                  // polygon-overlap test needs positive extents.
-                  if (rectOverlapsPolygon(normalizedRect(o), cur)) hit.push(o.id);
+                  // A locked object only when the lasso goes all round it
+                  // (lib/locked-background); normalizedRect inside.
+                  if (lassoTakes(o, cur, objectsById)) hit.push(o.id);
                 }
                 const next = liveMarquee.additive
                   ? Array.from(new Set([...liveMarquee.initialSelection, ...hit]))
@@ -1704,10 +1817,11 @@ export function useCanvasPointerMachine(params: {
           const hit: string[] = [];
           const rect = rectFromCorners(marquee.startWorld, world);
           for (const o of objects) {
-            // normalizedRect: an up-left line has negative w/h, which
-            // made aabbIntersect treat it as an empty interval — the
-            // marquee could never select it.
-            if (aabbIntersect(rect, normalizedRect(o))) hit.push(o.id);
+            // A locked object only when the marquee holds all of it
+            // (lib/locked-background). normalizedRect inside: an up-left
+            // line has negative w/h, which made aabbIntersect treat it as
+            // an empty interval — the marquee could never select it.
+            if (marqueeTakes(o, rect, objectsById)) hit.push(o.id);
           }
           const next = marquee.additive
             ? Array.from(new Set([...marquee.initialSelection, ...hit]))
@@ -1810,6 +1924,7 @@ export function useCanvasPointerMachine(params: {
       publish,
       setPreviewCursor,
       wetInkApiRef,
+      sweepOf,
     ]
   );
 
@@ -1834,6 +1949,17 @@ export function useCanvasPointerMachine(params: {
       // not show that yet, so don't read it).
       if (e.pointerType === "touch" && multiTouchRef.current) {
         cancelForPinch();
+        if (viewportRef.current?.hasPointerCapture?.(e.pointerId)) {
+          viewportRef.current.releasePointerCapture(e.pointerId);
+        }
+        return;
+      }
+      // The Eraser's or the Laser's drag ends: what the Eraser crossed goes,
+      // unless the browser took the pointer (a cancel erases nothing).
+      const sweep = sweepOf(e.pointerId);
+      if (sweep) {
+        if (e.type === "pointercancel") sweep.cancel();
+        else sweep.lift(clientToWorld(e.clientX, e.clientY));
         if (viewportRef.current?.hasPointerCapture?.(e.pointerId)) {
           viewportRef.current.releasePointerCapture(e.pointerId);
         }
@@ -1979,17 +2105,7 @@ export function useCanvasPointerMachine(params: {
               if (!obj || obj.type !== "card") continue;
               const cx = obj.x + obj.w / 2;
               const cy = obj.y + obj.h / 2;
-              const kanban = objects
-                .filter(
-                  (o) =>
-                    o.type === "kanban" &&
-                    (!o.rotation || o.rotation === 0) &&
-                    cx >= o.x &&
-                    cx <= o.x + o.w &&
-                    cy >= o.y &&
-                    cy <= o.y + o.h
-                )
-                .sort((a, b) => b.z - a.z)[0];
+              const kanban = kanbanAt(objects, { x: cx, y: cy }) ?? undefined;
               // A live board's card is the story's view: a drop in another
               // column of its own Sprint board moves the story (with Undo),
               // and the board then lays the card out in that column. A drop
@@ -2002,13 +2118,8 @@ export function useCanvasPointerMachine(params: {
                 else liveNote ??= drop.note;
                 continue;
               }
-              if (kanban && kanban.type === "kanban" && kanban.columns.length > 0) {
-                const colWidth = kanban.w / kanban.columns.length;
-                const colIdx = Math.min(
-                  kanban.columns.length - 1,
-                  Math.max(0, Math.floor((cx - kanban.x) / colWidth))
-                );
-                const newStatus = kanban.columns[colIdx];
+              if (kanban && kanban.columns.length > 0) {
+                const newStatus = kanban.columns[columnIndexAt(kanban, cx)];
                 if (obj.status !== newStatus || obj.frameId !== kanban.id) {
                   cardUpdates.push({
                     ...obj,
@@ -2030,6 +2141,55 @@ export function useCanvasPointerMachine(params: {
                 }
               }
             }
+          // ─── Into and out of frames (lib/frame-membership) ──────────
+          // What moved is in the frame it landed in (its frameId), and
+          // goes up over a frame drawn over where it landed, so it shows
+          // there, with what moved over it in the order it was stacked
+          // (raiseOrder). A kanban's hold comes first, above. One step
+          // with the drag's.
+          const frameUpdates: WhiteboardObject[] = [];
+          if (!readOnly && movedAny) {
+            const byIdNow = new Map(objectsById);
+            for (const u of cardUpdates) byIdNow.set(u.id, u);
+            const board = Array.from(byIdNow.values());
+            const stamp = new Date().toISOString();
+            const changes = new Map<string, NonNullable<ReturnType<typeof frameDropChange>>>();
+            for (const id of ids) {
+              const cur = byIdNow.get(id);
+              const change = cur ? frameDropChange(cur, board, byIdNow) : null;
+              if (change) changes.set(id, change);
+            }
+            const dragged = new Set(ids);
+            const up = raiseOrder(
+              board.filter((o) => dragged.has(o.id)),
+              new Set(ids.filter((id) => changes.get(id)?.raise))
+            );
+            const base = up.length > 0 ? claimZRange(topZRef, up.length) : 0;
+            const raisedTo = new Map(up.map((id, i) => [id, base + i]));
+            for (const id of ids) {
+              const cur = byIdNow.get(id);
+              const change = changes.get(id);
+              const z = raisedTo.get(id);
+              if (!cur || (!change && z === undefined)) continue;
+              const next = {
+                ...cur,
+                ...(change ? { frameId: change.frameId } : {}),
+                ...(z === undefined ? {} : { z }),
+              } as WhiteboardObject;
+              const at = cardUpdates.findIndex((u) => u.id === id);
+              if (at >= 0) cardUpdates[at] = next;
+              else frameUpdates.push({ ...next, version: cur.version + 1, updatedAt: stamp });
+            }
+            // Move frame alone (the More sheet's) is used up by the move.
+            const chrome = useBoardChromeStore.getState();
+            if (chrome.frameAloneId && ids.includes(chrome.frameAloneId)) {
+              chrome.setFrameAloneId(null);
+            }
+          }
+          if (frameUpdates.length > 0) {
+            drag.step?.start();
+            upsertMany(frameUpdates);
+          }
           if (cardUpdates.length > 0) {
             // A press that never moved recorded no step yet: the drop's
             // change still needs one.
@@ -2067,7 +2227,7 @@ export function useCanvasPointerMachine(params: {
               action: "sprint-board-move",
             });
           } else if (liveNote) {
-            toast.info(liveNote);
+            sayBoardNote(liveNote);
           }
 
           // ─── Mind-map drag-to-reparent ─────────────────────────────
@@ -2197,14 +2357,31 @@ export function useCanvasPointerMachine(params: {
       // step (set up elsewhere) logs as before.
       if (resize) {
         if (resize.step?.started ?? true) {
-          log(CANVAS_ACTIONS.OBJECT_UPDATED, { id: resize.objectId, action: "resize" });
-          const count = resize.initialRects ? Object.keys(resize.initialRects).length : 1;
-          logActivity(
-            "resized",
-            count === 1
-              ? `Resized ${objectsById.get(resize.objectId)?.type ?? "object"}`
-              : `Resized ${count} objects`
+          // A text box ends as tall as its text at its new width, or as
+          // pulled when that holds it (lib/text-height), once, as the
+          // resize ends: in the resize's step, which its undo takes back
+          // whole.
+          const fitted = resizedTextHeights(
+            useWorkspaceStore.getState().whiteboardObjects ?? [],
+            resize.initialRects ?? { [resize.objectId]: resize.initialRect },
+            resize.handle,
+            viewportRef.current,
+            new Date().toISOString()
           );
+          if (fitted.length > 0) upsertMany(fitted);
+          // One that ended as it began (a text box's foot or top pulled
+          // into its text grows back) changed nothing: no undo step, no
+          // log.
+          if (!resize.step?.dropIfUnchanged()) {
+            log(CANVAS_ACTIONS.OBJECT_UPDATED, { id: resize.objectId, action: "resize" });
+            const count = resize.initialRects ? Object.keys(resize.initialRects).length : 1;
+            logActivity(
+              "resized",
+              count === 1
+                ? `Resized ${objectsById.get(resize.objectId)?.type ?? "object"}`
+                : `Resized ${count} objects`
+            );
+          }
         }
         setResize(null);
       }
@@ -2265,12 +2442,29 @@ export function useCanvasPointerMachine(params: {
               h: Math.max(drawing.h, MIN_H),
             } as WhiteboardObject;
           }
-          pushSnapshot();
+          // A card made in a plain kanban's column is in it, as one
+          // dropped there would be (lib/kanban-columns); else what's made
+          // in a frame is in it, a sticky in its colour, and a frame drawn
+          // round what's there goes under it (lib/frame-membership).
+          committed = placedNew(withKanbanColumn(committed, objects), objects);
+          const typesInto =
+            committed.type === "sticky" || committed.type === "text" || committed.type === "card";
+          // A kept tool's next note while one is being typed in: that edit
+          // ends first, so what was typed there (or a blank new note going
+          // again) is a step before this one's. Only now, as it's made: a
+          // pinch's first finger, a palm or a press on the edit bar makes
+          // nothing, and leaves the edit open.
+          if (typesInto) endOpenEdit?.(committed.id);
+          settleParked?.();
+          const token = pushSnapshot();
           upsert(committed);
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: committed.id, type: committed.type });
           logActivity("added", `Created ${committed.type}`);
-          const typesInto =
-            committed.type === "sticky" || committed.type === "text" || committed.type === "card";
+          // A sticky or text box opens for its text: fresh until that edit
+          // ends (left empty, it goes again: hooks/use-fresh-edits).
+          if (committed.type === "sticky" || committed.type === "text") {
+            markFresh?.(committed.id, typeof token === "number" ? token : null);
+          }
           // A tool that stays armed (Keep tool selected) leaves the new
           // shape unselected, unless it's one being typed into.
           if (typesInto || !toolStaysArmed({ tool, pointerType: e.pointerType })) {
@@ -2299,8 +2493,10 @@ export function useCanvasPointerMachine(params: {
               : false;
         drawingPointerRef.current = null;
         if (!isTrivial && !readOnly) {
+          settleParked?.();
           pushSnapshot();
-          upsert(drawing);
+          // Ink drawn in a frame is in it (lib/frame-membership).
+          upsert(withFrameId(drawing, objects));
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: drawing.id, type: drawing.type });
           // An armed Pen, Line or Arrow (touch and pen) leaves its stroke
           // unselected, so the next stroke starts on bare board.
@@ -2352,12 +2548,17 @@ export function useCanvasPointerMachine(params: {
       pushSnapshot,
       pushUndoEffect,
       onUndoable,
+      markFresh,
+      endOpenEdit,
+      settleParked,
       objectsById,
       objects,
       readOnly,
       viewportRef,
       dragGuidesRef,
       wetInkApiRef,
+      topZRef,
+      sweepOf,
     ]
   );
 

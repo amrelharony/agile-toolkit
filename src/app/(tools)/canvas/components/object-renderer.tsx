@@ -1,6 +1,8 @@
 "use client";
 
 import React, { memo } from "react";
+import type { Vec2 } from "@/lib/geometry/bbox";
+import type { ClockChange } from "../lib/widget-use";
 import type {
   WhiteboardObject,
   WhiteboardTimer,
@@ -46,8 +48,9 @@ interface ObjectRendererProps {
   editing?: boolean;
   onPointerDown?: (e: React.PointerEvent, id: string) => void;
   /** Called on double-click — viewport handles deciding which types are
-   * editable and sets editingObjectId in the canvas store. */
-  onDoubleClick?: (id: string) => void;
+   * editable and sets editingObjectId in the canvas store. `world` is the
+   * board point it was on, when that says what to edit (a kanban's column). */
+  onDoubleClick?: (id: string, world?: Vec2) => void;
   /** Commit the new text. Called on textarea blur, on Enter (without
    * Shift), or on Esc (treated as commit; users expect their typing to
    * stick rather than disappear on accidental Esc). */
@@ -55,6 +58,13 @@ interface ObjectRendererProps {
   /** Stateful object mutators (timer / voting / card) — version-bumps
    * + persists via the canvas's diff-sync upstream. */
   onMutate?: (id: string, patch: Partial<WhiteboardObject>) => void;
+  /** A widget's own buttons (a timer's clock, a vote's ballots): the
+   * board's onObjectUse, which a locked one still takes (lib/widget-use);
+   * `change` says whether a clock's change is an undo step. Falls back to
+   * onMutate. */
+  onUse?: (id: string, patch: Partial<WhiteboardObject>, change?: ClockChange) => void;
+  /** A plain kanban column's "+ Add card". */
+  onAddCard?: (kanbanId: string, col: number) => void;
   /** Current user id — passed to voting widget so it knows which
    * vote belongs to "me". */
   selfId?: string;
@@ -69,11 +79,41 @@ interface ObjectRendererProps {
     action: "child" | "sibling" | "promote",
     committedText: string
   ) => void;
-  /** Set of mind-map node ids that have at least one child. Used to
-   * decide whether the collapse/expand toggle renders. Precomputed
-   * upstream so ObjectRenderer doesn't walk the whole object list
-   * per node. */
-  mindMapHasChildrenSet?: ReadonlySet<string>;
+  /** Whether this mind-map node has at least one child, which decides
+   * whether the collapse/expand toggle renders. Precomputed upstream
+   * (CanvasWorldLayer) so ObjectRenderer doesn't walk the whole object
+   * list per node, and handed as a boolean, not the shared Set, so the
+   * memo holds while the board around it changes. */
+  hasChildren?: boolean;
+  /** A sticky's chain from its editor (Tab, Shift+Tab, Mod+Enter, Next). Stickies only. */
+  onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
+  /** Whether a sticky has no next while it's blank (a new one). */
+  stickyNextNeedsText?: (id: string) => boolean;
+  /** Saves a text box's measured height as its `h` (lib/text-height). Text only. */
+  onTextMeasured?: (id: string, h: number) => void;
+  /**
+   * Zoomed out past 25%, its text too small to read: a sticky draws its
+   * colour and first line only. A boolean, so a zoom draws a note again
+   * only as it crosses (canvas-world-layer, lib/sticky-font).
+   */
+  lowDetail?: boolean;
+  /**
+   * How many things a frame holds, for its tab ("Glad · 7"), and whether
+   * a drag is taking objects into it (its highlight). Frames only, worked
+   * out upstream (canvas-world-layer, lib/frame-membership) and handed as
+   * a number and a boolean, so the memo holds.
+   */
+  childCount?: number;
+  dropTarget?: boolean;
+  /** An Eraser's drag has crossed this pen stroke: it fades until the drag ends. */
+  erasing?: boolean;
+  /**
+   * A dot vote on a sticky (hooks/use-dot-vote): this person's dots on it
+   * while they place dots, and the count it shows while a vote covers it.
+   * Numbers, worked out upstream (canvas-world-layer), so the memo holds.
+   */
+  dotsMine?: number;
+  dotsCount?: number;
 }
 
 /**
@@ -83,7 +123,10 @@ interface ObjectRendererProps {
  *
  * The renderer is split per-type via a switch, each branch kept simple
  * so future tweaks land cleanly. Memoised so a 100-object board doesn't
- * re-render every object on every camera tick.
+ * re-render every object on every camera tick or drag frame: every prop
+ * is the object itself, a primitive, or a callback that keeps its
+ * identity (hooks/use-stable-callbacks). A new prop must be one of those
+ * too, or test/canvas/render-isolation fails.
  */
 function ObjectRendererImpl({
   object: o,
@@ -93,12 +136,25 @@ function ObjectRendererImpl({
   onDoubleClick,
   onCommitEdit,
   onMutate,
+  onUse,
+  onAddCard,
   selfId,
   readOnly = false,
   onMindMapStructural,
-  mindMapHasChildrenSet,
+  hasChildren = false,
+  onStickyNext,
+  stickyNextNeedsText,
+  onTextMeasured,
+  lowDetail = false,
+  childCount = 0,
+  dropTarget = false,
+  erasing = false,
+  dotsMine,
+  dotsCount,
 }: ObjectRendererProps) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
+  const use = (patch: Partial<WhiteboardObject>, change?: ClockChange) =>
+    onUse ? onUse(o.id, patch, change) : onMutate?.(o.id, patch);
 
   switch (o.type) {
     case "sticky":
@@ -110,6 +166,12 @@ function ObjectRendererImpl({
           onPointerDown={onPointerDown}
           onDoubleClick={onDoubleClick}
           onCommitEdit={onCommitEdit}
+          onStickyNext={readOnly ? undefined : onStickyNext}
+          stickyNextNeedsText={stickyNextNeedsText}
+          lowDetail={lowDetail}
+          dotsMine={dotsMine}
+          dotsCount={dotsCount}
+          selfId={selfId}
         />
       );
 
@@ -137,6 +199,7 @@ function ObjectRendererImpl({
           onPointerDown={onPointerDown}
           onDoubleClick={onDoubleClick}
           onCommitEdit={onCommitEdit}
+          onMeasured={readOnly ? undefined : onTextMeasured}
         />
       );
 
@@ -150,6 +213,8 @@ function ObjectRendererImpl({
           onDoubleClick={onDoubleClick}
           onCommitEdit={onCommitEdit}
           onMutate={onMutate}
+          childCount={childCount}
+          dropTarget={dropTarget}
         />
       );
 
@@ -158,7 +223,14 @@ function ObjectRendererImpl({
       return <LineObject object={o} selected={selected} onPointerDown={onPointerDown} />;
 
     case "freehand":
-      return <FreehandObject object={o} selected={selected} onPointerDown={onPointerDown} />;
+      return (
+        <FreehandObject
+          object={o}
+          selected={selected}
+          onPointerDown={onPointerDown}
+          erasing={erasing}
+        />
+      );
 
     case "image":
       return <ImageObject object={o} selected={selected} onPointerDown={onPointerDown} />;
@@ -171,8 +243,11 @@ function ObjectRendererImpl({
         <TimerObject
           object={o as WhiteboardTimer}
           selected={selected}
+          editing={editing ?? false}
           onPointerDown={handle}
-          onMutate={(patch) => onMutate?.(o.id, patch as Partial<WhiteboardObject>)}
+          onDoubleClick={() => onDoubleClick?.(o.id)}
+          onCommitEdit={(text) => onCommitEdit?.(o.id, text)}
+          onUse={(patch, change) => use(patch as Partial<WhiteboardObject>, change)}
         />
       );
 
@@ -182,8 +257,11 @@ function ObjectRendererImpl({
           object={o as WhiteboardVoting}
           selected={selected}
           selfId={selfId ?? "anonymous"}
+          editing={editing ?? false}
           onPointerDown={handle}
-          onMutate={(patch) => onMutate?.(o.id, patch as Partial<WhiteboardObject>)}
+          onDoubleClick={() => onDoubleClick?.(o.id)}
+          onCommitEdit={(text) => onCommitEdit?.(o.id, text)}
+          onUse={(patch) => use(patch as Partial<WhiteboardObject>)}
         />
       );
 
@@ -233,9 +311,8 @@ function ObjectRendererImpl({
           selected={selected}
           editing={editing ?? false}
           // hasChildren is precomputed upstream so we don't walk the
-          // full object list per render. CanvasWorldLayer builds the
-          // Set once per object-array change and passes it in.
-          hasChildren={mindMapHasChildrenSet?.has(o.id) ?? false}
+          // full object list per render (CanvasWorldLayer).
+          hasChildren={hasChildren}
           onPointerDown={handle}
           onDoubleClick={() => onDoubleClick?.(o.id)}
           onCommitEdit={(text) => onCommitEdit?.(o.id, text)}
@@ -249,7 +326,19 @@ function ObjectRendererImpl({
       );
 
     case "kanban":
-      return <KanbanObject object={o} selected={selected} onPointerDown={onPointerDown} />;
+      return (
+        <KanbanObject
+          object={o}
+          selected={selected}
+          editing={editing ?? false}
+          readOnly={readOnly}
+          onPointerDown={onPointerDown}
+          onDoubleClick={onDoubleClick}
+          onCommitEdit={onCommitEdit}
+          onMutate={onMutate}
+          onAddCard={onAddCard}
+        />
+      );
 
     default:
       // `connector` is rendered separately in a single SVG layer covering

@@ -3,6 +3,7 @@ import type {
   WhiteboardCard,
   WhiteboardConnector,
   WhiteboardDiagramShape,
+  WhiteboardEmbed,
   WhiteboardFrame,
   WhiteboardFreehand,
   WhiteboardKanbanFrame,
@@ -16,14 +17,21 @@ import type {
   WhiteboardTimer,
   WhiteboardVoting,
 } from "@/lib/stores/workspace-types";
-import { wbId } from "@/lib/whiteboard/clipboard";
+import { wbId, withoutDotVotes } from "@/lib/whiteboard/clipboard";
 import { MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
-import { authorFields, withAuthor, type ObjectAuthor } from "@/lib/whiteboard/object-author";
+import {
+  authorFields,
+  privateFields,
+  withAuthor,
+  type ObjectAuthor,
+} from "@/lib/whiteboard/object-author";
 import type { CanvasTool } from "../use-canvas-store";
 import { DIAGRAM_SHAPE_DEFAULT, DIAGRAM_SHAPE_KINDS } from "../components/objects/diagram-shape";
 import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import {
   DEFAULT_TOOL_STYLES,
+  HIGHLIGHTER_OPACITY,
+  type HighlighterStyle,
   type LineStyle,
   type PenStyle,
   type ShapeStyle,
@@ -41,6 +49,10 @@ import {
  *   - starts at version 1 with fresh timestamps, on its board, at its z;
  *   - carries its maker (`createdBy`, `createdByName`: objectBase), so
  *     the maker's own copy says who wrote it, not only peers' copies;
+ *   - a sticky made in private writing carries `privateBy` too (the
+ *     author's `privately`, lib/canvas-author), whichever way it is made:
+ *     its words then never leave this client until the reveal
+ *     (lib/whiteboard/private-writing);
  *   - looks as its tool was last used (lib/tool-styles), passed in.
  *
  * Pure: the caller claims the z (claimNextZ / claimZRange, so a batch
@@ -102,6 +114,7 @@ export function makeSticky(
   const style = opts.style ?? DEFAULT_TOOL_STYLES.sticky;
   return {
     ...objectBase(ctx),
+    ...privateFields("sticky", ctx.author),
     type: "sticky",
     ...rect,
     content: opts.content ?? "",
@@ -131,11 +144,11 @@ export function makeShape(
   };
 }
 
-/** A text box in `style`, left aligned. */
+/** A text box in `style`, left aligned unless `align` says otherwise (a template's heading). */
 export function makeText(
   ctx: CreateContext,
   rect: Rect,
-  opts: { content?: string; style?: TextStyle } = {}
+  opts: { content?: string; style?: TextStyle; align?: WhiteboardText["align"] } = {}
 ): WhiteboardText {
   const style = opts.style ?? DEFAULT_TOOL_STYLES.text;
   return {
@@ -145,7 +158,7 @@ export function makeText(
     content: opts.content ?? "",
     fontSize: style.fontSize,
     color: style.color,
-    align: "left",
+    align: opts.align ?? "left",
   };
 }
 
@@ -195,11 +208,30 @@ export function makeFreehandDraft(
   };
 }
 
+/**
+ * A Highlighter stroke's first point: a pen stroke drawn see-through
+ * (HIGHLIGHTER_OPACITY), so the text under it shows. Never with pressures:
+ * a highlighter is as wide all along, whatever draws it.
+ */
+export function makeHighlighterDraft(
+  ctx: CreateContext,
+  at: Vec2,
+  style: HighlighterStyle = DEFAULT_TOOL_STYLES.highlighter
+): WhiteboardFreehand {
+  return { ...makeFreehandDraft(ctx, at, style), opacity: HIGHLIGHTER_OPACITY };
+}
+
 /** A frame, 640 x 400 when placed with a click. */
 export const FRAME_DEFAULT = { w: 640, h: 400 } as const;
 
-export function makeFrame(ctx: CreateContext, rect: Rect, label = "Frame"): WhiteboardFrame {
-  return { ...objectBase(ctx), type: "frame", ...rect, label };
+/** A frame; `fill` tints it (a template's columns), none leaves it clear. */
+export function makeFrame(
+  ctx: CreateContext,
+  rect: Rect,
+  label = "Frame",
+  fill?: string
+): WhiteboardFrame {
+  return { ...objectBase(ctx), type: "frame", ...rect, label, ...(fill ? { fill } : {}) };
 }
 
 /** A card, 200 x 120 when placed with a click, in the cyan accent. */
@@ -210,11 +242,27 @@ export function makeCard(
   ctx: CreateContext,
   rect: Rect,
   fields: Partial<
-    Pick<WhiteboardCard, "title" | "assignee" | "color" | "sourceRef" | "status" | "frameId">
+    Pick<
+      WhiteboardCard,
+      "title" | "description" | "assignee" | "color" | "sourceRef" | "status" | "frameId"
+    >
   > = {}
 ): WhiteboardCard {
   const { title = "New card", color = CARD_COLOR, ...rest } = fields;
   return { ...objectBase(ctx), type: "card", ...rect, title, color, ...definedOnly(rest) };
+}
+
+/** An embed, 480 x 270 (a video's 16:9) when pasted as a link. */
+export const EMBED_DEFAULT = { w: 480, h: 270 } as const;
+
+/** A YouTube, Loom or Figma link shown in place (components/objects/embed-object). */
+export function makeEmbed(
+  ctx: CreateContext,
+  rect: Rect,
+  src: string,
+  kind: WhiteboardEmbed["kind"]
+): WhiteboardEmbed {
+  return { ...objectBase(ctx), type: "embed", ...rect, src, kind };
 }
 
 /** `o` without its undefined fields, so a new object never carries an empty key. */
@@ -270,6 +318,69 @@ export function makeConnector(
   };
 }
 
+/** A timer's box, and the length a new one counts down from (5 minutes). */
+export const TIMER_DEFAULT = { w: 140, h: 100 } as const;
+export const TIMER_DEFAULT_SEC = 300;
+
+/** A stopped timer centred on `at`, full at `durationSec`, under `label`. */
+export function makeTimer(
+  ctx: CreateContext,
+  at: Vec2,
+  opts: { durationSec?: number; label?: string } = {}
+): WhiteboardTimer {
+  const durationSec = opts.durationSec ?? TIMER_DEFAULT_SEC;
+  return {
+    ...objectBase(ctx),
+    type: "timer",
+    ...centredRect(at, TIMER_DEFAULT),
+    durationSec,
+    running: false,
+    remainingSec: durationSec,
+    label: opts.label ?? "Timer",
+  };
+}
+
+/** A vote's box, and the planning-poker scale a new one offers. */
+export const VOTE_DEFAULT = { w: 280, h: 180 } as const;
+export const VOTE_DEFAULT_QUESTION = "How would you estimate this?";
+export const VOTE_DEFAULT_OPTIONS: readonly string[] = ["1", "2", "3", "5", "8", "13", "?", "☕"];
+
+/** A vote centred on `at`, nobody's choice in yet and hidden until revealed. */
+export function makeVote(
+  ctx: CreateContext,
+  at: Vec2,
+  opts: { question?: string; options?: readonly string[] } = {}
+): WhiteboardVoting {
+  return {
+    ...objectBase(ctx),
+    type: "voting",
+    ...centredRect(at, VOTE_DEFAULT),
+    question: opts.question ?? VOTE_DEFAULT_QUESTION,
+    options: [...(opts.options ?? VOTE_DEFAULT_OPTIONS)],
+    votes: {},
+    revealed: false,
+  };
+}
+
+/**
+ * A table of `rows` in `rect`, its first row the header. Every row is
+ * padded to the widest, as the validator wants it rectangular.
+ */
+export function makeTable(
+  ctx: CreateContext,
+  rect: Rect,
+  rows: readonly string[][]
+): WhiteboardTable {
+  const cols = Math.max(1, ...rows.map((r) => r.length));
+  return {
+    ...objectBase(ctx),
+    type: "table",
+    ...rect,
+    rows: rows.map((r) => Array.from({ length: cols }, (_, i) => r[i] ?? "")),
+    headerRow: true,
+  };
+}
+
 /** The widgets a click places, each at its own size. */
 export type WidgetKind = "kanban" | "timer" | "voting" | "table" | "diagramShape";
 
@@ -292,11 +403,10 @@ export function makeWidget(
   | WhiteboardVoting
   | WhiteboardTable
   | WhiteboardDiagramShape {
-  const base = objectBase(ctx);
   switch (kind) {
     case "kanban":
       return {
-        ...base,
+        ...objectBase(ctx),
         type: "kanban",
         ...centredRect(at, { w: 720, h: 400 }),
         label: "Kanban",
@@ -304,45 +414,20 @@ export function makeWidget(
         columnLabels: ["To Do", "In Progress", "Done"],
       };
     case "timer":
-      return {
-        ...base,
-        type: "timer",
-        ...centredRect(at, { w: 140, h: 100 }),
-        durationSec: 300,
-        running: false,
-        remainingSec: 300,
-        label: "Timer",
-      };
+      return makeTimer(ctx, at);
     case "voting":
-      return {
-        ...base,
-        type: "voting",
-        ...centredRect(at, { w: 280, h: 180 }),
-        question: "How would you estimate this?",
-        options: ["1", "2", "3", "5", "8", "13", "?", "☕"],
-        votes: {},
-        revealed: false,
-      };
+      return makeVote(ctx, at);
     case "table":
       // Header and two empty rows: a double-click starts editing a cell.
-      return {
-        ...base,
-        type: "table",
-        x: at.x - 240,
-        y: at.y - 60,
-        w: 480,
-        h: 120,
-        rows: [
-          ["Column A", "Column B", "Column C"],
-          ["", "", ""],
-          ["", "", ""],
-        ],
-        headerRow: true,
-      };
+      return makeTable(ctx, { x: at.x - 240, y: at.y - 60, w: 480, h: 120 }, [
+        ["Column A", "Column B", "Column C"],
+        ["", "", ""],
+        ["", "", ""],
+      ]);
     case "diagramShape": {
       const picked = opts.diagramKind;
       return {
-        ...base,
+        ...objectBase(ctx),
         type: "diagramShape",
         ...centredRect(at, DIAGRAM_SHAPE_DEFAULT),
         kind: picked && DIAGRAM_SHAPE_KINDS[picked] ? picked : DEFAULT_DIAGRAM_KIND,
@@ -373,10 +458,12 @@ export function makeForTool(
     case "triangle":
       return makeShape(ctx, tool, centredRect(at, SHAPE_DEFAULT), styles.shape);
     case "text":
+      // Empty, its editor open: nothing to type over, and the faint "Text"
+      // shows only while it's left blank (a new one left blank goes again).
       return makeText(
         ctx,
         { x: at.x - TEXT_DEFAULT.w / 2, y: at.y, w: TEXT_DEFAULT.w, h: TEXT_DEFAULT.h },
-        { content: "Text", style: styles.text }
+        { style: styles.text }
       );
     case "frame":
       return makeFrame(ctx, centredRect(at, FRAME_DEFAULT));
@@ -443,16 +530,18 @@ export function makeDragDraft(
 /**
  * `o` as a new object: a copy (paste, a saved template) placed by
  * `ctx.author`, with the context's id, board, z and timestamps, version 1,
- * and the copy's maker in place of the original's.
+ * and the copy's maker in place of the original's. A sticky's stamped
+ * votes stay with the original.
  */
 export function asNewObject<T extends WhiteboardObject>(o: T, ctx: CreateContext): T {
-  return withAuthor({ ...o, ...objectBase(ctx) }, ctx.author);
+  return withAuthor(withoutDotVotes({ ...o, ...objectBase(ctx) }), ctx.author);
 }
 
 /**
  * Objects built elsewhere (an import, a built-in template) as `author`'s:
  * each one new to the board gets their stamp. One already on it (an
- * import run again updates its stickies in place) keeps the maker it has.
+ * import run again updates its stickies in place) keeps the maker it has,
+ * and its private mark.
  */
 export function stampNewObjects<T extends WhiteboardObject>(
   objects: readonly T[],
@@ -465,6 +554,9 @@ export function stampNewObjects<T extends WhiteboardObject>(
     const kept = withAuthor(o, null);
     if (was.createdBy) kept.createdBy = was.createdBy;
     if (was.createdByName) kept.createdByName = was.createdByName;
+    if (kept.type === "sticky" && was.type === "sticky" && was.privateBy) {
+      kept.privateBy = was.privateBy;
+    }
     return kept;
   });
 }

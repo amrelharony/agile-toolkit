@@ -19,6 +19,7 @@ import { useBodyScrollLock } from "@/hooks/use-body-scroll-lock";
 import { useSwipeToClose } from "@/hooks/use-swipe-to-close";
 import { useMascotStore, type MascotCorner } from "@/lib/agent/mascot/store";
 import { AMR_SHEET_ATTR, closeAmrSheet } from "@/lib/layout/amr-sheet";
+import { AMR_PASS_ATTR } from "@/components/agent/mascot/mascot-nudge";
 import { useCloseWatcher } from "@/lib/layout/use-close-watcher";
 import { keyboardHeight } from "@/lib/layout/use-visible-area";
 import {
@@ -45,6 +46,17 @@ export type CanvasSheetSize = "peek" | "half" | "full";
  * drawers have always been on wider screens.
  */
 export type CanvasSheetPlacement = "bottom" | "left" | "right" | "panel";
+
+/**
+ * The open sheets that stand beside the board, by their placement: the
+ * panels on wider screens (a session's, AI insights, a comment thread,
+ * Activity) and a landscape phone's side sheets. A bottom sheet or a
+ * dialog is over the board, not beside it. What stands over the board's
+ * top or side (the Find bar, the session timer's pill) keeps clear of them.
+ */
+export const SIDE_SHEET_SELECTOR = ["panel", "left", "right"]
+  .map((p) => `[data-sheet-placement="${p}"]`)
+  .join(", ");
 
 /**
  * The sheet's top edge on a compact board: under the site header and Amr's
@@ -116,9 +128,28 @@ export function sideSheetWidth(placement: "left" | "right", size: CanvasSheetSiz
   return `min(${cap}, calc(${share} - ${dockRoom(placement)}))`;
 }
 
-/** The sheet's bottom edge with `kb` px of keyboard up. */
-export function sheetBottom(kb: number): string {
-  return `max(${SHEET_BOTTOM}, ${Math.max(0, Math.round(kb))}px)`;
+/**
+ * The sheet's bottom edge with `kb` px of keyboard up, and Amr stepped
+ * `amrLift` px up from his bottom corner (mascot-nudge: he moves aside
+ * for a page control under him). His band (SHEET_BOTTOM) is where he
+ * stands at rest; lifted, he stands that much higher, and a bottom
+ * sheet's edge goes up with him so no row of it is ever under him.
+ */
+export function sheetBottom(kb: number, amrLift = 0): string {
+  const lift = Math.max(0, Math.round(amrLift));
+  const band = lift > 0 ? `calc(${SHEET_BOTTOM} + ${lift}px)` : SHEET_BOTTOM;
+  return `max(${band}, ${Math.max(0, Math.round(kb))}px)`;
+}
+
+/** sheetBottom in px, his band `band` px (what the mascot sets --amr-band-bottom to). */
+export function sheetBottomPx(band: number, kb: number, amrLift = 0): number {
+  return Math.max(band + Math.max(0, Math.round(amrLift)), Math.max(0, Math.round(kb)));
+}
+
+/** The sheet's top edge, Amr stepped `amrLift` px down from his top corner (as sheetBottom). */
+export function sheetTop(amrLift = 0): string {
+  const lift = Math.max(0, Math.round(amrLift));
+  return lift > 0 ? `calc(${SHEET_TOP} + ${lift}px)` : SHEET_TOP;
 }
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -170,6 +201,15 @@ function tabEdges(box: HTMLElement): [HTMLElement | null, HTMLElement | null] {
 }
 
 /**
+ * Focus into an open sheet, `box`: its first control, as it opens. For a
+ * modal menu whose row opened it: the sheet's own move came while the
+ * menu still held focus, and the menu's trap took it back.
+ */
+export function focusSheetStart(box: HTMLElement): void {
+  (tabEdges(box)[0] ?? box).focus({ preventScroll: true });
+}
+
+/**
  * A text field, or one that was: an editor that committed on this very key
  * and unmounted before the key reached the document (a sticky's rich-text
  * editor) is out of the page, where isContentEditable reads false, but it
@@ -194,21 +234,34 @@ export function sheetPlacement(
   return amrCorner === "topRight" || amrCorner === "bottomRight" ? "left" : "right";
 }
 
-/** The box's position and size, as inline style (the edges are calc()s). */
+/** Where Amr is drawn, as the mascot store has it: his edge, and how far he's stepped off it. */
+interface AmrStand {
+  edge: "top" | "bottom";
+  lift: number;
+}
+
+/**
+ * The box's position and size, as inline style (the edges are calc()s).
+ * A bottom sheet keeps clear of Amr wherever he stands (sheetBottom,
+ * sheetTop); a side sheet opens on the side away from him.
+ */
 function sheetStyle(
   placement: CanvasSheetPlacement,
   size: CanvasSheetSize,
-  kb: number
+  kb: number,
+  amr: AmrStand = { edge: "bottom", lift: 0 }
 ): CSSProperties | undefined {
   if (placement === "panel") return undefined;
-  const bottom = sheetBottom(kb);
-  const room = `calc(100dvh - ${SHEET_TOP} - ${bottom})`;
   if (placement === "bottom") {
+    const bottom = sheetBottom(kb, amr.edge === "bottom" ? amr.lift : 0);
+    const top = sheetTop(amr.edge === "top" ? amr.lift : 0);
+    const room = `calc(100dvh - ${top} - ${bottom})`;
     const base: CSSProperties = { left: SHEET_LEFT, right: 0, bottom };
-    if (size === "full") return { ...base, top: SHEET_TOP };
+    if (size === "full") return { ...base, top };
     if (size === "half") return { ...base, height: `min(50dvh, ${room})` };
     return { ...base, maxHeight: `min(45dvh, ${room})` };
   }
+  const bottom = sheetBottom(kb);
   return {
     ...sideSheetEdge(placement),
     top: SHEET_TOP,
@@ -322,6 +375,11 @@ export interface CanvasSheetProps {
   /** Classes for the panel on wider screens (its width, top and bottom). */
   panelClassName?: string;
   /**
+   * Inline styles for the panel on wider screens, for a place measured
+   * from the page (the board's own edge) that a class can't name.
+   */
+  panelStyle?: CSSProperties;
+  /**
    * Escape closes it wherever focus is, not only from inside it: what the
    * drawers (a comment thread, Activity) always did. A sheet that isn't
    * modal and stays open beside the board (the AI insights) leaves an
@@ -384,6 +442,7 @@ export function CanvasSheet({
   children,
   autoFocus = true,
   panelClassName,
+  panelStyle,
   escapeAnywhere = false,
   bodyClassName,
   boardChrome = false,
@@ -404,6 +463,9 @@ export function CanvasSheet({
   const landscape = orientationLandscape || dockColumn;
   const amrCorner = useMascotStore((s) => s.corner);
   const placement = sheetPlacement(compact, landscape, amrCorner);
+  // Where he's drawn, which a bottom sheet keeps clear of (sheetStyle).
+  const amrEdge = useMascotStore((s) => s.placed.edge);
+  const amrLift = useMascotStore((s) => s.lift);
   const modal = placement !== "panel" && size !== "peek" && modalProp !== false;
   const kb = useKeyboardInset(open && placement !== "panel");
   const side = placement === "left" || placement === "right";
@@ -476,7 +538,7 @@ export function CanvasSheet({
     hadFocusRef.current = false;
     const box = contentRef.current;
     if (optionsRef.current.autoFocus && box && !box.contains(document.activeElement)) {
-      (tabEdges(box)[0] ?? box).focus({ preventScroll: true });
+      focusSheetStart(box);
     }
     // Focus is inside now, moved here or already here: a second run of this
     // effect (React's StrictMode runs it, its cleanup, then it again) finds
@@ -610,6 +672,11 @@ export function CanvasSheet({
       data-sheet-size={size}
       data-sheet-placement={placement}
       data-board-chrome={boardChrome && placement !== "panel" ? placement : undefined}
+      // A bottom sheet keeps clear of Amr wherever he stands (sheetStyle),
+      // so he never steps aside for it: as it slides up its rows pass his
+      // spot, and stepping up from them landed him on its lower rows,
+      // over the controls there, once it had settled.
+      {...(placement === "bottom" ? { [AMR_PASS_ATTR]: "" } : {})}
       data-canvas-export-ignore="true"
       className={cn(
         "fixed flex flex-col bg-surface shadow-xl outline-none",
@@ -617,7 +684,10 @@ export function CanvasSheet({
         PLACEMENT_CLASS[placement],
         placement === "panel" && panelClassName
       )}
-      style={sheetStyle(placement, size, kb)}
+      style={{
+        ...sheetStyle(placement, size, kb, { edge: amrEdge, lift: amrLift }),
+        ...(placement === "panel" ? panelStyle : undefined),
+      }}
       onFocus={(e) => {
         lastFocusedRef.current = e.target as HTMLElement;
         hadFocusRef.current = true;

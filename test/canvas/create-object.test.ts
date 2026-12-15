@@ -7,13 +7,18 @@ import {
   makeCard,
   makeConnector,
   makeDragDraft,
+  makeEmbed,
   makeForTool,
+  makeFrame,
   makeFreehandDraft,
   makeLine,
   makeMindMapNode,
   makeShape,
   makeSticky,
+  makeTable,
   makeText,
+  makeTimer,
+  makeVote,
   makeWidget,
   nextInBatch,
   objectBase,
@@ -197,6 +202,26 @@ describe("the builders", () => {
     expect(card).toMatchObject({ type: "card", title: "Ship it", color: "#00f0ff" });
     expect(Object.keys(card)).not.toContain("assignee");
     expect(Object.keys(card)).not.toContain("sourceRef");
+    // A pasted link's card: its site as the title, the link under it.
+    const link = makeCard(ctx(), RECT, {
+      title: "example.com",
+      description: "https://example.com/a",
+    });
+    expect(link).toMatchObject({ description: "https://example.com/a" });
+    expect(isValidObject(link)).toBe(true);
+  });
+
+  it("make an embed of a link, which every peer takes", () => {
+    const embed = makeEmbed(ctx(), RECT, "https://youtu.be/dQw4w9WgXcQ", "youtube");
+    expect(embed).toMatchObject({
+      type: "embed",
+      src: "https://youtu.be/dQw4w9WgXcQ",
+      kind: "youtube",
+      version: 1,
+      createdBy: "user-1",
+      ...RECT,
+    });
+    expect(isValidObject(embed)).toBe(true);
   });
 
   it("make a mind map's root its own map, and a child its parent's", () => {
@@ -230,6 +255,65 @@ describe("the builders", () => {
     );
     expect(makeConnector(ctx(), { fromId: "a", toId: "b" }).createdBy).toBe("user-1");
   });
+
+  it("make a template's tinted frame and its centred heading", () => {
+    expect(makeFrame(ctx(), RECT, "Glad", "#00ff8826")).toMatchObject({
+      label: "Glad",
+      fill: "#00ff8826",
+    });
+    expect(makeFrame(ctx(), RECT)).not.toHaveProperty("fill");
+    expect(makeText(ctx(), RECT, { content: "Retro", align: "center" })).toMatchObject({
+      content: "Retro",
+      align: "center",
+    });
+  });
+
+  it("make a stopped timer of any length, the Timer tool's when left to its defaults", () => {
+    const at = { x: 100, y: 100 };
+    const writing = makeTimer(ctx(), at, { durationSec: 600, label: "Writing time" });
+    expect(writing).toMatchObject({
+      type: "timer",
+      x: 30,
+      y: 50,
+      w: 140,
+      h: 100,
+      durationSec: 600,
+      remainingSec: 600,
+      running: false,
+      label: "Writing time",
+      createdBy: "user-1",
+    });
+    expect(isValidObject(writing)).toBe(true);
+    expect(makeTimer(ctx({ id: "t" }), at)).toEqual(makeWidget(ctx({ id: "t" }), "timer", at));
+  });
+
+  it("make a vote with its own question and scale, the Vote tool's when left to its defaults", () => {
+    const at = { x: 0, y: 0 };
+    const vote = makeVote(ctx(), at, { question: "Confident?", options: ["1", "2", "3"] });
+    expect(vote).toMatchObject({
+      type: "voting",
+      question: "Confident?",
+      options: ["1", "2", "3"],
+      votes: {},
+      revealed: false,
+    });
+    expect(isValidObject(vote)).toBe(true);
+    expect(makeVote(ctx({ id: "v" }), at)).toEqual(makeWidget(ctx({ id: "v" }), "voting", at));
+  });
+
+  it("make a table with a header, every row as wide as the widest", () => {
+    const table = makeTable(ctx(), RECT, [["Name", "Days"], ["Ada"], []]);
+    expect(table).toMatchObject({
+      type: "table",
+      headerRow: true,
+      rows: [
+        ["Name", "Days"],
+        ["Ada", ""],
+        ["", ""],
+      ],
+    });
+    expect(isValidObject(table)).toBe(true);
+  });
 });
 
 describe("makeForTool: a click with a tool", () => {
@@ -246,11 +330,11 @@ describe("makeForTool: a click with a tool", () => {
       w: SHAPE_DEFAULT.w,
       h: SHAPE_DEFAULT.h,
     });
-    // Text sits on the click's line, its words "Text" ready to type over.
+    // Text sits on the click's line, empty and ready to type in.
     expect(makeForTool(ctx(), "text", at)).toMatchObject({
       x: 400 - TEXT_DEFAULT.w / 2,
       y: 300,
-      content: "Text",
+      content: "",
     });
   });
 
