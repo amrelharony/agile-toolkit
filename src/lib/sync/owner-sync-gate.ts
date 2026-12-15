@@ -295,8 +295,10 @@ export function useVisitorDataTracker(): void {
         if (WORKSPACE_DATA_KEYS.some((k) => curr[k] !== before[k])) mark();
       }),
       // Only `events` — sync status, cursors and the client id change
-      // without the visitor doing anything.
+      // without the visitor doing anything. Another tab's log read back
+      // here (a rehydrate) is that tab's write, not this one's.
       useHistoryStore.subscribe((s, prev) => {
+        if (!useHistoryStore.persist.hasHydrated()) return;
         if (s.events !== prev.events) mark();
       }),
       // usePersisted tools and other blob stores (UI preferences aside).

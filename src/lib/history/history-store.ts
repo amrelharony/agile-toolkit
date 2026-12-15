@@ -3,11 +3,19 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { nanoid } from "nanoid";
+import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import type { HistoryEvent, HistoryStoreShape, SyncStatus } from "./types";
 
 const STORE_KEY = "agile-toolkit:history";
 const EVENTS_CAP = 2000;
 const EVICTION_BATCH = Math.floor(EVENTS_CAP * 0.25);
+
+/**
+ * Another tab's log, read into this store as it is saved: without it, a
+ * tab's next event saved its older copy of the log over the other tab's
+ * events (audit D01).
+ */
+const otherTabs = otherTabsFollower(STORE_KEY);
 
 interface HistoryActions {
   addEvent: (event: HistoryEvent) => void;
@@ -61,6 +69,9 @@ const storage = createJSONStorage(() => {
       }
     },
     setItem: (key: string, value: string) => {
+      // Another tab's log (or its removal) being applied: storage already
+      // holds it, and writing would undo a removal.
+      if (otherTabs.applying) return;
       try {
         window.localStorage.setItem(key, value);
       } catch (err) {
@@ -225,3 +236,5 @@ export const useHistoryStore = create<HistoryStore>()(
     }
   )
 );
+
+otherTabs.follow(useHistoryStore);
