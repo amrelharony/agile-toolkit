@@ -4,11 +4,13 @@ import {
   NOTE_ACTION_MS,
   NOTE_LINE_CHARS,
   NOTE_MS,
+  NOTE_NAME_MAX,
   dismissBoardNote,
   getBoardNote,
   holdBoardNote,
   noteFits,
   noteLines,
+  noteName,
   releaseBoardNote,
   sayBoardNote,
   useBoardNote,
@@ -262,5 +264,16 @@ describe("a note's fit on a 320 px phone", () => {
     expect(noteLines("x".repeat(30))).toBe(2);
     expect(noteLines("Undone · 1 kept: " + "y".repeat(30))).toBe(3);
     expect(noteFits("Kept 2 locked · Already tidy")).toBe(true);
+  });
+
+  it("cuts a teammate's long name short with an ellipsis", () => {
+    expect(NOTE_NAME_MAX).toBe(10);
+    expect(noteName("Sam")).toBe("Sam");
+    expect(noteName("Alexandria")).toBe("Alexandria");
+    expect(noteName("Alexandra Montgomery-Smith")).toBe("Alexandra…");
+    // Never an ellipsis after a space, nor half a character.
+    expect(noteName("Mary Ann Lee")).toBe("Mary Ann…");
+    expect(noteName("Jo Ann Smithers")).toBe("Jo Ann Sm…");
+    expect(noteName("Zoë 🦊🦊🦊🦊🦊🦊🦊")).toBe("Zoë 🦊🦊🦊🦊🦊…");
   });
 });

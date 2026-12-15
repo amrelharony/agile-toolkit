@@ -643,7 +643,12 @@ describe("a board note in the status slot (canvas round 2)", () => {
 
 /** An undo's note for a step a teammate's change kept some or all of. */
 function undoNote(way: "undo" | "redo", kept: { id: string; by?: string }[], changed: boolean) {
-  const names: Record<string, string> = { sam: "Sam", ana: "Ana" };
+  const names: Record<string, string> = {
+    sam: "Sam",
+    ana: "Ana",
+    alex: "Alexandra Montgomery-Smith",
+    kit: "Christopher",
+  };
   return undoStepText(
     { label: "moved 3 stickies", restored: changed ? ["a"] : [], kept, changed },
     way,
@@ -751,6 +756,33 @@ const NOTES: [string, string][] = [
     "OK",
   ],
   [undoNote("redo", [{ id: "x" }, { id: "y" }, { id: "z", by: "sam" }], true), "OK"],
+  // A teammate's long name is cut short; two that still don't fit are
+  // "teammates" (PR 17).
+  [undoNote("undo", [{ id: "x", by: "alex" }], true), "OK"],
+  [undoNote("redo", [{ id: "x", by: "alex" }], false), "OK"],
+  [undoNote("undo", [{ id: "x", by: "kit" }], true), "OK"],
+  [
+    undoNote(
+      "undo",
+      [
+        { id: "x", by: "alex" },
+        { id: "y", by: "sam" },
+      ],
+      false
+    ),
+    "OK",
+  ],
+  [
+    undoNote(
+      "redo",
+      [
+        { id: "x", by: "alex" },
+        { id: "y", by: "kit" },
+      ],
+      true
+    ),
+    "OK",
+  ],
 ];
 
 /**

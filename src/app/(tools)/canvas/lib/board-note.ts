@@ -64,6 +64,23 @@ export function noteFits(text: string): boolean {
   return noteLines(text) <= 2;
 }
 
+/** The longest name a note says in full, characters (an ellipsis takes the last). */
+export const NOTE_NAME_MAX = 10;
+
+/**
+ * A teammate's name as a note says it: in full up to NOTE_NAME_MAX
+ * characters, else cut there with an ellipsis, so a long name never
+ * takes a note to a third line ("Alexandra…").
+ */
+export function noteName(name: string): string {
+  const chars = Array.from(name.trim());
+  if (chars.length <= NOTE_NAME_MAX) return chars.join("");
+  return `${chars
+    .slice(0, NOTE_NAME_MAX - 1)
+    .join("")
+    .trimEnd()}…`;
+}
+
 /** A note's one button ("Tidy up instead"), in place of its OK. */
 export interface BoardNoteAction {
   /** The visible label. */
