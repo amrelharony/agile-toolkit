@@ -61,6 +61,8 @@ import {
   isHiddenFrom,
   privateAuthor,
 } from "@/lib/whiteboard/private-writing";
+import { privateFields } from "@/lib/whiteboard/object-author";
+import { isBlankText } from "../lib/fresh-edits";
 import { makeConnector } from "../lib/create-object";
 import { lockedHintOnce, passPressToBoard, pressPassesLocked } from "../lib/locked-background";
 import { isMacContextClick } from "../lib/secondary-click";
@@ -764,20 +766,35 @@ export function useObjectInteractions(params: {
         // A text box's foot moves with its text: it saves its height once
         // the new text shows (lib/text-height).
         if (obj.type === "text") askTextHeight(id, obj.version + 1);
-        upsert({
+        // A blank sticky written in while private writing is on (a
+        // template's starter note, one made before it began) becomes its
+        // writer's, as a new one would be: its words never leave here
+        // until the reveal (lib/whiteboard/private-writing). One with
+        // words already is the room's, and stays so.
+        const claimed =
+          obj.type === "sticky" &&
+          obj.privateBy === undefined &&
+          isBlankText(obj.content) &&
+          !obj.tags?.length
+            ? privateFields("sticky", canvasAuthor())
+            : {};
+        const next = {
           ...obj,
+          ...claimed,
           [field]: text,
           version: obj.version + 1,
           updatedAt: new Date().toISOString(),
-        } as WhiteboardObject);
+        } as WhiteboardObject;
+        upsert(next);
         log(CANVAS_ACTIONS.OBJECT_UPDATED, { id, action: "edit-text" });
         // Truncate preview to 40 chars so a 5kb sticky doesn't bloat
         // the activity stream. A private note's words stay out of it
         // (lib/whiteboard/private-writing): the line goes to the room.
-        const preview = privateAuthor(obj) ? "" : text.trim().slice(0, 40);
+        const hidden = privateAuthor(next) !== undefined;
+        const preview = hidden ? "" : text.trim().slice(0, 40);
         logActivity(
           "edited",
-          privateAuthor(obj)
+          hidden
             ? PRIVATE_EDIT_SUMMARY
             : preview
               ? `Edited ${obj.type}: "${preview}${text.length > 40 ? "…" : ""}"`

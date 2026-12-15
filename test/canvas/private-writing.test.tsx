@@ -26,8 +26,10 @@ import {
   render,
   renderHook,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
+import type { Editor } from "@tiptap/react";
 import { useMemo } from "react";
 import { stubBoardLayout } from "./touch-harness";
 import { stickyFixture } from "./object-fixtures";
@@ -122,6 +124,7 @@ import { pickStatus } from "@/app/(tools)/canvas/lib/pick-status";
 import { authorOf } from "@/app/(tools)/canvas/components/author-tag";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { TemplateGallery } from "@/app/(tools)/canvas/components/template-gallery";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { FakeChannel, Peer, SessionPeer, fakeRoom } from "./room-harness";
 
@@ -826,6 +829,23 @@ describe("in the room", () => {
     ).toBe(false);
     expect(useBoardSessionStore.getState().session?.vote).toBeUndefined();
   });
+
+  it("a template applied while it is on keeps its starter notes the room's, to write in", () => {
+    openBoardSession({ boardId: BOARD, selfId: "owner", anchorOwnerId: "owner" });
+    setCanvasAuthorForTest({ id: "owner", name: "Olivia" });
+    act(() => void startPrivateWriting());
+    // What the owner writes now is theirs alone...
+    expect(canvasAuthor()?.privately).toBe(true);
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: "Starfish" }));
+    // ...but what a template brings is no one's writing.
+    const stickies = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+      (o) => o.boardId === BOARD && o.type === "sticky"
+    );
+    expect(stickies.length).toBeGreaterThan(0);
+    for (const o of stickies) expect(o).not.toHaveProperty("privateBy");
+    expect(stickies[0]).toMatchObject({ createdBy: "owner", content: "" });
+  });
 });
 
 const NO_STATUS = {
@@ -941,10 +961,67 @@ describe("on the board", () => {
     );
   }
 
+  /** The editor open in `id`, once Tiptap has mounted it. */
+  async function editorOf(id: string): Promise<HTMLElement> {
+    return waitFor(() => {
+      const field = objectEl(id)?.querySelector<HTMLElement>('[role="textbox"]');
+      expect(field).toBeTruthy();
+      return field!;
+    });
+  }
+
+  /** Writes `text` into `id`'s editor, as a keyboard would, and ends the edit (Esc). */
+  async function typeIn(id: string, text: string) {
+    act(() => {
+      useCanvasStore.getState().setSelection([id]);
+      useCanvasStore.getState().setEditingObjectId(id);
+    });
+    const field = await editorOf(id);
+    const editor = (field as HTMLElement & { editor?: Editor }).editor;
+    expect(editor).toBeDefined();
+    act(() => {
+      editor!.commands.insertContent(text);
+    });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(useCanvasStore.getState().editingObjectId).toBeNull();
+  }
+
   describe("at 1440 x 900, with a mouse", () => {
     beforeEach(() => {
       setScreen(1440, 900);
       stubMedia((q) => q === "(pointer: fine)" || q === "(orientation: landscape)");
+    });
+
+    it("a blank sticky written in (a template's starter note) becomes mine: its words never go out", async () => {
+      const { channel, sends } = openBoard({
+        objects: [
+          ...teamBoard(),
+          note("blank", { x: 600, y: 0, createdBy: "sam", createdByName: "Sam" }),
+        ],
+      });
+      await run(channel, 30);
+      act(() => void startPrivateWriting());
+      await typeIn("blank", SECRET);
+      await run(channel, 200);
+      expect(find("blank")).toMatchObject({
+        content: `<p>${SECRET}</p>`,
+        privateBy: "owner",
+        version: 2,
+      });
+      expect(objectEl("blank")).toHaveAttribute("data-private", "mine");
+      expect(within(objectEl("blank")).getByText("Only you")).toBeTruthy();
+      // Nowhere on the wire: its patch goes with no words, and the activity
+      // line says only that a sticky was edited.
+      expect(onWire(sends, SECRET)).toBe(false);
+      const copies = sent<WhiteboardPatch>(sends, "whiteboard:patch")
+        .flatMap((p) => p.upserted)
+        .filter((o) => o.id === "blank");
+      expect(copies.at(-1)).toMatchObject({ content: "", privateBy: "owner", version: 2 });
+      // One with words already is the room's: an edit to it goes out as ever.
+      await typeIn("pub", " too");
+      await run(channel, 200);
+      expect(find("pub")).not.toHaveProperty("privateBy");
+      expect(onWire(sends, "too")).toBe(true);
     });
 
     it("a facilitator starts it from the board's menu, with a session timer, in its sheet", async () => {

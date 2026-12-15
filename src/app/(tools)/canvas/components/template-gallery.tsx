@@ -28,7 +28,7 @@ import {
   livePlacement,
   withoutLiveChildren,
 } from "../lib/live-boards";
-import { canvasAuthor } from "../lib/canvas-author";
+import { canvasAuthorInPublic } from "../lib/canvas-author";
 import { asNewObject } from "../lib/create-object";
 import { askTextHeights } from "../lib/text-height";
 import { templateDefaultsStep } from "../hooks/use-board-session";
@@ -287,9 +287,11 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
   const apply = (entry: GalleryEntry) => {
     const ws = useWorkspaceStore.getState();
     const onBoard = (ws.whiteboardObjects ?? []).filter((o) => o.boardId === boardId);
-    // On top of everything the board has, made by whoever applies it.
+    // On top of everything the board has, made by whoever applies it, in
+    // public: its starter notes are the room's to write in, private
+    // writing or not.
     const zBase = onBoard.reduce((top, o) => Math.max(top, o.z), 0);
-    const author = canvasAuthor();
+    const author = canvasAuthorInPublic();
     const now = new Date().toISOString();
     const built = entry.def
       ? entry.def.build({ boardId, author, z: zBase + 1, now })

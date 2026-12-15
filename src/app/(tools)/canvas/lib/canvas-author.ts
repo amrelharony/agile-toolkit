@@ -21,7 +21,9 @@ import { useBoardSessionStore } from "@/lib/whiteboard/session-store";
  * While the open board's private writing is on (lib/whiteboard/private-
  * writing), the author it hands out writes privately (`privately`): read
  * as each object is made, so a sticky made the moment it starts is
- * private, and one made the moment it is revealed is not.
+ * private, and one made the moment it is revealed is not. What a board
+ * brings in rather than writes (a template's starter notes, an import)
+ * is made in public (canvasAuthorInPublic): nobody else's to hide.
  */
 
 let current: ObjectAuthor | null = null;
@@ -44,7 +46,13 @@ export function canvasAuthor(): ObjectAuthor | null {
   return privately ? { ...current, privately: true } : current;
 }
 
-function currentAuthor(): ObjectAuthor | null {
+/**
+ * The open board's author never writing privately: for what it brings in
+ * rather than writes (a template, an import), which private writing
+ * never hides from the room. Whoever writes in one of its blank notes
+ * makes that one theirs (use-object-interactions' commit).
+ */
+export function canvasAuthorInPublic(): ObjectAuthor | null {
   return current;
 }
 
@@ -77,7 +85,7 @@ function subscribe(listener: () => void) {
 
 /** The open board's author, kept current (a component that shows or uses it: who, not how they write). */
 export function useCanvasAuthor(): ObjectAuthor | null {
-  return useSyncExternalStore(subscribe, currentAuthor, () => null);
+  return useSyncExternalStore(subscribe, canvasAuthorInPublic, () => null);
 }
 
 /** For tests: set (or clear) the author directly. */
