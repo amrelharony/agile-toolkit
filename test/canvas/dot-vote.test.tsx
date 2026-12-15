@@ -1085,6 +1085,23 @@ describe("on the board", () => {
       expect(vote()).toBeUndefined();
     });
 
+    it("the connector's banner shows over the vote while the tool is armed", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(
+        () =>
+          void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
+      );
+      expect(slot()).toHaveAttribute("data-status", "dotVote");
+      act(() => useCanvasStore.getState().setTool("connector"));
+      expect(screen.getByTestId("connector-banner")).toHaveTextContent(
+        "Click the source object, then click the target"
+      );
+      act(() => useCanvasStore.getState().setTool("select"));
+      expect(screen.queryByTestId("connector-banner")).toBeNull();
+      expect(slot()).toHaveAttribute("data-status", "dotVote");
+    });
+
     it("Dot vote… from the object menu or the bar's ⋯ leaves focus in the sheet", async () => {
       const { channel } = openBoard();
       await run(channel, 30);

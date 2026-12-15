@@ -45,7 +45,9 @@
  * Wider screens keep their own banner, pill and chips, so there only Move
  * frame alone, Select more, a dot vote, a Reconnect (which has no banner),
  * a timer's time up and a board note show here, as Select more's pill
- * always did; on a
+ * always did; a dot vote's gives way to the connector's banner, which
+ * stands in the slot's place and shows only while it is empty (with a
+ * mouse, the connector armed: Esc or the tool rail puts it away); on a
  * touch screen (a tablet) the connector's too, as the banner says click
  * and Esc and has no button, and the one sticky selected with who wrote
  * it (no hover there to say). A note shows on a viewer's board too. While
@@ -344,10 +346,11 @@ export function pickStatus(
     };
   }
   // Every width's, as Select more is: a wider screen has no other line
-  // for it.
-  const vote = input.dotVote ? dotVoteStatus(input.dotVote) : null;
+  // for it. Not over a mouse's connector banner, in the slot's place.
+  const mouseConnector = !touch && !!input.connector && !input.readOnly;
+  const vote = input.dotVote && !mouseConnector ? dotVoteStatus(input.dotVote) : null;
   if (vote) return vote;
-  const waiting = dotVoteWaiting(input.dotVote);
+  const waiting = mouseConnector ? null : dotVoteWaiting(input.dotVote);
   // A touch screen wider than a phone (a tablet) has no hover to say who
   // wrote a sticky, so the one selected says it here, as on a phone.
   const authorHere = touch && input.selectionCount === 1 && !!input.selectionAuthor;

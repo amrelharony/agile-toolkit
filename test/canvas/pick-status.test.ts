@@ -672,4 +672,20 @@ describe("pickStatus for a dot vote (Canvas round 2, PR 15)", () => {
       expect(pickStatus({ ...NONE, dotVote: facilitator }, opts)?.action.label).toBe("Reveal");
     }
   });
+
+  it("gives way to a mouse's connector banner, which shows in its place only while it's empty", () => {
+    const wide = { compact: false };
+    const done = { ...voter, voting: false };
+    for (const dotVote of [voter, facilitator, done, { ...facilitator, revealed: true }]) {
+      expect(pickStatus({ ...NONE, dotVote, connector: { from: false } }, wide)).toBeNull();
+      expect(pickStatus({ ...NONE, dotVote, connector: { from: true } }, wide)).toBeNull();
+    }
+    // A finger's connector is in the slot itself, with Cancel, over the vote.
+    expect(
+      pickStatus({ ...NONE, dotVote: voter, connector: { from: false } }, { ...wide, coarse: true })
+        ?.id
+    ).toBe("connector");
+    // Put away: the vote is back.
+    expect(pickStatus({ ...NONE, dotVote: voter }, wide)?.id).toBe("dotVote");
+  });
 });
