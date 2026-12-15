@@ -4,7 +4,15 @@
  * with the owner's Make / Remove co-facilitator.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
 import { PeopleSheet } from "@/app/(tools)/canvas/components/people-sheet";
 import { PresenceChips } from "@/app/(tools)/canvas/components/canvas-overlays";
 import { usePublishBoardPresence } from "@/app/(tools)/canvas/hooks/use-board-presence";
@@ -93,11 +101,20 @@ describe("the People sheet's co-facilitators (the board session)", () => {
     publishPeople();
     render(<PeopleSheet open onClose={() => {}} />);
     const make = screen.getByRole("button", { name: "Make co-facilitator: Sam" });
-    expect(make).toHaveClass("min-h-11", "min-w-11");
+    expect(make).toHaveClass("min-h-11", "min-w-11", "text-xs", "font-medium");
+    // Its words on the button, for a finger: a title never shows to one.
+    expect(make).toHaveTextContent(/^Make co-facilitator$/);
+    expect(make).not.toHaveAttribute("title");
+    // On a narrow phone the row's buttons go under the name, not over it.
+    const row = make.closest("li")!;
+    expect(row).toHaveClass("flex-wrap");
+    expect(within(row).getByText("Sam").parentElement).toHaveClass("min-w-[5rem]", "flex-1");
     fireEvent.click(make);
     expect(useBoardSessionStore.getState().session?.facilitators).toEqual(["sam-room"]);
     expect(screen.getByRole("img", { name: "co-facilitator" })).toHaveTextContent("★");
-    fireEvent.click(screen.getByRole("button", { name: "Remove co-facilitator: Sam" }));
+    const remove = screen.getByRole("button", { name: "Remove co-facilitator: Sam" });
+    expect(remove).toHaveTextContent(/^Remove$/);
+    fireEvent.click(remove);
     expect(useBoardSessionStore.getState().session?.facilitators).toEqual([]);
     expect(screen.queryByRole("img", { name: "co-facilitator" })).toBeNull();
   });
