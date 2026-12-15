@@ -1156,6 +1156,37 @@ describe("on the board", () => {
       expect(copies[0]).toMatchObject({ content: SECRET, privateBy: "owner" });
     });
 
+    it("its sheet, once off: Reveal for notes whose writers are here, Delete for those whose writers left", async () => {
+      // A reload alone: Sam's note left hidden, and Sam gone.
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(() => openPrivateWritingSheet());
+      const sheet = () => screen.getByTestId("private-writing-sheet");
+      // Nothing here can reveal it: only Sam's device has its words.
+      expect(within(sheet()).queryByRole("button", { name: /^Reveal/ })).toBeNull();
+      expect(sheet()).toHaveTextContent("1 note stays hidden: its writer left");
+      expect(sheet()).not.toHaveTextContent("earlier round");
+      // Sam back: his client can reveal it, so Reveal, and no Delete.
+      act(() =>
+        useBoardPeopleStore.setState({
+          people: new Map([
+            ["sam-p", { id: "sam-p", name: "Sam", color: "#3b82f6", roomId: "sam" }],
+          ]),
+        })
+      );
+      expect(sheet()).toHaveTextContent("1 note still hidden.");
+      expect(within(sheet()).getByRole("button", { name: "Reveal it" })).toHaveClass("min-h-11");
+      expect(within(sheet()).queryByRole("button", { name: "Delete it" })).toBeNull();
+      // Gone again: Delete, as the slot's (one undo step).
+      act(() => useBoardPeopleStore.setState({ people: new Map() }));
+      const del = within(sheet()).getByRole("button", { name: "Delete it" });
+      expect(del).toHaveClass("min-h-11");
+      fireEvent.click(del);
+      expect(find("h1")).toBeUndefined();
+      expect(find("pub")).toBeDefined();
+      expect(screen.queryByTestId("private-writing-sheet")).toBeNull();
+    });
+
     it("Reveal in the slot shows everyone's notes; what's left of a writer who's gone can be deleted", async () => {
       const { channel, sends } = openBoard();
       await run(channel, 30);

@@ -133,6 +133,15 @@ export interface PrivateWritingView {
   on: boolean;
   /** The private notes on the board (everyone's). */
   hidden: number;
+  /**
+   * Once off, the notes left hidden whose writers are here, for Reveal
+   * (none while a reveal's copies are coming).
+   */
+  leftHere: number;
+  /** Once off, the notes left hidden whose writers have all gone, for Delete (an editor's). */
+  leftGone: number;
+  /** Deletes those, as one undo step. */
+  deleteGone: () => void;
   /** The status slot's input, or null for none. */
   status: PrivateWritingStatusInput | null;
   /** Its button: Reveal, Delete or OK. */
@@ -233,6 +242,12 @@ export function usePrivateWriting(opts: {
   }, [reveal]);
   const revealing = reveal !== null && slot?.revealed === true && reveal.id === slot.id;
 
+  // What it left hidden, once off: their writers here are sending them
+  // while a reveal comes, so none of theirs is left yet; deleting those
+  // whose writers have gone is an edit.
+  const leftHere = on || revealing ? 0 : notes.here.length;
+  const leftGone = on || !canEdit ? 0 : notes.gone.length;
+
   // A line put away (OK): everyone else's while it is on, by its run's
   // id; anyone's "Notes revealed", by `${id}:revealed`.
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -258,18 +273,26 @@ export function usePrivateWriting(opts: {
         gone: 0,
       };
     }
-    // Their writers are sending them: none is left hidden yet.
-    const left = revealing ? 0 : notes.here.length;
-    // Deleting them is an edit.
-    const gone = canEdit ? notes.gone.length : 0;
-    if (!facilitating || left + gone === 0) return null;
-    return { on: false, facilitator: true, canWrite: canEdit, hidden: left, gone };
-  }, [on, facilitating, canEdit, hidden, dismissed, slot, notes, revealing, reveal]);
+    if (!facilitating || leftHere + leftGone === 0) return null;
+    return { on: false, facilitator: true, canWrite: canEdit, hidden: leftHere, gone: leftGone };
+  }, [on, facilitating, canEdit, hidden, dismissed, slot, revealing, reveal, leftHere, leftGone]);
 
   const latest = useRef({ status, slot, gone: notes.gone });
   latest.current = { status, slot, gone: notes.gone };
+  // Their words went with their writers: all there is to do is delete
+  // what's left (an undo step, as any delete).
+  const deleteGone = useCallback(() => {
+    const { gone } = latest.current;
+    if (gone.length === 0 || !canEdit) return;
+    const token = pushSnapshot();
+    removeMany(gone.map((o) => o.id));
+    onUndoable?.(
+      gone.length === 1 ? "Deleted a hidden note" : `Deleted ${gone.length} hidden notes`,
+      token
+    );
+  }, [canEdit, pushSnapshot, removeMany, onUndoable]);
   const onStatusAction = useCallback(() => {
-    const { status: now, slot: run, gone } = latest.current;
+    const { status: now, slot: run } = latest.current;
     if (!now) return;
     if (now.on) {
       if (now.facilitator) revealPrivateWriting();
@@ -284,16 +307,8 @@ export function usePrivateWriting(opts: {
       revealPrivateWriting();
       return;
     }
-    if (gone.length === 0 || !canEdit) return;
-    // Their words went with their writers: all there is to do is delete
-    // what's left (an undo step, as any delete).
-    const token = pushSnapshot();
-    removeMany(gone.map((o) => o.id));
-    onUndoable?.(
-      gone.length === 1 ? "Deleted a hidden note" : `Deleted ${gone.length} hidden notes`,
-      token
-    );
-  }, [canEdit, pushSnapshot, removeMany, onUndoable]);
+    deleteGone();
+  }, [deleteGone]);
 
-  return { on, hidden, status, onStatusAction };
+  return { on, hidden, leftHere, leftGone, deleteGone, status, onStatusAction };
 }

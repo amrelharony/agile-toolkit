@@ -3273,6 +3273,9 @@ export function WhiteboardCanvas({
           boardId={boardId}
           on={privateWriting.on}
           hidden={privateWriting.hidden}
+          leftHere={privateWriting.leftHere}
+          leftGone={privateWriting.leftGone}
+          onDeleteGone={privateWriting.deleteGone}
         />
       )}
       {facilitating && (

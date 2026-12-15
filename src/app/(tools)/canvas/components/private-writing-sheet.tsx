@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SESSION_TIMER_PRESETS_MIN } from "@/lib/whiteboard/session-timer";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
@@ -25,21 +25,31 @@ function notes(n: number): string {
  * facilitators: its start, with the session timer if they like (a
  * preset, or none; not offered over a timer already running, which it
  * would replace), and while it is on its count of hidden notes and
- * Reveal. Notes a run the board no longer has left hidden (a reload
- * alone) can be revealed here too, while their writers are here. A
- * sheet from the bottom on a phone, the panel on wider screens. Opened
- * from the Board menu (a phone's too) and the board's own menu.
+ * Reveal. Notes it left hidden, as the status slot has them: Reveal for
+ * those whose writers are here (only their devices have the words), and
+ * Delete, one undo step, for those whose writers have all gone. A sheet
+ * from the bottom on a phone, the panel on wider screens. Opened from the
+ * Board menu (a phone's too) and the board's own menu.
  */
 export function PrivateWritingSheet({
   boardId,
   on,
   hidden,
+  leftHere,
+  leftGone,
+  onDeleteGone,
 }: {
   boardId: string;
   /** Private writing is on. */
   on: boolean;
   /** The private notes on the board. */
   hidden: number;
+  /** Once off, the notes left hidden whose writers are here. */
+  leftHere: number;
+  /** Once off, the notes left hidden whose writers have gone (none for a non-editor). */
+  leftGone: number;
+  /** Deletes those. */
+  onDeleteGone: () => void;
 }) {
   const open = useBoardChromeStore((s) => s.sheet === "privateWriting");
   const close = () => useBoardChromeStore.getState().closeSheet("privateWriting");
@@ -52,6 +62,10 @@ export function PrivateWritingSheet({
   };
   const reveal = () => {
     if (revealPrivateWriting()) close();
+  };
+  const deleteGone = () => {
+    onDeleteGone();
+    close();
   };
 
   return (
@@ -85,14 +99,25 @@ export function PrivateWritingSheet({
         </section>
       ) : (
         <>
-          {hidden > 0 && (
+          {leftHere > 0 && (
             <section aria-label="Notes still hidden" className="space-y-2">
-              <p className="text-sm text-text">
-                {notes(hidden)} still hidden from an earlier round.
-              </p>
+              <p className="text-sm text-text">{notes(leftHere)} still hidden.</p>
               <button type="button" className={BUTTON} onClick={reveal}>
                 <Eye className="h-4 w-4" aria-hidden="true" />
-                Reveal them
+                {leftHere === 1 ? "Reveal it" : "Reveal them"}
+              </button>
+            </section>
+          )}
+          {leftGone > 0 && (
+            <section aria-label="Notes whose writers left" className="space-y-2">
+              <p className="text-sm text-text">
+                {leftGone === 1
+                  ? "1 note stays hidden: its writer left, and only they had its words."
+                  : `${leftGone} notes stay hidden: their writers left, and only they had the words.`}
+              </p>
+              <button type="button" className={BUTTON} onClick={deleteGone}>
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                {leftGone === 1 ? "Delete it" : "Delete them"}
               </button>
             </section>
           )}
