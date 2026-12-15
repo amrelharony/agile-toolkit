@@ -976,6 +976,7 @@ describe("on the board", () => {
       // Results: the sheet's sort, top 3 and Retro actions (the owner's own board).
       fireEvent.click(within(slot()).getByRole("button", { name: /^Results/ }));
       const sheet = screen.getByTestId("dot-vote-sheet");
+      expect(sheet).toHaveTextContent("End keeps each sticky's count on it");
       expect(within(sheet).getByRole("button", { name: "Sort by votes" })).toBeTruthy();
       expect(within(sheet).getByRole("button", { name: "Top 3 → Retro actions" })).toBeTruthy();
       fireEvent.click(within(sheet).getByRole("button", { name: "Select top 3" }));
@@ -1015,6 +1016,54 @@ describe("on the board", () => {
       await run(channel, STAMP_SETTLE_MS + 200);
       expect(find("b")?.version).toBe(version);
       expect(vote()).toBeUndefined();
+    });
+
+    it("its setup keeps focus at the steppers' ends, and each opening starts on its selection", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(() => useCanvasStore.getState().setSelection(["a", "b"]));
+      act(() => openDotVoteSheet());
+      let sheet = screen.getByTestId("dot-vote-sheet");
+      const dots = () => sheet.querySelector("output")?.textContent;
+      const more = within(sheet).getByRole("button", { name: "More dots" });
+      act(() => more.focus());
+      for (let i = 0; i < 9; i += 1) fireEvent.click(more);
+      expect(dots()).toBe("10");
+      // At its end: dimmed and a no-op, never disabled, so focus stays on it.
+      expect(more).toHaveAttribute("aria-disabled", "true");
+      expect(more).toBeEnabled();
+      expect(document.activeElement).toBe(more);
+      fireEvent.click(more);
+      expect(dots()).toBe("10");
+      const fewer = within(sheet).getByRole("button", { name: "Fewer dots" });
+      for (let i = 0; i < 9; i += 1) fireEvent.click(fewer);
+      expect(dots()).toBe("1");
+      expect(fewer).toHaveAttribute("aria-disabled", "true");
+      expect(more).not.toHaveAttribute("aria-disabled");
+      // Whole board picked, then the sheet put away: the next opening, on
+      // the same two stickies, starts on them again.
+      fireEvent.click(within(sheet).getByRole("radio", { name: /^Whole board/ }));
+      expect(within(sheet).getByRole("radio", { name: /^Whole board/ })).toBeChecked();
+      act(() => useBoardChromeStore.getState().closeSheet("dotVote"));
+      act(() => openDotVoteSheet());
+      sheet = screen.getByTestId("dot-vote-sheet");
+      expect(within(sheet).getByRole("radio", { name: /^Selection/ })).toBeChecked();
+    });
+
+    it("once revealed, the sheet says End clears the counts when nobody here can keep them", async () => {
+      // A commenter the owner made co-facilitator, the owner gone: the
+      // reveal named no stamper.
+      const { channel } = openBoard({ as: "cora" });
+      const owner = sessionPeer("owner", channel, ownerRecord({ facilitators: ["cora"] }));
+      owner.sendSession({
+        ...ownerRecord({ facilitators: ["cora"], vote: aVote({ revealed: true }) }),
+        updatedAt: 2000,
+      });
+      await run(channel, 30);
+      act(() => openDotVoteSheet());
+      const sheet = screen.getByTestId("dot-vote-sheet");
+      expect(sheet).toHaveTextContent("End clears the counts: nobody here can save them");
+      expect(sheet).not.toHaveTextContent("End keeps each sticky's count");
     });
 
     it("refuses a new vote while private writing is on, with a board note", async () => {

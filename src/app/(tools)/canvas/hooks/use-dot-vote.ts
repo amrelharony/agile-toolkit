@@ -75,6 +75,22 @@ function presentRoomIds(): Set<string> {
   return out;
 }
 
+/**
+ * Whether ending a revealed vote keeps each sticky's count: stamped
+ * already, or its stamper (`vote.stamper`, dot-vote's chooseStamper) is
+ * this client or still here, and stamps as it ends. Not with no stamper
+ * (nobody here could edit as it was revealed), or one who has left.
+ */
+export function dotVoteKeepsCounts(
+  vote: DotVote,
+  selfId: string | null,
+  present: ReadonlySet<string>
+): boolean {
+  if (vote.stamped) return true;
+  if (!vote.stamper) return false;
+  return vote.stamper === selfId || present.has(vote.stamper);
+}
+
 // ─── The facilitators' controls ──────────────────────────────────────────
 // Each is a change to the open record as this client (session-store's
 // changeBoardSession): made and sent only if this client runs the board.

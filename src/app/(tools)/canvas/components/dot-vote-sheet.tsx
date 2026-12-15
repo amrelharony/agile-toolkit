@@ -26,17 +26,23 @@ import { useCanvasStore } from "../use-canvas-store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import {
   DOT_VOTE_TOP,
+  dotVoteKeepsCounts,
   endBoardDotVote,
   revealBoardDotVote,
   startBoardDotVote,
 } from "../hooks/use-dot-vote";
+import { useBoardPeopleStore } from "../lib/board-people";
 import { dotVoteScopeChoices, type DotVoteScopeChoices } from "../lib/dot-vote-scope";
 import type { DotVoteStatusInput } from "../lib/pick-status";
 import { CanvasSheet } from "./canvas-sheet";
 
-/** A 44 px button in the sheet. */
+/**
+ * A 44 px button in the sheet. One at its end (Fewer dots at 1) is
+ * aria-disabled, never disabled: focus on it stays, and the board's keys
+ * with it.
+ */
 const BUTTON =
-  "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-sm text-text hover:bg-surface-deep focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent";
+  "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-sm text-text hover:bg-surface-deep focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent";
 const PRIMARY =
   "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg bg-accent px-4 text-sm font-semibold text-bg hover:bg-accent/90 focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -107,6 +113,14 @@ export function DotVoteSheet({
     s.boardId === boardId ? (s.session?.vote ?? null) : null
   );
   const voting = useDotVoteStore((s) => s.voteId !== null && s.voting);
+  const selfId = useBoardSessionStore((s) => s.selfId);
+  const people = useBoardPeopleStore((s) => s.people);
+  const keepsCounts = useMemo(() => {
+    if (!vote) return false;
+    const present = new Set<string>();
+    people.forEach((p) => present.add(p.roomId ?? p.id));
+    return dotVoteKeepsCounts(vote, selfId, present);
+  }, [vote, selfId, people]);
   const scopeName = useId();
 
   // What a new vote can cover, from the selection as the sheet opens.
@@ -118,11 +132,18 @@ export function DotVoteSheet({
     );
     return scopeRows(dotVoteScopeChoices(useCanvasStore.getState().selection, objects, me));
   }, [open, boardId]);
-  const [kind, setKind] = useState<DotVoteScopeKind | null>(null);
+  // A choice picked, for this opening's choices only: each opening starts
+  // on the first (the selection, or its frames), as the menus' row says.
+  const [kind, setKind] = useState<{ of: typeof choices; kind: DotVoteScopeKind } | null>(null);
   const [budget, setBudget] = useState(DOT_VOTE_BUDGET_DEFAULT);
   const [stacking, setStacking] = useState(true);
   // The first choice unless one was picked (and is still there).
-  const picked = choices?.find((c) => c.kind === kind) ?? choices?.[0] ?? null;
+  const picked =
+    (kind?.of === choices ? choices?.find((c) => c.kind === kind.kind) : null) ??
+    choices?.[0] ??
+    null;
+  const fewest = budget <= DOT_VOTE_BUDGET_MIN;
+  const most = budget >= DOT_VOTE_BUDGET_MAX;
 
   const start = () => {
     if (!picked || picked.count === 0) return;
@@ -228,7 +249,9 @@ export function DotVoteSheet({
           </div>
           <p className="text-xs text-sub">
             {vote.revealed
-              ? "A tie for third place picks every sticky in it. End keeps each sticky's count on it."
+              ? keepsCounts
+                ? "A tie for third place picks every sticky in it. End keeps each sticky's count on it."
+                : "A tie for third place picks every sticky in it. End clears the counts: nobody here can save them on the stickies."
               : "Ending now keeps no counts. Reveal shows everyone's dots and keeps each sticky's count."}
           </p>
         </section>
@@ -256,7 +279,7 @@ export function DotVoteSheet({
                     name={scopeName}
                     value={c.kind}
                     checked={picked?.kind === c.kind}
-                    onChange={() => setKind(c.kind)}
+                    onChange={() => setKind({ of: choices, kind: c.kind })}
                     className="h-4 w-4 accent-[var(--accent)]"
                   />
                   <span className="min-w-0 truncate">{c.label}</span>
@@ -274,8 +297,10 @@ export function DotVoteSheet({
                 type="button"
                 className={BUTTON}
                 aria-label="Fewer dots"
-                disabled={budget <= DOT_VOTE_BUDGET_MIN}
-                onClick={() => setBudget((b) => Math.max(DOT_VOTE_BUDGET_MIN, b - 1))}
+                aria-disabled={fewest || undefined}
+                onClick={
+                  fewest ? undefined : () => setBudget((b) => Math.max(DOT_VOTE_BUDGET_MIN, b - 1))
+                }
               >
                 <Minus className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -289,8 +314,10 @@ export function DotVoteSheet({
                 type="button"
                 className={BUTTON}
                 aria-label="More dots"
-                disabled={budget >= DOT_VOTE_BUDGET_MAX}
-                onClick={() => setBudget((b) => Math.min(DOT_VOTE_BUDGET_MAX, b + 1))}
+                aria-disabled={most || undefined}
+                onClick={
+                  most ? undefined : () => setBudget((b) => Math.min(DOT_VOTE_BUDGET_MAX, b + 1))
+                }
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
               </button>
