@@ -48,11 +48,11 @@ export interface BoardBox {
  * top) would cross it. That's the guest board's top row, with no toolbar
  * over it: there the cluster stands at the top right, and on a phone a
  * centred pill would cover the chips that follow the facilitator. So too
- * under the Find bar (`findBar`, as placed), a layer over the board: at
- * about 1024 px, beside an open panel, it stands left of the panel at the
- * pill's row (find-bar's findBarPlace), over the room the pill is centred
- * in (sessionTimerPillAside). Under the lower of the two where it would
- * cross both.
+ * under the Find bar's field row (`findBar`, as placed), a layer over the
+ * board: at about 1024 px, beside an open panel, it stands left of the
+ * panel at the pill's row (find-bar's findBarPlace), over the room the
+ * pill is centred in (sessionTimerPillAside). Under the lower of the two
+ * where it would cross both.
  */
 export function sessionTimerPillTop(
   chromeTop: number,
@@ -162,19 +162,26 @@ export function sessionTimerPillAside(
 /** The pill's height before it's measured, px (its min-h-8). */
 const PILL_MIN_H = 32;
 
-/** The Find bar (find-bar), out in the stage beside the board. */
-const FIND_BAR_SELECTOR = "[data-find-bar]";
+/**
+ * The Find bar's field row (find-bar), out in the stage beside the board:
+ * the bar less the results list a query opens under it. That list, up to
+ * 220 px, grows and shrinks with each keystroke; stepping under it, the
+ * pill would drop into the board's middle, over the hit Find centres
+ * there. It's a layer over the board while it's open, as any menu.
+ */
+const FIND_FIELD_SELECTOR = "[data-find-bar] [data-find-bar-field]";
 
 /**
  * The pill's top while it's `shown` (sessionTimerPillTop), and the side
  * its controls (`controlsRef`: a facilitator's, laid out even while
  * hidden, so measured as they'll show) hang on (sessionTimerControlsSide),
- * the pill stepping under the presence cluster or the Find bar where it
- * or its controls would still cross one. Kept current as the chrome over
- * the board changes (useStageChromeInsets), the pill, its controls or the
- * board changes size, the presence cluster comes, goes or changes size
- * (a teammate joining or leaving), and the Find bar opens, closes or
- * changes size.
+ * the pill stepping under the presence cluster or the Find bar's field
+ * row where it or its controls would still cross one. Kept current as the
+ * chrome over the board changes (useStageChromeInsets), the pill, its
+ * controls or the board changes size, the presence cluster comes, goes or
+ * changes size (a teammate joining or leaving), and the Find bar opens,
+ * closes or its field row changes size (its buttons wrapping under the
+ * field beside a sheet), never as its results come and go.
  * Neither moves as the controls show, so the face stays where a pointer
  * found it. With it, the room it's centred in (sessionTimerPillAside),
  * kept current as the board's one sheet opens, closes, moves (a landscape
@@ -265,7 +272,7 @@ function usePillPlace(
     };
     const find = () => {
       cluster = follow(cluster, viewport.querySelector<HTMLElement>(`[${PRESENCE_CLUSTER_ATTR}]`));
-      findBar = follow(findBar, stage?.querySelector<HTMLElement>(FIND_BAR_SELECTOR) ?? null);
+      findBar = follow(findBar, stage?.querySelector<HTMLElement>(FIND_FIELD_SELECTOR) ?? null);
     };
     // The cluster is one of the board's own children, there while anyone
     // else is; the Find bar is one of the stage's, while it's open.

@@ -344,8 +344,13 @@ function FindBarImpl({ objects, viewportSize, onPanToRect, onSelect, onClose }: 
       {...(compact ? { [BOARD_CHROME_ATTR]: "top" } : null)}
     >
       {/* In a bar narrowed beside a sheet, the count and buttons wrap
-          under the field. */}
-      <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-border">
+          under the field. The session timer's pill steps under this row,
+          not the results list that comes and goes under it with the query
+          (session-timer-pill). */}
+      <div
+        data-find-bar-field=""
+        className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-border"
+      >
         <Search className="w-4 h-4 text-sub flex-shrink-0" aria-hidden="true" />
         <input
           ref={inputRef}

@@ -1270,7 +1270,11 @@ describe("at 1024 x 768, with a mouse and the Find bar open", () => {
         <div ref={ref} data-testid="board">
           <SessionTimerPill boardId={BOARD} viewportRef={ref} facilitator onOpen={() => {}} />
         </div>
-        {find && <div data-find-bar="" data-testid="find-bar" />}
+        {find && (
+          <div data-find-bar="" data-testid="find-bar">
+            <div data-find-bar-field="" data-testid="find-bar-field" />
+          </div>
+        )}
       </div>
     );
   }
@@ -1288,6 +1292,7 @@ describe("at 1024 x 768, with a mouse and the Find bar open", () => {
       "session-timer-pill": box(419, 60, 186, 32),
       "session-timer-controls": box(605, 59, 148, 34),
       "find-bar": box(692, 60, 320, 44),
+      "find-bar-field": box(692, 60, 320, 44),
     };
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
       this: HTMLElement
@@ -1416,15 +1421,19 @@ describe("at 1024 x 768, with a mouse and a panel open on the right", () => {
     expect(pill().style.getPropertyValue(SESSION_TIMER_ASIDE_VAR)).toBe("");
   });
 
-  it("steps under the Find bar where, beside the open panel, it stands at the pill's row", async () => {
+  /**
+   * A facilitator's run, with the panel open and the Find bar left of it:
+   * its field row 44 tall, and the bar `results` px taller with a query's
+   * results list open under the field.
+   */
+  async function besidePanelWithFind(results: number) {
     asOwner();
     act(() => void startBoardTimer(300_000, "Silent writing"));
     // The panel at x 692-1012 puts the Find bar left of it (find-bar's
-    // findBarPlace), x 364-684, 44 tall at the pill's row. Centred left of
-    // the panel, the pill is x 249-435: its right 71 px, its label, under
-    // the Find bar, as are its controls on the right (x 435-583). On its
-    // left (x 101-249) they are clear, and the pill steps under the bar.
-    const findBar = box(364, 60, 320, 44);
+    // findBarPlace), x 364-684, its field row 44 tall at the pill's row.
+    // Centred left of the panel, the pill is x 249-435: its right 71 px,
+    // its label, under the Find bar, as are its controls on the right (x
+    // 435-583). On its left (x 101-249) they are clear.
     const pillBox = () =>
       pill().style.right === "340px" ? box(249, 60, 186, 32) : box(419, 60, 186, 32);
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
@@ -1442,7 +1451,9 @@ describe("at 1024 x 768, with a mouse and a panel open on the right", () => {
         case "panel":
           return box(692, 80, 320, 676);
         case "find-bar":
-          return findBar;
+          return box(364, 60, 320, 44 + results);
+        case "find-bar-field":
+          return box(364, 60, 320, 44);
         default:
           return box(0, 0, 0, 0);
       }
@@ -1457,7 +1468,11 @@ describe("at 1024 x 768, with a mouse and a panel open on the right", () => {
             <div ref={ref} data-testid="board">
               <SessionTimerPill boardId={BOARD} viewportRef={ref} facilitator onOpen={() => {}} />
             </div>
-            {open && <div data-find-bar="" data-testid="find-bar" />}
+            {open && (
+              <div data-find-bar="" data-testid="find-bar">
+                <div data-find-bar-field="" data-testid="find-bar-field" />
+              </div>
+            )}
           </div>
           {open && <div data-sheet-placement="panel" data-testid="panel" />}
         </div>
@@ -1466,6 +1481,10 @@ describe("at 1024 x 768, with a mouse and a panel open on the right", () => {
     render(<WithFind />);
     act(() => useBoardChromeStore.getState().openSheet("sessionTimer"));
     await act(async () => {});
+  }
+
+  it("steps under the Find bar where, beside the open panel, it stands at the pill's row", async () => {
+    await besidePanelWithFind(0);
     expect(pill().style.right).toBe("340px");
     expect(screen.getByTestId("session-timer-controls")).toHaveAttribute("data-side", "left");
     // Under the Find bar (its bottom at 104), with the pill's gap.
@@ -1489,6 +1508,18 @@ describe("at 1024 x 768, with a mouse and a panel open on the right", () => {
         { top: 44, right: 700, bottom: 88, left: 380 }
       )
     ).toBe(96);
+  });
+
+  it("steps under the Find bar's field row only, not down the board with a query's results under it", async () => {
+    // "idea" finds 8 stickies: the results list (up to 220 px) opens under
+    // the field, to x 364-684 y 60-324. Under it the pill would stand in
+    // the board's middle, over the hit Find centres there, and move again
+    // with each keystroke that changes the count. The list, a layer over
+    // the board, comes and goes with the query; the pill keeps its place.
+    await besidePanelWithFind(220);
+    expect(pill().style.right).toBe("340px");
+    expect(screen.getByTestId("session-timer-controls")).toHaveAttribute("data-side", "left");
+    expect(pill().style.top).toBe("112px");
   });
 });
 
