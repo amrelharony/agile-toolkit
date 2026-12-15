@@ -4,7 +4,8 @@
  * Now it joins as it connects and says so: "Syncing board…" in the middle
  * of the board until the board comes (a peer's answer), "Waiting for the
  * host…" after 6 s with nobody to answer, and it asks again as someone
- * shows up. A board state, never a toast. And a role card, once per
+ * shows up. A board state, never a toast, and never over the guest's own
+ * notes. And a role card, once per
  * board and role: what this guest can do, "Follow facilitator" and
  * "Got it": a card at the bottom centre with a mouse (1440 x 900), over
  * the status slot; a peek sheet on a phone (375 x 812).
@@ -195,6 +196,16 @@ describe("the guest board while it syncs", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Waiting for the host…");
     rerender(<GuestSyncState synced />);
     expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("goes once the guest's own notes are on the board: an editor who came before the host", async () => {
+    const channel = liveGuest();
+    guestBoard("editor");
+    await run(channel, 50);
+    expect(screen.getByTestId("guest-sync-state")).toBeInTheDocument();
+    // Nobody answered; the guest writes on.
+    act(() => useWorkspaceStore.getState().upsertWhiteboardObjects(notes(1)));
+    expect(screen.queryByTestId("guest-sync-state")).toBeNull();
   });
 
   it("isn't shown without a live room (the guest page says realtime is off)", () => {

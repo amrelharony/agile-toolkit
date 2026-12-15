@@ -3242,8 +3242,10 @@ export function WhiteboardCanvas({
         <EmptyCanvasHint objectCount={objects.length} />
       )}
       {/* A guest's board while it comes from the room: in the middle,
-          where an empty board's hint would have said nothing of it. */}
-      {isGuest && <GuestSyncState synced={synced} />}
+          where an empty board's hint would have said nothing of it. Not
+          over their own notes, though: an editor who came before the
+          host writes on with nobody to sync with. */}
+      {isGuest && objects.length === 0 && <GuestSyncState synced={synced} />}
       {/* What a guest can do here, once per board and role. */}
       {isGuest && presentationFrameIndex === null && (
         <GuestRoleCard
