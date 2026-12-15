@@ -2,6 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { authorName, type ObjectAuthor } from "@/lib/whiteboard/object-author";
+import { privateWritingOn } from "@/lib/whiteboard/session";
+import { useBoardSessionStore } from "@/lib/whiteboard/session-store";
 
 /**
  * Who is working the open board: its room identity (WhiteboardCanvas's
@@ -15,6 +17,11 @@ import { authorName, type ObjectAuthor } from "@/lib/whiteboard/object-author";
  * that creates objects outside a React render (the pointer machine, the
  * voice input, paste) reads it when it creates, with no prop threading.
  * The newest board to mount wins, and only it clears it.
+ *
+ * While the open board's private writing is on (lib/whiteboard/private-
+ * writing), the author it hands out writes privately (`privately`): read
+ * as each object is made, so a sticky made the moment it starts is
+ * private, and one made the moment it is revealed is not.
  */
 
 let current: ObjectAuthor | null = null;
@@ -26,8 +33,18 @@ function publish(next: ObjectAuthor | null) {
   listeners.forEach((listener) => listener());
 }
 
-/** The open board's author, or null with no board open (a test's fixture). */
+/**
+ * The open board's author, or null with no board open (a test's fixture):
+ * writing privately while the board's private writing is on.
+ */
 export function canvasAuthor(): ObjectAuthor | null {
+  if (!current) return null;
+  const st = useBoardSessionStore.getState();
+  const privately = st.selfId === current.id && privateWritingOn(st.session);
+  return privately ? { ...current, privately: true } : current;
+}
+
+function currentAuthor(): ObjectAuthor | null {
   return current;
 }
 
@@ -58,9 +75,9 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** The open board's author, kept current (a component that shows or uses it). */
+/** The open board's author, kept current (a component that shows or uses it: who, not how they write). */
 export function useCanvasAuthor(): ObjectAuthor | null {
-  return useSyncExternalStore(subscribe, canvasAuthor, () => null);
+  return useSyncExternalStore(subscribe, currentAuthor, () => null);
 }
 
 /** For tests: set (or clear) the author directly. */
