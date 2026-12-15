@@ -13,7 +13,9 @@
  * - the selection's announcement says it ("…, by Sam, selected").
  *
  * The name is the one the sticky carries, else the room's name for its
- * maker. Only the owner sees the toggle.
+ * maker; one's own sticky (made under one's room id) says "by you" on all
+ * three, never a local visitor's "by Anonymous" (PR 17). Only the owner
+ * sees the toggle.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -83,6 +85,28 @@ const byAna = stickyFixture({
   h: 160,
   createdBy: "ana-room",
 }) as WhiteboardObject;
+
+/**
+ * This person's own sticky (PR 17), made under their room id with no name
+ * stamped: a local visitor's, whose presence name is "Anonymous".
+ */
+const mineAs = (me: string) =>
+  stickyFixture({
+    id: "my-note",
+    boardId: BOARD,
+    x: 650,
+    y: 300,
+    w: 120,
+    h: 120,
+    createdBy: me,
+  }) as WhiteboardObject;
+
+/** Puts this person's own sticky on the board, made under their room id. */
+const addMine = () => {
+  const me = useBoardSessionStore.getState().selfId;
+  expect(me).toBeTruthy();
+  act(() => useWorkspaceStore.setState({ whiteboardObjects: [bySam, byAna, mineAs(me!)] }));
+};
 
 let restoreLayout: () => void;
 
@@ -247,7 +271,10 @@ describe("with a mouse (1440 x 900)", () => {
     // On again, but private writing on (PR 16's slot): still nobody named.
     act(
       () =>
-        void changeBoardSession({ settings: { showAuthors: true }, privateWriting: { on: true } })
+        void changeBoardSession({
+          settings: { showAuthors: true },
+          privateWriting: { id: "w1", startedBy: "owner" },
+        })
     );
     fireEvent(stickyEl("ana-note"), pointerAt("pointermove", "mouse", 450, 150));
     fireEvent(stickyEl("sam-note"), pointerAt("pointermove", "mouse", 150, 150));
@@ -264,6 +291,21 @@ describe("with a mouse (1440 x 900)", () => {
     act(() => void setShowAuthors(false));
     expect(said()).toHaveTextContent(/selected$/);
     expect(said()).not.toHaveTextContent("by Sam");
+  });
+
+  it("says 'by you' over one's own sticky and in its announcement, never a nameless 'by Anonymous' (PR 17)", async () => {
+    renderBoard();
+    addMine();
+    fireEvent(stickyEl("my-note"), pointerAt("pointermove", "mouse", 700, 350));
+    await rest();
+    expect(screen.getByTestId("author-tag")).toHaveTextContent(/^by you$/);
+    const said = () =>
+      screen.getByRole("application").querySelector('[role="status"][aria-live="polite"]');
+    act(() => useCanvasStore.getState().setSelection(["my-note"]));
+    expect(said()).toHaveTextContent(/, by you, selected$/);
+    // A teammate's keeps their name.
+    act(() => useCanvasStore.getState().setSelection(["sam-note"]));
+    expect(said()).toHaveTextContent(/, by Sam, selected$/);
   });
 
   it("the owner's Board menu has Show who wrote stickies; a guest's board none", () => {
@@ -309,6 +351,14 @@ describe("on a phone (375 x 812)", () => {
     expect(slot().firstElementChild).toHaveTextContent(/^1 selected · by Sam$/);
     act(() => useCanvasStore.getState().setSelection(["sam-note", "ana-note"]));
     expect(slot().firstElementChild).toHaveTextContent(/^2 selected$/);
+  });
+
+  it("the selection's status says 'by you' for one's own sticky (PR 17)", () => {
+    renderBoard();
+    addMine();
+    act(() => useCanvasStore.getState().setSelection(["my-note"]));
+    expect(slot()).toHaveAttribute("data-status", "selection");
+    expect(slot().firstElementChild).toHaveTextContent(/^1 selected · by you$/);
   });
 
   it("says only the count where the board hides authors", () => {

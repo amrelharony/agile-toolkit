@@ -25,6 +25,7 @@ import {
   StickyNote,
   Trash2,
   Ungroup,
+  Vote,
   ZoomIn,
   type LucideIcon,
 } from "lucide-react";
@@ -77,6 +78,7 @@ export type SelectionActionId =
   | "zoomToSelection"
   | "sendTo"
   | "pinTimer"
+  | "dotVote"
   | "moveFrameAlone"
   | "tidyContents"
   | "selectContents"
@@ -137,6 +139,11 @@ export interface ObjectMenuFacts {
   frames?: boolean;
   /** One timer selected: Pin to header (the board's session timer), for a facilitator. */
   timer?: boolean;
+  /**
+   * Two stickies or more selected, or only frames: Dot vote… on them (the
+   * board offers it to its facilitators only).
+   */
+  dotVote?: boolean;
 }
 
 /** The menu's facts for `selected`, the selected objects. */
@@ -154,6 +161,9 @@ export function objectMenuFacts(
     canSend: !readOnly && selected.some(isSendable),
     frames: selected.length > 0 && selected.every(isHoldingFrame),
     timer: selected.length === 1 && selected[0].type === "timer",
+    dotVote:
+      selected.filter((o) => o.type === "sticky").length >= 2 ||
+      (selected.length > 0 && selected.every(isHoldingFrame)),
   };
 }
 
@@ -172,17 +182,20 @@ const STICKY_COLOUR = { label: "New sticky colour", icon: StickyNote };
  * contents beside Delete, which leaves what they hold. One timer gets Pin
  * to header (the board's session timer), which the board offers only its
  * facilitators, a viewer co-facilitator too: a lock doesn't stop it, and
- * it changes nothing on the board.
+ * it changes nothing on the board. Two stickies or more, or frames, get
+ * Dot vote… the same way.
  */
 export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
   const link: ObjectMenuGroup[] = f.hasLink ? [{ id: "link", ids: ["openLink"] }] : [];
   const timer: ObjectMenuGroup[] = f.timer ? [{ id: "timer", ids: ["pinTimer"] }] : [];
+  const vote: ObjectMenuGroup[] = f.dotVote ? [{ id: "vote", ids: ["dotVote"] }] : [];
   if (f.readOnly) {
     return [
       ...link,
       { id: "clipboard", ids: ["copy"] },
       { id: "view", ids: ["zoomToSelection"] },
       ...timer,
+      ...vote,
     ];
   }
   const grouping: SelectionActionId[] = [];
@@ -203,6 +216,7 @@ export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
     },
     { id: "lock", ids: ["toggleLock", "zoomToSelection"] },
     ...timer,
+    ...vote,
     ...(f.frames
       ? [
           {
@@ -364,6 +378,7 @@ export function useSelectionActions(
       ),
       sendTo: make("sendTo", "Send to…", Send, actions.sendTo),
       pinTimer: make("pinTimer", "Pin to header", Pin, actions.pinTimer),
+      dotVote: make("dotVote", "Dot vote…", Vote, actions.dotVote),
       // Alt-drag's, for a finger or a menu: the frame's next move leaves
       // what it holds. On and off; a locked frame doesn't move.
       moveFrameAlone: {

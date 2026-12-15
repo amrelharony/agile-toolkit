@@ -4,6 +4,7 @@ import { useMemo, useRef } from "react";
 import { Ellipsis, GitBranchPlus, Palette, Pencil, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { useDotVoting } from "@/lib/whiteboard/dot-vote-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
   ROVING_TOOLBAR_ATTR,
@@ -19,6 +20,7 @@ import {
   useSelectionActions,
 } from "../hooks/use-selection-actions";
 import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
+import { useIsFacilitator } from "../hooks/use-board-session";
 import { isInlineEditable } from "../hooks/use-contextual-shortcuts";
 import { DOCK_SLOT_REM, dockWidthRem } from "../lib/thumb-dock-layout";
 import { isUserLocked } from "../lib/locked-background";
@@ -107,13 +109,19 @@ export function useHasSelectedObjects(): boolean {
  * Whether a compact board's bottom row has the selection bar in place of
  * the thumb dock: something is selected with the Select tool, on a board
  * this person can edit (a commenter or a viewer gets no edit actions;
- * the status slot's Done still clears their selection).
+ * the status slot's Done still clears their selection). Not while they
+ * place dots in a dot vote (hooks/use-dot-vote): that is a mode of its
+ * own, whose status and Done are in the status slot over the dock. A
+ * facilitator's slot has Reveal there, not Done, so theirs stays: they
+ * run the board while the room votes, and place dots on it the same.
  */
 export function useSelectionBarShown(): boolean {
   const edit = useOpenCanvasActions();
   const selected = useHasSelectedObjects();
   const select = useCanvasStore((s) => s.tool === "select");
-  return edit !== null && selected && select;
+  const voting = useDotVoting();
+  const facilitating = useIsFacilitator();
+  return edit !== null && selected && select && !(voting && !facilitating);
 }
 
 /**

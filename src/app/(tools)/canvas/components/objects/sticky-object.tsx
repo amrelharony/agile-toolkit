@@ -6,7 +6,13 @@
  * set an explicit fontSize (lib/sticky-font), and long text steps down to fit
  * the note; a set size keeps its size and fades out at the foot instead
  * (lib/fit-text). Zoomed out past 25% (`lowDetail`) it draws its colour and
- * its first line only, which is all that reads at that size.
+ * its first line only, which is all that reads at that size. A dot vote
+ * puts its buttons or its count at the note's foot (sticky-dot-vote).
+ *
+ * A teammate's private note (private writing, lib/whiteboard/private-
+ * writing) has no words here: it draws its colour, "Writing…" and
+ * "Hidden until reveal", and never opens in an editor. One of this
+ * person's own says "Only you" on a tab above it.
  */
 
 import React from "react";
@@ -18,6 +24,8 @@ import { STICKY_FONT_FAMILY, STICKY_LINE_HEIGHT, STICKY_PADDING } from "../../li
 import { stickyFitBox, useFitText } from "../../lib/fit-text";
 import { RichContent, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
+import { StickyDotVote } from "./sticky-dot-vote";
+import { isHiddenFrom } from "@/lib/whiteboard/private-writing";
 
 /**
  * Text that runs past the note at its size: clipped at the note's padding,
@@ -31,6 +39,35 @@ const OVERFLOW_STYLE: React.CSSProperties = {
   WebkitMaskImage: "linear-gradient(to bottom, #000 calc(100% - 1.2em), transparent)",
 };
 
+/** A teammate's private note, in place of its words. */
+const HIDDEN_STYLE: React.CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.25em",
+  opacity: 0.75,
+};
+
+/**
+ * The "Only you" mark on this person's own private note: a tab hung from
+ * its top edge, outside it, so it never covers the words it marks (they
+ * start at the note's padding). 16 px tall, as the gap the sticky chain
+ * leaves between notes (NEXT_STICKY_GAP).
+ */
+const ONLY_YOU_STYLE: React.CSSProperties = {
+  position: "absolute",
+  bottom: "100%",
+  left: 6,
+  padding: "1px 6px",
+  borderRadius: "4px 4px 0 0",
+  background: "rgba(0,0,0,0.55)",
+  color: "#ffffff",
+  fontFamily: "ui-sans-serif, system-ui, sans-serif",
+  fontSize: 12,
+  lineHeight: "14px",
+  pointerEvents: "none",
+  whiteSpace: "nowrap",
+};
+
 /** The one line a sticky shows at low detail. */
 const FIRST_LINE_STYLE: React.CSSProperties = {
   display: "block",
@@ -42,22 +79,38 @@ const FIRST_LINE_STYLE: React.CSSProperties = {
 export function StickyObject({
   object: o,
   selected,
-  editing,
+  editing: editingProp,
   onPointerDown,
   onDoubleClick,
   onCommitEdit,
   onStickyNext,
   stickyNextNeedsText,
   lowDetail = false,
+  dotsMine,
+  dotsCount,
+  selfId,
 }: ObjectViewBaseProps & {
   object: WhiteboardSticky;
+  /** This person's room id: whose private notes they read (theirs alone). */
+  selfId?: string;
   /** Zoomed out past 25%: its colour and first line only (whiteboard-canvas). */
   lowDetail?: boolean;
   /** The chain's next sticky from this one's editor (Tab, Next): see TiptapInlineEditor. */
   onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
   /** Whether it has no next while it's blank: a new sticky (hooks/use-fresh-edits). */
   stickyNextNeedsText?: (id: string) => boolean;
+  /** A dot vote covers it and this person places dots: theirs on it (its buttons show). */
+  dotsMine?: number;
+  /**
+   * A dot vote covers it: the count it shows in place of its stamped one
+   * (`dotVotes`), 0 for none. Unset: no vote covers it, and the stamp shows.
+   */
+  dotsCount?: number;
 }) {
+  // A teammate's private note: its colour only, and no editor.
+  const hidden = isHiddenFrom(o, selfId);
+  const onlyYou = !hidden && o.privateBy !== undefined;
+  const editing = !!editingProp && !hidden;
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const dblClick = () => onDoubleClick?.(o.id);
   const commitEdit = (text: string) => onCommitEdit?.(o.id, text);
@@ -81,7 +134,12 @@ export function StickyObject({
   const fontFamily = o.fontFamily ?? STICKY_FONT_FAMILY;
   const fit = useFitText(stickyFitBox(o), !brief);
   const fontSize = fit.fontSize;
-  const text = brief ? (
+  const text = hidden ? (
+    <span data-private-hidden="" style={brief ? FIRST_LINE_STYLE : HIDDEN_STYLE}>
+      <span>Writing…</span>
+      {!brief && <span style={{ fontSize: "0.7em" }}>Hidden until reveal</span>}
+    </span>
+  ) : brief ? (
     <span data-low-detail="" style={FIRST_LINE_STYLE}>
       {firstTextLine(o.content)}
     </span>
@@ -101,6 +159,7 @@ export function StickyObject({
     <div
       data-canvas-object-kind="sticky"
       data-canvas-object-id={o.id}
+      data-private={hidden ? "hidden" : onlyYou ? "mine" : undefined}
       onPointerDown={editing ? undefined : handle}
       onDoubleClick={dblClick}
       style={{
@@ -152,6 +211,26 @@ export function StickyObject({
         text
       )}
       {o.locked && !editing && <LockBadge z={o.z} />}
+      {onlyYou && !editing && !brief && (
+        <span
+          data-only-you=""
+          aria-hidden="true"
+          // Chrome, not the note: an export leaves it out.
+          data-canvas-export-ignore="true"
+          style={{ ...ONLY_YOU_STYLE, zIndex: o.z + 1 }}
+        >
+          Only you
+        </span>
+      )}
+      {!editing && (
+        <StickyDotVote
+          id={o.id}
+          content={o.content}
+          // Too small to press zoomed out: the count only.
+          mine={brief ? undefined : dotsMine}
+          count={dotsCount ?? o.dotVotes ?? 0}
+        />
+      )}
     </div>
   );
 }

@@ -20,7 +20,7 @@ import { signalGamification } from "@/lib/gamification/signal";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { BoardDialogFrame } from "./board-dialog-frame";
-import { canvasAuthor } from "../lib/canvas-author";
+import { canvasAuthorInPublic } from "../lib/canvas-author";
 import { stampNewObjects } from "../lib/create-object";
 
 interface Props {
@@ -93,15 +93,16 @@ export function ImportModal({ boardId, onClose }: Props) {
 
   /**
    * An import's objects raised `zBase` above the board, each one new to
-   * the board stamped as the importer's (lib/create-object). A re-import
-   * updates its stickies in place, and they keep their maker.
+   * the board stamped as the importer's (lib/create-object), in public
+   * (an import is no one's private writing). A re-import updates its
+   * stickies in place, and they keep their maker.
    */
   const landed = (seeded: readonly WhiteboardObject[], zBase: number): WhiteboardObject[] => {
     const onBoard = new Map(
       (useWorkspaceStore.getState().whiteboardObjects ?? []).map((o) => [o.id, o])
     );
     const raised = seeded.map((o) => ({ ...o, z: o.z + zBase }));
-    return stampNewObjects(raised, canvasAuthor(), onBoard);
+    return stampNewObjects(raised, canvasAuthorInPublic(), onBoard);
   };
 
   // R10-deferred: filter to THIS board's objects so the importers'

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   Check,
+  EyeOff,
   Frame,
   Grid3X3,
   ImagePlus,
@@ -17,6 +18,7 @@ import {
   Timer,
   Trash2,
   UserRound,
+  Vote,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -38,6 +40,8 @@ import {
   useShowAuthorsSetting,
 } from "../hooks/use-board-session";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { openDotVoteSheet } from "../hooks/use-dot-vote";
+import { openPrivateWritingSheet } from "../hooks/use-private-writing";
 import { useBoardViewApi, useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import type { BoardAction, BoardActionId } from "../hooks/use-board-actions";
 import { BOARD_EXPORT_FORMATS, type BoardExportFormat } from "./export-menu";
@@ -148,8 +152,9 @@ export interface BoardMenuSheetProps {
  * the page around the board, in one sheet of 44 px rows.
  *
  *  - Board: Rename, New, Delete (asks first), Templates, Import, Export,
- *    Share, Activity, a photo or image from the device, the session timer
- *    (its facilitators', session-timer-sheet), and (the owner's alone,
+ *    Share, Activity, a photo or image from the device, the session timer,
+ *    the dot vote and private writing (its facilitators': session-timer-
+ *    sheet, dot-vote-sheet, private-writing-sheet), and (the owner's alone,
  *    the board session's setting) Show who wrote stickies.
  *  - View: snapping, the grid, Fit, Find, the keyboard shortcuts (with a
  *    mouse or trackpad), Present frames, the frames and
@@ -337,6 +342,10 @@ export function BoardMenuSheet({
                 label="Session timer…"
                 onClick={then(() => useBoardChromeStore.getState().openSheet("sessionTimer"))}
               />
+            )}
+            {facilitator && <Row icon={Vote} label="Dot vote…" onClick={then(openDotVoteSheet)} />}
+            {facilitator && (
+              <Row icon={EyeOff} label="Private writing…" onClick={then(openPrivateWritingSheet)} />
             )}
             {boardOwner && (
               <Row

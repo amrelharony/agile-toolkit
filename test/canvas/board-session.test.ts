@@ -29,6 +29,8 @@ import {
   type WhiteboardSession,
 } from "@/lib/whiteboard/session";
 import type { SessionTimer } from "@/lib/whiteboard/session-timer";
+import { newDotVote, type DotVote } from "@/lib/whiteboard/dot-vote";
+import type { PrivateWriting } from "@/lib/whiteboard/private-writing";
 import {
   changeBoardSession,
   closeBoardSession,
@@ -47,6 +49,16 @@ const aTimer = (extra: Partial<SessionTimer> = {}): SessionTimer => ({
   running: false,
   durationMs: 300_000,
   remainingMs: 300_000,
+  ...extra,
+});
+
+/** A dot vote (PR 15's slot) on the whole board, hidden. */
+const aVote = (): DotVote => newDotVote({ scope: { kind: "board", ids: [] } }, "cofa", "v1");
+
+/** Private writing (PR 16's slot), on unless revealed. */
+const aWriting = (extra: Partial<PrivateWriting> = {}): PrivateWriting => ({
+  id: "w1",
+  startedBy: "cofa",
   ...extra,
 });
 
@@ -95,29 +107,34 @@ describe("reading a record", () => {
     expect(read?.facilitators).not.toContain("owner");
   });
 
-  it("reads a live slot loosely: a flat record of short values, the rest dropped", () => {
-    // The vote's and private writing's until PRs 15 and 16 narrow them;
-    // the timer's reader is PR 14's (test/canvas/session-timer).
+  it("reads each live slot by its own reader: no slot is loose", () => {
+    // The timer's reader is PR 14's (test/canvas/session-timer), the
+    // vote's PR 15's (test/canvas/dot-vote), private writing's PR 16's
+    // (test/canvas/private-writing): what they can't read is dropped.
     const read = validateSession({
       ...record(),
       privateWriting: {
-        endsAt: 5000,
+        id: "w1",
+        startedBy: "cofa",
+        startedAt: 5000,
+        revealed: true,
         label: "Retro",
-        on: true,
         who: ["a", "b"],
-        nested: { x: 1 },
-        nan: Number.NaN,
-        long: "x".repeat(501),
       },
       vote: "not a record",
     });
     expect(read?.privateWriting).toEqual({
-      endsAt: 5000,
-      label: "Retro",
-      on: true,
-      who: ["a", "b"],
+      id: "w1",
+      startedBy: "cofa",
+      startedAt: 5000,
+      revealed: true,
     });
     expect(read).not.toHaveProperty("vote");
+    for (const loose of [{ on: true }, { id: "w1" }, { id: "", startedBy: "x" }, "on", 1]) {
+      expect(validateSession({ ...record(), privateWriting: loose })).not.toHaveProperty(
+        "privateWriting"
+      );
+    }
   });
 
   it("never throws, whatever a peer sends", () => {
@@ -192,11 +209,7 @@ describe("who may change what", () => {
   });
 
   it("a co-facilitator changes only the timer, the vote and private writing", () => {
-    for (const change of [
-      { timer: aTimer() },
-      { vote: { on: true } },
-      { privateWriting: { on: true } },
-    ]) {
+    for (const change of [{ timer: aTimer() }, { vote: aVote() }, { privateWriting: aWriting() }]) {
       expect(authorise(next(change, "cofa"), prev, "cofa", "owner"), Object.keys(change)[0]).toBe(
         true
       );
@@ -262,8 +275,8 @@ describe("what the board saves and shows", () => {
   it("never saves the live run, and opens a saved record at time 0", () => {
     const live = record({
       timer: aTimer(),
-      vote: { open: true },
-      privateWriting: { on: true },
+      vote: aVote(),
+      privateWriting: aWriting(),
     });
     const saved = savedSession(live);
     expect(saved).not.toHaveProperty("timer");
@@ -290,8 +303,9 @@ describe("what the board saves and shows", () => {
     expect(authorsShown(null)).toBe(true);
     expect(authorsShown(record())).toBe(true);
     expect(authorsShown(record({ settings: { showAuthors: false } }))).toBe(false);
-    // PR 16's hook: private writing hides them whatever the setting.
-    expect(authorsShown(record({ privateWriting: { on: true } }))).toBe(false);
+    // Private writing hides them whatever the setting, until its reveal.
+    expect(authorsShown(record({ privateWriting: aWriting() }))).toBe(false);
+    expect(authorsShown(record({ privateWriting: aWriting({ revealed: true }) }))).toBe(true);
   });
 });
 

@@ -239,7 +239,10 @@ describe("objectMenuGroups", () => {
       frames: false,
       // Not one timer: no Pin to header (PR 14).
       timer: false,
+      // One sticky and a shape: no Dot vote… (PR 15), which takes two.
+      dotVote: false,
     });
+    expect(objectMenuFacts([a, { ...a, id: "a2" }], false).dotVote).toBe(true);
     expect(objectMenuFacts([b], false).canSend).toBe(false);
     expect(objectMenuFacts([a], true).canSend).toBe(false);
     // Two of one group already: nothing more to group.

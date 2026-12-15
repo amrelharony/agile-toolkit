@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import {
   ChevronDown,
+  EyeOff,
   Plus,
   Trash2,
   Sparkles,
@@ -12,6 +13,7 @@ import {
   PlayCircle,
   Pencil,
   Timer,
+  Vote,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
@@ -33,6 +35,8 @@ import {
   useShowAuthorsSetting,
 } from "../hooks/use-board-session";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { openDotVoteSheet } from "../hooks/use-dot-vote";
+import { openPrivateWritingSheet } from "../hooks/use-private-writing";
 import type { VoiceInput } from "../hooks/use-voice-input";
 import {
   COARSE_SCROLL_FADE,
@@ -47,7 +51,8 @@ import { VoiceTrigger } from "./voice-input-button";
 
 /**
  * The board toolbar on wider screens: the board picker and its Board menu
- * (Rename, New, Delete, and for its facilitators the session timer), then
+ * (Rename, New, Delete, and for its facilitators the session timer and
+ * the dot vote), then
  * the view toggles, the session timer's Timer (its facilitators') and the
  * mic. A compact board has its top bar instead (board-top-bar), so this
  * one is hidden there from the first paint.
@@ -90,7 +95,9 @@ export function ToolbarTop({
   // menu would otherwise take focus back to its button, blurring (and so
   // ending) the rename, or pulling it out of the panel, which on a wider
   // screen keeps no hold on focus.
-  const pendingRef = useRef<"rename" | "delete" | "timer" | null>(null);
+  const pendingRef = useRef<"rename" | "delete" | "timer" | "dotVote" | "privateWriting" | null>(
+    null
+  );
   // On phones the controls overflow the bar and its scrollbar is hidden,
   // so a faded end shows there is more to scroll to.
   const stripRef = useRef<HTMLDivElement | null>(null);
@@ -192,12 +199,14 @@ export function ToolbarTop({
               onCloseAutoFocus={(e) => {
                 const pending = pendingRef.current;
                 pendingRef.current = null;
-                if (pending === "timer") {
+                if (pending === "timer" || pending === "dotVote" || pending === "privateWriting") {
                   e.preventDefault();
                   // On the menu's button as it opens, so its close gives
                   // focus back there; its own autofocus takes it in.
                   menuButtonRef.current?.focus({ preventScroll: true });
-                  openTimer();
+                  if (pending === "timer") openTimer();
+                  else if (pending === "dotVote") openDotVoteSheet();
+                  else openPrivateWritingSheet();
                   return;
                 }
                 if (!pending || !board) return;
@@ -235,7 +244,7 @@ export function ToolbarTop({
                 <Trash2 aria-hidden="true" />
                 Delete board…
               </DropdownMenuItem>
-              {/* The board's session timer: its facilitators'. */}
+              {/* The board's session timer, dot vote and private writing: its facilitators'. */}
               {facilitator && (
                 <>
                   <DropdownMenuSeparator />
@@ -247,6 +256,24 @@ export function ToolbarTop({
                   >
                     <Timer className="text-sub" aria-hidden="true" />
                     Session timer…
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      pendingRef.current = "dotVote";
+                    }}
+                    className="cursor-pointer text-text"
+                  >
+                    <Vote className="text-sub" aria-hidden="true" />
+                    Dot vote…
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() => {
+                      pendingRef.current = "privateWriting";
+                    }}
+                    className="cursor-pointer text-text"
+                  >
+                    <EyeOff className="text-sub" aria-hidden="true" />
+                    Private writing…
                   </DropdownMenuItem>
                 </>
               )}

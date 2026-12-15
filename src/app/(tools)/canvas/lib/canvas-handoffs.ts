@@ -19,6 +19,7 @@ import type {
   WhiteboardObject,
   WhiteboardSticky,
 } from "@/lib/stores/workspace-types";
+import { privateAuthor } from "@/lib/whiteboard/private-writing";
 import { stripRichHtmlTags } from "@/lib/whiteboard/search";
 import { isRichHtml } from "./object-render-utils";
 import { isSprintBoard, isStoryMapBoard, liveContainerOf } from "./live-board-ids";
@@ -176,6 +177,7 @@ const BLOCKS = {
     one: "to send from Story Mapper",
     many: "to send from Story Mapper",
   },
+  hidden: { note: "Hidden until reveal", one: "hidden until reveal", many: "hidden until reveal" },
 } as const;
 
 /** The ids of the stories and risks the workspace holds: what an object's link can still lead to. */
@@ -213,7 +215,9 @@ const mirrors = (o: WhiteboardObject, held: ReadonlySet<string>, ...tools: strin
  * (board-insights' card-disconnected), and the board has no way to unlink
  * it, so a gone item never holds its object back. A Story map card not yet
  * a story goes to the backlog from Story Mapper, which keeps the link and
- * never offers it again; from here it would.
+ * never offers it again; from here it would. A private note (private
+ * writing, lib/whiteboard/private-writing) goes nowhere until the reveal:
+ * a teammate's has no words here, and its writer's are theirs alone.
  */
 export function sendBlock(
   o: WhiteboardObject,
@@ -221,6 +225,7 @@ export function sendBlock(
   byId: ReadonlyMap<string, WhiteboardObject>,
   held: CanvasHeldIds
 ): string | null {
+  if (privateAuthor(o) !== undefined) return BLOCKS.hidden.note;
   if (route === "backlog-story") {
     // "backlog": the canvas wizard's older name for a story link.
     if (mirrors(o, held.stories, "story", "backlog")) return BLOCKS.story.note;

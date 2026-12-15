@@ -10,8 +10,10 @@ import { create } from "zustand";
  * thumb dock: Tools, the Pen's colour and width and the Sticky's colour, and from its selection
  * bar: the selection's Style and More; the selection's Send to… (its
  * menus, More, the AI's extracted actions); the Keyboard shortcuts
- * ("?", the Board menu with a mouse); and the session timer's, for its
- * facilitators (session-timer-sheet). Not Find: a small bar, not a sheet,
+ * ("?", the Board menu with a mouse); and the session timer's, the dot
+ * vote's and private writing's, for its facilitators (session-timer-sheet,
+ * dot-vote-sheet, private-writing-sheet). Not
+ * Find: a small bar, not a sheet,
  * which stays open beside whichever one is.
  */
 export type BoardSheetId =
@@ -32,7 +34,9 @@ export type BoardSheetId =
   | "more"
   | "sendTo"
   | "shortcuts"
-  | "sessionTimer";
+  | "sessionTimer"
+  | "dotVote"
+  | "privateWriting";
 
 /**
  * Modes the board's touch chrome switches, apart from the canvas store:
