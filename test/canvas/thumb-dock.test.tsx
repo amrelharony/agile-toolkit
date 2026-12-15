@@ -42,7 +42,7 @@ import {
 import { useBoardBottomRow } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { PEN_DEFAULTS, useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
-import { PEN_WIDTHS, TILE_GRID } from "@/app/(tools)/canvas/components/tools-sheet";
+import { PEN_KIT_GRID, PEN_WIDTHS, TILE_GRID } from "@/app/(tools)/canvas/components/tools-sheet";
 import { DIAGRAM_SHAPE_KINDS } from "@/app/(tools)/canvas/components/objects/diagram-shape";
 import type { AmrCorner } from "@/components/agent/mascot/amr-geometry";
 
@@ -296,6 +296,62 @@ describe("ThumbDock", () => {
     expect(useCanvasStore.getState().tool).toBe("freehand");
   });
 
+  it("holds the Pen's kit in its slot: a 44 px row switches Pen, Highlighter, Eraser, Laser", () => {
+    render(<ThumbDock />);
+    fireEvent.click(slot("Pen"));
+    fireEvent.click(slot("Pen colour and width"));
+    const peek = screen.getByTestId("pen-peek-sheet");
+    const row = within(peek).getByRole("radiogroup", { name: "Pen tool" });
+    const radios = within(row).getAllByRole("radio");
+    expect(radios.map((r) => r.textContent)).toEqual(["Pen", "Highlighter", "Eraser", "Laser"]);
+    for (const r of radios) expect(r).toHaveClass("min-h-11");
+    // Four across only where the row's box has 20rem: two by two in the
+    // side sheet of a phone held sideways (18rem at most), so no name
+    // breaks mid-word.
+    expect(row).toHaveClass(...PEN_KIT_GRID.split(" "));
+    expect(PEN_KIT_GRID).toContain("grid-cols-2");
+    expect(PEN_KIT_GRID).toContain("@[20rem]:grid-cols-4");
+    expect(PEN_KIT_GRID.split(" ")).not.toContain("grid-cols-4");
+    expect(row.parentElement).toHaveClass("@container");
+    expect(radios[0]).toHaveAttribute("aria-checked", "true");
+    // One Tab stop; the arrows pick, and arm, as they go.
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
+    fireEvent.keyDown(radios[0], { key: "ArrowRight" });
+    expect(useCanvasStore.getState().tool).toBe("highlighter");
+    expect(document.activeElement).toBe(radios[1]);
+    // The Highlighter's own colours and widths, kept as its style.
+    expect(within(peek).queryByRole("group", { name: "Pen colour" })).toBeNull();
+    fireEvent.click(within(peek).getByRole("button", { name: "Highlighter colour Hot pink" }));
+    fireEvent.click(within(peek).getByRole("button", { name: "Highlighter width 32 px" }));
+    expect(useCanvasStore.getState().toolStyles.highlighter).toEqual({
+      color: "#f472b6",
+      width: 32,
+    });
+    // The dock's slot shows the one armed, still named for the Pen.
+    const pen = slot(/^Pen tools/);
+    expect(pen).toHaveAccessibleName("Pen tools (Highlighter on)");
+    expect(pen).toHaveAttribute("aria-pressed", "true");
+    expect(pen).toHaveAttribute("aria-expanded", "true");
+    expect(pen.querySelector("span")).toHaveTextContent("Pen");
+    // The Eraser and the Laser say what they do, and have nothing to set.
+    fireEvent.click(within(row).getByRole("radio", { name: "Eraser" }));
+    expect(useCanvasStore.getState().tool).toBe("eraser");
+    expect(peek).toHaveTextContent("Drag across pen and highlighter strokes to erase them");
+    expect(within(peek).queryByRole("group", { name: /colour/ })).toBeNull();
+    fireEvent.click(within(row).getByRole("radio", { name: "Laser" }));
+    expect(useCanvasStore.getState().tool).toBe("laser");
+    expect(peek).toHaveTextContent("Two fingers move the board");
+    expect(slot(/^Pen tools/)).toHaveAccessibleName("Pen tools (Laser on)");
+    // The dock keeps its five slots: nothing new by Amr's corner, and
+    // Tools doesn't light up for a tool the Pen's slot shows.
+    expect(within(dock()).getAllByRole("button")).toHaveLength(5);
+    expect(slot(/^Tools/)).toHaveAccessibleName("Tools");
+    // Its tap closes the peek, and the Laser stays on.
+    fireEvent.click(slot(/^Pen tools/));
+    expect(useBoardChromeStore.getState().sheet).toBeNull();
+    expect(useCanvasStore.getState().tool).toBe("laser");
+  });
+
   it("shows the sticky's colour as a dot, and a tap on the armed Sticky opens its six", () => {
     render(<ThumbDock />);
     const dot = () =>
@@ -363,7 +419,7 @@ describe("ThumbDock", () => {
     expect(slot("Tools")).toHaveAttribute("aria-expanded", "true");
     const sheet = screen.getByTestId("tools-sheet");
     // The catalog's groups, as labelled tiles.
-    for (const group of ["Cursor", "Notes", "Shapes", "Lines", "Text & pen", "Containers"]) {
+    for (const group of ["Cursor", "Notes", "Shapes", "Lines", "Text", "Pen", "Containers"]) {
       expect(within(sheet).getByRole("region", { name: group })).toBeInTheDocument();
     }
     const rect = within(sheet).getByRole("button", { name: "Rectangle" });

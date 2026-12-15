@@ -2,14 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import {
   NOTE_ACTION_MS,
+  NOTE_LINE_CHARS,
   NOTE_MS,
+  NOTE_NAME_MAX,
   dismissBoardNote,
   getBoardNote,
   holdBoardNote,
+  noteFits,
+  noteLines,
+  noteName,
   releaseBoardNote,
   sayBoardNote,
   useBoardNote,
 } from "@/app/(tools)/canvas/lib/board-note";
+import { keptLockedNote } from "@/app/(tools)/canvas/lib/locked-background";
+import { keptLiveNote } from "@/app/(tools)/canvas/lib/live-boards";
 
 /**
  * The board's notes (lib/board-note, canvas round 2): what a press did to
@@ -53,26 +60,86 @@ describe("a board note", () => {
   });
 
   it("joins what one task says into one line, each text once", async () => {
-    sayBoardNote("Remove from sprint in Sprint Planning");
-    sayBoardNote("Live cards lock only with their whole board");
-    sayBoardNote("Remove from sprint in Sprint Planning");
+    sayBoardNote(keptLockedNote(2));
+    sayBoardNote("Already tidy");
+    sayBoardNote(keptLockedNote(2));
     await taskEnds();
-    expect(getBoardNote()?.text).toBe(
-      "Remove from sprint in Sprint Planning · Live cards lock only with their whole board"
-    );
+    expect(getBoardNote()?.text).toBe("Kept 2 locked · Already tidy");
   });
 
-  it("keeps the first action said in the task", async () => {
+  it("says what doesn't fit two lines beside it as the next note, never a clamped line (PR 17)", async () => {
+    // Delete with locked and live cards among the selection: on one line
+    // it took three on a 320 px phone, and the slot cut its end.
+    sayBoardNote(keptLockedNote(12));
+    sayBoardNote(keptLiveNote("sprint"));
+    expect(noteFits(`${keptLockedNote(12)} · ${keptLiveNote("sprint")}`)).toBe(false);
+    await taskEnds();
+    const first = getBoardNote()!;
+    expect(first.text).toBe("Kept 12 locked");
+    vi.advanceTimersByTime(NOTE_MS);
+    // A note of its own: the board's live region says it as it shows.
+    const next = getBoardNote()!;
+    expect(next.text).toBe("Remove from sprint in Sprint Planning");
+    expect(next.seq).toBeGreaterThan(first.seq);
+    vi.advanceTimersByTime(NOTE_MS);
+    expect(getBoardNote()).toBeNull();
+  });
+
+  it("shows the next as the one before is put away with its OK", async () => {
+    sayBoardNote("Remove from sprint in Sprint Planning");
+    sayBoardNote("Live cards lock only with their whole board");
+    await taskEnds();
+    dismissBoardNote(getBoardNote()!);
+    expect(getBoardNote()?.text).toBe("Live cards lock only with their whole board");
+    dismissBoardNote(getBoardNote()!);
+    expect(getBoardNote()).toBeNull();
+  });
+
+  it("drops what waits as a newer note comes, or the board goes", async () => {
+    sayBoardNote(keptLockedNote(12));
+    sayBoardNote(keptLiveNote("story-map"));
+    await taskEnds();
+    sayBoardNote("Already tidy");
+    await taskEnds();
+    expect(getBoardNote()?.text).toBe("Already tidy");
+    vi.advanceTimersByTime(NOTE_MS);
+    expect(getBoardNote()).toBeNull();
+    sayBoardNote(keptLockedNote(12));
+    sayBoardNote(keptLiveNote("story-map"));
+    await taskEnds();
+    dismissBoardNote();
+    expect(getBoardNote()).toBeNull();
+    vi.advanceTimersByTime(NOTE_ACTION_MS);
+    expect(getBoardNote()).toBeNull();
+    // An action that says a note of its own as its note goes: that one.
+    sayBoardNote(keptLockedNote(12));
+    sayBoardNote(keptLiveNote("story-map"));
+    await taskEnds();
+    const pressed = getBoardNote()!;
+    sayBoardNote("Already tidy");
+    dismissBoardNote(pressed);
+    await taskEnds();
+    expect(getBoardNote()?.text).toBe("Already tidy");
+    vi.advanceTimersByTime(NOTE_MS);
+    expect(getBoardNote()).toBeNull();
+  });
+
+  it("keeps each action with its words: the first said of those that show together", async () => {
     const first = { label: "Tidy up instead", name: "Tidy up instead", onClick: vi.fn() };
     const second = { label: "Undo", name: "Undo", onClick: vi.fn() };
     sayBoardNote("Already tidy");
-    sayBoardNote("No room to space these out: they overlap", first);
+    sayBoardNote("No room to space these down", first);
     sayBoardNote("No room to space these across", second);
     await taskEnds();
+    expect(getBoardNote()?.text).toBe("Already tidy · No room to space these down");
     expect(getBoardNote()?.action).toBe(first);
     getBoardNote()?.action?.onClick();
     expect(first.onClick).toHaveBeenCalledTimes(1);
     expect(second.onClick).not.toHaveBeenCalled();
+    // The second action's words come next, with it.
+    vi.advanceTimersByTime(NOTE_ACTION_MS);
+    expect(getBoardNote()?.text).toBe("No room to space these across");
+    expect(getBoardNote()?.action).toBe(second);
   });
 
   it("shows for NOTE_MS, or NOTE_ACTION_MS with an action to press", async () => {
@@ -183,5 +250,30 @@ describe("a board note", () => {
       vi.advanceTimersByTime(NOTE_MS);
     });
     expect(result.current).toBeNull();
+  });
+});
+
+describe("a note's fit on a 320 px phone", () => {
+  it("counts the lines a note wraps to, 23 characters a line, broken at spaces", () => {
+    expect(NOTE_LINE_CHARS).toBe(23);
+    expect(noteLines("Already tidy")).toBe(1);
+    expect(noteLines("Nothing to tidy: a group")).toBe(2);
+    expect(noteLines("Nothing to tidy: a group moves as one")).toBe(2);
+    expect(noteLines("Someone wrote in it first: yours is a new note")).toBe(3);
+    // A word longer than a line breaks inside it (break-words).
+    expect(noteLines("x".repeat(30))).toBe(2);
+    expect(noteLines("Undone · 1 kept: " + "y".repeat(30))).toBe(3);
+    expect(noteFits("Kept 2 locked · Already tidy")).toBe(true);
+  });
+
+  it("cuts a teammate's long name short with an ellipsis", () => {
+    expect(NOTE_NAME_MAX).toBe(10);
+    expect(noteName("Sam")).toBe("Sam");
+    expect(noteName("Alexandria")).toBe("Alexandria");
+    expect(noteName("Alexandra Montgomery-Smith")).toBe("Alexandra…");
+    // Never an ellipsis after a space, nor half a character.
+    expect(noteName("Mary Ann Lee")).toBe("Mary Ann…");
+    expect(noteName("Jo Ann Smithers")).toBe("Jo Ann Sm…");
+    expect(noteName("Zoë 🦊🦊🦊🦊🦊🦊🦊")).toBe("Zoë 🦊🦊🦊🦊🦊…");
   });
 });

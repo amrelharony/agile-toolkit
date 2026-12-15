@@ -20,6 +20,7 @@ import {
   ClipboardPaste,
   CreditCard,
   Dices,
+  Eye,
   FoldHorizontal,
   FoldVertical,
   GitBranchPlus,
@@ -29,6 +30,7 @@ import {
   ListPlus,
   Minus,
   Plus,
+  RotateCcw,
   Scissors,
   Send,
   SquareDashedMousePointer,
@@ -39,7 +41,11 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import type { WhiteboardObject, WhiteboardTable } from "@/lib/stores/workspace-types";
+import type {
+  WhiteboardObject,
+  WhiteboardTable,
+  WhiteboardVoting,
+} from "@/lib/stores/workspace-types";
 import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
@@ -53,6 +59,8 @@ import {
 import { isHoldingFrame } from "../lib/frame-membership";
 import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
 import { isSendable } from "../lib/canvas-handoffs";
+import { newRoundPatch } from "../lib/vote-stats";
+import { useNewRoundTooSoon } from "../hooks/use-new-round-guard";
 import { useCanvasStore } from "../use-canvas-store";
 import { keepProportionsShown, keepsShapeByDefault } from "../lib/resize-proportions";
 import { useTableEdit } from "../hooks/use-table-edit";
@@ -289,7 +297,8 @@ function SwitchRow({
  * Alt-drag, once), Tidy contents, Select contents, Delete with contents and
  * the colour its new stickies take, a card's details, a
  * connector's Reconnect start and end, a mind-map node's Add child, Add
- * sibling and Promote, and a
+ * sibling and Promote, a timer's Pin to header (for the board's
+ * facilitators), and a
  * table's rows, columns and column widths for one of those; Keep
  * proportions and Select more; a random sticky's pick, Send to… (for
  * stickies and cards) and the AI insights where they are offered. Each
@@ -305,6 +314,8 @@ export function MoreSheet({
   onDistribute,
   onPickRandomSticky,
   onSendTo,
+  onPinTimer,
+  onDotVote,
   onOpenAi,
 }: {
   boardId: string;
@@ -317,6 +328,10 @@ export function MoreSheet({
   onPickRandomSticky?: () => void;
   /** Send to… for the selection's stickies and cards (its owner's board only). */
   onSendTo?: () => void;
+  /** Pin to header for the one timer selected (the board's facilitators only). */
+  onPinTimer?: () => void;
+  /** Dot vote… on the selected stickies or frames (the board's facilitators only). */
+  onDotVote?: () => void;
   /** The AI insights (not on the guest board). */
   onOpenAi?: () => void;
 }) {
@@ -357,12 +372,24 @@ export function MoreSheet({
   const node = one?.type === "mindMapNode" ? one : null;
   const connector = one?.type === "connector" ? one : null;
   const table = one?.type === "table" ? one : null;
+  const timer = one?.type === "timer" ? one : null;
+  const votes = selection.filter((o): o is WhiteboardVoting => o.type === "voting");
+  const hiddenVotes = votes.filter((v) => !v.revealed);
+  // Reveal turns into New round under the thumb as a teammate's reveal
+  // lands while this is open: a tap as it does is Reveal's, and clears
+  // nobody's votes (it only closes the sheet, as Reveal would).
+  const newRoundTooSoon = useNewRoundTooSoon(
+    votes.length > 0 && hiddenVotes.length === 0,
+    votes.map((v) => v.id)
+  );
   const setReconnecting = useCanvasStore((s) => s.setReconnecting);
   const grouped = selection.some((o) => o.groupId);
   const bookmarked = !!frame && (bookmarks ?? []).includes(frame.id);
   // Paste style waits for a style copied first (Copy style).
   const styleCopied = useCanvasStore((s) => s.styleClip !== null);
-  const hasLink = objectMenuFacts(selection, false).hasLink;
+  const facts = objectMenuFacts(selection, false);
+  const hasLink = facts.hasLink;
+  const voteable = facts.dotVote === true;
 
   return (
     <CanvasSheet
@@ -561,6 +588,32 @@ export function MoreSheet({
               />
             </Section>
           )}
+          {votes.length > 0 && (
+            // The round's one action, as on the vote and the bar: Reveal
+            // while any is hidden, then New round. A locked vote's too.
+            <Section title="Vote">
+              {hiddenVotes.length > 0 ? (
+                <Tile
+                  label="Reveal votes"
+                  icon={Eye}
+                  onClick={run(() =>
+                    edit.patchStyles(
+                      hiddenVotes.map((v) => ({ id: v.id, patch: { revealed: true } }))
+                    )
+                  )}
+                />
+              ) : (
+                <Tile
+                  label="New round"
+                  icon={RotateCcw}
+                  onClick={run(() => {
+                    if (newRoundTooSoon()) return;
+                    edit.patchStyles(votes.map((v) => ({ id: v.id, patch: newRoundPatch(v) })));
+                  })}
+                />
+              )}
+            </Section>
+          )}
           {connector && (
             // Each waits for a tap on the object that end goes to.
             <Section title="Connector">
@@ -608,9 +661,30 @@ export function MoreSheet({
               }}
             />
           )}
-          {onPickRandomSticky && (
+          {timer && onPinTimer && (
+            // The board's session timer takes its time and label, for
+            // everyone; a locked timer's too (it changes nothing on it).
+            <Section title="Timer">
+              <Tile
+                label={actions.pinTimer.label}
+                icon={actions.pinTimer.icon}
+                onClick={run(onPinTimer)}
+              />
+            </Section>
+          )}
+          {(onPickRandomSticky || (onDotVote && voteable)) && (
             <Section title="Stickies">
-              <Tile label="Pick a random sticky" icon={Dices} onClick={run(onPickRandomSticky)} />
+              {onPickRandomSticky && (
+                <Tile label="Pick a random sticky" icon={Dices} onClick={run(onPickRandomSticky)} />
+              )}
+              {onDotVote && voteable && (
+                // Takes the board's one sheet slot from this one.
+                <Tile
+                  label={actions.dotVote.label}
+                  icon={actions.dotVote.icon}
+                  onClick={onDotVote}
+                />
+              )}
             </Section>
           )}
           {onSendTo && selection.some(isSendable) && (

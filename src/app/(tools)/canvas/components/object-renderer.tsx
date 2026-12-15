@@ -105,6 +105,15 @@ interface ObjectRendererProps {
    */
   childCount?: number;
   dropTarget?: boolean;
+  /** An Eraser's drag has crossed this pen stroke: it fades until the drag ends. */
+  erasing?: boolean;
+  /**
+   * A dot vote on a sticky (hooks/use-dot-vote): this person's dots on it
+   * while they place dots, and the count it shows while a vote covers it.
+   * Numbers, worked out upstream (canvas-world-layer), so the memo holds.
+   */
+  dotsMine?: number;
+  dotsCount?: number;
 }
 
 /**
@@ -139,6 +148,9 @@ function ObjectRendererImpl({
   lowDetail = false,
   childCount = 0,
   dropTarget = false,
+  erasing = false,
+  dotsMine,
+  dotsCount,
 }: ObjectRendererProps) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const use = (patch: Partial<WhiteboardObject>, change?: ClockChange) =>
@@ -157,6 +169,9 @@ function ObjectRendererImpl({
           onStickyNext={readOnly ? undefined : onStickyNext}
           stickyNextNeedsText={stickyNextNeedsText}
           lowDetail={lowDetail}
+          dotsMine={dotsMine}
+          dotsCount={dotsCount}
+          selfId={selfId}
         />
       );
 
@@ -208,7 +223,14 @@ function ObjectRendererImpl({
       return <LineObject object={o} selected={selected} onPointerDown={onPointerDown} />;
 
     case "freehand":
-      return <FreehandObject object={o} selected={selected} onPointerDown={onPointerDown} />;
+      return (
+        <FreehandObject
+          object={o}
+          selected={selected}
+          onPointerDown={onPointerDown}
+          erasing={erasing}
+        />
+      );
 
     case "image":
       return <ImageObject object={o} selected={selected} onPointerDown={onPointerDown} />;
