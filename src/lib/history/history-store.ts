@@ -238,3 +238,30 @@ export const useHistoryStore = create<HistoryStore>()(
 );
 
 otherTabs.follow(useHistoryStore);
+
+/**
+ * For a "cleared" message that reached this tab late (clear-local-data.ts,
+ * scope "tab"): drop what was logged before the clear, and keep what other
+ * tabs have logged since. The stored log is read first, since this tab may
+ * have missed their saves while it was frozen; then the kept events are
+ * saved, and the open tabs follow. With nothing kept, the key is removed,
+ * as for any clear.
+ */
+export function forgetHistoryLoggedBefore(clearedAt: number): void {
+  // Synchronous with localStorage, and a read writes nothing back.
+  void useHistoryStore.persist.rehydrate();
+  const kept = useHistoryStore.getState().events.filter((e) => {
+    const at = Date.parse(e.occurredAt);
+    return Number.isFinite(at) && at > clearedAt;
+  });
+  if (kept.length > 0) {
+    useHistoryStore.setState({ events: kept, lastSyncAt: null });
+    return;
+  }
+  useHistoryStore.getState().clearAll();
+  try {
+    window.localStorage.removeItem(STORE_KEY);
+  } catch {
+    /* storage blocked: nothing stored to remove */
+  }
+}

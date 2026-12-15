@@ -1,4 +1,4 @@
-import { useHistoryStore } from "@/lib/history/history-store";
+import { forgetHistoryLoggedBefore, useHistoryStore } from "@/lib/history/history-store";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { resetCloudPersistedRegistry } from "@/lib/sync/use-cloud-persisted";
 import { clearVipHint } from "@/lib/vip/hint";
@@ -18,12 +18,21 @@ import { clearVipHint } from "@/lib/vip/hint";
  * In-memory state is NOT fully reset here. Most stores are registered with
  * the cloud sync engine, and resetting e.g. the workspace store while the
  * engine still runs would push tombstones that wipe the owner's cloud copy.
- * Removing storage keys never notifies a store, so it is safe whatever the
- * engine is doing. Every caller therefore reloads right afterwards, which
- * drops the in-memory copies; only the stores that hold sensitive data or
- * would otherwise write themselves straight back are reset first. Other
- * open tabs do the same for themselves when told (see
+ * Removing storage keys doesn't notify any store in THIS tab, so it is safe
+ * whatever this tab's engine is doing. Every caller therefore reloads right
+ * afterwards, which drops the in-memory copies; only the stores that hold
+ * sensitive data or would otherwise write themselves straight back are
+ * reset first. Other open tabs do the same for themselves when told (see
  * installLocalDataChannelListener).
+ *
+ * Other tabs DO see the removals, before that message: the tool stores
+ * (createPersistedStore) and the history store follow another tab's
+ * changes to their keys (stores/follow-other-tabs.ts), so a removed key
+ * puts them back to their starting state in memory at once. That reset is
+ * not an edit and never marks a blob for a cloud push. But a blob adapter
+ * that was already dirty in such a tab, with the owner's sync running
+ * there, is still pushed by the engine's flush on the reload that follows,
+ * and it sends the starting state with that edit on top.
  */
 
 export const LOCAL_DATA_CHANNEL = "agile-toolkit:local-data";
@@ -86,11 +95,16 @@ export function forgetLocalDataInMemory(): void {
 
 type ClearedMessage = { type: "cleared"; at?: number };
 
+/** A late message (not `fresh`) says when the clear happened. */
+type ClearedInfo = { fresh: boolean; clearedAt?: number };
+
 /**
- * The stores clearLocalWorkspaceData() resets in memory (history, BYOK
- * keys): the only localStorage keys a "tab"-scoped clear removes.
+ * The localStorage keys a "tab"-scoped clear removes: what the BYOK store,
+ * reset in memory here, may have written. The history store, reset here
+ * too, is handled by forgetHistoryLoggedBefore: the other tabs read its
+ * key, so removing it would erase what they logged after the clear.
  */
-const RESET_STORE_KEYS: readonly string[] = ["agile-toolkit:history", "agile-toolkit:llm"];
+const RESET_STORE_KEYS: readonly string[] = ["agile-toolkit:llm"];
 
 /**
  * A "cleared" message older than this reached a tab that was frozen in the
@@ -184,10 +198,11 @@ function removeKeys(getStorage: () => Storage, keys: readonly string[]): void {
  *    tab's sessionStorage.
  *  - "tab": a late "cleared" message (see FRESH_CLEAR_MS). Reset this tab's
  *    in-memory stores and sweep its own sessionStorage, but remove from
- *    localStorage only what those stores may have written back.
+ *    localStorage only what those stores may have written back. `clearedAt`
+ *    is when the clear happened: history logged since then is kept.
  */
 export function clearLocalWorkspaceData(
-  opts: { broadcast?: boolean; scope?: "browser" | "tab" } = {}
+  opts: { broadcast?: boolean; scope?: "browser" | "tab"; clearedAt?: number } = {}
 ): void {
   if (typeof window === "undefined") return;
 
@@ -197,7 +212,11 @@ export function clearLocalWorkspaceData(
   // - llm: BYOK API keys ("device" mode keeps them in localStorage)
   // - cloud-persisted registry: in-memory snapshots of per-key blobs
   // - registered resets: Amr's mind, when he is on the page
-  attempt(() => useHistoryStore.getState().clearAll());
+  attempt(() =>
+    opts.scope === "tab"
+      ? forgetHistoryLoggedBefore(opts.clearedAt ?? Date.now())
+      : useHistoryStore.getState().clearAll()
+  );
   attempt(() => useLlmStore.getState().clearAll());
   attempt(() => resetCloudPersistedRegistry());
   forgetLocalDataInMemory();
@@ -229,8 +248,8 @@ export function clearLocalWorkspaceData(
  *    events when its sync status flips on SIGNED_OUT).
  * So reset this tab's sensitive stores and sweep, then reload.
  */
-function clearThisTabAndReload({ fresh }: { fresh: boolean }): void {
-  clearLocalWorkspaceData({ broadcast: false, scope: fresh ? "browser" : "tab" });
+function clearThisTabAndReload({ fresh, clearedAt }: ClearedInfo): void {
+  clearLocalWorkspaceData({ broadcast: false, scope: fresh ? "browser" : "tab", clearedAt });
   window.location.reload();
 }
 
@@ -239,7 +258,7 @@ function clearThisTabAndReload({ fresh }: { fresh: boolean }): void {
  * Returns the uninstaller. Mounted once from the app header.
  */
 export function installLocalDataChannelListener(
-  onCleared: (info: { fresh: boolean }) => void = clearThisTabAndReload
+  onCleared: (info: ClearedInfo) => void = clearThisTabAndReload
 ): () => void {
   const ch = getChannel();
   if (!ch) return () => {};
@@ -259,7 +278,7 @@ export function installLocalDataChannelListener(
     // Same machine, same clock. A message without a timestamp (an older
     // build in another tab) counts as fresh.
     const fresh = typeof data.at !== "number" || Math.abs(Date.now() - data.at) < FRESH_CLEAR_MS;
-    onCleared({ fresh });
+    onCleared(fresh ? { fresh } : { fresh, clearedAt: data.at });
   };
   ch.addEventListener("message", onMessage);
   return () => ch.removeEventListener("message", onMessage);
