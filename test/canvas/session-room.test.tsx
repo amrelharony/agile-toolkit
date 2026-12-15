@@ -28,6 +28,7 @@ import {
   changeSession,
   defaultSession,
   savedSession,
+  type SessionMessage,
   type WhiteboardSession,
 } from "@/lib/whiteboard/session";
 import {
@@ -334,6 +335,67 @@ describe("the record on the wire", () => {
     sessionPeer("cofa", channel, { session: live });
     await run(channel);
     expect(useBoardSessionStore.getState().session).toEqual(live);
+  });
+
+  it("the owner takes the room's newer record from a plain guest's answer, and sends no epoch over it", async () => {
+    const live = ownerRecord({ epoch: 5, timer: { endsAt: 9 }, updatedBy: "cofa" });
+    const { channel } = mount({ me: "owner", anchor: "owner", saved: ownerRecord() });
+    const sent: SessionMessage[] = [];
+    channel.subscribe("spy", "whiteboard:session", (m) => sent.push(m as SessionMessage));
+    // Only Sam is here: no co-facilitator, so the answer is his to hand on.
+    const sam = sessionPeer("sam", channel, { session: live });
+    await run(channel);
+    expect(sent.filter((m) => m.for === "owner").map((m) => m.by)).toEqual(["sam"]);
+    expect(useBoardSessionStore.getState().session).toEqual(live);
+    // Nothing went out past the room's epoch: the timer runs on for everyone.
+    expect(sent.filter((m) => m.by === "owner").every((m) => m.session.epoch <= 5)).toBe(true);
+    expect(sam.session).toEqual(live);
+  });
+
+  it("the owner's phone takes its own later change from a guest, over the older copy it saved", async () => {
+    // The laptop turned authors off (epoch 3) and left; the guests kept it.
+    const laptop = ownerRecord({ epoch: 3, settings: { showAuthors: false }, updatedBy: "owner" });
+    const { channel } = mount({ me: "owner", anchor: "owner", saved: ownerRecord() });
+    const sent: SessionMessage[] = [];
+    channel.subscribe("spy", "whiteboard:session", (m) => sent.push(m as SessionMessage));
+    sessionPeer("gus", channel, { session: laptop });
+    await run(channel);
+    expect(useBoardSessionStore.getState().session).toEqual(laptop);
+    expect(sent.filter((m) => m.by === "owner").every((m) => m.session.epoch <= 3)).toBe(true);
+  });
+
+  it("the owner's board takes a newer record its cloud copy brings, the live run kept", async () => {
+    const { channel } = mount({ me: "owner", anchor: "owner", saved: ownerRecord() });
+    await run(channel, 20);
+    act(() => void changeBoardSession({ timer: { endsAt: 9 } }));
+    const timerEpoch = useBoardSessionStore.getState().session!.epoch;
+    expect(timerEpoch).toBe(3);
+    // The laptop's change (epoch 5) lands in the board's saved copy.
+    const laptop = savedSession(
+      ownerRecord({ epoch: 5, settings: { showAuthors: false }, updatedAt: 4000 })
+    );
+    act(() => {
+      const ws = useWorkspaceStore.getState();
+      ws.upsertWhiteboard({ ...ws.whiteboards![0], session: laptop });
+    });
+    expect(useBoardSessionStore.getState().session).toEqual({
+      ...laptop,
+      updatedAt: 0,
+      timer: { endsAt: 9 },
+    });
+    // This device's next change builds on it, and saves over nothing newer.
+    act(() => void changeBoardSession({ facilitators: ["cofa", "sam"] }));
+    expect(useWorkspaceStore.getState().whiteboards?.[0]?.session).toMatchObject({
+      epoch: 6,
+      settings: { showAuthors: false },
+      facilitators: ["cofa", "sam"],
+    });
+    // An older copy changes nothing.
+    act(() => {
+      const ws = useWorkspaceStore.getState();
+      ws.upsertWhiteboard({ ...ws.whiteboards![0], session: savedSession(ownerRecord()) });
+    });
+    expect(useBoardSessionStore.getState().session).toMatchObject({ epoch: 6 });
   });
 
   it("the owner saves the lasting part with the board, never the live run", async () => {

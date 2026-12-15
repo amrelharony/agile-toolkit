@@ -13,6 +13,7 @@ import {
   MAX_FACILITATORS,
   answerDelayMs,
   authorise,
+  authoriseReceived,
   authorsShown,
   changeSession,
   chunked,
@@ -214,6 +215,21 @@ describe("who may change what", () => {
     expect(authorise(record({ epoch: 5, updatedBy: "owner" }), forged, "owner", null)).toBe(false);
   });
 
+  it("a record handed on is judged by who made it: a relay is as good as the change it carries", () => {
+    // Sam, no facilitator, hands on the owner's change and a co-facilitator's.
+    const owners = next({ settings: { showAuthors: false } }, "owner");
+    const cofas = next({ timer: { endsAt: 9 } }, "cofa");
+    expect(authorise(owners, prev, "sam", "owner")).toBe(false);
+    expect(authoriseReceived(owners, prev, "sam", "owner")).toBe(true);
+    expect(authoriseReceived(cofas, prev, "sam", "owner")).toBe(true);
+    // A change its maker may not make stays out, whoever hands it on.
+    const cofaNaming = next({ facilitators: ["cofa", "sam"] }, "cofa");
+    expect(authoriseReceived(cofaNaming, prev, "sam", "owner")).toBe(false);
+    expect(authoriseReceived(next({ timer: { endsAt: 9 } }, "gus"), prev, "sam", "owner")).toBe(
+      false
+    );
+  });
+
   it("says who runs the board: the owner and the co-facilitators", () => {
     expect(isFacilitator(prev, "owner", null)).toBe(true);
     expect(isFacilitator(prev, "cofa", null)).toBe(true);
@@ -320,11 +336,16 @@ describe("the open board's record", () => {
     openBoardSession({ boardId: BOARD, selfId: "gus", anchorOwnerId: "owner" });
     expect(receiveBoardSession(record({ epoch: 3 }), "sam")).toBe("taken");
     expect(receiveBoardSession(record({ epoch: 2 }), "owner")).toBe("stale");
-    expect(receiveBoardSession(record({ epoch: 4, facilitators: ["gus"] }), "sam")).toBe(
-      "rejected"
-    );
+    // Sam's own change to who runs the board: not his to make.
+    expect(
+      receiveBoardSession(record({ epoch: 4, facilitators: ["gus"], updatedBy: "sam" }), "sam")
+    ).toBe("rejected");
     expect(receiveBoardSession(record({ epoch: 4, ownerId: "sam" }), "sam")).toBe("rejected");
     expect(useBoardSessionStore.getState().session?.epoch).toBe(3);
+    // The owner's change, handed on by Sam: taken.
+    expect(receiveBoardSession(record({ epoch: 4, settings: { showAuthors: false } }), "sam")).toBe(
+      "taken"
+    );
   });
 
   it("the owner wins the room back over a record it rejects", () => {

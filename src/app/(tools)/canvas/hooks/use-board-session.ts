@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { Whiteboard } from "@/lib/stores/workspace-types";
 import {
   authorsShown,
   isFacilitator,
@@ -12,6 +13,7 @@ import {
   type WhiteboardSession,
 } from "@/lib/whiteboard/session";
 import {
+  adoptSavedSession,
   changeBoardSession,
   closeBoardSession,
   openBoardSession,
@@ -75,6 +77,22 @@ export function useBoardSessionHost(opts: {
       if (st.session !== prev.session) save(st.session);
     });
   }, [boardId, selfId, mine]);
+  // The board's saved record changing under the open one (the owner's
+  // change on another device, pulled after this one opened the board):
+  // a newer one is taken, or this device's next change would save its
+  // older settings over it.
+  useEffect(() => {
+    if (!mine) return;
+    const savedOf = (boards: readonly Whiteboard[] | undefined) =>
+      (boards ?? []).find((b) => b.id === boardId)?.session;
+    return useWorkspaceStore.subscribe((ws, prev) => {
+      if (ws.whiteboards === prev.whiteboards) return;
+      const saved = savedOf(ws.whiteboards);
+      if (!saved || saved === savedOf(prev.whiteboards)) return;
+      const restored = restoreSession(saved, boardId);
+      if (restored) adoptSavedSession(restored);
+    });
+  }, [boardId, mine]);
 }
 
 /** One value of the open board's session. */

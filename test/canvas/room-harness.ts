@@ -32,7 +32,7 @@ import {
 import {
   JOIN_CHUNK,
   answerDelayMs,
-  authorise,
+  authoriseReceived,
   chunked,
   compareSessions,
   isFacilitator,
@@ -247,7 +247,7 @@ export class SessionPeer extends Peer {
     if (msg.for !== undefined) this.hold(msg.for, "session");
     const prev = this.session;
     if (prev && compareSessions(msg.session, prev) <= 0) return;
-    if (!authorise(msg.session, prev, msg.by, this.opts.anchor ?? null)) return;
+    if (!authoriseReceived(msg.session, prev, msg.by, this.opts.anchor ?? null)) return;
     this.session = msg.session;
   }
 

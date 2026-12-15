@@ -289,6 +289,26 @@ export function authorise(
   return ownerScope(next) === ownerScope(prev);
 }
 
+/**
+ * Whether a record that came over the wire from `by` may replace `prev`:
+ * `by` may make it (authorise), or `by` only hands it on (a join's or a
+ * session request's answer, a co-facilitator's heartbeat) and the one who
+ * made it, its `updatedBy`, may. A relay is as good as the change it
+ * carries: otherwise the owner back in a room that ran on without it
+ * rejects the room's record whenever a plain guest answers, and its
+ * re-send puts its own older copy over the room's. Both ids are the
+ * sender's claim, as `by` always was.
+ */
+export function authoriseReceived(
+  next: WhiteboardSession,
+  prev: WhiteboardSession | null,
+  by: string,
+  anchorOwnerId?: string | null
+): boolean {
+  if (authorise(next, prev, by, anchorOwnerId)) return true;
+  return next.updatedBy !== by && authorise(next, prev, next.updatedBy, anchorOwnerId);
+}
+
 /** The board's owner as this client takes it: the anchor, else the record's. */
 export function sessionOwner(
   session: WhiteboardSession | null,
