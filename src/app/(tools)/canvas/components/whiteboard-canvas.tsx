@@ -167,7 +167,8 @@ import { KeyboardProxy } from "./keyboard-proxy";
 import { EditAccessoryBar } from "./edit-accessory-bar";
 import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
 import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
-import { useBoardSessionHost } from "../hooks/use-board-session";
+import { useAuthorsShown, useBoardSessionHost } from "../hooks/use-board-session";
+import { AuthorTag, authorOf } from "./author-tag";
 
 /**
  * The sheets that stay open beside a compact board, which stays in use
@@ -622,6 +623,7 @@ export function WhiteboardCanvas({
     selfId: roomUserId,
     anchorOwnerId: isGuest ? (ownerId ?? null) : (ownerId ?? roomUserId),
   });
+  const authorsShown = useAuthorsShown();
 
   const channelName = boardId ? `tool:canvas:presence:${boardId}` : null;
   // R11-fix: unify identities. useCanvasRoom uses localStorage-backed
@@ -897,6 +899,13 @@ export function WhiteboardCanvas({
   // The status slot's one line (lib/pick-status) and its button.
   const setTagFilter = useCanvasStore((s) => s.setTagFilter);
   const boardNote = useBoardNote();
+  // Who wrote the one sticky selected, for a compact board's status
+  // ("1 selected · by Sam"), where the board shows authors.
+  const selectionAuthor = useMemo(() => {
+    if (!authorsShown || selectedObjects.length !== 1) return null;
+    const only = selectedObjects[0];
+    return only.type === "sticky" ? authorOf(only) : null;
+  }, [authorsShown, selectedObjects]);
   const boardStatus = useBoardStatus({
     readOnly,
     tool,
@@ -907,6 +916,7 @@ export function WhiteboardCanvas({
       : null,
     spotlight: shownSpotlight !== null,
     selectionCount: selectedObjects.length,
+    selectionAuthor,
     presenting: presentationFrameIndex !== null,
     timesUp: timesUpStatus,
     note: boardNote,
@@ -3087,6 +3097,14 @@ export function WhiteboardCanvas({
       {/* Laser trails, this person's and their teammates' (guests see them
           too): over the board and the presentation's lightbox. */}
       <LaserLayer camera={camera} reduced={reducedMotion} />
+      {/* Who wrote the sticky a mouse rests on: one tag, in screen space. */}
+      <AuthorTag
+        viewportRef={viewportRef}
+        camera={camera}
+        objectsById={objectsById}
+        enabled={authorsShown && presentationFrameIndex === null}
+        editingObjectId={editingObjectId}
+      />
 
       {/* Cursor-chat composer — extracted into its own component so
           per-keystroke setState doesn't re-render the entire canvas

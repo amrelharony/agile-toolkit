@@ -1,0 +1,267 @@
+/**
+ * Who wrote a sticky (Canvas round 2, PR 13). Before, nothing on the
+ * board said. Now, where the board shows authors (the owner's "Show who
+ * wrote stickies" in the Board menu, the board session's setting, on
+ * unless a retro template made the board, and never in private writing):
+ *
+ * - with a mouse (1440 x 900), resting on a sticky for about 600 ms shows
+ *   ONE tag over it, "by Sam", in screen space; a press takes it away,
+ *   and a finger never brings it;
+ * - on a phone (375 x 812), the selection's status reads
+ *   "1 selected · by Sam".
+ *
+ * The name is the one the sticky carries, else the room's name for its
+ * maker. Only the owner sees the toggle.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { pointerAt, stubBoardLayout } from "./touch-harness";
+import { stickyFixture } from "./object-fixtures";
+
+vi.mock("@/lib/auth/auth-provider", () => ({
+  useAuthOptional: () => ({ status: "anonymous", user: null }),
+}));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: Object.assign(vi.fn(), {
+    info: vi.fn(),
+    error: vi.fn(),
+    success: vi.fn(),
+    dismiss: vi.fn(),
+  }),
+}));
+vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+vi.mock("@/lib/history/use-history-logger", () => ({
+  useHistoryLogger: () => ({ log: vi.fn() }),
+}));
+
+import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import { ToolbarTop } from "@/app/(tools)/canvas/components/toolbar-top";
+import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
+import { AUTHOR_HOVER_MS } from "@/app/(tools)/canvas/components/author-tag";
+import {
+  applyTemplateDefaults,
+  setShowAuthors,
+} from "@/app/(tools)/canvas/hooks/use-board-session";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
+import { useBoardPeopleStore } from "@/app/(tools)/canvas/lib/board-people";
+import { dismissBoardNote } from "@/app/(tools)/canvas/lib/board-note";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { defaultSession } from "@/lib/whiteboard/session";
+import {
+  changeBoardSession,
+  closeBoardSession,
+  openBoardSession,
+  receiveBoardSession,
+  useBoardSessionStore,
+} from "@/lib/whiteboard/session-store";
+import { RETRO_TEMPLATES } from "@/lib/whiteboard/template-pack";
+import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
+
+const BOARD = "board-authors";
+
+const bySam = stickyFixture({
+  id: "sam-note",
+  boardId: BOARD,
+  x: 100,
+  y: 100,
+  w: 200,
+  h: 160,
+  createdBy: "sam-room",
+  createdByName: "Sam",
+}) as WhiteboardObject;
+/** Made by Ana, with no name stamped on it: the room names her. */
+const byAna = stickyFixture({
+  id: "ana-note",
+  boardId: BOARD,
+  x: 400,
+  y: 100,
+  w: 200,
+  h: 160,
+  createdBy: "ana-room",
+}) as WhiteboardObject;
+
+let restoreLayout: () => void;
+
+beforeEach(() => {
+  restoreLayout = stubBoardLayout();
+  localStorage.clear();
+  dismissBoardNote();
+  useBoardChromeStore.setState({ sheet: null, selectMore: false });
+  useWorkspaceStore.setState({
+    whiteboardObjects: [bySam, byAna],
+    whiteboards: [{ id: BOARD, name: "Board", createdAt: "2026-12-01", updatedAt: "2026-12-01" }],
+  });
+  useCanvasStore.setState({
+    activeBoardId: BOARD,
+    selection: [],
+    tool: "select",
+    editingObjectId: null,
+    camera: { x: 0, y: 0, zoom: 1 },
+    presentationFrameIndex: null,
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  closeBoardSession(BOARD);
+  restoreLayout();
+  localStorage.clear();
+  document.documentElement.removeAttribute(FORCE_COMPACT_ATTR);
+  useCanvasStore.setState({ activeBoardId: null });
+});
+
+const renderBoard = () =>
+  render(
+    <BoardPortalHost>
+      <WhiteboardCanvas boardId={BOARD} />
+    </BoardPortalHost>
+  );
+
+const stickyEl = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-canvas-object-id="${id}"]`)!;
+
+const rest = () => act(() => new Promise((r) => setTimeout(r, AUTHOR_HOVER_MS + 50)));
+
+describe("with a mouse (1440 x 900)", () => {
+  beforeEach(() => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1440 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 900 });
+  });
+
+  it("resting on a sticky shows one tag over it, by its writer, after about 600 ms", async () => {
+    renderBoard();
+    fireEvent(stickyEl("sam-note"), pointerAt("pointermove", "mouse", 150, 150));
+    await act(() => new Promise((r) => setTimeout(r, AUTHOR_HOVER_MS - 200)));
+    expect(screen.queryByTestId("author-tag")).toBeNull();
+    await rest();
+    const tags = screen.getAllByTestId("author-tag");
+    expect(tags).toHaveLength(1);
+    expect(tags[0]).toHaveTextContent("by Sam");
+    // Over the sticky's top edge, in screen space, and never in the way.
+    expect(tags[0]).toHaveClass("pointer-events-none", "absolute", "-translate-y-full");
+    expect(tags[0]).toHaveStyle({ left: "100px", top: "96px" });
+    // A press takes it away.
+    fireEvent(stickyEl("sam-note"), pointerAt("pointerdown", "mouse", 150, 150, { buttons: 1 }));
+    expect(screen.queryByTestId("author-tag")).toBeNull();
+  });
+
+  it("names a writer the sticky has no name for as the room knows them", async () => {
+    useBoardPeopleStore.setState({
+      key: "test",
+      people: new Map([
+        ["ana-p", { id: "ana-p", name: "Ana", color: "#a78bfa", roomId: "ana-room" }],
+      ]),
+      byRoomId: new Map([
+        ["ana-room", { id: "ana-p", name: "Ana", color: "#a78bfa", roomId: "ana-room" }],
+      ]),
+    });
+    renderBoard();
+    // The board publishes its own people as it mounts: Ana joins them.
+    act(() =>
+      useBoardPeopleStore.setState({
+        byRoomId: new Map([
+          ["ana-room", { id: "ana-p", name: "Ana", color: "#a78bfa", roomId: "ana-room" }],
+        ]),
+      })
+    );
+    fireEvent(stickyEl("ana-note"), pointerAt("pointermove", "mouse", 450, 150));
+    await rest();
+    expect(screen.getByTestId("author-tag")).toHaveTextContent("by Ana");
+  });
+
+  it("never comes for a finger", async () => {
+    renderBoard();
+    fireEvent(stickyEl("sam-note"), pointerAt("pointermove", "touch", 150, 150));
+    await rest();
+    expect(screen.queryByTestId("author-tag")).toBeNull();
+  });
+
+  it("is off where the owner turned authors off, and in private writing", async () => {
+    renderBoard();
+    act(() => void setShowAuthors(false));
+    fireEvent(stickyEl("sam-note"), pointerAt("pointermove", "mouse", 150, 150));
+    await rest();
+    expect(screen.queryByTestId("author-tag")).toBeNull();
+    // On again, but private writing on (PR 16's slot): still nobody named.
+    act(
+      () =>
+        void changeBoardSession({ settings: { showAuthors: true }, privateWriting: { on: true } })
+    );
+    fireEvent(stickyEl("ana-note"), pointerAt("pointermove", "mouse", 450, 150));
+    fireEvent(stickyEl("sam-note"), pointerAt("pointermove", "mouse", 150, 150));
+    await rest();
+    expect(screen.queryByTestId("author-tag")).toBeNull();
+  });
+
+  it("the owner's Board menu has Show who wrote stickies; a guest's board none", () => {
+    openBoardSession({ boardId: BOARD, selfId: "me", anchorOwnerId: "me" });
+    render(<ToolbarTop />);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Board" }), {
+      button: 0,
+      pointerType: "mouse",
+    });
+    const item = screen.getByRole("menuitemcheckbox", { name: "Show who wrote stickies" });
+    expect(item).toHaveAttribute("aria-checked", "true");
+    act(() => {
+      fireEvent.click(item);
+    });
+    expect(useBoardSessionStore.getState().session?.settings.showAuthors).toBe(false);
+    cleanup();
+    closeBoardSession(BOARD);
+
+    openBoardSession({ boardId: BOARD, selfId: "gus", anchorOwnerId: "me" });
+    receiveBoardSession(defaultSession(BOARD, "me"), "me");
+    render(<ToolbarTop />);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Board" }), {
+      button: 0,
+      pointerType: "mouse",
+    });
+    expect(screen.queryByRole("menuitemcheckbox", { name: "Show who wrote stickies" })).toBeNull();
+  });
+});
+
+describe("on a phone (375 x 812)", () => {
+  beforeEach(() => {
+    localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 375 });
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 812 });
+  });
+
+  const slot = () => screen.getByTestId("board-status-slot");
+
+  it("the selection's status says who wrote the one sticky selected", () => {
+    renderBoard();
+    act(() => useCanvasStore.getState().setSelection(["sam-note"]));
+    expect(slot()).toHaveAttribute("data-status", "selection");
+    expect(slot().firstElementChild).toHaveTextContent(/^1 selected · by Sam$/);
+    act(() => useCanvasStore.getState().setSelection(["sam-note", "ana-note"]));
+    expect(slot().firstElementChild).toHaveTextContent(/^2 selected$/);
+  });
+
+  it("says only the count where the board hides authors", () => {
+    renderBoard();
+    act(() => void setShowAuthors(false));
+    act(() => useCanvasStore.getState().setSelection(["sam-note"]));
+    expect(slot().firstElementChild).toHaveTextContent(/^1 selected$/);
+  });
+});
+
+describe("the setting's start", () => {
+  it("is off on a board a retro template made, and never over the owner's own choice", () => {
+    const retro = RETRO_TEMPLATES[0];
+    expect(retro.defaults?.showAuthors).toBe(false);
+    openBoardSession({ boardId: BOARD, selfId: "me", anchorOwnerId: "me" });
+    expect(applyTemplateDefaults(BOARD, retro.defaults)).toBe(true);
+    expect(useBoardSessionStore.getState().session?.settings.showAuthors).toBe(false);
+    closeBoardSession(BOARD);
+    openBoardSession({ boardId: BOARD, selfId: "me", anchorOwnerId: "me" });
+    setShowAuthors(true);
+    expect(applyTemplateDefaults(BOARD, retro.defaults)).toBe(false);
+    expect(useBoardSessionStore.getState().session?.settings.showAuthors).toBe(true);
+    // Another board's template, or one with no settings: nothing.
+    expect(applyTemplateDefaults("another", retro.defaults)).toBe(false);
+    expect(applyTemplateDefaults(BOARD, undefined)).toBe(false);
+  });
+});

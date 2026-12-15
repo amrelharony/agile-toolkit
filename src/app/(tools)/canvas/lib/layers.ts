@@ -88,6 +88,8 @@ export const BOARD_Z = {
   reactions: 9,
   /** AI cluster outlines. */
   clusters: 9,
+  /** Who wrote the sticky a mouse rests on (author-tag). */
+  authorTag: 9,
   /** Snap guides while dragging. */
   alignGuides: 10,
   /** The align and distribute bar. */
@@ -175,6 +177,7 @@ export const IN_VIEWPORT_LAYERS = [
   "laser",
   "reactions",
   "clusters",
+  "authorTag",
   "alignGuides",
   "alignToolbar",
   "propertyPanel",

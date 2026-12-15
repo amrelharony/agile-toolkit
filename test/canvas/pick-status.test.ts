@@ -98,6 +98,19 @@ describe("pickStatus on a compact board", () => {
       text: "3 selected",
       action: { label: "Done", name: "Done, clear the selection" },
     });
+    // One sticky selected, where the board shows authors (PR 13): who wrote it.
+    expect(
+      pickStatus({ ...NONE, selectionCount: 1, selectionAuthor: "Sam" }, compact)
+    ).toMatchObject({
+      text: "1 selected · by Sam",
+      action: { label: "Done", name: "Done, clear the selection" },
+    });
+    expect(pickStatus({ ...NONE, selectionCount: 2, selectionAuthor: "Sam" }, compact)?.text).toBe(
+      "2 selected"
+    );
+    expect(pickStatus({ ...NONE, selectionCount: 1, selectionAuthor: null }, compact)?.text).toBe(
+      "1 selected"
+    );
     expect(pickStatus({ ...NONE, armedTool: "Pen" }, compact)).toMatchObject({
       text: "Pen on",
       action: { label: "Done", name: "Done, put Pen away" },

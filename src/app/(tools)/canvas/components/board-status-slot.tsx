@@ -69,6 +69,8 @@ export function useBoardStatus(params: {
   following: string | null;
   spotlight: boolean;
   selectionCount: number;
+  /** Who wrote the one sticky selected, where the board shows authors. */
+  selectionAuthor?: string | null;
   /** Presentation mode is on (only an open mic shows over the slides). */
   presenting: boolean;
   /** A timer's time just ran out (hooks/use-timer-alarm): its label. */
@@ -84,6 +86,7 @@ export function useBoardStatus(params: {
     following,
     spotlight,
     selectionCount,
+    selectionAuthor = null,
     presenting,
     timesUp = null,
     note = null,
@@ -111,6 +114,7 @@ export function useBoardStatus(params: {
           selectMore,
           frameAlone,
           selectionCount,
+          selectionAuthor,
           armedTool,
           tagFilter,
           presenting,
@@ -137,6 +141,7 @@ export function useBoardStatus(params: {
       selectMore,
       frameAlone,
       selectionCount,
+      selectionAuthor,
       armedTool,
       tagFilter,
       presenting,

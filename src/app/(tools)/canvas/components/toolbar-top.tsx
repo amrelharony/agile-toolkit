@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -24,6 +25,7 @@ import {
 import { useCanvasStore } from "../use-canvas-store";
 import { useAiPanel } from "../hooks/use-ai-panel";
 import { useBoardManagement } from "../hooks/use-board-management";
+import { setShowAuthors, useIsBoardOwner, useShowAuthorsSetting } from "../hooks/use-board-session";
 import type { VoiceInput } from "../hooks/use-voice-input";
 import {
   COARSE_SCROLL_FADE,
@@ -50,6 +52,8 @@ export function ToolbarTop({
 } = {}) {
   const { boards, board, switchBoard, createBoard, renameBoard, deleteBoard } =
     useBoardManagement();
+  const boardOwner = useIsBoardOwner();
+  const showAuthors = useShowAuthorsSetting();
   // The synced flag on wider screens, a sheet of its own on a compact board.
   const { open: showAIPanel, toggle: toggleAIPanel } = useAiPanel();
   const setPresentationFrameIndex = useCanvasStore((s) => s.setPresentationFrameIndex);
@@ -210,6 +214,19 @@ export function ToolbarTop({
                 <Trash2 aria-hidden="true" />
                 Delete board…
               </DropdownMenuItem>
+              {/* The board session's setting: the owner's alone. */}
+              {boardOwner && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuCheckboxItem
+                    checked={showAuthors}
+                    onCheckedChange={(on) => setShowAuthors(on === true)}
+                    className="cursor-pointer text-text"
+                  >
+                    Show who wrote stickies
+                  </DropdownMenuCheckboxItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
           {board && (

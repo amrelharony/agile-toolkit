@@ -47,6 +47,11 @@ export interface BoardStatusInput {
   frameAlone?: boolean;
   /** Objects selected. */
   selectionCount: number;
+  /**
+   * Who wrote the one sticky selected, where the board shows who wrote
+   * stickies (the board session's setting): "1 selected · by Sam".
+   */
+  selectionAuthor?: string | null;
   /** The armed tool's label (null on Select or Pan). */
   armedTool: string | null;
   /** The tags the board is filtered by. */
@@ -206,7 +211,10 @@ export function pickStatus(
   if (input.selectionCount > 0) {
     return {
       id: "selection",
-      text: `${input.selectionCount} selected`,
+      text:
+        input.selectionCount === 1 && input.selectionAuthor
+          ? `1 selected · by ${input.selectionAuthor}`
+          : `${input.selectionCount} selected`,
       action: { label: "Done", name: "Done, clear the selection" },
       announce: null,
     };

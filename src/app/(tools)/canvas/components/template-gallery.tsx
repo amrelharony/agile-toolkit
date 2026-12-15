@@ -31,6 +31,7 @@ import {
 import { canvasAuthor } from "../lib/canvas-author";
 import { asNewObject } from "../lib/create-object";
 import { askTextHeights } from "../lib/text-height";
+import { applyTemplateDefaults } from "../hooks/use-board-session";
 import { pushBoardSnapshot, takeBackBoardStep } from "../use-undo-stack";
 import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
 import { useCompactBoard } from "@/hooks/use-compact-board";
@@ -329,6 +330,9 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
         });
       },
     });
+    // A board made from it (it was empty) starts with its settings: a
+    // retro's notes say nobody's name. Never over the owner's own choice.
+    if (onBoard.length === 0) applyTemplateDefaults(boardId, entry.def?.defaults);
     log(CANVAS_ACTIONS.TEMPLATE_APPLIED, { template: entry.id, count: objects.length });
     emitSignal({
       kind: "whiteboard.templateApplied",
