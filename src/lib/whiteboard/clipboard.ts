@@ -11,7 +11,7 @@
  * browsers in incognito with permissions denied).
  */
 
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
 import { isValidObject } from "./object-validator";
 import { translateFlatPoints } from "./freehand";
 import { withAuthor, type ObjectAuthor } from "./object-author";
@@ -112,8 +112,8 @@ function isSafeUrl(url: string): boolean {
  * no votes, as the room voted on the original, not on it.
  */
 export function withoutDotVotes<T extends WhiteboardObject>(o: T): T {
-  if (o.type !== "sticky" || o.dotVotes === undefined) return o;
-  const next = { ...o };
+  if (o.type !== "sticky" || (o as WhiteboardSticky).dotVotes === undefined) return o;
+  const next = { ...o } as T & { dotVotes?: number };
   delete next.dotVotes;
   return next;
 }
