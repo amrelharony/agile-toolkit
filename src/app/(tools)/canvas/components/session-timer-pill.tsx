@@ -138,6 +138,12 @@ export const SESSION_TIMER_PILL_MAX = "max-w-[calc(100%-1.5rem)]";
 export const SESSION_TIMER_PILL_MAX_WITH_CONTROLS =
   "max-w-[max(8rem,calc(100%-19.5rem))] pointer-coarse:max-w-[max(8rem,calc(100%-26.5rem))]";
 
+/**
+ * Marks the pill, for what else would stand at the board's top centre
+ * (an open mic's Listening pill, voice-input-button) to stand under it.
+ */
+export const SESSION_TIMER_PILL_ATTR = "data-session-timer-pill";
+
 /** -1m's name, said out in full after what it shows (WCAG 2.5.3), as +1m's is. */
 export const SESSION_TIMER_TAKE_NAME = "−1m, take a minute off the session timer";
 
@@ -272,6 +278,7 @@ export function SessionTimerPill({
       role="group"
       aria-label="Session timer"
       data-testid="session-timer-pill"
+      {...{ [SESSION_TIMER_PILL_ATTR]: "" }}
       data-state={up ? "up" : paused ? "paused" : "running"}
       data-canvas-export-ignore="true"
       // Tab goes control to control, not round the board's objects.
