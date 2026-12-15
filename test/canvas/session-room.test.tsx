@@ -193,6 +193,24 @@ describe("a join, answered by one peer", () => {
     expect(bea.objects.map((o) => o.id)).toEqual(["s0", "s1", "s2"]);
   });
 
+  it("a guest who came first hands its own notes to the next guest's join", async () => {
+    const { channel, hook } = mount({ me: "abe", anchor: "owner", join: true });
+    // Nobody answered my join; I wrote the board's notes on my own.
+    await run(channel, 20);
+    act(() => useWorkspaceStore.getState().upsertWhiteboardObjects(many(3)));
+    await run(channel, 20);
+    expect(hook.result.current.synced).toBe(false);
+    const requests: WhiteboardRequest[] = [];
+    channel.subscribe("spy", "whiteboard:request", (r) => requests.push(r as WhiteboardRequest));
+    const bea = sessionPeer("bea", channel);
+    bea.join();
+    await run(channel);
+    // My answer brought them, and no heartbeat's drift request did.
+    expect(answersFor(channel, "bea").map((a) => a.from)).toEqual(["abe"]);
+    expect(bea.objects.map((o) => o.id)).toEqual(["s0", "s1", "s2"]);
+    expect(requests.filter((r) => r.by === "bea")).toEqual([{ ids: [], by: "bea", all: true }]);
+  });
+
   it("a viewer hands on the record, never an object", async () => {
     const start = many(2);
     const { channel } = mount({ me: "viewer", anchor: "owner", readOnly: true, start });

@@ -467,13 +467,15 @@ export function useCanvasRoom({
         roomRef.current.broadcast("whiteboard:session", msg);
         return;
       }
-      // A guest whose own board hasn't come yet has nothing to hand on:
-      // its empty (or partial) board would tell the joiner its board had
-      // come, and hold the answer of a peer that has it.
-      if (joinRef.current && !syncedRef.current) return;
       // The board as this peer has it, in runs; an empty board is one
       // empty run, which still tells the joiner it has come.
       const list = boardSlice(boardId);
+      // A guest whose own board hasn't come yet, and that holds nothing,
+      // has nothing to hand on: its empty board would tell the joiner its
+      // board had come, and hold the answer of a peer that has it. What it
+      // does hold is its own (any peer's object would have brought its
+      // board), so a guest that came first answers the next with its notes.
+      if (joinRef.current && !syncedRef.current && list.length === 0) return;
       const at = new Date().toISOString();
       for (const upserted of list.length === 0 ? [[]] : chunked(list, JOIN_CHUNK)) {
         const patch: WhiteboardPatch = { upserted, removed: [], by: me, at, for: requester };
