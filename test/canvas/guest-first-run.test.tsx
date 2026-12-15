@@ -182,7 +182,13 @@ describe("the guest board while it syncs", () => {
     const host = owner(channel, notes(2));
     host.heartbeat();
     await run(channel);
-    expect(asked).toHaveLength(2);
+    // A second join. (The heartbeat may also bring a drift request for
+    // the host's objects, 0-400 ms on, unless the join's answer came
+    // first: an old host answers only that.)
+    expect(asked.filter((r) => (r as { all?: boolean }).all)).toEqual([
+      { ids: [], by: "gus", all: true },
+      { ids: [], by: "gus", all: true },
+    ]);
     expect(screen.queryByTestId("guest-sync-state")).toBeNull();
   });
 
