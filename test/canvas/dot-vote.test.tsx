@@ -1683,4 +1683,42 @@ describe("three clients in the room", () => {
     expect(owner.pushSnapshot).toHaveBeenCalledTimes(1);
     expect(cora.stickyOf("a")?.dotVotes).toBe(3);
   }, 30_000);
+
+  it("a voter's second tab (the same room id) seeing the vote first never puts its empty ballot over the dots placed in the first", async () => {
+    vi.stubGlobal("requestAnimationFrame", undefined);
+    const channel = new FakeChannel();
+    const sends = vi.spyOn(channel, "send");
+    // Cofa runs the board with the owner and watches who has voted.
+    const cofa = mountClient(await clientGraph(), channel, "cofa", {
+      readOnly: false,
+      canVote: true,
+    });
+    const owner = sessionPeer("owner", channel, ownerRecord({ vote: aVote() }));
+    owner.sendSession();
+    await run(channel, 30);
+    // Eve placed all 3 of her dots a minute ago in her first tab.
+    channel.send("eve", "whiteboard:ballot", {
+      v: 1,
+      voteId: "v1",
+      by: "eve",
+      seq: Date.now() - 60_000,
+      dots: { a: 1, b: 1, c: 1 },
+      edits: true,
+    });
+    await run(channel, 30);
+    const eveAtCofa = () => cofa.g.ballots.useDotVoteStore.getState().ballots.get("eve")?.dots;
+    expect(eveAtCofa()).toEqual({ a: 1, b: 1, c: 1 });
+    expect(cofa.hook.result.current.status).toMatchObject({ voted: 1, voters: 2 });
+    // She opens the board in a second tab: one room id, none of the first
+    // tab's ballot (the room drops its own id's), and the vote is new there.
+    sends.mockClear();
+    mountClient(await clientGraph(), channel, "eve", { readOnly: false, canVote: true });
+    owner.sendSession();
+    await run(channel, 1_100);
+    // It said it votes, as it saw the vote: an empty ballot went.
+    expect(ballotsSent(sends, "eve").map((b) => b.dots)).toEqual([{}]);
+    // A peer holding her dots keeps them: her first sight is no change of hers.
+    expect(eveAtCofa()).toEqual({ a: 1, b: 1, c: 1 });
+    expect(cofa.hook.result.current.status).toMatchObject({ voted: 1, voters: 2 });
+  }, 15_000);
 });

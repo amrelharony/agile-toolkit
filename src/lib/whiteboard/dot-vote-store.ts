@@ -185,12 +185,19 @@ export function setMyDots(me: string, dots: Dots, now: number = Date.now()): boo
  * here, a facilitator's "N of M voted" counts this voter at once rather
  * than at their next heartbeat. Only while the vote runs unrevealed.
  * Returns whether it moved on.
+ *
+ * One seq on and no more, never up to the clock as a change of dots
+ * goes: it changes nothing, so it must never beat one. The same room id
+ * votes in another tab or on another of the owner's devices too, and the
+ * room drops its own id's ballots, so a second tab seeing the vote first
+ * holds an empty ballot (seq 1) while peers hold the first tab's dots,
+ * at a clock's seq: theirs stays. With none held, a peer takes it.
  */
-export function bumpMyBallot(me: string, now: number = Date.now()): boolean {
+export function bumpMyBallot(me: string): boolean {
   const st = useDotVoteStore.getState();
   const vote = currentDotVote();
   if (!vote || vote.revealed || vote.id !== st.voteId) return false;
-  const seq = Math.max(st.mySeq + 1, Math.floor(now));
+  const seq = st.mySeq + 1;
   const ballots = new Map(st.ballots);
   const was = ballots.get(me);
   const mine: Ballot = {
