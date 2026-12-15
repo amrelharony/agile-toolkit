@@ -419,6 +419,12 @@ export function useCanvasRoom({
   const currentBoardIdRef = useRef(boardId);
   currentBoardIdRef.current = boardId;
 
+  // True while an inbound flush writes the store. Those writes are the
+  // room's: the outbound listener never sends them back (the flush
+  // settles them into the differ's baseline), and a local change still
+  // waiting out the gap between patches keeps its timer.
+  const applyingInboundRef = useRef(false);
+
   // A join: whether this board has come yet (state for the page, a ref
   // for the handlers), and when it was last asked for.
   const joinRef = useRef(join);
@@ -603,22 +609,30 @@ export function useCanvasRoom({
           return stash[id];
         }
       );
-      // Suppress the echo: prime the differ baseline so the outbound
-      // listener's next diff against the freshly-written store is empty.
-      // `removeWhiteboardObjects` CASCADES (drops connectors pointing at a
-      // removed id, version-bumps + clears frameId on a removed frame's
-      // children), so the post-mutation store state is NOT `merged`.
-      // Baselining on `merged` here let the outbound diff see those cascade
-      // effects and re-broadcast them — defeating echo suppression and, for
-      // a connector the local peer doesn't "own", diverging state when the
-      // re-broadcast removal is dropped by peers' ownership check. Re-prime
-      // from the ACTUAL post-mutation board slice instead.
-      if (toUpsert.length > 0) upsertMany(toUpsert);
-      if (toRemove.length > 0) removeMany(toRemove);
+      // Suppress the echo: the outbound listener leaves these writes
+      // alone (applyingInboundRef), and the differ's baseline takes what
+      // they changed as sent. `removeWhiteboardObjects` CASCADES (drops
+      // connectors pointing at a removed id, version-bumps + clears
+      // frameId on a removed frame's children), so the post-mutation
+      // store state is NOT `merged`: baselining on `merged` let the
+      // outbound diff see those cascade effects and re-broadcast them —
+      // defeating echo suppression and, for a connector the local peer
+      // doesn't "own", diverging state when the re-broadcast removal is
+      // dropped by peers' ownership check. So the baseline settles from
+      // the ACTUAL post-mutation board slice, and only for what these
+      // writes changed: a local change still waiting out the gap
+      // between patches goes when its timer fires (Differ.settle).
+      applyingInboundRef.current = true;
+      try {
+        if (toUpsert.length > 0) upsertMany(toUpsert);
+        if (toRemove.length > 0) removeMany(toRemove);
+      } finally {
+        applyingInboundRef.current = false;
+      }
       const after = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId
       );
-      differRef.current?.reset(after);
+      differRef.current?.settle(before, after, toUpsert);
       // Teammates' changes, cascades too, for the undo to keep
       // (lib/whiteboard/remote-changes). Who: a written object's carrier
       // (applyPatch stamps it as updatedBy), a removal's sender, or the
@@ -989,6 +1003,9 @@ export function useCanvasRoom({
     const unsub = useWorkspaceStore.subscribe((state) => {
       if (state.whiteboardObjects === prevObjectsRef) return;
       prevObjectsRef = state.whiteboardObjects;
+      // The room's own writes (an inbound flush) are settled there, never
+      // sent back; a change of mine still waiting has its timer already.
+      if (applyingInboundRef.current) return;
       const elapsed = Date.now() - lastSentAt;
       if (elapsed >= BROADCAST_MIN_GAP_MS) {
         sendNow();

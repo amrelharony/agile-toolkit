@@ -135,6 +135,24 @@ export interface Differ {
   /** Reset the baseline — call on boardId change so the new board's
    *  initial state isn't diffed against the old board's. */
   reset(initial?: readonly WhiteboardObject[]): void;
+  /**
+   * Take what an inbound merge changed as sent (the room's echo
+   * suppression): `before` and `after` are the board around the merge's
+   * writes, `incoming` the copies it wrote. An object the merge removed
+   * leaves the baseline; one it wrote takes `after`'s copy, as does one
+   * its removals cascaded to (a connector, a frame's child) unless a
+   * local change to it is still waiting to go, which then goes with the
+   * cascade in it; an open vote the merge wrote with a teammate's ballot
+   * and my waiting one goes again too. Everything else keeps its baseline, so a local change
+   * made inside the room's gap between patches still goes out: a reset to
+   * the whole board here took it as sent, and peers got it only from a
+   * heartbeat's drift request.
+   */
+  settle(
+    before: readonly WhiteboardObject[],
+    after: readonly WhiteboardObject[],
+    incoming: readonly WhiteboardObject[]
+  ): void;
   /** Read-only view for debugging / heartbeat sampling. */
   size(): number;
 }
@@ -182,10 +200,43 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
       prevById.clear();
       if (initial) for (const o of initial) prevById.set(o.id, { ...o });
     },
+    settle(before, after, incoming) {
+      const was = new Map(before.map((o) => [o.id, o]));
+      const now = new Map(after.map((o) => [o.id, o]));
+      const written = new Set(incoming);
+      was.forEach((o, id) => {
+        if (!now.has(id)) prevById.delete(id);
+      });
+      now.forEach((o, id) => {
+        const old = was.get(id);
+        // The store keeps an object it didn't write as it was.
+        if (old === o) return;
+        // A cascade's change goes too if mine to it hasn't yet; so does a
+        // vote whose teammate's ballot merged in with mine still waiting
+        // (mergeVoting keeps my slot): a receiver takes only my slot from
+        // it. A revealed vote's tally is frozen, so it stays settled.
+        if (!written.has(o) || openVoteMerge(old, o)) {
+          const base = prevById.get(id);
+          if (old && (base === undefined || base.version !== old.version)) return;
+        }
+        prevById.set(id, { ...o });
+      });
+    },
     size() {
       return prevById.size;
     },
   };
+}
+
+/** A vote merged over another in the same round, neither revealed: its ballots are each voter's own (mergeVoting). */
+function openVoteMerge(old: WhiteboardObject | undefined, merged: WhiteboardObject): boolean {
+  return (
+    old?.type === "voting" &&
+    merged.type === "voting" &&
+    !old.revealed &&
+    !merged.revealed &&
+    voteRound(old) === voteRound(merged)
+  );
 }
 
 /** Most objects, and most removed ids, one patch may carry: a receiver drops a bigger one whole (use-canvas-room's isValidPatch). */
