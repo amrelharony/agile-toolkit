@@ -28,9 +28,16 @@ import {
   READ_DWELL_MS,
   ReadTracker,
 } from "@/app/(tools)/comics/components/story-actions";
+import { TakeItToYourTeam } from "@/app/(tools)/comics/components/take-it-to-your-team";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
-import { READING_KEY, hasRead, reachedMilestone, sentLinks } from "@/lib/comics/reading";
+import {
+  READING_KEY,
+  RETIRED_KEY,
+  hasRead,
+  reachedMilestone,
+  sentLinks,
+} from "@/lib/comics/reading";
 import { THEME_TOOLS, toolForThemes } from "@/lib/comics/try-tool";
 import { getToolById } from "@/lib/constants/tools";
 import { sourceHref, sourceLabel } from "@/lib/handoffs/registry";
@@ -165,6 +172,40 @@ describe("Discuss in your retro", () => {
   });
 });
 
+describe("Take it to your team", () => {
+  const send = () => fireEvent.click(screen.getByRole("button", { name: "Discuss in your retro" }));
+
+  it("sends a weekly story's Try line to the retro", () => {
+    render(
+      <TakeItToYourTeam ep={31} question="" themes={[]} tryAction="Name one owner for each." />
+    );
+    send();
+    expect(board()!.cards.map((c) => c.text)).toEqual(["Try this week: Name one owner for each."]);
+  });
+
+  it("sends an older story's question when it has no Try line", () => {
+    render(<TakeItToYourTeam ep={30} question={QUESTION} themes={[]} />);
+    send();
+    expect(board()!.cards.map((c) => c.text)).toEqual([QUESTION]);
+  });
+
+  it("offers no retro card with neither, and shows nothing with nothing to take", () => {
+    render(<TakeItToYourTeam ep={31} question="  " themes={["T08"]} tryAction={null} />);
+    expect(screen.queryByRole("button", { name: "Discuss in your retro" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Take it to your team" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: toolForThemes(["T08"])!.name })).toBeTruthy();
+    cleanup();
+    const { container } = render(<TakeItToYourTeam ep={31} question="" themes={[]} />);
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("keeps a book episode's kudos without a question", () => {
+    render(<TakeItToYourTeam ep={12} question="" themes={[]} kudos />);
+    expect(screen.queryByRole("button", { name: "Discuss in your retro" })).toBeNull();
+    expect(screen.getByRole("link", { name: /Thank someone for this habit/ })).toBeTruthy();
+  });
+});
+
 describe("reading a story", () => {
   it("counts it once its end has been on screen with the page open for a while", () => {
     vi.useFakeTimers();
@@ -182,6 +223,22 @@ describe("reading a story", () => {
     expect(h.outcomes).toEqual([{ id: "story-read", opts: { key: "story:30", meta: { ep: 30 } } }]);
     // Amr takes an idea from it to try (Comic to Action), in place of the old jump.
     expect(useMascotStore.getState().reactionQueue).toEqual(["scene:comic"]);
+  });
+
+  it("pays a weekly edition's read under its own id, so an old story's number can't block it", () => {
+    vi.useFakeTimers();
+    render(<ReadTracker ep={30} sourceId="AAW-004" />);
+    act(() => show(true));
+    act(() => vi.advanceTimersByTime(READ_DWELL_MS));
+    expect(h.outcomes).toEqual([
+      { id: "story-read", opts: { key: "story:AAW-004", meta: { ep: 30, sourceId: "AAW-004" } } },
+    ]);
+    cleanup();
+    // Any other source id (an older story's) keeps the number, as before.
+    render(<ReadTracker ep={31} sourceId="N031" />);
+    act(() => show(true));
+    act(() => vi.advanceTimersByTime(READ_DWELL_MS));
+    expect(h.outcomes[1]).toMatchObject({ id: "story-read", opts: { key: "story:31" } });
   });
 
   it("doesn't count an end that scrolled away before the wait was over", () => {
@@ -246,6 +303,16 @@ describe("reading a story", () => {
     const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000).toISOString();
     const seed = (read: Record<string, string>) =>
       localStorage.setItem(READING_KEY, JSON.stringify({ read }));
+    /** Old weekly stories' reads, moved out of the record at the reset. */
+    const retire = (read: Record<string, string>) =>
+      localStorage.setItem(
+        RETIRED_KEY,
+        JSON.stringify({
+          at: "2026-11-15T07:00:00.000Z",
+          reads: Object.entries(read).map(([ep, at]) => ({ ep: Number(ep), at })),
+          seconds: 0,
+        })
+      );
     const readNow = () => {
       vi.useFakeTimers();
       vi.setSystemTime(NOW);
@@ -277,6 +344,23 @@ describe("reading a story", () => {
       h.dispatched = [];
       seed(Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((ep) => [ep, daysAgo(0.1)])));
       expect(readNow()).toEqual(["scene:comic"]);
+    });
+
+    it("counts the stories retired at the reset toward the tenth", () => {
+      // Story 30 among them: the old story under this number doesn't block the new one.
+      retire(
+        Object.fromEntries([27, 28, 29, 30, 31, 32, 33, 34, 35].map((ep) => [ep, daysAgo(3)]))
+      );
+      expect(readNow()).toEqual([bead]);
+      expect(h.dispatched[0].meta).toMatchObject({ ep: 30, total: 10 });
+    });
+
+    it("counts them in the streak just before this read, too", () => {
+      // Four weeks running already, with this week's read a retired one: a
+      // second story this week, so the idea as ever, not a bead.
+      retire({ 27: daysAgo(7), 28: daysAgo(14), 29: daysAgo(21), 31: daysAgo(1) });
+      expect(readNow()).toEqual(["scene:comic"]);
+      expect(h.dispatched[0].meta).toMatchObject({ total: 5, weekStreak: 4 });
     });
 
     it("counts only this read's own milestone", () => {

@@ -302,7 +302,7 @@ export const COUNT_DISCLOSURE =
 
 /** Under a weekly story, which also counts its reading (lib/comics/stats). */
 export const STORY_COUNT_DISCLOSURE =
-  "This page sends us anonymous counts: that you arrived (and which printed piece brought you, if any), opened and finished this story, roughly how long you spent reading it, and your answers, love, share, retro hand-off or click on its tool. Nothing about you is kept: no cookies, no account and no IP address. What you've read, guessed and loved stays in this browser, for Your reading.";
+  "This page sends us anonymous counts: that you arrived (and which printed piece brought you, if any), opened and finished this story, roughly how long you spent reading it, and your answers, love, share, retro hand-off or click on its tool. Nothing about you is kept: no cookies, no account and no IP address. What you've read and loved stays in this browser, for Your reading.";
 
 // ── AI with your own key (components/ai/llm-settings-dialog.tsx) ──────────
 

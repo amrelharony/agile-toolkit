@@ -81,6 +81,7 @@ const early = (ep: number, withCover = true): StorySummary => ({
   lesson: `Lesson of ${ep}`,
   castNames: ["Amr"],
   themes: [],
+  sourceId: null,
   cover: withCover ? cover(ep) : null,
   releaseAt: "2026-11-08T07:00:00.000Z",
   updatedAt: "2026-11-01T07:00:00.000Z",
@@ -385,6 +386,21 @@ describe("the timeline in vip-intro.module.css", () => {
       for (const prop of Array.from(body.matchAll(/(?:^|[{;])\s*([a-z-]+)\s*:/g)))
         expect(allowed.has(prop[1]), `${name}: ${prop[1]}`).toBe(true);
     });
+  });
+});
+
+describe("the fan in vip-intro.module.css", () => {
+  const source = readFileSync(path.join(process.cwd(), CSS), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    ""
+  );
+
+  it("holds each cover in the story cards' 1200:630 shape, at every width", () => {
+    expect(source).toMatch(/\n\.fan \{[^}]*aspect-ratio: 1200 \/ 630;/);
+    // The wider screens change only how wide the fan is, never its shape.
+    const fans = Array.from(source.matchAll(/\.fan \{([^}]*)\}/g), (m) => m[1]);
+    expect(fans.length).toBeGreaterThan(1);
+    expect(fans.filter((body) => /aspect-ratio/.test(body))).toHaveLength(1);
   });
 });
 

@@ -1,16 +1,17 @@
 /**
- * POST /api/comics/taps: { ep, kind, choice }, one reader's guess or "Seen this
- * at work?" answer. Answers { counts, shares } for that story and kind.
- * GET /api/comics/taps?ep=N&kind=guess|seen: the same totals, for a reader
- * coming back to a story they've already answered.
+ * POST /api/comics/taps: { ep, kind, choice }, one reader's "Seen this at
+ * work?" answer. Answers { counts, shares } for that story.
+ * GET /api/comics/taps?ep=N&kind=seen: the same totals, for a reader coming
+ * back to a story they've already answered.
  *
  * Reachable without a session through an exact-match middleware bypass, so this
  * handler is the whole gate: same-site Origin on writes, a per-instance rate
- * limit, a body cap, and an allowlist (lib/comics/guess parseTap) checked
- * against the story itself. Only a released weekly story counts, or one in the
- * VIP window for a device with the book's key. Nothing about the reader is
- * stored: no IP address, no user agent, no cookie. The browser remembers what
- * it answered (lib/comics/reading), which is all that stops a second tap.
+ * limit, a body cap, and an allowlist (lib/comics/taps parseTap) checked before
+ * the story itself. The retired kind "guess" is refused there, before anything
+ * is read. Only a released weekly story counts, or one in the VIP window for a
+ * device with the book's key. Nothing about the reader is stored: no IP
+ * address, no user agent, no cookie. The browser remembers what it answered
+ * (lib/comics/reading), which is all that stops a second tap.
  *
  * Errors: 400 invalid_json | invalid_input, 403 bad_origin, 404 not_found,
  * 413 body_too_large, 429 rate_limited, 503 service_unavailable.
@@ -18,14 +19,7 @@
 
 import type { NextRequest } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  choicesFor,
-  parseTap,
-  readGuess,
-  shares,
-  tapCounts,
-  type TapKind,
-} from "@/lib/comics/guess";
+import { parseTap, shares, tapCounts, SEEN_OPTIONS } from "@/lib/comics/taps";
 import { storyOpenForCounts } from "@/lib/comics/story-access";
 import { readBoundedText, PayloadTooLargeError } from "@/lib/mcp/read-bounded";
 import { getSquadAdminClient } from "@/lib/squads/server";
@@ -44,19 +38,12 @@ const answer = (counts: number[], cache: string) =>
   Response.json({ counts, shares: shares(counts) }, { headers: { "cache-control": cache } });
 
 /**
- * How many choices `kind` has on story `ep`, or a Response refusing it: a
- * number that isn't out (or in the reader's VIP window), or a guess on a story
- * without one.
+ * Null when story `ep` takes a count, or a Response refusing it: a number that
+ * isn't out (or in the reader's VIP window).
  */
-async function choicesOn(
-  admin: SupabaseClient,
-  ep: number,
-  kind: TapKind
-): Promise<number | Response> {
+async function storyOpen(admin: SupabaseClient, ep: number): Promise<Response | null> {
   const access = await storyOpenForCounts(admin, ep);
-  if (!access.ok) return refuse(access.status, access.error);
-  const size = choicesFor(kind, readGuess(access.story.guess));
-  return size > 0 ? size : refuse(404, "not_found");
+  return access.ok ? null : refuse(access.status, access.error);
 }
 
 export async function POST(req: NextRequest) {
@@ -79,8 +66,10 @@ export async function POST(req: NextRequest) {
 
   const admin = getSquadAdminClient();
   if (!admin) return refuse(503, "service_unavailable");
-  const size = await choicesOn(admin, tap.ep, tap.kind);
-  if (size instanceof Response) return size;
+  const closed = await storyOpen(admin, tap.ep);
+  if (closed) return closed;
+  const size = SEEN_OPTIONS.length;
+  // parseTap already holds the choice to the options; kept as a second guard.
   if (tap.choice >= size) return refuse(400, "invalid_input");
 
   const { data, error } = await admin.rpc("comic_story_tap", {
@@ -112,8 +101,8 @@ export async function GET(req: NextRequest) {
 
   const admin = getSquadAdminClient();
   if (!admin) return refuse(503, "service_unavailable");
-  const size = await choicesOn(admin, tap.ep, tap.kind);
-  if (size instanceof Response) return size;
+  const closed = await storyOpen(admin, tap.ep);
+  if (closed) return closed;
 
   const { data, error } = await admin
     .from("comic_story_taps")
@@ -123,5 +112,5 @@ export async function GET(req: NextRequest) {
     .returns<{ choice: number; count: number | string }[]>();
   if (error) return refuse(503, "service_unavailable");
   // Private: a VIP's answer for a story still in its window mustn't be cached for everyone.
-  return answer(tapCounts(data ?? [], size), "private, max-age=30");
+  return answer(tapCounts(data ?? [], SEEN_OPTIONS.length), "private, max-age=30");
 }

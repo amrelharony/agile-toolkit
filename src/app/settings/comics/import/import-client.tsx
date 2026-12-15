@@ -6,7 +6,7 @@ import { FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
-import { processPanelImage } from "@/lib/comics/image-pipeline";
+import { processComposedShare, processPanelImage } from "@/lib/comics/image-pipeline";
 import { planConflicts, runImport, type ImportProgress } from "@/lib/comics/import-runner";
 import {
   MAX_IMPORT_STORIES,
@@ -19,7 +19,13 @@ import {
   type ImportStory,
 } from "@/lib/comics/import-weekly";
 import { OwnerOnlyNotice } from "../comics-portal";
-import { createArtUploader, errorMessage, panelForSave, portalApi } from "../portal-api";
+import {
+  createArtUploader,
+  errorMessage,
+  loadFullStories,
+  panelForSave,
+  portalApi,
+} from "../portal-api";
 
 type PickedFile = FolderFile & { file: File };
 
@@ -43,6 +49,11 @@ function useIsSmallTouchScreen(): boolean {
     }
   }, []);
   return small;
+}
+
+/** Stories whose every panel arrives already reviewed. */
+function reviewedCount(stories: readonly ImportStory<PickedFile>[]): number {
+  return stories.filter((s) => s.panels.every((panel) => !panel.text.needsReview)).length;
 }
 
 type Stage =
@@ -87,8 +98,8 @@ function ImportCard({
     setStopRequested(false);
     setStage({ name: "running", stories, progress: null });
     try {
-      const existing = (await portalApi.listStories()).stories;
-      const conflicts = planConflicts(stories, existing);
+      const summaries = (await portalApi.listStories()).stories;
+      const conflicts = planConflicts(stories, summaries);
       if (conflicts.length > 0) {
         setStage({
           name: "refused",
@@ -98,6 +109,13 @@ function ImportCard({
         });
         return;
       }
+      // A run picks up where the last stopped by source id, comparing panels, so
+      // it needs those stories whole. They're found by source id, not by the
+      // plan's numbers: the queue may have moved them since.
+      const planned = new Set(stories.map((story) => story.sourceId));
+      const existing = await loadFullStories(
+        summaries.filter((s) => s.sourceId && planned.has(s.sourceId)).map((s) => s.ep)
+      );
       const uploader = createArtUploader();
       const progress = await runImport<PickedFile>({
         plan: stories,
@@ -117,20 +135,29 @@ function ImportCard({
                 themes: story.themes,
                 bookPage: story.bookPage,
                 panels: story.panels.map((panel) => panel.text),
+                // An edition's own line; an older folder brings none.
+                ...(story.tryAction ? { tryAction: story.tryAction } : {}),
               })
             ).story,
           savePanels: async (ep, panels, sharePath) =>
             (await portalApi.patchStory(ep, { panels: panels.map(panelForSave), sharePath })).story,
-          saveDraft: async (ep, draft) => {
-            await portalApi.leaveGuessDraft(ep, draft);
-          },
-          convertAndUpload: (picked, panel, withShare, shareCorner) =>
+          convertAndUpload: (picked, panel, withShare, shareCorner, autoCorner) =>
             processPanelImage(picked.file, {
               corner: panel.creditCorner,
+              autoCorner,
               withShare,
               shareCorner,
               uploader,
             }),
+          composeAndUpload: (panels, crop, corner, autoCorner) =>
+            processComposedShare(
+              panels.map(({ file, box }) => ({ file: file.file, box })),
+              crop,
+              { corner, autoCorner, uploader }
+            ),
+          saveShare: async (ep, art) =>
+            (await portalApi.patchStory(ep, { sharePath: art.sharePath, coverPath: art.coverPath }))
+              .story,
         },
       });
       setStage({ name: "finished", stories, progress });
@@ -188,6 +215,9 @@ function ImportCard({
             <p role="status" className="text-sm text-text">
               Found {stage.stories.length} stories and{" "}
               {stage.stories.reduce((sum, s) => sum + s.panels.length, 0)} panels.
+              {reviewedCount(stage.stories) > 0
+                ? ` ${reviewedCount(stage.stories)} of them are marked reviewed, so their panels skip the review queue.`
+                : null}
             </p>
             {stage.error ? (
               <p role="alert" className="text-sm text-danger">
@@ -235,7 +265,7 @@ function ImportCard({
               setStopRequested(true);
             }}
           >
-            {stopRequested ? "Stopping after this panel…" : "Stop"}
+            {stopRequested ? "Stopping after this picture…" : "Stop"}
           </Button>
         ) : null}
         {stage.name === "finished" ? (
@@ -303,16 +333,16 @@ export function ImportClient() {
       ) : null}
       <ImportCard
         title="Weekly stories"
-        intro={`The folder scripts/extract-weekly-pdf.py made from the comic's PDFs: editorial/${PDF_STORIES_FILE} and its art folder. An older production folder with editorial/${WEEKLY_SCRIPT_FILE} works too. Up to ${MAX_IMPORT_STORIES} stories at a time; each arrives as a draft numbered 26 more than its N number (N001 is episode 27), with nothing scheduled. Drafted guesses wait for your approval.`}
+        intro={`One part folder scripts/aaw-editions.py made from the illustrated editions: editorial/${PDF_STORIES_FILE} and its art folder, up to ${MAX_IMPORT_STORIES} editions a part, so import the parts one after another. Each edition arrives as a draft numbered 26 more than its AAW number (AAW-001 becomes episode 27), with nothing scheduled, its field note and its Try this week line. Its share image and cover are made from its strip. Editions the script marked reviewed skip the review queue. The older folders work too: one scripts/extract-weekly-pdf.py cut from the comic's PDFs (N001 is episode 27; any drafted guess or Try line in it is left out), or a production folder with editorial/${WEEKLY_SCRIPT_FILE}.`}
         plan={planWeekly}
         canRun={isOwner}
       />
       <p className="text-sm text-sub">
-        Keep this tab open while it runs. Then check the descriptions in the{" "}
+        Keep this tab open while it runs. Then check the descriptions still in the{" "}
         <Link className="text-accent underline" href="/settings/comics">
           portal&apos;s review queue
         </Link>
-        , and approve each story&apos;s guess when you open it. Drafted guesses need migration 0035.
+        . The editions need migration 0043.
       </p>
     </div>
   );

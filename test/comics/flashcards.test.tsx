@@ -97,10 +97,49 @@ describe("the flashcards", () => {
   it("turn over to the lesson and the question, and back", async () => {
     render(await FlashcardsPage());
     fireEvent.click(within(deck()).getByRole("button", { name: "Show the lesson" }));
+    // The book's cards keep the book's word; a weekly card's says "Field note".
+    expect(within(deck()).getByRole("heading", { level: 3, name: "The lesson" })).toBeTruthy();
+    expect(within(deck()).queryByRole("heading", { level: 3, name: "Field note" })).toBeNull();
     expect(within(deck()).getByText(BOOK_EPISODES[0].lesson)).toBeTruthy();
     expect(within(deck()).getByText(BOOK_EPISODES[0].question)).toBeTruthy();
     fireEvent.click(within(deck()).getByRole("button", { name: "Back to the title" }));
     expect(within(deck()).queryByText(BOOK_EPISODES[0].lesson)).toBeNull();
+  });
+
+  it("turn a weekly edition over to its Try line, and never to an empty question", async () => {
+    h.weekly = [
+      { ...WEEKLY, question: "", tryAction: "Name one owner for each handover." },
+      { ...WEEKLY, ep: 28, title: "Older Story" },
+      { ...WEEKLY, ep: 29, title: "Nothing to Ask", question: " ", tryAction: null },
+    ];
+    render(await FlashcardsPage());
+    const back = () => {
+      const heading = (name: string | RegExp) =>
+        within(deck()).queryByRole("heading", { level: 3, name });
+      return {
+        lesson: heading("The lesson") !== null,
+        fieldNote: heading("Field note") !== null,
+        tryThis: heading("Try this week") !== null,
+        ask: heading("Ask your team:") !== null,
+      };
+    };
+    for (let i = 0; i < 26; i++) {
+      fireEvent.click(within(deck()).getByRole("button", { name: /^Next/ }));
+    }
+    fireEvent.click(within(deck()).getByRole("button", { name: "Show the lesson" }));
+    expect(back()).toEqual({ lesson: false, fieldNote: true, tryThis: true, ask: false });
+    expect(within(deck()).getByText("Name one owner for each handover.")).toBeTruthy();
+
+    // A story from before the Try line keeps its question.
+    fireEvent.click(within(deck()).getByRole("button", { name: /^Next/ }));
+    fireEvent.click(within(deck()).getByRole("button", { name: "Show the lesson" }));
+    expect(back()).toEqual({ lesson: false, fieldNote: true, tryThis: false, ask: true });
+    expect(within(deck()).getByText(WEEKLY.question)).toBeTruthy();
+
+    // Neither: the lesson alone, no empty "Ask your team:".
+    fireEvent.click(within(deck()).getByRole("button", { name: /^Next/ }));
+    fireEvent.click(within(deck()).getByRole("button", { name: "Show the lesson" }));
+    expect(back()).toEqual({ lesson: false, fieldNote: true, tryThis: false, ask: false });
   });
 
   it("have Amr think before he flips his own card, the first time a lesson shows on a visit", async () => {
@@ -257,5 +296,11 @@ describe("the flashcards", () => {
     expect(metadata.robots).toEqual({ index: false, follow: true });
     expect(metadata.alternates?.canonical).toBe("/comics/flashcards");
     expect(revalidate).toBe(600);
+  });
+
+  it("say they carry something to take to the team, not only a question", () => {
+    expect(metadata.description).toBe(
+      "Each story's lesson and one thing to take to your team, one card at a time."
+    );
   });
 });

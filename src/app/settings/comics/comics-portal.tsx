@@ -13,16 +13,15 @@ import {
   NEW_STORY_KEY,
   type DraftKey,
 } from "@/lib/comics/draft-store";
-import type { OwnerStory } from "@/lib/comics/story-input";
+import { toOwnerSummary, type OwnerStory, type OwnerStorySummary } from "@/lib/comics/story-input";
 import { EntriesView } from "./entries-view";
 import { InsightsView } from "./insights-view";
 import { ExtrasEditor } from "./extras-editor";
-import { GuessEditor } from "./guess-editor";
 import { GuestbookView } from "./guestbook-view";
 import { LicenceView } from "./licence-view";
 import { errorMessage, portalApi, type GuestbookNoteRow, type LicenceRequest } from "./portal-api";
-import { ReviewView, reviewQueue } from "./review-view";
-import { StoriesView } from "./stories-view";
+import { ReviewView, reviewCount } from "./review-view";
+import { StoriesView, type ListRead } from "./stories-view";
 import { LEAVE_WHILE_UPLOADING, StoryEditor } from "./story-editor";
 
 type View = "stories" | "editor" | "review" | "entries" | "insights" | "licence" | "guestbook";
@@ -68,7 +67,10 @@ function ViewButton({
   );
 }
 
-function upsertStory(stories: OwnerStory[] | null, story: OwnerStory): OwnerStory[] | null {
+function upsertStory(
+  stories: OwnerStorySummary[] | null,
+  story: OwnerStorySummary
+): OwnerStorySummary[] | null {
   if (!stories) return stories;
   const others = stories.filter((s) => s.ep !== story.ep);
   return [...others, story].sort((a, b) => a.ep - b.ep);
@@ -85,16 +87,16 @@ export function ComicsPortal() {
   const [view, setView] = useState<View>("stories");
   // `instance` names the form: a new story getting its number must not remount it.
   const [editing, setEditing] = useState<{ ep: number | null; instance: number } | null>(null);
-  const [stories, setStories] = useState<OwnerStory[] | null>(null);
+  const [stories, setStories] = useState<OwnerStorySummary[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** The open form's story, read whole by its number: the list holds summaries only. */
+  const [opened, setOpened] = useState<OwnerStory | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
   const [requests, setRequests] = useState<LicenceRequest[] | null>(null);
   const [requestsError, setRequestsError] = useState<string | null>(null);
   const [notes, setNotes] = useState<GuestbookNoteRow[] | null>(null);
   const [notesError, setNotesError] = useState<string | null>(null);
   const [unsaved, setUnsaved] = useState<DraftKey[]>([]);
-  // Bumped when a guess is saved: the quiz-and-tool form reloads (approving a
-  // draft can set the tool) and the story list rereads which drafts still wait.
-  const [guessRound, setGuessRound] = useState(0);
   /** The open form has pictures in hand, which stop if it closes. */
   const uploading = useRef(false);
   const setUploading = useCallback((active: boolean) => {
@@ -102,13 +104,64 @@ export function ComicsPortal() {
   }, []);
   /** Saved by the open form, so a list fetched just before that can't say it's gone. */
   const savedHere = useRef(new Set<number>());
+  /** The number the open form is for, so a story read for an earlier one is dropped. */
+  const editingEpRef = useRef<number | null | undefined>(undefined);
+  editingEpRef.current = editing ? editing.ep : undefined;
+  const openedRef = useRef(opened);
+  openedRef.current = opened;
 
-  const refreshStories = useCallback(async () => {
+  /** Counts list reads and whole-list answers, so an older read never lands on a newer list. */
+  const listSeq = useRef(0);
+  /**
+   * Requests that bring back the whole list (reads, reorders, schedule chunks)
+   * take a stamp as they start, and `listStamp` is the stamp of the one whose
+   * list is on screen. A view that wrote something takes a stamp of its own
+   * (`nextStamp`) and trusts only a list stamped after it: one asked for
+   * earlier may have been made before the write, whenever its answer lands.
+   */
+  const stamps = useRef(0);
+  const [listStamp, setListStamp] = useState(0);
+  const nextStamp = useCallback(() => ++stamps.current, []);
+  /** Reads the list again: "stale" when a newer list took its place, landed or not. */
+  const refreshStories = useCallback(async (): Promise<ListRead> => {
+    const seq = ++listSeq.current;
+    const stamp = ++stamps.current;
     setLoadError(null);
     try {
-      setStories((await portalApi.listStories()).stories);
+      const { stories: fresh } = await portalApi.listStories();
+      if (!Array.isArray(fresh)) throw new Error("The list came back unreadable. Try again.");
+      if (seq !== listSeq.current) return "stale";
+      setStories(fresh);
+      setListStamp(stamp);
+      return "ok";
     } catch (err) {
+      if (seq !== listSeq.current) return "stale";
       setLoadError(errorMessage(err));
+      return "failed";
+    }
+  }, []);
+  /** A whole list a request answered with, stamped when that request started. */
+  const takeStories = useCallback(
+    (fresh: OwnerStorySummary[], stamp: number) => {
+      // Never an empty screen for an answer that didn't hold a list: read it instead.
+      if (!Array.isArray(fresh)) {
+        void refreshStories();
+        return;
+      }
+      listSeq.current += 1;
+      setStories(fresh);
+      setListStamp(stamp);
+    },
+    [refreshStories]
+  );
+
+  const loadOpened = useCallback(async (ep: number) => {
+    setOpenError(null);
+    try {
+      const { story } = await portalApi.getStory(ep);
+      if (editingEpRef.current === ep) setOpened(story);
+    } catch (err) {
+      if (editingEpRef.current === ep) setOpenError(errorMessage(err));
     }
   }, []);
 
@@ -137,11 +190,34 @@ export function ComicsPortal() {
     void refreshNotes();
   }, [isOwner, refreshNotes, refreshRequests, refreshStories]);
 
+  // The open form's story, read whole once the owner is confirmed. A story this
+  // same form has just saved is already here, so it isn't read again; opening it
+  // again reads it afresh, since a schedule or a reorder may have changed it.
+  const editingEp = editing ? editing.ep : null;
+  const editingInstance = editing ? editing.instance : null;
+  useEffect(() => {
+    if (editingEp === null) {
+      setOpened(null);
+      setOpenError(null);
+      return;
+    }
+    if (openedRef.current?.ep === editingEp) return;
+    setOpened(null);
+    setOpenError(null);
+    if (isOwner) void loadOpened(editingEp);
+  }, [editingEp, editingInstance, isOwner, loadOpened]);
+
+  const retryOpened = useCallback(() => {
+    if (editingEpRef.current != null) void loadOpened(editingEpRef.current);
+  }, [loadOpened]);
+
   // On a weak signal the first try can easily fail, and a form may be waiting on it.
   useEffect(() => {
-    if (!isOwner || !loadError) return;
+    if (!isOwner || (!loadError && !openError)) return;
     const retry = () => {
-      if (document.visibilityState === "visible") void refreshStories();
+      if (document.visibilityState !== "visible") return;
+      if (loadError) void refreshStories();
+      if (openError) retryOpened();
     };
     window.addEventListener("online", retry);
     document.addEventListener("visibilitychange", retry);
@@ -149,7 +225,7 @@ export function ComicsPortal() {
       window.removeEventListener("online", retry);
       document.removeEventListener("visibilitychange", retry);
     };
-  }, [isOwner, loadError, refreshStories]);
+  }, [isOwner, loadError, openError, refreshStories, retryOpened]);
 
   // After a reload, back to the form that was open. Effects only: localStorage
   // isn't there for the server's render.
@@ -164,6 +240,10 @@ export function ComicsPortal() {
   const openEditor = useCallback((ep: number | null) => {
     if (uploading.current && !window.confirm(LEAVE_WHILE_UPLOADING)) return;
     uploading.current = false;
+    // Whatever was read for the last form goes, even for the same number: the new
+    // form must start from a fresh read, not a copy from before a schedule.
+    setOpened(null);
+    setOpenError(null);
     setEditing((current) => ({ ep, instance: (current?.instance ?? 0) + 1 }));
     setView("editor");
     rememberOpenStory(ep ?? NEW_STORY_KEY);
@@ -185,14 +265,23 @@ export function ComicsPortal() {
     }
   }, [closeEditor, editing, stories]);
 
+  /** The form's save or release answered with the whole story: the list keeps its summary. */
   const onSaved = useCallback((story: OwnerStory) => {
     savedHere.current.add(story.ep);
-    setStories((current) => upsertStory(current, story));
+    setStories((current) => upsertStory(current, toOwnerSummary(story)));
+    // The open form's own story, or the number a new one has just been given.
+    const open = editingEpRef.current;
+    if (open === null || open === story.ep) setOpened(story);
     setEditing((current) => {
       if (current?.ep !== null || !current) return current;
       rememberOpenStory(story.ep);
       return { ...current, ep: story.ep };
     });
+  }, []);
+
+  /** The review queue never works on the open form's story, so only the list changes. */
+  const onReviewed = useCallback((story: OwnerStory) => {
+    setStories((current) => upsertStory(current, toOwnerSummary(story)));
   }, []);
 
   const onDeleted = useCallback(
@@ -206,7 +295,7 @@ export function ComicsPortal() {
 
   const unhandled = requests?.filter((r) => !r.handled_at).length ?? 0;
   const waitingNotes = notes?.filter((n) => !n.approved_at).length ?? 0;
-  const toReview = useMemo(() => reviewQueue(stories ?? []).length, [stories]);
+  const toReview = useMemo(() => reviewCount(stories ?? []), [stories]);
   const unsavedEps = useMemo(
     () => new Set(unsaved.filter((key): key is number => typeof key === "number")),
     [unsaved]
@@ -214,8 +303,7 @@ export function ComicsPortal() {
 
   if (visitor) return <OwnerOnlyNotice />;
 
-  const editingStory =
-    editing?.ep != null ? (stories?.find((s) => s.ep === editing.ep) ?? null) : null;
+  const editingStory = editing?.ep != null && opened?.ep === editing.ep ? opened : null;
 
   return (
     <div className="max-w-3xl space-y-4">
@@ -268,9 +356,10 @@ export function ComicsPortal() {
           unsavedEps={unsavedEps}
           editing={Boolean(editing)}
           onEdit={openEditor}
-          onStories={setStories}
+          onStories={takeStories}
           onRetry={refreshStories}
-          guessRound={guessRound}
+          listStamp={listStamp}
+          nextStamp={nextStamp}
         />
       </div>
       {/* Hidden, not unmounted: visiting another view can't lose what's typed. */}
@@ -281,8 +370,8 @@ export function ComicsPortal() {
             ep={editing.ep}
             story={editingStory}
             verified={isOwner}
-            loadError={loadError}
-            onRetryLoad={refreshStories}
+            loadError={openError}
+            onRetryLoad={retryOpened}
             onUploading={setUploading}
             onSaved={onSaved}
             onDeleted={onDeleted}
@@ -290,19 +379,7 @@ export function ComicsPortal() {
           />
           {/* Outside the story's form, and only once it has a number to save under. */}
           {editing.ep !== null ? (
-            <>
-              <GuessEditor
-                key={`guess-${editing.ep}`}
-                ep={editing.ep}
-                verified={isOwner}
-                onSaved={() => setGuessRound((round) => round + 1)}
-              />
-              <ExtrasEditor
-                key={`extras-${editing.ep}-${guessRound}`}
-                ep={editing.ep}
-                verified={isOwner}
-              />
-            </>
+            <ExtrasEditor key={`extras-${editing.ep}`} ep={editing.ep} verified={isOwner} />
           ) : null}
         </div>
       ) : null}
@@ -311,7 +388,7 @@ export function ComicsPortal() {
           stories={stories}
           canSave={isOwner}
           skipEp={editing?.ep ?? null}
-          onSaved={onSaved}
+          onSaved={onReviewed}
         />
       ) : null}
       {view === "entries" ? <EntriesView enabled={isOwner} /> : null}

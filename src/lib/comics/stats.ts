@@ -8,6 +8,8 @@
  * server keeps only weekly totals per story (migration 0036).
  */
 
+import { isWeeklyEp } from "./entry";
+
 /** Everything except reading time, which comes as "time:<band>". */
 export const STAT_METRICS = [
   "view",
@@ -107,7 +109,7 @@ export interface StatsBody {
 export function parseStats(raw: unknown): StatsBody | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const { ep, events } = raw as Record<string, unknown>;
-  if (typeof ep !== "number" || !Number.isInteger(ep) || ep < 27 || ep > 999) return null;
+  if (!isWeeklyEp(ep)) return null;
   if (!Array.isArray(events) || events.length === 0 || events.length > MAX_STAT_EVENTS) {
     return null;
   }

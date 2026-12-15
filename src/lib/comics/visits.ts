@@ -12,7 +12,7 @@
  * Pure apart from sendVisit and isFreshArrival, which only run in a browser.
  */
 
-import { arrivalSource, isBookEp, parseEp, type ArrivalSource } from "./entry";
+import { MAX_EP, arrivalSource, isBookEp, parseEp, type ArrivalSource } from "./entry";
 
 export const VISIT_PATHS = ["/comics", "/kudos"] as const;
 export type VisitPath = (typeof VISIT_PATHS)[number];
@@ -34,7 +34,7 @@ const SOURCES_FOR: Record<VisitPath, readonly ArrivalSource[]> = {
 export function isValidVisit(visit: Visit): boolean {
   const { path, src, ep } = visit;
   if (!SOURCES_FOR[path]?.includes(src)) return false;
-  if (!Number.isInteger(ep) || ep < 0 || ep > 999) return false;
+  if (!Number.isInteger(ep) || ep < 0 || ep > MAX_EP) return false;
   // A poster is always one episode's; a kudos card is an episode's or an open one.
   if (src === "poster") return isBookEp(ep);
   if (src === "kudos") return ep === 0 || isBookEp(ep);

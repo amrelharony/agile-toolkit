@@ -21,6 +21,7 @@ import {
   VOLUME_SIZE,
   bandLabel,
   csvRows,
+  firstWeeksCutShort,
   rollUp,
   storyInsights,
   summarise,
@@ -34,6 +35,7 @@ import {
   type WeekRow,
 } from "@/lib/comics/insights";
 import { THEME_LABELS } from "@/lib/comics/themes";
+import { WEEKLY_RESET_AT } from "@/lib/comics/weekly-reset";
 import { exportToCSV } from "@/lib/utils/export";
 import { cn } from "@/lib/utils";
 import { errorMessage, portalApi } from "./portal-api";
@@ -48,7 +50,6 @@ type SortKey =
   | "loves"
   | "loveRate"
   | "actionRate"
-  | "guessRight"
   | "seenYes"
   | "score";
 
@@ -64,11 +65,6 @@ const COLUMNS: { key: SortKey; label: string; meaning: string }[] = [
     key: "actionRate",
     label: "Actions /100",
     meaning: "Shares, retro hand-offs and tool clicks for every 100 readers.",
-  },
-  {
-    key: "guessRight",
-    label: "Guessed right",
-    meaning: "Guesses that picked what the last panel shows.",
   },
   {
     key: "seenYes",
@@ -98,7 +94,6 @@ function cell(s: StoryInsight, key: SortKey): string {
     case "ep":
       return String(s.ep);
     case "completion":
-    case "guessRight":
     case "seenYes":
       return pct(s[key]);
     case "medianBand":
@@ -230,9 +225,18 @@ function keepClearOfPinned(e: React.FocusEvent<HTMLElement>) {
  * Settings › Comics › Insights: what readers do with each weekly story, by
  * theme and by character, and the print shortlist. Everything is anonymous
  * weekly totals the database sums; the figures are worked out here
- * (lib/comics/insights).
+ * (lib/comics/insights). `resetAt` is when the new editions replaced the old
+ * stories, read at each render (lib/comics/weekly-reset), so tests can set it.
  */
-export function InsightsView({ enabled, now = Date.now() }: { enabled: boolean; now?: number }) {
+export function InsightsView({
+  enabled,
+  now = Date.now(),
+  resetAt = WEEKLY_RESET_AT,
+}: {
+  enabled: boolean;
+  now?: number;
+  resetAt?: string | null;
+}) {
   const [data, setData] = useState<InsightsData | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Each failed star, by story, until it's pressed again: shown under its row
@@ -280,6 +284,10 @@ export function InsightsView({ enabled, now = Date.now() }: { enabled: boolean; 
   const themes = useMemo(() => rollUp(live, "themes"), [live]);
   const characters = useMemo(() => rollUp(live, "castNames"), [live]);
   const shortlist = useMemo(() => all.filter((s) => s.shortlisted), [all]);
+  const cutShort = useMemo(
+    () => (data ? firstWeeksCutShort(data.stories, resetAt, now) : []),
+    [data, resetAt, now]
+  );
 
   const themeOptions = useMemo(
     () => Array.from(new Set(live.flatMap((s) => s.themes))).sort(),
@@ -380,8 +388,8 @@ export function InsightsView({ enabled, now = Date.now() }: { enabled: boolean; 
         <h2 className="font-display text-lg font-semibold text-text">Insights</h2>
         <p className="text-sm text-sub">
           Anonymous counts from readers of the weekly stories. Use them to choose stories for a
-          printed volume and to see which themes land. Your own reading, guesses and answers
-          aren&apos;t counted while you&apos;re signed in.
+          printed volume and to see which themes land. Your own reading and answers aren&apos;t
+          counted while you&apos;re signed in.
         </p>
         <div role="group" aria-label="Period" className="flex flex-wrap gap-2">
           {(
@@ -402,10 +410,19 @@ export function InsightsView({ enabled, now = Date.now() }: { enabled: boolean; 
           ))}
         </div>
         {period === "first4" ? (
-          <p className="text-xs text-sub">
-            Each story&apos;s first four weeks, so older and newer stories compare fairly. Guesses
-            and &ldquo;Seen this at work?&rdquo; keep no dates, so they&apos;re all time.
-          </p>
+          <>
+            <p className="text-xs text-sub">
+              Each story&apos;s first four weeks, so older and newer stories compare fairly.
+              &ldquo;Seen this at work?&rdquo; keeps no dates, so it&apos;s all time.
+            </p>
+            {cutShort.length > 0 ? (
+              <p className="text-xs text-sub">
+                {cutShort.length === 1
+                  ? `Episode ${cutShort[0]} came out before the new editions arrived, so its first four weeks are partly or wholly missing.`
+                  : `Episodes ${cutShort[0]} to ${cutShort[cutShort.length - 1]} came out before the new editions arrived, so their first four weeks are partly or wholly missing.`}
+              </p>
+            ) : null}
+          </>
         ) : null}
       </div>
 
@@ -585,7 +602,7 @@ export function InsightsView({ enabled, now = Date.now() }: { enabled: boolean; 
             <span id="insights-new-tab" hidden>
               Opens in a new tab
             </span>
-            <table className="w-full min-w-[56rem] text-left text-sm">
+            <table className="w-full min-w-[50rem] text-left text-sm">
               <caption className="sr-only">
                 Stories, sorted by {COLUMNS.find((c) => c.key === sort.key)?.label},{" "}
                 {sort.dir === "desc" ? "highest first" : "lowest first"}

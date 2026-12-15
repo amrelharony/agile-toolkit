@@ -15,14 +15,13 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isArtPath } from "@/lib/comics/story-input";
+import { UNUSED_ART_BATCH, isArtPath } from "@/lib/comics/story-input";
 import { BUCKET, answer, artPaths, loadStories, ownerRoute, readJson, refuse } from "../_owner";
 
 export const dynamic = "force-dynamic";
 
 const PAGE_SIZE = 1000;
 const MAX_FILES = 20_000;
-const MAX_DELETE = 500;
 const MIN_AGE_MS = 24 * 60 * 60 * 1000;
 
 interface BucketFile {
@@ -68,7 +67,7 @@ export const POST = ownerRoute(async ({ req, admin }) => {
   const read = await readJson(req);
   if (read instanceof Response) return read;
   const raw = (read.body as { paths?: unknown } | null)?.paths;
-  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_DELETE) {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > UNUSED_ART_BATCH) {
     return refuse(400, "invalid_paths");
   }
   if (!raw.every(isArtPath)) return refuse(400, "invalid_paths");

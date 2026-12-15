@@ -2,10 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
 import { playEventScene, storyFeedbackKey, useVisitOnce } from "@/lib/agent/mascot/event-scenes";
-import { SEEN_OPTIONS, SHOW_SHARES_AT } from "@/lib/comics/guess";
+import { SEEN_OPTIONS, SHOW_SHARES_AT } from "@/lib/comics/taps";
 import { markSeen, seenFor } from "@/lib/comics/reading";
 import { readTaps, sendTap, type TapResult } from "@/lib/comics/taps-client";
 import { useCounting } from "./use-counting";
@@ -73,39 +72,31 @@ export function SeenAtWork({ ep }: { ep: number }) {
           : "Thanks.";
 
   return (
-    <section aria-labelledby={`seen-${ep}`}>
-      <Card>
-        <CardContent className="space-y-3 p-4 sm:p-6">
-          <h2 id={`seen-${ep}`} className="font-display font-semibold text-text">
-            Seen this at work?
-          </h2>
-          {answer === null ? (
-            <div className="grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
-              {SEEN_OPTIONS.map((label, i) => (
-                <Button
-                  key={label}
-                  type="button"
-                  variant="outline"
-                  className="w-full whitespace-normal"
-                  onClick={() => tap(i)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-          ) : null}
-          <p
-            ref={status}
-            role="status"
-            tabIndex={-1}
-            // Visually hidden while empty, never display:none: a region that
-            // isn't in the accessibility tree announces nothing when filled.
-            className={answer === null ? "sr-only" : "text-sub focus:outline-none"}
-          >
-            {message}
-          </p>
-        </CardContent>
-      </Card>
+    <section aria-labelledby={`seen-${ep}`} className="space-y-2">
+      <h2 id={`seen-${ep}`} className="font-display font-semibold text-text">
+        Seen this at work?
+      </h2>
+      {/* One row whether it holds the buttons or the answer, so a returning
+          reader's answer arriving after mount barely moves the page. */}
+      <div className="flex min-h-11 flex-wrap items-center gap-2">
+        {answer === null
+          ? SEEN_OPTIONS.map((label, i) => (
+              <Button key={label} type="button" size="sm" variant="outline" onClick={() => tap(i)}>
+                {label}
+              </Button>
+            ))
+          : null}
+        <p
+          ref={status}
+          role="status"
+          tabIndex={-1}
+          // Visually hidden while empty, never display:none: a region that
+          // isn't in the accessibility tree announces nothing when filled.
+          className={answer === null ? "sr-only" : "text-sub focus:outline-none"}
+        >
+          {message}
+        </p>
+      </div>
     </section>
   );
 }

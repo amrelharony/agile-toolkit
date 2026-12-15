@@ -25,6 +25,7 @@ const story = (ep: number, extra: Partial<StorySummary> = {}): StorySummary => (
   lesson: `Lesson ${ep}`,
   castNames: ["Amr"],
   themes: ["T01"],
+  sourceId: null,
   cover: { pathSmall: `stories/${ep}/one-768.webp`, width: 1536, height: 1024 },
   releaseAt: "2026-10-26T07:00:00.000Z",
   updatedAt: "2026-10-27T08:00:00.000Z",
@@ -84,6 +85,40 @@ describe("/comics/feed.xml", () => {
     expect(xml).toContain("<description>a &lt; b &amp;&amp; c &gt; d</description>");
     expect(xml).not.toContain("<chips>");
     expect(xml).toContain("a%26b.webp");
+  });
+
+  it("gives a story without an edition's id its address as the guid", () => {
+    const xml = renderFeed([story(28)]);
+    expect(xml).toContain(
+      '<guid isPermaLink="true">https://agile.amrelharony.com/comics?ep=28</guid>'
+    );
+  });
+
+  it("gives a weekly edition its source id as the guid, so it is new to a reader of the old story", () => {
+    const xml = renderFeed([story(28, { sourceId: "AAW-002" })]);
+    expect(xml).toContain('<guid isPermaLink="false">AAW-002</guid>');
+    expect(xml).not.toContain('<guid isPermaLink="true">');
+    // The address is still the item's link.
+    expect(xml).toContain("<link>https://agile.amrelharony.com/comics?ep=28</link>");
+  });
+
+  it("keeps the address as the guid for an old story's id", () => {
+    const xml = renderFeed([story(28, { sourceId: "AAW-N002" })]);
+    expect(xml).toContain(
+      '<guid isPermaLink="true">https://agile.amrelharony.com/comics?ep=28</guid>'
+    );
+    expect(xml).not.toContain("AAW-N002");
+  });
+
+  it("describes a story by the first sentence of its field note, escaped", () => {
+    const xml = renderFeed([
+      story(28, {
+        sourceId: "AAW-002",
+        lesson: "Say who <owns> it & when.  The rest of the note stays on the page.",
+      }),
+    ]);
+    expect(xml).toContain("<description>Say who &lt;owns&gt; it &amp; when.</description>");
+    expect(xml).not.toContain("The rest of the note");
   });
 
   it("drops characters XML can't hold", () => {

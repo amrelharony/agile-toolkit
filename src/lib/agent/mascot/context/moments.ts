@@ -156,15 +156,15 @@ const STORY_PATHS: readonly string[] = ["/comics", "/comics/early"];
 /**
  * Scenes a page loads ahead, because they play the moment something happens
  * there: on the comics, the idea he takes from a story read to its end; where
- * stories are read, the guess and a first love or Seen answer; a flashcard's
- * lesson, a guestbook note taken in, Which Colleague's answer, a Squad Session
- * started. A share and a reading milestone are rarer, so their packs load when
- * they happen (a plain pose stands in for that moment, then the scene plays whole).
+ * stories are read, a first love or Seen answer; a flashcard's lesson, a
+ * guestbook note taken in, Which Colleague's answer, a Squad Session started.
+ * A share and a reading milestone are rarer, so their packs load when they
+ * happen (a plain pose stands in for that moment, then the scene plays whole).
  */
 export function pagePreloads(path: string): string[] {
   const out: string[] = [];
   if (onPage(path, "/comics")) out.push(COMPANION_SCENES.storyRead);
-  if (STORY_PATHS.includes(path)) out.push(EVENT_SCENES.guess, EVENT_SCENES.feedback);
+  if (STORY_PATHS.includes(path)) out.push(EVENT_SCENES.feedback);
   if (onPage(path, "/comics/flashcards")) out.push(EVENT_SCENES.flashcard);
   if (onPage(path, "/comics/guestbook")) out.push(EVENT_SCENES.guestbook);
   if (onPage(path, "/which-colleague")) out.push(EVENT_SCENES.colleague);

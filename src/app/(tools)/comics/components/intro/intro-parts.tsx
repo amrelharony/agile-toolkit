@@ -8,8 +8,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * What every intro is built from: the overlay with its Skip button, Amr's frames
- * and windows onto real panels. No art is drawn here: the scenes animate the
- * story panels and Amr's sprite sheet, and letter the rest in the comic's hand.
+ * and windows onto real panels and covers. No art is drawn here: the scenes
+ * animate the stories' own art and Amr's sprite sheet, and letter the rest in
+ * the comic's hand.
  *
  * None of these is a client component: the server episode page renders them, and
  * the overlay is in the HTML from the start, so the head script's attribute can
@@ -100,12 +101,15 @@ export function IntroAmr({
 }
 
 /**
- * A window onto one real panel, at the 768 px size every page uses, so the
- * intro and the page share one download. Lazy by default, so a hidden overlay
- * on a later visit loads nothing; `eager` is for a scene whose windows open
- * within the first second and whose page shows the same panels anyway.
- * Decorative: the page underneath carries the panel's description, and the
- * dialog hides the page only while the intro plays.
+ * A window onto one real panel or a story's 768 × 403 cover: the 768 px file the
+ * page underneath loads too, so the intro and the page share one download. The
+ * poster intro shows the episode's own panels; the book and VIP intros show
+ * the cover that the gallery's or the hub's story card shows (its first panel
+ * when it has no cover). Lazy by default, so a hidden overlay on a later visit
+ * loads nothing; `eager` is for a scene whose windows open within the first
+ * second and whose page shows the same panels anyway.
+ * Decorative: the page underneath carries the panel's description or the
+ * story's title, and the dialog hides the page only while the intro plays.
  */
 export function IntroPanel({
   panel,
@@ -120,7 +124,7 @@ export function IntroPanel({
 }) {
   return (
     <span className={cn("intro-window panel", className)} style={style}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- the same plain file the page shows (see ComicPanels) */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- the same plain file the page shows (see ComicPanels and ComicCover) */}
       <img
         src={panelImageUrl(panel.pathSmall)}
         width={panel.width}

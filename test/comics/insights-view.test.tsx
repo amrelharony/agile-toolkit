@@ -5,7 +5,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 const h = vi.hoisted(() => ({
   insights: vi.fn(),
@@ -58,7 +58,6 @@ const story = (ep: number, title: string, over = {}) => ({
   themes: ["T01"],
   castNames: ["Amr"],
   releaseAt: RELEASED,
-  happened: 0,
   shortlisted: false,
   ...over,
 });
@@ -93,11 +92,13 @@ const DATA = {
   taps: [],
 };
 
-async function open() {
+async function open(props: { resetAt?: string | null } = {}) {
   await act(async () => {
-    render(<InsightsView enabled now={NOW} />);
+    render(<InsightsView enabled now={NOW} {...props} />);
   });
 }
+
+const CUT_SHORT = /came out before the new editions arrived/;
 
 const storyTable = () => screen.getByRole("table", { name: /^Stories, sorted by/ });
 
@@ -231,6 +232,40 @@ describe("Insights", () => {
     fireEvent.click(screen.getByText("What the columns mean"));
     expect(screen.getByText("Readers out of the browsers that opened it.")).toBeTruthy();
     expect(screen.getByText(/0 to 100: where the story's loves per reader/)).toBeTruthy();
+  });
+
+  it("has no guess column, in the table or its meanings", async () => {
+    await open();
+    expect(within(storyTable()).queryByRole("columnheader", { name: /Guess/ })).toBeNull();
+    expect(within(storyTable()).getByRole("columnheader", { name: /Seen at work/ })).toBeTruthy();
+    fireEvent.click(screen.getByText("What the columns mean"));
+    expect(screen.queryByText(/Guess/)).toBeNull();
+  });
+
+  it("says which stories' first four weeks the new editions cut short", async () => {
+    await open({ resetAt: "2026-11-19T00:00:00Z" });
+    // All time is whole: the note belongs to the first four weeks only.
+    expect(screen.queryByText(CUT_SHORT)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "First 4 weeks after release" }));
+    expect(screen.getByText(/“Seen this at work\?” keeps no dates/)).toBeTruthy();
+    // 40 isn't out until after the moment, so its four weeks are whole.
+    expect(
+      screen.getByText(
+        "Episodes 27 to 28 came out before the new editions arrived, so their first four weeks are partly or wholly missing."
+      )
+    ).toBeTruthy();
+  });
+
+  it("says nothing of cut-short weeks while the moment is unset or still ahead", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "First 4 weeks after release" }));
+    expect(screen.getByText(/keeps no dates/)).toBeTruthy();
+    expect(screen.queryByText(CUT_SHORT)).toBeNull();
+    cleanup();
+    // Set ahead of time: nothing is cut short yet.
+    await open({ resetAt: "2026-11-21T00:00:00Z" });
+    fireEvent.click(screen.getByRole("button", { name: "First 4 weeks after release" }));
+    expect(screen.queryByText(CUT_SHORT)).toBeNull();
   });
 
   it("draws the trend as a picture only, its lines told apart in the legend too", async () => {

@@ -8,6 +8,7 @@ import {
   READ_EVENT,
   lovedStories,
   readStories,
+  readingTotals,
   totalSeconds,
   weekStreak,
 } from "@/lib/comics/reading";
@@ -56,15 +57,25 @@ export function readingTimeLabel(seconds: number): string {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
-/** Read after mount and after each story counts: the server knows nothing of this browser. */
+/**
+ * Read after mount and after each story counts: the server knows nothing of
+ * this browser. `read` is this era's stories only (for the cast met), while the
+ * count, the streak and the time include the old weekly stories retired at the
+ * reset (lib/comics/reading).
+ */
 function useReading() {
   const [read, setRead] = useState<{ ep: number; at: string }[]>([]);
+  const [totals, setTotals] = useState<{ stories: number; readAt: string[] }>({
+    stories: 0,
+    readAt: [],
+  });
   const [loved, setLoved] = useState<{ ep: number; at: string }[]>([]);
   const [seconds, setSeconds] = useState(0);
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     const update = () => {
       setRead(readStories());
+      setTotals(readingTotals());
       setLoved(lovedStories());
       setSeconds(totalSeconds());
       setNow(new Date());
@@ -77,13 +88,8 @@ function useReading() {
       window.removeEventListener("storage", update);
     };
   }, []);
-  const streak = now
-    ? weekStreak(
-        read.map((r) => r.at),
-        now
-      )
-    : 0;
-  return { read, loved, seconds, streak };
+  const streak = now ? weekStreak(totals.readAt, now) : 0;
+  return { read, stories: totals.stories, loved, seconds, streak };
 }
 
 function streakText(streak: number) {
@@ -104,7 +110,7 @@ export function ReaderProgress({
   cast: readonly string[];
   stories: readonly { ep: number; castNames: readonly string[]; title?: string }[];
 }) {
-  const { read, loved, seconds, streak } = useReading();
+  const { read, stories: storiesRead, loved, seconds, streak } = useReading();
   const vip = useVipHint();
   const met = useMemo(() => metCast(cast, stories, read), [cast, stories, read]);
   const titles = useMemo(() => new Map(stories.map((s) => [s.ep, s.title])), [stories]);
@@ -123,7 +129,7 @@ export function ReaderProgress({
               and border), so the figures filling in never move the page. */}
           <p className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
             <span className="flex min-h-[3.25rem] items-center rounded-lg border border-border px-3 py-1 font-medium text-text">
-              Stories read: {read.length}
+              Stories read: {storiesRead}
             </span>
             <span className="flex min-h-[3.25rem] items-center rounded-lg border border-border px-3 py-1 font-medium text-text">
               Time reading: {readingTimeLabel(seconds)}
@@ -207,10 +213,10 @@ export function ReaderProgress({
  * read. One line from the first paint, so the page doesn't move.
  */
 export function StreakNote() {
-  const { read, streak } = useReading();
+  const { stories, streak } = useReading();
   return (
     <p className="text-sm text-sub" aria-live="polite">
-      {read.length === 0
+      {stories === 0
         ? "Read a story each week to build a streak."
         : `${streakText(streak)}. A new story comes out every Sunday.`}
     </p>

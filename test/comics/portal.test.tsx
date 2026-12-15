@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthContextValue } from "@/lib/auth/types";
 import { OWNER_UNVERIFIED } from "@/lib/auth/owner-check";
@@ -15,7 +15,7 @@ import {
   saveDraft,
   type StoryDraft,
 } from "@/lib/comics/draft-store";
-import type { OwnerStory } from "@/lib/comics/story-input";
+import { toOwnerSummary, type OwnerStory } from "@/lib/comics/story-input";
 import { isBackupKey } from "@/lib/data/backup";
 
 const h = vi.hoisted(() => ({ auth: null as Partial<AuthContextValue> | null }));
@@ -30,6 +30,7 @@ vi.mock("@/lib/auth/supabase-browser", () => ({
 import { ComicsPortal } from "@/app/settings/comics/comics-portal";
 import { ImportClient } from "@/app/settings/comics/import/import-client";
 import { StoryEditor } from "@/app/settings/comics/story-editor";
+import { CARDS_SHOWN, storyMatches } from "@/app/settings/comics/stories-view";
 
 const owner = { status: "authenticated", user: { id: "o" } } as Partial<AuthContextValue>;
 const unverified: Partial<AuthContextValue> = {
@@ -52,6 +53,8 @@ function story(over: Partial<OwnerStory> = {}): OwnerStory {
     themes: [],
     panels: [],
     sharePath: null,
+    coverPath: null,
+    tryAction: null,
     bookPage: null,
     releaseAt: null,
     firstReleasedAt: null,
@@ -71,6 +74,24 @@ function respond(body: unknown, status = 200) {
   };
 }
 
+/**
+ * The owner's story reads over `listed`: the list as summaries, a range read
+ * whole, and one story whole. Null for anything else, writes included.
+ */
+function storyRoutes(url: string, init?: RequestInit) {
+  if (init?.method && init.method !== "GET") return null;
+  if (url === "/api/comics/stories") return respond({ stories: listed.map(toOwnerSummary) });
+  const range = /^\/api\/comics\/stories\?full=1&from=(\d+)&to=(\d+)$/.exec(url);
+  if (range) {
+    const [from, to] = [Number(range[1]), Number(range[2])];
+    return respond({ stories: listed.filter((s) => s.ep >= from && s.ep <= to) });
+  }
+  const one = /^\/api\/comics\/stories\/(\d+)$/.exec(url);
+  if (!one) return null;
+  const found = listed.find((s) => s.ep === Number(one[1]));
+  return found ? respond({ story: found }) : respond({ error: "not_found" }, 404);
+}
+
 beforeEach(() => {
   localStorage.clear();
   listed = [];
@@ -78,7 +99,8 @@ beforeEach(() => {
     if (url === "/api/comics/stories" && init?.method === "POST") {
       return respond({ story: story({ title: JSON.parse(String(init.body)).title }) }, 201);
     }
-    if (url === "/api/comics/stories") return respond({ stories: listed });
+    const read = storyRoutes(url, init);
+    if (read) return read;
     if (url === "/api/comics/licence-requests") return respond({ requests: [], unhandled: 0 });
     return respond({}, 404);
   });
@@ -225,199 +247,84 @@ describe("the guestbook view", () => {
   });
 });
 
-describe("a story's quiz and tool", () => {
-  it("are written under a saved story and saved on their own", async () => {
-    h.auth = owner;
-    listed = [story({ ep: 41 })];
+describe("a story's own tool", () => {
+  beforeEach(() => {
+    // Radix Select leans on layout APIs jsdom doesn't have.
+    Element.prototype.hasPointerCapture ??= () => false;
+    Element.prototype.scrollIntoView ??= () => {};
+  });
+
+  /** The extras route over one stored tool: a PUT answers with what it was sent. */
+  function extrasRoutes(tryTool: string | null) {
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
       if (url === "/api/comics/stories/41/extras" && init?.method === "PUT") {
         return respond({ extras: JSON.parse(String(init.body)) });
       }
-      if (url === "/api/comics/stories/41/extras") {
-        return respond({ extras: { quiz: null, tryTool: null } });
-      }
-      if (url === "/api/comics/stories") return respond({ stories: listed });
-      if (url === "/api/comics/licence-requests") return respond({ requests: [] });
-      return respond({}, 404);
-    });
-    render(<ComicsPortal />);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
-    fireEvent.click(await screen.findByRole("button", { name: "Add a question" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Question" }), {
-      target: { value: "What comes first?" },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "Answer 1" }), {
-      target: { value: "All of it" },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: "Answer 2" }), {
-      target: { value: "One job" },
-    });
-    fireEvent.click(screen.getByRole("radio", { name: "Answer 2 is right" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save quiz and tool" }));
-    expect(await screen.findByText(/Saved\. The story's pages show it now/)).toBeInTheDocument();
-    const put = fetchSpy.mock.calls.find(
-      ([url, init]) => url === "/api/comics/stories/41/extras" && init?.method === "PUT"
-    );
-    expect(JSON.parse(String(put![1]!.body))).toEqual({
-      quiz: [{ question: "What comes first?", options: ["All of it", "One job"], answer: 1 }],
-      tryTool: null,
-    });
-  });
-
-  it("refuses a half-written question before sending it", async () => {
-    h.auth = owner;
-    listed = [story({ ep: 41 })];
-    fetchSpy.mockImplementation(async (url: string) => {
-      if (url === "/api/comics/stories/41/extras") {
-        return respond({ extras: { quiz: null, tryTool: null } });
-      }
-      if (url === "/api/comics/stories") return respond({ stories: listed });
-      return respond({ requests: [] });
-    });
-    render(<ComicsPortal />);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
-    fireEvent.click(await screen.findByRole("button", { name: "Add a question" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save quiz and tool" }));
-    expect(await screen.findByText(/Each question needs its wording/)).toBeInTheDocument();
-  });
-
-  it("say they need migration 0033 until it has run", async () => {
-    h.auth = owner;
-    listed = [story({ ep: 41 })];
-    fetchSpy.mockImplementation(async (url: string) => {
-      if (url === "/api/comics/stories/41/extras") {
-        return respond({ error: "extras_unavailable" }, 503);
-      }
-      if (url === "/api/comics/stories") return respond({ stories: listed });
-      return respond({ requests: [] });
-    });
-    render(<ComicsPortal />);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
-    expect(await screen.findByText(/need migration 0033/)).toBeInTheDocument();
-  });
-});
-
-describe("a story's guess and Try it this week", () => {
-  const G = {
-    question: "What happens next?",
-    options: ["She asks the team", "He decides alone", "They wait a week"],
-    happened: 1,
-  };
-
-  function serve(extra: (url: string, init?: RequestInit) => unknown) {
-    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
-      const answered = extra(url, init);
-      if (answered) return answered;
-      if (url === "/api/comics/stories/41/extras") {
-        return respond({ extras: { quiz: null, tryTool: null } });
-      }
-      if (url === "/api/comics/stories") return respond({ stories: listed });
+      if (url === "/api/comics/stories/41/extras") return respond({ extras: { tryTool } });
+      const read = storyRoutes(url, init);
+      if (read) return read;
       if (url === "/api/comics/licence-requests") return respond({ requests: [] });
       return respond({}, 404);
     });
   }
 
-  it("lists the stories whose import draft waits, and approves one with its tool", async () => {
-    h.auth = owner;
-    listed = [story({ ep: 41 })];
-    let drafts = [41];
-    serve((url, init) => {
-      if (url === "/api/comics/guess-drafts") return respond({ eps: drafts });
-      if (url === "/api/comics/stories/41/guess" && init?.method === "PUT") {
-        drafts = [];
-        const body = JSON.parse(String(init.body));
-        return respond({ guess: body.guess, tryAction: body.tryAction, draft: null });
-      }
-      if (url === "/api/comics/stories/41/guess") {
-        return respond({
-          guess: null,
-          tryAction: null,
-          draft: { guess: G, tryAction: "Ask one person first.", tryTool: "retro" },
-        });
-      }
-      return null;
-    });
-    render(<ComicsPortal />);
-    expect(await screen.findByRole("heading", { name: "Guesses to approve (1)" })).toBeVisible();
-    expect(screen.getByText("Guess draft to approve.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Episode 41" }));
-    expect(await screen.findByText("A draft is waiting for you")).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Option 2" })).toHaveValue("He decides alone");
-    expect(screen.getByRole("radio", { name: "The last panel shows option 2" })).toBeChecked();
-    fireEvent.change(screen.getByRole("textbox", { name: "Option 3" }), {
-      target: { value: "They wait until Friday" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Save and approve" }));
-    expect(await screen.findByText(/Approved\. The story's page shows it now/)).toBeInTheDocument();
+  const putBody = () => {
     const put = fetchSpy.mock.calls.find(
-      ([url, init]) => url === "/api/comics/stories/41/guess" && init?.method === "PUT"
+      ([url, init]) => url === "/api/comics/stories/41/extras" && init?.method === "PUT"
     );
-    expect(JSON.parse(String(put![1]!.body))).toEqual({
-      guess: { ...G, options: ["She asks the team", "He decides alone", "They wait until Friday"] },
-      tryAction: "Ask one person first.",
-      tryTool: "retro",
-    });
-    expect(screen.getByRole("button", { name: "Save guess and action" })).toBeInTheDocument();
-  });
+    return JSON.parse(String(put![1]!.body));
+  };
 
-  it("leaves the story's tool alone when the owner unticks the suggestion", async () => {
+  const pick = async (option: string) => {
+    const trigger = screen.getByRole("combobox", { name: "Try this with your team" });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(await screen.findByRole("option", { name: option }));
+  };
+
+  it("is picked under a saved story and saved on its own, with no quiz", async () => {
     h.auth = owner;
     listed = [story({ ep: 41 })];
-    serve((url, init) => {
-      if (url === "/api/comics/stories/41/guess" && init?.method === "PUT") {
-        return respond({ guess: G, tryAction: null, draft: null });
+    extrasRoutes(null);
+    render(<ComicsPortal />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    expect(await screen.findByRole("heading", { name: "The story's own tool" })).toBeTruthy();
+    const trigger = await screen.findByRole("combobox", { name: "Try this with your team" });
+    expect(trigger).toHaveTextContent("From the story's theme");
+    expect(screen.queryByRole("button", { name: "Add a question" })).toBeNull();
+    await pick("Kudos Wall");
+    fireEvent.click(screen.getByRole("button", { name: "Save the tool" }));
+    expect(await screen.findByText(/Saved\. The story's pages show it now/)).toBeInTheDocument();
+    expect(putBody()).toEqual({ tryTool: "kudos" });
+  });
+
+  it("sends no tool of its own for the story's theme", async () => {
+    h.auth = owner;
+    listed = [story({ ep: 41 })];
+    extrasRoutes("kudos");
+    render(<ComicsPortal />);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    const trigger = await screen.findByRole("combobox", { name: "Try this with your team" });
+    expect(trigger).toHaveTextContent("Kudos Wall");
+    await pick("From the story's theme");
+    fireEvent.click(screen.getByRole("button", { name: "Save the tool" }));
+    expect(await screen.findByText(/Saved\. The story's pages show it now/)).toBeInTheDocument();
+    expect(putBody()).toEqual({ tryTool: null });
+  });
+
+  it("says it needs migration 0033 until that has run", async () => {
+    h.auth = owner;
+    listed = [story({ ep: 41 })];
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url === "/api/comics/stories/41/extras") {
+        return respond({ error: "extras_unavailable" }, 503);
       }
-      if (url === "/api/comics/stories/41/guess") {
-        return respond({ guess: null, tryAction: null, draft: { guess: G, tryTool: "retro" } });
-      }
-      return null;
+      const read = storyRoutes(url, init);
+      if (read) return read;
+      return respond({ requests: [] });
     });
     render(<ComicsPortal />);
     fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
-    fireEvent.click(await screen.findByRole("checkbox", { name: /Use the suggested tool/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Save and approve" }));
-    await screen.findByText(/Approved/);
-    const put = fetchSpy.mock.calls.find(
-      ([url, init]) => url === "/api/comics/stories/41/guess" && init?.method === "PUT"
-    );
-    expect(JSON.parse(String(put![1]!.body))).not.toHaveProperty("tryTool");
-  });
-
-  it("refuses a guess with a blank option before sending it", async () => {
-    h.auth = owner;
-    listed = [story({ ep: 41 })];
-    serve((url) =>
-      url === "/api/comics/stories/41/guess"
-        ? respond({ guess: null, tryAction: null, draft: null })
-        : null
-    );
-    render(<ComicsPortal />);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
-    fireEvent.click(await screen.findByRole("button", { name: "Add a guess" }));
-    expect(screen.getByRole("textbox", { name: "Guess question" })).toHaveValue(
-      "What happens next?"
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Save guess and action" }));
-    expect(await screen.findByText(/The guess needs its question/)).toBeInTheDocument();
-    expect(
-      fetchSpy.mock.calls.some(
-        ([url, init]) => url === "/api/comics/stories/41/guess" && init?.method === "PUT"
-      )
-    ).toBe(false);
-  });
-
-  it("say they need migration 0035 until it has run, and the list shows no drafts", async () => {
-    h.auth = owner;
-    listed = [story({ ep: 41 })];
-    serve((url) =>
-      url === "/api/comics/stories/41/guess" || url === "/api/comics/guess-drafts"
-        ? respond({ error: "guess_unavailable" }, 503)
-        : null
-    );
-    render(<ComicsPortal />);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
-    expect(await screen.findByText(/need migration 0035/)).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: /Guesses to approve/ })).toBeNull();
+    expect(await screen.findByText(/needs migration 0033/)).toBeInTheDocument();
   });
 });
 
@@ -474,6 +381,165 @@ describe("the stories view", () => {
     await screen.findByRole("button", { name: "Move episode 28 earlier" });
     expect(screen.queryByRole("button", { name: "Move episode 27 earlier" })).toBeNull();
   });
+
+  /** The numbers of the cards on show, in order. Plain DOM: role queries over 60 cards are slow. */
+  const cardEps = () =>
+    Array.from(document.querySelectorAll("[data-ep]"), (card) =>
+      Number(card.getAttribute("data-ep"))
+    );
+
+  it("shows 50 cards a section, then the rest, moving focus to the first new card", async () => {
+    h.auth = owner;
+    listed = Array.from({ length: CARDS_SHOWN + 10 }, (_, i) => story({ ep: 27 + i }));
+    render(<ComicsPortal />);
+    const more = await screen.findByText("Show 10 more of 10");
+    expect(cardEps()).toHaveLength(CARDS_SHOWN);
+    fireEvent.click(more);
+    expect(cardEps()).toHaveLength(CARDS_SHOWN + 10);
+    expect(screen.queryByText(/^Show \d+ more of/)).toBeNull();
+    const first = document.querySelector<HTMLElement>('[data-ep="77"]')!;
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(first).getByRole("button", { name: "Edit" }))
+    );
+
+    // A new search starts from the first 50 again.
+    const find = screen.getByLabelText("Find a story");
+    fireEvent.change(find, { target: { value: "Server" } });
+    expect(cardEps()).toHaveLength(CARDS_SHOWN);
+    fireEvent.change(find, { target: { value: "" } });
+    expect(cardEps()).toHaveLength(CARDS_SHOWN);
+  });
+
+  it("finds a story by its number, its AAW number or words from its title", async () => {
+    h.auth = owner;
+    listed = [
+      story({ ep: 27, title: "The stand-up that ran long", releaseAt: "2026-01-04T07:00:00.000Z" }),
+      story({ ep: 41, title: "Approvals at the printer" }),
+      story({ ep: 42, title: "A printer jam", sourceId: "AAW-015" }),
+      story({ ep: 43, title: "Retro" }),
+    ];
+    render(<ComicsPortal />);
+    const find = await screen.findByRole("searchbox", { name: "Find a story" });
+    const released = screen.getByText("Released (1)").closest("details")!;
+    expect(released.open).toBe(false);
+    expect(cardEps()).toEqual([41, 42, 43, 27]);
+    expect(screen.getByRole("button", { name: "Move episode 42 earlier" })).toBeInTheDocument();
+
+    fireEvent.change(find, { target: { value: "41" } });
+    expect(cardEps()).toEqual([41]);
+    expect(screen.getByText("1 story matches.")).toHaveAttribute("role", "status");
+    // Its neighbour may be filtered out, so nothing moves while searching.
+    expect(screen.queryByRole("button", { name: /^Move episode/ })).toBeNull();
+    expect(released.open).toBe(true);
+    expect(screen.getByText("Drafts (1 of 3)")).toBeInTheDocument();
+    expect(screen.getAllByText("No matches.")).toHaveLength(2);
+
+    fireEvent.change(find, { target: { value: "AAW-015" } });
+    expect(cardEps()).toEqual([42]);
+    fireEvent.change(find, { target: { value: "printer" } });
+    expect(cardEps()).toEqual([41, 42]);
+    expect(screen.getByText("2 stories match.")).toBeInTheDocument();
+    fireEvent.change(find, { target: { value: "stand-up" } });
+    expect(cardEps()).toEqual([27]);
+    expect(screen.getByText("Released (1 of 1)")).toBeInTheDocument();
+
+    // Cleared, everything is back, and Released folds away as it was.
+    fireEvent.change(find, { target: { value: "" } });
+    expect(cardEps()).toEqual([41, 42, 43, 27]);
+    expect(released.open).toBe(false);
+    expect(screen.getByRole("button", { name: "Move episode 42 earlier" })).toBeInTheDocument();
+  });
+
+  it("matches a number, an AAW number and title words, and nothing else", () => {
+    const s = { ep: 41, sourceId: "AAW-015", title: "Approvals at the Printer" };
+    expect(storyMatches(s, "")).toBe(true);
+    expect(storyMatches(s, "41")).toBe(true);
+    expect(storyMatches(s, " 041 ")).toBe(true);
+    expect(storyMatches(s, "4")).toBe(false);
+    expect(storyMatches(s, "15")).toBe(false);
+    expect(storyMatches(s, "AAW-015")).toBe(true);
+    expect(storyMatches(s, "aaw 15")).toBe(true);
+    expect(storyMatches(s, "aaw15")).toBe(true);
+    expect(storyMatches(s, "AAW-N015")).toBe(false);
+    expect(storyMatches({ ...s, sourceId: "AAW-N015" }, "aaw 15")).toBe(false);
+    expect(storyMatches({ ...s, sourceId: null }, "aaw 15")).toBe(false);
+    expect(storyMatches({ ...s, sourceId: "AAW-1600" }, "AAW-1600")).toBe(true);
+    expect(storyMatches(s, "printer  APPROVALS")).toBe(true);
+    expect(storyMatches(s, "printer jam")).toBe(false);
+  });
+});
+
+describe("the unused art sweep", () => {
+  const files = Array.from({ length: 1_200 }, (_, i) => ({
+    path: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}.webp`,
+    size: 1_048_576,
+    createdAt: null,
+  }));
+  const sweepCalls = (method: string) =>
+    fetchSpy.mock.calls.filter(
+      ([url, init]) =>
+        url === "/api/comics/unused-art" &&
+        ((init as RequestInit | undefined)?.method ?? "GET") === method
+    );
+
+  /** The bucket's art over `left`; `fail` answers that POST (1-based) with a 503. */
+  function bucket(fail?: number) {
+    let left = files;
+    let posts = 0;
+    const original = fetchSpy.getMockImplementation() as (
+      url: string,
+      init?: RequestInit
+    ) => Promise<unknown>;
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/comics/unused-art") return original(url, init);
+      if (init?.method !== "POST") return respond({ files: left });
+      posts += 1;
+      if (posts === fail) return respond({ error: "service_unavailable" }, 503);
+      const gone = new Set<string>(JSON.parse(String(init.body)).paths);
+      left = left.filter((f) => !gone.has(f.path));
+      return respond({ removed: gone.size });
+    });
+  }
+
+  it("deletes a long list in chunks the route takes, after one confirm with the real total", async () => {
+    h.auth = owner;
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    bucket();
+    render(<ComicsPortal />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check for unused art" }));
+    expect(await screen.findByText("1200 files, 1200.0 MB.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete these files" }));
+    expect(await screen.findByText("No unused art.")).toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenCalledWith("Delete 1200 unused files? This can't be undone.");
+    expect(
+      sweepCalls("POST").map(([, init]) => JSON.parse(String((init as RequestInit).body)).paths)
+    ).toEqual([
+      files.slice(0, 500).map((f) => f.path),
+      files.slice(500, 1_000).map((f) => f.path),
+      files.slice(1_000).map((f) => f.path),
+    ]);
+    // Listed once to check, once more after the sweep.
+    expect(sweepCalls("GET")).toHaveLength(2);
+    expect(screen.getByText("Deleted 1200 of 1200 files.")).toHaveAttribute("role", "status");
+    confirm.mockRestore();
+  });
+
+  it("stops at a chunk that fails, says how many went, and lists what's left", async () => {
+    h.auth = owner;
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    bucket(2);
+    render(<ComicsPortal />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check for unused art" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete these files" }));
+    expect(await screen.findByText(/It stopped after deleting 500 of 1200\.$/)).toHaveAttribute(
+      "role",
+      "alert"
+    );
+    expect(sweepCalls("POST")).toHaveLength(2);
+    expect(await screen.findByText("700 files, 700.0 MB.")).toBeInTheDocument();
+    confirm.mockRestore();
+  });
 });
 
 describe("autosave", () => {
@@ -481,6 +547,7 @@ describe("autosave", () => {
     title: "Kept",
     lesson: "",
     squadQuestion: "",
+    tryAction: "Ask one person first.",
     cast: "Amr, Duck",
     themes: ["T01"],
     release: "",
@@ -510,6 +577,9 @@ describe("autosave", () => {
     expect(loadDraft(41)).toBeNull();
     localStorage.setItem(draftStorageKey(41), JSON.stringify({ title: 7, panels: "x" }));
     expect(loadDraft(41)).toMatchObject({ title: "", panels: [] });
+    // A line that isn't text reads as none, never as "": "" would clear the saved one.
+    localStorage.setItem(draftStorageKey(41), JSON.stringify({ tryAction: 7 }));
+    expect(loadDraft(41)).not.toHaveProperty("tryAction");
   });
 
   it("reports failure rather than throwing when storage is blocked", () => {
@@ -733,9 +803,13 @@ const CLIENT_LIB = [
   "src/lib/comics/story-input.ts",
   "src/lib/comics/queue.ts",
   "src/lib/comics/image-pipeline.ts",
+  // The image pipeline's credit comes from rights, which describes a story with describe.
+  "src/lib/comics/rights.ts",
+  "src/lib/comics/describe.ts",
   "src/lib/comics/draft-store.ts",
   "src/lib/comics/import-weekly.ts",
   "src/lib/comics/import-runner.ts",
+  "src/lib/comics/try-action.ts",
   "src/lib/comics/entries-summary.ts",
   "src/lib/comics/entry.ts",
   "src/lib/comics/visits.ts",

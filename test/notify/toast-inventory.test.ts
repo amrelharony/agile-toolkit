@@ -199,7 +199,7 @@ describe("toast inventory", () => {
       "src/components/collab/session-share-modal.tsx",
       "src/components/collab/visitor-room-chip.tsx",
       "src/components/shared/ai-prompt-drawer-content.tsx",
-      "src/app/(tools)/comics/components/story-nav.tsx",
+      "src/app/(tools)/comics/components/share-story-button.tsx",
       "src/app/(tools)/estimation-guide/estimation-guide-client.tsx",
       "src/app/(tools)/incident-commander/components/active-incident-card.tsx",
       "src/app/(tools)/standup/views.tsx",

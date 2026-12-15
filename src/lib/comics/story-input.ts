@@ -7,7 +7,7 @@
  * so neither of those two facts ever reaches a page.
  */
 
-import { BOOK_EPISODE_COUNT, isBookEp } from "./entry";
+import { BOOK_EPISODE_COUNT, MAX_EP, isBookEp } from "./entry";
 import { THEME_LABELS } from "./themes";
 import type { ComicCollection, DialogueLine, Panel } from "./types";
 
@@ -34,6 +34,14 @@ export interface OwnerStory {
   themes: string[];
   panels: StoredPanel[];
   sharePath: string | null;
+  /**
+   * The 768 x 403 card cut from the same crop as the share image (migration
+   * 0043). Set only for a story whose share image is composed from its strip,
+   * so it also says the share image isn't panel 1's and mustn't be remade from it.
+   */
+  coverPath: string | null;
+  /** "Try this week", the line under the field note (lesson). Null when there's none. */
+  tryAction: string | null;
   bookPage: number | null;
   /** Null is a draft; a future time is scheduled; a past one is released. */
   releaseAt: string | null;
@@ -52,14 +60,24 @@ export interface StoryFields {
   themes: string[];
   panels: StoredPanel[];
   sharePath: string | null;
+  coverPath: string | null;
+  /** Null or "" clears it. At most STORY_LIMITS.tryAction characters. */
+  tryAction: string | null;
   bookPage: number | null;
 }
 
 export const STORY_LIMITS = {
   sourceId: 40,
   title: 120,
-  lesson: 400,
+  /** A weekly edition's field note runs 50 to 80 words. */
+  lesson: 800,
   squadQuestion: 400,
+  /**
+   * TRY_ACTION_MAX in try-action.ts, which test/comics/try-action.test.ts
+   * holds this to. Not imported: try-action.ts reads through extras.ts, which
+   * brings the tools catalog.
+   */
+  tryAction: 400,
   castNames: 40,
   castName: 60,
   panels: 12,
@@ -74,18 +92,25 @@ export const STORY_LIMITS = {
 } as const;
 
 /** Upload URLs only ever hand out these names, so nothing else can be saved. */
-const ART_PATH = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:webp|jpg)$/;
+export const ART_PATH =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:webp|jpg)$/;
 
 export function isArtPath(value: unknown): value is string {
   return typeof value === "string" && ART_PATH.test(value);
 }
+
+/**
+ * The most unused art files one delete may name. The route refuses more, so the
+ * portal deletes a longer list in chunks of this size.
+ */
+export const UNUSED_ART_BATCH = 500;
 
 export function collectionForEp(ep: number): ComicCollection {
   return isBookEp(ep) ? "book" : "weekly";
 }
 
 export function isValidStoryEp(value: unknown): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 999;
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_EP;
 }
 
 /** Postgres refuses a NUL in text, and nothing typed here needs a control character. */
@@ -198,6 +223,17 @@ export function parseStoryFields(
       if (b.sharePath !== null && !isArtPath(b.sharePath)) return { ok: false, field: "sharePath" };
       fields.sharePath = b.sharePath;
     }
+    if (b.coverPath !== undefined) {
+      if (b.coverPath !== null && !isArtPath(b.coverPath)) return { ok: false, field: "coverPath" };
+      fields.coverPath = b.coverPath;
+    }
+    if (b.tryAction !== undefined) {
+      // Cleaned as readTryAction cleans it; the column takes no empty line.
+      fields.tryAction =
+        b.tryAction === null
+          ? null
+          : text(b.tryAction, STORY_LIMITS.tryAction, "tryAction") || null;
+    }
     if (b.bookPage !== undefined) {
       const page = b.bookPage;
       const valid =
@@ -251,6 +287,75 @@ export function publishProblems(story: Releasable): string[] {
  */
 export function unreviewedPanels(story: Pick<OwnerStory, "panels">): number {
   return story.panels.filter((panel) => panel.needsReview).length;
+}
+
+/**
+ * A story as the owner's list shows it: what the cards, the queue and the
+ * counts need, without the panels' words. The list holds every story, well over
+ * a thousand of them, so a form or the review queue reads a story whole by its
+ * number when it opens (GET /api/comics/stories/N, or a range with ?full=1).
+ */
+export interface OwnerStorySummary {
+  ep: number;
+  sourceId: string | null;
+  collection: ComicCollection;
+  title: string;
+  releaseAt: string | null;
+  firstReleasedAt: string | null;
+  /** Tells a copy read whole earlier whether it's still the latest. */
+  updatedAt: string;
+  panelCount: number;
+  /** At least one panel, and every one has its art. */
+  artComplete: boolean;
+  hasShare: boolean;
+  /** publishProblems(story).length: missing art and descriptions count. */
+  problemCount: number;
+  /** unreviewedPanels(story). */
+  unreviewedCount: number;
+  /** The story's cover card, else the first panel's small image, or null with neither yet. */
+  cover: string | null;
+  themes: string[];
+}
+
+export function toOwnerSummary(story: OwnerStory): OwnerStorySummary {
+  return {
+    ep: story.ep,
+    sourceId: story.sourceId,
+    collection: story.collection,
+    title: story.title,
+    releaseAt: story.releaseAt,
+    firstReleasedAt: story.firstReleasedAt,
+    updatedAt: story.updatedAt,
+    panelCount: story.panels.length,
+    artComplete: story.panels.length > 0 && story.panels.every(panelHasArt),
+    hasShare: Boolean(story.sharePath),
+    problemCount: publishProblems(story).length,
+    unreviewedCount: unreviewedPanels(story),
+    cover: story.coverPath || story.panels[0]?.pathSmall || null,
+    themes: story.themes,
+  };
+}
+
+/** The most numbers one read of whole stories may span (?full=1&from&to). */
+export const MAX_FULL_STORY_SPAN = 100;
+
+/**
+ * Numbers grouped into inclusive [from, to] ranges no wider than `span`, for
+ * reading whole stories a range at a time. Each range starts and ends on a
+ * number asked for.
+ */
+export function epRanges(
+  eps: readonly number[],
+  span: number = MAX_FULL_STORY_SPAN
+): [number, number][] {
+  const sorted = Array.from(new Set(eps)).sort((a, b) => a - b);
+  const ranges: [number, number][] = [];
+  for (const ep of sorted) {
+    const last = ranges[ranges.length - 1];
+    if (last && ep - last[0] < span) last[1] = ep;
+    else ranges.push([ep, ep]);
+  }
+  return ranges;
 }
 
 export type StoryState = "draft" | "scheduled" | "released";
@@ -318,14 +423,25 @@ export interface StoryRow {
   themes: unknown;
   panels: unknown;
   share_path: string | null;
+  /** Migration 0043. */
+  cover_path?: string | null;
+  /** Migration 0035. */
+  try_action?: unknown;
   book_page: number | null;
   release_at: string | null;
   first_released_at: string | null;
   updated_at: string;
 }
 
+/** A stored "Try this week", as readTryAction in try-action.ts reads it: whole, or null. */
+function storedLine(raw: unknown): string | null {
+  if (!isString(raw)) return null;
+  const line = clean(raw);
+  return line && line.length <= STORY_LIMITS.tryAction ? line : null;
+}
+
 export const OWNER_STORY_COLUMNS =
-  "ep,collection,source_id,title,lesson,squad_question,cast_names,themes,panels,share_path,book_page,release_at,first_released_at,updated_at";
+  "ep,collection,source_id,title,lesson,squad_question,cast_names,themes,panels,share_path,cover_path,try_action,book_page,release_at,first_released_at,updated_at";
 
 export function toOwnerStory(row: StoryRow): OwnerStory {
   return {
@@ -339,6 +455,8 @@ export function toOwnerStory(row: StoryRow): OwnerStory {
     themes: strings(row.themes),
     panels: toStoredPanels(row.panels),
     sharePath: row.share_path,
+    coverPath: isArtPath(row.cover_path) ? row.cover_path : null,
+    tryAction: storedLine(row.try_action),
     bookPage: row.book_page,
     releaseAt: row.release_at,
     firstReleasedAt: row.first_released_at ?? null,
@@ -357,6 +475,8 @@ export function storyFieldsToRow(fields: Partial<StoryFields>): Record<string, u
   if (fields.themes !== undefined) row.themes = fields.themes;
   if (fields.panels !== undefined) row.panels = fields.panels;
   if (fields.sharePath !== undefined) row.share_path = fields.sharePath;
+  if (fields.coverPath !== undefined) row.cover_path = fields.coverPath;
+  if (fields.tryAction !== undefined) row.try_action = fields.tryAction;
   if (fields.bookPage !== undefined) row.book_page = fields.bookPage;
   return row;
 }

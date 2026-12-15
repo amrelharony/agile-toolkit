@@ -1,8 +1,7 @@
 /**
  * Run something once, when an element first comes into view. One shared
  * IntersectionObserver per threshold and margin serves every caller (home
- * sections, the guess bars, the comics list's pictures), instead of an
- * observer each.
+ * sections, the comics list's pictures), instead of an observer each.
  *
  * - `threshold` is the share of the element that must be on screen, 0 to 1,
  *   as IntersectionObserver defines it (default 0: any part of it).

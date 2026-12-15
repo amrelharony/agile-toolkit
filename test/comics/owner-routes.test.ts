@@ -3,7 +3,13 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import type { OwnerStory, StoredPanel } from "@/lib/comics/story-input";
+import { MAX_QUEUE_STORIES, MAX_SCHEDULE_ITEMS } from "@/lib/comics/queue";
+import {
+  MAX_FULL_STORY_SPAN,
+  type OwnerStory,
+  type OwnerStorySummary,
+  type StoredPanel,
+} from "@/lib/comics/story-input";
 
 const ART = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}.webp`;
 
@@ -27,6 +33,8 @@ const h = vi.hoisted(() => ({
   missing: new Set<string>(),
   existsThrows: false,
   existsCalls: [] as string[],
+  /** Each read of comic_stories' rows (not one by number), with its filters. */
+  storyReads: [] as { eps?: unknown[]; min?: number; max?: number }[],
 }));
 
 vi.mock("server-only", () => ({}));
@@ -41,7 +49,25 @@ vi.mock("@/lib/auth/require-user", () => ({
 }));
 
 function storyQuery(table: string) {
-  const state: { ep?: unknown; op: string; value?: unknown } = { op: "select" };
+  const state: {
+    ep?: unknown;
+    op: string;
+    value?: unknown;
+    eps?: unknown[];
+    min?: number;
+    max?: number;
+    range?: [number, number];
+  } = { op: "select" };
+  /** The filters and the page cut, as PostgREST would apply them. */
+  const filtered = (rows: Record<string, unknown>[]) => {
+    const kept = rows.filter(
+      (r) =>
+        (state.eps === undefined || state.eps.includes(r.ep)) &&
+        (state.min === undefined || Number(r.ep) >= state.min) &&
+        (state.max === undefined || Number(r.ep) <= state.max)
+    );
+    return state.range ? kept.slice(state.range[0], state.range[1] + 1) : kept;
+  };
   const result = () => {
     if (state.op === "update" || state.op === "delete" || state.op === "insert") {
       h.writes.push({ table, op: state.op, value: state.value, ep: state.ep });
@@ -73,9 +99,10 @@ function storyQuery(table: string) {
     if (state.ep !== undefined) {
       return { data: h.rows.find((r) => r.ep === state.ep) ?? null, error: null };
     }
-    if (table === "comic_entry_counts") return { data: h.entryRows, error: null };
-    if (table === "comic_visit_counts") return { data: h.visitRows, error: null };
-    return { data: h.rows, error: null };
+    if (table === "comic_entry_counts") return { data: filtered(h.entryRows), error: null };
+    if (table === "comic_visit_counts") return { data: filtered(h.visitRows), error: null };
+    h.storyReads.push({ eps: state.eps, min: state.min, max: state.max });
+    return { data: filtered(h.rows), error: null };
   };
   const chain: Record<string, unknown> = {
     select: () => chain,
@@ -97,15 +124,27 @@ function storyQuery(table: string) {
       if (column === "ep") state.ep = value;
       return chain;
     },
+    in: (column: string, values: unknown[]) => {
+      if (column === "ep") state.eps = values;
+      return chain;
+    },
     is: () => chain,
     not: () => chain,
     gte: (column: string, value: unknown) => {
-      h.since.push({ table, column, value });
+      if (column === "ep") state.min = Number(value);
+      else h.since.push({ table, column, value });
+      return chain;
+    },
+    lte: (column: string, value: unknown) => {
+      if (column === "ep") state.max = Number(value);
       return chain;
     },
     order: () => chain,
     limit: () => chain,
-    range: () => chain,
+    range: (from: number, to: number) => {
+      state.range = [from, to];
+      return chain;
+    },
     returns: () => chain,
     single: async () => result(),
     maybeSingle: async () => result(),
@@ -152,8 +191,6 @@ import * as licenceOne from "@/app/api/comics/licence-requests/[id]/route";
 import * as notes from "@/app/api/comics/guestbook-notes/route";
 import * as noteOne from "@/app/api/comics/guestbook-notes/[id]/route";
 import * as extras from "@/app/api/comics/stories/[ep]/extras/route";
-import * as guess from "@/app/api/comics/stories/[ep]/guess/route";
-import * as guessDrafts from "@/app/api/comics/guess-drafts/route";
 import * as insights from "@/app/api/comics/insights/route";
 import * as shortlist from "@/app/api/comics/stories/[ep]/shortlist/route";
 
@@ -222,6 +259,7 @@ beforeEach(() => {
   h.missing = new Set();
   h.existsThrows = false;
   h.existsCalls = [];
+  h.storyReads = [];
   h.rpc.mockClear();
   h.rpc.mockResolvedValue({ error: null });
   h.signed.mockClear();
@@ -232,6 +270,7 @@ const ROUTES: [string, unknown, string, object?][] = [
   ["POST /upload-url", uploadUrl.POST, "POST"],
   ["GET /stories", stories.GET, "GET"],
   ["POST /stories", stories.POST, "POST"],
+  ["GET /stories/27", story.GET, "GET", { ep: "27" }],
   ["PATCH /stories/27", story.PATCH, "PATCH", { ep: "27" }],
   ["DELETE /stories/27", story.DELETE, "DELETE", { ep: "27" }],
   ["PUT /stories/27/release", release.PUT, "PUT", { ep: "27" }],
@@ -248,10 +287,6 @@ const ROUTES: [string, unknown, string, object?][] = [
   ["DELETE /guestbook-notes/id", noteOne.DELETE, "DELETE", { id: UUID }],
   ["GET /stories/27/extras", extras.GET, "GET", { ep: "27" }],
   ["PUT /stories/27/extras", extras.PUT, "PUT", { ep: "27" }],
-  ["GET /stories/27/guess", guess.GET, "GET", { ep: "27" }],
-  ["PUT /stories/27/guess", guess.PUT, "PUT", { ep: "27" }],
-  ["POST /stories/27/guess", guess.POST, "POST", { ep: "27" }],
-  ["GET /guess-drafts", guessDrafts.GET, "GET"],
   ["GET /insights", insights.GET, "GET"],
   ["PUT /stories/27/shortlist", shortlist.PUT, "PUT", { ep: "27" }],
 ];
@@ -378,6 +413,106 @@ describe("POST /api/comics/upload-url", () => {
   );
 });
 
+describe("reading stories", () => {
+  const get = (query = "") => call(stories.GET, req("GET", `/api/comics/stories${query}`));
+
+  it("lists every story as a summary: counts instead of panels", async () => {
+    h.rows = [
+      row(27, {
+        source_id: "AAW-N001",
+        themes: ["T01"],
+        panels: [panel({ needsReview: true }), panel({ alt: "", pathFull: "", pathSmall: "" })],
+      }),
+      row(28, { share_path: null, panels: [] }),
+    ];
+    const res = await get();
+    expect(res.status).toBe(200);
+    const { stories: list } = await res.json();
+    expect(list).toEqual([
+      {
+        ep: 27,
+        sourceId: "AAW-N001",
+        collection: "weekly",
+        title: "Story 27",
+        releaseAt: null,
+        firstReleasedAt: null,
+        updatedAt: "2026-11-01T00:00:00.000Z",
+        panelCount: 2,
+        artComplete: false,
+        hasShare: true,
+        // Panel 2 has no art and no description.
+        problemCount: 2,
+        unreviewedCount: 1,
+        cover: ART(2),
+        themes: ["T01"],
+      },
+      expect.objectContaining({
+        ep: 28,
+        panelCount: 0,
+        artComplete: false,
+        hasShare: false,
+        problemCount: 1,
+        unreviewedCount: 0,
+        cover: null,
+      }),
+    ]);
+    expect(JSON.stringify(list)).not.toContain("Two colleagues at a printer.");
+  });
+
+  it("reads a range of stories whole with ?full=1", async () => {
+    h.rows = [row(27), row(28), row(29), row(30)];
+    const res = await get("?full=1&from=28&to=29");
+    expect(res.status).toBe(200);
+    const { stories: list } = (await res.json()) as { stories: OwnerStory[] };
+    expect(list.map((s) => s.ep)).toEqual([28, 29]);
+    expect(list[0].panels[0].alt).toBe("Two colleagues at a printer.");
+    expect(h.storyReads).toEqual([{ eps: undefined, min: 28, max: 29 }]);
+  });
+
+  it("takes a range of exactly the widest span, and one number alone", async () => {
+    h.rows = [row(27)];
+    expect((await get(`?full=1&from=27&to=${27 + MAX_FULL_STORY_SPAN - 1}`)).status).toBe(200);
+    expect((await get("?full=1&from=27&to=27")).status).toBe(200);
+  });
+
+  it.each([
+    ["no range", "?full=1"],
+    ["no end", "?full=1&from=27"],
+    ["backwards", "?full=1&from=30&to=27"],
+    ["too wide", `?full=1&from=27&to=${27 + MAX_FULL_STORY_SPAN}`],
+    ["not a number", "?full=1&from=a&to=30"],
+    ["a fraction", "?full=1&from=27.5&to=30"],
+    ["negative", "?full=1&from=-1&to=30"],
+    ["zero", "?full=1&from=0&to=30"],
+    ["past the last number", "?full=1&from=99999&to=100000"],
+    ["a repeated end", "?full=1&from=27&to=28&to=29"],
+  ])("refuses a range with %s", async (_label, query) => {
+    h.rows = [row(27)];
+    const res = await get(query);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("invalid_range");
+    expect(h.storyReads).toEqual([]);
+  });
+
+  it("opens one story whole by its number", async () => {
+    h.rows = [row(27), row(28, { title: "The one" })];
+    const res = await call(story.GET, req("GET", "/api/comics/stories/28"), { ep: "28" });
+    expect(res.status).toBe(200);
+    const { story: one } = (await res.json()) as { story: OwnerStory };
+    expect(one).toMatchObject({ ep: 28, title: "The one", sharePath: ART(3) });
+    expect(one.panels).toHaveLength(1);
+  });
+
+  it("answers 404 for a number with no story, and 400 for one that isn't a number", async () => {
+    h.rows = [row(27)];
+    const missing = await call(story.GET, req("GET", "/"), { ep: "31" });
+    expect(missing.status).toBe(404);
+    const junk = await call(story.GET, req("GET", "/"), { ep: "27abc" });
+    expect(junk.status).toBe(400);
+    expect((await junk.json()).error).toBe("invalid_ep");
+  });
+});
+
 describe("creating a story", () => {
   it("takes the next weekly number and is always a draft", async () => {
     h.rows = [row(27), row(40)];
@@ -390,13 +525,79 @@ describe("creating a story", () => {
     expect(created.ep).toBe(41);
     expect(created.collection).toBe("weekly");
     expect(created.releaseAt).toBeNull();
-    expect(h.revalidated).toContain("/comics/ep/41");
+    // No page shows a draft, so nothing needs refreshing: an import makes 1,600.
+    expect(h.revalidated).toEqual([]);
   });
 
   it("refuses a field over its limit", async () => {
     const res = await call(stories.POST, req("POST", "/", { title: "x".repeat(121) }));
     expect(res.status).toBe(400);
     expect((await res.json()).field).toBe("title");
+    expect(h.writes).toEqual([]);
+  });
+
+  it("takes a field note of up to 800 characters, and no more", async () => {
+    const long = await call(stories.POST, req("POST", "/", { lesson: "x".repeat(801) }));
+    expect(long.status).toBe(400);
+    expect((await long.json()).field).toBe("lesson");
+    const res = await call(stories.POST, req("POST", "/", { lesson: "x".repeat(800) }));
+    expect(res.status).toBe(201);
+  });
+
+  it("saves an edition's Try this week line and its cover with the story", async () => {
+    const res = await call(
+      stories.POST,
+      req("POST", "/", {
+        ep: 1002,
+        sourceId: "AAW-976",
+        title: "Total Transparency",
+        tryAction: "  Audit one logging pipeline.\u0000 ",
+        coverPath: ART(5),
+        sharePath: ART(4),
+        panels: [panel()],
+      })
+    );
+    expect(res.status).toBe(201);
+    const { story: created } = (await res.json()) as { story: OwnerStory };
+    expect(created).toMatchObject({
+      ep: 1002,
+      tryAction: "Audit one logging pipeline.",
+      coverPath: ART(5),
+      sharePath: ART(4),
+    });
+    expect(h.rows[0]).toMatchObject({
+      try_action: "Audit one logging pipeline.",
+      cover_path: ART(5),
+    });
+    // The cover is art like any other: it has to be in storage.
+    expect(h.existsCalls).toContain(ART(5));
+  });
+
+  it("takes a Try this week line of up to 400 characters, and an empty one as none", async () => {
+    const at = await call(stories.POST, req("POST", "/", { tryAction: "x".repeat(400) }));
+    expect(at.status).toBe(201);
+    const blank = await call(stories.POST, req("POST", "/", { tryAction: "   " }));
+    expect(((await blank.json()) as { story: OwnerStory }).story.tryAction).toBeNull();
+    expect(h.rows.at(-1)!.try_action).toBeNull();
+  });
+
+  it.each([
+    ["a Try line over 400 characters", { tryAction: "x".repeat(401) }, "tryAction"],
+    ["a Try line that isn't text", { tryAction: 7 }, "tryAction"],
+    ["a cover no upload URL could have handed out", { coverPath: "../cover.webp" }, "coverPath"],
+    ["a cover that isn't a path", { coverPath: true }, "coverPath"],
+  ])("refuses %s", async (_label, body, field) => {
+    const res = await call(stories.POST, req("POST", "/", { title: "T", ...body }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).field).toBe(field);
+    expect(h.writes).toEqual([]);
+  });
+
+  it("refuses a cover that isn't in storage", async () => {
+    h.missing = new Set([ART(5)]);
+    const res = await call(stories.POST, req("POST", "/", { title: "T", coverPath: ART(5) }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).paths).toEqual([ART(5)]);
     expect(h.writes).toEqual([]);
   });
 
@@ -588,6 +789,94 @@ describe("editing", () => {
     expect(h.rows[0].source_id).toBe("AAW-N001");
     expect(h.rows[0].book_page).toBeNull();
   });
+
+  it("saves a composed share image and its cover, checking only those", async () => {
+    h.rows = [row(27)];
+    const res = await call(
+      story.PATCH,
+      req("PATCH", "/", { sharePath: ART(7), coverPath: ART(8) }),
+      { ep: "27" }
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { story: OwnerStory; replacedPaths: string[] };
+    expect(body.story).toMatchObject({ sharePath: ART(7), coverPath: ART(8) });
+    expect(body.replacedPaths).toEqual([ART(3)]);
+    expect(h.existsCalls.sort()).toEqual([ART(7), ART(8)].sort());
+    expect(h.rows[0]).toMatchObject({ share_path: ART(7), cover_path: ART(8) });
+  });
+
+  it("refuses a cover whose file has gone", async () => {
+    h.rows = [row(27)];
+    h.missing = new Set([ART(8)]);
+    const res = await call(story.PATCH, req("PATCH", "/", { coverPath: ART(8) }), { ep: "27" });
+    expect(res.status).toBe(409);
+    expect((await res.json()).paths).toEqual([ART(8)]);
+    expect(h.writes).toEqual([]);
+  });
+
+  it("edits, clears and checks the Try this week line", async () => {
+    h.rows = [row(27, { try_action: "Old line.", cover_path: ART(5) })];
+    const edited = await call(story.PATCH, req("PATCH", "/", { tryAction: "New line." }), {
+      ep: "27",
+    });
+    expect(((await edited.json()) as { story: OwnerStory }).story).toMatchObject({
+      tryAction: "New line.",
+      coverPath: ART(5),
+    });
+    await call(story.PATCH, req("PATCH", "/", { tryAction: null }), { ep: "27" });
+    expect(h.rows[0].try_action).toBeNull();
+    const long = await call(story.PATCH, req("PATCH", "/", { tryAction: "x".repeat(401) }), {
+      ep: "27",
+    });
+    expect(long.status).toBe(400);
+    expect((await long.json()).field).toBe("tryAction");
+  });
+
+  it("leaves the line and the cover alone when an edit doesn't name them", async () => {
+    h.rows = [row(27, { try_action: "Keep me.", cover_path: ART(5) })];
+    await call(story.PATCH, req("PATCH", "/", { title: "New" }), { ep: "27" });
+    expect(h.rows[0]).toMatchObject({ try_action: "Keep me.", cover_path: ART(5) });
+    const update = h.writes.find((w) => w.op === "update")!.value as Record<string, unknown>;
+    expect(update).not.toHaveProperty("try_action");
+    expect(update).not.toHaveProperty("cover_path");
+  });
+
+  it("lists a replaced cover for clean-up, and a narrow panel's one file once", async () => {
+    h.rows = [
+      row(27, { cover_path: ART(5), panels: [panel({ pathFull: ART(1), pathSmall: ART(1) })] }),
+    ];
+    const res = await call(
+      story.PATCH,
+      req("PATCH", "/", {
+        coverPath: ART(6),
+        panels: [panel({ pathFull: ART(8), pathSmall: ART(8) })],
+      }),
+      { ep: "27" }
+    );
+    expect((await res.json()).replacedPaths).toEqual([ART(1), ART(5)]);
+  });
+});
+
+describe("refreshing pages after an edit", () => {
+  const edit = (ep: number) =>
+    call(story.PATCH, req("PATCH", "/", { title: "New" }), { ep: String(ep) });
+
+  it("refreshes nothing for a draft that stays a draft, as an import's saves are", async () => {
+    h.rows = [row(27), row(28, { first_released_at: PAST })];
+    await edit(27);
+    // Once out, now unpublished: still no page shows it.
+    await edit(28);
+    expect(h.revalidated).toEqual([]);
+  });
+
+  it.each([
+    ["scheduled, which VIP readers can open early", FUTURE],
+    ["released", PAST],
+  ])("refreshes a story that's %s", async (_label, releaseAt) => {
+    h.rows = [row(27, { release_at: releaseAt })];
+    await edit(27);
+    expect(h.revalidated).toEqual(expect.arrayContaining(["/comics", "/comics/ep/27"]));
+  });
 });
 
 describe("deleting", () => {
@@ -624,6 +913,34 @@ describe("reordering the queue", () => {
       p_stories: [31, 30],
     });
     expect(h.revalidated).toEqual(expect.arrayContaining(["/comics/ep/30", "/comics/ep/31"]));
+  });
+
+  it("checks only the pair it swaps, and answers with the list's summaries", async () => {
+    h.rows = [row(29), row(30), row(31), row(32)];
+    const res = await call(reorder.POST, req("POST", "/", { order: [31, 30] }));
+    expect(res.status).toBe(200);
+    // The pair to check, then the whole list for the answer.
+    expect(h.storyReads[0]).toEqual({ eps: [31, 30], min: undefined, max: undefined });
+    const { stories: list } = (await res.json()) as { stories: OwnerStorySummary[] };
+    expect(list.map((s) => s.ep)).toEqual([29, 30, 31, 32]);
+    expect(list[0]).toMatchObject({ problemCount: 0, unreviewedCount: 0, panelCount: 1 });
+    expect(list[0]).not.toHaveProperty("panels");
+  });
+
+  it("never asks the database about a number past the table's range", async () => {
+    h.rows = [row(30), row(31)];
+    const res = await call(reorder.POST, req("POST", "/", { order: [31, 3_000_000_000] }));
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "not_in_queue", ep: 3_000_000_000 });
+    expect(h.storyReads[0]).toEqual({ eps: [31], min: undefined, max: undefined });
+    expect(h.rpc).not.toHaveBeenCalled();
+  });
+
+  it("reads nothing for an order that isn't a list of numbers", async () => {
+    h.rows = [row(30), row(31)];
+    const res = await call(reorder.POST, req("POST", "/", { order: [30, "31"] }));
+    expect(res.status).toBe(400);
+    expect(h.storyReads).toEqual([]);
   });
 
   it("can't touch a released story", async () => {
@@ -675,7 +992,7 @@ describe("reordering the queue", () => {
     expect(res.status).toBe(400);
   });
 
-  it("reorders the whole queue in one call, as the portal's arrows send it", async () => {
+  it("still takes a whole queue in one call", async () => {
     const queue = Array.from({ length: 326 }, (_, i) => 31 + i);
     h.rows = queue.map((ep) => row(ep));
     const order = [...queue].reverse();
@@ -684,8 +1001,8 @@ describe("reordering the queue", () => {
     expect(h.rpc).toHaveBeenCalledWith("comic_reorder_queue", { p_slots: queue, p_stories: order });
   });
 
-  it("refuses more numbers than there can be weekly stories", async () => {
-    const order = Array.from({ length: 1000 }, (_, i) => 27 + i);
+  it("refuses more numbers than one reorder may name", async () => {
+    const order = Array.from({ length: MAX_QUEUE_STORIES + 1 }, (_, i) => 27 + i);
     h.rows = order.map((ep) => row(ep));
     const res = await call(reorder.POST, req("POST", "/", { order }));
     expect(res.status).toBe(400);
@@ -708,6 +1025,23 @@ describe("POST /api/comics/queue/schedule", () => {
     );
     expect(res.status).toBe(200);
     expect(h.rows.map((r) => r.release_at)).toEqual([FUTURE, FUTURE]);
+  });
+
+  it("checks only the stories it dates, and answers with the list's summaries", async () => {
+    h.rows = [row(27), row(28), row(29)];
+    const res = await call(
+      schedule.POST,
+      req("POST", "/", { items: [{ ep: 28, releaseAt: FUTURE }] })
+    );
+    expect(res.status).toBe(200);
+    expect(h.storyReads[0]).toEqual({ eps: [28], min: undefined, max: undefined });
+    const { stories: list } = (await res.json()) as { stories: OwnerStorySummary[] };
+    expect(list.map((s) => [s.ep, s.releaseAt])).toEqual([
+      [27, null],
+      [28, FUTURE],
+      [29, null],
+    ]);
+    expect(list[1]).not.toHaveProperty("panels");
   });
 
   it("writes nothing if any story isn't ready", async () => {
@@ -743,6 +1077,17 @@ describe("POST /api/comics/queue/schedule", () => {
     expect(h.rows.map((r) => r.release_at)).toEqual([FUTURE, FUTURE]);
   });
 
+  it("moves a story already dated with unreviewed panels without asking again", async () => {
+    h.rows = [row(28, { release_at: FUTURE, panels: [panel({ needsReview: true })] })];
+    const later = new Date(Date.parse(FUTURE) + 7 * 86_400_000).toISOString();
+    const res = await call(
+      schedule.POST,
+      req("POST", "/", { items: [{ ep: 28, releaseAt: later }] })
+    );
+    expect(res.status).toBe(200);
+    expect(h.rows[0].release_at).toBe(later);
+  });
+
   it("won't redate a story that has been out and was unpublished", async () => {
     h.rows = [row(27, { first_released_at: PAST })];
     const res = await call(
@@ -751,6 +1096,40 @@ describe("POST /api/comics/queue/schedule", () => {
     );
     expect(res.status).toBe(409);
     expect((await res.json()).error).toBe("not_in_queue");
+    expect(h.writes).toEqual([]);
+  });
+
+  it("takes a date that's already in as saved, even once the story is out", async () => {
+    // A save whose answer was lost wrote 27 (now out) after the portal read the list.
+    h.rows = [row(27, { release_at: PAST }), row(28)];
+    const res = await call(
+      schedule.POST,
+      req("POST", "/", {
+        items: [
+          { ep: 27, releaseAt: PAST },
+          { ep: 28, releaseAt: FUTURE },
+        ],
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(h.rows.map((r) => r.release_at)).toEqual([PAST, FUTURE]);
+    expect(h.writes).toHaveLength(1);
+  });
+
+  it("still refuses a story that's out on another date", async () => {
+    h.rows = [row(27, { release_at: PAST }), row(28)];
+    const other = new Date(Date.parse(PAST) - 86_400_000).toISOString();
+    const res = await call(
+      schedule.POST,
+      req("POST", "/", {
+        items: [
+          { ep: 27, releaseAt: other },
+          { ep: 28, releaseAt: FUTURE },
+        ],
+      })
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "not_in_queue", ep: 27 });
     expect(h.writes).toEqual([]);
   });
 
@@ -764,18 +1143,18 @@ describe("POST /api/comics/queue/schedule", () => {
     expect(h.writes).toEqual([]);
   });
 
-  it("dates the whole queue in one call", async () => {
-    const eps = Array.from({ length: 326 }, (_, i) => 31 + i);
+  it("dates a whole chunk in one call", async () => {
+    const eps = Array.from({ length: MAX_SCHEDULE_ITEMS }, (_, i) => 31 + i);
     h.rows = eps.map((ep) => row(ep));
     const items = eps.map((ep) => ({ ep, releaseAt: FUTURE }));
     const res = await call(schedule.POST, req("POST", "/", { items }));
     expect(res.status).toBe(200);
     expect(h.rows.every((r) => r.release_at === FUTURE)).toBe(true);
-    expect(h.writes).toHaveLength(326);
+    expect(h.writes).toHaveLength(MAX_SCHEDULE_ITEMS);
   });
 
-  it("refuses more items than there can be weekly stories", async () => {
-    const eps = Array.from({ length: 1000 }, (_, i) => 27 + i);
+  it("refuses more items than one chunk", async () => {
+    const eps = Array.from({ length: MAX_SCHEDULE_ITEMS + 1 }, (_, i) => 27 + i);
     h.rows = eps.map((ep) => row(ep));
     const items = eps.map((ep) => ({ ep, releaseAt: FUTURE }));
     const res = await call(schedule.POST, req("POST", "/", { items }));
@@ -809,6 +1188,19 @@ describe("unused art", () => {
       { name: ART(7), created_at: OLD },
     ];
     const res = await call(unused.POST, req("POST", "/", { paths: [ART(1), ART(7)] }));
+    expect((await res.json()).removed).toBe(1);
+    expect(h.removed).toEqual([[ART(7)]]);
+  });
+
+  it("never lists or deletes a story's cover", async () => {
+    h.rows = [row(27, { cover_path: ART(5) })];
+    h.bucket = [
+      { name: ART(5), created_at: OLD },
+      { name: ART(7), created_at: OLD },
+    ];
+    const listed = await call(unused.GET, req("GET", "/"));
+    expect((await listed.json()).files.map((f: { path: string }) => f.path)).toEqual([ART(7)]);
+    const res = await call(unused.POST, req("POST", "/", { paths: [ART(5), ART(7)] }));
     expect((await res.json()).removed).toBe(1);
     expect(h.removed).toEqual([[ART(7)]]);
   });

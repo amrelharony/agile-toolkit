@@ -359,10 +359,10 @@ describe("installContextSenses", () => {
     c.check();
     expect(wanted[2]).toEqual(["blocker"]);
     // The comics load the idea he takes from a story read to its end, and (stories
-    // are read at /comics?ep=NN) the reader's guess and first feedback.
+    // are read at /comics?ep=NN) the reader's first feedback.
     path = "/comics";
     c.check();
-    expect(wanted[3]).toEqual(["comic", "x018", "x017"]);
+    expect(wanted[3]).toEqual(["comic", "x017"]);
     // A page with no tool loads nothing more.
     path = "/settings";
     c.check();

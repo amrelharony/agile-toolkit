@@ -1,9 +1,15 @@
 /**
  * Reading a weekly batch out of a folder. Pure.
  *
- * Two kinds of folder: the one scripts/extract-weekly-pdf.py cuts out of the
- * comic's PDFs (editorial/stories.json, with Claude's drafts merged in when
- * there are any), and the older production folder (editorial/<WEEKLY_SCRIPT_FILE>).
+ * Three kinds of folder, all read the same way:
+ * - a part scripts/aaw-editions.py writes from the illustrated editions
+ *   (editorial/stories.json). Edition AAW-n is production number n, so episode
+ *   26 + n. Each carries its field note (lesson), its "Try this week" line, the
+ *   strip its panels were cut from with each panel's box in it, and the share
+ *   image's crop, from which the share image and the cover are composed.
+ * - the one scripts/extract-weekly-pdf.py cuts out of the comic's PDFs (also
+ *   editorial/stories.json).
+ * - the older production folder (editorial/<WEEKLY_SCRIPT_FILE>).
  * Any number of stories, from one to MAX_IMPORT_STORIES.
  *
  * The production scripts hold a great deal that must stay private: research
@@ -13,25 +19,24 @@
  * whatever a later edition adds.
  */
 
-import { BOOK_EPISODE_COUNT } from "./entry";
+import { BOOK_EPISODE_COUNT, MAX_EP } from "./entry";
 import { cleanText } from "./extras";
-import { readGuessDraft, type GuessDraft } from "./guess";
+import { rectsOverlap, type Rect, type Size } from "./image-pipeline";
 import {
   DEFAULT_CREDIT_CORNER,
   STORY_LIMITS,
   type CreditCorner,
   type StoredPanel,
 } from "./story-input";
+import { TRY_ACTION_MAX } from "./try-action";
 import type { DialogueLine } from "./types";
 
-/** What extract-weekly-pdf.py writes. Looked for first. */
+/** What aaw-editions.py and extract-weekly-pdf.py write. Looked for first. */
 export const PDF_STORIES_FILE = "stories.json";
 /** The older production file. Its editorial folder also holds pilots, briefs and a rejected reserve. */
 export const WEEKLY_SCRIPT_FILE = "Agile_At_Work_Batch_1_100_Story_Scripts.json";
-/** All 330 stories in one go, with room for a few more. */
+/** One part of the editions (aaw-editions.py writes at most this many a part). */
 export const MAX_IMPORT_STORIES = 400;
-/** The highest weekly number the database allows (migration 0029). */
-const MAX_EP = 999;
 
 /** The only script fields read. */
 export const STORY_KEYS = [
@@ -44,11 +49,16 @@ export const STORY_KEYS = [
   "episode_id",
   "art_files",
   "panels",
-  "guess",
   "try_action",
-  "try_tool",
+  "reviewed",
+  "auto_corner",
+  "strip",
+  "share_crop",
 ] as const;
-export const PANEL_KEYS = ["panel", "visual", "dialogue", "embedded_text", "alt"] as const;
+export const PANEL_KEYS = ["panel", "visual", "dialogue", "embedded_text", "alt", "box"] as const;
+
+/** Geometry as the file has it: undefined when it isn't there, null when it can't be read. */
+type Picked<T> = T | null | undefined;
 
 export interface ScriptPanel {
   panel: number;
@@ -57,6 +67,8 @@ export interface ScriptPanel {
   embeddedText: string[];
   /** A drafted description. When there is one, it's used instead of the art direction. */
   alt?: string;
+  /** Where the panel sits in its strip, in whole strip pixels. */
+  box?: Picked<Rect>;
 }
 
 export interface ScriptStory {
@@ -69,18 +81,58 @@ export interface ScriptStory {
   episodeId: string;
   artFiles: string[];
   panels: ScriptPanel[];
-  /** Claude's draft of the guess, Try it this week line and tool, or null. */
-  draft: GuessDraft | null;
+  /**
+   * "Try this week": an edition's own line; an older folder's is left out.
+   * Cleaned but any length: planWeeklyImport holds it to TRY_ACTION_MAX.
+   */
+  tryAction: string | null;
+  /** The script checked every panel's words, so none goes to the review queue. */
+  reviewed: boolean;
+  /** Each credit goes in the corner where the art is calmest. */
+  autoCorner: boolean;
+  /** The whole strip the panels were cut from. */
+  strip?: Picked<Size>;
+  /** The share image's source in the strip, in whole strip pixels. */
+  shareCrop?: Picked<Rect>;
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter(isString) : []);
+const absent = (v: unknown) => v === undefined || v === null;
+
+function wholePixels(value: unknown, least: number): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= least &&
+    value <= STORY_LIMITS.pixels
+  );
+}
+
+/** {width, height} in whole pixels, at least one each. Anything else in it is dropped. */
+function pickSize(raw: unknown): Picked<Size> {
+  if (absent(raw)) return undefined;
+  if (typeof raw !== "object" || Array.isArray(raw)) return null;
+  const s = raw as Record<string, unknown>;
+  return wholePixels(s.width, 1) && wholePixels(s.height, 1)
+    ? { width: s.width, height: s.height }
+    : null;
+}
+
+/** {x, y, width, height} in whole pixels from the top left corner. */
+function pickRect(raw: unknown): Picked<Rect> {
+  const size = pickSize(raw);
+  if (!size) return size;
+  const r = raw as Record<string, unknown>;
+  return wholePixels(r.x, 0) && wholePixels(r.y, 0) ? { x: r.x, y: r.y, ...size } : null;
+}
 
 function pickPanel(raw: unknown): ScriptPanel | null {
   if (!raw || typeof raw !== "object") return null;
   const p = raw as Record<(typeof PANEL_KEYS)[number], unknown>;
   if (typeof p.panel !== "number" || !isString(p.visual)) return null;
   const alt = cleanText(p.alt, STORY_LIMITS.alt);
+  const box = pickRect(p.box);
   return {
     panel: p.panel,
     visual: p.visual,
@@ -93,6 +145,7 @@ function pickPanel(raw: unknown): ScriptPanel | null {
         )
       : [],
     embeddedText: strings(p.embedded_text),
+    ...(box !== undefined ? { box } : {}),
   };
 }
 
@@ -106,6 +159,12 @@ export function pickStory(raw: unknown): ScriptStory | null {
   if (!Array.isArray(s.panels)) return null;
   const panels = s.panels.map(pickPanel);
   if (panels.some((p) => p === null)) return null;
+  // Only an edition (it alone has strip geometry) carries a Try line of its
+  // own. An older folder's drafted line was never read by the owner, so it
+  // stays out.
+  const edition = !absent(s.strip) || !absent(s.share_crop);
+  const strip = pickSize(s.strip);
+  const shareCrop = pickRect(s.share_crop);
   return {
     title: s.working_title,
     lesson: isString(s.lesson) ? s.lesson : "",
@@ -116,8 +175,69 @@ export function pickStory(raw: unknown): ScriptStory | null {
     episodeId: s.episode_id,
     artFiles: strings(s.art_files),
     panels: panels as ScriptPanel[],
-    draft: readGuessDraft({ guess: s.guess, tryAction: s.try_action, tryTool: s.try_tool }),
+    tryAction: edition ? cleanText(s.try_action, Number.MAX_SAFE_INTEGER) : null,
+    reviewed: s.reviewed === true,
+    autoCorner: s.auto_corner === true,
+    ...(strip !== undefined ? { strip } : {}),
+    ...(shareCrop !== undefined ? { shareCrop } : {}),
   };
+}
+
+/** The share image's shape, which the script's crop is cut to. */
+const SHARE_RATIO = 1200 / 630;
+/** Whole-pixel rounding of a crop a few hundred pixels across moves its shape by well under this. */
+const RATIO_TOLERANCE = 0.02;
+
+const insideStrip = (r: Rect, strip: Size) =>
+  r.x + r.width <= strip.width && r.y + r.height <= strip.height;
+
+/** A story's strip geometry, checked: its share crop and each panel's box, in panel order. */
+export interface StripLayout {
+  strip: Size;
+  shareCrop: Rect;
+  boxes: Rect[];
+}
+
+/**
+ * The strip geometry of a story whose panels are `ordered`: null when it has
+ * none (an older folder's story), or what's wrong with it. Once there is any,
+ * all of it must be there and fit: a strip, a share crop the shape of the share
+ * image that touches a panel, and a box for every panel, each inside the strip.
+ */
+export function stripLayout(
+  story: ScriptStory,
+  ordered: readonly ScriptPanel[]
+): { layout: StripLayout | null } | { problem: string } {
+  const id = story.episodeId;
+  const given =
+    story.strip !== undefined ||
+    story.shareCrop !== undefined ||
+    ordered.some((p) => p.box !== undefined);
+  if (!given) return { layout: null };
+  const { strip, shareCrop } = story;
+  if (!strip) return { problem: `${id} has strip geometry but no readable strip size.` };
+  if (!shareCrop) return { problem: `${id} has no readable share crop.` };
+  if (!insideStrip(shareCrop, strip)) {
+    return {
+      problem: `${id}'s share crop runs outside its ${strip.width} x ${strip.height} strip.`,
+    };
+  }
+  if (Math.abs(shareCrop.width / shareCrop.height / SHARE_RATIO - 1) > RATIO_TOLERANCE) {
+    return { problem: `${id}'s share crop isn't the share image's shape (1200 x 630).` };
+  }
+  const boxes: Rect[] = [];
+  for (const panel of ordered) {
+    const box = panel.box;
+    if (!box) return { problem: `${id}'s panel ${panel.panel} has no readable box.` };
+    if (!insideStrip(box, strip)) {
+      return { problem: `${id}'s panel ${panel.panel} box runs outside its strip.` };
+    }
+    boxes.push(box);
+  }
+  if (!boxes.some((box) => rectsOverlap(box, shareCrop))) {
+    return { problem: `${id}'s share crop touches none of its panels.` };
+  }
+  return { layout: { strip, shareCrop, boxes } };
 }
 
 const SENTENCE_BREAK = /(?<=[.!?])\s+(?=[A-Z])/;
@@ -174,16 +294,25 @@ export function weeklyEp(productionNumber: number): number {
   return BOOK_EPISODE_COUNT + productionNumber;
 }
 
-export function scriptPanelToStored(panel: ScriptPanel): StoredPanel {
+/**
+ * A panel's text as it's first saved. It goes to the review queue unless the
+ * script says its words were checked (`reviewed`). A checked storyboard's
+ * staging describes the picture as drawn, so it is the description, whole; only
+ * one that's empty or too long for the field still waits for review. Anything
+ * else starts from the art direction, cleaned (cleanDescription), and waits.
+ */
+export function scriptPanelToStored(panel: ScriptPanel, reviewed = false): StoredPanel {
+  const staging = panel.visual.replace(/\s+/g, " ").trim();
+  const stagingFits = staging.length > 0 && staging.length <= STORY_LIMITS.alt;
   return {
     pathFull: "",
     pathSmall: "",
     width: 0,
     height: 0,
-    alt: panel.alt ?? cleanDescription(panel.visual),
+    alt: panel.alt ?? (reviewed && stagingFits ? staging : cleanDescription(panel.visual)),
     dialogue: panel.dialogue,
     signs: panel.embeddedText,
-    needsReview: true,
+    needsReview: !reviewed || (panel.alt === undefined && !stagingFits),
     creditCorner: DEFAULT_CREDIT_CORNER,
   };
 }
@@ -192,6 +321,8 @@ export interface ImportPanel<F> {
   /** The picture on disk. Resolved before anything starts. */
   file: F;
   text: StoredPanel;
+  /** Where it sits in the story's strip, when the story has one (see ImportStory.shareCrop). */
+  box?: Rect;
 }
 
 export interface ImportStory<F> {
@@ -206,8 +337,16 @@ export interface ImportStory<F> {
   panels: ImportPanel<F>[];
   /** The share image's credit corner, when it isn't the first panel's. */
   shareCorner?: CreditCorner;
-  /** Claude's draft, saved for the owner to approve. Never shown until then. */
-  draft?: GuessDraft | null;
+  /** "Try this week", saved with the story itself: an edition's own line. */
+  tryAction?: string | null;
+  /** Each credit, the share image's and cover's too, goes in the calmest corner. */
+  autoCorner?: boolean;
+  /**
+   * The share image's source in the strip. With one, every panel has a box,
+   * and the share image and cover are composed from the panels it touches
+   * rather than cropped from panel 1.
+   */
+  shareCrop?: Rect;
 }
 
 export type ImportPlan<F> =
@@ -301,6 +440,25 @@ export function planWeeklyImport<F extends FolderFile>(
       return;
     }
     const ordered = [...story.panels].sort((a, b) => a.panel - b.panel);
+    const checked = stripLayout(story, ordered);
+    if ("problem" in checked) {
+      problems.push(checked.problem);
+      return;
+    }
+    const { layout } = checked;
+    const long = (
+      [
+        ["title", story.title.trim().length, STORY_LIMITS.title],
+        ["lesson", story.lesson.trim().length, STORY_LIMITS.lesson],
+        ["Try this week line", story.tryAction?.length ?? 0, TRY_ACTION_MAX],
+      ] as const
+    ).find(([, length, limit]) => length > limit);
+    if (long) {
+      problems.push(
+        `${story.episodeId}'s ${long[0]} is ${long[1]} characters. A story takes up to ${long[2]}.`
+      );
+      return;
+    }
     const panels: ImportPanel<F>[] = [];
     ordered.forEach((panel, at) => {
       const name = story.artFiles[at];
@@ -309,7 +467,11 @@ export function planWeeklyImport<F extends FolderFile>(
         missing.push(name);
         return;
       }
-      panels.push({ file, text: scriptPanelToStored(panel) });
+      panels.push({
+        file,
+        text: scriptPanelToStored(panel, story.reviewed),
+        ...(layout ? { box: layout.boxes[at] } : {}),
+      });
     });
     stories.push({
       ep,
@@ -321,7 +483,9 @@ export function planWeeklyImport<F extends FolderFile>(
       themes: story.themes,
       bookPage: null,
       panels,
-      draft: story.draft,
+      ...(story.tryAction ? { tryAction: story.tryAction } : {}),
+      ...(story.autoCorner ? { autoCorner: true } : {}),
+      ...(layout ? { shareCrop: layout.shareCrop } : {}),
     });
   });
 

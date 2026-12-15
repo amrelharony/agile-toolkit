@@ -40,6 +40,14 @@ if (typeof Range !== "undefined") {
 }
 
 /**
+ * The moment the new weekly editions replaced the old stories stays unset in
+ * tests, whatever lib/comics/weekly-reset says once it is set: many tests seed
+ * reading marks dated around November 2026 on the real clock, and would see
+ * them retired. A test that needs the moment mocks the module itself.
+ */
+vi.mock("@/lib/comics/weekly-reset", () => ({ WEEKLY_RESET_AT: null }));
+
+/**
  * Loading workspace-store in a browser-like environment starts a
  * fire-and-forget import of the sync registry. A quick test file can finish
  * before that import does, and Vitest then fails the whole run with an

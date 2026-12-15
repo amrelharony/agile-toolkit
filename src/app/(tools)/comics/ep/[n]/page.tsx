@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { CountDisclosure, VisitRecorder } from "@/components/visits/visit-recorder";
 import { BOOK_EPISODES, bookEpisode, type BookEpisode } from "@/lib/comics/book-episodes";
+import { storyDescription } from "@/lib/comics/describe";
 import { BOOK_EPISODE_COUNT, comicHref, parseEp } from "@/lib/comics/entry";
 import { panelImageUrl } from "@/lib/comics/images";
 import { posterPanels, posterShareUrl } from "@/lib/comics/poster-panels";
@@ -10,20 +11,19 @@ import { jsonLdScript, storyJsonLd } from "@/lib/comics/rights";
 import {
   getReleasedStory,
   getStoryExtras,
-  getStoryGuess,
   getStoryTotals,
   listReleasedEps,
   listReleasedWeekly,
 } from "@/lib/comics/store";
 import type { StoryTotals } from "@/lib/comics/stats";
 import type { StoryExtras } from "@/lib/comics/extras";
-import type { StoryGuessExtras } from "@/lib/comics/guess";
 import type { Story, StorySummary } from "@/lib/comics/types";
 import { NOT_FOUND_METADATA, comicMetadata } from "../../comic-metadata";
 import { LatestComics } from "../../components/comic-card";
 import { ComicPanels } from "../../components/comic-panels";
 import { ComingSoon } from "../../components/coming-soon";
 import { EpisodeNotes } from "../../components/episode-notes";
+import { FieldNote } from "../../components/field-note";
 import { LoveButton } from "../../components/love-button";
 import { PosterIntro } from "../../components/intro/poster-intro";
 import { ReplayIntro } from "../../components/intro/replay-intro";
@@ -31,10 +31,10 @@ import { PrintThemeChip } from "../../components/print-theme-chip";
 import { ReadAheadLink } from "../../components/read-ahead-link";
 import { RightsNotice } from "../../components/rights-notice";
 import { SeenAtWork } from "../../components/seen-at-work";
+import { ShareStoryButton } from "../../components/share-story-button";
 import { StreakNote } from "../../components/reader-progress";
 import { ReadTracker } from "../../components/story-actions";
 import { StoryNav } from "../../components/story-nav";
-import { StoryQuiz } from "../../components/story-quiz";
 import { StoryStats } from "../../components/story-stats";
 import { TakeItToYourTeam } from "../../components/take-it-to-your-team";
 import { comicsArt } from "@/lib/ink/drawings/pages/comics";
@@ -62,11 +62,20 @@ interface StoryPageProps {
   params: { n: string };
 }
 
+/**
+ * A year of weekly stories, the newest, is built ahead; older ones render on
+ * their first visit. Not exported: a page file may only export Next's own fields.
+ */
+const PRERENDERED_WEEKLY = 52;
+
+/** Every other number renders on demand, then is cached like the rest. */
+export const dynamicParams = true;
+
 export async function generateStaticParams(): Promise<{ n: string }[]> {
   const book = BOOK_EPISODES.map((e) => e.ep);
   let weekly: number[] = [];
   try {
-    weekly = await listReleasedEps("weekly");
+    weekly = (await listReleasedWeekly(PRERENDERED_WEEKLY)).map((s) => s.ep);
   } catch {
     // The rest render on first visit.
   }
@@ -93,7 +102,8 @@ export async function generateMetadata({ params }: StoryPageProps): Promise<Meta
   if (story) {
     return comicMetadata({
       title: `${story.title} — Agile at Work`,
-      description: story.lesson,
+      // The field note's first sentence, in what a search result shows.
+      description: storyDescription(story.lesson) || `Episode ${ep}, by Amr Elharony`,
       canonical,
       index: true,
       image: story.sharePath ? panelImageUrl(story.sharePath) : null,
@@ -129,7 +139,7 @@ function BookEpisodePage({
             <span className="sr-only">Habit: </span>
             <PrintThemeChip theme={episode.theme} />
           </p>
-          <ComicPanels panels={panels} title={title} ep={ep} />
+          <ComicPanels panels={panels} title={title} />
           <EpisodeNotes
             lesson={episode.lesson}
             question={episode.question}
@@ -137,12 +147,14 @@ function BookEpisodePage({
           />
           <TakeItToYourTeam ep={ep} question={episode.question} themes={[]} kudos />
           <LatestComics stories={latest} />
-          <StoryNav
-            ep={ep}
-            title={title}
-            prevEp={ep > 1 ? ep - 1 : null}
-            nextEp={ep < BOOK_EPISODE_COUNT ? ep + 1 : null}
-          />
+          {/* Share beside the story buttons, outside their landmark. */}
+          <div className="flex flex-wrap items-center gap-2">
+            <StoryNav
+              prevEp={ep > 1 ? ep - 1 : null}
+              nextEp={ep < BOOK_EPISODE_COUNT ? ep + 1 : null}
+            />
+            <ShareStoryButton ep={ep} title={title} variant="ghost" />
+          </div>
           <RightsNotice />
           <ReadAheadLink />
           <div className="flex items-baseline gap-4">
@@ -172,14 +184,12 @@ function WeeklyStoryPage({
   prevEp,
   nextEp,
   extras,
-  guess,
   totals,
 }: {
   story: Story;
   prevEp: number | null;
   nextEp: number | null;
   extras: StoryExtras;
-  guess: StoryGuessExtras;
   totals: StoryTotals;
 }) {
   const { ep, title } = story;
@@ -191,24 +201,29 @@ function WeeklyStoryPage({
         dangerouslySetInnerHTML={{ __html: jsonLdScript(storyJsonLd(story)) }}
       />
       <VisitRecorder path="/comics" />
-      <div className="space-y-4">
-        <ComicPanels panels={story.panels} title={title} ep={ep} guess={guess.guess} />
+      {/* One reading column, the strip's width, under the page's full-width header. */}
+      <div className="mx-auto w-full max-w-[48rem] space-y-4">
+        <ComicPanels panels={story.panels} title={title} layout="strip" />
+        <FieldNote note={story.lesson} tryAction={story.tryAction} question={story.squadQuestion}>
+          {/* Only a story with its art can be read to the end: once the note's end is seen. */}
+          {readable ? <ReadTracker ep={ep} sourceId={story.sourceId} /> : null}
+        </FieldNote>
         {readable ? (
-          <LoveButton ep={ep} initialLoves={totals.loves} initialReaders={totals.readers} />
-        ) : null}
-        <EpisodeNotes lesson={story.lesson} question={story.squadQuestion} />
+          <LoveButton ep={ep} initialLoves={totals.loves} initialReaders={totals.readers}>
+            <ShareStoryButton ep={ep} title={title} />
+          </LoveButton>
+        ) : (
+          <ShareStoryButton ep={ep} title={title} />
+        )}
         {readable ? <SeenAtWork ep={ep} /> : null}
         <TakeItToYourTeam
           ep={ep}
           question={story.squadQuestion}
           themes={story.themes}
           tryTool={extras.tryTool}
-          tryAction={guess.tryAction}
+          tryAction={story.tryAction}
         />
-        {extras.quiz ? <StoryQuiz ep={ep} quiz={extras.quiz} /> : null}
-        <StoryNav ep={ep} title={title} prevEp={prevEp} nextEp={nextEp} />
-        {/* Only a story with its art can be read to the end. */}
-        {readable ? <ReadTracker ep={ep} /> : null}
+        <StoryNav prevEp={prevEp} nextEp={nextEp} />
         {readable ? <StoryStats ep={ep} /> : null}
         {readable ? <StreakNote /> : null}
         <RightsNotice />
@@ -236,10 +251,9 @@ export default async function ComicStoryPage({ params }: StoryPageProps) {
         <ComingSoon />
       </>
     );
-  const [{ prevEp, nextEp }, extras, guess, totals] = await Promise.all([
+  const [{ prevEp, nextEp }, extras, totals] = await Promise.all([
     weeklyNeighbours(ep),
     getStoryExtras(ep),
-    getStoryGuess(ep),
     getStoryTotals(ep),
   ]);
   return (
@@ -248,7 +262,6 @@ export default async function ComicStoryPage({ params }: StoryPageProps) {
       prevEp={prevEp}
       nextEp={nextEp}
       extras={extras}
-      guess={guess}
       totals={totals}
     />
   );

@@ -1,10 +1,11 @@
 /**
  * The owner's Insights maths: per-story figures from the sums the database
  * works out (all time and each story's first four weeks), the print score, the
- * theme and character roll-ups, the trend, the summary and the CSV. Which weeks
- * count as a story's first four is the database's (migration 0036): its SQL is
- * pinned in test/comics/stats.test.ts, and was run against PostgreSQL in a
- * rolled-back check before the merge (not part of this suite).
+ * theme and character roll-ups, the trend, the summary, the CSV, and which
+ * stories' first four weeks the cutover cut short. Which weeks count as a
+ * story's first four is the database's (migration 0036): its SQL is pinned in
+ * test/comics/stats.test.ts, and was run against PostgreSQL in a rolled-back
+ * check before the merge (not part of this suite).
  */
 
 import { describe, expect, it } from "vitest";
@@ -12,6 +13,7 @@ import {
   CSV_HEADERS,
   MIN_READERS_FOR_SCORE,
   csvRows,
+  firstWeeksCutShort,
   medianBand,
   percentile,
   rollUp,
@@ -29,7 +31,6 @@ const story = (ep: number, over: Partial<InsightStory> = {}): InsightStory => ({
   themes: ["T01"],
   castNames: ["Amr"],
   releaseAt: "2026-11-08T07:00:00.000Z",
-  happened: 1,
   shortlisted: false,
   ...over,
 });
@@ -59,7 +60,7 @@ describe("helpers", () => {
 });
 
 describe("storyInsights", () => {
-  const stories = [story(27), story(28, { happened: null, themes: ["T01", "T08"] })];
+  const stories = [story(27), story(28, { themes: ["T01", "T08"] })];
   const totals = [
     total(27, "view", 57),
     total(27, "visitor", 40),
@@ -75,11 +76,11 @@ describe("storyInsights", () => {
     total(99, "view", 5), // a story Insights doesn't know
   ];
   const taps: TapRow[] = [
-    { ep: 27, kind: "guess", choice: 1, count: 6 },
-    { ep: 27, kind: "guess", choice: 0, count: 2 },
     { ep: 27, kind: "seen", choice: 0, count: 3 },
     { ep: 27, kind: "seen", choice: 1, count: 1 },
-    { ep: 28, kind: "guess", choice: 0, count: 4 },
+    // The retired guess's rows stay in the table until the cutover: ignored.
+    { ep: 27, kind: "guess", choice: 0, count: 6 },
+    { ep: 28, kind: "guess", choice: 1, count: 4 },
   ];
 
   it("works out each story's figures", () => {
@@ -96,18 +97,19 @@ describe("storyInsights", () => {
       tools: 3,
       actionRate: 20,
       medianBand: 3,
-      guessTotal: 8,
-      guessRight: 0.75,
       seenTotal: 4,
       seenYes: 0.75,
     });
+    expect(a).not.toHaveProperty("guessRight");
+    expect(a).not.toHaveProperty("guessTotal");
     expect(a.score).not.toBeNull();
-    // No guess on 28, so no "right" share, and nothing read: no rates, no score.
+    // Nothing read and only guess taps on 28: no rates, no "seen" share, no score.
     expect(b).toMatchObject({
       readers: 0,
       completion: null,
       loveRate: null,
-      guessRight: null,
+      seenTotal: 0,
+      seenYes: null,
       score: null,
     });
   });
@@ -116,7 +118,7 @@ describe("storyInsights", () => {
     const [a] = storyInsights(stories, totals, taps, "first4");
     expect(a.views).toBe(50);
     expect(a.readers).toBe(0);
-    expect(a.guessTotal).toBe(8);
+    expect(a.seenTotal).toBe(4);
   });
 });
 
@@ -211,8 +213,6 @@ describe("roll-ups, trend and summary", () => {
           total(27, "time", 10, "all", 3),
         ],
         [
-          { ep: 27, kind: "guess", choice: 1, count: 3 },
-          { ep: 27, kind: "guess", choice: 0, count: 2 },
           { ep: 27, kind: "seen", choice: 0, count: 3 },
           { ep: 27, kind: "seen", choice: 1, count: 1 },
         ],
@@ -238,10 +238,43 @@ describe("roll-ups, trend and summary", () => {
       "Retro hand-offs": 1,
       "Tool clicks": 4,
       "Actions per 100 readers": 21.9,
-      "Guessed right %": 60,
       "Seen this at work %": 75,
       // The only story with enough readers sits in the middle of itself.
       "Print score": 50,
     });
+    expect(CSV_HEADERS).not.toContain("Guessed right %");
+  });
+});
+
+describe("first weeks cut short by the cutover", () => {
+  const RESET = "2026-12-20T07:00:00.000Z";
+  const RESET_MS = Date.parse(RESET);
+  const NOW = RESET_MS + 3 * 86_400_000;
+  const at = (days: number) => new Date(RESET_MS + days * 86_400_000).toISOString();
+  const stories = [
+    story(29, { releaseAt: at(-21) }),
+    story(27, { releaseAt: at(-42) }),
+    story(28, { releaseAt: at(-35) }),
+    story(31, { releaseAt: at(7) }), // not out yet
+    story(30, { releaseAt: at(0) }), // out at the very moment, after it
+    story(32, { releaseAt: null }), // a draft
+  ];
+
+  it("names the stories released before the new editions arrived, lowest first", () => {
+    expect(firstWeeksCutShort(stories, RESET, NOW)).toEqual([27, 28, 29]);
+  });
+
+  it("includes a story released three weeks before, and leaves out one released after", () => {
+    expect(firstWeeksCutShort([story(40, { releaseAt: at(-21) })], RESET, NOW)).toEqual([40]);
+    expect(firstWeeksCutShort([story(41, { releaseAt: at(1) })], RESET, NOW)).toEqual([]);
+  });
+
+  it("names none while the moment is unset", () => {
+    expect(firstWeeksCutShort(stories, null, NOW)).toEqual([]);
+  });
+
+  it("names none while the moment is still ahead", () => {
+    expect(firstWeeksCutShort(stories, RESET, RESET_MS - 1)).toEqual([]);
+    expect(firstWeeksCutShort(stories, RESET, RESET_MS)).toEqual([27, 28, 29]);
   });
 });

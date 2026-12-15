@@ -15,7 +15,7 @@ const h = vi.hoisted(() => ({ story: null as Story | null }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/comics/store", () => ({
   getReleasedStory: async () => h.story,
-  getStoryExtras: async () => ({ quiz: null, tryTool: null }),
+  getStoryExtras: async () => ({ tryTool: null }),
   listReleasedWeekly: async () => [],
   listReleasedEps: async () => [],
 }));
@@ -74,6 +74,8 @@ const STORY: Story = {
   })),
   sharePath: null,
   bookPage: 73,
+  sourceId: null,
+  tryAction: null,
   releaseAt: "2026-10-26T07:00:00.000Z",
   updatedAt: "2026-10-26T07:00:00.000Z",
 };
