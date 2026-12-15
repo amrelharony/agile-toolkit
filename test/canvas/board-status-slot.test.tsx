@@ -25,7 +25,12 @@ vi.mock("@/lib/celebrate/chime", async (importOriginal) => ({
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { STATUS_SLOT_COMPACT } from "@/app/(tools)/canvas/components/board-status-slot";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
-import { SELECT_MORE_ANNOUNCEMENT } from "@/app/(tools)/canvas/lib/pick-status";
+import {
+  SELECT_MORE_ANNOUNCEMENT,
+  SESSION_TIMER_ADD_NAME,
+} from "@/app/(tools)/canvas/lib/pick-status";
+import { startBoardTimer } from "@/app/(tools)/canvas/hooks/use-session-timer";
+import { closeBoardSession } from "@/lib/whiteboard/session-store";
 import { newConnector } from "@/app/(tools)/canvas/lib/connector-pick";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -370,6 +375,31 @@ describe("the status slot's button", () => {
     expect(live().running).toBe(true);
     expect(Math.round(timerRemaining(live(), Date.now()))).toBe(60);
     expect(slot()).toBeNull();
+  });
+
+  it("+1m gives the session timer a minute in its last, counting down in the slot (PR 14)", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      act(() => void startBoardTimer(61_000, "Retro"));
+      expect(slot()).toBeNull();
+      act(() => void vi.advanceTimersByTime(2_000));
+      expect(slot()).toHaveAttribute("data-status", "sessionTimer");
+      expect(slot()).toHaveClass(...STATUS_SLOT_COMPACT.split(" "));
+      expect(slot()).toHaveTextContent("0:59");
+      expect(liveRegion()).toHaveTextContent("Under a minute left on the session timer");
+      // The slot ticks the seconds; the board doesn't re-render for them.
+      act(() => void vi.advanceTimersByTime(9_001));
+      expect(slot()).toHaveTextContent("0:50");
+      // A selection waits under it, then has the slot back.
+      tap(stickyEl(0), 150, 150);
+      expect(slot()).toHaveAttribute("data-status", "sessionTimer");
+      press(SESSION_TIMER_ADD_NAME);
+      expect(slot()).toHaveTextContent("1 selected");
+    } finally {
+      vi.useRealTimers();
+      closeBoardSession(BOARD);
+    }
   });
 
   it("Stop closes the mic", () => {
