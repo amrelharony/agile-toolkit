@@ -116,6 +116,12 @@ import {
   usePrivateWriting,
 } from "@/app/(tools)/canvas/hooks/use-private-writing";
 import { startBoardDotVote } from "@/app/(tools)/canvas/hooks/use-dot-vote";
+import {
+  nudgeBoardTimer,
+  pauseBoardTimer,
+  startBoardTimer,
+  stopBoardTimer,
+} from "@/app/(tools)/canvas/hooks/use-session-timer";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { canvasAuthor, setCanvasAuthorForTest } from "@/app/(tools)/canvas/lib/canvas-author";
@@ -238,6 +244,16 @@ describe("the slot and the mark", () => {
       startedBy: "o",
       revealed: true,
     });
+    // The session timer started with it (PR 17), by id; a bad one dropped.
+    expect(readPrivateWriting({ id: "w1", startedBy: "o", timerId: "t1" })).toEqual({
+      id: "w1",
+      startedBy: "o",
+      timerId: "t1",
+    });
+    expect(readPrivateWriting({ id: "w1", startedBy: "o", timerId: "t".repeat(65) })).toEqual({
+      id: "w1",
+      startedBy: "o",
+    });
     for (const bad of [
       null,
       "on",
@@ -295,6 +311,37 @@ describe("the slot and the mark", () => {
     expect(canvasAuthor()).toEqual({ id: "owner", name: "Olivia", privately: true });
     expect(revealPrivateWriting()).toBe(true);
     expect(canvasAuthor()?.privately).toBeUndefined();
+  });
+
+  it("its reveal stops the session timer its start sheet started, paused or nudged since (PR 17)", () => {
+    openBoardSession({ boardId: BOARD, selfId: "owner", anchorOwnerId: "owner" });
+    expect(startPrivateWriting(300_000)).toBe(true);
+    const timer = () => useBoardSessionStore.getState().session?.timer;
+    expect(timer()).toMatchObject({ label: PRIVATE_WRITING_TIMER_LABEL, running: true });
+    // The same run, paused and given a minute more.
+    expect(pauseBoardTimer()).toBe(true);
+    expect(nudgeBoardTimer(60_000)).toBe(true);
+    expect(revealPrivateWriting()).toBe(true);
+    expect(timer()).toBeUndefined();
+    expect(useBoardSessionStore.getState().session?.privateWriting).toMatchObject({
+      revealed: true,
+    });
+  });
+
+  it("its reveal never stops a session timer started on its own, after it or with none (PR 17)", () => {
+    openBoardSession({ boardId: BOARD, selfId: "owner", anchorOwnerId: "owner" });
+    const timer = () => useBoardSessionStore.getState().session?.timer;
+    // Started with its own timer, then another run started from the pill.
+    expect(startPrivateWriting(300_000)).toBe(true);
+    expect(startBoardTimer(120_000, "Discuss")).toBe(true);
+    expect(revealPrivateWriting()).toBe(true);
+    expect(timer()).toMatchObject({ label: "Discuss", durationMs: 120_000 });
+    // Started with no timer, one started on its own while it runs.
+    expect(stopBoardTimer()).toBe(true);
+    expect(startPrivateWriting()).toBe(true);
+    expect(startBoardTimer(60_000)).toBe(true);
+    expect(revealPrivateWriting()).toBe(true);
+    expect(timer()).toMatchObject({ durationMs: 60_000 });
   });
 
   it("forWire blanks the words of MY private notes only, keeping their place, size and colour", () => {

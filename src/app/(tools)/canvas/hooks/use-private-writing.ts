@@ -17,12 +17,12 @@ import {
 } from "@/lib/whiteboard/private-stash";
 import { privateWritingOn } from "@/lib/whiteboard/session";
 import { changeBoardSession, useBoardSessionStore } from "@/lib/whiteboard/session-store";
+import { startSessionTimer } from "@/lib/whiteboard/session-timer";
 import type { UndoToken } from "../use-undo-stack";
 import { useBoardPeopleStore } from "../lib/board-people";
 import { sayBoardNote } from "../lib/board-note";
 import type { PrivateWritingStatusInput } from "../lib/pick-status";
 import { useBoardChromeStore } from "./use-board-chrome-store";
-import { startBoardTimer } from "./use-session-timer";
 
 /**
  * Private writing on the canvas (Canvas round 2, PR 16): the session's
@@ -77,7 +77,8 @@ let ownReveal: string | null = null;
 
 /**
  * Starts private writing for everyone, and the session timer with it
- * (`timerMs`) if asked. Refused over a dot vote (END_VOTE_FIRST_NOTE).
+ * (`timerMs`) if asked, in one change: the slot keeps that run's id, for
+ * the reveal to stop. Refused over a dot vote (END_VOTE_FIRST_NOTE).
  */
 export function startPrivateWriting(timerMs?: number | null): boolean {
   const st = useBoardSessionStore.getState();
@@ -86,28 +87,29 @@ export function startPrivateWriting(timerMs?: number | null): boolean {
     sayBoardNote(END_VOTE_FIRST_NOTE);
     return false;
   }
-  const started = changeBoardSession({
-    privateWriting: newPrivateWriting(st.selfId, Date.now()),
+  const timer = timerMs ? startSessionTimer(timerMs, PRIVATE_WRITING_TIMER_LABEL) : undefined;
+  return changeBoardSession({
+    privateWriting: newPrivateWriting(st.selfId, Date.now(), timer?.id),
+    ...(timer ? { timer } : {}),
   });
-  if (started && timerMs) startBoardTimer(timerMs, PRIVATE_WRITING_TIMER_LABEL);
-  return started;
 }
 
 /**
  * Reveals everyone's private notes: the run on now, or with none (notes
  * a run the board no longer has left hidden) a revealed one of its own.
+ * The session timer the run's start sheet started goes with it, paused
+ * or nudged since or not (the same run, by its id): it timed the writing.
+ * One started on its own since is another run, and runs on.
  */
 export function revealPrivateWriting(): boolean {
   const st = useBoardSessionStore.getState();
   if (!st.selfId) return false;
   const slot = st.session?.privateWriting;
-  const next = revealedPrivateWriting(
-    slot && !slot.revealed ? slot : undefined,
-    st.selfId,
-    Date.now()
-  );
+  const on = slot && !slot.revealed ? slot : undefined;
+  const next = revealedPrivateWriting(on, st.selfId, Date.now());
+  const itsTimer = !!on?.timerId && st.session?.timer?.id === on.timerId;
   ownReveal = next.id;
-  return changeBoardSession({ privateWriting: next });
+  return changeBoardSession({ privateWriting: next, ...(itsTimer ? { timer: undefined } : {}) });
 }
 
 /**
