@@ -131,9 +131,11 @@ describe("the vote widget", () => {
       now.mockReturnValue(50_300);
       fireEvent.click(screen.getByRole("button", { name: "New round" }));
       expect(onUse).toHaveBeenCalledTimes(1);
-      // Never dropped without a word (PR 17): the board says why.
+      // Never dropped without a word (PR 17): the board says why, and
+      // never to press New round again (this press was meant for Reveal).
       await flushNotes();
       expect(getBoardNote()?.text).toBe(NEW_ROUND_TOO_SOON_NOTE);
+      expect(NEW_ROUND_TOO_SOON_NOTE).toBe("No new round: votes just revealed");
       dismissBoardNote();
       // A second on, it's a New round meant as one, with no note.
       now.mockReturnValue(51_100);
