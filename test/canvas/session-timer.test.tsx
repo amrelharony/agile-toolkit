@@ -107,6 +107,8 @@ import { ToolbarTop } from "@/app/(tools)/canvas/components/toolbar-top";
 import { BoardContextMenu } from "@/app/(tools)/canvas/components/board-context-menu";
 import { PresenceChips } from "@/app/(tools)/canvas/components/canvas-overlays";
 import {
+  SESSION_TIMER_PILL_BESIDE_AMR,
+  SESSION_TIMER_PILL_COMPACT,
   SESSION_TIMER_PILL_MAX,
   SESSION_TIMER_PILL_MAX_WITH_CONTROLS,
   SESSION_TIMER_PILL_PLACE,
@@ -184,7 +186,7 @@ beforeEach(() => {
   localStorage.clear();
   dismissBoardNote();
   useAlarmPrefs.setState({ sound: false });
-  useBoardChromeStore.setState({ sheet: null });
+  useBoardChromeStore.setState({ sheet: null, dockColumn: false });
   vi.mocked(timesUp).mockClear();
   vi.mocked(announceOnBoard).mockClear();
 });
@@ -1335,10 +1337,16 @@ describe("on a phone, 375 x 812", () => {
     }
     render(<Phone />);
     expect(pill().style.top).toBe("60px");
-    // No wider than the bottom row's room, the same on both sides.
-    expect(pill()).toHaveClass(
-      "compact-board:!max-w-[calc(100%-2*max(var(--board-row-left,0.5rem),var(--board-row-right,0.5rem)))]"
-    );
+    // As wide as the board under the top bar, less its margins: Amr is in
+    // his top band above the board, or down in a bottom corner, never
+    // beside it. Not the bottom row's room, which keeps his corner's
+    // 120 px on both sides and cut "Retro check" to "Retr…" (PR 17).
+    expect(pill()).toHaveClass(...SESSION_TIMER_PILL_COMPACT.split(" "));
+    expect(pill()).not.toHaveClass(...SESSION_TIMER_PILL_BESIDE_AMR.split(" "));
+    expect(pill().className).not.toContain("--board-row-");
+    // Over the facilitator's touch cap, which keeps room for controls
+    // that a compact board keeps in the sheet.
+    expect(SESSION_TIMER_PILL_COMPACT).toMatch(/^compact-board:!max-w-\[calc\(100%-1rem/);
     expect(screen.getByTestId("session-timer-controls")).toHaveClass("compact-board:!hidden");
     const main = within(pill()).getByRole("button", {
       name: "Session timer, Silent writing. Open its controls",
@@ -1541,6 +1549,8 @@ describe("on a phone held sideways, 812 x 375", () => {
   it("the pill keeps the same room both sides (clear of Amr's corner); the sheet opens beside the board", () => {
     asOwner();
     act(() => void startBoardTimer(300_000, "Silent writing"));
+    // The board is wider than tall: its dock is a column (use-board-bottom-row).
+    useBoardChromeStore.setState({ dockColumn: true });
     render(
       <BoardPortalHost>
         <Pill facilitator />
@@ -1548,6 +1558,14 @@ describe("on a phone held sideways, 812 x 375", () => {
       </BoardPortalHost>
     );
     expect(pill()).toHaveClass(...SESSION_TIMER_PILL_PLACE.split(" "));
+    // Amr comes down beside the top bar here (no top band on a landscape
+    // phone), and the dock's column stands down one side: no wider than
+    // the bottom row's room, the larger end on both sides.
+    expect(pill()).toHaveClass(...SESSION_TIMER_PILL_BESIDE_AMR.split(" "));
+    expect(pill()).not.toHaveClass(...SESSION_TIMER_PILL_COMPACT.split(" "));
+    expect(SESSION_TIMER_PILL_BESIDE_AMR).toContain(
+      "2*max(var(--board-row-left,0.5rem),var(--board-row-right,0.5rem))"
+    );
     expect(screen.getByTestId("session-timer-controls")).toHaveClass("compact-board:!hidden");
     const sheet = sheetOpen();
     expect(["left", "right"]).toContain(sheet.getAttribute("data-sheet-placement"));

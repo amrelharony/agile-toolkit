@@ -9,6 +9,7 @@ import { BOARD_Z } from "../lib/layers";
 import { SESSION_TIMER_ADD_NAME } from "../lib/pick-status";
 import { BOARD_PANEL_ATTR } from "../hooks/use-tab-navigation";
 import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { PRESENCE_CLUSTER_ATTR } from "./canvas-overlays";
 import {
   nudgeBoardTimer,
@@ -196,15 +197,29 @@ function usePillPlace(
 }
 
 /**
- * Centred under the board's top chrome, as wide as it says. On a compact
- * board no wider than the room between the bottom row's ends, kept the
- * same on both sides (the larger of the two), so it stays clear of Amr's
- * corner on a landscape phone, where he comes down beside the top bar.
- * Elsewhere up to the board less a margin (SESSION_TIMER_PILL_MAX), and
- * a facilitator's less the room its controls take beside it.
+ * Centred under the board's top chrome, as wide as it says: up to the
+ * board less a margin (SESSION_TIMER_PILL_MAX), a facilitator's less the
+ * room its controls take beside it; on a compact board as below.
  */
-export const SESSION_TIMER_PILL_PLACE =
-  "absolute inset-x-0 mx-auto w-max compact-board:!max-w-[calc(100%-2*max(var(--board-row-left,0.5rem),var(--board-row-right,0.5rem)))]";
+export const SESSION_TIMER_PILL_PLACE = "absolute inset-x-0 mx-auto w-max";
+
+/**
+ * On a compact board held upright: the board under its top bar, less its
+ * margins. Amr stands in his top band above the board there, or down in
+ * a bottom corner, never beside the pill; its controls are in the sheet.
+ * Important: the facilitator's touch cap below sets the same property.
+ */
+export const SESSION_TIMER_PILL_COMPACT = "compact-board:!max-w-[calc(100%-1rem)]";
+
+/**
+ * On a compact board held sideways (its dock a column: the chrome store's
+ * dockColumn): no wider than the room between the bottom row's ends, kept
+ * the same on both sides (the larger of the two), so it stays clear of
+ * Amr's corner, where he comes down beside the top bar with no top band
+ * to stand in, and of the dock's column down the other side.
+ */
+export const SESSION_TIMER_PILL_BESIDE_AMR =
+  "compact-board:!max-w-[calc(100%-2*max(var(--board-row-left,0.5rem),var(--board-row-right,0.5rem)))]";
 
 /** Everyone else's pill: up to the board less a margin. */
 export const SESSION_TIMER_PILL_MAX = "max-w-[calc(100%-1.5rem)]";
@@ -310,6 +325,8 @@ export function SessionTimerPill({
   const t = useBoardTimer(boardId);
   const leftMs = useTimerLeft(t?.anchor ?? null);
   const shown = t !== null;
+  // The board decides, as the dock and the sheets do: wider than tall.
+  const sideways = useBoardChromeStore((s) => s.dockColumn);
   const pillRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
   const { top, side } = usePillPlace(viewportRef, pillRef, controlsRef, shown, facilitator);
@@ -373,6 +390,7 @@ export function SessionTimerPill({
       className={cn(
         SESSION_TIMER_PILL_PLACE,
         facilitator ? SESSION_TIMER_PILL_MAX_WITH_CONTROLS : SESSION_TIMER_PILL_MAX,
+        sideways ? SESSION_TIMER_PILL_BESIDE_AMR : SESSION_TIMER_PILL_COMPACT,
         "group flex items-center rounded-full border bg-card/95 shadow-lg backdrop-blur-sm transition-colors motion-reduce:transition-none",
         up ? "border-danger text-danger" : "border-border text-text"
       )}
