@@ -154,7 +154,9 @@ export function SessionTimerSheet({ boardId }: { boardId: string }) {
                 key={min}
                 type="button"
                 aria-pressed={on}
-                aria-label={`${min} ${min === 1 ? "minute" : "minutes"}`}
+                // What it shows first, then in full (WCAG 2.5.3): "5m" said
+                // out loud presses it.
+                aria-label={`${min}m, ${min} ${min === 1 ? "minute" : "minutes"}`}
                 onClick={() => {
                   setLength(formatClock(min * 60));
                   setInvalid(false);

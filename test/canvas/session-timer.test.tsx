@@ -940,12 +940,17 @@ describe("at 1440 x 900, with a mouse", () => {
         .getAllByRole("button")
         .map((b) => b.textContent)
     ).toEqual(["1m", "3m", "5m", "10m", "15m"]);
+    // Each named from what it shows first, then in full (WCAG 2.5.3).
+    for (const b of within(presets).getAllByRole("button")) {
+      expect(b.getAttribute("aria-label")?.startsWith(`${b.textContent}, `)).toBe(true);
+    }
     // Five minutes to start with.
-    expect(within(presets).getByRole("button", { name: "5 minutes" })).toHaveAttribute(
+    expect(within(presets).getByRole("button", { name: "5m, 5 minutes" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
-    fireEvent.click(within(presets).getByRole("button", { name: "10 minutes" }));
+    expect(within(presets).getByRole("button", { name: "1m, 1 minute" })).toBeInTheDocument();
+    fireEvent.click(within(presets).getByRole("button", { name: "10m, 10 minutes" }));
     expect(within(sheet).getByLabelText("Length (m:ss)")).toHaveValue("10:00");
     fireEvent.change(within(sheet).getByLabelText("What it times (optional)"), {
       target: { value: "Dot voting" },
@@ -1353,7 +1358,7 @@ describe("on the board", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Session timer…" }));
     expect(useBoardChromeStore.getState().sheet).toBe("sessionTimer");
     const sheet = screen.getByTestId("session-timer-sheet");
-    fireEvent.click(within(sheet).getByRole("button", { name: "3 minutes" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "3m, 3 minutes" }));
     fireEvent.click(within(sheet).getByRole("button", { name: "Start for everyone" }));
     expect(within(pill()).getByRole("timer")).toHaveTextContent("3:00");
     expect(
