@@ -23,6 +23,23 @@ if (typeof window !== "undefined" && typeof window.matchMedia !== "function") {
 }
 
 /**
+ * jsdom's ranges have no boxes (getClientRects, getBoundingClientRect).
+ * Tiptap's focus scrolls the caret into view a frame later, and with the
+ * caret in text ProseMirror measures it with a range: an editor still open
+ * when that frame comes throws there, as an unhandled error that fails the
+ * whole run though every test passed (CI on PR #282, sticky-chaining). A
+ * browser's ranges have boxes; these are empty ones, for every file.
+ */
+if (typeof Range !== "undefined") {
+  const rangeProto = Range.prototype as unknown as Record<string, unknown>;
+  const none = { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
+  if (typeof rangeProto.getClientRects !== "function") rangeProto.getClientRects = () => [];
+  if (typeof rangeProto.getBoundingClientRect !== "function") {
+    rangeProto.getBoundingClientRect = () => ({ ...none, toJSON: () => none });
+  }
+}
+
+/**
  * Loading workspace-store in a browser-like environment starts a
  * fire-and-forget import of the sync registry. A quick test file can finish
  * before that import does, and Vitest then fails the whole run with an
