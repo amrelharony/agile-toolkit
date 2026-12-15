@@ -92,8 +92,11 @@ export function generatePsychSafetyPrompts(
     cmp && previousName && cmp.dropped.length > 0
       ? ` Fell by more than ${ANOMALY_DROP} since "${previousName}": ${cmp.dropped.map(questionLabel).join(", ")}.`
       : "";
+  // Never "anonymous": the Earlier responses round is answer sheets that can
+  // carry names, and a round saved before count entry asked for paper slips
+  // only may have been a show of hands.
   const context =
-    `Edmondson 7-statement survey, round "${roundName}": team score ${result.teamScore.toFixed(2)}/5${covers ? ` over ${covers} (the others had too few answers to show)` : ""} from ${result.responses} anonymous responses. ${REVERSED} are worded negatively, so their score is 6 minus the mean answer; a higher score is always safer.` +
+    `Edmondson 7-statement survey, round "${roundName}": team score ${result.teamScore.toFixed(2)}/5${covers ? ` over ${covers} (the others had too few answers to show)` : ""} from ${result.responses} responses; only the totals per statement are shared here, never anyone's own answers. ${REVERSED} are worded negatively, so their score is 6 minus the mean answer; a higher score is always safer.` +
     change +
     dropped;
 
