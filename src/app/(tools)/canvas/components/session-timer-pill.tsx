@@ -250,14 +250,19 @@ export function SessionTimerPill({
   const said = `${up ? "Time's up" : `${clock} left`}${label ? `, ${label}` : ""}${paused ? ", paused" : ""}`;
   // The button's name never holds the clock: a focused control's name
   // that changed each second would be read out each second. It changes
-  // as the run does (paused, time's up); the time is on its face.
+  // as the run does (paused, time's up). A button's content isn't read
+  // apart from its name, so its time is a timer beside it, for a screen
+  // reader to read when asked (a timer is never read out as it changes).
   const state = up ? ", time's up" : paused ? ", paused" : "";
   const name = `Session timer${label ? `, ${label}` : ""}${state}. Open its controls`;
   const Icon = paused ? Pause : Timer;
   const face = (
     <>
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span role="timer" className="shrink-0 font-mono text-sm font-semibold tabular-nums">
+      <span
+        role={facilitator ? undefined : "timer"}
+        className="shrink-0 font-mono text-sm font-semibold tabular-nums"
+      >
         {clock}
       </span>
       {label && (
@@ -322,6 +327,11 @@ export function SessionTimerPill({
         <div className="relative flex min-h-8 min-w-0 items-center gap-1.5 px-3" title={said}>
           {face}
         </div>
+      )}
+      {facilitator && (
+        <span role="timer" className="sr-only">
+          {up ? clock : `${clock} left`}
+        </span>
       )}
       {facilitator && (
         // Beside the pill, never in it, so the face stays where the

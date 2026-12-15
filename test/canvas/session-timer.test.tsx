@@ -850,7 +850,12 @@ describe("the pill", () => {
     const name = main.getAttribute("aria-label");
     expect(name).toBe("Session timer, Silent writing. Open its controls");
     act(() => void vi.advanceTimersByTime(1_001));
-    expect(within(pill()).getByRole("timer")).toHaveTextContent("0:02");
+    // The time is a timer beside the button, not in it: a button's content
+    // isn't read apart from its name, so in it no screen reader could get it.
+    const clock = within(pill()).getByRole("timer");
+    expect(clock).toHaveTextContent("0:02 left");
+    expect(main).not.toContainElement(clock);
+    expect(clock).not.toHaveAttribute("aria-live");
     // The face counts; the name doesn't.
     expect(main.getAttribute("aria-label")).toBe(name);
     // It changes as the run does: paused, time's up.
