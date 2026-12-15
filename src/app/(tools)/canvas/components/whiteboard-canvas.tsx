@@ -87,7 +87,7 @@ import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
 import { useHandleSubset } from "../hooks/use-handle-subset";
 import { handlesOver, screenBox } from "../lib/handle-subset";
-import { pairTouchHitBox } from "../lib/touch-hit";
+import { footTouchHitBox, pairTouchHitBox } from "../lib/touch-hit";
 import { collapseToggleBox } from "./objects/mind-map-node";
 import { timerButtonsBox } from "./objects/timer-object";
 import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
@@ -162,7 +162,7 @@ import { SESSION_TIMER_STEP_MS } from "@/lib/whiteboard/session-timer";
 import { SessionTimerPill } from "./session-timer-pill";
 import { SessionTimerSheet } from "./session-timer-sheet";
 import { DotVoteSheet } from "./dot-vote-sheet";
-import { stickyDotBox } from "./objects/sticky-dot-vote";
+import { DOT_VOTE_INSET, stickyDotBox } from "./objects/sticky-dot-vote";
 import { openDotVoteSheet, useDotVote } from "../hooks/use-dot-vote";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
@@ -2719,7 +2719,7 @@ export function WhiteboardCanvas({
     }
     if (one.type === "sticky" && dotsShown?.has(one.id)) {
       const dots = screenBox(stickyDotBox(one), camera);
-      controls.push(pairTouchHitBox(dots));
+      controls.push(footTouchHitBox(dots, DOT_VOTE_INSET.bottom * camera.zoom));
       drawn.push(dots);
     }
     const pinned = commentThreads.find((t) => t.objectId === one.id);

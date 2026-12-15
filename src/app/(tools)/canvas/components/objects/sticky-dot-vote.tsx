@@ -4,11 +4,7 @@ import React, { createContext, memo, useContext, useLayoutEffect, useMemo, useRe
 import { CANVAS_BOARD_ATTR } from "@/lib/whiteboard/keyboard";
 import { stripRichHtmlTags } from "@/lib/whiteboard/search";
 import type { Rect } from "@/lib/geometry/bbox";
-import {
-  WORLD_FOOT_TOUCH_HIT_CLASS,
-  WORLD_TOUCH_HIT_PAIR_FIRST_CLASS,
-  WORLD_TOUCH_HIT_PAIR_SECOND_CLASS,
-} from "../../lib/touch-hit";
+import { WORLD_FOOT_PAIR_FIRST_CLASS, WORLD_FOOT_TOUCH_HIT_CLASS } from "../../lib/touch-hit";
 
 /**
  * A sticky's dot vote (Canvas round 2, PR 15), at its bottom-right corner:
@@ -19,7 +15,8 @@ import {
  *
  * Kept off a Sent badge's half over the note's foot (9 px: canvas-world-
  * layer's SentBadge), and its presses are its own, never the note's. On a
- * coarse pointer each button takes a fingertip's 44 px (lib/touch-hit).
+ * coarse pointer each button takes a fingertip's 44 px (lib/touch-hit),
+ * grown into its own note, never past its edge or its foot.
  * Its keys are its own too: Delete, Backspace and the arrows do nothing
  * there (they would act on the selection, which may be another note), and
  * Tab is the board's (hooks/use-tab-navigation), which steps from one
@@ -71,6 +68,8 @@ const PILL: React.CSSProperties = {
 };
 
 const BADGE: React.CSSProperties = { ...PILL, cursor: "inherit", pointerEvents: "none" };
+/** "−": over the add button, whose hit area grows left under it (lib/touch-hit). */
+const TAKE: React.CSSProperties = { ...PILL, zIndex: 1 };
 
 const ROW: React.CSSProperties = {
   position: "absolute",
@@ -84,8 +83,8 @@ const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
 /**
  * Where a sticky's dot buttons are, world px, for a finger's handles to
- * give way to (whiteboard-canvas's handlesAvoid): the note's foot corner,
- * as wide as both buttons can be.
+ * give way to (whiteboard-canvas's handlesAvoid, with lib/touch-hit's
+ * footTouchHitBox): the note's foot corner, as wide as both buttons can be.
  */
 export function stickyDotBox(o: Rect): Rect {
   const w = 2 * 34 + 4;
@@ -179,7 +178,7 @@ function DotRow({
           type="button"
           tabIndex={-1}
           data-board-control
-          className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
+          className={WORLD_FOOT_PAIR_FIRST_CLASS}
           aria-label={`Take a dot off ${title}, ${mine} on it`}
           title="Take a dot off"
           onClick={(e) => {
@@ -190,7 +189,7 @@ function DotRow({
             }
             cast(id, -1);
           }}
-          style={PILL}
+          style={TAKE}
         >
           −
         </button>
@@ -201,7 +200,7 @@ function DotRow({
         tabIndex={-1}
         data-board-control
         data-dot-add
-        className={mine > 0 ? WORLD_TOUCH_HIT_PAIR_SECOND_CLASS : WORLD_FOOT_TOUCH_HIT_CLASS}
+        className={WORLD_FOOT_TOUCH_HIT_CLASS}
         aria-label={addName}
         title="Add a dot (Shift-click takes one off)"
         onClick={(e) => cast(id, e.shiftKey ? -1 : 1)}

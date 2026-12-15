@@ -119,6 +119,11 @@ import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
 import { boardMenuSize } from "@/app/(tools)/canvas/components/board-context-menu";
 import { ToolbarTop } from "@/app/(tools)/canvas/components/toolbar-top";
+import {
+  WORLD_FOOT_PAIR_FIRST_CLASS,
+  WORLD_FOOT_TOUCH_HIT_CLASS,
+  footTouchHitBox,
+} from "@/app/(tools)/canvas/lib/touch-hit";
 import { FakeChannel, Peer, SessionPeer, fakeRoom } from "./room-harness";
 
 const BOARD = "board-dot-vote";
@@ -997,11 +1002,16 @@ describe("on the board", () => {
       expect(screen.getByTestId("thumb-dock")).toBeTruthy();
       expect(slot()).toHaveAttribute("data-status", "dotVote");
       expect(slot()).toHaveTextContent("0 of 1 voted · 3 left");
-      // A fingertip's 44 px for each dot button, at any zoom.
+      // A fingertip's 44 px for each dot button, at any zoom, grown into
+      // its own note: to the left, and never more than its 12 px inset
+      // under it, so never out over the next note.
       const add = within(objectEl("a")).getByRole("button", {
         name: / of your dots on Idea A, add one/,
       });
+      expect(add).toHaveClass(...WORLD_FOOT_TOUCH_HIT_CLASS.split(" "));
       expect(add).toHaveClass(
+        "pointer-coarse:before:right-0",
+        "pointer-coarse:before:bottom-[max(-12px,(100%_-_max(100%,44px/var(--board-zoom,1)))/2)]",
         "pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))]",
         "pointer-coarse:before:w-[max(100%,44px/var(--board-zoom,1))]"
       );
@@ -1009,8 +1019,19 @@ describe("on the board", () => {
       const take = within(objectEl("a")).getByRole("button", {
         name: "Take a dot off Idea A, 1 on it",
       });
-      expect(take.className).toContain("pointer-coarse:before:");
-      expect(add.className).toContain("pointer-coarse:before:");
+      // With "−" beside it, it still grows left, never right past the note's edge.
+      expect(add).toHaveClass(...WORLD_FOOT_TOUCH_HIT_CLASS.split(" "));
+      expect(add.className).not.toContain("left-[-2px]");
+      // "−" grows left from half the gap, over the add button's growth.
+      expect(take).toHaveClass(...WORLD_FOOT_PAIR_FIRST_CLASS.split(" "));
+      expect(take.style.zIndex).toBe("1");
+      // A finger's handles give way to where both take presses.
+      expect(footTouchHitBox({ x: 100, y: 100, w: 36, h: 11 }, 6)).toEqual({
+        x: 48,
+        y: 73,
+        w: 88,
+        h: 44,
+      });
     });
 
     it("two stickies' More sheet has Dot vote…, which opens its sheet", async () => {
