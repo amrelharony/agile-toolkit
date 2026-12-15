@@ -13,8 +13,11 @@
  *                                   the themes (participants, then quotes).
  *   2. add_interview              — log an interview (a day, backdated; first
  *                                   in the list, as on the page).
- *   3. add_quote                  — attach a tagged quote to an interview.
- *   4. send_quote_to_opportunity  — raise a quote as an opportunity on the
+ *   3. update_interview           — edit its participant, day or context; a
+ *                                   new name replaces the old one in its
+ *                                   context and quotes (replaceMentions).
+ *   4. add_quote                  — attach a tagged quote to an interview.
+ *   5. send_quote_to_opportunity  — raise a quote as an opportunity on the
  *                                   Opportunity Tree (redacted, no name).
  *
  * Themes, tags and the quote's hand-off come from lib/interviews and
@@ -46,6 +49,7 @@ import {
   normTags,
   participantCount,
   quoteOpportunitySource,
+  renameMentions,
   sentOpportunity,
   themeCounts,
 } from "@/lib/interviews/model";
@@ -175,6 +179,68 @@ registry.register({
   paramsSchema: AddInterviewSchema,
   handler: async (params) => addInterview(browserStore, params),
   mcpHandler: async (params, ctx) => addInterview(serverStore(ctx.userId), params),
+});
+
+/* ── update_interview ────────────────────────────────────────────────── */
+
+const UpdateInterviewSchema = z.object({
+  interviewId: z.string(),
+  participant: z.string().min(1).max(PARTICIPANT_MAX).optional(),
+  date: IsoDay.optional().describe(
+    "YYYY-MM-DD, the user's local day of the interview (backdated; not in the future)."
+  ),
+  context: z.string().max(CONTEXT_MAX).optional().describe("Blank removes it."),
+  replaceMentions: z
+    .boolean()
+    .optional()
+    .describe(
+      "With a new participant: also replace the old name in this interview's context and quotes with the new one (default true). False keeps the text as typed."
+    ),
+});
+
+async function updateInterview(store: LogStore, p: z.infer<typeof UpdateInterviewSchema>) {
+  const doc = await store.log();
+  const interview = doc?.interviews.find((i) => i.id === p.interviewId);
+  if (!doc || !interview) return { updated: false, reason: "not_found" };
+  const participant = p.participant === undefined ? interview.participant : p.participant.trim();
+  if (p.participant !== undefined && !participant) return { updated: false, reason: "blank" };
+  // A day left as it is stays valid, as on the page.
+  if (p.date !== undefined && p.date !== (interview.date ?? "").slice(0, 10)) {
+    if (!isDay(p.date)) return { updated: false, reason: "not_a_day" };
+    if (p.date > latestDay(todayLocalISO(), store.onServer)) {
+      return { updated: false, reason: "future_day" };
+    }
+  }
+  const edited: Interview = { ...interview, participant, date: p.date ?? interview.date };
+  if (p.context !== undefined) {
+    const context = p.context.trim();
+    if (context) edited.context = context;
+    else delete edited.context;
+  }
+  // The old name goes where the new one now stands; it is kept nowhere.
+  const { interview: next, changed } =
+    p.replaceMentions === false
+      ? { interview: edited, changed: 0 }
+      : renameMentions(edited, interview.participant);
+  await store.put({
+    ...doc,
+    id: UI_ID,
+    interviews: doc.interviews.map((i) => (i.id === interview.id ? next : i)),
+  });
+  return { updated: true, id: next.id, replaced: changed };
+}
+
+registry.register({
+  id: "tool.user_interviews.update_interview",
+  toolId: "tool.user_interviews",
+  name: "update_interview",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Edit an interview's participant, date or context, as the page does (blank context removes it; date is YYYY-MM-DD, backdated, not in the future). A new participant also replaces the old name in that interview's context and quotes with the new one, matched as the anonymised exports match a name (the whole label, its name and the name's first word, any case), so no old name is left for an anonymised export to miss; replaceMentions: false keeps the text as typed. The old name is kept nowhere. Returns {updated: true, id, replaced (mentions replaced)} or {updated: false, reason: 'not_found' | 'blank' | 'not_a_day' | 'future_day'}.",
+  paramsSchema: UpdateInterviewSchema,
+  handler: async (params) => updateInterview(browserStore, params),
+  mcpHandler: async (params, ctx) => updateInterview(serverStore(ctx.userId), params),
 });
 
 /* ── add_quote ───────────────────────────────────────────────────────── */

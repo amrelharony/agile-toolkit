@@ -2,7 +2,8 @@
 
 /**
  * The selected interview: who it was with, when and the context, edited
- * in place (a name can't be cleared, a day can't be in the future), its
+ * in place (a name can't be cleared, a day can't be in the future; a new
+ * name offers to replace the old one in the context and quotes), its
  * quotes (edited in place, deleted with Undo, raised as opportunities),
  * a form for the next quote (not on an example interview: "Clear example"
  * removes it whole), and "Delete interview" with Undo.
@@ -21,6 +22,7 @@ import { isExampleId } from "@/lib/utils/example-id";
 import {
   PARTICIPANT_REQUIRED,
   interviewDraftFrom,
+  renamedMentions,
   validateInterview,
   type InterviewDraft,
   type InterviewValues,
@@ -32,7 +34,13 @@ export interface InterviewPaneProps {
   interview: Interview;
   today: string;
   nodes: readonly TreeNode[];
-  onSave: (i: Interview, values: InterviewValues, fields: string[]) => void;
+  /** `replaceMentions` false keeps the old name in the context and quotes as typed. */
+  onSave: (
+    i: Interview,
+    values: InterviewValues,
+    fields: string[],
+    replaceMentions?: boolean
+  ) => void;
   onRemove: (i: Interview) => void;
   onAddQuote: (i: Interview, values: QuoteValues) => void;
   onSaveQuote: (i: Interview, q: InterviewQuote, values: QuoteValues) => void;
@@ -63,9 +71,9 @@ export const InterviewPane = forwardRef<HTMLHeadingElement, InterviewPaneProps>(
     /** The interview with `patch` typed over its details, checked as the add form checks it. */
     const check = (patch: Partial<InterviewDraft>) =>
       validateInterview({ ...interviewDraftFrom(i), ...patch }, today, i);
-    const save = (patch: Partial<InterviewDraft>, field: string) => {
+    const save = (patch: Partial<InterviewDraft>, field: string, replaceMentions?: boolean) => {
       const r = check(patch);
-      if (r.ok) onSave(i, r.values, [field]);
+      if (r.ok) onSave(i, r.values, [field], replaceMentions);
       return r;
     };
 
@@ -94,7 +102,8 @@ export const InterviewPane = forwardRef<HTMLHeadingElement, InterviewPaneProps>(
               const r = check({ participant: v });
               return r.ok ? null : (r.errors.participant ?? null);
             }}
-            onCommit={(v) => save({ participant: v }, "participant")}
+            mentions={(v) => renamedMentions(i, v)}
+            onCommit={(v, replace) => save({ participant: v }, "participant", replace)}
           />
           <div className="flex min-w-0 flex-col gap-1.5">
             <span className="text-sm text-text" aria-hidden="true">
@@ -189,24 +198,34 @@ export const InterviewPane = forwardRef<HTMLHeadingElement, InterviewPaneProps>(
 );
 
 /**
- * Who it was with, saved when the field is left or on Enter. A blank or
- * too-long name is refused with its reason, and the saved one stays.
+ * Who it was with, saved on Enter or when focus leaves the field (and its
+ * checkbox). A blank or too-long name is refused with its reason, and the
+ * saved one stays. While a new name is typed and the old one appears in
+ * the context or the quotes, a box (ticked) offers to replace it there
+ * too; unticked, the text stays as typed. Pressing the box keeps focus in
+ * the field, so it can be unticked before the name is saved.
  */
 function ParticipantInPlace({
   value,
   validate,
+  mentions,
   onCommit,
 }: {
   value: string;
   validate: (v: string) => string | null;
-  onCommit: (v: string) => void;
+  /** How many mentions of the saved name a rename to `v` would replace. */
+  mentions: (v: string) => number;
+  onCommit: (v: string, replaceMentions: boolean) => void;
 }) {
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState<string | null>(null);
+  const [replace, setReplace] = useState(true);
   useEffect(() => {
     setDraft(value);
     setError(null);
+    setReplace(true);
   }, [value]);
+  const found = draft.trim() && draft !== value ? mentions(draft) : 0;
   const commit = () => {
     if (draft === value) {
       setError(null);
@@ -214,32 +233,60 @@ function ParticipantInPlace({
     }
     const why = validate(draft);
     setError(why);
-    if (!why) onCommit(draft);
+    if (!why) onCommit(draft, replace);
   };
   return (
-    <Field label="Participant" error={error ?? undefined} required>
-      {(props) => (
-        <Input
-          {...props}
-          maxLength={Math.max(PARTICIPANT_MAX, value.length)}
-          value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            if (error) setError(validate(e.target.value));
-          }}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              commit();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              setDraft(value);
-              setError(null);
-            }
-          }}
-        />
+    // Blur only saves what was typed; the input and the box inside are the controls.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <fieldset
+      className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0"
+      onBlur={(e) => {
+        // Moving to the box beside it doesn't save yet.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commit();
+      }}
+    >
+      <Field label="Participant" error={error ?? undefined} required>
+        {(props) => (
+          <Input
+            {...props}
+            maxLength={Math.max(PARTICIPANT_MAX, value.length)}
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              if (error) setError(validate(e.target.value));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commit();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setDraft(value);
+                setError(null);
+              }
+            }}
+          />
+        )}
+      </Field>
+      {found > 0 && (
+        // A press on the box or its words leaves focus in the name, so the name
+        // isn't saved before the box changes; the checkbox inside is the control.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+        <label
+          className="flex min-h-11 items-center gap-2 text-sm text-text"
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <input
+            type="checkbox"
+            className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+            checked={replace}
+            onChange={(e) => setReplace(e.target.checked)}
+          />
+          <span>
+            Also replace “{value.trim()}” in this interview&rsquo;s notes and quotes ({found})
+          </span>
+        </label>
       )}
-    </Field>
+    </fieldset>
   );
 }

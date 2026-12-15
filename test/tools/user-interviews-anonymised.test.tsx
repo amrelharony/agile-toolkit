@@ -8,12 +8,15 @@ import type { Interview, InterviewQuote } from "@/lib/stores/workspace-types";
 import { addDays } from "@/lib/flow/days";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { UI_ID } from "@/lib/interviews/model";
+import { OPPORTUNITY_TREE_ID } from "@/lib/opportunity-tree/model";
 
 /**
  * What "Anonymise" (on by default) leaves in the User Interview Log's
  * anonymised outputs: no participant's name, email or phone number in the
  * CSV, the JSON, the Markdown or the AI prompt, tags and theme names
- * included, with the theme counts the page shows with it off; and an
+ * included, with the theme counts the page shows with it off; a rename
+ * that carries the new name into the notes and quotes, so the old one
+ * never reaches an anonymised output or the Opportunity Tree; and an
  * interview list beside an open theme that names people as its quotes do.
  */
 
@@ -70,6 +73,11 @@ const interview = (id: string, participant: string, over: Partial<Interview> = {
   ...over,
 });
 
+const ws = () => useWorkspaceStore.getState();
+const stored = () => (ws().userInterviewLogs ?? []).find((d) => d.id === UI_ID)?.interviews ?? [];
+const one = (id: string) => stored().find((i) => i.id === id);
+const nodes = () =>
+  (ws().opportunityTrees ?? []).find((d) => d.id === OPPORTUNITY_TREE_ID)?.nodes ?? [];
 const seed = (list: Interview[]) =>
   useWorkspaceStore.setState({
     userInterviewLogs: [{ id: UI_ID, interviews: list }],
@@ -86,6 +94,8 @@ const renderPage = () =>
   );
 const list = () => screen.getByRole("list", { name: "Interviews, newest first" });
 const rows = () => within(list()).getAllByRole("button");
+const openInterview = (name: RegExp) =>
+  fireEvent.click(within(list()).getByRole("button", { name }));
 const pane = () => screen.getByRole("region", { name: /^Interview with/ });
 const output = (id: (typeof OUTPUTS)[number]) => screen.getByTestId(id).textContent ?? "";
 
@@ -199,6 +209,94 @@ describe("tags and themes in the anonymised outputs", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Anonymise" }));
     expect(verdict()).toHaveTextContent(/^“nora orbit” is the strongest/);
     expect(screen.getByRole("region", { name: "Quotes tagged nora orbit" })).toBeInTheDocument();
+  });
+});
+
+/* ── Renaming a participant ─────────────────────────────────────────── */
+
+describe("renaming a participant", () => {
+  // Logged under the real name, notes in first names, then pseudonymised.
+  const NORA = interview("n", "Nora Orbit", {
+    date: ago(3),
+    context: "Nora Orbit runs the pilot. Email nora@example.com.",
+    quotes: [quote("q1", "Nora said the export is slow.", ["exports"])],
+  });
+  const rename = (to: string) => {
+    const name = within(pane()).getByLabelText(/^Participant/);
+    fireEvent.change(name, { target: { value: to } });
+    return name;
+  };
+  const replaceBox = () =>
+    within(pane()).queryByRole("checkbox", { name: /^Also replace “Nora Orbit”/ });
+
+  it("offers, ticked, to replace the old name in the notes and quotes, and does", () => {
+    seed([NORA]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    const name = rename("Customer 3");
+    expect(replaceBox()).toHaveAccessibleName(
+      "Also replace “Nora Orbit” in this interview’s notes and quotes (2)"
+    );
+    expect(replaceBox()).toBeChecked();
+    fireEvent.blur(name);
+    expect(one("n")).toMatchObject({
+      participant: "Customer 3",
+      context: "Customer 3 runs the pilot. Email nora@example.com.",
+      quotes: [expect.objectContaining({ text: "Customer 3 said the export is slow." })],
+    });
+    expect(JSON.stringify(one("n"))).not.toMatch(/Nora|Orbit/);
+    expect(replaceBox()).toBeNull();
+  });
+
+  it("leaves no old name in any anonymised output afterwards", () => {
+    seed([NORA]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    for (const id of OUTPUTS) {
+      expect(output(id), id).not.toMatch(/nora|orbit|example\.com/i);
+    }
+    expect(output("export-markdown")).toContain("- “Participant 1 said the export is slow.”");
+  });
+
+  it("raises a quote to the Opportunity Tree with no old name afterwards", () => {
+    seed([NORA]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    fireEvent.blur(rename("Customer 3"));
+    fireEvent.click(
+      within(pane()).getByRole("button", { name: "Raise as an opportunity: quote 1" })
+    );
+    fireEvent.click(within(pane()).getByRole("button", { name: "Add to the tree" }));
+    expect(nodes().map((n) => n.text)).toEqual(["The participant said the export is slow."]);
+  });
+
+  it("keeps the notes and quotes as typed when the box is unticked", () => {
+    seed([NORA]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    const name = rename("Customer 3");
+    fireEvent.click(replaceBox()!);
+    expect(replaceBox()).not.toBeChecked();
+    fireEvent.blur(name);
+    expect(one("n")).toEqual({ ...NORA, participant: "Customer 3" });
+  });
+
+  it("asks only when the old name appears, and not for a change of case", () => {
+    seed([interview("p", "Priya", { quotes: [quote("q", "Exports are slow.")] }), NORA]);
+    renderPage();
+    openInterview(/Priya/);
+    rename("Customer 4");
+    expect(within(pane()).queryByRole("checkbox", { name: /^Also replace/ })).toBeNull();
+    openInterview(/Nora Orbit/);
+    rename("nora orbit");
+    expect(replaceBox()).toBeNull();
+    // Escape puts the name back, and the question goes with it.
+    const name = rename("Customer 3");
+    expect(replaceBox()).not.toBeNull();
+    fireEvent.keyDown(name, { key: "Escape" });
+    expect(replaceBox()).toBeNull();
+    expect(one("n")).toEqual(NORA);
   });
 });
 

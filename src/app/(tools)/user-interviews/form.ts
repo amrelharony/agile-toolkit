@@ -8,7 +8,13 @@
 
 import type { Interview, InterviewQuote } from "@/lib/stores/workspace-types";
 import { isDay } from "@/lib/hypotheses/model";
-import { CONTEXT_MAX, PARTICIPANT_MAX, QUOTE_TEXT_MAX, normTags } from "@/lib/interviews/model";
+import {
+  CONTEXT_MAX,
+  PARTICIPANT_MAX,
+  QUOTE_TEXT_MAX,
+  normTags,
+  renameMentions,
+} from "@/lib/interviews/model";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 
 export interface InterviewDraft {
@@ -86,13 +92,30 @@ export function validateInterview(
   return { ok: true, values: { participant, date: d.date, context: context || undefined } };
 }
 
-/** The interview saved with checked values; other keys (its quotes) are kept. */
-export function applyInterviewValues(i: Interview, v: InterviewValues): Interview {
+/**
+ * The interview saved with checked values; other keys (its quotes) are
+ * kept. A new participant also replaces the old name in its context and
+ * quotes (renameMentions) unless `replaceMentions` is false, so the
+ * anonymiser, which looks for the current name only, never meets the old
+ * one: the page's "Also replace" box, ticked by default.
+ */
+export function applyInterviewValues(
+  i: Interview,
+  v: InterviewValues,
+  { replaceMentions = true }: { replaceMentions?: boolean } = {}
+): Interview {
   const next: Interview = { ...i, participant: v.participant, date: v.date };
   if (v.context === undefined) delete next.context;
   else next.context = v.context;
-  return next;
+  return replaceMentions ? renameMentions(next, i.participant).interview : next;
 }
+
+/**
+ * How many mentions of the saved participant's name in the interview's
+ * context and quotes a rename to `participant` would replace.
+ */
+export const renamedMentions = (i: Interview, participant: string): number =>
+  renameMentions({ ...i, participant: participant.trim() }, i.participant).changed;
 
 /* ── Quotes ──────────────────────────────────────────────────────────── */
 

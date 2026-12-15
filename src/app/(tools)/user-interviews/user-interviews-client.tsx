@@ -74,7 +74,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * interview list beside it included), every export and the AI prompt, all
  * read from the one logView. A quote can be raised as an opportunity on
  * the Opportunity Tree, with its redacted words and never the
- * participant's name.
+ * participant's name. Renaming a participant offers to carry the new name
+ * into that interview's context and quotes, so the old one isn't left
+ * where the anonymiser no longer looks for it.
  */
 export function UserInterviewsClient() {
   const hydrated = useWorkspaceHydrated();
@@ -151,8 +153,13 @@ export function UserInterviewsClient() {
     open(i.id);
   }
 
-  function saveInterview(i: Interview, values: InterviewValues, fields: string[]) {
-    const next = applyInterviewValues(i, values);
+  function saveInterview(
+    i: Interview,
+    values: InterviewValues,
+    fields: string[],
+    replaceMentions = true
+  ) {
+    const next = applyInterviewValues(i, values, { replaceMentions });
     if (JSON.stringify(next) === JSON.stringify(i)) return;
     patchInterview(i.id, () => next);
     record(i.id, INTERVIEW_ACTIONS.INTERVIEW_UPDATED, { interviewId: i.id, fields });

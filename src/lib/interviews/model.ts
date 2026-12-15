@@ -10,10 +10,12 @@
  * first, so logging another interview never renumbers anyone) and runs the
  * context and the quotes through redactPii and withoutName (the
  * participant's own name typed in them becomes the pseudonym), and every
- * tag through redactPii and any participant's name (anonymiseLog). A
- * quote can be raised as an opportunity on the Opportunity Tree (the
- * "opportunity" hand-off), with its redacted text and never the
- * participant's name.
+ * tag through redactPii and any participant's name (anonymiseLog).
+ * Renaming a participant can carry the new name into that interview's
+ * context and quotes (renameMentions), so the old one is never left
+ * behind where the anonymiser no longer looks for it. A quote can be
+ * raised as an opportunity on the Opportunity Tree (the "opportunity"
+ * hand-off), with its redacted text and never the participant's name.
  *
  * Shared by the User Interviews page (its exports, markdown and AI
  * prompt), tool.user_interviews and the next steps. Pure and server-safe:
@@ -250,6 +252,51 @@ export function withoutName(
   const forms = nameForms(participant);
   if (!forms) return text;
   return nameSwapper(formList(forms).map((from) => ({ from, to: replacement })))(text).text;
+}
+
+/**
+ * The interview `i`, already carrying its new participant label, with
+ * the old label `from` replaced in its context and quotes. The old name
+ * is matched as withoutName matches it: the old label (or its bare form)
+ * becomes the new label (or its bare form), the old name the new name,
+ * and the old name's first word the new name's first word, else the new
+ * name ("Nora asked", renamed to "Customer 3", reads "Customer 3
+ * asked"). What already reads as the new name stays as typed, so a change
+ * of case or a longer name changes nothing. Also says how many mentions
+ * changed. The old label is kept nowhere.
+ */
+export function renameMentions(
+  i: Interview,
+  from: string | undefined
+): { interview: Interview; changed: number } {
+  const old = nameForms(from);
+  const typed = (i.participant ?? "").replace(/\s+/g, " ").trim();
+  if (!old || !typed) return { interview: i, changed: 0 };
+  // A one-letter label is never matched in text, but it still replaces the old name.
+  const now = nameForms(typed) ?? { label: typed, bare: typed, name: typed, first: null };
+  const swap = nameSwapper([
+    ...formList(now).map((f) => ({ from: f, to: null })),
+    { from: old.label, to: now.label },
+    { from: old.bare, to: now.bare },
+    { from: old.name, to: now.name },
+    ...(old.first ? [{ from: old.first, to: now.first ?? now.name }] : []),
+  ]);
+  let changed = 0;
+  const run = (text: string) => {
+    const r = swap(text);
+    changed += r.changed;
+    return r.text;
+  };
+  const quotes = (i.quotes ?? []).map((q) => {
+    const text = run(q.text ?? "");
+    return text === (q.text ?? "") ? q : { ...q, text };
+  });
+  const context = i.context === undefined ? undefined : run(i.context);
+  if (changed === 0) return { interview: i, changed };
+  return {
+    interview: { ...i, quotes, ...(context === undefined ? {} : { context }) },
+    changed,
+  };
 }
 
 /**

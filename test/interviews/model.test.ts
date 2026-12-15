@@ -16,6 +16,7 @@ import {
   participantKey,
   quoteOpportunitySource,
   quotesTagged,
+  renameMentions,
   sentOpportunity,
   themeCounts,
   withoutName,
@@ -251,6 +252,57 @@ describe("anonymised tags", () => {
     ]);
     expect(tag("sam")).toBe("participant 1");
     expect(tag("sam lee")).toBe("participant 2");
+  });
+});
+
+describe("renameMentions", () => {
+  const nora = iv("n", "Customer 3", [q("q1", ["x"], "Nora said the export is slow.")], {
+    context: "Nora Orbit runs the pilot; mail nora@example.com. NORA agreed.",
+  });
+
+  it("replaces the old name in the context and quotes with the new one, and counts them", () => {
+    const { interview, changed } = renameMentions(nora, "Nora Orbit");
+    expect(changed).toBe(3);
+    expect(interview.context).toBe(
+      "Customer 3 runs the pilot; mail nora@example.com. Customer 3 agreed."
+    );
+    expect(interview.quotes[0]).toEqual({
+      ...nora.quotes[0],
+      text: "Customer 3 said the export is slow.",
+    });
+    // Then the anonymiser, which knows only the new name, leaves no old one.
+    expect(JSON.stringify(anonymiseInterviews([interview]))).not.toMatch(/nora|orbit/i);
+  });
+
+  it("maps a name to a name and a label to a label", () => {
+    const i = iv("i", "Priya Shah, PM", [
+      q("q", [], "Dana Lee, PM said so. Then Dana Lee and Dana left."),
+    ]);
+    expect(renameMentions(i, "Dana Lee, PM").interview.quotes[0].text).toBe(
+      "Priya Shah, PM said so. Then Priya Shah and Priya left."
+    );
+  });
+
+  it("changes nothing that already reads as the new name", () => {
+    const text = "Sam said so. Nora Orbit agreed.";
+    const run = (to: string, from: string) => renameMentions(iv("i", to, [q("q", [], text)]), from);
+    // A change of case.
+    expect(run("sam", "Sam")).toEqual({
+      interview: iv("i", "sam", [q("q", [], text)]),
+      changed: 0,
+    });
+    // A longer name: "Nora Orbit" isn't "Nora Orbit Orbit".
+    expect(run("Nora Orbit", "Nora").changed).toBe(0);
+    // A new role on the same name.
+    expect(run("Sam, product lead", "Sam, engineering manager").changed).toBe(0);
+    // No usable old name.
+    expect(run("Customer 3", "").changed).toBe(0);
+  });
+
+  it("leaves an interview with no mention as it was", () => {
+    const i = iv("i", "Customer 4", [q("q", [], "Exports are slow.")]);
+    expect(renameMentions(i, "Priya")).toEqual({ interview: i, changed: 0 });
+    expect(renameMentions(i, "Priya").interview).toBe(i);
   });
 });
 
