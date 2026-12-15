@@ -153,6 +153,35 @@ export function pinTimerToHeader(
 const SAME_MOMENT_MS = 1_500;
 
 /**
+ * Where each timer object's own alarm rings (use-timer-alarm), by id:
+ * its end as seen running here, from a run this client saw with time
+ * left. Kept once it's saved finished: any editor's board saves that
+ * within a moment of its end, often before this client's session end
+ * (anchored as its record came, so a trip later), and the object's ring
+ * is still that moment's. Gone with a pause, a reset or the object, whose
+ * alarm then doesn't ring.
+ */
+function useTimerObjectEnds(objects: readonly WhiteboardObject[]): ReadonlyMap<string, number> {
+  const ends = useRef(new Map<string, number>());
+  useEffect(() => {
+    const now = Date.now();
+    const seen = new Set<string>();
+    for (const o of objects) {
+      if (o.type !== "timer") continue;
+      seen.add(o.id);
+      const end = timerEndsAt(o);
+      if (end !== null) {
+        // Over before this client saw it run: its alarm stays quiet here.
+        if (end > now || ends.current.get(o.id) === end) ends.current.set(o.id, end);
+        else ends.current.delete(o.id);
+      } else if (o.remainingSec !== 0) ends.current.delete(o.id);
+    }
+    for (const id of Array.from(ends.current.keys())) if (!seen.has(id)) ends.current.delete(id);
+  }, [objects]);
+  return ends.current;
+}
+
+/**
  * The session timer's alarm, for everyone on the board (guests too):
  * as it reaches zero, the tab's title flashes, the chime and a buzz follow
  * if this browser has them on (chime's timesUp, alarm-prefs: off unless
@@ -165,10 +194,11 @@ const SAME_MOMENT_MS = 1_500;
  * whose time was already up (its red pill says so).
  *
  * Quiet when a timer object on the board (`objects`) ends at the same
- * moment: its own alarm (use-timer-alarm) rings and says it then, so
- * that moment has one chime, one title and one "Time's up", not two. A
- * running object pinned to the header by someone who can't stop its own
- * clock (a viewer co-facilitator) is that case.
+ * moment, running still or saved finished since: its own alarm
+ * (use-timer-alarm) rings and says it then, so that moment has one chime,
+ * one title and one "Time's up", not two. A running object pinned to the
+ * header by someone who can't stop its own clock (a viewer
+ * co-facilitator) is that case.
  */
 export function useSessionTimerAlarm(
   boardId: string,
@@ -178,9 +208,9 @@ export function useSessionTimerAlarm(
   const label = useBoardSessionStore((s) =>
     s.boardId === boardId ? (s.session?.timer?.label ?? "") : ""
   );
-  // Read as it rings: the board's objects change far more often than the run.
-  const objectsRef = useRef(objects);
-  objectsRef.current = objects;
+  // Read as it rings, not a reason to look again: the board's objects
+  // change far more often than the run.
+  const objectEnds = useTimerObjectEnds(objects);
   /** Runs seen with time left here, by id. */
   const sawLeft = useRef(new Set<string>());
   /** Changes rung, by run and change. */
@@ -200,14 +230,12 @@ export function useSessionTimerAlarm(
     if (!sawLeft.current.has(anchor.id) || rung.current.has(key)) return;
     rung.current.add(key);
     const end = anchor.endsAt ?? now;
-    const together = objectsRef.current.some((o) => {
-      const at = o.type === "timer" ? timerEndsAt(o) : null;
-      return at !== null && Math.abs(at - end) <= SAME_MOMENT_MS;
-    });
-    if (together) return;
+    for (const at of Array.from(objectEnds.values())) {
+      if (Math.abs(at - end) <= SAME_MOMENT_MS) return;
+    }
     timesUp({ title: label ? `Time's up · ${label}` : "Time's up" });
     announceOnBoard(label ? `Time's up: ${label}` : "Time's up");
-  }, [anchor, label, wake]);
+  }, [anchor, label, wake, objectEnds]);
 }
 
 // ─── The status slot's ───────────────────────────────────────────────────

@@ -128,6 +128,8 @@ import {
   useSessionTimerStatus,
 } from "@/app/(tools)/canvas/hooks/use-session-timer";
 import { useBoardSessionHost } from "@/app/(tools)/canvas/hooks/use-board-session";
+import { useTimerAlarm } from "@/app/(tools)/canvas/hooks/use-timer-alarm";
+import { TIMER_FINISHED, timerPause } from "@/app/(tools)/canvas/lib/timer-clock";
 import { announceOnBoard } from "@/app/(tools)/canvas/hooks/use-board-announcer";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import {
@@ -580,6 +582,63 @@ describe("time's up", () => {
     act(() => void vi.advanceTimersByTime(2_100));
     expect(timesUp).toHaveBeenCalledTimes(1);
     expect(announceOnBoard).toHaveBeenCalledWith("Time's up: Silent writing");
+  });
+
+  it("rings once for a viewer's pin, the object saved finished just before its end here", () => {
+    // A viewer co-facilitator pinned a running "Retro" object (they can't
+    // stop its clock). Here, its record came 150 ms on: the session ends
+    // 150 ms after the object, and an editor's board has saved the object
+    // finished 100 ms before that.
+    const now = Date.now();
+    const retro = timerFixture({
+      label: "Retro",
+      durationSec: 300,
+      running: true,
+      startedAt: now - 295_000,
+    });
+    asGuest(
+      ownerRecord({ timer: aTimer({ running: true, remainingMs: 5_150, label: "Retro" }) }),
+      "cofa"
+    );
+    const { rerender } = renderHook(
+      ({ objects }) => {
+        useTimerAlarm(objects);
+        useSessionTimerAlarm(BOARD, objects);
+      },
+      { initialProps: { objects: [retro] as WhiteboardObject[] } }
+    );
+    act(() => void vi.advanceTimersByTime(5_050));
+    // The object's own alarm: the moment's one ring.
+    expect(timesUp).toHaveBeenCalledTimes(1);
+    rerender({ objects: [{ ...retro, ...TIMER_FINISHED }] as WhiteboardObject[] });
+    act(() => void vi.advanceTimersByTime(200));
+    expect(timerLeftMs(anchor()!, Date.now())).toBe(0);
+    expect(timesUp).toHaveBeenCalledTimes(1);
+    expect(announceOnBoard).not.toHaveBeenCalled();
+  });
+
+  it("rings where a timer object ending then was paused: its own alarm never rang", () => {
+    const now = Date.now();
+    const retro = timerFixture({
+      label: "Retro",
+      durationSec: 300,
+      running: true,
+      startedAt: now - 295_000,
+    });
+    asGuest(ownerRecord({ timer: aTimer({ running: true, remainingMs: 5_000, label: "Retro" }) }));
+    const { rerender } = renderHook(
+      ({ objects }) => {
+        useTimerAlarm(objects);
+        useSessionTimerAlarm(BOARD, objects);
+      },
+      { initialProps: { objects: [retro] as WhiteboardObject[] } }
+    );
+    // An editor's pin stops the object's clock where it was.
+    act(() => void vi.advanceTimersByTime(1_000));
+    rerender({ objects: [{ ...retro, ...timerPause(retro, Date.now()) }] as WhiteboardObject[] });
+    act(() => void vi.advanceTimersByTime(4_100));
+    expect(timesUp).toHaveBeenCalledTimes(1);
+    expect(announceOnBoard).toHaveBeenCalledWith("Time's up: Retro");
   });
 
   it("chimes and buzzes only where the alarm's sound is on", () => {
