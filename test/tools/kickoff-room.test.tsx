@@ -372,6 +372,76 @@ describe("collecting from the room", () => {
     expect(onLiveChange).toHaveBeenLastCalledWith(null);
   });
 
+  it("adds only the new answers when a round is saved again, and counts it saved when every answer is there", async () => {
+    const crypto = fakeVoteCrypto();
+    const onLiveChange = vi.fn();
+    wrap(<CollectRoom handle={handleFor("k1")} crypto={crypto} onLiveChange={onLiveChange} />);
+    await flush();
+    fireEvent.change(screen.getByLabelText("Put the answers in"), {
+      target: { value: "goals" },
+    });
+    const ch = await openRoom();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const round = states(ch).at(-1)!.round!.id;
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000011",
+      text: "Ship weekly",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    const goals = () => (row("k1").sections.goals ?? []).map((i) => i.text);
+    expect(goals()).toEqual(["Ship weekly"]);
+
+    // Posts taken again after the save: one more comes in, and the round is unsaved again.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Take posts again" }));
+    });
+    await tick(600);
+    await send(ch, crypto, B.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000012",
+      text: "Fewer handoffs",
+      lock: lockOf("keyB_0123456789abcdef"),
+    });
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: true, end: expect.any(Function) });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(goals()).toEqual(["Ship weekly", "Fewer handoffs"]);
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: false, end: expect.any(Function) });
+
+    // Hidden since: every answer is in the section already, so saving adds nothing and is saved.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Hide: Fewer handoffs" }));
+    });
+    await tick(600);
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: true, end: expect.any(Function) });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(goals()).toEqual(["Ship weekly", "Fewer handoffs"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByText(
+        "Every answer from this round is in “What we're aiming for together” already."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: false, end: expect.any(Function) });
+  });
+
   it("ends the room for everyone with the end it hands the page, then says so", async () => {
     const crypto = fakeVoteCrypto();
     const onLiveChange = vi.fn();

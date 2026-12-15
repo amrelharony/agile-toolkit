@@ -309,6 +309,91 @@ describe("the feedback room", () => {
     expect(s.doc().feedbackItems.map((f) => f.id)).toEqual(["fb0"]);
   });
 
+  it("files only the new posts when a round is saved again after it took more, once each", async () => {
+    const crypto = fakeVoteCrypto();
+    const s = source();
+    wrap(<FeedbackRoom source={s.src} crypto={crypto} />);
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the feedback room" }));
+    });
+    const dialog = screen.getByRole("dialog");
+    const name = dialog.querySelector("input:not([type=checkbox])") as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(name, { target: { value: "Pat" } });
+      fireEvent.click(dialog.querySelector("input[type=checkbox]")!);
+      fireEvent.click(screen.getByRole("button", { name: "Start room" }));
+    });
+    await settle(() => fakeRealtime.channels.length > 0);
+    const ch = fakeRealtime.last();
+    act(() => ch.connect());
+    await flush();
+    const hostId = (ch.track.mock.calls.at(-1) as unknown as [{ id: string }])[0].id;
+    act(() => ch.setPresence([{ id: hostId, name: "Pat", joinedAt: "2026-10-26T09:00:00Z" }, A]));
+    await flush();
+    await tick(600);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const round = states(ch).at(-1)!.round!.id;
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_fb000001",
+      text: "Faster than the old flow",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    const kind = () => screen.getByLabelText(/File each round's posts as/);
+    fireEvent.change(kind(), { target: { value: "positive" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(s.doc().feedbackItems.map((f) => f.feedback)).toEqual(["Faster than the old flow"]);
+
+    // The host takes posts again, and one more comes in: the round is unsaved again.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Take posts again" }));
+    });
+    // One post per person every 5 s.
+    await tick(5_000);
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_fb000002",
+      text: "Where is the receipt?",
+      lock: lockOf("keyA2_0123456789abcd"),
+    });
+    expect(liveWall()!.status().unsaved).toBe(true);
+    fireEvent.change(kind(), { target: { value: "concern" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(s.doc().feedbackItems.map((f) => [f.feedback, f.category])).toEqual([
+      ["Faster than the old flow", "positive"],
+      ["Where is the receipt?", "concern"],
+    ]);
+    expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+
+    // Hiding a post since: nothing new to file, so Save round needs no kind and files nothing.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Hide: Where is the receipt?" }));
+    });
+    await tick(600);
+    expect(liveWall()!.status().unsaved).toBe(true);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(s.doc().feedbackItems).toHaveLength(2);
+    expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    expect(liveWall()!.status().unsaved).toBe(false);
+  });
+
   it("registers with Amr's live-wall registry while open (counts only), and forgets it when it ends", async () => {
     const crypto = fakeVoteCrypto();
     const s = source();
