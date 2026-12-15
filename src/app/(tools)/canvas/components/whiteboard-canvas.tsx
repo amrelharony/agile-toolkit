@@ -1017,12 +1017,13 @@ export function WhiteboardCanvas({
   const boardNote = useBoardNote();
   // Who wrote the one sticky selected, where the board shows authors: a
   // touch screen's status ("1 selected · by Sam", it has no hover) and
-  // the selection's announcement say it.
+  // the selection's announcement say it ("by you" for one's own, by the
+  // room id that made it).
   const selectionAuthor = useMemo(() => {
     if (!authorsShown || selectedObjects.length !== 1) return null;
     const only = selectedObjects[0];
-    return only.type === "sticky" ? authorOf(only) : null;
-  }, [authorsShown, selectedObjects]);
+    return only.type === "sticky" ? authorOf(only, roomUserId) : null;
+  }, [authorsShown, selectedObjects, roomUserId]);
   const boardStatus = useBoardStatus({
     readOnly,
     tool,
@@ -3334,6 +3335,7 @@ export function WhiteboardCanvas({
         objectsById={objectsById}
         enabled={authorsShown && presentationFrameIndex === null}
         editingObjectId={editingObjectId}
+        selfId={roomUserId}
       />
 
       {/* Cursor-chat composer — extracted into its own component so
