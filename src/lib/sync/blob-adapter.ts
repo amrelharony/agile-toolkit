@@ -64,6 +64,9 @@ class BlobSyncAdapter implements SyncAdapter {
    *  failure-mode write-up. (BUG-S1) */
   private pushInFlight = false;
   private pendingFlushAfter = false;
+  /** DATA-06: bumped by every local change, so a request can tell whether
+   *  the store changed while it was in flight. */
+  private rev = 0;
 
   constructor(opts: BlobAdapterOptions) {
     this.id = `blob:${opts.storeKey}`;
@@ -79,6 +82,7 @@ class BlobSyncAdapter implements SyncAdapter {
   markDirty(): void {
     if (this.suppressLocalChange) return;
     this.dirty = true;
+    this.rev++;
     // Nothing will push this edit now, and `dirty` dies with the page:
     // record it so the next sync session merges it instead of losing it.
     if (!syncEngine.isRunning()) recordUnsyncedBlob(this.storeKey);
@@ -104,6 +108,7 @@ class BlobSyncAdapter implements SyncAdapter {
     // local; the pending flush pushes it and the server resolves by
     // timestamp (same policy as the entity adapter's unpushed-edit guard).
     if (this.dirty) return;
+    const startRev = this.rev;
     const { data, error } = await supabase
       .from("user_state")
       .select("payload, updated_at, client_id")
@@ -112,6 +117,12 @@ class BlobSyncAdapter implements SyncAdapter {
       .maybeSingle();
     if (error) throw error;
     if (!data) return; // nothing remote yet — keep local default
+    // DATA-06: the dirty check above ran BEFORE the request. An edit made
+    // while it was in flight (the first pull on page load or on a tool's
+    // mount, a focus pull) was overwritten by the response, and
+    // applyRemote's `dirty = false` meant it was never pushed either. Keep
+    // local; the pending flush pushes it.
+    if (this.dirty || this.pushInFlight || this.rev !== startRev) return;
     // Skip apply if our locally-tracked update timestamp is newer than the
     // remote one (the local edit hasn't been pushed yet and would be
     // overwritten by a stale pull).
@@ -141,6 +152,7 @@ class BlobSyncAdapter implements SyncAdapter {
         if (!this.dirty) return;
       }
       const payload = this.getSnapshot();
+      const sentRev = this.rev;
       const payloadJson = JSON.stringify(payload);
       // Skip the network round-trip if nothing actually changed since the
       // last push (the dirty flag is a hint, not a guarantee).
@@ -169,8 +181,15 @@ class BlobSyncAdapter implements SyncAdapter {
       // Record the JSON we ACTUALLY sent (captured before await), not
       // whatever the snapshot looks like at response time.
       this.lastPushedPayloadJson = payloadJson;
-      this.dirty = false;
-      clearUnsyncedBlob(this.storeKey);
+      // DATA-06: an edit made while the upsert was in flight isn't in what
+      // we sent. Clearing `dirty` here anyway marked it saved: its own
+      // debounce (or the pendingFlushAfter follow-up) then found nothing to
+      // push, and the next reload pulled the older cloud row over it. Stay
+      // dirty so that flush sends it; the unsynced record stays too.
+      if (this.rev === sentRev) {
+        this.dirty = false;
+        clearUnsyncedBlob(this.storeKey);
+      }
     } finally {
       this.pushInFlight = false;
       if (this.pendingFlushAfter) {
