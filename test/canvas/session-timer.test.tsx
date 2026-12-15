@@ -1389,6 +1389,50 @@ describe("on the board", () => {
     expect(within(menu).queryByRole("menuitem", { name: "Session timer…" })).toBeNull();
   });
 
+  it("a guest's compact board never shows its last minute in the slot: it isn't theirs to run", async () => {
+    localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    await guestInRoom(aTimer({ running: true, remainingMs: 42_000, label: "Silent writing" }));
+    expect(within(pill()).getByRole("timer")).toHaveTextContent(/^0:4\d$/);
+    // Its +1m would do nothing for them (nudgeBoardTimer: not theirs).
+    expect(screen.queryByTestId("board-status-slot")?.getAttribute("data-status")).not.toBe(
+      "sessionTimer"
+    );
+    expect(within(pill()).queryAllByRole("button")).toEqual([]);
+  });
+
+  it("a guest co-facilitator starts one from the board's menu, the room gets it, and their pill has its controls", async () => {
+    vi.stubGlobal("requestAnimationFrame", undefined);
+    const channel = new FakeChannel();
+    wire.room = fakeRoom(channel, "gus");
+    // The owner names the guest a co-facilitator; the guest is a viewer.
+    const owner = sessionPeer("owner", channel, ownerRecord({ facilitators: ["gus"] }));
+    guestBoard();
+    await run(channel);
+    expect(screen.queryByTestId("session-timer-pill")).toBeNull();
+    // A guest has no board toolbar or Board menu: the board's own menu.
+    fireEvent.keyDown(screen.getByRole("application"), { key: "F10", shiftKey: true });
+    fireEvent.click(
+      within(screen.getByRole("menu")).getByRole("menuitem", { name: "Session timer…" })
+    );
+    const sheet = screen.getByTestId("session-timer-sheet");
+    fireEvent.click(within(sheet).getByRole("button", { name: "3m, 3 minutes" }));
+    fireEvent.click(within(sheet).getByRole("button", { name: "Start for everyone" }));
+    expect(timer()).toMatchObject({ running: true, durationMs: 180_000 });
+    await run(channel);
+    expect(owner.session?.timer).toMatchObject({ running: true, durationMs: 180_000 });
+    expect(
+      within(pill()).getByRole("button", { name: "Session timer. Open its controls" })
+    ).toBeTruthy();
+    for (const name of [
+      "Pause the session timer",
+      SESSION_TIMER_TAKE_NAME,
+      SESSION_TIMER_ADD_NAME,
+      "Stop the session timer",
+    ]) {
+      expect(within(pill()).getByRole("button", { name })).toBeInTheDocument();
+    }
+  });
+
   it("the owner's board menu opens its sheet; the pill on the board is the owner's, with its controls", () => {
     render(
       <BoardPortalHost>
