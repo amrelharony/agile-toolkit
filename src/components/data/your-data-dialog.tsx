@@ -19,6 +19,7 @@ import { announceRestored } from "@/lib/data/backup-meta";
 import { downloadBackup } from "@/lib/data/download-backup";
 import { useLastBackupAt } from "@/lib/data/use-last-backup";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
+import { restoreBackupToAccount } from "@/lib/sync/restore-account";
 import { visitorRoomsEnabled } from "@/lib/realtime/visitor-rooms";
 import {
   YOUR_DATA_AI,
@@ -40,6 +41,13 @@ function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Write the backup into this browser, tell other tabs, and reload. */
+function replaceHere(backup: BackupFileV1): void {
+  restoreBackup(backup);
+  announceRestored();
+  window.location.reload();
 }
 
 function formatDate(iso: string | null): string {
@@ -98,6 +106,8 @@ export function YourDataDialog({
   const downloaded = isFlashing();
   const [pending, setPending] = useState<BackupFileV1 | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The owner's restore, while the account takes the backup.
+  const [restoring, setRestoring] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -128,9 +138,24 @@ export function YourDataDialog({
 
   const restore = () => {
     if (!pending) return;
-    restoreBackup(pending);
-    announceRestored();
-    window.location.reload();
+    const backup = pending;
+    if (!isOwner) {
+      replaceHere(backup);
+      return;
+    }
+    // The owner's account takes the backup first, and this browser only
+    // once it has: written here alone, the next sync would merge the account
+    // back in (lib/sync/restore-account.ts).
+    setError(null);
+    setRestoring(true);
+    void restoreBackupToAccount(backup.keys).then((result) => {
+      if (result.ok) {
+        replaceHere(backup);
+        return;
+      }
+      setRestoring(false);
+      setError(result.error);
+    });
   };
 
   const keepData = async () => {
@@ -213,11 +238,17 @@ export function YourDataDialog({
               type="button"
               variant="outline"
               className="gap-2"
+              disabled={restoring}
               onClick={() => fileRef.current?.click()}
             >
               <Upload aria-hidden="true" />
-              Restore from file…
+              {restoring ? "Restoring…" : "Restore from file…"}
             </Button>
+            {restoring && (
+              <p className="text-sm text-sub" role="status">
+                Replacing the copy in your account. The page reloads when it&apos;s done.
+              </p>
+            )}
             {error && (
               <p className="text-sm text-danger" role="alert">
                 {error}
@@ -264,7 +295,9 @@ export function YourDataDialog({
         title="Replace this browser's data?"
         description={
           pending
-            ? `The backup from ${formatDate(pending.createdAt)} (${Object.keys(pending.keys).length} items) will replace what's here now${isOwner ? ", and in your account" : ""}. The page reloads afterwards.`
+            ? isOwner
+              ? `The backup from ${formatDate(pending.createdAt)} (${Object.keys(pending.keys).length} items) will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. The page reloads afterwards.`
+              : `The backup from ${formatDate(pending.createdAt)} (${Object.keys(pending.keys).length} items) will replace what's here now. The page reloads afterwards.`
             : undefined
         }
         confirmLabel="Restore backup"

@@ -1,0 +1,548 @@
+/**
+ * The owner's "Restore from file" replaces the copy in their account, not
+ * only this browser's. Replays the real path:
+ *
+ *   the old page, sync running → restoreBackupToAccount (the account takes
+ *   the backup, sync pauses) → restoreBackup writes localStorage → reload:
+ *   fresh modules hydrate from the restored keys → the engine starts again →
+ *   pull + flush, then a second cycle (focus pull + flush).
+ *
+ * Written alone into localStorage, a restore was merged back on that first
+ * sync: the cloud won every blob (team name, usePersisted tools), the cloud's
+ * own stories came back, and items deleted after the backup was taken were
+ * deleted again. Now both cycles end with the browser and the account equal
+ * to the backup.
+ *
+ * Only the Supabase client is a double: an in-memory user_state /
+ * user_entities pair that stamps updated_at like the 0005 trigger.
+ */
+
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+// Constants only: every store and sync module is imported per page load below.
+import { emptyWorkspace } from "@/lib/stores/workspace-types";
+
+const OWNER = "owner-1";
+const WS_KEY = "agile-toolkit:workspace";
+const SCALARS_KEY = "agile-toolkit:workspace:scalars";
+const STORY = "workspace:story";
+/** A usePersisted tool open before and after the restore. */
+const TOOL = "agile-toolkit:restore-test-notes";
+/** A usePersisted tool opened only after the reload: not registered when restoring. */
+const UNOPENED = "agile-toolkit:restore-test-unopened";
+/** A tool the backup has and the account doesn't. */
+const NEW_TOOL = "agile-toolkit:restore-test-new";
+/** A createPersistedStore-shaped store ({ state, version }) no module loads here. */
+const STORE = "agile-toolkit:restore-test-store";
+
+// ───────── the account (the only double) ─────────
+
+type EntityRow = {
+  kind: string;
+  entity_id: string;
+  payload: unknown;
+  deleted: boolean;
+  updated_at: string;
+  client_id: string;
+};
+type StateRow = { payload: unknown; updated_at: string; client_id: string };
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+function makeCloud() {
+  const userState = new Map<string, StateRow>();
+  const userEntities = new Map<string, EntityRow>();
+  const writes: Array<{ table: string; key: string; id?: string; deleted?: boolean }> = [];
+  let clock = Date.parse("2026-12-10T00:00:00.000Z");
+  const stamp = () => new Date(++clock).toISOString(); // touch_sync_updated_at: now()
+  /** A table whose writes fail (offline, refused). */
+  const failing = new Set<string>();
+
+  function client(): SupabaseClient {
+    const channel = {
+      topic: `realtime:user-sync:${OWNER}`,
+      on: () => channel,
+      subscribe: () => channel,
+    };
+    const from = (table: string) => {
+      const filters: Record<string, unknown> = {};
+      let gtId: string | null = null;
+      let upserting: Record<string, unknown>[] | null = null;
+      const run = (): { data: unknown[] | null; error: { message: string } | null } => {
+        if (upserting) {
+          const rows = upserting;
+          upserting = null;
+          if (failing.has(table)) return { data: null, error: { message: "offline" } };
+          const out: unknown[] = [];
+          for (const r of rows) {
+            const updated_at = stamp();
+            if (table === "user_state") {
+              userState.set(r.store_key as string, {
+                payload: clone(r.payload),
+                updated_at,
+                client_id: r.client_id as string,
+              });
+              writes.push({ table, key: r.store_key as string });
+              out.push({ updated_at });
+            } else {
+              userEntities.set(`${r.kind}|${r.entity_id}`, {
+                kind: r.kind as string,
+                entity_id: r.entity_id as string,
+                payload: clone(r.payload),
+                deleted: Boolean(r.deleted),
+                updated_at,
+                client_id: r.client_id as string,
+              });
+              writes.push({
+                table,
+                key: r.kind as string,
+                id: r.entity_id as string,
+                deleted: Boolean(r.deleted),
+              });
+              out.push({ entity_id: r.entity_id, updated_at });
+            }
+          }
+          return { data: out, error: null };
+        }
+        if (table === "user_entities") {
+          const rows = [...userEntities.values()]
+            .filter((r) => r.kind === filters.kind)
+            .filter((r) => filters.deleted === undefined || r.deleted === filters.deleted)
+            .filter((r) => gtId === null || r.entity_id > gtId)
+            .sort((a, b) => (a.entity_id < b.entity_id ? -1 : 1))
+            .map((r) => ({
+              entity_id: r.entity_id,
+              payload: clone(r.payload),
+              updated_at: r.updated_at,
+              deleted: r.deleted,
+              client_id: r.client_id,
+            }));
+          return { data: rows, error: null };
+        }
+        // user_state listed by key.
+        return { data: [...userState.keys()].map((store_key) => ({ store_key })), error: null };
+      };
+      const b: Record<string, unknown> = {
+        select: () => b,
+        eq: (k: string, v: unknown) => {
+          filters[k] = v;
+          return b;
+        },
+        order: () => b,
+        limit: () => b,
+        gt: (_k: string, v: string) => {
+          gtId = v;
+          return b;
+        },
+        upsert: (rows: unknown) => {
+          upserting = (Array.isArray(rows) ? rows : [rows]) as Record<string, unknown>[];
+          return b;
+        },
+        maybeSingle: async () => {
+          const row = userState.get(filters.store_key as string);
+          return {
+            data: row
+              ? {
+                  payload: clone(row.payload),
+                  updated_at: row.updated_at,
+                  client_id: row.client_id,
+                }
+              : null,
+            error: null,
+          };
+        },
+        single: async () => {
+          const r = run();
+          return { data: r.data?.[0] ?? null, error: r.error };
+        },
+        then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+          Promise.resolve(run()).then(resolve, reject),
+      };
+      return b;
+    };
+    return {
+      getChannels: () => [],
+      channel: () => channel,
+      removeChannel: async () => "ok",
+      from,
+    } as unknown as SupabaseClient;
+  }
+
+  const putEntity = (id: string, payload: unknown, deleted = false) =>
+    userEntities.set(`${STORY}|${id}`, {
+      kind: STORY,
+      entity_id: id,
+      payload,
+      deleted,
+      updated_at: stamp(),
+      client_id: "peer",
+    });
+  const putState = (key: string, payload: unknown) =>
+    userState.set(key, { payload, updated_at: stamp(), client_id: "peer" });
+
+  const liveStories = () =>
+    [...userEntities.values()]
+      .filter((r) => r.kind === STORY && !r.deleted)
+      .map((r) => (r.payload as { title: string }).title)
+      .sort();
+
+  return { userState, userEntities, writes, failing, client, putEntity, putState, liveStories };
+}
+
+class MapStorage {
+  records = new Map<string, string>();
+  get length() {
+    return this.records.size;
+  }
+  key(i: number) {
+    return [...this.records.keys()][i] ?? null;
+  }
+  getItem(k: string) {
+    return this.records.get(k) ?? null;
+  }
+  setItem(k: string, v: string) {
+    this.records.set(k, v);
+  }
+  removeItem(k: string) {
+    this.records.delete(k);
+  }
+  clear() {
+    this.records.clear();
+  }
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const stored = (k: string) => JSON.parse(localStorage.getItem(k) ?? "null") as unknown;
+
+function persistedWorkspace(teamName: string, stories: Array<Record<string, unknown>>): string {
+  return JSON.stringify({ version: 1, state: { ...emptyWorkspace, teamName, stories } });
+}
+
+/** A page load: fresh store and sync modules, registered and hydrated. */
+async function loadPage() {
+  vi.resetModules();
+  const { useWorkspaceStore } = await import("@/lib/stores/workspace-store");
+  const { _debugListAdapters } = await import("@/lib/sync/register");
+  const { syncEngine } = await import("@/lib/sync/engine");
+  const { usePersisted } = await import("@/lib/utils/use-persisted");
+  const restore = await import("@/lib/sync/restore-account");
+  const backup = await import("@/lib/data/backup");
+  for (let i = 0; i < 200; i++) {
+    const r = _debugListAdapters();
+    if (
+      useWorkspaceStore.persist.hasHydrated() &&
+      r.entities.includes(STORY) &&
+      r.blobs.includes(SCALARS_KEY)
+    )
+      break;
+    await sleep(10);
+  }
+  if (!_debugListAdapters().entities.includes(STORY)) throw new Error("registrations missing");
+  return { useWorkspaceStore, syncEngine, usePersisted, ...restore, ...backup };
+}
+
+type Page = Awaited<ReturnType<typeof loadPage>>;
+
+async function startSync(page: Page, sb: SupabaseClient) {
+  await act(async () => {
+    await page.syncEngine.start(sb, OWNER);
+    await page.syncEngine.whenReady();
+    await page.syncEngine.flushAllNow();
+  });
+}
+
+/** A backup file built the way the dialog's download builds it. */
+function backupFile(page: Page, records: Record<string, string>) {
+  const source = new MapStorage();
+  for (const [k, v] of Object.entries(records)) source.setItem(k, v);
+  const file = page.parseBackup(
+    page.serializeBackup(page.collectBackup(source as unknown as Storage))
+  );
+  if (!file.ok) throw new Error("fixture backup did not parse");
+  return file.backup;
+}
+
+const BACKUP_STORIES = ["Backup edit", "Backup only", "Deleted after backup"];
+
+describe("the owner's restore replaces the account, and sync keeps it that way", () => {
+  const cloud = makeCloud();
+  const cleanups: Array<() => void> = [];
+  const r: Record<string, unknown> = {};
+
+  beforeAll(async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+
+    // The owner's browser before the restore, in step with the account.
+    localStorage.setItem(
+      WS_KEY,
+      persistedWorkspace("Cloud team", [
+        { id: "shared", title: "Peer edit", status: "todo" },
+        { id: "extra", title: "Cloud only", status: "backlog" },
+      ])
+    );
+    localStorage.setItem(TOOL, JSON.stringify(["cloud note"]));
+    localStorage.setItem(UNOPENED, JSON.stringify(["cloud U"]));
+    localStorage.setItem(STORE, JSON.stringify({ state: { title: "Cloud mix" }, version: 0 }));
+    cloud.putState(SCALARS_KEY, { teamName: "Cloud team", maturityLevel: null });
+    cloud.putState(TOOL, ["cloud note"]);
+    cloud.putState(UNOPENED, ["cloud U"]);
+    cloud.putState(STORE, { title: "Cloud mix" });
+    cloud.putEntity("shared", { id: "shared", title: "Peer edit", status: "todo" });
+    cloud.putEntity("extra", { id: "extra", title: "Cloud only", status: "backlog" });
+    // Deleted after the backup was taken: a tombstone in the account.
+    cloud.putEntity("revived", {}, true);
+
+    // ── The old page: sync running, two tools open. ──
+    const old = await loadPage();
+    const oldHook = renderHook(() => ({
+      tool: old.usePersisted<string[]>(TOOL, []),
+      fresh: old.usePersisted<string[]>(NEW_TOOL, []),
+    }));
+    cleanups.push(oldHook.unmount);
+    await startSync(old, cloud.client());
+
+    const backup = backupFile(old, {
+      [WS_KEY]: persistedWorkspace("Backup team", [
+        { id: "shared", title: "Backup edit", status: "todo" },
+        { id: "revived", title: "Deleted after backup", status: "todo" },
+        { id: "backup-only", title: "Backup only", status: "todo" },
+      ]),
+      [TOOL]: JSON.stringify(["backup note"]),
+      [UNOPENED]: JSON.stringify(["backup U"]),
+      [NEW_TOOL]: JSON.stringify(["backup N"]),
+      [STORE]: JSON.stringify({ state: { title: "Backup mix" }, version: 0 }),
+    });
+
+    // The dialog's restore: the account first.
+    r.result = await old.restoreBackupToAccount(backup.keys);
+    r.accountAtRestore = {
+      team: (cloud.userState.get(SCALARS_KEY)?.payload as { teamName?: string }).teamName,
+      stories: cloud.liveStories(),
+    };
+    r.storedTeamBeforeWrite = (stored(WS_KEY) as { state: { teamName: string } }).state.teamName;
+    r.tombstones = cloud.writes.filter((w) => w.deleted).map((w) => w.id);
+
+    // The old page lives on until the reload: an edit there must not reach
+    // the account, and a page-unload flush sends nothing either.
+    const writesAfterRestore = cloud.writes.length;
+    await act(async () => {
+      old.useWorkspaceStore.getState().setTeamName("Late edit");
+      window.dispatchEvent(new Event("focus"));
+      await old.syncEngine.flushAllNow();
+      await sleep(30);
+    });
+    r.writesWhilePaused = cloud.writes.length - writesAfterRestore;
+
+    // Then this browser's copy, and the reload.
+    old.restoreBackup(backup, localStorage);
+    oldHook.unmount();
+
+    // ── The reloaded page. ──
+    const page = await loadPage();
+    const hook = renderHook(() => ({
+      tool: page.usePersisted<string[]>(TOOL, []),
+      unopened: page.usePersisted<string[]>(UNOPENED, []),
+      fresh: page.usePersisted<string[]>(NEW_TOOL, []),
+    }));
+    cleanups.push(hook.unmount, () => page.syncEngine.stop());
+
+    const point = () => {
+      const s = page.useWorkspaceStore.getState();
+      const ws = stored(WS_KEY) as { state: { teamName: string; stories: { title: string }[] } };
+      return {
+        team: s.teamName,
+        storedTeam: ws.state.teamName,
+        stories: s.stories.map((x) => (x as unknown as { title: string }).title).sort(),
+        storedStories: ws.state.stories.map((x) => x.title).sort(),
+        tool: hook.result.current.tool[0],
+        storedTool: stored(TOOL),
+        unopened: hook.result.current.unopened[0],
+        fresh: hook.result.current.fresh[0],
+      };
+    };
+    const account = () => ({
+      team: (cloud.userState.get(SCALARS_KEY)?.payload as { teamName?: string }).teamName,
+      stories: cloud.liveStories(),
+      tool: cloud.userState.get(TOOL)?.payload,
+      unopened: cloud.userState.get(UNOPENED)?.payload,
+      fresh: cloud.userState.get(NEW_TOOL)?.payload ?? null,
+      store: cloud.userState.get(STORE)?.payload,
+    });
+
+    r.hydrated = point();
+    await startSync(page, cloud.client());
+    r.cycle1 = point();
+    r.account1 = account();
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await sleep(50);
+      await page.syncEngine.flushAllNow();
+    });
+    r.cycle2 = point();
+    r.account2 = account();
+  }, 30_000);
+
+  afterAll(() => {
+    cleanups.forEach((c) => c());
+  });
+
+  type Point = {
+    team: string;
+    storedTeam: string;
+    stories: string[];
+    storedStories: string[];
+    tool: unknown;
+    storedTool: unknown;
+    unopened: unknown;
+    fresh: unknown;
+  };
+  type Account = {
+    team: string;
+    stories: string[];
+    tool: unknown;
+    unopened: unknown;
+    fresh: unknown;
+    store: unknown;
+  };
+  const cycles = () => [r.cycle1 as Point, r.cycle2 as Point];
+  const accounts = () => [r.account1 as Account, r.account2 as Account];
+
+  it("sends the backup to the account before this browser's copy is written", () => {
+    expect(r.result).toEqual({ ok: true });
+    expect(r.accountAtRestore).toEqual({ team: "Backup team", stories: BACKUP_STORIES });
+    expect(r.storedTeamBeforeWrite).toBe("Cloud team");
+    // Only the item the backup doesn't have is tombstoned.
+    expect(r.tombstones).toEqual(["extra"]);
+  });
+
+  it("pauses sync until the reload: the old page's late edit and unload flush send nothing", () => {
+    expect(r.writesWhilePaused).toBe(0);
+  });
+
+  it("hydrates exactly the backup after the reload (control)", () => {
+    const h = r.hydrated as Point;
+    expect(h.team).toBe("Backup team");
+    expect(h.stories).toEqual(BACKUP_STORIES);
+    expect(h.tool).toEqual(["backup note"]);
+  });
+
+  it("keeps the backup's team name in the browser and the account through two sync cycles", () => {
+    for (const c of cycles()) {
+      expect(c.team).toBe("Backup team");
+      expect(c.storedTeam).toBe("Backup team");
+    }
+    for (const a of accounts()) expect(a.team).toBe("Backup team");
+  });
+
+  it("ends with exactly the backup's stories: none of the account's own, the deleted one back", () => {
+    for (const c of cycles()) {
+      expect(c.stories).toEqual(BACKUP_STORIES);
+      expect(c.storedStories).toEqual(BACKUP_STORIES);
+    }
+    for (const a of accounts()) expect(a.stories).toEqual(BACKUP_STORIES);
+  });
+
+  it("keeps a usePersisted tool's backup value in memory, in storage and in the account", () => {
+    for (const c of cycles()) {
+      expect(c.tool).toEqual(["backup note"]);
+      expect(c.storedTool).toEqual(["backup note"]);
+    }
+    for (const a of accounts()) expect(a.tool).toEqual(["backup note"]);
+  });
+
+  it("replaces a tool's row in the account though the tool wasn't open when restoring", () => {
+    for (const c of cycles()) expect(c.unopened).toEqual(["backup U"]);
+    for (const a of accounts()) expect(a.unopened).toEqual(["backup U"]);
+  });
+
+  it("sends a tool the account didn't have yet", () => {
+    for (const c of cycles()) expect(c.fresh).toEqual(["backup N"]);
+    for (const a of accounts()) expect(a.fresh).toEqual(["backup N"]);
+  });
+
+  it("sends a tool store's saved copy as its state, as the store syncs it", () => {
+    for (const a of accounts()) expect(a.store).toEqual({ title: "Backup mix" });
+  });
+});
+
+describe("when the owner's restore can't go through", () => {
+  async function oldPage() {
+    localStorage.clear();
+    const cloud = makeCloud();
+    localStorage.setItem(
+      WS_KEY,
+      persistedWorkspace("Cloud team", [{ id: "s1", title: "Cloud s1", status: "todo" }])
+    );
+    cloud.putState(SCALARS_KEY, { teamName: "Cloud team", maturityLevel: null });
+    cloud.putEntity("s1", { id: "s1", title: "Cloud s1", status: "todo" });
+    const page = await loadPage();
+    await startSync(page, cloud.client());
+    const backup = backupFile(page, {
+      [WS_KEY]: persistedWorkspace("Backup team", [
+        { id: "s2", title: "Backup s2", status: "todo" },
+      ]),
+    });
+    return { cloud, page, backup };
+  }
+
+  const snapshot = () => JSON.stringify(Object.entries({ ...localStorage }).sort());
+
+  it("says the account wasn't changed when nothing reached it, and sync carries on", async () => {
+    const { cloud, page, backup } = await oldPage();
+    const before = snapshot();
+    cloud.failing.add("user_state");
+    cloud.failing.add("user_entities");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const result = await page.restoreBackupToAccount(backup.keys);
+    expect(result).toEqual({ ok: false, error: page.RESTORE_NOT_CHANGED });
+    expect(cloud.writes).toEqual([]);
+    expect(snapshot()).toBe(before);
+
+    // Sync resumed: the next edit reaches the account.
+    cloud.failing.clear();
+    await act(async () => {
+      page.useWorkspaceStore.getState().setTeamName("Edited after");
+      await sleep(30);
+      await page.syncEngine.flushAllNow();
+    });
+    expect((cloud.userState.get(SCALARS_KEY)?.payload as { teamName: string }).teamName).toBe(
+      "Edited after"
+    );
+    page.syncEngine.stop();
+    vi.restoreAllMocks();
+  });
+
+  it("says only part of it arrived when the entities failed after the blobs", async () => {
+    const { cloud, page, backup } = await oldPage();
+    cloud.failing.add("user_entities");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const result = await page.restoreBackupToAccount(backup.keys);
+    expect(result).toEqual({ ok: false, error: page.RESTORE_PARTLY });
+    // The team name went; the stories didn't.
+    expect((cloud.userState.get(SCALARS_KEY)?.payload as { teamName: string }).teamName).toBe(
+      "Backup team"
+    );
+    expect(cloud.liveStories()).toEqual(["Cloud s1"]);
+    page.syncEngine.stop();
+    vi.restoreAllMocks();
+  });
+
+  it("refuses a backup whose workspace can't be read, before anything is sent", async () => {
+    const { cloud, page } = await oldPage();
+    const result = await page.restoreBackupToAccount({ [WS_KEY]: '"not a workspace"' });
+    expect(result).toEqual({ ok: false, error: page.RESTORE_UNREADABLE });
+    expect(cloud.writes).toEqual([]);
+    expect(cloud.liveStories()).toEqual(["Cloud s1"]);
+    page.syncEngine.stop();
+  });
+
+  it("refuses when sync isn't running, so the restore can't be merged away later", async () => {
+    const { cloud, page, backup } = await oldPage();
+    page.syncEngine.stop();
+    const result = await page.restoreBackupToAccount(backup.keys);
+    expect(result).toEqual({ ok: false, error: page.RESTORE_NOT_SYNCING });
+    expect(cloud.writes).toEqual([]);
+  });
+});

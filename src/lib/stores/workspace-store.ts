@@ -2533,6 +2533,21 @@ if (typeof window !== "undefined") {
   void import("@/lib/sync/register").then(({ registerEntityCollection, registerBlobStore }) => {
     const registry = useWorkspaceStore;
 
+    // Where the workspace is in a backup file (a restore that replaces the
+    // owner's account reads it, lib/sync/restore-account.ts): the persisted
+    // copy's state. A file without the workspace leaves it empty once
+    // restored, so that reads as an empty one; one that can't be read stops
+    // the restore.
+    const WORKSPACE_STORAGE_KEY = "agile-toolkit:workspace";
+    const backedUpWorkspace = (stored: unknown): Record<string, unknown> => {
+      if (stored === undefined) return {};
+      const state = (stored as { state?: unknown } | null)?.state;
+      if (!state || typeof state !== "object" || Array.isArray(state)) {
+        throw new Error("The backup's workspace can't be read");
+      }
+      return state as Record<string, unknown>;
+    };
+
     // ── Per-entity collections ────────────────────────────────────
     // Runtime-validated: each `slice` is a key on Workspace whose value
     // is an array of entities with `id`. TypeScript can't verify the
@@ -2568,6 +2583,13 @@ if (typeof window !== "undefined") {
             if (c !== p) onChange();
           }),
         pushIntervalMs,
+        fromBackup: {
+          key: WORKSPACE_STORAGE_KEY,
+          read: (stored) => {
+            const v = backedUpWorkspace(stored)[slice as string];
+            return (Array.isArray(v) ? v : []) as ReadonlyArray<{ id: string }>;
+          },
+        },
       });
     };
 
@@ -2802,6 +2824,15 @@ if (typeof window !== "undefined") {
             onChange();
           }
         }),
+      // In a backup they are part of the workspace: what getSnapshot sends
+      // once the restored copy has loaded.
+      fromBackup: {
+        key: WORKSPACE_STORAGE_KEY,
+        read: (stored): WorkspaceScalars => {
+          const s = backedUpWorkspace(stored) as Partial<Workspace>;
+          return { teamName: s.teamName, maturityLevel: s.maturityLevel ?? null };
+        },
+      },
     });
   });
 }

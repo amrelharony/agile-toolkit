@@ -112,6 +112,11 @@ class SyncEngine {
   /** The generation whose initial pull (and drain) has finished. */
   private readyGeneration = 0;
   private readyWaiters: Array<() => void> = [];
+  /** Set by pause(): nothing pulls, pushes or applies a realtime row until
+   *  resume(). A restore replacing the account holds it (restore-account.ts). */
+  private paused = false;
+  /** Pulls and pushes on the wire, so pause() can wait for them to land. */
+  private inFlight = new Set<Promise<void>>();
 
   register(adapter: SyncAdapter): void {
     if (this.adapters.has(adapter.id)) return;
@@ -119,7 +124,8 @@ class SyncEngine {
     if (this.state.kind === "running") {
       // Block pushes for this adapter until its first pull completes.
       this.awaitingInitialPull.add(adapter.id);
-      if (!this.starting) {
+      // Paused: resume()'s pull takes it with the rest.
+      if (!this.starting && !this.paused) {
         // Engine already up — pull this adapter now. If user edits land
         // during the pull, they're held by the guard until pull finishes,
         // then flushed normally.
@@ -170,6 +176,8 @@ class SyncEngine {
       // snapshot is still the local default until pulled.
       let drained = false;
       while (!drained) {
+        // Paused, no pull runs and the set never empties: resume() pulls.
+        if (this.paused) break;
         const stillAwaiting = Array.from(this.awaitingInitialPull);
         if (stillAwaiting.length === 0) {
           drained = true;
@@ -251,9 +259,10 @@ class SyncEngine {
     // Best-effort flush of anything still inside its push debounce, using
     // the credentials we're about to drop. Fire-and-forget: `push` takes
     // supabase/userId directly, so it doesn't depend on engine state, and
-    // the dirty flags survive below if it doesn't land in time.
+    // the dirty flags survive below if it doesn't land in time. Not while
+    // paused: that would send what a restore is replacing.
     this.adapters.forEach((a) => {
-      if (a.hasPendingWrites()) {
+      if (a.hasPendingWrites() && !this.paused) {
         void a.push(supabase, userId).catch(() => {
           /* keep the dirty flag; the next start() re-flushes */
         });
@@ -281,6 +290,8 @@ class SyncEngine {
    *  schedules a fresh flush if needed. */
   scheduleFlush(adapterId: string): void {
     if (this.state.kind !== "running") return;
+    // Paused: the dirty flag stays, and resume() schedules the flush.
+    if (this.paused) return;
     if (this.awaitingInitialPull.has(adapterId)) return;
     const adapter = this.adapters.get(adapterId);
     if (!adapter) return;
@@ -296,7 +307,9 @@ class SyncEngine {
 
   /** Force-flush every adapter immediately (e.g. on tab close). */
   async flushAllNow(): Promise<void> {
-    if (this.state.kind !== "running") return;
+    // Paused too: the page unloading after a restore must not push the
+    // state it is replacing.
+    if (this.state.kind !== "running" || this.paused) return;
     this.pushTimers.forEach((t) => clearTimeout(t));
     this.pushTimers.clear();
     // Honour the initial-pull guard here too (BUG-S17): an adapter still
@@ -319,6 +332,52 @@ class SyncEngine {
     return getClientId();
   }
 
+  /** The signed-in session the engine syncs for, or null when it isn't running. */
+  session(): { supabase: SupabaseClient; userId: string } | null {
+    if (this.state.kind !== "running") return null;
+    return { supabase: this.state.supabase, userId: this.state.userId };
+  }
+
+  /**
+   * Hold all sync until resume(): no pull, no push (a page unload's flush
+   * included) and no realtime row applied, so nothing writes over this
+   * browser or the account meanwhile. Edits keep their dirty flags. Resolves
+   * once the pulls and pushes already on the wire have landed.
+   *
+   * A restore that replaces the account holds it from before its writes
+   * until the page reloads (restore-account.ts).
+   */
+  async pause(): Promise<void> {
+    this.paused = true;
+    this.pushTimers.forEach((t) => clearTimeout(t));
+    this.pushTimers.clear();
+    await Promise.all(Array.from(this.inFlight));
+  }
+
+  /**
+   * Sync again after pause(). Realtime rows that came meanwhile were
+   * dropped, so every adapter pulls first; then what waited is pushed.
+   */
+  resume(): void {
+    if (!this.paused) return;
+    this.paused = false;
+    if (this.state.kind !== "running") return;
+    void this.pullAll().then(() => {
+      this.adapters.forEach((a) => {
+        if (a.hasPendingWrites()) this.scheduleFlush(a.id);
+      });
+    });
+  }
+
+  /**
+   * Forget what every adapter knew of the account (last pushed copies,
+   * server times, pending deletes), as on a change of user: after a restore
+   * replaced the account, none of it holds.
+   */
+  forgetSyncState(): void {
+    this.adapters.forEach((a) => a.resetSyncState?.());
+  }
+
   // ───────── internals ─────────
 
   private async pullAll(): Promise<void> {
@@ -331,7 +390,17 @@ class SyncEngine {
     }
   }
 
-  private async runOne(adapter: SyncAdapter, op: "pull" | "push"): Promise<void> {
+  /** Run one pull or push, unless paused; pause() waits for those on the wire. */
+  private runOne(adapter: SyncAdapter, op: "pull" | "push"): Promise<void> {
+    if (this.state.kind !== "running" || this.paused) return Promise.resolve();
+    const run = this.runOneNow(adapter, op);
+    this.inFlight.add(run);
+    // runOneNow never rejects: it catches and logs.
+    void run.finally(() => this.inFlight.delete(run));
+    return run;
+  }
+
+  private async runOneNow(adapter: SyncAdapter, op: "pull" | "push"): Promise<void> {
     if (this.state.kind !== "running") return;
     const { supabase, userId } = this.state;
     try {
@@ -426,6 +495,8 @@ class SyncEngine {
           new: Record<string, unknown> | null;
           old: Record<string, unknown> | null;
         }) => {
+          // Paused: dropped; resume() pulls instead.
+          if (this.paused) return;
           const row = payload.new ?? payload.old;
           if (!row) return;
           const ev = normaliseEventType(payload.eventType, payload.new);
@@ -447,6 +518,8 @@ class SyncEngine {
           new: Record<string, unknown> | null;
           old: Record<string, unknown> | null;
         }) => {
+          // Paused: dropped; resume() pulls instead.
+          if (this.paused) return;
           const row = payload.new ?? payload.old;
           if (!row) return;
           const ev = normaliseEventType(payload.eventType, payload.new);

@@ -1,13 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 // Owner state comes from useAuthOptional (via useIsOwner).
 const h = vi.hoisted(() => ({
   auth: null as { status: string; user: { id: string } | null } | null,
+  toAccount: vi.fn(),
+  announced: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => h.auth,
+}));
+
+// The account side has its own tests (test/sync/owner-restore.test.ts).
+vi.mock("@/lib/sync/restore-account", () => ({
+  restoreBackupToAccount: h.toAccount,
+}));
+
+vi.mock("@/lib/data/backup-meta", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/data/backup-meta")>()),
+  announceRestored: h.announced,
 }));
 
 import { YourDataDialog } from "@/components/data/your-data-dialog";
@@ -88,5 +100,84 @@ describe("YourDataDialog: what a visitor is told", () => {
     h.auth = { status: "authenticated", user: { id: "u1" } };
     vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
     expect(description()).toBe("Your work syncs to your account and is also kept in this browser.");
+  });
+});
+
+const WS = "agile-toolkit:workspace";
+const BACKUP = JSON.stringify({
+  format: "agile-toolkit-backup",
+  version: 1,
+  createdAt: "2026-12-01T10:00:00.000Z",
+  keys: { [WS]: '{"state":{"teamName":"Backup team"},"version":1}' },
+});
+
+/** Pick the file in the dialog and wait for the confirmation. */
+async function pickBackup() {
+  render(<YourDataDialog open onOpenChange={() => {}} />);
+  const input = document.getElementById("restore-backup-file") as HTMLInputElement;
+  const file = new File([BACKUP], "backup.json", { type: "application/json" });
+  fireEvent.change(input, { target: { files: [file] } });
+  return screen.findByRole("dialog", { name: "Replace this browser's data?" });
+}
+
+describe("YourDataDialog: restoring a backup", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem(WS, '{"state":{"teamName":"Current team"},"version":1}');
+    h.toAccount.mockReset();
+    h.announced.mockReset();
+  });
+
+  const storedTeam = () => JSON.parse(localStorage.getItem(WS) ?? "null")?.state?.teamName;
+
+  it("tells the owner the account is replaced too, workspace deletions and all", async () => {
+    h.auth = { status: "authenticated", user: { id: "u1" } };
+    const confirm = await pickBackup();
+    expect(confirm).toHaveTextContent(
+      "will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. The page reloads afterwards."
+    );
+  });
+
+  it("for the owner, writes this browser's copy only once the account has taken the backup", async () => {
+    h.auth = { status: "authenticated", user: { id: "u1" } };
+    let finish!: (r: { ok: true }) => void;
+    h.toAccount.mockReturnValue(new Promise((r) => (finish = r)));
+    const confirm = await pickBackup();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+
+    expect(h.toAccount).toHaveBeenCalledWith({ [WS]: expect.stringContaining("Backup team") });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Replacing the copy in your account."
+    );
+    expect(screen.getByRole("button", { name: "Restoring…" })).toBeDisabled();
+    expect(storedTeam()).toBe("Current team");
+
+    finish({ ok: true });
+    await waitFor(() => expect(h.announced).toHaveBeenCalledTimes(1));
+    expect(storedTeam()).toBe("Backup team");
+  });
+
+  it("for the owner, leaves this browser alone and says why when the account didn't take it", async () => {
+    h.auth = { status: "authenticated", user: { id: "u1" } };
+    h.toAccount.mockResolvedValue({ ok: false, error: "The account said no." });
+    const confirm = await pickBackup();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The account said no.");
+    expect(storedTeam()).toBe("Current team");
+    expect(h.announced).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Restore from file…" })).toBeEnabled();
+  });
+
+  it("for a visitor, replaces this browser's copy alone, as before", async () => {
+    h.auth = null;
+    const confirm = await pickBackup();
+    expect(confirm).toHaveTextContent(
+      "(1 items) will replace what's here now. The page reloads afterwards."
+    );
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    expect(h.toAccount).not.toHaveBeenCalled();
+    expect(storedTeam()).toBe("Backup team");
+    expect(h.announced).toHaveBeenCalledTimes(1);
   });
 });
