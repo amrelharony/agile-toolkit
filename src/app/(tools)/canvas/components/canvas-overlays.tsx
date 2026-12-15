@@ -68,6 +68,13 @@ const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : us
 export const PRESENCE_ROOM_VAR = "--board-presence-room";
 export const PRESENCE_ROOM_GAP_PX = 8;
 
+/**
+ * Marks the presence cluster, for the session timer's pill
+ * (session-timer-pill), which steps under it where the two would share
+ * the board's top row: the guest board's, which has no toolbar above.
+ */
+export const PRESENCE_CLUSTER_ATTR = "data-presence-cluster";
+
 function usePresenceRoom(ref: RefObject<HTMLDivElement | null>, shown: boolean) {
   useIsomorphicLayoutEffect(() => {
     const el = ref.current;
@@ -157,6 +164,7 @@ export function PresenceChips(props: {
       ref={clusterRef}
       className={`absolute top-3 right-3 ${BOARD_Z.presenceChips} flex items-center gap-1 ${hideOnCompact ? "compact-board:hidden" : ""}`}
       data-canvas-export-ignore="true"
+      {...{ [PRESENCE_CLUSTER_ATTR]: "" }}
       // Tab goes chip to chip, not round the board's objects.
       {...{ [BOARD_PANEL_ATTR]: "" }}
     >
@@ -369,23 +377,34 @@ export const CONNECTOR_BANNER_PLACE =
   "bottom-[calc(0.75rem+var(--board-bottom-note,0px))] left-1/2 -translate-x-1/2 pointer-coarse:bottom-[4.75rem] pointer-coarse:left-[4.5rem] pointer-coarse:right-3 pointer-coarse:translate-x-0";
 
 /**
+ * Just above a one-line status slot in its place, with a mouse: the slot's
+ * button (min-h-11) and border over its 0.75rem, and a 0.5rem gap. A dot
+ * vote's line keeps the slot while the connector is armed (lib/pick-status).
+ */
+export const CONNECTOR_BANNER_ABOVE_SLOT =
+  "bottom-[calc(4rem+2px+var(--board-bottom-note,0px))] left-1/2 -translate-x-1/2";
+
+/**
  * Tiny instructional banner when the connector tool is active
  * (CONNECTOR_BANNER_PLACE). Two states: pre-source-click and
  * post-source-click. Hidden outside connector tool. pointer-events: none
  * so it never steals clicks from the canvas underneath. A compact board,
  * and any touch screen (it says click and Esc, and has no button), shows
- * it in its status slot instead, with Cancel (board-status-slot).
+ * it in its status slot instead, with Cancel (board-status-slot). Over a
+ * status that keeps the slot with it (`aboveSlot`, a dot vote's), it
+ * stands just above it (CONNECTOR_BANNER_ABOVE_SLOT).
  */
 export function ConnectorBanner(props: {
   tool: CanvasTool;
   pendingConnectorFromId: string | null;
+  aboveSlot?: boolean;
 }) {
-  const { tool, pendingConnectorFromId } = props;
+  const { tool, pendingConnectorFromId, aboveSlot = false } = props;
   if (tool !== "connector") return null;
   return (
     <div
       data-testid="connector-banner"
-      className={`absolute ${CONNECTOR_BANNER_PLACE} ${BOARD_Z.connectorBanner} pointer-events-none pointer-coarse:hidden compact-board:hidden`}
+      className={`absolute ${aboveSlot ? CONNECTOR_BANNER_ABOVE_SLOT : CONNECTOR_BANNER_PLACE} ${BOARD_Z.connectorBanner} pointer-events-none pointer-coarse:hidden compact-board:hidden`}
     >
       <div className="w-max max-w-full bg-card border border-accent text-accent text-xs px-3 py-1.5 rounded-2xl font-mono backdrop-blur-sm">
         {pendingConnectorFromId

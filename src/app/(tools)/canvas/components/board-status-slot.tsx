@@ -18,7 +18,15 @@ import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
 import { toolDef } from "../lib/tool-catalog";
 import { holdBoardNote, releaseBoardNote, type BoardNote } from "../lib/board-note";
-import { pickStatus, type BoardStatus, type BoardStatusId } from "../lib/pick-status";
+import {
+  pickStatus,
+  type BoardStatus,
+  type BoardStatusId,
+  type DotVoteStatusInput,
+  type PrivateWritingStatusInput,
+} from "../lib/pick-status";
+import { useSecondTicks } from "../hooks/use-session-timer";
+import { formatTimerLeft } from "@/lib/whiteboard/session-timer";
 import { CONNECTOR_BANNER_PLACE } from "./canvas-overlays";
 
 /** The slot's width: its text's, kept inside the board (see below). */
@@ -75,8 +83,17 @@ export function useBoardStatus(params: {
   presenting: boolean;
   /** A timer's time just ran out (hooks/use-timer-alarm): its label. */
   timesUp?: { label: string } | null;
+  /**
+   * The session timer's last minute, or just up, for a facilitator
+   * (hooks/use-session-timer's useSessionTimerStatus).
+   */
+  sessionTimer?: { leftMs: number; endsAt: number | null } | null;
   /** The board's note showing (lib/board-note's useBoardNote). */
   note?: BoardNote | null;
+  /** A dot vote running, as this person takes part (hooks/use-dot-vote). */
+  dotVote?: DotVoteStatusInput | null;
+  /** Private writing on, or notes it left hidden (hooks/use-private-writing). */
+  privateWriting?: PrivateWritingStatusInput | null;
 }): BoardStatus | null {
   const {
     readOnly,
@@ -89,7 +106,10 @@ export function useBoardStatus(params: {
     selectionAuthor = null,
     presenting,
     timesUp = null,
+    sessionTimer = null,
     note = null,
+    dotVote = null,
+    privateWriting = null,
   } = params;
   const compact = useCompactBoard();
   const coarse = useMediaQuery("(pointer: coarse)");
@@ -119,6 +139,9 @@ export function useBoardStatus(params: {
           tagFilter,
           presenting,
           timesUp,
+          sessionTimer,
+          dotVote,
+          privateWriting,
           note: note
             ? {
                 text: note.text,
@@ -146,7 +169,10 @@ export function useBoardStatus(params: {
       tagFilter,
       presenting,
       timesUp,
+      sessionTimer,
       note,
+      dotVote,
+      privateWriting,
       compact,
       coarse,
     ]
@@ -200,6 +226,12 @@ export function useSayBoardStatus(status: BoardStatus | null, note: BoardNote | 
   );
 }
 
+/** A status's clock (BoardStatus's `countdown`), counted down each second here, not by the board. */
+function Countdown({ endsAt }: { endsAt: number }) {
+  useSecondTicks(endsAt);
+  return <span className="tabular-nums">{formatTimerLeft(endsAt - Date.now())}</span>;
+}
+
 /**
  * The board's status slot: one line over the board's bottom edge saying
  * what it is doing now, with the one button that stops it ("Selecting
@@ -210,9 +242,12 @@ export function useSayBoardStatus(status: BoardStatus | null, note: BoardNote | 
  * touch screen the connector's too.
  *
  * A board note ("Already tidy · OK", lib/board-note) wraps to two lines
- * rather than truncate, so its meaning isn't cut, up to 28rem wide; where
- * its words don't fit one line beside its button (a phone, a long action
- * like "Tidy up instead"), the button goes under them, at the end, and the
+ * rather than truncate, so its meaning isn't cut, up to 28rem wide (so do
+ * private writing's and a dot vote's lines, whose counts are their point,
+ * short enough to share a row with their button beside Amr on a 375 px
+ * phone, wrapping only past that); where its
+ * words don't fit one line beside its button (a phone, a long action like
+ * "Tidy up instead"), the button goes under them, at the end, and the
  * words take the slot's whole width.
  *
  * It sits where the connector banner does (CONNECTOR_BANNER_PLACE): above
@@ -234,6 +269,9 @@ export function BoardStatusSlot({
   onAction: (id: BoardStatusId) => void;
 }) {
   const note = status?.id === "note";
+  // Words that wrap rather than truncate: a note's, and private writing's
+  // and a dot vote's, whose counts are their point.
+  const wraps = note || status?.id === "privateWriting" || status?.id === "dotVote";
   const slotRef = useRef<HTMLDivElement>(null);
   // The pointer is on the slot; focus is in it; a note shows; and whether
   // the slot holds that note's clock.
@@ -305,22 +343,24 @@ export function BoardStatusSlot({
       // own outranks its `right`, so the cap counts that start too: a
       // long status truncates rather than run its button off the board (a
       // note wraps instead, its button going under it).
-      className={`absolute ${CONNECTOR_BANNER_PLACE} ${STATUS_SLOT_WIDTH} ${STATUS_SLOT_COMPACT} flex items-center gap-1 ${note ? "flex-wrap rounded-3xl pr-2" : "rounded-full pr-0"} border border-accent/50 bg-card/95 py-0 pl-3 text-xs font-mono text-text shadow-lg backdrop-blur-sm`}
+      className={`absolute ${CONNECTOR_BANNER_PLACE} ${STATUS_SLOT_WIDTH} ${STATUS_SLOT_COMPACT} flex items-center gap-1 ${wraps ? "flex-wrap rounded-3xl pr-2" : "rounded-full pr-0"} border border-accent/50 bg-card/95 py-0 pl-3 text-xs font-mono text-text shadow-lg backdrop-blur-sm`}
       style={{ zIndex: BOARD_Z.statusSlot }}
     >
       <span
-        // A note's room above and below is margin, not padding: the clamp
-        // clips at the padding box, where a third line's tops would show.
+        // A note's (and the other wrapping lines') room above and below is margin,
+        // not padding: the clamp clips at the padding box, where a third
+        // line's tops would show.
         className={
-          note ? "min-w-0 max-w-[28rem] my-1.5 line-clamp-2 break-words" : "min-w-0 truncate"
+          wraps ? "min-w-0 max-w-[28rem] my-1.5 line-clamp-2 break-words" : "min-w-0 truncate"
         }
       >
-        {status.text}
+        {status.countdown === undefined ? status.text : <Countdown endsAt={status.countdown} />}
       </span>
       <button
-        // Each status its own: focus never stays on a button whose words
-        // changed under it.
-        key={status.id}
+        // Each status its own, and each of its buttons (a dot vote's Done,
+        // then Vote): focus never stays on a button whose words changed
+        // under it.
+        key={`${status.id}:${status.action.label}`}
         type="button"
         aria-label={status.action.name === status.action.label ? undefined : status.action.name}
         onMouseDown={keepBoardFocus}
@@ -330,9 +370,9 @@ export function BoardStatusSlot({
           if (document.activeElement === e.currentTarget) focusBoard();
           onAction(status.id);
         }}
-        // A note's button reaches the slot's end (its pr-2), beside the
-        // words or under them.
-        className={`${note ? "-mr-2 ml-auto " : ""}inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3 font-semibold text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent`}
+        // A note's (and the other wrapping lines') button reaches the slot's end
+        // (its pr-2), beside the words or under them.
+        className={`${wraps ? "-mr-2 ml-auto " : ""}inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3 font-semibold text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent`}
       >
         {status.action.label}
       </button>

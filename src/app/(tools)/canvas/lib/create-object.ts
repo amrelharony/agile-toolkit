@@ -17,9 +17,14 @@ import type {
   WhiteboardTimer,
   WhiteboardVoting,
 } from "@/lib/stores/workspace-types";
-import { wbId } from "@/lib/whiteboard/clipboard";
+import { wbId, withoutDotVotes } from "@/lib/whiteboard/clipboard";
 import { MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
-import { authorFields, withAuthor, type ObjectAuthor } from "@/lib/whiteboard/object-author";
+import {
+  authorFields,
+  privateFields,
+  withAuthor,
+  type ObjectAuthor,
+} from "@/lib/whiteboard/object-author";
 import type { CanvasTool } from "../use-canvas-store";
 import { DIAGRAM_SHAPE_DEFAULT, DIAGRAM_SHAPE_KINDS } from "../components/objects/diagram-shape";
 import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
@@ -44,6 +49,10 @@ import {
  *   - starts at version 1 with fresh timestamps, on its board, at its z;
  *   - carries its maker (`createdBy`, `createdByName`: objectBase), so
  *     the maker's own copy says who wrote it, not only peers' copies;
+ *   - a sticky made in private writing carries `privateBy` too (the
+ *     author's `privately`, lib/canvas-author), whichever way it is made:
+ *     its words then never leave this client until the reveal
+ *     (lib/whiteboard/private-writing);
  *   - looks as its tool was last used (lib/tool-styles), passed in.
  *
  * Pure: the caller claims the z (claimNextZ / claimZRange, so a batch
@@ -105,6 +114,7 @@ export function makeSticky(
   const style = opts.style ?? DEFAULT_TOOL_STYLES.sticky;
   return {
     ...objectBase(ctx),
+    ...privateFields("sticky", ctx.author),
     type: "sticky",
     ...rect,
     content: opts.content ?? "",
@@ -520,16 +530,18 @@ export function makeDragDraft(
 /**
  * `o` as a new object: a copy (paste, a saved template) placed by
  * `ctx.author`, with the context's id, board, z and timestamps, version 1,
- * and the copy's maker in place of the original's.
+ * and the copy's maker in place of the original's. A sticky's stamped
+ * votes stay with the original.
  */
 export function asNewObject<T extends WhiteboardObject>(o: T, ctx: CreateContext): T {
-  return withAuthor({ ...o, ...objectBase(ctx) }, ctx.author);
+  return withAuthor(withoutDotVotes({ ...o, ...objectBase(ctx) }), ctx.author);
 }
 
 /**
  * Objects built elsewhere (an import, a built-in template) as `author`'s:
  * each one new to the board gets their stamp. One already on it (an
- * import run again updates its stickies in place) keeps the maker it has.
+ * import run again updates its stickies in place) keeps the maker it has,
+ * and its private mark.
  */
 export function stampNewObjects<T extends WhiteboardObject>(
   objects: readonly T[],
@@ -542,6 +554,9 @@ export function stampNewObjects<T extends WhiteboardObject>(
     const kept = withAuthor(o, null);
     if (was.createdBy) kept.createdBy = was.createdBy;
     if (was.createdByName) kept.createdByName = was.createdByName;
+    if (kept.type === "sticky" && was.type === "sticky" && was.privateBy) {
+      kept.privateBy = was.privateBy;
+    }
     return kept;
   });
 }

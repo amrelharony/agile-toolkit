@@ -6,7 +6,7 @@
  *   co-facilitators, and the board's settings (whether stickies show who
  *   wrote them).
  * - A co-facilitator changes only the live run of a session: the timer,
- *   the vote and private writing (PRs 14-16 fill those slots).
+ *   the vote and private writing (PRs 14-16's slots).
  * - Anyone else's record is ignored.
  *
  * Records merge by `epoch` (one more on every change), then the newer
@@ -19,7 +19,10 @@
  * Pure: no React, no store, nothing from the canvas app.
  */
 
+import { readDotVote, type DotVote } from "./dot-vote";
 import { MAX_ID_LEN, MAX_VERSION } from "./object-validator";
+import { readPrivateWriting, type PrivateWriting } from "./private-writing";
+import { readSessionTimer, type SessionTimer } from "./session-timer";
 
 /** The record's format. A newer one is read for the fields this one knows. */
 export const SESSION_VERSION = 1;
@@ -28,11 +31,6 @@ export const MAX_FACILITATORS = 20;
 /** The longest person id a record holds (room ids are uuids). */
 export const MAX_SESSION_ID_LEN = 64;
 
-/** A live slot's limits: a flat record of short values. */
-const MAX_SLOT_KEYS = 32;
-const MAX_SLOT_KEY_LEN = 64;
-const MAX_SLOT_STRING_LEN = 500;
-const MAX_SLOT_LIST = 100;
 /** More raw entries than this is no record of ours: dropped unread. */
 const MAX_RAW_ENTRIES = 200;
 
@@ -46,11 +44,6 @@ export interface SessionSettings {
   showAuthors?: boolean;
 }
 
-/** One value in a live slot. */
-export type SlotValue = string | number | boolean | null | readonly string[];
-/** A live slot (timer, vote, private writing): a flat record of short values. */
-export type SessionSlot = Readonly<Record<string, SlotValue>>;
-
 export interface WhiteboardSession {
   v: number;
   boardId: string;
@@ -62,9 +55,9 @@ export interface WhiteboardSession {
   facilitators: string[];
   settings: SessionSettings;
   /** The live run (PR 14's timer, PR 15's vote, PR 16's private writing): never saved. */
-  timer?: SessionSlot;
-  vote?: SessionSlot;
-  privateWriting?: SessionSlot;
+  timer?: SessionTimer;
+  vote?: DotVote;
+  privateWriting?: PrivateWriting;
   /** Who made the last change, by room id. */
   updatedBy: string;
   /** When, in ms since the epoch (0 for a record restored from the board). */
@@ -98,48 +91,42 @@ function readId(raw: unknown, max: number): string | null {
   return typeof raw === "string" && raw.length > 0 && raw.length <= max ? raw : null;
 }
 
-function readSlotValue(raw: unknown): SlotValue | undefined {
-  if (raw === null || typeof raw === "boolean") return raw;
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : undefined;
-  if (typeof raw === "string") return raw.length <= MAX_SLOT_STRING_LEN ? raw : undefined;
-  if (Array.isArray(raw)) {
-    if (raw.length > MAX_SLOT_LIST) return undefined;
-    const ids = raw.filter((x): x is string => readId(x, MAX_SESSION_ID_LEN) !== null);
-    return ids.length === raw.length ? ids : undefined;
-  }
-  return undefined;
-}
+/** A live slot's reader: the slot as a record carries it, or undefined to drop it. */
+type SlotReaders = {
+  [K in LiveSlot]: (raw: unknown) => NonNullable<WhiteboardSession[K]> | undefined;
+};
 
 /**
- * A live slot as a record carries it: a flat record of strings, finite
- * numbers, booleans, nulls and short id lists, at most MAX_SLOT_KEYS of
- * them. Anything else in it is dropped; anything but a record drops the
- * slot. Loose on purpose: the PR that owns a slot narrows its reader here
- * (SLOT_READERS), and an older client hands a newer slot on unread.
+ * Each live slot's reader: the timer's is PR 14's (session-timer), the
+ * vote's PR 15's (dot-vote), private writing's PR 16's (private-writing).
+ * A slot it can't read is dropped.
  */
-export function readLooseSlot(raw: unknown): SessionSlot | undefined {
-  if (!isPlainObject(raw)) return undefined;
-  const keys = Object.keys(raw);
-  if (keys.length > MAX_RAW_ENTRIES) return undefined;
-  const out: Record<string, SlotValue> = {};
-  let n = 0;
-  for (const k of keys) {
-    if (n >= MAX_SLOT_KEYS) break;
-    if (k.length === 0 || k.length > MAX_SLOT_KEY_LEN || k === "__proto__") continue;
-    const v = readSlotValue(raw[k]);
-    if (v === undefined) continue;
-    out[k] = v;
-    n += 1;
-  }
-  return out;
+export const SLOT_READERS: SlotReaders = {
+  timer: readSessionTimer,
+  vote: readDotVote,
+  privateWriting: readPrivateWriting,
+};
+
+/** Sets `s`'s live slot `k` to what its reader makes of `raw`, or drops it. */
+function putSlot<K extends LiveSlot>(s: WhiteboardSession, k: K, raw: unknown): void {
+  const value = SLOT_READERS[k](raw) as WhiteboardSession[K] | undefined;
+  if (value === undefined) delete s[k];
+  else s[k] = value;
 }
 
-/** Each live slot's reader: PR 14 gives the timer its own, and so on. */
-export const SLOT_READERS: Record<LiveSlot, (raw: unknown) => SessionSlot | undefined> = {
-  timer: readLooseSlot,
-  vote: readLooseSlot,
-  privateWriting: readLooseSlot,
-};
+/** `into`, with `from`'s live run (its live slots) as they are. */
+export function withLiveSlots(
+  into: WhiteboardSession,
+  from: WhiteboardSession | null
+): WhiteboardSession {
+  const next: WhiteboardSession = { ...into };
+  const copy = <K extends LiveSlot>(k: K) => {
+    const live = from?.[k];
+    if (live !== undefined) next[k] = live;
+  };
+  for (const slot of LIVE_SLOTS) copy(slot);
+  return next;
+}
 
 function readSettings(raw: unknown): SessionSettings {
   if (!isPlainObject(raw)) return {};
@@ -183,9 +170,7 @@ function readSession(raw: unknown, boardId?: string): WhiteboardSession | null {
     updatedAt,
   };
   for (const slot of LIVE_SLOTS) {
-    if (raw[slot] === undefined) continue;
-    const value = SLOT_READERS[slot](raw[slot]);
-    if (value !== undefined) session[slot] = value;
+    if (raw[slot] !== undefined) putSlot(session, slot, raw[slot]);
   }
   return session;
 }
@@ -362,10 +347,7 @@ export function changeSession(
     updatedAt: Math.max(now, prev.updatedAt),
   };
   for (const slot of LIVE_SLOTS) {
-    if (!(slot in change)) continue;
-    const value = change[slot] === undefined ? undefined : SLOT_READERS[slot](change[slot]);
-    if (value === undefined) delete next[slot];
-    else next[slot] = value;
+    if (slot in change) putSlot(next, slot, change[slot]);
   }
   return next;
 }
@@ -410,11 +392,13 @@ export function restoreSession(raw: unknown, boardId: string): WhiteboardSession
 // ─── What the board shows ────────────────────────────────────────────────
 
 /**
- * Whether private writing is on: PR 16 owns its slot and narrows this.
- * While it is, no sticky says who wrote it (authorsShown).
+ * Whether private writing is on (lib/whiteboard/private-writing): started
+ * and not yet revealed. While it is, new stickies are private and no
+ * sticky says who wrote it (authorsShown).
  */
 export function privateWritingOn(session: WhiteboardSession | null): boolean {
-  return session?.privateWriting !== undefined;
+  const slot = session?.privateWriting;
+  return slot !== undefined && slot.revealed !== true;
 }
 
 /** Whether stickies show who wrote them: the owner's setting (on unless set), never in private writing. */

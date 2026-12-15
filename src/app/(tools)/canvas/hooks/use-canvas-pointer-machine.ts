@@ -67,6 +67,7 @@ import {
 import { fingerOnlyPans, ignoresTouch, inPalmWindow, notePenOnBoard } from "../lib/palm-rejection";
 import { appendStrokeSamples, samplePressure, strokeSamples } from "../lib/freehand-sampling";
 import { nearestThinStroke } from "../lib/thin-stroke-hit";
+import { isStylusEraser } from "../lib/eraser";
 import { connectorTargetAt } from "../lib/connector-pick";
 import { canvasAuthor } from "../lib/canvas-author";
 import { isMacContextClick } from "../lib/secondary-click";
@@ -1141,10 +1142,14 @@ export function useCanvasPointerMachine(params: {
       const world = clientToWorld(e.clientX, e.clientY);
 
       // ─── The Eraser and the Laser: a sweep over what's under them ────
-      // Never a selection, a move or an edit of what they cross.
-      if (tool === "eraser" || tool === "laser") {
-        const sweep = tool === "eraser" ? sweepsRef.current?.eraser : sweepsRef.current?.laser;
-        if (!sweep || e.button !== 0) return;
+      // Never a selection, a move or an edit of what they cross. A
+      // stylus's eraser end erases as the Eraser does with the Pen or the
+      // Highlighter armed too, which stays armed for its tip.
+      const eraserEnd =
+        isStylusEraser(e) && (tool === "freehand" || tool === "highlighter" || tool === "eraser");
+      if (tool === "eraser" || tool === "laser" || eraserEnd) {
+        const sweep = tool === "laser" ? sweepsRef.current?.laser : sweepsRef.current?.eraser;
+        if (!sweep || (e.button !== 0 && !eraserEnd)) return;
         sweep.press(e, world);
         viewportRef.current?.setPointerCapture(e.pointerId);
         return;

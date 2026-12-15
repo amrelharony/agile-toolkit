@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  DOT_VOTE_ANNOUNCEMENT,
+  NOTES_REVEALED,
+  PRIVATE_REVEAL_NAME,
+  PRIVATE_WRITING_ANNOUNCEMENT,
   pickStatus,
   SELECT_MORE_ANNOUNCEMENT,
+  SESSION_TIMER_ADD_NAME,
   type BoardStatusInput,
+  type DotVoteStatusInput,
+  type PrivateWritingStatusInput,
 } from "@/app/(tools)/canvas/lib/pick-status";
 
 /**
@@ -424,5 +431,480 @@ describe("pickStatus for Move frame alone (Canvas round 2, PR 10)", () => {
   it("shows on wider screens too, but not for a viewer", () => {
     expect(pickStatus({ ...NONE, frameAlone: true }, { compact: false })?.id).toBe("frameAlone");
     expect(pickStatus({ ...NONE, frameAlone: true, readOnly: true }, compact)).toBeNull();
+  });
+});
+
+describe("pickStatus for the session timer's last minute (Canvas round 2, PR 14)", () => {
+  const sessionTimer = { leftMs: 42_000, endsAt: 1_000_042_000 };
+
+  it("says the time left with +1m, counted down by the slot, and says it once", () => {
+    expect(pickStatus({ ...NONE, sessionTimer }, compact)).toEqual({
+      id: "sessionTimer",
+      text: "0:42",
+      action: { label: "+1m", name: SESSION_TIMER_ADD_NAME },
+      announce: "Under a minute left on the session timer",
+      countdown: 1_000_042_000,
+    });
+    // Paused: the time it stands at, nothing to count.
+    expect(
+      pickStatus({ ...NONE, sessionTimer: { leftMs: 42_000, endsAt: null } }, compact)
+    ).toEqual(expect.not.objectContaining({ countdown: expect.anything() }));
+    // Its time up: its alarm says so, not the slot.
+    expect(pickStatus({ ...NONE, sessionTimer: { leftMs: 0, endsAt: 1 } }, compact)).toMatchObject({
+      text: "Time's up",
+      action: { label: "+1m" },
+      announce: null,
+    });
+    expect(
+      pickStatus({ ...NONE, sessionTimer: { leftMs: 0, endsAt: 1 } }, compact)
+    ).not.toHaveProperty("countdown");
+  });
+
+  it("names its button starting with what it says (WCAG 2.5.3)", () => {
+    const { label, name } = pickStatus({ ...NONE, sessionTimer }, compact)!.action;
+    expect(name.startsWith(label)).toBe(true);
+  });
+
+  it("comes under a time up, a note and the modes the slot ends, over the selection, a tool and a tag filter", () => {
+    // The choice (and why) is in lib/pick-status's comment: the minute
+    // runs out once, so it outranks what lasts and has other ways out
+    // (the armed tool first of all), and gives way to what lasts seconds
+    // or would be stranded without the slot's button.
+    const order: string[] = [];
+    let input: BoardStatusInput = {
+      ...ALL,
+      reconnect: "end",
+      timesUp: { label: "Retro" },
+      note: { text: "Already tidy" },
+      frameAlone: true,
+      sessionTimer,
+    };
+    const clear: Record<string, Partial<BoardStatusInput>> = {
+      reconnect: { reconnect: null },
+      connector: { connector: null },
+      voice: { voice: null },
+      timesUp: { timesUp: null },
+      note: { note: null },
+      following: { following: null },
+      spotlight: { spotlight: false },
+      frameAlone: { frameAlone: false },
+      selectMore: { selectMore: false },
+      sessionTimer: { sessionTimer: null },
+      selection: { selectionCount: 0 },
+      tool: { armedTool: null },
+      tagFilter: { tagFilter: [] },
+    };
+    for (;;) {
+      const status = pickStatus(input, compact);
+      if (!status) break;
+      order.push(status.id);
+      input = { ...input, ...clear[status.id] };
+    }
+    expect(order).toEqual([
+      "reconnect",
+      "connector",
+      "voice",
+      "timesUp",
+      "note",
+      "following",
+      "spotlight",
+      "frameAlone",
+      "selectMore",
+      "sessionTimer",
+      "selection",
+      "tool",
+      "tagFilter",
+    ]);
+    // Over the armed tool, which it outranks above all.
+    expect(pickStatus({ ...NONE, armedTool: "Pen", sessionTimer }, compact)?.id).toBe(
+      "sessionTimer"
+    );
+  });
+
+  it("is a compact board's only: wider screens have the pill's own +1m; never over the slides", () => {
+    expect(pickStatus({ ...NONE, sessionTimer }, { compact: false })).toBeNull();
+    expect(pickStatus({ ...NONE, sessionTimer }, { compact: false, coarse: true })).toBeNull();
+    expect(pickStatus({ ...NONE, sessionTimer, presenting: true }, compact)).toBeNull();
+  });
+
+  it("shows for a co-facilitator who is a viewer: the board decides who gets it", () => {
+    expect(pickStatus({ ...NONE, readOnly: true, sessionTimer }, compact)?.id).toBe("sessionTimer");
+  });
+});
+
+describe("pickStatus for a dot vote (Canvas round 2, PR 15)", () => {
+  /** A voter placing dots, 2 of 3 left. */
+  const voter: DotVoteStatusInput = {
+    facilitator: false,
+    canVote: true,
+    voting: true,
+    left: 2,
+    voted: 1,
+    voters: 3,
+    revealed: false,
+  };
+  /** A facilitator who votes too. */
+  const facilitator: DotVoteStatusInput = { ...voter, facilitator: true, voted: 8, voters: 12 };
+
+  it("a voter's dots left, with Done, said once as it reaches them", () => {
+    expect(pickStatus({ ...NONE, dotVote: voter }, compact)).toEqual({
+      id: "dotVote",
+      text: "Voting · 2 left",
+      action: { label: "Done", name: "Done voting" },
+      announce: DOT_VOTE_ANNOUNCEMENT,
+    });
+  });
+
+  it("a facilitator's count of who voted (and their own dots left), with Reveal", () => {
+    expect(pickStatus({ ...NONE, dotVote: facilitator }, compact)).toEqual({
+      id: "dotVote",
+      text: "8/12 voted · 2 left",
+      action: { label: "Reveal", name: "Reveal everyone's votes" },
+      announce: "Dot vote on",
+    });
+    // Done, or one who can't vote (a viewer co-facilitator): the count alone.
+    expect(pickStatus({ ...NONE, dotVote: { ...facilitator, voting: false } }, compact)?.text).toBe(
+      "8/12 voted"
+    );
+    expect(
+      pickStatus({ ...NONE, dotVote: { ...facilitator, canVote: false } }, compact)?.text
+    ).toBe("8/12 voted");
+  });
+
+  it("once revealed: a facilitator's Results, everyone else's OK until put away", () => {
+    expect(
+      pickStatus({ ...NONE, dotVote: { ...facilitator, revealed: true } }, compact)
+    ).toMatchObject({
+      text: "Votes revealed",
+      action: { label: "Results", name: "Results: sort or pick the top voted" },
+    });
+    const seen = { ...voter, revealed: true, voting: false };
+    expect(pickStatus({ ...NONE, dotVote: seen }, compact)).toMatchObject({
+      text: "Votes revealed",
+      action: { label: "OK", name: "OK, dismiss" },
+    });
+    expect(pickStatus({ ...NONE, dotVote: { ...seen, dismissed: true } }, compact)).toBeNull();
+    // A viewer, before the reveal: nothing (the results are theirs, not the dots).
+    expect(
+      pickStatus({ ...NONE, readOnly: true, dotVote: { ...voter, canVote: false } }, compact)
+    ).toBeNull();
+  });
+
+  it("names each button starting with what it says (WCAG 2.5.3)", () => {
+    for (const dotVote of [voter, facilitator, { ...facilitator, revealed: true }]) {
+      const { label, name } = pickStatus({ ...NONE, dotVote }, compact)!.action;
+      expect(name.startsWith(label)).toBe(true);
+    }
+  });
+
+  it("comes under the session timer's last minute and the modes over it, over the selection, a tool and a tag filter", () => {
+    // The choice (and why) is in lib/pick-status's comment: it lasts
+    // minutes, so it waits under what lasts seconds or was just turned
+    // on, and the session timer's minute, which runs out once.
+    const order: string[] = [];
+    let input: BoardStatusInput = {
+      ...ALL,
+      reconnect: "end",
+      timesUp: { label: "Retro" },
+      note: { text: "Already tidy" },
+      frameAlone: true,
+      sessionTimer: { leftMs: 42_000, endsAt: 1_000_042_000 },
+      dotVote: voter,
+    };
+    const clear: Record<string, Partial<BoardStatusInput>> = {
+      reconnect: { reconnect: null },
+      connector: { connector: null },
+      voice: { voice: null },
+      timesUp: { timesUp: null },
+      note: { note: null },
+      following: { following: null },
+      spotlight: { spotlight: false },
+      frameAlone: { frameAlone: false },
+      selectMore: { selectMore: false },
+      sessionTimer: { sessionTimer: null },
+      dotVote: { dotVote: null },
+      selection: { selectionCount: 0 },
+      tool: { armedTool: null },
+      tagFilter: { tagFilter: [] },
+    };
+    for (;;) {
+      const status = pickStatus(input, compact);
+      if (!status) break;
+      order.push(status.id);
+      input = { ...input, ...clear[status.id] };
+    }
+    expect(order).toEqual([
+      "reconnect",
+      "connector",
+      "voice",
+      "timesUp",
+      "note",
+      "following",
+      "spotlight",
+      "frameAlone",
+      "selectMore",
+      "sessionTimer",
+      "dotVote",
+      "selection",
+      "tool",
+      "tagFilter",
+    ]);
+  });
+
+  it("after Done, waits under everything for the way back in (Vote)", () => {
+    const done = { ...voter, voting: false };
+    const waiting = { id: "dotVote", text: "Dot vote on", action: { label: "Vote" } };
+    expect(pickStatus({ ...NONE, dotVote: done }, compact)).toMatchObject(waiting);
+    expect(pickStatus({ ...NONE, dotVote: done, selectionCount: 1 }, compact)?.id).toBe(
+      "selection"
+    );
+    expect(pickStatus({ ...NONE, dotVote: done, armedTool: "Pen" }, compact)?.id).toBe("tool");
+    expect(pickStatus({ ...NONE, dotVote: done, tagFilter: ["risk"] }, compact)?.id).toBe(
+      "tagFilter"
+    );
+    // Wider screens have no line for the selection or a tool: it shows.
+    expect(
+      pickStatus({ ...NONE, dotVote: done, selectionCount: 1 }, { compact: false })
+    ).toMatchObject(waiting);
+  });
+
+  it("shows on wider screens too, with a mouse or a finger: they have no other line for it", () => {
+    for (const opts of [{ compact: false }, { compact: false, coarse: true }]) {
+      expect(pickStatus({ ...NONE, dotVote: voter, selectionCount: 2 }, opts)?.text).toBe(
+        "Voting · 2 left"
+      );
+      expect(pickStatus({ ...NONE, dotVote: facilitator }, opts)?.action.label).toBe("Reveal");
+    }
+  });
+
+  it("keeps the slot over a mouse's connector banner, its button still the vote's way on (PR 17)", () => {
+    const wide = { compact: false };
+    const done = { ...voter, voting: false };
+    for (const dotVote of [voter, facilitator, done, { ...facilitator, revealed: true }]) {
+      const alone = pickStatus({ ...NONE, dotVote }, wide);
+      expect(alone?.id).toBe("dotVote");
+      // Reveal, Results, Done or Vote: as it is with the connector put away.
+      expect(pickStatus({ ...NONE, dotVote, connector: { from: false } }, wide)).toEqual(alone);
+      expect(pickStatus({ ...NONE, dotVote, connector: { from: true } }, wide)).toEqual(alone);
+    }
+    expect(
+      pickStatus({ ...NONE, dotVote: facilitator, connector: { from: false } }, wide)?.action.label
+    ).toBe("Reveal");
+    expect(
+      pickStatus({ ...NONE, dotVote: voter, connector: { from: true } }, wide)?.action.label
+    ).toBe("Done");
+    // A finger's connector is in the slot itself, with Cancel, over the vote.
+    expect(
+      pickStatus({ ...NONE, dotVote: voter, connector: { from: false } }, { ...wide, coarse: true })
+        ?.id
+    ).toBe("connector");
+    // Put away: the vote is back.
+    expect(pickStatus({ ...NONE, dotVote: voter }, wide)?.id).toBe("dotVote");
+  });
+});
+
+describe("pickStatus for private writing (Canvas round 2, PR 16)", () => {
+  /** A facilitator's, 14 notes hidden. */
+  const running: PrivateWritingStatusInput = {
+    on: true,
+    facilitator: true,
+    canWrite: true,
+    hidden: 14,
+    gone: 0,
+  };
+  /** An editor's, writing their own. */
+  const writer: PrivateWritingStatusInput = { ...running, facilitator: false };
+  /** A dot vote a voter is placing dots in. */
+  const voter: DotVoteStatusInput = {
+    facilitator: false,
+    canVote: true,
+    voting: true,
+    left: 2,
+    voted: 1,
+    voters: 3,
+    revealed: false,
+  };
+
+  it("a facilitator's count of hidden notes, with Reveal named in full", () => {
+    expect(pickStatus({ ...NONE, privateWriting: running }, compact)).toEqual({
+      id: "privateWriting",
+      text: "Writing · 14 hidden",
+      action: { label: "Reveal", name: PRIVATE_REVEAL_NAME },
+      announce: "Private writing on",
+    });
+    expect(PRIVATE_REVEAL_NAME.startsWith("Reveal")).toBe(true);
+  });
+
+  it("everyone else's: only they see theirs (a viewer: notes stay hidden), until OK", () => {
+    expect(pickStatus({ ...NONE, privateWriting: writer }, compact)).toEqual({
+      id: "privateWriting",
+      text: "Only you see your notes",
+      action: { label: "OK", name: "OK, dismiss" },
+      announce: PRIVATE_WRITING_ANNOUNCEMENT,
+    });
+    expect(
+      pickStatus(
+        { ...NONE, readOnly: true, privateWriting: { ...writer, canWrite: false } },
+        compact
+      )?.text
+    ).toBe("Notes hidden until reveal");
+    expect(
+      pickStatus({ ...NONE, privateWriting: { ...writer, dismissed: true } }, compact)
+    ).toBeNull();
+    // A facilitator's has Reveal there: it never goes away with OK.
+    expect(
+      pickStatus({ ...NONE, privateWriting: { ...running, dismissed: true } }, compact)?.action
+        .label
+    ).toBe("Reveal");
+  });
+
+  it("once off, a facilitator's notes left hidden: Reveal while their writers are here, Delete once gone", () => {
+    const off = { ...running, on: false, hidden: 0, gone: 0 };
+    expect(pickStatus({ ...NONE, privateWriting: { ...off, hidden: 3 } }, compact)).toMatchObject({
+      text: "3 notes still hidden",
+      action: { label: "Reveal", name: PRIVATE_REVEAL_NAME },
+    });
+    expect(pickStatus({ ...NONE, privateWriting: { ...off, hidden: 1 } }, compact)?.text).toBe(
+      "1 note still hidden"
+    );
+    expect(pickStatus({ ...NONE, privateWriting: { ...off, gone: 2 } }, compact)).toMatchObject({
+      text: "Writers left 2 hidden",
+      action: { label: "Delete", name: "Delete the hidden notes" },
+    });
+    expect(pickStatus({ ...NONE, privateWriting: { ...off, gone: 1 } }, compact)).toMatchObject({
+      text: "A writer left 1 hidden",
+      action: { label: "Delete", name: "Delete the hidden note" },
+    });
+    // Those still here first: once they're revealed, Delete for the rest.
+    expect(
+      pickStatus({ ...NONE, privateWriting: { ...off, hidden: 1, gone: 2 } }, compact)?.action.label
+    ).toBe("Reveal");
+    expect(pickStatus({ ...NONE, privateWriting: off }, compact)).toBeNull();
+    // Nobody else is told: it's a facilitator's to clear.
+    expect(
+      pickStatus({ ...NONE, privateWriting: { ...off, facilitator: false, gone: 2 } }, compact)
+    ).toBeNull();
+  });
+
+  it("as it ends, everyone who saw it hears Notes revealed, a facilitator before what it left hidden", () => {
+    const told = { ...running, on: false, revealed: true, hidden: 0, gone: 0 };
+    for (const pw of [told, { ...told, facilitator: false }, { ...told, canWrite: false }]) {
+      expect(pickStatus({ ...NONE, privateWriting: pw }, compact)).toEqual({
+        id: "privateWriting",
+        text: NOTES_REVEALED,
+        action: { label: "OK", name: "OK, dismiss" },
+        announce: NOTES_REVEALED,
+      });
+    }
+    expect(pickStatus({ ...NONE, privateWriting: { ...told, gone: 2 } }, compact)?.text).toBe(
+      NOTES_REVEALED
+    );
+  });
+
+  it("on, it comes under the session timer's last minute and the modes over it, and over a dot vote, the selection, a tool and a tag filter", () => {
+    // The choice (and why) is in lib/pick-status's comment: it lasts
+    // minutes, as a dot vote does, and the two never run together.
+    const order: string[] = [];
+    let input: BoardStatusInput = {
+      ...ALL,
+      reconnect: "end",
+      timesUp: { label: "Retro" },
+      note: { text: "Already tidy" },
+      frameAlone: true,
+      sessionTimer: { leftMs: 42_000, endsAt: 1_000_042_000 },
+      privateWriting: running,
+      dotVote: voter,
+    };
+    const clear: Record<string, Partial<BoardStatusInput>> = {
+      reconnect: { reconnect: null },
+      connector: { connector: null },
+      voice: { voice: null },
+      timesUp: { timesUp: null },
+      note: { note: null },
+      following: { following: null },
+      spotlight: { spotlight: false },
+      frameAlone: { frameAlone: false },
+      selectMore: { selectMore: false },
+      sessionTimer: { sessionTimer: null },
+      privateWriting: { privateWriting: null },
+      dotVote: { dotVote: null },
+      selection: { selectionCount: 0 },
+      tool: { armedTool: null },
+      tagFilter: { tagFilter: [] },
+    };
+    for (;;) {
+      const status = pickStatus(input, compact);
+      if (!status) break;
+      order.push(status.id);
+      input = { ...input, ...clear[status.id] };
+    }
+    expect(order).toEqual([
+      "reconnect",
+      "connector",
+      "voice",
+      "timesUp",
+      "note",
+      "following",
+      "spotlight",
+      "frameAlone",
+      "selectMore",
+      "sessionTimer",
+      "privateWriting",
+      "dotVote",
+      "selection",
+      "tool",
+      "tagFilter",
+    ]);
+  });
+
+  it("what it left hidden waits under a dot vote, and over the selection", () => {
+    const left = { ...running, on: false, hidden: 0, gone: 2 };
+    const facilitator = { ...voter, facilitator: true };
+    expect(pickStatus({ ...NONE, privateWriting: left, dotVote: facilitator }, compact)?.id).toBe(
+      "dotVote"
+    );
+    expect(pickStatus({ ...NONE, privateWriting: left, selectionCount: 1 }, compact)?.id).toBe(
+      "privateWriting"
+    );
+    expect(
+      pickStatus({ ...NONE, privateWriting: left, note: { text: "Already tidy" } }, compact)?.id
+    ).toBe("note");
+  });
+
+  it("shows on wider screens too, with a mouse or a finger, and keeps the slot under a mouse's connector banner", () => {
+    for (const opts of [{ compact: false }, { compact: false, coarse: true }]) {
+      expect(pickStatus({ ...NONE, privateWriting: running, selectionCount: 2 }, opts)?.text).toBe(
+        "Writing · 14 hidden"
+      );
+      expect(pickStatus({ ...NONE, privateWriting: writer }, opts)?.id).toBe("privateWriting");
+    }
+    const wide = { compact: false };
+    // Its Reveal is the run's way on: a mouse's connector banner stands
+    // above the slot instead (PR 17), as over a dot vote.
+    for (const from of [false, true]) {
+      expect(pickStatus({ ...NONE, privateWriting: running, connector: { from } }, wide)).toEqual(
+        pickStatus({ ...NONE, privateWriting: running }, wide)
+      );
+      expect(
+        pickStatus(
+          {
+            ...NONE,
+            privateWriting: { ...running, on: false, hidden: 0, gone: 2 },
+            connector: { from },
+          },
+          wide
+        )?.id
+      ).toBe("privateWriting");
+    }
+    expect(
+      pickStatus(
+        { ...NONE, privateWriting: running, connector: { from: false } },
+        { ...wide, coarse: true }
+      )?.id
+    ).toBe("connector");
+  });
+
+  it("keeps off the slides while presenting", () => {
+    expect(pickStatus({ ...NONE, privateWriting: running, presenting: true }, compact)).toBeNull();
   });
 });
