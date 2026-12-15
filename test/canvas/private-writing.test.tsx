@@ -96,6 +96,7 @@ import {
   useBoardSessionStore,
 } from "@/lib/whiteboard/session-store";
 import { describeSelection } from "@/lib/whiteboard/search";
+import { readClipboardObjects } from "@/lib/whiteboard/clipboard";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
 import { FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
 import {
@@ -1179,6 +1180,32 @@ describe("on the board", () => {
       expect(copies).toHaveLength(1);
       // The copy is mine, and as private as anything I write now.
       expect(copies[0]).toMatchObject({ content: SECRET, privateBy: "owner" });
+    });
+
+    it("a copy and a cut leave a teammate's note out too, and say so: the cut leaves it on the board", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(() => void startPrivateWriting());
+      writeSticky("m1", SECRET);
+      const { result } = renderHook(() => useOpenCanvasActions());
+      for (const action of ["copy", "cut"] as const) {
+        dismissBoardNote();
+        act(() => useCanvasStore.getState().setSelection(["h1", "m1"]));
+        await act(async () => {
+          result.current?.[action]();
+          await Promise.resolve();
+        });
+        expect(getBoardNote()?.text, action).toBe(HIDDEN_COPY_NOTE);
+        // What a paste would bring: mine alone.
+        const copied = await readClipboardObjects(BOARD);
+        expect(copied, action).toHaveLength(1);
+        expect(copied[0]).toMatchObject({ type: "sticky", content: SECRET });
+        // Sam's stays where it is.
+        expect(find("h1"), action).toBeDefined();
+      }
+      // The cut took mine off the board, and only mine.
+      expect(find("m1")).toBeUndefined();
+      expect(find("pub")).toBeDefined();
     });
 
     it("its sheet, once off: Reveal for notes whose writers are here, Delete for those whose writers left", async () => {
