@@ -320,7 +320,7 @@ describe("a 300-object board draws only what changes", () => {
     act(() => void setMyDots(me, { s1: 1 }));
     expect(Array.from(renders.keys())).toEqual(["s1"]);
     expect(
-      objectEl("s2").querySelector('[aria-label="Add a dot to Idea 2, 2 left"]')
+      objectEl("s2").querySelector('[aria-label="0 of your dots on Idea 2, add one, 2 left"]')
     ).not.toBeNull();
     renders.clear();
     // A click on another's button: that one.

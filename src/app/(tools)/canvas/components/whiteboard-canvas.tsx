@@ -1176,8 +1176,23 @@ export function WhiteboardCanvas({
   });
   useCardDetailShortcut({ selection, objectsById, cardDetailId, setCardDetailId, readOnly });
 
-  // Spoken selection (and any message announced from outside the board).
-  const selectionAnnouncement = useBoardAnnouncer(selection, objectsById, selectionAuthor);
+  // Spoken selection (and any message announced from outside the board),
+  // with the count a dot vote shows on the one sticky selected: everyone's
+  // once revealed, none before (the dots there are this person's own,
+  // which its buttons name); else its stamped count.
+  const oneSelected = selection.length === 1 ? selection[0] : null;
+  const selectionVotes =
+    oneSelected !== null && dotVote.view?.counts.has(oneSelected)
+      ? dotVote.vote?.revealed
+        ? dotVote.view.counts.get(oneSelected)
+        : 0
+      : undefined;
+  const selectionAnnouncement = useBoardAnnouncer(
+    selection,
+    objectsById,
+    selectionAuthor,
+    selectionVotes
+  );
 
   // Hand focus back to the board when an inline editor closes with
   // Enter / Esc. The editor unmounts while focused, focus drops to

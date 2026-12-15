@@ -89,6 +89,7 @@ import {
   useBoardSessionStore,
 } from "@/lib/whiteboard/session-store";
 import { isValidObject } from "@/lib/whiteboard/object-validator";
+import { describeSelection } from "@/lib/whiteboard/search";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
@@ -332,6 +333,22 @@ describe("the record's vote", () => {
     expect(stampValue(0)).toBeUndefined();
     expect(stampValue(4)).toBe(4);
     expect(stampValue(5000)).toBe(999);
+  });
+
+  it("a selected sticky says the count it shows: its stamp, or what a vote covering it shows", () => {
+    expect(describeSelection([sticky("a", { dotVotes: 5 })])).toBe(
+      "Sticky note: Idea A, 5 votes, selected"
+    );
+    expect(describeSelection([sticky("a", { dotVotes: 1, locked: true })])).toBe(
+      "Sticky note: Idea A, 1 vote, locked, selected"
+    );
+    // A vote covering it, before its reveal: no count; once revealed, the room's.
+    expect(describeSelection([sticky("a", { dotVotes: 5 })], null, 0)).toBe(
+      "Sticky note: Idea A, selected"
+    );
+    expect(describeSelection([sticky("a")], "Sam", 3)).toBe(
+      "Sticky note: Idea A, 3 votes, by Sam, selected"
+    );
   });
 
   it("names one stamper: the revealer who edits, else the owner here, else the lowest editor facilitator here", () => {
@@ -690,7 +707,9 @@ describe("on the board", () => {
       expect(screen.queryByTestId("dot-vote-sheet")).toBeNull();
       // Dot buttons on the two it covers only.
       expect(
-        within(objectEl("a")).getByRole("button", { name: "Add a dot to Idea A, 4 left" })
+        within(objectEl("a")).getByRole("button", {
+          name: "0 of your dots on Idea A, add one, 4 left",
+        })
       ).toBeTruthy();
       expect(within(objectEl("c")).queryByRole("button", { name: /dot/ })).toBeNull();
     });
@@ -702,21 +721,26 @@ describe("on the board", () => {
         () =>
           void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
       );
-      const add = () => within(objectEl("a")).getByRole("button", { name: /^Add a dot to Idea A/ });
-      expect(add()).toHaveAccessibleName("Add a dot to Idea A, 3 left");
+      const add = () =>
+        within(objectEl("a")).getByRole("button", { name: / of your dots on Idea A, add one/ });
+      expect(add()).toHaveAccessibleName("0 of your dots on Idea A, add one, 3 left");
       expect(add()).toHaveTextContent("●0");
       expect(add()).toHaveAttribute("data-board-control");
       fireEvent.click(add());
       fireEvent.click(add());
-      expect(add()).toHaveAccessibleName("Add a dot to Idea A, 1 left");
+      expect(add()).toHaveAccessibleName("2 of your dots on Idea A, add one, 1 left");
       expect(add()).toHaveTextContent("●2");
       // Another note's says the dots left too.
       expect(
-        within(objectEl("b")).getByRole("button", { name: "Add a dot to Idea B, 1 left" })
+        within(objectEl("b")).getByRole("button", {
+          name: "0 of your dots on Idea B, add one, 1 left",
+        })
       ).toBeTruthy();
       fireEvent.click(add(), { shiftKey: true });
       expect(add()).toHaveTextContent("●1");
-      fireEvent.click(within(objectEl("a")).getByRole("button", { name: "Take a dot off Idea A" }));
+      fireEvent.click(
+        within(objectEl("a")).getByRole("button", { name: "Take a dot off Idea A, 1 on it" })
+      );
       expect(add()).toHaveTextContent("●0");
       expect(within(objectEl("a")).queryByRole("button", { name: /^Take a dot off/ })).toBeNull();
       // The press is the button's: the note isn't selected.
@@ -735,7 +759,7 @@ describe("on the board", () => {
           void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
       );
       const add = (id: string) =>
-        within(objectEl(id)).getByRole("button", { name: /^Add a dot to/ });
+        within(objectEl(id)).getByRole("button", { name: / of your dots on .*, add one/ });
       const take = (id: string) =>
         within(objectEl(id)).getByRole("button", { name: /^Take a dot off/ });
       const tab = (shiftKey = false) =>
@@ -796,7 +820,8 @@ describe("on the board", () => {
         () =>
           void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
       );
-      const add = () => within(objectEl("a")).getByRole("button", { name: /^Add a dot to/ });
+      const add = () =>
+        within(objectEl("a")).getByRole("button", { name: / of your dots on .*, add one/ });
       fireEvent.click(add());
       const take = within(objectEl("a")).getByRole("button", { name: /^Take a dot off/ });
       act(() => take.focus());
@@ -848,13 +873,21 @@ describe("on the board", () => {
       });
       await run(channel, 30);
       expect(
-        within(objectEl("b")).getByRole("button", { name: /^Add a dot to Idea B/ })
+        within(objectEl("b")).getByRole("button", { name: / of your dots on Idea B, add one/ })
       ).toHaveTextContent("●0");
       expect(within(objectEl("b")).queryByRole("img", { name: /votes?$/ })).toBeNull();
       expect(slot()).toHaveTextContent("1 of 2 voted · 3 left");
+      // Selected before the reveal, a sticky says no count: the dots there are mine.
+      const liveRegion = () => board().querySelector('[role="status"]') as HTMLElement;
+      act(() => useCanvasStore.getState().setSelection(["b"]));
+      expect(liveRegion()).toHaveTextContent(/^Sticky note: Idea B, selected$/);
       fireEvent.click(within(slot()).getByRole("button", { name: "Reveal everyone's votes" }));
       expect(vote()).toMatchObject({ revealed: true, stamper: "owner" });
       expect(within(objectEl("b")).getByRole("img", { name: "2 votes" })).toHaveTextContent("●2");
+      // Once revealed, it says its count.
+      act(() => useCanvasStore.getState().setSelection([]));
+      act(() => useCanvasStore.getState().setSelection(["b"]));
+      expect(liveRegion()).toHaveTextContent("Sticky note: Idea B, 2 votes, selected");
       expect(within(objectEl("b")).queryByRole("button", { name: /dot/ })).toBeNull();
       expect(slot()).toHaveTextContent("Votes revealed");
       await run(channel, STAMP_SETTLE_MS + 200);
@@ -965,13 +998,17 @@ describe("on the board", () => {
       expect(slot()).toHaveAttribute("data-status", "dotVote");
       expect(slot()).toHaveTextContent("0 of 1 voted · 3 left");
       // A fingertip's 44 px for each dot button, at any zoom.
-      const add = within(objectEl("a")).getByRole("button", { name: /^Add a dot to Idea A/ });
+      const add = within(objectEl("a")).getByRole("button", {
+        name: / of your dots on Idea A, add one/,
+      });
       expect(add).toHaveClass(
         "pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))]",
         "pointer-coarse:before:w-[max(100%,44px/var(--board-zoom,1))]"
       );
       fireEvent.click(add);
-      const take = within(objectEl("a")).getByRole("button", { name: "Take a dot off Idea A" });
+      const take = within(objectEl("a")).getByRole("button", {
+        name: "Take a dot off Idea A, 1 on it",
+      });
       expect(take.className).toContain("pointer-coarse:before:");
       expect(add.className).toContain("pointer-coarse:before:");
     });
@@ -1010,7 +1047,9 @@ describe("on the board", () => {
       const { channel, sends } = openBoard({ as: "cora", bottomRow: true });
       await ownerWithVote(channel);
       expect(slot()).toHaveTextContent("Voting · 3 left");
-      fireEvent.click(within(objectEl("a")).getByRole("button", { name: /^Add a dot to Idea A/ }));
+      fireEvent.click(
+        within(objectEl("a")).getByRole("button", { name: / of your dots on Idea A, add one/ })
+      );
       expect(slot()).toHaveTextContent("Voting · 2 left");
       await run(channel, 30);
       expect(ballotsSent(sends, "cora").map((b) => b.dots)).toEqual([{ a: 1 }]);
@@ -1019,7 +1058,7 @@ describe("on the board", () => {
       expect(slot()).toHaveTextContent("Dot vote on");
       fireEvent.click(within(slot()).getByRole("button", { name: "Vote, change your dots" }));
       expect(
-        within(objectEl("a")).getByRole("button", { name: /^Add a dot to Idea A/ })
+        within(objectEl("a")).getByRole("button", { name: / of your dots on Idea A, add one/ })
       ).toHaveTextContent("●1");
     });
 

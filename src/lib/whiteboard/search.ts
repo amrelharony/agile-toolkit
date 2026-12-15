@@ -298,26 +298,35 @@ function objectName(o: WhiteboardObject): string {
  * locked". Canvas objects are pointer surfaces inside the board's
  * role="application", so screen-reader users learn what Tab selected
  * through the selection live region rather than from the DOM.
+ *
+ * A sticky says the dot-vote count it shows ("Sticky note: Ship it, 5
+ * votes"): `votes` where the board says what that is (a dot vote covering
+ * it), else its stamped count (`dotVotes`).
  */
-export function describeObject(o: WhiteboardObject): string {
+export function describeObject(o: WhiteboardObject, votes?: number): string {
   const kind = OBJECT_KIND_LABEL[o.type] ?? "Object";
   const name = objectName(o).replace(/\s+/g, " ").trim();
   const clipped = name.length > 80 ? `${name.slice(0, 79)}…` : name;
-  return `${kind}${clipped ? `: ${clipped}` : ""}${o.locked ? ", locked" : ""}`;
+  const count = votes ?? (o.type === "sticky" ? (o.dotVotes ?? 0) : 0);
+  const said = count > 0 ? `, ${count} vote${count === 1 ? "" : "s"}` : "";
+  return `${kind}${clipped ? `: ${clipped}` : ""}${said}${o.locked ? ", locked" : ""}`;
 }
 
 /**
  * Live-region text for the current selection ("" when nothing is
  * selected). `author`: who wrote the one object selected, where the board
- * says so ("Sticky note: Ship it, by Sam, selected").
+ * says so ("Sticky note: Ship it, by Sam, selected"). `votes`: the dot-vote
+ * count the one sticky selected shows, where a vote covers it
+ * (describeObject).
  */
 export function describeSelection(
   selected: readonly WhiteboardObject[],
-  author?: string | null
+  author?: string | null,
+  votes?: number
 ): string {
   if (selected.length === 0) return "";
   if (selected.length === 1) {
-    return `${describeObject(selected[0])}${author ? `, by ${author}` : ""}, selected`;
+    return `${describeObject(selected[0], votes)}${author ? `, by ${author}` : ""}, selected`;
   }
   return `${selected.length} objects selected`;
 }

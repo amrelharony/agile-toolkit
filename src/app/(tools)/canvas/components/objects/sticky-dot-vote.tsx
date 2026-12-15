@@ -159,6 +159,8 @@ function DotRow({
   }, []);
   const { left, cast } = keys;
   const leftWords = left === 0 ? "none left" : `${left} left`;
+  // Its name starts with what it shows, the dots on it (WCAG 2.5.3).
+  const addName = `${mine} of your dots on ${title}, add one, ${leftWords}`;
   return (
     // Its presses are the buttons', never the note's (a drag, a select).
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
@@ -178,7 +180,7 @@ function DotRow({
           tabIndex={-1}
           data-board-control
           className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
-          aria-label={`Take a dot off ${title}`}
+          aria-label={`Take a dot off ${title}, ${mine} on it`}
           title="Take a dot off"
           onClick={(e) => {
             // The last one: this button goes, so focus on it moves to
@@ -200,7 +202,7 @@ function DotRow({
         data-board-control
         data-dot-add
         className={mine > 0 ? WORLD_TOUCH_HIT_PAIR_SECOND_CLASS : WORLD_FOOT_TOUCH_HIT_CLASS}
-        aria-label={`Add a dot to ${title}, ${leftWords}`}
+        aria-label={addName}
         title="Add a dot (Shift-click takes one off)"
         onClick={(e) => cast(id, e.shiftKey ? -1 : 1)}
         style={PILL}
