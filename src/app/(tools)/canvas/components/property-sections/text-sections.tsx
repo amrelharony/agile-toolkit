@@ -20,7 +20,7 @@ import type {
   WhiteboardSticky,
   WhiteboardText,
 } from "@/lib/stores/workspace-types";
-import { stickyAutoFontSize, stickyFontSize } from "../../lib/sticky-font";
+import { stickyDrawnFontSize } from "../../lib/fit-text";
 import {
   FONT_FAMILIES,
   FONT_SIZE_MAX,
@@ -63,9 +63,9 @@ export function TextColorSection({ sel, onPatch }: SectionProps) {
 
 type SizeValue = "auto" | FontSizeStepId;
 
-/** The size a sticky or a text draws its text at. */
+/** The size a sticky or a text draws its text at (a sticky's long text fit: lib/fit-text). */
 function drawnFontSize(o: WhiteboardSticky | WhiteboardText): number {
-  return o.type === "sticky" ? stickyFontSize(o) : o.fontSize;
+  return o.type === "sticky" ? stickyDrawnFontSize(o) : o.fontSize;
 }
 
 /** What the size control shows for a selection of stickies and texts. */
@@ -94,14 +94,15 @@ export function readTextSize(targets: readonly (WhiteboardSticky | WhiteboardTex
  * Text size: Auto, S, M, L and XL, then a custom size. Auto (stickies only:
  * a text's size is required) clears `fontSize`, so the note scales its
  * text again, and is marked whenever a sticky has no size of its own; its
- * tooltip says what that draws at (lib/sticky-font). A size off the steps
- * shows as "Custom n" on the stepper, which reaches 10 to 96 px.
+ * tooltip says what that draws at (lib/sticky-font), long text's smaller
+ * size to fit included (lib/fit-text). A size off the steps shows as
+ * "Custom n" on the stepper, which reaches 10 to 96 px.
  */
 export function SizeSection({ sel, onPatch }: SectionProps) {
   const { stickies, texts } = sel;
   const targets = [...stickies, ...texts];
   const { value, custom, drawn } = readTextSize(targets);
-  const autos = stickies.map((o) => stickyAutoFontSize(o.w, o.h));
+  const autos = stickies.map((o) => stickyDrawnFontSize(o, true));
   const lo = Math.min(...autos);
   const hi = Math.max(...autos);
   const options: SegmentedOption<SizeValue>[] = FONT_SIZE_STEPS.map((s) => ({

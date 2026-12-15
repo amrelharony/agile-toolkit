@@ -70,6 +70,11 @@ import {
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { FORCE_COMPACT_ATTR, FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
+import {
+  QUICK_ADD_COARSE,
+  QUICK_ADD_FINE,
+  quickAddButtons,
+} from "@/app/(tools)/canvas/components/sticky-quick-add";
 
 const BOARD = "board-handles";
 const realMatchMedia = window.matchMedia;
@@ -917,6 +922,87 @@ describe("a finger's rotation knob by the top bar", () => {
     select("s");
     const offset = coarse ? HANDLE_REACH_COARSE.above : 24 + 6;
     expect(knobTop()).toBe(90 - offset);
+  });
+});
+
+describe("a sticky's + buttons, outside the handles' reach", () => {
+  const box = { x: 100, y: 100, w: 200, h: 160 };
+  const quickAdd = () => Array.from(document.querySelectorAll<HTMLElement>("[data-quick-add]"));
+  /** Whether two boxes share any of their area. */
+  const meet = (
+    a: { x: number; y: number; w: number; h: number },
+    b: { x: number; y: number; w: number; h: number }
+  ) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  it("a finger's: one 44 px + below, past the 44 px handle targets and the knob under it", () => {
+    const [plus] = quickAddButtons(box, { coarse: true });
+    expect(plus).toMatchObject({ dir: "below", size: QUICK_ADD_COARSE });
+    expect(plus.y).toBeGreaterThanOrEqual(box.y + box.h + HANDLE_REACH_COARSE.below);
+    for (const id of ALL_HANDLES) {
+      const p = handlePoint(box, id);
+      const target = {
+        x: p.x - HANDLE_HIT_COARSE / 2,
+        y: p.y - HANDLE_HIT_COARSE / 2,
+        w: HANDLE_HIT_COARSE,
+        h: HANDLE_HIT_COARSE,
+      };
+      expect(meet({ x: plus.x, y: plus.y, w: plus.size, h: plus.size }, target)).toBe(false);
+    }
+    // The knob under the selection reaches HANDLE_REACH_COARSE.above out of it.
+    const [under] = quickAddButtons(box, { coarse: true, knobUnder: true });
+    expect(under.y).toBeGreaterThanOrEqual(box.y + box.h + HANDLE_REACH_COARSE.above);
+    // And under the property bar when it has come down there.
+    const [pastBar] = quickAddButtons(box, {
+      coarse: true,
+      barBelow: { top: 270, bottom: 330 },
+    });
+    expect(pastBar.y).toBeGreaterThanOrEqual(330);
+  });
+
+  it("a mouse's: three 20 px +, right, below and left, clear of the 8 px squares", () => {
+    const buttons = quickAddButtons(box, { coarse: false });
+    expect(buttons.map((b) => b.dir)).toEqual(["right", "below", "left"]);
+    for (const b of buttons) {
+      expect(b.size).toBe(QUICK_ADD_FINE);
+      for (const id of ALL_HANDLES) {
+        const p = handlePoint(box, id);
+        expect(
+          meet({ x: b.x, y: b.y, w: b.size, h: b.size }, { x: p.x - 4, y: p.y - 4, w: 8, h: 8 })
+        ).toBe(false);
+        // Both under 24 px: their centres 24 px apart or more (WCAG 2.5.8).
+        const centre = { x: b.x + b.size / 2, y: b.y + b.size / 2 };
+        expect(Math.hypot(centre.x - p.x, centre.y - p.y)).toBeGreaterThanOrEqual(24);
+      }
+    }
+  });
+
+  it("on the board: a finger's one + under a sticky, on the handles' layer, none for a text", () => {
+    stubPointer(true);
+    renderBoard([
+      stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 200, w: 200, h: 160 }),
+      textFixture({ id: "t", boardId: BOARD, x: 400, y: 200 }),
+    ]);
+    select("s");
+    const [plus] = quickAdd();
+    expect(quickAdd()).toHaveLength(1);
+    expect(plus).toHaveAttribute("aria-label", "Add sticky below");
+    expect(px(plus.style.width)).toBe(QUICK_ADD_COARSE);
+    expect(px(plus.style.top)).toBeGreaterThanOrEqual(360 + HANDLE_REACH_COARSE.below);
+    expect(plus.style.zIndex).toBe(String(BOARD_Z.handles));
+    select("t");
+    expect(quickAdd()).toHaveLength(0);
+  });
+
+  it("hides while the sticky is dragged", () => {
+    renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 200, w: 200, h: 160 })]);
+    select("s");
+    expect(quickAdd()).toHaveLength(3);
+    press(document.querySelector('[data-canvas-object-id="s"]')!, "mouse", 200, 280);
+    move("mouse", 210, 290);
+    move("mouse", 260, 330);
+    expect(quickAdd()).toHaveLength(0);
+    lift("mouse", 260, 330);
+    expect(quickAdd()).toHaveLength(3);
   });
 });
 

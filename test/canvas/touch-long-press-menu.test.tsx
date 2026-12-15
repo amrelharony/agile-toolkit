@@ -6,7 +6,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
  * The long-press menu (mobile audit #1): a held finger dispatched a
  * `contextmenu` nothing listened for. It's now marked as a long-press and
  * opens a menu at the touch point whose items call the board's shortcut
- * handlers. A mouse right-click still gets the browser's own menu.
+ * handlers: the object menu, the same list a mouse's right-click opens
+ * (object-menu-desktop.test).
  */
 
 // The pinch recognisers aren't under test here.
@@ -19,6 +20,7 @@ import {
 import type { CanvasObjectActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import {
   CanvasObjectMenu,
+  TOUCH_MENU_HEIGHT,
   objectMenuSide,
 } from "@/app/(tools)/canvas/components/canvas-object-menu";
 import {
@@ -205,20 +207,29 @@ function MenuHarness(props: {
 
 const longPress = () => act(() => dispatchCanvasLongPress(screen.getByTestId("item"), 50, 60));
 
+/** A menu row's own words, without the key printed at its end. */
+const rowLabel = (el: Element) =>
+  Array.from(el.childNodes)
+    .filter((n) => n.nodeType === Node.TEXT_NODE)
+    .map((n) => n.textContent)
+    .join("");
+
 describe("objectMenuSide", () => {
   it("opens above the finger when the whole menu fits above or below it", () => {
-    // Portrait phones: room above (or below, where Radix flips it).
-    expect(objectMenuSide(400, 640)).toBe("top");
+    // Ten 44 px rows (the object menu's list) and their separators.
+    expect(TOUCH_MENU_HEIGHT).toBe(493);
+    // A portrait tablet: room above (or below, where Radix flips it).
+    expect(objectMenuSide(600, 1024)).toBe("top");
     expect(objectMenuSide(120, 915)).toBe("top");
-    expect(objectMenuSide(320, 640)).toBe("top");
+    expect(objectMenuSide(520, 1024)).toBe("top");
   });
 
-  it("opens beside the finger on a landscape phone, so Delete isn't scrolled away", () => {
-    // 812x375: about 170 px above and below the middle; the menu is ~290.
+  it("opens beside the finger on a short screen, so Delete isn't scrolled away", () => {
+    // A landscape tablet's middle: about 380 px above and below.
+    expect(objectMenuSide(384, 768)).toBe("right");
     expect(objectMenuSide(187, 375)).toBe("right");
-    expect(objectMenuSide(100, 375)).toBe("right");
     // Near the top of the same screen it fits below, where Radix flips it.
-    expect(objectMenuSide(40, 375)).toBe("top");
+    expect(objectMenuSide(40, 768)).toBe("top");
   });
 });
 
@@ -232,16 +243,13 @@ describe("CanvasObjectMenu", () => {
     // Above the board's selection handles and property bar (z 9997–9999).
     expect(menu.style.zIndex).toBe("10000");
     const items = within(menu).getAllByRole("menuitem");
-    expect(items.map((i) => i.textContent)).toEqual([
-      "Duplicate",
-      "Copy",
-      "Bring to front",
-      "Send to back",
-      "Lock",
-      "Delete",
-    ]);
-    // Every row reaches 44 px on touch.
+    // The rows the board has handlers for; the moves under Arrange.
+    expect(items.map(rowLabel)).toEqual(["Copy", "Duplicate", "Arrange", "Lock", "Delete"]);
+    // Every row reaches 44 px on touch, where its key isn't printed.
     for (const item of items) expect(item).toHaveClass("pointer-coarse:min-h-11");
+    const key = within(items[0]).getByText("Ctrl+C");
+    expect(key).toHaveClass("pointer-coarse:hidden");
+    expect(items[0]).toHaveAttribute("aria-keyshortcuts", "Control+C");
   });
 
   it("runs the shared handler for each pick", () => {
@@ -251,13 +259,19 @@ describe("CanvasObjectMenu", () => {
       longPress();
       fireEvent.click(screen.getByRole("menuitem", { name }));
     };
+    // Arrange's rows are a level down: a tap on it opens them.
+    const arrange = (name: string) => {
+      longPress();
+      fireEvent.click(screen.getByRole("menuitem", { name: "Arrange" }));
+      fireEvent.click(screen.getByRole("menuitem", { name }));
+    };
     pick("Delete");
     expect(actions.deleteSelected).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     pick("Duplicate");
     pick("Copy");
-    pick("Bring to front");
-    pick("Send to back");
+    arrange("Bring to front");
+    arrange("Send to back");
     pick("Lock");
     expect(actions.duplicate).toHaveBeenCalledTimes(1);
     expect(actions.copy).toHaveBeenCalledTimes(1);
@@ -278,7 +292,7 @@ describe("CanvasObjectMenu", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 
-  it("leaves a mouse right-click to the browser (desktop unchanged)", () => {
+  it("leaves a mouse's right-click on bare board to the browser, with no board menu", () => {
     render(<MenuHarness actions={fakeActions()} />);
     const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
     act(() => {
@@ -430,6 +444,25 @@ describe("BoardContextMenu", () => {
 
     it("measures an editor's menu: nine 44 px rows, six reactions wide", () => {
       expect(menu).toEqual({ width: 274, height: 431 });
+    });
+
+    it("counts a facilitator's Session timer… row: beside the finger where only a shorter menu fits above", () => {
+      // Its 44 px row and a separator.
+      expect(boardMenuSize("editor", { sessionTimer: true })).toEqual({
+        width: 274,
+        height: 431 + 44 + 9,
+      });
+      expect(boardMenuSize("viewer", { sessionTimer: true }).height).toBe(
+        boardMenuSize("viewer").height + 53
+      );
+      // 434 px above the finger: an editor's 431 px menu fits there, a
+      // facilitator's 484 doesn't, and opens beside it instead.
+      const board = { left: 200, top: 150, width: 1100, height: 700 };
+      const screen = { width: 1440, height: 900 };
+      expect(boardMenuPlacement("editor", at(700, 660), board, screen).side).toBe("top");
+      expect(
+        boardMenuPlacement("editor", at(700, 660), board, screen, undefined, { sessionTimer: true })
+      ).toEqual({ side: "right", within: "board" });
     });
 
     it("opens above the finger inside the board, clear of its chrome, on a desktop", () => {

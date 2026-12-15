@@ -17,7 +17,7 @@ import { CommentDrawer } from "./comment-drawer";
 import { CardDetailModal } from "./card-detail-modal";
 import { BoardSurface } from "./board-portal-host";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { toast } from "@/lib/utils/toast";
+import { sayBoardNote } from "../lib/board-note";
 import { isSprintBoard, liveContainerOf, liveLockNote } from "../lib/live-boards";
 import { writeLiveCardEdit } from "../lib/live-card-writer";
 import type { CanvasUndoEffect } from "../use-undo-stack";
@@ -112,13 +112,13 @@ export function CanvasModals(props: {
 
   // A live card that can't be edited here (a story map card, a closed
   // sprint's card) says where to change it instead of opening a form
-  // whose Save would do nothing.
+  // whose Save would do nothing (a board note, lib/board-note).
   const sprints = useWorkspaceStore((s) => s.sprints);
   const detailBoard = cardDetailId ? liveContainerOf(cardDetailId, objectsById) : null;
   const lockNote = detailBoard ? liveLockNote(detailBoard, sprints) : null;
   useEffect(() => {
     if (!lockNote) return;
-    toast.info(lockNote);
+    sayBoardNote(lockNote);
     setCardDetailId(null);
   }, [lockNote, setCardDetailId]);
 

@@ -3,20 +3,57 @@
 /**
  * Kanban-frame object view. Extracted verbatim from object-renderer's
  * `case "kanban"` — a dashed frame with column dividers + labels.
+ *
+ * A plain kanban's name and column names are its own to edit: a
+ * double-click on its name tab or body renames the kanban, one on a
+ * column's name renames that column (the board passes the point, and a
+ * finger's double-tap on the names' band does too: lib/kanban-columns).
+ * Each column ends in "+ Add card", which makes a card in it with its
+ * title open. A Sprint board's name, columns and cards are its sprint's
+ * (lib/live-boards): it gets none of these.
  */
 
-import React from "react";
-import type { WhiteboardKanbanFrame } from "@/lib/stores/workspace-types";
-import { KANBAN_HEADER_HIT_CLASS } from "../../lib/touch-hit";
-import { LockBadge } from "./object-render-primitives";
+import React, { useEffect, useRef, useState } from "react";
+import type { WhiteboardKanbanFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { MAX_SHORT_LEN, MAX_TITLE_LEN } from "@/lib/whiteboard/object-validator";
+import { KANBAN_HEADER_HIT_CLASS, WORLD_ROW_TOUCH_HIT_CLASS } from "../../lib/touch-hit";
+import {
+  KANBAN_HEADER_PX,
+  columnLabel,
+  columnWidth,
+  isPlainKanban,
+  kanbanPartAt,
+  renameColumnPatch,
+} from "../../lib/kanban-columns";
+import { useCanvasStore } from "../../use-canvas-store";
+import { InlineEditor, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
+
+/** A press on a control of its own is the control's: no drag, no edit from a quick second press. */
+const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 
 export function KanbanObject({
   object: o,
   selected,
+  editing = false,
+  readOnly = false,
   onPointerDown,
-}: ObjectViewBaseProps & { object: WhiteboardKanbanFrame }) {
+  onDoubleClick,
+  onCommitEdit,
+  onMutate,
+  onAddCard,
+}: ObjectViewBaseProps & {
+  object: WhiteboardKanbanFrame;
+  /** A viewer's board: no "+ Add card". */
+  readOnly?: boolean;
+  onMutate?: (id: string, patch: Partial<WhiteboardObject>) => void;
+  /** "+ Add card" at the foot of column `col`. */
+  onAddCard?: (id: string, col: number) => void;
+}) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
+  const plain = isPlainKanban(o);
+  const n = o.columns.length;
+  const colW = columnWidth(o);
   const selectionStyle = selected
     ? {
         boxShadow:
@@ -24,13 +61,57 @@ export function KanbanObject({
       }
     : undefined;
 
+  // What an edit opens: the column name under the board's edit point (a
+  // double-click's or a double-tap's, read once, as a table reads its
+  // cell's), else the kanban's own name.
+  const [part, setPart] = useState<"name" | number | null>(null);
+  // One commit per edit: Enter's, not a blur's after it as well.
+  const committedRef = useRef(false);
+  useEffect(() => {
+    committedRef.current = false;
+    if (!editing) {
+      setPart(null);
+      return;
+    }
+    const { editPoint, setEditPoint, camera } = useCanvasStore.getState();
+    if (editPoint && editPoint.id === o.id) {
+      setEditPoint(null);
+      setPart(kanbanPartAt(o, editPoint, camera.zoom));
+    } else {
+      setPart("name");
+    }
+    // Only the edit flag starts it; the rest is read as it starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
+  const editingName = editing && part === "name";
+  const editingColumn = editing && typeof part === "number" ? part : null;
+
+  const commitName = (text: string) => {
+    if (committedRef.current) return;
+    committedRef.current = true;
+    onCommitEdit?.(o.id, text);
+  };
+  // A column's name is the kanban's, saved as one change; the edit then
+  // ends as any does (its name unchanged, so no second step).
+  const commitColumn = (i: number, text: string) => {
+    if (committedRef.current) return;
+    committedRef.current = true;
+    const patch = renameColumnPatch(o, i, text);
+    if (patch) onMutate?.(o.id, patch as Partial<WhiteboardObject>);
+    onCommitEdit?.(o.id, o.label ?? "");
+  };
+
   // Kanban frames render like Frame but with column dividers; we
   // reuse the existing frame logic by short-circuiting here.
   return (
+    // Pointer surface only: keyboard users select objects with Tab and
+    // edit with Enter on the board (role="application"), as a frame's.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       data-canvas-object-kind="kanban"
       data-canvas-object-id={o.id}
-      onPointerDown={handle}
+      onPointerDown={editing ? undefined : handle}
+      onDoubleClick={plain ? () => onDoubleClick?.(o.id) : undefined}
       style={{
         position: "absolute",
         left: 0,
@@ -59,22 +140,37 @@ export function KanbanObject({
           background: "#0b0f17",
           padding: "1px 6px",
           borderRadius: 3,
+          ...(editingName ? { minWidth: 140, minHeight: 20 } : null),
         }}
+        onPointerDown={editingName ? stop : undefined}
       >
-        ▣ {o.label}
+        {editingName ? (
+          <InlineEditor
+            initialText={o.label ?? ""}
+            onCommit={commitName}
+            label="Kanban name"
+            maxLength={MAX_TITLE_LEN}
+            background="#0b0f17"
+            color="#e5e7eb"
+            fontSize={12}
+            padding={2}
+          />
+        ) : (
+          <>▣ {o.label || <span style={{ opacity: 0.6 }}>Kanban</span>}</>
+        )}
       </div>
       {/* A finger's grip on the column headers, 44 px on screen: their
           labels are a 10 px line it would mostly miss (lib/touch-hit). */}
       <div data-canvas-title-tab={o.id} aria-hidden="true" className={KANBAN_HEADER_HIT_CLASS} />
       {/* Column dividers — visual cue for users to drop cards into. */}
-      {o.columns.map((_col, i) => (
+      {o.columns.map((_key, i) => (
         <React.Fragment key={i}>
           {i > 0 && (
             <div
               aria-hidden="true"
               style={{
                 position: "absolute",
-                left: (i / o.columns.length) * o.w,
+                left: (i / n) * o.w,
                 top: 0,
                 width: 1,
                 height: o.h,
@@ -82,24 +178,95 @@ export function KanbanObject({
               }}
             />
           )}
+          {/* A pointer surface, as the kanban is: from the keyboard, the
+              bar's Edit columns renames a column. */}
+          {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
           <div
+            // The column's name, and its band to double-click (a plain
+            // kanban's): part of the name tab to a finger, as the band
+            // under it is.
+            data-canvas-title-tab={o.id}
+            data-kanban-column={i}
+            onDoubleClick={
+              plain
+                ? (e) => {
+                    e.stopPropagation();
+                    onDoubleClick?.(o.id, {
+                      x: o.x + (i + 0.5) * colW,
+                      y: o.y + KANBAN_HEADER_PX / 2,
+                    });
+                  }
+                : undefined
+            }
+            onPointerDown={editingColumn === i ? stop : undefined}
             style={{
               position: "absolute",
-              left: (i / o.columns.length) * o.w + 6,
-              top: 8,
+              left: i * colW,
+              top: 0,
+              width: colW,
+              height: KANBAN_HEADER_PX,
+              padding: "8px 6px 0",
+              boxSizing: "border-box",
               fontSize: 10,
+              lineHeight: "12px",
               color: "#60a5fa",
               fontFamily: "ui-sans-serif, system-ui, sans-serif",
               textTransform: "uppercase",
               letterSpacing: 0.5,
-              pointerEvents: "none",
+              whiteSpace: "nowrap",
+              overflow: editingColumn === i ? "visible" : "hidden",
+              textOverflow: "ellipsis",
             }}
           >
-            {(o.columnLabels?.[i] ?? o.columns[i]).replace(/_/g, " ")}
+            {editingColumn === i ? (
+              <InlineEditor
+                initialText={columnLabel(o, i)}
+                onCommit={(text) => commitColumn(i, text)}
+                label="Column name"
+                maxLength={MAX_SHORT_LEN}
+                background="#0b0f17"
+                color="#e5e7eb"
+                fontSize={12}
+                padding={4}
+              />
+            ) : (
+              columnLabel(o, i)
+            )}
           </div>
+          {plain && !readOnly && onAddCard && (
+            <button
+              type="button"
+              data-board-control
+              data-canvas-export-ignore="true"
+              className={`${WORLD_ROW_TOUCH_HIT_CLASS} opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100`}
+              aria-label={`Add card to ${columnLabel(o, i)}`}
+              title="Add card"
+              onPointerDown={stop}
+              onDoubleClick={stop}
+              onClick={() => onAddCard(o.id, i)}
+              style={{
+                position: "absolute",
+                left: i * colW + 6,
+                // Its finger's hit area reaches this far under it, and no
+                // further (WORLD_ROW_TOUCH_HIT_CLASS): the kanban's edge.
+                bottom: 6,
+                width: Math.max(0, colW - 12),
+                height: 24,
+                border: "1px dashed rgba(96, 165, 250, 0.5)",
+                borderRadius: 6,
+                background: "transparent",
+                color: "#93c5fd",
+                fontSize: 12,
+                fontFamily: "ui-sans-serif, system-ui, sans-serif",
+                cursor: "pointer",
+              }}
+            >
+              + Add card
+            </button>
+          )}
         </React.Fragment>
       ))}
-      {o.locked && <LockBadge z={o.z} />}
+      {o.locked && !editing && <LockBadge z={o.z} />}
     </div>
   );
 }

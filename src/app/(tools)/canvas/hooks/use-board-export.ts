@@ -60,6 +60,10 @@ export function useBoardExport(params: {
    * Restore is wrapped in a try/finally so an export error doesn't leave
    * the user looking at a zoomed-out blank canvas.
    *
+   * While it draws, `exporting` keeps every object in full detail: a big
+   * board fits at well under 25%, where the live board draws stickies as
+   * their colour and first line (low detail, whiteboard-canvas).
+   *
    * Fit-margin is 10% (matches `onFit`), with a 40px world-space floor
    * baked into `fitToRects` so a tight cluster doesn't crop at the very
    * edge.
@@ -76,7 +80,9 @@ export function useBoardExport(params: {
       return;
     }
     const savedCamera = useCanvasStore.getState().camera;
+    const { setExporting } = useCanvasStore.getState();
     try {
+      setExporting(true);
       const rects = objects.map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
       const fitted = fitToRects(rects, viewportSize.w, viewportSize.h, 0.1);
       if (fitted) {
@@ -92,6 +98,7 @@ export function useBoardExport(params: {
       await rasterise(node);
     } finally {
       setCamera(savedCamera);
+      setExporting(false);
     }
   };
 

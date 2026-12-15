@@ -1,6 +1,7 @@
 import type { RetroFormat } from "@/lib/constants/retro-formats";
 import type { QuizBoardMode, QuizItemKind, QuizSeconds } from "@/lib/quiz/limits";
 import type { CeremonyCadence } from "@/lib/sprints/cadence";
+import type { SavedBoardSession } from "@/lib/whiteboard/session";
 
 export type ISODateString = string;
 
@@ -2036,7 +2037,11 @@ export interface WhiteboardObjectBase {
   version: number;
   updatedBy?: string;
   updatedAt: ISODateString;
+  /** Who made it: the maker's room id (receivers also record the sender's). */
   createdBy?: string;
+  /** The maker's display name when it was made, at most 40 characters
+   * (lib/whiteboard/object-author); for showing who wrote it. */
+  createdByName?: string;
   createdAt: ISODateString;
   /** Optional back-reference to another tool's entity. */
   sourceRef?: { tool: string; entityId: string };
@@ -2050,6 +2055,17 @@ export interface WhiteboardSticky extends WhiteboardObjectBase {
   fontSize?: number;
   /** Optional font family override. Defaults to ui-sans-serif when unset. */
   fontFamily?: string;
+  /**
+   * Its dots in the last dot vote that covered it, as the reveal stamped
+   * them (lib/whiteboard/dot-vote): 1 to 999, no key for none.
+   */
+  dotVotes?: number;
+  /**
+   * Written in private writing (lib/whiteboard/private-writing): its
+   * writer's room id until the reveal. Everyone else gets it with no
+   * words, and shows its colour only.
+   */
+  privateBy?: string;
 }
 
 export interface WhiteboardShape extends WhiteboardObjectBase {
@@ -2115,6 +2131,12 @@ export interface WhiteboardFreehand extends WhiteboardObjectBase {
   stroke: string;
   strokeWidth: number;
   smoothness?: number;
+  /**
+   * How opaque the ink is, 0.1 to 1 (unset: 1). The Highlighter draws at
+   * 0.35, so the text under it shows through. A client from before it
+   * draws the stroke opaque.
+   */
+  opacity?: number;
 }
 
 export interface WhiteboardImage extends WhiteboardObjectBase {
@@ -2132,6 +2154,12 @@ export interface WhiteboardFrame extends WhiteboardObjectBase {
    * frame is the active slide. Plain text; multi-line. The frame
    * itself stays unchanged — notes are presenter-only. */
   presenterNotes?: string;
+  /**
+   * The colour a sticky made inside it takes (a retro column's pastel),
+   * in place of the sticky tool's last pick. Optional: an old client's
+   * frames have none, and its stickies keep the tool's colour.
+   */
+  stickyColor?: string;
 }
 
 export interface WhiteboardEmbed extends WhiteboardObjectBase {
@@ -2285,6 +2313,13 @@ export interface WhiteboardVoting extends WhiteboardObjectBase {
   options: string[];
   /** When false, render hidden tallies; flip to true to reveal everyone's vote. */
   revealed: boolean;
+  /**
+   * Which round of voting this is (unset: 0). "New round", a new scale or
+   * custom options start the next one with no ballots: a peer takes a
+   * higher round over its own whatever the versions, and never a lower
+   * one (lib/whiteboard/diff-sync), so a reset reaches everyone.
+   */
+  round?: number;
 }
 
 export type WhiteboardObject =
@@ -2310,13 +2345,24 @@ export interface Whiteboard {
   name: string;
   defaultCamera?: { x: number; y: number; zoom: number };
   template?: string;
+  /**
+   * The board session's lasting part (lib/whiteboard/session): its owner,
+   * co-facilitators and settings (who wrote a sticky shown or not). Saved
+   * by the owner only, as it changes; the live run (a timer, a vote,
+   * private writing) is never saved, and a saved record opens at time 0,
+   * so the live room's record of the same epoch wins.
+   */
+  session?: SavedBoardSession;
   createdAt: ISODateString;
   updatedAt: ISODateString;
 }
 
 export interface WhiteboardComment {
   id: string;
+  /** The writer's display name as it was when they wrote it. */
   author: string;
+  /** The writer's room id (the board's presence identity), when known. */
+  authorId?: string;
   text: string;
   at: ISODateString;
   /** @mention TeamMember ids referenced in this comment. Surfaces in

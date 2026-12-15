@@ -21,20 +21,17 @@ import { setStoryStatus } from "@/lib/sprints/store";
 import { isStoryStatus, withRefinedPutBack } from "@/lib/sprints/story-status";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Story, StoryStatus, WhiteboardCard } from "@/lib/stores/workspace-types";
-import { toast } from "@/lib/utils/toast";
 import { undoable } from "@/lib/utils/undoable";
-import {
-  closedBoardNote,
-  isClosedSprint,
-  moveMessage,
-  revertMove,
-  sprintColumnOf,
-} from "../../kanban/sprint-view";
+import { isClosedSprint, moveMessage, revertMove, sprintColumnOf } from "../../kanban/sprint-view";
 import { withOwner } from "../../kanban/sprint-writer";
 import type { CanvasUndoEffect } from "../use-undo-stack";
-import type { StoryMove } from "./live-boards";
+import { sayBoardNote } from "./board-note";
+import { closedSprintNote, type StoryMove } from "./live-boards";
 
 export type { StoryMove } from "./live-boards";
+
+/** Said (a board note) when a card's new title is empty. */
+export const STORY_TITLE_KEPT_NOTE = "A story needs a title, so it keeps its old one";
 
 const storyById = (id: string) => useWorkspaceStore.getState().stories.find((s) => s.id === id);
 
@@ -178,7 +175,7 @@ export function writeLiveCardEdit(
   if (!story) return { patch: rest, effect: null };
   const closed = closedSprintOf(story);
   if (closed) {
-    toast.info(closedBoardNote(closed));
+    sayBoardNote(closedSprintNote(closed));
     return { patch: rest, effect: null };
   }
 
@@ -189,7 +186,7 @@ export function writeLiveCardEdit(
   if ("title" in patch) {
     const title = (patch.title ?? "").trim().slice(0, STORY_TITLE_MAX);
     if (!title) {
-      toast.info("A story needs a title, so it keeps its old one.");
+      sayBoardNote(STORY_TITLE_KEPT_NOTE);
     } else if (title !== story.title) {
       next = { ...next, title };
       before.title = story.title;

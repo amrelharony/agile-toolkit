@@ -119,8 +119,8 @@ describe("separators", () => {
   const cases: [string, WhiteboardObject[], number][] = [
     // colour | size | A | ⋯
     ["a sticky", [stickyFixture()], 3],
-    // fill | stroke | width + dashed | tags
-    ["a shape", [shapeFixture()], 3],
+    // fill | stroke | width + dashed | A | tags
+    ["a shape", [shapeFixture()], 4],
     // colour | size | font | bold + align | tags
     ["a text", [textFixture()], 4],
     // stroke | width + dashed | routing + arrows | tags
@@ -402,7 +402,7 @@ describe("the text colour (A)", () => {
 });
 
 describe("the ⋯ menu", () => {
-  it("has Font, Tags…, the selection's actions and Delete last", () => {
+  it("has Font, Tags…, the object menu's actions and Delete last", () => {
     const actions = actionsMock();
     renderBar([stickyFixture()], { actions });
     const menu = openMore();
@@ -411,11 +411,22 @@ describe("the ⋯ menu", () => {
         .getAllByRole("menuitemradio")
         .map((i) => i.textContent)
     ).toEqual(["Sans", "Serif", "Mono"]);
-    expect(
-      within(menu)
-        .getAllByRole("menuitem")
-        .map((i) => i.textContent)
-    ).toEqual(["Tags…", "Lock", "Bring to front", "Send to back", "Duplicate", "Delete"]);
+    // The rows the board has handlers for, as the right-click menu lists
+    // them, each with its key; the moves under Arrange.
+    const ownWords = (el: Element) =>
+      Array.from(el.childNodes)
+        .filter((n) => n.nodeType === Node.TEXT_NODE)
+        .map((n) => n.textContent)
+        .join("");
+    expect(within(menu).getAllByRole("menuitem").map(ownWords)).toEqual([
+      "Tags…",
+      "Copy",
+      "Duplicate",
+      "Arrange",
+      "Lock",
+      "Delete",
+    ]);
+    expect(within(menu).getByRole("menuitem", { name: "Duplicate" })).toHaveTextContent("Ctrl+D");
     expect(menu.style.zIndex === "" ? menu.parentElement!.style.zIndex : menu.style.zIndex).toBe(
       String(BOARD_Z.barPopover)
     );
@@ -581,42 +592,62 @@ describe("pressed states", () => {
     );
   });
 
-  it("shows the timer, voting and kanban presets a widget has", () => {
+  it("shows the timer, voting and kanban presets a widget has", async () => {
     renderBar([timerFixture({ durationSec: 300 })]);
-    expect(screen.getByRole("button", { name: "Set 300 seconds" })).toHaveAttribute(
-      "aria-pressed",
+    // A timer's lengths are one choice, a radiogroup: the one it has is picked.
+    const lengths = screen.getByRole("radiogroup", { name: "Timer length" });
+    expect(within(lengths).getByRole("radio", { name: "5 minutes" })).toHaveAttribute(
+      "aria-checked",
       "true"
     );
-    expect(screen.getByRole("button", { name: "Set 60 seconds" })).toHaveAttribute(
-      "aria-pressed",
+    expect(within(lengths).getByRole("radio", { name: "1 minute" })).toHaveAttribute(
+      "aria-checked",
       "false"
     );
+    expect(screen.getByRole("textbox", { name: /^Timer length/ })).toHaveValue("5:00");
     cleanup();
+    // A length of its own matches no preset: none is picked, and the field shows it.
+    renderBar([timerFixture({ durationSec: 450 })]);
+    expect(
+      within(screen.getByRole("radiogroup", { name: "Timer length" }))
+        .getAllByRole("radio")
+        .filter((b) => b.getAttribute("aria-checked") === "true")
+    ).toHaveLength(0);
+    expect(screen.getByRole("textbox", { name: /^Timer length/ })).toHaveValue("7:30");
+    cleanup();
+    // A vote's scale is one chip on the bar (PR 11), naming the preset it
+    // has; its popover shows that preset picked.
     renderBar([votingFixture({ options: ["1", "2", "3", "5", "8", "13", "?", "☕"] })]);
-    const voting = screen.getByRole("group", { name: "Voting options" });
+    fireEvent.click(screen.getByRole("button", { name: "Voting scale: Fib" }));
+    const voting = await screen.findByRole("group", { name: "Voting scale" });
     expect(within(voting).getByRole("button", { name: "Fibonacci scale" })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
-    for (const name of ["T-shirt sizes", "Dot vote"]) {
-      expect(within(voting).getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
-    }
+    expect(within(voting).getByRole("button", { name: "T-shirt sizes" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    // Its Dot vote went with the board's own dot vote on the stickies (PR 15).
+    expect(within(voting).queryByRole("button", { name: "Dot vote" })).toBeNull();
     cleanup();
-    // A scale of its own matches no preset: none shows pressed.
+    // A scale of its own matches no preset: the chip says Custom, and none shows pressed.
     renderBar([votingFixture({ options: ["1", "2", "3", "5", "8", "13", "?"] })]);
+    fireEvent.click(screen.getByRole("button", { name: "Voting scale: Custom" }));
     expect(
-      within(screen.getByRole("group", { name: "Voting options" }))
+      within(await screen.findByRole("group", { name: "Voting scale" }))
         .getAllByRole("button")
         .filter((b) => b.getAttribute("aria-pressed") === "true")
     ).toHaveLength(0);
     cleanup();
     renderBar([kanbanFixture({ columns: ["todo", "in_progress", "done"] })]);
-    expect(screen.getByRole("button", { name: "3 columns" })).toHaveAttribute(
-      "aria-pressed",
+    const columns = screen.getByRole("radiogroup", { name: "Kanban columns" });
+    expect(within(columns).getByRole("radio", { name: "3 columns" })).toHaveAttribute(
+      "aria-checked",
       "true"
     );
-    expect(screen.getByRole("button", { name: "4 columns" })).toHaveAttribute(
-      "aria-pressed",
+    expect(within(columns).getByRole("radio", { name: "4 columns" })).toHaveAttribute(
+      "aria-checked",
       "false"
     );
   });
@@ -628,10 +659,64 @@ describe("pressed states", () => {
       connectorFixture(),
       freehandFixture(),
     ]);
+    // One ring chip, its swatches in a popover.
+    fireEvent.click(screen.getByRole("button", { name: /^Stroke: / }));
     expect(screen.getAllByRole("group", { name: "Stroke" })).toHaveLength(1);
+    // No None for a line, a connector or a pen stroke: they'd vanish.
+    expect(screen.queryByRole("button", { name: "Stroke None" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Stroke Red" }));
     expect(onPatch).toHaveBeenCalledTimes(1);
     expect(onPatch.mock.calls[0][0]).toHaveLength(4);
+  });
+});
+
+describe("a shape's stroke and text colour", () => {
+  it("offers None for a shape's outline, and shows the stroke as a ring chip", () => {
+    const onPatch = renderBar([shapeFixture("rect", { stroke: "#f87171" })]);
+    const chip = screen.getByRole("button", { name: "Stroke: Red" });
+    expect(chip.querySelector("[data-stroke-ring]")).not.toBeNull();
+    // The nine swatches aren't nine tab stops on the bar any more.
+    expect(within(strip()).queryByRole("button", { name: "Stroke Red" })).toBeNull();
+    fireEvent.click(chip);
+    fireEvent.click(screen.getByRole("button", { name: "Stroke None" }));
+    expect(onPatch).toHaveBeenCalledWith([
+      { id: expect.any(String), patch: { stroke: "transparent" } },
+    ]);
+  });
+
+  it("presses None for a shape with no outline", () => {
+    renderBar([shapeFixture("rect", { stroke: "transparent" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Stroke: None" }));
+    expect(screen.getByRole("button", { name: "Stroke None" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+  });
+
+  it("sets a shape's text colour with its A, and Auto takes it off", () => {
+    const shape = shapeFixture("rect", { content: "Decide", contentColor: "#0b0f17" });
+    const onPatch = renderBar([shape]);
+    fireEvent.click(screen.getByRole("button", { name: "Text colour: Black" }));
+    const swatches = screen.getByRole("group", { name: "Text colour" });
+    expect(within(swatches).getByRole("button", { name: "Text colour Black" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    fireEvent.click(within(swatches).getByRole("button", { name: "Text colour White" }));
+    expect(onPatch).toHaveBeenLastCalledWith([
+      { id: shape.id, patch: { contentColor: "#ffffff" } },
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Text colour: Black" }));
+    fireEvent.click(screen.getByRole("button", { name: "Text colour Auto" }));
+    expect(onPatch).toHaveBeenLastCalledWith([
+      { id: shape.id, patch: { contentColor: undefined } },
+    ]);
+  });
+
+  it("names a shape's A apart from a sticky's beside it", () => {
+    renderBar([stickyFixture(), shapeFixture()], { actions: actionsMock() });
+    expect(screen.getByRole("button", { name: "Text colour: Auto" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Shape text colour: Auto" })).toBeInTheDocument();
   });
 });
 

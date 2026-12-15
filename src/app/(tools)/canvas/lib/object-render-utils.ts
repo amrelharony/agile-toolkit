@@ -13,6 +13,43 @@ export function isRichHtml(content: string): boolean {
   return typeof content === "string" && /^\s*<[a-z]/i.test(content);
 }
 
+const ENTITIES: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  "#39": "'",
+  apos: "'",
+  nbsp: " ",
+  "#160": " ",
+};
+
+/**
+ * The first line of a note's text that shows something, as plain text: a
+ * paragraph, heading, list item or line break of rich text ends a line,
+ * tags go, and the common entities read as their characters. "" for a
+ * blank note. What a sticky shows when it's drawn at low detail. Never put
+ * back into HTML: it's only ever rendered as a text node.
+ */
+export function firstTextLine(content: string): string {
+  if (!content) return "";
+  const text = isRichHtml(content)
+    ? content
+        .replace(/<br\s*\/?>/gi, "\n")
+        .replace(/<\/(p|div|h[1-6]|li|blockquote|pre)>/gi, "\n")
+        .replace(/<[^>]*>/g, "")
+        .replace(
+          /&(amp|lt|gt|quot|#39|apos|nbsp|#160);/gi,
+          (_, e: string) => ENTITIES[e.toLowerCase()]
+        )
+    : content;
+  for (const line of text.split("\n")) {
+    const t = line.replace(/[​-‍﻿]/g, "").trim();
+    if (t) return t;
+  }
+  return "";
+}
+
 export function safeImageSrc(src: string): string {
   if (typeof src !== "string") return "";
   const t = src.trim();

@@ -36,6 +36,13 @@ export const PAINT_COLORS = [
   "#f87171",
   "#60a5fa",
 ];
+/**
+ * The Highlighter's colours: bright, so its see-through ink still shows
+ * on the dark board, and tints a pastel note without hiding its text.
+ */
+export const HIGHLIGHTER_COLORS = ["#facc15", "#34d399", "#00f0ff", "#f472b6", "#fb923c"];
+/** The Highlighter's widths, px. */
+export const HIGHLIGHTER_WIDTHS = [12, 20, 32];
 
 /**
  * The palettes' colours by name, for the swatches' labels: a screen
@@ -60,6 +67,10 @@ const COLOR_NAMES: Readonly<Record<string, string>> = {
   "#f59e0b": "Amber",
   "#f87171": "Red",
   "#60a5fa": "Blue",
+  // HIGHLIGHTER_COLORS (with Green and Cyan above)
+  "#facc15": "Bright yellow",
+  "#f472b6": "Hot pink",
+  "#fb923c": "Orange",
   // STICKY_INKS
   "#334155": "Slate",
   "#1e40af": "Navy",

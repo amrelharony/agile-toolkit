@@ -22,7 +22,6 @@ describe("a new text box's size", () => {
     const { result } = renderHook(() =>
       useAddObjectAt({
         boardId: "b1",
-        stickyColor: "#fde68a",
         tool: "text",
         topZRef: { current: 0 },
         pickedDiagramShape: "",

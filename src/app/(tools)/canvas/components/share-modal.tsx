@@ -45,6 +45,7 @@ import { signalGamification } from "@/lib/gamification/signal";
 import type { WhiteboardSavedTemplate } from "@/lib/stores/workspace-types";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
+import { TEMPLATE_CATEGORIES } from "@/lib/whiteboard/templates";
 import { withoutLiveChildren } from "../lib/live-boards";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { BoardDialogFrame } from "./board-dialog-frame";
@@ -528,11 +529,13 @@ function SaveTemplateTab({
           onChange={(e) => setCategory(e.target.value)}
           className="bg-surface-deep border border-border rounded px-2 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
         >
+          {/* The gallery's own categories, so a saved template shows under its filter. */}
           <option value="custom">Custom</option>
-          <option value="retro">Retro</option>
-          <option value="planning">Planning</option>
-          <option value="strategy">Strategy</option>
-          <option value="brainstorm">Brainstorm</option>
+          {TEMPLATE_CATEGORIES.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
         </select>
       </label>
       <label className="text-xs text-sub flex flex-col gap-1 mb-3">

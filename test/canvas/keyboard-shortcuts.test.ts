@@ -1,5 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
-import { defaultCanvasShortcuts, makeShortcutHandler } from "@/lib/whiteboard/keyboard";
+import {
+  ariaKeyShortcuts,
+  canvasShortcutKeys,
+  defaultCanvasShortcuts,
+  makeShortcutHandler,
+  shortcutLabel,
+} from "@/lib/whiteboard/keyboard";
 
 /**
  * Regression: the zoom-in binding "Mod++" was dead. `normalize("Mod++")`
@@ -11,6 +17,8 @@ import { defaultCanvasShortcuts, makeShortcutHandler } from "@/lib/whiteboard/ke
 
 interface MockKey {
   key: string;
+  /** The key's place on the keyboard ("Digit2", "KeyC"). */
+  code?: string;
   ctrlKey?: boolean;
   shiftKey?: boolean;
   altKey?: boolean;
@@ -19,7 +27,9 @@ interface MockKey {
   defaultPrevented?: boolean;
 }
 
-function press(handler: (e: KeyboardEvent) => void, k: MockKey) {
+/** Presses `k`; whether the handler took it from the browser (preventDefault). */
+function press(handler: (e: KeyboardEvent) => void, k: MockKey): boolean {
+  let prevented = false;
   handler({
     ctrlKey: false,
     shiftKey: false,
@@ -28,8 +38,11 @@ function press(handler: (e: KeyboardEvent) => void, k: MockKey) {
     defaultPrevented: false,
     ...k,
     target: null,
-    preventDefault: () => {},
+    preventDefault: () => {
+      prevented = true;
+    },
   } as unknown as KeyboardEvent);
+  return prevented;
 }
 
 describe("canvas keyboard shortcuts — zoom chords", () => {
@@ -79,5 +92,115 @@ describe("canvas keyboard shortcuts — Escape", () => {
     const handler = makeShortcutHandler(defaultCanvasShortcuts({ undo }));
     press(handler, { key: "z", ctrlKey: true, defaultPrevented: true });
     expect(undo).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("canvas keyboard shortcuts — tool letters", () => {
+  it("picks Diamond on D, Mind map on M, Timer on W and Vote on U", () => {
+    const setTool = vi.fn();
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ setTool }));
+    for (const key of ["d", "m", "w", "u"]) press(handler, { key });
+    expect(setTool.mock.calls.map((c) => c[0])).toEqual(["diamond", "mindMap", "timer", "voting"]);
+  });
+
+  it("keeps the armed tool on Q, and leaves Cmd+D to Duplicate", () => {
+    const setTool = vi.fn();
+    const toggleToolLock = vi.fn();
+    const duplicate = vi.fn();
+    const handler = makeShortcutHandler(
+      defaultCanvasShortcuts({ setTool, toggleToolLock, duplicate })
+    );
+    press(handler, { key: "q" });
+    expect(toggleToolLock).toHaveBeenCalledTimes(1);
+    press(handler, { key: "d", ctrlKey: true });
+    expect(duplicate).toHaveBeenCalledTimes(1);
+    expect(setTool).not.toHaveBeenCalled();
+  });
+});
+
+describe("canvas keyboard shortcuts — the object menu's keys", () => {
+  it("binds ?, Shift+2, the style chords, F6 and Alt+F10, Shift+F10 and Menu", () => {
+    const actions = {
+      showShortcuts: vi.fn(),
+      zoomToSelection: vi.fn(),
+      copyStyle: vi.fn(),
+      pasteStyle: vi.fn(),
+      focusBar: vi.fn(() => true),
+      openMenu: vi.fn(),
+    };
+    const handler = makeShortcutHandler(defaultCanvasShortcuts(actions));
+    // "?" comes with the Shift that typed it, or without on some layouts.
+    press(handler, { key: "?", shiftKey: true });
+    press(handler, { key: "?" });
+    expect(actions.showShortcuts).toHaveBeenCalledTimes(2);
+    press(handler, { key: "@", shiftKey: true, code: "Digit2" });
+    expect(actions.zoomToSelection).toHaveBeenCalledTimes(1);
+    press(handler, { key: "c", ctrlKey: true, altKey: true });
+    press(handler, { key: "v", ctrlKey: true, altKey: true });
+    expect(actions.copyStyle).toHaveBeenCalledTimes(1);
+    expect(actions.pasteStyle).toHaveBeenCalledTimes(1);
+    press(handler, { key: "F6" });
+    press(handler, { key: "F10", altKey: true });
+    expect(actions.focusBar).toHaveBeenCalledTimes(2);
+    press(handler, { key: "F10", shiftKey: true });
+    press(handler, { key: "ContextMenu" });
+    expect(actions.openMenu).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads a key by its place when its character matches nothing", () => {
+    // A Mac's Option+C types "ç"; Shift+2 types '"' on a UK layout.
+    const copyStyle = vi.fn();
+    const zoomToSelection = vi.fn();
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ copyStyle, zoomToSelection }));
+    press(handler, { key: "ç", ctrlKey: true, altKey: true, code: "KeyC" });
+    press(handler, { key: '"', shiftKey: true, code: "Digit2" });
+    expect(copyStyle).toHaveBeenCalledTimes(1);
+    expect(zoomToSelection).toHaveBeenCalledTimes(1);
+    // Without Alt a letter is its character: "c" isn't read from KeyC.
+    // ("j" is a letter no tool takes; "x" is the Laser's since PR 12.)
+    const setTool = vi.fn();
+    const tools = makeShortcutHandler(defaultCanvasShortcuts({ setTool }));
+    press(tools, { key: "j", code: "KeyC" });
+    expect(setTool).not.toHaveBeenCalled();
+  });
+
+  it("leaves the key to the browser when the handler had nothing to do", () => {
+    const focusBar = vi.fn(() => false);
+    const handler = makeShortcutHandler(defaultCanvasShortcuts({ focusBar }));
+    expect(press(handler, { key: "F6" })).toBe(false);
+    expect(focusBar).toHaveBeenCalledTimes(1);
+    const took = makeShortcutHandler(defaultCanvasShortcuts({ focusBar: () => true }));
+    expect(press(took, { key: "F6" })).toBe(true);
+  });
+});
+
+describe("shortcutLabel and ariaKeyShortcuts", () => {
+  it("print a binding as each platform's menus do", () => {
+    expect(shortcutLabel("Mod+Shift+g", false)).toBe("Ctrl+Shift+G");
+    expect(shortcutLabel("Mod+Shift+g", true)).toBe("⇧⌘G");
+    expect(shortcutLabel("Mod+Alt+c", true)).toBe("⌥⌘C");
+    expect(shortcutLabel("Mod++", false)).toBe("Ctrl++");
+    expect(shortcutLabel("Delete", false)).toBe("Del");
+    expect(shortcutLabel("Shift+2", false)).toBe("Shift+2");
+    expect(shortcutLabel("ContextMenu", false)).toBe("Menu");
+  });
+
+  it("names it for a screen reader", () => {
+    expect(ariaKeyShortcuts("Mod+d", false)).toBe("Control+D");
+    expect(ariaKeyShortcuts("Mod+d", true)).toBe("Meta+D");
+    expect(ariaKeyShortcuts("Mod+Shift+g", false)).toBe("Control+Shift+G");
+    expect(ariaKeyShortcuts("Delete", false)).toBe("Delete");
+  });
+});
+
+describe("canvasShortcutKeys", () => {
+  it("reads every key the keymap binds, by what it runs", () => {
+    const keys = canvasShortcutKeys();
+    expect(keys.get("tool:sticky")).toEqual(["n"]);
+    expect(keys.get("copy")).toEqual(["Mod+c"]);
+    expect(keys.get("deleteSelected")).toEqual(["Delete", "Backspace"]);
+    expect(keys.get("zoomToSelection")).toEqual(["Shift+2"]);
+    expect(keys.get("showShortcuts")).toEqual(["?", "Shift+?"]);
+    expect(keys.get("zoomIn")).toHaveLength(4);
   });
 });

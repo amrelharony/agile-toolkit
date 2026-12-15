@@ -29,6 +29,7 @@ import {
   type SectionProps,
 } from "./shared";
 import { BarPopover, ChipButton, ToggleButton, useBarLayout } from "./primitives";
+import { rememberStylePick } from "../../hooks/use-style-patch";
 
 /** The colour every one of `stickies` has (lower case), or null when they differ. */
 function sharedColor(stickies: readonly WhiteboardSticky[]): string | null {
@@ -86,7 +87,18 @@ export function StickyColorSection({ sel, onPatch }: SectionProps) {
   const sheet = useBarLayout() === "sheet";
   const current = sharedColor(stickies);
   const pick = (c: string) => {
-    if (c !== current) patchAll(onPatch, stickies, { color: c } as Partial<WhiteboardSticky>);
+    const patch = { color: c } as Partial<WhiteboardSticky>;
+    if (c !== current) patchAll(onPatch, stickies, patch);
+    // The colour they have already: nothing to patch (no undo step), but
+    // picked, it's still the next sticky's ("make mine like this one"),
+    // as any pick is (use-style-patch). Only a pastel: a new sticky is
+    // only ever offered those.
+    else if (STICKY_COLORS.includes(c)) {
+      rememberStylePick(
+        sel.all,
+        stickies.map((o) => ({ id: o.id, patch }))
+      );
+    }
     setOpen(false);
   };
   if (sheet) return <StickyColorSwatches stickies={stickies} onPick={pick} />;

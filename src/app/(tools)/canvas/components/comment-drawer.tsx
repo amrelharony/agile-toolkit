@@ -6,6 +6,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardCommentThread } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { useCanvasAuthor } from "../lib/canvas-author";
 import { CanvasSheet } from "./canvas-sheet";
 
 /**
@@ -53,19 +54,21 @@ interface Props {
   onClose: () => void;
 }
 
-const STORAGE_KEY = "agile-toolkit:canvas-author";
+/** A reply's writer with no name of their own, as presence shows them. */
+const NO_NAME = "Anonymous";
 
-function getAuthor(): string {
-  if (typeof window === "undefined") return "Anonymous";
-  // `localStorage.getItem` throws a SecurityError in private browsing
-  // (Safari) and on pages where storage is blocked by a partition or
-  // browser setting. Without the guard the whole comment drawer fails
-  // to render on those origins. Fall back to a generic label.
-  try {
-    return localStorage.getItem(STORAGE_KEY) || "You";
-  } catch {
-    return "You";
-  }
+/**
+ * When a reply was written, in the reader's own time zone: the time for
+ * one from today, the date as well for an older one. (It was the ISO
+ * string's UTC hours, so a reply read an hour or more off.)
+ */
+export function commentTime(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return "";
+  const time: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
+  return at.toDateString() === now.toDateString()
+    ? at.toLocaleTimeString([], time)
+    : at.toLocaleString([], { month: "short", day: "numeric", ...time });
 }
 
 /** Per-thread draft cache so closing the drawer mid-type doesn't drop
@@ -133,7 +136,10 @@ export function CommentDrawer({ thread, onClose }: Props) {
       if (confirmTimerRef.current) clearTimeout(confirmTimerRef.current);
     };
   }, []);
-  const author = getAuthor();
+  // The board's presence identity (lib/canvas-author): every reply used
+  // to say "You", for everyone who read it.
+  const me = useCanvasAuthor();
+  const author = me?.name ?? NO_NAME;
 
   const sendReply = () => {
     const text = draft.trim();
@@ -157,6 +163,7 @@ export function CommentDrawer({ thread, onClose }: Props) {
         {
           id: wbId("c"),
           author,
+          ...(me ? { authorId: me.id } : {}),
           text,
           at: now,
           ...(mentions.length > 0 ? { mentions } : {}),
@@ -418,7 +425,13 @@ export function CommentDrawer({ thread, onClose }: Props) {
         <div key={c.id} className="text-sm">
           <div className="flex items-baseline justify-between mb-0.5">
             <span className="font-semibold text-text text-xs">{c.author}</span>
-            <span className="text-xs text-sub font-mono">{c.at.slice(11, 16)}</span>
+            <time
+              dateTime={c.at}
+              title={new Date(c.at).toLocaleString()}
+              className="text-xs text-sub font-mono"
+            >
+              {commentTime(c.at)}
+            </time>
           </div>
           <p className="text-text whitespace-pre-wrap break-words text-xs">{c.text}</p>
         </div>

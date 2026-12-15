@@ -29,6 +29,28 @@ export const WORLD_CORNER_TOUCH_HIT_CLASS =
   "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:bottom-0 pointer-coarse:before:left-0 pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%,44px/var(--board-zoom,1))]";
 
 /**
+ * A small control in the world layer near its object's bottom-right corner
+ * (a sticky's dot vote button, 12 px over the note's foot): its hit area
+ * TOUCH_HIT_PX on screen at the board's zoom, never under its own size,
+ * grown to the left from its right edge and up about its middle, but never
+ * more than 12 px under it: into its own object, never out past its edge
+ * or its foot over the next one, where a press would vote on this note
+ * and not reach that one. The 44 is TOUCH_HIT_PX.
+ */
+export const WORLD_FOOT_TOUCH_HIT_CLASS =
+  "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:right-0 pointer-coarse:before:bottom-[max(-12px,(100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%,44px/var(--board-zoom,1))]";
+
+/**
+ * The control 4 px left of a WORLD_FOOT one (a sticky's "−" beside its dot
+ * button): grown to the left from half the gap, and up as that one is.
+ * Drawn over it (a z-index of its own), so where that one's hit area
+ * grows left past its own box this one's takes the press: each takes
+ * every press on what it draws.
+ */
+export const WORLD_FOOT_PAIR_FIRST_CLASS =
+  "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:right-[-2px] pointer-coarse:before:bottom-[max(-12px,(100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%_+_2px,44px/var(--board-zoom,1))]";
+
+/**
  * A widget's pair of small buttons side by side in the world layer, 4 px
  * apart (a timer's Start or Pause, then its Reset): each one's hit area
  * TOUCH_HIT_PX on screen at the board's zoom, centred on the button's
@@ -42,6 +64,18 @@ export const WORLD_TOUCH_HIT_PAIR_FIRST_CLASS =
   "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:right-[-2px] pointer-coarse:before:top-[calc((100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%_+_2px,44px/var(--board-zoom,1))]";
 export const WORLD_TOUCH_HIT_PAIR_SECOND_CLASS =
   "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:left-[-2px] pointer-coarse:before:top-[calc((100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))] pointer-coarse:before:w-[max(100%_+_2px,44px/var(--board-zoom,1))]";
+
+/**
+ * A wide, short control in the world layer (a kanban column's "+ Add
+ * card"): its hit area TOUCH_HIT_PX tall on screen at the board's zoom,
+ * never under its own size, and as wide as it is. It grows about its
+ * middle, but never more than 6 px under it (the button's inset from the
+ * kanban's bottom edge, kanban-object), so zoomed out it stays inside the
+ * kanban and a press on bare board under it pans the board, as it looks.
+ * The 44 is TOUCH_HIT_PX.
+ */
+export const WORLD_ROW_TOUCH_HIT_CLASS =
+  "pointer-coarse:before:absolute pointer-coarse:before:content-[''] pointer-coarse:before:inset-x-0 pointer-coarse:before:bottom-[max(-6px,(100%_-_max(100%,44px/var(--board-zoom,1)))/2)] pointer-coarse:before:h-[max(100%,44px/var(--board-zoom,1))]";
 
 /**
  * Where a WORLD_TOUCH_HIT_PAIR takes a finger's presses, on screen: `pair`
@@ -58,6 +92,19 @@ export function pairTouchHitBox(pair: Rect): Rect {
     w: halfW * 2,
     h: halfH * 2,
   };
+}
+
+/**
+ * Where a row of WORLD_FOOT controls takes a finger's presses, on screen:
+ * `row` (the controls, on screen) grown to the left and up from its
+ * bottom-right corner as their hit areas grow it, room for two fingertips
+ * wide and one tall, never more than `below` px (on screen) under it.
+ */
+export function footTouchHitBox(row: Rect, below: number): Rect {
+  const w = Math.max(row.w, 2 * TOUCH_HIT_PX);
+  const h = Math.max(row.h, TOUCH_HIT_PX);
+  const bottom = row.y + row.h + Math.min(below, (h - row.h) / 2);
+  return { x: row.x + row.w - w, y: bottom - h, w, h };
 }
 
 /**

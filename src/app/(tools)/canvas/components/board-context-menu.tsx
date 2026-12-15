@@ -1,14 +1,19 @@
 "use client";
 
-import type { RefObject } from "react";
+import { useState, type RefObject } from "react";
 import {
   ClipboardPaste,
+  EyeOff,
+  Keyboard,
+  LockOpen,
   Maximize2,
   MessageCircle,
   MessageSquareText,
   SquareDashedMousePointer,
   StickyNote,
+  Timer,
   Type,
+  Vote,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -100,18 +105,38 @@ export function boardMenuPadding(insets: BoardMenuPadding): BoardMenuPadding {
 const ROW_H = 44;
 const SIDE_OFFSET = 12;
 
+/** Rows a menu has beyond its role's (BoardContextMenu's own). */
+export interface BoardMenuExtras {
+  /** A facilitator's Session timer…, after a separator. */
+  sessionTimer?: boolean;
+  /** A facilitator's Dot vote…, with the session timer's row. */
+  dotVote?: boolean;
+  /** A facilitator's Private writing…, with the session timer's row. */
+  privateWriting?: boolean;
+}
+
 /**
  * The menu's size on touch: its 44 px rows, a separator between groups
  * and its padding; as wide as an editor's six 44 px reactions, which
  * are its widest row.
  */
-export function boardMenuSize(role: BoardRole): { width: number; height: number } {
+export function boardMenuSize(
+  role: BoardRole,
+  extras: BoardMenuExtras = {}
+): { width: number; height: number } {
   const groups = boardMenuItems(role);
   const rows = groups.reduce((n, g) => n + g.length, 0);
   const reacts = groups.some((g) => g.includes("react"));
   return {
     width: reacts ? 6 * ROW_H + 10 : 160,
-    height: rows * ROW_H + (groups.length - 1) * 9 + 8,
+    height:
+      rows * ROW_H +
+      (groups.length - 1) * 9 +
+      8 +
+      (extras.sessionTimer || extras.dotVote || extras.privateWriting ? 9 : 0) +
+      (extras.sessionTimer ? ROW_H : 0) +
+      (extras.dotVote ? ROW_H : 0) +
+      (extras.privateWriting ? ROW_H : 0),
   };
 }
 
@@ -142,9 +167,10 @@ export function boardMenuPlacement(
   at: { clientX: number; clientY: number },
   board: { left: number; top: number; width: number; height: number },
   screen: { width: number; height: number },
-  pad: BoardMenuPadding = BOARD_MENU_COLLISION_PADDING
+  pad: BoardMenuPadding = BOARD_MENU_COLLISION_PADDING,
+  extras: BoardMenuExtras = {}
 ): BoardMenuPlacement {
-  const { width, height } = boardMenuSize(role);
+  const { width, height } = boardMenuSize(role, extras);
   // The board on screen, less its chrome.
   const inBoard = {
     left: Math.max(board.left, 0) + pad.left,
@@ -188,9 +214,12 @@ const ROWS: Record<
 interface BoardContextMenuProps {
   /** Where the finger was held, in board viewport px, and where the menu
    * goes around it (boardMenuPlacement; inside the board unless said);
-   * null while closed. */
+   * null while closed. `by: "pointer"`: a mouse's right-click or a key
+   * opened it, so it opens below and right of the point, as a desktop
+   * menu does. */
   at:
-    | ({ x: number; y: number } & Pick<BoardMenuPlacement, "side"> & Partial<BoardMenuPlacement>)
+    | ({ x: number; y: number; by?: "touch" | "pointer" } & Pick<BoardMenuPlacement, "side"> &
+        Partial<BoardMenuPlacement>)
     | null;
   onClose: () => void;
   role: BoardRole;
@@ -200,15 +229,35 @@ interface BoardContextMenuProps {
   onSelectMoreChange: (on: boolean) => void;
   /** The board viewport: the menu stays inside it and focus returns to it. */
   viewportRef: RefObject<HTMLDivElement | null>;
+  /**
+   * The hold landed on a locked object, which a finger can't select (it
+   * stays in the background): an Unlock row for it, first.
+   */
+  onUnlock?: () => void;
+  /** Opens the keyboard shortcuts: a row for it, last (a mouse's menu only). */
+  onShowShortcuts?: () => void;
+  /**
+   * Opens the board's session timer (session-timer-sheet): a row for it,
+   * before the keyboard shortcuts, for the board's facilitators. A guest
+   * co-facilitator has no board toolbar or Board menu: this is their way
+   * to start one.
+   */
+  onSessionTimer?: () => void;
+  /** Opens the dot vote's sheet (dot-vote-sheet): a row for it, the board's facilitators'. */
+  onDotVote?: () => void;
+  /** Opens private writing's sheet (private-writing-sheet): a row for it, the board's facilitators'. */
+  onPrivateWriting?: () => void;
 }
 
 /**
- * The long-press menu for bare board on touch screens: a finger held on
- * the board (the pointer machine's touch press) opens it where it was
- * held, as the object menu opens for a selection. Its rows reach what a
- * mouse user does by right-click, shortcut or toolbar: paste, add a
- * sticky or text there, comment, cursor chat and reactions, select all
- * or Select more, fit.
+ * The menu for bare board: a finger held on the board (the pointer
+ * machine's touch press) opens it where it was held, as the object menu
+ * opens for a selection, and so does a mouse's right-click there on a
+ * wider board, or Shift+F10 with nothing selected. Its rows: paste, add
+ * a sticky or text there, comment, cursor chat and reactions, select all
+ * or Select more, fit; Unlock first for a hold on a locked object (a
+ * finger's way to it), the session timer, the dot vote and private
+ * writing for a facilitator, and the keyboard shortcuts last for a mouse.
  *
  * Portalled into the board's portal host (board-portal-host), which
  * carries the board's theme; it keeps the theme class (`board-stage`) for
@@ -223,9 +272,21 @@ export function BoardContextMenu({
   selectMore,
   onSelectMoreChange,
   viewportRef,
+  onUnlock,
+  onShowShortcuts,
+  onSessionTimer,
+  onDotVote,
+  onPrivateWriting,
 }: BoardContextMenuProps) {
   const groups = boardMenuItems(role);
-  const onScreen = at?.within === "screen";
+  // The point it opened at, kept as it closes: Radix plays the menu's way
+  // out after `at` goes null, and an anchor back at 0,0 sent the closing
+  // menu to the board's corner.
+  const [shown, setShown] = useState(at);
+  if (at !== null && at !== shown) setShown(at);
+  const place = at ?? shown;
+  const onScreen = place?.within === "screen";
+  const byPointer = place?.by === "pointer";
   const host = useBoardPortal();
   return (
     <DropdownMenu
@@ -248,7 +309,7 @@ export function BoardContextMenu({
           aria-label="Board actions"
           data-canvas-export-ignore="true"
           className="pointer-events-none absolute h-px w-px opacity-0"
-          style={{ left: at?.x ?? 0, top: at?.y ?? 0 }}
+          style={{ left: place?.x ?? 0, top: place?.y ?? 0 }}
         />
       </DropdownMenuTrigger>
       <DropdownMenuContent
@@ -257,11 +318,11 @@ export function BoardContextMenu({
         // Over the board's own layers; inline for the reason the object
         // menu gives (cn() doesn't know the theme's named z values).
         style={{ zIndex: BOARD_Z.boardMenu }}
-        side={at?.side ?? "top"}
-        align="center"
-        sideOffset={SIDE_OFFSET}
+        side={byPointer ? "bottom" : (place?.side ?? "top")}
+        align={byPointer ? "start" : "center"}
+        sideOffset={byPointer ? 2 : SIDE_OFFSET}
         collisionBoundary={onScreen ? undefined : viewportRef.current}
-        collisionPadding={onScreen ? 8 : (at?.padding ?? BOARD_MENU_COLLISION_PADDING)}
+        collisionPadding={onScreen ? 8 : (place?.padding ?? BOARD_MENU_COLLISION_PADDING)}
         onFocusOutside={(e) => e.preventDefault()}
         // Back to the board, unless a row opened something that took
         // focus (Say something's composer): Radix moves focus after the
@@ -274,6 +335,15 @@ export function BoardContextMenu({
           }
         }}
       >
+        {onUnlock && (
+          <>
+            <DropdownMenuItem className={ITEM} onSelect={onUnlock}>
+              <LockOpen aria-hidden="true" />
+              Unlock
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        )}
         {groups.map((group, i) => (
           <DropdownMenuGroup key={group.join("-")}>
             {i > 0 && <DropdownMenuSeparator />}
@@ -317,6 +387,31 @@ export function BoardContextMenu({
             })}
           </DropdownMenuGroup>
         ))}
+        {(onSessionTimer || onDotVote || onPrivateWriting) && <DropdownMenuSeparator />}
+        {onSessionTimer && (
+          <DropdownMenuItem className={ITEM} onSelect={onSessionTimer}>
+            <Timer aria-hidden="true" />
+            Session timer…
+          </DropdownMenuItem>
+        )}
+        {onDotVote && (
+          <DropdownMenuItem className={ITEM} onSelect={onDotVote}>
+            <Vote aria-hidden="true" />
+            Dot vote…
+          </DropdownMenuItem>
+        )}
+        {onPrivateWriting && (
+          <DropdownMenuItem className={ITEM} onSelect={onPrivateWriting}>
+            <EyeOff aria-hidden="true" />
+            Private writing…
+          </DropdownMenuItem>
+        )}
+        {onShowShortcuts && (
+          <DropdownMenuItem className={ITEM} onSelect={onShowShortcuts}>
+            <Keyboard aria-hidden="true" />
+            Keyboard shortcuts
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

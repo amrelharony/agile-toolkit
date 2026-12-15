@@ -34,6 +34,7 @@ import {
   DOCK_SHOW_FROM,
   DOCK_SLOT_H_REM,
   DOCK_SLOTS,
+  dockColumnSlotsFor,
   dockPlacement,
   dockSlotsFor,
   dockWidthRem,
@@ -41,7 +42,7 @@ import {
 import { useBoardBottomRow } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { PEN_DEFAULTS, useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
-import { PEN_WIDTHS, TILE_GRID } from "@/app/(tools)/canvas/components/tools-sheet";
+import { PEN_KIT_GRID, PEN_WIDTHS, TILE_GRID } from "@/app/(tools)/canvas/components/tools-sheet";
 import { DIAGRAM_SHAPE_KINDS } from "@/app/(tools)/canvas/components/objects/diagram-shape";
 import type { AmrCorner } from "@/components/agent/mascot/amr-geometry";
 
@@ -56,6 +57,7 @@ const phone = (width: number, height: number, corner: AmrCorner = "bottomRight")
 beforeEach(() => {
   useCanvasStore.setState({
     tool: "select",
+    stickyColor: "#fde68a",
     penColor: PEN_DEFAULTS.color,
     penWidth: PEN_DEFAULTS.width,
   });
@@ -265,7 +267,9 @@ describe("ThumbDock", () => {
     render(<ThumbDock />);
     fireEvent.click(slot("Sticky"));
     expect(useCanvasStore.getState().tool).toBe("sticky");
-    expect(slot("Sticky")).toHaveAttribute("aria-pressed", "true");
+    // Armed, the Sticky opens its colours (below) rather than toggling off.
+    expect(slot("Sticky colour")).toHaveAttribute("aria-pressed", "true");
+    expect(useBoardChromeStore.getState().sheet).toBeNull();
     fireEvent.click(slot("Pen"));
     expect(useCanvasStore.getState().tool).toBe("freehand");
     expect(useBoardChromeStore.getState().sheet).toBeNull();
@@ -292,6 +296,122 @@ describe("ThumbDock", () => {
     expect(useCanvasStore.getState().tool).toBe("freehand");
   });
 
+  it("holds the Pen's kit in its slot: a 44 px row switches Pen, Highlighter, Eraser, Laser", () => {
+    render(<ThumbDock />);
+    fireEvent.click(slot("Pen"));
+    fireEvent.click(slot("Pen colour and width"));
+    const peek = screen.getByTestId("pen-peek-sheet");
+    const row = within(peek).getByRole("radiogroup", { name: "Pen tool" });
+    const radios = within(row).getAllByRole("radio");
+    expect(radios.map((r) => r.textContent)).toEqual(["Pen", "Highlighter", "Eraser", "Laser"]);
+    for (const r of radios) expect(r).toHaveClass("min-h-11");
+    // Four across only where the row's box has 20rem: two by two in the
+    // side sheet of a phone held sideways (18rem at most), so no name
+    // breaks mid-word.
+    expect(row).toHaveClass(...PEN_KIT_GRID.split(" "));
+    expect(PEN_KIT_GRID).toContain("grid-cols-2");
+    expect(PEN_KIT_GRID).toContain("@[20rem]:grid-cols-4");
+    expect(PEN_KIT_GRID.split(" ")).not.toContain("grid-cols-4");
+    expect(row.parentElement).toHaveClass("@container");
+    expect(radios[0]).toHaveAttribute("aria-checked", "true");
+    // One Tab stop; the arrows pick, and arm, as they go.
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1]);
+    fireEvent.keyDown(radios[0], { key: "ArrowRight" });
+    expect(useCanvasStore.getState().tool).toBe("highlighter");
+    expect(document.activeElement).toBe(radios[1]);
+    // The Highlighter's own colours and widths, kept as its style.
+    expect(within(peek).queryByRole("group", { name: "Pen colour" })).toBeNull();
+    fireEvent.click(within(peek).getByRole("button", { name: "Highlighter colour Hot pink" }));
+    fireEvent.click(within(peek).getByRole("button", { name: "Highlighter width 32 px" }));
+    expect(useCanvasStore.getState().toolStyles.highlighter).toEqual({
+      color: "#f472b6",
+      width: 32,
+    });
+    // The dock's slot shows the one armed, still named for the Pen.
+    const pen = slot(/^Pen tools/);
+    expect(pen).toHaveAccessibleName("Pen tools (Highlighter on)");
+    expect(pen).toHaveAttribute("aria-pressed", "true");
+    expect(pen).toHaveAttribute("aria-expanded", "true");
+    expect(pen.querySelector("span")).toHaveTextContent("Pen");
+    // The Eraser and the Laser say what they do, and have nothing to set.
+    fireEvent.click(within(row).getByRole("radio", { name: "Eraser" }));
+    expect(useCanvasStore.getState().tool).toBe("eraser");
+    expect(peek).toHaveTextContent("Drag across pen and highlighter strokes to erase them");
+    expect(within(peek).queryByRole("group", { name: /colour/ })).toBeNull();
+    fireEvent.click(within(row).getByRole("radio", { name: "Laser" }));
+    expect(useCanvasStore.getState().tool).toBe("laser");
+    expect(peek).toHaveTextContent("Two fingers move the board");
+    expect(slot(/^Pen tools/)).toHaveAccessibleName("Pen tools (Laser on)");
+    // The dock keeps its five slots: nothing new by Amr's corner, and
+    // Tools doesn't light up for a tool the Pen's slot shows.
+    expect(within(dock()).getAllByRole("button")).toHaveLength(5);
+    expect(slot(/^Tools/)).toHaveAccessibleName("Tools");
+    // Its tap closes the peek, and the Laser stays on.
+    fireEvent.click(slot(/^Pen tools/));
+    expect(useBoardChromeStore.getState().sheet).toBeNull();
+    expect(useCanvasStore.getState().tool).toBe("laser");
+  });
+
+  it("shows the sticky's colour as a dot, and a tap on the armed Sticky opens its six", () => {
+    render(<ThumbDock />);
+    const dot = () =>
+      slot(/^Sticky/).querySelector('[data-testid="dock-color-dot"]') as HTMLElement;
+    // The dot is the colour the next sticky gets, armed or not, after the name.
+    expect(dot()).toHaveStyle({ background: "#fde68a" });
+    expect(slot("Sticky").querySelector("span")).toHaveTextContent("Sticky");
+    fireEvent.click(slot("Sticky"));
+    const sticky = slot("Sticky colour");
+    expect(sticky).toHaveAttribute("aria-haspopup", "dialog");
+    expect(sticky).toHaveAttribute("aria-expanded", "false");
+    expect(sticky).toHaveTextContent("Sticky");
+    fireEvent.click(sticky);
+    expect(useBoardChromeStore.getState().sheet).toBe("sticky");
+    expect(sticky).toHaveAttribute("aria-expanded", "true");
+    const peek = screen.getByTestId("sticky-peek-sheet");
+    const swatches = within(
+      within(peek).getByRole("group", { name: "Sticky colour" })
+    ).getAllByRole("button");
+    expect(swatches.map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Sticky colour Yellow",
+      "Sticky colour Coral",
+      "Sticky colour Lime",
+      "Sticky colour Aqua",
+      "Sticky colour Pink",
+      "Sticky colour Lavender",
+    ]);
+    // 44 px targets.
+    for (const b of swatches) expect(b).toHaveClass("h-11", "w-11");
+    expect(swatches[0]).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(peek).getByRole("button", { name: "Sticky colour Aqua" }));
+    expect(useCanvasStore.getState().stickyColor).toBe("#a5f3fc");
+    expect(useCanvasStore.getState().toolStyles.sticky.color).toBe("#a5f3fc");
+    expect(dot()).toHaveStyle({ background: "#a5f3fc" });
+    // Keep tool selected, for a run of them: a lock on the slot says so.
+    // The Tools sheet's own switch, by the same name: one setting, which
+    // keeps whatever tool is picked next on as well.
+    const keep = within(peek).getByRole("switch", { name: /^Keep tool selected/ });
+    expect(keep).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(keep);
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
+    expect(slot("Sticky colour (kept selected)")).toBe(sticky);
+    expect(sticky.querySelector('[data-testid="dock-lock"]')).not.toBeNull();
+    // Sticky stays armed through it.
+    expect(useCanvasStore.getState().tool).toBe("sticky");
+  });
+
+  it("shows a kept tool with no slot of its own on Tools", () => {
+    useBoardChromeStore.setState({ keepToolLocked: true });
+    useCanvasStore.setState({ tool: "rect" });
+    render(<ThumbDock />);
+    const tools = slot("Tools (Rectangle on, kept selected)");
+    expect(tools.querySelector('[data-testid="dock-lock"]')).not.toBeNull();
+    // Select and Pan are never kept.
+    act(() => useCanvasStore.setState({ tool: "hand" }));
+    expect(slot("Tools (Pan on)")).toBeInTheDocument();
+    act(() => useCanvasStore.setState({ tool: "select" }));
+    expect(slot("Select").querySelector('[data-testid="dock-lock"]')).toBeNull();
+  });
+
   it("opens Tools, where a pick arms the tool and closes the sheet", () => {
     render(<ThumbDock />);
     fireEvent.click(slot("Tools"));
@@ -299,7 +419,7 @@ describe("ThumbDock", () => {
     expect(slot("Tools")).toHaveAttribute("aria-expanded", "true");
     const sheet = screen.getByTestId("tools-sheet");
     // The catalog's groups, as labelled tiles.
-    for (const group of ["Cursor", "Notes", "Shapes", "Lines", "Text & pen", "Containers"]) {
+    for (const group of ["Cursor", "Notes", "Shapes", "Lines", "Text", "Pen", "Containers"]) {
       expect(within(sheet).getByRole("region", { name: group })).toBeInTheDocument();
     }
     const rect = within(sheet).getByRole("button", { name: "Rectangle" });
@@ -354,6 +474,29 @@ describe("ThumbDock", () => {
     expect(screen.queryByTestId("tools-sheet")).toBeNull();
   });
 
+  it("opens the Sticky's colours from Tools, for when the dock has no Sticky", () => {
+    // A landscape phone's column dock at 200% text has no room for Sticky.
+    expect(dockColumnSlotsFor(330, 32)).not.toContain("sticky");
+    render(<ThumbDock />);
+    fireEvent.click(slot("Tools"));
+    const way = within(screen.getByTestId("tools-sheet")).getByRole("button", {
+      name: "Sticky colour",
+    });
+    expect(way).toHaveAttribute("aria-haspopup", "dialog");
+    // Its dot is the next sticky's colour.
+    expect(way.querySelector('[data-testid="tools-sheet-sticky-dot"]')).toHaveStyle({
+      background: "#fde68a",
+    });
+    fireEvent.click(way);
+    // The Sticky armed, and its peek in Tools' place.
+    expect(useCanvasStore.getState().tool).toBe("sticky");
+    expect(useBoardChromeStore.getState().sheet).toBe("sticky");
+    const peek = screen.getByTestId("sticky-peek-sheet");
+    fireEvent.click(within(peek).getByRole("button", { name: "Sticky colour Pink" }));
+    expect(useCanvasStore.getState().stickyColor).toBe("#fbcfe8");
+    expect(screen.queryByTestId("tools-sheet")).toBeNull();
+  });
+
   it("picks a diagram shape in place, and keeps a tool selected when asked", () => {
     render(<ThumbDock />);
     fireEvent.click(slot("Tools"));
@@ -385,7 +528,7 @@ describe("ThumbDock", () => {
   });
 
   it("closes its sheets when it goes (the board no longer compact)", () => {
-    for (const id of ["tools", "pen"] as const) {
+    for (const id of ["tools", "pen", "sticky"] as const) {
       const { unmount } = render(<ThumbDock />);
       act(() => useBoardChromeStore.getState().openSheet(id));
       unmount();
