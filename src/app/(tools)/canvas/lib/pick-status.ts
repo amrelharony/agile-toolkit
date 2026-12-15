@@ -14,9 +14,12 @@
  *   7. Move frame alone, waiting for the frame's drag
  *   8. Select more
  *   9. the session timer's last minute, for a facilitator (PR 14)
- *  10. what is selected
- *  11. a tool armed
- *  12. a tag filter
+ *  10. a dot vote: a voter's dots left, a facilitator's count of who
+ *      voted, the reveal (PR 15)
+ *  11. what is selected
+ *  12. a tool armed
+ *  13. a tag filter
+ *  14. a dot vote this person has said Done to, with the way back in
  *
  * The session timer's last minute ("0:42 · +1m") comes under the modes
  * whose one way out on a compact board is the slot's button (following,
@@ -27,10 +30,22 @@
  * ways out (a tap on bare board, the dock, the tag row), while the minute
  * runs out once.
  *
- * Each has one action (Cancel, Stop, +1m, OK, Done, Clear). Wider
- * screens keep their own banner, pill and chips, so there only Move frame
- * alone, Select more, a Reconnect (which has no banner), a timer's time up
- * and a board note show here, as Select more's pill always did; on a
+ * A dot vote is a mode too, and the slot's button is its one way on
+ * (Done, Reveal) on a compact board, but it lasts minutes where those
+ * above it last seconds or were just turned on by this person (Select
+ * more, Move frame alone) or by someone they follow: it waits under them,
+ * as it does under the session timer's last minute, which runs out once
+ * and is often the vote's own clock. It comes over the selection, an
+ * armed tool and a tag filter, which have other ways out: while a phone
+ * votes its selection bar steps aside, and the slot says what is going
+ * on. Once this person says Done, the vote only waits for the way back
+ * in ("Dot vote on · Vote"), under everything else.
+ *
+ * Each has one action (Cancel, Stop, +1m, OK, Done, Reveal, Clear).
+ * Wider screens keep their own banner, pill and chips, so there only Move
+ * frame alone, Select more, a dot vote, a Reconnect (which has no banner),
+ * a timer's time up and a board note show here, as Select more's pill
+ * always did; on a
  * touch screen (a tablet) the connector's too, as the banner says click
  * and Esc and has no button, and the one sticky selected with who wrote
  * it (no hover there to say). A note shows on a viewer's board too. While
@@ -84,12 +99,32 @@ export interface BoardStatusInput {
    * name in place of OK.
    */
   note?: { text: string; action?: { label: string; name: string } } | null;
+  /** A dot vote running (hooks/use-dot-vote's), as this person takes part in it. */
+  dotVote?: DotVoteStatusInput | null;
   /**
    * Presentation mode is on: the slides are all the board shows, so the
    * slot keeps off them, but for an open mic (nothing else shows it on a
    * compact board).
    */
   presenting?: boolean;
+}
+
+/** A dot vote, as the slot reads it. */
+export interface DotVoteStatusInput {
+  /** Runs it (the owner, a co-facilitator): who voted, and Reveal. */
+  facilitator: boolean;
+  /** Places dots (an editor or a commenter; a viewer doesn't). */
+  canVote: boolean;
+  /** Placing dots now: from the start until Done, or the reveal. */
+  voting: boolean;
+  /** This person's dots left. */
+  left: number;
+  /** People with a dot placed, and people here (them included). */
+  voted: number;
+  present: number;
+  revealed: boolean;
+  /** The reveal's line put away here (its OK). */
+  dismissed?: boolean;
 }
 
 export type BoardStatusId =
@@ -103,6 +138,7 @@ export type BoardStatusId =
   | "frameAlone"
   | "selectMore"
   | "sessionTimer"
+  | "dotVote"
   | "selection"
   | "tool"
   | "tagFilter";
@@ -133,6 +169,62 @@ export const SELECT_MORE_ANNOUNCEMENT = "Selecting more. Tap objects to add them
 
 function plural(n: number, one: string): string {
   return `${n} ${one}${n === 1 ? "" : "s"}`;
+}
+
+/** What the board's live region says as a dot vote reaches a voter. */
+export const DOT_VOTE_ANNOUNCEMENT = "Dot vote on. Add your dots to the stickies, then Done.";
+
+/**
+ * A dot vote's line while it holds the slot: a voter's dots left, a
+ * facilitator's count of who voted and Reveal, then the reveal. Null when
+ * it waits (a voter who said Done) or there is nothing to show.
+ */
+function dotVoteStatus(vote: DotVoteStatusInput): BoardStatus | null {
+  if (vote.revealed) {
+    if (vote.facilitator) {
+      return {
+        id: "dotVote",
+        text: "Votes revealed",
+        action: { label: "Results", name: "Results: sort or pick the top voted" },
+        announce: "Votes revealed",
+      };
+    }
+    if (vote.dismissed) return null;
+    return {
+      id: "dotVote",
+      text: "Votes revealed",
+      action: { label: "OK", name: "OK, dismiss" },
+      announce: "Votes revealed",
+    };
+  }
+  const left = `${vote.left} left`;
+  if (vote.facilitator) {
+    const voted = `${vote.voted} of ${vote.present} voted`;
+    return {
+      id: "dotVote",
+      text: vote.canVote && vote.voting ? `${voted} · ${left}` : voted,
+      action: { label: "Reveal", name: "Reveal everyone's votes" },
+      announce: "Dot vote on",
+    };
+  }
+  if (!vote.canVote || !vote.voting) return null;
+  return {
+    id: "dotVote",
+    text: `Voting · ${left}`,
+    action: { label: "Done", name: "Done voting" },
+    announce: DOT_VOTE_ANNOUNCEMENT,
+  };
+}
+
+/** A dot vote this person said Done to: the way back in, under everything else. */
+function dotVoteWaiting(vote: DotVoteStatusInput | null | undefined): BoardStatus | null {
+  if (!vote || vote.revealed || vote.facilitator || !vote.canVote || vote.voting) return null;
+  return {
+    id: "dotVote",
+    text: "Dot vote on",
+    action: { label: "Vote", name: "Vote, change your dots" },
+    announce: null,
+  };
 }
 
 /** The session timer's +1m, named in full (WCAG 2.5.3: it starts with what it shows). */
@@ -251,10 +343,15 @@ export function pickStatus(
       ...(leftMs > 0 && endsAt !== null ? { countdown: endsAt } : {}),
     };
   }
+  // Every width's, as Select more is: a wider screen has no other line
+  // for it.
+  const vote = input.dotVote ? dotVoteStatus(input.dotVote) : null;
+  if (vote) return vote;
+  const waiting = dotVoteWaiting(input.dotVote);
   // A touch screen wider than a phone (a tablet) has no hover to say who
   // wrote a sticky, so the one selected says it here, as on a phone.
   const authorHere = touch && input.selectionCount === 1 && !!input.selectionAuthor;
-  if (!compact && !authorHere) return null;
+  if (!compact && !authorHere) return waiting;
   if (input.selectionCount > 0) {
     return {
       id: "selection",
@@ -287,5 +384,5 @@ export function pickStatus(
       announce: text,
     };
   }
-  return null;
+  return waiting;
 }

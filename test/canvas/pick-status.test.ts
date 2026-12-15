@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  DOT_VOTE_ANNOUNCEMENT,
   pickStatus,
   SELECT_MORE_ANNOUNCEMENT,
   SESSION_TIMER_ADD_NAME,
   type BoardStatusInput,
+  type DotVoteStatusInput,
 } from "@/app/(tools)/canvas/lib/pick-status";
 
 /**
@@ -523,5 +525,151 @@ describe("pickStatus for the session timer's last minute (Canvas round 2, PR 14)
 
   it("shows for a co-facilitator who is a viewer: the board decides who gets it", () => {
     expect(pickStatus({ ...NONE, readOnly: true, sessionTimer }, compact)?.id).toBe("sessionTimer");
+  });
+});
+
+describe("pickStatus for a dot vote (Canvas round 2, PR 15)", () => {
+  /** A voter placing dots, 2 of 3 left. */
+  const voter: DotVoteStatusInput = {
+    facilitator: false,
+    canVote: true,
+    voting: true,
+    left: 2,
+    voted: 1,
+    present: 3,
+    revealed: false,
+  };
+  /** A facilitator who votes too. */
+  const facilitator: DotVoteStatusInput = { ...voter, facilitator: true, voted: 8, present: 12 };
+
+  it("a voter's dots left, with Done, said once as it reaches them", () => {
+    expect(pickStatus({ ...NONE, dotVote: voter }, compact)).toEqual({
+      id: "dotVote",
+      text: "Voting · 2 left",
+      action: { label: "Done", name: "Done voting" },
+      announce: DOT_VOTE_ANNOUNCEMENT,
+    });
+  });
+
+  it("a facilitator's count of who voted (and their own dots left), with Reveal", () => {
+    expect(pickStatus({ ...NONE, dotVote: facilitator }, compact)).toEqual({
+      id: "dotVote",
+      text: "8 of 12 voted · 2 left",
+      action: { label: "Reveal", name: "Reveal everyone's votes" },
+      announce: "Dot vote on",
+    });
+    // Done, or one who can't vote (a viewer co-facilitator): the count alone.
+    expect(pickStatus({ ...NONE, dotVote: { ...facilitator, voting: false } }, compact)?.text).toBe(
+      "8 of 12 voted"
+    );
+    expect(
+      pickStatus({ ...NONE, dotVote: { ...facilitator, canVote: false } }, compact)?.text
+    ).toBe("8 of 12 voted");
+  });
+
+  it("once revealed: a facilitator's Results, everyone else's OK until put away", () => {
+    expect(
+      pickStatus({ ...NONE, dotVote: { ...facilitator, revealed: true } }, compact)
+    ).toMatchObject({
+      text: "Votes revealed",
+      action: { label: "Results", name: "Results: sort or pick the top voted" },
+    });
+    const seen = { ...voter, revealed: true, voting: false };
+    expect(pickStatus({ ...NONE, dotVote: seen }, compact)).toMatchObject({
+      text: "Votes revealed",
+      action: { label: "OK", name: "OK, dismiss" },
+    });
+    expect(pickStatus({ ...NONE, dotVote: { ...seen, dismissed: true } }, compact)).toBeNull();
+    // A viewer, before the reveal: nothing (the results are theirs, not the dots).
+    expect(
+      pickStatus({ ...NONE, readOnly: true, dotVote: { ...voter, canVote: false } }, compact)
+    ).toBeNull();
+  });
+
+  it("names each button starting with what it says (WCAG 2.5.3)", () => {
+    for (const dotVote of [voter, facilitator, { ...facilitator, revealed: true }]) {
+      const { label, name } = pickStatus({ ...NONE, dotVote }, compact)!.action;
+      expect(name.startsWith(label)).toBe(true);
+    }
+  });
+
+  it("comes under the session timer's last minute and the modes over it, over the selection, a tool and a tag filter", () => {
+    // The choice (and why) is in lib/pick-status's comment: it lasts
+    // minutes, so it waits under what lasts seconds or was just turned
+    // on, and the session timer's minute, which runs out once.
+    const order: string[] = [];
+    let input: BoardStatusInput = {
+      ...ALL,
+      reconnect: "end",
+      timesUp: { label: "Retro" },
+      note: { text: "Already tidy" },
+      frameAlone: true,
+      sessionTimer: { leftMs: 42_000, endsAt: 1_000_042_000 },
+      dotVote: voter,
+    };
+    const clear: Record<string, Partial<BoardStatusInput>> = {
+      reconnect: { reconnect: null },
+      connector: { connector: null },
+      voice: { voice: null },
+      timesUp: { timesUp: null },
+      note: { note: null },
+      following: { following: null },
+      spotlight: { spotlight: false },
+      frameAlone: { frameAlone: false },
+      selectMore: { selectMore: false },
+      sessionTimer: { sessionTimer: null },
+      dotVote: { dotVote: null },
+      selection: { selectionCount: 0 },
+      tool: { armedTool: null },
+      tagFilter: { tagFilter: [] },
+    };
+    for (;;) {
+      const status = pickStatus(input, compact);
+      if (!status) break;
+      order.push(status.id);
+      input = { ...input, ...clear[status.id] };
+    }
+    expect(order).toEqual([
+      "reconnect",
+      "connector",
+      "voice",
+      "timesUp",
+      "note",
+      "following",
+      "spotlight",
+      "frameAlone",
+      "selectMore",
+      "sessionTimer",
+      "dotVote",
+      "selection",
+      "tool",
+      "tagFilter",
+    ]);
+  });
+
+  it("after Done, waits under everything for the way back in (Vote)", () => {
+    const done = { ...voter, voting: false };
+    const waiting = { id: "dotVote", text: "Dot vote on", action: { label: "Vote" } };
+    expect(pickStatus({ ...NONE, dotVote: done }, compact)).toMatchObject(waiting);
+    expect(pickStatus({ ...NONE, dotVote: done, selectionCount: 1 }, compact)?.id).toBe(
+      "selection"
+    );
+    expect(pickStatus({ ...NONE, dotVote: done, armedTool: "Pen" }, compact)?.id).toBe("tool");
+    expect(pickStatus({ ...NONE, dotVote: done, tagFilter: ["risk"] }, compact)?.id).toBe(
+      "tagFilter"
+    );
+    // Wider screens have no line for the selection or a tool: it shows.
+    expect(
+      pickStatus({ ...NONE, dotVote: done, selectionCount: 1 }, { compact: false })
+    ).toMatchObject(waiting);
+  });
+
+  it("shows on wider screens too, with a mouse or a finger: they have no other line for it", () => {
+    for (const opts of [{ compact: false }, { compact: false, coarse: true }]) {
+      expect(pickStatus({ ...NONE, dotVote: voter, selectionCount: 2 }, opts)?.text).toBe(
+        "Voting · 2 left"
+      );
+      expect(pickStatus({ ...NONE, dotVote: facilitator }, opts)?.action.label).toBe("Reveal");
+    }
   });
 });

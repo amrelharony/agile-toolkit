@@ -18,7 +18,12 @@ import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { BOARD_Z } from "../lib/layers";
 import { toolDef } from "../lib/tool-catalog";
 import { holdBoardNote, releaseBoardNote, type BoardNote } from "../lib/board-note";
-import { pickStatus, type BoardStatus, type BoardStatusId } from "../lib/pick-status";
+import {
+  pickStatus,
+  type BoardStatus,
+  type BoardStatusId,
+  type DotVoteStatusInput,
+} from "../lib/pick-status";
 import { useSecondTicks } from "../hooks/use-session-timer";
 import { formatTimerLeft } from "@/lib/whiteboard/session-timer";
 import { CONNECTOR_BANNER_PLACE } from "./canvas-overlays";
@@ -84,6 +89,8 @@ export function useBoardStatus(params: {
   sessionTimer?: { leftMs: number; endsAt: number | null } | null;
   /** The board's note showing (lib/board-note's useBoardNote). */
   note?: BoardNote | null;
+  /** A dot vote running, as this person takes part (hooks/use-dot-vote). */
+  dotVote?: DotVoteStatusInput | null;
 }): BoardStatus | null {
   const {
     readOnly,
@@ -98,6 +105,7 @@ export function useBoardStatus(params: {
     timesUp = null,
     sessionTimer = null,
     note = null,
+    dotVote = null,
   } = params;
   const compact = useCompactBoard();
   const coarse = useMediaQuery("(pointer: coarse)");
@@ -128,6 +136,7 @@ export function useBoardStatus(params: {
           presenting,
           timesUp,
           sessionTimer,
+          dotVote,
           note: note
             ? {
                 text: note.text,
@@ -157,6 +166,7 @@ export function useBoardStatus(params: {
       timesUp,
       sessionTimer,
       note,
+      dotVote,
       compact,
       coarse,
     ]
@@ -334,9 +344,10 @@ export function BoardStatusSlot({
         {status.countdown === undefined ? status.text : <Countdown endsAt={status.countdown} />}
       </span>
       <button
-        // Each status its own: focus never stays on a button whose words
-        // changed under it.
-        key={status.id}
+        // Each status its own, and each of its buttons (a dot vote's Done,
+        // then Vote): focus never stays on a button whose words changed
+        // under it.
+        key={`${status.id}:${status.action.label}`}
         type="button"
         aria-label={status.action.name === status.action.label ? undefined : status.action.name}
         onMouseDown={keepBoardFocus}
