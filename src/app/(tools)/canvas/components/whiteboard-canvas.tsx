@@ -996,9 +996,12 @@ export function WhiteboardCanvas({
     if (!facilitating) useBoardChromeStore.getState().closeSheet("privateWriting");
   }, [facilitating]);
   // A teammate's private note has no words here to edit, whichever way
-  // its editor was asked for (Enter, a menu's Edit): it never opens.
+  // its editor was asked for (Enter, a menu's Edit): it never opens. One
+  // that became theirs under an open editor has ended its edit by now,
+  // saying so itself (use-object-interactions' commit), if it wrote.
   useEffect(() => {
     if (!editingObjectId) return;
+    if (useCanvasStore.getState().editingObjectId !== editingObjectId) return;
     const o = objectsById.get(editingObjectId);
     if (!o || !isHiddenFrom(o, roomUserId)) return;
     setEditingObjectId(null);

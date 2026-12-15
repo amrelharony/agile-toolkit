@@ -7,7 +7,7 @@ import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { normalizedRect } from "@/lib/geometry/bbox";
 import type { Rect, Vec2 } from "@/lib/geometry/bbox";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
 import {
   useCanvasStore,
   type CanvasTool,
@@ -22,7 +22,7 @@ import {
   placesOnBoard,
   resetToolAfterUse,
 } from "../lib/tool-catalog";
-import { frameCarry, frameMembers, isHoldingFrame } from "../lib/frame-membership";
+import { frameCarry, frameMembers, isHoldingFrame, withFrameId } from "../lib/frame-membership";
 import { createGestureStep } from "../lib/gesture-step";
 import {
   isLiveContainer,
@@ -55,7 +55,7 @@ import { fingerOnlyPans, ignoresTouch } from "../lib/palm-rejection";
 import { canReconnectTo, isConnectable } from "../lib/connector-pick";
 import { canvasAuthor } from "../lib/canvas-author";
 import { sayBoardNote } from "../lib/board-note";
-import { HIDDEN_EDIT_NOTE } from "./use-private-writing";
+import { HIDDEN_EDIT_NOTE, WROTE_FIRST_NOTE } from "./use-private-writing";
 import {
   PRIVATE_EDIT_SUMMARY,
   isHiddenFrom,
@@ -63,7 +63,8 @@ import {
 } from "@/lib/whiteboard/private-writing";
 import { privateFields } from "@/lib/whiteboard/object-author";
 import { isBlankText } from "../lib/fresh-edits";
-import { makeConnector } from "../lib/create-object";
+import { makeConnector, makeSticky } from "../lib/create-object";
+import { nextStickyRect } from "../lib/next-sticky";
 import { lockedHintOnce, passPressToBoard, pressPassesLocked } from "../lib/locked-background";
 import { isMacContextClick } from "../lib/secondary-click";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -689,6 +690,36 @@ export function useObjectInteractions(params: {
     [readOnly, objectsById, selection, setSelection, setDrag, setMarquee, setEditingObjectId]
   );
 
+  /**
+   * What this person wrote in a blank sticky that a teammate made theirs
+   * first, while the editor here was open on it (their words claimed it:
+   * the commit below): kept in a new note of this person's beside it, in
+   * its colour, as a chain's next would be (lib/next-sticky), and said.
+   * Theirs keeps their words; neither's are dropped.
+   */
+  const keepBeside = useCallback(
+    (taken: WhiteboardSticky, text: string) => {
+      const rect = nextStickyRect(taken, "right", objects);
+      const note: WhiteboardObject = withFrameId(
+        {
+          ...makeSticky({ boardId, z: claimNextZ(topZRef), author: canvasAuthor() }, rect, {
+            content: text,
+            style: { color: taken.color, fontSize: taken.fontSize, fontFamily: taken.fontFamily },
+          }),
+          ...(taken.textColor ? { textColor: taken.textColor } : {}),
+        },
+        objects
+      );
+      pushSnapshot();
+      upsert(note);
+      log(CANVAS_ACTIONS.OBJECT_ADDED, { id: note.id, type: note.type });
+      logActivity("added", "Created sticky");
+      setSelection([note.id]);
+      sayBoardNote(WROTE_FIRST_NOTE);
+    },
+    [boardId, objects, topZRef, pushSnapshot, upsert, log, logActivity, setSelection]
+  );
+
   const onCommitObjectEdit = useCallback(
     (id: string, text: string) => {
       // The edit ends, if it's still this object's: an editor's late
@@ -706,9 +737,18 @@ export function useObjectInteractions(params: {
         return;
       }
       const obj = objectsById.get(id);
+      if (!obj) {
+        endEdit();
+        return;
+      }
       // A teammate's private note never takes words from here: it has
       // none to show, and they're its writer's alone until the reveal.
-      if (!obj || isHiddenFrom(obj, canvasAuthor()?.id)) {
+      // Only an editor open before it was theirs commits to one (a blank
+      // note they wrote in first): what was written here goes in a new
+      // note beside it, never lost.
+      if (isHiddenFrom(obj, canvasAuthor()?.id)) {
+        if (obj.type === "sticky" && !isBlankText(text)) keepBeside(obj, text);
+        else if (useCanvasStore.getState().editingObjectId === id) sayBoardNote(HIDDEN_EDIT_NOTE);
         endEdit();
         return;
       }
@@ -805,7 +845,7 @@ export function useObjectInteractions(params: {
       }
       endEdit();
     },
-    [objectsById, upsert, log, logActivity, pushSnapshot, setEditingObjectId, readOnly]
+    [objectsById, upsert, log, logActivity, pushSnapshot, setEditingObjectId, readOnly, keepBeside]
   );
 
   const onPatchStyles = useCallback(

@@ -109,6 +109,7 @@ import {
   HIDDEN_EDIT_NOTE,
   PRIVATE_WRITING_TIMER_LABEL,
   REVEAL_GRACE_MS,
+  WROTE_FIRST_NOTE,
   openPrivateWritingSheet,
   revealPrivateWriting,
   startPrivateWriting,
@@ -1123,6 +1124,98 @@ describe("on the board", () => {
         .filter((o) => o.id === "blank")) {
         expect(copy).not.toHaveProperty("privateBy");
       }
+    });
+
+    it("a teammate who writes first in a blank sticky I'm writing in takes it: my words go in a new note of mine beside it", async () => {
+      const { channel, sends } = openBoard({
+        objects: [
+          ...teamBoard(),
+          note("blank", { x: 600, y: 0, createdBy: "owner", createdByName: "Olivia" }),
+        ],
+      });
+      await run(channel, 30);
+      act(() => void startPrivateWriting());
+      const { editor } = await openEditor("blank");
+      act(() => {
+        editor.commands.insertContent(SECRET);
+      });
+      // Sam ends his edit first: his copy comes with no words (forWire),
+      // his own, one version on.
+      const at = new Date().toISOString();
+      channel.send("sam", "whiteboard:patch", {
+        upserted: [
+          {
+            ...note("blank", { x: 600, y: 0, createdBy: "owner", createdByName: "Olivia" }),
+            privateBy: "sam",
+            updatedBy: "sam",
+            updatedAt: at,
+            version: 2,
+          },
+        ],
+        removed: [],
+        by: "sam",
+        at,
+      });
+      await run(channel, 200);
+      // His now: colour only here, and my editor closed on it...
+      expect(find("blank")).toMatchObject({ privateBy: "sam", content: "", version: 2 });
+      expect(objectEl("blank")).toHaveAttribute("data-private", "hidden");
+      expect(useCanvasStore.getState().editingObjectId).toBeNull();
+      // ...and what I wrote is mine, in a new note beside it, in its colour.
+      const mine = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+        (o): o is WhiteboardSticky => o.type === "sticky" && o.content.includes(SECRET)
+      );
+      expect(mine).toHaveLength(1);
+      expect(mine[0]).toMatchObject({
+        content: `<p>${SECRET}</p>`,
+        privateBy: "owner",
+        color: "#ffd166",
+        y: 0,
+      });
+      expect(mine[0].x).toBeGreaterThanOrEqual(600 + 120);
+      expect(objectEl(mine[0].id)).toHaveAttribute("data-private", "mine");
+      expect(useCanvasStore.getState().selection).toEqual([mine[0].id]);
+      expect(getBoardNote()?.text).toBe(WROTE_FIRST_NOTE);
+      // Never on the wire, and nothing goes out over Sam's (no later
+      // version, no claim of mine): his words stay his.
+      expect(onWire(sends, SECRET)).toBe(false);
+      for (const copy of sent<WhiteboardPatch>(sends, "whiteboard:patch")
+        .flatMap((p) => p.upserted)
+        .filter((o) => o.id === "blank")) {
+        expect(copy).toMatchObject({ privateBy: "sam", version: 2, content: "" });
+      }
+    });
+
+    it("one taken while my editor on it holds nothing: no new note, only that its writer edits it", async () => {
+      const { channel } = openBoard({
+        objects: [...teamBoard(), note("blank", { x: 600, y: 0 })],
+      });
+      await run(channel, 30);
+      act(() => void startPrivateWriting());
+      const { editor } = await openEditor("blank");
+      act(() => {
+        editor.commands.insertContent("x");
+      });
+      act(() => {
+        editor.chain().selectAll().deleteSelection().run();
+      });
+      const at = new Date().toISOString();
+      channel.send("sam", "whiteboard:patch", {
+        upserted: [
+          { ...note("blank", { x: 600, y: 0 }), privateBy: "sam", updatedAt: at, version: 2 },
+        ],
+        removed: [],
+        by: "sam",
+        at,
+      });
+      await run(channel, 200);
+      expect(find("blank")).toMatchObject({ privateBy: "sam", version: 2 });
+      expect(useCanvasStore.getState().editingObjectId).toBeNull();
+      const stickies = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+        (o) => o.type === "sticky"
+      );
+      expect(stickies.map((o) => o.id).sort()).toEqual(["blank", "h1", "pub"]);
+      expect(getBoardNote()?.text).toBe(HIDDEN_EDIT_NOTE);
     });
 
     it("a facilitator starts it from the board's menu, with a session timer, in its sheet", async () => {
