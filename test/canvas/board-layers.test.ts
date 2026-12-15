@@ -127,6 +127,7 @@ describe("board layers", () => {
       reactions: 9,
       clusters: 9,
       authorTag: 9,
+      sessionTimer: 9,
       alignGuides: 10,
       alignToolbar: 10,
       propertyPanel: 10,

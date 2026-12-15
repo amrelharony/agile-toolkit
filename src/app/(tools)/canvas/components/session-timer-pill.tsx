@@ -1,0 +1,210 @@
+"use client";
+
+import type { RefObject } from "react";
+import { Pause, Play, Square, Timer, type LucideIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
+import { SESSION_TIMER_STEP_MS, formatTimerLeft } from "@/lib/whiteboard/session-timer";
+import { BOARD_Z } from "../lib/layers";
+import { SESSION_TIMER_ADD_NAME } from "../lib/pick-status";
+import { BOARD_PANEL_ATTR } from "../hooks/use-tab-navigation";
+import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
+import {
+  nudgeBoardTimer,
+  pauseBoardTimer,
+  resumeBoardTimer,
+  stopBoardTimer,
+  useBoardTimer,
+  useTimerLeft,
+} from "../hooks/use-session-timer";
+
+/** The pill's gap under the stage's top chrome, and its top with none (the guest board's), px. */
+const PILL_GAP = 8;
+const PILL_TOP_MIN = 12;
+
+/** The pill's top in the board, px, under top chrome reaching `chromeTop` px in. */
+export function sessionTimerPillTop(chromeTop: number): number {
+  return Math.max(PILL_TOP_MIN, Math.round(chromeTop) + PILL_GAP);
+}
+
+/**
+ * Centred under the board's top chrome. As wide as it says, up to the
+ * board less a margin; on a compact board no wider than the room between
+ * the bottom row's ends, kept the same on both sides (the larger of the
+ * two), so it stays clear of Amr's corner on a landscape phone, where he
+ * comes down beside the top bar.
+ */
+export const SESSION_TIMER_PILL_PLACE =
+  "absolute inset-x-0 mx-auto w-max max-w-[calc(100%-1.5rem)] compact-board:!max-w-[calc(100%-2*max(var(--board-row-left,0.5rem),var(--board-row-right,0.5rem)))]";
+
+/** -1m's name, said out in full after what it shows (WCAG 2.5.3), as +1m's is. */
+export const SESSION_TIMER_TAKE_NAME = "−1m, take a minute off the session timer";
+
+/** A facilitator's control on the pill: 28 px with a mouse, 44 px on touch. */
+const CONTROL =
+  "inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-0.5 rounded-full px-1.5 font-mono text-xs transition-colors hover:bg-text/[0.06] focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11";
+
+function Control({
+  name,
+  icon: Icon,
+  text,
+  onClick,
+  disabled,
+}: {
+  name: string;
+  icon?: LucideIcon;
+  text?: string;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={name}
+      title={name}
+      disabled={disabled}
+      // A mouse's press leaves focus on the board, as the toolbar's do: the
+      // controls fold away as the pointer leaves.
+      onMouseDown={keepBoardFocus}
+      onClick={onClick}
+      className={CONTROL}
+    >
+      {Icon && <Icon className="h-3.5 w-3.5" aria-hidden="true" />}
+      {text}
+    </button>
+  );
+}
+
+/**
+ * The board's session timer (Canvas round 2, PR 14), top centre of the
+ * board for everyone on it, guests included: a clock, the time left and
+ * what it times ("4:32 · Silent writing"), in tabular figures so the line
+ * doesn't jiggle as it counts. Rendered in the board (WhiteboardCanvas),
+ * under the stage's top chrome as measured (the board toolbar and its
+ * tag row; a compact board's top bar, under Amr's band when he's docked
+ * at the top; nothing on the guest board), well clear of the status slot
+ * at the bottom.
+ *
+ * Its time up, it turns red ("Time's up · Silent writing") and stays red
+ * until a facilitator stops it or gives it a minute more.
+ *
+ * A facilitator's pill is a button that opens the timer's sheet
+ * (session-timer-sheet: a new run, and the controls at 44 px), with
+ * Pause (or Resume), -1m, +1m and Stop beside it as the pointer rests on
+ * it or focus comes into it (Tab, natively: BOARD_PANEL_ATTR), and always
+ * while its time is up. A compact board keeps them to the sheet, a tap on
+ * the pill away. Everyone else's pill is the time alone.
+ *
+ * Colours only from the theme; its one transition is the red coming and
+ * going, off with reduced motion.
+ */
+export function SessionTimerPill({
+  boardId,
+  viewportRef,
+  facilitator,
+  onOpen,
+}: {
+  boardId: string;
+  viewportRef: RefObject<HTMLElement | null>;
+  /** This client runs the board: the controls. */
+  facilitator: boolean;
+  /** Opens the timer's sheet (a facilitator's pill is its button). */
+  onOpen: () => void;
+}) {
+  const t = useBoardTimer(boardId);
+  const leftMs = useTimerLeft(t?.anchor ?? null);
+  const chrome = useStageChromeInsets(viewportRef, t !== null);
+  if (!t) return null;
+  const up = leftMs <= 0;
+  const paused = !t.anchor.running && !up;
+  const label = t.timer.label;
+  const clock = up ? "Time's up" : formatTimerLeft(leftMs);
+  const said = `${up ? "Time's up" : `${clock} left`}${label ? `, ${label}` : ""}${paused ? ", paused" : ""}`;
+  const Icon = paused ? Pause : Timer;
+  const face = (
+    <>
+      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span role="timer" className="shrink-0 font-mono text-sm font-semibold tabular-nums">
+        {clock}
+      </span>
+      {label && (
+        <>
+          <span aria-hidden="true" className="shrink-0 text-sub">
+            ·
+          </span>
+          <span className="min-w-0 truncate text-sm">{label}</span>
+        </>
+      )}
+    </>
+  );
+  return (
+    <div
+      role="group"
+      aria-label="Session timer"
+      data-testid="session-timer-pill"
+      data-state={up ? "up" : paused ? "paused" : "running"}
+      data-canvas-export-ignore="true"
+      // Tab goes control to control, not round the board's objects.
+      {...{ [BOARD_PANEL_ATTR]: "" }}
+      className={cn(
+        SESSION_TIMER_PILL_PLACE,
+        "group flex items-center rounded-full border bg-card/95 shadow-lg backdrop-blur-sm transition-colors motion-reduce:transition-none",
+        up ? "border-danger text-danger" : "border-border text-text"
+      )}
+      style={{ top: sessionTimerPillTop(chrome.top), zIndex: BOARD_Z.sessionTimer }}
+    >
+      {/* The red: a tint over the card, so it reads over the board. */}
+      {up && (
+        <span
+          aria-hidden="true"
+          data-testid="session-timer-red"
+          className="pointer-events-none absolute inset-0 rounded-full bg-danger/15"
+        />
+      )}
+      {facilitator ? (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={`Session timer: ${said}. Open its controls`}
+          onClick={onOpen}
+          className="relative flex min-h-8 min-w-0 items-center gap-1.5 rounded-full px-3 hover:bg-text/[0.04] focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-11"
+        >
+          {face}
+        </button>
+      ) : (
+        <div className="relative flex min-h-8 min-w-0 items-center gap-1.5 px-3" title={said}>
+          {face}
+        </div>
+      )}
+      {facilitator && (
+        <div
+          data-testid="session-timer-controls"
+          className={cn(
+            "relative shrink-0 items-center gap-0.5 pr-1",
+            up ? "flex" : "hidden group-hover:flex group-focus-within:flex",
+            "compact-board:!hidden"
+          )}
+        >
+          {!up &&
+            (paused ? (
+              <Control name="Resume the session timer" icon={Play} onClick={resumeBoardTimer} />
+            ) : (
+              <Control name="Pause the session timer" icon={Pause} onClick={pauseBoardTimer} />
+            ))}
+          <Control
+            name={SESSION_TIMER_TAKE_NAME}
+            text="−1m"
+            disabled={up}
+            onClick={() => nudgeBoardTimer(-SESSION_TIMER_STEP_MS)}
+          />
+          <Control
+            name={SESSION_TIMER_ADD_NAME}
+            text="+1m"
+            onClick={() => nudgeBoardTimer(SESSION_TIMER_STEP_MS)}
+          />
+          <Control name="Stop the session timer" icon={Square} onClick={stopBoardTimer} />
+        </div>
+      )}
+    </div>
+  );
+}

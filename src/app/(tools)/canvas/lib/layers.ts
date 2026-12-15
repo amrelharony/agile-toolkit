@@ -92,6 +92,12 @@ export const BOARD_Z = {
   clusters: 9,
   /** Who wrote the sticky a mouse rests on (author-tag). */
   authorTag: 9,
+  /**
+   * The board's session timer, top centre (session-timer-pill): over the
+   * presentation's lightbox and the cursors, so it shows for everyone
+   * while presenting too; under the selection's bars and handles.
+   */
+  sessionTimer: 9,
   /** Snap guides while dragging. */
   alignGuides: 10,
   /** The align and distribute bar. */
@@ -183,6 +189,7 @@ export const IN_VIEWPORT_LAYERS = [
   "reactions",
   "clusters",
   "authorTag",
+  "sessionTimer",
   "alignGuides",
   "alignToolbar",
   "propertyPanel",
