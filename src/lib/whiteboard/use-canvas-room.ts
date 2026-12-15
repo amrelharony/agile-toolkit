@@ -799,7 +799,7 @@ export function useCanvasRoom({
       if (msg.for !== undefined) holdAnswer(msg.for, "session");
       if (useBoardSessionStore.getState().boardId !== boardId) return;
       if (receiveBoardSession(msg.session, msg.by) === "rejected") {
-        reassertBoardSession(msg.session);
+        reassertBoardSession(msg.session, msg.by);
       }
       if (msg.by !== roomRef.current.userId) askAgain();
     });
