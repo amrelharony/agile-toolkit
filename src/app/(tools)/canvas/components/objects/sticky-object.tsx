@@ -12,7 +12,7 @@
  * A teammate's private note (private writing, lib/whiteboard/private-
  * writing) has no words here: it draws its colour, "Writing…" and
  * "Hidden until reveal", and never opens in an editor. One of this
- * person's own says "Only you" in its corner.
+ * person's own says "Only you" on a tab above it.
  */
 
 import React from "react";
@@ -47,17 +47,22 @@ const HIDDEN_STYLE: React.CSSProperties = {
   opacity: 0.75,
 };
 
-/** The "Only you" mark on this person's own private note. */
+/**
+ * The "Only you" mark on this person's own private note: a tab hung from
+ * its top edge, outside it, so it never covers the words it marks (they
+ * start at the note's padding). 16 px tall, as the gap the sticky chain
+ * leaves between notes (NEXT_STICKY_GAP).
+ */
 const ONLY_YOU_STYLE: React.CSSProperties = {
   position: "absolute",
-  top: 4,
-  left: 4,
-  padding: "1px 5px",
-  borderRadius: 4,
+  bottom: "100%",
+  left: 6,
+  padding: "1px 6px",
+  borderRadius: "4px 4px 0 0",
   background: "rgba(0,0,0,0.55)",
   color: "#ffffff",
   fontFamily: "ui-sans-serif, system-ui, sans-serif",
-  fontSize: 11,
+  fontSize: 12,
   lineHeight: "14px",
   pointerEvents: "none",
   whiteSpace: "nowrap",
@@ -207,7 +212,13 @@ export function StickyObject({
       )}
       {o.locked && !editing && <LockBadge z={o.z} />}
       {onlyYou && !editing && !brief && (
-        <span data-only-you="" aria-hidden="true" style={{ ...ONLY_YOU_STYLE, zIndex: o.z + 1 }}>
+        <span
+          data-only-you=""
+          aria-hidden="true"
+          // Chrome, not the note: an export leaves it out.
+          data-canvas-export-ignore="true"
+          style={{ ...ONLY_YOU_STYLE, zIndex: o.z + 1 }}
+        >
           Only you
         </span>
       )}

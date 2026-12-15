@@ -1113,6 +1113,13 @@ describe("on the board", () => {
       expect(objectEl("m1")).toHaveAttribute("data-private", "mine");
       expect(objectEl("m1")).toHaveTextContent(SECRET);
       expect(within(objectEl("m1")).getByText("Only you")).toBeTruthy();
+      // A tab hung above the note, never over its words (they start at
+      // its padding, top-left), at 12 px or more; no export takes it.
+      const tab = objectEl("m1").querySelector<HTMLElement>("[data-only-you]")!;
+      expect(tab.style.bottom).toBe("100%");
+      expect(tab.style.top).toBe("");
+      expect(parseFloat(tab.style.fontSize)).toBeGreaterThanOrEqual(12);
+      expect(tab).toHaveAttribute("data-canvas-export-ignore", "true");
       expect(slot()).toHaveTextContent("Writing · 2 hidden");
       expect(onWire(sends, SECRET)).toBe(false);
 
