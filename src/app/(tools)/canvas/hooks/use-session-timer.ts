@@ -158,7 +158,10 @@ const SAME_MOMENT_MS = 1_500;
  * left. Kept once it's saved finished: any editor's board saves that
  * within a moment of its end, often before this client's session end
  * (anchored as its record came, so a trip later), and the object's ring
- * is still that moment's. Gone with a pause, a reset or the object, whose
+ * is still that moment's. Saved finished before its end (its own -1m in
+ * its last minute, or an editor whose clock runs ahead), its alarm rang
+ * as that came, so that moment is kept instead: the session's own end
+ * later on still rings. Gone with a pause, a reset or the object, whose
  * alarm then doesn't ring.
  */
 function useTimerObjectEnds(objects: readonly WhiteboardObject[]): ReadonlyMap<string, number> {
@@ -175,6 +178,11 @@ function useTimerObjectEnds(objects: readonly WhiteboardObject[]): ReadonlyMap<s
         if (end > now || ends.current.get(o.id) === end) ends.current.set(o.id, end);
         else ends.current.delete(o.id);
       } else if (o.remainingSec !== 0) ends.current.delete(o.id);
+      else {
+        // Saved finished: its alarm rang as this came, if that was before its end.
+        const at = ends.current.get(o.id);
+        if (at !== undefined && now < at) ends.current.set(o.id, now);
+      }
     }
     for (const id of Array.from(ends.current.keys())) if (!seen.has(id)) ends.current.delete(id);
   }, [objects]);
