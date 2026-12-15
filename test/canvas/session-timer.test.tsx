@@ -1415,6 +1415,81 @@ describe("at 1024 x 768, with a mouse and a panel open on the right", () => {
     expect(pill().style.left).toBe("");
     expect(pill().style.getPropertyValue(SESSION_TIMER_ASIDE_VAR)).toBe("");
   });
+
+  it("steps under the Find bar where, beside the open panel, it stands at the pill's row", async () => {
+    asOwner();
+    act(() => void startBoardTimer(300_000, "Silent writing"));
+    // The panel at x 692-1012 puts the Find bar left of it (find-bar's
+    // findBarPlace), x 364-684, 44 tall at the pill's row. Centred left of
+    // the panel, the pill is x 249-435: its right 71 px, its label, under
+    // the Find bar, as are its controls on the right (x 435-583). On its
+    // left (x 101-249) they are clear, and the pill steps under the bar.
+    const findBar = box(364, 60, 320, 44);
+    const pillBox = () =>
+      pill().style.right === "340px" ? box(249, 60, 186, 32) : box(419, 60, 186, 32);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      switch (this.dataset.testid) {
+        case "board":
+          return box(0, 0, 1024, 700);
+        case "top-chrome":
+          return box(300, 12, 424, 40);
+        case "session-timer-pill":
+          return pillBox();
+        case "session-timer-controls":
+          return box(pillBox().right, 59, 148, 34);
+        case "panel":
+          return box(692, 80, 320, 676);
+        case "find-bar":
+          return findBar;
+        default:
+          return box(0, 0, 0, 0);
+      }
+    });
+    function WithFind() {
+      const ref = useRef<HTMLDivElement>(null);
+      const open = useBoardChromeStore((s) => s.sheet !== null);
+      return (
+        <div>
+          <div>
+            <div data-board-chrome="top" data-testid="top-chrome" />
+            <div ref={ref} data-testid="board">
+              <SessionTimerPill boardId={BOARD} viewportRef={ref} facilitator onOpen={() => {}} />
+            </div>
+            {open && <div data-find-bar="" data-testid="find-bar" />}
+          </div>
+          {open && <div data-sheet-placement="panel" data-testid="panel" />}
+        </div>
+      );
+    }
+    render(<WithFind />);
+    act(() => useBoardChromeStore.getState().openSheet("sessionTimer"));
+    await act(async () => {});
+    expect(pill().style.right).toBe("340px");
+    expect(screen.getByTestId("session-timer-controls")).toHaveAttribute("data-side", "left");
+    // Under the Find bar (its bottom at 104), with the pill's gap.
+    expect(pill().style.top).toBe("112px");
+    // Without the panel the Find bar is back in its corner (x 692-1012),
+    // clear of the centred pill and its controls on the left: up again.
+    expect(
+      sessionTimerPillTop(52, { top: 60, right: 605, bottom: 92, left: 271 }, null, {
+        top: 60,
+        right: 1012,
+        bottom: 104,
+        left: 692,
+      })
+    ).toBe(60);
+    // Under the lower of the chips and the Find bar where it crosses both.
+    expect(
+      sessionTimerPillTop(
+        0,
+        { top: 12, right: 500, bottom: 46, left: 300 },
+        { top: 12, right: 520, bottom: 38, left: 480 },
+        { top: 44, right: 700, bottom: 88, left: 380 }
+      )
+    ).toBe(96);
+  });
 });
 
 describe("on a phone, 375 x 812", () => {

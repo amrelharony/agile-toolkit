@@ -47,21 +47,34 @@ export interface BoardBox {
  * pill (`pill`, as placed: its left, right and height hold whatever its
  * top) would cross it. That's the guest board's top row, with no toolbar
  * over it: there the cluster stands at the top right, and on a phone a
- * centred pill would cover the chips that follow the facilitator.
+ * centred pill would cover the chips that follow the facilitator. So too
+ * under the Find bar (`findBar`, as placed), a layer over the board: at
+ * about 1024 px, beside an open panel, it stands left of the panel at the
+ * pill's row (find-bar's findBarPlace), over the room the pill is centred
+ * in (sessionTimerPillAside). Under the lower of the two where it would
+ * cross both.
  */
 export function sessionTimerPillTop(
   chromeTop: number,
   pill: BoardBox | null = null,
-  cluster: BoardBox | null = null
+  cluster: BoardBox | null = null,
+  findBar: BoardBox | null = null
 ): number {
-  const top = Math.max(PILL_TOP_MIN, Math.round(chromeTop) + PILL_GAP);
-  if (!pill || !cluster) return top;
-  const crosses =
-    pill.left < cluster.right + PILL_GAP &&
-    pill.right > cluster.left - PILL_GAP &&
-    cluster.top < top + (pill.bottom - pill.top) &&
-    cluster.bottom > top;
-  return crosses ? Math.round(cluster.bottom) + PILL_GAP : top;
+  let top = Math.max(PILL_TOP_MIN, Math.round(chromeTop) + PILL_GAP);
+  if (!pill) return top;
+  const height = pill.bottom - pill.top;
+  const over = [cluster, findBar]
+    .filter((b): b is BoardBox => b !== null)
+    .sort((a, b) => a.top - b.top);
+  for (const b of over) {
+    const crosses =
+      pill.left < b.right + PILL_GAP &&
+      pill.right > b.left - PILL_GAP &&
+      b.top < top + height &&
+      b.bottom > top;
+    if (crosses) top = Math.round(b.bottom) + PILL_GAP;
+  }
+  return top;
 }
 
 /** Which side of the pill a facilitator's controls hang. */
@@ -156,11 +169,12 @@ const FIND_BAR_SELECTOR = "[data-find-bar]";
  * The pill's top while it's `shown` (sessionTimerPillTop), and the side
  * its controls (`controlsRef`: a facilitator's, laid out even while
  * hidden, so measured as they'll show) hang on (sessionTimerControlsSide),
- * the pill stepping under the presence cluster where it or its controls
- * would still cross it. Kept current as the chrome over the board changes
- * (useStageChromeInsets), the pill, its controls or the board changes
- * size, the presence cluster comes, goes or changes size (a teammate
- * joining or leaving), and the Find bar opens, closes or changes size.
+ * the pill stepping under the presence cluster or the Find bar where it
+ * or its controls would still cross one. Kept current as the chrome over
+ * the board changes (useStageChromeInsets), the pill, its controls or the
+ * board changes size, the presence cluster comes, goes or changes size
+ * (a teammate joining or leaving), and the Find bar opens, closes or
+ * changes size.
  * Neither moves as the controls show, so the face stays where a pointer
  * found it. With it, the room it's centred in (sessionTimerPillAside),
  * kept current as the board's one sheet opens, closes, moves (a landscape
@@ -210,6 +224,7 @@ function usePillPlace(
       };
       const pill = inBoard(pillRef.current);
       const clusterBox = inBoard(cluster);
+      const findBox = inBoard(findBar);
       const sheets = sheetEls.map(inBoard);
       const rowTop = sessionTimerPillTop(chrome.top);
       const aside = sessionTimerPillAside(
@@ -226,12 +241,12 @@ function usePillPlace(
               rowTop,
               pill,
               width,
-              [inBoard(findBar), clusterBox, ...sheets],
+              [findBox, clusterBox, ...sheets],
               chrome.left
             )
           : "right";
       const reach = pill && width > 0 ? withControls(pill, width, side) : pill;
-      const top = sessionTimerPillTop(chrome.top, reach, clusterBox);
+      const top = sessionTimerPillTop(chrome.top, reach, clusterBox, findBox);
       setPlace((prev) =>
         prev.top === top &&
         prev.side === side &&
