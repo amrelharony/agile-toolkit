@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Activity, Crosshair, FileInput, LayoutTemplate, Search, Share2 } from "lucide-react";
 
 /**
@@ -30,8 +30,14 @@ import { BoardMenuSheet } from "@/app/(tools)/canvas/components/board-menu-sheet
 import { BOARD_EXPORT_FORMATS } from "@/app/(tools)/canvas/components/export-menu";
 import type { BoardAction, BoardActionId } from "@/app/(tools)/canvas/hooks/use-board-actions";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import {
+  closeBoardSession,
+  openBoardSession,
+  useBoardSessionStore,
+} from "@/lib/whiteboard/session-store";
 
 const A = "wb_menu_a";
 const B = "wb_menu_b";
@@ -101,6 +107,48 @@ function exportLabels() {
 }
 
 describe("BoardMenuSheet", () => {
+  it("lists the keyboard shortcuts for a mouse or a trackpad, not for a finger", () => {
+    const realMatchMedia = window.matchMedia;
+    const media = (fine: boolean) =>
+      ((query: string) => ({
+        matches: fine && query === "(pointer: fine)",
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      })) as typeof window.matchMedia;
+    try {
+      window.matchMedia = media(false);
+      const { unmount } = render(
+        <BoardMenuSheet
+          open
+          onClose={vi.fn()}
+          mode="viewer"
+          actions={actionsFor()}
+          onExport={vi.fn()}
+          objects={[]}
+          comments={[]}
+          insights={[]}
+          toolId="canvas"
+          toolName="Canvas"
+        />
+      );
+      expect(screen.queryByRole("button", { name: "Keyboard shortcuts" })).toBeNull();
+      unmount();
+      window.matchMedia = media(true);
+      const { onClose } = sheet("viewer");
+      fireEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
+      expect(onClose).toHaveBeenCalled();
+      expect(useBoardChromeStore.getState().sheet).toBe("shortcuts");
+    } finally {
+      window.matchMedia = realMatchMedia;
+      useBoardChromeStore.setState({ sheet: null });
+    }
+  });
+
   it("offers exactly the desktop Export menu's formats", () => {
     const { onExport, onClose } = sheet("editor");
     expect(exportLabels()).toEqual(BOARD_EXPORT_FORMATS.map((f) => f.label));
@@ -275,5 +323,77 @@ describe("BoardMenuSheet", () => {
     fireEvent.click(chip);
     expect(useCanvasStore.getState().tagFilter).toContain("risk");
     act(() => useCanvasStore.getState().setTagFilter([]));
+  });
+});
+
+describe("BoardMenuSheet's Show who wrote stickies (PR 13)", () => {
+  afterEach(() => {
+    cleanup();
+    closeBoardSession(A);
+  });
+
+  it("is the owner's: a 44 px toggle in Board, the board session's setting", () => {
+    openBoardSession({ boardId: A, selfId: "me", anchorOwnerId: "me" });
+    sheet("editor");
+    const row = screen.getByRole("button", { name: "Show who wrote stickies" });
+    expect(row).toHaveClass("min-h-11");
+    expect(row).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(row);
+    expect(useBoardSessionStore.getState().session?.settings.showAuthors).toBe(false);
+    expect(row).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("isn't on anyone else's board", () => {
+    openBoardSession({ boardId: A, selfId: "gus", anchorOwnerId: "me" });
+    sheet("editor");
+    expect(screen.queryByRole("button", { name: "Show who wrote stickies" })).toBeNull();
+  });
+});
+
+describe("BoardMenuSheet's Session timer (PR 14)", () => {
+  afterEach(() => {
+    cleanup();
+    closeBoardSession(A);
+    useBoardChromeStore.setState({ sheet: null });
+  });
+
+  it("is a 44 px row in Board for a facilitator, opening the timer's sheet in the menu's place", () => {
+    openBoardSession({ boardId: A, selfId: "me", anchorOwnerId: "me" });
+    const { onClose } = sheet("editor");
+    const row = screen.getByRole("button", { name: "Session timer…" });
+    expect(row).toHaveClass("min-h-11");
+    fireEvent.click(row);
+    expect(onClose).toHaveBeenCalled();
+    expect(useBoardChromeStore.getState().sheet).toBe("sessionTimer");
+  });
+
+  it("isn't on the board of someone who doesn't run it", () => {
+    openBoardSession({ boardId: A, selfId: "gus", anchorOwnerId: "me" });
+    sheet("editor");
+    expect(screen.queryByRole("button", { name: "Session timer…" })).toBeNull();
+  });
+});
+
+describe("BoardMenuSheet's Private writing (PR 16)", () => {
+  afterEach(() => {
+    cleanup();
+    closeBoardSession(A);
+    useBoardChromeStore.setState({ sheet: null });
+  });
+
+  it("is a 44 px row in Board for a facilitator, opening its sheet in the menu's place", () => {
+    openBoardSession({ boardId: A, selfId: "me", anchorOwnerId: "me" });
+    const { onClose } = sheet("editor");
+    const row = screen.getByRole("button", { name: "Private writing…" });
+    expect(row).toHaveClass("min-h-11");
+    fireEvent.click(row);
+    expect(onClose).toHaveBeenCalled();
+    expect(useBoardChromeStore.getState().sheet).toBe("privateWriting");
+  });
+
+  it("isn't on the board of someone who doesn't run it", () => {
+    openBoardSession({ boardId: A, selfId: "gus", anchorOwnerId: "me" });
+    sheet("editor");
+    expect(screen.queryByRole("button", { name: "Private writing…" })).toBeNull();
   });
 });

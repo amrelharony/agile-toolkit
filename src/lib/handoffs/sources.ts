@@ -115,6 +115,10 @@ export const SOURCE_TOOLS: Readonly<Record<string, { name: string; href: string 
   "flow-games": { name: "flow game", href: "/flow-games" },
   "team-topologies": { name: "Team Types", href: "/team-topologies" },
   reteaming: { name: "reteaming", href: "/reteaming" },
+  // A sticky or a card sent on from a board (canvas round 2 PR 8). The
+  // board is in `doc`; the canvas opens the boards list, as no address
+  // opens one of the owner's boards.
+  canvas: { name: "canvas", href: "/canvas" },
 };
 
 /**

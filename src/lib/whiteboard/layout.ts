@@ -127,15 +127,25 @@ export function tidyColumns(rows: readonly (readonly TidyNode[])[]): number {
  * and each row as tall as its tallest, from the pile's top-left corner.
  * Returns each node's new top-left. Pure: the caller makes a group (or
  * anything else that moves as one) a single node, and leaves out what
- * stays put.
+ * stays put. With `rank`, the grid takes them highest first, a tie in
+ * reading order (a dot vote's Sort by votes); the columns are still the
+ * pile's.
  */
 export function tidyUp(
   nodes: readonly TidyNode[],
-  opts: { gap?: number } = {}
+  opts: { gap?: number; rank?: (id: string) => number } = {}
 ): Record<string, Vec2> {
   if (nodes.length === 0) return {};
   const rows = readingRows(nodes);
-  return gridLayout(rows.flat(), {
+  const read = rows.flat();
+  const rank = opts.rank;
+  const order = rank
+    ? read
+        .map((n, i) => ({ n, i, r: rank(n.id) }))
+        .sort((a, b) => b.r - a.r || a.i - b.i)
+        .map((x) => x.n)
+    : read;
+  return gridLayout(order, {
     cols: tidyColumns(rows),
     gap: opts.gap ?? TIDY_GAP,
     originX: Math.min(...nodes.map((n) => n.x)),

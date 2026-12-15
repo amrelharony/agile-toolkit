@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { stickyFixture } from "./object-fixtures";
+import { stickyFixture, timerFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -17,11 +17,26 @@ vi.mock("@/lib/utils/toast", () => ({
   toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
 }));
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+vi.mock("@/lib/celebrate/chime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/celebrate/chime")>()),
+  timesUp: vi.fn(),
+}));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
-import { STATUS_SLOT_COMPACT } from "@/app/(tools)/canvas/components/board-status-slot";
+import {
+  BoardStatusSlot,
+  STATUS_SLOT_COMPACT,
+} from "@/app/(tools)/canvas/components/board-status-slot";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
-import { SELECT_MORE_ANNOUNCEMENT } from "@/app/(tools)/canvas/lib/pick-status";
+import {
+  SELECT_MORE_ANNOUNCEMENT,
+  SESSION_TIMER_ADD_NAME,
+  pickStatus,
+  type DotVoteStatusInput,
+  type PrivateWritingStatusInput,
+} from "@/app/(tools)/canvas/lib/pick-status";
+import { startBoardTimer } from "@/app/(tools)/canvas/hooks/use-session-timer";
+import { closeBoardSession } from "@/lib/whiteboard/session-store";
 import { newConnector } from "@/app/(tools)/canvas/lib/connector-pick";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -31,7 +46,9 @@ import type { VoiceInput } from "@/app/(tools)/canvas/hooks/use-voice-input";
 import {
   NOTE_ACTION_MS,
   NOTE_MS,
+  dismissBoardNote,
   getBoardNote,
+  noteLines,
   sayBoardNote,
   type BoardNoteAction,
 } from "@/app/(tools)/canvas/lib/board-note";
@@ -44,7 +61,23 @@ import {
   keptLiveNote,
 } from "@/app/(tools)/canvas/lib/live-boards";
 import { STORY_TITLE_KEPT_NOTE } from "@/app/(tools)/canvas/lib/live-card-writer";
+import {
+  LOCKED_HINT_NOTE,
+  keptLockedNote,
+  leftOutLockedNote,
+} from "@/app/(tools)/canvas/lib/locked-background";
+import { STYLE_COPIED_NOTE } from "@/app/(tools)/canvas/lib/style-clip";
+import { NEW_ROUND_TOO_SOON_NOTE } from "@/app/(tools)/canvas/hooks/use-new-round-guard";
+import {
+  END_VOTE_FIRST_NOTE,
+  HIDDEN_COPY_NOTE,
+  HIDDEN_EDIT_NOTE,
+  WROTE_FIRST_NOTE,
+} from "@/app/(tools)/canvas/hooks/use-private-writing";
 import { DOCK_EDGE_REM, dockPlacement } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
+import { undoStepText } from "@/app/(tools)/canvas/hooks/use-undo-feedback";
+import { TIMER_FINISHED, timerRemaining } from "@/app/(tools)/canvas/lib/timer-clock";
+import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
 
 const BOARD = "board-1";
 const a = stickyFixture({ id: "a", boardId: BOARD, x: 100, y: 100, w: 100, h: 100, z: 1 });
@@ -323,6 +356,67 @@ describe("the status slot's button", () => {
     expect(slot()).toBeNull();
   });
 
+  it("+1m gives a timer whose time is up a minute more, for ten seconds after", () => {
+    // Running, with time left; then saved finished, as a peer's board does.
+    const t = timerFixture({
+      id: "t1",
+      boardId: BOARD,
+      x: 500,
+      y: 300,
+      w: 140,
+      h: 100,
+      z: 3,
+      label: "Retro",
+      running: true,
+      startedAt: Date.now() - 100_000,
+    });
+    useWorkspaceStore.setState({ whiteboardObjects: [a, b, t] });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    expect(slot()).toBeNull();
+    const live = () =>
+      useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === "t1") as WhiteboardTimer;
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject({ ...live(), ...TIMER_FINISHED, version: live().version + 1 })
+    );
+    // On a compact board it stands where every status does: over the
+    // dock's row, never under Amr.
+    expect(slot()).toHaveTextContent("Time's up · Retro");
+    expect(slot()).toHaveAttribute("data-status", "timesUp");
+    expect(slot()).toHaveClass(...STATUS_SLOT_COMPACT.split(" "));
+    expect(liveRegion()).toHaveTextContent("Time's up: Retro");
+    press("+1m, add a minute");
+    expect(live().running).toBe(true);
+    expect(Math.round(timerRemaining(live(), Date.now()))).toBe(60);
+    expect(slot()).toBeNull();
+  });
+
+  it("+1m gives the session timer a minute in its last, counting down in the slot (PR 14)", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      act(() => void startBoardTimer(61_000, "Retro"));
+      expect(slot()).toBeNull();
+      act(() => void vi.advanceTimersByTime(2_000));
+      expect(slot()).toHaveAttribute("data-status", "sessionTimer");
+      expect(slot()).toHaveClass(...STATUS_SLOT_COMPACT.split(" "));
+      expect(slot()).toHaveTextContent("0:59");
+      expect(liveRegion()).toHaveTextContent("Under a minute left on the session timer");
+      // The slot ticks the seconds; the board doesn't re-render for them.
+      act(() => void vi.advanceTimersByTime(9_001));
+      expect(slot()).toHaveTextContent("0:50");
+      // A selection waits under it, then has the slot back.
+      tap(stickyEl(0), 150, 150);
+      expect(slot()).toHaveAttribute("data-status", "sessionTimer");
+      press(SESSION_TIMER_ADD_NAME);
+      expect(slot()).toHaveTextContent("1 selected");
+    } finally {
+      vi.useRealTimers();
+      closeBoardSession(BOARD);
+    }
+  });
+
   it("Stop closes the mic", () => {
     const voice = openMic();
     render(<WhiteboardCanvas boardId={BOARD} voice={voice} />);
@@ -357,8 +451,9 @@ describe("on a tablet (a touch screen, not compact)", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useCanvasStore.getState().setTool("connector"));
     expect(slot()).toHaveTextContent("Tap the source object, then the target");
-    // The banner (click, Esc, no button) is for a mouse only.
-    expect(screen.getByTestId("connector-banner")).toHaveClass("pointer-coarse:hidden");
+    // The banner (click, Esc, no button) is for a mouse only, and gives
+    // way to the slot in its place.
+    expect(screen.queryByTestId("connector-banner")).toBeNull();
     tap(stickyEl(0), 150, 150);
     expect(slot()).toHaveTextContent("Tap a second object");
     const cancel = within(slot()!).getByRole("button", { name: "Cancel the connector" });
@@ -547,6 +642,34 @@ describe("a board note in the status slot (canvas round 2)", () => {
   });
 });
 
+/** An undo's note for a step a teammate's change kept some or all of. */
+function undoNote(way: "undo" | "redo", kept: { id: string; by?: string }[], changed: boolean) {
+  const names: Record<string, string> = {
+    sam: "Sam",
+    ana: "Ana",
+    alex: "Alexandra Montgomery-Smith",
+    kit: "Christopher",
+  };
+  return undoStepText(
+    { label: "moved 3 stickies", restored: changed ? ["a"] : [], kept, changed },
+    way,
+    (id) => names[id] ?? null
+  )!;
+}
+
+/** No status at all: each line below adds the one it is about. */
+const NO_STATUS = {
+  readOnly: false,
+  connector: null,
+  voice: null,
+  following: null,
+  spotlight: false,
+  selectMore: false,
+  selectionCount: 0,
+  armedTool: null,
+  tagFilter: [],
+};
+
 /** The board notes the canvas says, with their buttons' labels. */
 const NOTES: [string, string][] = [
   ["Nothing to tidy", "OK"],
@@ -566,7 +689,177 @@ const NOTES: [string, string][] = [
   [keptLiveNote("sprint"), "OK"],
   [keptLiveNote("story-map"), "OK"],
   [STORY_TITLE_KEPT_NOTE, "OK"],
+  ["Column full: unlock the kanban to make room", "OK"],
+  [keptLockedNote(12), "OK"],
+  [leftOutLockedNote(12), "OK"],
+  [LOCKED_HINT_NOTE, "OK"],
+  ["Nothing selected has a style to copy", "OK"],
+  [STYLE_COPIED_NOTE, "OK"],
+  ["Copy a style first (Ctrl+Alt+C)", "OK"],
+  ["Nothing selected takes that style", "OK"],
+  ["Nothing to align: one frame holds it all", "OK"],
+  ["Nothing to space out: one frame holds it all", "OK"],
+  ["Nothing in this frame", "OK"],
+  ["Nothing in these frames", "OK"],
+  ["No room to tidy this frame", "OK"],
+  ["No room to tidy 12 of them", "OK"],
+  // A vote widget's New round pressed as its Reveal turned into it (PR 17).
+  [NEW_ROUND_TOO_SOON_NOTE, "OK"],
+  // A dot vote's (PR 15): its start refused, a dot that can't go, and
+  // its results' Sort by votes and Select top 3.
+  ["Reveal the private notes first", "OK"],
+  ["No dots left: take one off to move it", "OK"],
+  ["One dot per sticky in this vote", "OK"],
+  ["No votes yet: nothing to sort", "OK"],
+  ["Nothing to sort: too few stickies", "OK"],
+  ["Already in vote order", "OK"],
+  ["No votes yet: nothing to pick", "OK"],
+  ["12 picked: a tie for third", "OK"],
+  ["Only 1 sticky has votes", "OK"],
+  ["Only 2 stickies have votes", "OK"],
+  // Private writing's (PR 16): its start refused over a vote, and a
+  // teammate's hidden note that doesn't open or copy. Its own lines in the
+  // slot wrap as a note's do (board-status-slot): they are here too, at
+  // their longest (privateWritingLines).
+  [END_VOTE_FIRST_NOTE, "OK"],
+  [HIDDEN_EDIT_NOTE, "OK"],
+  [WROTE_FIRST_NOTE, "OK"],
+  [HIDDEN_COPY_NOTE, "OK"],
+  ...privateWritingLines(1_000),
+  // A dot vote's lines wrap as a note's do too (PR 17), at two-digit
+  // counts and the largest budget (dotVoteLines).
+  ...dotVoteLines(12, 15, 10),
+  // An undo's note names its step, or whose change kept what (two
+  // teammates named, or more as "teammates").
+  ["Undone: deleted a sticky", "OK"],
+  ["Redone: moved 3 stickies", "OK"],
+  [undoNote("undo", [{ id: "x" }], false), "OK"],
+  [undoNote("redo", [{ id: "x" }, { id: "y", by: "sam" }], false), "OK"],
+  [
+    undoNote(
+      "undo",
+      [
+        { id: "x", by: "sam" },
+        { id: "y", by: "ana" },
+      ],
+      false
+    ),
+    "OK",
+  ],
+  [undoNote("undo", [{ id: "x", by: "sam" }], true), "OK"],
+  [
+    undoNote(
+      "undo",
+      [
+        { id: "x", by: "sam" },
+        { id: "y", by: "ana" },
+      ],
+      true
+    ),
+    "OK",
+  ],
+  [undoNote("redo", [{ id: "x" }, { id: "y" }, { id: "z", by: "sam" }], true), "OK"],
+  // A teammate's long name is cut short; two that still don't fit are
+  // "teammates" (PR 17).
+  [undoNote("undo", [{ id: "x", by: "alex" }], true), "OK"],
+  [undoNote("redo", [{ id: "x", by: "alex" }], false), "OK"],
+  [undoNote("undo", [{ id: "x", by: "kit" }], true), "OK"],
+  [
+    undoNote(
+      "undo",
+      [
+        { id: "x", by: "alex" },
+        { id: "y", by: "sam" },
+      ],
+      false
+    ),
+    "OK",
+  ],
+  [
+    undoNote(
+      "redo",
+      [
+        { id: "x", by: "alex" },
+        { id: "y", by: "kit" },
+      ],
+      true
+    ),
+    "OK",
+  ],
 ];
+
+/**
+ * Notes the canvas says together in one press, as lib/board-note shows
+ * them: Delete (or a frame's Delete with its contents) with locked and
+ * live cards among what's selected, Cut leaving a teammate's hidden note
+ * out too, and Paste style over locked objects.
+ */
+const SAID_TOGETHER: string[][] = [
+  [keptLockedNote(12), keptLiveNote("sprint")],
+  [keptLockedNote(12), keptLiveNote("story-map")],
+  [HIDDEN_COPY_NOTE, keptLockedNote(12), keptLiveNote("sprint")],
+  [keptLockedNote(12), "Nothing selected takes that style"],
+  [keptLockedNote(2), "Nothing selected takes that style"],
+];
+
+/**
+ * Private writing's lines in the slot (lib/pick-status), as a facilitator,
+ * a writer and a viewer see them, with `n` notes: its count while on,
+ * "Notes revealed", and what it left hidden.
+ */
+function privateWritingLines(n: number): [string, string][] {
+  const base: PrivateWritingStatusInput = {
+    on: true,
+    facilitator: true,
+    canWrite: true,
+    hidden: n,
+    gone: 0,
+  };
+  const inputs: PrivateWritingStatusInput[] = [
+    base,
+    { ...base, facilitator: false },
+    { ...base, facilitator: false, canWrite: false },
+    { ...base, on: false, revealed: true },
+    { ...base, on: false },
+    { ...base, on: false, hidden: 0, gone: n },
+    { ...base, on: false, hidden: 0, gone: 1 },
+  ];
+  return inputs.map((privateWriting) => {
+    const status = pickStatus({ ...NO_STATUS, privateWriting }, { compact: true })!;
+    return [status.text, status.action.label];
+  });
+}
+
+/**
+ * A dot vote's lines in the slot (lib/pick-status), as a facilitator and a
+ * voter see them before and after the reveal, `voted` of `voters` in and
+ * `left` dots of this person's own to place: a facilitator who votes too,
+ * one who doesn't (or said Done), a voter, a voter who said Done, and the
+ * reveal's line for each.
+ */
+function dotVoteLines(voted: number, voters: number, left: number): [string, string][] {
+  const base: DotVoteStatusInput = {
+    facilitator: true,
+    canVote: true,
+    voting: true,
+    left,
+    voted,
+    voters,
+    revealed: false,
+  };
+  const inputs: DotVoteStatusInput[] = [
+    base,
+    { ...base, voting: false },
+    { ...base, facilitator: false },
+    { ...base, facilitator: false, voting: false },
+    { ...base, revealed: true },
+    { ...base, facilitator: false, revealed: true },
+  ];
+  return inputs.map((dotVote) => {
+    const status = pickStatus({ ...NO_STATUS, dotVote }, { compact: true })!;
+    return [status.text, status.action.label];
+  });
+}
 
 describe("every board note on a 320 px phone", () => {
   // The slot's font-mono is JetBrains Mono: every character advances
@@ -614,5 +907,98 @@ describe("every board note on a 320 px phone", () => {
     expect(wrap(text, ROOM_PX).length, wrap(text, ROOM_PX).join(" / ")).toBeLessThanOrEqual(2);
     // Under the words, the button has the slot's width and its pr-2.
     expect(24 + label.length * CHAR_PX).toBeLessThanOrEqual(ROOM_PX + 8);
+    // The notes' own measure, which decides what is said together, agrees.
+    expect(noteLines(text)).toBe(wrap(text, ROOM_PX).length);
   });
+
+  it.each(SAID_TOGETHER)(
+    "“%s” and what's said with it show as notes of two lines each, nothing cut",
+    async (...said) => {
+      said.forEach((text) => sayBoardNote(text));
+      await Promise.resolve();
+      const shown: string[] = [];
+      // Each put away with its OK, the next said with it in its place.
+      for (let note = getBoardNote(); note; note = getBoardNote()) {
+        shown.push(note.text);
+        expect(wrap(note.text, ROOM_PX).length, note.text).toBeLessThanOrEqual(2);
+        dismissBoardNote(note);
+      }
+      // Every word said, in order.
+      expect(shown.join(" · ")).toBe(said.join(" · "));
+      expect(shown.length).toBeGreaterThan(1);
+    }
+  );
+});
+
+describe("private writing's lines on a 375 px phone", () => {
+  // They last minutes beside Amr, so each shares one row with its button
+  // there, at a count of up to 99 (more wraps, as a note does). The row
+  // is the slot's width less its 1 px border and pl-3; the button
+  // reaches into its pr-2 (-mr-2), past a gap-1.
+  const CHAR_PX = 0.6 * 12;
+  const ROW_PX =
+    dockPlacement(375, 16, {
+      width: 375,
+      height: 812,
+      compact: true,
+      corner: "bottomRight",
+      mounted: true,
+    }).containerPx -
+    2 -
+    12;
+
+  it.each(privateWritingLines(99))("“%s” shares one row with its %s button", (text, label) => {
+    const button = Math.max(44, 24 + label.length * CHAR_PX);
+    expect(text.length * CHAR_PX + 4 + button).toBeLessThanOrEqual(ROW_PX);
+  });
+});
+
+describe("a dot vote's lines on a 375 px phone", () => {
+  // As private writing's: they last the vote beside Amr, so each shares
+  // one row with its button there, at two-digit counts and the largest
+  // budget (more wraps, as a note does). The slot's width beside Amr in
+  // his corner, less its 1 px border and pl-3, the button reaching into
+  // its pr-2 past a gap-1.
+  const CHAR_PX = 0.6 * 12;
+  const ROW_PX =
+    dockPlacement(375, 16, {
+      width: 375,
+      height: 812,
+      compact: true,
+      corner: "bottomRight",
+      mounted: true,
+    }).containerPx -
+    2 -
+    12;
+
+  it.each(dotVoteLines(12, 15, 10))("“%s” shares one row with its %s button", (text, label) => {
+    const button = Math.max(44, 24 + label.length * CHAR_PX);
+    expect(text.length * CHAR_PX + 4 + button).toBeLessThanOrEqual(ROW_PX);
+  });
+
+  it("a facilitator who votes too sees the count and their dots left", () => {
+    expect(dotVoteLines(12, 15, 10)[0]).toEqual(["12/15 voted · 10 left", "Reveal"]);
+    expect(dotVoteLines(12, 15, 3)[1]).toEqual(["12/15 voted", "Reveal"]);
+  });
+
+  it.each(dotVoteLines(12, 15, 3))(
+    "“%s” wraps rather than cut, its %s button beside or under it",
+    (text, label) => {
+      render(
+        <BoardStatusSlot
+          status={{ id: "dotVote", text, action: { label, name: label }, announce: null }}
+          onAction={() => {}}
+        />
+      );
+      const el = slot()!;
+      expect(el).toHaveClass("flex-wrap", "pr-2");
+      expect(el).not.toHaveClass("pr-0");
+      const [words, button] = Array.from(el.children) as HTMLElement[];
+      // Its counts are its point: never cut to "12/15 voted · 3 l…".
+      expect(words).toHaveClass("line-clamp-2", "break-words", "min-w-0");
+      expect(words).not.toHaveClass("truncate");
+      expect(words).toHaveTextContent(text);
+      expect(button).toHaveClass("-mr-2", "ml-auto", "min-h-11", "shrink-0");
+    }
+  );
 });

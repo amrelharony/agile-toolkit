@@ -162,7 +162,10 @@ describe("PropertyPanel touch sizes", () => {
 
   it("gives every colour swatch a 44 px touch target around a small dot", () => {
     renderWith([shapeFixture()]);
-    for (const name of ["Fill", "Stroke"]) expectTouchSwatches(screen.getByRole("group", { name }));
+    expectTouchSwatches(screen.getByRole("group", { name: "Fill" }));
+    // The stroke's swatches are in its ring chip's popover.
+    fireEvent.click(screen.getByRole("button", { name: "Stroke: Grey" }));
+    expectTouchSwatches(screen.getByRole("group", { name: "Stroke" }));
   });
 
   it("gives a sticky's colours, in its colour chip's popover, the same targets", () => {
@@ -243,6 +246,7 @@ describe("PropertyPanel colour swatches", () => {
     const red = within(fill).getByRole("button", { name: "Fill Red" });
     expect(red).toHaveAttribute("aria-pressed", "false");
     expect(red.querySelector("[data-swatch-check]")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Stroke: Grey" }));
     const stroke = screen.getByRole("group", { name: "Stroke" });
     expect(within(stroke).getByRole("button", { name: "Stroke Grey" })).toHaveAttribute(
       "aria-pressed",

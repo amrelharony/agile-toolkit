@@ -59,6 +59,12 @@ export function useCanvasImports(params: {
   chatComposerScreen: { x: number; y: number } | null;
   clientToWorld: (clientX: number, clientY: number) => { x: number; y: number };
   viewportRectRef: RefObject<DOMRect | null>;
+  /**
+   * Lets go of a parked text box (useFreshEdits settleParked) before
+   * images land, so a blank one goes with its own step rather than in
+   * one after theirs.
+   */
+  settleParked?: () => void;
 }) {
   const {
     boardId,
@@ -73,12 +79,14 @@ export function useCanvasImports(params: {
     chatComposerScreen,
     clientToWorld,
     viewportRectRef,
+    settleParked,
   } = params;
 
   const importImagesAt = useCallback(
     async (files: File[], worldOrigin: { x: number; y: number }) => {
       if (readOnly) return;
       if (files.length === 0) return;
+      settleParked?.();
       pushSnapshot();
       const updates: WhiteboardObject[] = [];
       let topZ = 0;
@@ -134,7 +142,17 @@ export function useCanvasImports(params: {
         setSelection(updates.map((u) => u.id));
       }
     },
-    [boardId, objects, upsertMany, log, pushSnapshot, setSelection, logActivity, readOnly]
+    [
+      boardId,
+      objects,
+      upsertMany,
+      log,
+      pushSnapshot,
+      setSelection,
+      logActivity,
+      readOnly,
+      settleParked,
+    ]
   );
 
   const importPdfAt = useCallback(

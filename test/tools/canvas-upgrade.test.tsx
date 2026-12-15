@@ -1230,11 +1230,19 @@ describe("TemplateGallery: Live boards", () => {
     expect(screen.queryByText("No templates match your search.")).toBeNull();
   });
 
-  it("only asks for a second click on the static templates", () => {
-    useWorkspaceStore.getState().upsertWhiteboardObjects([stickyFixture({ boardId: BOARD })]);
+  it("adds a static template on the first click too, beside the content as a live board goes", () => {
+    useWorkspaceStore
+      .getState()
+      .upsertWhiteboardObjects([
+        stickyFixture({ id: "s1", boardId: BOARD, x: 0, y: 40, w: 200, h: 100 }),
+      ]);
     render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
-    expect(screen.getByText(/a template asks for a second click/)).toBeTruthy();
-    expect(screen.getByText(/Live boards go beside your content, with Undo/)).toBeTruthy();
+    expect(screen.getByText(/It goes beside anything already there/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Swimlane" }));
+    const added = boardObjects().filter((o) => o.id !== "s1");
+    expect(added.length).toBeGreaterThan(0);
+    expect(Math.min(...added.map((o) => o.x))).toBe(320);
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Added Swimlane");
   });
 
   it("applies a saved template holding a Sprint board with one card per story", () => {
@@ -1259,6 +1267,25 @@ describe("TemplateGallery: Live boards", () => {
     const cards = filled.filter((o) => o.type === "card");
     expect(cards).toHaveLength(5);
     expect(cards.every((o) => o.id.startsWith(`${applied1[0].id}__`))).toBe(true);
+  });
+
+  it("takes a saved Sprint board back from the toast's Undo with every card it filled itself with", () => {
+    seedStore();
+    useWorkspaceStore.getState().upsertWhiteboardSavedTemplate({
+      id: "wbt_1",
+      name: "Our sprint wall",
+      objects: [{ ...sprintBoard(), boardId: "" }],
+      createdAt: T0,
+    });
+    render(<TemplateGallery boardId={BOARD} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole("button", { name: /Our sprint wall/ }));
+    expect(toastSpy.mock.calls.at(-1)?.[0]).toBe("Added Our sprint wall");
+    // The board fills itself from the sprint (useLiveBoards), after the apply.
+    act(() => useWorkspaceStore.getState().upsertWhiteboardObjects(settle(boardObjects())));
+    expect(boardObjects().filter((o) => o.type === "card")).toHaveLength(5);
+    act(() => lastUndo()());
+    // No card is left behind where the board was.
+    expect(boardObjects()).toEqual([]);
   });
 
   it("records a canvas undo step, so Cmd+Z takes away only the new board", () => {
@@ -1299,6 +1326,67 @@ describe("TemplateGallery: Live boards", () => {
     act(() => undoRef.current?.());
     expect(boardObjects().map((o) => o.id)).toEqual(["s1"]);
     expect(byId(boardObjects(), "s1")?.x).toBe(400);
+  });
+
+  it("takes the new board off the stack with its toast's Undo, so Cmd+Z then takes back the edit before", () => {
+    seedStore();
+    useWorkspaceStore
+      .getState()
+      .upsertWhiteboardObjects([stickyFixture({ id: "s1", boardId: BOARD, x: 0 })]);
+    const undoRef: { current: (() => void) | null } = { current: null };
+    function Canvas() {
+      const { pushSnapshot, undo } = useCanvasUndoStack(BOARD);
+      undoRef.current = undo;
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            pushSnapshot();
+            useWorkspaceStore
+              .getState()
+              .upsertWhiteboardObjects([
+                stickyFixture({ id: "s1", boardId: BOARD, x: 400, version: 2 }),
+              ]);
+          }}
+        >
+          Edit
+        </button>
+      );
+    }
+    render(
+      <>
+        <Canvas />
+        <TemplateGallery boardId={BOARD} onClose={() => {}} />
+      </>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: /Add sprint board/ }));
+    act(() => lastUndo()());
+    expect(boardObjects().map((o) => o.id)).toEqual(["s1"]);
+    // The first Cmd+Z after it is the edit's, not an empty step's.
+    act(() => undoRef.current?.());
+    expect(byId(boardObjects(), "s1")?.x).toBe(0);
+  });
+
+  it("still takes the new board back from its toast once the canvas has moved to another board", () => {
+    seedStore();
+    function Canvas({ board }: { board: string }) {
+      useCanvasUndoStack(board);
+      return null;
+    }
+    const view = (canvas: string) => (
+      <>
+        <Canvas board={canvas} />
+        <TemplateGallery boardId={BOARD} onClose={() => {}} />
+      </>
+    );
+    const { rerender } = render(view(BOARD));
+    fireEvent.click(screen.getByRole("button", { name: /Add sprint board/ }));
+    expect(boardObjects().length).toBeGreaterThan(1);
+    // The wrong board: the canvas moves on, and its stack, the step with it.
+    rerender(view("b2"));
+    act(() => lastUndo()());
+    expect(boardObjects()).toEqual([]);
   });
 });
 

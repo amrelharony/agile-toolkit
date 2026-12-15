@@ -1,16 +1,24 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Check, ImagePlus, Palette } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
-import { DIAGRAM_TOOL, TOOL_GROUPS } from "../lib/tool-catalog";
+import { DIAGRAM_TOOL, PEN_KIT, TOOL_GROUPS, isPenKitTool, toolDef } from "../lib/tool-catalog";
+import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
 import { CanvasSheet } from "./canvas-sheet";
 import { DIAGRAM_SHAPE_KINDS } from "./objects/diagram-shape";
 import { ImagePickerInput } from "./image-picker-input";
-import { PAINT_COLORS, STICKY_COLORS, colorName, onColor } from "./property-sections/shared";
+import {
+  HIGHLIGHTER_COLORS,
+  HIGHLIGHTER_WIDTHS,
+  PAINT_COLORS,
+  STICKY_COLORS,
+  colorName,
+  onColor,
+} from "./property-sections/shared";
 
 /**
  * A labelled 44 px tile: an icon over its name, which wraps rather than
@@ -212,25 +220,28 @@ function KeepToolSwitch() {
  * A peek's colour: a 44 px target round a swatch, ringed and ticked when
  * it's the one in use.
  */
-function PeekSwatch({
+export function PeekSwatch({
   color,
   label,
   on,
   onPick,
+  disabled = false,
 }: {
   color: string;
   label: string;
   on: boolean;
   onPick: () => void;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       aria-label={label}
       aria-pressed={on}
+      disabled={disabled}
       onClick={onPick}
       className={cn(
-        "flex h-11 w-11 items-center justify-center rounded-full",
+        "flex h-11 w-11 items-center justify-center rounded-full disabled:opacity-40",
         on && "ring-2 ring-accent"
       )}
     >
@@ -296,24 +307,160 @@ export const PEN_WIDTHS = [2, 3, 5, 8] as const;
 const widthLine = (w: number) => Math.min(w, 12);
 
 /**
- * The Pen's peek: a tap on the dock's Pen while it's armed, or the Tools
- * sheet's "Pen colour and width" (which arms it). Its colour and width,
- * kept as the Pen's own (lib/tool-styles, mirrored as the canvas store's
- * penColor and penWidth) for every stroke after. A peek leaves the board in use under it, so a
- * colour picked, the next stroke goes straight on.
+ * The Pen's kit row's grid: four across where its box has 20rem (a phone
+ * held upright), two by two where it hasn't (the side sheet on a phone held
+ * sideways, at most 18rem; or a large text size). Four in a narrower box
+ * would break "Highlighter" mid-word.
+ */
+export const PEN_KIT_GRID = "grid grid-cols-2 gap-1 @[20rem]:grid-cols-4";
+
+/**
+ * The Pen's kit, as a row of four 44 px segments (a radiogroup: one Tab
+ * stop, the arrows pick): Pen, Highlighter, Eraser, Laser. A pick arms
+ * that tool, and the peek stays open on its settings.
+ */
+function PenKitRow({ value, onPick }: { value: CanvasTool; onPick: (id: CanvasTool) => void }) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const picked = Math.max(0, PEN_KIT.indexOf(value));
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const n = PEN_KIT.length;
+    let next: number | null = null;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") next = (i + 1) % n;
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = (i - 1 + n) % n;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = n - 1;
+    if (next === null) return;
+    e.preventDefault();
+    refs.current[next]?.focus();
+    onPick(PEN_KIT[next]);
+  };
+  return (
+    <div className="@container">
+      <div role="radiogroup" aria-label="Pen tool" className={PEN_KIT_GRID}>
+        {PEN_KIT.map((id, i) => {
+          const def = toolDef(id);
+          const Icon = def.icon;
+          const on = i === picked;
+          return (
+            <button
+              key={id}
+              ref={(el) => {
+                refs.current[i] = el;
+              }}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              tabIndex={on ? 0 : -1}
+              onClick={() => onPick(id)}
+              onKeyDown={(e) => onKeyDown(e, i)}
+              className={cn(TILE, on && TILE_ON)}
+            >
+              <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <span className={TILE_NAME}>{def.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A pen's widths as 44 px buttons, its line drawn in each, and a pressed
+ * Custom after them for a width off the list (a stroke restyled on the bar,
+ * or another device): the peek never says the next stroke is a width it isn't.
+ */
+function WidthRow({
+  label,
+  widths,
+  width,
+  line,
+  onPick,
+}: {
+  label: string;
+  widths: readonly number[];
+  width: number;
+  /** How thick each width's line is drawn in its button. */
+  line: (w: number) => number;
+  onPick: (w: number) => void;
+}) {
+  const custom = widths.includes(width) ? null : width;
+  return (
+    <div role="group" aria-label={label} className="mt-2 flex gap-1">
+      {widths.map((w) => (
+        <button
+          key={w}
+          type="button"
+          aria-label={`${label} ${w} px`}
+          aria-pressed={width === w}
+          onClick={() => onPick(w)}
+          className={cn(
+            "flex h-11 min-w-11 flex-1 items-center justify-center rounded-lg hover:bg-surface-deep",
+            width === w && "bg-accent/15 ring-1 ring-accent/50"
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className="block w-6 rounded-full bg-text"
+            style={{ height: line(w) }}
+          />
+        </button>
+      ))}
+      {custom !== null && (
+        <button
+          type="button"
+          aria-label={`${label} ${custom} px`}
+          aria-pressed
+          title="Custom"
+          className="flex h-11 min-w-11 flex-1 items-center justify-center rounded-lg bg-accent/15 ring-1 ring-accent/50 hover:bg-surface-deep"
+        >
+          <span
+            aria-hidden="true"
+            className="block w-6 rounded-full bg-text"
+            style={{ height: line(custom) }}
+          />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** What the Eraser and the Laser do, in the peek where their settings would be. */
+const KIT_NOTES: Partial<Record<CanvasTool, string>> = {
+  eraser:
+    "Drag across pen and highlighter strokes to erase them. Stickies, shapes and text stay. Undo brings them back.",
+  laser:
+    "Point with one finger: everyone sees a fading trail in your colour, and nothing is saved. Two fingers move the board.",
+};
+
+/**
+ * The Pen's peek: a tap on the dock's Pen while it's armed (or the
+ * Highlighter, the Eraser or the Laser, which share its slot), or the Tools
+ * sheet's "Pen colour and width" (which arms the Pen). The kit's row
+ * switches between them; under it, the armed one's settings: the Pen's
+ * colour and width, or the Highlighter's, kept as each tool's own
+ * (lib/tool-styles; the Pen's mirrored as the canvas store's penColor and
+ * penWidth) for every stroke after, or a line on what the Eraser and the
+ * Laser do. A peek leaves the board in use under it, so a colour picked,
+ * the next stroke goes straight on.
  */
 export function PenPeekSheet() {
   const open = useBoardChromeStore((s) => s.sheet === "pen");
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
+  const tool = useCanvasStore((s) => s.tool);
+  const setTool = useCanvasStore((s) => s.setTool);
   const penColor = useCanvasStore((s) => s.penColor);
   const penWidth = useCanvasStore((s) => s.penWidth);
   const setPenColor = useCanvasStore((s) => s.setPenColor);
   const setPenWidth = useCanvasStore((s) => s.setPenWidth);
-  // A width off the four, from a stroke restyled on the bar (its widths
-  // are the property bar's) or another device: shown pressed after them,
-  // as a Custom, so the peek never says the next stroke is a width it isn't.
-  const widths: readonly number[] = PEN_WIDTHS;
-  const custom = widths.includes(penWidth) ? null : penWidth;
+  const highlighter = useCanvasStore(
+    (s) => s.toolStyles.highlighter ?? DEFAULT_TOOL_STYLES.highlighter
+  );
+  const rememberStyle = useCanvasStore((s) => s.rememberStyle);
+  // Opened with another tool on (it can't be, but a sync could change it
+  // under the open peek): the Pen's settings.
+  const mode: CanvasTool = isPenKitTool(tool) ? tool : "freehand";
+  const note = KIT_NOTES[mode];
 
   return (
     <CanvasSheet
@@ -327,53 +474,52 @@ export function PenPeekSheet() {
       data-testid="pen-peek-sheet"
       bodyClassName="px-3 pb-3"
     >
-      <div role="group" aria-label="Pen colour" className="flex flex-wrap gap-1">
-        {PAINT_COLORS.map((c) => (
-          <PeekSwatch
-            key={c}
-            color={c}
-            label={`Pen colour ${colorName(c)}`}
-            on={penColor === c}
-            onPick={() => setPenColor(c)}
+      <PenKitRow value={mode} onPick={setTool} />
+      {mode === "freehand" && (
+        <>
+          <div role="group" aria-label="Pen colour" className="mt-2 flex flex-wrap gap-1">
+            {PAINT_COLORS.map((c) => (
+              <PeekSwatch
+                key={c}
+                color={c}
+                label={`Pen colour ${colorName(c)}`}
+                on={penColor === c}
+                onPick={() => setPenColor(c)}
+              />
+            ))}
+          </div>
+          <WidthRow
+            label="Pen width"
+            widths={PEN_WIDTHS}
+            width={penWidth}
+            line={widthLine}
+            onPick={setPenWidth}
           />
-        ))}
-      </div>
-      <div role="group" aria-label="Pen width" className="mt-2 flex gap-1">
-        {PEN_WIDTHS.map((w) => (
-          <button
-            key={w}
-            type="button"
-            aria-label={`Pen width ${w} px`}
-            aria-pressed={penWidth === w}
-            onClick={() => setPenWidth(w)}
-            className={cn(
-              "flex h-11 min-w-11 flex-1 items-center justify-center rounded-lg hover:bg-surface-deep",
-              penWidth === w && "bg-accent/15 ring-1 ring-accent/50"
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className="block w-6 rounded-full bg-text"
-              style={{ height: widthLine(w) }}
-            />
-          </button>
-        ))}
-        {custom !== null && (
-          <button
-            type="button"
-            aria-label={`Pen width ${custom} px`}
-            aria-pressed
-            title="Custom"
-            className="flex h-11 min-w-11 flex-1 items-center justify-center rounded-lg bg-accent/15 ring-1 ring-accent/50 hover:bg-surface-deep"
-          >
-            <span
-              aria-hidden="true"
-              className="block w-6 rounded-full bg-text"
-              style={{ height: widthLine(custom) }}
-            />
-          </button>
-        )}
-      </div>
+        </>
+      )}
+      {mode === "highlighter" && (
+        <>
+          <div role="group" aria-label="Highlighter colour" className="mt-2 flex flex-wrap gap-1">
+            {HIGHLIGHTER_COLORS.map((c) => (
+              <PeekSwatch
+                key={c}
+                color={c}
+                label={`Highlighter colour ${colorName(c)}`}
+                on={highlighter.color === c}
+                onPick={() => rememberStyle("highlighter", { color: c })}
+              />
+            ))}
+          </div>
+          <WidthRow
+            label="Highlighter width"
+            widths={HIGHLIGHTER_WIDTHS}
+            width={highlighter.width}
+            line={(w) => Math.min(Math.round(w / 3), 12)}
+            onPick={(w) => rememberStyle("highlighter", { width: w })}
+          />
+        </>
+      )}
+      {note && <p className="mt-3 px-1 text-sm text-sub">{note}</p>}
     </CanvasSheet>
   );
 }

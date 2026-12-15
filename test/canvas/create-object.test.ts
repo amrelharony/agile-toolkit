@@ -9,12 +9,16 @@ import {
   makeDragDraft,
   makeEmbed,
   makeForTool,
+  makeFrame,
   makeFreehandDraft,
   makeLine,
   makeMindMapNode,
   makeShape,
   makeSticky,
+  makeTable,
   makeText,
+  makeTimer,
+  makeVote,
   makeWidget,
   nextInBatch,
   objectBase,
@@ -250,6 +254,65 @@ describe("the builders", () => {
       newConnector({ id: "c1", boardId: "b1", fromId: "a", toId: "b", z: 7, now: NOW })
     );
     expect(makeConnector(ctx(), { fromId: "a", toId: "b" }).createdBy).toBe("user-1");
+  });
+
+  it("make a template's tinted frame and its centred heading", () => {
+    expect(makeFrame(ctx(), RECT, "Glad", "#00ff8826")).toMatchObject({
+      label: "Glad",
+      fill: "#00ff8826",
+    });
+    expect(makeFrame(ctx(), RECT)).not.toHaveProperty("fill");
+    expect(makeText(ctx(), RECT, { content: "Retro", align: "center" })).toMatchObject({
+      content: "Retro",
+      align: "center",
+    });
+  });
+
+  it("make a stopped timer of any length, the Timer tool's when left to its defaults", () => {
+    const at = { x: 100, y: 100 };
+    const writing = makeTimer(ctx(), at, { durationSec: 600, label: "Writing time" });
+    expect(writing).toMatchObject({
+      type: "timer",
+      x: 30,
+      y: 50,
+      w: 140,
+      h: 100,
+      durationSec: 600,
+      remainingSec: 600,
+      running: false,
+      label: "Writing time",
+      createdBy: "user-1",
+    });
+    expect(isValidObject(writing)).toBe(true);
+    expect(makeTimer(ctx({ id: "t" }), at)).toEqual(makeWidget(ctx({ id: "t" }), "timer", at));
+  });
+
+  it("make a vote with its own question and scale, the Vote tool's when left to its defaults", () => {
+    const at = { x: 0, y: 0 };
+    const vote = makeVote(ctx(), at, { question: "Confident?", options: ["1", "2", "3"] });
+    expect(vote).toMatchObject({
+      type: "voting",
+      question: "Confident?",
+      options: ["1", "2", "3"],
+      votes: {},
+      revealed: false,
+    });
+    expect(isValidObject(vote)).toBe(true);
+    expect(makeVote(ctx({ id: "v" }), at)).toEqual(makeWidget(ctx({ id: "v" }), "voting", at));
+  });
+
+  it("make a table with a header, every row as wide as the widest", () => {
+    const table = makeTable(ctx(), RECT, [["Name", "Days"], ["Ada"], []]);
+    expect(table).toMatchObject({
+      type: "table",
+      headerRow: true,
+      rows: [
+        ["Name", "Days"],
+        ["Ada", ""],
+        ["", ""],
+      ],
+    });
+    expect(isValidObject(table)).toBe(true);
   });
 });
 
