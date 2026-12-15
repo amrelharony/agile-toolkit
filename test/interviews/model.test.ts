@@ -9,6 +9,7 @@ import type { Interview, InterviewQuote, TreeNode } from "@/lib/stores/workspace
 import {
   UI_ID,
   anonymiseInterviews,
+  anonymiseLog,
   normTag,
   normTags,
   participantCount,
@@ -201,6 +202,55 @@ describe("anonymiseInterviews", () => {
       "As Participant 2 put it: Participant 2's team waits a week."
     );
     expect(JSON.stringify(out[1])).not.toMatch(/dana|lee/i);
+  });
+});
+
+describe("anonymised tags", () => {
+  const log = [
+    iv("n", "Nora Orbit", [q("q1", ["exports", "Nora Orbit", "channel@example.com", "sam"])], {
+      date: "2026-10-15",
+    }),
+    iv("s", "Sam, engineering manager", [q("q2", ["nora", "call +1 202-555-0142", "PM"])], {
+      date: "2026-10-12",
+    }),
+  ];
+
+  it("take out emails, phone numbers and any participant's name, as their pseudonym", () => {
+    const [nora, sam] = anonymiseInterviews(log);
+    expect(nora.quotes[0].tags).toEqual([
+      "exports",
+      "participant 2",
+      "[redacted:email]",
+      "participant 1",
+    ]);
+    // A first name reads as its owner; a role word is no one's name.
+    expect(sam.quotes[0].tags).toEqual(["participant 2", "call [redacted:phone]", "pm"]);
+    expect(JSON.stringify([nora, sam])).not.toMatch(/nora|orbit|\bsam\b|example\.com|0142/i);
+  });
+
+  it("read a theme the way the quotes' tags read, and never merge counts", () => {
+    const { tag } = anonymiseLog(log);
+    expect(tag(" NORA orbit ")).toBe("participant 2");
+    expect(tag("pricing")).toBe("pricing");
+    // Counted from the stored tags first: two emails stay two themes.
+    const two = [
+      iv("a", "Ana", [q("q1", ["a@example.com"])]),
+      iv("b", "Ben", [q("q2", ["b@example.com"])]),
+    ];
+    expect(themeCounts(two)).toHaveLength(2);
+    expect(themeCounts(two).map((t) => anonymiseLog(two).tag(t.tag))).toEqual([
+      "[redacted:email]",
+      "[redacted:email]",
+    ]);
+  });
+
+  it("prefer a participant's whole name to another's first name", () => {
+    const { tag } = anonymiseLog([
+      iv("a", "Sam", [], { date: "2026-10-01" }),
+      iv("b", "Sam Lee", [], { date: "2026-10-02" }),
+    ]);
+    expect(tag("sam")).toBe("participant 1");
+    expect(tag("sam lee")).toBe("participant 2");
   });
 });
 

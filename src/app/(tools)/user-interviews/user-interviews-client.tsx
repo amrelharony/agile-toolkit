@@ -52,7 +52,7 @@ import { InterviewPane } from "./interview-pane";
 import { interviewsToMarkdown } from "./markdown";
 import { NewInterviewForm } from "./new-interview-form";
 import { TaggedQuotes, ThemePanel } from "./themes";
-import { anonymisedById, compareInterviews, forExport, interviewsVerdict } from "./view";
+import { compareInterviews, logView } from "./view";
 
 // Stable empty lists: zustand re-renders forever on a selector that
 // returns a fresh array each call.
@@ -70,9 +70,10 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * counts the participants who raised it, not the quotes (lib/interviews,
  * as tool.user_interviews counts it); a theme opens the quotes behind it
  * across interviews. Anonymising (on by default) numbers the participants
- * and redacts context and quotes in that view, every export and the AI
- * prompt. A quote can be raised as an opportunity on the Opportunity Tree,
- * with its redacted words and never the participant's name.
+ * and redacts context, quotes, tags and theme names in that view, every
+ * export and the AI prompt, all read from the one logView. A quote can be
+ * raised as an opportunity on the Opportunity Tree, with its redacted
+ * words and never the participant's name.
  */
 export function UserInterviewsClient() {
   const hydrated = useWorkspaceHydrated();
@@ -93,8 +94,9 @@ export function UserInterviewsClient() {
 
   const themes = useMemo(() => themeCounts(interviews), [interviews]);
   const people = useMemo(() => participantCount(interviews), [interviews]);
-  const anon = useMemo(() => anonymisedById(interviews), [interviews]);
-  const shownAs = (i: Interview) => (anonymise ? (anon.get(i.id) ?? i) : i);
+  // Every anonymised reading on the page and in its exports comes from this one view.
+  const view = useMemo(() => logView(interviews, anonymise), [interviews, anonymise]);
+  const shownAs = (i: Interview) => view.byId.get(i.id) ?? i;
   const tag = activeTag && themes.some((t) => t.tag === activeTag) ? activeTag : null;
   const listed = useMemo(
     () => (tag ? interviews.filter((i) => quotesTagged([i], tag).length > 0) : interviews),
@@ -268,7 +270,7 @@ export function UserInterviewsClient() {
   /* ── Exports ── */
 
   // Newest first, as the list reads; the pseudonyms number by first interview either way.
-  const exported = forExport([...interviews].sort(compareInterviews), anonymise);
+  const exported = [...view.rows].sort(compareInterviews);
   const csvData = {
     headers: ["Date", "Participant", "Context", "Quote", "Tags", "On the Opportunity Tree"],
     rows: exported.flatMap((i) => {
@@ -304,11 +306,8 @@ export function UserInterviewsClient() {
   const promptConfig = useMemo(
     () => ({
       toolName: "User Interview Log",
-      // The prompt follows the toggle: anonymised interviews when it is on.
-      prompts: generateUserInterviewsPrompts(
-        { interviews: forExport(interviews, anonymise), anonymised: anonymise },
-        workspace
-      ),
+      // The prompt follows the toggle: it reads the log through logView, as the exports do.
+      prompts: generateUserInterviewsPrompts({ interviews, anonymised: anonymise }, workspace),
     }),
     [interviews, anonymise, workspace]
   );
@@ -329,7 +328,7 @@ export function UserInterviewsClient() {
             Stored unencrypted in this browser{isOwner ? " and synced to your cloud workspace" : ""}
             . Redact names, employers and other details before saving. While “Anonymise” is on, the
             theme view, every export and the AI prompt number the participants and take emails,
-            phone numbers and their names out of the context and the quotes.
+            phone numbers and their names out of the context, the quotes and the tags.
           </p>
         </div>
 
@@ -366,7 +365,7 @@ export function UserInterviewsClient() {
           )
         ) : (
           <>
-            <p className="text-sm font-medium text-text">{interviewsVerdict(interviews)}</p>
+            <p className="text-sm font-medium text-text">{view.verdict}</p>
             <KpiGrid cols={3}>
               <StatCard variant="compact" label="Interviews" value={interviews.length} />
               <StatCard
@@ -383,12 +382,14 @@ export function UserInterviewsClient() {
                 themes={themes}
                 people={people}
                 active={tag}
+                label={view.tag}
                 onToggle={(t) => setActiveTag((cur) => (cur === t ? null : t))}
               />
             )}
             {tag && (
               <TaggedQuotes
                 tag={tag}
+                label={view.tag}
                 interviews={interviews}
                 shownAs={shownAs}
                 onOpen={open}
@@ -400,7 +401,7 @@ export function UserInterviewsClient() {
               <div className="min-w-0 space-y-2">
                 {tag && (
                   <p className="text-xs text-sub" role="status">
-                    {plural(ordered.length, "interview")} with “{tag}”
+                    {plural(ordered.length, "interview")} with “{view.tag(tag)}”
                   </p>
                 )}
                 <ResortChip isStale={isStale} onResort={resort} what="Dates" />
