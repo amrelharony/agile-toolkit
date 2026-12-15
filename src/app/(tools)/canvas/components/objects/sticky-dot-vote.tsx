@@ -1,6 +1,7 @@
 "use client";
 
-import React, { createContext, memo, useContext, useMemo } from "react";
+import React, { createContext, memo, useContext, useLayoutEffect, useMemo, useRef } from "react";
+import { CANVAS_BOARD_ATTR } from "@/lib/whiteboard/keyboard";
 import { stripRichHtmlTags } from "@/lib/whiteboard/search";
 import type { Rect } from "@/lib/geometry/bbox";
 import {
@@ -19,6 +20,14 @@ import {
  * Kept off a Sent badge's half over the note's foot (9 px: canvas-world-
  * layer's SentBadge), and its presses are its own, never the note's. On a
  * coarse pointer each button takes a fingertip's 44 px (lib/touch-hit).
+ * Its keys are its own too: Delete, Backspace and the arrows do nothing
+ * there (they would act on the selection, which may be another note), and
+ * Tab is the board's (hooks/use-tab-navigation), which steps from one
+ * note's buttons to the next note's. The buttons are out of the page's own
+ * Tab order: the browser's would walk the world layer in z order, and
+ * focusing a button past the board's edge would scroll the board. Focus
+ * on one never falls to the page as it goes: "−" gone at 0 hands it to the
+ * add button, and the buttons gone (the reveal, the end, Done) to the board.
  * The sticky passes it numbers only; what changes for every note at once
  * (the dots left, for the buttons' names) comes from DotVoteContext, so a
  * dot placed draws again only the note it went on, and these buttons.
@@ -95,6 +104,20 @@ function shortTitle(content: string): string {
   return flat.length > 40 ? `${flat.slice(0, 39)}…` : flat;
 }
 
+/** Keys a dot button leaves alone: the board's would act on the selection. */
+const INERT_KEYS: ReadonlySet<string> = new Set([
+  "Delete",
+  "Backspace",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+]);
+
+const onRowKeyDown = (e: React.KeyboardEvent) => {
+  if (INERT_KEYS.has(e.key)) e.stopPropagation();
+};
+
 /** This person's dot buttons on one note. */
 const DotButtons = memo(function DotButtons({
   id,
@@ -106,36 +129,74 @@ const DotButtons = memo(function DotButtons({
   mine: number;
 }) {
   const keys = useContext(DotVoteContext);
-  const title = useMemo(() => shortTitle(content), [content]);
   if (!keys) return null;
+  return <DotRow id={id} content={content} mine={mine} keys={keys} />;
+});
+
+function DotRow({
+  id,
+  content,
+  mine,
+  keys,
+}: {
+  id: string;
+  content: string;
+  mine: number;
+  keys: DotVoteKeys;
+}) {
+  const title = useMemo(() => shortTitle(content), [content]);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  // The buttons go with focus on one (the reveal, the vote's end, Done,
+  // the note zoomed out of reach): to the board, not the page, so its
+  // keys still work. Read as they go, while they are still on the page.
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    return () => {
+      if (!row || !row.contains(document.activeElement)) return;
+      row.closest<HTMLElement>(`[${CANVAS_BOARD_ATTR}]`)?.focus({ preventScroll: true });
+    };
+  }, []);
   const { left, cast } = keys;
   const leftWords = left === 0 ? "none left" : `${left} left`;
   return (
     // Its presses are the buttons', never the note's (a drag, a select).
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
+      ref={rowRef}
       data-dot-vote={id}
       data-board-control
       data-canvas-export-ignore="true"
       style={ROW}
       onPointerDown={stop}
       onDoubleClick={stop}
+      onKeyDown={onRowKeyDown}
     >
       {mine > 0 && (
         <button
           type="button"
+          tabIndex={-1}
           data-board-control
           className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
           aria-label={`Take a dot off ${title}`}
           title="Take a dot off"
-          onClick={() => cast(id, -1)}
+          onClick={(e) => {
+            // The last one: this button goes, so focus on it moves to
+            // the add button first.
+            if (mine === 1 && document.activeElement === e.currentTarget) {
+              addRef.current?.focus({ preventScroll: true });
+            }
+            cast(id, -1);
+          }}
           style={PILL}
         >
           −
         </button>
       )}
       <button
+        ref={addRef}
         type="button"
+        tabIndex={-1}
         data-board-control
         data-dot-add
         className={mine > 0 ? WORLD_TOUCH_HIT_PAIR_SECOND_CLASS : WORLD_FOOT_TOUCH_HIT_CLASS}
@@ -149,7 +210,7 @@ const DotButtons = memo(function DotButtons({
       </button>
     </div>
   );
-});
+}
 
 /**
  * A note's dot vote: its buttons while this person places dots (`mine`

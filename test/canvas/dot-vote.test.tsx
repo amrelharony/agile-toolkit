@@ -102,6 +102,7 @@ import { useBoardSessionHost } from "@/app/(tools)/canvas/hooks/use-board-sessio
 import {
   STAMP_SETTLE_MS,
   openDotVoteSheet,
+  revealBoardDotVote,
   startBoardDotVote,
 } from "@/app/(tools)/canvas/hooks/use-dot-vote";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
@@ -726,24 +727,108 @@ describe("on the board", () => {
       expect(within(slot()).getByRole("button", { name: "Reveal everyone's votes" })).toBeTruthy();
     });
 
-    it("Tab from a selected sticky goes to its dot button; Tab there is the browser's", async () => {
+    it("Tab walks each sticky's dot buttons in turn, the selection following; the board's keys stay off them", async () => {
       const { channel } = openBoard();
       await run(channel, 30);
       act(
         () =>
           void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
       );
+      const add = (id: string) =>
+        within(objectEl(id)).getByRole("button", { name: /^Add a dot to/ });
+      const take = (id: string) =>
+        within(objectEl(id)).getByRole("button", { name: /^Take a dot off/ });
+      const tab = (shiftKey = false) =>
+        act(() => void fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey }));
+      const selected = () => useCanvasStore.getState().selection;
+      // Out of the page's own Tab order: the board's Tab reaches them.
+      expect(add("a")).toHaveAttribute("tabindex", "-1");
       act(() => useCanvasStore.getState().setSelection(["a"]));
       board().focus();
-      fireEvent.keyDown(board(), { key: "Tab" });
-      const add = within(objectEl("a")).getByRole("button", { name: /^Add a dot to Idea A/ });
-      expect(document.activeElement).toBe(add);
-      expect(useCanvasStore.getState().selection).toEqual(["a"]);
-      // Tab there selects no other object.
-      fireEvent.keyDown(add, { key: "Tab" });
-      expect(useCanvasStore.getState().selection).toEqual(["a"]);
-      fireEvent.keyDown(add, { key: "Escape" });
+      tab();
+      expect(document.activeElement).toBe(add("a"));
+      expect(selected()).toEqual(["a"]);
+      // On to the next sticky: it is selected, and its add button has focus.
+      tab();
+      expect(selected()).toEqual(["b"]);
+      expect(document.activeElement).toBe(add("b"));
+      fireEvent.click(add("b"));
+      // Its "−" next, then the sticky after it.
+      tab();
+      expect(document.activeElement).toBe(take("b"));
+      expect(selected()).toEqual(["b"]);
+      tab();
+      expect(selected()).toEqual(["c"]);
+      expect(document.activeElement).toBe(add("c"));
+      // Back: the last of the one before.
+      tab(true);
+      expect(selected()).toEqual(["b"]);
+      expect(document.activeElement).toBe(take("b"));
+      tab(true);
+      expect(document.activeElement).toBe(add("b"));
+      // Delete and the arrows do nothing on a dot button.
+      fireEvent.keyDown(add("b"), { key: "Delete" });
+      fireEvent.keyDown(add("b"), { key: "ArrowRight" });
+      expect(find("b")).toBeDefined();
+      expect(find("b")?.x).toBe(200);
+      // Escape: the board, the sticky still selected; Tab goes back in.
+      fireEvent.keyDown(add("b"), { key: "Escape" });
       expect(document.activeElement).toBe(board());
+      expect(selected()).toEqual(["b"]);
+      tab();
+      expect(document.activeElement).toBe(add("b"));
+      // A click on another sticky's button leaves the selection; Tab goes on from that sticky.
+      act(() => add("a").focus());
+      tab();
+      expect(selected()).toEqual(["b"]);
+      expect(document.activeElement).toBe(add("b"));
+      // Past the last: the selection goes, and focus is the board's to pass on.
+      act(() => add("c").focus());
+      tab();
+      expect(selected()).toEqual([]);
+      expect(document.activeElement).toBe(board());
+    });
+
+    it("focus on a dot button never falls to the page as it goes", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(
+        () =>
+          void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
+      );
+      const add = () => within(objectEl("a")).getByRole("button", { name: /^Add a dot to/ });
+      fireEvent.click(add());
+      const take = within(objectEl("a")).getByRole("button", { name: /^Take a dot off/ });
+      act(() => take.focus());
+      fireEvent.click(take);
+      // The last dot off: "−" goes, and focus is on the add button.
+      expect(within(objectEl("a")).queryByRole("button", { name: /^Take a dot off/ })).toBeNull();
+      expect(document.activeElement).toBe(add());
+      // The reveal takes the buttons away: focus goes to the board.
+      act(() => void revealBoardDotVote(true));
+      expect(within(objectEl("a")).queryByRole("button", { name: /dot/ })).toBeNull();
+      expect(document.activeElement).toBe(board());
+    });
+
+    it("the board never stays scrolled: focus past its edge can't shift what it draws", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      const viewport = board();
+      const scrolled = { left: 0, top: 0 };
+      Object.defineProperty(viewport, "scrollLeft", {
+        configurable: true,
+        get: () => scrolled.left,
+        set: (v: number) => void (scrolled.left = v),
+      });
+      Object.defineProperty(viewport, "scrollTop", {
+        configurable: true,
+        get: () => scrolled.top,
+        set: (v: number) => void (scrolled.top = v),
+      });
+      scrolled.left = 120;
+      scrolled.top = 40;
+      fireEvent.scroll(viewport);
+      expect(scrolled).toEqual({ left: 0, top: 0 });
     });
 
     it("hides the room's dots until the reveal, then shows every count and stamps it", async () => {
