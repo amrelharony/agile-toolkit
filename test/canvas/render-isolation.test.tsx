@@ -40,6 +40,19 @@ const { renders, counted } = vi.hoisted(() => {
 vi.mock("@/app/(tools)/canvas/components/objects/sticky-object", (load) =>
   counted(load, "StickyObject")
 );
+// The world layer, which the whole board's render rebuilds for every
+// object in view: how often the board itself draws.
+const world = vi.hoisted(() => ({ renders: 0 }));
+vi.mock("@/app/(tools)/canvas/components/canvas-world-layer", async (load) => {
+  const actual = (await load()) as Record<string, unknown>;
+  const { createElement } = await import("react");
+  const Real = actual.CanvasWorldLayer as (props: object) => null;
+  const Counted = (props: object) => {
+    world.renders += 1;
+    return createElement(Real, props);
+  };
+  return { ...actual, CanvasWorldLayer: Counted };
+});
 vi.mock("@/app/(tools)/canvas/components/objects/text-object", (load) =>
   counted(load, "TextObject")
 );
@@ -329,9 +342,13 @@ describe("a 300-object board draws only what changes", () => {
     });
     expect(Array.from(renders.keys())).toEqual(["s2"]);
     renders.clear();
-    // Someone else's ballot before the reveal: nothing shows, nothing draws.
+    // Someone else's ballot before the reveal: nothing shows, nothing
+    // draws, the board itself neither (its facilitator's count of who
+    // voted is as it was: Sam has a dot left to place).
+    world.renders = 0;
     act(() => void receiveBallot({ v: 1, voteId, by: "sam", seq: 1, dots: { s3: 2 } }));
     expect(othersDrawn()).toEqual([]);
+    expect(world.renders).toBe(0);
     // Revealed: then a ballot that moves a dot draws its two stickies only.
     act(() => void revealBoardDotVote(true));
     renders.clear();

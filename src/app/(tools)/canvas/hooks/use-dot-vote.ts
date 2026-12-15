@@ -205,10 +205,15 @@ export function useDotVote(params: {
   const vote = useBoardSessionStore((s) =>
     s.boardId === boardId ? (s.session?.vote ?? null) : null
   );
-  const ballots = useDotVoteStore((s) => s.ballots);
+  // What this draws is read narrowly, so a peer's ballot redraws the board
+  // (all of WhiteboardCanvas) only where it changes what shows: this
+  // person's own dots; everyone's once revealed; before that, only a
+  // facilitator's count of who voted, read as numbers.
+  const myDots = useDotVoteStore((s) => s.ballots.get(selfId)?.dots ?? NO_DOTS);
+  const shownBallots = useDotVoteStore((s) => (vote?.revealed ? s.ballots : null));
   const voting = useDotVoteStore((s) => s.voteId !== null && s.voting);
   const dismissed = useDotVoteStore((s) => vote !== null && s.dismissed === vote.id);
-  const people = useBoardPeopleStore((s) => s.people);
+  const people = useBoardPeopleStore((s) => (facilitating ? s.people : null));
 
   // The stickies it covers now: worked out again as the board changes, so
   // one put into a frame it covers joins it.
@@ -216,11 +221,23 @@ export function useDotVote(params: {
     () => (vote ? resolveDotVoteScope(vote.scope, objects, selfId, objectsById) : NO_IDS),
     [vote, objects, objectsById, selfId]
   );
+  // Everyone's counts: once revealed.
   const tally = useMemo(
-    () => (vote ? tallyDots(ballots, vote, scope) : null),
-    [vote, ballots, scope]
+    () => (vote && shownBallots ? tallyDots(shownBallots, vote, scope) : null),
+    [vote, shownBallots, scope]
   );
-  const myDots = ballots.get(selfId)?.dots ?? NO_DOTS;
+  // Who has voted, of those who can: a facilitator's, before the reveal.
+  const present = useMemo(() => {
+    if (!people) return null;
+    const out = new Set<string>([selfId]);
+    people.forEach((p) => out.add(p.roomId ?? p.id));
+    return out;
+  }, [people, selfId]);
+  const turnout = useDotVoteStore((s) => {
+    if (!vote || vote.revealed || !present) return "0/0";
+    const t = dotVoteTurnout(s.ballots, vote, scope, { present, self: canVote ? selfId : null });
+    return `${t.voted}/${t.of}`;
+  });
   const mine = useMemo(
     () => (vote ? countedDots(myDots, vote, scope) : new Map<string, number>()),
     [vote, myDots, scope]
@@ -332,26 +349,21 @@ export function useDotVote(params: {
     };
   }, [stampDue, vote, boardId]);
 
-  // The status slot's line: who has voted, of those who can.
+  // The status slot's line: who has voted, of those who can (a facilitator's).
   const status = useMemo<DotVoteStatusInput | null>(() => {
     if (!vote) return null;
-    const present = new Set<string>([selfId]);
-    people.forEach((p) => present.add(p.roomId ?? p.id));
-    const turnout = dotVoteTurnout(ballots, vote, scope, {
-      present,
-      self: canVote ? selfId : null,
-    });
+    const [voted, voters] = turnout.split("/").map(Number);
     return {
       facilitator: facilitating,
       canVote,
       voting: placing,
       left,
-      voted: turnout.voted,
-      voters: turnout.of,
+      voted,
+      voters,
       revealed: vote.revealed,
       dismissed,
     };
-  }, [vote, selfId, people, ballots, scope, facilitating, canVote, placing, left, dismissed]);
+  }, [vote, turnout, facilitating, canVote, placing, left, dismissed]);
 
   /** The slot's button: Done or Vote for a voter, Reveal then Results for a facilitator, OK. */
   const onStatusAction = useCallback(() => {
