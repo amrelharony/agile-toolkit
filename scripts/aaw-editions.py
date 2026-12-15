@@ -201,6 +201,8 @@ ESCAPES = re.compile(r"[\ue000-\ue07f]")
 CODE_MARKS = re.compile(r"[\ue100-\uf8ff]")
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 BOLD = re.compile(r"\*\*")
+# "\[Disabled\]" exported as display maths: "$$ Disabled $$" (AAW-018 P3 in the 1600 master).
+DISPLAY_MATH = re.compile(r"\$\$\s*([^$\d\s][^$]*?)\s*\$\$(?:\s+(?=[.,;:!?]))?")
 STRONG_UNDERSCORE = re.compile(r"(?<![\w])__(?![\s_])(.+?)(?<![\s_])__(?!\w)")
 EMPHASIS = re.compile(r"(?<![\w*])\*(?![\s*])(.+?)(?<![\s*])\*(?![\w*])|(?<![\w])_(?![\s_])(.+?)(?<![\s_])_(?!\w)")
 RULE = re.compile(r"^[-*_]{3,}$")
@@ -290,8 +292,10 @@ def plain(text):
     Text with its markdown unwrapped, every word kept: **bold**, *italics* and
     _italics_ lose their markers, `code` its backticks (what's inside stays as
     written, "ALLOW *:*" and "edit_ci_tests" included), and a backslash escape
-    leaves the character it escapes.
+    leaves the character it escapes. Bracketed words a markdown export turned
+    into display maths ("$$ Disabled $$") get their brackets back.
     """
+    text = DISPLAY_MATH.sub(r"[\1]", text)
     text = ESCAPE.sub(lambda m: chr(ESCAPED + ord(m.group(1))), text)
     spans = []
 
@@ -598,7 +602,8 @@ def read_storyboard(lines):
             cur["text"] += " " + text.lstrip("*-+\u2022 ").strip()
     out = {}
     for p, c in found.items():
-        staging, dialogue = split_dialogue(c["text"])
+        # Joined first: the export put each "$$" on a line of its own.
+        staging, dialogue = split_dialogue(DISPLAY_MATH.sub(r"[\1]", c["text"]))
         out[p] = {"role": c["role"], "staging": staging, "dialogue": dialogue}
     return out
 

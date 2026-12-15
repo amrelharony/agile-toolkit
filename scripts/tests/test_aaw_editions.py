@@ -878,9 +878,18 @@ class Parsing(unittest.TestCase):
             "*POP\\!* and 5 \\* 3 and \\_x\\_": "POP! and 5 * 3 and _x_",
             "an unpaired `backtick": "an unpaired backtick",
             "5 * 3 * 2 stays": "5 * 3 * 2 stays",
+            # AAW-018 P3: "\[Disabled\]" came out of the export as display maths.
+            'reading "5 = Thrilled, 1–2 = $$ Disabled $$ ."': 'reading "5 = Thrilled, 1–2 = [Disabled]."',
+            "a $$ Locked $$ door": "a [Locked] door",
+            "$18/day and $$5 or $$10 stay": "$18/day and $$5 or $$10 stay",
         }
         for text, want in cases.items():
             self.assertEqual(aaw.plain(text), want, text)
+        # As the 1600 master has it (AAW-018): each "$$" on a line of its own inside the staging.
+        board = aaw.read_storyboard([
+            '* **Panel 3 (Twist):** Close-up on the screen: "4 = Grateful, 1–2 =', "", "  $$", "  Disabled", "  $$",
+            "", '  ." | **Dialogue:** Rubber Duck Analyst: "You disabled scores."'])
+        self.assertEqual(board[3]["staging"], 'Close-up on the screen: "4 = Grateful, 1–2 = [Disabled]."')
 
     def test_note_split_variants(self):
         for text in ("Body. Try this week: Do it.", "Body. **Try this week:** Do it.  ",
