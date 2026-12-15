@@ -599,6 +599,22 @@ describe("its last minute, for a facilitator's compact status slot", () => {
     expect(result.current).toBeNull();
   });
 
+  it("stays out of the slot while paused: a paused minute isn't running out", () => {
+    asOwner();
+    const { result } = renderHook(() => useSessionTimerStatus(BOARD, true));
+    act(() => void startBoardTimer(50_000));
+    expect(result.current).toEqual({ leftMs: 50_000, endsAt: anchor()!.endsAt });
+    // Paused at 0:42 for a talk: the selection and the tool keep the slot.
+    act(() => void vi.advanceTimersByTime(8_000));
+    act(() => void pauseBoardTimer());
+    expect(result.current).toBeNull();
+    act(() => void vi.advanceTimersByTime(600_000));
+    expect(result.current).toBeNull();
+    // Running again, it's back, counting from where it was.
+    act(() => void resumeBoardTimer());
+    expect(result.current).toEqual({ leftMs: 42_000, endsAt: anchor()!.endsAt });
+  });
+
   it("is nothing for anyone else", () => {
     asOwner();
     const { result } = renderHook(() => useSessionTimerStatus(BOARD, false));

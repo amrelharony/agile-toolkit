@@ -194,10 +194,12 @@ export const SESSION_TIMER_LAST_MS = 60_000;
 
 /**
  * What a facilitator's compact board shows of the session timer in its
- * status slot (lib/pick-status's `sessionTimer`): its last minute
- * ("0:42 · +1m"), then "Time's up · +1m" for as long as a timer object's
- * time's up shows there (TIMES_UP_NOTICE_MS), the pill staying red after.
- * Null the rest of the time, and for anyone else (`enabled` false). The
+ * status slot (lib/pick-status's `sessionTimer`): its last minute as it
+ * runs ("0:42 · +1m"), then "Time's up · +1m" for as long as a timer
+ * object's time's up shows there (TIMES_UP_NOTICE_MS), the pill staying
+ * red after. Null the rest of the time: paused, it isn't running out, so
+ * it never holds the slot over the selection or a tool (its pill says
+ * Paused). Null for anyone else too (`enabled` false). The
  * board re-renders only as it comes, turns and goes, never each second:
  * the slot counts the seconds down itself (BoardStatus's `countdown`).
  */
@@ -224,8 +226,8 @@ export function useSessionTimerStatus(
     const now = Date.now();
     const leftMs = timerLeftMs(anchor, now);
     if (leftMs > 0) {
-      if (leftMs >= SESSION_TIMER_LAST_MS) return null;
-      return { leftMs, endsAt: anchor.running ? anchor.endsAt : null };
+      if (leftMs >= SESSION_TIMER_LAST_MS || !anchor.running) return null;
+      return { leftMs, endsAt: anchor.endsAt };
     }
     if (!anchor.running || anchor.endsAt === null) return null;
     return now - anchor.endsAt < TIMES_UP_NOTICE_MS ? { leftMs: 0, endsAt: anchor.endsAt } : null;
