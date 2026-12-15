@@ -13,8 +13,10 @@
  * post then becomes a line, most upvoted first, with the duplicates merged
  * into it as "(also: …)", cut to the item cap, and only as many as the
  * section has room for (the page says how many didn't fit). The kit's Undo
- * takes that save back out. A round saved again (it took more posts since)
- * adds only the answers the section doesn't hold; with none, it is saved.
+ * takes that save back out. A round saved again (it changed since) updates
+ * its own lines (`roundSave`): an answer that took a merge changes its line,
+ * one merged away or hidden comes out, a new one is added, and the lines
+ * the host edited stay theirs; a round with nothing to change is saved.
  *
  * While it is live it registers with Amr's live-wall registry (counts
  * only), so his Audience Wall room verbs reach it, and tells the page
@@ -29,7 +31,21 @@ import { KICKOFF_ACTIONS } from "@/lib/history/event-actions";
 import type { KickoffFormatDef, KickoffSectionDef } from "@/lib/kickoff/formats";
 import { formatOf, itemsOf, newKickoffItemId, withSectionItems } from "@/lib/kickoff/model";
 import type { VoteCrypto } from "@/lib/realtime/vote-room/crypto";
-import { lineFromPost as collectLine, linesFromPosts } from "@/lib/realtime/wall-room/collect";
+import {
+  NO_ROUND_LINES,
+  changedLines,
+  lineFromPost as collectLine,
+  linesAfterSave,
+  linesAfterUndo,
+  linesFromPosts,
+  linesOfRound,
+  plainLineNow,
+  resaveWords,
+  roundSave,
+  savedIds,
+  unsaveLines,
+  type RoundLines,
+} from "@/lib/realtime/wall-room/collect";
 import type { WallRoundResult } from "@/lib/realtime/wall-room/protocol";
 import type { WallRoom } from "@/lib/realtime/wall-room/use-wall-room";
 import { roomLeft } from "@/lib/sectioned/model";
@@ -102,6 +118,8 @@ export function CollectRoom({
   const [problem, setProblem] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const pickId = useId();
+  // The lines this round's saves put in, so a round saved again updates them.
+  const kept = useRef<RoundLines>(NO_ROUND_LINES);
 
   const save = (result: WallRoundResult) => {
     const def = targets.find((d) => d.id === target);
@@ -112,11 +130,26 @@ export function CollectRoom({
     }
     const cur = read();
     if (!cur) return false;
-    const { items, left } = linesFromRound(result, def, itemsOf(cur, def.id));
-    if (items.length === 0) {
+    const before = linesOfRound(kept.current, result.roundId);
+    const current = itemsOf(cur, def.id);
+    const plan = roundSave(result.posts, {
+      kept: before,
+      list: def.id,
+      items: current,
+      now: (l) =>
+        plainLineNow(
+          itemsOf(cur, l.list).find((i) => i.id === l.id),
+          l
+        ),
+      room: roomLeft(def, current),
+      line: lineFromPost,
+    });
+    const changed = new Map(changedLines(plan).map((c) => [c.line.id, c.text] as const));
+    const { left } = plan;
+    if (plan.add.length === 0 && plan.drop.length === 0 && changed.size === 0) {
       if (left === 0) {
-        // Every answer is in the section already (saved before, say): the
-        // round is kept, so it counts as saved.
+        // Every answer is in the section already, as it reads now (saved
+        // before, say): the round is kept, so it counts as saved.
         setProblem(null);
         setNote(`Every answer from this round is in “${def.label}” already.`);
         return;
@@ -124,32 +157,73 @@ export function CollectRoom({
       setProblem(`“${def.label}” is full. Delete a line there, or pick another section.`);
       return false;
     }
+    const items: KickoffItem[] = plan.add.map((a) => ({ id: newKickoffItemId(), text: a.text }));
+    const dropped = new Set(plan.drop.map((l) => l.id));
+    // The sections it changes: the picked one, and any an earlier save of the round used.
+    const lists = Array.from(new Set([def.id, ...plan.drop.map((l) => l.list)]));
+    const was = new Map(lists.map((id) => [id, itemsOf(cur, id)] as const));
     const w = write((c, now) =>
-      withSectionItems(c, def.id, [...itemsOf(c, def.id), ...items], now)
+      lists.reduce((acc, id) => {
+        const stays = itemsOf(acc, id)
+          .filter((i) => !dropped.has(i.id))
+          .map((i) => {
+            const text = changed.get(i.id);
+            return text === undefined ? i : { ...i, text };
+          });
+        return withSectionItems(acc, id, id === def.id ? [...stays, ...items] : stays, now);
+      }, c)
     );
     if (!w.ok) {
       setProblem(w.message ?? "The answers couldn't be added.");
       return false;
     }
-    const ids = new Set(items.map((i) => i.id));
-    log(KICKOFF_ACTIONS.ITEMS_COLLECTED, { kickoffId: k.id, section: def.id, count: items.length });
+    kept.current = linesAfterSave(before, plan, def.id, items);
+    const added = new Set(items.map((i) => i.id));
+    const touched = savedIds(plan, [...added]);
+    if (items.length > 0) {
+      log(KICKOFF_ACTIONS.ITEMS_COLLECTED, {
+        kickoffId: k.id,
+        section: def.id,
+        count: items.length,
+      });
+    }
+    const words = resaveWords(plan, changed.size);
     setProblem(null);
     setNote(
-      left > 0
-        ? `${left} ${left === 1 ? "answer" : "answers"} didn't fit: “${def.label}” holds ${def.max}.`
-        : null
+      [
+        words ? `Updated this round's answers: ${words}.` : "",
+        left > 0
+          ? `${left} ${left === 1 ? "answer" : "answers"} didn't fit: “${def.label}” holds ${def.max}.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ") || null
     );
     announce(
-      `Added ${items.length} ${items.length === 1 ? "answer" : "answers"} from the room to “${def.label}”.`
+      items.length > 0
+        ? `Added ${items.length} ${items.length === 1 ? "answer" : "answers"} from the room to “${def.label}”.`
+        : `Updated this round's answers in “${def.label}”.`
     );
     return () => {
       write((c, now) =>
-        withSectionItems(
-          c,
-          def.id,
-          itemsOf(c, def.id).filter((i) => !ids.has(i.id)),
-          now
+        lists.reduce(
+          (acc, id) =>
+            withSectionItems(
+              acc,
+              id,
+              unsaveLines(itemsOf(acc, id), was.get(id) ?? [], {
+                added,
+                changed: new Set(changed.keys()),
+                dropped,
+              }),
+              now
+            ),
+          c
         )
+      );
+      const after = read();
+      kept.current = linesAfterUndo(kept.current, before, touched, (id) =>
+        Boolean(after && lists.some((l) => itemsOf(after, l).some((i) => i.id === id)))
       );
     };
   };

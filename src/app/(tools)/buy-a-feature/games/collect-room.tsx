@@ -9,9 +9,12 @@
  * Save round. Then each post becomes a leaf in Not placed yet (a tree) or
  * an answer (a look-back), most upvoted first, with its upvotes, the
  * duplicates merged into it, and only as many as the game has room for.
- * The kit's Undo takes that save back out. A round saved again (it took
- * more posts since) adds only the posts the game doesn't hold; with none,
- * it is saved.
+ * The kit's Undo takes that save back out. A round saved again (it changed
+ * since) updates its own leaves or answers, as Kickoff's room does
+ * (`roundSave`): their text and upvotes as they stand, one merged away or
+ * hidden taken out, new posts added; a leaf the host placed, an answer in a
+ * theme or a line they edited stays theirs. With nothing to change, it is
+ * saved.
  *
  * The room's game is fixed for its life: the panel keys this by the game
  * and holds it in its own slot, outside the game's view, until the host
@@ -33,20 +36,40 @@ import { registerLiveWall } from "@/lib/audience-wall/live";
 import {
   LEAF_TEXT_MAX,
   PRODUCT_ANSWER_MAX,
+  VOTES_MAX,
   addAnswers,
   addLeaves,
   plural,
   removeAnswer,
   removeLeaves,
+  restoreLeaf,
 } from "@/lib/buy-a-feature/product-games";
 import { BUY_FEATURE_ACTIONS } from "@/lib/history/event-actions";
 import type { VoteCrypto } from "@/lib/realtime/vote-room/crypto";
-import { lineFromPost, linesFromPosts } from "@/lib/realtime/wall-room/collect";
-import type { WallRoundResult } from "@/lib/realtime/wall-room/protocol";
+import {
+  NO_ROUND_LINES,
+  lineFromPost,
+  linesAfterSave,
+  linesAfterUndo,
+  linesOfRound,
+  plainLineNow,
+  resaveWords,
+  roundSave,
+  savedIds,
+  unsaveLines,
+  type RoundLines,
+  type RoundSave,
+} from "@/lib/realtime/wall-room/collect";
+import type { WallResultPost, WallRoundResult } from "@/lib/realtime/wall-room/protocol";
 import type { WallRoom } from "@/lib/realtime/wall-room/use-wall-room";
 import { lineKey } from "@/lib/sectioned/model";
 import { PRODUCT_GAME_ROOM_NOTE } from "@/lib/site/workshop-disclosure";
-import { TOOL_LIST_MAX, type ProductGame } from "@/lib/stores/workspace-types";
+import {
+  TOOL_LIST_MAX,
+  type ProductGame,
+  type ProductGameItem,
+  type ProductTreeLeaf,
+} from "@/lib/stores/workspace-types";
 import type { GameHandle } from "./handle";
 
 /** The room's kind of wall, as Amr's room_status reports it. */
@@ -63,28 +86,74 @@ export interface ProductGameRoom {
   end: () => Promise<void>;
 }
 
-/** The round's posts as new lines for the game, with the upvotes each came with. */
-export function collectLines(
+/** A game's leaves (a tree) or answers (a look-back): the list a room's posts go in. */
+const itemsOfGame = (g: ProductGame): (ProductTreeLeaf | ProductGameItem)[] =>
+  g.kind === "tree" ? (g.leaves ?? []) : (g.answers ?? []);
+
+/** A post's upvotes, as a leaf or an answer keeps them. */
+const votesOf = (v: number): number =>
+  Number.isFinite(v) ? Math.min(VOTES_MAX, Math.max(0, Math.trunc(v))) : 0;
+
+/** What a leaf or an answer holds when a save writes it (anything more is the host's). */
+const LEAF_KEYS = ["id", "text", "col", "row", "order", "votes"];
+const ANSWER_KEYS = ["id", "text", "votes"];
+
+/**
+ * The round's posts as lines for the game, saved for the first time or
+ * again (`kept`: the lines the round's earlier saves put in), with the
+ * upvotes each came with. A leaf the host placed on the tree, an answer
+ * they put in a theme, or a line they edited or deleted is theirs: it stays
+ * as it is, and its post isn't added again.
+ */
+export function collectPlan(
   result: Pick<WallRoundResult, "posts">,
-  game: ProductGame
-): { texts: string[]; left: number; votes: Map<string, number> } {
+  game: ProductGame,
+  kept: RoundLines = NO_ROUND_LINES
+): RoundSave<WallResultPost> {
   const tree = game.kind === "tree";
   const max = tree ? LEAF_TEXT_MAX : PRODUCT_ANSWER_MAX;
-  const current = tree ? (game.leaves ?? []) : (game.answers ?? []);
-  const room = (tree ? TOOL_LIST_MAX.productLeaves : TOOL_LIST_MAX.productAnswers) - current.length;
-  const { texts, left } = linesFromPosts(
-    result.posts,
-    current.map((x) => x.text),
-    room,
-    max
-  );
-  const votes = new Map<string, number>();
-  for (const p of result.posts) {
-    const key = lineKey(lineFromPost(p, max));
-    if (!votes.has(key)) votes.set(key, p.votes);
-  }
-  return { texts, left, votes };
+  const current = itemsOfGame(game);
+  const themed = new Set((game.themes ?? []).flatMap((t) => t.answerIds));
+  return roundSave(result.posts, {
+    kept,
+    list: "",
+    items: current,
+    now: (l) => {
+      const x = current.find((c) => c.id === l.id);
+      if (x && (tree ? (x as ProductTreeLeaf).col !== null : themed.has(x.id))) return "changed";
+      return plainLineNow(x, l, tree ? LEAF_KEYS : ANSWER_KEYS);
+    },
+    room: (tree ? TOOL_LIST_MAX.productLeaves : TOOL_LIST_MAX.productAnswers) - current.length,
+    line: (p) => lineFromPost(p, max),
+  });
 }
+
+/** The game with these leaves' or answers' text and upvotes set. */
+function withLines(
+  g: ProductGame,
+  lines: ReadonlyMap<string, { text: string; votes: number }>
+): ProductGame {
+  const set = <T extends ProductTreeLeaf | ProductGameItem>(x: T): T => {
+    const now = lines.get(x.id);
+    if (!now) return x;
+    const { votes: _was, ...rest } = x;
+    void _was;
+    return (
+      now.votes > 0 ? { ...rest, text: now.text, votes: now.votes } : { ...rest, text: now.text }
+    ) as T;
+  };
+  return g.kind === "tree"
+    ? { ...g, leaves: (g.leaves ?? []).map(set) }
+    : { ...g, answers: (g.answers ?? []).map(set) };
+}
+
+/** These lines' text and upvotes as the game holds them. */
+const linesIn = (g: ProductGame, ids: ReadonlyMap<string, unknown>) =>
+  new Map(
+    itemsOfGame(g)
+      .filter((x) => ids.has(x.id))
+      .map((x) => [x.id, { text: x.text, votes: x.votes ?? 0 }] as const)
+  );
 
 export function CollectRoom({
   handle,
@@ -103,6 +172,8 @@ export function CollectRoom({
   const [problem, setProblem] = useState<string | null>(null);
   const tree = game.kind === "tree";
   const where = tree ? "Not placed yet" : "the answers";
+  // The leaves or answers this round's saves put in, so a round saved again updates them.
+  const kept = useRef<RoundLines>(NO_ROUND_LINES);
 
   // The kit's session and the round's own unsaved posts (hidden ones count) make one signal.
   const session = useRef<WallSessionState | null>(null);
@@ -135,36 +206,108 @@ export function CollectRoom({
       setProblem(cur ? ROOM_GAME_FINISHED : ROOM_GAME_GONE);
       return false;
     }
-    const { texts, left, votes } = collectLines(result, cur);
-    if (texts.length === 0 && left === 0) {
-      // Every post is in the game already (saved before, say): the round is
-      // kept, so it counts as saved.
-      setProblem(null);
-      setNote(`Every post from this round is ${tree ? "on the tree" : "in the answers"} already.`);
-      return;
-    }
-    let added: string[] = [];
-    const refused = handle.write((g) => {
-      const r = tree ? addLeaves(g, texts, { votes }) : addAnswers(g, texts, { votes });
-      added = r.added;
-      return r.added.length > 0 ? r.game : (r.refused ?? "No new posts to add from this round.");
-    });
-    if (refused || added.length === 0) {
-      setProblem(refused ?? "No new posts to add from this round.");
+    const before = linesOfRound(kept.current, result.roundId);
+    const plan = collectPlan(result, cur, before);
+    // A line's text, and its upvotes now, for the lines this round's saves put in.
+    const fresh = new Map(
+      plan.keep
+        .map((k) => [k.line.id, { text: k.text, votes: votesOf(k.post.votes) }] as const)
+        .filter(([id, now]) => {
+          const was = itemsOfGame(cur).find((x) => x.id === id);
+          return was !== undefined && (was.text !== now.text || (was.votes ?? 0) !== now.votes);
+        })
+    );
+    if (plan.add.length === 0 && plan.drop.length === 0 && fresh.size === 0) {
+      if (plan.left === 0) {
+        // Every post is in the game already, as it stands now (saved before,
+        // say): the round is kept, so it counts as saved.
+        setProblem(null);
+        setNote(
+          `Every post from this round is ${tree ? "on the tree" : "in the answers"} already.`
+        );
+        return;
+      }
+      setProblem(
+        tree
+          ? `A tree holds ${TOOL_LIST_MAX.productLeaves} leaves. Remove some first.`
+          : `A look-back holds ${TOOL_LIST_MAX.productAnswers} answers. Remove some first.`
+      );
       return false;
     }
+    const dropped = plan.drop.map((l) => l.id);
+    const texts = plan.add.map((a) => a.text);
+    const votes = new Map(plan.add.map((a) => [lineKey(a.text), a.post.votes] as const));
+    const was = cur;
+    let added: string[] = [];
+    let wrote: { id: string; text: string }[] = [];
+    const refused = handle.write((g) => {
+      let next = tree
+        ? removeLeaves(g, dropped)
+        : dropped.reduce((acc, id) => removeAnswer(acc, id), g);
+      if (fresh.size > 0) next = withLines(next, fresh);
+      if (texts.length === 0) return next;
+      const r = tree ? addLeaves(next, texts, { votes }) : addAnswers(next, texts, { votes });
+      added = r.added;
+      wrote = itemsOfGame(r.game).filter((x) => r.added.includes(x.id));
+      if (r.added.length > 0) return r.game;
+      // The new posts didn't go in: what else changed still does.
+      return next !== g ? next : (r.refused ?? "No new posts to add from this round.");
+    });
+    if (refused) {
+      setProblem(refused);
+      return false;
+    }
+    kept.current = linesAfterSave(before, plan, "", wrote);
     const ids = added;
-    handle.log(BUY_FEATURE_ACTIONS.PRODUCT_ITEMS_COLLECTED, { kind: game.kind, count: ids.length });
+    const touched = savedIds(plan, ids).concat([...fresh.keys()]);
+    // The posts that didn't fit, and any new one the game turned away all the same.
+    const left = plan.left + texts.length - ids.length;
+    if (ids.length > 0) {
+      handle.log(BUY_FEATURE_ACTIONS.PRODUCT_ITEMS_COLLECTED, {
+        kind: game.kind,
+        count: ids.length,
+      });
+    }
+    const words = resaveWords(plan, fresh.size);
     setProblem(null);
     setNote(
-      left > 0
-        ? `${plural(left, "post")} didn't fit: a ${tree ? "tree holds 120 leaves" : "look-back holds 60 answers"}.`
-        : null
+      [
+        words ? `Updated this round's posts: ${words}.` : "",
+        left > 0
+          ? `${plural(left, "post")} didn't fit: a ${tree ? "tree holds 120 leaves" : "look-back holds 60 answers"}.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ") || null
     );
-    announce(`Added ${plural(ids.length, "post")} from the room to ${where}.`);
+    announce(
+      ids.length > 0
+        ? `Added ${plural(ids.length, "post")} from the room to ${where}.`
+        : `Updated this round's posts in ${where}.`
+    );
     return () => {
-      handle.write((g) =>
-        tree ? removeLeaves(g, ids) : ids.reduce((acc, id) => removeAnswer(acc, id), g)
+      handle.write((g) => {
+        if (tree) {
+          const back = withLines(removeLeaves(g, ids), linesIn(was, fresh));
+          // The leaves it took out, back where they were.
+          return (was.leaves ?? [])
+            .filter((l) => dropped.includes(l.id))
+            .sort((a, b) => a.order - b.order)
+            .reduce((acc, l) => restoreLeaf(acc, l), back);
+        }
+        const out = ids.reduce((acc, id) => removeAnswer(acc, id), g);
+        return {
+          ...out,
+          answers: unsaveLines(out.answers ?? [], was.answers ?? [], {
+            added: new Set(ids),
+            changed: new Set(fresh.keys()),
+            dropped: new Set(dropped),
+          }),
+        };
+      });
+      const after = handle.read();
+      kept.current = linesAfterUndo(kept.current, before, touched, (id) =>
+        Boolean(after && itemsOfGame(after).some((x) => x.id === id))
       );
     };
   };
