@@ -11,13 +11,22 @@
  * `seq` is kept. The room (use-canvas-room) sends this person's ballot
  * and takes everyone else's; the board (hooks/use-dot-vote) counts them.
  *
- * Never saved: a reload starts its ballot afresh, and the room keeps the
- * dots it last sent until it sends again (its `seq`, from the clock, is
- * higher then).
+ * This person's own ballot is kept for the tab (sessionStorage, by board
+ * and person): a reload in the same tab (a phone's browser reloads a
+ * tab left in the background) picks it up again for the same vote, as the
+ * room still holds it, so the two agree on this person's dots, and the
+ * stamp (made from this client's ballots, maybe) counts them. Nothing
+ * else is saved.
  */
 
 import { create } from "zustand";
-import type { BallotMessage, DotVote, Dots } from "./dot-vote";
+import {
+  BALLOT_VERSION,
+  readBallotMessage,
+  type BallotMessage,
+  type DotVote,
+  type Dots,
+} from "./dot-vote";
 import { useBoardSessionStore } from "./session-store";
 
 /** A sender's ballot as kept. */
@@ -53,6 +62,47 @@ const NONE: DotVoteState = {
 
 export const useDotVoteStore = create<DotVoteState>(() => ({ ...NONE }));
 
+/** Where this person's ballot is kept for the tab, by board and person. */
+const SAVED_BALLOT_PREFIX = "agile-toolkit:canvas-ballot:";
+
+function savedBallotKey(): string | null {
+  const { boardId, selfId } = useBoardSessionStore.getState();
+  return boardId && selfId ? `${SAVED_BALLOT_PREFIX}${boardId}:${selfId}` : null;
+}
+
+/** Keeps this person's ballot (`me`'s) in `voteId` for the tab. */
+function saveMyBallot(voteId: string, me: string, ballot: Ballot): void {
+  const key = savedBallotKey();
+  if (!key) return;
+  const msg: BallotMessage = {
+    v: BALLOT_VERSION,
+    voteId,
+    by: me,
+    seq: ballot.seq,
+    dots: ballot.dots,
+    ...(ballot.done ? { done: true } : {}),
+  };
+  try {
+    sessionStorage.setItem(key, JSON.stringify(msg));
+  } catch {
+    // Storage off or full: a reload starts this ballot afresh.
+  }
+}
+
+/** This person's ballot in `voteId` as the tab kept it, read as a peer's would be, or null. */
+function savedMyBallot(voteId: string): BallotMessage | null {
+  const key = savedBallotKey();
+  if (!key) return null;
+  try {
+    const raw = sessionStorage.getItem(key);
+    const msg = raw ? readBallotMessage(JSON.parse(raw)) : null;
+    const me = useBoardSessionStore.getState().selfId;
+    return msg && msg.voteId === voteId && msg.by === me ? msg : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The vote running on the open board, or null. */
 export function currentDotVote(): DotVote | null {
   return useBoardSessionStore.getState().session?.vote ?? null;
@@ -66,11 +116,17 @@ function follow(vote: DotVote | null): void {
     return;
   }
   if (vote.id !== st.voteId) {
+    // This person's own dots in it, from before a reload of the tab.
+    const mine = savedMyBallot(vote.id);
+    const ballots = new Map<string, Ballot>();
+    if (mine) {
+      ballots.set(mine.by, { seq: mine.seq, dots: mine.dots, edits: false, done: !!mine.done });
+    }
     useDotVoteStore.setState({
       voteId: vote.id,
-      ballots: new Map(),
-      mySeq: 0,
-      voting: !vote.revealed,
+      ballots,
+      mySeq: mine?.seq ?? 0,
+      voting: !vote.revealed && !mine?.done,
       dismissed: null,
     });
     return;
@@ -116,8 +172,10 @@ export function setMyDots(me: string, dots: Dots, now: number = Date.now()): boo
   if (!vote || vote.revealed || vote.id !== st.voteId) return false;
   const seq = Math.max(st.mySeq + 1, Math.floor(now));
   const ballots = new Map(st.ballots);
-  ballots.set(me, { seq, dots, edits: ballots.get(me)?.edits ?? false, done: !st.voting });
+  const mine: Ballot = { seq, dots, edits: ballots.get(me)?.edits ?? false, done: !st.voting };
+  ballots.set(me, mine);
   useDotVoteStore.setState({ ballots, mySeq: seq });
+  saveMyBallot(vote.id, me, mine);
   return true;
 }
 
@@ -153,9 +211,11 @@ export function setDotVoting(on: boolean, now: number = Date.now()): void {
   }
   const seq = Math.max(st.mySeq + 1, Math.floor(now));
   const ballots = new Map(st.ballots);
-  const mine = ballots.get(me);
-  ballots.set(me, { seq, dots: mine?.dots ?? {}, edits: mine?.edits ?? false, done: !on });
+  const was = ballots.get(me);
+  const mine: Ballot = { seq, dots: was?.dots ?? {}, edits: was?.edits ?? false, done: !on };
+  ballots.set(me, mine);
   useDotVoteStore.setState({ voting: on, ballots, mySeq: seq });
+  saveMyBallot(vote.id, me, mine);
 }
 
 /** Puts the reveal's line away here, for this vote. */
@@ -169,7 +229,15 @@ export function useDotVoting(): boolean {
   return useDotVoteStore((s) => s.voteId !== null && s.voting);
 }
 
-/** For tests: no vote, no ballots. */
+/** For tests: no vote, no ballots, none kept for the tab. */
 export function resetDotVoteStoreForTest(): void {
   useDotVoteStore.setState({ ...NONE, ballots: new Map() });
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+      const key = sessionStorage.key(i);
+      if (key?.startsWith(SAVED_BALLOT_PREFIX)) sessionStorage.removeItem(key);
+    }
+  } catch {
+    // No storage: nothing kept.
+  }
 }

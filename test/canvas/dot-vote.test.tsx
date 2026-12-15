@@ -77,8 +77,10 @@ import {
   type DotVote,
 } from "@/lib/whiteboard/dot-vote";
 import {
+  myBallot,
   receiveBallot,
   resetDotVoteStoreForTest,
+  setDotVoting,
   setMyDots,
   useDotVoteStore,
 } from "@/lib/whiteboard/dot-vote-store";
@@ -87,6 +89,7 @@ import {
   changeBoardSession,
   closeBoardSession,
   openBoardSession,
+  receiveBoardSession,
   useBoardSessionStore,
 } from "@/lib/whiteboard/session-store";
 import { isValidObject } from "@/lib/whiteboard/object-validator";
@@ -452,6 +455,34 @@ describe("a ballot", () => {
     act(() => void changeBoardSession({ vote: undefined }));
     expect(useDotVoteStore.getState().ballots.size).toBe(0);
     expect(receiveBallot({ v: 1, voteId: "v1", by: "sam", seq: 99, dots: { a: 1 } })).toBe(false);
+  });
+
+  it("this person's own comes back after a reload of the tab, for the same vote only", () => {
+    openBoardSession({ boardId: BOARD, selfId: "owner", anchorOwnerId: "owner" });
+    act(() => void changeBoardSession({ vote: aVote() }));
+    act(() => void setMyDots("owner", { a: 2 }, 5_000));
+    act(() => setDotVoting(false, 6_000));
+    const sent = myBallot("owner", true);
+    expect(sent).toMatchObject({ seq: 6_000, dots: { a: 2 }, done: true });
+    // The reload: the store starts empty, the session opens again, the record comes.
+    closeBoardSession(BOARD);
+    useDotVoteStore.setState({ voteId: null, ballots: new Map(), mySeq: 0, voting: false });
+    openBoardSession({ boardId: BOARD, selfId: "owner", anchorOwnerId: "owner" });
+    act(() => void changeBoardSession({ vote: aVote() }));
+    // As the room holds it: the same dots and seq, Done still said.
+    expect(myBallot("owner", true)).toEqual(sent);
+    expect(useDotVoteStore.getState()).toMatchObject({ mySeq: 6_000, voting: false });
+    // Someone else in this tab, or another vote: nothing comes back.
+    closeBoardSession(BOARD);
+    openBoardSession({ boardId: BOARD, selfId: "sam", anchorOwnerId: "owner" });
+    act(() => void receiveBoardSession(ownerRecord({ vote: aVote() }), "owner"));
+    expect(vote()?.id).toBe("v1");
+    expect(useDotVoteStore.getState().ballots.size).toBe(0);
+    closeBoardSession(BOARD);
+    openBoardSession({ boardId: BOARD, selfId: "owner", anchorOwnerId: "owner" });
+    act(() => void changeBoardSession({ vote: aVote({ id: "v2" }) }));
+    expect(useDotVoteStore.getState().ballots.size).toBe(0);
+    expect(useDotVoteStore.getState().voting).toBe(true);
   });
 
   it("tallies who voted and each sticky's total; the top 3 takes a tie at the cut", () => {
