@@ -15,8 +15,8 @@ import { OPPORTUNITY_TREE_ID } from "@/lib/opportunity-tree/model";
  * anonymised outputs: no participant's name, email or phone number in the
  * CSV, the JSON, the Markdown or the AI prompt, tags and theme names
  * included, with the theme counts the page shows with it off; a rename
- * that carries the new name into the notes and quotes, so the old one
- * never reaches an anonymised output or the Opportunity Tree; and an
+ * that carries the new name into the notes, quotes and tags, so the old
+ * one never reaches an anonymised output or the Opportunity Tree; and an
  * interview list beside an open theme that names people as its quotes do.
  */
 
@@ -215,11 +215,17 @@ describe("tags and themes in the anonymised outputs", () => {
 /* ── Renaming a participant ─────────────────────────────────────────── */
 
 describe("renaming a participant", () => {
-  // Logged under the real name, notes in first names, then pseudonymised.
+  // Logged under the real name, notes in first names and the name as a
+  // tag, then pseudonymised.
   const NORA = interview("n", "Nora Orbit", {
     date: ago(3),
     context: "Nora Orbit runs the pilot. Email nora@example.com.",
-    quotes: [quote("q1", "Nora said the export is slow.", ["exports"])],
+    quotes: [quote("q1", "Nora said the export is slow.", ["exports", "nora orbit", "nora"])],
+  });
+  // Another interview whose quote is tagged with her name.
+  const SAM = interview("s", "Sam", {
+    date: ago(1),
+    quotes: [quote("q2", "Same for us.", ["nora orbit", "exports"])],
   });
   const rename = (to: string) => {
     const name = within(pane()).getByLabelText(/^Participant/);
@@ -229,27 +235,29 @@ describe("renaming a participant", () => {
   const replaceBox = () =>
     within(pane()).queryByRole("checkbox", { name: /^Also replace “Nora Orbit”/ });
 
-  it("offers, ticked, to replace the old name in the notes and quotes, and does", () => {
+  it("offers, ticked, to replace the old name in the notes, quotes and tags, and does", () => {
     seed([NORA]);
     renderPage();
     openInterview(/Nora Orbit/);
     const name = rename("Customer 3");
     expect(replaceBox()).toHaveAccessibleName(
-      "Also replace “Nora Orbit” in this interview’s notes and quotes (2)"
+      "Also replace “Nora Orbit” in this interview’s notes and quotes, and in tags (4)"
     );
     expect(replaceBox()).toBeChecked();
     fireEvent.blur(name);
     expect(one("n")).toMatchObject({
       participant: "Customer 3",
       context: "Customer 3 runs the pilot. Email nora@example.com.",
-      quotes: [expect.objectContaining({ text: "Customer 3 said the export is slow." })],
+      quotes: [
+        { id: "q1", text: "Customer 3 said the export is slow.", tags: ["exports", "customer 3"] },
+      ],
     });
     expect(JSON.stringify(one("n"))).not.toMatch(/Nora|Orbit/);
     expect(replaceBox()).toBeNull();
   });
 
   it("leaves no old name in any anonymised output afterwards", () => {
-    seed([NORA]);
+    seed([NORA, SAM]);
     renderPage();
     openInterview(/Nora Orbit/);
     fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
@@ -257,6 +265,40 @@ describe("renaming a participant", () => {
       expect(output(id), id).not.toMatch(/nora|orbit|example\.com/i);
     }
     expect(output("export-markdown")).toContain("- “Participant 1 said the export is slow.”");
+    // Nor in the themes on the page.
+    expect(
+      screen.getByRole("list", { name: "Themes, most participants first" })
+    ).not.toHaveTextContent(/nora|orbit/i);
+  });
+
+  it("replaces the old name in another interview's tags too, and themes then read the new one", () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    const name = rename("Customer 3");
+    // Two in the notes and quotes, two in her tags, one in Sam's.
+    expect(replaceBox()).toHaveAccessibleName(/\(5\)$/);
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(one("s")?.quotes[0]).toEqual({ ...SAM.quotes[0], tags: ["customer 3", "exports"] });
+    expect(JSON.stringify(stored())).not.toMatch(/orbit|"nora"/i);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Anonymise" }));
+    const themes = screen.getByRole("list", { name: "Themes, most participants first" });
+    expect(
+      within(themes).getByRole("button", { name: /^customer 3 · 2 of 2 people/ })
+    ).toBeVisible();
+    expect(themes).not.toHaveTextContent(/nora|orbit/i);
+  });
+
+  it("asks when the old name is only in a tag", () => {
+    seed([interview("p", "Priya", { quotes: [quote("q", "Exports are slow.", ["priya"])] })]);
+    renderPage();
+    openInterview(/Priya/);
+    const name = rename("Customer 4");
+    expect(
+      within(pane()).getByRole("checkbox", { name: /^Also replace “Priya” .* \(1\)$/ })
+    ).toBeChecked();
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(one("p")?.quotes[0].tags).toEqual(["customer 4"]);
   });
 
   it("raises a quote to the Opportunity Tree with no old name afterwards", () => {
@@ -291,11 +333,15 @@ describe("renaming a participant", () => {
     openInterview(/Nora Orbit/);
     rename("nora orbit");
     expect(replaceBox()).toBeNull();
-    // Escape puts the name back, and the question goes with it.
+    // Escape puts the name back, and the question goes with it, ticked again.
     const name = rename("Customer 3");
-    expect(replaceBox()).not.toBeNull();
+    fireEvent.click(replaceBox()!);
+    expect(replaceBox()).not.toBeChecked();
     fireEvent.keyDown(name, { key: "Escape" });
     expect(replaceBox()).toBeNull();
+    rename("Customer 3");
+    expect(replaceBox()).toBeChecked();
+    fireEvent.keyDown(name, { key: "Escape" });
     expect(one("n")).toEqual(NORA);
   });
 });

@@ -16,6 +16,7 @@ import {
   participantKey,
   quoteOpportunitySource,
   quotesTagged,
+  renameInLog,
   renameMentions,
   sentOpportunity,
   themeCounts,
@@ -303,6 +304,66 @@ describe("renameMentions", () => {
     const i = iv("i", "Customer 4", [q("q", [], "Exports are slow.")]);
     expect(renameMentions(i, "Priya")).toEqual({ interview: i, changed: 0 });
     expect(renameMentions(i, "Priya").interview).toBe(i);
+  });
+
+  it("replaces the old name in the tags too, stored as tags are", () => {
+    const tagged = iv("n", "Customer 3", [
+      q("q1", ["exports", "nora orbit", "nora"], "Exports are slow."),
+    ]);
+    const { interview, changed } = renameMentions(tagged, "Nora Orbit");
+    expect(changed).toBe(2);
+    expect(interview.quotes[0]).toEqual({ ...tagged.quotes[0], tags: ["exports", "customer 3"] });
+    // The anonymised copy, which looks for the new name only, names no one.
+    expect(JSON.stringify(anonymiseInterviews([interview]))).not.toMatch(/nora|orbit/i);
+  });
+
+  it("writes over a one-word name in the text only as typed, capitalised or in capitals", () => {
+    const may = iv("m", "Customer 3", [q("q", ["may"], "We may ship in May. MAY agreed.")], {
+      context: "You may want to mark it.",
+    });
+    const { interview, changed } = renameMentions(may, "May Chen");
+    expect(interview.quotes[0].text).toBe("We may ship in Customer 3. Customer 3 agreed.");
+    expect(interview.context).toBe("You may want to mark it.");
+    // Tags are lower-case: there "may" is the name, as the anonymiser reads it.
+    expect(interview.quotes[0].tags).toEqual(["customer 3"]);
+    expect(changed).toBe(3);
+    // A whole name of more than one word still goes in any case.
+    const whole = renameMentions(iv("m", "Customer 3", [q("q", [], "may chen said")]), "May Chen");
+    expect(whole.interview.quotes[0].text).toBe("Customer 3 said");
+    expect(whole.changed).toBe(1);
+  });
+});
+
+describe("renameInLog", () => {
+  const log = [
+    iv("n", "Customer 3", [q("q1", ["exports", "nora"], "Nora said so.")]),
+    iv("s", "Sam", [q("q2", ["nora orbit", "pricing"], "Sam agreed with Nora.")]),
+    iv("x", "Nora Smith", [q("q3", ["nora", "nora smith"], "Slow.")]),
+  ];
+
+  it("replaces the old name in every interview's tags, and counts them", () => {
+    const { interviews, changed } = renameInLog(log, "n", "Nora Orbit");
+    expect(interviews[0].quotes[0]).toEqual({
+      id: "q1",
+      text: "Customer 3 said so.",
+      tags: ["exports", "customer 3"],
+    });
+    // Only the tags of the others: their notes never named this participant for the anonymiser.
+    expect(interviews[1].quotes[0]).toEqual({
+      id: "q2",
+      text: "Sam agreed with Nora.",
+      tags: ["customer 3", "pricing"],
+    });
+    // A first name someone else in the log goes by stays theirs.
+    expect(interviews[2]).toBe(log[2]);
+    expect(changed).toBe(3);
+    const tags = anonymiseLog(interviews).interviews.map((i) => i.quotes[0].tags);
+    expect(JSON.stringify(tags)).not.toMatch(/nora|orbit|customer/i);
+  });
+
+  it("changes nothing for an unknown interview or no old name", () => {
+    expect(renameInLog(log, "gone", "Nora Orbit")).toEqual({ interviews: log, changed: 0 });
+    expect(renameInLog(log, "n", "")).toEqual({ interviews: log, changed: 0 });
   });
 });
 

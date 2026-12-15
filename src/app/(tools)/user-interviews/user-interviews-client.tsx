@@ -47,7 +47,12 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { useShallow } from "zustand/react/shallow";
 import { buildExample } from "./example";
-import { applyInterviewValues, type InterviewValues, type QuoteValues } from "./form";
+import {
+  applyInterviewValues,
+  saveInterviewInLog,
+  type InterviewValues,
+  type QuoteValues,
+} from "./form";
 import { InterviewPane } from "./interview-pane";
 import { interviewsToMarkdown } from "./markdown";
 import { NewInterviewForm } from "./new-interview-form";
@@ -75,8 +80,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * read from the one logView. A quote can be raised as an opportunity on
  * the Opportunity Tree, with its redacted words and never the
  * participant's name. Renaming a participant offers to carry the new name
- * into that interview's context and quotes, so the old one isn't left
- * where the anonymiser no longer looks for it.
+ * into that interview's context, quotes and tags and into the log's other
+ * tags, so the old one isn't left where the anonymiser no longer looks
+ * for it.
  */
 export function UserInterviewsClient() {
   const hydrated = useWorkspaceHydrated();
@@ -159,11 +165,12 @@ export function UserInterviewsClient() {
     fields: string[],
     replaceMentions = true
   ) {
-    const next = applyInterviewValues(i, values, { replaceMentions });
-    if (JSON.stringify(next) === JSON.stringify(i)) return;
-    patchInterview(i.id, () => next);
+    const before = currentList()?.interviews ?? [];
+    const after = saveInterviewInLog(before, i, values, { replaceMentions });
+    if (JSON.stringify(after) === JSON.stringify(before)) return;
+    updateList(() => after);
     record(i.id, INTERVIEW_ACTIONS.INTERVIEW_UPDATED, { interviewId: i.id, fields });
-    announce(`Saved the interview with ${nameOf(next)}`);
+    announce(`Saved the interview with ${nameOf(applyInterviewValues(i, values))}`);
   }
 
   function removeInterview(i: Interview) {
@@ -452,6 +459,7 @@ export function UserInterviewsClient() {
                     key={active.id}
                     ref={paneRef}
                     interview={active}
+                    interviews={interviews}
                     today={today}
                     nodes={nodes}
                     onSave={saveInterview}

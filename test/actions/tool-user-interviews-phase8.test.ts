@@ -2,8 +2,8 @@
  * tool.user_interviews.* after Phase 8, on both transports: themes counted
  * per participant (lib/interviews), add_interview dated by a day and put
  * first, update_interview renaming as the page does (the old name replaced
- * in the context and quotes unless replaceMentions is false), and a quote
- * raised as an opportunity under a picked node (redacted, no name, a
+ * in the context, quotes and tags unless replaceMentions is false), and a
+ * quote raised as an opportunity under a picked node (redacted, no name, a
  * former one included, once while that node exists, never an example).
  */
 
@@ -31,7 +31,12 @@ import type {
   TreeNode,
   UserInterviewLog,
 } from "@/lib/stores/workspace-types";
-import { UI_ID, quoteOpportunitySource, themeCounts } from "@/lib/interviews/model";
+import {
+  UI_ID,
+  anonymiseInterviews,
+  quoteOpportunitySource,
+  themeCounts,
+} from "@/lib/interviews/model";
 import { OPPORTUNITY_TREE_ID, opportunityFromSource } from "@/lib/opportunity-tree/model";
 
 import "@/lib/actions/tools/user-interviews";
@@ -331,6 +336,40 @@ describe.each(TRANSPORTS)("%s", (path) => {
       reason: "not_found",
     });
     expect(interviewsOf(path)[0].participant).toBe("Nora Orbit");
+  });
+
+  // Her name as a tag too, on her quote and on another participant's.
+  const TAGGED: Interview[] = [
+    { ...NORA, quotes: [{ ...NORA.quotes[0], tags: ["exports", "nora orbit", "nora"] }] },
+    {
+      id: "b",
+      date: "2026-10-21",
+      participant: "Ben",
+      quotes: [{ id: "qb", text: "Same here.", tags: ["nora orbit"] }],
+    },
+  ];
+  const RENAMED: Interview = {
+    ...NORA,
+    participant: "Customer 3",
+    context: "Customer 3 runs the pilot; mail nora@example.com",
+    quotes: [
+      {
+        ...NORA.quotes[0],
+        text: "Customer 3 said the export is slow.",
+        tags: ["exports", "customer 3"],
+      },
+    ],
+  };
+
+  it("update_interview replaces the old name in her tags and in other interviews' tags", async () => {
+    seed(path, TAGGED);
+    expect(
+      await run(path, "update_interview", { interviewId: "n", participant: "Customer 3" })
+    ).toEqual({ updated: true, id: "n", replaced: 5 });
+    const [n, b] = interviewsOf(path);
+    expect(n).toEqual(RENAMED);
+    expect(b.quotes[0].tags).toEqual(["customer 3"]);
+    expect(JSON.stringify(anonymiseInterviews(interviewsOf(path)))).not.toMatch(/nora|orbit/i);
   });
 
   it("never sends an example, an unknown quote, or under a node that can't hold it", async () => {

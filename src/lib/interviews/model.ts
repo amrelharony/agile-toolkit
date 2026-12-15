@@ -12,8 +12,9 @@
  * participant's own name typed in them becomes the pseudonym), and every
  * tag through redactPii and any participant's name (anonymiseLog).
  * Renaming a participant can carry the new name into that interview's
- * context and quotes (renameMentions), so the old one is never left
- * behind where the anonymiser no longer looks for it. A quote can be
+ * context, quotes and tags and into the log's other tags (renameInLog),
+ * so the old one is never left behind where the anonymiser no longer
+ * looks for it. A quote can be
  * raised as an opportunity on the Opportunity Tree (the "opportunity"
  * hand-off), with its redacted text and never the participant's name.
  *
@@ -179,7 +180,20 @@ const formList = (f: NameForms) => [f.label, f.bare, f.name, ...(f.first ? [f.fi
 interface NameSwap {
   from: string;
   to: string | null;
+  /**
+   * Matched only as typed, capitalised or in capitals, never in another
+   * case: for a one-word name that a rename writes over in stored text,
+   * where "May" is a name and "may" a word.
+   */
+  exact?: boolean;
 }
+
+/** `name` as typed, capitalised or in capitals. */
+const casesOf = (name: string) => [
+  name,
+  name.charAt(0).toUpperCase() + name.slice(1),
+  name.toUpperCase(),
+];
 
 /** An email address, as redactPii finds one. */
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
@@ -193,7 +207,8 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
  * inside an email address stays as typed ("nora@example.com" is never
  * "Customer 3@example.com"): redactPii takes the whole address out of
  * every anonymised copy, and runs before any name is looked for there.
- * Also says how many mentions changed.
+ * An `exact` swap leaves its name in any other case as typed. Also says
+ * how many mentions changed.
  */
 function nameSwapper(
   swaps: readonly NameSwap[]
@@ -220,6 +235,7 @@ function nameSwapper(
       const swap = list[groups.findIndex((g, at) => at < list.length && g !== undefined)];
       const offset = groups[list.length] as number;
       if (!swap || swap.to === null || inEmail(offset)) return match;
+      if (swap.exact && !casesOf(swap.from).includes(match)) return match;
       const to = opensSentence(text, offset)
         ? swap.to.charAt(0).toUpperCase() + swap.to.slice(1)
         : swap.to;
@@ -254,42 +270,76 @@ export function withoutName(
   return nameSwapper(formList(forms).map((from) => ({ from, to: replacement })))(text).text;
 }
 
+type Swapper = ReturnType<typeof nameSwapper>;
+
+/** A new label's forms. A one-letter label is never matched in text, but it still replaces the old name. */
+function newNameForms(participant: string | undefined): NameForms | null {
+  const typed = (participant ?? "").replace(/\s+/g, " ").trim();
+  if (!typed) return null;
+  return nameForms(typed) ?? { label: typed, bare: typed, name: typed, first: null };
+}
+
+/**
+ * What a rename from `old` to `now` writes over: the old label (or its
+ * bare form) becomes the new label (or its bare form), the old name the
+ * new name, and the old name's first word the new name's first word, else
+ * the new name. The new name's own forms stay as typed.
+ */
+function renameSwaps(old: NameForms, now: NameForms): NameSwap[] {
+  return [
+    ...formList(now).map((from) => ({ from, to: null })),
+    { from: old.label, to: now.label },
+    { from: old.bare, to: now.bare },
+    { from: old.name, to: now.name },
+    ...(old.first ? [{ from: old.first, to: now.first ?? now.name }] : []),
+  ];
+}
+
+/** `tags` through `swap`, stored as add_quote stores them (normTags); as they were when no name in them changed. */
+function swapTags(tags: string[], swap: Swapper): { tags: string[]; changed: number } {
+  let changed = 0;
+  const out = tags.map((t) => {
+    const r = swap(t);
+    changed += r.changed;
+    return r.text;
+  });
+  return changed === 0 ? { tags, changed } : { tags: normTags(out), changed };
+}
+
 /**
  * The interview `i`, already carrying its new participant label, with
- * the old label `from` replaced in its context and quotes. The old name
- * is matched as withoutName matches it: the old label (or its bare form)
- * becomes the new label (or its bare form), the old name the new name,
- * and the old name's first word the new name's first word, else the new
- * name ("Nora asked", renamed to "Customer 3", reads "Customer 3
- * asked"). What already reads as the new name stays as typed, so a change
- * of case or a longer name changes nothing. Also says how many mentions
- * changed. The old label is kept nowhere.
+ * the old label `from` replaced in its context, quotes and tags, matched
+ * as withoutName and the anonymised tags match it (see renameSwaps):
+ * "Nora asked", renamed to "Customer 3", reads "Customer 3 asked", and a
+ * tag "nora" reads "customer 3". In the context and quotes a one-word
+ * name is a name only as typed, capitalised or in capitals ("May said",
+ * never "we may ship"); tags are lower-case, so there it matches in any
+ * case, as the anonymiser reads it. What already reads as the new name
+ * stays as typed, so a change of case or a longer name changes nothing.
+ * Also says how many mentions changed. The old label is kept nowhere.
  */
 export function renameMentions(
   i: Interview,
   from: string | undefined
 ): { interview: Interview; changed: number } {
   const old = nameForms(from);
-  const typed = (i.participant ?? "").replace(/\s+/g, " ").trim();
-  if (!old || !typed) return { interview: i, changed: 0 };
-  // A one-letter label is never matched in text, but it still replaces the old name.
-  const now = nameForms(typed) ?? { label: typed, bare: typed, name: typed, first: null };
-  const swap = nameSwapper([
-    ...formList(now).map((f) => ({ from: f, to: null })),
-    { from: old.label, to: now.label },
-    { from: old.bare, to: now.bare },
-    { from: old.name, to: now.name },
-    ...(old.first ? [{ from: old.first, to: now.first ?? now.name }] : []),
-  ]);
+  const now = newNameForms(i.participant);
+  if (!old || !now) return { interview: i, changed: 0 };
+  const swaps = renameSwaps(old, now);
+  const inText = nameSwapper(swaps.map((s) => (s.from.includes(" ") ? s : { ...s, exact: true })));
+  const inTags = nameSwapper(swaps);
   let changed = 0;
   const run = (text: string) => {
-    const r = swap(text);
+    const r = inText(text);
     changed += r.changed;
     return r.text;
   };
   const quotes = (i.quotes ?? []).map((q) => {
     const text = run(q.text ?? "");
-    return text === (q.text ?? "") ? q : { ...q, text };
+    const tags = swapTags(q.tags ?? [], inTags);
+    changed += tags.changed;
+    if (text === (q.text ?? "") && tags.changed === 0) return q;
+    return { ...q, text, ...(tags.changed > 0 ? { tags: tags.tags } : {}) };
   });
   const context = i.context === undefined ? undefined : run(i.context);
   if (changed === 0) return { interview: i, changed };
@@ -297,6 +347,51 @@ export function renameMentions(
     interview: { ...i, quotes, ...(context === undefined ? {} : { context }) },
     changed,
   };
+}
+
+/**
+ * The log with interview `id`, already carrying its new participant
+ * label, renamed from `from` everywhere the anonymiser would stop finding
+ * the old name: that interview's context, quotes and tags
+ * (renameMentions), and the tags of every other interview, since the
+ * anonymised copy reads any participant's name in any tag (anonymiseLog).
+ * In another interview's tags, a form someone else in the log still goes
+ * by stays as typed: the anonymiser still finds it, as theirs. Also says
+ * how many mentions changed. The old label is kept nowhere.
+ */
+export function renameInLog(
+  interviews: readonly Interview[],
+  id: string,
+  from: string | undefined
+): { interviews: Interview[]; changed: number } {
+  const at = interviews.findIndex((i) => i.id === id);
+  const old = nameForms(from);
+  const now = at < 0 ? null : newNameForms(interviews[at].participant);
+  if (!old || !now) return { interviews: [...interviews], changed: 0 };
+  const own = renameMentions(interviews[at], from);
+  const theirs = new Set(
+    interviews.flatMap((i, n) => {
+      const forms = n === at ? null : nameForms(i.participant);
+      return forms ? formList(forms).map((f) => f.toLowerCase()) : [];
+    })
+  );
+  const inTags = nameSwapper(
+    renameSwaps(old, now).filter((s) => s.to === null || !theirs.has(s.from.toLowerCase()))
+  );
+  let changed = own.changed;
+  const out = interviews.map((i, n) => {
+    if (n === at) return own.interview;
+    let touched = false;
+    const quotes = (i.quotes ?? []).map((q) => {
+      const tags = swapTags(q.tags ?? [], inTags);
+      if (tags.changed === 0) return q;
+      changed += tags.changed;
+      touched = true;
+      return { ...q, tags: tags.tags };
+    });
+    return touched ? { ...i, quotes } : i;
+  });
+  return { interviews: out, changed };
 }
 
 /**

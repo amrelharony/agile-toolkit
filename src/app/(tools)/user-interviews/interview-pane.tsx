@@ -3,7 +3,7 @@
 /**
  * The selected interview: who it was with, when and the context, edited
  * in place (a name can't be cleared, a day can't be in the future; a new
- * name offers to replace the old one in the context and quotes), its
+ * name offers to replace the old one in the context, quotes and tags), its
  * quotes (edited in place, deleted with Undo, raised as opportunities),
  * a form for the next quote (not on an example interview: "Clear example"
  * removes it whole), and "Delete interview" with Undo.
@@ -32,9 +32,11 @@ import { AddQuoteForm, QuoteCard } from "./quote-card";
 
 export interface InterviewPaneProps {
   interview: Interview;
+  /** The whole log: a rename also replaces the old name in its tags. */
+  interviews: readonly Interview[];
   today: string;
   nodes: readonly TreeNode[];
-  /** `replaceMentions` false keeps the old name in the context and quotes as typed. */
+  /** `replaceMentions` false keeps the old name in the context, quotes and tags as typed. */
   onSave: (
     i: Interview,
     values: InterviewValues,
@@ -52,6 +54,7 @@ export const InterviewPane = forwardRef<HTMLHeadingElement, InterviewPaneProps>(
   function InterviewPane(
     {
       interview: i,
+      interviews,
       today,
       nodes,
       onSave,
@@ -102,7 +105,7 @@ export const InterviewPane = forwardRef<HTMLHeadingElement, InterviewPaneProps>(
               const r = check({ participant: v });
               return r.ok ? null : (r.errors.participant ?? null);
             }}
-            mentions={(v) => renamedMentions(i, v)}
+            mentions={(v) => renamedMentions(interviews, i, v)}
             onCommit={(v, replace) => save({ participant: v }, "participant", replace)}
           />
           <div className="flex min-w-0 flex-col gap-1.5">
@@ -201,9 +204,10 @@ export const InterviewPane = forwardRef<HTMLHeadingElement, InterviewPaneProps>(
  * Who it was with, saved on Enter or when focus leaves the field (and its
  * checkbox). A blank or too-long name is refused with its reason, and the
  * saved one stays. While a new name is typed and the old one appears in
- * the context or the quotes, a box (ticked) offers to replace it there
- * too; unticked, the text stays as typed. Pressing the box keeps focus in
- * the field, so it can be unticked before the name is saved.
+ * the context, the quotes or a tag (this interview's or another's), a box
+ * (ticked) offers to replace it there too; unticked, the text stays as
+ * typed. Pressing the box keeps focus in the field, so it can be unticked
+ * before the name is saved; Escape puts back the name and the box.
  */
 function ParticipantInPlace({
   value,
@@ -263,6 +267,7 @@ function ParticipantInPlace({
                 e.preventDefault();
                 setDraft(value);
                 setError(null);
+                setReplace(true);
               }
             }}
           />
@@ -283,7 +288,8 @@ function ParticipantInPlace({
             onChange={(e) => setReplace(e.target.checked)}
           />
           <span>
-            Also replace “{value.trim()}” in this interview&rsquo;s notes and quotes ({found})
+            Also replace “{value.trim()}” in this interview&rsquo;s notes and quotes, and in tags (
+            {found})
           </span>
         </label>
       )}

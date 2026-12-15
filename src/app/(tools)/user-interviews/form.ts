@@ -13,7 +13,7 @@ import {
   PARTICIPANT_MAX,
   QUOTE_TEXT_MAX,
   normTags,
-  renameMentions,
+  renameInLog,
 } from "@/lib/interviews/model";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 
@@ -92,30 +92,48 @@ export function validateInterview(
   return { ok: true, values: { participant, date: d.date, context: context || undefined } };
 }
 
-/**
- * The interview saved with checked values; other keys (its quotes) are
- * kept. A new participant also replaces the old name in its context and
- * quotes (renameMentions) unless `replaceMentions` is false, so the
- * anonymiser, which looks for the current name only, never meets the old
- * one: the page's "Also replace" box, ticked by default.
- */
-export function applyInterviewValues(
-  i: Interview,
-  v: InterviewValues,
-  { replaceMentions = true }: { replaceMentions?: boolean } = {}
-): Interview {
+/** The interview saved with checked values; other keys (its quotes) are kept. */
+export function applyInterviewValues(i: Interview, v: InterviewValues): Interview {
   const next: Interview = { ...i, participant: v.participant, date: v.date };
   if (v.context === undefined) delete next.context;
   else next.context = v.context;
-  return replaceMentions ? renameMentions(next, i.participant).interview : next;
+  return next;
 }
 
 /**
- * How many mentions of the saved participant's name in the interview's
- * context and quotes a rename to `participant` would replace.
+ * The log `list` with interview `i` saved with checked values
+ * (applyInterviewValues). A new participant also replaces the old name in
+ * its context, quotes and tags and in the log's other tags (renameInLog)
+ * unless `replaceMentions` is false, so the anonymiser, which looks for
+ * the current names only, never meets the old one: the page's "Also
+ * replace" box, ticked by default.
  */
-export const renamedMentions = (i: Interview, participant: string): number =>
-  renameMentions({ ...i, participant: participant.trim() }, i.participant).changed;
+export function saveInterviewInLog(
+  list: readonly Interview[],
+  i: Interview,
+  v: InterviewValues,
+  { replaceMentions = true }: { replaceMentions?: boolean } = {}
+): Interview[] {
+  const next = applyInterviewValues(i, v);
+  const edited = list.map((x) => (x.id === i.id ? next : x));
+  return replaceMentions ? renameInLog(edited, i.id, i.participant).interviews : edited;
+}
+
+/**
+ * How many mentions of interview `i`'s saved participant name a rename to
+ * `participant` would replace in its context, quotes and tags and in the
+ * other tags of `list`.
+ */
+export const renamedMentions = (
+  list: readonly Interview[],
+  i: Interview,
+  participant: string
+): number =>
+  renameInLog(
+    list.map((x) => (x.id === i.id ? { ...i, participant: participant.trim() } : x)),
+    i.id,
+    i.participant
+  ).changed;
 
 /* ── Quotes ──────────────────────────────────────────────────────────── */
 
