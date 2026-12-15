@@ -871,7 +871,7 @@ describe("pickStatus for private writing (Canvas round 2, PR 16)", () => {
     ).toBe("note");
   });
 
-  it("shows on wider screens too, with a mouse or a finger, and gives way to a mouse's connector banner", () => {
+  it("shows on wider screens too, with a mouse or a finger, and keeps the slot under a mouse's connector banner", () => {
     for (const opts of [{ compact: false }, { compact: false, coarse: true }]) {
       expect(pickStatus({ ...NONE, privateWriting: running, selectionCount: 2 }, opts)?.text).toBe(
         "Writing · 14 hidden"
@@ -879,9 +879,23 @@ describe("pickStatus for private writing (Canvas round 2, PR 16)", () => {
       expect(pickStatus({ ...NONE, privateWriting: writer }, opts)?.id).toBe("privateWriting");
     }
     const wide = { compact: false };
-    expect(
-      pickStatus({ ...NONE, privateWriting: running, connector: { from: false } }, wide)
-    ).toBeNull();
+    // Its Reveal is the run's way on: a mouse's connector banner stands
+    // above the slot instead (PR 17), as over a dot vote.
+    for (const from of [false, true]) {
+      expect(pickStatus({ ...NONE, privateWriting: running, connector: { from } }, wide)).toEqual(
+        pickStatus({ ...NONE, privateWriting: running }, wide)
+      );
+      expect(
+        pickStatus(
+          {
+            ...NONE,
+            privateWriting: { ...running, on: false, hidden: 0, gone: 2 },
+            connector: { from },
+          },
+          wide
+        )?.id
+      ).toBe("privateWriting");
+    }
     expect(
       pickStatus(
         { ...NONE, privateWriting: running, connector: { from: false } },

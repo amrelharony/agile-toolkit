@@ -137,6 +137,10 @@ import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-can
 import { TemplateGallery } from "@/app/(tools)/canvas/components/template-gallery";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { STATUS_SLOT_COMPACT } from "@/app/(tools)/canvas/components/board-status-slot";
+import {
+  CONNECTOR_BANNER_ABOVE_SLOT,
+  CONNECTOR_BANNER_PLACE,
+} from "@/app/(tools)/canvas/components/canvas-overlays";
 import { FakeChannel, Peer, SessionPeer, fakeRoom } from "./room-harness";
 
 const BOARD = "board-private";
@@ -1508,6 +1512,46 @@ describe("on the board", () => {
       expect(slot()).toHaveTextContent("A writer left 1 hidden");
       fireEvent.click(within(slot()).getByRole("button", { name: "Delete the hidden note" }));
       expect(find("h1")).toBeUndefined();
+    });
+
+    it("the connector's banner shows just above the writing line while the tool is armed, Reveal still there (PR 17)", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(() => void startPrivateWriting());
+      writeSticky("m1", SECRET);
+      await run(channel, 200);
+      expect(slot()).toHaveAttribute("data-status", "privateWriting");
+      act(() => useCanvasStore.getState().setTool("connector"));
+      const banner = screen.getByTestId("connector-banner");
+      expect(banner).toHaveTextContent("Click the source object, then click the target");
+      // Above the slot, never in its place: Reveal is the run's way on.
+      expect(banner.className).toContain(CONNECTOR_BANNER_ABOVE_SLOT);
+      expect(banner.className).not.toContain(CONNECTOR_BANNER_PLACE);
+      expect(slot()).toHaveAttribute("data-status", "privateWriting");
+      fireEvent.click(
+        within(slot()).getByRole("button", { name: "Reveal everyone's private notes" })
+      );
+      await run(channel, 200);
+      expect(find("m1")).not.toHaveProperty("privateBy");
+      // The connector's armed still: its banner stays above the run's
+      // last word, Notes revealed, until that's put away.
+      expect(slot()).toHaveAttribute("data-status", "privateWriting");
+      expect(slot()).toHaveTextContent(NOTES_REVEALED);
+      expect(screen.getByTestId("connector-banner").className).toContain(
+        CONNECTOR_BANNER_ABOVE_SLOT
+      );
+      // Then what a writer who's gone left hidden, Delete beside it.
+      fireEvent.click(within(slot()).getByRole("button", { name: "OK, dismiss" }));
+      expect(slot()).toHaveTextContent("A writer left 1 hidden");
+      expect(screen.getByTestId("connector-banner").className).toContain(
+        CONNECTOR_BANNER_ABOVE_SLOT
+      );
+      fireEvent.click(within(slot()).getByRole("button", { name: "Delete the hidden note" }));
+      // Nothing left to say: the banner's back in the slot's place.
+      expect(screen.queryByTestId("board-status-slot")).toBeNull();
+      expect(screen.getByTestId("connector-banner").className).toContain(CONNECTOR_BANNER_PLACE);
+      act(() => useCanvasStore.getState().setTool("select"));
+      expect(screen.queryByTestId("connector-banner")).toBeNull();
     });
   });
 

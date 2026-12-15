@@ -3445,10 +3445,10 @@ export function WhiteboardCanvas({
 
       {/* In the status slot's place (CONNECTOR_BANNER_PLACE): it gives way
           while the slot shows something (a timer's time up comes with a
-          mouse too), and is back once that goes; over a dot vote's line,
-          which keeps the slot while the connector is armed, it stands
-          just above it. */}
-      {(!boardStatus || boardStatus.id === "dotVote") && (
+          mouse too), and is back once that goes; over a dot vote's or
+          private writing's line, which keeps the slot while the connector
+          is armed, it stands just above it. */}
+      {(!boardStatus || boardStatus.id === "dotVote" || boardStatus.id === "privateWriting") && (
         <ConnectorBanner
           tool={tool}
           pendingConnectorFromId={pendingConnectorFromId}
