@@ -27,6 +27,7 @@ import { ThumbDock } from "@/app/(tools)/canvas/components/thumb-dock";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import {
   applyCanvasSnapshot,
+  canvasPrefsChanged,
   canvasSnapshot,
   useCanvasStore,
 } from "@/app/(tools)/canvas/use-canvas-store";
@@ -226,7 +227,8 @@ describe("the Eraser and the Laser, saved and synced", () => {
   beforeEach(() => localStorage.removeItem(FORCE_COMPACT_STORAGE_KEY));
   const saved = () => JSON.parse(localStorage.getItem("agile-toolkit:canvas")!).state.tool;
 
-  it("are saved and sent as Select: a reload or another device never wakes up erasing", () => {
+  it("are saved as Select and never sent: a reload never wakes up erasing, another device keeps its tool", () => {
+    act(() => useCanvasStore.setState({ tool: "select" }));
     for (const tool of ["eraser", "laser"] as const) {
       act(() => useCanvasStore.setState({ tool }));
       expect(useCanvasStore.getState().tool).toBe(tool);
@@ -237,6 +239,26 @@ describe("the Eraser and the Laser, saved and synced", () => {
     act(() => useCanvasStore.setState({ tool: "freehand" }));
     expect(canvasSnapshot().tool).toBe("freehand");
     expect(saved()).toBe("freehand");
+  });
+
+  it("picked after the Pen, send the Pen still: the owner's other desktops never drop to Select (PR 17)", () => {
+    act(() => useCanvasStore.setState({ tool: "freehand" }));
+    for (const tool of ["eraser", "laser"] as const) {
+      const prev = useCanvasStore.getState();
+      act(() => useCanvasStore.setState({ tool }));
+      // Nothing for another device in the switch itself.
+      expect(canvasPrefsChanged(useCanvasStore.getState(), prev)).toBe(false);
+      // And a sync that goes for another reason (a pan) carries the Pen.
+      act(() => useCanvasStore.setState({ camera: { x: 40, y: 0, zoom: 1 } }));
+      expect(canvasSnapshot().tool).toBe("freehand");
+      // A reload here still opens on Select.
+      expect(saved()).toBe("select");
+    }
+    // Back on a maker tool: that one goes across.
+    const prev = useCanvasStore.getState();
+    act(() => useCanvasStore.setState({ tool: "rect" }));
+    expect(canvasPrefsChanged(useCanvasStore.getState(), prev)).toBe(true);
+    expect(canvasSnapshot().tool).toBe("rect");
   });
 
   it("aren't taken from another device's sync, the rest of its prefs are", () => {
