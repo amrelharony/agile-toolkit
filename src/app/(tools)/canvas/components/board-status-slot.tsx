@@ -242,10 +242,12 @@ function Countdown({ endsAt }: { endsAt: number }) {
  * touch screen the connector's too.
  *
  * A board note ("Already tidy · OK", lib/board-note) wraps to two lines
- * rather than truncate, so its meaning isn't cut, up to 28rem wide (so
- * does private writing's line, whose count is its point); where
- * its words don't fit one line beside its button (a phone, a long action
- * like "Tidy up instead"), the button goes under them, at the end, and the
+ * rather than truncate, so its meaning isn't cut, up to 28rem wide (so do
+ * private writing's and a dot vote's lines, whose counts are their point,
+ * short enough to share a row with their button beside Amr on a 375 px
+ * phone, wrapping only past that); where its
+ * words don't fit one line beside its button (a phone, a long action like
+ * "Tidy up instead"), the button goes under them, at the end, and the
  * words take the slot's whole width.
  *
  * It sits where the connector banner does (CONNECTOR_BANNER_PLACE): above
@@ -267,9 +269,9 @@ export function BoardStatusSlot({
   onAction: (id: BoardStatusId) => void;
 }) {
   const note = status?.id === "note";
-  // Words that wrap rather than truncate: a note's, and private writing's,
-  // whose count is its point.
-  const wraps = note || status?.id === "privateWriting";
+  // Words that wrap rather than truncate: a note's, and private writing's
+  // and a dot vote's, whose counts are their point.
+  const wraps = note || status?.id === "privateWriting" || status?.id === "dotVote";
   const slotRef = useRef<HTMLDivElement>(null);
   // The pointer is on the slot; focus is in it; a note shows; and whether
   // the slot holds that note's clock.
@@ -345,7 +347,7 @@ export function BoardStatusSlot({
       style={{ zIndex: BOARD_Z.statusSlot }}
     >
       <span
-        // A note's (and private writing's) room above and below is margin,
+        // A note's (and the other wrapping lines') room above and below is margin,
         // not padding: the clamp clips at the padding box, where a third
         // line's tops would show.
         className={
@@ -368,7 +370,7 @@ export function BoardStatusSlot({
           if (document.activeElement === e.currentTarget) focusBoard();
           onAction(status.id);
         }}
-        // A note's (and private writing's) button reaches the slot's end
+        // A note's (and the other wrapping lines') button reaches the slot's end
         // (its pr-2), beside the words or under them.
         className={`${wraps ? "-mr-2 ml-auto " : ""}inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full px-3 font-semibold text-accent hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-accent`}
       >

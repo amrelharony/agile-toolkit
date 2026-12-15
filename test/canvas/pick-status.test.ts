@@ -558,17 +558,17 @@ describe("pickStatus for a dot vote (Canvas round 2, PR 15)", () => {
   it("a facilitator's count of who voted (and their own dots left), with Reveal", () => {
     expect(pickStatus({ ...NONE, dotVote: facilitator }, compact)).toEqual({
       id: "dotVote",
-      text: "8 of 12 voted · 2 left",
+      text: "8/12 voted · 2 left",
       action: { label: "Reveal", name: "Reveal everyone's votes" },
       announce: "Dot vote on",
     });
     // Done, or one who can't vote (a viewer co-facilitator): the count alone.
     expect(pickStatus({ ...NONE, dotVote: { ...facilitator, voting: false } }, compact)?.text).toBe(
-      "8 of 12 voted"
+      "8/12 voted"
     );
     expect(
       pickStatus({ ...NONE, dotVote: { ...facilitator, canVote: false } }, compact)?.text
-    ).toBe("8 of 12 voted");
+    ).toBe("8/12 voted");
   });
 
   it("once revealed: a facilitator's Results, everyone else's OK until put away", () => {
@@ -677,13 +677,22 @@ describe("pickStatus for a dot vote (Canvas round 2, PR 15)", () => {
     }
   });
 
-  it("gives way to a mouse's connector banner, which shows in its place only while it's empty", () => {
+  it("keeps the slot over a mouse's connector banner, its button still the vote's way on (PR 17)", () => {
     const wide = { compact: false };
     const done = { ...voter, voting: false };
     for (const dotVote of [voter, facilitator, done, { ...facilitator, revealed: true }]) {
-      expect(pickStatus({ ...NONE, dotVote, connector: { from: false } }, wide)).toBeNull();
-      expect(pickStatus({ ...NONE, dotVote, connector: { from: true } }, wide)).toBeNull();
+      const alone = pickStatus({ ...NONE, dotVote }, wide);
+      expect(alone?.id).toBe("dotVote");
+      // Reveal, Results, Done or Vote: as it is with the connector put away.
+      expect(pickStatus({ ...NONE, dotVote, connector: { from: false } }, wide)).toEqual(alone);
+      expect(pickStatus({ ...NONE, dotVote, connector: { from: true } }, wide)).toEqual(alone);
     }
+    expect(
+      pickStatus({ ...NONE, dotVote: facilitator, connector: { from: false } }, wide)?.action.label
+    ).toBe("Reveal");
+    expect(
+      pickStatus({ ...NONE, dotVote: voter, connector: { from: true } }, wide)?.action.label
+    ).toBe("Done");
     // A finger's connector is in the slot itself, with Cancel, over the vote.
     expect(
       pickStatus({ ...NONE, dotVote: voter, connector: { from: false } }, { ...wide, coarse: true })
@@ -862,7 +871,7 @@ describe("pickStatus for private writing (Canvas round 2, PR 16)", () => {
     ).toBe("note");
   });
 
-  it("shows on wider screens too, with a mouse or a finger, and gives way to a mouse's connector banner", () => {
+  it("shows on wider screens too, with a mouse or a finger, and keeps the slot under a mouse's connector banner", () => {
     for (const opts of [{ compact: false }, { compact: false, coarse: true }]) {
       expect(pickStatus({ ...NONE, privateWriting: running, selectionCount: 2 }, opts)?.text).toBe(
         "Writing · 14 hidden"
@@ -870,9 +879,23 @@ describe("pickStatus for private writing (Canvas round 2, PR 16)", () => {
       expect(pickStatus({ ...NONE, privateWriting: writer }, opts)?.id).toBe("privateWriting");
     }
     const wide = { compact: false };
-    expect(
-      pickStatus({ ...NONE, privateWriting: running, connector: { from: false } }, wide)
-    ).toBeNull();
+    // Its Reveal is the run's way on: a mouse's connector banner stands
+    // above the slot instead (PR 17), as over a dot vote.
+    for (const from of [false, true]) {
+      expect(pickStatus({ ...NONE, privateWriting: running, connector: { from } }, wide)).toEqual(
+        pickStatus({ ...NONE, privateWriting: running }, wide)
+      );
+      expect(
+        pickStatus(
+          {
+            ...NONE,
+            privateWriting: { ...running, on: false, hidden: 0, gone: 2 },
+            connector: { from },
+          },
+          wide
+        )?.id
+      ).toBe("privateWriting");
+    }
     expect(
       pickStatus(
         { ...NONE, privateWriting: running, connector: { from: false } },

@@ -106,6 +106,7 @@ import {
 import { useBoardSessionHost } from "@/app/(tools)/canvas/hooks/use-board-session";
 import {
   STAMP_SETTLE_MS,
+  endBoardDotVote,
   openDotVoteSheet,
   revealBoardDotVote,
   startBoardDotVote,
@@ -118,6 +119,10 @@ import {
 import { dismissBoardNote, getBoardNote } from "@/app/(tools)/canvas/lib/board-note";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import {
+  CONNECTOR_BANNER_ABOVE_SLOT,
+  CONNECTOR_BANNER_PLACE,
+} from "@/app/(tools)/canvas/components/canvas-overlays";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
@@ -571,6 +576,10 @@ describe("in the room", () => {
     const { channel, sends } = mountRoom("cora", { readOnly: true, canVote: true });
     await ownerWithVote(channel);
     expect(vote()?.id).toBe("v1");
+    // Its empty ballot went as it saw the vote (PR 17): a second on, dots.
+    expect(ballotsSent(sends, "cora").map((b) => b.dots)).toEqual([{}]);
+    await run(channel, 1_000);
+    sends.mockClear();
     act(() => {
       setMyDots("cora", { a: 1 });
       setMyDots("cora", { a: 2 });
@@ -590,6 +599,9 @@ describe("in the room", () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const { channel, sends } = mountRoom("eve");
     await ownerWithVote(channel);
+    // Past the empty ballot it sent as it saw the vote (PR 17).
+    await run(channel, 1_000);
+    sends.mockClear();
     await act(async () => {
       vi.advanceTimersByTime(10_000);
     });
@@ -605,6 +617,51 @@ describe("in the room", () => {
     await run(channel, 30);
     expect(ballotsSent(sends, "eve")).toHaveLength(1);
     hidden.mockRestore();
+  });
+
+  it("a voter sends an empty ballot as it first sees a vote, so a facilitator counts them at once (PR 17)", async () => {
+    const { channel, sends } = mountRoom("eve");
+    await ownerWithVote(channel);
+    // No heartbeat yet, no dot placed: one empty ballot, its seq on.
+    const sent = ballotsSent(sends, "eve");
+    expect(sent).toEqual([
+      expect.objectContaining({ voteId: "v1", by: "eve", dots: {}, edits: true }),
+    ]);
+    expect(sent[0].seq).toBeGreaterThan(0);
+    // The facilitator's "N of M voted" has Eve among those it waits for.
+    const ballots = new Map([["eve", { dots: sent[0].dots }]]);
+    const scope = new Set(["a", "b", "c"]);
+    expect(
+      dotVoteTurnout(ballots, aVote(), scope, { present: new Set(["eve"]), self: "owner" })
+    ).toEqual({ voted: 0, of: 2 });
+    // Seen again (its record re-sent), nothing more.
+    sends.mockClear();
+    await run(channel, 1_100);
+    expect(ballotsSent(sends, "eve")).toEqual([]);
+  });
+
+  it("a facilitator who starts a vote sends its record first, then its empty ballot (PR 17)", async () => {
+    const { channel, sends } = mountRoom("cofa");
+    const owner = sessionPeer("owner", channel, ownerRecord());
+    owner.sendSession();
+    await run(channel, 30);
+    act(() => void changeBoardSession({ vote: aVote({ id: "v2" }) }));
+    await run(channel, 30);
+    const order = sends.mock.calls
+      .filter(([by]) => by === "cofa")
+      .map(([, event, payload]) =>
+        event === "whiteboard:session"
+          ? (payload as { session: WhiteboardSession }).session.vote?.id
+            ? "record"
+            : "other"
+          : event === "whiteboard:ballot"
+            ? "ballot"
+            : "other"
+      )
+      .filter((e) => e !== "other");
+    expect(order).toEqual(["record", "ballot"]);
+    // A peer that learns of the vote from that record took the ballot.
+    expect(ballotsSent(sends, "cofa")[0]).toMatchObject({ voteId: "v2", dots: {} });
   });
 
   it("a voter sends its ballot to a joiner, after the record has gone", async () => {
@@ -833,10 +890,10 @@ describe("on the board", () => {
       fireEvent.click(add());
       expect(slot()).toHaveAttribute("data-status", "dotVote");
       // One of three placed: not voted yet; every dot placed, voted.
-      expect(slot()).toHaveTextContent("0 of 1 voted · 2 left");
+      expect(slot()).toHaveTextContent("0/1 voted · 2 left");
       fireEvent.click(add());
       fireEvent.click(add());
-      expect(slot()).toHaveTextContent("1 of 1 voted · 0 left");
+      expect(slot()).toHaveTextContent("1/1 voted · 0 left");
       expect(within(slot()).getByRole("button", { name: "Reveal everyone's votes" })).toBeTruthy();
     });
 
@@ -1017,7 +1074,7 @@ describe("on the board", () => {
         within(objectEl("b")).getByRole("button", { name: / of your dots on Idea B, add one/ })
       ).toHaveTextContent("●0");
       expect(within(objectEl("b")).queryByRole("img", { name: /votes?$/ })).toBeNull();
-      expect(slot()).toHaveTextContent("1 of 2 voted · 3 left");
+      expect(slot()).toHaveTextContent("1/2 voted · 3 left");
       // Selected before the reveal, a sticky says no count: the dots there are mine.
       const liveRegion = () => board().querySelector('[role="status"]') as HTMLElement;
       act(() => useCanvasStore.getState().setSelection(["b"]));
@@ -1142,7 +1199,7 @@ describe("on the board", () => {
       expect(vote()).toBeUndefined();
     });
 
-    it("the connector's banner shows over the vote while the tool is armed", async () => {
+    it("the connector's banner shows just above the vote while the tool is armed, the vote's button still there (PR 17)", async () => {
       const { channel } = openBoard();
       await run(channel, 30);
       act(
@@ -1151,12 +1208,35 @@ describe("on the board", () => {
       );
       expect(slot()).toHaveAttribute("data-status", "dotVote");
       act(() => useCanvasStore.getState().setTool("connector"));
-      expect(screen.getByTestId("connector-banner")).toHaveTextContent(
-        "Click the source object, then click the target"
-      );
+      const banner = screen.getByTestId("connector-banner");
+      expect(banner).toHaveTextContent("Click the source object, then click the target");
+      // Above the slot, never in its place: Reveal is the vote's way on.
+      expect(banner.className).toContain(CONNECTOR_BANNER_ABOVE_SLOT);
+      expect(banner.className).not.toContain(CONNECTOR_BANNER_PLACE);
+      expect(slot()).toHaveAttribute("data-status", "dotVote");
+      fireEvent.click(within(slot()).getByRole("button", { name: /^Reveal/ }));
+      await run(channel, 30);
+      expect(vote()?.revealed).toBe(true);
+      expect(slot()).toHaveAttribute("data-status", "dotVote");
+      expect(within(slot()).getByRole("button", { name: /^Results/ })).toBeInTheDocument();
+      expect(screen.getByTestId("connector-banner")).toBeInTheDocument();
       act(() => useCanvasStore.getState().setTool("select"));
       expect(screen.queryByTestId("connector-banner")).toBeNull();
       expect(slot()).toHaveAttribute("data-status", "dotVote");
+    });
+
+    it("the connector's banner takes the slot's place again once the vote ends", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(
+        () =>
+          void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
+      );
+      act(() => useCanvasStore.getState().setTool("connector"));
+      act(() => void endBoardDotVote());
+      await run(channel, 30);
+      expect(screen.queryByTestId("board-status-slot")).toBeNull();
+      expect(screen.getByTestId("connector-banner").className).toContain(CONNECTOR_BANNER_PLACE);
     });
 
     it("Dot vote… from the object menu or the bar's ⋯ leaves focus in the sheet", async () => {
@@ -1287,7 +1367,7 @@ describe("on the board", () => {
       );
       expect(screen.getByTestId("selection-action-bar")).toBeTruthy();
       expect(slot()).toHaveAttribute("data-status", "dotVote");
-      expect(slot()).toHaveTextContent("0 of 1 voted · 3 left");
+      expect(slot()).toHaveTextContent("0/1 voted · 3 left");
       expect(within(slot()).getByRole("button", { name: "Reveal everyone's votes" })).toBeTruthy();
       // A fingertip's 44 px for each dot button, at any zoom, grown into
       // its own note: to the left, and never more than its 12 px inset
@@ -1355,12 +1435,15 @@ describe("on the board", () => {
       const { channel, sends } = openBoard({ as: "cora", bottomRow: true });
       await ownerWithVote(channel);
       expect(slot()).toHaveTextContent("Voting · 3 left");
+      // Counted from the start (PR 17): an empty ballot as it saw the vote.
+      expect(ballotsSent(sends, "cora").map((b) => b.dots)).toEqual([{}]);
+      await run(channel, 1_000);
       fireEvent.click(
         within(objectEl("a")).getByRole("button", { name: / of your dots on Idea A, add one/ })
       );
       expect(slot()).toHaveTextContent("Voting · 2 left");
       await run(channel, 30);
-      expect(ballotsSent(sends, "cora").map((b) => b.dots)).toEqual([{ a: 1 }]);
+      expect(ballotsSent(sends, "cora").map((b) => b.dots)).toEqual([{}, { a: 1 }]);
       fireEvent.click(within(slot()).getByRole("button", { name: "Done voting" }));
       expect(within(objectEl("a")).queryByRole("button", { name: /dot/ })).toBeNull();
       expect(slot()).toHaveTextContent("Dot vote on");
@@ -1373,7 +1456,7 @@ describe("on the board", () => {
       expect(
         within(objectEl("a")).getByRole("button", { name: / of your dots on Idea A, add one/ })
       ).toHaveTextContent("●1");
-    });
+    }, 15_000);
 
     it("a viewer has no dots to place, and sees the results once revealed", async () => {
       const { channel, sends } = openBoard({ as: "vic", bottomRow: true });
@@ -1600,4 +1683,42 @@ describe("three clients in the room", () => {
     expect(owner.pushSnapshot).toHaveBeenCalledTimes(1);
     expect(cora.stickyOf("a")?.dotVotes).toBe(3);
   }, 30_000);
+
+  it("a voter's second tab (the same room id) seeing the vote first never puts its empty ballot over the dots placed in the first", async () => {
+    vi.stubGlobal("requestAnimationFrame", undefined);
+    const channel = new FakeChannel();
+    const sends = vi.spyOn(channel, "send");
+    // Cofa runs the board with the owner and watches who has voted.
+    const cofa = mountClient(await clientGraph(), channel, "cofa", {
+      readOnly: false,
+      canVote: true,
+    });
+    const owner = sessionPeer("owner", channel, ownerRecord({ vote: aVote() }));
+    owner.sendSession();
+    await run(channel, 30);
+    // Eve placed all 3 of her dots a minute ago in her first tab.
+    channel.send("eve", "whiteboard:ballot", {
+      v: 1,
+      voteId: "v1",
+      by: "eve",
+      seq: Date.now() - 60_000,
+      dots: { a: 1, b: 1, c: 1 },
+      edits: true,
+    });
+    await run(channel, 30);
+    const eveAtCofa = () => cofa.g.ballots.useDotVoteStore.getState().ballots.get("eve")?.dots;
+    expect(eveAtCofa()).toEqual({ a: 1, b: 1, c: 1 });
+    expect(cofa.hook.result.current.status).toMatchObject({ voted: 1, voters: 2 });
+    // She opens the board in a second tab: one room id, none of the first
+    // tab's ballot (the room drops its own id's), and the vote is new there.
+    sends.mockClear();
+    mountClient(await clientGraph(), channel, "eve", { readOnly: false, canVote: true });
+    owner.sendSession();
+    await run(channel, 1_100);
+    // It said it votes, as it saw the vote: an empty ballot went.
+    expect(ballotsSent(sends, "eve").map((b) => b.dots)).toEqual([{}]);
+    // A peer holding her dots keeps them: her first sight is no change of hers.
+    expect(eveAtCofa()).toEqual({ a: 1, b: 1, c: 1 });
+    expect(cofa.hook.result.current.status).toMatchObject({ voted: 1, voters: 2 });
+  }, 15_000);
 });

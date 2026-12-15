@@ -332,6 +332,79 @@ describe("the Eraser on the board", () => {
   });
 });
 
+// ─── A stylus's eraser end ─────────────────────────────────────────────
+
+describe("a stylus's eraser end, with the Pen or the Highlighter armed (PR 17)", () => {
+  // Pointer Events: the eraser end presses as button 5, held as buttons 32.
+  const ERASER_END = { button: 5, buttons: 32 };
+
+  beforeEach(() => {
+    wire.room = null;
+    restoreLayout = stubBoardLayout();
+    localStorage.clear();
+    useBoardChromeStore.setState({ selectMore: false, keepToolLocked: false, sheet: null });
+    setBoard();
+  });
+
+  afterEach(() => {
+    cleanup();
+    restoreLayout();
+    useCanvasStore.setState({ tool: "select" });
+  });
+
+  it.each(["freehand", "highlighter"] as const)(
+    "with %s armed, erases the strokes it crosses as the Eraser does, in one undo step, and the tip draws again",
+    (tool) => {
+      useCanvasStore.setState({ tool });
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      // Down through the pen stroke and the highlight, then across the note.
+      fireEvent(board(), pointerAt("pointerdown", "pen", 200, 60, ERASER_END));
+      fireEvent(board(), pointerAt("pointermove", "pen", 200, 150, { buttons: 32 }));
+      fireEvent(board(), pointerAt("pointermove", "pen", 200, 250, { buttons: 32 }));
+      fireEvent(board(), pointerAt("pointermove", "pen", 460, 110, { buttons: 32 }));
+      expect(objectEl("pen")).toHaveAttribute("data-erasing", "true");
+      expect(objectEl("hl")).toHaveAttribute("data-erasing", "true");
+      // Nothing drawn under it.
+      expect(useCanvasStore.getState().drawing).toBeNull();
+      fireEvent(board(), pointerAt("pointerup", "pen", 460, 110, { button: 5, buttons: 0 }));
+      expect(ids()).toEqual(["note", "far"]);
+      // The armed tool stays, and nothing was selected or opened.
+      expect(useCanvasStore.getState()).toMatchObject({
+        tool,
+        selection: [],
+        editingObjectId: null,
+        drawing: null,
+      });
+      // One step brings both back.
+      fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+      expect(ids().sort()).toEqual(["far", "hl", "note", "pen"]);
+      // The tip draws as ever.
+      fireEvent(board(), pointerAt("pointerdown", "pen", 600, 400, { button: 0, buttons: 1 }));
+      expect(useCanvasStore.getState().drawing).toMatchObject({ type: "freehand" });
+      expect(objectEl("pen")).not.toHaveAttribute("data-erasing");
+    }
+  );
+
+  it("erases with the Eraser armed too, as its tip does", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(board(), pointerAt("pointerdown", "pen", 200, 60, ERASER_END));
+    fireEvent(board(), pointerAt("pointermove", "pen", 200, 150, { buttons: 32 }));
+    fireEvent(board(), pointerAt("pointerup", "pen", 200, 150, { button: 5, buttons: 0 }));
+    expect(ids()).toEqual(["hl", "note", "far"]);
+    expect(useCanvasStore.getState().tool).toBe("eraser");
+  });
+
+  it("with another tool armed, it is that tool's press as before (a shape's place)", () => {
+    useCanvasStore.setState({ tool: "rect" });
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    fireEvent(board(), pointerAt("pointerdown", "pen", 200, 100, ERASER_END));
+    expect(useCanvasStore.getState().drawing).toMatchObject({ type: "rect" });
+    expect(objectEl("pen")).not.toHaveAttribute("data-erasing");
+    act(() => useCanvasStore.setState({ drawing: null }));
+    expect(ids()).toContain("pen");
+  });
+});
+
 // ─── In a live room ────────────────────────────────────────────────────
 
 describe("the Eraser in a live room, with an old client", () => {

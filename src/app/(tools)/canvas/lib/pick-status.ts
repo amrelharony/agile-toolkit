@@ -63,10 +63,11 @@
  * only Move frame alone, Select more, a dot vote, private writing, a
  * Reconnect (which has no banner),
  * a timer's time up and a board note show here, as Select more's pill
- * always did; a dot vote's and private writing's give way to the
- * connector's banner, which
- * stands in the slot's place and shows only while it is empty (with a
- * mouse, the connector armed: Esc or the tool rail puts it away); on a
+ * always did. The connector's banner (with a mouse, the connector armed:
+ * Esc or the tool rail puts it away) stands in the slot's place while the
+ * slot is empty; a dot vote's line and private writing's stay, the banner
+ * just above them (PR 17): their Reveal, Results or Done is the run's one
+ * way on, and a run outlasts a connector. On a
  * touch screen (a tablet) the connector's too, as the banner says click
  * and Esc and has no button, and the one sticky selected with who wrote
  * it (no hover there to say). A note shows on a viewer's board too. While
@@ -220,6 +221,12 @@ export const DOT_VOTE_ANNOUNCEMENT = "Dot vote on. Add your dots to the stickies
  * A dot vote's line while it holds the slot: a voter's dots left, a
  * facilitator's count of who voted and Reveal, then the reveal. Null when
  * it waits (a voter who said Done) or there is nothing to show.
+ *
+ * It lasts the vote beside Amr on a phone, so, as private writing's, each
+ * line shares one row with its button on a 375 px phone at two-digit
+ * counts: a facilitator who votes too reads "12/15 voted · 10 left" (the
+ * Find bar's "3/12" count). The slot wraps it as it does a note's
+ * (board-status-slot), never cutting its counts, should one run longer.
  */
 function dotVoteStatus(vote: DotVoteStatusInput): BoardStatus | null {
   if (vote.revealed) {
@@ -241,7 +248,7 @@ function dotVoteStatus(vote: DotVoteStatusInput): BoardStatus | null {
   }
   const left = `${vote.left} left`;
   if (vote.facilitator) {
-    const voted = `${vote.voted} of ${vote.voters} voted`;
+    const voted = `${vote.voted}/${vote.voters} voted`;
     return {
       id: "dotVote",
       text: vote.canVote && vote.voting ? `${voted} · ${left}` : voted,
@@ -465,17 +472,16 @@ export function pickStatus(
     };
   }
   // Every width's, as Select more is: a wider screen has no other line
-  // for it. Not over a mouse's connector banner, in the slot's place.
-  const mouseConnector = !touch && !!input.connector && !input.readOnly;
+  // for it. Both keep the slot under a mouse's connector, its banner just
+  // above them (WhiteboardCanvas).
   // Private writing on first: a dot vote never runs with it. What it left
   // hidden waits under a vote.
-  const writing =
-    input.privateWriting && !mouseConnector ? privateWritingStatus(input.privateWriting) : null;
+  const writing = input.privateWriting ? privateWritingStatus(input.privateWriting) : null;
   if (writing && input.privateWriting?.on) return writing;
-  const vote = input.dotVote && !mouseConnector ? dotVoteStatus(input.dotVote) : null;
+  const vote = input.dotVote ? dotVoteStatus(input.dotVote) : null;
   if (vote) return vote;
   if (writing) return writing;
-  const waiting = mouseConnector ? null : dotVoteWaiting(input.dotVote);
+  const waiting = dotVoteWaiting(input.dotVote);
   // A touch screen wider than a phone (a tablet) has no hover to say who
   // wrote a sticky, so the one selected says it here, as on a phone.
   const authorHere = touch && input.selectionCount === 1 && !!input.selectionAuthor;

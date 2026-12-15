@@ -1017,12 +1017,13 @@ export function WhiteboardCanvas({
   const boardNote = useBoardNote();
   // Who wrote the one sticky selected, where the board shows authors: a
   // touch screen's status ("1 selected · by Sam", it has no hover) and
-  // the selection's announcement say it.
+  // the selection's announcement say it ("by you" for one's own, by the
+  // room id that made it).
   const selectionAuthor = useMemo(() => {
     if (!authorsShown || selectedObjects.length !== 1) return null;
     const only = selectedObjects[0];
-    return only.type === "sticky" ? authorOf(only) : null;
-  }, [authorsShown, selectedObjects]);
+    return only.type === "sticky" ? authorOf(only, roomUserId) : null;
+  }, [authorsShown, selectedObjects, roomUserId]);
   const boardStatus = useBoardStatus({
     readOnly,
     tool,
@@ -3334,6 +3335,7 @@ export function WhiteboardCanvas({
         objectsById={objectsById}
         enabled={authorsShown && presentationFrameIndex === null}
         editingObjectId={editingObjectId}
+        selfId={roomUserId}
       />
 
       {/* Cursor-chat composer — extracted into its own component so
@@ -3443,9 +3445,15 @@ export function WhiteboardCanvas({
 
       {/* In the status slot's place (CONNECTOR_BANNER_PLACE): it gives way
           while the slot shows something (a timer's time up comes with a
-          mouse too), and is back once that goes. */}
-      {!boardStatus && (
-        <ConnectorBanner tool={tool} pendingConnectorFromId={pendingConnectorFromId} />
+          mouse too), and is back once that goes; over a dot vote's or
+          private writing's line, which keeps the slot while the connector
+          is armed, it stands just above it. */}
+      {(!boardStatus || boardStatus.id === "dotVote" || boardStatus.id === "privateWriting") && (
+        <ConnectorBanner
+          tool={tool}
+          pendingConnectorFromId={pendingConnectorFromId}
+          aboveSlot={!!boardStatus}
+        />
       )}
 
       {/* The status slot takes the hint's place while it shows (Select

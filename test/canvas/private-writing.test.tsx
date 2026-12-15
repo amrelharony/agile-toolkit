@@ -116,6 +116,12 @@ import {
   usePrivateWriting,
 } from "@/app/(tools)/canvas/hooks/use-private-writing";
 import { startBoardDotVote } from "@/app/(tools)/canvas/hooks/use-dot-vote";
+import {
+  nudgeBoardTimer,
+  pauseBoardTimer,
+  startBoardTimer,
+  stopBoardTimer,
+} from "@/app/(tools)/canvas/hooks/use-session-timer";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { canvasAuthor, setCanvasAuthorForTest } from "@/app/(tools)/canvas/lib/canvas-author";
@@ -131,6 +137,10 @@ import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-can
 import { TemplateGallery } from "@/app/(tools)/canvas/components/template-gallery";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { STATUS_SLOT_COMPACT } from "@/app/(tools)/canvas/components/board-status-slot";
+import {
+  CONNECTOR_BANNER_ABOVE_SLOT,
+  CONNECTOR_BANNER_PLACE,
+} from "@/app/(tools)/canvas/components/canvas-overlays";
 import { FakeChannel, Peer, SessionPeer, fakeRoom } from "./room-harness";
 
 const BOARD = "board-private";
@@ -238,6 +248,16 @@ describe("the slot and the mark", () => {
       startedBy: "o",
       revealed: true,
     });
+    // The session timer started with it (PR 17), by id; a bad one dropped.
+    expect(readPrivateWriting({ id: "w1", startedBy: "o", timerId: "t1" })).toEqual({
+      id: "w1",
+      startedBy: "o",
+      timerId: "t1",
+    });
+    expect(readPrivateWriting({ id: "w1", startedBy: "o", timerId: "t".repeat(65) })).toEqual({
+      id: "w1",
+      startedBy: "o",
+    });
     for (const bad of [
       null,
       "on",
@@ -295,6 +315,37 @@ describe("the slot and the mark", () => {
     expect(canvasAuthor()).toEqual({ id: "owner", name: "Olivia", privately: true });
     expect(revealPrivateWriting()).toBe(true);
     expect(canvasAuthor()?.privately).toBeUndefined();
+  });
+
+  it("its reveal stops the session timer its start sheet started, paused or nudged since (PR 17)", () => {
+    openBoardSession({ boardId: BOARD, selfId: "owner", anchorOwnerId: "owner" });
+    expect(startPrivateWriting(300_000)).toBe(true);
+    const timer = () => useBoardSessionStore.getState().session?.timer;
+    expect(timer()).toMatchObject({ label: PRIVATE_WRITING_TIMER_LABEL, running: true });
+    // The same run, paused and given a minute more.
+    expect(pauseBoardTimer()).toBe(true);
+    expect(nudgeBoardTimer(60_000)).toBe(true);
+    expect(revealPrivateWriting()).toBe(true);
+    expect(timer()).toBeUndefined();
+    expect(useBoardSessionStore.getState().session?.privateWriting).toMatchObject({
+      revealed: true,
+    });
+  });
+
+  it("its reveal never stops a session timer started on its own, after it or with none (PR 17)", () => {
+    openBoardSession({ boardId: BOARD, selfId: "owner", anchorOwnerId: "owner" });
+    const timer = () => useBoardSessionStore.getState().session?.timer;
+    // Started with its own timer, then another run started from the pill.
+    expect(startPrivateWriting(300_000)).toBe(true);
+    expect(startBoardTimer(120_000, "Discuss")).toBe(true);
+    expect(revealPrivateWriting()).toBe(true);
+    expect(timer()).toMatchObject({ label: "Discuss", durationMs: 120_000 });
+    // Started with no timer, one started on its own while it runs.
+    expect(stopBoardTimer()).toBe(true);
+    expect(startPrivateWriting()).toBe(true);
+    expect(startBoardTimer(60_000)).toBe(true);
+    expect(revealPrivateWriting()).toBe(true);
+    expect(timer()).toMatchObject({ durationMs: 60_000 });
   });
 
   it("forWire blanks the words of MY private notes only, keeping their place, size and colour", () => {
@@ -1461,6 +1512,46 @@ describe("on the board", () => {
       expect(slot()).toHaveTextContent("A writer left 1 hidden");
       fireEvent.click(within(slot()).getByRole("button", { name: "Delete the hidden note" }));
       expect(find("h1")).toBeUndefined();
+    });
+
+    it("the connector's banner shows just above the writing line while the tool is armed, Reveal still there (PR 17)", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(() => void startPrivateWriting());
+      writeSticky("m1", SECRET);
+      await run(channel, 200);
+      expect(slot()).toHaveAttribute("data-status", "privateWriting");
+      act(() => useCanvasStore.getState().setTool("connector"));
+      const banner = screen.getByTestId("connector-banner");
+      expect(banner).toHaveTextContent("Click the source object, then click the target");
+      // Above the slot, never in its place: Reveal is the run's way on.
+      expect(banner.className).toContain(CONNECTOR_BANNER_ABOVE_SLOT);
+      expect(banner.className).not.toContain(CONNECTOR_BANNER_PLACE);
+      expect(slot()).toHaveAttribute("data-status", "privateWriting");
+      fireEvent.click(
+        within(slot()).getByRole("button", { name: "Reveal everyone's private notes" })
+      );
+      await run(channel, 200);
+      expect(find("m1")).not.toHaveProperty("privateBy");
+      // The connector's armed still: its banner stays above the run's
+      // last word, Notes revealed, until that's put away.
+      expect(slot()).toHaveAttribute("data-status", "privateWriting");
+      expect(slot()).toHaveTextContent(NOTES_REVEALED);
+      expect(screen.getByTestId("connector-banner").className).toContain(
+        CONNECTOR_BANNER_ABOVE_SLOT
+      );
+      // Then what a writer who's gone left hidden, Delete beside it.
+      fireEvent.click(within(slot()).getByRole("button", { name: "OK, dismiss" }));
+      expect(slot()).toHaveTextContent("A writer left 1 hidden");
+      expect(screen.getByTestId("connector-banner").className).toContain(
+        CONNECTOR_BANNER_ABOVE_SLOT
+      );
+      fireEvent.click(within(slot()).getByRole("button", { name: "Delete the hidden note" }));
+      // Nothing left to say: the banner's back in the slot's place.
+      expect(screen.queryByTestId("board-status-slot")).toBeNull();
+      expect(screen.getByTestId("connector-banner").className).toContain(CONNECTOR_BANNER_PLACE);
+      act(() => useCanvasStore.getState().setTool("select"));
+      expect(screen.queryByTestId("connector-banner")).toBeNull();
     });
   });
 

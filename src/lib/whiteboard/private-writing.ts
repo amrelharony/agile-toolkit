@@ -50,6 +50,11 @@ export interface PrivateWriting {
   startedBy: string;
   /** When, on the starter's clock (ms): for show only. */
   startedAt?: number;
+  /**
+   * The session timer started with it (its start sheet's), by the timer's
+   * id: the reveal stops that run, never one started on its own after.
+   */
+  timerId?: string;
   /** Revealed: each writer's client sends its notes' words. */
   revealed?: true;
 }
@@ -71,6 +76,8 @@ export function readPrivateWriting(raw: unknown): PrivateWriting | undefined {
   const out: PrivateWriting = { id, startedBy };
   const at = raw.startedAt;
   if (typeof at === "number" && Number.isFinite(at) && at >= 0) out.startedAt = at;
+  const timerId = readToken(raw.timerId);
+  if (timerId) out.timerId = timerId;
   if (raw.revealed === true) out.revealed = true;
   return out;
 }
@@ -82,9 +89,14 @@ export function privateWritingToken(): string {
     : `pw-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** Private writing started by `by` at `now`. */
-export function newPrivateWriting(by: string, now: number): PrivateWriting {
-  return { id: privateWritingToken(), startedBy: by, startedAt: now };
+/** Private writing started by `by` at `now`, with the session timer `timerId` if one was. */
+export function newPrivateWriting(by: string, now: number, timerId?: string): PrivateWriting {
+  return {
+    id: privateWritingToken(),
+    startedBy: by,
+    startedAt: now,
+    ...(timerId ? { timerId } : {}),
+  };
 }
 
 /**

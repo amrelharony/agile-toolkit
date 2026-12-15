@@ -179,6 +179,39 @@ export function setMyDots(me: string, dots: Dots, now: number = Date.now()): boo
   return true;
 }
 
+/**
+ * This person's ballot (`me`: their room id) one seq on as it is, an empty
+ * one before any dot, so the room sends it now: as a vote is first seen
+ * here, a facilitator's "N of M voted" counts this voter at once rather
+ * than at their next heartbeat. Only while the vote runs unrevealed.
+ * Returns whether it moved on.
+ *
+ * One seq on and no more, never up to the clock as a change of dots
+ * goes: it changes nothing, so it must never beat one. The same room id
+ * votes in another tab or on another of the owner's devices too, and the
+ * room drops its own id's ballots, so a second tab seeing the vote first
+ * holds an empty ballot (seq 1) while peers hold the first tab's dots,
+ * at a clock's seq: theirs stays. With none held, a peer takes it.
+ */
+export function bumpMyBallot(me: string): boolean {
+  const st = useDotVoteStore.getState();
+  const vote = currentDotVote();
+  if (!vote || vote.revealed || vote.id !== st.voteId) return false;
+  const seq = st.mySeq + 1;
+  const ballots = new Map(st.ballots);
+  const was = ballots.get(me);
+  const mine: Ballot = {
+    seq,
+    dots: was?.dots ?? {},
+    edits: was?.edits ?? false,
+    done: was?.done ?? !st.voting,
+  };
+  ballots.set(me, mine);
+  useDotVoteStore.setState({ ballots, mySeq: seq });
+  saveMyBallot(vote.id, me, mine);
+  return true;
+}
+
 /** This person's ballot as it goes on the wire, or null with no vote running. */
 export function myBallot(me: string, edits: boolean): Omit<BallotMessage, "v"> | null {
   const st = useDotVoteStore.getState();
