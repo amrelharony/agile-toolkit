@@ -147,7 +147,8 @@ const NOTES_TOP = 68;
 /**
  * A column of notes: its tinted frame, what it asks as quiet text at its
  * top, and a first blank note in its pastel to type into (Tab after typing
- * adds the next beside it, in the same colour). The question is the
+ * adds the next beside it, in the same colour). The frame's new stickies
+ * take that pastel too (its stickyColor), however they are made. The question is the
  * column's heading, not a note: nothing that counts, groups, tidies or
  * votes on the notes takes it for one of the team's, and nobody types
  * over it by mistake.
@@ -162,7 +163,7 @@ function noteColumn(
   note: { w: number; h: number } = { w: 200, h: 160 }
 ): WhiteboardObject[] {
   return [
-    b.frame(s.x, s.y, s.w, s.h, label, tint(color)),
+    b.frame(s.x, s.y, s.w, s.h, label, tint(color), pastel),
     b.text(s.x + 16, s.y + 12, prompt, 16, TEMPLATE_MUTED_INK, s.w - 32, PROMPT_H, "left"),
     b.sticky(s.x + 16, s.y + NOTES_TOP, "", pastel, note.w, note.h),
   ];

@@ -8,7 +8,8 @@ import { act, renderHook } from "@testing-library/react";
  * offers Tidy up instead. Tidy up moves a group as one, leaves locked
  * objects (and a group with one) where they are, brings a live board's
  * cards with it, and offers "Tidied N objects · Undo". What they say when
- * nothing moves is a board note (lib/board-note), not a toast.
+ * nothing moves is a board note (lib/board-note), not a toast. Align and
+ * distribute move a group, and a frame with what it holds, as one (PR 10).
  */
 
 vi.mock("@/lib/utils/toast", () => ({
@@ -22,6 +23,7 @@ import { SPRINT_BOARD_TOOL } from "@/app/(tools)/canvas/lib/live-board-ids";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
   cardFixture,
+  frameFixture,
   freehandFixture,
   kanbanFixture,
   lineFixture,
@@ -165,6 +167,115 @@ describe("align", () => {
     act(() => again.api().onAlign("align-center-x"));
     expect(again.pushSnapshot).not.toHaveBeenCalled();
     expect(again.upsertMany).not.toHaveBeenCalled();
+  });
+
+  // Canvas round 2, PR 10 (N11): a group and a frame line up as units.
+  it("lines a group up as one, its members keeping their places in it", () => {
+    const objects = [
+      note("g1", 300, 100, { groupId: "g" }),
+      note("g2", 600, 300, { groupId: "g" }),
+      note("s", 0, 500),
+    ];
+    const b = setup(objects, ["g1", "g2", "s"]);
+    act(() => b.api().onAlign("align-left"));
+    // The group's left edge (300) goes to the sticky's (0), the whole group by 300.
+    expect(b.written().get("g1")).toMatchObject({ x: 0, y: 100 });
+    expect(b.written().get("g2")).toMatchObject({ x: 300, y: 300 });
+    expect(b.written().has("s")).toBe(false);
+  });
+
+  it("still lines up a group's own members when the group is all that's selected", () => {
+    const objects = [
+      note("g1", 300, 100, { groupId: "g" }),
+      note("g2", 600, 300, { groupId: "g" }),
+    ];
+    const b = setup(objects, ["g1", "g2"]);
+    act(() => b.api().onAlign("align-left"));
+    expect(b.written().get("g2")).toMatchObject({ x: 300, y: 300 });
+  });
+
+  it("lines up a lone group's members but its locked one, which stays put", () => {
+    const objects = [
+      note("g1", 300, 100, { groupId: "g" }),
+      note("g2", 600, 300, { groupId: "g" }),
+      note("g3", 100, 500, { groupId: "g", locked: true }),
+      note("g4", 450, 700, { groupId: "g" }),
+    ];
+    const b = setup(objects, ["g1", "g2", "g3", "g4"]);
+    act(() => b.api().onAlign("align-left"));
+    expect(b.written().get("g2")).toMatchObject({ x: 300, y: 300 });
+    expect(b.written().get("g4")).toMatchObject({ x: 300, y: 700 });
+    expect(b.written().has("g3")).toBe(false);
+    // Distribute too: three unlocked, spaced down evenly.
+    const d = setup(objects, ["g1", "g2", "g3", "g4"]);
+    act(() => d.api().onDistribute("distribute-v"));
+    expect(d.written().get("g2")).toMatchObject({ y: 400 });
+  });
+
+  it("moves a frame with what it holds, and says a frame alone has nothing to line up", async () => {
+    const frame = frameFixture({ id: "f", x: 400, y: 0, w: 400, h: 300, z: 1 });
+    const inside = note("in", 450, 50, { z: 2 });
+    const locked = note("lk", 600, 100, { z: 3, locked: true });
+    const s = note("s", 0, 400);
+    const b = setup([frame, inside, locked, s], ["f", "s"]);
+    act(() => b.api().onAlign("align-left"));
+    expect(b.written().get("f")).toMatchObject({ x: 0 });
+    expect(b.written().get("in")).toMatchObject({ x: 50, y: 50 });
+    expect(b.written().has("lk")).toBe(false);
+
+    // The frame and its contents selected: one unit, nothing to line up.
+    const alone = setup([frame, inside, s], ["f", "in"]);
+    act(() => alone.api().onAlign("align-left"));
+    expect(alone.upsertMany).not.toHaveBeenCalled();
+    expect((await said())?.text).toBe("Nothing to align: one frame holds it all");
+    act(() => alone.api().onDistribute("distribute-h"));
+    expect(alone.upsertMany).not.toHaveBeenCalled();
+    expect((await said())?.text).toBe("Nothing to space out: one frame holds it all");
+    // A board note, not a toast held until the visitor leaves /canvas.
+    expect(toast.info).not.toHaveBeenCalled();
+  });
+
+  it("moves a group that crosses a frame's edge with the frame, whole", () => {
+    const frame = frameFixture({ id: "f", x: 400, y: 0, w: 400, h: 300, z: 1 });
+    const inside = note("in", 450, 50, { z: 2, groupId: "g" });
+    // Its centre (900, 130) is past the frame's right edge.
+    const mate = note("mate", 800, 50, { z: 3, groupId: "g" });
+    const s = note("s", 0, 400);
+    const b = setup([frame, inside, mate, s], ["f", "s"]);
+    act(() => b.api().onAlign("align-left"));
+    expect(b.written().get("in")).toMatchObject({ x: 50, y: 50 });
+    expect(b.written().get("mate")).toMatchObject({ x: 400, y: 50 });
+  });
+
+  it("moves a group two of the frames hold parts of once, with the one holding most of it", () => {
+    const f1 = frameFixture({ id: "f1", x: 0, y: 100, w: 400, h: 300, z: 1 });
+    const f2 = frameFixture({ id: "f2", x: 420, y: 200, w: 400, h: 300, z: 1 });
+    // Two of the group in f1, one in f2.
+    const g1 = note("g1", 200, 150, { z: 2, w: 80, h: 80, groupId: "g" });
+    const g2 = note("g2", 300, 250, { z: 3, w: 80, h: 80, groupId: "g" });
+    const g3 = note("g3", 440, 250, { z: 4, w: 80, h: 80, groupId: "g" });
+    const s = note("s", 2000, 0);
+    const b = setup([f1, f2, g1, g2, g3, s], ["f1", "f2", "s"]);
+    act(() => b.api().onAlign("align-top"));
+    expect(b.written().get("f1")).toMatchObject({ y: 0 });
+    expect(b.written().get("f2")).toMatchObject({ y: 0 });
+    // With f1, up 100 (f2 went up 200), each written once.
+    expect(b.written().get("g1")).toMatchObject({ x: 200, y: 50 });
+    expect(b.written().get("g3")).toMatchObject({ x: 440, y: 150 });
+    const ids = (b.upsertMany.mock.calls[0][0] as WhiteboardObject[]).map((o) => o.id);
+    expect(ids.length).toBe(new Set(ids).size);
+  });
+
+  it("spaces out frames with what they hold", () => {
+    const frames = [0, 500, 2000].map((x, i) =>
+      frameFixture({ id: `f${i}`, x, y: 0, w: 400, h: 300, z: 1 })
+    );
+    const inside = note("in", 550, 50, { z: 2, w: 100, h: 100 });
+    const b = setup([...frames, inside], ["f0", "f1", "f2"]);
+    act(() => b.api().onDistribute("distribute-h"));
+    // The middle frame goes to the middle of the gap, its sticky with it.
+    expect(b.written().get("f1")).toMatchObject({ x: 1000 });
+    expect(b.written().get("in")).toMatchObject({ x: 1050, y: 50 });
   });
 });
 

@@ -3,8 +3,9 @@
  * plan). A finger on a big frame's body used to drag the whole frame
  * away when it meant to move the board, and a frame can fill the screen.
  * Now its body is board to a finger until the frame is selected: it pans
- * (and a tap there clears the selection). Its name tab always grabs it,
- * and a mouse drags it from anywhere, as before.
+ * (and a tap there clears the selection). Its name tab always grabs it.
+ * A mouse drags a kanban from anywhere, as before; a frame's body starts
+ * a mouse's marquee until it's selected (Canvas round 2, PR 10).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -116,9 +117,31 @@ describe.each([
   });
 });
 
-it("a mouse drags an unselected frame from its body, as before", () => {
-  renderBoard([frame, other]);
-  dragFrom(objectEl("frame"), 300, 250, 40, 20, "mouse");
-  expect(find("f")).toMatchObject({ x: 140, y: 120 });
+describe("a mouse on a frame", () => {
+  // A frame is a section of the board (Canvas round 2, PR 10): its body
+  // starts a marquee until it's selected, and its tab drags it.
+  it("starts a marquee from its body while it isn't selected", () => {
+    renderBoard([frame, other]);
+    dragFrom(objectEl("frame"), 300, 250, 40, 20, "mouse");
+    expect(find("f")).toMatchObject({ x: 100, y: 100 });
+    expect(state().camera).toEqual({ x: 0, y: 0, zoom: 1 });
+    // The marquee drawn inside it doesn't take it.
+    expect(state().selection).toEqual([]);
+  });
+
+  it("drags it by its name tab, and from its body once it's selected", () => {
+    renderBoard([frame, other]);
+    dragFrom(tabEl("f"), 150, 90, 40, 20, "mouse");
+    expect(find("f")).toMatchObject({ x: 140, y: 120 });
+    expect(state().selection).toEqual(["f"]);
+    dragFrom(objectEl("frame"), 300, 250, 40, 20, "mouse");
+    expect(find("f")).toMatchObject({ x: 180, y: 140 });
+  });
+});
+
+it("a mouse drags an unselected kanban from its body, as before", () => {
+  renderBoard([kanban, other]);
+  dragFrom(objectEl("kanban"), 300, 250, 40, 20, "mouse");
+  expect(find("k")).toMatchObject({ x: 140, y: 120 });
   expect(state().camera).toEqual({ x: 0, y: 0, zoom: 1 });
 });

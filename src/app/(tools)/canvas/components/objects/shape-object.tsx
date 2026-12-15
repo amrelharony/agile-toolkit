@@ -11,6 +11,11 @@ import type { WhiteboardShape } from "@/lib/stores/workspace-types";
 import { InlineEditor, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
+/** A shape's text with no colour of its own (contentColor): light grey, for the dark board. */
+export const SHAPE_TEXT_DEFAULT = "#e5e7eb";
+/** A shape's outline with no colour of its own. */
+export const SHAPE_STROKE_DEFAULT = "#94a3b8";
+
 export function ShapeObject({
   object: o,
   selected,
@@ -30,7 +35,8 @@ export function ShapeObject({
     : undefined;
 
   const fill = o.fill ?? "transparent";
-  const stroke = o.stroke ?? "#94a3b8";
+  const stroke = o.stroke ?? SHAPE_STROKE_DEFAULT;
+  const ink = o.contentColor || SHAPE_TEXT_DEFAULT;
   const strokeWidth = o.strokeWidth ?? 1.5;
   const strokeDasharray = o.dashed ? "6 4" : undefined;
   let shape: React.ReactNode = null;
@@ -128,7 +134,7 @@ export function ShapeObject({
             onCommit={commitEdit}
             label="Shape text"
             multiline
-            color="#e5e7eb"
+            color={ink}
             fontSize={shapeFontSize}
             align="center"
             padding={8}
@@ -142,7 +148,7 @@ export function ShapeObject({
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                color: "#e5e7eb",
+                color: ink,
                 fontSize: shapeFontSize,
                 fontFamily: "ui-sans-serif, system-ui, sans-serif",
                 textAlign: "center",

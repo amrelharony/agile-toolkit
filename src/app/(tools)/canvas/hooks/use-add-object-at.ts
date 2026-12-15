@@ -8,6 +8,7 @@ import { resetToolAfterUse } from "../lib/tool-catalog";
 import { canvasAuthor } from "../lib/canvas-author";
 import { makeForTool } from "../lib/create-object";
 import { withKanbanColumn } from "../lib/kanban-columns";
+import { placedNew } from "../lib/frame-membership";
 import type { UndoToken } from "../use-undo-stack";
 
 /**
@@ -31,7 +32,9 @@ import type { UndoToken } from "../use-undo-stack";
  * The object comes from lib/create-object, in the tool's remembered
  * style (a sticky in the colour last picked) and stamped with its maker.
  * A card made in a plain kanban's column is in that column (its status
- * and frameId), as one dropped there would be (lib/kanban-columns).
+ * and frameId), as one dropped there would be (lib/kanban-columns); else
+ * what is made in a frame is in it, a sticky in the frame's sticky colour
+ * (lib/frame-membership).
  *
  * `topZRef.current` is read directly so this stays O(1) — previously
  * a full `nextZAbove(objects)` scan ran on every click, which got
@@ -54,6 +57,12 @@ export function useAddObjectAt(params: {
    * (hooks/use-fresh-edits), with `token` the step that made it.
    */
   markFresh?: (id: string, token: UndoToken | null) => void;
+  /**
+   * Lets go of a mouse's new text box left selected and blank (parked,
+   * hooks/use-fresh-edits) before this one is made: it goes with its own
+   * step, not in one after this one's.
+   */
+  settleParked?: () => void;
 }) {
   const {
     boardId,
@@ -67,6 +76,7 @@ export function useAddObjectAt(params: {
     pushSnapshot,
     logActivity,
     markFresh,
+    settleParked,
   } = params;
 
   return useCallback(
@@ -81,20 +91,20 @@ export function useAddObjectAt(params: {
         selectToolStyles(useCanvasStore.getState()),
         { diagramKind: pickedDiagramShape }
       );
-      const obj =
-        made?.type === "card"
-          ? withKanbanColumn(
-              made,
-              (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
-                (o) => o.boardId === boardId
-              )
-            )
-          : made;
+      const board = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+        (o) => o.boardId === boardId
+      );
+      // A card in the kanban column it's made in, else anything in the
+      // frame there, a sticky in its colour (lib/frame-membership).
+      const obj = made
+        ? placedNew(made.type === "card" ? withKanbanColumn(made, board) : made, board)
+        : null;
       if (obj) {
         // Snapshot the PRE-creation slice, like every sibling mutation
         // hook does. `undo()` restores the whole board slice, so a
         // click-created widget with no snapshot of its own meant Cmd+Z
         // rolled the board back past the previous edit as well.
+        settleParked?.();
         const token = pushSnapshot();
         upsert(obj);
         logActivity("added", `Created ${obj.type}`);
@@ -129,6 +139,7 @@ export function useAddObjectAt(params: {
       pushSnapshot,
       logActivity,
       markFresh,
+      settleParked,
       topZRef,
       pickedDiagramShape,
     ]

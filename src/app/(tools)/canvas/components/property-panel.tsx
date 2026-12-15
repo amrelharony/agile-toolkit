@@ -31,7 +31,7 @@ import {
   type ReactNode,
   type RefCallback,
 } from "react";
-import { ArrowLeftToLine, ArrowRightToLine, CopyPlus, Trash2, Dices } from "lucide-react";
+import { ArrowLeftToLine, ArrowRightToLine, Trash2, Dices } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasObjectActions } from "../hooks/use-canvas-shortcuts";
@@ -42,6 +42,7 @@ import { BOARD_Z } from "../lib/layers";
 import { HANDLE_REACH_COARSE, HANDLE_SIZE_FINE, ROTATE_OFFSET_FINE } from "../lib/handle-subset";
 import {
   PropertySections,
+  SelectionMenuButton,
   ToolbarSeparator,
   planHasContent,
   planSections,
@@ -70,9 +71,9 @@ interface PropertyPanelProps {
   /** A plain kanban column's "+ Add card" (its Edit columns has one per column, for the keyboard). */
   onAddKanbanCard?: (kanbanId: string, col: number) => void;
   /** The board's own handlers for the selection (Cmd+D, Delete, Cmd+L …):
-   * a sticky's ⋯ menu and Unlock use them, and coarse pointers get
-   * Duplicate and Delete as 44 px buttons (a phone has no keyboard) on a
-   * bar with no ⋯. Omitted in read-only views. */
+   * a sticky's ⋯ menu and Unlock use them, and coarse pointers get Delete
+   * as a 44 px button (a phone has no keyboard). In a read-only view, ⋯
+   * has the rows that change nothing (Open link, Copy, Zoom to selection). */
   objectActions?: CanvasObjectActions;
   /** "readOnly" for a viewer or a commenter: only what changes nothing shows. */
   mode?: PropertyBarMode;
@@ -252,11 +253,21 @@ function PropertyPanelImpl({
     onOpenCardDetail,
     onAddKanbanCard,
   });
-  // A sticky's ⋯ menu has Duplicate and Delete; any other bar gets them
-  // as buttons on a touch screen.
+  // A sticky's ⋯ is in its strip; any other bar ends with one (not for a
+  // selection that's all locked: its Unlock stands in), and with Delete as
+  // a button on a touch screen.
   const touchActions = mode === "edit" && !plan.ctx.compact ? objectActions : undefined;
+  // Delete passes by what its user locked (lib/locked-background): with
+  // only that selected it would do nothing, so it isn't offered. A live
+  // board's cards keep it, as it says where to change them.
+  const deletes = !plan.allLocked || plan.liveLockedCount > 0;
+  // A viewer's or a commenter's ⋯: the object menu's rows that change
+  // nothing, which a finger (with no right-click) reaches only here.
+  const viewActions = mode === "readOnly" ? objectActions : undefined;
   const sectionsShown = planHasContent(plan);
-  if (!sectionsShown && !onReconnect && !onPickRandomSticky && !touchActions) return null;
+  if (!sectionsShown && !onReconnect && !onPickRandomSticky && !touchActions && !viewActions) {
+    return null;
+  }
 
   // Project to screen position: centred over the selection, kept inside
   // the stage so neither end is clipped.
@@ -306,36 +317,56 @@ function PropertyPanelImpl({
       top={screenTop}
       keepOnCompact={keepOnCompact}
       after={
-        /* ─── Object actions (touch only) ─────────────────────────────
-         * A phone can't press Delete or Cmd+D, so coarse pointers get both
-         * as buttons, outside the scrolling strip so they stay in view
-         * when a busy selection makes it scroll sideways. */
-        touchActions && (
+        /* ─── Object actions ──────────────────────────────────────────
+         * ⋯, the object menu's list (as a right-click's), and on a touch
+         * screen Delete, which a phone has no key for; outside the
+         * scrolling strip so they stay in view when a busy selection
+         * makes it scroll sideways. Duplicate is in ⋯. A viewer's or a
+         * commenter's: ⋯ alone, with the rows that change nothing. */
+        viewActions ? (
           <div
             role="group"
             aria-label="Object actions"
-            className="hidden shrink-0 items-center gap-0.5 pr-1.5 pointer-coarse:flex"
+            className="flex shrink-0 items-center pr-1.5"
           >
-            <ToolbarSeparator />
-            <button
-              type="button"
-              onClick={touchActions.duplicate}
-              aria-label="Duplicate selection"
-              title="Duplicate (Cmd+D)"
-              className="w-11 h-11 rounded flex items-center justify-center text-sub hover:text-text hover:bg-surface-deep transition-colors"
-            >
-              <CopyPlus className="w-4 h-4" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={touchActions.deleteSelected}
-              aria-label="Delete selection"
-              title="Delete (Del)"
-              className="w-11 h-11 rounded flex items-center justify-center text-danger hover:bg-danger/10 transition-colors"
-            >
-              <Trash2 className="w-4 h-4" aria-hidden="true" />
-            </button>
+            {(sectionsShown || extraGroups.length > 0) && <ToolbarSeparator />}
+            <SelectionMenuButton
+              selection={selection}
+              actions={viewActions}
+              allLocked={plan.allLocked}
+              readOnly
+            />
           </div>
+        ) : (
+          touchActions &&
+          deletes && (
+            <div
+              role="group"
+              aria-label="Object actions"
+              className={cn(
+                "shrink-0 items-center gap-0.5 pr-1.5",
+                plan.allLocked ? "hidden pointer-coarse:flex" : "flex"
+              )}
+            >
+              <ToolbarSeparator />
+              {!plan.allLocked && (
+                <SelectionMenuButton
+                  selection={selection}
+                  actions={touchActions}
+                  allLocked={plan.allLocked}
+                />
+              )}
+              <button
+                type="button"
+                onClick={touchActions.deleteSelected}
+                aria-label="Delete selection"
+                title="Delete (Del)"
+                className="hidden w-11 h-11 rounded items-center justify-center text-danger hover:bg-danger/10 transition-colors pointer-coarse:flex"
+              >
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+          )
         )
       }
     >

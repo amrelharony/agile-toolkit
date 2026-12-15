@@ -250,6 +250,44 @@ describe("a double-tap on the board edits", () => {
     expect(useCanvasStore.getState().editPoint).toBeNull();
   });
 
+  it("bare board fits under a finger's Pen or Highlighter, whose taps draw nothing", () => {
+    for (const tool of ["freehand", "highlighter"] as const) {
+      useCanvasStore.setState({ tool, camera: { x: 0, y: 0, zoom: 1 } });
+      renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 100, w: 100, h: 100 })]);
+      const before = useCanvasStore.getState().camera;
+      tapTwice(screen.getByRole("application"), 600, 450);
+      expect(useCanvasStore.getState().camera, tool).not.toEqual(before);
+      expect(useWorkspaceStore.getState().whiteboardObjects).toHaveLength(1);
+      expect(useCanvasStore.getState().tool).toBe(tool);
+      cleanup();
+    }
+  });
+
+  it("bare board stays put under the Eraser or the Laser, whose taps erase or point", () => {
+    for (const tool of ["eraser", "laser"] as const) {
+      useCanvasStore.setState({ tool, camera: { x: 0, y: 0, zoom: 1 } });
+      renderBoard([stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 100, w: 100, h: 100 })]);
+      const before = useCanvasStore.getState().camera;
+      tapTwice(screen.getByRole("application"), 600, 450);
+      expect(useCanvasStore.getState().camera, tool).toEqual(before);
+      cleanup();
+    }
+  });
+
+  it("a viewer's double-tap fits whatever tool the store holds", () => {
+    useCanvasStore.setState({ tool: "eraser" });
+    useWorkspaceStore.setState({
+      whiteboardObjects: [
+        stickyFixture({ id: "s", boardId: BOARD, x: 100, y: 100, w: 100, h: 100 }),
+      ],
+    });
+    render(<WhiteboardCanvas boardId={BOARD} readOnly />);
+    const before = useCanvasStore.getState().camera;
+    tapTwice(screen.getByRole("application"), 600, 450);
+    expect(useCanvasStore.getState().camera).not.toEqual(before);
+    useCanvasStore.setState({ tool: "select" });
+  });
+
   it("nothing for an object with no editor, and no fit either", () => {
     renderBoard([imageFixture({ id: "i", boardId: BOARD, x: 100, y: 100, w: 100, h: 100 })]);
     const before = useCanvasStore.getState().camera;

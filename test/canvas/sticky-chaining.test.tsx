@@ -11,6 +11,8 @@
  * - A mouse's new sticky opens for its text at once (as a finger's did);
  *   a kept Sticky tool places one after another, each click ending the
  *   edit before. A mouse's new text box stays selected, as before.
+ * - A stray one left blank goes before the next object is made (a
+ *   paste's and a connector's too), so one Undo takes that object.
  * - The + buttons beside one selected sticky.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,6 +28,14 @@ vi.mock("@/lib/utils/toast", () => ({
   toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
 }));
 vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
+// jsdom decodes no images: a pasted picture reads as a small PNG.
+vi.mock("@/lib/whiteboard/image-import", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/whiteboard/image-import")>()),
+  fileToImage: vi.fn(async (_file: Blob, name = "image") => ({
+    ok: true,
+    image: { src: "data:image/png;base64,AAAA", w: 40, h: 30, alt: name, bytes: 3 },
+  })),
+}));
 
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
@@ -283,8 +293,10 @@ describe("chaining from a sticky's editor", () => {
     expect(state().editingObjectId).toBe(added()[0].id);
   });
 
-  it("keeps the source's frame, and passes a spot something stands on", async () => {
+  it("joins the frame it lands in, and passes a spot something stands on", async () => {
     const inFrame = { ...s1, frameId: "f1" };
+    // The frame the next one lands in (lib/frame-membership), under them all.
+    const frame = frameFixture({ id: "f1", boardId: BOARD, x: 80, y: 80, w: 440, h: 160, z: 0 });
     const blocker = shapeFixture("rect", {
       id: "blocker",
       boardId: BOARD,
@@ -294,11 +306,13 @@ describe("chaining from a sticky's editor", () => {
       h: 60,
       z: 3,
     });
-    reset([inFrame, r1, blocker]);
+    reset([frame, inFrame, r1, blocker]);
     renderBoard();
     const field = await editS1();
     fireEvent.keyDown(field, { key: "Tab" });
-    const next = objects().find((o) => o.id !== "s1" && o.id !== "r1" && o.id !== "blocker");
+    const next = objects().find(
+      (o) => o.id !== "s1" && o.id !== "r1" && o.id !== "blocker" && o.id !== "f1"
+    );
     expect(next).toMatchObject({ x: s1.x + 2 * (s1.w + 16), y: s1.y, frameId: "f1" });
   });
 
@@ -621,6 +635,14 @@ describe("a mouse's new sticky", () => {
     click(600, 300);
     const a = added()[0];
     const field = await editorOf(a.id);
+    // Typed into, the editor has focus, as Tiptap's autofocus gives it in
+    // a browser (jsdom's contenteditable takes none, nor says it is one):
+    // the next click's press blurs it, which commits it before the board
+    // lets go of a blank note. The board no longer writes a note back once
+    // it's gone (its handlers read the board as it is, hooks/use-stable-
+    // callbacks), so the commit must come first, as it does in a browser.
+    Object.defineProperty(field, "isContentEditable", { value: true });
+    act(() => field.focus());
     typeInto(field, "One");
     click(300, 450);
     expect(find(a.id)).toMatchObject({ content: "<p>One</p>" });
@@ -661,6 +683,193 @@ describe("a mouse's new sticky", () => {
     expect(state().editingObjectId).toBeNull();
     expect(state().selection).toEqual([placed.id]);
     expect(find(placed.id)).toBeDefined();
+  });
+
+  it("a stray click with the Text tool leaves nothing once the box is let go of blank", () => {
+    renderBoard();
+    act(() => state().setTool("text"));
+    click(600, 300);
+    const placed = added()[0];
+    expect(state().selection).toEqual([placed.id]);
+    // A click on bare board lets go of it: blank, it goes with its step.
+    click(300, 500);
+    expect(find(placed.id)).toBeUndefined();
+    expect(canUndo()).toBe(false);
+  });
+
+  it("a mouse's new text box typed into first stays when let go of", async () => {
+    renderBoard();
+    act(() => state().setTool("text"));
+    click(600, 300);
+    const placed = added()[0];
+    // Enter opens it for its text.
+    fireEvent.keyDown(board(), { key: "Enter" });
+    expect(state().editingObjectId).toBe(placed.id);
+    act(() => {
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObject({ ...placed, content: "Kept" } as WhiteboardObject);
+      state().setEditingObjectId(null);
+    });
+    click(300, 500);
+    expect(find(placed.id)).toMatchObject({ content: "Kept" });
+  });
+
+  it("a stray text box goes before the next one is made: one Undo takes that one, not the stray back", () => {
+    renderBoard();
+    act(() => state().setTool("text"));
+    click(600, 300);
+    const stray = added()[0];
+    // The click meant: the Text tool again, somewhere else.
+    act(() => state().setTool("text"));
+    click(300, 450);
+    expect(find(stray.id)).toBeUndefined();
+    const meant = added()[0];
+    expect(meant).toMatchObject({ type: "text" });
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(find(meant.id)).toBeUndefined();
+    expect(find(stray.id)).toBeUndefined();
+    expect(canUndo()).toBe(false);
+  });
+
+  it("a stray text box goes before a sticky made next, its step with it", async () => {
+    renderBoard();
+    act(() => state().setTool("text"));
+    click(600, 300);
+    const stray = added()[0];
+    act(() => state().setTool("sticky"));
+    click(300, 450);
+    expect(find(stray.id)).toBeUndefined();
+    const note = added()[0];
+    // Left blank too, it goes: nothing of either is left to undo.
+    fireEvent.keyDown(await editorOf(note.id), { key: "Escape" });
+    expect(added()).toHaveLength(0);
+    expect(canUndo()).toBe(false);
+  });
+
+  it("a mouse's new text box typed into is an ordinary one after: a later edit can clear it", async () => {
+    renderBoard();
+    act(() => state().setTool("text"));
+    click(600, 300);
+    const placed = added()[0];
+    fireEvent.keyDown(board(), { key: "Enter" });
+    const field = await editorOf(placed.id);
+    typeInto(field, "Kept");
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(find(placed.id)?.type === "text" && find(placed.id)).toMatchObject({
+      content: expect.stringContaining("Kept"),
+    });
+    expect(state().selection).toEqual([placed.id]);
+    // Opened again and cleared: that's what it says now.
+    fireEvent.keyDown(board(), { key: "Enter" });
+    const again = await editorOf(placed.id);
+    act(() => {
+      (again as HTMLElement & { editor?: Editor }).editor!.commands.clearContent(true);
+    });
+    fireEvent.keyDown(again, { key: "Escape" });
+    const after = find(placed.id);
+    expect(after?.type === "text" && isBlankText(after.content)).toBe(true);
+  });
+});
+
+// A paste or a mouse's connector, made while a stray text box is still
+// selected, takes the selection from it as any new object does: the stray
+// goes first, with its step, so one Undo takes what was made.
+describe("a stray text box, then a paste or a connector", () => {
+  const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  let clip: { text: string; images: string[] };
+
+  beforeEach(() => {
+    const system = {
+      text: "",
+      images: [] as string[],
+      readText: vi.fn(async () => system.text),
+      read: vi.fn(async () =>
+        system.images.map((type) => ({
+          types: [type],
+          getType: async (t: string) => new Blob(["png"], { type: t }),
+        }))
+      ),
+      writeText: vi.fn(async (next: string) => {
+        system.text = next;
+      }),
+    };
+    clip = system;
+    Object.defineProperty(navigator, "clipboard", { value: system, configurable: true });
+  });
+
+  afterEach(() => {
+    if (realClipboard) Object.defineProperty(navigator, "clipboard", realClipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  });
+
+  /** The Text tool's stray click: a blank box left selected. */
+  function strayText() {
+    act(() => state().setTool("text"));
+    click(600, 300);
+    const stray = added()[0];
+    expect(state().selection).toEqual([stray.id]);
+    return stray;
+  }
+
+  /** Cmd+V's paste lands: the stray gone, the one new object selected. */
+  async function pasted(strayId: string) {
+    fireEvent.keyDown(board(), { key: "v", ctrlKey: true });
+    await waitFor(() => expect(added().filter((o) => o.id !== strayId)).toHaveLength(1));
+    expect(find(strayId)).toBeUndefined();
+    const made = added()[0];
+    expect(state().selection).toEqual([made.id]);
+    return made;
+  }
+
+  /** One Undo takes `made` away, and leaves nothing of the stray to undo. */
+  function undoesAtOnce(made: WhiteboardObject, strayId: string) {
+    fireEvent.keyDown(board(), { key: "z", ctrlKey: true });
+    expect(find(made.id)).toBeUndefined();
+    expect(find(strayId)).toBeUndefined();
+    expect(canUndo()).toBe(false);
+  }
+
+  it("Cmd+V of the board's own copy", async () => {
+    renderBoard();
+    act(() => state().setSelection(["s1"]));
+    fireEvent.keyDown(board(), { key: "c", ctrlKey: true });
+    await waitFor(() => expect(clip.text).not.toBe(""));
+    const stray = strayText();
+    const made = await pasted(stray.id);
+    expect(made).toMatchObject({ type: "sticky", content: "Idea" });
+    undoesAtOnce(made, stray.id);
+  });
+
+  it("Cmd+V of text from elsewhere", async () => {
+    clip.text = "Ship it";
+    renderBoard();
+    const stray = strayText();
+    const made = await pasted(stray.id);
+    expect(made).toMatchObject({ type: "sticky" });
+    undoesAtOnce(made, stray.id);
+  });
+
+  it("Cmd+V of a picture", async () => {
+    clip.images = ["image/png"];
+    renderBoard();
+    const stray = strayText();
+    const made = await pasted(stray.id);
+    expect(made).toMatchObject({ type: "image" });
+    undoesAtOnce(made, stray.id);
+  });
+
+  it("a mouse's connector, its second click", () => {
+    renderBoard();
+    const stray = strayText();
+    act(() => state().setTool("connector"));
+    fireEvent(objectEl("s1"), pointerAt("pointerdown", "mouse", 160, 150));
+    fireEvent(objectEl("r1"), pointerAt("pointerdown", "mouse", 540, 430));
+    expect(find(stray.id)).toBeUndefined();
+    const [made] = added();
+    expect(made).toMatchObject({ type: "connector", fromId: "s1", toId: "r1" });
+    expect(state().selection).toEqual([made.id]);
+    undoesAtOnce(made, stray.id);
   });
 });
 

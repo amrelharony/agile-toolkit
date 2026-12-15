@@ -12,6 +12,7 @@ import { useCanvasStore } from "../use-canvas-store";
 import type { UndoToken } from "../use-undo-stack";
 import { canvasAuthor } from "../lib/canvas-author";
 import { makeSticky } from "../lib/create-object";
+import { withFrameId } from "../lib/frame-membership";
 import { nextStickyRect, type NextStickyDir } from "../lib/next-sticky";
 import { readBoardSafeRect } from "../lib/board-safe-rect";
 import type { BoardFreshEdits } from "./use-fresh-edits";
@@ -20,7 +21,7 @@ type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
 /**
  * A chain of stickies: the next one beside `id`, that way (lib/next-sticky),
- * the same colour, size, font and text colour, in the same frame, made by
+ * the same colour, size, font and text colour, in the frame it lands in, made by
  * whoever is making it (lib/create-object's makeSticky). It's fresh
  * (hooks/use-fresh-edits: left empty, it goes again) and opens for its
  * text at once; on a touch screen the keyboard stays up, the new editor
@@ -82,13 +83,17 @@ export function useStickyChain(params: {
       const found = objects.find((o) => o.id === id);
       const src = found?.type === "sticky" ? found : before;
       const rect = nextStickyRect(src, dir, objects);
-      const note: WhiteboardObject = {
-        ...makeSticky({ boardId, z: claimNextZ(topZRef), author: canvasAuthor() }, rect, {
-          style: { color: src.color, fontSize: src.fontSize, fontFamily: src.fontFamily },
-        }),
-        ...(src.textColor ? { textColor: src.textColor } : {}),
-        ...(src.frameId ? { frameId: src.frameId } : {}),
-      };
+      // In the frame it lands in, as any new sticky (lib/frame-membership),
+      // in its source's colour all the same.
+      const note: WhiteboardObject = withFrameId(
+        {
+          ...makeSticky({ boardId, z: claimNextZ(topZRef), author: canvasAuthor() }, rect, {
+            style: { color: src.color, fontSize: src.fontSize, fontFamily: src.fontFamily },
+          }),
+          ...(src.textColor ? { textColor: src.textColor } : {}),
+        },
+        objects
+      );
       const token = pushSnapshot();
       upsert(note);
       log(CANVAS_ACTIONS.OBJECT_ADDED, { id: note.id, type: note.type });

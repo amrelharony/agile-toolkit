@@ -40,6 +40,7 @@ import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { selectToolStyles, useCanvasStore } from "../use-canvas-store";
 import { canvasAuthor } from "../lib/canvas-author";
 import { centredRect, makeSticky } from "../lib/create-object";
+import { placedNew } from "../lib/frame-membership";
 
 // The Web Speech API surface is two interfaces (`SpeechRecognition`
 // and `SpeechRecognitionEvent`) that TypeScript's lib.dom only ships
@@ -220,11 +221,15 @@ export function useVoiceInput({
         if (o.boardId === boardId && o.z > maxZ) maxZ = o.z;
       }
       // The one creation path: in the sticky's remembered style, stamped
-      // with its maker.
-      const sticky = makeSticky(
-        { boardId, z: maxZ + 1, author: canvasAuthor() },
-        centredRect({ x, y }, { w: 220, h: 180 }),
-        { content: trimmed, style: selectToolStyles(useCanvasStore.getState()).sticky }
+      // with its maker; in the frame it lands in, in that frame's sticky
+      // colour (lib/frame-membership).
+      const sticky = placedNew(
+        makeSticky(
+          { boardId, z: maxZ + 1, author: canvasAuthor() },
+          centredRect({ x, y }, { w: 220, h: 180 }),
+          { content: trimmed, style: selectToolStyles(useCanvasStore.getState()).sticky }
+        ),
+        (objects ?? []).filter((o) => o.boardId === boardId)
       );
       const id = sticky.id;
       const now = sticky.createdAt;

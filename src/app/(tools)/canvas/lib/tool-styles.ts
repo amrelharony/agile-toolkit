@@ -16,9 +16,10 @@ import { TEXT_DEFAULT_FONT_SIZE } from "../constants";
  *   text   → colour, size
  *   line   → stroke, stroke width, dashed (lines and arrows)
  *   pen    → colour, width
+ *   highlighter → colour, width (a see-through pen stroke: isHighlighterStroke)
  * Connectors, frames, cards and the widgets keep their own defaults.
  */
-export type StyleKind = "sticky" | "shape" | "text" | "line" | "pen";
+export type StyleKind = "sticky" | "shape" | "text" | "line" | "pen" | "highlighter";
 
 export interface StickyStyle {
   color: string;
@@ -52,18 +53,34 @@ export interface PenStyle {
   width: number;
 }
 
+/** The Highlighter's: a pen stroke drawn see-through (HIGHLIGHTER_OPACITY). */
+export type HighlighterStyle = PenStyle;
+
 export interface ToolStyles {
   sticky: StickyStyle;
   shape: ShapeStyle;
   text: TextStyle;
   line: LineStyle;
   pen: PenStyle;
+  highlighter: HighlighterStyle;
 }
 
 /** A sticky's colour before one is picked: the palette's first pastel, Yellow. */
 export const DEFAULT_STICKY_COLOR = "#fde68a";
 /** The Pen's colour and width before one is picked (a light grey, 3 px). */
 export const PEN_DEFAULTS = { color: "#e5e7eb", width: 3 } as const;
+/**
+ * The Highlighter's before one is picked: a marker yellow, 20 px (its
+ * widths are 12, 20 and 32), drawn at HIGHLIGHTER_OPACITY.
+ */
+export const HIGHLIGHTER_DEFAULTS = { color: "#facc15", width: 20 } as const;
+/** How opaque a highlighter stroke's ink is: text under it shows through. */
+export const HIGHLIGHTER_OPACITY = 0.35;
+
+/** A Highlighter's stroke: a pen stroke drawn see-through. */
+export function isHighlighterStroke(o: { type: string; opacity?: unknown }): boolean {
+  return o.type === "freehand" && typeof o.opacity === "number" && o.opacity < 1;
+}
 
 /**
  * Each kind's style before anything is picked: what the tools always made.
@@ -76,10 +93,13 @@ export const DEFAULT_TOOL_STYLES: ToolStyles = {
   text: { color: "#e5e7eb", fontSize: TEXT_DEFAULT_FONT_SIZE },
   line: { stroke: "#94a3b8", strokeWidth: 2, dashed: false },
   pen: { color: PEN_DEFAULTS.color, width: PEN_DEFAULTS.width },
+  highlighter: { color: HIGHLIGHTER_DEFAULTS.color, width: HIGHLIGHTER_DEFAULTS.width },
 };
 
 /** Which kind's style an object's is, or null for one whose style isn't remembered. */
-export function styleKindOf(o: Pick<WhiteboardObject, "type">): StyleKind | null {
+export function styleKindOf(
+  o: Pick<WhiteboardObject, "type"> & { opacity?: unknown }
+): StyleKind | null {
   switch (o.type) {
     case "sticky":
       return "sticky";
@@ -94,7 +114,7 @@ export function styleKindOf(o: Pick<WhiteboardObject, "type">): StyleKind | null
     case "arrow":
       return "line";
     case "freehand":
-      return "pen";
+      return isHighlighterStroke(o) ? "highlighter" : "pen";
     default:
       return null;
   }
@@ -135,6 +155,7 @@ export function styleFromPatch<K extends StyleKind>(
       if (has("dashed")) out.dashed = p.dashed;
       break;
     case "pen":
+    case "highlighter":
       if (has("stroke")) out.color = p.stroke;
       if (has("strokeWidth")) out.width = p.strokeWidth;
       break;
@@ -239,7 +260,8 @@ export function mergeStyle<K extends StyleKind>(
       if (typeof p.dashed === "boolean") s.dashed = p.dashed;
       return s as ToolStyles[K];
     }
-    case "pen": {
+    case "pen":
+    case "highlighter": {
       const s = { ...(cur as PenStyle) };
       if (isColor(p.color)) s.color = p.color;
       if (isWidth(p.width)) s.width = p.width;
@@ -249,7 +271,7 @@ export function mergeStyle<K extends StyleKind>(
   return cur;
 }
 
-const KINDS: readonly StyleKind[] = ["sticky", "shape", "text", "line", "pen"];
+const KINDS: readonly StyleKind[] = ["sticky", "shape", "text", "line", "pen", "highlighter"];
 
 /**
  * The styles in a saved or synced copy, over `base`. `raw` is the copy's

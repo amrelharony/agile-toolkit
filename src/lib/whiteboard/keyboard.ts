@@ -30,7 +30,11 @@
  * The panels' own closers follow claimPanelEscape / escapeTakenAbove below.
  */
 
-type Bindings = Record<string, (e: KeyboardEvent) => void>;
+/**
+ * A binding's handler. Returning `false` says it had nothing to do (F6
+ * with no bar to focus), and the key goes on to the browser untouched.
+ */
+type Bindings = Record<string, (e: KeyboardEvent) => void | boolean>;
 
 export interface ShortcutHandlerOptions {
   /** Element that must contain the event target for an unmodified key to
@@ -273,7 +277,8 @@ export function makeShortcutHandler(
   bindings: Bindings,
   options: ShortcutHandlerOptions = {}
 ): (e: KeyboardEvent) => void {
-  const normalized: Bindings = {};
+  // Partial: a combo nothing binds reads as undefined.
+  const normalized: Partial<Bindings> = {};
   for (const [k, fn] of Object.entries(bindings)) normalized[normalize(k)] = fn;
   const scopedChords = new Set((options.scopedChords ?? []).map(normalize));
 
@@ -289,8 +294,16 @@ export function makeShortcutHandler(
     if (e.metaKey) mods.push("meta");
     mods.sort();
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-    const combo = [...mods, key].join("+");
-    const handler = normalized[combo];
+    let combo = [...mods, key].join("+");
+    let handler = normalized[combo];
+    // The key's place on the keyboard when its character matches nothing:
+    // Shift+2 types "@" or '"' depending on the layout, and Option+C types
+    // "ç" on a Mac.
+    const physical = handler ? null : physicalKey(e);
+    if (physical) {
+      combo = [...mods, physical].join("+");
+      handler = normalized[combo];
+    }
     if (!handler) return;
     // WCAG 2.1.4: an unmodified key (tool letter, Delete) only acts while
     // focus is on the board, so typing or dictating elsewhere on the page
@@ -299,9 +312,21 @@ export function makeShortcutHandler(
     const unmodified = !e.ctrlKey && !e.metaKey && !e.altKey;
     const needsScope = (unmodified && e.key !== "Escape") || scopedChords.has(combo);
     if (options.scope && needsScope && !isInsideScope(e.target, options.scope())) return;
+    if (handler(e) === false) return;
     e.preventDefault();
-    handler(e);
   };
+}
+
+/**
+ * A digit key by its place (`Digit2` is "2" whatever the layout prints on
+ * it), and a letter by its place while Alt is held (a Mac's Option turns
+ * it into another character). Null for any other key.
+ */
+function physicalKey(e: KeyboardEvent): string | null {
+  const code = typeof e.code === "string" ? e.code : "";
+  if (/^Digit[0-9]$/.test(code)) return code.slice(5);
+  if (e.altKey && /^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
+  return null;
 }
 
 /** Default canvas keymap — convenient for callers, but each tool can extend. */
@@ -327,6 +352,17 @@ export interface CanvasShortcutActions {
   zoomOut: () => void;
   resetZoom: () => void;
   fitToContent: () => void;
+  /** Shift+2: fits the selection into view. */
+  zoomToSelection: () => void;
+  /** Mod+Alt+C / Mod+Alt+V: the selection's style, and onto the selection. */
+  copyStyle: () => void;
+  pasteStyle: () => void;
+  /** ?: the keyboard shortcuts panel. */
+  showShortcuts: () => void;
+  /** F6 / Alt+F10: focus into the selection's property bar; false with none. */
+  focusBar: () => boolean;
+  /** Shift+F10 / the Menu key: the selection's menu, or the board's. */
+  openMenu: () => void;
 }
 
 /**
@@ -348,7 +384,7 @@ export function defaultCanvasShortcuts(a: Partial<CanvasShortcutActions>): Bindi
   const { setTool } = a;
   const tool = (t: string) => (setTool ? () => setTool(t) : undefined);
   const run = (k: Exclude<keyof CanvasShortcutActions, "setTool">) => a[k];
-  const all: Record<string, (() => void) | undefined> = {
+  const all: Record<string, (() => void | boolean) | undefined> = {
     v: tool("select"),
     h: tool("hand"),
     n: tool("sticky"),
@@ -359,6 +395,9 @@ export function defaultCanvasShortcuts(a: Partial<CanvasShortcutActions>): Bindi
     a: tool("arrow"),
     t: tool("text"),
     p: tool("freehand"),
+    i: tool("highlighter"),
+    e: tool("eraser"),
+    x: tool("laser"),
     c: tool("connector"),
     f: tool("frame"),
     d: tool("diamond"),
@@ -380,7 +419,17 @@ export function defaultCanvasShortcuts(a: Partial<CanvasShortcutActions>): Bindi
     "Mod+]": run("bringForward"),
     "Mod+[": run("sendBackward"),
     "Mod+l": run("toggleLock"),
+    "Mod+Alt+c": run("copyStyle"),
+    "Mod+Alt+v": run("pasteStyle"),
     Escape: run("cancel"),
+    // "?" is Shift+/ on most layouts, and the browser reports the Shift.
+    "?": run("showShortcuts"),
+    "Shift+?": run("showShortcuts"),
+    "Shift+2": run("zoomToSelection"),
+    F6: run("focusBar"),
+    "Alt+F10": run("focusBar"),
+    "Shift+F10": run("openMenu"),
+    ContextMenu: run("openMenu"),
     // Zoom-in chords vary by keyboard/layout: Ctrl/Cmd with "=" (no shift),
     // with the numpad "+" (→ "Mod++"), or with Shift+"=" which browsers report
     // as the "+" key (→ "Mod+Shift++"). Bind them all so zoom-in always works.
@@ -401,4 +450,113 @@ export function defaultCanvasShortcuts(a: Partial<CanvasShortcutActions>): Bindi
     if (fn) bindings[combo] = () => fn();
   }
   return bindings;
+}
+
+/** What a named key reads as in a hint or the shortcuts panel. */
+const KEY_NAMES: Readonly<Record<string, string>> = {
+  Delete: "Del",
+  Backspace: "Backspace",
+  Escape: "Esc",
+  ContextMenu: "Menu",
+  ArrowUp: "↑",
+  ArrowDown: "↓",
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  " ": "Space",
+};
+
+/** The Mac's modifier glyphs, in the order its menus print them. */
+const MAC_GLYPHS: readonly [string, string][] = [
+  ["ctrl", "⌃"],
+  ["alt", "⌥"],
+  ["shift", "⇧"],
+  ["meta", "⌘"],
+];
+/** Everyone else's modifier names, in the order their menus print them. */
+const PC_NAMES: readonly [string, string][] = [
+  ["ctrl", "Ctrl"],
+  ["meta", "Win"],
+  ["alt", "Alt"],
+  ["shift", "Shift"],
+];
+
+/**
+ * A binding as a menu or the shortcuts panel shows it: "⇧⌘G" on a Mac,
+ * "Ctrl+Shift+G" elsewhere ("Mod" is Cmd or Ctrl, as the handler takes
+ * it). `mac` overrides the platform (tests).
+ */
+export function shortcutLabel(combo: string, mac: boolean = isMac): string {
+  const parts = normalizeFor(combo, mac).split("+");
+  // A literal "+" key leaves an empty part after the separator it shares.
+  const key = combo.endsWith("++") || combo === "+" ? "+" : parts.pop()!;
+  const mods = new Set(parts.filter(Boolean));
+  const name = KEY_NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key);
+  if (mac) {
+    return MAC_GLYPHS.filter(([m]) => mods.has(m))
+      .map(([, glyph]) => glyph)
+      .concat(name)
+      .join("");
+  }
+  return PC_NAMES.filter(([m]) => mods.has(m))
+    .map(([, label]) => label)
+    .concat(name)
+    .join("+");
+}
+
+/** The Alt key's name where the board runs: ⌥ on a Mac. */
+export function altKeyName(mac: boolean = isMac): string {
+  return mac ? "⌥" : "Alt";
+}
+
+/**
+ * A binding as `aria-keyshortcuts` takes it ("Control+Shift+G",
+ * "Meta+D"): a menu row's key, for a screen reader.
+ */
+export function ariaKeyShortcuts(combo: string, mac: boolean = isMac): string {
+  const parts = normalizeFor(combo, mac).split("+");
+  const key = combo.endsWith("++") ? "+" : parts.pop()!;
+  const mods = new Set(parts.filter(Boolean));
+  const names: [string, string][] = [
+    ["ctrl", "Control"],
+    ["meta", "Meta"],
+    ["alt", "Alt"],
+    ["shift", "Shift"],
+  ];
+  return names
+    .filter(([m]) => mods.has(m))
+    .map(([, n]) => n)
+    .concat(key.length === 1 ? key.toUpperCase() : key)
+    .join("+");
+}
+
+/** normalize(), with "Mod" read for the platform given. */
+function normalizeFor(combo: string, mac: boolean): string {
+  return normalize(combo.replace(/\bMod\b/gi, mac ? "Meta" : "Ctrl"));
+}
+
+/**
+ * Every key defaultCanvasShortcuts binds, by what it runs: the action's
+ * name ("copy", "zoomIn"), or "tool:<id>" for a tool's letter. Read from
+ * the keymap itself, so the shortcuts panel can't list a key the board
+ * doesn't have.
+ */
+export function canvasShortcutKeys(): Map<string, string[]> {
+  let fired = "";
+  const probe = new Proxy({} as Partial<CanvasShortcutActions>, {
+    get: (_target, name) =>
+      name === "setTool"
+        ? (t: string) => {
+            fired = `tool:${t}`;
+          }
+        : () => {
+            fired = String(name);
+          },
+  });
+  const keys = new Map<string, string[]>();
+  for (const [combo, fn] of Object.entries(defaultCanvasShortcuts(probe))) {
+    fired = "";
+    fn({} as KeyboardEvent);
+    if (fired) keys.set(fired, [...(keys.get(fired) ?? []), combo]);
+  }
+  return keys;
 }

@@ -2,12 +2,14 @@
 
 /**
  * Colour, stroke and line controls: shape fill, the stroke colour of
- * shapes, lines, connectors and pen strokes (one row for all of them),
- * stroke width, dashed, connector routing and arrowheads, and frame fill.
- * Which of them a selection gets is the registry's call (index.tsx); each
- * draws only its controls, never a divider.
+ * shapes, lines, connectors and pen strokes (one ring chip for all of
+ * them, with None for shapes), a shape's text colour ("A"), stroke width,
+ * dashed, connector routing and arrowheads, and frame fill. Which of them
+ * a selection gets is the registry's call (index.tsx); each draws only its
+ * controls, never a divider.
  */
 
+import { useState } from "react";
 import { CornerDownRight, Minus, MoveLeft, MoveRight, Slash, Spline } from "lucide-react";
 import type {
   WhiteboardObject,
@@ -16,19 +18,38 @@ import type {
   WhiteboardConnector,
   ConnectorRouting,
 } from "@/lib/stores/workspace-types";
+import { SHAPE_STROKE_DEFAULT, SHAPE_TEXT_DEFAULT } from "../objects/shape-object";
+import { isHighlighterStroke } from "../../lib/tool-styles";
 import {
+  HIGHLIGHTER_COLORS,
+  HIGHLIGHTER_WIDTHS,
   PAINT_COLORS,
   STROKE_WIDTHS,
   PaletteRow,
+  Swatch,
+  SwatchGroup,
+  colorName,
   patchAll,
   sharedValue,
   type SectionProps,
 } from "./shared";
-import { Segmented, ToggleButton, useBarLayout, type SegmentedOption } from "./primitives";
+import {
+  BarPopover,
+  ChipButton,
+  Segmented,
+  ToggleButton,
+  useBarLayout,
+  type SegmentedOption,
+} from "./primitives";
 
 /** The selected objects with a stroke: shapes, lines, connectors and pen strokes. */
 function stroked(sel: SectionProps["sel"]) {
   return [...sel.shapes, ...sel.lines, ...sel.connectors, ...sel.freehands];
+}
+
+/** Every stroked object is a Highlighter's stroke: its own colours and widths show. */
+function onlyHighlights(targets: readonly WhiteboardObject[]): boolean {
+  return targets.length > 0 && targets.every(isHighlighterStroke);
 }
 
 /** Shape fill. */
@@ -48,25 +69,196 @@ export function ShapeFillSection({ sel, onPatch }: SectionProps) {
   );
 }
 
+/** The checkerboard that stands for "no colour", as the swatches draw it. */
+const NO_COLOR_BG = "repeating-conic-gradient(#374151 0% 25%, transparent 0% 50%) 50% / 6px 6px";
+
+/** A ring's colour: the one colour, None's checkerboard, or a split for a mix. */
+function ringBackground(colors: readonly string[]): string {
+  const distinct = Array.from(new Set(colors.map((c) => c.toLowerCase()))).slice(0, 4);
+  if (distinct.length === 1) return distinct[0] === "transparent" ? NO_COLOR_BG : distinct[0];
+  const step = 100 / distinct.length;
+  return `conic-gradient(${distinct.map((c, i) => `${c} ${i * step}% ${(i + 1) * step}%`).join(", ")})`;
+}
+
+/** An object's stroke as drawn: a shape with none of its own has the default grey. */
+function drawnStroke(o: WhiteboardObject): string {
+  const stroke = (o as { stroke?: string }).stroke;
+  return stroke ?? SHAPE_STROKE_DEFAULT;
+}
+
 /**
  * Stroke colour for shapes, lines, arrows, connectors and pen strokes: one
- * row for a mixed selection (it showed one per kind), one undo step.
+ * control for a mixed selection, one undo step. On the bar it's a ring
+ * chip in the stroke's colour that opens the swatches (nine swatches were
+ * nine tab stops); in the phone's Style sheet the swatches show in place.
+ * None (no outline) is a shape's only: a line, a connector or a pen
+ * stroke with none would vanish.
  */
 export function StrokeColorSection({ sel, onPatch }: SectionProps) {
   const targets = stroked(sel);
+  const [open, setOpen] = useState(false);
+  const sheet = useBarLayout() === "sheet";
+  const onlyShapes = targets.length === sel.shapes.length;
+  const colors = onlyShapes
+    ? [...PAINT_COLORS, "transparent"]
+    : onlyHighlights(targets)
+      ? HIGHLIGHTER_COLORS
+      : PAINT_COLORS;
+  const current = sharedValue(targets, drawnStroke);
+  const pick = (c: string) => {
+    if (c !== current) patchAll(onPatch, targets, { stroke: c } as Partial<WhiteboardObject>);
+    setOpen(false);
+  };
+  const row = <PaletteRow label="Stroke" colors={colors} current={current} onPick={pick} />;
+  if (sheet) return row;
+  const name = current === null ? "Mixed" : colorName(current);
   return (
-    <PaletteRow
+    <BarPopover
       label="Stroke"
-      colors={PAINT_COLORS}
-      current={sharedValue(targets, (o) => o.stroke)}
-      onPick={(c) => patchAll(onPatch, targets, { stroke: c } as Partial<WhiteboardObject>)}
-    />
+      open={open}
+      onOpenChange={setOpen}
+      data-testid="stroke-popover"
+      trigger={
+        <ChipButton label={`Stroke: ${name}`}>
+          <span
+            aria-hidden="true"
+            data-stroke-ring=""
+            className="flex h-3.5 w-3.5 items-center justify-center rounded-full"
+            style={{ background: ringBackground(targets.map(drawnStroke)) }}
+          >
+            {/* The hole that makes it a ring, in the bar's own colour. */}
+            <span className="h-2 w-2 rounded-full bg-surface" />
+          </span>
+        </ChipButton>
+      }
+    >
+      {row}
+    </BarPopover>
   );
 }
 
-/** Stroke width: the pill on the width every stroked object has. */
+/**
+ * The colours a shape's text can take: Auto (no colour of its own: the
+ * light grey that reads on the dark board), then white, black and the
+ * paint colours, for text on a light or bright fill.
+ */
+export const SHAPE_INKS = [
+  "#ffffff",
+  "#0b0f17",
+  ...PAINT_COLORS.filter((c) => c !== SHAPE_TEXT_DEFAULT && c !== "#0b0f17"),
+];
+
+/** Auto, then the inks, then a pressed Custom swatch for any other colour. */
+function ShapeInkSwatches({
+  shapes,
+  label,
+  onPick,
+}: {
+  shapes: readonly WhiteboardShape[];
+  label: string;
+  /** A colour, or undefined for Auto. */
+  onPick: (ink: string | undefined) => void;
+}) {
+  const current = sharedValue(shapes, (o) => o.contentColor?.toLowerCase() ?? "auto");
+  const custom =
+    current !== null && current !== "auto" && !SHAPE_INKS.includes(current) ? current : null;
+  return (
+    <SwatchGroup label={label}>
+      <ToggleButton
+        label={`${label} Auto`}
+        title="Auto: light grey, for the dark board"
+        pressed={current === "auto"}
+        onClick={() => onPick(undefined)}
+        className="rounded-full"
+      >
+        Auto
+      </ToggleButton>
+      {SHAPE_INKS.map((c) => (
+        <Swatch
+          key={c}
+          label={`${label} ${colorName(c)}`}
+          title={`${label}: ${colorName(c)}`}
+          color={c}
+          pressed={current === c}
+          onClick={() => onPick(c)}
+        />
+      ))}
+      {custom && (
+        <Swatch
+          label={`${label} Custom`}
+          title={`Custom: ${colorName(custom)}`}
+          color={custom}
+          pressed
+          onClick={() => onPick(custom)}
+        />
+      )}
+    </SwatchGroup>
+  );
+}
+
+/**
+ * A shape's text colour: the "A" chip on the bar, drawn in the text's
+ * colour on the shape's fill (a preview), or the swatches in the sheet.
+ * Shape text was always light grey, unreadable on a light fill.
+ */
+export function ShapeInkSection({ sel, onPatch }: SectionProps) {
+  const { shapes } = sel;
+  const [open, setOpen] = useState(false);
+  const sheet = useBarLayout() === "sheet";
+  // Beside a sticky's own "A", this one says whose it is.
+  const label = sel.stickies.length > 0 ? "Shape text colour" : "Text colour";
+  const current = sharedValue(shapes, (o) => o.contentColor?.toLowerCase() ?? "auto");
+  const pick = (ink: string | undefined) => {
+    if ((ink ?? "auto") !== current)
+      patchAll(onPatch, shapes, { contentColor: ink } as Partial<WhiteboardShape>);
+    setOpen(false);
+  };
+  const swatches = <ShapeInkSwatches shapes={shapes} label={label} onPick={pick} />;
+  if (sheet) return swatches;
+  const name =
+    current === null
+      ? "Mixed"
+      : current === "auto"
+        ? "Auto"
+        : SHAPE_INKS.includes(current)
+          ? colorName(current)
+          : "Custom";
+  const first = shapes[0];
+  return (
+    <BarPopover
+      label={label}
+      open={open}
+      onOpenChange={setOpen}
+      data-testid="shape-ink-popover"
+      trigger={
+        <ChipButton label={`${label}: ${name}`}>
+          <span
+            aria-hidden="true"
+            className="flex h-4 w-4 items-center justify-center rounded-sm border border-black/20 font-serif text-xs font-bold leading-none"
+            style={{
+              background: first?.fill ?? "transparent",
+              color:
+                current === null ? SHAPE_TEXT_DEFAULT : (first?.contentColor ?? SHAPE_TEXT_DEFAULT),
+            }}
+          >
+            A
+          </span>
+        </ChipButton>
+      }
+    >
+      {swatches}
+    </BarPopover>
+  );
+}
+
+/**
+ * Stroke width: the pill on the width every stroked object has. Highlighter
+ * strokes alone get the Highlighter's widths, each drawn a third as thick.
+ */
 export function StrokeWidthSection({ sel, onPatch }: SectionProps) {
   const targets = stroked(sel);
+  const highlights = onlyHighlights(targets);
+  const widths = highlights ? HIGHLIGHTER_WIDTHS : STROKE_WIDTHS;
   // A shape with no width of its own draws at 1.5.
   const shapeIds = new Set(sel.shapes.map((o) => o.id));
   const current = sharedValue(targets, (o) =>
@@ -74,19 +266,29 @@ export function StrokeWidthSection({ sel, onPatch }: SectionProps) {
   );
   return (
     <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="Stroke width">
-      {STROKE_WIDTHS.map((w) => (
-        <ToggleButton
-          key={w}
-          label={`Stroke width ${w}`}
-          title={`${w}px`}
-          pressed={current === String(w)}
-          onClick={() =>
-            patchAll(onPatch, targets, { strokeWidth: w } as Partial<WhiteboardObject>)
-          }
-        >
-          <div style={{ width: 14, height: w, background: "currentColor", borderRadius: w / 2 }} />
-        </ToggleButton>
-      ))}
+      {widths.map((w) => {
+        const line = highlights ? Math.round(w / 3) : w;
+        return (
+          <ToggleButton
+            key={w}
+            label={`Stroke width ${w}`}
+            title={`${w}px`}
+            pressed={current === String(w)}
+            onClick={() =>
+              patchAll(onPatch, targets, { strokeWidth: w } as Partial<WhiteboardObject>)
+            }
+          >
+            <div
+              style={{
+                width: 14,
+                height: line,
+                background: "currentColor",
+                borderRadius: line / 2,
+              }}
+            />
+          </ToggleButton>
+        );
+      })}
     </div>
   );
 }

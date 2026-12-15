@@ -18,6 +18,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { AlignmentGuide } from "@/lib/whiteboard/snap";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import type { GestureStep } from "./lib/gesture-step";
+import type { StyleClip } from "./lib/style-clip";
 import {
   DEFAULT_TOOL_STYLES,
   mergeStyle,
@@ -40,6 +41,11 @@ export type CanvasTool =
   | "arrow"
   | "text"
   | "freehand"
+  // The Pen's kit (Canvas round 2, PR 12): a see-through stroke, a stroke
+  // eraser, and a pointer whose fading trail is never saved.
+  | "highlighter"
+  | "eraser"
+  | "laser"
   | "connector"
   | "frame"
   | "comment"
@@ -51,6 +57,30 @@ export type CanvasTool =
   | "table"
   | "mindMap"
   | "diagramShape";
+
+/**
+ * The tools that are modes, like Pan, rather than makers: the Eraser and
+ * the Laser. Each stays on until another tool is picked (a mouse's too),
+ * a press with one goes over whatever is under it (lib/tool-catalog's
+ * drawsOverObjects), and there's nothing of theirs to keep (isCreationTool).
+ */
+const SWEEPS: ReadonlySet<CanvasTool> = new Set<CanvasTool>(["eraser", "laser"]);
+
+/** The Eraser or the Laser: a mode whose drag sweeps over the board (SWEEPS). */
+export function isSweepTool(id: CanvasTool): boolean {
+  return SWEEPS.has(id);
+}
+
+/**
+ * The tool a reload starts on: the one armed, but Select for the Eraser
+ * and the Laser (isSweepTool). They stay on for a mouse too, so one
+ * restored would erase, or point, at the next click on a board where
+ * nobody picked it. The user's other devices aren't sent either, nor this
+ * Select: they keep the tool picked before (canvasSnapshot's syncedTool).
+ */
+export function lastingTool(tool: CanvasTool): CanvasTool {
+  return isSweepTool(tool) ? "select" : tool;
+}
 
 /** 8 resize handles + 1 rotation handle (rotation comes in a later PR). */
 export type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
@@ -81,6 +111,12 @@ export interface DragState {
    * selection in Select more. `at`: where a tap that edits a table landed
    * (world coords), so the cell under it opens (editPoint). */
   tap?: { edit?: string; at?: Vec2; remove?: string[] };
+  /**
+   * The z a dragged object takes as the drag starts moving, when it
+   * changes: a frame goes under what it carries (lib/frame-membership),
+   * so all of it shows over the frame wherever it lands.
+   */
+  zAtStart?: Record<string, number>;
 }
 
 export interface ResizeState {
@@ -213,6 +249,16 @@ interface CanvasUiState {
    * lands the right shape. Persisted so the picker remembers the
    * last selection across sessions. */
   pickedDiagramShape: string;
+  /**
+   * The style Copy style took (Cmd+Alt+C, the object menu), for Paste
+   * style. Ephemeral: a tab's, never persisted (lib/style-clip).
+   */
+  styleClip: StyleClip | null;
+  /**
+   * An export is drawing the whole board (hooks/use-board-export): objects
+   * draw in full detail at any zoom while it does. Ephemeral, never persisted.
+   */
+  exporting: boolean;
 
   setActiveBoard: (id: string | null) => void;
   setCamera: (c: Camera) => void;
@@ -248,6 +294,8 @@ interface CanvasUiState {
   setTagFilter: (tags: string[]) => void;
   toggleTagFilter: (tag: string) => void;
   setPickedDiagramShape: (kind: string) => void;
+  setStyleClip: (clip: StyleClip | null) => void;
+  setExporting: (v: boolean) => void;
 }
 
 export const useCanvasStore = create<CanvasUiState>()(
@@ -282,6 +330,8 @@ export const useCanvasStore = create<CanvasUiState>()(
       presentationFrameIndex: null,
       tagFilter: [],
       pickedDiagramShape: "database",
+      styleClip: null,
+      exporting: false,
 
       setActiveBoard: (id) => set({ activeBoardId: id, selection: [] }),
       setCamera: (c) => set({ camera: c }),
@@ -346,6 +396,8 @@ export const useCanvasStore = create<CanvasUiState>()(
             : [...(state.tagFilter ?? []), tag],
         })),
       setPickedDiagramShape: (kind) => set({ pickedDiagramShape: kind }),
+      setStyleClip: (clip) => set({ styleClip: clip }),
+      setExporting: (v) => set({ exporting: v }),
     }),
     {
       name: "agile-toolkit:canvas",
@@ -400,7 +452,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       partialize: (s) => ({
         activeBoardId: s.activeBoardId,
         camera: s.camera,
-        tool: s.tool,
+        tool: lastingTool(s.tool),
         showGrid: s.showGrid,
         showMiniMap: s.showMiniMap,
         showAIPanel: s.showAIPanel,
@@ -419,7 +471,9 @@ export const useCanvasStore = create<CanvasUiState>()(
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<CanvasUiState>;
         const styles = readToolStyles(p.toolStyles, p, DEFAULT_TOOL_STYLES);
-        return { ...current, ...p, ...withStyleAliases(styles) };
+        // A copy saved with the Eraser or the Laser on opens on Select (lastingTool).
+        const tool = lastingTool(p.tool ?? current.tool);
+        return { ...current, ...p, tool, ...withStyleAliases(styles) };
       },
     }
   )
@@ -464,7 +518,9 @@ function withStyleAliases(
  * Applies the canvas prefs synced from another device. The tool is left
  * alone on a compact board: there the dock arms a tool on purpose, and a
  * Pen picked on a laptop would arm a phone's board under the user's
- * finger, the first touch drawing a stroke instead of panning.
+ * finger, the first touch drawing a stroke instead of panning. Nor is the
+ * Eraser or the Laser ever taken (lastingTool: they're never sent, but a
+ * copy from before that may still hold one).
  */
 export function applyCanvasSnapshot(next: unknown): void {
   const v = (next ?? {}) as Partial<CanvasUiState>;
@@ -476,7 +532,7 @@ export function applyCanvasSnapshot(next: unknown): void {
     ...withStyleAliases(styles),
     activeBoardId: v.activeBoardId ?? null,
     camera: v.camera ?? s.camera,
-    tool: isCompactBoardViewport() ? s.tool : (v.tool ?? s.tool),
+    tool: isCompactBoardViewport() || !v.tool || isSweepTool(v.tool) ? s.tool : v.tool,
     showGrid: v.showGrid ?? s.showGrid,
     showMiniMap: v.showMiniMap ?? s.showMiniMap,
     showAIPanel: v.showAIPanel ?? s.showAIPanel,
@@ -487,13 +543,25 @@ export function applyCanvasSnapshot(next: unknown): void {
   });
 }
 
+/**
+ * The tool the user's other devices take from this one: the last picked
+ * here that isn't the Eraser or the Laser (isSweepTool). Those are never
+ * sent, and neither is the Select a reload opens them on (lastingTool):
+ * picking one after the Pen leaves the other desktops on their Pen, not
+ * dropped to Select.
+ */
+let syncedTool: CanvasTool = lastingTool(useCanvasStore.getState().tool);
+useCanvasStore.subscribe((s) => {
+  if (!isSweepTool(s.tool)) syncedTool = s.tool;
+});
+
 /** The canvas prefs another device takes (applyCanvasSnapshot reads them). */
 export function canvasSnapshot() {
   const s = useCanvasStore.getState();
   return {
     activeBoardId: s.activeBoardId,
     camera: s.camera,
-    tool: s.tool,
+    tool: isSweepTool(s.tool) ? syncedTool : s.tool,
     showGrid: s.showGrid,
     showMiniMap: s.showMiniMap,
     showAIPanel: s.showAIPanel,
@@ -510,6 +578,30 @@ export function canvasSnapshot() {
   };
 }
 
+/**
+ * Whether a change of the store is one for the user's other devices
+ * (canvasSnapshot's prefs). Picking the Eraser or the Laser isn't: they
+ * never go across (syncedTool).
+ */
+export function canvasPrefsChanged(curr: CanvasUiState, prev: CanvasUiState): boolean {
+  return (
+    curr.activeBoardId !== prev.activeBoardId ||
+    curr.camera !== prev.camera ||
+    (curr.tool !== prev.tool && !isSweepTool(curr.tool)) ||
+    curr.showGrid !== prev.showGrid ||
+    curr.showMiniMap !== prev.showMiniMap ||
+    curr.showAIPanel !== prev.showAIPanel ||
+    curr.toolStyles !== prev.toolStyles ||
+    curr.stickyColor !== prev.stickyColor ||
+    curr.penColor !== prev.penColor ||
+    curr.penWidth !== prev.penWidth ||
+    curr.snapToGrid !== prev.snapToGrid ||
+    curr.snapToObjects !== prev.snapToObjects ||
+    curr.frameBookmarks !== prev.frameBookmarks ||
+    curr.pickedDiagramShape !== prev.pickedDiagramShape
+  );
+}
+
 // ── Cross-device sync ─────────────────────────────────────────────────
 // Mirror the persisted canvas UI prefs (active board, camera, tool, etc.)
 // to Supabase so opening the canvas on another device lands on the same
@@ -523,24 +615,7 @@ if (typeof window !== "undefined") {
       setSnapshot: applyCanvasSnapshot,
       subscribe: (onChange) =>
         useCanvasStore.subscribe((curr, prev) => {
-          if (
-            curr.activeBoardId !== prev.activeBoardId ||
-            curr.camera !== prev.camera ||
-            curr.tool !== prev.tool ||
-            curr.showGrid !== prev.showGrid ||
-            curr.showMiniMap !== prev.showMiniMap ||
-            curr.showAIPanel !== prev.showAIPanel ||
-            curr.toolStyles !== prev.toolStyles ||
-            curr.stickyColor !== prev.stickyColor ||
-            curr.penColor !== prev.penColor ||
-            curr.penWidth !== prev.penWidth ||
-            curr.snapToGrid !== prev.snapToGrid ||
-            curr.snapToObjects !== prev.snapToObjects ||
-            curr.frameBookmarks !== prev.frameBookmarks ||
-            curr.pickedDiagramShape !== prev.pickedDiagramShape
-          ) {
-            onChange();
-          }
+          if (canvasPrefsChanged(curr, prev)) onChange();
         }),
     });
   });

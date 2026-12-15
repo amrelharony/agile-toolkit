@@ -13,8 +13,10 @@ import {
   useCanvasUndoStack,
   useUndoAvailability,
   type CanvasUndoEffect,
+  type UndoOutcome,
 } from "@/app/(tools)/canvas/use-undo-stack";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { noteRemoteChange } from "@/lib/whiteboard/remote-changes";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { stickyFixture } from "./object-fixtures";
 
@@ -92,6 +94,49 @@ describe("undo tokens", () => {
     act(() => result.current.undo());
     expect(x()).toBe(0);
     expect(result.current.canUndo()).toBe(false);
+  });
+
+  it("after a teammate's change, the next edit records a step of its own, holding it", () => {
+    // Canvas round 2, PR 11: undo keeps what a teammate changed after a
+    // step was recorded. The newest step no longer holds the board as it
+    // is, so it isn't taken over: the edit gets a new step, whose copy has
+    // the teammate's change in it, and its undo leaves that be.
+    const { result } = renderHook(() => useCanvasUndoStack(BOARD));
+    act(() => {
+      result.current.pushSnapshot();
+    });
+    // Sam's change lands (the canvas room notes it), and Me's edit then
+    // records a new step: the board isn't as the old one holds it.
+    const sams = { ...sticky(0, 2), content: "Sam" } as WhiteboardObject;
+    act(() => {
+      useWorkspaceStore.getState().upsertWhiteboardObjects([sams]);
+      noteRemoteChange({
+        boardId: BOARD,
+        changes: [{ id: "s1", before: sticky(0, 1), after: sams, by: "sam" }],
+      });
+    });
+    let token: number | null = null;
+    act(() => {
+      token = result.current.pushSnapshot();
+    });
+    act(() =>
+      useWorkspaceStore
+        .getState()
+        .upsertWhiteboardObjects([{ ...sams, x: 100, version: 3 } as WhiteboardObject])
+    );
+    expect(result.current.isTopSnapshot(token)).toBe(true);
+    let outcome: UndoOutcome | null = null;
+    act(() => {
+      outcome = result.current.undo();
+    });
+    // Back to Sam's version: the move goes, their words stay, nothing kept.
+    expect(x()).toBe(0);
+    expect(outcome).toEqual({
+      label: "moved a sticky",
+      restored: ["s1"],
+      kept: [],
+      changed: true,
+    });
   });
 
   it("a step taken over that way can be discarded by its new holder, restoring nothing", () => {
