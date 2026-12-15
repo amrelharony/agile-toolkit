@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { Send, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScalePicker } from "@/components/shared/scale-picker";
