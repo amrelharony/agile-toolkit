@@ -19,6 +19,7 @@
  * Pure: no React, no store, nothing from the canvas app.
  */
 
+import { readDotVote, type DotVote } from "./dot-vote";
 import { MAX_ID_LEN, MAX_VERSION } from "./object-validator";
 import { readSessionTimer, type SessionTimer } from "./session-timer";
 
@@ -64,7 +65,7 @@ export interface WhiteboardSession {
   settings: SessionSettings;
   /** The live run (PR 14's timer, PR 15's vote, PR 16's private writing): never saved. */
   timer?: SessionTimer;
-  vote?: SessionSlot;
+  vote?: DotVote;
   privateWriting?: SessionSlot;
   /** Who made the last change, by room id. */
   updatedBy: string;
@@ -141,12 +142,13 @@ type SlotReaders = {
 };
 
 /**
- * Each live slot's reader: the timer's is PR 14's (session-timer); the
- * vote and private writing stay loose until PRs 15 and 16 narrow theirs.
+ * Each live slot's reader: the timer's is PR 14's (session-timer), the
+ * vote's PR 15's (dot-vote); private writing stays loose until PR 16
+ * narrows it.
  */
 export const SLOT_READERS: SlotReaders = {
   timer: readSessionTimer,
-  vote: readLooseSlot,
+  vote: readDotVote,
   privateWriting: readLooseSlot,
 };
 

@@ -2055,6 +2055,11 @@ export interface WhiteboardSticky extends WhiteboardObjectBase {
   fontSize?: number;
   /** Optional font family override. Defaults to ui-sans-serif when unset. */
   fontFamily?: string;
+  /**
+   * Its dots in the last dot vote that covered it, as the reveal stamped
+   * them (lib/whiteboard/dot-vote): 1 to 999, no key for none.
+   */
+  dotVotes?: number;
 }
 
 export interface WhiteboardShape extends WhiteboardObjectBase {

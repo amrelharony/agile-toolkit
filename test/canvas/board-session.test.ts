@@ -29,6 +29,7 @@ import {
   type WhiteboardSession,
 } from "@/lib/whiteboard/session";
 import type { SessionTimer } from "@/lib/whiteboard/session-timer";
+import { newDotVote, type DotVote } from "@/lib/whiteboard/dot-vote";
 import {
   changeBoardSession,
   closeBoardSession,
@@ -49,6 +50,9 @@ const aTimer = (extra: Partial<SessionTimer> = {}): SessionTimer => ({
   remainingMs: 300_000,
   ...extra,
 });
+
+/** A dot vote (PR 15's slot) on the whole board, hidden. */
+const aVote = (): DotVote => newDotVote({ scope: { kind: "board", ids: [] } }, "cofa", "v1");
 
 function record(extra: Partial<WhiteboardSession> = {}): WhiteboardSession {
   return {
@@ -96,8 +100,9 @@ describe("reading a record", () => {
   });
 
   it("reads a live slot loosely: a flat record of short values, the rest dropped", () => {
-    // The vote's and private writing's until PRs 15 and 16 narrow them;
-    // the timer's reader is PR 14's (test/canvas/session-timer).
+    // Private writing's until PR 16 narrows it; the timer's reader is PR
+    // 14's (test/canvas/session-timer), the vote's PR 15's
+    // (test/canvas/dot-vote), which drops anything but a dot vote.
     const read = validateSession({
       ...record(),
       privateWriting: {
@@ -194,7 +199,7 @@ describe("who may change what", () => {
   it("a co-facilitator changes only the timer, the vote and private writing", () => {
     for (const change of [
       { timer: aTimer() },
-      { vote: { on: true } },
+      { vote: aVote() },
       { privateWriting: { on: true } },
     ]) {
       expect(authorise(next(change, "cofa"), prev, "cofa", "owner"), Object.keys(change)[0]).toBe(
@@ -262,7 +267,7 @@ describe("what the board saves and shows", () => {
   it("never saves the live run, and opens a saved record at time 0", () => {
     const live = record({
       timer: aTimer(),
-      vote: { open: true },
+      vote: aVote(),
       privateWriting: { on: true },
     });
     const saved = savedSession(live);
