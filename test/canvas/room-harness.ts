@@ -11,6 +11,11 @@
  *   and outgoingPatches) or an OLD one (master's applyPatch, which knows
  *   no rounds, and a removal sent bare, without tombstones), with its own
  *   copy of the board.
+ * - SessionPeer (PR 13): a new client that also knows the board session
+ *   (lib/whiteboard/session): it takes records as the room does, answers
+ *   a join (`all`) or a session request after its own delay unless
+ *   another peer answers first, and can join itself. The old Peer knows
+ *   none of it: no `whiteboard:session`, and a join's empty `ids`.
  */
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
@@ -24,6 +29,17 @@ import {
   type WhiteboardPatch,
   type WhiteboardRequest,
 } from "@/lib/whiteboard/diff-sync";
+import {
+  JOIN_CHUNK,
+  answerDelayMs,
+  authorise,
+  chunked,
+  compareSessions,
+  isFacilitator,
+  readSessionMessage,
+  type SessionMessage,
+  type WhiteboardSession,
+} from "@/lib/whiteboard/session";
 import { oldApplyPatch } from "./old-diff-sync";
 
 type Handler = (payload: unknown) => void;
@@ -174,5 +190,114 @@ export class Peer {
       at: new Date().toISOString(),
     };
     this.channel.send(this.id, "whiteboard:patch", patch);
+  }
+}
+
+/**
+ * A new client that knows the board session (see the file's note). Its
+ * record is `session`; `anchor` the owner it knows of (an invite's).
+ */
+export class SessionPeer extends Peer {
+  session: WhiteboardSession | null;
+  /** Every session message it was sent, as it arrived. */
+  readonly received: SessionMessage[] = [];
+  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  constructor(
+    id: string,
+    private readonly wire: FakeChannel,
+    private readonly opts: {
+      boardId: string;
+      initial?: readonly WhiteboardObject[];
+      session?: WhiteboardSession | null;
+      anchor?: string | null;
+    }
+  ) {
+    super(id, wire, "new", opts.initial ?? []);
+    this.session = opts.session ?? null;
+    wire.subscribe(id, "whiteboard:session", (raw) => this.onSession(raw));
+    wire.subscribe(id, "whiteboard:request", (raw) => this.onRequest(raw as WhiteboardRequest));
+    wire.subscribe(id, "whiteboard:patch", (raw) => {
+      const p = raw as WhiteboardPatch;
+      if (p.for !== undefined) this.hold(p.for, "objects");
+    });
+  }
+
+  /** Asks the room for the whole board and its record. */
+  join(): void {
+    this.wire.send(this.id, "whiteboard:request", { ids: [], by: this.id, all: true });
+  }
+
+  /** Sends its record (a heartbeat's, or a change it made). */
+  sendSession(session: WhiteboardSession | null = this.session): void {
+    if (session) this.session = session;
+    this.wire.send(this.id, "whiteboard:session", { session, by: this.id });
+  }
+
+  /** Drops its answers still waiting. */
+  stop(): void {
+    this.timers.forEach((t) => clearTimeout(t));
+    this.timers.clear();
+  }
+
+  private onSession(raw: unknown): void {
+    const msg = readSessionMessage(raw, this.opts.boardId);
+    if (!msg) return;
+    this.received.push(msg);
+    if (msg.for !== undefined) this.hold(msg.for, "session");
+    const prev = this.session;
+    if (prev && compareSessions(msg.session, prev) <= 0) return;
+    if (!authorise(msg.session, prev, msg.by, this.opts.anchor ?? null)) return;
+    this.session = msg.session;
+  }
+
+  private onRequest(req: WhiteboardRequest): void {
+    if (req.by === this.id) return;
+    if (req.all === true || req.session === true) this.schedule(req.by, "session");
+    if (req.all === true) this.schedule(req.by, "objects");
+  }
+
+  private hold(requester: string, part: "session" | "objects"): void {
+    const key = `${part}:${requester}`;
+    const t = this.timers.get(key);
+    if (t === undefined) return;
+    clearTimeout(t);
+    this.timers.delete(key);
+  }
+
+  private schedule(requester: string, part: "session" | "objects"): void {
+    const key = `${part}:${requester}`;
+    if (this.timers.has(key)) return;
+    const facilitator = isFacilitator(this.session, this.id, this.opts.anchor ?? null);
+    this.timers.set(
+      key,
+      setTimeout(
+        () => {
+          this.timers.delete(key);
+          if (part === "session") {
+            if (this.session) {
+              this.wire.send(this.id, "whiteboard:session", {
+                session: this.session,
+                by: this.id,
+                for: requester,
+              });
+            }
+            return;
+          }
+          const runs = this.objects.length === 0 ? [[]] : chunked(this.objects, JOIN_CHUNK);
+          for (const upserted of runs) {
+            const patch: WhiteboardPatch = {
+              upserted,
+              removed: [],
+              by: this.id,
+              at: new Date().toISOString(),
+              for: requester,
+            };
+            this.wire.send(this.id, "whiteboard:patch", patch);
+          }
+        },
+        answerDelayMs(this.id, requester, facilitator)
+      )
+    );
   }
 }

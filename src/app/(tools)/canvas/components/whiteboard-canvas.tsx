@@ -167,6 +167,7 @@ import { KeyboardProxy } from "./keyboard-proxy";
 import { EditAccessoryBar } from "./edit-accessory-bar";
 import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
 import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
+import { useBoardSessionHost } from "../hooks/use-board-session";
 
 /**
  * The sheets that stay open beside a compact board, which stays in use
@@ -224,6 +225,13 @@ interface WhiteboardCanvasProps {
    * /canvas top bar and People sheet): the presence chips hide there.
    * The guest board, with no top bar, keeps them. */
   compactPresence?: boolean;
+  /**
+   * The board's owner, by room id: the board session's anchor (an
+   * invite's owner on the guest board). Left out on /canvas, where this
+   * client is the owner; left out on a guest board, the first record the
+   * room sends is trusted until the owner's own corrects it.
+   */
+  ownerId?: string;
 }
 
 /**
@@ -249,6 +257,7 @@ export function WhiteboardCanvas({
   isGuest = false,
   voice,
   compactPresence = false,
+  ownerId,
 }: WhiteboardCanvasProps) {
   // Viewport DOM ref + cached DOMRect + size live in their own hook so
   // the ResizeObserver + scroll listener stays out of this file.
@@ -598,12 +607,21 @@ export function WhiteboardCanvas({
   // Pass `readOnly` so viewer/commenter modes don't broadcast local
   // store mutations. Even if a UI handler bypasses its `readOnly` gate
   // (browser extension, etc.), the network-side broadcast is silenced.
+  // A guest joins: the room's answer brings the board.
   const {
     broadcastFocus,
     remoteFocus,
     userId: roomUserId,
     broadcastActivity,
-  } = useCanvasRoom({ toolId: "canvas", roomId: boardId, boardId, readOnly });
+  } = useCanvasRoom({ toolId: "canvas", roomId: boardId, boardId, readOnly, join: isGuest });
+  // The board session (lib/whiteboard/session): who runs the board and its
+  // settings. On /canvas this client owns the board (its room id is the
+  // signed-in owner's); a guest's anchor is its invite's owner.
+  useBoardSessionHost({
+    boardId,
+    selfId: roomUserId,
+    anchorOwnerId: isGuest ? (ownerId ?? null) : (ownerId ?? roomUserId),
+  });
 
   const channelName = boardId ? `tool:canvas:presence:${boardId}` : null;
   // R11-fix: unify identities. useCanvasRoom uses localStorage-backed

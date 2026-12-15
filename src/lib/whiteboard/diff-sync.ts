@@ -48,6 +48,11 @@ export interface WhiteboardPatch {
   by: string;
   /** ISO timestamp — used for heartbeats / drift detection. */
   at: string;
+  /**
+   * The joiner this answers (use-canvas-room's join: the whole board, in
+   * runs): the other peers hold their own answer. Old clients ignore it.
+   */
+  for?: string;
 }
 
 export interface WhiteboardHeartbeat {
@@ -60,6 +65,14 @@ export interface WhiteboardHeartbeat {
 export interface WhiteboardRequest {
   ids: string[];
   by: string;
+  /**
+   * A join (a guest opening the board): the whole board and its session
+   * record, from one peer. Sent with no ids, so an old client answers
+   * nothing.
+   */
+  all?: true;
+  /** The board's session record only (the owner coming back to a live room). */
+  session?: true;
 }
 
 /**

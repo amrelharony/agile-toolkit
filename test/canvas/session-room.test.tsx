@@ -1,0 +1,290 @@
+/**
+ * The board session and a guest's join in a live room (Canvas round 2,
+ * PR 13): the real canvas room (use-canvas-room) on a fake wire
+ * (room-harness), with new clients that know the session (SessionPeer)
+ * and an OLD one that knows none of it.
+ *
+ * - A join (`whiteboard:request {all: true}`) is answered by ONE peer, the
+ *   board's facilitator first: the whole board in runs of at most 500,
+ *   and the session record. The others hold theirs.
+ * - A viewer hands on the record, never an object.
+ * - A facilitator's record goes out with every heartbeat, a co-facilitator
+ *   viewer's too; the owner wins back a record it rejects.
+ * - The owner back in a live room takes the room's newer record.
+ * - The old client answers a join with nothing and keeps its board.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook } from "@testing-library/react";
+
+const wire = vi.hoisted(() => ({ room: null as unknown }));
+vi.mock("@/lib/realtime/use-room", () => ({ useRoom: () => wire.room }));
+
+import { useBoardSessionHost } from "@/app/(tools)/canvas/hooks/use-board-session";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import {
+  answerDelayMs,
+  changeSession,
+  defaultSession,
+  savedSession,
+  type WhiteboardSession,
+} from "@/lib/whiteboard/session";
+import {
+  changeBoardSession,
+  receiveBoardSession,
+  useBoardSessionStore,
+} from "@/lib/whiteboard/session-store";
+import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
+import { stickyFixture } from "./object-fixtures";
+import { FakeChannel, Peer, SessionPeer, fakeRoom } from "./room-harness";
+
+const BOARD = "board-session-room";
+
+const sticky = (id: string) =>
+  stickyFixture({ id, boardId: BOARD, x: 0, y: 0, version: 1 }) as WhiteboardObject;
+const many = (n: number) => Array.from({ length: n }, (_, i) => sticky(`s${i}`));
+
+const board = () =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).filter((o) => o.boardId === BOARD);
+
+/** The owner's record, with `cofa` a co-facilitator. */
+const ownerRecord = (extra: Partial<WhiteboardSession> = {}): WhiteboardSession => ({
+  ...defaultSession(BOARD, "owner"),
+  epoch: 2,
+  facilitators: ["cofa"],
+  updatedAt: 1000,
+  ...extra,
+});
+
+/** Lets the room's timers run, `ms` in 10 ms steps, delivering what's sent at each. */
+async function run(channel: FakeChannel, ms = 400) {
+  for (let t = 0; t < ms; t += 10) {
+    await act(() => new Promise((r) => setTimeout(r, 10)));
+    channel.deliver();
+  }
+  await act(async () => {});
+}
+
+const peers: SessionPeer[] = [];
+
+function mount(opts: {
+  me: string;
+  anchor: string | null;
+  readOnly?: boolean;
+  join?: boolean;
+  start?: WhiteboardObject[];
+  saved?: WhiteboardSession;
+}) {
+  // The room's inbound merge in a microtask, not a frame.
+  vi.stubGlobal("requestAnimationFrame", undefined);
+  const channel = new FakeChannel();
+  wire.room = fakeRoom(channel, opts.me);
+  useWorkspaceStore.setState({
+    whiteboardObjects: structuredClone(opts.start ?? []),
+    whiteboards: [
+      {
+        id: BOARD,
+        name: "Retro",
+        createdAt: "2026-12-01",
+        updatedAt: "2026-12-01",
+        ...(opts.saved ? { session: savedSession(opts.saved) } : {}),
+      },
+    ],
+  });
+  const hook = renderHook(() => {
+    const room = useCanvasRoom({
+      roomId: BOARD,
+      boardId: BOARD,
+      readOnly: opts.readOnly,
+      join: opts.join,
+    });
+    useBoardSessionHost({ boardId: BOARD, selfId: opts.me, anchorOwnerId: opts.anchor });
+    return room;
+  });
+  return { channel, hook };
+}
+
+function sessionPeer(
+  id: string,
+  channel: FakeChannel,
+  opts: { initial?: WhiteboardObject[]; session?: WhiteboardSession | null } = {}
+) {
+  const p = new SessionPeer(id, channel, { boardId: BOARD, anchor: "owner", ...opts });
+  peers.push(p);
+  return p;
+}
+
+const answersFor = (channel: FakeChannel, requester: string) =>
+  channel.patches.filter((p) => p.patch.for === requester);
+
+beforeEach(() => {
+  useWorkspaceStore.setState({ whiteboardObjects: [], whiteboards: [] });
+});
+
+afterEach(() => {
+  cleanup();
+  peers.splice(0).forEach((p) => p.stop());
+  wire.room = null;
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("a join, answered by one peer", () => {
+  it("the owner answers first: the board in runs of at most 500, and its record; the rest hold theirs", async () => {
+    // The pair's delays, fixed: the owner (a facilitator) well before Sam.
+    expect(answerDelayMs("owner", "gus", true) + 40).toBeLessThan(
+      answerDelayMs("sam", "gus", false)
+    );
+    const start = many(1201);
+    const { channel } = mount({ me: "owner", anchor: "owner", start });
+    act(() => void changeBoardSession({ facilitators: ["cofa"] }));
+    const sam = sessionPeer("sam", channel, { initial: start });
+    const old = new Peer("old", channel, "old", start);
+    await run(channel, 50);
+    // Gus comes after the owner's first heartbeat: all he has is the join.
+    const gus = sessionPeer("gus", channel);
+    gus.join();
+    await run(channel);
+
+    const answers = answersFor(channel, "gus");
+    expect(answers.map((a) => a.from)).toEqual(["owner", "owner", "owner"]);
+    expect(answers.map((a) => a.patch.upserted.length)).toEqual([500, 500, 201]);
+    expect(gus.objects).toHaveLength(1201);
+    expect(gus.session).toEqual(useBoardSessionStore.getState().session);
+    // Nobody else answered, the old client least of all.
+    expect(channel.patches.filter((p) => p.from !== "owner")).toEqual([]);
+    expect(gus.received.filter((m) => m.for === "gus").map((m) => m.by)).toEqual(["owner"]);
+    expect(old.objects).toHaveLength(1201);
+    expect(sam.objects).toHaveLength(1201);
+  });
+
+  it("among peers that don't run the board, the first to answer is the only one", async () => {
+    // Sam's delay before mine, by a clear margin.
+    expect(answerDelayMs("sam", "gus", false) + 40).toBeLessThan(answerDelayMs("me", "gus", false));
+    const start = many(3);
+    const { channel } = mount({ me: "me", anchor: "owner", start });
+    const sam = sessionPeer("sam", channel, { initial: start, session: ownerRecord() });
+    const gus = sessionPeer("gus", channel);
+    await run(channel, 50);
+    gus.join();
+    await run(channel);
+    expect(answersFor(channel, "gus").map((a) => a.from)).toEqual(["sam"]);
+    expect(gus.objects.map((o) => o.id)).toEqual(["s0", "s1", "s2"]);
+    // My record came from the room, so it goes on as the room's.
+    expect(gus.session).toEqual(sam.session);
+  });
+
+  it("a viewer hands on the record, never an object", async () => {
+    const start = many(2);
+    const { channel } = mount({ me: "viewer", anchor: "owner", readOnly: true, start });
+    // The owner's record came earlier; the owner has gone.
+    act(() => void receiveBoardSession(ownerRecord(), "owner"));
+    const gus = sessionPeer("gus", channel);
+    gus.join();
+    await run(channel);
+    expect(answersFor(channel, "gus")).toEqual([]);
+    expect(gus.received.filter((m) => m.for === "gus").map((m) => m.by)).toEqual(["viewer"]);
+    expect(gus.session).toEqual(ownerRecord());
+  });
+
+  it("a guest joining gets the board through the room's merge, and is synced", async () => {
+    const start = many(2);
+    const { channel, hook } = mount({ me: "gus", anchor: "owner", readOnly: true, join: true });
+    const requests: unknown[] = [];
+    channel.subscribe("spy", "whiteboard:request", (r) => requests.push(r));
+    expect(hook.result.current.synced).toBe(false);
+    const owner = sessionPeer("owner", channel, { initial: start, session: ownerRecord() });
+    const old = new Peer("old", channel, "old", start);
+    await run(channel);
+    expect(board().map((o) => o.id)).toEqual(["s0", "s1"]);
+    // Stamped as any patch's objects are: the carrier recorded.
+    expect(board()[0]).toMatchObject({ updatedBy: "owner" });
+    expect(useBoardSessionStore.getState().session).toEqual(ownerRecord());
+    expect(hook.result.current.synced).toBe(true);
+    // The join went out with no ids: the old client answered nothing, and
+    // kept its board.
+    expect(requests).toEqual([{ ids: [], by: "gus", all: true }]);
+    expect(channel.patches.filter((p) => p.from === "old")).toEqual([]);
+    expect(old.objects).toHaveLength(2);
+    expect(owner.objects).toHaveLength(2);
+  });
+
+  it("an empty board's answer still says the board has come", async () => {
+    const { channel, hook } = mount({ me: "gus", anchor: "owner", join: true });
+    sessionPeer("owner", channel, { session: ownerRecord() });
+    await run(channel);
+    expect(answersFor(channel, "gus").map((a) => a.patch.upserted.length)).toEqual([0]);
+    expect(hook.result.current.synced).toBe(true);
+  });
+});
+
+describe("the record on the wire", () => {
+  it("a co-facilitator viewer sends the record with every heartbeat, and never an object", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const { channel } = mount({ me: "cofa", anchor: "owner", readOnly: true, start: many(1) });
+    const owner = sessionPeer("owner", channel, { session: ownerRecord() });
+    await run(channel, 30);
+    owner.sendSession();
+    await run(channel, 30);
+    // Now a co-facilitator: its record goes out with the next heartbeat.
+    const late = sessionPeer("late", channel);
+    expect(late.session).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    await run(channel, 30);
+    expect(late.received.map((m) => m.by)).toContain("cofa");
+    expect(late.session).toEqual(ownerRecord());
+    expect(channel.patches.filter((p) => p.from === "cofa")).toEqual([]);
+  });
+
+  it("a co-facilitator's change reaches the owner; the owner wins back a record it rejects", async () => {
+    const { channel } = mount({ me: "owner", anchor: "owner" });
+    act(() => void changeBoardSession({ facilitators: ["cofa"] }));
+    const cofa = sessionPeer("cofa", channel);
+    const sam = sessionPeer("sam", channel);
+    const old = new Peer("old", channel, "old", []);
+    await run(channel, 50);
+    expect(cofa.session).toEqual(useBoardSessionStore.getState().session);
+    // The co-facilitator starts a timer.
+    cofa.sendSession(changeSession(cofa.session!, { timer: { endsAt: 5000 } }, "cofa", 2000));
+    await run(channel, 50);
+    expect(useBoardSessionStore.getState().session).toMatchObject({ timer: { endsAt: 5000 } });
+    // A guest names itself co-facilitator, far ahead.
+    const forged = changeSession(
+      { ...cofa.session!, epoch: 50 },
+      { facilitators: ["cofa", "gus"] },
+      "gus",
+      3000
+    );
+    const gus = sessionPeer("gus", channel);
+    gus.sendSession(forged);
+    await run(channel, 50);
+    const mine = useBoardSessionStore.getState().session!;
+    expect(mine).toMatchObject({ epoch: 52, facilitators: ["cofa"], updatedBy: "owner" });
+    for (const p of [cofa, sam, gus]) expect(p.session, p.id).toEqual(mine);
+    expect(old.objects).toEqual([]);
+  });
+
+  it("the owner back in a live room takes the room's newer record over the one it saved", async () => {
+    const live = ownerRecord({ epoch: 5, timer: { endsAt: 9 }, updatedBy: "cofa" });
+    const { channel } = mount({ me: "owner", anchor: "owner", saved: ownerRecord() });
+    // Opened with what the board saved, at time 0.
+    expect(useBoardSessionStore.getState().session).toEqual({ ...ownerRecord(), updatedAt: 0 });
+    sessionPeer("cofa", channel, { session: live });
+    await run(channel);
+    expect(useBoardSessionStore.getState().session).toEqual(live);
+  });
+
+  it("the owner saves the lasting part with the board, never the live run", async () => {
+    const { channel } = mount({ me: "owner", anchor: "owner" });
+    await run(channel, 20);
+    act(() => void changeBoardSession({ settings: { showAuthors: false } }));
+    const saved = () => useWorkspaceStore.getState().whiteboards?.[0]?.session;
+    expect(saved()).toMatchObject({ settings: { showAuthors: false }, epoch: 1 });
+    act(() => void changeBoardSession({ timer: { endsAt: 9 } }));
+    // The timer's run is nothing to save.
+    expect(saved()).toMatchObject({ epoch: 1 });
+    expect(saved()).not.toHaveProperty("timer");
+  });
+});
