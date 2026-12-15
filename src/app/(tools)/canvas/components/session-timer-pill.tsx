@@ -54,25 +54,83 @@ export function sessionTimerPillTop(
   return crosses ? Math.round(cluster.bottom) + PILL_GAP : top;
 }
 
+/** Which side of the pill a facilitator's controls hang. */
+export type ControlsSide = "right" | "left";
+
+/** The pill's box (`pill`) with its controls, `width` px wide, hung on `side`. */
+function withControls(pill: BoardBox, width: number, side: ControlsSide): BoardBox {
+  return side === "right"
+    ? { ...pill, right: pill.right + width }
+    : { ...pill, left: pill.left - width };
+}
+
 /**
- * The pill's top while it's `shown` (sessionTimerPillTop), kept current
- * as the chrome over the board changes (useStageChromeInsets), the pill
- * or the board changes size, and the presence cluster comes, goes or
- * changes size (a teammate joining or leaving).
+ * The side of the pill (`pill`, as placed, at `top`) a facilitator's
+ * controls hang, `width` px wide with their gap: its right, unless there
+ * they'd meet something at the board's top that the left keeps clear of.
+ * That's the Find bar, in the stage's top right corner over the board at
+ * the pill's height (on a 1024 px board it reaches past the pill's right
+ * edge), and the guest board's presence chips (`avoid`). The left keeps
+ * right of the tool rail, reaching `leftEdge` px in.
  */
-function usePillTop(
+export function sessionTimerControlsSide(
+  top: number,
+  pill: BoardBox,
+  width: number,
+  avoid: readonly (BoardBox | null)[],
+  leftEdge = 0
+): ControlsSide {
+  const height = pill.bottom - pill.top;
+  const meets = (b: BoardBox) =>
+    avoid.some(
+      (a) =>
+        !!a &&
+        b.left < a.right + PILL_GAP &&
+        b.right > a.left - PILL_GAP &&
+        a.top < top + height &&
+        a.bottom > top
+    );
+  const right = { left: pill.right, right: pill.right + width, top, bottom: top + height };
+  if (!meets(right)) return "right";
+  const left = { left: pill.left - width, right: pill.left, top, bottom: top + height };
+  return left.left >= leftEdge + PILL_GAP && !meets(left) ? "left" : "right";
+}
+
+/** The Find bar (find-bar), out in the stage beside the board. */
+const FIND_BAR_SELECTOR = "[data-find-bar]";
+
+/**
+ * The pill's top while it's `shown` (sessionTimerPillTop), and the side
+ * its controls (`controlsRef`: a facilitator's, laid out even while
+ * hidden, so measured as they'll show) hang on (sessionTimerControlsSide),
+ * the pill stepping under the presence cluster where it or its controls
+ * would still cross it. Kept current as the chrome over the board changes
+ * (useStageChromeInsets), the pill, its controls or the board changes
+ * size, the presence cluster comes, goes or changes size (a teammate
+ * joining or leaving), and the Find bar opens, closes or changes size.
+ * Neither moves as the controls show, so the face stays where a pointer
+ * found it.
+ */
+function usePillPlace(
   viewportRef: RefObject<HTMLElement | null>,
   pillRef: RefObject<HTMLElement | null>,
-  shown: boolean
-): number {
+  controlsRef: RefObject<HTMLElement | null>,
+  shown: boolean,
+  facilitator: boolean
+): { top: number; side: ControlsSide } {
   const chrome = useStageChromeInsets(viewportRef, shown);
-  const [top, setTop] = useState(() => sessionTimerPillTop(0));
+  const [place, setPlace] = useState<{ top: number; side: ControlsSide }>(() => ({
+    top: sessionTimerPillTop(0),
+    side: "right",
+  }));
   // After layout, as the chrome's measure: a board mounting with a run on
   // has its ref only once its children's layout effects have run.
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!shown || !viewport) return;
+    const stage = viewport.parentElement;
     let cluster: HTMLElement | null = null;
+    let findBar: HTMLElement | null = null;
     const measure = () => {
       const board = viewport.getBoundingClientRect();
       const inBoard = (el: HTMLElement | null): BoardBox | null => {
@@ -86,34 +144,55 @@ function usePillTop(
           left: r.left - board.left,
         };
       };
-      const next = sessionTimerPillTop(chrome.top, inBoard(pillRef.current), inBoard(cluster));
-      setTop((prev) => (prev === next ? prev : next));
+      const pill = inBoard(pillRef.current);
+      const clusterBox = inBoard(cluster);
+      // None on a compact board (its controls are in the sheet) or for a guest.
+      const width = controlsRef.current?.getBoundingClientRect().width ?? 0;
+      const side =
+        pill && width > 0
+          ? sessionTimerControlsSide(
+              sessionTimerPillTop(chrome.top),
+              pill,
+              width,
+              [inBoard(findBar), clusterBox],
+              chrome.left
+            )
+          : "right";
+      const reach = pill && width > 0 ? withControls(pill, width, side) : pill;
+      const top = sessionTimerPillTop(chrome.top, reach, clusterBox);
+      setPlace((prev) => (prev.top === top && prev.side === side ? prev : { top, side }));
     };
     const resize = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
-    const findCluster = () => {
-      const found = viewport.querySelector<HTMLElement>(`[${PRESENCE_CLUSTER_ATTR}]`);
-      if (found === cluster) return;
-      if (cluster) resize?.unobserve(cluster);
-      cluster = found;
-      if (cluster) resize?.observe(cluster);
+    const follow = (prev: HTMLElement | null, found: HTMLElement | null) => {
+      if (found === prev) return prev;
+      if (prev) resize?.unobserve(prev);
+      if (found) resize?.observe(found);
+      return found;
+    };
+    const find = () => {
+      cluster = follow(cluster, viewport.querySelector<HTMLElement>(`[${PRESENCE_CLUSTER_ATTR}]`));
+      findBar = follow(findBar, stage?.querySelector<HTMLElement>(FIND_BAR_SELECTOR) ?? null);
     };
     // The cluster is one of the board's own children, there while anyone
-    // else is.
+    // else is; the Find bar is one of the stage's, while it's open.
     const changes = new MutationObserver(() => {
-      findCluster();
+      find();
       measure();
     });
     changes.observe(viewport, { childList: true });
+    if (stage) changes.observe(stage, { childList: true });
     resize?.observe(viewport);
     if (pillRef.current) resize?.observe(pillRef.current);
-    findCluster();
+    if (controlsRef.current) resize?.observe(controlsRef.current);
+    find();
     measure();
     return () => {
       resize?.disconnect();
       changes.disconnect();
     };
-  }, [viewportRef, pillRef, shown, chrome.top]);
-  return top;
+    // `facilitator`: the controls come or go with the role.
+  }, [viewportRef, pillRef, controlsRef, shown, facilitator, chrome.top, chrome.left]);
+  return place;
 }
 
 /**
@@ -131,9 +210,10 @@ export const SESSION_TIMER_PILL_PLACE =
 export const SESSION_TIMER_PILL_MAX = "max-w-[calc(100%-1.5rem)]";
 
 /**
- * A facilitator's: its controls hang off its right edge (about 9rem with
- * a mouse, 12.5rem at 44 px on touch), so a pill centred on the board
- * keeps that room on both sides, and they stay on the board.
+ * A facilitator's: its controls hang off its right edge, or its left
+ * (about 9rem with a mouse, 12.5rem at 44 px on touch), so a pill
+ * centred on the board keeps that room on both sides, and they stay on
+ * the board.
  */
 export const SESSION_TIMER_PILL_MAX_WITH_CONTROLS =
   "max-w-[max(8rem,calc(100%-19.5rem))] pointer-coarse:max-w-[max(8rem,calc(100%-26.5rem))]";
@@ -204,7 +284,8 @@ function Control({
  * (session-timer-sheet: a new run, and the controls at 44 px), with
  * Pause (or Resume), -1m, +1m and Stop beside it as the pointer rests on
  * it or focus comes into it (Tab, natively: BOARD_PANEL_ATTR), and always
- * while its time is up. They hang off its right edge, out of its width:
+ * while its time is up. They hang off its right edge (its left where the
+ * Find bar or the presence chips are on its right), out of its width:
  * in it, they'd widen the centred pill both ways as they came and slide
  * Pause or -1m under a pointer on its way to the face. A compact board
  * keeps them to the sheet, a tap on the pill away. Everyone else's pill
@@ -230,7 +311,8 @@ export function SessionTimerPill({
   const leftMs = useTimerLeft(t?.anchor ?? null);
   const shown = t !== null;
   const pillRef = useRef<HTMLDivElement>(null);
-  const top = usePillTop(viewportRef, pillRef, shown);
+  const controlsRef = useRef<HTMLDivElement>(null);
+  const { top, side } = usePillPlace(viewportRef, pillRef, controlsRef, shown, facilitator);
   // Focus came into the pill (Tab, a screen reader) and hasn't gone on
   // elsewhere. If the pill goes with it there (Stop, here or by another
   // facilitator), focus goes to the board, as the status slot hands it,
@@ -335,13 +417,20 @@ export function SessionTimerPill({
       )}
       {facilitator && (
         // Beside the pill, never in it, so the face stays where the
-        // pointer found it. The 4 px bridge (pl-1) keeps a pointer
-        // crossing to them over the pill's group, so they stay shown.
+        // pointer found it: on its right, or its left where the right has
+        // the Find bar or the presence chips (usePillPlace). The 4 px
+        // bridge (pl-1, pr-1) keeps a pointer crossing to them over the
+        // pill's group, so they stay shown. Hidden, they're still laid
+        // out (invisible: no pointer, no focus, nothing read), so the
+        // side they take is measured before they show.
         <div
+          ref={controlsRef}
           data-testid="session-timer-controls"
+          data-side={side}
           className={cn(
-            "absolute -inset-y-px left-full items-center pl-1",
-            up ? "flex" : "hidden group-hover:flex group-focus-within:flex",
+            "absolute -inset-y-px flex items-center",
+            side === "left" ? "right-full pr-1" : "left-full pl-1",
+            up ? "visible" : "invisible group-hover:visible group-focus-within:visible",
             "compact-board:!hidden"
           )}
         >

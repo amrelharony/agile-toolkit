@@ -112,6 +112,7 @@ import {
   SESSION_TIMER_PILL_PLACE,
   SESSION_TIMER_TAKE_NAME,
   SessionTimerPill,
+  sessionTimerControlsSide,
   sessionTimerPillTop,
 } from "@/app/(tools)/canvas/components/session-timer-pill";
 import { SessionTimerSheet } from "@/app/(tools)/canvas/components/session-timer-sheet";
@@ -773,7 +774,9 @@ describe("the pill", () => {
     fireEvent.click(main);
     expect(onOpen).toHaveBeenCalledTimes(1);
     const controls = screen.getByTestId("session-timer-controls");
-    expect(controls).toHaveClass("hidden", "group-hover:flex", "group-focus-within:flex");
+    // Laid out while hidden (invisible: no pointer, no focus, nothing read),
+    // so the side they hang on is measured before they show.
+    expect(controls).toHaveClass("invisible", "group-hover:visible", "group-focus-within:visible");
     for (const name of [
       "Pause the session timer",
       SESSION_TIMER_TAKE_NAME,
@@ -807,7 +810,8 @@ describe("the pill", () => {
     expect(pill()).toHaveClass("border-danger", "text-danger");
     expect(screen.getByTestId("session-timer-red")).toHaveClass("bg-danger/15");
     expect(pill()).toHaveTextContent("Time's up·Silent writing");
-    expect(screen.getByTestId("session-timer-controls")).toHaveClass("flex");
+    expect(screen.getByTestId("session-timer-controls")).toHaveClass("visible");
+    expect(screen.getByTestId("session-timer-controls")).not.toHaveClass("invisible");
     // Pause and -1m have nothing to do: said so and dimmed, but kept, so
     // focus on one stays where it was.
     const pause = within(pill()).getByRole("button", { name: "Pause the session timer" });
@@ -999,7 +1003,7 @@ describe("at 1440 x 900, with a mouse", () => {
     expect(pill()).toHaveClass("inset-x-0", "mx-auto", "w-max");
     expect(pill().style.top).toBe("60px");
     const controls = screen.getByTestId("session-timer-controls");
-    expect(controls).toHaveClass("hidden", "group-hover:flex");
+    expect(controls).toHaveClass("invisible", "group-hover:visible");
     // Out of the pill's width, off its right edge: shown, they never widen
     // the centred pill, so the face doesn't slide and Pause or -1m never
     // comes in under a pointer on its way to it. The pill keeps their room
@@ -1028,6 +1032,33 @@ describe("at 1440 x 900, with a mouse", () => {
     expect(sessionTimerPillTop(48, pill, { top: 12, right: 640, bottom: 38, left: 400 })).toBe(56);
     // Crossing it: under it.
     expect(sessionTimerPillTop(0, pill, { top: 12, right: 700, bottom: 38, left: 600 })).toBe(46);
+  });
+
+  it("hangs a facilitator's controls on the side where they meet nothing, the right first", () => {
+    // "4:32 · Silent writing" centred on a 1024 px board, under the toolbar.
+    const pill = { top: 60, right: 605, bottom: 92, left: 419 };
+    const find = { top: 60, right: 1012, bottom: 104, left: 692 };
+    expect(sessionTimerControlsSide(60, pill, 148, [null, null])).toBe("right");
+    // The Find bar open: with a mouse (x 605-753) or on touch (605-805)
+    // they'd go under it. On the left, x 271-419 or 219-419, clear.
+    expect(sessionTimerControlsSide(60, pill, 148, [find])).toBe("left");
+    expect(sessionTimerControlsSide(60, pill, 200, [find])).toBe("left");
+    // At 1440 px the Find bar is well off to the right.
+    const wide = { ...pill, left: 627, right: 813 };
+    expect(sessionTimerControlsSide(60, wide, 148, [{ ...find, left: 1108, right: 1428 }])).toBe(
+      "right"
+    );
+    // A left that would go under the tool rail is no better: the right.
+    expect(sessionTimerControlsSide(60, pill, 148, [find], 300)).toBe("right");
+    // The guest board's presence chips on a 768 px tablet, x 554-756: the
+    // left (x 91-291) keeps the pill up top.
+    const tablet = { top: 12, right: 477, bottom: 58, left: 291 };
+    const chips = { top: 12, right: 756, bottom: 38, left: 554 };
+    expect(sessionTimerControlsSide(12, tablet, 200, [chips])).toBe("left");
+    expect(sessionTimerPillTop(0, { ...tablet, left: 91 }, chips)).toBe(12);
+    // Neither side clear: the pill and its controls step under the chips.
+    expect(sessionTimerControlsSide(12, tablet, 200, [chips], 120)).toBe("right");
+    expect(sessionTimerPillTop(0, { ...tablet, right: 677 }, chips)).toBe(46);
   });
 
   it("the sheet is the board's panel, starting a run from a preset, a length and a label", () => {
@@ -1181,6 +1212,66 @@ describe("at 1440 x 900, with a mouse", () => {
       renderHook(() => useSelectionActions(NO_SELECTION_ACTIONS, { allLocked: false })).result
         .current.pinTimer.available
     ).toBe(false);
+  });
+});
+
+describe("at 1024 x 768, with a mouse and the Find bar open", () => {
+  beforeEach(() => {
+    setScreen(1024, 768);
+    stubMedia((q) => q === "(pointer: fine)" || q === "(orientation: landscape)");
+  });
+
+  /** /canvas's stage: the board toolbar, the board, and the Find bar while it's open. */
+  function Stage({ find }: { find: boolean }) {
+    const ref = useRef<HTMLDivElement>(null);
+    return (
+      <div>
+        <div data-board-chrome="top" data-testid="top-chrome" />
+        <div ref={ref} data-testid="board">
+          <SessionTimerPill boardId={BOARD} viewportRef={ref} facilitator onOpen={() => {}} />
+        </div>
+        {find && <div data-find-bar="" data-testid="find-bar" />}
+      </div>
+    );
+  }
+
+  it("hangs its controls on the pill's left, clear of the Find bar, and back on its right as Find closes", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    asOwner();
+    act(() => void startBoardTimer(1_000, "Silent writing"));
+    // "4:32 · Silent writing", 186 px, centred under the toolbar: x 419-605.
+    // Its controls, 148 px with their gap. The Find bar: x 692-1012, from
+    // 60 px down, over the board.
+    const boxes: Record<string, DOMRect> = {
+      board: box(0, 0, 1024, 700),
+      "top-chrome": box(300, 12, 424, 40),
+      "session-timer-pill": box(419, 60, 186, 32),
+      "session-timer-controls": box(605, 59, 148, 34),
+      "find-bar": box(692, 60, 320, 44),
+    };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return boxes[this.dataset.testid ?? ""] ?? box(0, 0, 0, 0);
+    });
+    const { rerender } = render(<Stage find={false} />);
+    const controls = () => screen.getByTestId("session-timer-controls");
+    expect(pill().style.top).toBe("60px");
+    expect(controls()).toHaveAttribute("data-side", "right");
+    rerender(<Stage find />);
+    await act(async () => {});
+    // Time's up, they show (Stop and +1m to hand), and on the left (x
+    // 271-419), not under the Find bar. The pill stays where it was.
+    act(() => void vi.advanceTimersByTime(1_100));
+    expect(pill()).toHaveAttribute("data-state", "up");
+    expect(controls()).toHaveClass("visible", "right-full", "pr-1");
+    expect(controls()).not.toHaveClass("left-full");
+    expect(controls()).toHaveAttribute("data-side", "left");
+    expect(pill().style.top).toBe("60px");
+    rerender(<Stage find={false} />);
+    await act(async () => {});
+    expect(controls()).toHaveAttribute("data-side", "right");
+    expect(controls()).toHaveClass("left-full", "pl-1");
   });
 });
 
@@ -1343,6 +1434,66 @@ describe("on the guest board, on a 375 x 812 phone", () => {
     rerender(<GuestTop chips={false} />);
     await act(async () => {});
     expect(pill().style.top).toBe("12px");
+  });
+});
+
+describe("on the guest board, on a 768 x 1024 tablet", () => {
+  beforeEach(() => {
+    setScreen(768, 1024);
+    stubMedia((q) => q === "(pointer: coarse)");
+  });
+
+  it("a co-facilitator's controls hang clear of the presence chips at time's up, the pill staying up top", async () => {
+    asGuest(
+      ownerRecord({ timer: aTimer({ running: true, remainingMs: 0, label: "Silent writing" }) }),
+      "cofa"
+    );
+    // The host's chip and Bring all: x 554-756, 12-38 px down. The pill,
+    // 186 px centred: x 291-477. Its controls at 44 px, 200 with their gap.
+    const chips = box(554, 12, 202, 26);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.dataset.testid === "board") return box(0, 0, 768, 960);
+      if (this.hasAttribute("data-presence-cluster")) return chips;
+      if (this.dataset.testid === "session-timer-pill") return box(291, 12, 186, 46);
+      if (this.dataset.testid === "session-timer-controls") return box(477, 11, 200, 48);
+      return box(0, 0, 0, 0);
+    });
+    function Tablet() {
+      const ref = useRef<HTMLDivElement>(null);
+      return (
+        <div className="board-stage">
+          <div ref={ref} data-testid="board">
+            <SessionTimerPill boardId={BOARD} viewportRef={ref} facilitator onOpen={() => {}} />
+            <PresenceChips
+              members={[{ id: "owner", name: "Host", color: "var(--accent)" }]}
+              selfId="cofa"
+              followUserId={null}
+              setFollowUserId={() => {}}
+              camera={{ x: 0, y: 0, zoom: 1 }}
+              size={{ w: 768, h: 960 }}
+              broadcastFocus={() => {}}
+              selectionBbox={null}
+              selection={[]}
+              logActivity={() => {}}
+            />
+          </div>
+        </div>
+      );
+    }
+    render(<Tablet />);
+    await act(async () => {});
+    expect(pill()).toHaveAttribute("data-state", "up");
+    const controls = screen.getByTestId("session-timer-controls");
+    expect(controls).toHaveClass("visible");
+    // On the right they'd stand over the host's chip and Bring all: on
+    // the left (x 91-291), clear of them, the pill up top.
+    expect(controls).toHaveAttribute("data-side", "left");
+    expect(controls).toHaveClass("right-full", "pr-1");
+    expect(pill().style.top).toBe("12px");
+    const reach = { left: 291 - 200, right: 477 };
+    expect(reach.right <= chips.left || reach.left >= chips.right).toBe(true);
   });
 });
 
