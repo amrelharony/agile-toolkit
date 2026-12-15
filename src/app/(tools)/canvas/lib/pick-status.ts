@@ -63,10 +63,11 @@
  * only Move frame alone, Select more, a dot vote, private writing, a
  * Reconnect (which has no banner),
  * a timer's time up and a board note show here, as Select more's pill
- * always did; a dot vote's and private writing's give way to the
- * connector's banner, which
- * stands in the slot's place and shows only while it is empty (with a
- * mouse, the connector armed: Esc or the tool rail puts it away); on a
+ * always did; private writing's gives way to the connector's banner,
+ * which stands in the slot's place and shows only while it is empty (with
+ * a mouse, the connector armed: Esc or the tool rail puts it away). A dot
+ * vote's stays, the banner just above it (PR 17): its Reveal, Results or
+ * Done is the vote's one way on, and a vote outlasts a connector; on a
  * touch screen (a tablet) the connector's too, as the banner says click
  * and Esc and has no button, and the one sticky selected with who wrote
  * it (no hover there to say). A note shows on a viewer's board too. While
@@ -468,17 +469,18 @@ export function pickStatus(
     };
   }
   // Every width's, as Select more is: a wider screen has no other line
-  // for it. Not over a mouse's connector banner, in the slot's place.
+  // for it. Private writing's not over a mouse's connector banner, in the
+  // slot's place; a dot vote's is, the banner above it (WhiteboardCanvas).
   const mouseConnector = !touch && !!input.connector && !input.readOnly;
   // Private writing on first: a dot vote never runs with it. What it left
   // hidden waits under a vote.
   const writing =
     input.privateWriting && !mouseConnector ? privateWritingStatus(input.privateWriting) : null;
   if (writing && input.privateWriting?.on) return writing;
-  const vote = input.dotVote && !mouseConnector ? dotVoteStatus(input.dotVote) : null;
+  const vote = input.dotVote ? dotVoteStatus(input.dotVote) : null;
   if (vote) return vote;
   if (writing) return writing;
-  const waiting = mouseConnector ? null : dotVoteWaiting(input.dotVote);
+  const waiting = dotVoteWaiting(input.dotVote);
   // A touch screen wider than a phone (a tablet) has no hover to say who
   // wrote a sticky, so the one selected says it here, as on a phone.
   const authorHere = touch && input.selectionCount === 1 && !!input.selectionAuthor;

@@ -106,6 +106,7 @@ import {
 import { useBoardSessionHost } from "@/app/(tools)/canvas/hooks/use-board-session";
 import {
   STAMP_SETTLE_MS,
+  endBoardDotVote,
   openDotVoteSheet,
   revealBoardDotVote,
   startBoardDotVote,
@@ -118,6 +119,10 @@ import {
 import { dismissBoardNote, getBoardNote } from "@/app/(tools)/canvas/lib/board-note";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
+import {
+  CONNECTOR_BANNER_ABOVE_SLOT,
+  CONNECTOR_BANNER_PLACE,
+} from "@/app/(tools)/canvas/components/canvas-overlays";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
@@ -1142,7 +1147,7 @@ describe("on the board", () => {
       expect(vote()).toBeUndefined();
     });
 
-    it("the connector's banner shows over the vote while the tool is armed", async () => {
+    it("the connector's banner shows just above the vote while the tool is armed, the vote's button still there (PR 17)", async () => {
       const { channel } = openBoard();
       await run(channel, 30);
       act(
@@ -1151,12 +1156,35 @@ describe("on the board", () => {
       );
       expect(slot()).toHaveAttribute("data-status", "dotVote");
       act(() => useCanvasStore.getState().setTool("connector"));
-      expect(screen.getByTestId("connector-banner")).toHaveTextContent(
-        "Click the source object, then click the target"
-      );
+      const banner = screen.getByTestId("connector-banner");
+      expect(banner).toHaveTextContent("Click the source object, then click the target");
+      // Above the slot, never in its place: Reveal is the vote's way on.
+      expect(banner.className).toContain(CONNECTOR_BANNER_ABOVE_SLOT);
+      expect(banner.className).not.toContain(CONNECTOR_BANNER_PLACE);
+      expect(slot()).toHaveAttribute("data-status", "dotVote");
+      fireEvent.click(within(slot()).getByRole("button", { name: /^Reveal/ }));
+      await run(channel, 30);
+      expect(vote()?.revealed).toBe(true);
+      expect(slot()).toHaveAttribute("data-status", "dotVote");
+      expect(within(slot()).getByRole("button", { name: /^Results/ })).toBeInTheDocument();
+      expect(screen.getByTestId("connector-banner")).toBeInTheDocument();
       act(() => useCanvasStore.getState().setTool("select"));
       expect(screen.queryByTestId("connector-banner")).toBeNull();
       expect(slot()).toHaveAttribute("data-status", "dotVote");
+    });
+
+    it("the connector's banner takes the slot's place again once the vote ends", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(
+        () =>
+          void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
+      );
+      act(() => useCanvasStore.getState().setTool("connector"));
+      act(() => void endBoardDotVote());
+      await run(channel, 30);
+      expect(screen.queryByTestId("board-status-slot")).toBeNull();
+      expect(screen.getByTestId("connector-banner").className).toContain(CONNECTOR_BANNER_PLACE);
     });
 
     it("Dot vote… from the object menu or the bar's ⋯ leaves focus in the sheet", async () => {
