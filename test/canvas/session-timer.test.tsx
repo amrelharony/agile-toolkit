@@ -106,6 +106,8 @@ import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-ho
 import { ToolbarTop } from "@/app/(tools)/canvas/components/toolbar-top";
 import { BoardContextMenu } from "@/app/(tools)/canvas/components/board-context-menu";
 import {
+  SESSION_TIMER_PILL_MAX,
+  SESSION_TIMER_PILL_MAX_WITH_CONTROLS,
   SESSION_TIMER_PILL_PLACE,
   SESSION_TIMER_TAKE_NAME,
   SessionTimerPill,
@@ -639,6 +641,9 @@ describe("the pill", () => {
     expect(pill().querySelector("svg")).not.toBeNull();
     expect(within(pill()).queryAllByRole("button")).toEqual([]);
     expect(pill()).toHaveAttribute("data-state", "paused");
+    // With no controls beside it, up to the board less a margin.
+    expect(pill()).toHaveClass(SESSION_TIMER_PILL_MAX);
+    expect(pill()).not.toHaveClass(...SESSION_TIMER_PILL_MAX_WITH_CONTROLS.split(" "));
   });
 
   it("counts down each second it runs", () => {
@@ -806,7 +811,15 @@ describe("at 1440 x 900, with a mouse", () => {
     expect(pill()).toHaveClass(...SESSION_TIMER_PILL_PLACE.split(" "));
     expect(pill()).toHaveClass("inset-x-0", "mx-auto", "w-max");
     expect(pill().style.top).toBe("60px");
-    expect(screen.getByTestId("session-timer-controls")).toHaveClass("hidden", "group-hover:flex");
+    const controls = screen.getByTestId("session-timer-controls");
+    expect(controls).toHaveClass("hidden", "group-hover:flex");
+    // Out of the pill's width, off its right edge: shown, they never widen
+    // the centred pill, so the face doesn't slide and Pause or -1m never
+    // comes in under a pointer on its way to it. The pill keeps their room
+    // on both sides, so they stay on the board.
+    expect(controls).toHaveClass("absolute", "left-full", "pl-1");
+    expect(pill()).toHaveClass(...SESSION_TIMER_PILL_MAX_WITH_CONTROLS.split(" "));
+    expect(pill()).not.toHaveClass(SESSION_TIMER_PILL_MAX);
     // 28 px for a mouse, 44 on touch.
     const plus = within(pill()).getByRole("button", { name: SESSION_TIMER_ADD_NAME });
     expect(plus).toHaveClass(

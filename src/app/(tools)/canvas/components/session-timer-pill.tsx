@@ -28,14 +28,26 @@ export function sessionTimerPillTop(chromeTop: number): number {
 }
 
 /**
- * Centred under the board's top chrome. As wide as it says, up to the
- * board less a margin; on a compact board no wider than the room between
- * the bottom row's ends, kept the same on both sides (the larger of the
- * two), so it stays clear of Amr's corner on a landscape phone, where he
- * comes down beside the top bar.
+ * Centred under the board's top chrome, as wide as it says. On a compact
+ * board no wider than the room between the bottom row's ends, kept the
+ * same on both sides (the larger of the two), so it stays clear of Amr's
+ * corner on a landscape phone, where he comes down beside the top bar.
+ * Elsewhere up to the board less a margin (SESSION_TIMER_PILL_MAX), and
+ * a facilitator's less the room its controls take beside it.
  */
 export const SESSION_TIMER_PILL_PLACE =
-  "absolute inset-x-0 mx-auto w-max max-w-[calc(100%-1.5rem)] compact-board:!max-w-[calc(100%-2*max(var(--board-row-left,0.5rem),var(--board-row-right,0.5rem)))]";
+  "absolute inset-x-0 mx-auto w-max compact-board:!max-w-[calc(100%-2*max(var(--board-row-left,0.5rem),var(--board-row-right,0.5rem)))]";
+
+/** Everyone else's pill: up to the board less a margin. */
+export const SESSION_TIMER_PILL_MAX = "max-w-[calc(100%-1.5rem)]";
+
+/**
+ * A facilitator's: its controls hang off its right edge (about 9rem with
+ * a mouse, 12.5rem at 44 px on touch), so a pill centred on the board
+ * keeps that room on both sides, and they stay on the board.
+ */
+export const SESSION_TIMER_PILL_MAX_WITH_CONTROLS =
+  "max-w-[max(8rem,calc(100%-19.5rem))] pointer-coarse:max-w-[max(8rem,calc(100%-26.5rem))]";
 
 /** -1m's name, said out in full after what it shows (WCAG 2.5.3), as +1m's is. */
 export const SESSION_TIMER_TAKE_NAME = "−1m, take a minute off the session timer";
@@ -92,8 +104,11 @@ function Control({
  * (session-timer-sheet: a new run, and the controls at 44 px), with
  * Pause (or Resume), -1m, +1m and Stop beside it as the pointer rests on
  * it or focus comes into it (Tab, natively: BOARD_PANEL_ATTR), and always
- * while its time is up. A compact board keeps them to the sheet, a tap on
- * the pill away. Everyone else's pill is the time alone.
+ * while its time is up. They hang off its right edge, out of its width:
+ * in it, they'd widen the centred pill both ways as they came and slide
+ * Pause or -1m under a pointer on its way to the face. A compact board
+ * keeps them to the sheet, a tap on the pill away. Everyone else's pill
+ * is the time alone.
  *
  * Colours only from the theme; its one transition is the red coming and
  * going, off with reduced motion.
@@ -148,6 +163,7 @@ export function SessionTimerPill({
       {...{ [BOARD_PANEL_ATTR]: "" }}
       className={cn(
         SESSION_TIMER_PILL_PLACE,
+        facilitator ? SESSION_TIMER_PILL_MAX_WITH_CONTROLS : SESSION_TIMER_PILL_MAX,
         "group flex items-center rounded-full border bg-card/95 shadow-lg backdrop-blur-sm transition-colors motion-reduce:transition-none",
         up ? "border-danger text-danger" : "border-border text-text"
       )}
@@ -177,32 +193,42 @@ export function SessionTimerPill({
         </div>
       )}
       {facilitator && (
+        // Beside the pill, never in it, so the face stays where the
+        // pointer found it. The 4 px bridge (pl-1) keeps a pointer
+        // crossing to them over the pill's group, so they stay shown.
         <div
           data-testid="session-timer-controls"
           className={cn(
-            "relative shrink-0 items-center gap-0.5 pr-1",
+            "absolute -inset-y-px left-full items-center pl-1",
             up ? "flex" : "hidden group-hover:flex group-focus-within:flex",
             "compact-board:!hidden"
           )}
         >
-          {!up &&
-            (paused ? (
-              <Control name="Resume the session timer" icon={Play} onClick={resumeBoardTimer} />
-            ) : (
-              <Control name="Pause the session timer" icon={Pause} onClick={pauseBoardTimer} />
-            ))}
-          <Control
-            name={SESSION_TIMER_TAKE_NAME}
-            text="−1m"
-            disabled={up}
-            onClick={() => nudgeBoardTimer(-SESSION_TIMER_STEP_MS)}
-          />
-          <Control
-            name={SESSION_TIMER_ADD_NAME}
-            text="+1m"
-            onClick={() => nudgeBoardTimer(SESSION_TIMER_STEP_MS)}
-          />
-          <Control name="Stop the session timer" icon={Square} onClick={stopBoardTimer} />
+          <div
+            className={cn(
+              "flex h-full items-center gap-0.5 rounded-full border bg-card/95 px-1 shadow-lg backdrop-blur-sm",
+              up ? "border-danger" : "border-border"
+            )}
+          >
+            {!up &&
+              (paused ? (
+                <Control name="Resume the session timer" icon={Play} onClick={resumeBoardTimer} />
+              ) : (
+                <Control name="Pause the session timer" icon={Pause} onClick={pauseBoardTimer} />
+              ))}
+            <Control
+              name={SESSION_TIMER_TAKE_NAME}
+              text="−1m"
+              disabled={up}
+              onClick={() => nudgeBoardTimer(-SESSION_TIMER_STEP_MS)}
+            />
+            <Control
+              name={SESSION_TIMER_ADD_NAME}
+              text="+1m"
+              onClick={() => nudgeBoardTimer(SESSION_TIMER_STEP_MS)}
+            />
+            <Control name="Stop the session timer" icon={Square} onClick={stopBoardTimer} />
+          </div>
         </div>
       )}
     </div>
