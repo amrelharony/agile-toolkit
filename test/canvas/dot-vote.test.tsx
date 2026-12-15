@@ -712,7 +712,7 @@ describe("on the board", () => {
   afterEach(() => restoreLayout());
 
   /** The board on a fake room, as its owner, or a guest of the owner on it. */
-  function openBoard(opts: { as?: "owner" | "cora" | "vic"; bottomRow?: boolean } = {}) {
+  function openBoard(opts: { as?: "owner" | "cora" | "vic" | "eve"; bottomRow?: boolean } = {}) {
     const me = opts.as ?? "owner";
     // Frames as timeouts: the bottom row's focus waits for one.
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) =>
@@ -730,11 +730,12 @@ describe("on the board", () => {
     render(
       <BoardPortalHost>
         {guest ? (
+          // Eve: a guest who edits.
           <WhiteboardCanvas
             boardId={BOARD}
             isGuest
             ownerId="owner"
-            readOnly
+            readOnly={me !== "eve"}
             canComment={me === "cora"}
           />
         ) : (
@@ -742,7 +743,11 @@ describe("on the board", () => {
         )}
         {opts.bottomRow && (
           <BoardBottomRow side="right">
-            <BottomRowBar role={guest ? (me === "cora" ? "commenter" : "viewer") : "editor"} />
+            <BottomRowBar
+              role={
+                me === "owner" || me === "eve" ? "editor" : me === "cora" ? "commenter" : "viewer"
+              }
+            />
           </BoardBottomRow>
         )}
       </BoardPortalHost>
@@ -1182,7 +1187,22 @@ describe("on the board", () => {
       stubMedia((q) => q === "(pointer: coarse)");
     });
 
-    it("voting is a mode: the selection bar steps aside, the slot has the status and its button", async () => {
+    it("voting is a mode: the selection bar steps aside until Done, the slot has the status", async () => {
+      const { channel } = openBoard({ as: "eve", bottomRow: true });
+      const owner = sessionPeer("owner", channel, ownerRecord());
+      await run(channel, 30);
+      act(() => useCanvasStore.getState().setSelection(["a"]));
+      expect(screen.getByTestId("selection-action-bar")).toBeTruthy();
+      owner.sendSession({ ...ownerRecord({ vote: aVote() }), updatedAt: 2000 });
+      await run(channel, 30);
+      expect(screen.queryByTestId("selection-action-bar")).toBeNull();
+      expect(screen.getByTestId("thumb-dock")).toBeTruthy();
+      expect(slot()).toHaveAttribute("data-status", "dotVote");
+      fireEvent.click(within(slot()).getByRole("button", { name: "Done voting" }));
+      expect(screen.getByTestId("selection-action-bar")).toBeTruthy();
+    });
+
+    it("a facilitator keeps the selection bar while the room votes; the slot has Reveal", async () => {
       const { channel } = openBoard({ bottomRow: true });
       await run(channel, 30);
       act(() => useCanvasStore.getState().setSelection(["a"]));
@@ -1191,10 +1211,10 @@ describe("on the board", () => {
         () =>
           void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
       );
-      expect(screen.queryByTestId("selection-action-bar")).toBeNull();
-      expect(screen.getByTestId("thumb-dock")).toBeTruthy();
+      expect(screen.getByTestId("selection-action-bar")).toBeTruthy();
       expect(slot()).toHaveAttribute("data-status", "dotVote");
       expect(slot()).toHaveTextContent("0 of 1 voted · 3 left");
+      expect(within(slot()).getByRole("button", { name: "Reveal everyone's votes" })).toBeTruthy();
       // A fingertip's 44 px for each dot button, at any zoom, grown into
       // its own note: to the left, and never more than its 12 px inset
       // under it, so never out over the next note.
