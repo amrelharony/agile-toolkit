@@ -107,6 +107,9 @@ import { ToolbarTop } from "@/app/(tools)/canvas/components/toolbar-top";
 import { BoardContextMenu } from "@/app/(tools)/canvas/components/board-context-menu";
 import { PresenceChips } from "@/app/(tools)/canvas/components/canvas-overlays";
 import {
+  NO_ASIDE,
+  PILL_ASIDE_MIN_W,
+  SESSION_TIMER_ASIDE_VAR,
   SESSION_TIMER_PILL_BESIDE_AMR,
   SESSION_TIMER_PILL_COMPACT,
   SESSION_TIMER_PILL_MAX,
@@ -115,6 +118,7 @@ import {
   SESSION_TIMER_TAKE_NAME,
   SessionTimerPill,
   sessionTimerControlsSide,
+  sessionTimerPillAside,
   sessionTimerPillTop,
 } from "@/app/(tools)/canvas/components/session-timer-pill";
 import { SessionTimerSheet } from "@/app/(tools)/canvas/components/session-timer-sheet";
@@ -1308,6 +1312,108 @@ describe("at 1024 x 768, with a mouse and the Find bar open", () => {
     await act(async () => {});
     expect(controls()).toHaveAttribute("data-side", "right");
     expect(controls()).toHaveClass("left-full", "pl-1");
+  });
+});
+
+describe("at 1024 x 768, with a mouse and a panel open on the right", () => {
+  beforeEach(() => {
+    setScreen(1024, 768);
+    stubMedia((q) => q === "(pointer: fine)" || q === "(orientation: landscape)");
+  });
+
+  it("is centred in the room a side sheet leaves over its row, or the board's whole width", () => {
+    // The Session timer, Dot vote or Private writing panel: right-3 top-20,
+    // 20rem wide, x 692-1012 on a 1024 px board, from 80 px down.
+    const panel = { top: 80, right: 1012, bottom: 756, left: 692 };
+    expect(sessionTimerPillAside(1024, 60, 32, [])).toEqual(NO_ASIDE);
+    expect(sessionTimerPillAside(1024, 60, 32, [null])).toEqual(NO_ASIDE);
+    // Left of it, with a gap: x 0-684, its middle at 342.
+    expect(sessionTimerPillAside(1024, 60, 32, [panel])).toEqual({ left: 0, right: 340 });
+    // A sheet that stands below the pill's row leaves it be.
+    expect(sessionTimerPillAside(1024, 60, 32, [{ ...panel, top: 120 }])).toEqual(NO_ASIDE);
+    // A landscape phone's side sheet on the left, away from Amr: right of it.
+    expect(
+      sessionTimerPillAside(812, 60, 44, [{ top: 0, right: 380, bottom: 375, left: 60 }])
+    ).toEqual({ left: 388, right: 0 });
+    // Too little room beside it to be worth it: the board's centre.
+    expect(sessionTimerPillAside(400, 60, 32, [{ ...panel, left: 100, right: 390 }])).toEqual(
+      NO_ASIDE
+    );
+    expect(PILL_ASIDE_MIN_W).toBe(160);
+  });
+
+  /** /canvas's stage, and the board's one sheet as a panel while it's open. */
+  function Stage() {
+    const ref = useRef<HTMLDivElement>(null);
+    const open = useBoardChromeStore((s) => s.sheet !== null);
+    return (
+      <div>
+        <div>
+          <div data-board-chrome="top" data-testid="top-chrome" />
+          <div ref={ref} data-testid="board">
+            <SessionTimerPill boardId={BOARD} viewportRef={ref} facilitator onOpen={() => {}} />
+          </div>
+        </div>
+        {open && <div data-sheet-placement="panel" data-testid="panel" />}
+      </div>
+    );
+  }
+
+  it("stands left of an open panel with its controls, not under it, and back in the middle as it closes", async () => {
+    asOwner();
+    act(() => void startBoardTimer(300_000, "Silent writing"));
+    // "4:32 · Silent writing", 186 px: centred on the board, x 419-605,
+    // its controls (148 px with their gap) x 605-753, under the panel
+    // (x 692-1012). Centred left of it (x 0-684): x 249-435, and 435-583.
+    const pillBox = () =>
+      pill().style.right === "340px" ? box(249, 60, 186, 32) : box(419, 60, 186, 32);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      switch (this.dataset.testid) {
+        case "board":
+          return box(0, 0, 1024, 700);
+        case "top-chrome":
+          return box(300, 12, 424, 40);
+        case "session-timer-pill":
+          return pillBox();
+        case "session-timer-controls":
+          return box(pillBox().right, 59, 148, 34);
+        case "panel":
+          return box(692, 80, 320, 676);
+        default:
+          return box(0, 0, 0, 0);
+      }
+    });
+    render(<Stage />);
+    expect(pill().style.top).toBe("60px");
+    expect(pill().style.right).toBe("");
+    expect(pill().style.getPropertyValue(SESSION_TIMER_ASIDE_VAR)).toBe("");
+    act(() => useBoardChromeStore.getState().openSheet("sessionTimer"));
+    await act(async () => {});
+    // Centred in the room the panel leaves: inline left and right over
+    // inset-x-0, and its cap less the room the panel takes.
+    expect(pill().style.left).toBe("0px");
+    expect(pill().style.right).toBe("340px");
+    expect(pill().style.getPropertyValue(SESSION_TIMER_ASIDE_VAR)).toBe("340px");
+    expect(pill()).toHaveClass(...SESSION_TIMER_PILL_MAX_WITH_CONTROLS.split(" "));
+    expect(SESSION_TIMER_PILL_MAX_WITH_CONTROLS).toContain(
+      `calc(100%-19.5rem-var(${SESSION_TIMER_ASIDE_VAR},0px))`
+    );
+    for (const cap of [SESSION_TIMER_PILL_MAX, SESSION_TIMER_PILL_COMPACT]) {
+      expect(cap).toContain(`var(${SESSION_TIMER_ASIDE_VAR},0px)`);
+    }
+    // Its controls still hang on its right, now clear of the panel.
+    const controls = screen.getByTestId("session-timer-controls");
+    expect(controls).toHaveAttribute("data-side", "right");
+    expect(pillBox().right + 148).toBeLessThan(692);
+    expect(pill().style.top).toBe("60px");
+    // Closed: back in the board's middle.
+    act(() => useBoardChromeStore.getState().closeSheet());
+    await act(async () => {});
+    expect(pill().style.right).toBe("");
+    expect(pill().style.left).toBe("");
+    expect(pill().style.getPropertyValue(SESSION_TIMER_ASIDE_VAR)).toBe("");
   });
 });
 
