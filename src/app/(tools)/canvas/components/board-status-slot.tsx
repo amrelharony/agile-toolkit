@@ -19,6 +19,8 @@ import { BOARD_Z } from "../lib/layers";
 import { toolDef } from "../lib/tool-catalog";
 import { holdBoardNote, releaseBoardNote, type BoardNote } from "../lib/board-note";
 import { pickStatus, type BoardStatus, type BoardStatusId } from "../lib/pick-status";
+import { useSecondTicks } from "../hooks/use-session-timer";
+import { formatTimerLeft } from "@/lib/whiteboard/session-timer";
 import { CONNECTOR_BANNER_PLACE } from "./canvas-overlays";
 
 /** The slot's width: its text's, kept inside the board (see below). */
@@ -75,6 +77,11 @@ export function useBoardStatus(params: {
   presenting: boolean;
   /** A timer's time just ran out (hooks/use-timer-alarm): its label. */
   timesUp?: { label: string } | null;
+  /**
+   * The session timer's last minute, or just up, for a facilitator
+   * (hooks/use-session-timer's useSessionTimerStatus).
+   */
+  sessionTimer?: { leftMs: number; endsAt: number | null } | null;
   /** The board's note showing (lib/board-note's useBoardNote). */
   note?: BoardNote | null;
 }): BoardStatus | null {
@@ -89,6 +96,7 @@ export function useBoardStatus(params: {
     selectionAuthor = null,
     presenting,
     timesUp = null,
+    sessionTimer = null,
     note = null,
   } = params;
   const compact = useCompactBoard();
@@ -119,6 +127,7 @@ export function useBoardStatus(params: {
           tagFilter,
           presenting,
           timesUp,
+          sessionTimer,
           note: note
             ? {
                 text: note.text,
@@ -146,6 +155,7 @@ export function useBoardStatus(params: {
       tagFilter,
       presenting,
       timesUp,
+      sessionTimer,
       note,
       compact,
       coarse,
@@ -198,6 +208,12 @@ export function useSayBoardStatus(status: BoardStatus | null, note: BoardNote | 
     },
     []
   );
+}
+
+/** A status's clock (BoardStatus's `countdown`), counted down each second here, not by the board. */
+function Countdown({ endsAt }: { endsAt: number }) {
+  useSecondTicks(endsAt);
+  return <span className="tabular-nums">{formatTimerLeft(endsAt - Date.now())}</span>;
 }
 
 /**
@@ -315,7 +331,7 @@ export function BoardStatusSlot({
           note ? "min-w-0 max-w-[28rem] my-1.5 line-clamp-2 break-words" : "min-w-0 truncate"
         }
       >
-        {status.text}
+        {status.countdown === undefined ? status.text : <Countdown endsAt={status.countdown} />}
       </span>
       <button
         // Each status its own: focus never stays on a button whose words

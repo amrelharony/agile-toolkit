@@ -12,9 +12,20 @@
  *   5. following someone
  *   6. a spotlight from someone
  *   7. Move frame alone, waiting for the frame's drag
- *   8. Select more, or what is selected
- *   9. a tool armed
- *  10. a tag filter
+ *   8. Select more
+ *   9. the session timer's last minute, for a facilitator (PR 14)
+ *  10. what is selected
+ *  11. a tool armed
+ *  12. a tag filter
+ *
+ * The session timer's last minute ("0:42 · +1m") comes under the modes
+ * whose one way out on a compact board is the slot's button (following,
+ * a spotlight, Move frame alone, Select more: a minute without it would
+ * strand them), and under a timer object's time's up and a board note,
+ * which last seconds and answer something just done; it comes over the
+ * selection, an armed tool and a tag filter, which last and have other
+ * ways out (a tap on bare board, the dock, the tag row), while the minute
+ * runs out once.
  *
  * Each has one action (Cancel, Stop, +1m, OK, Done, Clear). Wider
  * screens keep their own banner, pill and chips, so there only Move frame
@@ -27,6 +38,8 @@
  *
  * Pure: the slot works the input out and announces what this returns.
  */
+
+import { formatTimerLeft } from "@/lib/whiteboard/session-timer";
 
 /** What the board is doing, as the slot reads it. */
 export interface BoardStatusInput {
@@ -60,6 +73,13 @@ export interface BoardStatusInput {
   /** A timer's time just ran out: its label ("" for none). */
   timesUp?: { label: string } | null;
   /**
+   * The board's session timer in its last minute, or just up, for a
+   * facilitator (hooks/use-session-timer's useSessionTimerStatus, which
+   * decides when and for whom): the time left (0: up), and while it runs
+   * the moment it ends on this client's clock, for the slot to count to.
+   */
+  sessionTimer?: { leftMs: number; endsAt: number | null } | null;
+  /**
    * A board note (lib/board-note): its words, and its button's label and
    * name in place of OK.
    */
@@ -82,6 +102,7 @@ export type BoardStatusId =
   | "spotlight"
   | "frameAlone"
   | "selectMore"
+  | "sessionTimer"
   | "selection"
   | "tool"
   | "tagFilter";
@@ -100,6 +121,11 @@ export interface BoardStatus {
    * a live region of its own speaks already (the selection, the mic).
    */
   announce: string | null;
+  /**
+   * A clock the slot counts down each second in place of `text` (the
+   * session timer's): when it reaches zero, on this client's clock (ms).
+   */
+  countdown?: number;
 }
 
 /** What the board's live region says as Select more turns on. */
@@ -108,6 +134,9 @@ export const SELECT_MORE_ANNOUNCEMENT = "Selecting more. Tap objects to add them
 function plural(n: number, one: string): string {
   return `${n} ${one}${n === 1 ? "" : "s"}`;
 }
+
+/** The session timer's +1m, named in full (WCAG 2.5.3: it starts with what it shows). */
+export const SESSION_TIMER_ADD_NAME = "+1m, add a minute to the session timer";
 
 /** The status to show, or null for none. */
 export function pickStatus(
@@ -206,6 +235,20 @@ export function pickStatus(
           : "Selecting more",
       action: { label: "Done", name: "Done" },
       announce: SELECT_MORE_ANNOUNCEMENT,
+    };
+  }
+  // A facilitator's: the board passes it only to one, on a compact board
+  // (where the pill's own +1m is a tap away in its sheet), never while
+  // presenting. Its time's up is said by its alarm (use-session-timer),
+  // its countdown never: a second's change would talk over the board.
+  if (compact && input.sessionTimer) {
+    const { leftMs, endsAt } = input.sessionTimer;
+    return {
+      id: "sessionTimer",
+      text: leftMs > 0 ? formatTimerLeft(leftMs) : "Time's up",
+      action: { label: "+1m", name: SESSION_TIMER_ADD_NAME },
+      announce: leftMs > 0 ? "Under a minute left on the session timer" : null,
+      ...(leftMs > 0 && endsAt !== null ? { countdown: endsAt } : {}),
     };
   }
   // A touch screen wider than a phone (a tablet) has no hover to say who

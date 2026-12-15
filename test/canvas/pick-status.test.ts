@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   pickStatus,
   SELECT_MORE_ANNOUNCEMENT,
+  SESSION_TIMER_ADD_NAME,
   type BoardStatusInput,
 } from "@/app/(tools)/canvas/lib/pick-status";
 
@@ -424,5 +425,103 @@ describe("pickStatus for Move frame alone (Canvas round 2, PR 10)", () => {
   it("shows on wider screens too, but not for a viewer", () => {
     expect(pickStatus({ ...NONE, frameAlone: true }, { compact: false })?.id).toBe("frameAlone");
     expect(pickStatus({ ...NONE, frameAlone: true, readOnly: true }, compact)).toBeNull();
+  });
+});
+
+describe("pickStatus for the session timer's last minute (Canvas round 2, PR 14)", () => {
+  const sessionTimer = { leftMs: 42_000, endsAt: 1_000_042_000 };
+
+  it("says the time left with +1m, counted down by the slot, and says it once", () => {
+    expect(pickStatus({ ...NONE, sessionTimer }, compact)).toEqual({
+      id: "sessionTimer",
+      text: "0:42",
+      action: { label: "+1m", name: SESSION_TIMER_ADD_NAME },
+      announce: "Under a minute left on the session timer",
+      countdown: 1_000_042_000,
+    });
+    // Paused: the time it stands at, nothing to count.
+    expect(
+      pickStatus({ ...NONE, sessionTimer: { leftMs: 42_000, endsAt: null } }, compact)
+    ).toEqual(expect.not.objectContaining({ countdown: expect.anything() }));
+    // Its time up: its alarm says so, not the slot.
+    expect(pickStatus({ ...NONE, sessionTimer: { leftMs: 0, endsAt: 1 } }, compact)).toMatchObject({
+      text: "Time's up",
+      action: { label: "+1m" },
+      announce: null,
+    });
+    expect(
+      pickStatus({ ...NONE, sessionTimer: { leftMs: 0, endsAt: 1 } }, compact)
+    ).not.toHaveProperty("countdown");
+  });
+
+  it("names its button starting with what it says (WCAG 2.5.3)", () => {
+    const { label, name } = pickStatus({ ...NONE, sessionTimer }, compact)!.action;
+    expect(name.startsWith(label)).toBe(true);
+  });
+
+  it("comes under a time up, a note and the modes the slot ends, over the selection, a tool and a tag filter", () => {
+    // The choice (and why) is in lib/pick-status's comment: the minute
+    // runs out once, so it outranks what lasts and has other ways out
+    // (the armed tool first of all), and gives way to what lasts seconds
+    // or would be stranded without the slot's button.
+    const order: string[] = [];
+    let input: BoardStatusInput = {
+      ...ALL,
+      reconnect: "end",
+      timesUp: { label: "Retro" },
+      note: { text: "Already tidy" },
+      frameAlone: true,
+      sessionTimer,
+    };
+    const clear: Record<string, Partial<BoardStatusInput>> = {
+      reconnect: { reconnect: null },
+      connector: { connector: null },
+      voice: { voice: null },
+      timesUp: { timesUp: null },
+      note: { note: null },
+      following: { following: null },
+      spotlight: { spotlight: false },
+      frameAlone: { frameAlone: false },
+      selectMore: { selectMore: false },
+      sessionTimer: { sessionTimer: null },
+      selection: { selectionCount: 0 },
+      tool: { armedTool: null },
+      tagFilter: { tagFilter: [] },
+    };
+    for (;;) {
+      const status = pickStatus(input, compact);
+      if (!status) break;
+      order.push(status.id);
+      input = { ...input, ...clear[status.id] };
+    }
+    expect(order).toEqual([
+      "reconnect",
+      "connector",
+      "voice",
+      "timesUp",
+      "note",
+      "following",
+      "spotlight",
+      "frameAlone",
+      "selectMore",
+      "sessionTimer",
+      "selection",
+      "tool",
+      "tagFilter",
+    ]);
+    // Over the armed tool, which it outranks above all.
+    expect(pickStatus({ ...NONE, armedTool: "Pen", sessionTimer }, compact)?.id).toBe(
+      "sessionTimer"
+    );
+  });
+
+  it("is a compact board's only: wider screens have the pill's own +1m; never over the slides", () => {
+    expect(pickStatus({ ...NONE, sessionTimer }, { compact: false })).toBeNull();
+    expect(pickStatus({ ...NONE, sessionTimer }, { compact: false, coarse: true })).toBeNull();
+    expect(pickStatus({ ...NONE, sessionTimer, presenting: true }, compact)).toBeNull();
+  });
+
+  it("shows for a co-facilitator who is a viewer: the board decides who gets it", () => {
+    expect(pickStatus({ ...NONE, readOnly: true, sessionTimer }, compact)?.id).toBe("sessionTimer");
   });
 });
