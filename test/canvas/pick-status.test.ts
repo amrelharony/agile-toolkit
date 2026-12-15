@@ -536,11 +536,11 @@ describe("pickStatus for a dot vote (Canvas round 2, PR 15)", () => {
     voting: true,
     left: 2,
     voted: 1,
-    present: 3,
+    voters: 3,
     revealed: false,
   };
   /** A facilitator who votes too. */
-  const facilitator: DotVoteStatusInput = { ...voter, facilitator: true, voted: 8, present: 12 };
+  const facilitator: DotVoteStatusInput = { ...voter, facilitator: true, voted: 8, voters: 12 };
 
   it("a voter's dots left, with Done, said once as it reaches them", () => {
     expect(pickStatus({ ...NONE, dotVote: voter }, compact)).toEqual({

@@ -65,6 +65,7 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 import {
   chooseStamper,
   countedDots,
+  dotVoteTurnout,
   newDotVote,
   rankByVotes,
   readBallotMessage,
@@ -392,6 +393,8 @@ describe("a ballot", () => {
       b: 10,
     });
     expect(readBallotMessage(msg({ edits: true }))?.edits).toBe(true);
+    expect(readBallotMessage(msg({ done: true }))?.done).toBe(true);
+    expect(readBallotMessage(msg({ done: "yes" }))).not.toHaveProperty("done");
     const many = Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`s${i}`, 1]));
     for (const raw of [
       null,
@@ -467,6 +470,41 @@ describe("a ballot", () => {
     expect(ranked).toEqual(["b", "a", "d", "c"]);
     expect(topVoted(ranked, totals, 3)).toEqual(["b", "a", "d", "c"]);
     expect(topVoted(["b", "a"], totals, 3)).toEqual(["b", "a"]);
+  });
+
+  it("counts who voted of those who can: Done or every dot placed, never a viewer", () => {
+    const scope = new Set(["a", "b", "c"]);
+    const v = { budget: 3, stacking: true };
+    const ballots = new Map<string, { dots: Record<string, number>; done?: boolean }>([
+      // Every dot placed.
+      ["sam", { dots: { a: 2, b: 1 } }],
+      // 1 of 3 placed, still choosing.
+      ["ana", { dots: { c: 1 } }],
+      // Done with 2.
+      ["kim", { dots: { a: 2 }, done: true }],
+      // Heartbeat only: a voter who hasn't placed one yet.
+      ["lee", { dots: {} }],
+      // Gone without voting: not waited for.
+      ["gone", { dots: { a: 1 } }],
+      // Gone after voting: their dots count.
+      ["left", { dots: {}, done: true }],
+    ]);
+    // Here: a viewer (no ballot, never waited for) too.
+    const present = new Set(["owner", "sam", "ana", "kim", "lee", "viewer"]);
+    expect(dotVoteTurnout(ballots, v, scope, { present, self: "owner" })).toEqual({
+      voted: 3,
+      of: 6,
+    });
+    // A facilitator who doesn't vote isn't one of them.
+    expect(dotVoteTurnout(ballots, v, scope, { present, self: null }).of).toBe(5);
+    // Stacking off with 2 stickies: 2 dots is all that can be placed.
+    const two = new Set(["a", "b"]);
+    const off = { budget: 3, stacking: false };
+    const placed = new Map([["sam", { dots: { a: 1, b: 1 } }]]);
+    expect(dotVoteTurnout(placed, off, two, { present: new Set(["sam"]) })).toEqual({
+      voted: 1,
+      of: 1,
+    });
   });
 });
 
@@ -752,7 +790,11 @@ describe("on the board", () => {
       expect(useCanvasStore.getState().selection).toEqual([]);
       fireEvent.click(add());
       expect(slot()).toHaveAttribute("data-status", "dotVote");
-      expect(slot()).toHaveTextContent("1 of 1 voted · 2 left");
+      // One of three placed: not voted yet; every dot placed, voted.
+      expect(slot()).toHaveTextContent("0 of 1 voted · 2 left");
+      fireEvent.click(add());
+      fireEvent.click(add());
+      expect(slot()).toHaveTextContent("1 of 1 voted · 0 left");
       expect(within(slot()).getByRole("button", { name: "Reveal everyone's votes" })).toBeTruthy();
     });
 
@@ -875,6 +917,7 @@ describe("on the board", () => {
         by: "sam",
         seq: 1,
         dots: { b: 2 },
+        done: true,
       });
       await run(channel, 30);
       expect(
@@ -1077,7 +1120,12 @@ describe("on the board", () => {
       fireEvent.click(within(slot()).getByRole("button", { name: "Done voting" }));
       expect(within(objectEl("a")).queryByRole("button", { name: /dot/ })).toBeNull();
       expect(slot()).toHaveTextContent("Dot vote on");
+      // Done goes to the room on the ballot: the facilitator counts it.
+      await run(channel, 1_100);
+      expect(ballotsSent(sends, "cora").at(-1)).toMatchObject({ dots: { a: 1 }, done: true });
       fireEvent.click(within(slot()).getByRole("button", { name: "Vote, change your dots" }));
+      await run(channel, 1_100);
+      expect(ballotsSent(sends, "cora").at(-1)).not.toHaveProperty("done");
       expect(
         within(objectEl("a")).getByRole("button", { name: / of your dots on Idea A, add one/ })
       ).toHaveTextContent("●1");
@@ -1238,8 +1286,13 @@ describe("three clients in the room", () => {
     expect(owner.hook.result.current.view?.counts.get("b")).toBe(0);
     expect(cora.hook.result.current.view?.counts.get("a")).toBe(1);
     expect(cofa.hook.result.current.view?.counts.get("a")).toBe(0);
-    // The facilitators see who voted: 2 of the 3 here.
-    expect(cofa.hook.result.current.status).toMatchObject({ voted: 2, present: 3 });
+    // The facilitators see who voted, of those who can (not the viewer
+    // co-facilitator): Cora says Done; the owner still has a dot to place.
+    expect(cofa.hook.result.current.status).toMatchObject({ voted: 0, voters: 2 });
+    act(() => cora.g.ballots.setDotVoting(false));
+    await run(channel, 1_100);
+    expect(cofa.hook.result.current.status).toMatchObject({ voted: 1, voters: 2 });
+    expect(owner.hook.result.current.status).toMatchObject({ voted: 1, voters: 2 });
     expect(ballotsSent(sends, "cofa")).toEqual([]);
 
     // Cofa reveals: it can't edit, so the owner here stamps.

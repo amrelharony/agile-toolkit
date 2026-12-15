@@ -119,9 +119,9 @@ export interface DotVoteStatusInput {
   voting: boolean;
   /** This person's dots left. */
   left: number;
-  /** People with a dot placed, and people here (them included). */
+  /** Who has voted, of those who can (lib/whiteboard/dot-vote's dotVoteTurnout). */
   voted: number;
-  present: number;
+  voters: number;
   revealed: boolean;
   /** The reveal's line put away here (its OK). */
   dismissed?: boolean;
@@ -199,7 +199,7 @@ function dotVoteStatus(vote: DotVoteStatusInput): BoardStatus | null {
   }
   const left = `${vote.left} left`;
   if (vote.facilitator) {
-    const voted = `${vote.voted} of ${vote.present} voted`;
+    const voted = `${vote.voted} of ${vote.voters} voted`;
     return {
       id: "dotVote",
       text: vote.canVote && vote.voting ? `${voted} · ${left}` : voted,

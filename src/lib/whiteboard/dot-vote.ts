@@ -86,6 +86,8 @@ export interface BallotMessage {
   dots: Dots;
   /** The sender can edit the board: one who may stamp the counts (chooseStamper). */
   edits?: boolean;
+  /** The sender said Done: through placing dots (dotVoteTurnout). */
+  done?: boolean;
 }
 
 // ─── Reading ─────────────────────────────────────────────────────────────
@@ -204,6 +206,7 @@ export function readBallotMessage(raw: unknown): BallotMessage | null {
     seq,
     dots,
     ...(raw.edits === true ? { edits: true } : {}),
+    ...(raw.done === true ? { done: true } : {}),
   };
 }
 
@@ -266,6 +269,33 @@ export function tallyDots(
     counted.forEach((n, id) => totals.set(id, (totals.get(id) ?? 0) + n));
   });
   return { totals, voters };
+}
+
+/**
+ * Who has voted, of those who can: a facilitator's "8 of 12 voted", the
+ * cue to reveal. Voted: said Done, or placed every dot that can be placed
+ * (the budget, or fewer where the stickies can't take it all). Of:
+ * everyone who sent a ballot and is still here (each voter sends one with
+ * every heartbeat, an empty one too, and a viewer never does, so a viewer
+ * is never waited for), everyone who voted (here or not: their dots
+ * count), and this person (`self`) if they vote.
+ */
+export function dotVoteTurnout(
+  ballots: ReadonlyMap<string, { dots: Dots; done?: boolean }>,
+  vote: Pick<DotVote, "budget" | "stacking">,
+  scope: ReadonlySet<string>,
+  opts: { present: ReadonlySet<string>; self?: string | null }
+): { voted: number; of: number } {
+  const full = Math.min(vote.budget, dotsPerSticky(vote) * scope.size);
+  const voted = new Set<string>();
+  const of = new Set<string>();
+  ballots.forEach((ballot, by) => {
+    const spent = full > 0 && placedDots(countedDots(ballot.dots, vote, scope)) >= full;
+    if (ballot.done || spent) voted.add(by);
+    if (ballot.done || spent || opts.present.has(by)) of.add(by);
+  });
+  if (opts.self) of.add(opts.self);
+  return { voted: voted.size, of: of.size };
 }
 
 /**

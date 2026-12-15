@@ -26,6 +26,8 @@ export interface Ballot {
   dots: Dots;
   /** Its sender can edit the board (BallotMessage's `edits`). */
   edits: boolean;
+  /** Its sender said Done (BallotMessage's `done`). */
+  done: boolean;
 }
 
 export interface DotVoteState {
@@ -35,7 +37,7 @@ export interface DotVoteState {
   ballots: ReadonlyMap<string, Ballot>;
   /** This person's ballot's last seq (0: not changed yet). */
   mySeq: number;
-  /** This person is placing dots: from the vote's start until Done or the reveal. */
+  /** This person is placing dots: from the vote's start until Done or the reveal (their ballot says Done). */
   voting: boolean;
   /** The reveal's line put away here (the status slot's OK), by vote id. */
   dismissed: string | null;
@@ -93,7 +95,12 @@ export function receiveBallot(msg: BallotMessage): boolean {
   const was = st.ballots.get(msg.by);
   if (was && was.seq >= msg.seq) return false;
   const ballots = new Map(st.ballots);
-  ballots.set(msg.by, { seq: msg.seq, dots: msg.dots, edits: msg.edits === true });
+  ballots.set(msg.by, {
+    seq: msg.seq,
+    dots: msg.dots,
+    edits: msg.edits === true,
+    done: msg.done === true,
+  });
   useDotVoteStore.setState({ ballots });
   return true;
 }
@@ -109,7 +116,7 @@ export function setMyDots(me: string, dots: Dots, now: number = Date.now()): boo
   if (!vote || vote.revealed || vote.id !== st.voteId) return false;
   const seq = Math.max(st.mySeq + 1, Math.floor(now));
   const ballots = new Map(st.ballots);
-  ballots.set(me, { seq, dots, edits: ballots.get(me)?.edits ?? false });
+  ballots.set(me, { seq, dots, edits: ballots.get(me)?.edits ?? false, done: !st.voting });
   useDotVoteStore.setState({ ballots, mySeq: seq });
   return true;
 }
@@ -126,14 +133,29 @@ export function myBallot(me: string, edits: boolean): Omit<BallotMessage, "v"> |
     seq: mine?.seq ?? st.mySeq,
     dots: mine?.dots ?? {},
     ...(edits ? { edits: true } : {}),
+    ...(mine?.done ? { done: true } : {}),
   };
 }
 
-/** Starts or ends this person's placing of dots (Done, Vote). */
-export function setDotVoting(on: boolean): void {
+/**
+ * Starts or ends this person's placing of dots (Done, Vote). While the
+ * vote runs their ballot says so, one seq on, so the room sends it: a
+ * facilitator counts who has said Done (dotVoteTurnout).
+ */
+export function setDotVoting(on: boolean, now: number = Date.now()): void {
   const vote = currentDotVote();
   if (on && (!vote || vote.revealed)) return;
-  useDotVoteStore.setState({ voting: on });
+  const st = useDotVoteStore.getState();
+  const me = useBoardSessionStore.getState().selfId;
+  if (!vote || vote.revealed || vote.id !== st.voteId || !me) {
+    useDotVoteStore.setState({ voting: on });
+    return;
+  }
+  const seq = Math.max(st.mySeq + 1, Math.floor(now));
+  const ballots = new Map(st.ballots);
+  const mine = ballots.get(me);
+  ballots.set(me, { seq, dots: mine?.dots ?? {}, edits: mine?.edits ?? false, done: !on });
+  useDotVoteStore.setState({ voting: on, ballots, mySeq: seq });
 }
 
 /** Puts the reveal's line away here, for this vote. */

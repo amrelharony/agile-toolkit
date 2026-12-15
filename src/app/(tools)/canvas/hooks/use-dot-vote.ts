@@ -5,6 +5,7 @@ import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-
 import {
   chooseStamper,
   countedDots,
+  dotVoteTurnout,
   dotsPerSticky,
   newDotVote,
   placedDots,
@@ -294,23 +295,26 @@ export function useDotVote(params: {
     return () => clearTimeout(handle);
   }, [stampDue, vote]);
 
-  // The status slot's line.
+  // The status slot's line: who has voted, of those who can.
   const status = useMemo<DotVoteStatusInput | null>(() => {
     if (!vote) return null;
     const present = new Set<string>([selfId]);
     people.forEach((p) => present.add(p.roomId ?? p.id));
-    tally?.voters.forEach((id) => present.add(id));
+    const turnout = dotVoteTurnout(ballots, vote, scope, {
+      present,
+      self: canVote ? selfId : null,
+    });
     return {
       facilitator: facilitating,
       canVote,
       voting: placing,
       left,
-      voted: tally?.voters.size ?? 0,
-      present: present.size,
+      voted: turnout.voted,
+      voters: turnout.of,
       revealed: vote.revealed,
       dismissed,
     };
-  }, [vote, selfId, people, tally, facilitating, canVote, placing, left, dismissed]);
+  }, [vote, selfId, people, ballots, scope, facilitating, canVote, placing, left, dismissed]);
 
   /** The slot's button: Done or Vote for a voter, Reveal then Results for a facilitator, OK. */
   const onStatusAction = useCallback(() => {

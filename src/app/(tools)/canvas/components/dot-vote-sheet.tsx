@@ -154,7 +154,7 @@ export function DotVoteSheet({
           <p className="text-sm text-text">
             {vote.revealed
               ? "Votes revealed"
-              : `${status?.voted ?? 0} of ${status?.present ?? 1} voted`}
+              : `${status?.voted ?? 0} of ${status?.voters ?? 1} voted`}
             <span className="text-sub">
               {` · ${plural(vote.budget, "dot")} each${vote.stacking ? "" : ", one per sticky"}`}
             </span>
