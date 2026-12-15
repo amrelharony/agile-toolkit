@@ -51,6 +51,7 @@ import {
   type SessionMessage,
 } from "./session";
 import { reassertBoardSession, receiveBoardSession, useBoardSessionStore } from "./session-store";
+import { sessionForWire } from "./session-timer";
 
 const HEARTBEAT_MS = 10_000;
 
@@ -463,7 +464,8 @@ export function useCanvasRoom({
       if (part === "session") {
         const st = useBoardSessionStore.getState();
         if (st.boardId !== boardId || !st.session) return;
-        const msg: SessionMessage = { session: st.session, by: me, for: requester };
+        const session = sessionForWire(st.session, st.timerAnchor, Date.now());
+        const msg: SessionMessage = { session, by: me, for: requester };
         roomRef.current.broadcast("whiteboard:session", msg);
         return;
       }
@@ -1006,19 +1008,23 @@ export function useCanvasRoom({
       if (st.localSeq === seq) return;
       seq = st.localSeq;
       if (st.boardId !== boardId || !st.session) return;
-      const msg: SessionMessage = { session: st.session, by: roomRef.current.userId };
+      const session = sessionForWire(st.session, st.timerAnchor, Date.now());
+      const msg: SessionMessage = { session, by: roomRef.current.userId };
       roomRef.current.broadcast("whiteboard:session", msg);
     });
   }, [live, boardId]);
   // A facilitator's record with every heartbeat, at once as it connects,
-  // so a peer that missed a change (or just came) catches up.
+  // so a peer that missed a change (or just came) catches up. Each send
+  // carries a running session timer's time left as it is then
+  // (session-timer's sessionForWire): never this client's clock.
   useEffect(() => {
     if (!live || !facilitating) return;
     const tick = () => {
       if (typeof document !== "undefined" && document.hidden) return;
       const st = useBoardSessionStore.getState();
       if (st.boardId !== boardId || !st.session) return;
-      const msg: SessionMessage = { session: st.session, by: roomRef.current.userId };
+      const session = sessionForWire(st.session, st.timerAnchor, Date.now());
+      const msg: SessionMessage = { session, by: roomRef.current.userId };
       roomRef.current.broadcast("whiteboard:session", msg);
     };
     tick();

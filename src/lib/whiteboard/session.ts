@@ -20,6 +20,7 @@
  */
 
 import { MAX_ID_LEN, MAX_VERSION } from "./object-validator";
+import { readSessionTimer, type SessionTimer } from "./session-timer";
 
 /** The record's format. A newer one is read for the fields this one knows. */
 export const SESSION_VERSION = 1;
@@ -62,7 +63,7 @@ export interface WhiteboardSession {
   facilitators: string[];
   settings: SessionSettings;
   /** The live run (PR 14's timer, PR 15's vote, PR 16's private writing): never saved. */
-  timer?: SessionSlot;
+  timer?: SessionTimer;
   vote?: SessionSlot;
   privateWriting?: SessionSlot;
   /** Who made the last change, by room id. */
@@ -134,12 +135,41 @@ export function readLooseSlot(raw: unknown): SessionSlot | undefined {
   return out;
 }
 
-/** Each live slot's reader: PR 14 gives the timer its own, and so on. */
-export const SLOT_READERS: Record<LiveSlot, (raw: unknown) => SessionSlot | undefined> = {
-  timer: readLooseSlot,
+/** A live slot's reader: the slot as a record carries it, or undefined to drop it. */
+type SlotReaders = {
+  [K in LiveSlot]: (raw: unknown) => NonNullable<WhiteboardSession[K]> | undefined;
+};
+
+/**
+ * Each live slot's reader: the timer's is PR 14's (session-timer); the
+ * vote and private writing stay loose until PRs 15 and 16 narrow theirs.
+ */
+export const SLOT_READERS: SlotReaders = {
+  timer: readSessionTimer,
   vote: readLooseSlot,
   privateWriting: readLooseSlot,
 };
+
+/** Sets `s`'s live slot `k` to what its reader makes of `raw`, or drops it. */
+function putSlot<K extends LiveSlot>(s: WhiteboardSession, k: K, raw: unknown): void {
+  const value = SLOT_READERS[k](raw) as WhiteboardSession[K] | undefined;
+  if (value === undefined) delete s[k];
+  else s[k] = value;
+}
+
+/** `into`, with `from`'s live run (its live slots) as they are. */
+export function withLiveSlots(
+  into: WhiteboardSession,
+  from: WhiteboardSession | null
+): WhiteboardSession {
+  const next: WhiteboardSession = { ...into };
+  const copy = <K extends LiveSlot>(k: K) => {
+    const live = from?.[k];
+    if (live !== undefined) next[k] = live;
+  };
+  for (const slot of LIVE_SLOTS) copy(slot);
+  return next;
+}
 
 function readSettings(raw: unknown): SessionSettings {
   if (!isPlainObject(raw)) return {};
@@ -183,9 +213,7 @@ function readSession(raw: unknown, boardId?: string): WhiteboardSession | null {
     updatedAt,
   };
   for (const slot of LIVE_SLOTS) {
-    if (raw[slot] === undefined) continue;
-    const value = SLOT_READERS[slot](raw[slot]);
-    if (value !== undefined) session[slot] = value;
+    if (raw[slot] !== undefined) putSlot(session, slot, raw[slot]);
   }
   return session;
 }
@@ -362,10 +390,7 @@ export function changeSession(
     updatedAt: Math.max(now, prev.updatedAt),
   };
   for (const slot of LIVE_SLOTS) {
-    if (!(slot in change)) continue;
-    const value = change[slot] === undefined ? undefined : SLOT_READERS[slot](change[slot]);
-    if (value === undefined) delete next[slot];
-    else next[slot] = value;
+    if (slot in change) putSlot(next, slot, change[slot]);
   }
   return next;
 }

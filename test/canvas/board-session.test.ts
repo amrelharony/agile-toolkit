@@ -28,6 +28,7 @@ import {
   validateSession,
   type WhiteboardSession,
 } from "@/lib/whiteboard/session";
+import type { SessionTimer } from "@/lib/whiteboard/session-timer";
 import {
   changeBoardSession,
   closeBoardSession,
@@ -38,6 +39,16 @@ import {
 } from "@/lib/whiteboard/session-store";
 
 const BOARD = "board-session";
+
+/** A session timer (PR 14's slot), paused at five minutes unless said. */
+const aTimer = (extra: Partial<SessionTimer> = {}): SessionTimer => ({
+  id: "t1",
+  change: "c1",
+  running: false,
+  durationMs: 300_000,
+  remainingMs: 300_000,
+  ...extra,
+});
 
 function record(extra: Partial<WhiteboardSession> = {}): WhiteboardSession {
   return {
@@ -85,9 +96,11 @@ describe("reading a record", () => {
   });
 
   it("reads a live slot loosely: a flat record of short values, the rest dropped", () => {
+    // The vote's and private writing's until PRs 15 and 16 narrow them;
+    // the timer's reader is PR 14's (test/canvas/session-timer).
     const read = validateSession({
       ...record(),
-      timer: {
+      privateWriting: {
         endsAt: 5000,
         label: "Retro",
         on: true,
@@ -98,7 +111,12 @@ describe("reading a record", () => {
       },
       vote: "not a record",
     });
-    expect(read?.timer).toEqual({ endsAt: 5000, label: "Retro", on: true, who: ["a", "b"] });
+    expect(read?.privateWriting).toEqual({
+      endsAt: 5000,
+      label: "Retro",
+      on: true,
+      who: ["a", "b"],
+    });
     expect(read).not.toHaveProperty("vote");
   });
 
@@ -144,8 +162,8 @@ describe("merging records", () => {
     const bySam = record({ updatedBy: "sam" });
     expect(mergeSession(byAna, bySam)).toBe(bySam);
     expect(mergeSession(bySam, byAna)).toBe(bySam);
-    const one = record({ timer: { endsAt: 1 } });
-    const two = record({ timer: { endsAt: 2 } });
+    const one = record({ timer: aTimer({ remainingMs: 1 }) });
+    const two = record({ timer: aTimer({ remainingMs: 2 }) });
     expect(mergeSession(one, two)).toBe(mergeSession(two, one));
     expect(compareSessions(one, two)).toBe(-compareSessions(two, one));
   });
@@ -170,12 +188,16 @@ describe("who may change what", () => {
     expect(
       authorise(next({ settings: { showAuthors: false } }, "owner"), prev, "owner", "owner")
     ).toBe(true);
-    expect(authorise(next({ timer: { endsAt: 9 } }, "owner"), prev, "owner", "owner")).toBe(true);
+    expect(authorise(next({ timer: aTimer() }, "owner"), prev, "owner", "owner")).toBe(true);
   });
 
   it("a co-facilitator changes only the timer, the vote and private writing", () => {
-    for (const slot of ["timer", "vote", "privateWriting"] as const) {
-      expect(authorise(next({ [slot]: { on: true } }, "cofa"), prev, "cofa", "owner"), slot).toBe(
+    for (const change of [
+      { timer: aTimer() },
+      { vote: { on: true } },
+      { privateWriting: { on: true } },
+    ]) {
+      expect(authorise(next(change, "cofa"), prev, "cofa", "owner"), Object.keys(change)[0]).toBe(
         true
       );
     }
@@ -188,7 +210,7 @@ describe("who may change what", () => {
   });
 
   it("everyone else is ignored", () => {
-    expect(authorise(next({ timer: { endsAt: 9 } }, "gus"), prev, "gus", "owner")).toBe(false);
+    expect(authorise(next({ timer: aTimer() }, "gus"), prev, "gus", "owner")).toBe(false);
     expect(authorise(next({ facilitators: ["gus"] }, "gus"), prev, "gus", "owner")).toBe(false);
   });
 
@@ -218,16 +240,14 @@ describe("who may change what", () => {
   it("a record handed on is judged by who made it: a relay is as good as the change it carries", () => {
     // Sam, no facilitator, hands on the owner's change and a co-facilitator's.
     const owners = next({ settings: { showAuthors: false } }, "owner");
-    const cofas = next({ timer: { endsAt: 9 } }, "cofa");
+    const cofas = next({ timer: aTimer() }, "cofa");
     expect(authorise(owners, prev, "sam", "owner")).toBe(false);
     expect(authoriseReceived(owners, prev, "sam", "owner")).toBe(true);
     expect(authoriseReceived(cofas, prev, "sam", "owner")).toBe(true);
     // A change its maker may not make stays out, whoever hands it on.
     const cofaNaming = next({ facilitators: ["cofa", "sam"] }, "cofa");
     expect(authoriseReceived(cofaNaming, prev, "sam", "owner")).toBe(false);
-    expect(authoriseReceived(next({ timer: { endsAt: 9 } }, "gus"), prev, "sam", "owner")).toBe(
-      false
-    );
+    expect(authoriseReceived(next({ timer: aTimer() }, "gus"), prev, "sam", "owner")).toBe(false);
   });
 
   it("says who runs the board: the owner and the co-facilitators", () => {
@@ -241,7 +261,7 @@ describe("who may change what", () => {
 describe("what the board saves and shows", () => {
   it("never saves the live run, and opens a saved record at time 0", () => {
     const live = record({
-      timer: { endsAt: 9 },
+      timer: aTimer(),
       vote: { open: true },
       privateWriting: { on: true },
     });
@@ -258,7 +278,7 @@ describe("what the board saves and shows", () => {
 
   it("has nothing new to save when only the live run moved on", () => {
     const saved = savedSession(record());
-    expect(sameSaved(saved, savedSession(record({ epoch: 7, timer: { endsAt: 1 } })))).toBe(true);
+    expect(sameSaved(saved, savedSession(record({ epoch: 7, timer: aTimer() })))).toBe(true);
     expect(sameSaved(saved, savedSession(record({ facilitators: [] })))).toBe(false);
     expect(sameSaved(saved, savedSession(record({ settings: { showAuthors: false } })))).toBe(
       false
@@ -320,15 +340,15 @@ describe("the open board's record", () => {
     closeBoardSession(BOARD);
 
     openBoardSession({ boardId: BOARD, selfId: "cofa", anchorOwnerId: "owner" });
-    expect(changeBoardSession({ timer: { on: true } })).toBe(false); // no record yet
+    expect(changeBoardSession({ timer: aTimer() })).toBe(false); // no record yet
     expect(receiveBoardSession(owned, "owner")).toBe("taken");
-    expect(changeBoardSession({ timer: { on: true } })).toBe(true);
+    expect(changeBoardSession({ timer: aTimer() })).toBe(true);
     expect(changeBoardSession({ settings: { showAuthors: false } })).toBe(false);
     closeBoardSession(BOARD);
 
     openBoardSession({ boardId: BOARD, selfId: "gus", anchorOwnerId: "owner" });
     receiveBoardSession(owned, "owner");
-    expect(changeBoardSession({ timer: { on: true } })).toBe(false);
+    expect(changeBoardSession({ timer: aTimer() })).toBe(false);
     expect(useBoardSessionStore.getState().localSeq).toBe(0);
   });
 

@@ -36,6 +36,7 @@ import {
   receiveBoardSession,
   useBoardSessionStore,
 } from "@/lib/whiteboard/session-store";
+import type { SessionTimer } from "@/lib/whiteboard/session-timer";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
 import { stickyFixture, votingFixture } from "./object-fixtures";
 import { FakeChannel, Peer, SessionPeer, fakeRoom } from "./room-harness";
@@ -55,6 +56,19 @@ const ownerRecord = (extra: Partial<WhiteboardSession> = {}): WhiteboardSession 
   epoch: 2,
   facilitators: ["cofa"],
   updatedAt: 1000,
+  ...extra,
+});
+
+/**
+ * A session timer (PR 14's slot), paused: what goes on the wire is the
+ * record as it is (a running one's time left is the sender's, as sent).
+ */
+const aTimer = (extra: Partial<SessionTimer> = {}): SessionTimer => ({
+  id: "t1",
+  change: "c1",
+  running: false,
+  durationMs: 300_000,
+  remainingMs: 300_000,
   ...extra,
 });
 
@@ -326,9 +340,9 @@ describe("the record on the wire", () => {
     await run(channel, 50);
     expect(cofa.session).toEqual(useBoardSessionStore.getState().session);
     // The co-facilitator starts a timer.
-    cofa.sendSession(changeSession(cofa.session!, { timer: { endsAt: 5000 } }, "cofa", 2000));
+    cofa.sendSession(changeSession(cofa.session!, { timer: aTimer() }, "cofa", 2000));
     await run(channel, 50);
-    expect(useBoardSessionStore.getState().session).toMatchObject({ timer: { endsAt: 5000 } });
+    expect(useBoardSessionStore.getState().session).toMatchObject({ timer: aTimer() });
     // A guest names itself co-facilitator, far ahead.
     const forged = changeSession(
       { ...cofa.session!, epoch: 50 },
@@ -346,7 +360,7 @@ describe("the record on the wire", () => {
   });
 
   it("the owner back in a live room takes the room's newer record over the one it saved", async () => {
-    const live = ownerRecord({ epoch: 5, timer: { endsAt: 9 }, updatedBy: "cofa" });
+    const live = ownerRecord({ epoch: 5, timer: aTimer(), updatedBy: "cofa" });
     const { channel } = mount({ me: "owner", anchor: "owner", saved: ownerRecord() });
     // Opened with what the board saved, at time 0.
     expect(useBoardSessionStore.getState().session).toEqual({ ...ownerRecord(), updatedAt: 0 });
@@ -356,7 +370,7 @@ describe("the record on the wire", () => {
   });
 
   it("the owner takes the room's newer record from a plain guest's answer, and sends no epoch over it", async () => {
-    const live = ownerRecord({ epoch: 5, timer: { endsAt: 9 }, updatedBy: "cofa" });
+    const live = ownerRecord({ epoch: 5, timer: aTimer(), updatedBy: "cofa" });
     const { channel } = mount({ me: "owner", anchor: "owner", saved: ownerRecord() });
     const sent: SessionMessage[] = [];
     channel.subscribe("spy", "whiteboard:session", (m) => sent.push(m as SessionMessage));
@@ -385,7 +399,7 @@ describe("the record on the wire", () => {
   it("the owner's board takes a newer record its cloud copy brings, the live run kept", async () => {
     const { channel } = mount({ me: "owner", anchor: "owner", saved: ownerRecord() });
     await run(channel, 20);
-    act(() => void changeBoardSession({ timer: { endsAt: 9 } }));
+    act(() => void changeBoardSession({ timer: aTimer() }));
     const timerEpoch = useBoardSessionStore.getState().session!.epoch;
     expect(timerEpoch).toBe(3);
     // The laptop's change (epoch 5) lands in the board's saved copy.
@@ -399,7 +413,7 @@ describe("the record on the wire", () => {
     expect(useBoardSessionStore.getState().session).toEqual({
       ...laptop,
       updatedAt: 0,
-      timer: { endsAt: 9 },
+      timer: aTimer(),
     });
     // This device's next change builds on it, and saves over nothing newer.
     act(() => void changeBoardSession({ facilitators: ["cofa", "sam"] }));
@@ -422,7 +436,7 @@ describe("the record on the wire", () => {
     act(() => void changeBoardSession({ settings: { showAuthors: false } }));
     const saved = () => useWorkspaceStore.getState().whiteboards?.[0]?.session;
     expect(saved()).toMatchObject({ settings: { showAuthors: false }, epoch: 1 });
-    act(() => void changeBoardSession({ timer: { endsAt: 9 } }));
+    act(() => void changeBoardSession({ timer: aTimer() }));
     // The timer's run is nothing to save.
     expect(saved()).toMatchObject({ epoch: 1 });
     expect(saved()).not.toHaveProperty("timer");

@@ -2,16 +2,17 @@
 
 import { create } from "zustand";
 import {
-  LIVE_SLOTS,
   authorise,
   authoriseReceived,
   changeSession,
   compareSessions,
   defaultSession,
   sessionOwner,
+  withLiveSlots,
   type SessionChange,
   type WhiteboardSession,
 } from "./session";
+import { anchorTimer, refineAnchor, sessionForWire, type TimerAnchor } from "./session-timer";
 
 /**
  * The open board's session record (lib/whiteboard/session), as this client
@@ -31,6 +32,12 @@ export interface BoardSessionState {
   session: WhiteboardSession | null;
   /** One more for each change made here: the room sends the record on each. */
   localSeq: number;
+  /**
+   * The session timer's run on this client's clock (session-timer's
+   * anchorTimer): anchored as each change to it arrives or is made here,
+   * never from the sender's clock. Null with no timer.
+   */
+  timerAnchor: TimerAnchor | null;
 }
 
 const CLOSED: BoardSessionState = {
@@ -39,9 +46,26 @@ const CLOSED: BoardSessionState = {
   anchorOwnerId: null,
   session: null,
   localSeq: 0,
+  timerAnchor: null,
 };
 
 export const useBoardSessionStore = create<BoardSessionState>(() => ({ ...CLOSED }));
+
+/**
+ * Puts `session` in as the open record, its timer anchored now: the one
+ * way the record changes here, so the anchor always goes with it.
+ */
+function setSession(
+  session: WhiteboardSession | null,
+  extra: Partial<Omit<BoardSessionState, "session" | "timerAnchor">> = {}
+): void {
+  const prev = useBoardSessionStore.getState().timerAnchor;
+  useBoardSessionStore.setState({
+    ...extra,
+    session,
+    timerAnchor: anchorTimer(session?.timer, prev, Date.now()),
+  });
+}
 
 /** Whether `selfId` owns the board: the anchor's id, or with none known, nobody else's. */
 function owns(st: Pick<BoardSessionState, "selfId" | "anchorOwnerId" | "session">): boolean {
@@ -74,20 +98,10 @@ export function openBoardSession(opts: {
   if (st.boardId === boardId) {
     if (st.selfId === selfId && st.anchorOwnerId === anchorOwnerId) return;
     const keep = st.session && (anchorOwnerId === null || st.session.ownerId === anchorOwnerId);
-    useBoardSessionStore.setState({
-      selfId,
-      anchorOwnerId,
-      session: keep ? st.session : start(),
-    });
+    setSession(keep ? st.session : start(), { selfId, anchorOwnerId });
     return;
   }
-  useBoardSessionStore.setState({
-    boardId,
-    selfId,
-    anchorOwnerId,
-    session: start(),
-    localSeq: 0,
-  });
+  setSession(start(), { boardId, selfId, anchorOwnerId, localSeq: 0 });
 }
 
 /** Closes `boardId`'s session (the board went), if it is the open one. */
@@ -118,7 +132,7 @@ export function changeBoardSession(
     Date.now()
   );
   if (!authorise(next, base, st.selfId, st.anchorOwnerId)) return false;
-  useBoardSessionStore.setState({ session: next, localSeq: st.localSeq + 1 });
+  setSession(next, { localSeq: st.localSeq + 1 });
   return true;
 }
 
@@ -135,10 +149,24 @@ export function receiveBoardSession(next: WhiteboardSession, by: string): Sessio
   const st = useBoardSessionStore.getState();
   if (st.boardId !== next.boardId) return "stale";
   const prev = st.session;
-  if (prev && compareSessions(next, prev) <= 0) return "stale";
+  if (prev && compareSessions(next, prev) <= 0) {
+    // The same change again, as a heartbeat or a join's answer hands it
+    // on, its timer's time left as its sender has it now: the timer's
+    // end may come nearer (session-timer's refineAnchor), nothing else.
+    if (st.timerAnchor && sameChange(next, prev)) {
+      const refined = refineAnchor(st.timerAnchor, next.timer, Date.now());
+      if (refined !== st.timerAnchor) useBoardSessionStore.setState({ timerAnchor: refined });
+    }
+    return "stale";
+  }
   if (!authoriseReceived(next, prev, by, st.anchorOwnerId)) return "rejected";
-  useBoardSessionStore.setState({ session: next });
+  setSession(next);
   return "taken";
+}
+
+/** Whether two records come from the same change: its epoch, maker and time. */
+function sameChange(a: WhiteboardSession, b: WhiteboardSession): boolean {
+  return a.epoch === b.epoch && a.updatedBy === b.updatedBy && a.updatedAt === b.updatedAt;
 }
 
 /**
@@ -155,12 +183,7 @@ export function adoptSavedSession(saved: WhiteboardSession): boolean {
   if (saved.ownerId !== st.selfId) return false;
   const open = st.session;
   if (open && compareSessions(saved, open) <= 0) return false;
-  const next: WhiteboardSession = { ...saved };
-  for (const slot of LIVE_SLOTS) {
-    const live = open?.[slot];
-    if (live !== undefined) next[slot] = live;
-  }
-  useBoardSessionStore.setState({ session: next, localSeq: st.localSeq + 1 });
+  setSession(withLiveSlots(saved, open), { localSeq: st.localSeq + 1 });
   return true;
 }
 
@@ -179,11 +202,21 @@ export function reassertBoardSession(over: WhiteboardSession): boolean {
     st.selfId,
     Date.now()
   );
-  useBoardSessionStore.setState({ session: next, localSeq: st.localSeq + 1 });
+  setSession(next, { localSeq: st.localSeq + 1 });
   return true;
 }
 
 /** Whether this client owns the open board. */
 export function ownsBoardSession(): boolean {
   return owns(useBoardSessionStore.getState());
+}
+
+/**
+ * The open record as the room sends it now (null with none): a running
+ * timer's time left as this client has it (session-timer's
+ * sessionForWire), so whoever takes it anchors where this client is.
+ */
+export function boardSessionForWire(now: number = Date.now()): WhiteboardSession | null {
+  const st = useBoardSessionStore.getState();
+  return st.session ? sessionForWire(st.session, st.timerAnchor, now) : null;
 }
