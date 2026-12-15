@@ -167,8 +167,14 @@ import { KeyboardProxy } from "./keyboard-proxy";
 import { EditAccessoryBar } from "./edit-accessory-bar";
 import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
 import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
-import { useAuthorsShown, useBoardSessionHost } from "../hooks/use-board-session";
+import {
+  useAuthorsShown,
+  useBoardOwnerId,
+  useBoardSessionHost,
+  useFacilitatorIds,
+} from "../hooks/use-board-session";
 import { AuthorTag, authorOf } from "./author-tag";
+import { GuestRoleCard, GuestSyncState, type GuestRole } from "./guest-first-run";
 
 /**
  * The sheets that stay open beside a compact board, which stays in use
@@ -608,12 +614,14 @@ export function WhiteboardCanvas({
   // Pass `readOnly` so viewer/commenter modes don't broadcast local
   // store mutations. Even if a UI handler bypasses its `readOnly` gate
   // (browser extension, etc.), the network-side broadcast is silenced.
-  // A guest joins: the room's answer brings the board.
+  // A guest joins: the room's answer brings the board (and says when it
+  // has: `synced`, for the guest's "Syncing board…").
   const {
     broadcastFocus,
     remoteFocus,
     userId: roomUserId,
     broadcastActivity,
+    synced,
   } = useCanvasRoom({ toolId: "canvas", roomId: boardId, boardId, readOnly, join: isGuest });
   // The board session (lib/whiteboard/session): who runs the board and its
   // settings. On /canvas this client owns the board (its room id is the
@@ -1014,6 +1022,22 @@ export function WhiteboardCanvas({
     logActivity,
     getSafeRect,
   });
+
+  // A guest's first run: its role card's "Follow facilitator" follows the
+  // board's owner if here, else the first co-facilitator here.
+  const boardOwnerId = useBoardOwnerId();
+  const facilitatorIds = useFacilitatorIds();
+  const facilitatorHereId = isGuest
+    ? ((
+        members.find((m) => m.id !== self.id && (m.roomId ?? m.id) === boardOwnerId) ??
+        members.find((m) => m.id !== self.id && facilitatorIds.includes(m.roomId ?? m.id))
+      )?.id ?? null)
+    : null;
+  const followFacilitator = useMemo(
+    () => (facilitatorHereId ? () => setFollowUserId(facilitatorHereId) : null),
+    [facilitatorHereId, setFollowUserId]
+  );
+  const guestRole: GuestRole = !readOnly ? "editor" : canComment ? "commenter" : "viewer";
 
   useSpaceHoldPan(spaceHeldRef, viewportRef);
   useFocusBoardOnMount(viewportRef);
@@ -3213,7 +3237,21 @@ export function WhiteboardCanvas({
       {/* The status slot takes the hint's place while it shows (Select
           more, a compact board's every status), and the connector banner
           takes it while Connector is armed. */}
-      {!boardStatus && tool !== "connector" && <EmptyCanvasHint objectCount={objects.length} />}
+      {!boardStatus && tool !== "connector" && !(isGuest && !synced) && (
+        <EmptyCanvasHint objectCount={objects.length} />
+      )}
+      {/* A guest's board while it comes from the room: in the middle,
+          where an empty board's hint would have said nothing of it. */}
+      {isGuest && <GuestSyncState synced={synced} />}
+      {/* What a guest can do here, once per board and role. */}
+      {isGuest && presentationFrameIndex === null && (
+        <GuestRoleCard
+          boardId={boardId}
+          role={guestRole}
+          compact={compactBoard}
+          onFollow={followFacilitator}
+        />
+      )}
 
       {/* First-visit touch tips, inside the board (was a bottom toast
           over the tool rail and Amr). They wait for the board's first
