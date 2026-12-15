@@ -117,7 +117,7 @@ import { startBoardDotVote } from "@/app/(tools)/canvas/hooks/use-dot-vote";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { canvasAuthor, setCanvasAuthorForTest } from "@/app/(tools)/canvas/lib/canvas-author";
-import { makeSticky } from "@/app/(tools)/canvas/lib/create-object";
+import { makeDragDraft, makeSticky } from "@/app/(tools)/canvas/lib/create-object";
 import { othersPrivate } from "@/app/(tools)/canvas/lib/dot-vote-scope";
 import { useBoardPeopleStore } from "@/app/(tools)/canvas/lib/board-people";
 import { dismissBoardNote, getBoardNote } from "@/app/(tools)/canvas/lib/board-note";
@@ -1142,6 +1142,23 @@ describe("on the board", () => {
       expect(describeSelection([find("h1")!], authorOf(find("h1")!))).toBe(
         "Sticky note, hidden until reveal, selected"
       );
+    });
+
+    it("a sticky drawn out with the tool previews as mine, never as a teammate's", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      act(() => void startPrivateWriting());
+      // The draft a drag with the Sticky tool sizes (the pointer machine's).
+      const draft = makeDragDraft(
+        { boardId: BOARD, z: 9, author: canvasAuthor(), id: "draft" },
+        "sticky",
+        { x: 0, y: 400 }
+      );
+      expect(draft).toMatchObject({ type: "sticky", privateBy: "owner" });
+      act(() => useCanvasStore.getState().setDrawing({ ...draft, w: 160, h: 120 }));
+      expect(objectEl("draft")).toHaveAttribute("data-private", "mine");
+      expect(objectEl("draft")).not.toHaveTextContent("Writing…");
+      act(() => useCanvasStore.getState().setDrawing(null));
     });
 
     it("a copy or a duplicate leaves a teammate's note out, and says so", async () => {

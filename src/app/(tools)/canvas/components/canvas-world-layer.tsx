@@ -392,8 +392,11 @@ export function CanvasWorldLayer(props: {
         )}
         {/* In-progress drawing preview — rendered through the same
             renderer as committed objects so what-you-see-is-what-you-
-            get during drag. */}
-        {drawing && <ObjectRenderer key="drawing-preview" object={drawing} selected={false} />}
+            get during drag. As this person's (`selfId`): a sticky drawn
+            out in private writing is their own, not a teammate's. */}
+        {drawing && (
+          <ObjectRenderer key="drawing-preview" object={drawing} selected={false} selfId={selfId} />
+        )}
       </div>
     </div>
   );
