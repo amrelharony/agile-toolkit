@@ -3,6 +3,7 @@
 import { useEffect, useState, type RefObject } from "react";
 import { worldToScreen, type Camera } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { privateAuthor } from "@/lib/whiteboard/private-writing";
 import { personName } from "../lib/board-people";
 import { BOARD_Z } from "../lib/layers";
 import { measureChromeInsets, type ChromeInsets } from "../hooks/use-stage-chrome-insets";
@@ -29,12 +30,20 @@ export function authorTagPlace(
   return { left, top: above ? at.y - TAG_GAP : Math.max(at.y, insets.top) + TAG_GAP, above };
 }
 
+/** How the board names this person as the writer of their own sticky: "by you". */
+export const AUTHOR_SELF = "you";
+
 /**
- * Who wrote `o`, as the board names them: the name its maker stamped on
- * it, else the room's name for its maker's id (lib/board-people), else
- * null.
+ * Who wrote `o`, as the board names them: AUTHOR_SELF for one made under
+ * `me` (this person's room id: their own, whatever their name, so a local
+ * visitor's never reads "by Anonymous"), else the name its maker stamped
+ * on it, else the room's name for its maker's id (lib/board-people), else
+ * null. Never for a private note (private writing): who wrote what stays
+ * hidden with its words, until the reveal.
  */
-export function authorOf(o: WhiteboardObject): string | null {
+export function authorOf(o: WhiteboardObject, me?: string | null): string | null {
+  if (privateAuthor(o) !== undefined) return null;
+  if (me && o.createdBy === me) return AUTHOR_SELF;
   const stamped = o.createdByName?.trim();
   if (stamped) return stamped;
   return o.createdBy ? personName(o.createdBy) : null;
@@ -66,8 +75,10 @@ export function AuthorTag(props: {
   objectsById: ReadonlyMap<string, WhiteboardObject>;
   enabled: boolean;
   editingObjectId: string | null;
+  /** This person's room id: their own stickies say "by you". */
+  selfId?: string | null;
 }) {
-  const { viewportRef, camera, objectsById, enabled, editingObjectId } = props;
+  const { viewportRef, camera, objectsById, enabled, editingObjectId, selfId = null } = props;
   // The sticky rested on, and the board's chrome as the tag came.
   const [hover, setHover] = useState<{ id: string; insets: ChromeInsets } | null>(null);
 
@@ -119,7 +130,7 @@ export function AuthorTag(props: {
   if (!enabled || hover === null || hover.id === editingObjectId) return null;
   const o = objectsById.get(hover.id);
   if (!o || o.type !== "sticky") return null;
-  const name = authorOf(o);
+  const name = authorOf(o, selfId);
   if (!name) return null;
   const { left, top, above } = authorTagPlace(
     worldToScreen({ x: o.x, y: o.y }, camera),

@@ -1,15 +1,25 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type RefObject,
+} from "react";
 import { Pause, Play, Square, Timer, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
 import { SESSION_TIMER_STEP_MS, formatTimerLeft } from "@/lib/whiteboard/session-timer";
+import { useMascotStore } from "@/lib/agent/mascot/store";
 import { BOARD_Z } from "../lib/layers";
 import { SESSION_TIMER_ADD_NAME } from "../lib/pick-status";
 import { BOARD_PANEL_ATTR } from "../hooks/use-tab-navigation";
 import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { PRESENCE_CLUSTER_ATTR } from "./canvas-overlays";
+import { SIDE_SHEET_SELECTOR } from "./canvas-sheet";
 import {
   nudgeBoardTimer,
   pauseBoardTimer,
@@ -37,21 +47,34 @@ export interface BoardBox {
  * pill (`pill`, as placed: its left, right and height hold whatever its
  * top) would cross it. That's the guest board's top row, with no toolbar
  * over it: there the cluster stands at the top right, and on a phone a
- * centred pill would cover the chips that follow the facilitator.
+ * centred pill would cover the chips that follow the facilitator. So too
+ * under the Find bar's field row (`findBar`, as placed), a layer over the
+ * board: at about 1024 px, beside an open panel, it stands left of the
+ * panel at the pill's row (find-bar's findBarPlace), over the room the
+ * pill is centred in (sessionTimerPillAside). Under the lower of the two
+ * where it would cross both.
  */
 export function sessionTimerPillTop(
   chromeTop: number,
   pill: BoardBox | null = null,
-  cluster: BoardBox | null = null
+  cluster: BoardBox | null = null,
+  findBar: BoardBox | null = null
 ): number {
-  const top = Math.max(PILL_TOP_MIN, Math.round(chromeTop) + PILL_GAP);
-  if (!pill || !cluster) return top;
-  const crosses =
-    pill.left < cluster.right + PILL_GAP &&
-    pill.right > cluster.left - PILL_GAP &&
-    cluster.top < top + (pill.bottom - pill.top) &&
-    cluster.bottom > top;
-  return crosses ? Math.round(cluster.bottom) + PILL_GAP : top;
+  let top = Math.max(PILL_TOP_MIN, Math.round(chromeTop) + PILL_GAP);
+  if (!pill) return top;
+  const height = pill.bottom - pill.top;
+  const over = [cluster, findBar]
+    .filter((b): b is BoardBox => b !== null)
+    .sort((a, b) => a.top - b.top);
+  for (const b of over) {
+    const crosses =
+      pill.left < b.right + PILL_GAP &&
+      pill.right > b.left - PILL_GAP &&
+      b.top < top + height &&
+      b.bottom > top;
+    if (crosses) top = Math.round(b.bottom) + PILL_GAP;
+  }
+  return top;
 }
 
 /** Which side of the pill a facilitator's controls hang. */
@@ -96,20 +119,75 @@ export function sessionTimerControlsSide(
   return left.left >= leftEdge + PILL_GAP && !meets(left) ? "left" : "right";
 }
 
-/** The Find bar (find-bar), out in the stage beside the board. */
-const FIND_BAR_SELECTOR = "[data-find-bar]";
+/** How far the room the pill is centred in keeps in from the board's left and right edges, px. */
+export interface PillAside {
+  left: number;
+  right: number;
+}
+
+export const NO_ASIDE: PillAside = { left: 0, right: 0 };
+
+/** The narrowest room beside a sheet worth centring in, px; less, and the board's centre it is. */
+export const PILL_ASIDE_MIN_W = 160;
+
+/**
+ * The room the pill is centred in on a board `width` px wide, its row at
+ * `top`, `height` tall: the board, less the side sheets (`sheets`, as
+ * placed in the board) that stand over that row, each with a gap, on the
+ * side of the board's middle it stands on. A panel on the right (the
+ * session timer's, the dot vote's, private writing's, at about 1024 px
+ * wide) would otherwise have the pill and its controls under it, as the
+ * sheets are a layer over the whole board. Null boxes count for nothing;
+ * a room narrower than PILL_ASIDE_MIN_W counts none of them.
+ */
+export function sessionTimerPillAside(
+  width: number,
+  top: number,
+  height: number,
+  sheets: readonly (BoardBox | null)[]
+): PillAside {
+  let left = 0;
+  let right = 0;
+  for (const s of sheets) {
+    if (!s || s.right <= 0 || s.left >= width) continue;
+    if (s.bottom <= top || s.top >= top + height) continue;
+    if ((s.left + s.right) / 2 >= width / 2) right = Math.max(right, width - s.left + PILL_GAP);
+    else left = Math.max(left, s.right + PILL_GAP);
+  }
+  if (left === 0 && right === 0) return NO_ASIDE;
+  if (width - left - right < PILL_ASIDE_MIN_W) return NO_ASIDE;
+  return { left: Math.round(left), right: Math.round(right) };
+}
+
+/** The pill's height before it's measured, px (its min-h-8). */
+const PILL_MIN_H = 32;
+
+/**
+ * The Find bar's field row (find-bar), out in the stage beside the board:
+ * the bar less the results list a query opens under it. That list, up to
+ * 220 px, grows and shrinks with each keystroke; stepping under it, the
+ * pill would drop into the board's middle, over the hit Find centres
+ * there. It's a layer over the board while it's open, as any menu.
+ */
+const FIND_FIELD_SELECTOR = "[data-find-bar] [data-find-bar-field]";
 
 /**
  * The pill's top while it's `shown` (sessionTimerPillTop), and the side
  * its controls (`controlsRef`: a facilitator's, laid out even while
  * hidden, so measured as they'll show) hang on (sessionTimerControlsSide),
- * the pill stepping under the presence cluster where it or its controls
- * would still cross it. Kept current as the chrome over the board changes
- * (useStageChromeInsets), the pill, its controls or the board changes
- * size, the presence cluster comes, goes or changes size (a teammate
- * joining or leaving), and the Find bar opens, closes or changes size.
+ * the pill stepping under the presence cluster or the Find bar's field
+ * row where it or its controls would still cross one. Kept current as the
+ * chrome over the board changes (useStageChromeInsets), the pill, its
+ * controls or the board changes size, the presence cluster comes, goes or
+ * changes size (a teammate joining or leaving), and the Find bar opens,
+ * closes or its field row changes size (its buttons wrapping under the
+ * field beside a sheet), never as its results come and go.
  * Neither moves as the controls show, so the face stays where a pointer
- * found it.
+ * found it. With it, the room it's centred in (sessionTimerPillAside),
+ * kept current as the board's one sheet opens, closes, moves (a landscape
+ * phone's side sheet goes to the side away from Amr) or changes size, as
+ * the Find bar's place is (find-bar); measured again once the pill has
+ * moved into it, for its controls' side.
  */
 function usePillPlace(
   viewportRef: RefObject<HTMLElement | null>,
@@ -117,12 +195,17 @@ function usePillPlace(
   controlsRef: RefObject<HTMLElement | null>,
   shown: boolean,
   facilitator: boolean
-): { top: number; side: ControlsSide } {
+): { top: number; side: ControlsSide; aside: PillAside } {
   const chrome = useStageChromeInsets(viewportRef, shown);
-  const [place, setPlace] = useState<{ top: number; side: ControlsSide }>(() => ({
+  const sheet = useBoardChromeStore((s) => s.sheet);
+  const dockColumn = useBoardChromeStore((s) => s.dockColumn);
+  const amrCorner = useMascotStore((s) => s.corner);
+  const [place, setPlace] = useState<{ top: number; side: ControlsSide; aside: PillAside }>(() => ({
     top: sessionTimerPillTop(0),
     side: "right",
+    aside: NO_ASIDE,
   }));
+  const { left: asideLeft, right: asideRight } = place.aside;
   // After layout, as the chrome's measure: a board mounting with a run on
   // has its ref only once its children's layout effects have run.
   useEffect(() => {
@@ -131,6 +214,8 @@ function usePillPlace(
     const stage = viewport.parentElement;
     let cluster: HTMLElement | null = null;
     let findBar: HTMLElement | null = null;
+    // Out in the board's portal host, a layer over the whole page.
+    const sheetEls = Array.from(document.querySelectorAll<HTMLElement>(SIDE_SHEET_SELECTOR));
     const measure = () => {
       const board = viewport.getBoundingClientRect();
       const inBoard = (el: HTMLElement | null): BoardBox | null => {
@@ -146,21 +231,37 @@ function usePillPlace(
       };
       const pill = inBoard(pillRef.current);
       const clusterBox = inBoard(cluster);
+      const findBox = inBoard(findBar);
+      const sheets = sheetEls.map(inBoard);
+      const rowTop = sessionTimerPillTop(chrome.top);
+      const aside = sessionTimerPillAside(
+        board.width,
+        rowTop,
+        pill ? pill.bottom - pill.top : PILL_MIN_H,
+        sheets
+      );
       // None on a compact board (its controls are in the sheet) or for a guest.
       const width = controlsRef.current?.getBoundingClientRect().width ?? 0;
       const side =
         pill && width > 0
           ? sessionTimerControlsSide(
-              sessionTimerPillTop(chrome.top),
+              rowTop,
               pill,
               width,
-              [inBoard(findBar), clusterBox],
+              [findBox, clusterBox, ...sheets],
               chrome.left
             )
           : "right";
       const reach = pill && width > 0 ? withControls(pill, width, side) : pill;
-      const top = sessionTimerPillTop(chrome.top, reach, clusterBox);
-      setPlace((prev) => (prev.top === top && prev.side === side ? prev : { top, side }));
+      const top = sessionTimerPillTop(chrome.top, reach, clusterBox, findBox);
+      setPlace((prev) =>
+        prev.top === top &&
+        prev.side === side &&
+        prev.aside.left === aside.left &&
+        prev.aside.right === aside.right
+          ? prev
+          : { top, side, aside }
+      );
     };
     const resize = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
     const follow = (prev: HTMLElement | null, found: HTMLElement | null) => {
@@ -171,7 +272,7 @@ function usePillPlace(
     };
     const find = () => {
       cluster = follow(cluster, viewport.querySelector<HTMLElement>(`[${PRESENCE_CLUSTER_ATTR}]`));
-      findBar = follow(findBar, stage?.querySelector<HTMLElement>(FIND_BAR_SELECTOR) ?? null);
+      findBar = follow(findBar, stage?.querySelector<HTMLElement>(FIND_FIELD_SELECTOR) ?? null);
     };
     // The cluster is one of the board's own children, there while anyone
     // else is; the Find bar is one of the stage's, while it's open.
@@ -184,30 +285,82 @@ function usePillPlace(
     resize?.observe(viewport);
     if (pillRef.current) resize?.observe(pillRef.current);
     if (controlsRef.current) resize?.observe(controlsRef.current);
+    sheetEls.forEach((el) => resize?.observe(el));
+    // A side sheet slides in with a transform, which no ResizeObserver
+    // sees: its end puts the pill beside the sheet at rest.
+    const settle = (e: Event) => {
+      if (e.target === e.currentTarget) measure();
+    };
+    for (const el of sheetEls) {
+      el.addEventListener("animationend", settle);
+      el.addEventListener("transitionend", settle);
+    }
     find();
     measure();
     return () => {
       resize?.disconnect();
       changes.disconnect();
+      for (const el of sheetEls) {
+        el.removeEventListener("animationend", settle);
+        el.removeEventListener("transitionend", settle);
+      }
     };
-    // `facilitator`: the controls come or go with the role.
-  }, [viewportRef, pillRef, controlsRef, shown, facilitator, chrome.top, chrome.left]);
+    // `facilitator`: the controls come or go with the role. `sheet`,
+    // `dockColumn` and `amrCorner`: a sheet opens, closes or changes side.
+    // The aside: the pill has moved, and its controls' side is measured
+    // where it now stands.
+  }, [
+    viewportRef,
+    pillRef,
+    controlsRef,
+    shown,
+    facilitator,
+    chrome.top,
+    chrome.left,
+    sheet,
+    dockColumn,
+    amrCorner,
+    asideLeft,
+    asideRight,
+  ]);
   return place;
 }
 
 /**
- * Centred under the board's top chrome, as wide as it says. On a compact
- * board no wider than the room between the bottom row's ends, kept the
- * same on both sides (the larger of the two), so it stays clear of Amr's
- * corner on a landscape phone, where he comes down beside the top bar.
- * Elsewhere up to the board less a margin (SESSION_TIMER_PILL_MAX), and
- * a facilitator's less the room its controls take beside it.
+ * Centred under the board's top chrome, as wide as it says: up to the
+ * board less a margin (SESSION_TIMER_PILL_MAX), a facilitator's less the
+ * room its controls take beside it; on a compact board as below. Beside
+ * an open side sheet, centred in the room the sheet leaves (its inline
+ * left and right, sessionTimerPillAside), each cap less the room the
+ * sheet takes (SESSION_TIMER_ASIDE_VAR), as a percentage is still the
+ * whole board's.
  */
-export const SESSION_TIMER_PILL_PLACE =
-  "absolute inset-x-0 mx-auto w-max compact-board:!max-w-[calc(100%-2*max(var(--board-row-left,0.5rem),var(--board-row-right,0.5rem)))]";
+export const SESSION_TIMER_PILL_PLACE = "absolute inset-x-0 mx-auto w-max";
+
+/** On the pill beside an open side sheet: the room it takes from the board, px. */
+export const SESSION_TIMER_ASIDE_VAR = "--session-timer-aside";
+
+/**
+ * On a compact board held upright: the board under its top bar, less its
+ * margins. Amr stands in his top band above the board there, or down in
+ * a bottom corner, never beside the pill; its controls are in the sheet.
+ * Important: the facilitator's touch cap below sets the same property.
+ */
+export const SESSION_TIMER_PILL_COMPACT =
+  "compact-board:!max-w-[calc(100%-1rem-var(--session-timer-aside,0px))]";
+
+/**
+ * On a compact board held sideways (its dock a column: the chrome store's
+ * dockColumn): no wider than the room between the bottom row's ends, kept
+ * the same on both sides (the larger of the two), so it stays clear of
+ * Amr's corner, where he comes down beside the top bar with no top band
+ * to stand in, and of the dock's column down the other side.
+ */
+export const SESSION_TIMER_PILL_BESIDE_AMR =
+  "compact-board:!max-w-[calc(100%-2*max(var(--board-row-left,0.5rem),var(--board-row-right,0.5rem))-var(--session-timer-aside,0px))]";
 
 /** Everyone else's pill: up to the board less a margin. */
-export const SESSION_TIMER_PILL_MAX = "max-w-[calc(100%-1.5rem)]";
+export const SESSION_TIMER_PILL_MAX = "max-w-[calc(100%-1.5rem-var(--session-timer-aside,0px))]";
 
 /**
  * A facilitator's: its controls hang off its right edge, or its left
@@ -216,7 +369,7 @@ export const SESSION_TIMER_PILL_MAX = "max-w-[calc(100%-1.5rem)]";
  * the board.
  */
 export const SESSION_TIMER_PILL_MAX_WITH_CONTROLS =
-  "max-w-[max(8rem,calc(100%-19.5rem))] pointer-coarse:max-w-[max(8rem,calc(100%-26.5rem))]";
+  "max-w-[max(8rem,calc(100%-19.5rem-var(--session-timer-aside,0px)))] pointer-coarse:max-w-[max(8rem,calc(100%-26.5rem-var(--session-timer-aside,0px)))]";
 
 /**
  * Marks the pill, for what else would stand at the board's top centre
@@ -310,9 +463,21 @@ export function SessionTimerPill({
   const t = useBoardTimer(boardId);
   const leftMs = useTimerLeft(t?.anchor ?? null);
   const shown = t !== null;
+  // The board decides, as the dock and the sheets do: wider than tall.
+  const sideways = useBoardChromeStore((s) => s.dockColumn);
   const pillRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
-  const { top, side } = usePillPlace(viewportRef, pillRef, controlsRef, shown, facilitator);
+  const { top, side, aside } = usePillPlace(viewportRef, pillRef, controlsRef, shown, facilitator);
+  // Beside an open side sheet: centred in the room it leaves (inline
+  // left and right outrank inset-x-0), its caps less what it takes.
+  const beside: CSSProperties | null =
+    aside.left > 0 || aside.right > 0
+      ? ({
+          left: aside.left,
+          right: aside.right,
+          [SESSION_TIMER_ASIDE_VAR]: `${aside.left + aside.right}px`,
+        } as CSSProperties)
+      : null;
   // Focus came into the pill (Tab, a screen reader) and hasn't gone on
   // elsewhere. If the pill goes with it there (Stop, here or by another
   // facilitator), focus goes to the board, as the status slot hands it,
@@ -373,10 +538,11 @@ export function SessionTimerPill({
       className={cn(
         SESSION_TIMER_PILL_PLACE,
         facilitator ? SESSION_TIMER_PILL_MAX_WITH_CONTROLS : SESSION_TIMER_PILL_MAX,
+        sideways ? SESSION_TIMER_PILL_BESIDE_AMR : SESSION_TIMER_PILL_COMPACT,
         "group flex items-center rounded-full border bg-card/95 shadow-lg backdrop-blur-sm transition-colors motion-reduce:transition-none",
         up ? "border-danger text-danger" : "border-border text-text"
       )}
-      style={{ top, zIndex: BOARD_Z.sessionTimer }}
+      style={{ top, zIndex: BOARD_Z.sessionTimer, ...beside }}
       onFocus={() => {
         focusIn.current = true;
       }}

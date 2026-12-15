@@ -1,5 +1,6 @@
 import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
 import type { DotVoteScope } from "@/lib/whiteboard/dot-vote";
+import { isHiddenFrom } from "@/lib/whiteboard/private-writing";
 import { frameMembers, isHoldingFrame } from "./frame-membership";
 
 /**
@@ -9,19 +10,9 @@ import { frameMembers, isHoldingFrame } from "./frame-membership";
  * Pure.
  */
 
-/**
- * PR 16's mark on a sticky written while private writing is on: its
- * writer's room id. Read here before that PR adds it to the sticky's type.
- */
-function privateAuthor(o: WhiteboardSticky): string | null {
-  const by = (o as WhiteboardSticky & { privateBy?: unknown }).privateBy;
-  return typeof by === "string" && by.length > 0 ? by : null;
-}
-
-/** Someone else's private sticky ("Writing…"): out of every dot vote. */
+/** Someone else's private sticky ("Writing…", lib/whiteboard/private-writing): out of every dot vote. */
 export function othersPrivate(o: WhiteboardSticky, me: string): boolean {
-  const by = privateAuthor(o);
-  return by !== null && by !== me;
+  return isHiddenFrom(o, me);
 }
 
 const votable = (o: WhiteboardObject | undefined, me: string): o is WhiteboardSticky =>

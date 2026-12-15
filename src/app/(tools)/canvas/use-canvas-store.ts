@@ -72,10 +72,11 @@ export function isSweepTool(id: CanvasTool): boolean {
 }
 
 /**
- * The tool a reload, or the user's other device, starts on: the one armed,
- * but Select for the Eraser and the Laser (isSweepTool). They stay on for a
- * mouse too, so one restored or synced in would erase, or point, at the
- * next click on a board where nobody picked it.
+ * The tool a reload starts on: the one armed, but Select for the Eraser
+ * and the Laser (isSweepTool). They stay on for a mouse too, so one
+ * restored would erase, or point, at the next click on a board where
+ * nobody picked it. The user's other devices aren't sent either, nor this
+ * Select: they keep the tool picked before (canvasSnapshot's syncedTool).
  */
 export function lastingTool(tool: CanvasTool): CanvasTool {
   return isSweepTool(tool) ? "select" : tool;
@@ -542,13 +543,25 @@ export function applyCanvasSnapshot(next: unknown): void {
   });
 }
 
+/**
+ * The tool the user's other devices take from this one: the last picked
+ * here that isn't the Eraser or the Laser (isSweepTool). Those are never
+ * sent, and neither is the Select a reload opens them on (lastingTool):
+ * picking one after the Pen leaves the other desktops on their Pen, not
+ * dropped to Select.
+ */
+let syncedTool: CanvasTool = lastingTool(useCanvasStore.getState().tool);
+useCanvasStore.subscribe((s) => {
+  if (!isSweepTool(s.tool)) syncedTool = s.tool;
+});
+
 /** The canvas prefs another device takes (applyCanvasSnapshot reads them). */
 export function canvasSnapshot() {
   const s = useCanvasStore.getState();
   return {
     activeBoardId: s.activeBoardId,
     camera: s.camera,
-    tool: lastingTool(s.tool),
+    tool: isSweepTool(s.tool) ? syncedTool : s.tool,
     showGrid: s.showGrid,
     showMiniMap: s.showMiniMap,
     showAIPanel: s.showAIPanel,
@@ -565,6 +578,30 @@ export function canvasSnapshot() {
   };
 }
 
+/**
+ * Whether a change of the store is one for the user's other devices
+ * (canvasSnapshot's prefs). Picking the Eraser or the Laser isn't: they
+ * never go across (syncedTool).
+ */
+export function canvasPrefsChanged(curr: CanvasUiState, prev: CanvasUiState): boolean {
+  return (
+    curr.activeBoardId !== prev.activeBoardId ||
+    curr.camera !== prev.camera ||
+    (curr.tool !== prev.tool && !isSweepTool(curr.tool)) ||
+    curr.showGrid !== prev.showGrid ||
+    curr.showMiniMap !== prev.showMiniMap ||
+    curr.showAIPanel !== prev.showAIPanel ||
+    curr.toolStyles !== prev.toolStyles ||
+    curr.stickyColor !== prev.stickyColor ||
+    curr.penColor !== prev.penColor ||
+    curr.penWidth !== prev.penWidth ||
+    curr.snapToGrid !== prev.snapToGrid ||
+    curr.snapToObjects !== prev.snapToObjects ||
+    curr.frameBookmarks !== prev.frameBookmarks ||
+    curr.pickedDiagramShape !== prev.pickedDiagramShape
+  );
+}
+
 // ── Cross-device sync ─────────────────────────────────────────────────
 // Mirror the persisted canvas UI prefs (active board, camera, tool, etc.)
 // to Supabase so opening the canvas on another device lands on the same
@@ -578,24 +615,7 @@ if (typeof window !== "undefined") {
       setSnapshot: applyCanvasSnapshot,
       subscribe: (onChange) =>
         useCanvasStore.subscribe((curr, prev) => {
-          if (
-            curr.activeBoardId !== prev.activeBoardId ||
-            curr.camera !== prev.camera ||
-            lastingTool(curr.tool) !== lastingTool(prev.tool) ||
-            curr.showGrid !== prev.showGrid ||
-            curr.showMiniMap !== prev.showMiniMap ||
-            curr.showAIPanel !== prev.showAIPanel ||
-            curr.toolStyles !== prev.toolStyles ||
-            curr.stickyColor !== prev.stickyColor ||
-            curr.penColor !== prev.penColor ||
-            curr.penWidth !== prev.penWidth ||
-            curr.snapToGrid !== prev.snapToGrid ||
-            curr.snapToObjects !== prev.snapToObjects ||
-            curr.frameBookmarks !== prev.frameBookmarks ||
-            curr.pickedDiagramShape !== prev.pickedDiagramShape
-          ) {
-            onChange();
-          }
+          if (canvasPrefsChanged(curr, prev)) onChange();
         }),
     });
   });

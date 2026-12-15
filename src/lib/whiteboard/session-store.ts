@@ -7,6 +7,7 @@ import {
   changeSession,
   compareSessions,
   defaultSession,
+  LIVE_SLOTS,
   sessionOwner,
   withLiveSlots,
   type SessionChange,
@@ -188,17 +189,40 @@ export function adoptSavedSession(saved: WhiteboardSession): boolean {
 }
 
 /**
- * The owner wins the room back from a record it rejected (`over`): its
- * own again, one epoch past both. Only the owner does; returns whether
- * it did.
+ * The owner wins the room back from a record it rejected (`over`, sent by
+ * `by`): its own again, one epoch past both. Only the owner does; returns
+ * whether it did.
+ *
+ * What it rejects is the record's owner part (the co-facilitators, the
+ * settings), but its live run may still be a co-facilitator's to make: a
+ * timer started on an owner's part this copy doesn't hold yet (the
+ * owner's change on another device), handed on by a guest. Where the
+ * record's maker, or whoever handed it on, may make that run over this
+ * copy (authoriseReceived, on the record with this copy's owner part),
+ * the run is kept, so winning the room back never undoes it for everyone.
  */
-export function reassertBoardSession(over: WhiteboardSession): boolean {
+export function reassertBoardSession(
+  over: WhiteboardSession,
+  by: string = over.updatedBy
+): boolean {
   const st = useBoardSessionStore.getState();
   if (!st.boardId || !st.selfId || !owns(st)) return false;
   const mine = st.session ?? defaultSession(st.boardId, st.selfId);
+  const runOnly: WhiteboardSession = {
+    ...over,
+    facilitators: mine.facilitators,
+    settings: mine.settings,
+  };
+  const keepsRun =
+    over.boardId === mine.boardId &&
+    over.ownerId === mine.ownerId &&
+    authoriseReceived(runOnly, mine, by, st.anchorOwnerId);
+  const run = keepsRun
+    ? (Object.fromEntries(LIVE_SLOTS.map((slot) => [slot, over[slot]])) as SessionChange)
+    : {};
   const next = changeSession(
     { ...mine, epoch: Math.max(mine.epoch, over.epoch) },
-    {},
+    run,
     st.selfId,
     Date.now()
   );

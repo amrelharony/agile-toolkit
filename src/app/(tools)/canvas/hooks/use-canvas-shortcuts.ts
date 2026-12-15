@@ -44,6 +44,8 @@ import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
 import { mindMapActionChangesTree, type MindMapAction } from "./use-mind-map-structural";
 import { sayBoardNote } from "../lib/board-note";
+import { isHiddenFrom } from "@/lib/whiteboard/private-writing";
+import { HIDDEN_COPY_NOTE } from "./use-private-writing";
 import {
   LIVE_LOCK_NOTE,
   keptLiveNote,
@@ -628,6 +630,19 @@ export function useCanvasShortcuts(params: {
         .map((id) => byId.get(id))
         .filter((o): o is WhiteboardObject => o !== undefined);
     };
+    // A teammate's private note has no words here (private writing): a
+    // copy of it would be a blank note that hides that it was one, so a
+    // copy, a cut and a duplicate leave it out, and say so.
+    const copyable = (ids: readonly string[]): Set<string> => {
+      const byId = byIdNow();
+      const me = canvasAuthor()?.id;
+      const out = ids.filter((id) => {
+        const o = byId.get(id);
+        return !o || !isHiddenFrom(o, me);
+      });
+      if (out.length < ids.length) sayBoardNote(HIDDEN_COPY_NOTE);
+      return new Set(out);
+    };
 
     // Text that isn't a copy of the board's objects: a sticky a line, a
     // table, or a link's embed or card (lib/paste-objects), at `pasteAt`
@@ -763,14 +778,19 @@ export function useCanvasShortcuts(params: {
       // A live card copied without its board pastes as a plain card.
       copy: () => {
         const all = objectsRef.current ?? [];
-        const sel = all.filter((o) => selection.includes(o.id));
+        const picked = copyable(selection);
+        const sel = all.filter((o) => picked.has(o.id));
         if (sel.length > 0) void copyObjects(withoutLiveChildren(sel, all));
       },
       cut: guardMut(() => {
         const all = objectsRef.current ?? [];
         const { locked, rest } = splitUserLocked(selection, byIdNow());
         if (locked.length > 0) sayBoardNote(keptLockedNote(locked.length));
-        const { ids, kept, keptFrom } = liveDeletion(rest, all);
+        const shown = copyable(rest);
+        const { ids, kept, keptFrom } = liveDeletion(
+          rest.filter((id) => shown.has(id)),
+          all
+        );
         if (kept > 0) sayBoardNote(keptLiveNote(keptFrom));
         const cutIds = new Set(ids);
         const sel = all.filter((o) => cutIds.has(o.id));
@@ -798,8 +818,9 @@ export function useCanvasShortcuts(params: {
       pasteAt: guardMut((at: Vec2) => pasteFrom(at)),
       duplicate: guardMut(() => {
         const all = objectsRef.current ?? [];
+        const picked = copyable(selection);
         const sel = withoutLiveChildren(
-          all.filter((o) => selection.includes(o.id)),
+          all.filter((o) => picked.has(o.id)),
           all
         );
         if (sel.length === 0) return;

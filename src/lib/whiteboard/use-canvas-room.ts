@@ -23,6 +23,15 @@
  *      one a second, again with every heartbeat and to a joiner. A
  *      commenter votes, so neither way is behind the read-only gate; a
  *      viewer only takes them in.
+ *   7. Private writing (lib/whiteboard/private-writing, PR 16): every
+ *      send of board objects goes through its forWire, which blanks the
+ *      words of this client's own private notes: a change's patch and
+ *      its removal copies, the heartbeat, a join's answer and a
+ *      request's answer. Activity lines go through activityForWire. What
+ *      comes in goes through guardInbound: a copy of one of this
+ *      client's private notes keeps its words here (or a guest's stash
+ *      after a reload, lib/whiteboard/private-stash), and a teammate's
+ *      keeps none.
  *
  * Uses `useRoom`'s primitive event channel — we don't use its built-in
  * `setState` / state-sync at all (that's the full-state pattern we're
@@ -46,6 +55,8 @@ import {
   type WhiteboardRequest,
 } from "./diff-sync";
 import { isValidObject, MAX_ID_LEN, MAX_COORD, MAX_VERSION } from "./object-validator";
+import { activityForWire, forWire, guardInbound } from "./private-writing";
+import { readPrivateStash } from "./private-stash";
 import { boardChanges, noteRemoteChange } from "./remote-changes";
 import {
   JOIN_CHUNK,
@@ -58,7 +69,13 @@ import {
 import { reassertBoardSession, receiveBoardSession, useBoardSessionStore } from "./session-store";
 import { sessionForWire } from "./session-timer";
 import { BALLOT_VERSION, readBallotMessage, type BallotMessage } from "./dot-vote";
-import { currentDotVote, myBallot, receiveBallot, useDotVoteStore } from "./dot-vote-store";
+import {
+  bumpMyBallot,
+  currentDotVote,
+  myBallot,
+  receiveBallot,
+  useDotVoteStore,
+} from "./dot-vote-store";
 
 const HEARTBEAT_MS = 10_000;
 
@@ -506,7 +523,8 @@ export function useCanvasRoom({
       // board), so a guest that came first answers the next with its notes.
       if (joinRef.current && !syncedRef.current && list.length === 0) return;
       const at = new Date().toISOString();
-      for (const upserted of list.length === 0 ? [[]] : chunked(list, JOIN_CHUNK)) {
+      const wire = forWire(list, me);
+      for (const upserted of wire.length === 0 ? [[]] : chunked(wire, JOIN_CHUNK)) {
         const patch: WhiteboardPatch = { upserted, removed: [], by: me, at, for: requester };
         roomRef.current.broadcast("whiteboard:patch", patch);
       }
@@ -569,7 +587,22 @@ export function useCanvasRoom({
       const before = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId
       );
-      const { upserted: toUpsert, removed: toRemove } = mergeInbound(before, batch, priorBallots);
+      const merge = mergeInbound(before, batch, priorBallots);
+      const toRemove = merge.removed;
+      // My private notes keep their words here, a teammate's keep none
+      // (lib/whiteboard/private-writing): a guest's own come from its
+      // stash after a reload.
+      const me = roomRef.current.userId;
+      let stash: ReturnType<typeof readPrivateStash> | null = null;
+      const toUpsert = guardInbound(
+        merge.upserted,
+        new Map(before.map((o) => [o.id, o])),
+        me,
+        (id) => {
+          stash ??= readPrivateStash(boardId, me);
+          return stash[id];
+        }
+      );
       // Suppress the echo: prime the differ baseline so the outbound
       // listener's next diff against the freshly-written store is empty.
       // `removeWhiteboardObjects` CASCADES (drops connectors pointing at a
@@ -704,7 +737,7 @@ export function useCanvasRoom({
       );
       if (have.length !== 0) {
         const patch: WhiteboardPatch = {
-          upserted: have,
+          upserted: forWire(have, me),
           removed: [],
           by: roomRef.current.userId,
           at: new Date().toISOString(),
@@ -722,8 +755,9 @@ export function useCanvasRoom({
       const recentActivity = (useWorkspaceStore.getState().whiteboardActivityLog ?? [])
         .filter((e) => e.boardId === boardId)
         .slice(-ACTIVITY_BOOTSTRAP_MAX);
+      const board = boardSlice(boardId);
       for (const ev of recentActivity) {
-        roomRef.current.broadcast("whiteboard:activity", ev);
+        roomRef.current.broadcast("whiteboard:activity", activityForWire(ev, board, me));
       }
     });
 
@@ -765,7 +799,7 @@ export function useCanvasRoom({
       if (msg.for !== undefined) holdAnswer(msg.for, "session");
       if (useBoardSessionStore.getState().boardId !== boardId) return;
       if (receiveBoardSession(msg.session, msg.by) === "rejected") {
-        reassertBoardSession(msg.session);
+        reassertBoardSession(msg.session, msg.by);
       }
       if (msg.by !== roomRef.current.userId) askAgain();
     });
@@ -881,9 +915,11 @@ export function useCanvasRoom({
       // A buggy emit-site elsewhere (or a future code path) that ships
       // the wrong `by` would otherwise pass identity-binding gates on
       // receivers under a spoofed id.
-      const stamped: WhiteboardActivityEvent = { ...event, by: roomRef.current.userId };
+      const me = roomRef.current.userId;
+      const stamped: WhiteboardActivityEvent = { ...event, by: me };
       if (!isValidActivityEvent(stamped)) return;
-      roomRef.current.broadcast("whiteboard:activity", stamped);
+      const board = event.boardId ? boardSlice(event.boardId) : [];
+      roomRef.current.broadcast("whiteboard:activity", activityForWire(stamped, board, me));
     },
     [readOnly]
   );
@@ -939,11 +975,14 @@ export function useCanvasRoom({
       if (currentBoardIdRef.current !== boardId) return;
       const state = useWorkspaceStore.getState();
       const list = (state.whiteboardObjects ?? []).filter((o) => o.boardId === boardId);
-      const result = differRef.current?.diff(list, roomRef.current.userId);
+      const me = roomRef.current.userId;
+      const result = differRef.current?.diff(list, me);
       if (!result || result.empty) return;
       // A removal rides with its tombstones, so it sticks on every peer
-      // (diff-sync's outgoingPatches); a big one in a few patches.
-      for (const patch of outgoingPatches(result.value, result.removedCopies)) {
+      // (diff-sync's outgoingPatches); a big one in a few patches. My
+      // private notes go with no words, their tombstones too.
+      const change = { ...result.value, upserted: forWire(result.value.upserted, me) };
+      for (const patch of outgoingPatches(change, forWire(result.removedCopies, me))) {
         roomRef.current.broadcast("whiteboard:patch", patch);
       }
     };
@@ -990,10 +1029,9 @@ export function useCanvasRoom({
       const list = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId
       );
-      roomRef.current.broadcast(
-        "whiteboard:heartbeat",
-        buildHeartbeat(list, roomRef.current.userId)
-      );
+      // Versions only, but through the wire's one way out all the same.
+      const me = roomRef.current.userId;
+      roomRef.current.broadcast("whiteboard:heartbeat", buildHeartbeat(forWire(list, me), me));
     };
     tick();
     const handle = setInterval(tick, HEARTBEAT_MS);
@@ -1116,10 +1154,27 @@ export function useCanvasRoom({
     const offMine = useDotVoteStore.subscribe((st, prev) => {
       if (st.mySeq !== prev.mySeq) sendSoon();
     });
+    // A vote seen here for the first time (started here, or come in): this
+    // voter's ballot goes at once, an empty one before any dot, so a
+    // facilitator's "N of M voted" counts them now, not at their next
+    // heartbeat. A moment on, past the task that brought the vote: one
+    // started here has sent its record by then, and a ballot for a vote a
+    // peer hasn't seen is dropped there. A viewer never sends.
+    const offNewVote = useDotVoteStore.subscribe((st, prev) => {
+      const voteId = st.voteId;
+      if (voteId === null || voteId === prev.voteId) return;
+      queueMicrotask(() => {
+        if (!canVoteRef.current) return;
+        if (useBoardSessionStore.getState().boardId !== boardId) return;
+        if (useDotVoteStore.getState().voteId !== voteId) return;
+        bumpMyBallot(roomRef.current.userId);
+      });
+    });
     return () => {
       offBallot();
       offRequest();
       offMine();
+      offNewVote();
       if (pending !== null) clearTimeout(pending);
       answers.forEach((t) => clearTimeout(t));
       answers.clear();

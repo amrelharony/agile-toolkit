@@ -164,6 +164,13 @@ import { SessionTimerSheet } from "./session-timer-sheet";
 import { DotVoteSheet } from "./dot-vote-sheet";
 import { DOT_VOTE_INSET, stickyDotBox } from "./objects/sticky-dot-vote";
 import { openDotVoteSheet, useDotVote } from "../hooks/use-dot-vote";
+import {
+  HIDDEN_EDIT_NOTE,
+  openPrivateWritingSheet,
+  usePrivateWriting,
+} from "../hooks/use-private-writing";
+import { PrivateWritingSheet } from "./private-writing-sheet";
+import { isHiddenFrom } from "@/lib/whiteboard/private-writing";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 import { SendToDialog } from "./send-to-dialog";
@@ -971,6 +978,35 @@ export function WhiteboardCanvas({
   useEffect(() => {
     if (!facilitating) useBoardChromeStore.getState().closeSheet("dotVote");
   }, [facilitating]);
+  // Private writing (PR 16): its reveal (each writer's own notes), a
+  // guest's stash of its own words, and its line in the status slot.
+  const privateWriting = usePrivateWriting({
+    boardId,
+    selfId: roomUserId,
+    objects,
+    facilitating,
+    canEdit: !readOnly,
+    stash: isGuest,
+    upsertMany,
+    removeMany,
+    pushSnapshot,
+    onUndoable: offerUndo,
+  });
+  useEffect(() => {
+    if (!facilitating) useBoardChromeStore.getState().closeSheet("privateWriting");
+  }, [facilitating]);
+  // A teammate's private note has no words here to edit, whichever way
+  // its editor was asked for (Enter, a menu's Edit): it never opens. One
+  // that became theirs under an open editor has ended its edit by now,
+  // saying so itself (use-object-interactions' commit), if it wrote.
+  useEffect(() => {
+    if (!editingObjectId) return;
+    if (useCanvasStore.getState().editingObjectId !== editingObjectId) return;
+    const o = objectsById.get(editingObjectId);
+    if (!o || !isHiddenFrom(o, roomUserId)) return;
+    setEditingObjectId(null);
+    sayBoardNote(HIDDEN_EDIT_NOTE);
+  }, [editingObjectId, objectsById, roomUserId, setEditingObjectId]);
   // The widgets' own use (onObjectUse), from further down.
   const objectUseRef = useRef<
     (id: string, patch: Partial<WhiteboardObject>, change?: ClockChange) => void
@@ -981,12 +1017,13 @@ export function WhiteboardCanvas({
   const boardNote = useBoardNote();
   // Who wrote the one sticky selected, where the board shows authors: a
   // touch screen's status ("1 selected · by Sam", it has no hover) and
-  // the selection's announcement say it.
+  // the selection's announcement say it ("by you" for one's own, by the
+  // room id that made it).
   const selectionAuthor = useMemo(() => {
     if (!authorsShown || selectedObjects.length !== 1) return null;
     const only = selectedObjects[0];
-    return only.type === "sticky" ? authorOf(only) : null;
-  }, [authorsShown, selectedObjects]);
+    return only.type === "sticky" ? authorOf(only, roomUserId) : null;
+  }, [authorsShown, selectedObjects, roomUserId]);
   const boardStatus = useBoardStatus({
     readOnly,
     tool,
@@ -1003,9 +1040,11 @@ export function WhiteboardCanvas({
     sessionTimer: sessionTimerStatus,
     note: boardNote,
     dotVote: dotVote.status,
+    privateWriting: privateWriting.status,
   });
   useSayBoardStatus(boardStatus, boardNote);
   const onDotVoteStatus = dotVote.onStatusAction;
+  const onPrivateWritingStatus = privateWriting.onStatusAction;
   const onStatusAction = useCallback(
     (id: BoardStatusId) => {
       switch (id) {
@@ -1063,6 +1102,9 @@ export function WhiteboardCanvas({
         case "dotVote":
           onDotVoteStatus();
           break;
+        case "privateWriting":
+          onPrivateWritingStatus();
+          break;
         case "selection":
           setSelection([]);
           break;
@@ -1087,6 +1129,7 @@ export function WhiteboardCanvas({
       setSelection,
       setTagFilter,
       onDotVoteStatus,
+      onPrivateWritingStatus,
     ]
   );
 
@@ -1671,8 +1714,9 @@ export function WhiteboardCanvas({
           viewportRef.current && isCompactBoardViewport()
             ? boardMenuPadding(readBoardInsets(viewportRef.current, true))
             : undefined,
-          // A facilitator's has Session timer… and Dot vote… too.
-          { sessionTimer: facilitating, dotVote: facilitating }
+          // A facilitator's has Session timer…, Dot vote… and Private
+          // writing… too.
+          { sessionTimer: facilitating, dotVote: facilitating, privateWriting: facilitating }
         ),
         clientX: at.clientX,
         clientY: at.clientY,
@@ -3223,10 +3267,21 @@ export function WhiteboardCanvas({
         onShowShortcuts={boardMenu?.by === "pointer" ? showShortcuts : undefined}
         onSessionTimer={facilitating ? openSessionTimer : undefined}
         onDotVote={facilitating ? openDotVoteSheet : undefined}
+        onPrivateWriting={facilitating ? openPrivateWritingSheet : undefined}
       />
       {/* The session timer's sheet: a new run and its controls, for the
           board's facilitators (a guest co-facilitator's too). */}
       {facilitating && <SessionTimerSheet boardId={boardId} />}
+      {facilitating && (
+        <PrivateWritingSheet
+          boardId={boardId}
+          on={privateWriting.on}
+          hidden={privateWriting.hidden}
+          leftHere={privateWriting.leftHere}
+          leftGone={privateWriting.leftGone}
+          onDeleteGone={privateWriting.deleteGone}
+        />
+      )}
       {facilitating && (
         <DotVoteSheet
           boardId={boardId}
@@ -3280,6 +3335,7 @@ export function WhiteboardCanvas({
         objectsById={objectsById}
         enabled={authorsShown && presentationFrameIndex === null}
         editingObjectId={editingObjectId}
+        selfId={roomUserId}
       />
 
       {/* Cursor-chat composer — extracted into its own component so
@@ -3389,9 +3445,15 @@ export function WhiteboardCanvas({
 
       {/* In the status slot's place (CONNECTOR_BANNER_PLACE): it gives way
           while the slot shows something (a timer's time up comes with a
-          mouse too), and is back once that goes. */}
-      {!boardStatus && (
-        <ConnectorBanner tool={tool} pendingConnectorFromId={pendingConnectorFromId} />
+          mouse too), and is back once that goes; over a dot vote's or
+          private writing's line, which keeps the slot while the connector
+          is armed, it stands just above it. */}
+      {(!boardStatus || boardStatus.id === "dotVote" || boardStatus.id === "privateWriting") && (
+        <ConnectorBanner
+          tool={tool}
+          pendingConnectorFromId={pendingConnectorFromId}
+          aboveSlot={!!boardStatus}
+        />
       )}
 
       {/* The status slot takes the hint's place while it shows (Select

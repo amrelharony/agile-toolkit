@@ -373,3 +373,27 @@ describe("BoardMenuSheet's Session timer (PR 14)", () => {
     expect(screen.queryByRole("button", { name: "Session timer…" })).toBeNull();
   });
 });
+
+describe("BoardMenuSheet's Private writing (PR 16)", () => {
+  afterEach(() => {
+    cleanup();
+    closeBoardSession(A);
+    useBoardChromeStore.setState({ sheet: null });
+  });
+
+  it("is a 44 px row in Board for a facilitator, opening its sheet in the menu's place", () => {
+    openBoardSession({ boardId: A, selfId: "me", anchorOwnerId: "me" });
+    const { onClose } = sheet("editor");
+    const row = screen.getByRole("button", { name: "Private writing…" });
+    expect(row).toHaveClass("min-h-11");
+    fireEvent.click(row);
+    expect(onClose).toHaveBeenCalled();
+    expect(useBoardChromeStore.getState().sheet).toBe("privateWriting");
+  });
+
+  it("isn't on the board of someone who doesn't run it", () => {
+    openBoardSession({ boardId: A, selfId: "gus", anchorOwnerId: "me" });
+    sheet("editor");
+    expect(screen.queryByRole("button", { name: "Private writing…" })).toBeNull();
+  });
+});

@@ -396,6 +396,42 @@ describe("the record on the wire", () => {
     expect(sent.filter((m) => m.by === "owner").every((m) => m.session.epoch <= 3)).toBe(true);
   });
 
+  it("the owner keeps a co-facilitator's live run a guest hands on, over an owner's part its stale copy rejects (PR 17)", async () => {
+    // The laptop turned authors off (epoch 3), the co-facilitator started a
+    // timer on that (epoch 4), and both left: only Gus holds the record.
+    const room = ownerRecord({
+      epoch: 4,
+      settings: { showAuthors: false },
+      timer: aTimer(),
+      updatedBy: "cofa",
+      updatedAt: 4000,
+    });
+    // The phone opens with what it saved before either.
+    const { channel } = mount({ me: "owner", anchor: "owner", saved: ownerRecord() });
+    const gus = sessionPeer("gus", channel, { session: room });
+    await run(channel);
+    const mine = useBoardSessionStore.getState().session!;
+    // The owner's part is its own again (a co-facilitator's record can't
+    // change it), past the room's epoch, and the timer runs on for everyone.
+    expect(mine).toMatchObject({ updatedBy: "owner", facilitators: ["cofa"], timer: aTimer() });
+    expect(mine.epoch).toBeGreaterThan(4);
+    expect(gus.session).toEqual(mine);
+    // A guest's own live run, with an owner's part it may not make, is never kept.
+    const forged = changeSession(
+      { ...gus.session!, epoch: 60 },
+      { facilitators: ["cofa", "gus"], timer: aTimer({ id: "t-gus", change: "c-gus" }) },
+      "gus",
+      9000
+    );
+    gus.sendSession(forged);
+    await run(channel, 50);
+    expect(useBoardSessionStore.getState().session).toMatchObject({
+      epoch: 62,
+      facilitators: ["cofa"],
+      timer: aTimer(),
+    });
+  });
+
   it("the owner's board takes a newer record its cloud copy brings, the live run kept", async () => {
     const { channel } = mount({ me: "owner", anchor: "owner", saved: ownerRecord() });
     await run(channel, 20);

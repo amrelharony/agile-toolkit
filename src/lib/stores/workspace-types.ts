@@ -2060,6 +2060,12 @@ export interface WhiteboardSticky extends WhiteboardObjectBase {
    * them (lib/whiteboard/dot-vote): 1 to 999, no key for none.
    */
   dotVotes?: number;
+  /**
+   * Written in private writing (lib/whiteboard/private-writing): its
+   * writer's room id until the reveal. Everyone else gets it with no
+   * words, and shows its colour only.
+   */
+  privateBy?: string;
 }
 
 export interface WhiteboardShape extends WhiteboardObjectBase {

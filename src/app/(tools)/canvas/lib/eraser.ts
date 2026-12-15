@@ -18,6 +18,27 @@ import type { Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardFreehand, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { thinHitWidth } from "./thin-stroke-hit";
 
+/** The Pointer Events `buttons` bit of a stylus's eraser end in contact. */
+const ERASER_BUTTONS = 32;
+/** The Pointer Events `button` of a stylus's eraser end pressing. */
+const ERASER_BUTTON = 5;
+
+/**
+ * A press of a stylus's eraser end (its other end, or its eraser button):
+ * the board erases with it as with the Eraser while the Pen, the
+ * Highlighter or the Eraser is armed, and the armed tool stays for the
+ * tip (hooks/use-canvas-pointer-machine).
+ */
+export function isStylusEraser(e: {
+  pointerType: string;
+  button: number;
+  buttons: number;
+}): boolean {
+  return (
+    e.pointerType === "pen" && (e.button === ERASER_BUTTON || (e.buttons & ERASER_BUTTONS) !== 0)
+  );
+}
+
 /** A stroke the Eraser takes: a pen or highlighter stroke that isn't locked. */
 export function isErasable(o: WhiteboardObject): o is WhiteboardFreehand {
   return o.type === "freehand" && !o.locked;

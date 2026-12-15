@@ -279,4 +279,49 @@ describe("the undo note's words", () => {
       )
     ).toBe("Nothing redone: teammates changed them");
   });
+
+  it("cuts a long name short, and says teammates where two names would take a third line (PR 17)", () => {
+    const long = (id: string) =>
+      ({ alex: "Alexandra Montgomery-Smith", kit: "Christopher", sam: "Sam", ana: "Ana" })[id] ??
+      null;
+    const step = (kept: { id: string; by?: string }[], changed: boolean) => ({
+      label: "moved 3 stickies",
+      restored: changed ? ["a"] : [],
+      kept,
+      changed,
+    });
+    expect(undoStepText(step([{ id: "x", by: "alex" }], true), "undo", long)).toBe(
+      "Undone · 1 kept: Alexandra… changed it"
+    );
+    expect(undoStepText(step([{ id: "x", by: "kit" }], false), "redo", long)).toBe(
+      "Nothing redone: Christoph… changed it"
+    );
+    expect(
+      undoStepText(
+        step(
+          [
+            { id: "x", by: "alex" },
+            { id: "y", by: "sam" },
+          ],
+          true
+        ),
+        "undo",
+        long
+      )
+    ).toBe("Undone · 2 kept: teammates changed them");
+    // Two short names still fit: both said.
+    expect(
+      undoStepText(
+        step(
+          [
+            { id: "x", by: "sam" },
+            { id: "y", by: "ana" },
+          ],
+          false
+        ),
+        "undo",
+        long
+      )
+    ).toBe("Nothing undone: Sam and Ana changed them");
+  });
 });
