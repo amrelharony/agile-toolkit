@@ -113,29 +113,33 @@ export function useTabNavigation(params: {
   setCamera: (cam: Camera) => void;
   /** The focusable board element (role="application"). */
   viewportRef: RefObject<HTMLElement | null>;
+  /**
+   * The stickies with this person's dot buttons (a dot vote, while they
+   * place dots: use-dot-vote's view.mine); null or unset while none have.
+   */
+  dotsOn?: ReadonlyMap<string, unknown> | null;
 }) {
   const { viewportRef } = params;
   const latestRef = useRef(params);
   latestRef.current = params;
-  // A sticky Tab selected whose dot buttons weren't drawn yet: focus goes
-  // to them once they are, while it is still the one selected and focus
-  // is still on the board.
+  // A sticky Tab selected whose dot buttons weren't drawn yet (off the
+  // board until the pan): focus goes to them on the render that draws the
+  // selection, if focus is still on the board. One try only: a landing
+  // kept for later (no vote yet, zoomed too far out for the buttons) would
+  // move focus long after the Tab, with no key pressed, onto buttons where
+  // Delete and the arrows do nothing and Enter casts a dot.
   const pendingDotsRef = useRef<{ id: string; last: boolean } | null>(null);
   useLayoutEffect(() => {
     const pending = pendingDotsRef.current;
+    if (!pending) return;
+    pendingDotsRef.current = null;
     const viewport = viewportRef.current;
-    if (!pending || !viewport) return;
+    if (!viewport || document.activeElement !== viewport) return;
     const { selection } = latestRef.current;
-    if (selection.length !== 1 || selection[0] !== pending.id) {
-      pendingDotsRef.current = null;
-      return;
-    }
-    if (document.activeElement !== viewport) return;
+    if (selection.length !== 1 || selection[0] !== pending.id) return;
     const stops = dotStops(viewport, pending.id);
     const land = pending.last ? stops[stops.length - 1] : stops[0];
-    if (!land) return;
-    pendingDotsRef.current = null;
-    land.focus({ preventScroll: true });
+    land?.focus({ preventScroll: true });
   });
 
   // The viewport is overflow-hidden but can still be scrolled, by focus
@@ -244,13 +248,16 @@ export function useTabNavigation(params: {
       setSelection([next.id]);
       // Into the next sticky's dot buttons, where it has them (its first
       // going forward, its last going back); else the board keeps focus.
-      // Not drawn yet (off the board until the pan below): once it is.
+      // Not drawn yet (off the board until the pan below): once it is,
+      // only where this person has dots to place on it.
       const stops = dotStops(viewport, next.id);
       const land = e.shiftKey ? stops[stops.length - 1] : stops[0];
       if (land) land.focus({ preventScroll: true });
       else {
         if (rowId !== null) viewport.focus({ preventScroll: true });
-        pendingDotsRef.current = { id: next.id, last: e.shiftKey };
+        if (latestRef.current.dotsOn?.has(next.id)) {
+          pendingDotsRef.current = { id: next.id, last: e.shiftKey };
+        }
       }
       // Pan to keep the selection visible (10% margin around the
       // object's bbox). Don't override zoom unless we're way off.

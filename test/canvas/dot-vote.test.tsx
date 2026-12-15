@@ -712,7 +712,13 @@ describe("on the board", () => {
   afterEach(() => restoreLayout());
 
   /** The board on a fake room, as its owner, or a guest of the owner on it. */
-  function openBoard(opts: { as?: "owner" | "cora" | "vic" | "eve"; bottomRow?: boolean } = {}) {
+  function openBoard(
+    opts: {
+      as?: "owner" | "cora" | "vic" | "eve";
+      bottomRow?: boolean;
+      objects?: WhiteboardObject[];
+    } = {}
+  ) {
     const me = opts.as ?? "owner";
     // Frames as timeouts: the bottom row's focus waits for one.
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) =>
@@ -723,7 +729,7 @@ describe("on the board", () => {
     const sends = vi.spyOn(channel, "send");
     wire.room = fakeRoom(channel, me);
     useWorkspaceStore.setState({
-      whiteboardObjects: three(),
+      whiteboardObjects: opts.objects ?? three(),
       whiteboards: [{ id: BOARD, name: "Retro", createdAt: "2026-12-01", updatedAt: "2026-12-01" }],
     });
     const guest = me !== "owner";
@@ -893,6 +899,57 @@ describe("on the board", () => {
       act(() => add("c").focus());
       tab();
       expect(selected()).toEqual([]);
+      expect(document.activeElement).toBe(board());
+    });
+
+    it("Tab to a sticky off the board lands on its dot buttons once the pan draws them", async () => {
+      const { channel } = openBoard({ objects: [...three(), sticky("d", { x: 3000 })] });
+      await run(channel, 30);
+      act(
+        () =>
+          void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
+      );
+      const add = (id: string) =>
+        within(objectEl(id)).getByRole("button", { name: / of your dots on .*, add one/ });
+      // Past the board's edge: not drawn until it is selected.
+      expect(objectEl("d")).toBeNull();
+      act(() => useCanvasStore.getState().setSelection(["c"]));
+      act(() => add("c").focus());
+      act(() => void fireEvent.keyDown(add("c"), { key: "Tab" }));
+      expect(useCanvasStore.getState().selection).toEqual(["d"]);
+      expect(document.activeElement).toBe(add("d"));
+    });
+
+    it("a Tab's landing on dot buttons never waits for a vote to start or a zoom in", async () => {
+      const { channel } = openBoard();
+      await run(channel, 30);
+      const tab = () => act(() => void fireEvent.keyDown(board(), { key: "Tab" }));
+      // No vote: Tab selects a sticky, which has no dot buttons.
+      board().focus();
+      tab();
+      expect(useCanvasStore.getState().selection).toEqual(["a"]);
+      expect(document.activeElement).toBe(board());
+      // A vote starts later: its buttons come, and focus stays on the board,
+      // where Delete still deletes and Enter still edits.
+      act(
+        () =>
+          void startBoardDotVote({ scope: { kind: "board", ids: [] }, budget: 3, stacking: true })
+      );
+      expect(
+        within(objectEl("a")).getByRole("button", { name: / of your dots on Idea A, add one/ })
+      ).toBeTruthy();
+      expect(document.activeElement).toBe(board());
+      // Zoomed out too far for the buttons: Tab selects the next sticky,
+      // and zooming back in draws them without moving focus.
+      act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom: 0.1 }));
+      expect(within(objectEl("b")).queryByRole("button", { name: /dot/ })).toBeNull();
+      tab();
+      expect(useCanvasStore.getState().selection).toEqual(["b"]);
+      expect(document.activeElement).toBe(board());
+      act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom: 1 }));
+      expect(
+        within(objectEl("b")).getByRole("button", { name: / of your dots on Idea B, add one/ })
+      ).toBeTruthy();
       expect(document.activeElement).toBe(board());
     });
 

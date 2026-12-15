@@ -1155,6 +1155,7 @@ export function WhiteboardCanvas({
     setSelection,
     setCamera,
     viewportRef,
+    dotsOn: dotVote.view?.mine,
   });
 
   const toggleFrameBookmark = useCanvasStore((s) => s.toggleFrameBookmark);
