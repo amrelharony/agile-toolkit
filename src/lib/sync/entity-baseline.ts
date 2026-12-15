@@ -1,0 +1,189 @@
+/**
+ * What the cloud last acknowledged for each synced entity, kept across page
+ * loads (entity-adapter.ts).
+ *
+ * The entity adapter's `lastPushed` map (id -> the JSON the server holds)
+ * lives in memory, so every page load starts without it. The first pull
+ * then could not tell a clean cached copy that another device or an MCP
+ * agent has since changed in the cloud from an edit made here and never
+ * sent. It kept both, and the stale copy was uploaded over the newer cloud
+ * row. This record keeps, per signed-in user and entity kind, each id's
+ * acknowledged `updated_at` and a hash of the acknowledged JSON. On the
+ * first pull after a load, a cached entity that still hashes to its record
+ * is a clean copy and takes the cloud row; one that differs was edited here
+ * and is kept and pushed, as before.
+ *
+ * It is written when a push is acknowledged and after a pull or a realtime
+ * row is applied, never per local change: markDirty runs on every frame of
+ * a canvas drag.
+ *
+ * Keys live under `agile-toolkit:sync:`, like the unsynced-blobs record:
+ * "Clear data", Discard and the owner's sign-out sweep them with the rest,
+ * and backups leave them out (lib/data/backup.ts).
+ */
+
+export const ENTITY_BASELINE_KEY_PREFIX = "agile-toolkit:sync:entity-baseline:";
+
+/** One record per entity kind; the user it belongs to is stored inside. */
+export function entityBaselineKey(kind: string): string {
+  return ENTITY_BASELINE_KEY_PREFIX + kind;
+}
+
+export interface EntityBaselineRow {
+  /** The server's `updated_at` for the acknowledged row, in ms since the epoch. */
+  u: number | null;
+  /** hashEntityJson() of the acknowledged JSON. */
+  h: string;
+}
+
+interface StoredBaseline {
+  v: 1;
+  user: string;
+  rows: Record<string, [number | null, string]>;
+}
+
+/**
+ * A 53-bit hash (cyrb53) of an entity's JSON, in base 36. Only compared for
+ * equality with an earlier hash of the same entity, so a collision would
+ * need two different versions of one entity to land on the same value.
+ */
+export function hashEntityJson(json: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < json.length; i++) {
+    const ch = json.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+/** `updated_at` as stored: ms since the epoch, null when it doesn't parse. */
+export function baselineTime(updatedAt: string | null): number | null {
+  if (!updatedAt) return null;
+  const t = Date.parse(updatedAt);
+  return Number.isNaN(t) ? null : t;
+}
+
+/**
+ * The baseline a previous page left for this user and kind. null when there
+ * is none: never synced here, written for another user, unreadable, or the
+ * first load since this record existed.
+ */
+export function loadEntityBaseline(
+  kind: string,
+  userId: string
+): Map<string, EntityBaselineRow> | null {
+  if (typeof window === "undefined") return null;
+  let raw: string | null;
+  try {
+    raw = window.localStorage.getItem(entityBaselineKey(kind));
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const stored = parsed as Partial<StoredBaseline> | null;
+  if (!stored || typeof stored !== "object" || stored.v !== 1 || stored.user !== userId) {
+    return null;
+  }
+  const rows = stored.rows;
+  if (!rows || typeof rows !== "object" || Array.isArray(rows)) return null;
+  const out = new Map<string, EntityBaselineRow>();
+  for (const [id, row] of Object.entries(rows)) {
+    if (!Array.isArray(row) || typeof row[1] !== "string") continue;
+    const u = typeof row[0] === "number" && Number.isFinite(row[0]) ? row[0] : null;
+    out.set(id, { u, h: row[1] });
+  }
+  return out;
+}
+
+/** Replace this kind's record. An empty one is removed. */
+export function saveEntityBaseline(
+  kind: string,
+  userId: string,
+  rows: ReadonlyMap<string, EntityBaselineRow>
+): void {
+  if (typeof window === "undefined") return;
+  const key = entityBaselineKey(kind);
+  try {
+    if (rows.size === 0) {
+      if (window.localStorage.getItem(key) !== null) window.localStorage.removeItem(key);
+      return;
+    }
+    const out: StoredBaseline = { v: 1, user: userId, rows: {} };
+    rows.forEach((row, id) => {
+      out.rows[id] = [row.u, row.h];
+    });
+    const next = JSON.stringify(out);
+    // Most pulls change nothing: skip the write. Read back rather than
+    // remembered, since another tab may have written the key meanwhile.
+    if (window.localStorage.getItem(key) === next) return;
+    window.localStorage.setItem(key, next);
+  } catch {
+    // Full or blocked storage. An outdated record is worse than none (none
+    // means "treat a difference as an edit made here", the old behaviour),
+    // so drop it.
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      /* storage blocked: nothing was stored either */
+    }
+  }
+}
+
+// ───────── writes after a realtime row ─────────
+//
+// A peer's push can arrive as hundreds of realtime rows in a burst; one
+// write per row would rewrite the record hundreds of times. These writes
+// wait a moment and go out together, and at once when the page is hidden
+// or closed, so a reload still finds them.
+
+const WRITE_SOON_MS = 1000;
+const pendingWrites = new Map<string, () => void>();
+let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+let listening = false;
+
+function onVisibilityChange(): void {
+  if (document.visibilityState === "hidden") flushEntityBaselineWrites();
+}
+
+function listen(): void {
+  if (listening || typeof window === "undefined") return;
+  listening = true;
+  window.addEventListener("pagehide", flushEntityBaselineWrites);
+  document.addEventListener("visibilitychange", onVisibilityChange);
+}
+
+/** Run `write` for this kind shortly; a later call for the kind replaces it. */
+export function writeEntityBaselineSoon(kind: string, write: () => void): void {
+  if (typeof window === "undefined") return;
+  pendingWrites.set(kind, write);
+  listen();
+  if (pendingTimer === null) pendingTimer = setTimeout(flushEntityBaselineWrites, WRITE_SOON_MS);
+}
+
+/** Drop this kind's waiting write (it was just written, or its user left). */
+export function cancelEntityBaselineWrite(kind: string): void {
+  pendingWrites.delete(kind);
+}
+
+/** Run every waiting write now. */
+export function flushEntityBaselineWrites(): void {
+  if (pendingTimer !== null) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
+  const writes = Array.from(pendingWrites.values());
+  pendingWrites.clear();
+  writes.forEach((write) => write());
+}

@@ -1,0 +1,445 @@
+/**
+ * A browser that reopens with a clean cached copy of an entity must take
+ * the cloud's newer row, not upload its old copy over it.
+ *
+ * The entity adapter's `lastPushed` lives in memory, so on a cold load
+ * every cached entity that differed from the cloud looked like an edit made
+ * here and never sent: it was kept and uploaded, silently reverting another
+ * device's or an MCP agent's edit. A baseline stored per user and kind
+ * (lib/sync/entity-baseline.ts) now tells a clean copy (take the cloud row)
+ * from a real offline edit (keep it and push it, as before).
+ *
+ * Real path end to end: localStorage -> workspace-store rehydrate -> its
+ * dynamic import of sync/register (the real entity adapters) -> the real
+ * syncEngine start/whenReady -> flushAllNow (the push the engine schedules).
+ * Each "page" is a fresh module graph over the same localStorage. Only
+ * Supabase is a double: an in-memory user_entities table whose upsert stamps
+ * updated_at like the 0005 trigger (now(), no conflict check), plus the
+ * realtime callbacks the engine subscribes.
+ */
+
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { emptyWorkspace, type Workspace } from "@/lib/stores/workspace-types";
+import {
+  entityBaselineKey,
+  hashEntityJson,
+  loadEntityBaseline,
+  saveEntityBaseline,
+} from "@/lib/sync/entity-baseline";
+
+const OWNER = "owner-1";
+const WS_KEY = "agile-toolkit:workspace";
+const STORY = "workspace:story";
+const STORY_BASELINE = entityBaselineKey(STORY);
+
+type EntityRow = {
+  kind: string;
+  entity_id: string;
+  payload: unknown;
+  deleted: boolean;
+  updated_at: string;
+  client_id: string;
+};
+
+type Story = { id: string; title: string; status: string };
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function makeCloud() {
+  const entities = new Map<string, EntityRow>();
+  const upserts: Array<{ kind: string; id: string; deleted: boolean; payload: unknown }> = [];
+  const realtime = new Map<string, (p: { eventType: string; new: unknown; old: null }) => void>();
+  const state = { offline: false };
+  let clock = Date.parse("2026-12-10T00:00:00.000Z");
+  const stamp = () => new Date(++clock).toISOString();
+  const channel = {
+    topic: `realtime:user-sync:${OWNER}`,
+    on(_type: string, filter: { table: string }, cb: (p: never) => void) {
+      realtime.set(filter.table, cb as never);
+      return channel;
+    },
+    subscribe() {
+      return channel;
+    },
+  };
+  const from = (table: string) => {
+    const filters: Record<string, unknown> = {};
+    let gtId: string | null = null;
+    let upserting: Record<string, unknown>[] | null = null;
+    const run = () => {
+      if (upserting) {
+        if (state.offline) {
+          upserting = null;
+          return { data: null, error: { message: "Failed to fetch" } };
+        }
+        const out: unknown[] = [];
+        for (const r of upserting) {
+          const updated_at = stamp();
+          if (table === "user_entities") {
+            entities.set(`${r.kind}|${r.entity_id}`, {
+              kind: r.kind as string,
+              entity_id: r.entity_id as string,
+              payload: clone(r.payload),
+              deleted: Boolean(r.deleted),
+              updated_at,
+              client_id: r.client_id as string,
+            });
+            upserts.push({
+              kind: r.kind as string,
+              id: r.entity_id as string,
+              deleted: Boolean(r.deleted),
+              payload: clone(r.payload),
+            });
+            out.push({ entity_id: r.entity_id, updated_at });
+          } else {
+            out.push({ updated_at });
+          }
+        }
+        upserting = null;
+        return { data: out, error: null };
+      }
+      if (table === "user_entities") {
+        const rows = [...entities.values()]
+          .filter((r) => r.kind === filters.kind)
+          .filter((r) => gtId === null || r.entity_id > gtId)
+          .sort((a, b) => (a.entity_id < b.entity_id ? -1 : 1))
+          .map((r) => ({
+            entity_id: r.entity_id,
+            payload: clone(r.payload),
+            updated_at: r.updated_at,
+            deleted: r.deleted,
+            client_id: r.client_id,
+          }));
+        return { data: rows, error: null };
+      }
+      return { data: [], error: null };
+    };
+    const b: Record<string, unknown> = {
+      select: () => b,
+      eq: (k: string, v: unknown) => {
+        filters[k] = v;
+        return b;
+      },
+      order: () => b,
+      limit: () => b,
+      gt: (_k: string, v: string) => {
+        gtId = v;
+        return b;
+      },
+      upsert: (rows: unknown) => {
+        upserting = (Array.isArray(rows) ? rows : [rows]) as Record<string, unknown>[];
+        return b;
+      },
+      maybeSingle: async () => ({ data: null, error: null }),
+      single: async () => {
+        const r = run();
+        return { data: (r.data as unknown[] | null)?.[0] ?? null, error: r.error };
+      },
+      then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+        Promise.resolve(run()).then(resolve, reject),
+    };
+    return b;
+  };
+  const sb = {
+    getChannels: () => [],
+    channel: () => channel,
+    removeChannel: async () => "ok",
+    from,
+  } as unknown as SupabaseClient;
+  /** Another device or an MCP agent writes the row (this tab isn't told). */
+  const put = (id: string, payload: unknown, clientId: string, deleted = false) => {
+    entities.set(`${STORY}|${id}`, {
+      kind: STORY,
+      entity_id: id,
+      payload: clone(payload),
+      deleted,
+      updated_at: stamp(),
+      client_id: clientId,
+    });
+  };
+  return {
+    sb,
+    state,
+    upserts,
+    put,
+    /** A peer's write that reaches this tab over realtime. */
+    putLive(id: string, payload: unknown, clientId: string) {
+      put(id, payload, clientId);
+      const row = entities.get(`${STORY}|${id}`)!;
+      realtime.get("user_entities")?.({ eventType: "UPDATE", new: clone(row), old: null });
+    },
+    story: (id: string) => entities.get(`${STORY}|${id}`),
+    storyTitle: (id: string) =>
+      (entities.get(`${STORY}|${id}`)?.payload as { title?: string })?.title,
+  };
+}
+type Cloud = ReturnType<typeof makeCloud>;
+
+/** A fresh page load over whatever localStorage holds now. */
+async function openPage() {
+  vi.resetModules();
+  const { useWorkspaceStore } = await import("@/lib/stores/workspace-store");
+  const { _debugListAdapters } = await import("@/lib/sync/register");
+  const { syncEngine } = await import("@/lib/sync/engine");
+  for (let i = 0; i < 300; i++) {
+    if (useWorkspaceStore.persist.hasHydrated() && _debugListAdapters().entities.includes(STORY))
+      break;
+    await sleep(10);
+  }
+  if (!_debugListAdapters().entities.includes(STORY)) throw new Error("registrations missing");
+  open.push(syncEngine);
+  const titles = () =>
+    useWorkspaceStore
+      .getState()
+      .stories.map((s) => ({ id: s.id, title: (s as unknown as Story).title }));
+  const setStories = (stories: Story[]) =>
+    useWorkspaceStore.setState({ stories: stories as unknown as Workspace["stories"] });
+  return { useWorkspaceStore, syncEngine, titles, setStories };
+}
+type Page = Awaited<ReturnType<typeof openPage>>;
+
+/** Sign-in sync: the initial pull, then the push the engine schedules. */
+async function sync(page: Page, cloud: Cloud) {
+  await page.syncEngine.start(cloud.sb, OWNER);
+  await page.syncEngine.whenReady();
+  await page.syncEngine.flushAllNow();
+}
+
+let open: Array<{ stop(): void }> = [];
+
+beforeEach(() => {
+  localStorage.clear();
+  open = [];
+});
+
+afterEach(() => {
+  open.forEach((engine) => engine.stop());
+});
+
+const story = (id: string, title: string, status = "todo"): Story => ({ id, title, status });
+
+describe("a clean cached entity on a cold load", () => {
+  it("takes another device's later edit and uploads nothing", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    const page1 = await openPage();
+    await sync(page1, cloud);
+    expect(page1.titles()).toEqual([{ id: "s1", title: "first" }]);
+    page1.syncEngine.stop();
+
+    // B edits the story while this browser is closed.
+    cloud.put("s1", story("s1", "B's later edit", "done"), "peer-B");
+    const page2 = await openPage();
+    expect(page2.titles()).toEqual([{ id: "s1", title: "first" }]); // the cache
+    await sync(page2, cloud);
+
+    expect(page2.titles()).toEqual([{ id: "s1", title: "B's later edit" }]);
+    expect(cloud.upserts).toEqual([]);
+    expect(cloud.storyTitle("s1")).toBe("B's later edit");
+  }, 30_000);
+
+  it("keeps an MCP agent's server-side edit made while the browser was closed", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "before the agent ran"), "peer-B");
+    const page1 = await openPage();
+    await sync(page1, cloud);
+    page1.syncEngine.stop();
+
+    cloud.put("s1", story("s1", "renamed by agent via MCP", "in-progress"), "server-mcp");
+    const page2 = await openPage();
+    await sync(page2, cloud);
+
+    expect(page2.titles()).toEqual([{ id: "s1", title: "renamed by agent via MCP" }]);
+    expect(cloud.upserts).toEqual([]);
+    expect(cloud.storyTitle("s1")).toBe("renamed by agent via MCP");
+  }, 30_000);
+
+  it("takes the later edit when this browser last got the story over realtime", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    const page1 = await openPage();
+    await sync(page1, cloud);
+    // B's edit reaches this tab live, then the tab is closed straight away.
+    cloud.putLive("s1", story("s1", "B's first edit"), "peer-B");
+    expect(page1.titles()).toEqual([{ id: "s1", title: "B's first edit" }]);
+    window.dispatchEvent(new Event("pagehide"));
+    page1.syncEngine.stop();
+
+    cloud.put("s1", story("s1", "B's second edit"), "peer-B");
+    const page2 = await openPage();
+    await sync(page2, cloud);
+
+    expect(page2.titles()).toEqual([{ id: "s1", title: "B's second edit" }]);
+    expect(cloud.upserts).toEqual([]);
+  }, 30_000);
+
+  it("takes the later edit after this browser's own push of the story", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    const page1 = await openPage();
+    await sync(page1, cloud);
+    page1.setStories([story("s1", "A's edit")]);
+    await page1.syncEngine.flushAllNow();
+    expect(cloud.storyTitle("s1")).toBe("A's edit");
+    page1.syncEngine.stop();
+
+    cloud.put("s1", story("s1", "B's later edit"), "peer-B");
+    const before = cloud.upserts.length;
+    const page2 = await openPage();
+    await sync(page2, cloud);
+
+    expect(page2.titles()).toEqual([{ id: "s1", title: "B's later edit" }]);
+    expect(cloud.upserts.slice(before)).toEqual([]);
+  }, 30_000);
+
+  it("still honours a story another device deleted meanwhile", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    const page1 = await openPage();
+    await sync(page1, cloud);
+    page1.syncEngine.stop();
+
+    cloud.put("s1", {}, "peer-B", true);
+    const page2 = await openPage();
+    await sync(page2, cloud);
+
+    expect(page2.titles()).toEqual([]);
+    expect(cloud.upserts).toEqual([]);
+  }, 30_000);
+});
+
+describe("edits made here are still kept and sent", () => {
+  it("pushes an offline edit the cloud never got", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    const page1 = await openPage();
+    await sync(page1, cloud);
+    // Offline: the edit's push fails, then the tab is closed.
+    cloud.state.offline = true;
+    page1.setStories([story("s1", "A's offline edit")]);
+    await page1.syncEngine.flushAllNow();
+    page1.syncEngine.stop();
+    await sleep(0);
+    cloud.state.offline = false;
+    expect(cloud.storyTitle("s1")).toBe("first");
+
+    const page2 = await openPage();
+    await sync(page2, cloud);
+
+    expect(page2.titles()).toEqual([{ id: "s1", title: "A's offline edit" }]);
+    expect(cloud.upserts.map((u) => u.id)).toEqual(["s1"]);
+    expect(cloud.storyTitle("s1")).toBe("A's offline edit");
+  }, 30_000);
+
+  it("keeps an offline edit over a newer cloud row, as before", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    const page1 = await openPage();
+    await sync(page1, cloud);
+    page1.syncEngine.stop();
+    // Edited while signed out of sync (nothing could be sent).
+    page1.setStories([story("s1", "A's offline edit")]);
+
+    cloud.put("s1", story("s1", "B's edit"), "peer-B");
+    const page2 = await openPage();
+    await sync(page2, cloud);
+
+    expect(page2.titles()).toEqual([{ id: "s1", title: "A's offline edit" }]);
+    expect(cloud.storyTitle("s1")).toBe("A's offline edit");
+  }, 30_000);
+
+  it("uploads a story created here and never sent, and only that one", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    const page1 = await openPage();
+    await sync(page1, cloud);
+    page1.syncEngine.stop();
+    page1.setStories([story("s1", "first"), story("s2", "created offline")]);
+
+    cloud.put("s1", story("s1", "B's edit"), "peer-B");
+    const page2 = await openPage();
+    await sync(page2, cloud);
+
+    expect(page2.titles()).toEqual([
+      { id: "s1", title: "B's edit" },
+      { id: "s2", title: "created offline" },
+    ]);
+    expect(cloud.upserts.map((u) => u.id)).toEqual(["s2"]);
+  }, 30_000);
+
+  it("with no stored baseline (never synced here) still treats a difference as an edit", async () => {
+    // A cache with no baseline beside it: the first load after the baseline
+    // shipped. Nothing tells a clean copy from an offline edit, so the old
+    // behaviour stands: the cached copy is kept and uploaded.
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "cloud"), "peer-B");
+    localStorage.setItem(
+      WS_KEY,
+      JSON.stringify({ version: 1, state: { ...emptyWorkspace, stories: [story("s1", "cached")] } })
+    );
+    const page = await openPage();
+    await sync(page, cloud);
+
+    expect(page.titles()).toEqual([{ id: "s1", title: "cached" }]);
+    expect(cloud.upserts.map((u) => u.id)).toEqual(["s1"]);
+    // ...and from now on there is a baseline.
+    expect(loadEntityBaseline(STORY, OWNER)?.has("s1")).toBe(true);
+  }, 30_000);
+
+  it("a fresh browser takes the cloud and uploads nothing", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "cloud"), "peer-B");
+    const page = await openPage();
+    await sync(page, cloud);
+    expect(page.titles()).toEqual([{ id: "s1", title: "cloud" }]);
+    expect(cloud.upserts).toEqual([]);
+  }, 30_000);
+});
+
+describe("the stored baseline", () => {
+  it("is written when a push is acknowledged, not on every local change", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    const page = await openPage();
+    await sync(page, cloud);
+
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const baselineWrites = () => setItem.mock.calls.filter(([k]) => k === STORY_BASELINE).length;
+    try {
+      for (let i = 1; i <= 5; i++) page.setStories([story("s1", `drag ${i}`)]);
+      expect(baselineWrites()).toBe(0);
+      await page.syncEngine.flushAllNow();
+      expect(baselineWrites()).toBe(1);
+    } finally {
+      setItem.mockRestore();
+    }
+    const stored = loadEntityBaseline(STORY, OWNER)!;
+    expect(stored.get("s1")?.h).toBe(hashEntityJson(JSON.stringify(story("s1", "drag 5"))));
+  }, 30_000);
+
+  it("belongs to one user: another user's is ignored", () => {
+    saveEntityBaseline(STORY, "owner-1", new Map([["s1", { u: 1, h: "abc" }]]));
+    expect(loadEntityBaseline(STORY, "owner-1")?.get("s1")).toEqual({ u: 1, h: "abc" });
+    expect(loadEntityBaseline(STORY, "owner-2")).toBeNull();
+  });
+
+  it("is removed when empty, and dropped when storage is full", () => {
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 1, h: "abc" }]]));
+    saveEntityBaseline(STORY, OWNER, new Map());
+    expect(localStorage.getItem(STORY_BASELINE)).toBeNull();
+
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 1, h: "abc" }]]));
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    try {
+      saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 2, h: "def" }]]));
+    } finally {
+      setItem.mockRestore();
+    }
+    // An outdated record would be worse than none.
+    expect(localStorage.getItem(STORY_BASELINE)).toBeNull();
+  });
+});
