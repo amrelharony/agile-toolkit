@@ -1,6 +1,6 @@
 "use client";
 
-import type { RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { Pause, Play, Square, Timer, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
@@ -54,31 +54,35 @@ export const SESSION_TIMER_TAKE_NAME = "−1m, take a minute off the session tim
 
 /** A facilitator's control on the pill: 28 px with a mouse, 44 px on touch. */
 const CONTROL =
-  "inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-0.5 rounded-full px-1.5 font-mono text-xs transition-colors hover:bg-text/[0.06] focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40 disabled:hover:bg-transparent motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11";
+  "inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-0.5 rounded-full px-1.5 font-mono text-xs transition-colors hover:bg-text/[0.06] focus-visible:outline-2 focus-visible:outline-accent aria-disabled:opacity-40 aria-disabled:hover:bg-transparent motion-reduce:transition-none pointer-coarse:min-h-11 pointer-coarse:min-w-11";
 
 function Control({
   name,
   icon: Icon,
   text,
   onClick,
-  disabled,
+  off,
 }: {
   name: string;
   icon?: LucideIcon;
   text?: string;
   onClick: () => void;
-  disabled?: boolean;
+  /**
+   * Nothing to do now (Pause and -1m once its time is up): said so, and
+   * dimmed, but never disabled or taken away, so focus on it stays.
+   */
+  off?: boolean;
 }) {
   return (
     <button
       type="button"
       aria-label={name}
       title={name}
-      disabled={disabled}
+      aria-disabled={off || undefined}
       // A mouse's press leaves focus on the board, as the toolbar's do: the
       // controls fold away as the pointer leaves.
       onMouseDown={keepBoardFocus}
-      onClick={onClick}
+      onClick={off ? undefined : onClick}
       className={CONTROL}
     >
       {Icon && <Icon className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -129,12 +133,29 @@ export function SessionTimerPill({
   const t = useBoardTimer(boardId);
   const leftMs = useTimerLeft(t?.anchor ?? null);
   const chrome = useStageChromeInsets(viewportRef, t !== null);
+  // Focus came into the pill (Tab, a screen reader) and hasn't gone on
+  // elsewhere. If the pill goes with it there (Stop, here or by another
+  // facilitator), focus goes to the board, as the status slot hands it,
+  // not to <body>, where the board's keys don't work.
+  const focusIn = useRef(false);
+  const shown = t !== null;
+  useLayoutEffect(() => {
+    if (shown || !focusIn.current) return;
+    focusIn.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body) viewportRef.current?.focus({ preventScroll: true });
+  }, [shown, viewportRef]);
   if (!t) return null;
   const up = leftMs <= 0;
   const paused = !t.anchor.running && !up;
   const label = t.timer.label;
   const clock = up ? "Time's up" : formatTimerLeft(leftMs);
   const said = `${up ? "Time's up" : `${clock} left`}${label ? `, ${label}` : ""}${paused ? ", paused" : ""}`;
+  // The button's name never holds the clock: a focused control's name
+  // that changed each second would be read out each second. It changes
+  // as the run does (paused, time's up); the time is on its face.
+  const state = up ? ", time's up" : paused ? ", paused" : "";
+  const name = `Session timer${label ? `, ${label}` : ""}${state}. Open its controls`;
   const Icon = paused ? Pause : Timer;
   const face = (
     <>
@@ -153,6 +174,8 @@ export function SessionTimerPill({
     </>
   );
   return (
+    // Its focus handlers only note where focus is: its controls are its buttons.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
       role="group"
       aria-label="Session timer"
@@ -168,6 +191,15 @@ export function SessionTimerPill({
         up ? "border-danger text-danger" : "border-border text-text"
       )}
       style={{ top: sessionTimerPillTop(chrome.top), zIndex: BOARD_Z.sessionTimer }}
+      onFocus={() => {
+        focusIn.current = true;
+      }}
+      onBlur={(e) => {
+        // On to something else. A control taken away with focus on it
+        // says nowhere (null): that's the layout effect's to catch.
+        const to = e.relatedTarget;
+        if (to instanceof Node && !e.currentTarget.contains(to)) focusIn.current = false;
+      }}
     >
       {/* The red: a tint over the card, so it reads over the board. */}
       {up && (
@@ -181,7 +213,7 @@ export function SessionTimerPill({
         <button
           type="button"
           aria-haspopup="dialog"
-          aria-label={`Session timer: ${said}. Open its controls`}
+          aria-label={name}
           onClick={onOpen}
           className="relative flex min-h-8 min-w-0 items-center gap-1.5 rounded-full px-3 hover:bg-text/[0.04] focus-visible:outline-2 focus-visible:outline-accent pointer-coarse:min-h-11"
         >
@@ -210,16 +242,21 @@ export function SessionTimerPill({
               up ? "border-danger" : "border-border"
             )}
           >
-            {!up &&
-              (paused ? (
-                <Control name="Resume the session timer" icon={Play} onClick={resumeBoardTimer} />
-              ) : (
-                <Control name="Pause the session timer" icon={Pause} onClick={pauseBoardTimer} />
-              ))}
+            {/* One button, Pause or Resume, so focus stays on it as it turns. */}
+            {paused ? (
+              <Control name="Resume the session timer" icon={Play} onClick={resumeBoardTimer} />
+            ) : (
+              <Control
+                name="Pause the session timer"
+                icon={Pause}
+                off={up}
+                onClick={pauseBoardTimer}
+              />
+            )}
             <Control
               name={SESSION_TIMER_TAKE_NAME}
               text="−1m"
-              disabled={up}
+              off={up}
               onClick={() => nudgeBoardTimer(-SESSION_TIMER_STEP_MS)}
             />
             <Control

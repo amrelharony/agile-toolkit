@@ -611,7 +611,8 @@ describe("its last minute, for a facilitator's compact status slot", () => {
 function Pill({ facilitator, onOpen = () => {} }: { facilitator: boolean; onOpen?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   return (
-    <div ref={ref} data-testid="board">
+    // The board takes focus, as the real one does.
+    <div ref={ref} data-testid="board" tabIndex={-1}>
       <SessionTimerPill
         boardId={BOARD}
         viewportRef={ref}
@@ -665,7 +666,7 @@ describe("the pill", () => {
     const onOpen = vi.fn();
     render(<Pill facilitator onOpen={onOpen} />);
     const main = within(pill()).getByRole("button", {
-      name: "Session timer: 5:00 left, Silent writing. Open its controls",
+      name: "Session timer, Silent writing. Open its controls",
     });
     expect(main).toHaveAttribute("aria-haspopup", "dialog");
     fireEvent.click(main);
@@ -706,8 +707,18 @@ describe("the pill", () => {
     expect(screen.getByTestId("session-timer-red")).toHaveClass("bg-danger/15");
     expect(pill()).toHaveTextContent("Time's up·Silent writing");
     expect(screen.getByTestId("session-timer-controls")).toHaveClass("flex");
-    expect(within(pill()).queryByRole("button", { name: "Pause the session timer" })).toBeNull();
-    expect(within(pill()).getByRole("button", { name: SESSION_TIMER_TAKE_NAME })).toBeDisabled();
+    // Pause and -1m have nothing to do: said so and dimmed, but kept, so
+    // focus on one stays where it was.
+    const pause = within(pill()).getByRole("button", { name: "Pause the session timer" });
+    const take = within(pill()).getByRole("button", { name: SESSION_TIMER_TAKE_NAME });
+    for (const b of [pause, take]) {
+      expect(b).toHaveAttribute("aria-disabled", "true");
+      expect(b).not.toBeDisabled();
+      expect(b).toHaveClass("aria-disabled:opacity-40");
+    }
+    fireEvent.click(take);
+    fireEvent.click(pause);
+    expect(pill()).toHaveAttribute("data-state", "up");
     // It stays red.
     act(() => void vi.advanceTimersByTime(120_000));
     expect(pill()).toHaveAttribute("data-state", "up");
@@ -727,6 +738,76 @@ describe("the pill", () => {
     expect(classes).toContain("motion-reduce:transition-none");
     expect(classes).not.toMatch(/animate-/);
     expect(pill().style.zIndex).toBe(String(BOARD_Z.sessionTimer));
+  });
+
+  it("names a facilitator's pill without its clock, so a focused pill isn't read out each second", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    asOwner();
+    act(() => void startBoardTimer(3_000, "Silent writing"));
+    render(<Pill facilitator />);
+    const main = within(pill()).getByRole("button", { name: /^Session timer/ });
+    const name = main.getAttribute("aria-label");
+    expect(name).toBe("Session timer, Silent writing. Open its controls");
+    act(() => void vi.advanceTimersByTime(1_001));
+    expect(within(pill()).getByRole("timer")).toHaveTextContent("0:02");
+    // The face counts; the name doesn't.
+    expect(main.getAttribute("aria-label")).toBe(name);
+    // It changes as the run does: paused, time's up.
+    act(() => void pauseBoardTimer());
+    expect(main).toHaveAccessibleName("Session timer, Silent writing, paused. Open its controls");
+    act(() => void resumeBoardTimer());
+    act(() => void vi.advanceTimersByTime(3_000));
+    expect(main).toHaveAccessibleName(
+      "Session timer, Silent writing, time's up. Open its controls"
+    );
+  });
+
+  it("a control that goes with focus on it hands focus to the board; one with nothing to do keeps it", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    asOwner();
+    act(() => void startBoardTimer(40_000));
+    render(<Pill facilitator />);
+    const button = (name: string) => within(pill()).getByRole("button", { name });
+    // -1m from the keyboard with 40 s left: time's up, and focus stays on it.
+    const take = button(SESSION_TIMER_TAKE_NAME);
+    act(() => take.focus());
+    fireEvent.click(take);
+    expect(pill()).toHaveAttribute("data-state", "up");
+    expect(take).toHaveFocus();
+    // On Pause as the time runs out: it stays, and so does focus.
+    act(() => void nudgeBoardTimer(60_000));
+    const pause = button("Pause the session timer");
+    act(() => pause.focus());
+    act(() => void vi.advanceTimersByTime(60_100));
+    expect(pill()).toHaveAttribute("data-state", "up");
+    expect(pause).toHaveFocus();
+    // Stop from the keyboard: the pill goes, focus to the board.
+    const stop = button("Stop the session timer");
+    act(() => stop.focus());
+    fireEvent.click(stop);
+    expect(screen.queryByTestId("session-timer-pill")).toBeNull();
+    expect(screen.getByTestId("board")).toHaveFocus();
+  });
+
+  it("stopped by another facilitator while focus is in it: focus to the board; elsewhere, it stays there", () => {
+    asOwner();
+    act(() => void startBoardTimer(300_000));
+    render(
+      <>
+        <Pill facilitator />
+        <button type="button">Elsewhere</button>
+      </>
+    );
+    act(() => within(pill()).getByRole("button", { name: SESSION_TIMER_ADD_NAME }).focus());
+    act(() => void stopBoardTimer());
+    expect(screen.getByTestId("board")).toHaveFocus();
+    // Focus moved on before the stop: left there.
+    act(() => void startBoardTimer(300_000));
+    const plus = within(pill()).getByRole("button", { name: SESSION_TIMER_ADD_NAME });
+    act(() => plus.focus());
+    act(() => screen.getByRole("button", { name: "Elsewhere" }).focus());
+    act(() => void stopBoardTimer());
+    expect(screen.getByRole("button", { name: "Elsewhere" })).toHaveFocus();
   });
 });
 
@@ -985,7 +1066,9 @@ describe("on a phone, 375 x 812", () => {
       "compact-board:!max-w-[calc(100%-2*max(var(--board-row-left,0.5rem),var(--board-row-right,0.5rem)))]"
     );
     expect(screen.getByTestId("session-timer-controls")).toHaveClass("compact-board:!hidden");
-    const main = within(pill()).getByRole("button", { name: /^Session timer: 5:00 left/ });
+    const main = within(pill()).getByRole("button", {
+      name: "Session timer, Silent writing. Open its controls",
+    });
     expect(main).toHaveClass("pointer-coarse:min-h-11");
     fireEvent.click(main);
     expect(onOpen).toHaveBeenCalledTimes(1);
@@ -1170,7 +1253,9 @@ describe("on the board", () => {
     expect(
       within(pill()).getByRole("button", { name: SESSION_TIMER_ADD_NAME })
     ).toBeInTheDocument();
-    fireEvent.click(within(pill()).getByRole("button", { name: /^Session timer: 3:00 left/ }));
+    fireEvent.click(
+      within(pill()).getByRole("button", { name: "Session timer. Open its controls" })
+    );
     expect(screen.getByTestId("session-timer-sheet")).toBeInTheDocument();
   });
 
