@@ -182,6 +182,16 @@ describe("the vote widget", () => {
     widget(votingFixture({ options: FIB, revealed: true, votes: { a: "5", b: "5" } }));
     expect(document.querySelector("[data-vote-consensus]")).toHaveTextContent("Consensus: 5");
   });
+
+  it("an old dot-vote scale's widget still takes and shows votes", () => {
+    people();
+    const onUse = widget(votingFixture({ options: ["+1", "+2", "+3"], votes: { ana: "+2" } }));
+    for (const opt of ["+1", "+2", "+3"]) {
+      expect(screen.getByRole("button", { name: `Vote ${opt}` })).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Vote +3" }));
+    expect(onUse).toHaveBeenCalledWith({ votes: { ana: "+2", me: "+3" } });
+  });
 });
 
 function renderBar(selection: WhiteboardObject[], lockedIds?: ReadonlySet<string>) {
@@ -307,10 +317,16 @@ describe("the desktop bar (1440 x 900)", () => {
     expect(chip).toHaveAttribute("title", "Voting scale: Fibonacci scale");
   });
 
-  it("names a dot vote's chip by what it shows too", () => {
+  it("keeps a vote made on the old Dot vote scale as its own options (PR 15)", async () => {
+    // The scale's preset went with the board's dot vote on the stickies:
+    // a vote that has its +1, +2, +3 says Custom and offers no Dot vote.
     renderBar([votingFixture({ options: ["+1", "+2", "+3"] })]);
-    const chip = within(bar()).getByRole("button", { name: "Voting scale: Dots" });
-    expect(chip).toHaveTextContent("Dots");
+    const chip = within(bar()).getByRole("button", { name: "Voting scale: Custom" });
+    expect(chip).toHaveTextContent("Custom");
+    fireEvent.click(chip);
+    const pop = await screen.findByTestId("voting-scale-popover");
+    expect(within(pop).queryByRole("button", { name: "Dot vote" })).toBeNull();
+    expect(within(pop).getByRole("textbox", { name: /^Vote options/ })).toHaveValue("+1, +2, +3");
   });
 
   it("a preset or a comma list starts the next round with no votes", async () => {

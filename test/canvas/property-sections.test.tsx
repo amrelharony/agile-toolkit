@@ -624,9 +624,12 @@ describe("pressed states", () => {
       "aria-pressed",
       "true"
     );
-    for (const name of ["T-shirt sizes", "Dot vote"]) {
-      expect(within(voting).getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
-    }
+    expect(within(voting).getByRole("button", { name: "T-shirt sizes" })).toHaveAttribute(
+      "aria-pressed",
+      "false"
+    );
+    // Its Dot vote went with the board's own dot vote on the stickies (PR 15).
+    expect(within(voting).queryByRole("button", { name: "Dot vote" })).toBeNull();
     cleanup();
     // A scale of its own matches no preset: the chip says Custom, and none shows pressed.
     renderBar([votingFixture({ options: ["1", "2", "3", "5", "8", "13", "?"] })]);
