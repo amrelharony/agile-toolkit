@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Pause, Play, Square, Timer, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
@@ -9,6 +9,7 @@ import { BOARD_Z } from "../lib/layers";
 import { SESSION_TIMER_ADD_NAME } from "../lib/pick-status";
 import { BOARD_PANEL_ATTR } from "../hooks/use-tab-navigation";
 import { useStageChromeInsets } from "../hooks/use-stage-chrome-insets";
+import { PRESENCE_CLUSTER_ATTR } from "./canvas-overlays";
 import {
   nudgeBoardTimer,
   pauseBoardTimer,
@@ -22,9 +23,97 @@ import {
 const PILL_GAP = 8;
 const PILL_TOP_MIN = 12;
 
-/** The pill's top in the board, px, under top chrome reaching `chromeTop` px in. */
-export function sessionTimerPillTop(chromeTop: number): number {
-  return Math.max(PILL_TOP_MIN, Math.round(chromeTop) + PILL_GAP);
+/** A box in the board, px from its top left. */
+export interface BoardBox {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+/**
+ * The pill's top in the board, px: under top chrome reaching `chromeTop`
+ * px in, and under the presence cluster (`cluster`, as placed) where the
+ * pill (`pill`, as placed: its left, right and height hold whatever its
+ * top) would cross it. That's the guest board's top row, with no toolbar
+ * over it: there the cluster stands at the top right, and on a phone a
+ * centred pill would cover the chips that follow the facilitator.
+ */
+export function sessionTimerPillTop(
+  chromeTop: number,
+  pill: BoardBox | null = null,
+  cluster: BoardBox | null = null
+): number {
+  const top = Math.max(PILL_TOP_MIN, Math.round(chromeTop) + PILL_GAP);
+  if (!pill || !cluster) return top;
+  const crosses =
+    pill.left < cluster.right + PILL_GAP &&
+    pill.right > cluster.left - PILL_GAP &&
+    cluster.top < top + (pill.bottom - pill.top) &&
+    cluster.bottom > top;
+  return crosses ? Math.round(cluster.bottom) + PILL_GAP : top;
+}
+
+/**
+ * The pill's top while it's `shown` (sessionTimerPillTop), kept current
+ * as the chrome over the board changes (useStageChromeInsets), the pill
+ * or the board changes size, and the presence cluster comes, goes or
+ * changes size (a teammate joining or leaving).
+ */
+function usePillTop(
+  viewportRef: RefObject<HTMLElement | null>,
+  pillRef: RefObject<HTMLElement | null>,
+  shown: boolean
+): number {
+  const chrome = useStageChromeInsets(viewportRef, shown);
+  const [top, setTop] = useState(() => sessionTimerPillTop(0));
+  // After layout, as the chrome's measure: a board mounting with a run on
+  // has its ref only once its children's layout effects have run.
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    if (!shown || !viewport) return;
+    let cluster: HTMLElement | null = null;
+    const measure = () => {
+      const board = viewport.getBoundingClientRect();
+      const inBoard = (el: HTMLElement | null): BoardBox | null => {
+        const r = el?.getBoundingClientRect();
+        // Hidden by CSS (a compact /canvas board's cluster): nothing there.
+        if (!r || r.width <= 0 || r.height <= 0) return null;
+        return {
+          top: r.top - board.top,
+          right: r.right - board.left,
+          bottom: r.bottom - board.top,
+          left: r.left - board.left,
+        };
+      };
+      const next = sessionTimerPillTop(chrome.top, inBoard(pillRef.current), inBoard(cluster));
+      setTop((prev) => (prev === next ? prev : next));
+    };
+    const resize = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    const findCluster = () => {
+      const found = viewport.querySelector<HTMLElement>(`[${PRESENCE_CLUSTER_ATTR}]`);
+      if (found === cluster) return;
+      if (cluster) resize?.unobserve(cluster);
+      cluster = found;
+      if (cluster) resize?.observe(cluster);
+    };
+    // The cluster is one of the board's own children, there while anyone
+    // else is.
+    const changes = new MutationObserver(() => {
+      findCluster();
+      measure();
+    });
+    changes.observe(viewport, { childList: true });
+    resize?.observe(viewport);
+    if (pillRef.current) resize?.observe(pillRef.current);
+    findCluster();
+    measure();
+    return () => {
+      resize?.disconnect();
+      changes.disconnect();
+    };
+  }, [viewportRef, pillRef, shown, chrome.top]);
+  return top;
 }
 
 /**
@@ -98,8 +187,9 @@ function Control({
  * doesn't jiggle as it counts. Rendered in the board (WhiteboardCanvas),
  * under the stage's top chrome as measured (the board toolbar and its
  * tag row; a compact board's top bar, under Amr's band when he's docked
- * at the top; nothing on the guest board), well clear of the status slot
- * at the bottom.
+ * at the top; nothing on the guest board, where it steps under the
+ * presence chips instead if it would cross them), well clear of the
+ * status slot at the bottom.
  *
  * Its time up, it turns red ("Time's up · Silent writing") and stays red
  * until a facilitator stops it or gives it a minute more.
@@ -132,13 +222,14 @@ export function SessionTimerPill({
 }) {
   const t = useBoardTimer(boardId);
   const leftMs = useTimerLeft(t?.anchor ?? null);
-  const chrome = useStageChromeInsets(viewportRef, t !== null);
+  const shown = t !== null;
+  const pillRef = useRef<HTMLDivElement>(null);
+  const top = usePillTop(viewportRef, pillRef, shown);
   // Focus came into the pill (Tab, a screen reader) and hasn't gone on
   // elsewhere. If the pill goes with it there (Stop, here or by another
   // facilitator), focus goes to the board, as the status slot hands it,
   // not to <body>, where the board's keys don't work.
   const focusIn = useRef(false);
-  const shown = t !== null;
   useLayoutEffect(() => {
     if (shown || !focusIn.current) return;
     focusIn.current = false;
@@ -177,6 +268,7 @@ export function SessionTimerPill({
     // Its focus handlers only note where focus is: its controls are its buttons.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
+      ref={pillRef}
       role="group"
       aria-label="Session timer"
       data-testid="session-timer-pill"
@@ -190,7 +282,7 @@ export function SessionTimerPill({
         "group flex items-center rounded-full border bg-card/95 shadow-lg backdrop-blur-sm transition-colors motion-reduce:transition-none",
         up ? "border-danger text-danger" : "border-border text-text"
       )}
-      style={{ top: sessionTimerPillTop(chrome.top), zIndex: BOARD_Z.sessionTimer }}
+      style={{ top, zIndex: BOARD_Z.sessionTimer }}
       onFocus={() => {
         focusIn.current = true;
       }}

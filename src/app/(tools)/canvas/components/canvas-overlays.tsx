@@ -68,6 +68,13 @@ const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : us
 export const PRESENCE_ROOM_VAR = "--board-presence-room";
 export const PRESENCE_ROOM_GAP_PX = 8;
 
+/**
+ * Marks the presence cluster, for the session timer's pill
+ * (session-timer-pill), which steps under it where the two would share
+ * the board's top row: the guest board's, which has no toolbar above.
+ */
+export const PRESENCE_CLUSTER_ATTR = "data-presence-cluster";
+
 function usePresenceRoom(ref: RefObject<HTMLDivElement | null>, shown: boolean) {
   useIsomorphicLayoutEffect(() => {
     const el = ref.current;
@@ -157,6 +164,7 @@ export function PresenceChips(props: {
       ref={clusterRef}
       className={`absolute top-3 right-3 ${BOARD_Z.presenceChips} flex items-center gap-1 ${hideOnCompact ? "compact-board:hidden" : ""}`}
       data-canvas-export-ignore="true"
+      {...{ [PRESENCE_CLUSTER_ATTR]: "" }}
       // Tab goes chip to chip, not round the board's objects.
       {...{ [BOARD_PANEL_ATTR]: "" }}
     >

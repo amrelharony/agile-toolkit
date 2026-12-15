@@ -105,6 +105,7 @@ import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-can
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { ToolbarTop } from "@/app/(tools)/canvas/components/toolbar-top";
 import { BoardContextMenu } from "@/app/(tools)/canvas/components/board-context-menu";
+import { PresenceChips } from "@/app/(tools)/canvas/components/canvas-overlays";
 import {
   SESSION_TIMER_PILL_MAX,
   SESSION_TIMER_PILL_MAX_WITH_CONTROLS,
@@ -911,9 +912,17 @@ describe("at 1440 x 900, with a mouse", () => {
     );
   });
 
-  it("at the board's top with no chrome over it (the guest board), 12 px down", () => {
+  it("at the board's top with no chrome over it (the guest board), 12 px down, clear of the presence chips", () => {
     expect(sessionTimerPillTop(0)).toBe(12);
     expect(sessionTimerPillTop(52)).toBe(60);
+    // The guest board's presence chips, at its top right (12 px down, 26
+    // tall), far from a centred pill on a wide board: it stays up there.
+    const pill = { top: 12, right: 640, bottom: 46, left: 560 };
+    expect(sessionTimerPillTop(0, pill, { top: 12, right: 1188, bottom: 38, left: 980 })).toBe(12);
+    // Under the toolbar on /canvas, the chips' row is above it: no change.
+    expect(sessionTimerPillTop(48, pill, { top: 12, right: 640, bottom: 38, left: 400 })).toBe(56);
+    // Crossing it: under it.
+    expect(sessionTimerPillTop(0, pill, { top: 12, right: 700, bottom: 38, left: 600 })).toBe(46);
   });
 
   it("the sheet is the board's panel, starting a run from a preset, a length and a label", () => {
@@ -1157,6 +1166,73 @@ describe("on a phone, 375 x 812", () => {
     fireEvent.click(within(run).getByRole("button", { name: "Stop" }));
     expect(timer()).toBeUndefined();
     expect(useBoardChromeStore.getState().sheet).toBeNull();
+  });
+});
+
+describe("on the guest board, on a 375 x 812 phone", () => {
+  beforeEach(() => {
+    localStorage.setItem(FORCE_COMPACT_STORAGE_KEY, "1");
+    setScreen(375, 812);
+    stubMedia((q) => q === "(pointer: coarse)");
+  });
+
+  /** The guest board's top: no chrome, the presence chips (the real ones) when the host is in. */
+  function GuestTop({ chips }: { chips: boolean }) {
+    const ref = useRef<HTMLDivElement>(null);
+    return (
+      <div className="board-stage">
+        <div ref={ref} data-testid="board">
+          <SessionTimerPill
+            boardId={BOARD}
+            viewportRef={ref}
+            facilitator={false}
+            onOpen={() => {}}
+          />
+          <PresenceChips
+            members={chips ? [{ id: "owner", name: "Host", color: "var(--accent)" }] : []}
+            selfId="gus"
+            followUserId={null}
+            setFollowUserId={() => {}}
+            camera={{ x: 0, y: 0, zoom: 1 }}
+            size={{ w: 375, h: 620 }}
+            broadcastFocus={() => {}}
+            selectionBbox={null}
+            selection={[]}
+            logActivity={() => {}}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  it("steps under the presence chips it would cover, and back up as they go", async () => {
+    asGuest(ownerRecord({ timer: aTimer({ running: true, remainingMs: 272_000 }) }));
+    // The host's chip, Bring all and Spotlight: x 155-363, 12-38 px down.
+    // The pill, about 80 px wide, centred: x 147-228.
+    const chips = box(155, 12, 208, 26);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      if (this.dataset.testid === "board") return box(0, 0, 375, 620);
+      if (this.hasAttribute("data-presence-cluster")) return chips;
+      if (this.dataset.testid === "session-timer-pill") return box(147, 12, 81, 34);
+      return box(0, 0, 0, 0);
+    });
+    const { rerender } = render(<GuestTop chips={false} />);
+    expect(pill().style.top).toBe("12px");
+    // A teammate comes in: the chips show, and it steps under them.
+    rerender(<GuestTop chips />);
+    await act(async () => {});
+    expect(pill().style.top).toBe("46px");
+    const pillBox = { top: 46, bottom: 80, left: 147, right: 228 };
+    const chipsBox = { top: chips.top, bottom: chips.bottom, left: chips.left, right: chips.right };
+    expect(pillBox.top >= chipsBox.bottom || pillBox.bottom <= chipsBox.top).toBe(true);
+    // Over the chips' layer, it would have taken their taps.
+    expect(BOARD_Z.sessionTimer).toBeGreaterThan(3);
+    // Everyone else gone: back up.
+    rerender(<GuestTop chips={false} />);
+    await act(async () => {});
+    expect(pill().style.top).toBe("12px");
   });
 });
 
