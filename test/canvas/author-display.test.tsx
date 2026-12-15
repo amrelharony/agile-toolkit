@@ -5,10 +5,12 @@
  * unless a retro template made the board, and never in private writing):
  *
  * - with a mouse (1440 x 900), resting on a sticky for about 600 ms shows
- *   ONE tag over it, "by Sam", in screen space; a press takes it away,
- *   and a finger never brings it;
- * - on a phone (375 x 812), the selection's status reads
- *   "1 selected · by Sam".
+ *   ONE tag over it, "by Sam", in screen space (just inside it where the
+ *   toolbar is over its top edge); a press takes it away, and a finger
+ *   never brings it;
+ * - on a touch screen (a phone, 375 x 812, or a tablet), the selection's
+ *   status reads "1 selected · by Sam";
+ * - the selection's announcement says it ("…, by Sam, selected").
  *
  * The name is the one the sticky carries, else the room's name for its
  * maker. Only the owner sees the toggle.
@@ -141,10 +143,68 @@ describe("with a mouse (1440 x 900)", () => {
     expect(tags[0]).toHaveTextContent("by Sam");
     // Over the sticky's top edge, in screen space, and never in the way.
     expect(tags[0]).toHaveClass("pointer-events-none", "absolute", "-translate-y-full");
+    expect(tags[0]).toHaveAttribute("data-place", "above");
     expect(tags[0]).toHaveStyle({ left: "100px", top: "96px" });
     // A press takes it away.
     fireEvent(stickyEl("sam-note"), pointerAt("pointerdown", "mouse", 150, 150, { buttons: 1 }));
     expect(screen.queryByTestId("author-tag")).toBeNull();
+  });
+
+  it("keeps clear of the toolbar and the tool rail: under them, it goes just inside the sticky", async () => {
+    // The board's top bar (to 120 px) and its tool rail (to 60 px), as
+    // the canvas page has them over the board.
+    const chrome = (edge: string, rect: Partial<DOMRect>) => {
+      const el = document.createElement("div");
+      el.setAttribute("data-board-chrome", edge);
+      el.dataset.rect = JSON.stringify(rect);
+      document.body.appendChild(el);
+      return el;
+    };
+    const bar = chrome("top", {
+      left: 0,
+      top: 0,
+      right: 800,
+      bottom: 120,
+      width: 800,
+      height: 120,
+    });
+    const rail = chrome("left", {
+      left: 0,
+      top: 0,
+      right: 60,
+      bottom: 600,
+      width: 60,
+      height: 600,
+    });
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const own = this.dataset.rect ? (JSON.parse(this.dataset.rect) as Partial<DOMRect>) : {};
+      return {
+        x: 0,
+        y: 0,
+        left: 0,
+        top: 0,
+        right: 800,
+        bottom: 600,
+        width: 800,
+        height: 600,
+        ...own,
+      } as DOMRect;
+    });
+    // Sam's sticky at (20, 100) on screen: its top edge under the bar,
+    // its left under the rail.
+    useCanvasStore.setState({ camera: { x: 80, y: 0, zoom: 1 } });
+    renderBoard();
+    fireEvent(stickyEl("sam-note"), pointerAt("pointermove", "mouse", 150, 150));
+    await rest();
+    // Measured as the tag came: gone now, so no later test meets them.
+    bar.remove();
+    rail.remove();
+    const tag = screen.getByTestId("author-tag");
+    expect(tag).toHaveAttribute("data-place", "inside");
+    expect(tag).not.toHaveClass("-translate-y-full");
+    expect(tag).toHaveStyle({ left: "64px", top: "124px" });
   });
 
   it("names a writer the sticky has no name for as the room knows them", async () => {
