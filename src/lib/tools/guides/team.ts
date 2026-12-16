@@ -13,7 +13,7 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Under Run a round, type a Round name (left blank, it's Round N), set Taken on and, if you like, the Sprint.",
       "Press Run a live round, give your name, tick the consent, then share the link with Copy link or Show QR code. Everyone answers the seven statements on their own phone; you see only how many have answered.",
-      "Press Reveal results once 5 have answered, then Save round. With paper answers, press Enter counts (where live rounds aren't available, the count boxes show on their own), type how many chose each answer, then Show totals and Save round.",
+      "Press Reveal results once 5 have answered, then Save round. A live round is asked once: end the room when you're done. With paper slips (never a show of hands, so nobody's answer is seen), press Enter counts (where live rounds aren't available, the count boxes show on their own), type how many chose each answer, then Show totals and Save round.",
       "Under Results, read the Team score, the Lowest statement and the Change since the round before. Q1, Q3 and Q5 are reverse-scored, so a higher score always means more safety.",
       "When a statement falls by more than 0.5, Send to… → Retro topic (no names) raises it. Compare rounds puts any two rounds side by side with From and To.",
       "Discuss the lowest or falling statement as a team, without asking who answered what, and agree one small change to try.",
