@@ -366,7 +366,7 @@ export function HundredDollarTestClient() {
             Everyone splits their own $100 across the items, anonymously. The round keeps only each
             item&apos;s total, how many people gave it something and how many gave it an amount in
             each band of the $100, never anyone&apos;s split or who answered. Averages show from 3
-            answers; who backed what and the spread from 5.
+            answers; how many backed each item and the spread from 5.
           </p>
           <DayField
             label="Round held on"

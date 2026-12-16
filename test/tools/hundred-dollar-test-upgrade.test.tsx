@@ -518,7 +518,7 @@ describe("$100 Test page: team rounds", () => {
     expect(roundsInStore()).toHaveLength(0);
   });
 
-  it("withholds who backed what and the spread below 5 answers", () => {
+  it("withholds how many backed each item and the spread below 5 answers", () => {
     renderPage();
     enterSplits(SPLITS.slice(0, 4));
     const [saved] = roundsInStore();
@@ -527,6 +527,31 @@ describe("$100 Test page: team rounds", () => {
       screen.getAllByText("It needed 1 more answer to see how the amounts were spread.").length
     ).toBeGreaterThan(0);
     expect(screen.queryByText(/The middle half gave/)).toBeNull();
+  });
+
+  it("says a round shows how many backed each item, the count it keeps, never who backed what", () => {
+    // T108: the card promises anonymity, and the round keeps a count per item,
+    // never anyone's name, so neither the card nor the agent's verb says who.
+    renderPage();
+    const card = screen.getByText(
+      /^Everyone splits their own \$100 across the items, anonymously\./
+    );
+    expect(card).toHaveTextContent(
+      "Averages show from 3 answers; how many backed each item and the spread from 5."
+    );
+    expect(document.body.textContent).not.toMatch(/who backed what/i);
+    enterSplits([...SPLITS.slice(0, 4), [100, 0, 0]]);
+    const [saved] = roundsInStore();
+    // Exports and Themes got nothing from the fifth person: 4 backed each.
+    expect(saved.items.map((x) => x.backers)).toEqual([5, 4, 4]);
+    for (const item of saved.items) {
+      expect(Object.keys(item).sort()).toEqual(["backers", "bands", "itemId", "text", "total"]);
+    }
+    const verb = registry.get("tool.hundred_dollar_test.record_round")?.description ?? "";
+    expect(verb).toContain(
+      "only per-item totals are kept, plus how many backed each item and the spread bands from 5 splits"
+    );
+    expect(verb).not.toMatch(/who backed what/i);
   });
 
   it("deletes a saved round with Undo", () => {
