@@ -59,6 +59,7 @@ import { ScatterTab } from "./components/scatter-tab";
 import { WorkItemsTable, typedItemRows, type ItemRow } from "./components/work-items-table";
 import { AgeingTable } from "./components/ageing-table";
 import { AddItemForm } from "./components/add-item-form";
+import { TYPE_ITEM_ID } from "./form";
 import { StageSection } from "./components/stage-section";
 
 export const TOOL_ID = "cycle-time";
@@ -343,9 +344,13 @@ export function CycleTimeClient() {
 
   // The next step under the page counts the typed items too (the store's,
   // never the example's), and says it's about your own data while the
-  // example shows.
+  // example shows. Its "type more" step goes to the form below, which the
+  // example hides.
   const nextStep = useMemo(
-    () => ({ preview, data: { typed: items } satisfies CycleTimeNextStepPage }),
+    () => ({
+      preview,
+      data: { typed: items, form: !preview } satisfies CycleTimeNextStepPage,
+    }),
     [preview, items]
   );
 
@@ -817,7 +822,10 @@ export function CycleTimeClient() {
               For work tracked somewhere the toolkit can&apos;t read. Stories and cards on the
               boards are counted on their own.
             </p>
-            <div ref={addRef}>
+            {/* The next step's "Finish N more items" links here. The router
+                scrolls to it (clear of the sticky header) and focuses it, so
+                Tab goes on into the form's first field. */}
+            <div ref={addRef} id={TYPE_ITEM_ID} tabIndex={-1} className="scroll-mt-24 outline-none">
               <AddItemForm today={today} onAdd={add} />
             </div>
           </SectionCard>

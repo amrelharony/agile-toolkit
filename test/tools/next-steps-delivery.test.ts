@@ -201,6 +201,19 @@ describe("cycle time and cumulative flow", () => {
     ]);
   });
 
+  it("cycle-time: the step for typed items goes to the page's form while it shows, else the board", () => {
+    const ws = { stories: [], kanbanBoards: boards([]) };
+    const href = (form?: boolean) =>
+      withTyped(ws, { typed: typed([2, 3]), form }).map((s) => [s.id, s.href]);
+    expect(href(true)).toEqual([["cycle-time-finish-more", "/cycle-time#type-an-item"]]);
+    // Beside the example the form is hidden: the board is the way to finish more.
+    expect(href(false)).toEqual([["cycle-time-finish-more", "/kanban"]]);
+    // Nothing typed: the board step, wherever the form is.
+    expect(withTyped(ws, { typed: [], form: true }).map((s) => [s.id, s.href])).toEqual([
+      ["cycle-time-move-work", "/kanban"],
+    ]);
+  });
+
   it("cycle-time: the P85 that flags ageing work counts the typed items", () => {
     // Started 15 Oct: 12 days old on 26 Oct. Five typed items of 31 days put the P85 past it.
     const wip = card("wip", {

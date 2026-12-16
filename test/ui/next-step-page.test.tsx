@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -123,6 +123,31 @@ describe("Cycle Time's next step with items typed by hand (T018, S10)", () => {
     expect(card("Finish 2 more items to see the spread")).toHaveTextContent(
       "You typed 3 finished items here and 0 items finished on your boards; a spread needs 5."
     );
+  });
+
+  const FINISH_MORE = "Finish 2 more items to see the spread";
+  const go = () => within(card(FINISH_MORE)).getByRole("link", { name: /^Go/ });
+
+  it("fewer than five: Go goes to the page's Type an item form", () => {
+    typeItems([1, 2, 3]);
+    renderPage(<CycleTimeClient />);
+    expect(go()).toHaveAttribute("href", "/cycle-time#type-an-item");
+    // The link's target holds the form, and the router can focus it after the
+    // scroll, so Tab goes on into the form's first field.
+    const target = document.getElementById("type-an-item")!;
+    expect(within(target).getByRole("textbox", { name: /^Item/ })).toBeInTheDocument();
+    expect(within(target).getByRole("button", { name: "Add item" })).toBeInTheDocument();
+    expect(target).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("beside the example, which hides the form, Go keeps to the board", () => {
+    renderPage(<CycleTimeClient />);
+    fireEvent.click(screen.getByRole("button", { name: /Load an example/ }));
+    // Items typed elsewhere (another tab) while the example shows.
+    act(() => typeItems([1, 2, 3]));
+    expect(card(FINISH_MORE)).toHaveTextContent(/^Next step for your own data/);
+    expect(document.getElementById("type-an-item")).toBeNull();
+    expect(go()).toHaveAttribute("href", "/kanban");
   });
 
   it("nothing typed: the board step as before, said to be for your own data beside the example", () => {

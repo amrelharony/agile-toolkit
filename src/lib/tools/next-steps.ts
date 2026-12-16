@@ -44,6 +44,7 @@ import { goalDocId } from "@/lib/sprints/goal-doc";
 import { unansweredGoal } from "@/app/(tools)/sprint-goal/doc";
 import { cycleStats } from "@/lib/kanban/flow";
 import { typedDays } from "@/app/(tools)/cycle-time/helpers";
+import { TYPE_ITEM_ID } from "@/app/(tools)/cycle-time/form";
 import type { WorkItem } from "@/app/(tools)/cycle-time/types";
 import { impedimentStatus } from "@/lib/impediments/model";
 import { RETRO_CURRENT_ID, collectRetroActions, followThroughByRetro } from "@/lib/retro/actions";
@@ -337,6 +338,11 @@ const nextStepsPhase42 = () => import("@/lib/tools/next-steps-phase42");
  */
 export interface CycleTimeNextStepPage {
   typed: readonly Pick<WorkItem, "startDate" | "endDate">[];
+  /**
+   * The page shows its "Type an item" form (it doesn't beside its example),
+   * so a step asking for more typed items can go straight to it.
+   */
+  form?: boolean;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -1160,7 +1166,9 @@ const RULES: Record<string, NextStepRule<object>> = {
             id: "cycle-time-finish-more",
             label: `Finish ${plural(more, "more item")} to see the spread`,
             detail: `You typed ${plural(typed.length, "finished item")} here and ${plural(finished.length, "item")} finished on your boards; a spread needs ${MIN_SAMPLE.distribution}. Type more here, or move work to Done on the board.`,
-            href: "/kanban",
+            // Go opens the page's own form to type the next one; beside the
+            // example, which hides the form, the board.
+            href: page?.form ? `/cycle-time#${TYPE_ITEM_ID}` : "/kanban",
           },
         ];
       }
