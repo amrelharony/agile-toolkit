@@ -215,15 +215,30 @@ export function PromptRegistryClient() {
     [list, workspace]
   );
 
+  // Id joins a row to the JSON export and tells two copies of one
+  // name@version apart; the change note says why the version exists (audit
+  // E18/T087: neither was in the CSV).
   const csvData = {
-    headers: ["Name", "Version", "Status", "Eval", "Author", "Published", "Body"],
+    headers: [
+      "Id",
+      "Name",
+      "Version",
+      "Status",
+      "Eval",
+      "Author",
+      "Published",
+      "Change note",
+      "Body",
+    ],
     rows: list.map((p) => [
+      p.id,
       p.name,
       p.version,
       p.status,
       p.evalScore ?? "",
       p.author ?? "",
       p.publishedAt ?? "",
+      p.changeNote ?? "",
       p.body.slice(0, 200),
     ]),
   };
