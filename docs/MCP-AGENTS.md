@@ -1427,6 +1427,8 @@ Per-PAT, token-bucket:
 
 Body cap: 1 MiB. Batch cap: 100 requests per array.
 
+A refused HTTP request (401 for a missing, revoked or expired PAT, 413, 400, 429) gets a JSON-RPC error with `id: null`: the route often decides before it has read the body, so it can't name the request. The stdio relay answers each refused request under the request's own id instead, so the client's call settles. It keeps the route's code, starts the message with the HTTP status, adds what to do next (401: where to mint a new token; 429: when to try again, from `Retry-After`), puts `{httpStatus, retryAfter?}` in `error.data`, and logs the refusal to stderr. A refused notification gets no answer.
+
 ## 9. Discovering actions
 
 `tools/list` returns the full registry. Filter client-side by the name prefix:

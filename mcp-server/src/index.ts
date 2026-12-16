@@ -18,8 +18,9 @@
  *                        (default: https://agile.amrelharony.com)
  *
  * Errors are logged to stderr (which Claude Desktop displays in its
- * developer console) and result in a JSON-RPC error response if a
- * request id was present.
+ * developer console). A failed request is answered with a JSON-RPC error
+ * under its own id, even when the upstream's error carries `id: null`; a
+ * failed notification gets no answer.
  */
 
 const PAT = process.env.AGILE_TOOLKIT_PAT;
@@ -101,26 +102,19 @@ async function forward(request: JsonRpcRequest): Promise<JsonRpcResponse | null>
     if (!response.ok) {
       const text = await response.text().catch(() => "");
       // Notifications carry no `id`, so they must never produce stdout —
-      // this check has to come BEFORE the parse-and-return below. The route
-      // answers every non-2xx with a well-formed JSON-RPC envelope carrying
-      // `id: null` (401 on a revoked/expired PAT, 413, 429), so the parse
-      // branch always succeeded first and relayed that envelope: the client
-      // got an unsolicited response for an id it never issued, and the
-      // diagnostic naming the failing notification was never written.
+      // this check has to come BEFORE the answer below. The route answers
+      // every non-2xx with a well-formed JSON-RPC envelope carrying
+      // `id: null` (401 on a revoked/expired PAT, 413, 429), which used to
+      // be relayed as is: the client got an unsolicited response for an id
+      // it never issued, and the diagnostic naming the failing notification
+      // was never written.
       if (isNotification) {
         process.stderr.write(
           `[agile-toolkit-mcp] notification ${request.method} got HTTP ${response.status}; suppressing response\n`
         );
         return null;
       }
-      // Try to parse a JSON-RPC error body; otherwise synthesise one.
-      try {
-        const parsed = JSON.parse(text) as JsonRpcResponse;
-        if (parsed && parsed.jsonrpc === "2.0") return parsed;
-      } catch {
-        /* fall through */
-      }
-      return rpcError(request.id ?? null, -32000, `HTTP ${response.status}: ${text.slice(0, 200)}`);
+      return refusal(request, response.status, text, response.headers.get("retry-after"));
     }
 
     return (await response.json()) as JsonRpcResponse;
@@ -132,13 +126,69 @@ async function forward(request: JsonRpcRequest): Promise<JsonRpcResponse | null>
       );
       return null;
     }
-    if (controller.signal.aborted) {
-      return rpcError(request.id ?? null, -32000, `Request timed out after ${FETCH_TIMEOUT_MS}ms`);
-    }
-    return rpcError(request.id ?? null, -32000, `Network error: ${msg}`);
+    const message = controller.signal.aborted
+      ? `Request timed out after ${FETCH_TIMEOUT_MS}ms`
+      : `Network error: ${msg}`;
+    process.stderr.write(`[agile-toolkit-mcp] ${request.method} failed: ${message}\n`);
+    return rpcError(request.id ?? null, -32000, message);
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * The answer to a request the upstream refused (any non-2xx), under the
+ * request's own id.
+ *
+ * The route answers every refusal with a JSON-RPC envelope carrying
+ * `id: null`, because it often can't know the id: a 401 (missing, revoked or
+ * expired PAT) is decided before the body is read, a 413 or 400 before it
+ * parses. Passed on as it was, that envelope matched no request the client
+ * had sent, so the call never settled and the client waited for good. The
+ * relay forwarded exactly one request and knows its id, so it answers under
+ * that id, keeps the route's code and wording, says what to do next, and
+ * logs the refusal to stderr.
+ */
+function refusal(
+  request: JsonRpcRequest,
+  status: number,
+  body: string,
+  retryAfter: string | null
+): JsonRpcResponse {
+  const upstream = upstreamError(body);
+  const detail = upstream?.message ?? (body.trim().slice(0, 200) || "no details");
+  let message = `HTTP ${status}: ${detail}`;
+  if (status === 401) {
+    message += ` If the access token has expired or was revoked, mint a new one at ${URL_BASE}/settings/access-tokens and set AGILE_TOOLKIT_PAT to it.`;
+  } else if (status === 429) {
+    if (!retryAfter) message += " Try again in a minute.";
+    else if (/^\d+$/.test(retryAfter)) message += ` Try again in ${retryAfter} seconds.`;
+    else message += ` Try again after ${retryAfter}.`;
+  }
+  process.stderr.write(`[agile-toolkit-mcp] ${request.method} refused: ${message}\n`);
+  return {
+    jsonrpc: "2.0",
+    id: request.id ?? null,
+    error: {
+      code: upstream?.code ?? -32000,
+      message,
+      data: retryAfter ? { httpStatus: status, retryAfter } : { httpStatus: status },
+    },
+  };
+}
+
+/** The `error` member of `body`, when the body is a JSON-RPC error envelope. */
+function upstreamError(body: string): { code: number; message: string } | null {
+  try {
+    const parsed = JSON.parse(body) as Partial<JsonRpcResponse> | null;
+    const error = parsed && parsed.jsonrpc === "2.0" ? parsed.error : undefined;
+    if (error && typeof error.code === "number" && typeof error.message === "string") {
+      return { code: error.code, message: error.message };
+    }
+  } catch {
+    /* not JSON: the caller words it from the raw body */
+  }
+  return null;
 }
 
 function rpcError(id: string | number | null, code: number, message: string): JsonRpcResponse {
