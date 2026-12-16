@@ -367,6 +367,97 @@ describe("Collect from the room", () => {
     });
   });
 
+  it("refuses a save again into a full section when no new post fits, though a saved post was hidden since", async () => {
+    const crypto = fakeVoteCrypto();
+    const onRoomChange = vi.fn();
+    wrap(
+      <RunCollectRoom
+        handle={handleFor("wsrun_ldj")}
+        sectionId="well"
+        onRoomChange={onRoomChange}
+        crypto={crypto}
+      />
+    );
+    await flush();
+    const picker = screen.getByLabelText("Put the posts in");
+    const ch = await openRoom();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const round = states(ch).at(-1)!.round!.id;
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ls000031",
+      text: "Demos are short",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await send(ch, crypto, B.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ls000032",
+      text: "Reviews are kind",
+      lock: lockOf("keyB_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    const texts = (id: string) => (row("wsrun_ldj").sections[id] ?? []).map((i) => i.text);
+    const well = [...texts("well")];
+    expect(well).toEqual(expect.arrayContaining(["Demos are short", "Reviews are kind"]));
+    // The problems fill up: 30 of their 30 lines.
+    const run = row("wsrun_ldj");
+    act(() =>
+      ws().upsertWorkshopRun({
+        ...run,
+        sections: {
+          ...run.sections,
+          problems: [...run.sections.problems, { id: "p29", text: "Problem 29" }],
+        },
+      })
+    );
+    const problems = texts("problems");
+    expect(problems).toHaveLength(30);
+
+    // A new post, a saved one hidden, and the full section picked.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Take posts again" }));
+    });
+    await tick(5_000);
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ls000033",
+      text: "Nobody owns the release",
+      lock: lockOf("keyA3_0123456789abcd"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Hide: Reviews are kind" }));
+    });
+    await tick(600);
+    fireEvent.change(picker, { target: { value: "problems" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    // Refused: the new post has no line, so nothing changes and the round stays unsaved.
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "“Problems” is full. Delete a line there, or pick another section."
+    );
+    expect(texts("well")).toEqual(well);
+    expect(texts("problems")).toEqual(problems);
+    expect(screen.getByRole("button", { name: "Save round" })).toBeEnabled();
+    expect(onRoomChange).toHaveBeenLastCalledWith({
+      live: true,
+      unsaved: true,
+      end: expect.any(Function),
+    });
+  });
+
   it("leaves the saved posts where they were when the section picked next has no room, and keeps the round unsaved while a post has no line", async () => {
     const crypto = fakeVoteCrypto();
     const onRoomChange = vi.fn();

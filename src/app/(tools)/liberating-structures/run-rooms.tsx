@@ -166,21 +166,24 @@ export function RunCollectRoom({
     });
     const changed = new Map(changedLines(plan).map((c) => [c.line.id, c.text] as const));
     const { left, stayed } = plan;
-    if (plan.add.length === 0 && plan.drop.length === 0 && changed.size === 0) {
-      if (left === 0) {
-        // Every post has its line already, as it reads now (saved before,
-        // say, or left where it was for want of room): the round is kept,
-        // so it counts as saved.
-        setProblem(null);
-        setNote(
-          stayed > 0
-            ? `“${def.label}” is full, so this round's posts stay where they were.`
-            : `Every post from this round is in “${def.label}” already.`
-        );
-        return;
-      }
+    // Not one new post fits: refuse, whatever else the save would change (a
+    // hide or a merge takes a line out), so the round stays unsaved and New
+    // round, End room and the agent still ask before its posts go.
+    if (plan.add.length === 0 && left > 0) {
       setProblem(`“${def.label}” is full. Delete a line there, or pick another section.`);
       return false;
+    }
+    if (plan.add.length === 0 && plan.drop.length === 0 && changed.size === 0) {
+      // Every post has its line already, as it reads now (saved before,
+      // say, or left where it was for want of room): the round is kept,
+      // so it counts as saved.
+      setProblem(null);
+      setNote(
+        stayed > 0
+          ? `“${def.label}” is full, so this round's posts stay where they were.`
+          : `Every post from this round is in “${def.label}” already.`
+      );
+      return;
     }
     const dropped = new Set(plan.drop.map((l) => l.id));
     // The sections it changes: the picked one, and any an earlier save of the round used.
