@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
-import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { useId, useRef, type ReactNode } from "react";
+import { ToggleGroup, focusFirstOption, type ToggleOption } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { focusFirstInvalid } from "@/lib/utils/form";
 
@@ -52,7 +52,8 @@ export interface ScalePickerProps {
   onValueChange: (value: number) => void;
   /**
    * Offer "Clear" while a value is chosen, so a score can go back to "Not
-   * scored" instead of being forced to a value (contract item 2).
+   * scored" instead of being forced to a value (contract item 2). Clear
+   * hides once the value is gone, so it hands focus to the first option.
    */
   onClear?: () => void;
   /**
@@ -105,6 +106,7 @@ export function ScalePicker({
   optionsClassName,
 }: ScalePickerProps) {
   const id = useId();
+  const rootRef = useRef<HTMLDivElement>(null);
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
   const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
@@ -131,6 +133,7 @@ export function ScalePicker({
 
   return (
     <div
+      ref={rootRef}
       className={cn("flex min-w-0 flex-col gap-1.5", className)}
       data-scale-invalid={error ? "true" : undefined}
     >
@@ -142,7 +145,10 @@ export function ScalePicker({
         {onClear && value !== null && (
           <button
             type="button"
-            onClick={onClear}
+            onClick={() => {
+              onClear();
+              focusFirstOption(rootRef.current);
+            }}
             aria-label={clearLabel ?? `Clear ${label}`}
             className="min-touch-coarse rounded text-xs text-sub underline-offset-2 hover:text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
