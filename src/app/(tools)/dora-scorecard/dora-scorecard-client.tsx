@@ -115,6 +115,13 @@ const writeStore: SampleUpdate = (fn) => {
   upsertDoraScorecard({ ...(cur ?? {}), id: DORA_DOC_ID, samples: fn(list) });
 };
 
+/**
+ * The change failure rate as the CSV writes it: a percentage, as the form
+ * takes it and the page and the Markdown show it (it is stored 0..1; the
+ * old CSV wrote that fraction under a header with no unit).
+ */
+const csvPercent = (rate: number) => Math.round(rate * 100 * 100) / 100;
+
 const trendRow = (s: DoraSample): DoraTrendRow => ({
   quarter: s.quarter,
   deployFreqPerWeek: s.deployFreqPerWeek,
@@ -369,7 +376,7 @@ export function DoraScorecardClient() {
               "Quarter",
               "Deploys a week",
               "Lead time (h)",
-              "Change failure rate",
+              "Change failure rate (%)",
               "Time to restore (h)",
               "Source",
               "Description",
@@ -378,7 +385,7 @@ export function DoraScorecardClient() {
               s.quarter,
               s.deployFreqPerWeek,
               s.leadTimeHours,
-              s.changeFailRate,
+              csvPercent(s.changeFailRate),
               s.mttrHours,
               s.source ?? "manual",
               s.description ?? "",

@@ -41,10 +41,14 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+type CsvData = { headers: string[]; rows: (string | number)[][] };
+// The CSV the export menu was last given.
+const exported = vi.hoisted(() => ({ csv: null as CsvData | null }));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: ({ markdown }: { markdown?: string }) => (
-    <pre data-testid="export-markdown">{markdown}</pre>
-  ),
+  ExportButton: ({ markdown, csvData }: { markdown?: string; csvData?: CsvData }) => {
+    exported.csv = csvData ?? null;
+    return <pre data-testid="export-markdown">{markdown}</pre>;
+  },
 }));
 const logs = vi.hoisted(() => [] as { action: string; payload?: Record<string, unknown> }[]);
 vi.mock("@/lib/history/use-history-logger", () => ({
@@ -804,6 +808,16 @@ describe("the page", () => {
     expect(buildExample(NOW).at(-1)?.quarter).toBe(LAST_Q);
     fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));
     expect(screen.getByText(/Log the last quarter below/)).toBeInTheDocument();
+  });
+
+  it("writes the CSV's change failure rate in the percent its header names (E04)", () => {
+    seed(s("a", LAST_Q, { changeFailRate: 0.0577 }), s("b", THIS_Q, { changeFailRate: 1 }));
+    renderPage();
+    const csv = exported.csv!;
+    const col = csv.headers.indexOf("Change failure rate (%)");
+    expect(col).toBeGreaterThan(0);
+    // The form takes a percentage and the page shows one: 5.77, never 0.0577.
+    expect(csv.rows.map((r) => r[col])).toEqual([5.77, 100]);
   });
 
   it("logs a quarter only when valid, showing each error in place", () => {
