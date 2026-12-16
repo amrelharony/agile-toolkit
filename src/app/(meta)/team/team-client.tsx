@@ -419,13 +419,13 @@ export function TeamClient() {
 
       {/* One column: beside the members, the long tool list left the page
           blank for a screen and more under a short roster. It reads as a
-          grid of its own under them instead. */}
+          grid of its own, under the members and the charter, instead. */}
       <div className="grid grid-cols-1 items-start gap-4">
         {!hydrated ? (
-          // Capped near the empty state's height (~285 px on phones): a full
-          // 60svh pulled "Where the team list is used" up into view on hydration.
-          // From md the list sits under it too, so it holds the empty state's
-          // ~240 px there as well.
+          // Near the empty state's height (~285 px on phones, ~240 px from md),
+          // so the members keep about the room this held. Nothing sits under
+          // it before the workspace loads: the charter and the tool list come
+          // in below once it has.
           <WorkspaceLoading className="max-md:min-h-[min(60svh,20rem)] md:min-h-60">
             Loading your team…
           </WorkspaceLoading>
@@ -504,41 +504,44 @@ export function TeamClient() {
           </SectionCard>
         )}
 
-        <SectionCard title="Where the team list is used" icon={Share2}>
-          <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {ROSTER_TOOLS.map(({ toolId, use }) => {
-              const tool = getToolById(toolId);
-              if (!tool) return null;
-              const Icon = tool.icon;
-              return (
-                // On touch the whole row (name and what it uses the list
-                // for) opens the tool, at least 44px tall.
-                <li key={toolId} className={cn("flex items-start gap-2.5", TOUCH_ROW)}>
-                  <Icon className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <Link
-                      href={tool.path}
-                      className={cn(
-                        "text-sm font-medium text-text underline-offset-4 hover:text-accent hover:underline",
-                        TOUCH_ROW_LINK
-                      )}
-                    >
-                      {tool.name}
-                    </Link>
-                    <p className="text-xs text-sub">{use}</p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </SectionCard>
+        {/* The charter, then the tool list: the team's own agreements before
+            the long reference list of tools that read the roster. Both come
+            in once the workspace has loaded (the charter reads it), so
+            nothing already on the page moves down when they do. */}
+        {hydrated && (
+          <>
+            <TeamCharter />
+            <SectionCard title="Where the team list is used" icon={Share2}>
+              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {ROSTER_TOOLS.map(({ toolId, use }) => {
+                  const tool = getToolById(toolId);
+                  if (!tool) return null;
+                  const Icon = tool.icon;
+                  return (
+                    // On touch the whole row (name and what it uses the list
+                    // for) opens the tool, at least 44px tall.
+                    <li key={toolId} className={cn("flex items-start gap-2.5", TOUCH_ROW)}>
+                      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <Link
+                          href={tool.path}
+                          className={cn(
+                            "text-sm font-medium text-text underline-offset-4 hover:text-accent hover:underline",
+                            TOUCH_ROW_LINK
+                          )}
+                        >
+                          {tool.name}
+                        </Link>
+                        <p className="text-xs text-sub">{use}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </SectionCard>
+          </>
+        )}
       </div>
-
-      {hydrated && (
-        <div className="mt-4">
-          <TeamCharter />
-        </div>
-      )}
     </div>
   );
 }

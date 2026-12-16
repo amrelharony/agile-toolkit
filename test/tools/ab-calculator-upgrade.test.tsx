@@ -192,6 +192,36 @@ describe("plan", () => {
     expect(screen.getByText(/^3,841 people a version/)).toBeInTheDocument();
   });
 
+  it("asks how the change is counted before the change, in reading and focus order (S10)", () => {
+    const { container } = renderPage();
+    const rate = screen.getByLabelText(/^Current conversion rate/);
+    const countAs = screen.getByRole("radiogroup", { name: "Count the change as" });
+    const change = screen.getByLabelText(/^Smallest change worth finding/);
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(rate, countAs)).toBe(true);
+    expect(follows(countAs, change)).toBe(true);
+    // Tab: the rate, the toggle's one stop (its chosen option), then the change.
+    const tabbable = Array.from(
+      container.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea")
+    ).filter((el) => el.tabIndex >= 0 && !el.hasAttribute("disabled"));
+    const at = tabbable.indexOf(rate);
+    expect(tabbable.slice(at, at + 3)).toEqual([
+      rate,
+      radio("Count the change as", "% of the rate"),
+      change,
+    ]);
+    // No CSS reordering among the fields, so what shows first is what Tab reaches first.
+    const fields = rate.closest(".grid")!;
+    const moved = [fields, ...Array.from(fields.querySelectorAll("[class]"))].filter((el) =>
+      /(^|\s)([\w-]+:)*-?order-/.test(el.getAttribute("class") ?? "")
+    );
+    expect(moved).toEqual([]);
+    // The label still follows the toggle.
+    fireEvent.click(radio("Count the change as", "Points"));
+    expect(screen.getByLabelText(/^Smallest change worth finding \(points\)/)).toBe(change);
+  });
+
   it("says when to pick a bigger effect, and refuses a change past 100%", () => {
     renderPage();
     plan("0.01", "1");

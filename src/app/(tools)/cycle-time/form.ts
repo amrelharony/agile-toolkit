@@ -10,6 +10,12 @@ import type { WorkItem } from "./types";
 
 export const ITEM_NAME_MAX = 200;
 
+/**
+ * The id of the page's "Type an item" form, so a link can go straight to
+ * it: the next step that asks for more typed items (/cycle-time#type-an-item).
+ */
+export const TYPE_ITEM_ID = "type-an-item";
+
 export interface ItemDraft {
   name: string;
   startDate: string;

@@ -27,6 +27,7 @@ import { CYCLE_TIME_ACTIONS } from "@/lib/history/event-actions";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID, type KanbanCard, type Story } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import type { CycleTimeNextStepPage } from "@/lib/tools/next-steps";
 import { todayIso } from "@/lib/sprints/series";
 import { parseNumber } from "@/lib/utils/form";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
@@ -58,6 +59,7 @@ import { ScatterTab } from "./components/scatter-tab";
 import { WorkItemsTable, typedItemRows, type ItemRow } from "./components/work-items-table";
 import { AgeingTable } from "./components/ageing-table";
 import { AddItemForm } from "./components/add-item-form";
+import { TYPE_ITEM_ID } from "./form";
 import { StageSection } from "./components/stage-section";
 
 export const TOOL_ID = "cycle-time";
@@ -340,6 +342,18 @@ export function CycleTimeClient() {
     [rows, stats]
   );
 
+  // The next step under the page counts the typed items too (the store's,
+  // never the example's), and says it's about your own data while the
+  // example shows. Its "type more" step goes to the form below, which the
+  // example hides.
+  const nextStep = useMemo(
+    () => ({
+      preview,
+      data: { typed: items, form: !preview } satisfies CycleTimeNextStepPage,
+    }),
+    [preview, items]
+  );
+
   if (!hydrated) {
     return (
       <ToolPageWrapper
@@ -359,6 +373,7 @@ export function CycleTimeClient() {
       title="Cycle Time Analyzer"
       description="How long work takes from start to finish, from your boards: set a realistic service level expectation and spot work that's ageing."
       category="Metrics & Dashboards"
+      nextStep={nextStep}
     >
       <div className="space-y-6">
         {preview && (
@@ -807,7 +822,10 @@ export function CycleTimeClient() {
               For work tracked somewhere the toolkit can&apos;t read. Stories and cards on the
               boards are counted on their own.
             </p>
-            <div ref={addRef}>
+            {/* The next step's "Finish N more items" links here. The router
+                scrolls to it (clear of the sticky header) and focuses it, so
+                Tab goes on into the form's first field. */}
+            <div ref={addRef} id={TYPE_ITEM_ID} tabIndex={-1} className="scroll-mt-24 outline-none">
               <AddItemForm today={today} onAdd={add} />
             </div>
           </SectionCard>
