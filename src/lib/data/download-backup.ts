@@ -23,6 +23,11 @@ export interface DownloadedBackup {
   partial: boolean;
 }
 
+/** What a download says in place once the file is saved: "Backup downloaded: 1 item saved." */
+export function downloadedText(items: number): string {
+  return `Backup downloaded: ${items === 1 ? "1 item" : `${items} items`} saved.`;
+}
+
 /** Download the backup file and remember when. */
 export function downloadBackup(): DownloadedBackup {
   const backup = collectBackup();

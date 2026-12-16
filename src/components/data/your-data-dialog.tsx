@@ -25,7 +25,7 @@ import {
 } from "@/lib/data/backup";
 import { backupInventory, backupKeyLabel, type InventoryRow } from "@/lib/data/backup-inventory";
 import { announceRestored } from "@/lib/data/backup-meta";
-import { downloadBackup } from "@/lib/data/download-backup";
+import { downloadBackup, downloadedText } from "@/lib/data/download-backup";
 import { useLastBackupAt } from "@/lib/data/use-last-backup";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { syncEngine } from "@/lib/sync/engine";
@@ -263,7 +263,7 @@ export function YourDataDialog({
   const download = () => {
     const { items, partial } = downloadBackup();
     // A partial file says so in its own warning.
-    if (!partial) flash(`Backup downloaded: ${items} items saved.`);
+    if (!partial) flash(downloadedText(items));
   };
 
   /** From the restore confirmation: keep what's here before it's replaced (audit S12). */

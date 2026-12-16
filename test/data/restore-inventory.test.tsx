@@ -6,7 +6,7 @@
  * workspace), and its only buttons were Cancel and Restore backup.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => null }));
 vi.mock("file-saver", () => ({ saveAs: vi.fn() }));
@@ -18,6 +18,7 @@ vi.mock("@/lib/data/backup-meta", async (importOriginal) => ({
 }));
 
 import { saveAs } from "file-saver";
+import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { YourDataDialog } from "@/components/data/your-data-dialog";
 import { parseBackup, type BackupFileV1 } from "@/lib/data/backup";
 import {
@@ -178,5 +179,30 @@ describe("the restore confirmation", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
     expect(localStorage.getItem(WS)).toContain("Backup team");
     expect(h.announced).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the download's confirmation in place", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(saveAs).mockClear();
+  });
+
+  afterEach(() => cleanup());
+
+  it("counts one item as '1 item' (audit D02)", async () => {
+    localStorage.setItem(WS, HERE_KEYS[WS]);
+    render(
+      <LiveAnnouncerProvider>
+        <YourDataDialog open onOpenChange={() => {}} />
+      </LiveAnnouncerProvider>
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Download backup" }));
+    expect(saveAs).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent(
+        "Backup downloaded: 1 item saved."
+      )
+    );
   });
 });
