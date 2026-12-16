@@ -11,7 +11,8 @@
  *   1. list_state         — shifts (+pageCount), totals, severity/person tallies.
  *   2. add_shift          — add a shift (rejects endDate < startDate).
  *   3. remove_shift       — delete a shift AND cascade its pages.
- *   4. log_page           — log a page against an existing shift.
+ *   4. log_page           — log a page against a shift on call at its time
+ *                            (the page's rule, lib/oncall/shifts).
  *   5. remove_page        — delete a page by id.
  *   6. set_expected_pages — set the expected-pages-per-week baseline.
  *
@@ -24,6 +25,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { OncallRoster, OncallShift, OncallPage } from "@/lib/stores/workspace-types";
+import { activeShiftAt, parseLocalDate, shiftsOnCallAt } from "@/lib/oncall/shifts";
 
 const KIND_OR = "workspace:oncallRoster";
 // MUST match OR_ID in oncall-roster-client.tsx.
@@ -150,7 +152,12 @@ registry.register({
 });
 
 const pageParams = z.object({
-  shiftId: z.string(),
+  shiftId: z
+    .string()
+    .optional()
+    .describe(
+      "A shift on call at the page's time; omit to credit the shift the page would (the newest start on call then)."
+    ),
   severity: z.enum(["sev1", "sev2", "sev3", "sev4"]),
   ts: z.string().max(40).optional(),
   description: z.string().max(2000).optional(),
@@ -164,20 +171,20 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Log a page against an existing shift. severity is sev1..sev4; ts defaults to now (ISO). Returns {logged:false} when the shiftId is unknown, else {logged:true, id}.",
+    "Log a page. severity is sev1..sev4; ts defaults to now (ISO, or YYYY-MM-DD). As on the page, a page goes to a shift on call at its time (from the shift's start date to the end of its end date, in the clock running the call: the user's in the app, the server's, UTC on a typical deploy, over MCP). Omit shiftId to credit the shift the page's Log page would (the newest start on call then; on equal starts, the one added first); with overlapping shifts, name the one that took the page. Returns {logged:true, id, shiftId, person}, else {logged:false, reason}: 'unknown_shift' (no shift has that id), 'not_on_call' (the shift wasn't on call then; onCall lists {shiftId, person} of those that were), 'no_shift_on_call' (shiftId omitted and none was), 'bad_time' (ts isn't a date).",
   paramsSchema: pageParams,
   handler: async (params) => {
     const r = applyLogPage(browserDoc(), params);
-    if (!r) return { logged: false };
+    if (!r.ok) return r.result;
     ws().upsertOncallRoster(r.doc);
-    return { logged: true, id: r.id };
+    return r.result;
   },
   mcpHandler: async (params, ctx) => {
     const base = await serverGetEntity<OncallRoster>(ctx.userId, KIND_OR, OR_ID);
     const r = applyLogPage(base ?? null, params);
-    if (!r) return { logged: false };
+    if (!r.ok) return r.result;
     await serverUpsertEntity<OncallRoster>(ctx.userId, KIND_OR, r.doc);
-    return { logged: true, id: r.id };
+    return r.result;
   },
 });
 
@@ -254,19 +261,66 @@ function applyRemoveShift(doc: OncallRoster | null, shiftId: string): OncallRost
   };
 }
 
+type LogPageOutcome =
+  | {
+      ok: true;
+      doc: OncallRoster;
+      result: { logged: true; id: string; shiftId: string; person: string };
+    }
+  | {
+      ok: false;
+      result: {
+        logged: false;
+        reason: "unknown_shift" | "not_on_call" | "no_shift_on_call" | "bad_time";
+        onCall?: { shiftId: string; person: string }[];
+      };
+    };
+
+/**
+ * The page's rule (lib/oncall/shifts): a page is credited to a shift on call
+ * at its time, the named one or, without a name, the one Log page credits.
+ */
 function applyLogPage(
   doc: OncallRoster | null,
   params: z.infer<typeof pageParams>
-): { doc: OncallRoster; id: string } | null {
-  if (!doc || !doc.shifts.some((s) => s.id === params.shiftId)) return null;
+): LogPageOutcome {
+  const shifts = doc?.shifts ?? [];
+  if (params.shiftId !== undefined && !shifts.some((s) => s.id === params.shiftId)) {
+    return { ok: false, result: { logged: false, reason: "unknown_shift" } };
+  }
+  const ts = params.ts || nowISO();
+  const at = parseLocalDate(ts);
+  if (Number.isNaN(at)) return { ok: false, result: { logged: false, reason: "bad_time" } };
+  const onCall = shiftsOnCallAt(shifts, at);
+  const shift =
+    params.shiftId === undefined
+      ? activeShiftAt(shifts, at)
+      : (onCall.find((s) => s.id === params.shiftId) ?? null);
+  if (!doc || !shift) {
+    return {
+      ok: false,
+      result:
+        params.shiftId === undefined
+          ? { logged: false, reason: "no_shift_on_call" }
+          : {
+              logged: false,
+              reason: "not_on_call",
+              onCall: onCall.map((s) => ({ shiftId: s.id, person: s.person })),
+            },
+    };
+  }
   const page: OncallPage = {
     id: crypto.randomUUID(),
-    shiftId: params.shiftId,
-    ts: params.ts || nowISO(),
+    shiftId: shift.id,
+    ts,
     severity: params.severity,
     description: params.description,
   };
-  return { doc: { ...doc, pages: [...doc.pages, page] }, id: page.id };
+  return {
+    ok: true,
+    doc: { ...doc, pages: [...doc.pages, page] },
+    result: { logged: true, id: page.id, shiftId: shift.id, person: shift.person },
+  };
 }
 
 function applyRemovePage(doc: OncallRoster | null, pageId: string): OncallRoster | null {
