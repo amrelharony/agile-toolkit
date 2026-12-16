@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -877,6 +877,46 @@ describe("scope on the page", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Backlog" }));
     expect(window.location.search).toBe("");
     expect(config().scopeSource).toBe("backlog");
+  });
+
+  it("plans a slice of the Story Mapper's untouched example, marked and never saved (T009, J01)", () => {
+    // Nothing saved: the Story Mapper shows its built-in example, and its
+    // "Plan this release" on the MVP slice links here.
+    window.history.replaceState(null, "", "/release-planner?slice=example-slice-mvp");
+    renderPlanner();
+    const select = screen.getByLabelText("Story-map slice");
+    expect(select).toHaveValue("example-slice-mvp");
+    expect(
+      within(select).getByRole("option", { name: "MVP (example) · 6 pts" })
+    ).toBeInTheDocument();
+    expect(
+      within(select).getByRole("option", { name: "Walking Skeleton (example) · 8 pts" })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/in 4 cards\.$/).textContent).toBe("6 points in 4 cards.");
+    expect(
+      screen.getByText("2 cards have no numeric estimate, so the forecast leaves them out.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/The story map has no slices yet/)).not.toBeInTheDocument();
+    // Read only: the example map stays out of the workspace.
+    expect(useWorkspaceStore.getState().storyMaps).toEqual([]);
+  });
+
+  it("still says a slice is gone when the link names one the map doesn't have", () => {
+    // A personal slice that no saved map holds.
+    window.history.replaceState(null, "", "/release-planner?slice=mvp");
+    renderPlanner();
+    expect(
+      screen.getByText("That slice is no longer on the story map. Pick another.")
+    ).toBeInTheDocument();
+    cleanup();
+    // An example slice once a saved map no longer has it: the saved map wins.
+    window.history.replaceState(null, "", "/release-planner?slice=example-slice-mvp");
+    useWorkspaceStore.setState({ storyMaps: [MAP] });
+    renderPlanner();
+    expect(
+      screen.getByText("That slice is no longer on the story map. Pick another.")
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Story-map slice")).toHaveValue("");
   });
 
   it("checks the typed scope and keeps the last good value", () => {

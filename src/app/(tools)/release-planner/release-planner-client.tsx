@@ -48,6 +48,7 @@ import {
   readSliceParam,
   resolveScope,
   resolveScopeSource,
+  shownStoryMap,
   storyMapSlices,
   type ScopeSource,
 } from "./scope-source";
@@ -186,7 +187,8 @@ export function ReleasePlannerClient() {
     () => backlogScope(stories, sprints, runningBefore?.id),
     [stories, sprints, runningBefore?.id]
   );
-  const slices = useMemo(() => storyMapSlices(storyMap), [storyMap]);
+  // The map the Story Mapper shows, its example included while none is saved.
+  const slices = useMemo(() => storyMapSlices(shownStoryMap(storyMap)), [storyMap]);
   const scopeSource = resolveScopeSource(config, backlog);
   const scope = useMemo(
     () => resolveScope(scopeSource, config, backlog, slices),
