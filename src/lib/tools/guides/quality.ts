@@ -213,8 +213,8 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Get platform engineers and a few product engineers together, so both views shape the scores.",
       "Score each dimension from 1 to 5: Golden paths, Internal Developer Platform, Runbook hygiene, On-call maturity, Self-service provisioning, Observability defaults, Deployment automation and Cognitive load reduction.",
-      "Add a short note with the evidence for each score.",
-      "Check the Maturity radar for the overall shape, then read the Improvement roadmap. It lists every dimension below 3 with what the next level looks like.",
+      "Add a short note with the evidence for each score. A dimension you haven't scored stays Not assessed and is left out of the average.",
+      "Check the Maturity radar for the overall shape, then read the Improvement roadmap. It lists every assessed dimension below 3 with what the next level looks like.",
       "Pick one or two dimensions to lift, click Save snapshot to log the assessment, and reassess each quarter.",
     ],
     tips: [
