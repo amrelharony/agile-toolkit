@@ -63,7 +63,9 @@ const prompts = (cur: PsychSafetyRound, prev?: PsychSafetyRound) =>
 describe("generatePsychSafetyPrompts", () => {
   it("scores the negatively worded statements in reverse, as the instrument does", () => {
     const [lowest, coaching] = prompts(SPRING);
-    expect(lowest.prompt).toContain('round "Spring": team score 3.14/5 from 5 anonymous responses');
+    expect(lowest.prompt).toContain(
+      'round "Spring": team score 3.14/5 from 5 responses; only the totals per statement are shared here, never anyone\'s own answers.'
+    );
     expect(lowest.prompt).toContain("Q1, Q3 and Q5 are worded negatively");
     // Agreeing (4) with a reversed statement scores 2; with a positive one, 4.
     expect(lowest.prompt).toMatch(/\| Q1\. [^|]+ \| Yes \| 4\.00 \| 2\.00 \|/);
@@ -120,8 +122,22 @@ describe("generatePsychSafetyPrompts", () => {
     const legacy = legacyRound(sheets) as PsychSafetyRound;
     const [lowest, coaching] = prompts(legacy);
     for (const p of [lowest.prompt, coaching.prompt]) {
-      expect(p).toContain("from 5 anonymous responses");
+      expect(p).toContain("from 5 responses");
       expect(p).not.toMatch(/\bAna\b|Notes by/);
+    }
+  });
+
+  it("never calls a round anonymous: named sheets, or a show of hands from before paper slips", () => {
+    // These sheets carry the names typed on them, and a round saved before the
+    // count entry asked for paper slips only may have been a show of hands.
+    const sheets: PsychSafetyResponse[] = ["Ana", "Bo", "Cy", "Di", "Ed"].map((name, i) => ({
+      id: `r${i}`,
+      ts: `2026-09-0${i + 1}T09:00:00.000Z`,
+      scores: Object.fromEntries(IDS.map((q) => [q, 4])) as Record<PsychSafetyQuestionId, number>,
+      respondent: name,
+    }));
+    for (const r of [legacyRound(sheets) as PsychSafetyRound, SPRING]) {
+      for (const p of prompts(r)) expect(p.prompt).not.toMatch(/anonymous/i);
     }
   });
 });
