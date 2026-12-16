@@ -25,7 +25,7 @@
  */
 
 import { createJSONStorage } from "zustand/middleware";
-import { reportStorageWriteFailure } from "./storage-health";
+import { reportStorageWriteFailure, reportStorageWriteSuccess } from "./storage-health";
 
 // R8: log every blocked-storage warning AT MOST ONCE per label. iOS
 // Safari Private Browsing throws on every read/write, and zustand's
@@ -56,20 +56,23 @@ export function safeJSONStorage(label: string) {
       setItem: (k: string, v: string) => {
         try {
           localStorage.setItem(k, v);
+          reportStorageWriteSuccess(k);
         } catch (err) {
           warnOnce(
             label,
             "localStorage write failed (quota / private mode) — state held in memory only.",
             err
           );
-          reportStorageWriteFailure();
+          reportStorageWriteFailure(k, v);
         }
       },
       removeItem: (k: string) => {
         try {
           localStorage.removeItem(k);
+          reportStorageWriteSuccess(k);
         } catch (err) {
           warnOnce(label, "localStorage.removeItem blocked.", err);
+          reportStorageWriteFailure(k, null);
         }
       },
     };

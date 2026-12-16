@@ -18,7 +18,9 @@ import { parseBackup, restoreBackup, type BackupFileV1 } from "@/lib/data/backup
 import { announceRestored } from "@/lib/data/backup-meta";
 import { downloadBackup } from "@/lib/data/download-backup";
 import { useLastBackupAt } from "@/lib/data/use-last-backup";
-import { useIsOwner } from "@/lib/auth/use-is-owner";
+import { useOwnerState } from "@/lib/auth/use-is-owner";
+import { useVisitorDataPending } from "@/lib/sync/owner-sync-gate";
+import { restoreBackupToAccount } from "@/lib/sync/restore-account";
 import { visitorRoomsEnabled } from "@/lib/realtime/visitor-rooms";
 import {
   YOUR_DATA_AI,
@@ -42,12 +44,51 @@ function formatBytes(n: number): string {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/**
+ * A session whose owner check hasn't answered yet (or auth still loading):
+ * neither the owner nor a confirmed visitor. Restored here alone, the file
+ * would be merged with the account once the check says "owner".
+ */
+const RESTORE_UNCONFIRMED =
+  "Owner access is still being checked, so nothing was restored. Try again once it's confirmed.";
+/** The owner's sync waits on the "work created while signed out" answer. */
+const RESTORE_SYNC_PAUSED =
+  "Cloud sync is paused until you choose what to do with work created while signed out, so nothing was restored.";
+/** The account took the backup, then writing this browser failed (storage full, most likely). */
+const RESTORE_BROWSER_FAILED =
+  "Your account has the backup now, but this browser couldn't save it, perhaps because its storage is full. Free up space, then restore the file again. Until this page reloads, changes made on it won't reach your account.";
+
+/** Write the backup into this browser, tell other tabs, and reload. */
+function replaceHere(backup: BackupFileV1): void {
+  restoreBackup(backup);
+  announceRestored();
+  window.location.reload();
+}
+
 function formatDate(iso: string | null): string {
   if (!iso) return "never";
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? "never"
     : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** What restoring `backup` will do, for the confirmation. */
+function restoreSummary(backup: BackupFileV1, isOwner: boolean): string {
+  const from = `The backup from ${formatDate(backup.createdAt)}`;
+  const n = Object.keys(backup.keys).length;
+  // A partial file often holds a single item: only what failed to save.
+  const count = n === 1 ? "1 item" : `${n} items`;
+  if (backup.partial) {
+    // Made while storage couldn't be read: it changes only the keys it holds.
+    const where = isOwner ? "what's here now and in your account" : "what's here now";
+    const those = n === 1 ? "That item" : "Those items";
+    return `${from} holds only part of your data (${count}). ${those} will replace ${where}, and everything else stays as it is. The page reloads afterwards.`;
+  }
+  if (isOwner) {
+    return `${from} (${count}) will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. A tool first used after the backup keeps its data. The page reloads afterwards.`;
+  }
+  return `${from} (${count}) will replace what's here now. The page reloads afterwards.`;
 }
 
 /**
@@ -88,8 +129,12 @@ export function YourDataDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const isOwner = useIsOwner();
+  const { isOwner, visitor } = useOwnerState();
+  // The owner's sync waits on the "work created while signed out" answer.
+  const syncPending = useVisitorDataPending();
   const fileRef = useRef<HTMLInputElement>(null);
+  // Whether the dialog is still on screen when the account's answer comes.
+  const shownRef = useRef(open);
   const [info, setInfo] = useState<StorageInfo>({ usedBytes: null, persisted: null });
   // Follows a download made here or anywhere else on the page.
   const lastBackup = useLastBackupAt();
@@ -98,6 +143,8 @@ export function YourDataDialog({
   const downloaded = isFlashing();
   const [pending, setPending] = useState<BackupFileV1 | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The owner's restore, while the account takes the backup.
+  const [restoring, setRestoring] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -112,8 +159,17 @@ export function YourDataDialog({
     })();
   }, [open]);
 
+  useEffect(() => {
+    shownRef.current = open;
+    return () => {
+      shownRef.current = false;
+    };
+  }, [open]);
+
   const download = () => {
-    flash(`Backup downloaded: ${downloadBackup()} items saved.`);
+    const { items, partial } = downloadBackup();
+    // A partial file says so in its own warning.
+    if (!partial) flash(`Backup downloaded: ${items} items saved.`);
   };
 
   const pickFile = async (file: File) => {
@@ -123,14 +179,66 @@ export function YourDataDialog({
       setError(result.error);
       return;
     }
+    if (!isOwner && !visitor) {
+      setError(RESTORE_UNCONFIRMED);
+      return;
+    }
+    // Said before the confirmation, which promises to replace the account.
+    if (isOwner && syncPending) {
+      setError(RESTORE_SYNC_PAUSED);
+      return;
+    }
     setPending(result.backup);
+  };
+
+  /** The owner's restore stopped: say why here, and in a toast if the dialog was closed meanwhile. */
+  const failed = (message: string) => {
+    setRestoring(false);
+    setError(message);
+    if (!shownRef.current) {
+      toast.error("Restoring the backup didn't finish", { description: message });
+    }
   };
 
   const restore = () => {
     if (!pending) return;
-    restoreBackup(pending);
-    announceRestored();
-    window.location.reload();
+    const backup = pending;
+    if (!isOwner && !visitor) {
+      setError(RESTORE_UNCONFIRMED);
+      return;
+    }
+    if (!isOwner) {
+      replaceHere(backup);
+      return;
+    }
+    // Checked again: sync may have started waiting on that answer since the file was picked.
+    if (syncPending) {
+      setError(RESTORE_SYNC_PAUSED);
+      return;
+    }
+    // The owner's account takes the backup first, and this browser only
+    // once it has: written here alone, the next sync would merge the account
+    // back in (lib/sync/restore-account.ts).
+    setError(null);
+    setRestoring(true);
+    const partial = backup.partial === true;
+    void restoreBackupToAccount(backup.keys, { partial }).then((result) => {
+      if (!result.ok) {
+        failed(result.error);
+        return;
+      }
+      try {
+        replaceHere(backup);
+      } catch (err) {
+        // Writing this browser failed after the account took the backup.
+        // Sync stays paused until the reload (syncEngine.holdUntilReload),
+        // even if a second try fails: resumed, this page's older copy would
+        // go back over the account. Restoring the file again finishes the job.
+        // eslint-disable-next-line no-console
+        console.warn("[backup] writing the restored backup to this browser failed", err);
+        failed(RESTORE_BROWSER_FAILED);
+      }
+    });
   };
 
   const keepData = async () => {
@@ -213,11 +321,17 @@ export function YourDataDialog({
               type="button"
               variant="outline"
               className="gap-2"
+              disabled={restoring}
               onClick={() => fileRef.current?.click()}
             >
               <Upload aria-hidden="true" />
-              Restore from file…
+              {restoring ? "Restoring…" : "Restore from file…"}
             </Button>
+            {restoring && (
+              <p className="text-sm text-sub" role="status">
+                Replacing the copy in your account. The page reloads when it&apos;s done.
+              </p>
+            )}
             {error && (
               <p className="text-sm text-danger" role="alert">
                 {error}
@@ -262,11 +376,7 @@ export function YourDataDialog({
         open={pending !== null}
         onOpenChange={(o) => !o && setPending(null)}
         title="Replace this browser's data?"
-        description={
-          pending
-            ? `The backup from ${formatDate(pending.createdAt)} (${Object.keys(pending.keys).length} items) will replace what's here now${isOwner ? ", and in your account" : ""}. The page reloads afterwards.`
-            : undefined
-        }
+        description={pending ? restoreSummary(pending, isOwner) : undefined}
         confirmLabel="Restore backup"
         onConfirm={restore}
       />

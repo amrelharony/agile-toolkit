@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncEngine, type SyncAdapter } from "./engine";
 import { compareIso, getBrowserClientId, peekBrowserClientId } from "./lww";
+import { clearRestoredBlob, isRestoredBlob } from "./restored-blobs";
 import {
   clearUnsyncedBlob,
   markBlobReconciled,
@@ -140,7 +141,18 @@ class BlobSyncAdapter implements SyncAdapter {
       .eq("store_key", this.storeKey)
       .maybeSingle();
     if (error) throw error;
-    if (!data) return; // nothing remote yet — keep local default
+    if (!data) {
+      // Nothing remote yet: keep local. A value an owner's restore wrote
+      // here without sending (restored-blobs.ts) is the account's now, so
+      // it goes up; anything else is a local default and stays put.
+      if (isRestoredBlob(this.storeKey)) {
+        this.lastPushedPayloadJson = null;
+        this.dirty = true;
+      }
+      return;
+    }
+    // The account has its own row for a restored key now: it wins as usual.
+    clearRestoredBlob(this.storeKey);
     // DATA-06: the dirty check above ran BEFORE the request. An edit made
     // while it was in flight (the first pull on page load or on a tool's
     // mount, a focus pull) was overwritten by the response, and
@@ -190,6 +202,7 @@ class BlobSyncAdapter implements SyncAdapter {
       if (this.lastPushedPayloadJson === payloadJson) {
         this.dirty = false;
         clearUnsyncedBlob(this.storeKey);
+        clearRestoredBlob(this.storeKey);
         return;
       }
       const clientId = this.pushClientId();
@@ -221,6 +234,7 @@ class BlobSyncAdapter implements SyncAdapter {
         this.dirty = false;
         clearUnsyncedBlob(this.storeKey);
       }
+      clearRestoredBlob(this.storeKey);
     } finally {
       this.pushInFlight = false;
       if (this.pendingFlushAfter) {

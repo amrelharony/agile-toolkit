@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { nanoid } from "nanoid";
 import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
+import { reportStorageWriteFailure, reportStorageWriteSuccess } from "@/lib/stores/storage-health";
 import type { HistoryEvent, HistoryStoreShape, SyncStatus } from "./types";
 
 const STORE_KEY = "agile-toolkit:history";
@@ -74,6 +75,7 @@ const storage = createJSONStorage(() => {
       if (otherTabs.applying) return;
       try {
         window.localStorage.setItem(key, value);
+        reportStorageWriteSuccess(key);
       } catch (err) {
         if (err instanceof DOMException && err.name === "QuotaExceededError") {
           try {
@@ -83,6 +85,8 @@ const storage = createJSONStorage(() => {
             if (parsed?.state?.events?.length) {
               parsed.state.events = parsed.state.events.slice(EVICTION_BATCH);
               window.localStorage.setItem(key, JSON.stringify(parsed));
+              // Saved without the oldest events: the browser holds the key again.
+              reportStorageWriteSuccess(key);
               return;
             }
           } catch {
@@ -90,21 +94,25 @@ const storage = createJSONStorage(() => {
           }
         }
         // Don't re-throw — that would crash any caller persisting state.
-        // History is best-effort: cloud retains the full record for
-        // signed-in users, so failing silently locally is acceptable.
+        // The history lives on in memory (the cloud keeps it for signed-in
+        // users); the shell's storage banner tells the user and offers a
+        // backup, which holds the value that didn't save.
         // eslint-disable-next-line no-console
         console.warn(
           "[history-store] localStorage.setItem failed; history held in memory only.",
           err
         );
+        reportStorageWriteFailure(key, value);
       }
     },
     removeItem: (key: string) => {
       try {
         window.localStorage.removeItem(key);
+        reportStorageWriteSuccess(key);
       } catch (err) {
         // eslint-disable-next-line no-console
         console.warn("[history-store] localStorage.removeItem blocked.", err);
+        reportStorageWriteFailure(key, null);
       }
     },
   };

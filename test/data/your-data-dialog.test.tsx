@@ -1,16 +1,35 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
-// Owner state comes from useAuthOptional (via useIsOwner).
+// Owner state comes from useAuthOptional (via useOwnerState).
 const h = vi.hoisted(() => ({
-  auth: null as { status: string; user: { id: string } | null } | null,
+  auth: null as { status: string; user: { id: string } | null; error?: string } | null,
+  toAccount: vi.fn(),
+  announced: vi.fn(),
+  toastError: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/auth-provider", () => ({
   useAuthOptional: () => h.auth,
 }));
 
+vi.mock("@/lib/utils/toast", async (importOriginal) => {
+  const { toast } = await importOriginal<typeof import("@/lib/utils/toast")>();
+  return { toast: Object.assign(toast, { error: h.toastError }) };
+});
+
+// The account side has its own tests (test/sync/owner-restore.test.ts).
+vi.mock("@/lib/sync/restore-account", () => ({
+  restoreBackupToAccount: h.toAccount,
+}));
+
+vi.mock("@/lib/data/backup-meta", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/data/backup-meta")>()),
+  announceRestored: h.announced,
+}));
+
 import { YourDataDialog } from "@/components/data/your-data-dialog";
+import { useOwnerSyncGateStore } from "@/lib/sync/owner-sync-gate";
 
 const COUNTS =
   "The comics and kudos pages do send anonymous counts: which printed piece brought you there, if any, and on a weekly story whether you opened and finished it, roughly how long you read, and your answers, love, share, retro hand-off or click on its tool.";
@@ -88,5 +107,211 @@ describe("YourDataDialog: what a visitor is told", () => {
     h.auth = { status: "authenticated", user: { id: "u1" } };
     vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
     expect(description()).toBe("Your work syncs to your account and is also kept in this browser.");
+  });
+});
+
+const WS = "agile-toolkit:workspace";
+const BACKUP = JSON.stringify({
+  format: "agile-toolkit-backup",
+  version: 1,
+  createdAt: "2026-12-01T10:00:00.000Z",
+  keys: { [WS]: '{"state":{"teamName":"Backup team"},"version":1}' },
+});
+
+/** Made while storage couldn't be read (lib/data/backup.ts): only what failed to save. */
+const PARTIAL = JSON.stringify({ ...JSON.parse(BACKUP), partial: true });
+/** The same, with two items that failed to save. */
+const PARTIAL_TWO = JSON.stringify({
+  ...JSON.parse(PARTIAL),
+  keys: { ...JSON.parse(BACKUP).keys, "agile-toolkit:retro": '{"state":{},"version":0}' },
+});
+
+/** The open dialog, from the last pickBackup / openAndChoose. */
+let view: ReturnType<typeof render>;
+
+/** Open the dialog and choose a backup file in it. */
+function openAndChoose(text = BACKUP) {
+  view = render(<YourDataDialog open onOpenChange={() => {}} />);
+  const input = document.getElementById("restore-backup-file") as HTMLInputElement;
+  const file = new File([text], "backup.json", { type: "application/json" });
+  fireEvent.change(input, { target: { files: [file] } });
+}
+
+/** Pick the file in the dialog and wait for the confirmation. */
+async function pickBackup(text = BACKUP) {
+  openAndChoose(text);
+  return screen.findByRole("dialog", { name: "Replace this browser's data?" });
+}
+
+const OWNER = { status: "authenticated", user: { id: "u1" } };
+const UNVERIFIED = { status: "error", user: null, error: "owner_unverified" };
+
+describe("YourDataDialog: restoring a backup", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem(WS, '{"state":{"teamName":"Current team"},"version":1}');
+    h.toAccount.mockReset();
+    h.announced.mockReset();
+    h.toastError.mockReset();
+  });
+
+  afterEach(() => {
+    useOwnerSyncGateStore.setState({ decision: "unchecked", promptOpen: false });
+    vi.restoreAllMocks();
+  });
+
+  const storedTeam = () => JSON.parse(localStorage.getItem(WS) ?? "null")?.state?.teamName;
+
+  it("tells the owner the account is replaced too, workspace deletions and all", async () => {
+    h.auth = OWNER;
+    const confirm = await pickBackup();
+    expect(confirm).toHaveTextContent(
+      "will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. A tool first used after the backup keeps its data. The page reloads afterwards."
+    );
+  });
+
+  it("tells the owner a partial file changes only what it holds, here and in the account", async () => {
+    h.auth = OWNER;
+    const confirm = await pickBackup(PARTIAL);
+    expect(confirm).toHaveTextContent(
+      "holds only part of your data (1 item). That item will replace what's here now and in your account, and everything else stays as it is. The page reloads afterwards."
+    );
+    expect(confirm).not.toHaveTextContent("Workspace items added since the backup are deleted");
+  });
+
+  it("tells a visitor a partial file changes only what it holds", async () => {
+    h.auth = null;
+    const confirm = await pickBackup(PARTIAL);
+    expect(confirm).toHaveTextContent(
+      "holds only part of your data (1 item). That item will replace what's here now, and everything else stays as it is. The page reloads afterwards."
+    );
+  });
+
+  it("counts a partial file's items in the plural when there are more", async () => {
+    h.auth = null;
+    const confirm = await pickBackup(PARTIAL_TWO);
+    expect(confirm).toHaveTextContent(
+      "holds only part of your data (2 items). Those items will replace what's here now,"
+    );
+  });
+
+  it("restores nothing while the owner check is unanswered, since sync would merge it later", async () => {
+    h.auth = UNVERIFIED;
+    openAndChoose();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Owner access is still being checked, so nothing was restored. Try again once it's confirmed."
+    );
+    expect(screen.queryByRole("dialog", { name: "Replace this browser's data?" })).toBeNull();
+    expect(h.toAccount).not.toHaveBeenCalled();
+    expect(storedTeam()).toBe("Current team");
+  });
+
+  const SYNC_PAUSED =
+    "Cloud sync is paused until you choose what to do with work created while signed out, so nothing was restored.";
+
+  it("restores nothing for the owner while sync waits on the signed-out work answer, and says so first", async () => {
+    h.auth = OWNER;
+    useOwnerSyncGateStore.setState({ decision: "pending", promptOpen: false });
+    openAndChoose();
+    expect(await screen.findByRole("alert")).toHaveTextContent(SYNC_PAUSED);
+    // No confirmation promising to replace the account.
+    expect(screen.queryByRole("dialog", { name: "Replace this browser's data?" })).toBeNull();
+    expect(h.toAccount).not.toHaveBeenCalled();
+    expect(storedTeam()).toBe("Current team");
+  });
+
+  it("restores nothing for the owner when sync starts waiting on that answer after the file was picked", async () => {
+    h.auth = OWNER;
+    const confirm = await pickBackup();
+    act(() => useOwnerSyncGateStore.setState({ decision: "pending", promptOpen: false }));
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(SYNC_PAUSED);
+    expect(h.toAccount).not.toHaveBeenCalled();
+    expect(storedTeam()).toBe("Current team");
+  });
+
+  it("for the owner, writes this browser's copy only once the account has taken the backup", async () => {
+    h.auth = { status: "authenticated", user: { id: "u1" } };
+    let finish!: (r: { ok: true }) => void;
+    h.toAccount.mockReturnValue(new Promise((r) => (finish = r)));
+    const confirm = await pickBackup();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+
+    expect(h.toAccount).toHaveBeenCalledWith(
+      { [WS]: expect.stringContaining("Backup team") },
+      { partial: false }
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Replacing the copy in your account."
+    );
+    expect(screen.getByRole("button", { name: "Restoring…" })).toBeDisabled();
+    expect(storedTeam()).toBe("Current team");
+
+    finish({ ok: true });
+    await waitFor(() => expect(h.announced).toHaveBeenCalledTimes(1));
+    expect(storedTeam()).toBe("Backup team");
+  });
+
+  it("for the owner, leaves this browser alone and says why when the account didn't take it", async () => {
+    h.auth = { status: "authenticated", user: { id: "u1" } };
+    h.toAccount.mockResolvedValue({ ok: false, error: "The account said no." });
+    const confirm = await pickBackup();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The account said no.");
+    expect(storedTeam()).toBe("Current team");
+    expect(h.announced).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Restore from file…" })).toBeEnabled();
+    // Said in the open dialog: no toast as well.
+    expect(h.toastError).not.toHaveBeenCalled();
+  });
+
+  it("for the owner, still says the account didn't take it when the dialog was closed meanwhile", async () => {
+    h.auth = OWNER;
+    let finish!: (r: { ok: false; error: string }) => void;
+    h.toAccount.mockReturnValue(new Promise((r) => (finish = r)));
+    const confirm = await pickBackup();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    await screen.findByRole("status");
+    // The Account menu drops the dialog when it closes.
+    view.unmount();
+
+    finish({ ok: false, error: "The account said no." });
+    await waitFor(() =>
+      expect(h.toastError).toHaveBeenCalledWith("Restoring the backup didn't finish", {
+        description: "The account said no.",
+      })
+    );
+    expect(storedTeam()).toBe("Current team");
+  });
+
+  it("for the owner, says so and stops when this browser can't be written after the account took it", async () => {
+    h.auth = OWNER;
+    h.toAccount.mockResolvedValue({ ok: true });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const confirm = await pickBackup();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Your account has the backup now, but this browser couldn't save it, perhaps because its storage is full. Free up space, then restore the file again. Until this page reloads, changes made on it won't reach your account."
+    );
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("button", { name: "Restore from file…" })).toBeEnabled();
+    expect(h.announced).not.toHaveBeenCalled();
+  });
+
+  it("for a visitor, replaces this browser's copy alone, as before", async () => {
+    h.auth = null;
+    const confirm = await pickBackup();
+    expect(confirm).toHaveTextContent(
+      "(1 item) will replace what's here now. The page reloads afterwards."
+    );
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    expect(h.toAccount).not.toHaveBeenCalled();
+    expect(storedTeam()).toBe("Backup team");
+    expect(h.announced).toHaveBeenCalledTimes(1);
   });
 });
