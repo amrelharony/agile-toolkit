@@ -45,11 +45,11 @@ How authorized AI agents call the Agile Toolkit via the Model Context Protocol. 
 
 ### Categories
 
-| `category` field | Semantics                                                                                            |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| `read`           | Pure read. No mutation, no confirmation required. Rate-limit headroom 600/min                        |
-| `write`          | Mutates state. Confirmation required for destructive verbs (delete, bulk_upsert). Rate-limit 120/min |
-| `intent`         | High-level composition. Always requires confirmation. Rate-limit 30/min                              |
+| `category` field | Semantics                                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `read`           | Pure read. No mutation, no confirmation required. Rate-limit headroom 600/min                                          |
+| `write`          | Mutates state. Confirmation required for destructive verbs (delete, remove, reset, clear, archive). Rate-limit 120/min |
+| `intent`         | High-level composition. Always requires confirmation. Rate-limit 30/min                                                |
 
 ## 3. Authentication
 
@@ -80,16 +80,18 @@ Use squad-scoped PATs when one user runs multiple parallel agents that should no
 
 ## 5. JSON-RPC methods
 
-Subset of MCP 2024-11-05 implemented:
+Subset of MCP 2024-11-05 implemented (`initialize` reports `protocolVersion: "2024-11-05"`). The one later addition is each tool's `annotations` in `tools/list`: they follow the MCP 2025-03-26 tool annotations, and a client on 2024-11-05 ignores them.
 
 | Method                      | Purpose                                                                                       |
 | --------------------------- | --------------------------------------------------------------------------------------------- |
 | `initialize`                | Protocol handshake — returns `protocolVersion`, `capabilities`, `serverInfo`                  |
-| `tools/list`                | Returns every callable action as `{ name, description, inputSchema }`                         |
+| `tools/list`                | Returns every callable action as `{ name, description, inputSchema, annotations }`            |
 | `tools/call`                | Invokes an action: `{ name, arguments }` → `{ content: [{type:"text",text:"..."}], isError }` |
 | `notifications/initialized` | Client → server ready notification (no response)                                              |
 
 Anything else → `-32601 method not found`.
+
+Each tool's `annotations` (MCP 2025-03-26 tool annotations) come from what the action declares, never a hand list. `readOnlyHint` is true for a `read` action (the actions a read-only PAT may call) and false for writes and intents. `destructiveHint` is true for a write or intent whose name starts with delete, remove, reset, clear or archive, the same rule that makes the in-app agent always ask (`src/lib/actions/destructive.ts`). Other writes leave `destructiveHint` out, which MCP reads as "may be destructive".
 
 ## 6. Result envelope
 
@@ -1449,6 +1451,8 @@ Per-PAT, token-bucket:
 | `intent` | 30 / min  | `Retry-After: 60` |
 
 Body cap: 1 MiB. Batch cap: 100 requests per array.
+
+A refused HTTP request (401 for a missing, revoked or expired PAT, 413, 400, 429) gets a JSON-RPC error with `id: null`: the route often decides before it has read the body, so it can't name the request. The stdio relay answers each refused request under the request's own id instead, so the client's call settles. It keeps the route's code, starts the message with the HTTP status, adds what to do next (401: where to mint a new token; 429: when to try again, from `Retry-After`), puts `{httpStatus, retryAfter?}` in `error.data`, and logs the refusal to stderr. A refused notification gets no answer.
 
 ## 9. Discovering actions
 
