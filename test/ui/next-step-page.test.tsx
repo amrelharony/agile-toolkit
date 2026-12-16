@@ -44,8 +44,15 @@ vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }
 vi.mock("@/app/(tools)/health-dashboard/components/full-insights-panel", () => ({
   FullInsightsPanel: () => null,
 }));
+// Recharts has nothing to measure in jsdom.
+vi.mock("@/app/(tools)/cycle-time/charts", () => ({
+  CycleTimeHistogramChart: () => null,
+  CycleTimeScatterChart: () => null,
+}));
 
 import { HealthDashboardClient } from "@/app/(tools)/health-dashboard/health-dashboard-client";
+import { CycleTimeClient } from "@/app/(tools)/cycle-time/cycle-time-client";
+import { useCycleTimeStore } from "@/app/(tools)/cycle-time/use-cycle-time-store";
 
 const renderPage = (page: ReactNode) =>
   render(
@@ -69,6 +76,7 @@ beforeEach(() => {
     asyncUpdates: [],
     healthDashboards: [],
   });
+  useCycleTimeStore.setState({ items: [] });
 });
 
 describe("Team Dashboard's next step beside its example (T020)", () => {
@@ -85,5 +93,42 @@ describe("Team Dashboard's next step beside its example (T020)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Clear example/ }));
     expect(card("Run a squad health check")).not.toHaveTextContent(/not the example/);
+  });
+});
+
+describe("Cycle Time's next step with items typed by hand (T018, S10)", () => {
+  /** Items typed on the page, finished `days` days after 10 Dec (counted inclusively). */
+  const typeItems = (days: number[]) =>
+    useCycleTimeStore.setState({
+      items: days.map((d, i) => ({
+        id: `t${i}`,
+        name: `Item ${i + 1}`,
+        startDate: "2026-12-10",
+        endDate: `2026-12-${String(9 + d).padStart(2, "0")}`,
+      })),
+    });
+  const MOVE_WORK = "Move work to Done on the board to see cycle times";
+
+  it("five typed items show a spread, so the card never asks for board work to see one", () => {
+    typeItems([1, 2, 3, 4, 5]);
+    renderPage(<CycleTimeClient />);
+    expect(screen.queryByText(MOVE_WORK)).not.toBeInTheDocument();
+    // Nothing is ageing (no board work at all), so no step applies.
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  });
+
+  it("fewer than five: the card counts the typed ones toward the spread", () => {
+    typeItems([1, 2, 3]);
+    renderPage(<CycleTimeClient />);
+    expect(card("Finish 2 more items to see the spread")).toHaveTextContent(
+      "You typed 3 finished items here and 0 items finished on your boards; a spread needs 5."
+    );
+  });
+
+  it("nothing typed: the board step as before, said to be for your own data beside the example", () => {
+    renderPage(<CycleTimeClient />);
+    expect(card(MOVE_WORK)).toHaveTextContent(/^Next stepMove work/);
+    fireEvent.click(screen.getByRole("button", { name: /Load an example/ }));
+    expect(card(MOVE_WORK)).toHaveTextContent(/^Next step for your own data/);
   });
 });

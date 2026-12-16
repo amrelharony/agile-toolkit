@@ -88,8 +88,8 @@ interface ToolPageWrapperProps {
   /**
    * What the page shows that its next-step rule can't read from the
    * workspace (components/tool-frame/next-step-page): an example held in
-   * the page's own state (`preview`). Left out, the card shows the
-   * workspace's step as ever.
+   * the page's own state (`preview`), or the tool's own data for the rule
+   * (`data`). Left out, the card shows the workspace's step as ever.
    */
   nextStep?: NextStepPage;
   children: React.ReactNode;

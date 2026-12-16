@@ -13,11 +13,12 @@ const NO_SLICES = {};
 const noSlices = () => NO_SLICES;
 
 /**
- * The steps a tool's rule gives for the current workspace; [] without a
+ * The steps a tool's rule gives for the current workspace, with the page's
+ * own data (`NextStepPage.data`) when the page hands it over; [] without a
  * rule, and while a rule's own model is still loading (`lazyRule`), which
  * this starts.
  */
-export function useNextSteps(toolId: string): NextStep[] {
+export function useNextSteps(toolId: string, page?: unknown): NextStep[] {
   const rule: NextStepRule<object> | undefined = getNextStepRule(toolId);
   const waiting = Boolean(rule?.load) && !rule?.ready?.();
   const [, setLoaded] = useState(0);
@@ -36,7 +37,10 @@ export function useNextSteps(toolId: string): NextStep[] {
     };
   }, [rule, waiting]);
   const slices = useWorkspaceStore(useShallow(rule?.select ?? noSlices));
-  return useMemo(() => (rule && !waiting ? rule.steps(slices) : []), [rule, slices, waiting]);
+  return useMemo(
+    () => (rule && !waiting ? rule.steps(slices, page) : []),
+    [rule, slices, page, waiting]
+  );
 }
 
 /**
@@ -46,13 +50,13 @@ export function useNextSteps(toolId: string): NextStep[] {
  * server render has an empty workspace, so a step would flash in and out).
  *
  * `page` is what the tool's page shows beyond the workspace (`NextStepPage`).
- * While it shows an example held in its own state, which no rule reads,
- * the card says its step is for the person's own data, so the step never
- * reads as a claim about the example beside it.
+ * Its own data goes to the rule. While it shows an example held in its own
+ * state, which no rule reads, the card says its step is for the person's
+ * own data, so the step never reads as a claim about the example beside it.
  */
 export function NextStepCard({ toolId, page }: { toolId: string; page?: NextStepPage }) {
   const hydrated = useWorkspaceHydrated();
-  const [step] = useNextSteps(toolId);
+  const [step] = useNextSteps(toolId, page?.data);
   if (!hydrated || !step) return null;
   const preview = page?.preview === true;
 

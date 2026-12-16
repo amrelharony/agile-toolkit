@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getNextStepRule } from "@/lib/tools/next-steps";
+import { getNextStepRule, type CycleTimeNextStepPage } from "@/lib/tools/next-steps";
 import type {
   FeatureFlag,
   KanbanCard,
@@ -160,6 +160,62 @@ describe("cycle time and cumulative flow", () => {
     expect(ids("cumulative-flow", { stories: [], kanbanBoards: boards(finished) })).toEqual([
       "cfd-cycle-time",
     ]);
+  });
+
+  // The items typed on the page, which it hands its next step (T018, S10).
+  const typed = (days: number[]) =>
+    days.map((d) => ({
+      startDate: "2026-10-01",
+      endDate: `2026-10-${String(d).padStart(2, "0")}`,
+    }));
+  const withTyped = (ws: Partial<Workspace>, page: CycleTimeNextStepPage) => {
+    const rule = getNextStepRule("cycle-time")!;
+    return rule.steps(rule.select(ws as Workspace), page);
+  };
+
+  it("cycle-time: five typed items are a spread, with no board work at all", () => {
+    const empty = { stories: [], kanbanBoards: boards([]) };
+    expect(withTyped(empty, { typed: typed([1, 2, 3, 4, 5]) })).toEqual([]);
+  });
+
+  it("cycle-time: typed items count toward the five, and the step says how many", () => {
+    const out = withTyped(
+      { stories: [], kanbanBoards: boards([card("c1")]) },
+      // The third has no finish yet and the fourth finishes before it starts: neither counts.
+      {
+        typed: [
+          ...typed([2, 3]),
+          { startDate: "2026-10-01", endDate: "" },
+          { startDate: "2026-10-05", endDate: "2026-10-02" },
+        ],
+      }
+    );
+    expect(out).toEqual([
+      {
+        id: "cycle-time-finish-more",
+        label: "Finish 2 more items to see the spread",
+        detail:
+          "You typed 2 finished items here and 1 item finished on your boards; a spread needs 5. Type more here, or move work to Done on the board.",
+        href: "/kanban",
+      },
+    ]);
+  });
+
+  it("cycle-time: the P85 that flags ageing work counts the typed items", () => {
+    // Started 15 Oct: 12 days old on 26 Oct. Five typed items of 31 days put the P85 past it.
+    const wip = card("wip", {
+      column: "in_progress",
+      startedAt: "2026-10-15T09:00:00.000Z",
+      completedAt: undefined,
+    });
+    const ws = { stories: [], kanbanBoards: boards([wip]) };
+    expect(withTyped(ws, { typed: typed([31, 31, 31, 31, 31]) })).toEqual([]);
+    // Five typed items of 1 day: the same card is far older than the P85.
+    expect(withTyped(ws, { typed: typed([1, 1, 1, 1, 1]) }).map((s) => s.id)).toEqual([
+      "cycle-time-ageing",
+    ]);
+    // Without the page's items the board alone has nothing finished.
+    expect(ids("cycle-time", ws)).toEqual(["cycle-time-move-work"]);
   });
 });
 

@@ -27,6 +27,7 @@ import { CYCLE_TIME_ACTIONS } from "@/lib/history/event-actions";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID, type KanbanCard, type Story } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import type { CycleTimeNextStepPage } from "@/lib/tools/next-steps";
 import { todayIso } from "@/lib/sprints/series";
 import { parseNumber } from "@/lib/utils/form";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
@@ -340,6 +341,14 @@ export function CycleTimeClient() {
     [rows, stats]
   );
 
+  // The next step under the page counts the typed items too (the store's,
+  // never the example's), and says it's about your own data while the
+  // example shows.
+  const nextStep = useMemo(
+    () => ({ preview, data: { typed: items } satisfies CycleTimeNextStepPage }),
+    [preview, items]
+  );
+
   if (!hydrated) {
     return (
       <ToolPageWrapper
@@ -359,6 +368,7 @@ export function CycleTimeClient() {
       title="Cycle Time Analyzer"
       description="How long work takes from start to finish, from your boards: set a realistic service level expectation and spot work that's ageing."
       category="Metrics & Dashboards"
+      nextStep={nextStep}
     >
       <div className="space-y-6">
         {preview && (
