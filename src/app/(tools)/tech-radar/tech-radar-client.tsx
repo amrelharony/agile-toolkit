@@ -8,6 +8,7 @@ import { ActionRow } from "@/components/shared/action-row";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -358,57 +359,60 @@ export function TechRadarClient() {
 
       <div className="rounded-lg border border-border bg-surface p-4 mb-4">
         <div className="text-xs uppercase tracking-wider text-sub mb-3">Add blip</div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Name (e.g. Bun, RSC, Postgres)"
-            className="bg-bg border-border text-sm"
-            aria-label="Blip name"
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Name (e.g. Bun, RSC, Postgres)"
+              className="bg-bg border-border text-sm"
+              aria-label="Blip name"
+            />
+            <Select value={ring} onValueChange={(v) => setRing(v as Ring)}>
+              <SelectTrigger className="bg-bg border-border text-sm" aria-label="Ring">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RINGS.map((r) => (
+                  <SelectItem key={r.id} value={r.id}>
+                    {r.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={quadrant} onValueChange={(v) => setQuadrant(v as Quadrant)}>
+              <SelectTrigger className="bg-bg border-border text-sm" aria-label="Quadrant">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {QUADRANTS.map((q) => (
+                  <SelectItem key={q.id} value={q.id}>
+                    {q.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Description / rationale (optional)..."
+            rows={2}
+            className="bg-bg border-border text-sm resize-none mb-2"
+            aria-label="Description"
           />
-          <Select value={ring} onValueChange={(v) => setRing(v as Ring)}>
-            <SelectTrigger className="bg-bg border-border text-sm" aria-label="Ring">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {RINGS.map((r) => (
-                <SelectItem key={r.id} value={r.id}>
-                  {r.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={quadrant} onValueChange={(v) => setQuadrant(v as Quadrant)}>
-            <SelectTrigger className="bg-bg border-border text-sm" aria-label="Quadrant">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {QUADRANTS.map((q) => (
-                <SelectItem key={q.id} value={q.id}>
-                  {q.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <Textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Description / rationale (optional)..."
-          rows={2}
-          className="bg-bg border-border text-sm resize-none mb-2"
-          aria-label="Description"
-        />
-        <div className="flex justify-end">
-          <Button
-            onClick={addBlip}
-            disabled={!name.trim()}
-            className="gap-2 bg-accent text-bg hover:bg-accent/90"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            Add blip
-          </Button>
-        </div>
+          <div className="flex justify-end">
+            <Button
+              onClick={addBlip}
+              disabled={!name.trim()}
+              className="gap-2 bg-accent text-bg hover:bg-accent/90"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Add blip
+            </Button>
+          </div>
+        </ReadyFieldset>
       </div>
 
       {blips.length === 0 ? (

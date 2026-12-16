@@ -252,6 +252,7 @@ import { readCommunities } from "@/lib/community/read";
 import { productCanvasWriteProblems } from "@/lib/product-canvas/model";
 import { sourceProblem } from "@/lib/ebm/model";
 import { withRetroCardDefaults } from "@/lib/retro/cards";
+import { modelProblemsText, modelWriteProblems } from "@/lib/metrics/model-entry";
 import {
   STORY_STATUSES,
   STORY_SPRINT_HISTORY_CAP,
@@ -1402,14 +1403,31 @@ defineCrudActions<TokenSpend>({
   generateId: () => `tokenSpend_${nanoid(8)}`,
 });
 
+/**
+ * A model's measurements keep the page's rules (lib/metrics/model-entry):
+ * prices and latencies 0 or more, context a whole number above 0, eval 0 to
+ * 1, p95 at least p50. An update is judged only on the values it changes,
+ * so a row stored before the rules can still be edited; one that sets a bad
+ * value is refused and nothing is saved.
+ */
+function checkedModelWrite(next: ModelEntry, current: ModelEntry | undefined): ModelEntry {
+  const problems = modelWriteProblems(next, current);
+  if (Object.keys(problems).length > 0) {
+    throw new Error(`invalid_metric: ${modelProblemsText(problems)} Nothing was saved.`);
+  }
+  return next;
+}
+
 defineCrudActions<ModelEntry>({
   toolId: "workspace.model",
-  entityName: "model entry",
+  entityName:
+    "model entry (prices and latencies 0 or more, whole-number context above 0, evalScore 0 to 1, p95 at least p50)",
   schema: ModelEntrySchema,
   selectAll: () => ws().models ?? [],
   upsert: (x) => ws().upsertModel(x),
   remove: (id) => ws().removeModel(id),
   generateId: () => `model_${nanoid(8)}`,
+  prepare: checkedModelWrite,
   // ModelEntry carries a monotonic `version` and is edited by both the user
   // (the /model-comparison UI's version-guarded upsertModel) and agents
   // (tool.model_registry.* writes server-side via serverVersionedUpdate). The
