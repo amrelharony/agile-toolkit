@@ -483,7 +483,7 @@ export function VelocityClient() {
     <div ref={exportRef} className="space-y-6">
       {example && (
         <div>
-          <ExampleNotice onClear={() => setExample(null)} />
+          <ExampleNotice onClear={() => setExample(null)} readOnly />
           <div className="-mt-2 flex flex-wrap items-center gap-2 text-xs text-sub">
             <span>
               Example: four finished sprints and one running, each with a capacity plan. A preview

@@ -584,7 +584,7 @@ export function SprintCompareClient() {
     <div ref={exportRef} className="space-y-6">
       {example && (
         <div>
-          <ExampleNotice onClear={() => setExample(null)} />
+          <ExampleNotice onClear={() => setExample(null)} readOnly />
           <div className="-mt-2 flex flex-wrap items-center gap-2 text-xs text-sub">
             <span>
               Example: four finished sprints and one running, with goals, check-ins and health
