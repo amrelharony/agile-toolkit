@@ -5,9 +5,9 @@
  * or points) and the smallest change worth finding, confidence, power,
  * one- or two-sided, and visitors a day. The answer updates as you type:
  * people each version needs, the total, the days and whole weeks it runs,
- * and the smallest effect the traffic could find in 1 to 4 weeks. lib/experiments' validatePlan checks
- * the fields, for the page and the agent alike; a blank field waits
- * quietly until "Save" asks for it.
+ * and the smallest effect the traffic could find in 1 to 4 weeks.
+ * lib/experiments' validatePlan checks the fields, for the page and the
+ * agent alike; a blank field waits quietly until "Save" asks for it.
  */
 
 import { Field } from "@/components/ui/field";

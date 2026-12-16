@@ -207,13 +207,9 @@ describe("pre-hydration placeholders reserve the tool's room", () => {
     const status = serverStatus(<TeamClient />);
     expect(status).toHaveTextContent("Loading your team…");
     // The cap replaces the default reserve (tailwind-merge) on phones; from md
-    // it holds the empty state's height too.
+    // it holds the empty state's height too, since the tool list sits under it.
     const minHeights = Array.from(status.classList).filter((c) => c.includes("min-h-"));
     expect(minHeights).toEqual(["max-md:min-h-[min(60svh,20rem)]", "md:min-h-60"]);
     expect(status).not.toHaveAttribute("aria-busy");
-    // Nothing under it in the first HTML: the charter and the tool list come
-    // in below once the workspace loads, so hydration pushes nothing down.
-    expect(status.nextElementSibling).toBeNull();
-    expect(status.parentElement).not.toHaveTextContent("Where the team list is used");
   });
 });

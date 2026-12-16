@@ -133,11 +133,28 @@ describe("Cycle Time's next step with items typed by hand (T018, S10)", () => {
     renderPage(<CycleTimeClient />);
     expect(go()).toHaveAttribute("href", "/cycle-time#type-an-item");
     // The link's target holds the form, and the router can focus it after the
-    // scroll, so Tab goes on into the form's first field.
+    // scroll, so Tab goes on into the card's controls and the form.
     const target = document.getElementById("type-an-item")!;
     expect(within(target).getByRole("textbox", { name: /^Item/ })).toBeInTheDocument();
     expect(within(target).getByRole("button", { name: "Add item" })).toBeInTheDocument();
     expect(target).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("Go's target is the whole card, clear of the sticky header, and named by its title", () => {
+    typeItems([1, 2, 3]);
+    renderPage(<CycleTimeClient />);
+    const target = document.getElementById("type-an-item")!;
+    // The scroll lands on the card, so its title and what it's for show first,
+    // not under the header.
+    expect(within(target).getByRole("heading", { name: "Type an item" })).toBeInTheDocument();
+    expect(within(target).getByText(/^For work tracked somewhere/)).toBeInTheDocument();
+    // Its scroll margin is the header's height (notch included) and a gap,
+    // not a fixed 96 px.
+    expect(target.className).toContain("scroll-mt-[calc(var(--header-h,56px)+1rem)]");
+    // Focused by the router, it says what it is.
+    act(() => target.focus());
+    expect(target).toHaveFocus();
+    expect(screen.getByRole("group", { name: "Type an item" })).toBe(target);
   });
 
   it("beside the example, which hides the form, Go keeps to the board", () => {

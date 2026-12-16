@@ -59,7 +59,7 @@ import { ScatterTab } from "./components/scatter-tab";
 import { WorkItemsTable, typedItemRows, type ItemRow } from "./components/work-items-table";
 import { AgeingTable } from "./components/ageing-table";
 import { AddItemForm } from "./components/add-item-form";
-import { TYPE_ITEM_ID } from "./form";
+import { TYPE_ITEM_ID, TYPE_ITEM_TITLE_ID } from "./form";
 import { StageSection } from "./components/stage-section";
 
 export const TOOL_ID = "cycle-time";
@@ -793,42 +793,51 @@ export function CycleTimeClient() {
           </>
         )}
 
-        {/* Not while the example shows: an item typed in would go with Clear example. */}
+        {/* Not while the example shows: an item typed in would go with Clear example.
+            The next step's "Finish N more items" links to the whole card. The
+            router scrolls it, title first, clear of the sticky header (the
+            header's height, notch included, and a gap) and focuses it; the
+            card is named by its title, and Tab goes on into its controls. */}
         {!preview && (
-          <SectionCard
-            title="Type an item"
-            icon={Keyboard}
-            actions={
-              items.length > 0 ? (
-                <ResetButton
-                  label="Clear typed items"
-                  title="Clear every typed item?"
-                  description={`All ${items.length} items you typed go; stories and cards on the boards stay. You can undo this for a few seconds.`}
-                  confirmLabel="Clear typed items"
-                  doneLabel="Cleared the typed items"
-                  onReset={() => {
-                    resetSnapshot.current = useCycleTimeStore.getState().items;
-                    reset();
-                    log(CYCLE_TIME_ACTIONS.CYCLE_TIME_RESET, {
-                      items: resetSnapshot.current.length,
-                    });
-                  }}
-                  onUndo={() => restoreItems(resetSnapshot.current)}
-                />
-              ) : undefined
-            }
+          <div
+            id={TYPE_ITEM_ID}
+            tabIndex={-1}
+            role="group"
+            aria-labelledby={TYPE_ITEM_TITLE_ID}
+            className="scroll-mt-[calc(var(--header-h,56px)+1rem)] outline-none"
           >
-            <p className="mb-3 text-xs text-sub">
-              For work tracked somewhere the toolkit can&apos;t read. Stories and cards on the
-              boards are counted on their own.
-            </p>
-            {/* The next step's "Finish N more items" links here. The router
-                scrolls to it (clear of the sticky header) and focuses it, so
-                Tab goes on into the form's first field. */}
-            <div ref={addRef} id={TYPE_ITEM_ID} tabIndex={-1} className="scroll-mt-24 outline-none">
-              <AddItemForm today={today} onAdd={add} />
-            </div>
-          </SectionCard>
+            <SectionCard
+              title={<span id={TYPE_ITEM_TITLE_ID}>Type an item</span>}
+              icon={Keyboard}
+              actions={
+                items.length > 0 ? (
+                  <ResetButton
+                    label="Clear typed items"
+                    title="Clear every typed item?"
+                    description={`All ${items.length} items you typed go; stories and cards on the boards stay. You can undo this for a few seconds.`}
+                    confirmLabel="Clear typed items"
+                    doneLabel="Cleared the typed items"
+                    onReset={() => {
+                      resetSnapshot.current = useCycleTimeStore.getState().items;
+                      reset();
+                      log(CYCLE_TIME_ACTIONS.CYCLE_TIME_RESET, {
+                        items: resetSnapshot.current.length,
+                      });
+                    }}
+                    onUndo={() => restoreItems(resetSnapshot.current)}
+                  />
+                ) : undefined
+              }
+            >
+              <p className="mb-3 text-xs text-sub">
+                For work tracked somewhere the toolkit can&apos;t read. Stories and cards on the
+                boards are counted on their own.
+              </p>
+              <div ref={addRef}>
+                <AddItemForm today={today} onAdd={add} />
+              </div>
+            </SectionCard>
+          </div>
         )}
       </div>
     </ToolPageWrapper>
