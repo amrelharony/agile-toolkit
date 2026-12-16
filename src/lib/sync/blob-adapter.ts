@@ -150,6 +150,8 @@ class BlobSyncAdapter implements SyncAdapter {
       await this.reconcile(supabase, userId);
       return;
     }
+    // Whether another tab holds an edit as the request goes out (see below).
+    const heldBefore = this.unsentInAnotherTab();
     // BUG-S14: never apply a pull over unpushed local edits. The timestamp
     // guard below only protects edits that were already PUSHED — a dirty
     // in-debounce edit has no timestamp yet, so any remote row newer than
@@ -176,7 +178,11 @@ class BlobSyncAdapter implements SyncAdapter {
       return;
     }
     if (this.tookBrowserCopy(data)) return;
-    if (this.unsentInAnotherTab()) return;
+    // Another tab held an edit when the request went out, or holds one now.
+    // Its push may have landed in between and lifted the hold: the row read
+    // before that is older all the same (as an edit in this tab made while
+    // the request is out, DATA-06).
+    if (heldBefore || this.unsentInAnotherTab()) return;
     this.applyRemote(data.payload, data.updated_at as string);
   }
 

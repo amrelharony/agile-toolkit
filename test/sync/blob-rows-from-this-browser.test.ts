@@ -42,7 +42,13 @@ function stamp(): string {
   return new Date(Date.UTC(2026, 11, 16, 12) + cloud.clock * 1000).toISOString();
 }
 
-function fakeSupabase() {
+/** A slow network: a request's answer waits for a gate (see `gate`). */
+interface Slow {
+  /** A select reads the row when asked; its answer waits for this. */
+  select?: Promise<void>;
+}
+
+function fakeSupabase(slow: Slow = {}) {
   const handlers: Array<(payload: { eventType: string; new: Row; old: null }) => void> = [];
   const selects: string[] = [];
   const client = {
@@ -57,7 +63,9 @@ function fakeSupabase() {
         },
         maybeSingle: async () => {
           selects.push(filters.store_key);
-          return { data: cloud.rows.get(filters.store_key) ?? null, error: null };
+          const row = cloud.rows.get(filters.store_key) ?? null;
+          if (slow.select) await slow.select;
+          return { data: row, error: null };
         },
         upsert: (row: Row) => {
           const saved = { ...row, updated_at: stamp() };
@@ -105,16 +113,28 @@ const tabs: Tab[] = [];
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** Every gate still shut, opened after each test. */
+const gates: Array<() => void> = [];
+
+/** A gate for a slow request: `promise` resolves on `release()`. */
+function gate() {
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  gates.push(release);
+  return { promise, release };
+}
+
 /**
  * A tab whose sync is already running when Team Mixer's store loads, as on
  * a page load: the store registers, its first pull runs, and then (unless
  * `open: false`) the tool reads its saved copy.
  */
-async function openTab({ open = true } = {}): Promise<Tab> {
+async function openTab({ open = true, fake = fakeSupabase() } = {}): Promise<Tab> {
   vi.resetModules();
   const { syncEngine } = await import("@/lib/sync/engine");
   const { _debugListAdapters } = await import("@/lib/sync/register");
-  const fake = fakeSupabase();
   await syncEngine.start(fake.client, "owner-1");
   const mixer = await import("@/lib/team-mixer/store");
   await vi.waitFor(() => expect(_debugListAdapters().blobs).toContain(KEY));
@@ -170,7 +190,9 @@ beforeEach(() => {
   cloud.clock = 0;
 });
 
-afterEach(() => {
+afterEach(async () => {
+  gates.splice(0).forEach((release) => release());
+  await settle();
   tabs.splice(0).forEach((t) => t.sync.stop());
   vi.restoreAllMocks();
   localStorage.clear();
@@ -608,6 +630,32 @@ describe("another device's row, while another tab holds an edit not sent yet", (
 
     await a.sync.flushAllNow();
     expect(cloudTitle()).toBe("Mine");
+  });
+
+  it("keeps the edit when tab A's push lands while a new tab's first pull is out", async () => {
+    const a = await editedAfterThePhone();
+    // A new tab's first pull reads the phone's row, but the page, busy
+    // loading, handles the answer late.
+    const answer = gate();
+    const b = await openTab({ open: false, fake: fakeSupabase({ select: answer.promise }) });
+    // Meanwhile tab A's push lands.
+    await a.sync.flushAllNow();
+    expect(cloudTitle()).toBe("Mine");
+
+    let before = localStorage.getItem(KEY);
+    answer.release();
+    await settle();
+    tellOtherTabs(before);
+    expect(storedTitle()).toBe("Mine");
+    expect(title(a)).toBe("Mine");
+
+    // Tab A's row reaches both tabs; then the page is reloaded.
+    before = localStorage.getItem(KEY);
+    everyTabReceives(cloudRow());
+    tellOtherTabs(before);
+    await b.mixer.loadMixer();
+    expect(title(b)).toBe("Mine");
+    expect(title(await openTab())).toBe("Mine");
   });
 
   it("CONTROL: with nothing left to send in tab A, a new tab takes the phone's newer row and A follows", async () => {
