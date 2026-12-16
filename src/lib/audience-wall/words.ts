@@ -68,14 +68,42 @@ export interface CloudWord {
 }
 
 /**
+ * The texts a wall's cloud counts: each post's own, and each text merged
+ * into it (a duplicate someone else posted), so a merge keeps its mentions.
+ */
+export function cloudTexts(
+  posts: readonly { text: string; merged?: readonly string[] }[]
+): string[] {
+  return posts.flatMap((p) => [p.text, ...(p.merged ?? [])]);
+}
+
+/** The cloud, and how many words it leaves out. */
+export interface WordCloudView {
+  words: CloudWord[];
+  /** Words left out because only one post uses each (while some word repeats). */
+  once: number;
+  /** Words left out past `max`, the least used. */
+  past: number;
+}
+
+/**
  * The word cloud: each word with the number of posts that use it (one
  * spelling family per stem), biggest first, ties alphabetical. Words used
- * once show only when nothing is used twice.
+ * once show only when nothing is used twice: see `wordCloudView` for how
+ * many are left out.
  */
 export function wordCloud(
   texts: readonly string[],
   { max = 40 }: { max?: number } = {}
 ): CloudWord[] {
+  return wordCloudView(texts, { max }).words;
+}
+
+/** The word cloud (`wordCloud`), with the count of words it leaves out. */
+export function wordCloudView(
+  texts: readonly string[],
+  { max = 40 }: { max?: number } = {}
+): WordCloudView {
   const byStem = new Map<string, { posts: number; forms: Map<string, number> }>();
   for (const text of texts) {
     const seen = new Set<string>();
@@ -97,23 +125,28 @@ export function wordCloud(
     count: e.posts,
   }));
   const repeated = words.filter((w) => w.count > 1);
-  const shown = (repeated.length > 0 ? repeated : words)
+  const pool = repeated.length > 0 ? repeated : words;
+  const shown = pool
     .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word))
     .slice(0, Math.max(0, max));
   const top = shown[0]?.count ?? 1;
   const low = shown[shown.length - 1]?.count ?? 1;
-  return shown.map((w) => ({
-    ...w,
-    weight:
-      top === low
-        ? 3
-        : (Math.min(5, Math.max(1, 1 + Math.round(((w.count - low) / (top - low)) * 4))) as
-            | 1
-            | 2
-            | 3
-            | 4
-            | 5),
-  }));
+  return {
+    words: shown.map((w) => ({
+      ...w,
+      weight:
+        top === low
+          ? 3
+          : (Math.min(5, Math.max(1, 1 + Math.round(((w.count - low) / (top - low)) * 4))) as
+              | 1
+              | 2
+              | 3
+              | 4
+              | 5),
+    })),
+    once: words.length - pool.length,
+    past: pool.length - shown.length,
+  };
 }
 
 /** A post as the word helpers take it. */
