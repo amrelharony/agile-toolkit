@@ -15,6 +15,7 @@ import { generateVectorInventoryPrompts } from "@/lib/ai-prompts/vector-store-in
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VECTOR_INVENTORY_ACTIONS } from "@/lib/history/event-actions";
 import { toast } from "@/lib/utils/toast";
+import { parseVectorDim } from "@/lib/vector-store/dim";
 
 export function VectorStoreInventoryClient() {
   const list = useWorkspaceStore((s) => s.vectorCollections ?? []);
@@ -39,8 +40,9 @@ export function VectorStoreInventoryClient() {
     // silently clamping. The prior `parseNonNeg` mapped "abc" / blank
     // / negative inputs to 0; the user only noticed when the table
     // reported "0 docs" / "0 dim" later. Now: reject non-numeric and
-    // negative values up-front with a toast; blank is still allowed
-    // (defaults to 0).
+    // negative values up-front with a toast; a blank doc count is still
+    // allowed (defaults to 0). The dimension follows the agent's rule
+    // (lib/vector-store/dim): a whole number above 0, never blank or 0.
     const parseNonNeg = (raw: string, label: string): number | null => {
       const trimmed = raw.trim();
       if (trimmed === "") return 0;
@@ -51,15 +53,18 @@ export function VectorStoreInventoryClient() {
       }
       return n;
     };
-    const parsedDim = parseNonNeg(dim, "Dimension");
-    if (parsedDim === null) return;
+    const parsedDim = parseVectorDim(dim);
+    if (!parsedDim.ok) {
+      toast.error(parsedDim.error);
+      return;
+    }
     const parsedDocs = parseNonNeg(docs, "Document count");
     if (parsedDocs === null) return;
     const item: VectorCollection = {
       id: crypto.randomUUID(),
       name: name.trim(),
       embeddingModel: model.trim(),
-      dim: parsedDim,
+      dim: parsedDim.dim,
       docCount: parsedDocs,
       refreshCadence: refresh.trim() || undefined,
       owner: owner.trim() || undefined,

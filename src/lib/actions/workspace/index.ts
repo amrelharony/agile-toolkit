@@ -16,6 +16,7 @@ import { nanoid } from "nanoid";
 import { defineCrudActions, type CrudEnv } from "../define-crud";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { nameVersionClash, nameVersionClashMessage } from "@/lib/prompt-registry/versions";
+import { isVectorDim, vectorDimError } from "@/lib/vector-store/dim";
 import {
   AARRR_STAGES,
   AB_DECISIONS,
@@ -1558,14 +1559,31 @@ defineCrudActions<RlhfPair>({
   generateId: () => `rlhfPair_${nanoid(8)}`,
 });
 
+/**
+ * A collection's dimension is a whole number above 0, as the Vector Store
+ * Inventory's Add and add_collection take it (lib/vector-store/dim). An
+ * update that leaves the stored dimension alone goes through, so a row saved
+ * with 0 before this rule can still be edited.
+ */
+async function beforeVectorCollectionWrite(
+  next: VectorCollection,
+  current: VectorCollection | undefined
+): Promise<void> {
+  if (current && current.dim === next.dim) return;
+  if (!isVectorDim(next.dim)) {
+    throw new Error(`invalid_dim: ${vectorDimError(String(next.dim))} Nothing was saved.`);
+  }
+}
+
 defineCrudActions<VectorCollection>({
   toolId: "workspace.vector_collection",
-  entityName: "vector collection",
+  entityName: "vector collection (dim a whole number above 0)",
   schema: VectorCollectionSchema,
   selectAll: () => ws().vectorCollections ?? [],
   upsert: (x) => ws().upsertVectorCollection(x),
   remove: (id) => ws().removeVectorCollection(id),
   generateId: () => `vectorCollection_${nanoid(8)}`,
+  beforeWrite: beforeVectorCollectionWrite,
 });
 
 /* ── S12b singleton-doc tools (ai-feature-spec, ai-safety-checklist,
