@@ -474,7 +474,12 @@ describe("the target mix", () => {
       payload: { feature: 60, defect: 15, debt: 15, risk: 10 },
     });
     const gaps = await screen.findByRole("list", { name: "Against the target" });
-    expect(within(gaps).getByText("Risk 25% vs 10% target")).toBeInTheDocument();
+    // Each chip says what its share is of (the 4 sorted items; "d" isn't)
+    // and how much of it is a guess (T146).
+    expect(within(gaps).getByText("Risk 1 of 4 sorted (25%) vs 10% target")).toBeInTheDocument();
+    expect(
+      within(gaps).getByText("Debt 1 of 4 sorted (25%: 0 set, 1 guessed) vs 15% target")
+    ).toBeInTheDocument();
     undoLast();
     expect(targetSplitOf(ws().workflowDefinitions?.[0])).toBeNull();
   });

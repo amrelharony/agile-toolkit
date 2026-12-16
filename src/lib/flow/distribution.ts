@@ -354,31 +354,49 @@ export interface TargetGap {
   delivered: number | null;
   /** delivered − target, in points; null without a delivered share. */
   gap: number | null;
+  /** Items of this kind finished in the periods, set or guessed: the share's top. */
+  count: number;
+  /** Of `count`, the items whose kind is a guess (not set on them). */
+  guessed: number;
+  /** Every sorted item the periods finished, of any kind: the share's bottom. */
+  sorted: number;
 }
 
 /**
  * Each kind of work's share of the sorted work the periods finished (set
- * or guessed; not-sorted items left out) against the target mix. Empty
- * without a target.
+ * or guessed; not-sorted items left out) against the target mix, with the
+ * counts behind it. Empty without a target.
  */
 export function targetGaps(periods: readonly MixPeriod[], target: TargetSplit | null): TargetGap[] {
   if (!target) return [];
   const totals = mixTotals(periods);
   const sorted = WORK_TYPES.reduce((n, t) => n + totals.counts[t], 0);
+  const items = periods.flatMap((p) => p.items);
   return WORK_TYPES.map((type) => {
-    const delivered = sorted > 0 ? Math.round((totals.counts[type] / sorted) * 100) : null;
+    const count = totals.counts[type];
+    const delivered = sorted > 0 ? Math.round((count / sorted) * 100) : null;
     return {
       type,
       target: target[type],
       delivered,
       gap: delivered === null ? null : delivered - target[type],
+      count,
+      guessed: items.filter((it) => it.type === type && it.typeBy !== "set").length,
+      sorted,
     };
   });
 }
 
-/** "Debt 5% vs 15% target". */
+/**
+ * "Feature 21 of 50 sorted (42%) vs 60% target", with the guessed part when
+ * there is one: "Defect 16 of 50 sorted (32%: 3 set, 13 guessed) vs 15%
+ * target". "Debt —% vs 15% target" while nothing is sorted.
+ */
 export function gapLabel(g: TargetGap): string {
-  return `${WORK_TYPE_LABEL[g.type]} ${g.delivered ?? "—"}% vs ${g.target}% target`;
+  const kind = WORK_TYPE_LABEL[g.type];
+  if (g.delivered === null) return `${kind} —% vs ${g.target}% target`;
+  const basis = g.guessed > 0 ? `: ${g.count - g.guessed} set, ${g.guessed} guessed` : "";
+  return `${kind} ${g.count} of ${g.sorted} sorted (${g.delivered}%${basis}) vs ${g.target}% target`;
 }
 
 /**
@@ -578,7 +596,13 @@ export function flowVerdict(x: Omit<FlowInsights, "verdict">): string {
   const parts: string[] = [
     `${x.totals.finished} ${x.totals.finished === 1 ? "item" : "items"} finished over the last ${n} ${unitOf(x.board, n)}`,
   ];
-  if (x.totals.failurePct !== null) parts.push(`${x.totals.failurePct}% of it repeat work`);
+  // Each share says what it is of: repeat work of everything finished, a
+  // kind's share of the sorted items only (gapLabel), and the unsorted rest.
+  if (x.totals.failurePct !== null) {
+    parts.push(
+      `${x.totals.failure} of ${x.totals.finished === 1 ? "1" : "them"} repeat work (${x.totals.failurePct}%)`
+    );
+  }
   const widest = x.gaps
     .filter((g): g is TargetGap & { gap: number } => g.gap !== null && Math.abs(g.gap) >= 5)
     .sort((a, b) => Math.abs(b.gap) - Math.abs(a.gap))[0];

@@ -26,6 +26,7 @@ import {
 } from "@/lib/flow/distribution";
 import { withTargetSplit } from "@/lib/flow/work-types";
 import { addDays } from "@/lib/flow";
+import { buildExample } from "@/app/(tools)/flow-insights/example";
 import { card, local, sprint, story } from "./fixtures";
 
 const done = (id: string, sprintId: string, day: string, patch: Partial<Story> = {}): Story =>
@@ -225,14 +226,37 @@ describe("against the target", () => {
     const periods = mixByPeriod({ board: "sprint", stories, sprints: [s1], cards: [] });
     const gaps = targetGaps(periods, { feature: 60, defect: 15, debt: 15, risk: 10 });
     expect(gaps).toEqual([
-      { type: "feature", target: 60, delivered: 75, gap: 15 },
-      { type: "defect", target: 15, delivered: 25, gap: 10 },
-      { type: "debt", target: 15, delivered: 0, gap: -15 },
-      { type: "risk", target: 10, delivered: 0, gap: -10 },
+      { type: "feature", target: 60, delivered: 75, gap: 15, count: 3, guessed: 0, sorted: 4 },
+      { type: "defect", target: 15, delivered: 25, gap: 10, count: 1, guessed: 0, sorted: 4 },
+      { type: "debt", target: 15, delivered: 0, gap: -15, count: 0, guessed: 0, sorted: 4 },
+      { type: "risk", target: 10, delivered: 0, gap: -10, count: 0, guessed: 0, sorted: 4 },
     ]);
-    expect(gapLabel(gaps[2])).toBe("Debt 0% vs 15% target");
+    expect(gapLabel(gaps[2])).toBe("Debt 0 of 4 sorted (0%) vs 15% target");
     expect(targetGaps(periods, null)).toEqual([]);
     expect(mixTotals(periods)).toMatchObject({ finished: 5, unsorted: 1 });
+  });
+
+  it("says what each share is of, and how much of it is a guess (T146)", () => {
+    const s1 = sprintN(1);
+    const stories = [
+      done("a", "s1", endOf(1), { workType: "feature" }),
+      done("b", "s1", endOf(1), { workType: "defect" }),
+      done("c", "s1", endOf(1), { title: "Fix the totals" }),
+      done("d", "s1", endOf(1), { title: "Bug: VAT rounding" }),
+      done("e", "s1", endOf(1), { title: "Pay with a saved card" }),
+    ];
+    const periods = mixByPeriod({ board: "sprint", stories, sprints: [s1], cards: [] });
+    const gaps = targetGaps(periods, { feature: 60, defect: 15, debt: 15, risk: 10 });
+    // 4 sorted (1 feature, 3 defects, 2 of them guessed from "Fix"/"Bug"); "e" isn't.
+    expect(gaps[1]).toMatchObject({ count: 3, guessed: 2, sorted: 4, delivered: 75 });
+    expect(gapLabel(gaps[0])).toBe("Feature 1 of 4 sorted (25%) vs 60% target");
+    expect(gapLabel(gaps[1])).toBe("Defect 3 of 4 sorted (75%: 1 set, 2 guessed) vs 15% target");
+    // Nothing sorted: no share, and no "0 of 0".
+    const none = targetGaps(
+      mixByPeriod({ board: "sprint", stories: [stories[4]], sprints: [s1], cards: [] }),
+      { feature: 60, defect: 15, debt: 15, risk: 10 }
+    );
+    expect(gapLabel(none[0])).toBe("Feature —% vs 60% target");
   });
 });
 
@@ -298,12 +322,54 @@ describe("the whole read", () => {
     expect(x.board).toBe("sprint");
     expect(x.target).toEqual({ feature: 60, defect: 15, debt: 15, risk: 10 });
     expect(x.verdict).toContain("3 items finished over the last 2 sprints");
-    expect(x.verdict).toContain("33% of it repeat work");
-    expect(x.verdict).toContain("1 isn't sorted yet.");
+    expect(x.verdict).toContain(
+      "3 items finished over the last 2 sprints, 1 of them repeat work (33%), Defect 1 of 2 sorted (50%) vs 15% target. 1 isn't sorted yet."
+    );
     expect(x.verdict).toContain("The team changed in Sprint 2 (1 joined, 1 left).");
     expect(x.verdict).not.toMatch(/Ana|Ben/);
     expect(x.cycleP85).toBeNull();
     expect(x.blocked.pct).toBeNull();
+  });
+
+  it("puts each share's denominator in the headline: the example's 62 items (T146)", () => {
+    const today = "2026-12-15";
+    const ex = buildExample(today);
+    const x = flowInsights({
+      board: "sprint",
+      stories: ex.stories,
+      sprints: ex.sprints,
+      cards: [],
+      plans: ex.plans,
+      workflow: ex.workflow,
+      periods: 6,
+      today,
+      now: Date.parse(`${today}T12:00:00Z`),
+      includeExamples: true,
+    });
+    // Repeat work is of all 62; the feature share of the 50 sorted only.
+    // It read "27% of it repeat work, Feature 42% vs 60% target".
+    expect(x.verdict).toMatch(
+      /^62 items finished over the last 6 sprints, 17 of them repeat work \(27%\), Feature 21 of 50 sorted \(42%\) vs 60% target\. 12 aren't sorted yet\./
+    );
+    expect(x.gaps.map(gapLabel)).toEqual([
+      "Feature 21 of 50 sorted (42%) vs 60% target",
+      "Defect 15 of 50 sorted (30%: 6 set, 9 guessed) vs 15% target",
+      "Debt 8 of 50 sorted (16%: 0 set, 8 guessed) vs 15% target",
+      "Risk 6 of 50 sorted (12%: 5 set, 1 guessed) vs 10% target",
+    ]);
+
+    const one = flowInsights({
+      board: "sprint",
+      stories: [done("a", "s1", endOf(1), { title: "Fix the totals" })],
+      sprints: [sprintN(1)],
+      cards: [],
+      plans: [],
+      workflow: null,
+      periods: 3,
+      today: "2026-02-10",
+      now: Date.parse("2026-02-10T12:00:00Z"),
+    });
+    expect(one.verdict).toBe("1 item finished over the last 1 sprint, 1 of 1 repeat work (100%).");
   });
 
   it("says when nothing has finished", () => {
