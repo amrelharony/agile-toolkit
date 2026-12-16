@@ -34,6 +34,7 @@ import { PROMPT_REGISTRY_ACTIONS } from "@/lib/history/event-actions";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { toast } from "@/lib/utils/toast";
 import { themed, tint } from "@/lib/utils/theme-color";
+import { nameVersionClash, nameVersionClashMessage } from "@/lib/prompt-registry/versions";
 
 // Lazy-load the run panel so prompt-registry stays out of the BYOK adapter
 // chunk for users who never use the Test feature.
@@ -82,6 +83,14 @@ export function PromptRegistryClient() {
   const [body, setBody] = useState("");
   const [author, setAuthor] = useState("");
   const [changeNote, setChangeNote] = useState("");
+  // Save draft refuses a name@version that is already saved (the same rule
+  // the agent's workspace.prompt.create keeps). After a refused save the
+  // message stays live: bumping the version clears it.
+  const [saveAttempted, setSaveAttempted] = useState(false);
+  const draftVersion = version.trim() || "1.0.0";
+  const clash = saveAttempted
+    ? nameVersionClash(list, { name: name.trim(), version: draftVersion })
+    : undefined;
   // Which prompt version (by id) currently has its inline test panel expanded.
   // null = none expanded. Only one panel open at a time keeps the list scannable
   // and avoids the surprise of three streaming panels firing in parallel from
@@ -92,10 +101,14 @@ export function PromptRegistryClient() {
 
   function add() {
     if (!name.trim() || !body.trim()) return;
+    if (nameVersionClash(list, { name: name.trim(), version: draftVersion })) {
+      setSaveAttempted(true);
+      return;
+    }
     const item: PromptVersion = {
       id: crypto.randomUUID(),
       name: name.trim(),
-      version: version.trim() || "1.0.0",
+      version: draftVersion,
       body: body.trim(),
       status: "draft",
       author: author.trim() || undefined,
@@ -113,6 +126,7 @@ export function PromptRegistryClient() {
     setBody("");
     setChangeNote("");
     setAuthor("");
+    setSaveAttempted(false);
   }
 
   /**
@@ -236,6 +250,8 @@ export function PromptRegistryClient() {
               aria-label="Version"
               value={version}
               onChange={(e) => setVersion(e.target.value)}
+              aria-invalid={clash ? true : undefined}
+              aria-describedby={clash ? "prompt-version-clash" : undefined}
             />
             <Input
               placeholder="Author (optional)"
@@ -259,6 +275,11 @@ export function PromptRegistryClient() {
             onChange={(e) => setChangeNote(e.target.value)}
             className="mt-2"
           />
+          {clash && (
+            <p id="prompt-version-clash" role="alert" className="mt-2 text-xs text-danger">
+              {nameVersionClashMessage(clash)}
+            </p>
+          )}
           <Button onClick={add} className="mt-3 gap-1">
             <Plus className="w-4 h-4" />
             Save draft

@@ -15,6 +15,7 @@ import { z } from "zod";
 import { nanoid } from "nanoid";
 import { defineCrudActions, type CrudEnv } from "../define-crud";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { nameVersionClash, nameVersionClashMessage } from "@/lib/prompt-registry/versions";
 import {
   AARRR_STAGES,
   AB_DECISIONS,
@@ -1372,14 +1373,35 @@ defineCrudActions<LLMEval>({
   generateId: () => `llmEval_${nanoid(8)}`,
 });
 
+/**
+ * One prompt version per name@version, as the Prompt Registry's Save draft
+ * keeps it (lib/prompt-registry/versions). An update that leaves the name and
+ * version as stored is let through, so a pair saved twice before this rule
+ * can still be edited.
+ */
+async function beforePromptVersionWrite(
+  next: PromptVersion,
+  current: PromptVersion | undefined,
+  env: CrudEnv<PromptVersion>
+): Promise<void> {
+  if (current && current.name === next.name && current.version === next.version) return;
+  const clash = nameVersionClash(await env.all(), next);
+  if (clash) {
+    throw new Error(
+      `duplicate_version: ${nameVersionClashMessage(clash)} (${clash.id} has it.) Nothing was saved.`
+    );
+  }
+}
+
 defineCrudActions<PromptVersion>({
   toolId: "workspace.prompt",
-  entityName: "prompt version",
+  entityName: "prompt version (one per name@version)",
   schema: PromptVersionSchema,
   selectAll: () => ws().prompts ?? [],
   upsert: (x) => ws().upsertPrompt(x),
   remove: (id) => ws().removePrompt(id),
   generateId: () => `prompt_${nanoid(8)}`,
+  beforeWrite: beforePromptVersionWrite,
 });
 
 defineCrudActions<Hallucination>({
