@@ -534,6 +534,34 @@ describe("the interview list beside an open theme", () => {
     );
   });
 
+  it("closes an interview already open as a theme opens, so no name sits beside a pseudonym", () => {
+    seed(buildExample(TODAY));
+    renderPage();
+    const theme = (name: RegExp) =>
+      within(screen.getByRole("list", { name: "Themes, most participants first" })).getByRole(
+        "button",
+        { name }
+      );
+    const anonymise = () => fireEvent.click(screen.getByRole("checkbox", { name: "Anonymise" }));
+    const opened = () => screen.queryByRole("region", { name: /^Interview with/ });
+    openInterview(/^Sam, engineering manager/);
+    fireEvent.click(theme(/^pricing/));
+    expect(opened()).toBeNull();
+    // Opened again from the list, it says who it was with.
+    fireEvent.click(rows()[0]);
+    expect(pane()).toHaveAccessibleName("Interview with Sam, engineering manager");
+    // Anonymise turned on with the theme open closes it too.
+    anonymise();
+    expect(opened()).not.toBeNull();
+    anonymise();
+    expect(opened()).toBeNull();
+    // Control: with Anonymise off, a theme leaves the open interview open.
+    anonymise();
+    fireEvent.click(rows()[0]);
+    fireEvent.click(theme(/^reporting/));
+    expect(pane()).toHaveAccessibleName("Interview with Sam, engineering manager");
+  });
+
   it("opens the interview from a pseudonym, and shows names again with Anonymise off", () => {
     seed(buildExample(TODAY));
     renderPage();

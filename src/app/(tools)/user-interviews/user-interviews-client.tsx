@@ -143,6 +143,12 @@ export function UserInterviewsClient() {
     if (!isExampleId(id)) log(action, payload);
   };
 
+  // While Anonymise is on, the list beside an open theme names people by
+  // pseudonym: an interview already open there would put a name next to
+  // one. It closes as the theme (or Anonymise) opens, and opens again from
+  // the list or the theme's quotes.
+  const closeBesideTheme = () => setSelected(null);
+
   const open = (id: string) => {
     setSelected(id);
     // On a phone the pane sits under the list: focusing its heading brings it into view.
@@ -376,7 +382,10 @@ export function UserInterviewsClient() {
                   type="checkbox"
                   className="h-4 w-4 accent-[var(--accent)]"
                   checked={anonymise}
-                  onChange={(e) => setAnonymise(e.target.checked)}
+                  onChange={(e) => {
+                    setAnonymise(e.target.checked);
+                    if (e.target.checked && tag) closeBesideTheme();
+                  }}
                 />
                 Anonymise
               </label>
@@ -418,7 +427,10 @@ export function UserInterviewsClient() {
                 people={people}
                 active={tag}
                 label={view.tag}
-                onToggle={(t) => setActiveTag((cur) => (cur === t ? null : t))}
+                onToggle={(t) => {
+                  if (anonymise && t !== tag) closeBesideTheme();
+                  setActiveTag((cur) => (cur === t ? null : t));
+                }}
               />
             )}
             {tag && (
