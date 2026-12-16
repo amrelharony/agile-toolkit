@@ -359,9 +359,13 @@ export function unavailableReason(
         ? "Live rounds are off on this site, so collect paper slips, count them and enter the totals here."
         : "Live rounds are off on this site, so count hands or collect paper answers and enter the totals here.";
     case "no-realtime":
-      return "Live rounds need the realtime service, which isn't set up here. Enter the totals instead.";
+      return paperOnly
+        ? "Live rounds need the realtime service, which isn't set up here. Collect paper slips, count them and enter the totals here."
+        : "Live rounds need the realtime service, which isn't set up here. Enter the totals instead.";
     case "no-crypto":
-      return "This browser can't encrypt answers (it needs HTTPS and a current browser). Enter the totals instead.";
+      return paperOnly
+        ? "This browser can't encrypt answers (it needs HTTPS and a current browser). Collect paper slips, count them and enter the totals here."
+        : "This browser can't encrypt answers (it needs HTTPS and a current browser). Enter the totals instead.";
     case "guest":
       return paperOnly
         ? "Guests can't host live rounds. Collect paper slips, count them and enter the totals here."

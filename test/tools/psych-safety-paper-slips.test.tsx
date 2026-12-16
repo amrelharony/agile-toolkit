@@ -16,8 +16,9 @@ import { answerString, fakeVoteCrypto } from "../realtime/vote-room-fixtures";
  * and that results show from 5 answers, so nobody's answers can be singled
  * out. A show of hands lets the room see each answer, so every way to count
  * a round on the page asks for paper slips and never says "count hands":
- * with live rounds off, for a squad guest, and on the One screen card and
- * its count entry when live rounds are available. A live round is asked
+ * with live rounds off, for a squad guest, in a browser that can't encrypt
+ * or a site with no realtime service, and on the One screen card and its
+ * count entry when live rounds are available. A live round is asked
  * once: no Start over and no New round, so a second round with the same
  * people can't single anyone out.
  */
@@ -109,6 +110,29 @@ describe("Psych Safety counts from paper slips, never a show of hands", () => {
         "Guests can't host live rounds. Collect paper slips, count them and enter the totals here."
       )
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show totals" })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(HANDS);
+  });
+
+  it.each([
+    [
+      "a browser that can't encrypt",
+      () => {
+        h.crypto = null;
+      },
+      "This browser can't encrypt answers (it needs HTTPS and a current browser). Collect paper slips, count them and enter the totals here.",
+    ],
+    [
+      "a site with no realtime service",
+      () => {
+        h.realtime = false;
+      },
+      "Live rounds need the realtime service, which isn't set up here. Collect paper slips, count them and enter the totals here.",
+    ],
+  ])("%s is asked for paper slips", async (_where, setUp, reason) => {
+    setUp();
+    renderPage();
+    expect(await screen.findByText(reason)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show totals" })).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(HANDS);
   });
