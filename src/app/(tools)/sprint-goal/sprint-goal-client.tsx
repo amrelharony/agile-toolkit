@@ -34,7 +34,7 @@ import {
 import { listAnd } from "@/lib/charts/chart-text";
 import { EXAMPLE_OKR_ID, buildExample, buildExampleOkr, withoutExample } from "./example";
 import { toMarkdown } from "./markdown";
-import { goalSmart, smartMissing, validateSmart } from "./smart";
+import { GOAL_LABELS, goalSmart, smartMissing, validateSmart } from "./smart";
 import { GOAL_TIPS, SmartBadges } from "./smart-badges";
 import {
   DRAFT_GOAL_ID,
@@ -630,7 +630,7 @@ export function SprintGoalClient() {
   );
 
   const goalCheck = goalSmart(cur, sprint);
-  const goalMissing = smartMissing(goalCheck);
+  const goalMissing = smartMissing(goalCheck, GOAL_LABELS);
   const plannedStories = sprint ? stories.filter((s) => s.sprintId === sprint.id).length : 0;
 
   // ── Transition wrapper ──────────────────────────────────────────────────
@@ -810,7 +810,11 @@ export function SprintGoalClient() {
                     </div>
                     {sprintGoal.trim() && (
                       <div className="mt-3">
-                        <SmartBadges result={goalCheck} tips={GOAL_TIPS} />
+                        <SmartBadges result={goalCheck} tips={GOAL_TIPS} labels={GOAL_LABELS} />
+                        <p className="mt-2 text-xs text-sub">
+                          The checks read the wording and the links. Whether the goal is achievable
+                          and serves the objective is the team&apos;s call.
+                        </p>
                       </div>
                     )}
 
@@ -952,7 +956,7 @@ export function SprintGoalClient() {
                   </p>
                   {sprintGoal.trim() && (
                     <p className="mt-1 text-xs text-sub">
-                      SMART {5 - goalMissing.length}/5
+                      Checks {5 - goalMissing.length}/5
                       {goalMissing.length > 0 && `, missing ${goalMissing.join(", ")}`}
                     </p>
                   )}

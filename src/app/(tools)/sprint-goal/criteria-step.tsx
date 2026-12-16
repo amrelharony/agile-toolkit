@@ -65,7 +65,8 @@ export function CriteriaStep({
       <h2 className="text-lg font-semibold text-text mb-2">Acceptance Criteria</h2>
       <p className="text-sm text-sub mb-4">
         Define measurable criteria that determine when the sprint goal is met. Each criterion is
-        validated against SMART principles.
+        checked for vague words, a number, its length and a deadline; you tick the ones that serve
+        the goal.
       </p>
 
       {criteria.length > 0 && (
