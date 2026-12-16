@@ -337,6 +337,34 @@ describe("empty state, example and starting one", () => {
     expect(byId(example.id)!.rootCauseId).toBeUndefined();
   });
 
+  // T147: the example's owners, coach and step owners are sample names, and
+  // "Add to the team" beside them wrote them into the real roster.
+  it("never offers the example's people to the team", () => {
+    useWorkspaceStore.setState({ teamMembers: [] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    // The A3: who leads it, the countermeasures' owners and the add form's owner.
+    expect(screen.getAllByText("“Priya” isn’t on the team.").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("“Sam” isn’t on the team.").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Add to the team" })).toBeNull();
+    const addForm = screen.getByRole("button", { name: "Add countermeasure" }).closest("form")!;
+    fireEvent.change(within(addForm).getByLabelText(/^Owner/), { target: { value: "Zed" } });
+    expect(within(addForm).getByText("“Zed” isn’t on the team.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add to the team" })).toBeNull();
+    // The Kata: who leads it and the coach.
+    fireEvent.click(within(screen.getByRole("navigation")).getByText("Reviews wait too long"));
+    expect(screen.getByText("“Priya” isn’t on the team.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add to the team" })).toBeNull();
+    expect(ws().teamMembers).toEqual([]);
+  });
+
+  it("still offers a real improvement's owner to the team", () => {
+    useWorkspaceStore.setState({ teamMembers: [], improvements: [a3({ owner: "Dana" })] });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Add to the team" }));
+    expect(ws().teamMembers.map((m) => m.name)).toEqual(["Dana"]);
+  });
+
   it("validates the start form: a title and a method, nothing saved before", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Start" }));

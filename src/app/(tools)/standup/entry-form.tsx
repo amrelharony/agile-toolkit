@@ -245,6 +245,7 @@ export function EntryForm({
   format = "classic",
   onFormatChange,
   handoff,
+  offerAddToRoster = true,
 }: {
   form: ItemFormState<EntryDraft, EntryField>;
   today: string;
@@ -259,6 +260,8 @@ export function EntryForm({
   format?: StandupFormat;
   onFormatChange?: (format: StandupFormat) => void;
   handoff?: HandoffOffer;
+  /** Offer "Add to the team" for a member not on it (never for an example person). */
+  offerAddToRoster?: boolean;
 }) {
   const { draft, update, errors } = form;
   const shown: StandupFormat = asyncMode ? format : "classic";
@@ -287,6 +290,7 @@ export function EntryForm({
           error={errors.member}
           placeholder="Pick or type a name"
           required
+          offerAddToRoster={offerAddToRoster}
         />
         <Field
           label="Day"
