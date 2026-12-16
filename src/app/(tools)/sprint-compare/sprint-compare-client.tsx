@@ -47,6 +47,7 @@ import {
   MIN_RATING,
   UNPINNED_COLOR,
   buildRows,
+  coverage,
   isFinishedSprint,
   pointsDone,
   radarData,
@@ -748,7 +749,9 @@ export function SprintCompareClient() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-text">{sprintLabel(s)}</p>
                   <p className="text-xs text-sub">
-                    {avg !== null ? `Average score ${avg.toFixed(1)}` : "Not scored"}
+                    {avg !== null && sc
+                      ? `Average score ${avg.toFixed(1)} (${coverage(sc)} scored)`
+                      : "Not scored"}
                     {done ? ` · Velocity: ${done}` : ""}
                   </p>
                 </div>
@@ -861,6 +864,15 @@ function ComparisonTable({ rows }: { rows: CompareRow[] }) {
               style={{ color: r.color }}
             >
               {r.average !== null ? r.average.toFixed(1) : "—"}
+              {/* An average over fewer dimensions isn't the same measure: say how many it covers. */}
+              {r.average !== null && (
+                <>
+                  {" "}
+                  <span className="block text-xs font-normal text-sub">
+                    {coverage(r.scores)} scored
+                  </span>
+                </>
+              )}
             </td>
           ))}
         </tr>
