@@ -332,6 +332,11 @@ class SyncEngine {
     return this.state.kind === "running";
   }
 
+  /** A push for this adapter waits on its timer: its debounce or a retry. */
+  isPushScheduled(adapterId: string): boolean {
+    return this.pushTimers.has(adapterId);
+  }
+
   getClientId(): string {
     return getClientId();
   }
