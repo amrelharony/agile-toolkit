@@ -27,7 +27,8 @@ describe("generateModelComparisonPrompts", () => {
       row({ id: "cheap", name: "Cheap", inputCostPer1k: -3, latencyP50Ms: 400, latencyP95Ms: 290 }),
     ]);
     expect(text).toContain("are not ranked on the page; don't rank them on those values: ");
-    expect(text).toContain("Weak (eval score); Cheap (input cost, p95).");
+    // A p95 below its p50 names both: either may be the wrong one.
+    expect(text).toContain("Weak (eval score); Cheap (input cost, p50, p95).");
     expect(text).not.toContain("Good (");
   });
 

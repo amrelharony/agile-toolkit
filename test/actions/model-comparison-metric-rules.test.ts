@@ -32,7 +32,7 @@ import { makeContext } from "@/lib/actions/context";
 import * as serverStore from "@/lib/actions/server-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { ModelEntry } from "@/lib/stores/workspace-types";
-import { EVAL_SCORE_MESSAGE, P95_BELOW_P50 } from "@/lib/metrics/model-entry";
+import { EVAL_SCORE_MESSAGE, P50_ABOVE_P95, P95_BELOW_P50 } from "@/lib/metrics/model-entry";
 import "@/lib/actions/tools/model-comparison";
 import "@/lib/actions/workspace";
 
@@ -112,7 +112,11 @@ describe("tool.model_comparison.list_state — picks only values that keep their
     expect(r.highestEval).toEqual({ name: "Slow", value: 0.89 });
     expect(r.largestContext).toEqual({ name: "Good", value: 200000 });
     expect(r.invalid.map((x) => x.id)).toEqual(["slow", "outlier"]);
-    expect(r.invalid[0].problems).toEqual({ latencyP95Ms: P95_BELOW_P50 });
+    // Out of order, either latency may be the wrong one: both are named.
+    expect(r.invalid[0].problems).toStrictEqual({
+      latencyP50Ms: P50_ABOVE_P95,
+      latencyP95Ms: P95_BELOW_P50,
+    });
     expect(r.invalid[1].problems.evalScore).toBe(EVAL_SCORE_MESSAGE);
     // The rows themselves are still listed as stored.
     expect(r.items.map((m) => m.id)).toEqual(["slow", "outlier", "good"]);
@@ -250,6 +254,23 @@ describe("workspace.model.update — refuses a bad value it sets, keeps old rows
     expect(saved[0].status).toBe("deprecated");
   });
 
+  it("a p50 raised above the stored p95 is refused on the p50, the field the patch sent", async () => {
+    useWorkspaceStore.setState({ models: [good] });
+    await expect(
+      update.handler({ id: "good", patch: { latencyP50Ms: 1000 } }, tab())
+    ).rejects.toThrow(`invalid_metric: latencyP50Ms: ${P50_ABOVE_P95} Nothing was saved.`);
+    expect(useWorkspaceStore.getState().models?.[0].latencyP50Ms).toBe(300);
+
+    const saved = casOver(good);
+    await expect(
+      update.mcpHandler!({ id: "good", patch: { latencyP50Ms: 1000 } }, mcp())
+    ).rejects.toThrow(`invalid_metric: latencyP50Ms: ${P50_ABOVE_P95} Nothing was saved.`);
+    await expect(
+      update.mcpHandler!({ id: "good", patch: { latencyP95Ms: 200 } }, mcp())
+    ).rejects.toThrow(`invalid_metric: latencyP95Ms: ${P95_BELOW_P50} Nothing was saved.`);
+    expect(saved).toEqual([]);
+  });
+
   it("a patch that fixes the out-of-order p95 goes through", async () => {
     const saved = casOver(slow);
     await expect(
@@ -275,5 +296,8 @@ describe("docs/MCP-AGENTS.md says so", () => {
     expect(text).toContain("`lib/metrics/model-entry`");
     expect(text).toContain("`invalid`");
     expect(text).toContain("`invalid_metric:`");
+    // A p95 below its p50: both named in invalid, the changed one in an update.
+    expect(text).toContain("under both `latencyP50Ms` and `latencyP95Ms`");
+    expect(text).toContain("on the latency the patch changed");
   });
 });

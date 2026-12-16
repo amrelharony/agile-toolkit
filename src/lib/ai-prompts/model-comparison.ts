@@ -2,20 +2,17 @@ import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable } from "./prompt-utils";
 import type { ModelEntry, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
-import {
-  MODEL_METRIC_FIELDS,
-  MODEL_METRIC_LABELS,
-  modelMetricProblems,
-} from "../metrics/model-entry";
+import { MODEL_METRIC_FIELDS, MODEL_METRIC_LABELS, modelRowProblems } from "../metrics/model-entry";
 
 /**
  * Rows whose values break the tool's rules (stored before Add model checked
  * them, or imported): the page lists them unranked, so the prompt names them
  * and asks the model not to rank on those values (an eval of 89 reads 8900%).
+ * A p95 below its p50 names both, as the page does.
  */
 function unrankedNote(items: ModelEntry[]): string {
   const rows = items.flatMap((m) => {
-    const problems = modelMetricProblems(m);
+    const problems = modelRowProblems(m);
     const labels = MODEL_METRIC_FIELDS.filter((f) => problems[f]).map(
       (f) => MODEL_METRIC_LABELS[f]
     );

@@ -64,6 +64,12 @@ export const EVAL_SCORE_MESSAGE = "Use a score from 0 to 1, like 0.89 for 89%.";
 /** A p95 below its p50: the message goes on the p95, the field typed second. */
 export const P95_BELOW_P50 = "Use a p95 of at least the p50.";
 
+/**
+ * The same order problem on the p50: for a stored row (either may be the
+ * wrong one) and for an update that changed only the p50.
+ */
+export const P50_ABOVE_P95 = "Use a p50 of at most the p95.";
+
 const MESSAGE: Partial<Record<ModelMetricField, string>> = { evalScore: EVAL_SCORE_MESSAGE };
 
 /** The measurements of a row, a draft or a write; any may be missing. */
@@ -90,24 +96,41 @@ export function modelMetricProblems(m: ModelMetrics): ModelMetricProblems {
 }
 
 /**
+ * Why a stored row's measurements aren't ranked, field by field, as the
+ * readers report it (the page's "Not ranked" note, `list_state`'s `invalid`,
+ * the AI prompt): `modelMetricProblems`, except that a p95 below its p50
+ * names both, since one of the two is wrong and nothing says which.
+ */
+export function modelRowProblems(m: ModelMetrics): ModelMetricProblems {
+  const problems = modelMetricProblems(m);
+  if (problems.latencyP95Ms !== P95_BELOW_P50) return problems;
+  // Rebuilt in column order, so the p50 comes before the p95.
+  const out: ModelMetricProblems = {};
+  for (const f of MODEL_METRIC_FIELDS) {
+    const problem = f === "latencyP50Ms" ? P50_ABOVE_P95 : problems[f];
+    if (problem) out[f] = problem;
+  }
+  return out;
+}
+
+/**
  * A row's `field` as a ranking may use it: undefined when it isn't measured
- * or breaks its rule. A p50 whose p95 is below it is left out too, since one
- * of the two is wrong and nothing says which.
+ * or breaks its rule. A p50 and p95 out of order are both left out.
  */
 export function rankableMetric(m: ModelEntry, field: ModelMetricField): number | undefined {
-  const problems = modelMetricProblems(m);
-  if (problems[field]) return undefined;
-  if (field === "latencyP50Ms" && problems.latencyP95Ms) return undefined;
+  if (modelRowProblems(m)[field]) return undefined;
   const v = m[field];
   return typeof v === "number" ? v : undefined;
 }
 
 /**
  * The problems a write would save. A create (`current` undefined) answers
- * for every measurement. An update answers only for those it changes (and
- * for the p50/p95 order when it changes either), so a row stored before
- * these rules can still be renamed or moved on without first fixing a value
- * the write leaves alone; a write that sets a bad value is refused.
+ * for every measurement, a p50/p95 out of order on the p95 as Add model and
+ * `add_model` do. An update answers only for those it changes, and for the
+ * p50/p95 order when it changes either, named on the one it changed (the
+ * p95 if both), so the error names a field the caller sent. A row stored
+ * before these rules can still be renamed or moved on without first fixing
+ * a value the write leaves alone; a write that sets a bad value is refused.
  */
 export function modelWriteProblems(
   next: ModelMetrics,
@@ -120,8 +143,12 @@ export function modelWriteProblems(
   for (const f of MODEL_METRIC_FIELDS) {
     const problem = all[f];
     if (!problem) continue;
-    const orderOnly = f === "latencyP95Ms" && problem === P95_BELOW_P50;
-    if (orderOnly ? changed("latencyP50Ms") || changed("latencyP95Ms") : changed(f)) {
+    if (f === "latencyP95Ms" && problem === P95_BELOW_P50) {
+      // The order is checked only when neither latency has its own problem,
+      // so this never replaces a message on the p50.
+      if (changed("latencyP95Ms")) out.latencyP95Ms = problem;
+      else if (changed("latencyP50Ms")) out.latencyP50Ms = P50_ABOVE_P95;
+    } else if (changed(f)) {
       out[f] = problem;
     }
   }

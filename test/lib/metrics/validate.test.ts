@@ -16,9 +16,11 @@ import {
 } from "@/lib/metrics/validate";
 import {
   EVAL_SCORE_MESSAGE,
+  P50_ABOVE_P95,
   P95_BELOW_P50,
   modelMetricProblems,
   modelProblemsText,
+  modelRowProblems,
   modelWriteProblems,
   rankableMetric,
 } from "@/lib/metrics/model-entry";
@@ -118,6 +120,21 @@ describe("a Model Comparison row's measurements", () => {
     });
   });
 
+  it("names both the p50 and the p95 of a stored row out of order, since either may be wrong", () => {
+    expect(modelRowProblems({ latencyP50Ms: 400, latencyP95Ms: 290 })).toEqual({
+      latencyP50Ms: P50_ABOVE_P95,
+      latencyP95Ms: P95_BELOW_P50,
+    });
+    // Any other problem is named as Add model names it.
+    expect(modelRowProblems({ inputCostPer1k: -1, latencyP50Ms: 300, latencyP95Ms: 900 })).toEqual({
+      inputCostPer1k: "Use 0 or more.",
+    });
+    // A p95 that breaks its own rule is that problem, not an order one.
+    expect(modelRowProblems({ latencyP50Ms: 400, latencyP95Ms: -1 })).toEqual({
+      latencyP95Ms: "Use 0 or more.",
+    });
+  });
+
   it("tells a percentage typed as the eval score how to write it", () => {
     expect(modelMetricProblems({ evalScore: 89 }).evalScore).toBe(
       "Use a score from 0 to 1, like 0.89 for 89%."
@@ -146,10 +163,17 @@ describe("a Model Comparison row's measurements", () => {
       evalScore: EVAL_SCORE_MESSAGE,
     });
     expect(modelWriteProblems({ ...legacy, inputCostPer1k: 0.5 }, legacy)).toEqual({});
-    // Touching either latency answers for their order.
+    // Touching either latency answers for their order, named on the one the
+    // update changed (the p95 when it changed both, as a create names it).
     expect(modelWriteProblems({ ...legacy, latencyP50Ms: 500 }, legacy)).toEqual({
+      latencyP50Ms: P50_ABOVE_P95,
+    });
+    expect(modelWriteProblems({ ...legacy, latencyP95Ms: 280 }, legacy)).toEqual({
       latencyP95Ms: P95_BELOW_P50,
     });
+    expect(modelWriteProblems({ ...legacy, latencyP50Ms: 500, latencyP95Ms: 450 }, legacy)).toEqual(
+      { latencyP95Ms: P95_BELOW_P50 }
+    );
     expect(modelWriteProblems({ ...legacy, latencyP95Ms: 450 }, legacy)).toEqual({});
   });
 

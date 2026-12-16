@@ -35,7 +35,7 @@ import { serverListEntities, serverUpsertEntity, serverVersionedUpdate } from ".
 import type { ModelEntry } from "@/lib/stores/workspace-types";
 import {
   MODEL_METRIC_PARAMS,
-  modelMetricProblems,
+  modelRowProblems,
   rankableMetric,
   refineModelMetricOrder,
   type ModelMetricField,
@@ -72,12 +72,13 @@ function pick(
 }
 
 /** Rows with a measurement that breaks its rule (stored before the rules,
- *  or imported): left out of the picks for that measurement, named here. */
+ *  or imported): left out of the picks for that measurement, named here.
+ *  A p95 below its p50 names both, as both are left out of the picks. */
 function invalidRows(
   items: ModelEntry[]
 ): { id: string; name: string; problems: ModelMetricProblems }[] {
   return items.flatMap((m) => {
-    const problems = modelMetricProblems(m);
+    const problems = modelRowProblems(m);
     return Object.keys(problems).length > 0 ? [{ id: m.id, name: m.name, problems }] : [];
   });
 }
@@ -112,7 +113,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List all models with comparison summary. Returns {total, byStatus, byVendor, cheapestInput, fastestP50, highestEval, largestContext, invalid, items}. Each pick is {name, value} computed only over models carrying that metric with a value its rule takes (prices and latencies 0 or more, context a whole number above 0, evalScore 0 to 1, p95 at least p50), or null when none do. invalid lists the rows that break a rule, {id, name, problems: {field: message}}; they stay in items but never win a pick on a value that breaks one.",
+    "List all models with comparison summary. Returns {total, byStatus, byVendor, cheapestInput, fastestP50, highestEval, largestContext, invalid, items}. Each pick is {name, value} computed only over models carrying that metric with a value its rule takes (prices and latencies 0 or more, context a whole number above 0, evalScore 0 to 1, p95 at least p50), or null when none do. invalid lists the rows that break a rule, {id, name, problems: {field: message}}, a p95 below its p50 under both latencyP50Ms and latencyP95Ms since either may be the wrong one; they stay in items but never win a pick on a value that breaks one.",
   paramsSchema: z.object({}),
   handler: async () => summarize(ws().models ?? []),
   mcpHandler: async (_params, ctx) => {

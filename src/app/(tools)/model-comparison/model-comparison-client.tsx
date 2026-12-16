@@ -34,6 +34,7 @@ import {
   MODEL_METRIC_FIELDS,
   MODEL_METRIC_LABELS,
   modelMetricProblems,
+  modelRowProblems,
   type ModelMetricField,
   type ModelMetricProblems,
 } from "@/lib/metrics/model-entry";
@@ -86,7 +87,10 @@ function MetricInput({
   );
 }
 
-/** "Not ranked: check input cost and p95." for a row whose values break a rule. */
+/**
+ * "Not ranked: check input cost and eval score." for a row whose values
+ * break a rule; a p95 below its p50 reads "check p50 and p95".
+ */
 function notRankedNote(problems: ModelMetricProblems): string | null {
   const labels = MODEL_METRIC_FIELDS.filter((f) => problems[f]).map((f) => MODEL_METRIC_LABELS[f]);
   if (labels.length === 0) return null;
@@ -286,10 +290,7 @@ export function ModelComparisonClient() {
   // Sorted by eval score. A row with a value that breaks its rule (stored
   // before Add model checked, or imported) is kept and shown, but listed
   // after the ranked rows with a note, never ranked on that value.
-  const problemsById = useMemo(
-    () => new Map(list.map((m) => [m.id, modelMetricProblems(m)])),
-    [list]
-  );
+  const problemsById = useMemo(() => new Map(list.map((m) => [m.id, modelRowProblems(m)])), [list]);
   const sorted = useMemo(() => {
     const ranked = (m: ModelEntry) => !hasErrors(problemsById.get(m.id) ?? {});
     return [...list].sort((a, b) => {

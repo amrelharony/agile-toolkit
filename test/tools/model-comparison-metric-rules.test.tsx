@@ -215,7 +215,10 @@ describe("a row stored before the rules", () => {
     ]);
     expect(within(rows[0]).queryByText(/Not ranked/)).not.toBeInTheDocument();
     expect(within(rows[1]).getByText("Not ranked: check eval score.")).toBeInTheDocument();
-    expect(within(rows[2]).getByText("Not ranked: check input cost and p95.")).toBeInTheDocument();
+    // A p95 below its p50: either may be the wrong one, so both are named.
+    expect(
+      within(rows[2]).getByText("Not ranked: check input cost, p50 and p95.")
+    ).toBeInTheDocument();
     // Its values are still shown as stored, so they can be checked.
     expect(within(rows[1]).getByText("8900%")).toBeInTheDocument();
   });
