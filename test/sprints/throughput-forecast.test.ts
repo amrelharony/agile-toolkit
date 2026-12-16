@@ -228,6 +228,97 @@ describe("throughputForecast", () => {
   });
 });
 
+describe("one set of runs behind every answer (CALC-02)", () => {
+  // The chance of 16 items in the 20 weeks to the target is 85.35% with
+  // these weeks: within sampling noise of the commit line, where answers
+  // drawn from separate runs landed on both sides of it.
+  const EDGE = { samples: [0, 1, 1, 1, 1, 1, 1], start: "2026-01-05", target: "2026-05-25" };
+
+  it("gives the same items one P85 date and one commitment, cached as the page runs it", () => {
+    for (const split of [[16], [8, 8]]) {
+      const f = throughputForecast(
+        {
+          ...EDGE,
+          items: 16,
+          features: split.map((items, i) => ({ name: `F${i}`, items })),
+        },
+        createForecastCache()
+      );
+      const last = f.cutLine!.rows.at(-1)!;
+      expect(last.cumulative).toBe(16);
+      expect(f.howMany!.weeks).toBe(20);
+      expect(last.weeks).toEqual(f.when!.weeks);
+      expect(last.p85Date).toBe(f.when!.dates.p85);
+      expect(last.inByTarget).toBe(f.when!.weeks.p85! <= 20);
+      expect(last.inByTarget).toBe(f.howMany!.p85 >= 16);
+    }
+  });
+
+  it("agrees at every confidence, whatever the items and the weekly counts", () => {
+    const sampleSets = [
+      [0, 1, 1, 1, 1, 1, 1],
+      [2, 3, 0, 4, 1, 3, 2, 5],
+      [1, 0, 2, 1, 3, 0, 1, 2],
+      [5, 3, 4, 6, 2, 4],
+    ];
+    const disagreements: unknown[] = [];
+    for (const samples of sampleSets) {
+      for (let items = 1; items <= 40; items++) {
+        const f = throughputForecast({
+          ...EDGE,
+          samples,
+          items,
+          features: [{ name: "All", items }],
+          iterations: 1000,
+        });
+        const when = f.when!.weeks;
+        const how = f.howMany!;
+        const row = f.cutLine!.rows[0];
+        const fits = (w: number | null) => w !== null && w <= how.weeks;
+        const agrees =
+          row.weeks.p50 === when.p50 &&
+          row.weeks.p85 === when.p85 &&
+          row.weeks.p95 === when.p95 &&
+          fits(when.p50) === how.p50 >= items &&
+          fits(when.p85) === how.p85 >= items &&
+          fits(when.p95) === how.p95 >= items &&
+          row.inByTarget === how.p85 >= items;
+        if (!agrees) disagreements.push({ samples, items, when, how: [how.p50, how.p85, how.p95] });
+      }
+    }
+    expect(disagreements).toEqual([]);
+  });
+
+  it("leaves the rows above as they were when a feature is added at the end", () => {
+    const sampleSets = [
+      [0, 1, 1, 1, 1, 1, 1],
+      [2, 3, 0, 4, 1, 3, 2, 5],
+      [5, 3, 4, 6, 2, 4],
+    ];
+    const moved: unknown[] = [];
+    for (const samples of sampleSets) {
+      for (let items = 3; items <= 30; items++) {
+        const features = [
+          { name: "A", items },
+          { name: "B", items: 20 },
+          { name: "C", items: 7 },
+        ];
+        const rows = (n: number) =>
+          throughputForecast({ ...EDGE, samples, features: features.slice(0, n), iterations: 1000 })
+            .cutLine!.rows;
+        const [one, two, three] = [rows(1), rows(2), rows(3)];
+        if (JSON.stringify(two.slice(0, 1)) !== JSON.stringify(one)) {
+          moved.push({ samples, items, added: "B" });
+        }
+        if (JSON.stringify(three.slice(0, 2)) !== JSON.stringify(two)) {
+          moved.push({ samples, items, added: "C" });
+        }
+      }
+    }
+    expect(moved).toEqual([]);
+  });
+});
+
 describe("the forecast cache", () => {
   const input = {
     samples: SAMPLES,

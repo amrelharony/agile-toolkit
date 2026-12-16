@@ -62,10 +62,14 @@ import {
 } from "@/app/(tools)/release-planner/example";
 import {
   featureRows,
+  itemsMarkdown,
   movedFeature,
   openStoriesByEpic,
+  planItems,
+  throughputSample,
   validateFeatureDraft,
 } from "@/app/(tools)/release-planner/throughput";
+import { createForecastCache } from "@/lib/sprints/throughput-forecast";
 import { validateItemCount } from "@/app/(tools)/release-planner/validate";
 
 const config = () => useReleasePlannerStore.getState().config;
@@ -652,6 +656,32 @@ describe("the pure parts", () => {
         skipSprintId: "running",
       })[0].items
     ).toBe(2);
+  });
+
+  it("never promises items by the target in the export while the cut line leaves them below it (CALC-02)", () => {
+    // 16 items in the 20 weeks to May 25: an 85.35% chance, on the commit line.
+    const plan = planItems(
+      {
+        sample: throughputSample("typed", {
+          finished: { stories: [], cards: [] },
+          typed: "0, 1, 1, 1, 1, 1, 1",
+          today: "2026-01-05",
+        }),
+        itemsSource: "typed",
+        items: 16,
+        features: [{ id: "f1", name: "Release", items: 16, epicMissing: false }],
+        start: { date: "2026-01-05", from: "user" },
+        target: "2026-05-25",
+      },
+      createForecastCache()
+    );
+    const md = itemsMarkdown(plan, new Date(2026, 0, 5));
+    const promised = md.includes("16 items are done by May 25, 2026 in 85% of runs");
+    const committed = Number(/Commit \(P85\): at least (\d+) items/.exec(md)?.[1]) >= 16;
+    const above = /\| 1 \| Release \| 16 \|.*\| Above the line \|/.test(md);
+    expect(md).toMatch(/\| 1 \| Release \| 16 \|.*the line \|/);
+    expect(committed).toBe(promised);
+    expect(above).toBe(promised);
   });
 
   it("reads the stored item fields back safely", () => {
