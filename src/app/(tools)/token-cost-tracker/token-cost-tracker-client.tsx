@@ -19,7 +19,7 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
-import { MODELS_BY_PROVIDER, estimateCostUsd } from "@/lib/llm/pricing";
+import { MODELS_BY_PROVIDER, estimateCostUsd, formatCostUsd } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
@@ -348,21 +348,21 @@ export function TokenCostTrackerClient() {
     >
       <div ref={exportRef} className="space-y-6">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <KPI label="Total spend" value={`$${totalSpend.toFixed(2)}`} />
-          <KPI label="Last 30d" value={`$${last30Spend.toFixed(2)}`} />
+          <KPI label="Total spend" value={formatCostUsd(totalSpend)} />
+          <KPI label="Last 30d" value={formatCostUsd(last30Spend)} />
           <KPI
             label="Projected next 30d"
-            value={`$${projected.toFixed(2)}`}
+            value={formatCostUsd(projected)}
             tone={overBudget ? "danger" : "default"}
           />
-          <KPI label="Monthly budget" value={`$${cfg.monthlyBudgetUsd.toFixed(0)}`} tone="ok" />
+          <KPI label="Monthly budget" value={formatCostUsd(cfg.monthlyBudgetUsd)} tone="ok" />
         </div>
 
         {overBudget && (
           <div className="rounded border border-danger/30 bg-danger/5 p-3 text-sm text-danger flex items-center gap-2">
             <AlertTriangle className="w-4 h-4" />
-            Projected spend ${projected.toFixed(2)} exceeds monthly budget $
-            {cfg.monthlyBudgetUsd.toFixed(0)}.
+            Projected spend {formatCostUsd(projected)} exceeds monthly budget{" "}
+            {formatCostUsd(cfg.monthlyBudgetUsd)}.
           </div>
         )}
 
@@ -418,7 +418,9 @@ export function TokenCostTrackerClient() {
               type="number"
               step="0.01"
               placeholder={
-                previewCost !== null ? `Cost USD (auto ≈ $${previewCost.toFixed(4)})` : "Cost USD"
+                previewCost !== null
+                  ? `Cost USD (auto ≈ ${formatCostUsd(previewCost)})`
+                  : "Cost USD"
               }
               aria-label="Cost USD"
               value={costUsd}
@@ -428,8 +430,8 @@ export function TokenCostTrackerClient() {
           </div>
           {previewCost !== null && (
             <p className="mt-2 text-xs text-sub">
-              Price-table match: leave Cost blank to auto-fill with ${previewCost.toFixed(4)}. Type
-              a value to override (e.g. for custom-priced model variants).
+              Price-table match: leave Cost blank to auto-fill with {formatCostUsd(previewCost)}.
+              Type a value to override (e.g. for custom-priced model variants).
             </p>
           )}
           {logError && (
@@ -478,7 +480,7 @@ export function TokenCostTrackerClient() {
               {featureBreakdown.map((f) => (
                 <li key={f.feature} className="flex justify-between">
                   <span>{f.feature}</span>
-                  <span className="font-mono">${f.cost.toFixed(2)}</span>
+                  <span className="font-mono">{formatCostUsd(f.cost)}</span>
                 </li>
               ))}
             </ul>
@@ -531,7 +533,7 @@ export function TokenCostTrackerClient() {
                             : "—"}
                         </td>
                         <td className="p-2 text-right font-mono">
-                          {Number.isFinite(x.costUsd) ? `$${x.costUsd.toFixed(2)}` : "—"}
+                          {Number.isFinite(x.costUsd) ? formatCostUsd(x.costUsd) : "—"}
                         </td>
                         <td className="p-2">
                           <button

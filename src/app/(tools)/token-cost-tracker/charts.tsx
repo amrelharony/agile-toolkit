@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
 import { tint } from "@/lib/utils/theme-color";
+import { formatCostUsd } from "@/lib/llm/pricing";
 
 interface DailySpendChartProps {
   data: { date: string; cost: number; tokens: number }[];
@@ -28,7 +29,12 @@ export function DailySpendChart({ data, dailyBudgetUsd }: DailySpendChartProps) 
         <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} />
         <XAxis dataKey="date" stroke={chartTheme.axisColor} fontSize={11} />
         <YAxis stroke={chartTheme.axisColor} fontSize={11} />
-        <Tooltip contentStyle={chartTheme.tooltipStyle} />
+        {/* The day's spend in the page's money format: a raw sum of sub-cent
+            costs carries float drift (0.0024000000000000002). */}
+        <Tooltip
+          contentStyle={chartTheme.tooltipStyle}
+          formatter={(v) => formatCostUsd(Number(v))}
+        />
         <ReferenceLine
           y={dailyBudgetUsd}
           stroke={chartTheme.colors.red}
