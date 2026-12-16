@@ -2,9 +2,13 @@
  * `syncEngine.pause()` / `resume()`: a restore that replaces the owner's
  * account holds all sync from before its writes until the page reloads, so
  * no pull, push or realtime row lands on the restored data in between.
+ *
+ * Once the account took the backup (`holdUntilReload()`), nothing lifts the
+ * pause in that page: not resume(), not a stop and start. Its copy is older
+ * than the account's, and synced again it went back over the restore.
  */
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncEngine, type SyncAdapter } from "@/lib/sync/engine";
 
@@ -43,8 +47,8 @@ function fakeSupabase() {
   return { client, handlers };
 }
 
-function adapter(id: string) {
-  const calls = { pulls: 0, pushes: 0, remote: 0 };
+function adapter(id: string, engine: Pick<typeof syncEngine, "scheduleFlush"> = syncEngine) {
+  const calls = { pulls: 0, pushes: 0, remote: 0, resets: 0 };
   let pending = false;
   let nextPull: Promise<void> | null = null;
   const a: SyncAdapter = {
@@ -62,13 +66,16 @@ function adapter(id: string) {
       calls.remote++;
     },
     hasPendingWrites: () => pending,
+    resetSyncState: () => {
+      calls.resets++;
+    },
   };
   return {
     a,
     calls,
     edit: () => {
       pending = true;
-      syncEngine.scheduleFlush(id);
+      engine.scheduleFlush(id);
     },
     holdNextPull: (p: Promise<void>) => {
       nextPull = p;
@@ -171,5 +178,62 @@ describe("syncEngine.pause", () => {
     expect(late.calls.pulls).toBe(1);
     await syncEngine.flushAllNow();
     expect(late.calls.pushes).toBe(1);
+  });
+});
+
+describe("syncEngine.holdUntilReload", () => {
+  /** A page's own engine: the hold lasts as long as the module does. */
+  async function freshEngine() {
+    vi.resetModules();
+    return (await import("@/lib/sync/engine")).syncEngine;
+  }
+
+  it("forgets what each adapter knew, and nothing lifts the pause again", async () => {
+    const engine = await freshEngine();
+    const t = adapter("blob:held", engine);
+    engine.register(t.a);
+    const { client, handlers } = fakeSupabase();
+    await engine.start(client, "u1");
+    await flushMicrotasks();
+
+    await engine.pause();
+    engine.holdUntilReload();
+    expect(engine.isHeldUntilReload()).toBe(true);
+    expect(t.calls.resets).toBe(1);
+    const before = { ...t.calls };
+
+    t.edit();
+    engine.resume();
+    await flushMicrotasks();
+    await engine.flushAllNow();
+    window.dispatchEvent(new Event("focus"));
+    handlers.user_state?.({ eventType: "UPDATE", new: { store_key: "held" }, old: null });
+    // A sign-out and back in (or a token refresh) doesn't lift it either.
+    engine.stop();
+    await engine.start(fakeSupabase().client, "u1");
+    engine.resume();
+    await flushMicrotasks();
+    await engine.flushAllNow();
+
+    expect(t.calls).toEqual(before);
+    expect(t.a.hasPendingWrites()).toBe(true);
+    engine.stop();
+  });
+
+  it("is not set by a pause alone, which resume lifts (control)", async () => {
+    const engine = await freshEngine();
+    const t = adapter("blob:paused", engine);
+    engine.register(t.a);
+    await engine.start(fakeSupabase().client, "u1");
+    await engine.pause();
+    t.edit();
+    expect(engine.isHeldUntilReload()).toBe(false);
+
+    engine.resume();
+    await flushMicrotasks();
+    await engine.flushAllNow();
+    expect(t.calls.pushes).toBe(1);
+    expect(t.calls.resets).toBe(0);
+    engine.stop();
   });
 });

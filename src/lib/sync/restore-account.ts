@@ -36,6 +36,12 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * way, the browser then follows what the account took, and restoring the
  * file again finishes the job.
  *
+ * Once a restore has gone through, this page never syncs again
+ * (syncEngine.holdUntilReload): its copy is older than the account's. So if
+ * writing this browser then fails and the file is restored again in the
+ * same page, a failure of that second try leaves sync paused too, and says
+ * the account still has the earlier restore.
+ *
  * A blob key the account has and the backup lacks is left alone: the app
  * can't tell what an unloaded tool starts from.
  */
@@ -47,6 +53,9 @@ export const RESTORE_NOT_CHANGED =
   "The backup couldn't reach your account, so nothing was restored. Your account and this browser are unchanged. Check your connection and try again.";
 export const RESTORE_PARTLY =
   "Only part of the backup reached your account. Restore the file again to finish.";
+/** Nothing reached the account, which still has a restore this page made before. */
+export const RESTORE_NOT_RESENT =
+  "The backup couldn't reach your account this time. Your account still has the backup you restored before, but this browser doesn't have it yet. Check your connection, then restore the file again.";
 
 export type AccountRestoreResult = { ok: true } | { ok: false; error: string };
 
@@ -173,7 +182,8 @@ function addBlob(blobs: Map<string, unknown>, storeKey: string, payload: unknown
  * Replace the owner's account with the backup's `keys`. Resolves ok once
  * the account holds the backup; sync then stays paused, and the caller
  * writes this browser's copy and reloads. Otherwise resolves with the error
- * to show, this browser's copy unwritten and sync running again.
+ * to show, this browser's copy unwritten and sync running again, unless an
+ * earlier restore in this page went through: then sync stays paused.
  *
  * A partial file (made while storage couldn't be read, lib/data/backup.ts)
  * speaks only for the keys it holds: a store whose key it lacks is left
@@ -212,10 +222,18 @@ export async function restoreBackupToAccount(
     if (!source) ownBlob(storeKey);
   });
 
+  // An earlier restore in this page already replaced the account. Its sync
+  // is held for the reload (resume() does nothing), and a failure now leaves
+  // the account with that restore, not unchanged.
+  const restoredBefore = syncEngine.isHeldUntilReload();
+  const resumeSync = () => {
+    if (!restoredBefore) syncEngine.resume();
+  };
+
   await syncEngine.pause();
   const session = syncEngine.session();
   if (!session) {
-    syncEngine.resume();
+    resumeSync();
     return { ok: false, error: RESTORE_NOT_SYNCING };
   }
   const { supabase, userId } = session;
@@ -302,12 +320,18 @@ export async function restoreBackupToAccount(
   } catch (err) {
     // eslint-disable-next-line no-console
     console.warn("[sync] restoring the backup to the account failed", err);
-    syncEngine.resume();
-    return { ok: false, error: changed ? RESTORE_PARTLY : RESTORE_NOT_CHANGED };
+    resumeSync();
+    const error = changed
+      ? RESTORE_PARTLY
+      : restoredBefore
+        ? RESTORE_NOT_RESENT
+        : RESTORE_NOT_CHANGED;
+    return { ok: false, error };
   }
-  // The account is the backup now: what each adapter knew of it is void.
-  // Sync stays paused until the reload.
-  syncEngine.forgetSyncState();
+  // The account is the backup now: what each adapter knew of it is void,
+  // and this page's copy must never sync again. Sync stays paused until the
+  // reload, whatever happens next.
+  syncEngine.holdUntilReload();
   rememberRestoredBlobs(unsent, { add: partial });
   return { ok: true };
 }

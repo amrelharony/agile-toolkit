@@ -18,6 +18,11 @@
  * edit, and a pull that finds no row sends nothing. The restore now lists
  * it, and its first pull after the reload sends it.
  *
+ * Once the account took the backup, the page that sent it never syncs
+ * again. When writing the browser then failed and the file was restored
+ * again in that page, a second try that failed resumed sync, and the page
+ * pushed its older stories back over the restored ones.
+ *
  * Only the Supabase client is a double: an in-memory user_state /
  * user_entities pair that stamps updated_at like the 0005 trigger.
  */
@@ -636,6 +641,73 @@ describe("when the owner's restore can't go through", () => {
     expect(stored(RESTORED_LIST)).toEqual([TOOL]);
     page.syncEngine.resume();
     page.syncEngine.stop();
+  });
+
+  /** The account took the backup, then writing this browser failed: the page never reloaded. */
+  async function restoredOnce() {
+    const old = await oldPage();
+    const backup = backupFile(old.page, {
+      [WS_KEY]: persistedWorkspace("Backup team", [
+        { id: "s1", title: "Backup s1", status: "todo" },
+      ]),
+    });
+    expect(await old.page.restoreBackupToAccount(backup.keys)).toEqual({ ok: true });
+    expect(old.cloud.liveStories()).toEqual(["Backup s1"]);
+    // This page still holds its own, older copy.
+    expect(
+      old.page.useWorkspaceStore.getState().stories.map((x) => (x as { title: string }).title)
+    ).toEqual(["Cloud s1"]);
+    return { ...old, backup };
+  }
+
+  /** Back online, the page edits, wakes and flushes; returns how many writes reached the account. */
+  async function syncAttempts(cloud: ReturnType<typeof makeCloud>, page: Page) {
+    const before = cloud.writes.length;
+    cloud.failing.clear();
+    await act(async () => {
+      page.useWorkspaceStore.getState().setTeamName("Edited after");
+      window.dispatchEvent(new Event("focus"));
+      await sleep(30);
+      await page.syncEngine.flushAllNow();
+    });
+    return cloud.writes.length - before;
+  }
+
+  const accountTeam = (cloud: ReturnType<typeof makeCloud>) =>
+    (cloud.userState.get(SCALARS_KEY)?.payload as { teamName: string }).teamName;
+
+  it("keeps sync held when a second try in the same page can't reach the account", async () => {
+    const { cloud, page, backup } = await restoredOnce();
+    cloud.failing.add("user_state");
+    cloud.failing.add("user_entities");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const retry = await page.restoreBackupToAccount(backup.keys);
+    // Not "unchanged": the account still has the first try.
+    expect(retry).toEqual({ ok: false, error: page.RESTORE_NOT_RESENT });
+
+    expect(await syncAttempts(cloud, page)).toBe(0);
+    expect(cloud.liveStories()).toEqual(["Backup s1"]);
+    expect(accountTeam(cloud)).toBe("Backup team");
+
+    // A try that goes through still finishes the job.
+    expect(await page.restoreBackupToAccount(backup.keys)).toEqual({ ok: true });
+    expect(cloud.liveStories()).toEqual(["Backup s1"]);
+    page.syncEngine.stop();
+    vi.restoreAllMocks();
+  });
+
+  it("keeps sync held when a second try only partly arrives", async () => {
+    const { cloud, page, backup } = await restoredOnce();
+    cloud.failing.add("user_entities");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const retry = await page.restoreBackupToAccount(backup.keys);
+    expect(retry).toEqual({ ok: false, error: page.RESTORE_PARTLY });
+
+    expect(await syncAttempts(cloud, page)).toBe(0);
+    expect(cloud.liveStories()).toEqual(["Backup s1"]);
+    expect(accountTeam(cloud)).toBe("Backup team");
+    page.syncEngine.stop();
+    vi.restoreAllMocks();
   });
 
   it("refuses when sync isn't running, so the restore can't be merged away later", async () => {

@@ -115,6 +115,8 @@ class SyncEngine {
   /** Set by pause(): nothing pulls, pushes or applies a realtime row until
    *  resume(). A restore replacing the account holds it (restore-account.ts). */
   private paused = false;
+  /** Set by holdUntilReload(): resume() no longer lifts the pause. */
+  private heldUntilReload = false;
   /** Pulls and pushes on the wire, so pause() can wait for them to land. */
   private inFlight = new Set<Promise<void>>();
 
@@ -357,9 +359,10 @@ class SyncEngine {
   /**
    * Sync again after pause(). Realtime rows that came meanwhile were
    * dropped, so every adapter pulls first; then what waited is pushed.
+   * Does nothing once holdUntilReload() has run.
    */
   resume(): void {
-    if (!this.paused) return;
+    if (!this.paused || this.heldUntilReload) return;
     this.paused = false;
     if (this.state.kind !== "running") return;
     void this.pullAll().then(() => {
@@ -370,12 +373,27 @@ class SyncEngine {
   }
 
   /**
-   * Forget what every adapter knew of the account (last pushed copies,
-   * server times, pending deletes), as on a change of user: after a restore
-   * replaced the account, none of it holds.
+   * A restore replaced the account under this page: forget what every
+   * adapter knew of it (last pushed copies, server times, pending deletes),
+   * as on a change of user, and keep sync paused until the page reloads.
+   * resume() no longer lifts the pause, and neither does a stop and start.
+   *
+   * This page's copy is older than the account's now. Synced again, with
+   * no baselines left, every entity it holds would read as an edit not yet
+   * sent and go back over the restored copies. Only the reload, which loads
+   * the restored copy, syncs again.
    */
-  forgetSyncState(): void {
+  holdUntilReload(): void {
+    this.paused = true;
+    this.heldUntilReload = true;
+    this.pushTimers.forEach((t) => clearTimeout(t));
+    this.pushTimers.clear();
     this.adapters.forEach((a) => a.resetSyncState?.());
+  }
+
+  /** Whether a restore has replaced the account under this page (holdUntilReload). */
+  isHeldUntilReload(): boolean {
+    return this.heldUntilReload;
   }
 
   // ───────── internals ─────────
