@@ -753,6 +753,23 @@ describe("live mode: walking the board", () => {
     expect(screen.queryByText(/Speaking now/)).toBeNull();
     expect(stored()).toEqual([]);
   });
+
+  // T023: the walk fills in the example's speaker, and "Add to the team"
+  // wrote that sample person into the real roster.
+  it("never offers to add the example's speaker to the team", () => {
+    useWorkspaceStore.setState({ teamMembers: [], standupEntries: [], stories: [] });
+    renderStandup();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start the standup" }));
+    expect(memberInput()).toHaveValue("Priya (PM)");
+    expect(screen.getByText("“Priya (PM)” isn’t on the team.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add to the team" })).toBeNull();
+
+    // Someone of the user's own still gets the offer while the example shows.
+    fireEvent.change(memberInput(), { target: { value: "Alice" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add to the team" }));
+    expect(ws().teamMembers.map((m) => m.name)).toEqual(["Alice"]);
+  });
 });
 
 describe("live mode: not in today's standup", () => {

@@ -958,6 +958,8 @@ describe("the example", () => {
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(screen.getByText(/a week of meetings' votes/)).toBeInTheDocument();
+    // A read-only preview's notice doesn't invite editing.
+    expect(screen.getByText("Example data.").parentElement).not.toHaveTextContent(/\bedit\b/i);
     expect(screen.getByTestId("quick-vote-verdict")).toHaveTextContent("Latest, Fist of five");
     expect(
       screen.getByText("Clear the example to run a round with your team.")

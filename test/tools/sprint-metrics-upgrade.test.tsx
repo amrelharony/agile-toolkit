@@ -556,6 +556,8 @@ describe("the example", () => {
     render(<SprintMetricsClient />);
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(screen.getByText("Example data.")).toBeInTheDocument();
+    // A read-only preview's notice doesn't invite editing.
+    expect(screen.getByText("Example data.").parentElement).not.toHaveTextContent(/\bedit\b/i);
     expect(screen.getAllByText(/Sprint 3/).length).toBeGreaterThan(0);
     expect(useWorkspaceStore.getState().sprints).toEqual([]);
     expect(useWorkspaceStore.getState().stories).toEqual([]);

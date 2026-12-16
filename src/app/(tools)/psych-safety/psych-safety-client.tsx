@@ -327,7 +327,7 @@ export function PsychSafetyClient() {
     >
       {preview && (
         <div>
-          <ExampleNotice onClear={() => setExample(null)} />
+          <ExampleNotice onClear={() => setExample(null)} readOnly />
           <p className="-mt-2 mb-4 text-xs text-sub">
             Example: a product team&apos;s two rounds, the second after an incident. It&apos;s a
             read-only preview: nothing is saved.

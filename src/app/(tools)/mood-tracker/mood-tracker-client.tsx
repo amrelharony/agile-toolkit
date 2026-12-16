@@ -394,7 +394,7 @@ export function MoodTrackerClient() {
     >
       {preview && (
         <div>
-          <ExampleNotice onClear={() => setExample(null)} />
+          <ExampleNotice onClear={() => setExample(null)} readOnly />
           <p className="-mt-2 mb-4 text-xs text-sub">
             Example: two weeks of anonymous pulses from a team of six, ending in three low days.
             It&apos;s a read-only preview: nothing is saved or sent.

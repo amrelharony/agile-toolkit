@@ -177,6 +177,8 @@ describe("Velocity example", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
 
     expect(screen.getByText("Example data.")).toBeInTheDocument();
+    // A read-only preview's notice doesn't invite editing.
+    expect(screen.getByText("Example data.").parentElement).not.toHaveTextContent(/\bedit\b/i);
     expect(screen.getByText(/A preview only: nothing in it is saved/)).toBeInTheDocument();
     const example = exampleSprints();
     for (const s of example.sprints) expect(screen.getByText(s.name)).toBeInTheDocument();

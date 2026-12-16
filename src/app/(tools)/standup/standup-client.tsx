@@ -659,6 +659,8 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
           choose(name, form.draft.date || today);
         }}
         onDateChange={(date) => choose(form.draft.member, date)}
+        // The walk fills in the example's speakers: they stay off the real team.
+        offerAddToRoster={!isExamplePerson(form.draft.member)}
       />
     </>
   );
