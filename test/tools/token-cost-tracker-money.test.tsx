@@ -12,6 +12,7 @@ import { todayLocalISO } from "@/lib/utils/formatters";
  * showed cents. All of them now go through one formatter (formatCostUsd,
  * the one the AI run panel uses for the same runs): sub-cent amounts keep
  * their digits, and only under a tenth of a cent does it say "<$0.001".
+ * The projection also says how many days of spend it extrapolates from.
  */
 
 const seen = vi.hoisted(() => ({
@@ -142,5 +143,41 @@ describe("Token-Cost Tracker: sub-cent spend keeps its digits", () => {
     );
     expect(seen.tooltipFormatter).toBeTypeOf("function");
     expect(seen.tooltipFormatter!(0.0007 + 0.0011 + 0.0006)).toBe("$0.0024");
+  });
+});
+
+/** The projection card's line under the value. */
+const projectionNote = () =>
+  (screen.getByText("Projected next 30d", { selector: "div" }).nextElementSibling as HTMLElement)
+    .nextElementSibling?.textContent ?? null;
+const daysAgo = (n: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return todayLocalISO(d);
+};
+
+describe("Token-Cost Tracker: the projection says what it's based on", () => {
+  it("one day of spend says 'based on 1 day'", () => {
+    useWorkspaceStore.setState({ tokenSpend: [row("a", 0.0024)] });
+    render(<TokenCostTrackerClient />);
+    expect(kpi("Projected next 30d")).toBe("$0.072");
+    expect(projectionNote()).toBe("based on 1 day");
+  });
+
+  it("counts the days from the earliest entry in the last 30 days", () => {
+    useWorkspaceStore.setState({
+      tokenSpend: [{ ...row("a", 2), date: daysAgo(3) }, row("b", 2)],
+    });
+    render(<TokenCostTrackerClient />);
+    // $4 over 4 days, times 30.
+    expect(kpi("Projected next 30d")).toBe("$30.00");
+    expect(projectionNote()).toBe("based on 4 days");
+  });
+
+  it("says nothing when there's no spend in the last 30 days", () => {
+    useWorkspaceStore.setState({ tokenSpend: [{ ...row("a", 2), date: daysAgo(45) }] });
+    render(<TokenCostTrackerClient />);
+    expect(kpi("Projected next 30d")).toBe("$0");
+    expect(projectionNote()).toBeNull();
   });
 });

@@ -262,9 +262,14 @@ export function TokenCostTrackerClient() {
   // = $250 — comfortably under a $1000 monthly budget — even though
   // the actual annualised burn would be ~$1500. Compute days-observed
   // from the earliest entry in the window (capped at 30), and
-  // extrapolate per-day-rate × 30.
-  const projected = useMemo(() => {
-    if (last30Spend === 0) return 0;
+  // extrapolate per-day-rate × 30. `daysObserved` goes out with it so the
+  // KPI can say what the projection rests on (audit E07 / T090: one day of
+  // spend times 30 looked like a month's evidence).
+  const { projected, daysObserved } = useMemo((): {
+    projected: number;
+    daysObserved: number | null;
+  } => {
+    if (last30Spend === 0) return { projected: 0, daysObserved: null };
     // BUG-RD3-token-cost-tracker-3a: use the SAME local-day string
     // filter as `last30Spend` above. The prior code switched to
     // `Date.parse(x.date)` UTC milliseconds vs `cutoffDate.getTime()`
@@ -283,7 +288,7 @@ export function TokenCostTrackerClient() {
     const dateStrings = list
       .filter((x) => Number.isFinite(x.costUsd) && x.date >= cutoff && x.date <= today)
       .map((x) => x.date);
-    if (dateStrings.length === 0) return last30Spend;
+    if (dateStrings.length === 0) return { projected: last30Spend, daysObserved: null };
     const earliestStr = dateStrings.reduce((min, d) => (d < min ? d : min), dateStrings[0]);
     // Parse the earliest local date string as a local Date (not UTC), then
     // compare against local "today" so the day-count is in the user's wall
@@ -301,7 +306,7 @@ export function TokenCostTrackerClient() {
       30,
       Math.max(1, Math.floor((Date.now() - earliestMs) / (1000 * 60 * 60 * 24)) + 1)
     );
-    return (last30Spend / daysObserved) * 30;
+    return { projected: (last30Spend / daysObserved) * 30, daysObserved };
   }, [last30Spend, list]);
   const overBudget = projected > cfg.monthlyBudgetUsd;
 
@@ -353,6 +358,11 @@ export function TokenCostTrackerClient() {
           <KPI
             label="Projected next 30d"
             value={formatCostUsd(projected)}
+            note={
+              daysObserved !== null
+                ? `based on ${daysObserved} ${daysObserved === 1 ? "day" : "days"}`
+                : undefined
+            }
             tone={overBudget ? "danger" : "default"}
           />
           <KPI label="Monthly budget" value={formatCostUsd(cfg.monthlyBudgetUsd)} tone="ok" />
@@ -560,10 +570,13 @@ export function TokenCostTrackerClient() {
 function KPI({
   label,
   value,
+  note,
   tone = "default",
 }: {
   label: string;
   value: string;
+  /** A line under the value, e.g. what a projection is based on. */
+  note?: string;
   tone?: "default" | "ok" | "danger";
 }) {
   const colorClass =
@@ -572,6 +585,7 @@ function KPI({
     <div className="rounded-md border border-border bg-surface-deep p-3">
       <div className="text-xs text-sub uppercase tracking-wider">{label}</div>
       <div className={`text-xl font-semibold mt-1 font-data ${colorClass}`}>{value}</div>
+      {note && <div className="mt-0.5 text-xs text-sub">{note}</div>}
     </div>
   );
 }
