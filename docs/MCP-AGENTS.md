@@ -590,7 +590,7 @@ The check in progress (`current`, the draft), the saved checks (`history`) and t
   - `dimensions` are `{key, name, custom, description?}`: a built-in's key is its name, a custom one's its `custom-…` id.
   - `history` runs oldest first by date: `{id, label, sprintName, sprintId, date, scores, customScores, health, trends, source, responses, reds[{key, name, sent}]}`. Quote its `trends`, not the stored `scores[].trend`, which reads `same` where there was nothing to compare.
 - **`set_sprint`** (write) `{sprintId | null}` — the shared sprint the check is for, which Sprint Comparison reads; `null` clears the sprint and its name. `set_sprint_name` `{sprintName}` names a check for a team without shared sprints.
-- **`set_dimension`** (write) `{dimension, light?, note?, votes?}` — `dimension` is a built-in name or a custom dimension's key or name. `note` (≤500, `''` clears) is what the team said. `votes {green, yellow, red}` are counts, from 3 votes; they set the light unless `light` is given: their mean of green 1, yellow ½ and red 0 is green from 0.75, red below 0.25, yellow between. A `trend` is ignored. Returns `{set: true, key, light, lightFromVotes?, trendIgnored?}`, or `{set: false, reason}` (unknown or archived dimension, nothing to set, fewer than 3 votes).
+- **`set_dimension`** (write) `{dimension, light?, note?, votes?}` — `dimension` is a built-in name or a custom dimension's key or name. `note` (≤500, `''` clears) is what the team said. `votes {green, yellow, red}` are anonymous counts, from 3 votes, counted from paper slips and never a show of hands (as on the page, so nobody's vote is seen); they set the light unless `light` is given: their mean of green 1, yellow ½ and red 0 is green from 0.75, red below 0.25, yellow between. A `trend` is ignored. Returns `{set: true, key, light, lightFromVotes?, trendIgnored?}`, or `{set: false, reason}` (unknown or archived dimension, nothing to set, fewer than 3 votes).
 - **`save_check`** (write) `{date?}` — saves the draft and starts a new one. Refused while a dimension is unrated: `{saved: false, unrated: [names]}`. `date` backdates, never into the future; over MCP the server's day plus one is accepted, so pass the user's local date. Returns `{saved: true, id, date, health, checkCount}`.
 - **`remove_check`** `{id}`, **`add_dimension`** `{name, description?}` (naming an archived dimension restores it) and **`archive_dimension`** `{id}` (key or name; built-ins can't be archived, and saved checks keep its lights). **`reset`** asks for confirmation and clears the draft and every saved check; the team's own dimensions stay.
 
@@ -619,7 +619,7 @@ Named check-ins and anonymous pulses (how many picked each face on a day) count 
 - **`remove`** `{memberId, date}` and **`remove_pulse`** `{id}` take entries out. The page offers Undo; an agent's removal is final.
 
 ```jsonc
-// Rate a dimension from a show of hands, then try to save the check
+// Rate a dimension from counted paper slips, then try to save the check
 {"method":"tools/call","params":{"name":"tool.health_check.set_dimension","arguments":{"dimension":"Speed","votes":{"green":0,"yellow":2,"red":5},"note":"Waiting on QA"}}}
 // → {"set": true, "key": "Speed", "light": "red", "lightFromVotes": "red"}
 {"method":"tools/call","params":{"name":"tool.health_check.save_check","arguments":{}}}

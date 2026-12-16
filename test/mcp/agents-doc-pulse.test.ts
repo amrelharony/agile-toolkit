@@ -164,6 +164,19 @@ describe("MCP-AGENTS.md: the pulse tools' minimums", () => {
     expect(HEALTH).toContain(`fewer than ${MIN_SAMPLE.anonymous} votes`);
   });
 
+  it("Health Check: an agent's anonymous votes are paper slips, never a show of hands", () => {
+    // The page's Vote anonymously round asks for paper slips: so do the verb and its doc.
+    const verb = registry.get("tool.health_check.set_dimension");
+    expect(verb?.description).toMatch(
+      /anonymous vote counts \{green, yellow, red\} from paper slips, never a show of hands/
+    );
+    expect(HEALTH).toMatch(
+      /anonymous counts, from 3 votes, counted from paper slips and never a show of hands/
+    );
+    expect(DOC).toMatch(/\/\/ Rate a dimension from counted paper slips/);
+    expect(DOC).not.toMatch(/Rate a dimension from a show of hands/);
+  });
+
   it("Psych Safety: results and people from five, a fall over ANOMALY_DROP", () => {
     expect(PSYCH).toContain(`results show from ${PSYCH_SAFETY_MIN_RESPONSES} responses`);
     expect(PSYCH).toContain(`at least ${PSYCH_SAFETY_MIN_RESPONSES} people`);
