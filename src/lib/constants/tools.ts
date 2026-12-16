@@ -1417,7 +1417,6 @@ export const tools: ToolDefinition[] = [
     analyticsFeatures: ["forecast", "anti-pattern"],
     audience: "engineering-leader",
     analyticsTier: 1,
-    predictedDefaults: [{ field: "errorBudgetMinutes", description: "99.9% over 30 days" }],
     crossToolSubscriptions: [
       { kinds: ["incident.opened", "incident.resolved"], reason: "SLO burn driven by incidents" },
     ],

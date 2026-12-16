@@ -157,12 +157,6 @@ export function bootstrapPredictions(): void {
     };
   });
 
-  // ── slo-builder ──────────────────────────────────────────────────────
-  registerPredictor<number>("slo-builder", "errorBudgetMinutes", () => {
-    // Default for a 99.9% SLO over a 30-day window: 43.2 minutes/month.
-    return { value: 43, confidence: "medium", source: "99.9% SLO over 30-day window" };
-  });
-
   // ── sprint-goal ──────────────────────────────────────────────────────
   registerPredictor<number>("sprint-goal", "successThresholdPct", (ctx) => {
     const completed = ctx.workspace.sprints.filter(

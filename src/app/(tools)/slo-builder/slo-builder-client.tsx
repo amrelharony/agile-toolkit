@@ -9,7 +9,6 @@ import { ActionRow } from "@/components/shared/action-row";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { CalloutAlert } from "@/components/shared/callout-alert";
-import { SmartInput } from "@/components/shared/smart-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,7 +29,6 @@ import {
   forecastBayesianHolt,
   bayesianForecastConfidence,
 } from "@/lib/analytics/forecasting-bayesian";
-import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { generateSloPrompts } from "@/lib/ai-prompts/slo-builder";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -110,15 +108,27 @@ function sloDraftErrors(d: SloDraft): string[] {
   const errors: string[] = [];
   if (!d.name.trim()) errors.push("Name is required.");
   if (!d.sliDescription.trim()) errors.push("SLI description is required.");
-  const target = Number(d.targetPct);
-  if (!d.targetPct.trim() || !Number.isFinite(target) || target < 0 || target > 100) {
+  if (draftTargetPct(d) === null) {
     errors.push("Target must be a percentage from 0 to 100, e.g. 99.9.");
   }
-  const windowDays = Number(d.windowDays);
-  if (!d.windowDays.trim() || !Number.isFinite(windowDays) || windowDays < 1) {
+  if (draftWindowDays(d) === null) {
     errors.push("Window must be at least 1 day.");
   }
   return errors;
+}
+
+/** The draft's target as a percentage from 0 to 100, or null while it isn't one. */
+function draftTargetPct(d: SloDraft): number | null {
+  const target = Number(d.targetPct);
+  return d.targetPct.trim() && Number.isFinite(target) && target >= 0 && target <= 100
+    ? target
+    : null;
+}
+
+/** The draft's window in days (1 or more), or null while it isn't one. */
+function draftWindowDays(d: SloDraft): number | null {
+  const windowDays = Number(d.windowDays);
+  return d.windowDays.trim() && Number.isFinite(windowDays) && windowDays >= 1 ? windowDays : null;
 }
 
 /**
@@ -142,7 +152,7 @@ function burnDraftErrors(d: BurnDraft): string[] {
  * Window-minutes × (1 - target). Example: 99.9 % over 30 days =>
  * 30 × 24 × 60 × 0.001 = 43.2 minutes/month.
  */
-function budgetMinutes(slo: SloDefinition): number {
+function budgetMinutes(slo: Pick<SloDefinition, "target" | "windowDays">): number {
   // Defensive against bad inputs that could sneak in via JSON import or
   // a future UI bug: negative window days, NaN target, target >1 or <0.
   // Any of those used to produce nonsensical budgets (negative budget,
@@ -153,6 +163,45 @@ function budgetMinutes(slo: SloDefinition): number {
   const allowable = 1 - target;
   return Math.max(0, windowMinutes * allowable);
 }
+
+/**
+ * The usual starting pair, offered as a preset that sets both fields, so
+ * what the button names is what the form then holds. It replaced a
+ * "Predicted: 43" chip from a constant predictor that kept the typed window
+ * and back-derived the target from 43 minutes: 99.6 % on a 7-day window,
+ * 100 % (no budget at all) on 60 days or more, 99.9 % over a typed 99.99.
+ */
+const SLO_PRESET = { targetPct: "99.9", windowDays: "30" } as const;
+
+/** Minutes to one decimal, as the snapshot shows a budget; a budget too
+ * small for that still reads as more than nothing. */
+function minutesWords(min: number): string {
+  return min > 0 && min < 0.05 ? "under 0.1" : min.toFixed(1);
+}
+
+/**
+ * What the draft's target and window allow, as "Add SLO" would save them
+ * (whole days): "Budget: 4.3 min over 30 days". Empty while either field
+ * isn't valid yet.
+ */
+function draftBudgetWords(d: SloDraft): { text: string; none: boolean } {
+  const targetPct = draftTargetPct(d);
+  const windowDays = draftWindowDays(d);
+  if (targetPct === null || windowDays === null) return { text: "", none: false };
+  const days = Math.floor(windowDays);
+  const minutes = budgetMinutes({ target: targetPct / 100, windowDays: days });
+  const text = `Budget: ${minutesWords(minutes)} min over ${days} ${days === 1 ? "day" : "days"}`;
+  return minutes === 0
+    ? { text: `${text}. A 100% target allows no errors at all.`, none: true }
+    : { text, none: false };
+}
+
+const PRESET_LABEL = `Use ${SLO_PRESET.targetPct}% over ${SLO_PRESET.windowDays} days (${minutesWords(
+  budgetMinutes({
+    target: Number(SLO_PRESET.targetPct) / 100,
+    windowDays: Number(SLO_PRESET.windowDays),
+  })
+)} min)`;
 
 /**
  * Parse a YYYY-MM-DD string as midnight in the user's *local* timezone.
@@ -429,10 +478,7 @@ export function SloBuilderClient() {
     };
   }, [state.slos, state.burns]);
 
-  // ── Smart-default predictor for the suggested error budget ──────────────
-  // Predictor returns a target budget (minutes) for a 99.9% / 30d SLO.
-  // Accepting fills both target % and window days that produce that budget.
-  const budgetPrediction = usePredictedDefault<number>("slo-builder", "errorBudgetMinutes", 0);
+  const budgetPreview = draftBudgetWords(sloDraft);
 
   const promptConfig = useMemo(
     () => ({
@@ -548,35 +594,32 @@ export function SloBuilderClient() {
                 placeholder="30"
               />
             </div>
-            {/* Suggested error budget chip — translates the predicted budget
-                (in minutes) into the matching target%/window-days pair.
-                Window is fixed at 30 days here because the default predictor
-                returns ~43min for 99.9 % over 30d; we derive target% from the
-                budget to keep the trio internally consistent. */}
-            <SmartInput<number>
-              predicted={budgetPrediction}
-              onAccept={(budgetMinutes) => {
-                // BUG-T8-slo-builder-1: honour the user's typed
-                // windowDays. The previous hard-coded `30` silently
-                // overwrote what the user had typed (e.g., a 7-day
-                // window) and back-derived targetPct against the wrong
-                // denominator. Fall back to 30 only when the field is
-                // blank/invalid.
-                const typedWindow = parseInt(sloDraft.windowDays, 10);
-                const windowDays =
-                  Number.isFinite(typedWindow) && typedWindow > 0 ? typedWindow : 30;
-                const totalMinutes = windowDays * 24 * 60;
-                const targetPct =
-                  totalMinutes > 0 ? (1 - budgetMinutes / totalMinutes) * 100 : 99.9;
-                setSloDraft((d) => ({
-                  ...d,
-                  // Round to one decimal so 99.9 stays 99.9, not 99.90046…
-                  targetPct: (Math.round(targetPct * 10) / 10).toString(),
-                  windowDays: windowDays.toString(),
-                }));
-              }}
-              render={({ chip }) => <div>{chip}</div>}
-            />
+            {/* The budget the two fields allow, live, and a preset that sets
+                both of them to the usual pair. */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p
+                id="slo-budget-preview"
+                aria-live="polite"
+                className={`text-xs ${budgetPreview.none ? "text-warning" : "text-sub"}`}
+              >
+                {budgetPreview.text}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setSloDraft((d) => ({
+                    ...d,
+                    targetPct: SLO_PRESET.targetPct,
+                    windowDays: SLO_PRESET.windowDays,
+                  }))
+                }
+                className="max-w-full whitespace-normal"
+              >
+                {PRESET_LABEL}
+              </Button>
+            </div>
             <div>
               <Label htmlFor="slo-desc" className="text-xs text-sub">
                 Description (optional)
