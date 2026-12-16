@@ -78,6 +78,18 @@ describe("guessing a work type", () => {
     expect(guessWorkType(story("h", { title: "Checkout with Apple Pay" }))).toBeNull();
   });
 
+  it("reads a feature from its tags, after every other kind's", () => {
+    expect(guessWorkType(story("a", { tags: ["Feature"] }))).toEqual({
+      type: "feature",
+      by: "tag",
+    });
+    expect(guessWorkType(story("b", { tags: ["enhancement"] }))?.type).toBe("feature");
+    expect(guessWorkType(story("c", { tags: ["feature", "refactor"] }))?.type).toBe("debt");
+    expect(guessWorkType(story("d", { title: "Fix the login", tags: ["feature"] }))?.type).toBe(
+      "defect"
+    );
+  });
+
   it("reads a card by where it came from only (cards have no tags)", () => {
     expect(guessWorkType(card("c1", { sourceRef: { tool: "risk-register", id: "r" } }))).toEqual({
       type: "risk",

@@ -9,10 +9,13 @@
  *   1. the type set on it (`workType`);
  *   2. stories: `storyKind(story) === "fix"` (lib/stories/kind, the rule
  *      release notes use) is a defect;
- *   3. stories: its tags (cards have none);
+ *   3. stories: its tags (cards have none), a feature's too ("feature",
+ *      "enhancement");
  *   4. where it was sent from (`sourceRef.tool`), for stories and cards;
  *   5. otherwise not sorted. Title words are only read by the "Sort by
- *      keywords" fallback (`keywordWorkType`), never to count a row.
+ *      keywords" fallback (`keywordWorkType`), never to count a row. No
+ *      rule calls a row a feature for want of another kind, so an untagged
+ *      feature stays not sorted: the headline says how many are.
  *
  * Failure demand: a `demand` set on the row wins; else a defect (set or
  * guessed) is failure demand; else a reopened item (a move out of Done) is.
@@ -69,10 +72,12 @@ export function isStoryRow(row: Story | KanbanCard): row is Story {
   return !("column" in row) || (row as { column?: unknown }).column === undefined;
 }
 
+// A feature tag comes last: a story tagged "feature" and "refactor" is debt.
 const TAG_RULES: readonly { type: WorkType; tags: readonly string[] }[] = [
   { type: "defect", tags: ["defect", "hotfix", "incident"] },
   { type: "debt", tags: ["debt", "tech-debt", "refactor", "cleanup", "upgrade"] },
   { type: "risk", tags: ["risk", "security", "compliance", "spike", "vuln"] },
+  { type: "feature", tags: ["feature", "enhancement"] },
 ];
 
 const SOURCE_RULES: readonly { type: WorkType; tools: readonly string[] }[] = [
