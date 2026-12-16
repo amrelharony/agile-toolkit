@@ -358,6 +358,43 @@ async function openToolThenSync(): Promise<Tab> {
   return tab;
 }
 
+/**
+ * A page load where Team Mixer is open while sync is off (signed out): the
+ * tool reads its saved copy; `start` signs in later in the same page.
+ */
+async function toolOpenSyncOff() {
+  vi.resetModules();
+  const { syncEngine } = await import("@/lib/sync/engine");
+  const { _debugListAdapters } = await import("@/lib/sync/register");
+  const fake = fakeSupabase();
+  const mixer = await import("@/lib/team-mixer/store");
+  await vi.waitFor(() => expect(_debugListAdapters().blobs).toContain(KEY));
+  await mixer.loadMixer();
+  const tab = { mixer, sync: syncEngine, receive: fake.receive };
+  tabs.push(tab);
+  return {
+    tab,
+    start: async () => {
+      await syncEngine.start(fake.client, "owner-1");
+      await settle();
+    },
+  };
+}
+
+/** Writes under `key` fail as a full localStorage does; other keys save. */
+function storageFullFor(key: string) {
+  const setItem = Storage.prototype.setItem;
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  return vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+    this: Storage,
+    k: string,
+    v: string
+  ) {
+    if (k === key) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    setItem.call(this, k, v);
+  });
+}
+
 describe("a key recorded as edited while sync was off, with nothing stored under it", () => {
   // The record outlives the edits it describes when the key goes without it
   // (a restored backup that lacks the tool, a signed-out save that didn't
@@ -375,7 +412,7 @@ describe("a key recorded as edited while sync was off, with nothing stored under
     expect(cloud.rows.has(KEY)).toBe(false);
   });
 
-  it("is cleared when the key goes while the merged copy waits to be sent", async () => {
+  it("is cleared when the key goes while the signed-out copy waits to be sent", async () => {
     // Signed out, this browser saved Team Mixer; the account has no row.
     saveHere({ title: "Signed out" });
     localStorage.setItem(UNSYNCED, JSON.stringify([KEY]));
@@ -444,6 +481,37 @@ describe("a key recorded as edited while sync was off, with nothing stored under
     expect(cloudRow()).toEqual(phone);
     expect(title(a)).toBe("From the phone");
     expect(a.mixer.readMixer().size).toBe(6);
+    expect(localStorage.getItem(UNSYNCED)).toBeNull();
+  });
+
+  it("CONTROL: a signed-out edit that didn't fit in storage is merged and sent at sign-in", async () => {
+    // Nothing is stored under the key here either, but the store is not in
+    // step with storage (its write failed), so its copy is this browser's
+    // own and goes out, merged with the account's row.
+    phoneSaves({ title: "From the phone", size: 6, hosts: ["Ann"] });
+    const { tab, start } = await toolOpenSyncOff();
+    const full = storageFullFor(KEY);
+    tab.mixer.updateMixer((s) => ({ ...s, title: "Offline, full", hosts: ["Bo"] }));
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(localStorage.getItem(UNSYNCED)).toContain(KEY);
+
+    await start();
+    await tab.sync.flushAllNow();
+    full.mockRestore();
+    expect(cloudTitle()).toBe("Offline, full");
+    expect((cloudRow().payload as MixerState).hosts).toEqual(["Bo", "Ann"]);
+    expect(localStorage.getItem(UNSYNCED)).toBeNull();
+  });
+
+  it("CONTROL: a signed-out edit that didn't fit in storage is sent at sign-in when the account has no row", async () => {
+    const { tab, start } = await toolOpenSyncOff();
+    const full = storageFullFor(KEY);
+    tab.mixer.updateMixer((s) => ({ ...s, title: "Offline, full" }));
+
+    await start();
+    await tab.sync.flushAllNow();
+    full.mockRestore();
+    expect(cloudTitle()).toBe("Offline, full");
     expect(localStorage.getItem(UNSYNCED)).toBeNull();
   });
 

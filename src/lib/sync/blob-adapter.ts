@@ -32,7 +32,10 @@ import {
  * load. A recorded key is reconciled on its first pull/push of the page
  * session — the cloud row is fetched and `mergeBlobPayloads(local, cloud)`
  * pushed — instead of "remote wins" (a fresh load) or "local wins" (a
- * still-dirty tab), either of which loses one side's rows.
+ * still-dirty tab), either of which loses one side's rows. A store that
+ * follows this browser's tabs, in step, with nothing stored under its key
+ * has no edits of its own left to merge: it takes the account's row as it
+ * is (if any) and the record is cleared without a push.
  */
 
 interface BlobAdapterOptions {
