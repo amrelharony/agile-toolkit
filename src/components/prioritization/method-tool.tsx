@@ -48,6 +48,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ScaleValue } from "@/components/shared/scale-picker";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -979,21 +980,24 @@ export function MethodTool({ config }: { config: MethodToolConfig }) {
         {hasExampleItems(rows) && <ExampleNotice onClear={actions.clearExample} />}
 
         <SectionCard title={config.addTitle ?? `Add ${config.noun.one}`} icon={Plus}>
-          <ItemForm
-            form={form}
-            submitLabel={config.submitLabel ?? "Add & score"}
-            submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-            footer={<ImportFromBacklog link={backlog} onRoutedToEdit={focusEditor} />}
-          >
-            <DraftFields
-              config={config}
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <ItemForm
               form={form}
-              custom={held ? customOf(m, held) : undefined}
-              size="md"
-              item={pending ?? undefined}
-              titleRef={refFor(ADD_TITLE)}
-            />
-          </ItemForm>
+              submitLabel={config.submitLabel ?? "Add & score"}
+              submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+              footer={<ImportFromBacklog link={backlog} onRoutedToEdit={focusEditor} />}
+            >
+              <DraftFields
+                config={config}
+                form={form}
+                custom={held ? customOf(m, held) : undefined}
+                size="md"
+                item={pending ?? undefined}
+                titleRef={refFor(ADD_TITLE)}
+              />
+            </ItemForm>
+          </ReadyFieldset>
         </SectionCard>
 
         {BeforeList && ranked.length > 0 && <BeforeList rows={ranked} />}
