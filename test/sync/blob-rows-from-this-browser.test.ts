@@ -97,6 +97,8 @@ interface Tab {
   sync: (typeof import("@/lib/sync/engine"))["syncEngine"];
   /** Realtime hands this tab a user_state row. */
   receive: (row: Row) => void;
+  /** The store keys this tab has pulled, one entry per pull. */
+  selects: string[];
 }
 
 const tabs: Tab[] = [];
@@ -119,7 +121,7 @@ async function openTab({ open = true } = {}): Promise<Tab> {
   await vi.waitFor(() => expect(fake.selects).toContain(KEY));
   await settle();
   if (open) await mixer.loadMixer();
-  const tab = { mixer, sync: syncEngine, receive: fake.receive };
+  const tab = { mixer, sync: syncEngine, receive: fake.receive, selects: fake.selects };
   tabs.push(tab);
   return tab;
 }
@@ -353,7 +355,7 @@ async function openToolThenSync(): Promise<Tab> {
   await mixer.loadMixer();
   await syncEngine.start(fake.client, "owner-1");
   await settle();
-  const tab = { mixer, sync: syncEngine, receive: fake.receive };
+  const tab = { mixer, sync: syncEngine, receive: fake.receive, selects: fake.selects };
   tabs.push(tab);
   return tab;
 }
@@ -370,7 +372,7 @@ async function toolOpenSyncOff() {
   const mixer = await import("@/lib/team-mixer/store");
   await vi.waitFor(() => expect(_debugListAdapters().blobs).toContain(KEY));
   await mixer.loadMixer();
-  const tab = { mixer, sync: syncEngine, receive: fake.receive };
+  const tab = { mixer, sync: syncEngine, receive: fake.receive, selects: fake.selects };
   tabs.push(tab);
   return {
     tab,
@@ -525,5 +527,113 @@ describe("a key recorded as edited while sync was off, with nothing stored under
     expect(cloudTitle()).toBe("Signed out");
     expect((cloudRow().payload as MixerState).hosts).toEqual(["Bo", "Ann"]);
     expect(localStorage.getItem(UNSYNCED)).toBeNull();
+  });
+});
+
+/** The tab's push waits for its debounce: held here, it goes out only at flushAllNow. */
+function holdPushes(tab: Tab) {
+  vi.spyOn(tab.sync, "scheduleFlush").mockImplementation(() => {});
+}
+
+describe("another device's row, while another tab holds an edit not sent yet", () => {
+  // Tab A applied the phone's row, then the owner edited; A's push waits for
+  // its debounce. A tab with nothing of its own to send then applied the
+  // phone's row (its first pull, a wake pull, a realtime row): that saved
+  // the row over A's edit in localStorage, A took the copy, and A's push
+  // found nothing new to send. The edit was gone from the page, storage and
+  // the account.
+
+  /** Tab A shows the phone's row, then the owner edits it there. */
+  async function editedAfterThePhone(): Promise<Tab> {
+    phoneSaves({ title: "Phone" });
+    const a = await openTab({ open: false });
+    holdPushes(a);
+    await a.mixer.loadMixer();
+    expect(title(a)).toBe("Phone");
+    edit(a, "Mine");
+    expect(storedTitle()).toBe("Mine");
+    return a;
+  }
+
+  it("keeps the edit when a new tab pulls the phone's row before its tool opens", async () => {
+    const a = await editedAfterThePhone();
+    const before = localStorage.getItem(KEY);
+    const b = await openTab({ open: false });
+    tellOtherTabs(before);
+    expect(storedTitle()).toBe("Mine");
+    expect(title(a)).toBe("Mine");
+
+    await a.sync.flushAllNow();
+    expect(cloudTitle()).toBe("Mine");
+    await b.mixer.loadMixer();
+    expect(title(b)).toBe("Mine");
+  });
+
+  it("keeps the edit when a new tab with its tool open pulls the phone's row", async () => {
+    const a = await editedAfterThePhone();
+    const before = localStorage.getItem(KEY);
+    const b = await openTab();
+    tellOtherTabs(before);
+    expect(storedTitle()).toBe("Mine");
+    expect(title(a)).toBe("Mine");
+    expect(title(b)).toBe("Mine");
+
+    await a.sync.flushAllNow();
+    await b.sync.flushAllNow();
+    expect(cloudTitle()).toBe("Mine");
+  });
+
+  it("keeps the edit when a tab that missed the phone's row pulls it as it wakes", async () => {
+    const [a, b] = await twoTabs();
+    holdPushes(a);
+    phoneSaves({ title: "Phone" });
+    // Realtime brings the phone's row to tab A only: tab B's connection had dropped.
+    let before = localStorage.getItem(KEY);
+    a.receive(cloudRow());
+    tellOtherTabs(before);
+    expect(title(b)).toBe("Phone");
+    edit(a, "Mine");
+    expect(title(b)).toBe("Mine");
+
+    // Tab B comes to the front: its wake pull runs at once.
+    before = localStorage.getItem(KEY);
+    const pulls = b.selects.length;
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(b.selects.length).toBe(pulls + 1));
+    await settle();
+    tellOtherTabs(before);
+    expect(storedTitle()).toBe("Mine");
+    expect(title(a)).toBe("Mine");
+    expect(title(b)).toBe("Mine");
+
+    await a.sync.flushAllNow();
+    expect(cloudTitle()).toBe("Mine");
+  });
+
+  it("CONTROL: with nothing left to send in tab A, a new tab takes the phone's newer row and A follows", async () => {
+    const a = await editedAfterThePhone();
+    await a.sync.flushAllNow();
+    expect(cloudTitle()).toBe("Mine");
+    phoneSaves({ title: "Phone again" });
+
+    const before = localStorage.getItem(KEY);
+    await openTab({ open: false });
+    tellOtherTabs(before);
+    expect(storedTitle()).toBe("Phone again");
+    expect(title(a)).toBe("Phone again");
+  });
+
+  it("CONTROL: a tab gone before its push went out holds the key only for a while", async () => {
+    const a = await editedAfterThePhone();
+    // Long after tab A's last stamp (closed inside its debounce, say).
+    const { PENDING_FOR_MS } = await import("@/lib/sync/pending-blobs");
+    const now = Date.now.bind(Date);
+    vi.spyOn(Date, "now").mockImplementation(() => now() + PENDING_FOR_MS);
+
+    const before = localStorage.getItem(KEY);
+    await openTab({ open: false });
+    tellOtherTabs(before);
+    expect(storedTitle()).toBe("Phone");
+    expect(title(a)).toBe("Phone");
   });
 });
