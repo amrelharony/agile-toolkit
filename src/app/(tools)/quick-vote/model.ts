@@ -29,6 +29,7 @@ import { readSheetId } from "@/lib/quick-vote/sheets";
 import { isPresetId, presetById, type PresetId } from "@/lib/quick-vote/presets";
 import { pinnedOnLine } from "@/lib/quick-vote/backdrop-ids";
 import {
+  blockLine,
   choiceLeaders,
   gridLayoutOf,
   normalizeRoundResult,
@@ -119,7 +120,11 @@ export function savedFromRound(
   return saved;
 }
 
-/** A short headline for a result, as a sentence: "Average 3.4 of 5", "Most picked: Cafe (4)". */
+/**
+ * A short headline for a result, as a sentence: "Average 3.4 of 5", "Most
+ * picked: Cafe (4)". A fist of five with anyone under 3 leads with its
+ * blocks and votes under 3: "1 block · 2 full support · average 3.3 of 5".
+ */
 export function resultHeadline(saved: SavedResult): string {
   const r = saved.result;
   switch (resultKind(r)) {
@@ -127,9 +132,11 @@ export function resultHeadline(saved: SavedResult): string {
       const s = r as StoredScaleResult;
       const mean = scaleMean(s);
       const top = s.scale.points[s.scale.points.length - 1]?.value;
-      return mean === null
-        ? "Too few answers to show"
-        : `Average ${Math.round(mean * 10) / 10} of ${top}`;
+      if (mean === null) return "Too few answers to show";
+      const average = `${Math.round(mean * 10) / 10} of ${top}`;
+      const d = s.questions[0]?.distribution ?? [];
+      const block = blockLine(saved.presetId, s.scale.points, d);
+      return block ? `${block} · average ${average}` : `Average ${average}`;
     }
     case "choice": {
       const { texts, total } = choiceLeaders(r as StoredChoiceResult);

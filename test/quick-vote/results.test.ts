@@ -261,6 +261,39 @@ describe("reading a result", () => {
     expect(showsAgreement(saved(scaleResult("roti", [0, 0, 0, 3, 3]), "roti"))).toBe(false);
   });
 
+  it("says a fist of five's blocks and votes under 3 first, never only its support (T121)", () => {
+    const fist = (counts: number[]) => saved(scaleResult("fist-of-five", counts), "fist-of-five");
+    // One fist and two fives: the average and the most-given answer alone read as support.
+    const blocked = fist([1, 0, 0, 0, 0, 2]);
+    expect(resultSummary(blocked)).toBe(
+      "3 people answered: 1 block · 2 full support. Average 3.3 of 5; most said 5: Full support (2)."
+    );
+    expect(latestVerdict([blocked])).toBe(
+      "Latest, Fist of five: “How much do you support this plan?”. 3 people answered: 1 block · 2 full support. Average 3.3 of 5; most said 5: Full support (2)."
+    );
+    expect(resultSummary(fist([2, 0, 0, 1, 0, 1]))).toMatch(
+      /^4 people answered: 2 blocks · 1 full support\. Average 2 of 5;/
+    );
+    // A 1 or a 2 is under 3 too; "more" when it comes after the blocks.
+    expect(resultSummary(fist([1, 1, 2, 0, 1, 0]))).toMatch(
+      /^5 people answered: 1 block · 3 more votes under 3\. Average/
+    );
+    expect(resultSummary(fist([0, 1, 0, 2, 0, 0]))).toMatch(
+      /^3 people answered: 1 vote under 3\. Average/
+    );
+    // The line and the cheer agree: nobody under 3 is the agreement, summed up as before.
+    expect(showsAgreement(blocked)).toBe(false);
+    const agreed = fist([0, 0, 0, 2, 2, 1]);
+    expect(showsAgreement(agreed)).toBe(true);
+    expect(resultSummary(agreed)).toBe(
+      "5 people answered. Average 3.8 of 5; most said 3: I can go with it and 4: I like it (2)."
+    );
+    // Another scale's lowest answer is no block.
+    expect(resultSummary(saved(scaleResult("roti", [1, 0, 0, 0, 2]), "roti"))).toMatch(
+      /^3 people answered\. Average/
+    );
+  });
+
   it("says the latest result on the page, or how to start", () => {
     expect(latestVerdict([])).toMatch(/^No rounds saved yet/);
     expect(latestVerdict([saved(choiceResult("roman", [4, 1, 0], 5), "roman")])).toBe(
@@ -279,6 +312,22 @@ describe("sending and exporting", () => {
       decision: { options: ["Sideways", "Thumbs up", "Thumbs down"], recommendation: "Sideways" },
     });
     expect(src.description).toBe("Roman vote. 4 people answered. Top: Sideways (3 votes).");
+  });
+
+  it("hands a fist of five on with its blocks in the title and the description (T121)", () => {
+    const src = resultHandoff(
+      saved(scaleResult("fist-of-five", [1, 0, 0, 0, 0, 2]), "fist-of-five")
+    );
+    expect(src.title).toBe(
+      "How much do you support this plan? 1 block · 2 full support · average 3.3 of 5"
+    );
+    expect(src.description).toBe(
+      "Fist of five. 3 people answered: 1 block · 2 full support. Average 3.3 of 5; most said 5: Full support (2)."
+    );
+    // Nobody under 3: the average alone, as before.
+    expect(
+      resultHandoff(saved(scaleResult("fist-of-five", [0, 0, 0, 2, 2, 1]), "fist-of-five")).title
+    ).toBe("How much do you support this plan? Average 3.8 of 5");
   });
 
   it("ends a question with no mark of its own before the headline", () => {
