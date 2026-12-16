@@ -3,12 +3,20 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { nanoid } from "nanoid";
+import { otherTabsFollower } from "@/lib/stores/follow-other-tabs";
 import { reportStorageWriteFailure, reportStorageWriteSuccess } from "@/lib/stores/storage-health";
 import type { HistoryEvent, HistoryStoreShape, SyncStatus } from "./types";
 
 const STORE_KEY = "agile-toolkit:history";
 const EVENTS_CAP = 2000;
 const EVICTION_BATCH = Math.floor(EVENTS_CAP * 0.25);
+
+/**
+ * Another tab's log, read into this store as it is saved: without it, a
+ * tab's next event saved its older copy of the log over the other tab's
+ * events (audit D01).
+ */
+const otherTabs = otherTabsFollower(STORE_KEY);
 
 interface HistoryActions {
   addEvent: (event: HistoryEvent) => void;
@@ -62,6 +70,9 @@ const storage = createJSONStorage(() => {
       }
     },
     setItem: (key: string, value: string) => {
+      // Another tab's log (or its removal) being applied: storage already
+      // holds it, and writing would undo a removal.
+      if (otherTabs.applying) return;
       try {
         window.localStorage.setItem(key, value);
         reportStorageWriteSuccess(key);
@@ -233,3 +244,32 @@ export const useHistoryStore = create<HistoryStore>()(
     }
   )
 );
+
+otherTabs.follow(useHistoryStore);
+
+/**
+ * For a "cleared" message that reached this tab late (clear-local-data.ts,
+ * scope "tab"): drop what was logged before the clear, and keep what other
+ * tabs have logged since. The stored log is read first, since this tab may
+ * have missed their saves while it was frozen; then the kept events are
+ * saved, and the open tabs follow. With nothing kept, the key is removed,
+ * as for any clear.
+ */
+export function forgetHistoryLoggedBefore(clearedAt: number): void {
+  // Synchronous with localStorage, and a read writes nothing back.
+  void useHistoryStore.persist.rehydrate();
+  const kept = useHistoryStore.getState().events.filter((e) => {
+    const at = Date.parse(e.occurredAt);
+    return Number.isFinite(at) && at > clearedAt;
+  });
+  if (kept.length > 0) {
+    useHistoryStore.setState({ events: kept, lastSyncAt: null });
+    return;
+  }
+  useHistoryStore.getState().clearAll();
+  try {
+    window.localStorage.removeItem(STORE_KEY);
+  } catch {
+    /* storage blocked: nothing stored to remove */
+  }
+}
