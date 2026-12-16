@@ -165,7 +165,8 @@ async function loadPage() {
   return page;
 }
 type Page = Awaited<ReturnType<typeof loadPage>>;
-let pages: Page[] = [];
+/** Every page loaded in a test, to stop its engine afterwards. */
+let pages: Array<{ syncEngine: { stop(): void } }> = [];
 
 async function makeTitleStore(page: Page, name: string, rehydrate = false) {
   const store = page.createPersistedStore(name, { title: "A" });
