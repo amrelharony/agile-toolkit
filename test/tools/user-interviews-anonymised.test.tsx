@@ -551,6 +551,58 @@ describe("renaming a participant", () => {
     expect(raiseFirst()).toBe("The participant said the export is slow.");
   });
 
+  /**
+   * A tap on Save quote while the Participant field holds a new name: focus
+   * leaves the field (which saves the rename) and the click lands in the
+   * same task, with no act() between them to render what React has queued.
+   */
+  const tapSaveAfterRename = async () => {
+    const save = editor().getByRole("button", { name: "Save quote" });
+    const name = within(pane()).getByLabelText(/^Participant/);
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const wasAct = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      name.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: save }));
+      // The rename renders in a microtask, as after a real blur: saved before the click.
+      for (let k = 0; k < 5; k++) await Promise.resolve();
+      expect(one("n")?.participant).toBe("Customer 3");
+      save.click();
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = wasAct;
+    }
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+  };
+
+  it("saves the followed quote when one tap on Save quote also saves the rename", async () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    editQuote1();
+    rename("Customer 3");
+    await tapSaveAfterRename();
+    expect(one("n")?.quotes).toEqual([
+      quote("q1", "Customer 3 said the export is slow.", ["exports", "customer 3"]),
+    ]);
+    expect(leaks()).toEqual([]);
+  });
+
+  it("saves the typed quote with the new name when one tap on Save quote also saves the rename", async () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    editQuote1();
+    typeIn(editText(), "Nora said the export is very slow.");
+    rename("Customer 3");
+    await tapSaveAfterRename();
+    expect(one("n")?.quotes).toEqual([
+      quote("q1", "Customer 3 said the export is very slow.", ["exports", "customer 3"]),
+    ]);
+    expect(leaks()).toEqual([]);
+  });
+
   it("keeps what was typed in an open quote editor, with the rename carried into it", () => {
     seed([NORA, SAM]);
     renderPage();

@@ -11,7 +11,7 @@
  * tree the quote links to it.
  */
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "@/components/motion/transition-link";
 import { GitBranchPlus, Pencil, Plus, Trash2, Workflow } from "lucide-react";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
@@ -376,7 +376,12 @@ function QuoteEditor({
   useEffect(() => {
     formRef.current?.querySelector<HTMLElement>("textarea")?.focus();
   }, [formRef]);
-  useEffect(() => {
+  // Before the browser handles another event: a tap on Save quote moves
+  // focus off the Participant field (which saves the rename) and clicks in
+  // one go, and in a plain effect the draft followed only after the click.
+  // A layout effect's update is rendered at once, so the click submits the
+  // followed draft. (Only an open editor renders this: never on the server.)
+  useLayoutEffect(() => {
     const was = base.current;
     const now = quoteEditorBase(quote, interviews);
     const next = followStoredQuote(draft, was, now, interviews, interviewId, quote.id);
