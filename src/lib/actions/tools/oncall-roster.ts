@@ -25,7 +25,13 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { OncallRoster, OncallShift, OncallPage } from "@/lib/stores/workspace-types";
-import { activeShiftAt, parseLocalDate, shiftsOnCallAt } from "@/lib/oncall/shifts";
+import {
+  creditedShift,
+  parseLocalDate,
+  shiftsOnCallAt,
+  shiftsOnCallOn,
+  writtenDate,
+} from "@/lib/oncall/shifts";
 
 const KIND_OR = "workspace:oncallRoster";
 // MUST match OR_ID in oncall-roster-client.tsx.
@@ -171,17 +177,17 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Log a page. severity is sev1..sev4; ts defaults to now (ISO, or YYYY-MM-DD). As on the page, a page goes to a shift on call at its time (from the shift's start date to the end of its end date, in the clock running the call: the user's in the app, the server's, UTC on a typical deploy, over MCP). Omit shiftId to credit the shift the page's Log page would (the newest start on call then; on equal starts, the one added first); with overlapping shifts, name the one that took the page. Returns {logged:true, id, shiftId, person}, else {logged:false, reason}: 'unknown_shift' (no shift has that id), 'not_on_call' (the shift wasn't on call then; onCall lists {shiftId, person} of those that were), 'no_shift_on_call' (shiftId omitted and none was), 'bad_time' (ts isn't a date).",
+    "Log a page. severity is sev1..sev4; ts defaults to now (ISO, or YYYY-MM-DD). As on the page, a page goes to a shift on call at its time: from the shift's start date to the end of its end date, on the user's clock in the app. Over MCP, a ts with an offset or Z counts on the date written in it (2026-05-07T18:00:00-08:00 is May 7), so send the user's offset; any other ts, and now, are read on the server's clock (UTC on a typical deploy). Omit shiftId to credit the shift the page's Log page would (the newest start on call then; on equal starts, the one added first); with overlapping shifts, name the one that took the page. Returns {logged:true, id, shiftId, person}, else {logged:false, reason}: 'unknown_shift' (no shift has that id), 'not_on_call' (the shift wasn't on call then; onCall lists {shiftId, person} of those that were), 'no_shift_on_call' (shiftId omitted and none was), 'bad_time' (ts isn't a date).",
   paramsSchema: pageParams,
   handler: async (params) => {
-    const r = applyLogPage(browserDoc(), params);
+    const r = applyLogPage(browserDoc(), params, "user");
     if (!r.ok) return r.result;
     ws().upsertOncallRoster(r.doc);
     return r.result;
   },
   mcpHandler: async (params, ctx) => {
     const base = await serverGetEntity<OncallRoster>(ctx.userId, KIND_OR, OR_ID);
-    const r = applyLogPage(base ?? null, params);
+    const r = applyLogPage(base ?? null, params, "server");
     if (!r.ok) return r.result;
     await serverUpsertEntity<OncallRoster>(ctx.userId, KIND_OR, r.doc);
     return r.result;
@@ -276,13 +282,17 @@ type LogPageOutcome =
       };
     };
 
+/** Whose clock the call runs on: the user's in the app, the server's over MCP. */
+type Clock = "user" | "server";
+
 /**
  * The page's rule (lib/oncall/shifts): a page is credited to a shift on call
  * at its time, the named one or, without a name, the one Log page credits.
  */
 function applyLogPage(
   doc: OncallRoster | null,
-  params: z.infer<typeof pageParams>
+  params: z.infer<typeof pageParams>,
+  clock: Clock
 ): LogPageOutcome {
   const shifts = doc?.shifts ?? [];
   if (params.shiftId !== undefined && !shifts.some((s) => s.id === params.shiftId)) {
@@ -291,10 +301,14 @@ function applyLogPage(
   const ts = params.ts || nowISO();
   const at = parseLocalDate(ts);
   if (Number.isNaN(at)) return { ok: false, result: { logged: false, reason: "bad_time" } };
-  const onCall = shiftsOnCallAt(shifts, at);
+  // The server's clock (UTC on a typical deploy) isn't the user's: a ts that
+  // names its offset counts on the date written in it, so 18:00 at -08:00 on
+  // a shift's last day is still that shift's, not the next one's.
+  const day = clock === "server" && params.ts ? writtenDate(params.ts) : null;
+  const onCall = day ? shiftsOnCallOn(shifts, day) : shiftsOnCallAt(shifts, at);
   const shift =
     params.shiftId === undefined
-      ? activeShiftAt(shifts, at)
+      ? creditedShift(onCall)
       : (onCall.find((s) => s.id === params.shiftId) ?? null);
   if (!doc || !shift) {
     return {

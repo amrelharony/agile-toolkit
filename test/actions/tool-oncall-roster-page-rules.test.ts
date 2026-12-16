@@ -26,6 +26,7 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { writtenDate } from "@/lib/oncall/shifts";
 
 import "@/lib/actions/tools/oncall-roster";
 
@@ -109,5 +110,105 @@ describe.each<Path>(["handler", "mcpHandler"])("tool.oncall_roster.log_page (%s)
       reason: "bad_time",
     });
     expect(stored(path).pages).toEqual([]);
+  });
+});
+
+/** Runs `run` with the process's clock in `zone`, the way test/sprints/ics.test.ts does. */
+async function inZone(zone: string, run: () => Promise<void>): Promise<void> {
+  const before = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  process.env.TZ = zone;
+  try {
+    await run();
+  } finally {
+    process.env.TZ = before;
+  }
+}
+
+// Review note: over MCP the running clock is the server's (UTC on a typical
+// deploy), so a page stamped 18:00 at -08:00 on Ana's last day was read as
+// 02:00 the next day: naming Ana was refused, and without a shiftId the page
+// went to Ben. A ts that names its offset is now counted on the date written
+// in it. In the app the clock is the user's, so that path is unchanged.
+describe("tool.oncall_roster.log_page: a ts with its offset, on a shift's last day", () => {
+  beforeEach(() => {
+    const doc: OncallRoster = {
+      id: "oncallRoster:current",
+      shifts: [
+        { id: "ana", person: "Ana", startDate: "2026-05-01", endDate: "2026-05-07" },
+        { id: "ben", person: "Ben", startDate: "2026-05-08", endDate: "2026-05-14" },
+      ],
+      pages: [],
+    };
+    useWorkspaceStore.setState({ oncallRosters: [doc] });
+    rows.set(KEY, doc);
+  });
+
+  const lateOnAnasLastDay = "2026-05-07T18:00:00-08:00"; // 2026-05-08T02:00:00Z
+
+  it.each(["UTC", "Asia/Tokyo"])(
+    "over MCP, counts it on the date written in it (server clock %s)",
+    (zone) =>
+      inZone(zone, async () => {
+        const named = await logPage(
+          { shiftId: "ana", severity: "sev2", ts: lateOnAnasLastDay },
+          "mcpHandler"
+        );
+        expect(named).toMatchObject({ logged: true, shiftId: "ana", person: "Ana" });
+        expect(
+          await logPage({ severity: "sev2", ts: lateOnAnasLastDay }, "mcpHandler")
+        ).toMatchObject({ logged: true, shiftId: "ana" });
+        expect(
+          await logPage({ shiftId: "ben", severity: "sev2", ts: lateOnAnasLastDay }, "mcpHandler")
+        ).toEqual({
+          logged: false,
+          reason: "not_on_call",
+          onCall: [{ shiftId: "ana", person: "Ana" }],
+        });
+        // Z is an offset too: 23:30 UTC on the 7th is the 7th, in Tokyo as well.
+        expect(
+          await logPage({ severity: "sev3", ts: "2026-05-07T23:30:00Z" }, "mcpHandler")
+        ).toMatchObject({ logged: true, shiftId: "ana" });
+        // East of UTC: 01:00 on the 8th at +09:00 is Ben's first day.
+        expect(
+          await logPage({ severity: "sev3", ts: "2026-05-08T01:00:00+09:00" }, "mcpHandler")
+        ).toMatchObject({ logged: true, shiftId: "ben" });
+        // The page keeps the ts as it was sent.
+        expect(stored("mcpHandler").pages[0]).toMatchObject({
+          id: named.id,
+          shiftId: "ana",
+          ts: lateOnAnasLastDay,
+        });
+      })
+  );
+
+  it("takes the written date only from an ISO time that names its offset", () => {
+    expect(writtenDate("2026-05-07T18:00:00-08:00")).toBe("2026-05-07");
+    expect(writtenDate("2026-05-07T18:00-0800")).toBe("2026-05-07");
+    expect(writtenDate("2026-05-07T18:00:00.250+05:30")).toBe("2026-05-07");
+    expect(writtenDate("2026-05-07t23:30:00z")).toBe("2026-05-07");
+    // No offset, or not an ISO time: the running clock reads it.
+    expect(writtenDate("2026-05-07T18:00:00")).toBeNull();
+    expect(writtenDate("2026-05-07")).toBeNull();
+    expect(writtenDate("Thu, 07 May 2026 18:00:00 -0800")).toBeNull();
+    // 24:00 is the next day's midnight, and 99:00 isn't a time.
+    expect(writtenDate("2026-05-07T24:00:00Z")).toBeNull();
+    expect(writtenDate("2026-05-07T99:00:00Z")).toBeNull();
+  });
+
+  it("in the app, reads it on the user's clock, as before", async () => {
+    await inZone("Europe/Berlin", async () => {
+      // 04:00 on the 8th in Berlin.
+      expect(await logPage({ severity: "sev2", ts: lateOnAnasLastDay }, "handler")).toMatchObject({
+        logged: true,
+        shiftId: "ben",
+      });
+    });
+    await inZone("America/Los_Angeles", async () => {
+      // 19:00 on the 7th in Los Angeles (PDT).
+      expect(await logPage({ severity: "sev2", ts: lateOnAnasLastDay }, "handler")).toMatchObject({
+        logged: true,
+        shiftId: "ana",
+      });
+    });
   });
 });
