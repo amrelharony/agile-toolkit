@@ -103,6 +103,26 @@ describe("the check list", () => {
     ).toEqual({ outcome: false, measurable: false, single: false, vision: false });
   });
 
+  // T126: a measure in words alone ("More customers") says what to watch,
+  // not when the goal is reached, so it no longer reads as met.
+  it("reads a measure as telling when the goal is reached only with a number to check", () => {
+    const statement = "Shops can take card payments without a terminal";
+    const measurable = (measures: string[]) =>
+      goalChecks({ statement, measures }).find((c) => c.id === "measurable");
+    expect(measurable(["More customers"])?.met).toBe(false);
+    expect(measurable(["More customers"])?.hint).toMatch(/^Give a measure a number/);
+    expect(measurable(["TBD", "  "])?.met).toBe(false);
+    expect(measurable(["Failed payments down from 10% to 2%"])?.met).toBe(true);
+    // One numbered line is enough: the team can tell from it.
+    expect(measurable(["More customers", "Share of shops with no card machine: 70%"])?.met).toBe(
+      true
+    );
+    expect(measurable([])?.met).toBe(false);
+    expect(measurable([])?.hint).toMatch(/^Add a measure or two/);
+    // A number in the statement still counts, as before.
+    expect(met("Shops get their payouts within 1 day", ["Faster payouts"]).measurable).toBe(true);
+  });
+
   it("leaves the vision to the team when none is written", () => {
     expect(met("Customers can pay by phone", ["Share of phone payments"]).vision).toBeNull();
     const vision = goalChecks({ statement: "x", measures: [] }).find((c) => c.id === "vision");

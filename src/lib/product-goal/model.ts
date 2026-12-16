@@ -152,7 +152,9 @@ function keywords(text: string): Set<string> {
 /**
  * The check list, in our own words, with a reading of each from the text:
  *   - outcome-shaped: says what changes for someone, not what gets built;
- *   - measurable: has a measure, or a number in it;
+ *   - measurable: a measure line, or the statement, has a number to
+ *     check in it (MEASURE_HINT): a measure in words alone, such as
+ *     "More customers", says what to watch but not when it is reached;
  *   - one goal: a single objective, not a list joined by "and" or ";";
  *   - fits the vision: shares words with the product vision when one is
  *     written (otherwise only the team can say).
@@ -166,7 +168,8 @@ export function goalChecks(
   const measures = (goal.measures ?? []).filter((m) => m.trim());
   const outcome =
     statement.length > 0 && !OUTPUT_START.test(statement) && OUTCOME_WORDS.test(statement);
-  const measurable = measures.length > 0 || MEASURE_HINT.test(statement);
+  const numbered = measures.some((m) => MEASURE_HINT.test(m));
+  const measurable = numbered || MEASURE_HINT.test(statement);
   const joins = (statement.match(/\band\b|;|\s\+\s|,\s*(?:and\s+)?(?:also|plus)\b/gi) ?? []).length;
   const single = statement.length > 0 && joins <= 1 && statement.split(/[.!?]\s+\S/).length <= 2;
   const visionWords = keywords(vision);
@@ -185,7 +188,10 @@ export function goalChecks(
     {
       id: "measurable",
       label: "Can you tell when it is reached?",
-      hint: "Add a measure or two: a number you can check at each Sprint Review.",
+      hint:
+        measures.length > 0
+          ? "Give a measure a number you can check at each Sprint Review, such as “40% today, 70% target”."
+          : "Add a measure or two: a number you can check at each Sprint Review.",
       met: measurable,
     },
     {
