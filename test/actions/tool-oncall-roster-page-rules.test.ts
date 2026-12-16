@@ -181,11 +181,32 @@ describe("tool.oncall_roster.log_page: a ts with its offset, on a shift's last d
       })
   );
 
+  // Review note: RFC 3339 lets a space stand for the T, and the running clock
+  // reads that form with its offset (new Date() gives 02:00Z on the 8th), so
+  // it used to fall back to the server's clock and go to Ben.
+  it.each(["UTC", "Asia/Tokyo"])(
+    "over MCP, counts the form with a space for the T the same way (server clock %s)",
+    (zone) =>
+      inZone(zone, async () => {
+        const spaced = "2026-05-07 18:00:00-08:00";
+        expect(
+          await logPage({ shiftId: "ana", severity: "sev2", ts: spaced }, "mcpHandler")
+        ).toMatchObject({ logged: true, shiftId: "ana", person: "Ana" });
+        expect(await logPage({ severity: "sev2", ts: spaced }, "mcpHandler")).toMatchObject({
+          logged: true,
+          shiftId: "ana",
+        });
+      })
+  );
+
   it("takes the written date only from an ISO time that names its offset", () => {
     expect(writtenDate("2026-05-07T18:00:00-08:00")).toBe("2026-05-07");
     expect(writtenDate("2026-05-07T18:00-0800")).toBe("2026-05-07");
     expect(writtenDate("2026-05-07T18:00:00.250+05:30")).toBe("2026-05-07");
     expect(writtenDate("2026-05-07t23:30:00z")).toBe("2026-05-07");
+    // RFC 3339's space for the T.
+    expect(writtenDate("2026-05-07 18:00:00-08:00")).toBe("2026-05-07");
+    expect(writtenDate("2026-05-07 23:30Z")).toBe("2026-05-07");
     // No offset, or not an ISO time: the running clock reads it.
     expect(writtenDate("2026-05-07T18:00:00")).toBeNull();
     expect(writtenDate("2026-05-07")).toBeNull();
