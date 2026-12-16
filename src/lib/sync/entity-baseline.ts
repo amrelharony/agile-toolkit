@@ -42,12 +42,42 @@ interface StoredBaseline {
   rows: Record<string, [number | null, string]>;
 }
 
+/** `value` with every object's keys in sorted order, all the way down. */
+function sortedKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (value === null || typeof value !== "object") return value;
+  const out: Record<string, unknown> = Object.create(null);
+  for (const k of Object.keys(value).sort()) {
+    out[k] = sortedKeys((value as Record<string, unknown>)[k]);
+  }
+  return out;
+}
+
 /**
- * A 53-bit hash (cyrb53) of an entity's JSON, in base 36. Only compared for
- * equality with an earlier hash of the same entity, so a collision would
- * need two different versions of one entity to land on the same value.
+ * `json` written the same way whatever order its keys came in. The server
+ * keeps payloads as jsonb, which hands keys back in its own order (by
+ * length, then bytewise): a story created here as {id, title, status,
+ * points} comes back from a pull as {id, title, points, status}. Hashed as
+ * written, the record a pull stores would stop matching the unchanged copy
+ * in this browser, and the next load would take that copy for an edit
+ * made here and upload it over a newer cloud row.
  */
-export function hashEntityJson(json: string): string {
+function canonicalJson(json: string): string {
+  try {
+    return JSON.stringify(sortedKeys(JSON.parse(json)));
+  } catch {
+    return json;
+  }
+}
+
+/**
+ * A 53-bit hash (cyrb53) of an entity's JSON, in base 36, the same for any
+ * order of its keys. Only compared for equality with an earlier hash of the
+ * same entity, so a collision would need two different versions of one
+ * entity to land on the same value.
+ */
+export function hashEntityJson(raw: string): string {
+  const json = canonicalJson(raw);
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
   for (let i = 0; i < json.length; i++) {

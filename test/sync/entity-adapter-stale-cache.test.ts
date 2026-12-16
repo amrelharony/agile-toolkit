@@ -45,14 +45,22 @@ type EntityRow = {
 type Story = { id: string; title: string; status: string };
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+/** A payload as Postgres jsonb hands it back: keys by length, then bytewise. */
+const jsonbOrder = (v: unknown): unknown => {
+  if (Array.isArray(v)) return v.map(jsonbOrder);
+  if (v === null || typeof v !== "object") return v;
+  const keys = Object.keys(v).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
+  return Object.fromEntries(keys.map((k) => [k, jsonbOrder((v as Record<string, unknown>)[k])]));
+};
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function makeCloud() {
   const entities = new Map<string, EntityRow>();
   const upserts: Array<{ kind: string; id: string; deleted: boolean; payload: unknown }> = [];
   const realtime = new Map<string, (p: { eventType: string; new: unknown; old: null }) => void>();
-  /** offline: writes fail. readFails: user_entities reads fail. */
-  const state = { offline: false, readFails: false };
+  /** offline: writes fail. readFails: user_entities reads fail. jsonb: reads
+   *  hand payload keys back in jsonb's order, as the real server does. */
+  const state = { offline: false, readFails: false, jsonb: false };
   let clock = Date.parse("2026-12-10T00:00:00.000Z");
   const stamp = () => new Date(++clock).toISOString();
   const channel = {
@@ -109,7 +117,7 @@ function makeCloud() {
           .sort((a, b) => (a.entity_id < b.entity_id ? -1 : 1))
           .map((r) => ({
             entity_id: r.entity_id,
-            payload: clone(r.payload),
+            payload: state.jsonb ? jsonbOrder(clone(r.payload)) : clone(r.payload),
             updated_at: r.updated_at,
             deleted: r.deleted,
             client_id: r.client_id,
@@ -289,6 +297,34 @@ describe("a clean cached entity on a cold load", () => {
     page1.syncEngine.stop();
 
     cloud.put("s1", story("s1", "B's later edit"), "peer-B");
+    const before = cloud.upserts.length;
+    const page2 = await openPage();
+    await sync(page2, cloud);
+
+    expect(page2.titles()).toEqual([{ id: "s1", title: "B's later edit" }]);
+    expect(cloud.upserts.slice(before)).toEqual([]);
+  }, 30_000);
+
+  it("takes the later edit when the cloud handed the cached copy back with its keys in another order", async () => {
+    const cloud = makeCloud();
+    cloud.state.jsonb = true;
+    const page1 = await openPage();
+    await sync(page1, cloud);
+    // Created here with its keys in an order jsonb doesn't keep ({id, title, status}).
+    page1.setStories([{ id: "s1", status: "todo", title: "A's story" } as Story]);
+    await page1.syncEngine.flushAllNow();
+    expect(cloud.storyTitle("s1")).toBe("A's story");
+    // A pull on focus stores the record from the cloud's copy, and the tab
+    // goes before anything is sent again.
+    window.dispatchEvent(new Event("focus"));
+    await sleep(100);
+    cloud.state.offline = true;
+    window.dispatchEvent(new Event("pagehide"));
+    page1.syncEngine.stop();
+    await sleep(20);
+    cloud.state.offline = false;
+
+    cloud.put("s1", story("s1", "B's later edit", "done"), "peer-B");
     const before = cloud.upserts.length;
     const page2 = await openPage();
     await sync(page2, cloud);
@@ -514,6 +550,13 @@ describe("the stored baseline", () => {
     const stored = loadEntityBaseline(STORY, OWNER)!;
     expect(stored.get("s1")?.h).toBe(hashEntityJson(JSON.stringify(story("s1", "drag 5"))));
   }, 30_000);
+
+  it("hashes an entity the same whatever order its keys are in", () => {
+    const a = JSON.stringify({ id: "s1", status: "todo", title: "T", tags: [{ b: 1, a: 2 }] });
+    const b = JSON.stringify({ tags: [{ a: 2, b: 1 }], title: "T", id: "s1", status: "todo" });
+    expect(hashEntityJson(a)).toBe(hashEntityJson(b));
+    expect(hashEntityJson(a)).not.toBe(hashEntityJson(a.replace('"T"', '"U"')));
+  });
 
   it("belongs to one user: another user's is ignored", () => {
     saveEntityBaseline(STORY, "owner-1", new Map([["s1", { u: 1, h: "abc" }]]));
