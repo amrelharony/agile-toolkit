@@ -100,19 +100,31 @@ function replaceHere(backup: BackupFileV1, { owner = false }: { owner?: boolean 
   window.location.reload();
 }
 
-function formatDate(iso: string | null): string {
-  if (!iso) return "never";
+/** `iso` as "Dec 1, 2026", or null when there is none or it can't be read. */
+function readableDate(iso: string | null): string | null {
+  if (!iso) return null;
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
-    ? "never"
+    ? null
     : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
+
+const formatDate = (iso: string | null): string => readableDate(iso) ?? "never";
+
+/**
+ * A restore tells the toolkit's other tabs in this browser to reload
+ * (announceRestored), so whatever is being typed there is lost.
+ */
+const RESTORE_RELOADS =
+  "This page reloads afterwards, and so does every other tab with the toolkit open: finish anything you're typing there first.";
 
 const itemCount = (n: number) => (n === 1 ? "1 item" : `${n} items`);
 
 /** What restoring `backup` will do, for the confirmation. */
 function restoreSummary(backup: BackupFileV1, isOwner: boolean): string {
-  const from = `The backup from ${formatDate(backup.createdAt)}`;
+  // A file without a date (or one that can't be read) isn't "from never".
+  const date = readableDate(backup.createdAt);
+  const from = date ? `The backup from ${date}` : "This undated backup";
   const n = Object.keys(backup.keys).length;
   // A partial file often holds a single item: only what failed to save.
   const count = itemCount(n);
@@ -120,12 +132,12 @@ function restoreSummary(backup: BackupFileV1, isOwner: boolean): string {
     // Made while storage couldn't be read: it changes only the keys it holds.
     const where = isOwner ? "what's here now and in your account" : "what's here now";
     const those = n === 1 ? "That item" : "Those items";
-    return `${from} holds only part of your data (${count}). ${those} will replace ${where}, and everything else stays as it is. The page reloads afterwards.`;
+    return `${from} holds only part of your data (${count}). ${those} will replace ${where}, and everything else stays as it is. ${RESTORE_RELOADS}`;
   }
   if (isOwner) {
-    return `${from} (${count}) will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. A tool first used after the backup keeps its data. The page reloads afterwards.`;
+    return `${from} (${count}) will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. A tool first used after the backup keeps its data. ${RESTORE_RELOADS}`;
   }
-  return `${from} (${count}) will replace what's here now. The page reloads afterwards.`;
+  return `${from} (${count}) will replace what's here now. ${RESTORE_RELOADS}`;
 }
 
 /**

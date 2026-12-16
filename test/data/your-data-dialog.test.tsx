@@ -185,7 +185,7 @@ describe("YourDataDialog: restoring a backup", () => {
     h.auth = OWNER;
     const confirm = await pickBackup();
     expect(confirm).toHaveTextContent(
-      "will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. A tool first used after the backup keeps its data. The page reloads afterwards."
+      "will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. A tool first used after the backup keeps its data. This page reloads afterwards, and so does every other tab with the toolkit open: finish anything you're typing there first."
     );
   });
 
@@ -193,7 +193,7 @@ describe("YourDataDialog: restoring a backup", () => {
     h.auth = OWNER;
     const confirm = await pickBackup(PARTIAL);
     expect(confirm).toHaveTextContent(
-      "holds only part of your data (1 item). That item will replace what's here now and in your account, and everything else stays as it is. The page reloads afterwards."
+      "holds only part of your data (1 item). That item will replace what's here now and in your account, and everything else stays as it is. This page reloads afterwards, and so does every other tab with the toolkit open: finish anything you're typing there first."
     );
     expect(confirm).not.toHaveTextContent("Workspace items added since the backup are deleted");
   });
@@ -202,7 +202,7 @@ describe("YourDataDialog: restoring a backup", () => {
     h.auth = null;
     const confirm = await pickBackup(PARTIAL);
     expect(confirm).toHaveTextContent(
-      "holds only part of your data (1 item). That item will replace what's here now, and everything else stays as it is. The page reloads afterwards."
+      "holds only part of your data (1 item). That item will replace what's here now, and everything else stays as it is. This page reloads afterwards, and so does every other tab with the toolkit open: finish anything you're typing there first."
     );
   });
 
@@ -438,7 +438,7 @@ describe("YourDataDialog: restoring a backup", () => {
     h.auth = null;
     const confirm = await pickBackup();
     expect(confirm).toHaveTextContent(
-      "(1 item) will replace what's here now. The page reloads afterwards."
+      "(1 item) will replace what's here now. This page reloads afterwards, and so does every other tab with the toolkit open: finish anything you're typing there first."
     );
     fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
     expect(h.toAccount).not.toHaveBeenCalled();
@@ -509,5 +509,17 @@ describe("YourDataDialog: restoring a backup", () => {
     expect(storedTeam()).toBe("Current team");
     expect(h.announced).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog", { name: "Replace this browser's data?" })).toBeNull();
+  });
+
+  it("calls a backup without a readable date undated, not one 'from never'", async () => {
+    h.auth = null;
+    for (const createdAt of [undefined, "", "not a date"]) {
+      const confirm = await pickBackup(JSON.stringify({ ...JSON.parse(BACKUP), createdAt }));
+      expect(confirm).toHaveTextContent(
+        "This undated backup (1 item) will replace what's here now."
+      );
+      expect(confirm).not.toHaveTextContent("never");
+      view.unmount();
+    }
   });
 });
