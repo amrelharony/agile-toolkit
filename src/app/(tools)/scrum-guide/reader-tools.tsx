@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { GUIDE_TOP_SECTIONS, guideSection } from "@/lib/scrum-guide/ids";
 import {
   GUIDE_QUERY_MAX,
-  searchGuide,
+  findInGuide,
   type GuideMatch,
   type GuideSearchSection,
 } from "@/lib/scrum-guide/search";
@@ -37,6 +37,16 @@ export function sectionsFromDom(root: ParentNode | null): GuideSearchSection[] {
   }));
 }
 
+/**
+ * The search's status line: how many parts match in all, and when that is
+ * more than the list holds, that the list has the best of them.
+ */
+export function matchCountText(shown: number, total: number, query: string): string {
+  if (total === 0) return NO_GUIDE_MATCH;
+  const all = `${total} ${total === 1 ? "part matches" : "parts match"} “${query}”`;
+  return total > shown ? `${all}; the best ${shown} are listed.` : `${all}.`;
+}
+
 /** "3 of 8 parts read". */
 export function readCountText(read: number, total = GUIDE_TOP_SECTIONS.length): string {
   return `${read} of ${total} ${total === 1 ? "part" : "parts"} read`;
@@ -52,7 +62,11 @@ export function ReaderTools({ readerRef }: { readerRef: RefObject<HTMLElement | 
   const place = useGuideReading((s) => s);
   const { read, last, showNotes } = readReadingPlace(place);
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<{ query: string; matches: GuideMatch[] } | null>(null);
+  const [results, setResults] = useState<{
+    query: string;
+    matches: GuideMatch[];
+    total: number;
+  } | null>(null);
   const total = GUIDE_TOP_SECTIONS.length;
   const pickUp = last && read.length < total ? guideSection(last) : undefined;
 
@@ -62,7 +76,7 @@ export function ReaderTools({ readerRef }: { readerRef: RefObject<HTMLElement | 
       setResults(null);
       return;
     }
-    setResults({ query: q, matches: searchGuide(sectionsFromDom(readerRef.current), q) });
+    setResults({ query: q, ...findInGuide(sectionsFromDom(readerRef.current), q) });
   };
 
   return (
@@ -96,11 +110,7 @@ export function ReaderTools({ readerRef }: { readerRef: RefObject<HTMLElement | 
 
       {/* Always there, so a new answer is announced once. */}
       <p role="status" className={results ? "text-xs text-sub" : "sr-only"}>
-        {!results
-          ? ""
-          : results.matches.length === 0
-            ? NO_GUIDE_MATCH
-            : `${results.matches.length} ${results.matches.length === 1 ? "part matches" : "parts match"} “${results.query}”.`}
+        {results ? matchCountText(results.matches.length, results.total, results.query) : ""}
       </p>
       {results && results.matches.length > 0 && (
         <ul aria-label="Parts that match" className="min-w-0 space-y-2">
