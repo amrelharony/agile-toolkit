@@ -88,8 +88,8 @@ import {
   movedCard,
   throughputChartText,
   throughputLastWeek,
+  throughputWeeks,
   validateCard,
-  weeklyThroughput,
   type CardDraft,
   type CardValues,
 } from "./flow-view";
@@ -427,9 +427,13 @@ export function FlowBoard({
 
   const stats = useMemo(() => cycleStats(state.cards), [state.cards]);
   const throughput7 = useMemo(() => throughputLastWeek(state.cards, now), [state.cards, now]);
-  const series = useMemo(() => weeklyThroughput(state.cards), [state.cards]);
+  // The trend sentence and the statistics read complete weeks only; this
+  // week, still under way, shows apart as "so far".
+  const weeks = useMemo(() => throughputWeeks(state.cards, now), [state.cards, now]);
+  const series = weeks.complete;
   const weekly = useMemo(() => series.map((p) => p.value), [series]);
-  const chartText = useMemo(() => throughputChartText(series), [series]);
+  const chartText = useMemo(() => throughputChartText(series, weeks.open), [series, weeks.open]);
+  const chartPoints = series.length + (weeks.open ? 1 : 0);
   const verdict = flowVerdict(state.cards, state.wipLimits, stats);
   const violations = flowBreaches(state.cards, state.wipLimits);
   const inFlight = byColumn.in_progress.length + byColumn.review.length;
@@ -499,7 +503,7 @@ export function FlowBoard({
         />
       </KpiGrid>
 
-      {series.length >= 2 && (
+      {chartPoints >= 2 && (
         <SectionCard title="Weekly throughput" icon={Activity} titleSize="sm" className="mb-4">
           <ChartFigure
             label="Weekly throughput"
@@ -507,12 +511,12 @@ export function FlowBoard({
             table={chartText.table}
             plotClassName="-mx-2 h-[200px]"
           >
-            <WeeklyThroughputChart data={series} />
+            <WeeklyThroughputChart data={series} soFar={weeks.open} />
           </ChartFigure>
         </SectionCard>
       )}
 
-      {series.length >= 2 && <FlowAdvanced series={series} weekly={weekly} />}
+      {chartPoints >= 2 && <FlowAdvanced series={series} weekly={weekly} />}
 
       {violations.length > 0 && (
         <CalloutAlert tone="danger" className="mb-4">
@@ -888,8 +892,9 @@ function FlowCard({
 /**
  * The statistics that need a longer history than a glance at the board:
  * next week's forecast, a trend test and the control chart with change
- * points. Each waits for its minimum sample (lib/analytics/min-sample), and
- * all of it stays folded away until opened.
+ * points, all over the complete weeks (through last week; this week, still
+ * under way, would read as a drop). Each waits for its minimum sample
+ * (lib/analytics/min-sample), and all of it stays folded away until opened.
  */
 function FlowAdvanced({
   series,
@@ -901,9 +906,10 @@ function FlowAdvanced({
   const weeks = weekly.length;
   const forecast = useMemo(
     // The Bayesian variant widens its bands on short histories rather than
-    // drawing the over-confident ones plain Holt gives.
+    // drawing the over-confident ones plain Holt gives. The weeks end last
+    // week, so the first step ahead is this week and the second next week.
     () =>
-      enoughData(weeks, "forecast") ? forecastBayesianHolt(weekly, 1, { priorWeight: 2 }) : [],
+      enoughData(weeks, "forecast") ? forecastBayesianHolt(weekly, 2, { priorWeight: 2 }) : [],
     [weekly, weeks]
   );
   const trend = useMemo(
@@ -939,7 +945,7 @@ function FlowAdvanced({
       }.`,
     };
   }, [series, weekly, weeks]);
-  const next = forecast[0];
+  const next = forecast[1];
 
   return (
     <AdvancedAnalysis className="mb-4">
@@ -951,7 +957,12 @@ function FlowAdvanced({
             {Math.max(0, Math.round(next.lower80))}–{Math.max(0, Math.round(next.upper80))}).
           </p>
         ) : (
-          <NotEnoughData have={weeks} need="forecast" unit={["week", "weeks"]} what="a forecast" />
+          <NotEnoughData
+            have={weeks}
+            need="forecast"
+            unit={["full week", "full weeks"]}
+            what="a forecast"
+          />
         )}
       </div>
       <div>
@@ -963,7 +974,12 @@ function FlowAdvanced({
               : `No clear trend in weekly throughput yet (Mann-Kendall p = ${trend.pValue.toFixed(3)}).`}
           </p>
         ) : (
-          <NotEnoughData have={weeks} need="trend" unit={["week", "weeks"]} what="a trend" />
+          <NotEnoughData
+            have={weeks}
+            need="trend"
+            unit={["full week", "full weeks"]}
+            what="a trend"
+          />
         )}
       </div>
       <div>
@@ -989,7 +1005,7 @@ function FlowAdvanced({
           <NotEnoughData
             have={weeks}
             need="changePoint"
-            unit={["week", "weeks"]}
+            unit={["full week", "full weeks"]}
             what="control limits and shifts"
           />
         )}
