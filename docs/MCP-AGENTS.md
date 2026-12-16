@@ -1404,6 +1404,7 @@ The Live quiz tab plays one of the user's quizzes or a built-in set with at leas
 These verbs apply the rule their page applies, from the same code, in the browser and over MCP, so an agent's write can't do what the page refuses or skip what the page checks.
 
 - **SPACE Pulse — `tool.space_pulse.add_score`** (`lib/space-pulse/score`). The quarter is stored trimmed and upper-cased (`2026-q1` → `2026-Q1`). Use `YYYY-Q1`…`YYYY-Q4`, which sorts chronologically; any other quarter is still saved, as on the page, and the answer carries the page's `warning`. One pulse per quarter: a score for a quarter that already has one replaces it, and `replaced` is the old score's id (`null` otherwise).
+- **Blameless Post-Mortem — `tool.post_mortem.set_status`** (`lib/post-mortem/readiness`). Publishing is never refused, as on the page. Moving a post-mortem to `published` answers `gaps`, what it still lacks, which its page notes too ("Published without …"): `summary` when it has none, `factors` when it has no contributing factor, `actions` when it has no action item, `[]` when complete. Other moves answer `{updated: true}`.
 
 ### Run a retro for a sprint (composed intent)
 
