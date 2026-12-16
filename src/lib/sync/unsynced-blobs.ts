@@ -15,7 +15,10 @@
  * With a key recorded here, the adapter's first pull/push of the session
  * reconciles instead: it fetches the cloud row and pushes
  * `mergeBlobPayloads(local, remote)` (see blob-adapter.ts), then the
- * successful push clears the record. Keys live under the `agile-toolkit:`
+ * successful push clears the record. When nothing is stored under the key
+ * any more (a store following this browser's tabs, in step), the edits are
+ * gone: the account's row is taken as it is and the record is cleared
+ * without a push. Keys live under the `agile-toolkit:`
  * prefix, so "Clear data" / Discard / owner sign-out remove the record
  * together with the data it describes.
  */
