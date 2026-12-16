@@ -8,6 +8,11 @@ import type { ModelCard } from "@/lib/stores/workspace-types";
  * Model Card Builder's card list (audit V3 E14, T099): every card shows the
  * training data its downloads carry. The list showed Use, Eval, Limits and
  * License only, so training data could be reviewed nowhere on screen.
+ *
+ * And two cards under one name (a model's revisions: there is no edit) were
+ * told apart nowhere: no date, no id, and one Remove name for both. Each
+ * card now shows when it was last saved and the end of its id, and its
+ * Remove is named by that id.
  */
 
 vi.mock("@/lib/history/use-history-logger", () => ({
@@ -81,5 +86,78 @@ describe("Model Card Builder list", () => {
     }
     // A card with no training data has no empty line for it.
     expect(within(bare).queryByText("Training data:")).toBeNull();
+  });
+
+  it("shows when each card was last saved, in local time to the minute, and its ID", () => {
+    render(<ModelCardClient />);
+    const local = (iso: string) =>
+      new Date(iso).toLocaleString(undefined, {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    const meta = items().map((li) => {
+      const time = li.querySelector("time");
+      return [
+        time?.getAttribute("datetime"),
+        time?.textContent,
+        li.querySelector("p")?.textContent,
+      ];
+    });
+    expect(meta).toEqual([
+      [A.updatedAt, local(A.updatedAt), `Updated ${local(A.updatedAt)} · ID be9672b7`],
+      [B.updatedAt, local(B.updatedAt), `Updated ${local(B.updatedAt)} · ID 947f6df1`],
+      // An agent's id: the 8 characters after "modelCard_".
+      [BARE.updatedAt, local(BARE.updatedAt), `Updated ${local(BARE.updatedAt)} · ID Q7xK2mPz`],
+    ]);
+  });
+
+  it("names each card's Remove by its model and ID, so two same-name cards differ", () => {
+    render(<ModelCardClient />);
+    expect(
+      screen
+        .getAllByRole("button", { name: /^Remove model card/ })
+        .map((b) => b.getAttribute("aria-label"))
+    ).toEqual([
+      "Remove model card Atlas-B, ID be9672b7",
+      "Remove model card Atlas-B, ID 947f6df1",
+      "Remove model card Cirrus, ID Q7xK2mPz",
+    ]);
+  });
+
+  it("shows a whole id when another card's id ends the same way", () => {
+    // Ids an agent chose itself can share their last 8 characters.
+    const gpt: ModelCard = { id: "gpt4-card-current", modelName: "GPT-4", updatedAt: A.updatedAt };
+    const llama: ModelCard = {
+      id: "llama-card-current",
+      modelName: "Llama",
+      updatedAt: B.updatedAt,
+    };
+    useWorkspaceStore.setState({ modelCards: [gpt, llama, BARE] });
+    render(<ModelCardClient />);
+    expect(
+      screen
+        .getAllByRole("button", { name: /^Remove model card/ })
+        .map((b) => b.getAttribute("aria-label"))
+    ).toEqual([
+      "Remove model card GPT-4, ID gpt4-card-current",
+      "Remove model card Llama, ID llama-card-current",
+      "Remove model card Cirrus, ID Q7xK2mPz",
+    ]);
+    expect(within(items()[0]).getByText("gpt4-card-current")).toBeInTheDocument();
+  });
+
+  it("shows no date for a card saved without one, and a date that does not parse as stored", () => {
+    // The agent's create takes updatedAt as optional, and any text.
+    const undated = { id: "modelCard_N0date00", modelName: "Orion" } as ModelCard;
+    const odd: ModelCard = { id: "modelCard_0ddDate0", modelName: "Vega", updatedAt: "last week" };
+    useWorkspaceStore.setState({ modelCards: [undated, odd] });
+    render(<ModelCardClient />);
+    const [first, second] = items();
+    expect(first.querySelector("time")).toBeNull();
+    expect(first.querySelector("p")?.textContent).toBe("ID N0date00");
+    expect(second.querySelector("p")?.textContent).toBe("Updated last week · ID 0ddDate0");
   });
 });

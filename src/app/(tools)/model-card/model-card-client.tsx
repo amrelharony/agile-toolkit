@@ -48,6 +48,45 @@ function repinCanvasCards(links: readonly CanvasLink[]): void {
   if (back.length > 0) useWorkspaceStore.getState().upsertWhiteboardObjects(back);
 }
 
+/**
+ * Each card's id as the card, its Remove and its Undo show it: the last 8
+ * characters, the random part of both the page's ids (UUIDs) and the
+ * agent's ("modelCard_" and 8 more). An id whose end another card shares is
+ * shown whole. The CSV and JSON carry the whole id.
+ */
+function shortIds(cards: readonly ModelCard[]): Map<string, string> {
+  const ends = new Map<string, number>();
+  for (const c of cards) ends.set(c.id.slice(-8), (ends.get(c.id.slice(-8)) ?? 0) + 1);
+  return new Map(cards.map((c) => [c.id, ends.get(c.id.slice(-8)) === 1 ? c.id.slice(-8) : c.id]));
+}
+
+/**
+ * What a card is called in its Remove and its Undo: its model name and its
+ * id, "Atlas-B, ID be9672b7". There is no edit, so a model's next revision
+ * is another card under the same name, and the name alone gave every
+ * revision the same Remove and the same Undo.
+ */
+function cardName(c: ModelCard, ids: ReadonlyMap<string, string>): string {
+  return `${c.modelName}, ID ${ids.get(c.id) ?? c.id}`;
+}
+
+/**
+ * When a card was last saved, in the reader's time zone, to the minute.
+ * A date that does not parse is shown as stored; none, nothing.
+ */
+function updatedLabel(iso: string | undefined): string {
+  if (!iso) return "";
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return iso;
+  return at.toLocaleString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function ModelCardClient() {
   const list = useWorkspaceStore((s) => s.modelCards ?? []);
   const upsert = useWorkspaceStore((s) => s.upsertModelCard);
@@ -99,7 +138,7 @@ export function ModelCardClient() {
     const card = (ws.modelCards ?? [])[index];
     const pinned = canvasLinksTo(id);
     undoable({
-      label: `Deleted “${card.modelName}”`,
+      label: `Deleted “${cardName(card, shortIds(ws.modelCards ?? []))}”`,
       apply: () => removeOne(id),
       revert: () => {
         const cards = useWorkspaceStore.getState().modelCards ?? [];
@@ -139,6 +178,8 @@ export function ModelCardClient() {
     }),
     [list, workspace]
   );
+
+  const ids = useMemo(() => shortIds(list), [list]);
 
   const csvData = {
     headers: [
@@ -237,45 +278,57 @@ export function ModelCardClient() {
             }
           >
             <ul className="space-y-3">
-              {list.map((c) => (
-                <li key={c.id} className="border border-border bg-surface-deep rounded p-3">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-mono text-sm text-text">{c.modelName}</span>
-                    <button
-                      onClick={() => remove(c.id)}
-                      aria-label={`Remove model card ${c.modelName}`}
-                      className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                  {c.intendedUse && (
-                    <p className="text-xs text-sub mb-1">
-                      <span className="text-text">Use:</span> {c.intendedUse}
+              {list.map((c) => {
+                const updated = updatedLabel(c.updatedAt);
+                return (
+                  <li key={c.id} className="border border-border bg-surface-deep rounded p-3">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="font-mono text-sm text-text">{c.modelName}</span>
+                      <button
+                        onClick={() => remove(c.id)}
+                        aria-label={`Remove model card ${cardName(c, ids)}`}
+                        className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                    <p className="text-xs text-sub mb-2">
+                      {updated && (
+                        <>
+                          Updated <time dateTime={c.updatedAt}>{updated}</time>
+                          {" · "}
+                        </>
+                      )}
+                      ID <span className="font-mono">{ids.get(c.id)}</span>
                     </p>
-                  )}
-                  {c.trainingData && (
-                    <p className="text-xs text-sub mb-1">
-                      <span className="text-text">Training data:</span> {c.trainingData}
-                    </p>
-                  )}
-                  {c.evaluation && (
-                    <p className="text-xs text-sub mb-1">
-                      <span className="text-text">Eval:</span> {c.evaluation}
-                    </p>
-                  )}
-                  {c.limitations && (
-                    <p className="text-xs text-sub mb-1">
-                      <span className="text-text">Limits:</span> {c.limitations}
-                    </p>
-                  )}
-                  {c.license && (
-                    <p className="text-xs text-sub">
-                      <span className="text-text">License:</span> {c.license}
-                    </p>
-                  )}
-                </li>
-              ))}
+                    {c.intendedUse && (
+                      <p className="text-xs text-sub mb-1">
+                        <span className="text-text">Use:</span> {c.intendedUse}
+                      </p>
+                    )}
+                    {c.trainingData && (
+                      <p className="text-xs text-sub mb-1">
+                        <span className="text-text">Training data:</span> {c.trainingData}
+                      </p>
+                    )}
+                    {c.evaluation && (
+                      <p className="text-xs text-sub mb-1">
+                        <span className="text-text">Eval:</span> {c.evaluation}
+                      </p>
+                    )}
+                    {c.limitations && (
+                      <p className="text-xs text-sub mb-1">
+                        <span className="text-text">Limits:</span> {c.limitations}
+                      </p>
+                    )}
+                    {c.license && (
+                      <p className="text-xs text-sub">
+                        <span className="text-text">License:</span> {c.license}
+                      </p>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </SectionCard>
         )}

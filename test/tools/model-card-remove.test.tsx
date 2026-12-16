@@ -11,6 +11,10 @@ import { dismissUndoToasts } from "@/lib/utils/undoable";
  * undo"): Remove deleted a card at once, with no confirm and no Undo. It now
  * offers Undo, which puts the card back exactly as it was, at its old place
  * in the list, and pins again the canvas cards the delete unpinned.
+ *
+ * Its Remove and Undo named the card by its model alone, so two cards under
+ * one name (E14, T099: a model's revisions) shared both. They now add the
+ * end of the card's id, as the card shows it.
  */
 
 const toastSpy = vi.hoisted(() =>
@@ -94,7 +98,7 @@ describe("Model Card Builder remove", () => {
     // One Undo toast, naming the card.
     expect(toastSpy).toHaveBeenCalledTimes(1);
     const [label, opts] = toastSpy.mock.calls[0];
-    expect(label).toBe("Deleted “Borealis”");
+    expect(label).toBe("Deleted “Borealis, ID b”");
     expect(opts).toMatchObject({ kind: "undo", action: { label: "Undo" } });
 
     act(() => opts.action.onClick());
@@ -136,5 +140,26 @@ describe("Model Card Builder remove", () => {
 
     act(() => opts.action.onClick());
     expect(ws().modelCards).toEqual([A, C, other]);
+  });
+
+  it("tells two same-name cards apart in their Remove and their Undo", () => {
+    const v1 = model("62f56714-e450-4e8a-81d8-71f2be9672b7", "Atlas-B", { evaluation: "84%" });
+    const v2 = model("2234b47b-7160-4b09-9e44-ad75947f6df1", "Atlas-B", { evaluation: "85%" });
+    useWorkspaceStore.setState({ modelCards: [v1, v2, C] });
+    render(<ModelCardClient />);
+
+    // Each Remove deletes its own card, and its Undo toast names that one.
+    fireEvent.click(screen.getByRole("button", { name: "Remove model card Atlas-B, ID be9672b7" }));
+    expect(ws().modelCards).toEqual([v2, C]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove model card Atlas-B, ID 947f6df1" }));
+    expect(ws().modelCards).toEqual([C]);
+    expect(toastSpy.mock.calls.map(([label]) => label)).toEqual([
+      "Deleted “Atlas-B, ID be9672b7”",
+      "Deleted “Atlas-B, ID 947f6df1”",
+    ]);
+
+    // The second toast's Undo brings back the second card, not the first.
+    act(() => toastSpy.mock.calls[1][1].action.onClick());
+    expect(ws().modelCards).toEqual([v2, C]);
   });
 });
