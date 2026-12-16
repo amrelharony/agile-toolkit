@@ -55,7 +55,7 @@ export const RESTORE_PARTLY =
   "Only part of the backup reached your account. Restore the file again to finish.";
 /** Nothing reached the account, which still has a restore this page made before. */
 export const RESTORE_NOT_RESENT =
-  "The backup couldn't reach your account this time. Your account still has the backup you restored before, but this browser doesn't have it yet. Check your connection, then restore the file again.";
+  "The backup couldn't reach your account this time. Your account still has the backup you restored before, but this browser doesn't have it yet. Check your connection, then restore the file again. Until this page reloads, changes made on it won't reach your account.";
 
 export type AccountRestoreResult = { ok: true } | { ok: false; error: string };
 

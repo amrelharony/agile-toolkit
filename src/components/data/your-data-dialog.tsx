@@ -56,7 +56,7 @@ const RESTORE_SYNC_PAUSED =
   "Cloud sync is paused until you choose what to do with work created while signed out, so nothing was restored.";
 /** The account took the backup, then writing this browser failed (storage full, most likely). */
 const RESTORE_BROWSER_FAILED =
-  "Your account has the backup now, but this browser couldn't save it, perhaps because its storage is full. Free up space, then restore the file again.";
+  "Your account has the backup now, but this browser couldn't save it, perhaps because its storage is full. Free up space, then restore the file again. Until this page reloads, changes made on it won't reach your account.";
 
 /** Write the backup into this browser, tell other tabs, and reload. */
 function replaceHere(backup: BackupFileV1): void {

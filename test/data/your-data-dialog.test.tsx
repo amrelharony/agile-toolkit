@@ -296,7 +296,7 @@ describe("YourDataDialog: restoring a backup", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Your account has the backup now, but this browser couldn't save it, perhaps because its storage is full. Free up space, then restore the file again."
+      "Your account has the backup now, but this browser couldn't save it, perhaps because its storage is full. Free up space, then restore the file again. Until this page reloads, changes made on it won't reach your account."
     );
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("button", { name: "Restore from file…" })).toBeEnabled();
