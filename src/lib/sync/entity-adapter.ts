@@ -71,6 +71,12 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
   private storedBaseline: Map<string, EntityBaselineRow> | null = null;
   /** Tombstones we still need to push. */
   private pendingDeletes = new Set<string>();
+  /** DATA-07: tombstones this tab has pushed, id -> the server's updated_at
+   *  for it, until the entity is pushed live again. A pull leaves a local
+   *  copy alone when the only thing against it is this tab's own tombstone:
+   *  the copy was brought back after the push (an Undo clicked after the
+   *  deletion was sent) and is uploaded again. */
+  private tombstonedHere = new Map<string, string>();
   /** Per-id last-known-server timestamp for LWW on realtime receipt. */
   private remoteUpdatedAt = new Map<string, string>();
   /** Snapshot of which ids existed locally at the time of the last
@@ -151,6 +157,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
   resetSyncState(): void {
     this.lastPushed.clear();
     this.pendingDeletes.clear();
+    this.tombstonedHere.clear();
     this.remoteUpdatedAt.clear();
     this.lastSeenLiveIds = new Set();
     this.dirty = false;
@@ -252,6 +259,20 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
         remoteJsonById.set(row.entity_id, JSON.stringify(row.payload));
       }
       if (row.deleted) {
+        // DATA-07: this tab's own tombstone, for an entity it holds again
+        // (an Undo clicked after the deletion was sent). The push removed the
+        // id from lastPushed, so the check below took the tombstone for
+        // someone else's and removed the restored copy for good. Keep it; the
+        // lastPushed rebuild below re-arms the push that uploads it. A later
+        // tombstone (another device's) is still honoured.
+        const ownAt = this.tombstonedHere.get(row.entity_id);
+        if (
+          ownAt !== undefined &&
+          localById.has(row.entity_id) &&
+          compareIso(row.updated_at, ownAt) <= 0
+        ) {
+          continue;
+        }
         // Honour remote deletion only if our local copy isn't newer
         // (we tracked local writes via lastPushed.updatedAt).
         const lastPushed = this.lastPushed.get(row.entity_id);
@@ -478,6 +499,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
               updatedAt: row.updated_at,
             });
             this.remoteUpdatedAt.set(row.entity_id, row.updated_at);
+            this.tombstonedHere.delete(row.entity_id);
           }
         }
       }
@@ -502,6 +524,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
           this.lastPushed.delete(row.entity_id);
           this.storedBaseline?.delete(row.entity_id);
           this.remoteUpdatedAt.set(row.entity_id, row.updated_at);
+          this.tombstonedHere.set(row.entity_id, row.updated_at);
         }
         // BUG-S12 (cont.): only remove the ids this batch actually sent — a
         // markDirty during the RPC awaits may have queued NEW deletions that

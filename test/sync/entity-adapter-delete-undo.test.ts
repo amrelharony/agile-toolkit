@@ -135,12 +135,13 @@ function makeCloud() {
     removeChannel: async () => "ok",
     from,
   } as unknown as SupabaseClient;
-  const put = (id: string, payload: unknown) => {
+  /** Another device writes the row (this tab isn't told). */
+  const put = (id: string, payload: unknown, deleted = false) => {
     entities.set(`${STORY}|${id}`, {
       kind: STORY,
       entity_id: id,
       payload: clone(payload),
-      deleted: false,
+      deleted,
       updated_at: stamp(),
       client_id: "peer",
     });
@@ -299,5 +300,43 @@ describe("an Undo with a pull before the push", () => {
 
     expect(p.cloud.story("s1")?.deleted).toBe(false);
     expect(p.ids()).toEqual(["s1", "s2"]);
+  }, 30_000);
+});
+
+// The Undo toast stays up for 8 s; the tombstone is pushed 1 s after the
+// delete. An Undo after that push used to be reversed by the next pull: the
+// push had dropped the story from the adapter's record of what the server
+// holds, so the pull took this tab's own tombstone for someone else's.
+describe("an Undo clicked after the deletion was sent", () => {
+  it("brings the story back, here and in the cloud, through a pull before the re-upload", async () => {
+    const p = await openSyncedPage();
+    const undo = p.deleteStoryKeepingUndo("s1");
+    await p.syncEngine.flushAllNow(); // the tombstone is sent
+    expect(p.cloud.story("s1")?.deleted).toBe(true);
+    undo?.();
+    await p.focusPull(); // inside the debounce after the Undo
+    expect(p.ids()).toEqual(["s1", "s2"]);
+    await p.syncEngine.flushAllNow();
+    await p.focusPull();
+
+    expect(p.cloud.story("s1")?.deleted).toBe(false);
+    expect(p.cloud.storyUpserts()).toEqual([
+      { kind: STORY, id: "s1", deleted: true },
+      { kind: STORY, id: "s1", deleted: false },
+    ]);
+    expect(p.ids()).toEqual(["s1", "s2"]);
+  }, 30_000);
+
+  it("still gives way to another device's later delete", async () => {
+    const p = await openSyncedPage();
+    const undo = p.deleteStoryKeepingUndo("s1");
+    await p.syncEngine.flushAllNow();
+    undo?.();
+    p.cloud.put("s1", {}, true); // another device deletes it after this tab did
+    await p.focusPull();
+    await p.syncEngine.flushAllNow();
+
+    expect(p.ids()).toEqual(["s2"]);
+    expect(p.cloud.story("s1")?.deleted).toBe(true);
   }, 30_000);
 });
