@@ -42,6 +42,7 @@ import { A11Y_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { removeWithUndo } from "@/lib/utils/undoable";
 
 // Recharts loads with the chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
@@ -145,6 +146,23 @@ function ageDays(i: A11yIssue): number {
   return dayDiff(i.openedAt, isResolved(i) ? i.resolvedAt : undefined);
 }
 
+/**
+ * What an issue is called in its row's Status and Remove controls and in
+ * its Undo: its component and criterion, then the start of its description
+ * when it has one, "Header, WCAG 1.4.3: Grey nav links on white". Every
+ * Remove was "Remove issue", and two issues on one component shared a
+ * Status name. Component and criterion alone still left two issues on one
+ * component and criterion, such as two contrast failures on the header,
+ * with one name. The description is cut to 40 characters, as a vuln's is.
+ */
+function issueName(i: A11yIssue): string {
+  const name = `${i.component}, WCAG ${i.wcagCriterion}`;
+  const chars = Array.from((i.description ?? "").replace(/\s+/g, " ").trim());
+  if (chars.length > 40) return `${name}: ${chars.slice(0, 39).join("").trimEnd()}…`;
+  if (chars.length > 0) return `${name}: ${chars.join("")}`;
+  return name;
+}
+
 /* ── Main client ────────────────────────────────────────────────────────── */
 
 export function A11yTrackerClient() {
@@ -214,13 +232,18 @@ export function A11yTrackerClient() {
     }
   };
 
-  const remove = (id: string) => {
-    const i = state.issues.find((x) => x.id === id);
-    setState((s) => ({ issues: s.issues.filter((x) => x.id !== id) }));
+  // Deleted at once, with Undo: the issue goes back exactly as it was, at
+  // its old place in the list.
+  const remove = (i: A11yIssue) => {
+    removeWithUndo<A11yIssue>({
+      label: `Deleted “${issueName(i)}”`,
+      update: (fn) => setState((s) => ({ issues: fn(s.issues) })),
+      match: (x) => x.id === i.id,
+    });
     log(A11Y_ACTIONS.ISSUE_REMOVED, {
-      issueId: id,
-      component: i?.component,
-      wcagCriterion: i?.wcagCriterion,
+      issueId: i.id,
+      component: i.component,
+      wcagCriterion: i.wcagCriterion,
     });
   };
 
@@ -610,7 +633,7 @@ export function A11yTrackerClient() {
                   <Select value={i.status} onValueChange={(v) => setStatus(i.id, v as Status)}>
                     <SelectTrigger
                       className="h-8 w-32 bg-bg border-border text-xs capitalize"
-                      aria-label={`Status for ${i.component}`}
+                      aria-label={`Status for ${issueName(i)}`}
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -625,9 +648,9 @@ export function A11yTrackerClient() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => remove(i.id)}
+                    onClick={() => remove(i)}
                     className="text-sub hover:text-danger min-touch-coarse"
-                    aria-label="Remove issue"
+                    aria-label={`Remove issue ${issueName(i)}`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </Button>

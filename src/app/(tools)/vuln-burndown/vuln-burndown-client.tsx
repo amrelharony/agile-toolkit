@@ -43,6 +43,7 @@ import { VULN_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { removeWithUndo } from "@/lib/utils/undoable";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
@@ -136,6 +137,20 @@ function ageDays(v: Vuln): number {
   return dayDiff(v.openedAt, isResolved(v) ? v.resolvedAt : undefined);
 }
 
+/**
+ * What a vuln is called in its row's Status and Remove controls and in its
+ * Undo: its CVE, else the start of its description, else its severity and
+ * the day it was opened. The CVE is optional, so the CVE alone left every
+ * row without one named "Remove vuln".
+ */
+function vulnName(v: Vuln): string {
+  if (v.cve) return v.cve;
+  const chars = Array.from((v.description ?? "").replace(/\s+/g, " ").trim());
+  if (chars.length > 40) return `${chars.slice(0, 39).join("").trimEnd()}…`;
+  if (chars.length > 0) return chars.join("");
+  return `${v.severity} vuln opened ${v.openedAt}`;
+}
+
 /* ── Main client ────────────────────────────────────────────────────────── */
 
 export function VulnBurndownClient() {
@@ -225,10 +240,15 @@ export function VulnBurndownClient() {
     }
   };
 
-  const remove = (id: string) => {
-    const v = state.vulns.find((x) => x.id === id);
-    setState((s) => ({ vulns: s.vulns.filter((x) => x.id !== id) }));
-    log(VULN_ACTIONS.VULN_REMOVED, { vulnId: id, cve: v?.cve });
+  // Deleted at once, with Undo: the vuln goes back exactly as it was, at its
+  // old place in the list.
+  const remove = (v: Vuln) => {
+    removeWithUndo<Vuln>({
+      label: `Deleted “${vulnName(v)}”`,
+      update: (fn) => setState((s) => ({ vulns: fn(s.vulns) })),
+      match: (x) => x.id === v.id,
+    });
+    log(VULN_ACTIONS.VULN_REMOVED, { vulnId: v.id, cve: v.cve });
   };
 
   /* ── Aggregations ───────────────────────────────────────────────────── */
@@ -681,7 +701,7 @@ export function VulnBurndownClient() {
                       <Select value={v.status} onValueChange={(s) => setStatus(v.id, s as Status)}>
                         <SelectTrigger
                           className="h-8 w-36 bg-bg border-border text-xs capitalize"
-                          aria-label={`Status for ${v.cve ?? "vuln"}`}
+                          aria-label={`Status for ${vulnName(v)}`}
                         >
                           <SelectValue />
                         </SelectTrigger>
@@ -696,9 +716,9 @@ export function VulnBurndownClient() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => remove(v.id)}
+                        onClick={() => remove(v)}
                         className="text-sub hover:text-danger min-touch-coarse"
-                        aria-label={`Remove vuln ${v.cve ?? ""}`.trim()}
+                        aria-label={`Remove ${vulnName(v)}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>
