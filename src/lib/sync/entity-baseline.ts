@@ -236,7 +236,9 @@ function listen(): void {
   // (backups never carry it), and a write still waiting holds what the server
   // acknowledged last, so it is written at once. Dropped, it left an older
   // acknowledgement behind, which the next load matched against the restored
-  // copy.
+  // copy. That is for the tabs told of a restore: the page whose owner
+  // restore reached the account wrote its waiting writes before its sync was
+  // held (restore-account.ts), as the hold resets the adapters and drops them.
   resetOnLocalDataReplaced((why) =>
     why === "restored" ? flushEntityBaselineWrites() : dropEntityBaselineWrites()
   );

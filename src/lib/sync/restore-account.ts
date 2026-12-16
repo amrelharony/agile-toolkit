@@ -2,6 +2,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncEngine } from "./engine";
+import { flushEntityBaselineWrites } from "./entity-baseline";
 import { registeredBackupSources } from "./register";
 import { rememberRestoredBlobs } from "./restored-blobs";
 
@@ -46,6 +47,14 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * paused too, and says the account still has what reached it before.
  * Any message shown in a page left paused says so (withHeldNote).
  *
+ * The hold resets every adapter, which drops the entity-baseline writes
+ * still waiting (entity-baseline.ts). Those hold what the server last
+ * acknowledged for rows applied here just before, and this browser's copy
+ * is still the one they describe, so they are written first. Dropped, they
+ * left an older record behind: after a try that didn't finish, the reload
+ * took a row applied here from another device for an edit made here, and
+ * sent it over the restored row.
+ *
  * A blob key the account has and the backup lacks is left alone: the app
  * can't tell what an unloaded tool starts from.
  */
@@ -76,6 +85,12 @@ export type AccountRestoreResult = { ok: true } | { ok: false; error: string };
 export function withHeldNote(message: string): string {
   if (!syncEngine.isHeldUntilReload() || message.includes(RESTORE_HELD)) return message;
   return `${message} ${RESTORE_HELD}`;
+}
+
+/** syncEngine.holdUntilReload, once the entity-baseline writes still waiting are written. */
+function holdUntilReload(): void {
+  flushEntityBaselineWrites();
+  syncEngine.holdUntilReload();
 }
 
 type Entity = { id: string };
@@ -343,7 +358,7 @@ export async function restoreBackupToAccount(
     console.warn("[sync] restoring the backup to the account failed", err);
     // Part of it arrived: this page's copy is older than the account's
     // there, so it never syncs again, as after a restore that went through.
-    if (changed) syncEngine.holdUntilReload();
+    if (changed) holdUntilReload();
     else resumeSync();
     const error = changed
       ? RESTORE_PARTLY
@@ -355,7 +370,7 @@ export async function restoreBackupToAccount(
   // The account is the backup now: what each adapter knew of it is void,
   // and this page's copy must never sync again. Sync stays paused until the
   // reload, whatever happens next.
-  syncEngine.holdUntilReload();
+  holdUntilReload();
   rememberRestoredBlobs(unsent, { add: partial });
   return { ok: true };
 }

@@ -141,7 +141,8 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     this.dirty = false;
     this.pendingFlushAfter = false;
     // The previous user's stored baseline stays theirs; the next pull loads
-    // the new user's.
+    // the new user's. A restore's hold writes the waiting one first
+    // (restore-account.ts): it still describes this browser's copy.
     cancelEntityBaselineWrite(this.kind);
     this.baselineUserId = null;
     this.storedBaseline = null;

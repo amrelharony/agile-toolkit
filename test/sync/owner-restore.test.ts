@@ -29,6 +29,12 @@
  * realtime as this tab's own and was taken as already sent. Now any try
  * that reached the account holds the page's sync until the reload.
  *
+ * Holding the page's sync reset every adapter, which dropped the
+ * entity-baseline write a row applied just before (another device's edit,
+ * by realtime) had left waiting. After a try that didn't finish, the
+ * reload took that row's copy for an edit made here and sent it over the
+ * restored row. The waiting writes are now written before the hold.
+ *
  * Only the Supabase client is a double: an in-memory user_state /
  * user_entities pair that stamps updated_at like the 0005 trigger.
  */
@@ -43,6 +49,8 @@ const OWNER = "owner-1";
 const WS_KEY = "agile-toolkit:workspace";
 const SCALARS_KEY = "agile-toolkit:workspace:scalars";
 const STORY = "workspace:story";
+const SPRINT = "workspace:sprint";
+const STORY_BASELINE = "agile-toolkit:sync:entity-baseline:workspace:story";
 /** A usePersisted tool open before and after the restore. */
 const TOOL = "agile-toolkit:restore-test-notes";
 /** A usePersisted tool opened only after the reload: not registered when restoring. */
@@ -81,6 +89,8 @@ function makeCloud() {
   const stamp = () => new Date(++clock).toISOString(); // touch_sync_updated_at: now()
   /** A table whose writes fail (offline, refused). */
   const failing = new Set<string>();
+  /** Entity kinds whose writes fail, the other kinds' going through. */
+  const failingKinds = new Set<string>();
   /** The page's realtime handlers, by table. */
   const realtime = new Map<string, (payload: { eventType: string; new: unknown }) => void>();
   /** Runs as a pull reads one blob row, before the answer comes back. */
@@ -108,6 +118,9 @@ function makeCloud() {
           const rows = upserting;
           upserting = null;
           if (failing.has(table)) return { data: null, error: { message: "offline" } };
+          if (rows.some((r) => failingKinds.has(r.kind as string))) {
+            return { data: null, error: { message: "refused" } };
+          }
           const out: unknown[] = [];
           for (const r of rows) {
             const updated_at = stamp();
@@ -207,9 +220,9 @@ function makeCloud() {
     } as unknown as SupabaseClient;
   }
 
-  const putEntity = (id: string, payload: unknown, deleted = false) =>
-    userEntities.set(`${STORY}|${id}`, {
-      kind: STORY,
+  const putEntity = (id: string, payload: unknown, deleted = false, kind = STORY) =>
+    userEntities.set(`${kind}|${id}`, {
+      kind,
       entity_id: id,
       payload,
       deleted,
@@ -224,6 +237,20 @@ function makeCloud() {
       .filter((r) => r.kind === STORY && !r.deleted)
       .map((r) => (r.payload as { title: string }).title)
       .sort();
+  const liveIds = (kind: string) =>
+    Array.from(userEntities.values())
+      .filter((r) => r.kind === kind && !r.deleted)
+      .map((r) => r.entity_id)
+      .sort();
+
+  /** Another device writes a story, and realtime hands its row to the page. */
+  const peerEdit = (id: string, payload: unknown) => {
+    putEntity(id, payload);
+    realtime.get("user_entities")?.({
+      eventType: "UPDATE",
+      new: { user_id: OWNER, ...clone(userEntities.get(`${STORY}|${id}`)) },
+    });
+  };
 
   /** Realtime hands the page the account's blob row for `key`, as it is now. */
   const echo = (key: string) =>
@@ -240,10 +267,13 @@ function makeCloud() {
     userEntities,
     writes,
     failing,
+    failingKinds,
     client,
     putEntity,
     putState,
     liveStories,
+    liveIds,
+    peerEdit,
     echo,
     whenBlobRead,
   };
@@ -274,8 +304,12 @@ class MapStorage {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const stored = (k: string) => JSON.parse(localStorage.getItem(k) ?? "null") as unknown;
 
-function persistedWorkspace(teamName: string, stories: Array<Record<string, unknown>>): string {
-  return JSON.stringify({ version: 1, state: { ...emptyWorkspace, teamName, stories } });
+function persistedWorkspace(
+  teamName: string,
+  stories: Array<Record<string, unknown>>,
+  more: Record<string, unknown> = {}
+): string {
+  return JSON.stringify({ version: 1, state: { ...emptyWorkspace, teamName, stories, ...more } });
 }
 
 /** A page load: fresh store and sync modules, registered and hydrated. */
@@ -287,6 +321,7 @@ async function loadPage() {
   const { usePersisted } = await import("@/lib/utils/use-persisted");
   const restore = await import("@/lib/sync/restore-account");
   const backup = await import("@/lib/data/backup");
+  const { hashEntityJson } = await import("@/lib/sync/entity-baseline");
   for (let i = 0; i < 200; i++) {
     const r = _debugListAdapters();
     if (
@@ -298,7 +333,7 @@ async function loadPage() {
     await sleep(10);
   }
   if (!_debugListAdapters().entities.includes(STORY)) throw new Error("registrations missing");
-  return { useWorkspaceStore, syncEngine, usePersisted, ...restore, ...backup };
+  return { useWorkspaceStore, syncEngine, usePersisted, hashEntityJson, ...restore, ...backup };
 }
 
 type Page = Awaited<ReturnType<typeof loadPage>>;
@@ -323,6 +358,33 @@ function backupFile(page: Page, records: Record<string, string>) {
 }
 
 const BACKUP_STORIES = ["Backup edit", "Backup only", "Deleted after backup"];
+
+/** The dialog's replaceHere, up to the reload: this browser's copy, once the account has it. */
+function replaceHere(page: Page, backup: ReturnType<typeof backupFile>) {
+  page.restoreBackup(backup, localStorage);
+}
+
+/** Writes of the workspace fail as on a full localStorage; other keys save. */
+function workspaceStorageFull() {
+  const setItem = Storage.prototype.setItem;
+  return vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+    this: Storage,
+    k: string,
+    v: string
+  ) {
+    if (k === WS_KEY) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    setItem.call(this, k, v);
+  });
+}
+
+/** The stored entity-baseline hash for story `id`. */
+const baselineHash = (id: string) =>
+  (stored(STORY_BASELINE) as { rows: Record<string, [number | null, string]> } | null)?.rows[
+    id
+  ]?.[1];
+
+const story = (id: string, title: string) => ({ id, title, status: "todo" });
+const BACKUP_THREE = ["Backup s1", "Backup s2", "Backup s3"];
 
 describe("the owner's restore replaces the account, and sync keeps it that way", () => {
   const cloud = makeCloud();
@@ -832,5 +894,115 @@ describe("when the owner's restore can't go through", () => {
     const result = await page.restoreBackupToAccount(backup.keys);
     expect(result).toEqual({ ok: false, error: page.RESTORE_NOT_SYNCING });
     expect(cloud.writes).toEqual([]);
+  });
+});
+
+describe("after a restore that didn't finish here, the reload takes the restored row over one applied just before", () => {
+  /**
+   * The old page, in step with the account (three stories, one sprint the
+   * backup lacks). Another device retitles s2 and realtime applies it here;
+   * its baseline write waits a moment. The owner restores at once.
+   */
+  async function pageWithPeerEdit() {
+    localStorage.clear();
+    const cloud = makeCloud();
+    const cloudStories = ["s1", "s2", "s3"].map((id) => story(id, `Cloud ${id}`));
+    const oldSprint = { id: "sp-old", name: "Old sprint" };
+    localStorage.setItem(
+      WS_KEY,
+      persistedWorkspace("Cloud team", cloudStories, { sprints: [oldSprint] })
+    );
+    cloud.putState(SCALARS_KEY, { teamName: "Cloud team", maturityLevel: null });
+    cloudStories.forEach((s) => cloud.putEntity(s.id, s));
+    cloud.putEntity("sp-old", oldSprint, false, SPRINT);
+    const page = await loadPage();
+    await startSync(page, cloud.client());
+
+    const peer = story("s2", "Peer s2");
+    cloud.peerEdit("s2", peer);
+    expect(page.useWorkspaceStore.getState().stories.map((x) => x.title)).toContain("Peer s2");
+    const backup = backupFile(page, {
+      [WS_KEY]: persistedWorkspace("Backup team", [
+        story("s1", "Backup s1"),
+        story("s2", "Backup s2"),
+        story("s3", "Backup s3"),
+      ]),
+    });
+    return { cloud, page, backup, peerHash: page.hashEntityJson(JSON.stringify(peer)) };
+  }
+
+  /** The reload: fresh modules over the same storage, sync started, then a focus pull. */
+  async function reload(cloud: ReturnType<typeof makeCloud>, old: Page) {
+    old.syncEngine.stop();
+    const page = await loadPage();
+    const before = cloud.writes.length;
+    await startSync(page, cloud.client());
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await sleep(50);
+      await page.syncEngine.flushAllNow();
+    });
+    const stories = page.useWorkspaceStore
+      .getState()
+      .stories.map((x) => (x as unknown as { title: string }).title)
+      .sort();
+    const storyWrites = cloud.writes.slice(before).filter((w) => w.key === STORY);
+    page.syncEngine.stop();
+    return { stories, storyWrites };
+  }
+
+  it("after a try that only partly reached the account", async () => {
+    const { cloud, page, backup, peerHash } = await pageWithPeerEdit();
+    // The stories arrive; the sprint's tombstone doesn't.
+    cloud.failingKinds.add(SPRINT);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await page.restoreBackupToAccount(backup.keys)).toEqual({
+      ok: false,
+      error: page.RESTORE_PARTLY,
+    });
+    expect(cloud.liveStories()).toEqual(BACKUP_THREE);
+    // The record holds the row applied just before, as this browser does.
+    expect(baselineHash("s2")).toBe(peerHash);
+    cloud.failingKinds.clear();
+
+    const after = await reload(cloud, page);
+    expect(cloud.liveStories()).toEqual(BACKUP_THREE);
+    expect(after.stories).toEqual(BACKUP_THREE);
+    expect(after.storyWrites).toEqual([]);
+    // The kind that failed stays as the account had it.
+    expect(cloud.liveIds(SPRINT)).toEqual(["sp-old"]);
+    vi.restoreAllMocks();
+  });
+
+  it("after the account took it and this browser couldn't save it", async () => {
+    const { cloud, page, backup, peerHash } = await pageWithPeerEdit();
+    expect(await page.restoreBackupToAccount(backup.keys)).toEqual({ ok: true });
+    const full = workspaceStorageFull();
+    expect(() => replaceHere(page, backup)).toThrow();
+    full.mockRestore();
+    // This browser still holds the row applied just before, and so does the record.
+    expect(
+      (stored(WS_KEY) as { state: { stories: { title: string }[] } }).state.stories.map(
+        (x) => x.title
+      )
+    ).toContain("Peer s2");
+    expect(baselineHash("s2")).toBe(peerHash);
+
+    const after = await reload(cloud, page);
+    expect(cloud.liveStories()).toEqual(BACKUP_THREE);
+    expect(after.stories).toEqual(BACKUP_THREE);
+    expect(after.storyWrites).toEqual([]);
+    expect(cloud.liveIds(SPRINT)).toEqual([]);
+  });
+
+  it("CONTROL: a whole restore written here, then the reload, keeps the backup", async () => {
+    const { cloud, page, backup } = await pageWithPeerEdit();
+    expect(await page.restoreBackupToAccount(backup.keys)).toEqual({ ok: true });
+    replaceHere(page, backup);
+
+    const after = await reload(cloud, page);
+    expect(cloud.liveStories()).toEqual(BACKUP_THREE);
+    expect(after.stories).toEqual(BACKUP_THREE);
+    expect(after.storyWrites).toEqual([]);
   });
 });

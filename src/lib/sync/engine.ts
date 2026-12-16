@@ -382,6 +382,9 @@ class SyncEngine {
    * no baselines left, every entity it holds would read as an edit not yet
    * sent and go back over the restored copies. Only the reload, which loads
    * the restored copy, syncs again.
+   *
+   * The reset drops the entity-baseline writes still waiting; the caller
+   * writes them first (restore-account.ts).
    */
   holdUntilReload(): void {
     this.paused = true;
