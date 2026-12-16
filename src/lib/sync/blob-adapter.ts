@@ -61,11 +61,13 @@ interface BlobAdapterOptions {
    * are applied as before. `readStored()` is false when nothing is stored
    * under the key (removed since): the row is applied as any other.
    *
-   * `stored()` is false when nothing is stored under the key. In step, that
-   * means the key was removed since the store's last save (Clear data, in
-   * this tab or another), and the store went back to its starting state:
-   * a push then would put that empty state over the account's row on every
-   * device, so none goes out.
+   * `stored()` is false when nothing is stored under the key: it was removed
+   * (Clear data or a restore; another tab's store also went back to its
+   * starting state) or never written in this page. In step, either way this
+   * browser has nothing of its own to send: a push would put the starting
+   * state over the account's row on every device, so none goes out, and a
+   * record of edits made while sync was off (unsynced-blobs.ts) describes
+   * edits that are gone, so it is cleared.
    */
   thisBrowser?: { inStep: () => boolean; readStored: () => boolean; stored: () => boolean };
 }
@@ -151,10 +153,11 @@ class BlobSyncAdapter implements SyncAdapter {
 
   async push(supabase: SupabaseClient, userId: string): Promise<void> {
     if (!this.dirty) return;
-    // This browser's data was cleared since the store's last save (see
-    // `thisBrowser`): nothing of it is left to send.
+    // Nothing stored under the key (see `thisBrowser`): nothing of this
+    // browser's is left to send, or to merge at a later load.
     if (this.thisBrowser?.inStep() && !this.thisBrowser.stored()) {
       this.dirty = false;
+      clearUnsyncedBlob(this.storeKey);
       return;
     }
     // BUG-S1: serialise pushes.

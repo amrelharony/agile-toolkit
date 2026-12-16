@@ -312,3 +312,125 @@ describe("cloud rows this browser pushed, with the tool open in two tabs", () =>
     expect(title(b)).toBe("Only in memory");
   });
 });
+
+/** Keys edited while sync was off (unsynced-blobs.ts). */
+const UNSYNCED = "agile-toolkit:sync:unsynced-blobs";
+
+/** What this browser saved under the key, as the store saves it. */
+function saveHere(state: Partial<MixerState>) {
+  localStorage.setItem(KEY, JSON.stringify({ state: { ...MIXER_INITIAL, ...state }, version: 0 }));
+}
+
+/** The owner saves Team Mixer on another device. */
+function phoneSaves(state: Partial<MixerState>) {
+  cloud.rows.set(KEY, {
+    user_id: "owner-1",
+    store_key: KEY,
+    payload: { ...MIXER_INITIAL, ...state },
+    updated_at: stamp(),
+    client_id: "c_phone",
+  });
+}
+
+/** The page closes: its sync stops. */
+function close(tab: Tab) {
+  tab.sync.stop();
+  tabs.splice(tabs.indexOf(tab), 1);
+}
+
+/**
+ * A page load where Team Mixer is open before sync starts (the owner check
+ * still settling): the tool reads its saved copy, then sync starts and
+ * makes its first pull.
+ */
+async function openToolThenSync(): Promise<Tab> {
+  vi.resetModules();
+  const { syncEngine } = await import("@/lib/sync/engine");
+  const { _debugListAdapters } = await import("@/lib/sync/register");
+  const fake = fakeSupabase();
+  const mixer = await import("@/lib/team-mixer/store");
+  await vi.waitFor(() => expect(_debugListAdapters().blobs).toContain(KEY));
+  await mixer.loadMixer();
+  await syncEngine.start(fake.client, "owner-1");
+  await settle();
+  const tab = { mixer, sync: syncEngine, receive: fake.receive };
+  tabs.push(tab);
+  return tab;
+}
+
+describe("a key recorded as edited while sync was off, with nothing stored under it", () => {
+  // The record outlives the edits it describes when the key goes without it
+  // (a restored backup that lacks the tool, a signed-out save that didn't
+  // fit in storage), or when merely opening the tool before sync started
+  // recorded it. Its push was dropped (nothing of this browser's to send)
+  // and the record stayed, so every load reconciled again; once another
+  // device wrote the account's row, this browser merged its starting state
+  // over it, showed that, and its first edit sent it to every device.
+
+  it("is cleared, and nothing is sent, when the account has no row", async () => {
+    localStorage.setItem(UNSYNCED, JSON.stringify([KEY]));
+    const a = await openTab();
+    await a.sync.flushAllNow();
+    expect(localStorage.getItem(UNSYNCED)).toBeNull();
+    expect(cloud.rows.has(KEY)).toBe(false);
+  });
+
+  it("is cleared when the key goes while the merged copy waits to be sent", async () => {
+    // Signed out, this browser saved Team Mixer; the account has no row.
+    saveHere({ title: "Signed out" });
+    localStorage.setItem(UNSYNCED, JSON.stringify([KEY]));
+    const a = await openTab();
+    expect(title(a)).toBe("Signed out");
+
+    // Before the push, another tab's restore removes the key.
+    const before = localStorage.getItem(KEY);
+    localStorage.removeItem(KEY);
+    tellOtherTabs(before);
+    await a.sync.flushAllNow();
+    expect(cloud.rows.has(KEY)).toBe(false);
+    expect(localStorage.getItem(UNSYNCED)).toBeNull();
+
+    // The next load takes the row another device wrote since.
+    close(a);
+    phoneSaves({ title: "From the phone", size: 6 });
+    const b = await openTab();
+    await b.sync.flushAllNow();
+    expect(title(b)).toBe("From the phone");
+    expect(b.mixer.readMixer().size).toBe(6);
+  });
+
+  it("leaves the next load to take the row another device wrote, and an edit there keeps it", async () => {
+    localStorage.setItem(UNSYNCED, JSON.stringify([KEY]));
+    const a = await openTab();
+    await a.sync.flushAllNow();
+    close(a);
+    phoneSaves({ title: "From the phone", size: 6 });
+
+    const b = await openTab();
+    await b.sync.flushAllNow();
+    expect(title(b)).toBe("From the phone");
+    expect(b.mixer.readMixer().size).toBe(6);
+
+    b.mixer.updateMixer((s) => ({ ...s, title: "From the phone, renamed here" }));
+    await b.sync.flushAllNow();
+    expect(cloudTitle()).toBe("From the phone, renamed here");
+    expect((cloudRow().payload as MixerState).size).toBe(6);
+  });
+
+  it("opened, not edited, before sync started: a later load takes the other device's row", async () => {
+    // Page load 1: the tool is open before sync starts; the account has no row.
+    const a = await openToolThenSync();
+    await a.sync.flushAllNow();
+    close(a);
+    phoneSaves({ title: "From the phone", size: 6 });
+
+    // Page load 2.
+    const b = await openTab();
+    await b.sync.flushAllNow();
+    expect(title(b)).toBe("From the phone");
+    expect(b.mixer.readMixer().size).toBe(6);
+    b.mixer.updateMixer((s) => ({ ...s, title: "Renamed here" }));
+    await b.sync.flushAllNow();
+    expect((cloudRow().payload as MixerState).size).toBe(6);
+  });
+});
