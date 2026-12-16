@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
+import { ToggleGroup, focusFirstOption, type ToggleOption } from "@/components/ui/toggle-group";
 import { ScalePicker } from "@/components/shared/scale-picker";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -121,7 +121,10 @@ function withPatch(r: Runbook, patch: Partial<Runbook>): Runbook {
   return next as Runbook;
 }
 
-/** Same look as ScalePicker's Clear, for the Tested recently choice. */
+/**
+ * Same look as ScalePicker's Clear, for the Tested recently choice. Like
+ * it, the button hides once the answer is gone and hands focus to Yes.
+ */
 const CLEAR_BUTTON_CLASS =
   "min-touch-coarse rounded text-xs text-sub underline-offset-2 hover:text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
@@ -624,6 +627,7 @@ function RunbookEditor({
   onUpdate: (patch: Partial<Runbook>) => void;
 }) {
   const uid = useId();
+  const testedRef = useRef<HTMLDivElement>(null);
   const answered = [
     runbook.freshness !== undefined,
     runbook.completeness !== undefined,
@@ -693,7 +697,7 @@ function RunbookEditor({
             clearLabel={`Clear Completeness for ${runbook.name}`}
             size="sm"
           />
-          <div className="flex flex-wrap items-center gap-2">
+          <div ref={testedRef} className="flex flex-wrap items-center gap-2">
             {/* The radio group carries the same name; this is the visible label. */}
             <span className="text-xs text-sub" aria-hidden="true">
               Tested recently
@@ -708,7 +712,10 @@ function RunbookEditor({
             {runbook.testedRecently !== undefined && (
               <button
                 type="button"
-                onClick={() => onUpdate({ testedRecently: undefined })}
+                onClick={() => {
+                  onUpdate({ testedRecently: undefined });
+                  focusFirstOption(testedRef.current);
+                }}
                 aria-label={`Clear Tested recently for ${runbook.name}`}
                 className={CLEAR_BUTTON_CLASS}
               >

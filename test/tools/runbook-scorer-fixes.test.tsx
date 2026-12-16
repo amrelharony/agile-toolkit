@@ -219,6 +219,36 @@ describe("Runbook scorer: a new runbook is not scored (E20/T062)", () => {
     ]);
   });
 
+  it("Clear on Freshness or Completeness leaves focus on that scale's 1, not on the page", () => {
+    render(<RunbookScorerClient />);
+    for (const field of ["Freshness", "Completeness"]) {
+      const clear = screen.getByRole("button", { name: `Clear ${field} for DB failover` });
+      clear.focus(); // as a keyboard user reaches it
+      fireEvent.click(clear);
+      expect(screen.queryByRole("button", { name: `Clear ${field} for DB failover` })).toBeNull();
+      const first = within(group(`${field} for DB failover`)).getByRole("radio", { name: "1" });
+      expect(first).toHaveFocus();
+      expect(first).toHaveAttribute("aria-checked", "false");
+    }
+    expect(runbook()).not.toHaveProperty("freshness");
+    expect(runbook()).not.toHaveProperty("completeness");
+  });
+
+  it("Clear on Tested recently leaves focus on the detail's Yes, not on the page", () => {
+    render(<RunbookScorerClient />);
+    const clear = screen.getByRole("button", { name: "Clear Tested recently for DB failover" });
+    clear.focus(); // as a keyboard user reaches it
+    fireEvent.click(clear);
+    expect(runbook()).not.toHaveProperty("testedRecently");
+    // The table's group comes first; the detail's sits beside the Clear.
+    const [, detail] = screen.getAllByRole("radiogroup", {
+      name: "Tested recently for DB failover",
+    });
+    const yes = within(detail).getByRole("radio", { name: "Yes" });
+    expect(yes).toHaveFocus();
+    expect(yes).toHaveAttribute("aria-checked", "false");
+  });
+
   it("names each runbook's Clear after the runbook", () => {
     useWorkspaceStore.setState({
       runbookScorers: [

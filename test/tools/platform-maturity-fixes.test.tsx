@@ -165,6 +165,22 @@ describe("Platform maturity: not assessed is not level 1 (T057)", () => {
     expect(screen.getByTestId("level-goldenPaths")).toHaveTextContent("Not assessed yet.");
   });
 
+  it("Clear leaves focus on the scale's first level, not on the page", () => {
+    render(<PlatformMaturityClient />);
+    fireEvent.click(within(levelGroup("Golden paths")).getByRole("radio", { name: "4" }));
+    const clear = screen.getByRole("button", { name: "Clear Golden paths" });
+    clear.focus(); // as a keyboard user reaches it
+    fireEvent.click(clear);
+    expect(doc()?.dimensions).toEqual({});
+    // Clear goes with the score. Focus moves to level 1, the group's tab stop
+    // now, without picking it.
+    expect(screen.queryByRole("button", { name: "Clear Golden paths" })).toBeNull();
+    const first = within(levelGroup("Golden paths")).getByRole("radio", { name: "1" });
+    expect(first).toHaveFocus();
+    expect(first).toHaveAttribute("aria-checked", "false");
+    expect(first).toHaveAttribute("tabindex", "0");
+  });
+
   it("the AI prompt counts assessed dimensions only and names the rest", () => {
     const [gaps] = generatePlatformMaturityPrompts({
       dimensions: [
