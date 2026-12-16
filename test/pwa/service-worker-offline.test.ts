@@ -12,6 +12,7 @@ type FakePage = { name: string; ok: true; type: "basic"; headers: Headers; clone
 type FetchEvent = {
   request: FakeRequest;
   respondWith(answer: Promise<FakePage | Response>): void;
+  waitUntil(work: Promise<unknown>): void;
 };
 
 const page = (name: string): FakePage => ({
@@ -56,25 +57,32 @@ function loadWorker() {
   const network = vi.fn<(request: FakeRequest) => Promise<FakePage>>();
   new Function("self", "caches", "fetch", SOURCE)(self, { open: async () => cache }, network);
 
+  /** What the page gets, and the saving the worker does beside it. */
   const navigate = (path: string) => {
     let answer: Promise<FakePage | Response> | undefined;
+    const saving: Promise<unknown>[] = [];
     listeners.get("fetch")!({
       request: { method: "GET", url: `${ORIGIN}${path}`, mode: "navigate" },
       respondWith: (a) => {
         answer = a;
       },
+      waitUntil: (work) => {
+        saving.push(work);
+      },
     });
-    return answer!;
+    return { answer: answer!, saving };
   };
 
   return {
     visit: async (path: string) => {
       network.mockResolvedValueOnce(page(path));
-      await navigate(path);
+      const { answer, saving } = navigate(path);
+      await answer;
+      await Promise.all(saving);
     },
     offline: async (path: string) => {
       network.mockRejectedValueOnce(new TypeError("offline"));
-      return navigate(path);
+      return navigate(path).answer;
     },
     /** A copy saved by the worker before pageKey, under the page's whole address. */
     saveAsBefore: (path: string) => {
