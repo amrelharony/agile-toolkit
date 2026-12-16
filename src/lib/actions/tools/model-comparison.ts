@@ -16,8 +16,12 @@
  *
  *   1. list_state  — counts byStatus / byVendor, plus best-in-class picks
  *                    (cheapest input, fastest p50, highest eval) computed
- *                    only over entries that actually carry that metric.
- *   2. add_model   — register a model (status defaults to "evaluation").
+ *                    only over entries that actually carry that metric
+ *                    with a value its rule takes (lib/metrics/model-entry);
+ *                    rows that break a rule are listed in `invalid`.
+ *   2. add_model   — register a model (status defaults to "evaluation"),
+ *                    its measurements checked as the page's Add model
+ *                    checks them.
  *   3. set_status  — promote / deprecate a model by id → {updated}.
  *
  * Entity kind "workspace:model" (kindFromToolId of "workspace.model")
@@ -29,6 +33,14 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity, serverVersionedUpdate } from "../server-store";
 import type { ModelEntry } from "@/lib/stores/workspace-types";
+import {
+  MODEL_METRIC_PARAMS,
+  modelMetricProblems,
+  rankableMetric,
+  refineModelMetricOrder,
+  type ModelMetricField,
+  type ModelMetricProblems,
+} from "@/lib/metrics/model-entry";
 
 const KIND_MODEL = "workspace:model";
 
@@ -39,22 +51,35 @@ const StatusSchema = z.enum(STATUSES);
 const ws = () => useWorkspaceStore.getState();
 
 /** Name of the entry minimising (or maximising) a metric, considering ONLY
- *  entries where the metric is defined. Returns null when none carry it —
- *  so the agent never sees a misleading "cheapest: <model with no price>". */
+ *  entries where the metric is defined and its value keeps its rule (a
+ *  negative price, an eval score over 1 or a p50 above its p95 never wins).
+ *  Returns null when none carry it — so the agent never sees a misleading
+ *  "cheapest: <model with no price>". */
 function pick(
   items: ModelEntry[],
-  metric: keyof ModelEntry,
+  metric: ModelMetricField,
   dir: "min" | "max"
 ): { name: string; value: number } | null {
   let best: { name: string; value: number } | null = null;
   for (const m of items) {
-    const v = m[metric];
-    if (typeof v !== "number" || Number.isNaN(v)) continue;
+    const v = rankableMetric(m, metric);
+    if (v === undefined) continue;
     if (best === null || (dir === "min" ? v < best.value : v > best.value)) {
       best = { name: m.name, value: v };
     }
   }
   return best;
+}
+
+/** Rows with a measurement that breaks its rule (stored before the rules,
+ *  or imported): left out of the picks for that measurement, named here. */
+function invalidRows(
+  items: ModelEntry[]
+): { id: string; name: string; problems: ModelMetricProblems }[] {
+  return items.flatMap((m) => {
+    const problems = modelMetricProblems(m);
+    return Object.keys(problems).length > 0 ? [{ id: m.id, name: m.name, problems }] : [];
+  });
 }
 
 function countBy(items: ModelEntry[], key: "status" | "vendor"): Record<string, number> {
@@ -75,6 +100,7 @@ function summarize(items: ModelEntry[]) {
     fastestP50: pick(items, "latencyP50Ms", "min"),
     highestEval: pick(items, "evalScore", "max"),
     largestContext: pick(items, "contextWindow", "max"),
+    invalid: invalidRows(items),
     items,
   };
 }
@@ -86,7 +112,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List all models with comparison summary. Returns {total, byStatus, byVendor, cheapestInput, fastestP50, highestEval, largestContext, items}. Each pick is {name, value} computed only over models carrying that metric, or null when none do.",
+    "List all models with comparison summary. Returns {total, byStatus, byVendor, cheapestInput, fastestP50, highestEval, largestContext, invalid, items}. Each pick is {name, value} computed only over models carrying that metric with a value its rule takes (prices and latencies 0 or more, context a whole number above 0, evalScore 0 to 1, p95 at least p50), or null when none do. invalid lists the rows that break a rule, {id, name, problems: {field: message}}; they stay in items but never win a pick on a value that breaks one.",
   paramsSchema: z.object({}),
   handler: async () => summarize(ws().models ?? []),
   mcpHandler: async (_params, ctx) => {
@@ -103,19 +129,16 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Register a model in the comparison matrix. status defaults to 'evaluation'. Cost fields are USD per 1k tokens; latency fields are milliseconds; evalScore is a 0..1 quality metric. Returns {added: true, id}.",
-  paramsSchema: z.object({
-    name: z.string().min(1).max(200),
-    vendor: z.string().min(1).max(200),
-    status: StatusSchema.default("evaluation"),
-    inputCostPer1k: z.number().min(0).optional(),
-    outputCostPer1k: z.number().min(0).optional(),
-    contextWindow: z.number().int().positive().optional(),
-    latencyP50Ms: z.number().min(0).optional(),
-    latencyP95Ms: z.number().min(0).optional(),
-    evalScore: z.number().optional(),
-    notes: z.string().max(2000).optional(),
-  }),
+    "Register a model in the comparison matrix. status defaults to 'evaluation'. Cost fields are USD per 1k tokens and latency fields milliseconds, each 0 or more; contextWindow is a whole number of tokens above 0; evalScore is a 0..1 quality metric (0.89, not 89); latencyP95Ms is at least latencyP50Ms. Values outside these are refused, as the page's Add model refuses them. Returns {added: true, id}.",
+  paramsSchema: z
+    .object({
+      name: z.string().min(1).max(200),
+      vendor: z.string().min(1).max(200),
+      status: StatusSchema.default("evaluation"),
+      ...MODEL_METRIC_PARAMS,
+      notes: z.string().max(2000).optional(),
+    })
+    .superRefine(refineModelMetricOrder),
   handler: async (params) => {
     const entry: ModelEntry = { id: crypto.randomUUID(), ...params };
     ws().upsertModel(entry);

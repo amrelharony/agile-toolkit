@@ -1277,6 +1277,15 @@ Saved tests are `workspace.ab_test` rows (create, list, update, delete through t
 - **`record_counts`** (write) `{testId, variants[{id, visitors, conversions}]}` (both versions) — returns `{updated: true, id, result}` or `{updated: false, reason: not_found | unknown_variant}`.
 - **`set_decision`** (write) `{testId, decision: ship | keep | rerun | null, note?}` — agree it with the user first. Returns `{updated: true, id, decision, hypothesisId}` or `{updated: false, reason: not_found}`. The result goes on a hypothesis through `tool.hypothesis_tracker.use_ab_result`.
 
+#### Model Comparison — `tool.model_comparison.*`
+
+Models are `workspace.model` rows (`workspace.model.*` CRUD, `tool.model_registry.*` for promote, deprecate and `record_eval`). A model's measurements keep the rules of the page's Add model, from the same code (`lib/metrics/model-entry`): input and output prices (USD per 1k tokens) and the p50 and p95 latencies (ms) are 0 or more, the context window is a whole number of tokens above 0, the eval score is 0 to 1 (0.89, not 89; the page shows it as a percentage), and the p95 is at least the p50. Any may be left out (not measured); a free model with equal percentiles passes.
+
+- **`list_state`** (read) `{}` — `{total, byStatus, byVendor, cheapestInput, fastestP50, highestEval, largestContext, invalid, items}`. Each pick is `{name, value}` over the models whose value keeps its rule, or `null`; a p50 whose p95 is below it is never the fastest. `invalid` lists rows stored before these rules (or imported) that break one, `{id, name, problems: {field: message}}`; they stay in `items`, and the page lists them after its ranked rows with a "Not ranked" note.
+- **`add_model`** (write) `{name, vendor, status?, inputCostPer1k?, outputCostPer1k?, contextWindow?, latencyP50Ms?, latencyP95Ms?, evalScore?, notes?}` — refuses a value that breaks a rule with the page's message (a p95 below the p50 on `latencyP95Ms`). Returns `{added: true, id}`.
+- **`set_status`** (write) `{id, status}` — returns `{updated}`.
+- `workspace.model.create` refuses a value that breaks a rule, and `workspace.model.update` one it changes, with an error starting `invalid_metric:`; nothing is saved. An update that leaves the stored values alone goes through, so a row saved before these rules can still be renamed or deprecated.
+
 #### EBM Dashboard — `tool.ebm_dashboard.*`
 
 The measures are product metrics with `kva` (current-value, unrealized-value, time-to-market or ability-to-innovate). The strategic goal and the reviews are the one `ebmBoard:current` document (`workspace.ebm_board`). Area progress is the mean of the area's measures' progress, and `null` (not measured) when none has a reading and a target. It is the page's own simplification: EBM gives no score. `suggest_focus` and `record_review` read the same measures as the page: the team's own, or the EBM example's while the team has none.
