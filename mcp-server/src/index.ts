@@ -141,13 +141,15 @@ async function forward(request: JsonRpcRequest): Promise<JsonRpcResponse | null>
  * request's own id.
  *
  * The route answers every refusal with a JSON-RPC envelope carrying
- * `id: null`, because it often can't know the id: a 401 (missing, revoked or
- * expired PAT) is decided before the body is read, a 413 or 400 before it
- * parses. Passed on as it was, that envelope matched no request the client
- * had sent, so the call never settled and the client waited for good. The
- * relay forwarded exactly one request and knows its id, so it answers under
- * that id, keeps the route's code and wording, says what to do next, and
- * logs the refusal to stderr.
+ * `id: null`, whether or not it has read the body: a 401 (missing, revoked or
+ * expired PAT) comes before the body is read, an oversize 413 before or while
+ * reading it, a Parse error 400 when it won't parse, and an Invalid Request
+ * 400, a batch-too-large 413 or a 429 after it has parsed. Passed on as it
+ * was, that envelope matched no request the client had sent, so the call
+ * never settled and the client waited for good. The relay forwarded exactly
+ * one request and knows its id, so it answers under that id, keeps the
+ * route's code and wording, says what to do next, and logs the refusal to
+ * stderr.
  */
 function refusal(
   request: JsonRpcRequest,
