@@ -3128,15 +3128,17 @@ defineCrudActions<UserInterviewLog>({
   generateId: () => `userInterviewLog_${nanoid(8)}`,
   // A patch that gives an interview a new participant renames it as the
   // page does: the old name goes where the new one stands in that
-  // interview's context, quotes and tags and in the log's other tags, so
-  // no anonymised export meets it again (E01). To keep the text as typed,
-  // use tool.user_interviews.update_interview with replaceMentions: false.
+  // interview's context and quotes and in the tags that hold it, in any
+  // interview, so no anonymised export meets it again (E01). To keep the
+  // text or the tags as typed, and to see which tags change, an agent uses
+  // tool.user_interviews.update_interview (replaceMentions, renameTags).
+  updateNote:
+    "An interview given a new participant also gets the old name replaced with the new one in its context and quotes and in the tags that hold it, in every interview (an ordinary word that is also the name too). To keep either as typed, or to see which tags changed, use tool.user_interviews.update_interview.",
   prepare: (next, current) =>
     current
       ? {
           ...next,
-          interviews: renameChangedParticipants(next.interviews ?? [], current.interviews ?? [])
-            .interviews,
+          interviews: renameChangedParticipants(next.interviews ?? [], current.interviews ?? []),
         }
       : next,
 });

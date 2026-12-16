@@ -318,20 +318,41 @@ describe("renameMentions", () => {
     expect(JSON.stringify(anonymiseInterviews([interview]))).not.toMatch(/nora|orbit/i);
   });
 
-  it("writes over a one-word name in the text only as typed, capitalised or in capitals", () => {
-    const may = iv("m", "Customer 3", [q("q", ["may"], "We may ship in May. MAY agreed.")], {
-      context: "You may want to mark it.",
-    });
-    const { interview, changed } = renameMentions(may, "May Chen");
-    expect(interview.quotes[0].text).toBe("We may ship in Customer 3. Customer 3 agreed.");
-    expect(interview.context).toBe("You may want to mark it.");
-    // Tags are lower-case: there "may" is the name, as the anonymiser reads it.
-    expect(interview.quotes[0].tags).toEqual(["customer 3"]);
-    expect(changed).toBe(3);
-    // A whole name of more than one word still goes in any case.
-    const whole = renameMentions(iv("m", "Customer 3", [q("q", [], "may chen said")]), "May Chen");
-    expect(whole.interview.quotes[0].text).toBe("Customer 3 said");
-    expect(whole.changed).toBe(1);
+  it("replaces the old name in any case, as the anonymiser masked it before", () => {
+    const cases: [string, Interview][] = [
+      // A first name typed in lower case.
+      [
+        "Nora Orbit",
+        iv("n", "Customer 3", [q("q", [], "nora said the export is slow.")], {
+          context: "met nora at the pilot.",
+        }),
+      ],
+      // A label typed in capitals, its name capitalised in the quote.
+      ["NORA ORBIT", iv("n", "Customer 3", [q("q", [], "Nora said the export is slow.")])],
+      // A one-word label, in lower case in the quote.
+      ["Nora", iv("n", "P7", [q("q", [], "we asked nora about exports.")])],
+      // A handle and a link.
+      ["Nora Orbit", iv("n", "Customer 3", [q("q", [], "@nora on chat, example.com/nora/.")])],
+    ];
+    for (const [from, renamed] of cases) {
+      // Before the rename, the anonymised copy masked every one of them.
+      const before = { ...renamed, participant: from };
+      expect(JSON.stringify(anonymiseInterviews([before])), from).not.toMatch(/nora/i);
+      const { interview, changed } = renameMentions(renamed, from);
+      expect(changed, from).toBeGreaterThan(0);
+      expect(JSON.stringify(anonymiseInterviews([interview])), from).not.toMatch(/nora/i);
+      expect(quoteOpportunitySource(interview.quotes[0], interview).title, from).not.toMatch(
+        /nora/i
+      );
+    }
+    // An ordinary word that is also the name changes too; the page counts
+    // it first and offers Undo after.
+    const may = renameMentions(
+      iv("m", "Customer 3", [q("q", [], "We may ship in May.")]),
+      "May Chen"
+    );
+    expect(may.interview.quotes[0].text).toBe("We Customer 3 ship in Customer 3.");
+    expect(may.changed).toBe(2);
   });
 });
 
@@ -342,8 +363,8 @@ describe("renameInLog", () => {
     iv("x", "Nora Smith", [q("q3", ["nora", "nora smith"], "Slow.")]),
   ];
 
-  it("replaces the old name in every interview's tags, and counts them", () => {
-    const { interviews, changed } = renameInLog(log, "n", "Nora Orbit");
+  it("replaces the old name in every interview's tags, and lists each tag", () => {
+    const { interviews, text, tags, tagged } = renameInLog(log, "n", "Nora Orbit");
     expect(interviews[0].quotes[0]).toEqual({
       id: "q1",
       text: "Customer 3 said so.",
@@ -357,20 +378,66 @@ describe("renameInLog", () => {
     });
     // A first name someone else in the log goes by stays theirs.
     expect(interviews[2]).toBe(log[2]);
-    expect(changed).toBe(3);
-    const tags = anonymiseLog(interviews).interviews.map((i) => i.quotes[0].tags);
-    expect(JSON.stringify(tags)).not.toMatch(/nora|orbit|customer/i);
+    expect(text).toBe(1);
+    expect(tags).toEqual([
+      { from: "nora", to: "customer 3", quotes: 1 },
+      { from: "nora orbit", to: "customer 3", quotes: 1 },
+    ]);
+    expect(tagged).toEqual(["n", "s"]);
+    const shown = anonymiseLog(interviews).interviews.map((i) => i.quotes[0].tags);
+    expect(JSON.stringify(shown)).not.toMatch(/nora|orbit|customer/i);
   });
 
   it("changes nothing for an unknown interview or no old name", () => {
-    expect(renameInLog(log, "gone", "Nora Orbit")).toEqual({ interviews: log, changed: 0 });
-    expect(renameInLog(log, "n", "")).toEqual({ interviews: log, changed: 0 });
+    const none = { interviews: log, text: 0, tags: [], tagged: [] };
+    expect(renameInLog(log, "gone", "Nora Orbit")).toEqual(none);
+    expect(renameInLog(log, "n", "")).toEqual(none);
+  });
+
+  // Renaming Summer Lee: "summer" is her first name and an ordinary word.
+  const summer = [
+    iv("s", "Customer 3", [q("q1", ["summer lee", "exports"], "Slow in summer.")]),
+    iv("b", "Ben", [q("q2", ["summer sale", "pricing"])]),
+    iv("c", "Cara", [q("q3", ["summer sale"])]),
+  ];
+
+  it("names a tag in another interview that only holds the old first name as a word", () => {
+    const { interviews, tags, tagged } = renameInLog(summer, "s", "Summer Lee");
+    // Each tag it changes, and what it reads, for the page to show first.
+    expect(tags).toEqual([
+      { from: "summer lee", to: "customer 3", quotes: 1 },
+      { from: "summer sale", to: "customer 3 sale", quotes: 2 },
+    ]);
+    expect(tagged).toEqual(["s", "b", "c"]);
+    expect(interviews[1].quotes[0].tags).toEqual(["customer 3 sale", "pricing"]);
+  });
+
+  it("keeps the tags, or the notes and quotes, as typed on request", () => {
+    const keepTags = renameInLog(summer, "s", "Summer Lee", { tags: false });
+    expect(keepTags.interviews[0].quotes[0]).toEqual({
+      ...summer[0].quotes[0],
+      text: "Slow in Customer 3.",
+    });
+    expect(keepTags.interviews.slice(1)).toEqual(summer.slice(1));
+    expect(keepTags).toMatchObject({ text: 1, tags: [], tagged: [] });
+    const keepText = renameInLog(summer, "s", "Summer Lee", { text: false });
+    expect(keepText.interviews[0].quotes[0]).toEqual({
+      ...summer[0].quotes[0],
+      tags: ["customer 3", "exports"],
+    });
+    expect(keepText.text).toBe(0);
+    expect(keepText.tags).toHaveLength(2);
+    expect(renameInLog(summer, "s", "Summer Lee", { text: false, tags: false }).interviews).toEqual(
+      summer
+    );
   });
 
   it("renames each interview whose participant a write changed (renameChangedParticipants)", () => {
     const before = [iv("n", "Nora Orbit", log[0].quotes), log[1], log[2]];
-    expect(renameChangedParticipants(log, before)).toEqual(renameInLog(log, "n", "Nora Orbit"));
-    expect(renameChangedParticipants(log, log)).toEqual({ interviews: log, changed: 0 });
+    expect(renameChangedParticipants(log, before)).toEqual(
+      renameInLog(log, "n", "Nora Orbit").interviews
+    );
+    expect(renameChangedParticipants(log, log)).toEqual(log);
   });
 });
 

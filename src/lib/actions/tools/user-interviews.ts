@@ -15,8 +15,9 @@
  *                                   in the list, as on the page).
  *   3. update_interview           — edit its participant, day or context; a
  *                                   new name replaces the old one in its
- *                                   context and quotes and in the log's
- *                                   tags (replaceMentions).
+ *                                   context and quotes (replaceMentions)
+ *                                   and in the tags that hold it
+ *                                   (renameTags), listing those tags.
  *   4. add_quote                  — attach a tagged quote to an interview.
  *   5. send_quote_to_opportunity  — raise a quote as an opportunity on the
  *                                   Opportunity Tree (redacted, no name).
@@ -195,7 +196,13 @@ const UpdateInterviewSchema = z.object({
     .boolean()
     .optional()
     .describe(
-      "With a new participant: also replace the old name with the new one in this interview's context, quotes and tags and in the log's other tags (default true). False keeps the text as typed."
+      "With a new participant: also replace the old name with the new one in this interview's context and quotes (default true). False keeps them as typed."
+    ),
+  renameTags: z
+    .boolean()
+    .optional()
+    .describe(
+      "With a new participant: also rename the tags that hold the old name, in this interview and the others (default true); the result lists each one. False keeps every tag as typed."
     ),
 });
 
@@ -220,12 +227,12 @@ async function updateInterview(store: LogStore, p: z.infer<typeof UpdateIntervie
   }
   const list = doc.interviews.map((i) => (i.id === interview.id ? edited : i));
   // The old name goes where the new one now stands; it is kept nowhere.
-  const { interviews, changed } =
-    p.replaceMentions === false
-      ? { interviews: list, changed: 0 }
-      : renameInLog(list, interview.id, interview.participant);
-  await store.put({ ...doc, id: UI_ID, interviews });
-  return { updated: true, id: interview.id, replaced: changed };
+  const r = renameInLog(list, interview.id, interview.participant, {
+    text: p.replaceMentions !== false,
+    tags: p.renameTags !== false,
+  });
+  await store.put({ ...doc, id: UI_ID, interviews: r.interviews });
+  return { updated: true, id: interview.id, replaced: r.text, renamedTags: r.tags };
 }
 
 registry.register({
@@ -235,7 +242,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Edit an interview's participant, date or context, as the page does (blank context removes it; date is YYYY-MM-DD, backdated, not in the future). A new participant also replaces the old name with the new one in that interview's context, quotes and tags and in the other interviews' tags, matched as the anonymised exports match a name (the whole label, its name and the name's first word; in the context and quotes a one-word name only as typed, capitalised or in capitals, so 'may' stays a word when May is renamed), so no old name is left for an anonymised export to miss; replaceMentions: false keeps the text as typed. The old name is kept nowhere. Returns {updated: true, id, replaced (mentions replaced)} or {updated: false, reason: 'not_found' | 'blank' | 'not_a_day' | 'future_day'}.",
+    "Edit an interview's participant, date or context, as the page does (blank context removes it; date is YYYY-MM-DD, backdated, not in the future). A new participant also replaces the old name with the new one, matched as the anonymised exports match a name (the whole label, its name and the name's first word, in any case), in that interview's context and quotes (replaceMentions: false keeps them as typed) and in the tags that hold it, in any interview (renameTags: false keeps them as typed), so no old name is left for an anonymised export to miss. An ordinary word that is also the old name changes too ('we may ship' when May is renamed, a tag 'summer sale' when Summer is): check renamedTags and tell the user. The old name is kept nowhere. Returns {updated: true, id, replaced (mentions replaced in the context and quotes), renamedTags [{from, to, quotes}]} or {updated: false, reason: 'not_found' | 'blank' | 'not_a_day' | 'future_day'}.",
   paramsSchema: UpdateInterviewSchema,
   handler: async (params) => updateInterview(browserStore, params),
   mcpHandler: async (params, ctx) => updateInterview(serverStore(ctx.userId), params),

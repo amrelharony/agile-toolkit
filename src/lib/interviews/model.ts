@@ -12,11 +12,11 @@
  * participant's own name typed in them becomes the pseudonym), and every
  * tag through redactPii and any participant's name (anonymiseLog).
  * Renaming a participant can carry the new name into that interview's
- * context, quotes and tags and into the log's other tags (renameInLog),
- * so the old one is never left behind where the anonymiser no longer
- * looks for it. A quote can be
- * raised as an opportunity on the Opportunity Tree (the "opportunity"
- * hand-off), with its redacted text and never the participant's name.
+ * context and quotes and into the tags that hold the old one, in any
+ * interview (renameInLog), so the old name is never left behind where the
+ * anonymiser no longer looks for it. A quote can be raised as an
+ * opportunity on the Opportunity Tree (the "opportunity" hand-off), with
+ * its redacted text and never the participant's name.
  *
  * Shared by the User Interviews page (its exports, markdown and AI
  * prompt), tool.user_interviews and the next steps. Pure and server-safe:
@@ -180,20 +180,7 @@ const formList = (f: NameForms) => [f.label, f.bare, f.name, ...(f.first ? [f.fi
 interface NameSwap {
   from: string;
   to: string | null;
-  /**
-   * Matched only as typed, capitalised or in capitals, never in another
-   * case: for a one-word name that a rename writes over in stored text,
-   * where "May" is a name and "may" a word.
-   */
-  exact?: boolean;
 }
-
-/** `name` as typed, capitalised or in capitals. */
-const casesOf = (name: string) => [
-  name,
-  name.charAt(0).toUpperCase() + name.slice(1),
-  name.toUpperCase(),
-];
 
 /** An email address, as redactPii finds one. */
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
@@ -207,8 +194,7 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
  * inside an email address stays as typed ("nora@example.com" is never
  * "Customer 3@example.com"): redactPii takes the whole address out of
  * every anonymised copy, and runs before any name is looked for there.
- * An `exact` swap leaves its name in any other case as typed. Also says
- * how many mentions changed.
+ * Also says how many mentions changed.
  */
 function nameSwapper(
   swaps: readonly NameSwap[]
@@ -235,7 +221,6 @@ function nameSwapper(
       const swap = list[groups.findIndex((g, at) => at < list.length && g !== undefined)];
       const offset = groups[list.length] as number;
       if (!swap || swap.to === null || inEmail(offset)) return match;
-      if (swap.exact && !casesOf(swap.from).includes(match)) return match;
       const to = opensSentence(text, offset)
         ? swap.to.charAt(0).toUpperCase() + swap.to.slice(1)
         : swap.to;
@@ -270,8 +255,6 @@ export function withoutName(
   return nameSwapper(formList(forms).map((from) => ({ from, to: replacement })))(text).text;
 }
 
-type Swapper = ReturnType<typeof nameSwapper>;
-
 /** A new label's forms. A one-letter label is never matched in text, but it still replaces the old name. */
 function newNameForms(participant: string | undefined): NameForms | null {
   const typed = (participant ?? "").replace(/\s+/g, " ").trim();
@@ -295,125 +278,158 @@ function renameSwaps(old: NameForms, now: NameForms): NameSwap[] {
   ];
 }
 
-/** `tags` through `swap`, stored as add_quote stores them (normTags); as they were when no name in them changed. */
-function swapTags(tags: string[], swap: Swapper): { tags: string[]; changed: number } {
-  let changed = 0;
-  const out = tags.map((t) => {
-    const r = swap(t);
-    changed += r.changed;
-    return r.text;
-  });
-  return changed === 0 ? { tags, changed } : { tags: normTags(out), changed };
+/** A tag a rename changes, what it reads afterwards, and on how many quotes. */
+export interface TagRename {
+  from: string;
+  to: string;
+  quotes: number;
 }
 
-/**
- * The interview `i`, already carrying its new participant label, with
- * the old label `from` replaced in its context, quotes and tags, matched
- * as withoutName and the anonymised tags match it (see renameSwaps):
- * "Nora asked", renamed to "Customer 3", reads "Customer 3 asked", and a
- * tag "nora" reads "customer 3". In the context and quotes a one-word
- * name is a name only as typed, capitalised or in capitals ("May said",
- * never "we may ship"); tags are lower-case, so there it matches in any
- * case, as the anonymiser reads it. What already reads as the new name
- * stays as typed, so a change of case or a longer name changes nothing.
- * Also says how many mentions changed. The old label is kept nowhere.
- */
-export function renameMentions(
-  i: Interview,
-  from: string | undefined
-): { interview: Interview; changed: number } {
-  const old = nameForms(from);
-  const now = newNameForms(i.participant);
-  if (!old || !now) return { interview: i, changed: 0 };
-  const swaps = renameSwaps(old, now);
-  const inText = nameSwapper(swaps.map((s) => (s.from.includes(" ") ? s : { ...s, exact: true })));
-  const inTags = nameSwapper(swaps);
-  let changed = 0;
-  const run = (text: string) => {
-    const r = inText(text);
-    changed += r.changed;
-    return r.text;
-  };
-  const quotes = (i.quotes ?? []).map((q) => {
-    const text = run(q.text ?? "");
-    const tags = swapTags(q.tags ?? [], inTags);
-    changed += tags.changed;
-    if (text === (q.text ?? "") && tags.changed === 0) return q;
-    return { ...q, text, ...(tags.changed > 0 ? { tags: tags.tags } : {}) };
-  });
-  const context = i.context === undefined ? undefined : run(i.context);
-  if (changed === 0) return { interview: i, changed };
-  return {
-    interview: { ...i, quotes, ...(context === undefined ? {} : { context }) },
-    changed,
-  };
+/** Which mentions of the old name a rename replaces: both, unless set false. */
+export interface RenameChoice {
+  /** In the renamed interview's context and quotes. */
+  text?: boolean;
+  /** In the tags that hold it, in any interview. */
+  tags?: boolean;
+}
+
+/** The log after a rename, and what the rename changed. */
+export interface Renamed {
+  interviews: Interview[];
+  /** Mentions replaced in the renamed interview's context and quotes. */
+  text: number;
+  /** Each tag renamed, in the order the log first has it. */
+  tags: TagRename[];
+  /** The interviews whose tags changed, by id, in the log's order. */
+  tagged: string[];
 }
 
 /**
  * The log with interview `id`, already carrying its new participant
  * label, renamed from `from` everywhere the anonymiser would stop finding
- * the old name: that interview's context, quotes and tags
- * (renameMentions), and the tags of every other interview, since the
- * anonymised copy reads any participant's name in any tag (anonymiseLog).
- * In another interview's tags, a form someone else in the log still goes
- * by stays as typed: the anonymiser still finds it, as theirs. Also says
- * how many mentions changed. The old label is kept nowhere.
+ * the old name, matched as withoutName and the anonymised tags match it,
+ * in any case (see renameSwaps): that interview's context and quotes
+ * ("nora asked", renamed to "Customer 3", reads "Customer 3 asked"), and
+ * the tags of every interview, since the anonymised copy reads any
+ * participant's name in any tag (anonymiseLog): a tag "nora" reads
+ * "customer 3", stored as add_quote stores tags (normTags). In another
+ * interview's tags, a form someone else in the log still goes by stays as
+ * typed: the anonymiser still finds it, as theirs. `choice` keeps the
+ * context and quotes, or the tags, as typed. What already reads as the
+ * new name stays as typed, so a change of case or a longer name changes
+ * nothing. An ordinary word that is also the old name changes too ("we
+ * may ship", renaming May; a tag "summer sale", renaming Summer Lee), so
+ * the page says how many mentions and which tags before it saves, and
+ * offers Undo after. The old label is kept nowhere.
  */
 export function renameInLog(
   interviews: readonly Interview[],
   id: string,
-  from: string | undefined
-): { interviews: Interview[]; changed: number } {
+  from: string | undefined,
+  { text = true, tags = true }: RenameChoice = {}
+): Renamed {
   const at = interviews.findIndex((i) => i.id === id);
   const old = nameForms(from);
   const now = at < 0 ? null : newNameForms(interviews[at].participant);
-  if (!old || !now) return { interviews: [...interviews], changed: 0 };
-  const own = renameMentions(interviews[at], from);
+  if (!old || !now) return { interviews: [...interviews], text: 0, tags: [], tagged: [] };
+  const swaps = renameSwaps(old, now);
   const theirs = new Set(
     interviews.flatMap((i, n) => {
       const forms = n === at ? null : nameForms(i.participant);
       return forms ? formList(forms).map((f) => f.toLowerCase()) : [];
     })
   );
-  const inTags = nameSwapper(
-    renameSwaps(old, now).filter((s) => s.to === null || !theirs.has(s.from.toLowerCase()))
+  const inText = nameSwapper(swaps);
+  const inOwnTags = inText;
+  const inOtherTags = nameSwapper(
+    swaps.filter((s) => s.to === null || !theirs.has(s.from.toLowerCase()))
   );
-  let changed = own.changed;
-  const out = interviews.map((i, n) => {
-    if (n === at) return own.interview;
-    let touched = false;
-    const quotes = (i.quotes ?? []).map((q) => {
-      const tags = swapTags(q.tags ?? [], inTags);
-      if (tags.changed === 0) return q;
-      changed += tags.changed;
-      touched = true;
-      return { ...q, tags: tags.tags };
+  let replaced = 0;
+  const renamed = new Map<string, TagRename>();
+  const tagged: string[] = [];
+  const write = (said: string) => {
+    const r = inText(said);
+    replaced += r.changed;
+    return r.changed > 0 ? r.text : said;
+  };
+  /** `q`'s tags through `swap`, noting each one that changed; null when none did. */
+  const retag = (q: InterviewQuote, swap: ReturnType<typeof nameSwapper>) => {
+    let hit = false;
+    const read = (q.tags ?? []).map((t) => {
+      const r = swap(t);
+      if (r.changed === 0) return t;
+      hit = true;
+      const from = normTag(t);
+      const to = normTag(r.text);
+      const seen = renamed.get(`${from}\n${to}`) ?? { from, to, quotes: 0 };
+      seen.quotes += 1;
+      renamed.set(`${from}\n${to}`, seen);
+      return r.text;
     });
-    return touched ? { ...i, quotes } : i;
+    return hit ? normTags(read) : null;
+  };
+  const out = interviews.map((i, n) => {
+    const own = n === at;
+    let touched = false;
+    let retagged = false;
+    const quotes = (i.quotes ?? []).map((q) => {
+      let next = q;
+      if (own && text) {
+        const said = write(q.text ?? "");
+        if (said !== (q.text ?? "")) next = { ...next, text: said };
+      }
+      const read = tags ? retag(q, own ? inOwnTags : inOtherTags) : null;
+      if (read) {
+        next = { ...next, tags: read };
+        retagged = true;
+      }
+      if (next !== q) touched = true;
+      return next;
+    });
+    if (retagged) tagged.push(i.id);
+    let context = i.context;
+    if (own && text && context !== undefined) {
+      context = write(context);
+      if (context !== i.context) touched = true;
+    }
+    if (!touched) return i;
+    return { ...i, quotes, ...(context === undefined ? {} : { context }) };
   });
-  return { interviews: out, changed };
+  return { interviews: out, text: replaced, tags: Array.from(renamed.values()), tagged };
+}
+
+/**
+ * The interview `i`, already carrying its new participant label, renamed
+ * from `from` in its context, quotes and tags (renameInLog, with no one
+ * else in the log). Also says how many mentions changed.
+ */
+export function renameMentions(
+  i: Interview,
+  from: string | undefined
+): { interview: Interview; changed: number } {
+  const r = renameInLog([i], i.id, from);
+  const retagged = r.tags.reduce((n, t) => n + t.quotes, 0);
+  return { interview: r.interviews[0], changed: r.text + retagged };
 }
 
 /**
  * `next`, the interviews as a write sets them, with each interview whose
  * participant differs from the one stored under its id in `before`
- * renamed as the page renames one (renameInLog), one after another. For a
- * write that sets the labels directly: the generic workspace update.
+ * renamed as the page renames one (renameInLog, notes, quotes and tags),
+ * one after another. For a write that sets the labels directly: the
+ * generic workspace update.
  */
 export function renameChangedParticipants(
   next: readonly Interview[],
   before: readonly Interview[]
-): { interviews: Interview[]; changed: number } {
+): Interview[] {
   const was = new Map(before.map((i) => [i.id, i.participant]));
   let interviews = [...next];
-  let changed = 0;
   for (const i of next) {
     if (!was.has(i.id) || was.get(i.id) === i.participant) continue;
-    const r = renameInLog(interviews, i.id, was.get(i.id));
-    interviews = r.interviews;
-    changed += r.changed;
+    interviews = renameInLog(interviews, i.id, was.get(i.id)).interviews;
   }
-  return { interviews, changed };
+  return interviews;
 }
 
 /**

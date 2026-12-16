@@ -134,8 +134,14 @@ describe("registration", () => {
 
   it("documents that update_interview replaces the old name unless told not to", () => {
     const action = registry.get("tool.user_interviews.update_interview")!;
-    expect(action.description).toContain("replaceMentions: false keeps the text as typed");
+    expect(action.description).toContain("replaceMentions: false keeps them as typed");
+    expect(action.description).toContain("renameTags: false keeps them as typed");
+    expect(action.description).toContain("renamedTags");
     expect(action.paramsSchema.parse({ interviewId: "n" })).toEqual({ interviewId: "n" });
+    // The generic update says it renames too, and where to choose.
+    const generic = registry.get("workspace.user_interview_log.update")!;
+    expect(generic.description).toContain("in the tags that hold it, in every interview");
+    expect(generic.description).toContain("use tool.user_interviews.update_interview");
   });
 });
 
@@ -286,7 +292,7 @@ describe.each(TRANSPORTS)("%s", (path) => {
     seed(path, [NORA], TREE);
     expect(
       await run(path, "update_interview", { interviewId: "n", participant: " Customer 3 " })
-    ).toEqual({ updated: true, id: "n", replaced: 2 });
+    ).toEqual({ updated: true, id: "n", replaced: 2, renamedTags: [] });
     expect(interviewsOf(path)[0]).toEqual({
       ...NORA,
       participant: "Customer 3",
@@ -308,7 +314,7 @@ describe.each(TRANSPORTS)("%s", (path) => {
         participant: "Customer 3",
         replaceMentions: false,
       })
-    ).toEqual({ updated: true, id: "n", replaced: 0 });
+    ).toEqual({ updated: true, id: "n", replaced: 0, renamedTags: [] });
     expect(interviewsOf(path)[0]).toEqual({ ...NORA, participant: "Customer 3" });
   });
 
@@ -320,6 +326,7 @@ describe.each(TRANSPORTS)("%s", (path) => {
       updated: true,
       id: "n",
       replaced: 0,
+      renamedTags: [],
     });
     expect(interviewsOf(path)[0]).toEqual({
       id: "n",
@@ -367,11 +374,54 @@ describe.each(TRANSPORTS)("%s", (path) => {
     seed(path, TAGGED);
     expect(
       await run(path, "update_interview", { interviewId: "n", participant: "Customer 3" })
-    ).toEqual({ updated: true, id: "n", replaced: 5 });
+    ).toEqual({
+      updated: true,
+      id: "n",
+      replaced: 2,
+      // Each tag it renamed, for the agent to tell the user.
+      renamedTags: [
+        { from: "nora orbit", to: "customer 3", quotes: 2 },
+        { from: "nora", to: "customer 3", quotes: 1 },
+      ],
+    });
     const [n, b] = interviewsOf(path);
     expect(n).toEqual(RENAMED);
     expect(b.quotes[0].tags).toEqual(["customer 3"]);
     expect(JSON.stringify(anonymiseInterviews(interviewsOf(path)))).not.toMatch(/nora|orbit/i);
+  });
+
+  it("update_interview keeps every tag as typed with renameTags false", async () => {
+    // "summer" is a first name and, in Ben's tag, an ordinary word.
+    const log: Interview[] = [
+      {
+        id: "u",
+        date: "2026-10-20",
+        participant: "Summer Lee",
+        quotes: [{ id: "qu", text: "Slow in summer.", tags: ["exports"] }],
+      },
+      {
+        id: "b",
+        date: "2026-10-21",
+        participant: "Ben",
+        quotes: [{ id: "qb", text: "Pricey.", tags: ["summer sale"] }],
+      },
+    ];
+    seed(path, log);
+    expect(
+      await run(path, "update_interview", {
+        interviewId: "u",
+        participant: "Customer 3",
+        renameTags: false,
+      })
+    ).toEqual({ updated: true, id: "u", replaced: 1, renamedTags: [] });
+    expect(interviewsOf(path)).toEqual([
+      {
+        ...log[0],
+        participant: "Customer 3",
+        quotes: [{ ...log[0].quotes[0], text: "Slow in Customer 3." }],
+      },
+      log[1],
+    ]);
   });
 
   it("the generic workspace update renames a participant as update_interview does", async () => {

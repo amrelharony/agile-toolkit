@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -232,18 +232,37 @@ describe("renaming a participant", () => {
     fireEvent.change(name, { target: { value: to } });
     return name;
   };
-  const replaceBox = () =>
-    within(pane()).queryByRole("checkbox", { name: /^Also replace “Nora Orbit”/ });
+  const replaceBox = (from = "Nora Orbit") =>
+    within(pane()).queryByRole("checkbox", { name: new RegExp(`^Also replace “${from}”`) });
+  const tagsBox = () => within(pane()).queryByRole("checkbox", { name: /^Also rename tags/ });
+  /** Clicks Undo on the last toast. */
+  const undoLast = () => {
+    const opts = toastSpy.mock.calls.at(-1)?.[1] as { action?: { onClick: () => void } };
+    act(() => opts.action?.onClick());
+  };
+  /** Raises the interview's first quote at the tree's root; the new node's title. */
+  const raiseFirst = () => {
+    fireEvent.click(
+      within(pane()).getByRole("button", { name: "Raise as an opportunity: quote 1" })
+    );
+    fireEvent.click(within(pane()).getByRole("button", { name: "Add to the tree" }));
+    return nodes().at(-1)?.text ?? "";
+  };
 
-  it("offers, ticked, to replace the old name in the notes, quotes and tags, and does", () => {
+  it("offers, ticked, to replace the old name in the notes and quotes and in the tags, and does", () => {
     seed([NORA]);
     renderPage();
     openInterview(/Nora Orbit/);
     const name = rename("Customer 3");
     expect(replaceBox()).toHaveAccessibleName(
-      "Also replace “Nora Orbit” in this interview’s notes and quotes, and in tags (4)"
+      "Also replace “Nora Orbit” in this interview’s notes and quotes (2)"
+    );
+    // Each tag it would change, and what it would read.
+    expect(tagsBox()).toHaveAccessibleName(
+      "Also rename tags in this interview: “nora orbit” to “customer 3”, “nora” to “customer 3”"
     );
     expect(replaceBox()).toBeChecked();
+    expect(tagsBox()).toBeChecked();
     fireEvent.blur(name);
     expect(one("n")).toMatchObject({
       participant: "Customer 3",
@@ -254,6 +273,16 @@ describe("renaming a participant", () => {
     });
     expect(JSON.stringify(one("n"))).not.toMatch(/Nora|Orbit/);
     expect(replaceBox()).toBeNull();
+    expect(tagsBox()).toBeNull();
+    // Said in a toast with Undo, and the toast doesn't repeat the old name.
+    expect(toastSpy).toHaveBeenLastCalledWith(
+      "Renamed to Customer 3",
+      expect.objectContaining({
+        description: "Also replaced the old name in the notes and quotes (2) and 2 tags.",
+        action: expect.objectContaining({ label: "Undo" }),
+      })
+    );
+    expect(JSON.stringify(toastSpy.mock.calls.at(-1)?.[1])).not.toMatch(/Nora|Orbit/);
   });
 
   it("leaves no old name in any anonymised output afterwards", () => {
@@ -271,13 +300,49 @@ describe("renaming a participant", () => {
     ).not.toHaveTextContent(/nora|orbit/i);
   });
 
+  // The old name in another case than the label's: the anonymiser masked
+  // each of these before the rename, so the rename must leave none.
+  it.each([
+    [
+      "a first name in lower case",
+      interview("n", "Nora Orbit", {
+        context: "met nora at the pilot.",
+        quotes: [quote("q1", "nora said the export is slow.", ["exports"])],
+      }),
+    ],
+    [
+      "a label typed in capitals",
+      interview("n", "NORA ORBIT", {
+        quotes: [quote("q1", "Nora said the export is slow.", ["exports"])],
+      }),
+    ],
+    [
+      "a one-word label",
+      interview("n", "Nora", {
+        quotes: [quote("q1", "we asked nora about exports. @nora agreed.", ["exports"])],
+      }),
+    ],
+  ])("leaves no old name anywhere anonymised after renaming %s", (_case, before) => {
+    seed([before]);
+    renderPage();
+    for (const id of OUTPUTS) expect(output(id), `${id} before`).not.toMatch(/nora/i);
+    openInterview(/nora/i);
+    const name = rename("Customer 3");
+    expect(replaceBox(before.participant)).toBeChecked();
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(JSON.stringify(one("n"))).not.toMatch(/nora/i);
+    for (const id of OUTPUTS) expect(output(id), id).not.toMatch(/nora/i);
+    expect(raiseFirst()).not.toMatch(/nora/i);
+  });
+
   it("replaces the old name in another interview's tags too, and themes then read the new one", () => {
     seed([NORA, SAM]);
     renderPage();
     openInterview(/Nora Orbit/);
     const name = rename("Customer 3");
-    // Two in the notes and quotes, two in her tags, one in Sam's.
-    expect(replaceBox()).toHaveAccessibleName(/\(5\)$/);
+    expect(tagsBox()).toHaveAccessibleName(
+      "Also rename tags in this interview and 1 other: “nora orbit” to “customer 3”, “nora” to “customer 3”"
+    );
     fireEvent.keyDown(name, { key: "Enter" });
     expect(one("s")?.quotes[0]).toEqual({ ...SAM.quotes[0], tags: ["customer 3", "exports"] });
     expect(JSON.stringify(stored())).not.toMatch(/orbit|"nora"/i);
@@ -289,14 +354,94 @@ describe("renaming a participant", () => {
     expect(themes).not.toHaveTextContent(/nora|orbit/i);
   });
 
+  // "summer" is Summer Lee's first name, and a word in other people's tags.
+  const SUMMER = [
+    interview("u", "Summer Lee", {
+      date: ago(4),
+      quotes: [quote("q1", "Slow in summer.", ["summer lee", "exports"])],
+    }),
+    interview("b", "Ben", { date: ago(2), quotes: [quote("q2", "Pricey.", ["summer sale"])] }),
+    interview("c", "Cara", {
+      date: ago(1),
+      quotes: [quote("q3", "Cheap.", ["summer sale", "pricing"])],
+    }),
+  ];
+
+  it("names a tag in other interviews that only holds the old first name, and keeps it when unticked", () => {
+    seed(SUMMER);
+    renderPage();
+    openInterview(/Summer Lee/);
+    const name = rename("Customer 3");
+    expect(tagsBox()).toHaveAccessibleName(
+      "Also rename tags in this interview and 2 others: “summer lee” to “customer 3”, “summer sale” to “customer 3 sale”"
+    );
+    fireEvent.click(tagsBox()!);
+    expect(tagsBox()).not.toBeChecked();
+    expect(replaceBox("Summer Lee")).toBeChecked();
+    fireEvent.keyDown(name, { key: "Enter" });
+    // Only her notes changed: every tag, hers and theirs, stays as typed.
+    expect(stored()).toEqual([
+      {
+        ...SUMMER[0],
+        participant: "Customer 3",
+        quotes: [{ ...SUMMER[0].quotes[0], text: "Slow in Customer 3." }],
+      },
+      SUMMER[1],
+      SUMMER[2],
+    ]);
+    // The theme still counts the two people who raised it.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Anonymise" }));
+    expect(screen.getByRole("button", { name: /^summer sale · 2 of 3 people/ })).toBeVisible();
+  });
+
+  it("takes a whole rename back with Undo, the other interviews' tags included", () => {
+    seed(SUMMER);
+    renderPage();
+    openInterview(/Summer Lee/);
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    expect(one("b")?.quotes[0].tags).toEqual(["customer 3 sale"]);
+    expect(one("c")?.quotes[0].tags).toEqual(["customer 3 sale", "pricing"]);
+    undoLast();
+    expect(stored()).toEqual(SUMMER);
+    expect(within(pane()).getByLabelText(/^Participant/)).toHaveValue("Summer Lee");
+  });
+
+  it("keeps an edit made since when a rename is undone", () => {
+    const may = interview("m", "May Chen", {
+      context: "You may want to ask May.",
+      quotes: [quote("q1", "We may ship in May.", ["exports"])],
+    });
+    seed([may]);
+    renderPage();
+    openInterview(/May Chen/);
+    const name = rename("Customer 3");
+    // An ordinary word that is also her name is counted before it changes.
+    expect(replaceBox("May Chen")).toHaveAccessibleName(
+      "Also replace “May Chen” in this interview’s notes and quotes (4)"
+    );
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(one("m")?.quotes[0].text).toBe("We Customer 3 ship in Customer 3.");
+    // A quote added before Undo stays; the rest goes back as it was.
+    act(() => {
+      useWorkspaceStore.getState().upsertUserInterviewLog({
+        id: UI_ID,
+        interviews: [{ ...one("m")!, quotes: [...one("m")!.quotes, quote("q2", "Later.")] }],
+      });
+    });
+    undoLast();
+    expect(one("m")).toEqual({ ...may, quotes: [...may.quotes, quote("q2", "Later.")] });
+  });
+
   it("asks when the old name is only in a tag", () => {
     seed([interview("p", "Priya", { quotes: [quote("q", "Exports are slow.", ["priya"])] })]);
     renderPage();
     openInterview(/Priya/);
     const name = rename("Customer 4");
-    expect(
-      within(pane()).getByRole("checkbox", { name: /^Also replace “Priya” .* \(1\)$/ })
-    ).toBeChecked();
+    expect(replaceBox("Priya")).toBeNull();
+    expect(tagsBox()).toHaveAccessibleName(
+      "Also rename tags in this interview: “priya” to “customer 4”"
+    );
+    expect(tagsBox()).toBeChecked();
     fireEvent.keyDown(name, { key: "Enter" });
     expect(one("p")?.quotes[0].tags).toEqual(["customer 4"]);
   });
@@ -306,11 +451,7 @@ describe("renaming a participant", () => {
     renderPage();
     openInterview(/Nora Orbit/);
     fireEvent.blur(rename("Customer 3"));
-    fireEvent.click(
-      within(pane()).getByRole("button", { name: "Raise as an opportunity: quote 1" })
-    );
-    fireEvent.click(within(pane()).getByRole("button", { name: "Add to the tree" }));
-    expect(nodes().map((n) => n.text)).toEqual(["The participant said the export is slow."]);
+    expect(raiseFirst()).toBe("The participant said the export is slow.");
   });
 
   it("keeps the notes and quotes as typed when the box is unticked", () => {
@@ -321,26 +462,39 @@ describe("renaming a participant", () => {
     fireEvent.click(replaceBox()!);
     expect(replaceBox()).not.toBeChecked();
     fireEvent.blur(name);
-    expect(one("n")).toEqual({ ...NORA, participant: "Customer 3" });
+    // The tags, still ticked, read the new name.
+    expect(one("n")).toEqual({
+      ...NORA,
+      participant: "Customer 3",
+      quotes: [{ ...NORA.quotes[0], tags: ["exports", "customer 3"] }],
+    });
   });
 
   it("asks only when the old name appears, and not for a change of case", () => {
     seed([interview("p", "Priya", { quotes: [quote("q", "Exports are slow.")] }), NORA]);
     renderPage();
     openInterview(/Priya/);
-    rename("Customer 4");
-    expect(within(pane()).queryByRole("checkbox", { name: /^Also replace/ })).toBeNull();
+    const priya = rename("Customer 4");
+    expect(within(pane()).queryByRole("checkbox", { name: /^Also/ })).toBeNull();
+    // A rename with nothing else to replace saves with no Undo toast.
+    fireEvent.keyDown(priya, { key: "Enter" });
+    expect(one("p")?.participant).toBe("Customer 4");
+    expect(toastSpy).not.toHaveBeenCalled();
     openInterview(/Nora Orbit/);
     rename("nora orbit");
     expect(replaceBox()).toBeNull();
-    // Escape puts the name back, and the question goes with it, ticked again.
+    expect(tagsBox()).toBeNull();
+    // Escape puts the name back, and the questions go with it, ticked again.
     const name = rename("Customer 3");
     fireEvent.click(replaceBox()!);
+    fireEvent.click(tagsBox()!);
     expect(replaceBox()).not.toBeChecked();
+    expect(tagsBox()).not.toBeChecked();
     fireEvent.keyDown(name, { key: "Escape" });
     expect(replaceBox()).toBeNull();
     rename("Customer 3");
     expect(replaceBox()).toBeChecked();
+    expect(tagsBox()).toBeChecked();
     fireEvent.keyDown(name, { key: "Escape" });
     expect(one("n")).toEqual(NORA);
   });

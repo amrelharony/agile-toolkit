@@ -31,6 +31,7 @@ import {
   quoteOpportunitySource,
   quotesTagged,
   themeCounts,
+  type RenameChoice,
 } from "@/lib/interviews/model";
 import { treeNodes } from "@/lib/opportunity-tree/model";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -50,6 +51,7 @@ import { buildExample } from "./example";
 import {
   applyInterviewValues,
   saveInterviewInLog,
+  undoSave,
   type InterviewValues,
   type QuoteValues,
 } from "./form";
@@ -80,9 +82,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * read from the one logView. A quote can be raised as an opportunity on
  * the Opportunity Tree, with its redacted words and never the
  * participant's name. Renaming a participant offers to carry the new name
- * into that interview's context, quotes and tags and into the log's other
- * tags, so the old one isn't left where the anonymiser no longer looks
- * for it.
+ * into that interview's context and quotes and into the tags that hold the
+ * old one, naming each tag, so the old name isn't left where the
+ * anonymiser no longer looks for it; Undo takes such a rename back.
  */
 export function UserInterviewsClient() {
   const hydrated = useWorkspaceHydrated();
@@ -163,14 +165,32 @@ export function UserInterviewsClient() {
     i: Interview,
     values: InterviewValues,
     fields: string[],
-    replaceMentions = true
+    choice: RenameChoice = {}
   ) {
     const before = currentList()?.interviews ?? [];
-    const after = saveInterviewInLog(before, i, values, { replaceMentions });
+    const { interviews: after, text, tags } = saveInterviewInLog(before, i, values, choice);
     if (JSON.stringify(after) === JSON.stringify(before)) return;
-    updateList(() => after);
+    const name = nameOf(applyInterviewValues(i, values));
+    if (text === 0 && tags.length === 0) {
+      updateList(() => after);
+    } else {
+      // A rename that wrote over the notes or the tags can be taken back
+      // whole: an ordinary word that is also the old name ("we may ship")
+      // changed with it. Only what still reads as the rename left it goes
+      // back; an edit made since stays.
+      const where = [
+        ...(text > 0 ? [`the notes and quotes (${text})`] : []),
+        ...(tags.length > 0 ? [plural(tags.length, "tag")] : []),
+      ].join(" and ");
+      undoable({
+        label: `Renamed to ${name}`,
+        description: `Also replaced the old name in ${where}.`,
+        apply: () => updateList(() => after),
+        revert: () => updateList((list) => undoSave(list, before, after)),
+      });
+    }
     record(i.id, INTERVIEW_ACTIONS.INTERVIEW_UPDATED, { interviewId: i.id, fields });
-    announce(`Saved the interview with ${nameOf(applyInterviewValues(i, values))}`);
+    announce(`Saved the interview with ${name}`);
   }
 
   function removeInterview(i: Interview) {
