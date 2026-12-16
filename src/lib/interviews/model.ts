@@ -119,12 +119,15 @@ const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * Any of `names` standing on its own: no letter, digit or underscore
- * either side ("Ana", not "Banana"), its words apart by any spacing. Each
- * name is a capture group, in the order given.
+ * either side ("Ana", not "Banana"), its words apart by any spacing. In a
+ * tag (`inTags`) a "_", "-" or "." joins words too, as in "nora_orbit" or
+ * "nora-orbit", so there a "_" is no part of a word. Each name is a
+ * capture group, in the order given.
  */
-function nameRegExp(names: readonly string[]): RegExp {
-  const edge = "[\\p{L}\\p{N}_]";
-  const each = names.map((n) => `(${n.split(" ").map(escapeRegExp).join("\\s+")})`);
+function nameRegExp(names: readonly string[], inTags = false): RegExp {
+  const edge = inTags ? "[\\p{L}\\p{N}]" : "[\\p{L}\\p{N}_]";
+  const gap = inTags ? "[\\s_.-]+" : "\\s+";
+  const each = names.map((n) => `(${n.split(" ").map(escapeRegExp).join(gap)})`);
   return new RegExp(`(?<!${edge})(?:${each.join("|")})(?!${edge})`, "giu");
 }
 
@@ -187,17 +190,19 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
 /**
  * Replaces each swap's `from` (standing on its own, in any case and
- * spacing) with its `to`, in one pass, so a replacement is never matched
- * again. The longest name wins where two start at one place ("Sam" never
- * breaks up "Sam, engineering manager"); of two swaps for one name, the
- * first given wins. A `to` that opens a sentence is capitalised. A name
- * inside an email address stays as typed ("nora@example.com" is never
- * "Customer 3@example.com"): redactPii takes the whole address out of
- * every anonymised copy, and runs before any name is looked for there.
- * Also says how many mentions changed.
+ * spacing; in a tag, `inTags`, joined by "_", "-" or "." too) with its
+ * `to`, in one pass, so a replacement is never matched again. The longest
+ * name wins where two start at one place ("Sam" never breaks up "Sam,
+ * engineering manager"); of two swaps for one name, the first given wins.
+ * A `to` that opens a sentence is capitalised. A name inside an email
+ * address stays as typed ("nora@example.com" is never "Customer
+ * 3@example.com"): redactPii takes the whole address out of every
+ * anonymised copy, and runs before any name is looked for there. Also
+ * says how many mentions changed.
  */
 function nameSwapper(
-  swaps: readonly NameSwap[]
+  swaps: readonly NameSwap[],
+  { inTags = false }: { inTags?: boolean } = {}
 ): (text: string) => { text: string; changed: number } {
   const seen = new Set<string>();
   const list = swaps
@@ -209,7 +214,10 @@ function nameSwapper(
     })
     .sort((a, b) => b.from.length - a.from.length);
   if (list.length === 0) return (text) => ({ text, changed: 0 });
-  const re = nameRegExp(list.map((s) => s.from));
+  const re = nameRegExp(
+    list.map((s) => s.from),
+    inTags
+  );
   return (text) => {
     let changed = 0;
     const emails = Array.from(text.matchAll(EMAIL), (m) => {
@@ -340,9 +348,10 @@ export function renameInLog(
     })
   );
   const inText = nameSwapper(swaps);
-  const inOwnTags = inText;
+  const inOwnTags = nameSwapper(swaps, { inTags: true });
   const inOtherTags = nameSwapper(
-    swaps.filter((s) => s.to === null || !theirs.has(s.from.toLowerCase()))
+    swaps.filter((s) => s.to === null || !theirs.has(s.from.toLowerCase())),
+    { inTags: true }
   );
   let replaced = 0;
   const renamed = new Map<string, TagRename>();
@@ -453,8 +462,9 @@ export interface AnonymisedLog {
   /**
    * A tag (or a theme's name) as the anonymised copy shows it: through
    * redactPii, then with any participant's name in it (any interview's
-   * label, matched as withoutName matches it) as that participant's
-   * pseudonym, trimmed and lower-case. Themes are counted from the tags as
+   * label, matched as withoutName matches it, its words joined by a space,
+   * "_", "-" or ".") as that participant's pseudonym, trimmed and
+   * lower-case. Themes are counted from the tags as
    * stored before this, so two tags that read alike here still count apart.
    */
   tag: (tag: string) => string;
@@ -491,7 +501,8 @@ export function anonymiseLog(interviews: readonly Interview[]): AnonymisedLog {
         const from = forms[kind];
         return from ? [{ from, to }] : [];
       })
-    )
+    ),
+    { inTags: true }
   );
   const tag = (t: string) => normTag(swap(redactPii(t)).text);
   return {

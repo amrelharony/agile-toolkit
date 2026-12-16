@@ -247,6 +247,25 @@ describe("anonymised tags", () => {
     ]);
   });
 
+  it('find a name joined by "_", "-" or "." too, never inside a word', () => {
+    const { tag } = anonymiseLog([iv("n", "Nora Orbit", [])]);
+    expect(["nora_orbit", "Nora-Orbit", "nora.orbit", "nora_feedback"].map(tag)).toEqual([
+      "participant 1",
+      "participant 1",
+      "participant 1",
+      "participant 1_feedback",
+    ]);
+    // Control: a surname alone, or a name inside a word, names no one.
+    expect(["orbit", "norao", "follow_up"].map(tag)).toEqual(["orbit", "norao", "follow_up"]);
+    // A rename finds them the same way, so it leaves none behind.
+    const renamed = iv("n", "Customer 3", [q("q", ["nora_orbit", "nora-feedback", "follow_up"])]);
+    expect(renameInLog([renamed], "n", "Nora Orbit").interviews[0].quotes[0].tags).toEqual([
+      "customer 3",
+      "customer 3-feedback",
+      "follow_up",
+    ]);
+  });
+
   it("prefer a participant's whole name to another's first name", () => {
     const { tag } = anonymiseLog([
       iv("a", "Sam", [], { date: "2026-10-01" }),
