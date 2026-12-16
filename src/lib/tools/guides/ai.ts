@@ -274,7 +274,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Optionally, paste the prompt into Generate first pass (BYOK) to see the model's output. The output isn't saved.",
-      "Under Log review, enter the Feature and Reviewer and pick a Rating. Untick “Reviewer agreed with the model output” if they overruled it.",
+      "Under Log review, enter the Feature and Reviewer, choose a Rating, and choose whether the reviewer Agreed or Disagreed with the model. Nothing is pre-selected, so Log asks for both.",
       "Add a reason, especially for low ratings and disagreements, then click Log.",
       "Each week, check Mean rating, Reviewer–model agreement (how often reviewers agreed with the model) and the Mean rating over time chart.",
       "Export the log to read the reasons behind disagreements, and turn repeated ones into prompt fixes or eval cases.",

@@ -179,10 +179,10 @@ export const GUIDES: ToolGuide[] = [
       "As a quarterly check on operational readiness.",
     ],
     steps: [
-      "Under Add a runbook, enter its Name and Owner, then click Add runbook.",
+      "Under Add a runbook, enter its Name and Owner, then click Add runbook. It starts Not scored.",
       "In Per-runbook detail, set Freshness (does it match the system today?) and Completeness (does it cover diagnosis, fix and escalation?) from 1 to 5.",
-      "Turn on Tested recently only if someone has followed it in a drill or a real incident.",
-      "Set Last reviewed to the date of the check. This also sets Freshness from the review's age (up to 30 days = 5, 90 = 4, 180 = 3, a year = 2, older = 1); move the slider if the runbook is fresher or staler than that. Hygiene averages Freshness, Completeness and Tested (5 if yes, 1 if not).",
+      "Answer Tested recently Yes only if someone has followed it in a drill or a real incident. Clear takes any of the three answers back to Not scored.",
+      "Set Last reviewed to the date of the check. This also sets Freshness from the review's age (up to 30 days = 5, 90 = 4, 180 = 3, a year = 2, older = 1); pick another level if the runbook is fresher or staler than that. Hygiene averages Freshness, Completeness and Tested (5 if yes, 1 if not) once all three are set.",
       "Sort the Runbooks table by Hygiene, fix the lowest first, and re-score after each review.",
     ],
     tips: [
@@ -213,8 +213,8 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Get platform engineers and a few product engineers together, so both views shape the scores.",
       "Score each dimension from 1 to 5: Golden paths, Internal Developer Platform, Runbook hygiene, On-call maturity, Self-service provisioning, Observability defaults, Deployment automation and Cognitive load reduction.",
-      "Add a short note with the evidence for each score.",
-      "Check the Maturity radar for the overall shape, then read the Improvement roadmap. It lists every dimension below 3 with what the next level looks like.",
+      "Add a short note with the evidence for each score. A dimension you haven't scored stays Not assessed and is left out of the average.",
+      "Check the Maturity radar for the overall shape, then read the Improvement roadmap. It lists every assessed dimension below 3 with what the next level looks like.",
       "Pick one or two dimensions to lift, click Save snapshot to log the assessment, and reassess each quarter.",
     ],
     tips: [

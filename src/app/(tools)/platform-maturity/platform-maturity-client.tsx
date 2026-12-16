@@ -14,7 +14,7 @@ import { CalloutAlert } from "@/components/shared/callout-alert";
 import { Button } from "@/components/ui/button";
 import { BlurInput } from "@/components/shared/blur-fields";
 import { Label } from "@/components/ui/label";
-import { Slider } from "@/components/ui/slider";
+import { ScalePicker } from "@/components/shared/scale-picker";
 import { Layers, ChevronRight, Save, RotateCcw } from "lucide-react";
 import { generatePlatformMaturityPrompts } from "@/lib/ai-prompts/platform-maturity";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -141,14 +141,29 @@ function levelMeaning(d: DimensionDef, level: number): string {
   return d.nextLevelCriteria[Math.min(5, level) as 2 | 3 | 4 | 5];
 }
 
+/**
+ * A dimension's level, clamped into 1..5 so a corrupt import can't push the
+ * radar or the average out of range, or null when it isn't assessed yet.
+ * Not assessed is not level 1 ("ad hoc or missing"): a partial assessment
+ * used to read as a struggling team (audit T057).
+ */
+function levelOf(dimensions: Record<string, number>, id: string): number | null {
+  const v = dimensions[id];
+  return typeof v === "number" && Number.isFinite(v) ? Math.min(5, Math.max(1, v)) : null;
+}
+
+const LEVEL_STEPS = [1, 2, 3, 4, 5] as const;
+
 interface PlatformAssessment {
+  /** Assessed dimensions only (dimension id → level); a missing id is not assessed yet. */
   dimensions: Record<string, number>;
   /** Per-dimension free-text notes — described in the spec. */
   notes: Record<string, string>;
 }
 
+/** A new or reset assessment: nothing scored yet. */
 const DEFAULT_STATE: PlatformAssessment = {
-  dimensions: Object.fromEntries(DIMENSIONS.map((d) => [d.id, 1])),
+  dimensions: {},
   notes: {},
 };
 
@@ -179,11 +194,14 @@ export function PlatformMaturityClient() {
   const [state, setState] = usePlatformMaturity();
   const { log } = useHistoryLogger("platform-maturity");
 
-  const setScore = (id: DimensionId, score: number) => {
-    setState((s) => ({
-      ...s,
-      dimensions: { ...s.dimensions, [id]: score },
-    }));
+  /** Set a dimension's level, or null to take it back to not assessed. */
+  const setScore = (id: DimensionId, score: number | null) => {
+    setState((s) => {
+      const dimensions = { ...s.dimensions };
+      if (score === null) delete dimensions[id];
+      else dimensions[id] = score;
+      return { ...s, dimensions };
+    });
     log(PLATFORM_MATURITY_ACTIONS.RATING_CHANGED, {
       dimension: id,
       score,
@@ -197,14 +215,25 @@ export function PlatformMaturityClient() {
     }));
   };
 
+  // Use the same clamp as the radar / KPI so the snapshot matches what's
+  // shown on screen (corrupt imports can't poison the avg). The average
+  // counts assessed dimensions only, and says how many that is.
+  const assessedLevels = useMemo(
+    () =>
+      DIMENSIONS.map((d) => levelOf(state.dimensions, d.id)).filter((v): v is number => v !== null),
+    [state.dimensions]
+  );
+  const assessedCount = assessedLevels.length;
+  const unassessedCount = DIMENSIONS.length - assessedCount;
+  const avg =
+    assessedCount === 0 ? null : assessedLevels.reduce((a, v) => a + v, 0) / assessedCount;
+
   const saveAssessment = () => {
-    // Use the same clamp as the radar / KPI so the snapshot matches what's
-    // shown on screen (corrupt imports can't poison the avg).
-    const clamped = DIMENSIONS.map((d) => Math.min(5, Math.max(1, state.dimensions[d.id] ?? 1)));
     log(
       PLATFORM_MATURITY_ACTIONS.ASSESSMENT_SAVED,
       {
-        avg: clamped.reduce((a, v) => a + v, 0) / DIMENSIONS.length,
+        avg,
+        assessed: assessedCount,
         dimensions: { ...state.dimensions },
         notes: { ...state.notes },
       },
@@ -233,28 +262,27 @@ export function PlatformMaturityClient() {
 
   // Clamp persisted scores into [1, 5] at read time so a corrupted import
   // can't push the radar dataKey out-of-domain (would render an empty axis).
+  // A dimension not assessed yet has no point and says so in its label.
   const radarData = useMemo(
     () =>
-      DIMENSIONS.map((d) => ({
-        subject: d.label,
-        value: Math.min(5, Math.max(1, state.dimensions[d.id] ?? 1)),
-        fullMark: 5,
-      })),
+      DIMENSIONS.map((d) => {
+        const level = levelOf(state.dimensions, d.id);
+        return {
+          subject: level === null ? `${d.label} (not assessed)` : d.label,
+          value: level,
+          fullMark: 5,
+        };
+      }),
     [state.dimensions]
   );
 
-  const avg = useMemo(
-    () =>
-      DIMENSIONS.reduce((a, d) => a + Math.min(5, Math.max(1, state.dimensions[d.id] ?? 1)), 0) /
-      DIMENSIONS.length,
-    [state.dimensions]
-  );
-
+  // Only assessed dimensions below 3 get a step; unassessed ones are named
+  // separately rather than listed as level-1 gaps.
   const roadmap = useMemo(
     () =>
       DIMENSIONS.map((d) => {
-        const cur = Math.min(5, Math.max(1, state.dimensions[d.id] ?? 1));
-        if (cur >= 3) return null;
+        const cur = levelOf(state.dimensions, d.id);
+        if (cur === null || cur >= 3) return null;
         // The "next level" we'd target is cur + 1 (clamped to 5).
         const nextLevel = Math.min(5, cur + 1) as 2 | 3 | 4 | 5;
         return { dim: d, current: cur, nextLevel, criteria: d.nextLevelCriteria[nextLevel] };
@@ -287,7 +315,7 @@ export function PlatformMaturityClient() {
           dimensions: DIMENSIONS.map((d) => ({
             id: d.id,
             label: d.label,
-            score: Math.min(5, Math.max(1, state.dimensions[d.id] ?? 1)),
+            score: levelOf(state.dimensions, d.id),
             description: state.notes[d.id]?.trim() || undefined,
           })),
         },
@@ -312,7 +340,7 @@ export function PlatformMaturityClient() {
             headers: ["Dimension", "Score", "Description"],
             rows: DIMENSIONS.map((d) => [
               d.label,
-              Math.min(5, Math.max(1, state.dimensions[d.id] ?? 1)),
+              levelOf(state.dimensions, d.id) ?? "Not assessed",
               state.notes[d.id] ?? "",
             ]),
           }}
@@ -339,35 +367,44 @@ export function PlatformMaturityClient() {
       </ActionRow>
 
       <CalloutAlert tone="info" className="mb-4">
-        Average maturity: <span className="font-data text-text">{avg.toFixed(2)}</span> / 5 across{" "}
-        {DIMENSIONS.length} dimensions. Click <strong>Save snapshot</strong> to log this assessment
-        to history.
+        {avg === null ? (
+          <>No dimension assessed yet. Pick a level for each one below.</>
+        ) : (
+          <>
+            Average maturity: <span className="font-data text-text">{avg.toFixed(2)}</span> / 5
+            across {assessedCount} of {DIMENSIONS.length} dimensions assessed
+            {assessedCount < DIMENSIONS.length ? " (provisional until all are scored)" : ""}.
+          </>
+        )}{" "}
+        Click <strong>Save snapshot</strong> to log this assessment to history.
       </CalloutAlert>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <SectionCard title="Dimension scores" icon={Layers} titleSize="lg">
           <div className="space-y-5">
             {DIMENSIONS.map((d) => {
-              const score = Math.min(5, Math.max(1, state.dimensions[d.id] ?? 1));
-              const meaning = levelMeaning(d, score);
+              const score = levelOf(state.dimensions, d.id);
               return (
                 <div key={d.id} className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-text">{d.label}</span>
-                    <span className="text-xs font-data text-accent">{score} / 5</span>
-                  </div>
-                  <Slider
-                    min={1}
-                    max={5}
-                    step={1}
-                    value={[score]}
-                    onValueChange={(vals) => setScore(d.id, vals[0] ?? 1)}
-                    className="w-full"
-                    aria-label={`${d.label} maturity score`}
-                    thumbProps={{ "aria-valuetext": `${score} of 5: ${meaning}` }}
+                  {/* Not assessed until a level is picked; Clear takes it back. */}
+                  <ScalePicker
+                    label={d.label}
+                    groupLabel={`${d.label} maturity score`}
+                    steps={LEVEL_STEPS.map((v) => ({ value: v, meaning: levelMeaning(d, v) }))}
+                    value={score}
+                    onValueChange={(v) => setScore(d.id, v)}
+                    onClear={() => setScore(d.id, null)}
+                    size="sm"
                   />
                   <p className="text-xs text-sub leading-relaxed" data-testid={`level-${d.id}`}>
-                    <span className="font-medium text-text">Level {score}:</span> {meaning}
+                    {score === null ? (
+                      "Not assessed yet."
+                    ) : (
+                      <>
+                        <span className="font-medium text-text">Level {score}:</span>{" "}
+                        {levelMeaning(d, score)}
+                      </>
+                    )}
                   </p>
                   <div>
                     <Label htmlFor={`platform-note-${d.id}`} className="text-xs text-sub sr-only">
@@ -394,11 +431,21 @@ export function PlatformMaturityClient() {
       </div>
 
       <SectionCard title="Improvement roadmap" icon={ChevronRight} titleSize="lg" className="mt-6">
-        {roadmap.length === 0 ? (
-          <p className="text-sm text-sub">
-            All 8 dimensions are at level 3 or above — nice work. Raise the bar by lifting any
-            dimension towards level 4 or 5.
+        {unassessedCount > 0 && (
+          <p className="text-sm text-sub mb-3">
+            {unassessedCount} of {DIMENSIONS.length} dimensions not assessed yet. Score them to see
+            their next steps.
           </p>
+        )}
+        {roadmap.length === 0 ? (
+          assessedCount === DIMENSIONS.length ? (
+            <p className="text-sm text-sub">
+              All 8 dimensions are at level 3 or above — nice work. Raise the bar by lifting any
+              dimension towards level 4 or 5.
+            </p>
+          ) : assessedCount > 0 ? (
+            <p className="text-sm text-sub">No assessed dimension is below level 3.</p>
+          ) : null
         ) : (
           <div className="space-y-3">
             {roadmap.map(({ dim, current, nextLevel, criteria }) => (
@@ -428,7 +475,7 @@ export function PlatformMaturityClient() {
         open={confirmResetOpen}
         onOpenChange={setConfirmResetOpen}
         title="Reset the assessment?"
-        description={`All ${DIMENSIONS.length} scores go back to level 1${
+        description={`All ${DIMENSIONS.length} dimensions go back to not assessed${
           noteCount > 0 ? ` and ${noteCount} note${noteCount === 1 ? " is" : "s are"} cleared` : ""
         }. Saved snapshots in history are kept.`}
         confirmLabel="Reset assessment"

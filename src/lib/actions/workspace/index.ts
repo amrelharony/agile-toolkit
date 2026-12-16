@@ -3002,9 +3002,10 @@ const RunbookSchema = z.object({
   name: z.string(),
   owner: z.string().optional(),
   lastReviewedAt: z.string().optional(),
-  freshness: z.number().int().min(1).max(5),
-  completeness: z.number().int().min(1).max(5),
-  testedRecently: z.boolean(),
+  // Absent until scored: a new runbook isn't a 3 / 3 / untested rating.
+  freshness: z.number().int().min(1).max(5).optional(),
+  completeness: z.number().int().min(1).max(5).optional(),
+  testedRecently: z.boolean().optional(),
   description: z.string().optional(),
 });
 
