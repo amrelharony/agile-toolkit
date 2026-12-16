@@ -318,13 +318,22 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     // sign-in this way, since start() pulls before the first push. Seeding
     // the server's own serialisation makes the diff see the edit; re-arm a
     // flush whenever local and remote disagree.
-    this.lastPushed.clear();
+    //
+    // An unchanged row keeps its baseline hash, so a focus pull doesn't
+    // hash every entity again.
+    const previous = this.lastPushed;
+    this.lastPushed = new Map();
     let hasUnpushedLocal = false;
     merged.forEach((e) => {
       const remoteTs = this.remoteUpdatedAt.get(e.id);
       const remoteJson = remoteJsonById.get(e.id);
       if (remoteTs && remoteJson !== undefined) {
-        this.lastPushed.set(e.id, { json: remoteJson, updatedAt: remoteTs });
+        const prev = previous.get(e.id);
+        this.lastPushed.set(e.id, {
+          json: remoteJson,
+          updatedAt: remoteTs,
+          hash: prev?.json === remoteJson ? prev.hash : undefined,
+        });
         if (remoteJson !== JSON.stringify(e)) hasUnpushedLocal = true;
       } else {
         hasUnpushedLocal = true;
