@@ -11,10 +11,14 @@ import type { WorkItem } from "./types";
 export const ITEM_NAME_MAX = 200;
 
 /**
- * The id of the page's "Type an item" form, so a link can go straight to
- * it: the next step that asks for more typed items (/cycle-time#type-an-item).
+ * The id of the page's "Type an item" card (its title, its words and the
+ * form), so a link can go straight to it: the next step that asks for more
+ * typed items (/cycle-time#type-an-item).
  */
 export const TYPE_ITEM_ID = "type-an-item";
+
+/** The id of that card's title, which names the card when the link focuses it. */
+export const TYPE_ITEM_TITLE_ID = `${TYPE_ITEM_ID}-title`;
 
 export interface ItemDraft {
   name: string;
