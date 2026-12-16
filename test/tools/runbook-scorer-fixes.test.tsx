@@ -234,6 +234,21 @@ describe("Runbook scorer: a new runbook is not scored (E20/T062)", () => {
     expect(runbook()).not.toHaveProperty("completeness");
   });
 
+  it("Clear on Tested recently leaves focus on the detail's Yes, not on the page", () => {
+    render(<RunbookScorerClient />);
+    const clear = screen.getByRole("button", { name: "Clear Tested recently for DB failover" });
+    clear.focus(); // as a keyboard user reaches it
+    fireEvent.click(clear);
+    expect(runbook()).not.toHaveProperty("testedRecently");
+    // The table's group comes first; the detail's sits beside the Clear.
+    const [, detail] = screen.getAllByRole("radiogroup", {
+      name: "Tested recently for DB failover",
+    });
+    const yes = within(detail).getByRole("radio", { name: "Yes" });
+    expect(yes).toHaveFocus();
+    expect(yes).toHaveAttribute("aria-checked", "false");
+  });
+
   it("names each runbook's Clear after the runbook", () => {
     useWorkspaceStore.setState({
       runbookScorers: [
