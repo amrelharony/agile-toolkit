@@ -28,6 +28,17 @@ import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
 export const ITERATIONS = 10_000;
 /** A run still short of the scope after this many sprints counts as never finishing. */
 export const MAX_SPRINTS = 500;
+
+/*
+ * What a forecast takes, for the page's fields (release-planner/validate)
+ * and tool.release_planner.forecast's schema alike, so an agent can ask for
+ * every forecast the page shows and none it refuses. The sample's minimum
+ * is MIN_SAMPLE.forecast (lib/analytics/min-sample) on both.
+ */
+/** Days per sprint: whole days, 1 to 90. */
+export const SPRINT_LENGTH_DAYS = { min: 1, max: 90 } as const;
+/** The expected scope change, in percent: −90 (a cut) to +300. */
+export const SCOPE_CHANGE_PCT = { min: -90, max: 300 } as const;
 const SEED = 0x5eed;
 
 export interface SimulationOptions {
