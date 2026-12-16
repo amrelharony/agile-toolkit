@@ -294,9 +294,6 @@ describe("each row, against the site", () => {
     const off = votes.split("\n").find((l) => l.startsWith("**Turning it off:**")) ?? "";
     expect(off).not.toMatch(/count hands or collect paper answers, then type the totals/i);
     expect(off).toContain("Hands or paper answers are for open votes only.");
-    expect(off).toContain(
-      "Psych Safety's rounds are anonymous too: count them from slips as well."
-    );
     const list =
       /An anonymous round is counted from paper slips, never a show of hands: the count entry of (.+?) asks for paper only\./.exec(
         off
@@ -306,35 +303,49 @@ describe("each row, against the site", () => {
       .replace(/ \([^)]*\)/g, "")
       .split(/, (?:and )?/)
       .filter(Boolean);
+    // Psych Safety is counted from slips either way: in a sentence of its own
+    // while its page doesn't pass paperOnly, or in the list once it does
+    // (and then that sentence can go).
+    const ownSentence = off.includes(
+      "Psych Safety's rounds are anonymous too: count them from slips as well."
+    );
+    expect(
+      ownSentence || named.includes("Psych Safety"),
+      "Psych Safety's rounds are counted from slips"
+    ).toBe(true);
     const tool = (file: string) => path.join("src", "app", "(tools)", file);
+    // A line of code on its own, as Prettier lays these out (`paperOnly` as a
+    // prop, say), so a comment that names it doesn't count.
+    const line = (code: string) =>
+      new RegExp(`^[ \\t]*${code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\r?$`, "m");
     const asks: Record<string, [file: string, ...says: RegExp[]]> = {
-      "Health Check": [tool("health-check/health-check-client.tsx"), /\bpaperOnly\b/],
-      "Mood Tracker": [tool("mood-tracker/mood-tracker-client.tsx"), /\bpaperOnly\b/],
-      "Psych Safety": [tool("psych-safety/psych-safety-client.tsx"), /\bpaperOnly\b/],
-      Kano: [tool("kano-model/kano-model-client.tsx"), /\bpaperOnly\b/],
-      "Buy-a-Feature": [tool("buy-a-feature/buy-a-feature-client.tsx"), /\bpaperOnly\b/],
+      "Health Check": [tool("health-check/health-check-client.tsx"), line("paperOnly")],
+      "Mood Tracker": [tool("mood-tracker/mood-tracker-client.tsx"), line("paperOnly")],
+      "Psych Safety": [tool("psych-safety/psych-safety-client.tsx"), line("paperOnly")],
+      Kano: [tool("kano-model/kano-model-client.tsx"), line("paperOnly")],
+      "Buy-a-Feature": [tool("buy-a-feature/buy-a-feature-client.tsx"), line("paperOnly")],
       "the $100 Test": [
         tool("hundred-dollar-test/hundred-dollar-test-client.tsx"),
-        /\bpaperOnly\b/,
+        line("paperOnly"),
       ],
       "the Community of Practice Kit's pulse": [
         tool("community-of-practice/pulse-room.tsx"),
-        /\bpaperOnly\b/,
+        line("paperOnly"),
       ],
       "Liberating Structures' STAR": [
         tool("liberating-structures/run-rooms.tsx"),
-        /const sensitive = kind === "rating";/,
-        /paperOnly=\{sensitive\}/,
+        line('const sensitive = kind === "rating";'),
+        line("paperOnly={sensitive}"),
       ],
       "Quick Vote's safety check and ESVP": [
         tool("quick-vote/run-round.tsx"),
-        /const anonymous = formatMinN > DEFAULT_MIN_N;/,
-        /paperOnly: anonymous,/,
+        line("const anonymous = formatMinN > DEFAULT_MIN_N;"),
+        line("paperOnly: anonymous,"),
       ],
       "the sensitive checks": [
         path.join("src", "components", "assessments", "run-panel.tsx"),
-        /const sensitive = active\.instrument\.sensitive === true;/,
-        /paperOnly=\{sensitive\}/,
+        line("const sensitive = active.instrument.sensitive === true;"),
+        line("paperOnly={sensitive}"),
       ],
     };
     expect(named.length).toBeGreaterThan(0);

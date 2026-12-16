@@ -169,7 +169,11 @@ describe("MCP-AGENTS.md: the Prioritize & decide rules", () => {
     }
     expect(MIN_SAMPLE.anonymous).toBe(3);
     expect(MIN_SAMPLE.distribution).toBe(5);
-    expect(bullet).toContain("results from 3 people, who backed what and the spread from 5");
+    // T108: the rounds are anonymous and keep a count per item, never who backed what.
+    expect(bullet).toContain(
+      "results from 3 people, how many backed each item and the spread from 5"
+    );
+    expect(bullet).not.toMatch(/who backed what/i);
     expect(bullet).toContain("No action takes or returns anyone's answers or split.");
   });
 

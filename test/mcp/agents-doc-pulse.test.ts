@@ -225,7 +225,9 @@ describe("MCP-AGENTS.md: the pulse tools' minimums", () => {
         join(process.cwd(), "src", "app", "(tools)", ...pages[name].split("/")),
         "utf8"
       );
-      expect(source, `${name}'s page passes paperOnly`).toMatch(/\bpaperOnly\b/);
+      // The prop on a line of its own, as Prettier lays it out: a comment
+      // that names `paperOnly` doesn't count.
+      expect(source, `${name}'s page passes paperOnly`).toMatch(/^[ \t]*paperOnly\r?$/m);
     }
   });
 
