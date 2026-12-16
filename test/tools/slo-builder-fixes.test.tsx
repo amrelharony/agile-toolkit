@@ -34,6 +34,7 @@ import { SloBuilderClient } from "@/app/(tools)/slo-builder/slo-builder-client";
 import { bootstrapPredictions } from "@/lib/predictions/bootstrap";
 import { lookupPredictor } from "@/lib/predictions/registry";
 import { getToolById } from "@/lib/constants/tools";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 const doc = () => (useWorkspaceStore.getState().sloBuilders ?? [])[0];
 
@@ -180,5 +181,53 @@ describe("SLO builder budget preset and preview", () => {
     expect(target()).toBe("99.95");
     expect(windowDays()).toBe("90");
     expect(preview()).toBe("Budget: 64.8 min over 90 days");
+  });
+});
+
+/**
+ * Missed SLO defect: a zero budget (a 100% target, which the old chip set
+ * on any window of 60 days or more) showed "Remaining 0.0% / Healthy" with
+ * a full green bar, and a burn against it never read as burned.
+ */
+describe("SLO builder snapshot of a zero error budget", () => {
+  const seed = (target: number, burns: { errorMinutes: number }[] = []) =>
+    useWorkspaceStore.setState({
+      sloBuilders: [
+        {
+          id: "sloBuilder:current",
+          slos: [{ id: "s1", name: "api", sliDescription: "2xx", target, windowDays: 30 }],
+          burns: burns.map((b, i) => ({
+            id: `b${i}`,
+            sloId: "s1",
+            date: todayLocalISO(),
+            errorMinutes: b.errorMinutes,
+          })),
+        },
+      ] as never,
+    });
+
+  it("reads No error budget, not Healthy, and is named in the alert", () => {
+    seed(1);
+    render(<SloBuilderClient />);
+    expect(screen.queryByText("Healthy")).toBeNull();
+    expect(screen.getByText("No error budget")).toBeInTheDocument();
+    expect(screen.getByText(/Error budget alert:/).parentElement).toHaveTextContent(
+      "api (no error budget)"
+    );
+  });
+
+  it("reads Budget burned once any error minute is logged against it", () => {
+    seed(1, [{ errorMinutes: 1 }]);
+    render(<SloBuilderClient />);
+    expect(screen.queryByText("Healthy")).toBeNull();
+    expect(screen.getByText("Budget burned")).toBeInTheDocument();
+    expect(screen.getByText(/Error budget alert:/).parentElement).toHaveTextContent("api (BURNED)");
+  });
+
+  it("CONTROL: an SLO with budget left and no burns still reads Healthy, with no alert", () => {
+    seed(0.999);
+    render(<SloBuilderClient />);
+    expect(screen.getByText("Healthy")).toBeInTheDocument();
+    expect(screen.queryByText(/Error budget alert:/)).toBeNull();
   });
 });

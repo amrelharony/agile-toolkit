@@ -79,6 +79,7 @@ export const GUIDES: ToolGuide[] = [
           { value: "Healthy", meaning: "50% or more of the budget left" },
           { value: "At risk", meaning: "less than 50% left" },
           { value: "Budget burned", meaning: "nothing left" },
+          { value: "No error budget", meaning: "a 100% target allows no errors" },
         ],
       },
     ],

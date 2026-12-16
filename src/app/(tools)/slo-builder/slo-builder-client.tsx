@@ -354,13 +354,17 @@ export function SloBuilderClient() {
         const budget = budgetMinutes(slo);
         const consumed = consumedMinutes(slo, state.burns);
         const remainingPct = budget === 0 ? 0 : Math.max(0, ((budget - consumed) / budget) * 100);
+        // A zero budget (a 100% target) has no room for errors: one error
+        // minute burns it, and before that it isn't "Healthy" either.
+        const zeroBudget = budget === 0;
         return {
           slo,
           budget,
           consumed,
           remainingPct,
-          atRisk: remainingPct < 50 && remainingPct > 0,
-          burned: remainingPct === 0 && budget > 0,
+          atRisk: !zeroBudget && remainingPct < 50 && remainingPct > 0,
+          burned: zeroBudget ? consumed > 0 : remainingPct === 0,
+          noBudget: zeroBudget && consumed <= 0,
         };
       }),
     [state.slos, state.burns]
@@ -499,7 +503,7 @@ export function SloBuilderClient() {
     [sloRows]
   );
 
-  const atRiskSlos = sloRows.filter((r) => r.atRisk || r.burned);
+  const atRiskSlos = sloRows.filter((r) => r.atRisk || r.burned || r.noBudget);
 
   return (
     <ToolPageWrapper
@@ -542,10 +546,12 @@ export function SloBuilderClient() {
         <CalloutAlert tone="danger" className="mb-4">
           <strong>Error budget alert:</strong>{" "}
           {atRiskSlos
-            .map(({ slo, remainingPct, burned }) =>
+            .map(({ slo, remainingPct, burned, noBudget }) =>
               burned
                 ? `${slo.name} (BURNED)`
-                : `${slo.name} (${remainingPct.toFixed(0)}% remaining)`
+                : noBudget
+                  ? `${slo.name} (no error budget)`
+                  : `${slo.name} (${remainingPct.toFixed(0)}% remaining)`
             )
             .join(", ")}
         </CalloutAlert>
@@ -708,10 +714,10 @@ export function SloBuilderClient() {
       {sloRows.length > 0 && (
         <SectionCard title="SLO snapshot" icon={Target} titleSize="lg" className="mt-6">
           <div className="space-y-3">
-            {sloRows.map(({ slo, budget, consumed, remainingPct, atRisk, burned }) => {
+            {sloRows.map(({ slo, budget, consumed, remainingPct, atRisk, burned, noBudget }) => {
               const tone: "danger" | "warning" | "default" = burned
                 ? "danger"
-                : atRisk
+                : atRisk || noBudget
                   ? "warning"
                   : "default";
               const cardCls =
@@ -757,13 +763,23 @@ export function SloBuilderClient() {
                       <div className="text-sub uppercase tracking-wider">Remaining</div>
                       <div
                         className={`font-data ${
-                          burned ? "text-danger" : atRisk ? "text-warning" : "text-success"
+                          tone === "danger"
+                            ? "text-danger"
+                            : tone === "warning"
+                              ? "text-warning"
+                              : "text-success"
                         }`}
                       >
                         {remainingPct.toFixed(1)}%
                       </div>
                       <div className="text-sub">
-                        {burned ? "Budget burned" : atRisk ? "At risk" : "Healthy"}
+                        {burned
+                          ? "Budget burned"
+                          : noBudget
+                            ? "No error budget"
+                            : atRisk
+                              ? "At risk"
+                              : "Healthy"}
                       </div>
                     </div>
                   </div>
@@ -771,7 +787,11 @@ export function SloBuilderClient() {
                   <div className="mt-3 h-1.5 rounded-full bg-bg overflow-hidden">
                     <div
                       className={`h-full ${
-                        burned ? "bg-danger" : atRisk ? "bg-warning" : "bg-success"
+                        tone === "danger"
+                          ? "bg-danger"
+                          : tone === "warning"
+                            ? "bg-warning"
+                            : "bg-success"
                       }`}
                       style={{ width: `${Math.max(0, Math.min(100, 100 - remainingPct))}%` }}
                       aria-hidden="true"
