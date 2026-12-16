@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import { syncEngine } from "./engine";
 import { registerBlobStore } from "./register";
 import { recordUnsyncedBlob } from "./unsynced-blobs";
-import { reportStorageWriteFailure } from "@/lib/stores/storage-health";
+import { reportStorageWriteFailure, reportStorageWriteSuccess } from "@/lib/stores/storage-health";
 
 /**
  * Drop-in replacement for `usePersisted` that ALSO opts the key into
@@ -91,14 +91,17 @@ export function resetCloudPersistedRegistry(): void {
  */
 export function setCloudPersistedValue(key: string, value: unknown): void {
   if (typeof window === "undefined") return;
+  let stored: string | undefined;
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    stored = JSON.stringify(value);
+    localStorage.setItem(key, stored);
+    reportStorageWriteSuccess(key);
   } catch (e) {
     if (process.env.NODE_ENV !== "production") {
       // eslint-disable-next-line no-console
       console.warn(`[setCloudPersistedValue] failed to persist key=${key}`, e);
     }
-    reportStorageWriteFailure();
+    reportStorageWriteFailure(key, stored);
   }
   snapshots.set(key, value);
   notifySubs(key, value);
@@ -196,22 +199,27 @@ export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetS
           // stale local value, and the post-hydration write effect marked
           // it dirty, pushing the stale value back to Supabase with a
           // fresh LWW timestamp (undoing the remote edit).
+          // What this key now holds: null once removed.
+          let stored: string | null | undefined;
           try {
             if (next === undefined) {
               // Blob DELETE clears the snapshot — remove the key instead
               // of writing the literal string "undefined"
               // (JSON.stringify(undefined)), which would poison the next
               // hydration parse.
+              stored = null;
               localStorage.removeItem(key);
             } else {
-              localStorage.setItem(key, JSON.stringify(next));
+              stored = JSON.stringify(next);
+              localStorage.setItem(key, stored);
             }
+            reportStorageWriteSuccess(key);
           } catch (e) {
             if (process.env.NODE_ENV !== "production") {
               // eslint-disable-next-line no-console
               console.warn(`[useCloudPersisted] failed to persist remote key=${key}`, e);
             }
-            reportStorageWriteFailure();
+            reportStorageWriteFailure(key, stored);
           }
           notifySubs(key, next);
         },
@@ -245,14 +253,17 @@ export function useCloudPersisted<T>(key: string, initial: T): [T, Dispatch<SetS
       remoteAppliedRef.current = NO_REMOTE;
       return;
     }
+    let stored: string | undefined;
     try {
-      localStorage.setItem(key, JSON.stringify(state));
+      stored = JSON.stringify(state);
+      localStorage.setItem(key, stored);
+      reportStorageWriteSuccess(key);
     } catch (e) {
       if (process.env.NODE_ENV !== "production") {
         // eslint-disable-next-line no-console
         console.warn(`[useCloudPersisted] failed to persist key=${key}`, e);
       }
-      reportStorageWriteFailure();
+      reportStorageWriteFailure(key, stored);
     }
     snapshots.set(key, state);
     // Notify other mounted hooks for this key (within the same tab) so

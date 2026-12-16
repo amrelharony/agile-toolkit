@@ -9,6 +9,7 @@
  * from them.
  */
 
+import { unsavedStorageValues } from "@/lib/stores/storage-health";
 import { forgetLocalDataInMemory, LEGACY_APP_KEYS } from "@/lib/utils/clear-local-data";
 
 export const BACKUP_FORMAT = "agile-toolkit-backup";
@@ -70,6 +71,13 @@ export interface BackupFileV1 {
   version: typeof BACKUP_VERSION;
   createdAt: string;
   keys: Record<string, string>;
+  /**
+   * Set when the browser's storage couldn't be read while backing up: the
+   * file holds only what the page knew without it (what had failed to
+   * save). A key it lacks is unknown, not deleted, so restoring it changes
+   * only the keys it holds.
+   */
+  partial?: true;
 }
 
 export type ParseResult = { ok: true; backup: BackupFileV1 } | { ok: false; error: string };
@@ -113,17 +121,41 @@ function withoutDeviceMarks(key: string, value: string): string {
   }
 }
 
-/** Snapshot every backup-eligible key in `storage`. */
-export function collectBackup(
-  storage: Storage = window.localStorage,
-  now = new Date()
-): BackupFileV1 {
+/**
+ * Snapshot every backup-eligible key in `storage`. Without a `storage`, this
+ * browser's: its localStorage, with what failed to save on top
+ * (storage-health), since that is newer and lives only in memory. If the
+ * storage can't be read, the file holds what was read before that plus
+ * those values, and is marked partial.
+ */
+export function collectBackup(storage?: Storage, now = new Date()): BackupFileV1 {
   const keys: Record<string, string> = {};
-  for (const key of listKeys(storage)) {
-    const value = storage.getItem(key);
-    if (value !== null) keys[key] = withoutDeviceMarks(key, value);
+  let partial = false;
+  try {
+    const from = storage ?? window.localStorage;
+    for (const key of listKeys(from)) {
+      const value = from.getItem(key);
+      if (value !== null) keys[key] = withoutDeviceMarks(key, value);
+    }
+  } catch {
+    // Blocked (site data off, a locked-down browser): this page can't tell
+    // what else the browser holds.
+    partial = true;
   }
-  return { format: BACKUP_FORMAT, version: BACKUP_VERSION, createdAt: now.toISOString(), keys };
+  if (storage === undefined) {
+    unsavedStorageValues().forEach((value, key) => {
+      if (!isBackupKey(key)) return;
+      if (value === null) delete keys[key];
+      else keys[key] = withoutDeviceMarks(key, value);
+    });
+  }
+  return {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    createdAt: now.toISOString(),
+    keys,
+    ...(partial ? { partial: true as const } : {}),
+  };
 }
 
 /** The backup as a file body, pretty enough to diff by hand. */
@@ -193,6 +225,7 @@ export function parseBackup(text: string): ParseResult {
       version: BACKUP_VERSION,
       createdAt: typeof obj.createdAt === "string" ? obj.createdAt : "",
       keys,
+      ...(obj.partial === true ? { partial: true as const } : {}),
     },
   };
 }
@@ -200,7 +233,8 @@ export function parseBackup(text: string): ParseResult {
 /**
  * Replace this browser's toolkit data with the backup's. Keys the backup
  * doesn't have are removed, so the result matches the backed-up browser
- * (KEPT_WHEN_MISSING aside). Excluded keys (API keys, identity, sync state)
+ * (KEPT_WHEN_MISSING aside), unless the file is partial: then only the keys
+ * it holds change. Excluded keys (API keys, identity, sync state)
  * are left alone. The caller must reload afterwards so in-memory stores pick
  * the data up. What a lazily loaded module holds is forgotten first (today
  * Amr's mind), so it isn't saved over the restored data before that reload.
@@ -209,9 +243,9 @@ export function restoreBackup(
   backup: BackupFileV1,
   storage: Storage = window.localStorage
 ): { written: number; removed: number } {
-  forgetLocalDataInMemory();
+  forgetLocalDataInMemory("restored");
   let removed = 0;
-  for (const key of listKeys(storage)) {
+  for (const key of backup.partial ? [] : listKeys(storage)) {
     if (!(key in backup.keys) && !KEPT_WHEN_MISSING.includes(key)) {
       storage.removeItem(key);
       removed++;

@@ -283,7 +283,11 @@ function ClosedStep({
             variant="outline"
             className="gap-2"
             aria-describedby={backupNoteId}
-            onClick={() => flash(`Backup downloaded: ${downloadBackup()} items saved.`)}
+            onClick={() => {
+              const { items, partial } = downloadBackup();
+              // A partial file says so in its own warning.
+              if (!partial) flash(`Backup downloaded: ${items} items saved.`);
+            }}
           >
             {downloaded ? <Check aria-hidden="true" /> : <Download aria-hidden="true" />}
             {downloaded ? "Backup downloaded" : "Download backup"}

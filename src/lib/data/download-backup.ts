@@ -10,12 +10,39 @@
 import { saveAs } from "file-saver";
 import { backupFilename, collectBackup, serializeBackup } from "@/lib/data/backup";
 import { recordBackup } from "@/lib/data/backup-meta";
+import { toast } from "@/lib/utils/toast";
 
-/** Download the backup file and remember when. Returns how many items it holds. */
-export function downloadBackup(): number {
+export interface DownloadedBackup {
+  /** How many items the file holds. */
+  items: number;
+  /**
+   * The browser wouldn't let the toolkit read its storage, so the file holds
+   * only the changes that didn't save (none saved when there were none).
+   * The user is told, and it doesn't count as the last backup.
+   */
+  partial: boolean;
+}
+
+/** Download the backup file and remember when. */
+export function downloadBackup(): DownloadedBackup {
   const backup = collectBackup();
+  const items = Object.keys(backup.keys).length;
+  const partial = backup.partial === true;
+  if (partial && items === 0) {
+    toast.warning("Nothing to back up", {
+      description:
+        "This browser won't let the toolkit read its saved data, and no changes are waiting to be saved.",
+    });
+    return { items, partial };
+  }
   const blob = new Blob([serializeBackup(backup)], { type: "application/json" });
   saveAs(blob, backupFilename());
-  recordBackup();
-  return Object.keys(backup.keys).length;
+  if (partial) {
+    toast.warning("This backup is only part of your data", {
+      description: `This browser won't let the toolkit read its saved data. The file holds only the ${items === 1 ? "1 item" : `${items} items`} that didn't save. Keep your older backups too.`,
+    });
+  } else {
+    recordBackup();
+  }
+  return { items, partial };
 }

@@ -1,6 +1,7 @@
 import { create, type StateCreator } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { reportStorageWriteFailure } from "./storage-health";
+import { otherTabsFollower, type OtherTabsFollower } from "./follow-other-tabs";
+import { reportStorageWriteFailure, reportStorageWriteSuccess } from "./storage-health";
 
 export interface PersistedStoreActions {
   exportJSON: () => string;
@@ -17,6 +18,23 @@ export interface PersistedStoreActions {
  * `allowedKeys` is the same whitelist `importJSON` uses — a poisoned
  * cloud row that injects unknown keys gets filtered out instead of
  * silently corrupting the in-memory store.
+ *
+ * `otherTabs` keeps the store in step with this browser's other tabs
+ * (follow-other-tabs.ts). Another tab's save applied here is not a local
+ * edit, so it doesn't mark the blob dirty: the tab that saved it pushes it,
+ * or records it when sync is off. And a row this browser pushed is read
+ * back from localStorage, not applied (blob-adapter.ts, `thisBrowser`).
+ *
+ * `isHydrating` is true while the persist middleware loads this browser's
+ * saved copy into the store. Its set() fires subscribers, but loading what
+ * is already stored is not an edit (as for usePersisted, BUG-S24, and the
+ * workspace store, BUG-W23). Counted as one, a tool that rehydrates on
+ * mount while sync is running marked its blob adapter dirty during the
+ * adapter's first pull: the pull's guard for edits made while it is in
+ * flight (DATA-06) then kept the old saved copy, and it was pushed over
+ * another device's newer cloud row. Before sign-in it recorded the store
+ * as edited while sync was off, so the first sync merged the old saved
+ * copy over the cloud row, local winning.
  */
 function registerForCloudSync(
   storeKey: string,
@@ -25,7 +43,9 @@ function registerForCloudSync(
     getState: () => unknown;
     setState: (next: unknown) => void;
     subscribe: (cb: () => void) => () => void;
-  }
+  },
+  otherTabs: OtherTabsFollower,
+  isHydrating: () => boolean
 ): void {
   if (typeof window === "undefined") return;
   void import("@/lib/sync/register").then(({ registerBlobStore }) => {
@@ -35,7 +55,7 @@ function registerForCloudSync(
         // Strip functions before pushing — the registry side relies on
         // pure JSON. The existing stripFunctions() below filters them
         // for export; here we apply the same logic.
-        const raw = store.getState() as Record<string, unknown>;
+        const raw = stateOnceLoaded(store, storeKey, allowedKeys, otherTabs);
         const out: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(raw)) {
           if (typeof v === "function") continue;
@@ -58,11 +78,80 @@ function registerForCloudSync(
         }
         store.setState(cleaned);
       },
-      subscribe: (onChange) => store.subscribe(onChange),
+      subscribe: (onChange) =>
+        store.subscribe(() => {
+          if (isHydrating() || otherTabs.applying) return;
+          onChange();
+        }),
+      thisBrowser: {
+        inStep: () => otherTabs.inStep,
+        readStored: () => otherTabs.readAgain(),
+        stored: () => otherTabs.stored(),
+      },
     });
   });
   // Silently swallow import failures so the store still works when the
   // sync layer isn't shipped (e.g., during early bundling tests).
+}
+
+/**
+ * The store's state as it is once it has read this browser's saved copy.
+ *
+ * A store skips hydration: its tool reads the saved copy when it opens. But
+ * it registers for sync as soon as its module loads, and the owner
+ * assistant loads every tool's module (register-all) before those tools
+ * are opened. Until then the store holds its starting state, and a push or
+ * a reconcile sent that, not what this browser holds: a tool an owner's
+ * restore wrote here without sending (restored-blobs.ts) went to the
+ * account empty, and a tool edited while signed out was merged from empty,
+ * its saved copy written over with the result.
+ *
+ * So until the store has read its copy, the copy is read here as the
+ * persist middleware will read it: its state over the starting state, when
+ * saved at the store's version, keeping only the keys a cloud row may set.
+ * `persist` is there because createPersistedStore passes its own store.
+ *
+ * Unless the store's own last save in this page didn't reach localStorage
+ * (`otherTabs` out of step: quota, site data blocked). Each set saves the
+ * whole store, so after one that saved, the copy holds what memory holds
+ * (or what another tab saved since, which the store reads when it loads);
+ * after one that failed, memory holds the newer state and the copy an
+ * older one. A merge with the account's row that didn't fit in a full
+ * storage went to the account as the copy from before it, and the rows
+ * only the account had (another device's hosts or notes) were gone from
+ * every device. The store's own state goes out then, as once it has loaded.
+ */
+function stateOnceLoaded(
+  store: {
+    getState: () => unknown;
+    persist?: { hasHydrated: () => boolean; getOptions: () => { version?: number } };
+  },
+  storeKey: string,
+  allowedKeys: Set<string>,
+  otherTabs: Pick<OtherTabsFollower, "inStep">
+): Record<string, unknown> {
+  const state = store.getState() as Record<string, unknown>;
+  const persist = store.persist;
+  if (!persist || persist.hasHydrated() || !otherTabs.inStep) return state;
+  let saved: unknown;
+  try {
+    const raw = localStorage.getItem(storeKey);
+    if (raw === null) return state;
+    saved = JSON.parse(raw);
+  } catch {
+    return state; // blocked or not JSON: the store keeps its starting state too
+  }
+  const isObject = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null && !Array.isArray(v);
+  if (!isObject(saved) || !isObject(saved.state)) return state;
+  // Saved at another version with no migration: persist doesn't read it.
+  const version = persist.getOptions().version ?? 0;
+  if (typeof saved.version === "number" && saved.version !== version) return state;
+  const out = { ...state };
+  for (const [k, v] of Object.entries(saved.state)) {
+    if (allowedKeys.has(k)) out[k] = v;
+  }
+  return out;
 }
 
 /** Cap to avoid OOM on hostile/oversized imports. 5MB covers every realistic
@@ -118,6 +207,12 @@ export function createPersistedStore<T extends object>(
 ) {
   const storeKey = `agile-toolkit:${name}`;
   const allowedKeys = new Set(Object.keys(initialState));
+  // Another tab's saves of this key, read into this store as they land.
+  const otherTabs = otherTabsFollower(storeKey);
+  // True from the start of a rehydrate until it finishes or fails (see
+  // registerForCloudSync). localStorage reads are synchronous, so this
+  // covers the rehydrate's own set() and never an edit.
+  let hydrating = false;
 
   const store = create<T & PersistedStoreActions>()(
     persist(
@@ -189,28 +284,43 @@ export function createPersistedStore<T extends object>(
               }
             },
             setItem: (k: string, v: string) => {
+              // Another tab's save (or removal) being applied: storage
+              // already holds it, and writing would undo a removal.
+              if (otherTabs.applying) return;
               try {
                 localStorage.setItem(k, v);
+                reportStorageWriteSuccess(k);
               } catch (err) {
                 // eslint-disable-next-line no-console
                 console.warn(
                   `[${name}] localStorage write failed (quota / private mode) — state held in memory only.`,
                   err
                 );
-                reportStorageWriteFailure();
+                reportStorageWriteFailure(k, v);
               }
+              otherTabs.wrote(v);
             },
             removeItem: (k: string) => {
               try {
                 localStorage.removeItem(k);
+                reportStorageWriteSuccess(k);
               } catch (err) {
                 // eslint-disable-next-line no-console
                 console.warn(`[${name}] localStorage.removeItem blocked.`, err);
+                reportStorageWriteFailure(k, null);
               }
             },
           };
         }),
         skipHydration: true,
+        // Runs as a rehydrate starts; the function it returns runs when the
+        // rehydrate finishes, and also when it fails.
+        onRehydrateStorage: () => {
+          hydrating = true;
+          return () => {
+            hydrating = false;
+          };
+        },
       }
     )
   );
@@ -222,8 +332,11 @@ export function createPersistedStore<T extends object>(
       getState: () => unknown;
       setState: (next: unknown) => void;
       subscribe: (cb: () => void) => () => void;
-    }
+    },
+    otherTabs,
+    () => hydrating
   );
+  otherTabs.follow(store);
 
   return store;
 }

@@ -12,7 +12,7 @@
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { reportStorageWriteFailure } from "@/lib/stores/storage-health";
+import { reportStorageWriteFailure, reportStorageWriteSuccess } from "@/lib/stores/storage-health";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { AlignmentGuide } from "@/lib/whiteboard/snap";
@@ -429,21 +429,24 @@ export const useCanvasStore = create<CanvasUiState>()(
           setItem: (k: string, v: string) => {
             try {
               localStorage.setItem(k, v);
+              reportStorageWriteSuccess(k);
             } catch (err) {
               // eslint-disable-next-line no-console
               console.warn(
                 "[canvas-store] localStorage write failed — UI state held in memory only.",
                 err
               );
-              reportStorageWriteFailure();
+              reportStorageWriteFailure(k, v);
             }
           },
           removeItem: (k: string) => {
             try {
               localStorage.removeItem(k);
+              reportStorageWriteSuccess(k);
             } catch (err) {
               // eslint-disable-next-line no-console
               console.warn("[canvas-store] localStorage.removeItem blocked.", err);
+              reportStorageWriteFailure(k, null);
             }
           },
         };
