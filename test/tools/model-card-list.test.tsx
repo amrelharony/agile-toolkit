@@ -12,7 +12,8 @@ import type { ModelCard } from "@/lib/stores/workspace-types";
  * And two cards under one name (a model's revisions: there is no edit) were
  * told apart nowhere: no date, no id, and one Remove name for both. Each
  * card now shows when it was last saved and the end of its id, and its
- * Remove is named by that id.
+ * Remove is named by that id. The CSV, which had no id at all, ends with
+ * an ID column.
  */
 
 vi.mock("@/lib/history/use-history-logger", () => ({
@@ -23,7 +24,13 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
-vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
+const exportProps = vi.hoisted(() => ({ current: null as null | Record<string, unknown> }));
+vi.mock("@/components/shared/export-button", () => ({
+  ExportButton: (p: Record<string, unknown>) => {
+    exportProps.current = p;
+    return null;
+  },
+}));
 
 import { ModelCardClient } from "@/app/(tools)/model-card/model-card-client";
 
@@ -65,6 +72,7 @@ const BARE: ModelCard = {
 const items = () => screen.getAllByRole("listitem");
 
 beforeEach(() => {
+  exportProps.current = null;
   useWorkspaceStore.setState({ modelCards: [A, B, BARE] });
 });
 
@@ -159,5 +167,28 @@ describe("Model Card Builder list", () => {
     expect(first.querySelector("time")).toBeNull();
     expect(first.querySelector("p")?.textContent).toBe("ID N0date00");
     expect(second.querySelector("p")?.textContent).toBe("Updated last week · ID 0ddDate0");
+  });
+
+  it("ends the CSV with each card's whole id, the same one the JSON carries", () => {
+    render(<ModelCardClient />);
+    const csv = exportProps.current?.csvData as { headers: string[]; rows: string[][] };
+    // The earlier columns keep their places.
+    expect(csv.headers).toEqual([
+      "Model",
+      "Intended use",
+      "Training data",
+      "Evaluation",
+      "Limitations",
+      "License",
+      "Updated",
+      "ID",
+    ]);
+    expect(csv.rows.map((r) => [r[0], r[3], r[7]])).toEqual([
+      ["Atlas-B", "84%", A.id],
+      ["Atlas-B", "85%", B.id],
+      ["Cirrus", "", BARE.id],
+    ]);
+    const json = exportProps.current?.jsonData as ModelCard[];
+    expect(json.map((c) => c.id)).toEqual(csv.rows.map((r) => r[7]));
   });
 });

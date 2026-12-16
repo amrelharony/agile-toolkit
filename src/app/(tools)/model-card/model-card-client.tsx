@@ -181,6 +181,9 @@ export function ModelCardClient() {
 
   const ids = useMemo(() => shortIds(list), [list]);
 
+  // ID last, as in Decision Log's CSV, so the earlier columns keep their
+  // places: the whole id, the stable reference the JSON carries too, and
+  // whose end each card shows.
   const csvData = {
     headers: [
       "Model",
@@ -190,6 +193,7 @@ export function ModelCardClient() {
       "Limitations",
       "License",
       "Updated",
+      "ID",
     ],
     rows: list.map((c) => [
       c.modelName,
@@ -199,6 +203,7 @@ export function ModelCardClient() {
       c.limitations ?? "",
       c.license ?? "",
       c.updatedAt,
+      c.id,
     ]),
   };
 
