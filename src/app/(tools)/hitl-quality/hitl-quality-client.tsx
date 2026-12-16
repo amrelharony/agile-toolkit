@@ -20,6 +20,7 @@ import { HITL_ACTIONS } from "@/lib/history/event-actions";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { themed } from "@/lib/utils/theme-color";
 import { focusFirstInvalid, hasErrors, type FormErrors } from "@/lib/utils/form";
+import { hasReviewContext, REVIEW_CONTEXT_MESSAGE } from "@/lib/hitl/review";
 
 // Lazy-load — keep adapter chunks out of the eager bundle for users who
 // only manually log reviewer ratings.
@@ -61,10 +62,9 @@ function reviewErrors(d: {
   agreed: boolean | null;
 }): FormErrors<ReviewField> {
   const errors: FormErrors<ReviewField> = {};
-  // At least one identifying field, or the row can't be traced back.
-  if (!d.feature.trim() && !d.reviewer.trim() && !d.reason.trim()) {
-    errors.feature = "Add a feature, reviewer or reason.";
-  }
+  // At least one identifying field, or the row can't be traced back. Same
+  // rule and message as the agent's record_review (lib/hitl/review).
+  if (!hasReviewContext(d)) errors.feature = REVIEW_CONTEXT_MESSAGE;
   if (d.rating === null) errors.rating = "Choose a rating.";
   if (d.agreed === null) errors.agreed = "Choose whether the reviewer agreed with the model.";
   return errors;

@@ -25,7 +25,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RLHF_ACTIONS } from "@/lib/history/event-actions";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
-import { redactPii, looksLikePii } from "@/lib/utils/redact-pii";
+import { redactRlhfText, rlhfPiiFields } from "@/lib/rlhf/redact";
 import { PROVIDER_META, MODELS_BY_PROVIDER, findModel } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
 import { themed, tint } from "@/lib/utils/theme-color";
@@ -73,7 +73,9 @@ export function RlhfLogClient() {
   const [reason, setReason] = useState("");
   // BUG-T7-rlhf-log-1: opt-in PII redaction. When true, emails, common
   // API key prefixes, phone numbers and credit-card-shaped digits are
-  // stripped from prompt/responses BEFORE persist + export.
+  // stripped from the prompt, responses, reviewer and reason BEFORE
+  // persist + export, the same fields the agent's record_comparison
+  // redacts (lib/rlhf/redact).
   const [redact, setRedact] = useState(true);
 
   // --- BYOK pair generator state ---
@@ -171,15 +173,17 @@ export function RlhfLogClient() {
       winnerTriggerRef.current?.focus();
       return;
     }
-    const maybeRedact = (s: string) => (redact ? redactPii(s) : s);
+    const entered = {
+      prompt: prompt.trim(),
+      responseA: a.trim(),
+      responseB: b.trim(),
+      reviewer: reviewer.trim() || undefined,
+      reason: reason.trim() || undefined,
+    };
     const item: RlhfPair = {
       id: crypto.randomUUID(),
-      prompt: maybeRedact(prompt.trim()),
-      responseA: maybeRedact(a.trim()),
-      responseB: maybeRedact(b.trim()),
+      ...(redact ? redactRlhfText(entered).text : entered),
       winner,
-      reviewer: reviewer.trim() || undefined,
-      reason: reason.trim() ? maybeRedact(reason.trim()) : undefined,
       loggedAt: new Date().toISOString(),
     };
     upsert(item);
@@ -198,7 +202,7 @@ export function RlhfLogClient() {
     a.trim() !== "" && a.trim().replace(/\s+/g, " ") === b.trim().replace(/\s+/g, " ");
   // Inline indicator so the user knows redaction would change something.
   const pendingPii =
-    (prompt && looksLikePii(prompt)) || (a && looksLikePii(a)) || (b && looksLikePii(b));
+    rlhfPiiFields({ prompt, responseA: a, responseB: b, reviewer, reason }).length > 0;
 
   function remove(id: string) {
     removeOne(id);
