@@ -299,6 +299,36 @@ describe("the service worker saves copies beside the response", () => {
   });
 });
 
+describe("the service worker with a cache it can't read", () => {
+  it("fetches a script when its cache won't open", async () => {
+    const worker = loadWorker();
+    worker.faults.set("open", "reject");
+    const script = worker.online(chunk("retro.js"), "no-cors");
+
+    expect(await nameOf(script.answer)).toBe(`fresh ${chunk("retro.js")}`);
+    await script.done();
+  });
+
+  it("fetches a script when looking it up fails", async () => {
+    const worker = loadWorker();
+    await worker.load("/retro", ["retro.js"]);
+    worker.faults.set("match", "reject");
+    const script = worker.online(chunk("retro.js"), "no-cors");
+
+    expect(await nameOf(script.answer)).toBe(`fresh ${chunk("retro.js")}`);
+    await script.done();
+  });
+
+  it("shows the offline page, not a browser error, when there's no connection either", async () => {
+    const worker = loadWorker();
+    await worker.load("/retro", []);
+    worker.faults.set("match", "reject");
+    expect(await nameOf(worker.offline("/retro").answer)).toBe("status 503");
+    worker.faults.set("open", "reject");
+    expect(await nameOf(worker.offline("/retro").answer)).toBe("status 503");
+  });
+});
+
 describe("the service worker keeps static files only while they're needed", () => {
   /** What a script request gets with no connection. */
   const offlineFile = async (worker: ReturnType<typeof loadWorker>, file: string) =>

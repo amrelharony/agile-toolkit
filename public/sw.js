@@ -14,7 +14,8 @@
  * A response from the network goes to the page as soon as it arrives, so a
  * page's HTML streams in as the server sends it. Saving the copy runs beside
  * it, kept alive with waitUntil, and a save that fails or stalls never holds
- * the response back or swaps it for an older copy.
+ * the response back or swaps it for an older copy. A cache that can't be
+ * read (a full or broken disk) is treated as holding nothing.
  *
  * Bump VERSION to drop every cache on the next activation. The app can
  * switch this worker off with NEXT_PUBLIC_DISABLE_SW=1 (see
@@ -187,8 +188,13 @@ async function handleNavigation(event) {
     // Only this page's own copy: serving another page's HTML under this URL
     // would hydrate the wrong route.
     // Then this exact address, as the worker before pageKey saved pages.
-    const cache = await caches.open(PAGE_CACHE);
-    const cached = (await cache.match(key, { ignoreSearch })) || (await cache.match(request));
+    let cached;
+    try {
+      const cache = await caches.open(PAGE_CACHE);
+      cached = (await cache.match(key, { ignoreSearch })) || (await cache.match(request));
+    } catch {
+      // A cache that can't be read has no copy to give.
+    }
     return (
       cached ||
       new Response(OFFLINE_HTML, {
@@ -214,10 +220,16 @@ async function handleStatic(event) {
   const { request } = event;
   const week = Math.floor(Date.now() / WEEK_MS);
   await startWeek(event, week);
-  const cache = await caches.open(staticCacheFor(week));
-  const cached = await cache.match(request);
-  if (cached) return cached;
-  const earlier = await caches.match(request);
+  let cache = null;
+  let earlier = null;
+  try {
+    cache = await caches.open(staticCacheFor(week));
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    earlier = await caches.match(request);
+  } catch {
+    // A cache that can't be read leaves the file to the network.
+  }
   if (earlier) {
     // Still in use, so this week keeps it too.
     const copy = earlier.clone();
@@ -225,7 +237,7 @@ async function handleStatic(event) {
     return earlier;
   }
   const response = await fetch(request);
-  if (cacheable(response)) {
+  if (cache && cacheable(response)) {
     const copy = response.clone();
     inBackground(event, () => cache.put(request, copy));
   }
