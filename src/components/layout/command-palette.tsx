@@ -59,6 +59,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   // The highlighted item's value (cmdk only reports it when controlled).
   const [active, setActive] = useState("");
   const prefetched = useRef(new Set<string>());
+  // A tool was picked: the close is a move to its page, not a cancel.
+  const navigated = useRef(false);
   const { favorites, recent } = useToolPrefs();
   const { showAll, categories, toolsIn } = useToolVisibility();
   const vip = useVipHint();
@@ -115,6 +117,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   }, [favorites, recent, vip]);
 
   const go = (tool: ToolDefinition) => {
+    navigated.current = true;
     // Cross-fades when it may; otherwise the router pushes plainly, as before.
     pushWithTransition(tool.path, { plain: router });
     onOpenChange(false);
@@ -126,6 +129,13 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       onOpenChange={onOpenChange}
       title="Search tools"
       commandProps={{ shouldFilter: false, loop: true, value: active, onValueChange: setActive }}
+      // Closed with Escape or Close, focus goes back to what opened it (the
+      // header's search button, or wherever Ctrl/Cmd+K was pressed). After a
+      // pick it stays put: the opener belongs to the page being left.
+      onCloseAutoFocus={(e) => {
+        if (navigated.current) e.preventDefault();
+        navigated.current = false;
+      }}
     >
       <CommandInput
         aria-label="Search tools"
