@@ -859,4 +859,23 @@ describe("the stored baseline", () => {
     // An outdated record would be worse than none.
     expect(localStorage.getItem(STORY_BASELINE)).toBeNull();
   });
+
+  it("stays as it was when a restore's record doesn't fit", () => {
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 1, h: "before" }]]));
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    try {
+      replaceEntityBaseline(
+        STORY,
+        OWNER,
+        new Map([["s1", { u: 2, h: "restored", was: ["before"] }]])
+      );
+    } finally {
+      setItem.mockRestore();
+    }
+    // It still counts the copy from before the restore as clean; none would
+    // count every copy here as an edit, to be sent over the restore.
+    expect(loadEntityBaseline(STORY, OWNER)).toEqual(new Map([["s1", { u: 1, h: "before" }]]));
+  });
 });

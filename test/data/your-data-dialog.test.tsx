@@ -327,8 +327,9 @@ describe("YourDataDialog: restoring a backup", () => {
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("button", { name: "Restore from file…" })).toBeEnabled();
     expect(h.announced).not.toHaveBeenCalled();
-    // This browser still holds its old copies, which the stored record describes.
-    expect(h.remember).not.toHaveBeenCalled();
+    // The account's record is stored all the same: it counts this browser's
+    // copies from before the restore as clean too, whatever the write reached.
+    expect(h.remember).toHaveBeenCalledTimes(1);
   });
 
   describe("in a page whose sync a restore left stopped until the reload", () => {

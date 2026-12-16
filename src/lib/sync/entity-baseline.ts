@@ -232,20 +232,27 @@ export function saveEntityBaseline(
  * browser no longer holds; merged in, it would make the restored copy look
  * like an edit made here. The copies it described are in `rows` as `was`
  * instead, clean against the restore's row. An empty record is removed.
+ *
+ * A record that doesn't fit (full storage, which may be why the restore
+ * couldn't write this browser either) leaves the stored one as it was. That
+ * one still counts the copies from before the restore as clean, so they
+ * take the account's row on the reload; dropped, every copy here would count
+ * as an edit made here and go over the restore.
  */
 export function replaceEntityBaseline(
   kind: string,
   userId: string,
   rows: ReadonlyMap<string, EntityBaselineRow>
 ): void {
-  storeBaseline(kind, userId, () => rows);
+  storeBaseline(kind, userId, () => rows, { keepOnFailure: true });
 }
 
 /** Store the rows `merge` makes of the stored record (raw) as this kind's record. */
 function storeBaseline(
   kind: string,
   userId: string,
-  merge: (raw: string | null) => ReadonlyMap<string, EntityBaselineRow>
+  merge: (raw: string | null) => ReadonlyMap<string, EntityBaselineRow>,
+  { keepOnFailure = false }: { keepOnFailure?: boolean } = {}
 ): void {
   if (typeof window === "undefined") return;
   const key = entityBaselineKey(kind);
@@ -267,7 +274,8 @@ function storeBaseline(
   } catch {
     // Full or blocked storage. An outdated record is worse than none (none
     // means "treat a difference as an edit made here", the old behaviour),
-    // so drop it.
+    // so drop it. Not for a restore's record (replaceEntityBaseline).
+    if (keepOnFailure) return;
     try {
       window.localStorage.removeItem(key);
     } catch {

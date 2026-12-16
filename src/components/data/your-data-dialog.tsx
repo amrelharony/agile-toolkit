@@ -70,11 +70,17 @@ const RESTORE_BROWSER_FAILED = `Your account has the backup now, but this browse
  * for each restored item then describes this browser's copy too
  * (restore-account.ts). Stored before the reload, it keeps the reloaded page
  * from taking the restored copies for edits made here and sending them over
- * whatever another device changed since.
+ * whatever another device changed since. It is stored when the write fails
+ * part way too: the workspace may be written by then, and the record counts
+ * the copies from before the restore as clean as well, so it holds for
+ * whichever this browser ends up with.
  */
 function replaceHere(backup: BackupFileV1, { owner = false }: { owner?: boolean } = {}): void {
-  restoreBackup(backup);
-  if (owner) rememberRestoredEntities();
+  try {
+    restoreBackup(backup);
+  } finally {
+    if (owner) rememberRestoredEntities();
+  }
   announceRestored();
   window.location.reload();
 }

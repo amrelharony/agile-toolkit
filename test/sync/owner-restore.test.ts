@@ -48,6 +48,12 @@
  * restore, where the old record had let it take the account's row. The
  * record now names the copies from before the restore as clean too.
  *
+ * When writing this browser failed after the workspace key, no record was
+ * stored, and the old one took the restored copies for edits made here: an
+ * edit another device made before the reload went back as the backup's
+ * copy. The record now holds for either copy, and is stored there too; when
+ * it doesn't fit, the old one stays.
+ *
  * A page left held told the owner that changes made there wouldn't reach
  * the account until it reloaded, as if they went out then. The reload puts
  * the account's copy back over most of them, and sends a workspace item
@@ -92,6 +98,8 @@ const LATE = "agile-toolkit:restore-test-late";
 /** Only in the backup, and nothing ever registers it: a store kept on this device. */
 const LOCAL = "agile-toolkit:restore-test-local";
 const RESTORED_LIST = "agile-toolkit:sync:restored-blobs";
+/** A key a backup holds after the workspace: restoreBackup writes the file's keys in order. */
+const LATER = "agile-toolkit:zz-restore-test-later";
 
 // ───────── the account (the only double) ─────────
 
@@ -403,30 +411,46 @@ function backupFile(page: Page, records: Record<string, string>) {
 
 const BACKUP_STORIES = ["Backup edit", "Backup only", "Deleted after backup"];
 
-/** The dialog's replaceHere for the owner, up to the reload: this browser's copy, once the account has it. */
+/**
+ * The dialog's replaceHere for the owner, up to the reload: this browser's
+ * copy, once the account has it, and the account's record, even when that
+ * write fails part way.
+ */
 function replaceHere(page: Page, backup: ReturnType<typeof backupFile>) {
-  page.restoreBackup(backup, localStorage);
-  page.rememberRestoredEntities();
+  try {
+    page.restoreBackup(backup, localStorage);
+  } finally {
+    page.rememberRestoredEntities();
+  }
 }
 
-/** Writes of the workspace fail as on a full localStorage; other keys save. */
-function workspaceStorageFull() {
+/** Writes of `keys` fail as on a full localStorage (every key when none are given); others save. */
+function storageFull(...keys: string[]) {
   const setItem = Storage.prototype.setItem;
   return vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
     this: Storage,
     k: string,
     v: string
   ) {
-    if (k === WS_KEY) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    if (keys.length === 0 || keys.includes(k)) {
+      throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    }
     setItem.call(this, k, v);
   });
 }
+
+/** Writes of the workspace fail as on a full localStorage; other keys save. */
+const workspaceStorageFull = () => storageFull(WS_KEY);
 
 /** The stored entity-baseline hash for story `id`. */
 const baselineHash = (id: string) =>
   (stored(STORY_BASELINE) as { rows: Record<string, [number | null, string]> } | null)?.rows[
     id
   ]?.[1];
+
+/** Every hash the stored entity baseline counts as clean for story `id`. */
+const baselineHashes = (id: string) =>
+  (stored(STORY_BASELINE) as { rows: Record<string, unknown[]> } | null)?.rows[id]?.slice(1) ?? [];
 
 /** The titles of the stories in this browser's stored workspace, sorted. */
 const storedTitles = () =>
@@ -1066,13 +1090,14 @@ describe("after a restore that didn't finish here, the reload takes the restored
     const full = workspaceStorageFull();
     expect(() => replaceHere(page, backup)).toThrow();
     full.mockRestore();
-    // This browser still holds the row applied just before, and so does the record.
+    // This browser still holds the row applied just before, and the record
+    // (the restore's, stored all the same) counts it as clean.
     expect(
       (stored(WS_KEY) as { state: { stories: { title: string }[] } }).state.stories.map(
         (x) => x.title
       )
     ).toContain("Peer s2");
-    expect(baselineHash("s2")).toBe(peerHash);
+    expect(baselineHashes("s2")).toContain(peerHash);
 
     const after = await reload(cloud, page);
     expect(cloud.liveStories()).toEqual(BACKUP_THREE);
@@ -1166,7 +1191,14 @@ describe("after a whole restore, the reload keeps what another device changed be
    * brings back one the account had deleted, and lacks "extra", which the
    * restore deletes. The dialog then writes this browser's copy.
    */
-  async function restoredWhole({ record = true }: { record?: boolean } = {}) {
+  async function restoredWhole({
+    record = true,
+    write = "whole",
+  }: {
+    record?: boolean;
+    /** How much of the backup this browser took. */
+    write?: "whole" | "afterWorkspace" | "nothing";
+  } = {}) {
     localStorage.clear();
     const cloud = makeCloud();
     const before = [
@@ -1185,11 +1217,21 @@ describe("after a whole restore, the reload keeps what another device changed be
       story("s3", "Backup s3"),
       story("revived", "Backup revived"),
     ];
-    const backup = backupFile(page, { [WS_KEY]: persistedWorkspace("Backup team", restored) });
+    const backup = backupFile(page, {
+      [WS_KEY]: persistedWorkspace("Backup team", restored),
+      [LATER]: JSON.stringify({ note: "after the workspace" }),
+    });
     expect(await page.restoreBackupToAccount(backup.keys)).toEqual({ ok: true });
-    // Without the record: this browser written as it was before 'fec99035'.
-    if (record) replaceHere(page, backup);
-    else page.restoreBackup(backup, localStorage);
+    if (write === "whole") {
+      // Without the record: this browser written as it was before 'fec99035'.
+      if (record) replaceHere(page, backup);
+      else page.restoreBackup(backup, localStorage);
+    } else {
+      // Storage full: from the key after the workspace on, or from the first.
+      const full = write === "afterWorkspace" ? storageFull(LATER) : storageFull();
+      expect(() => replaceHere(page, backup)).toThrow();
+      full.mockRestore();
+    }
     return { cloud, page, before, restored };
   }
 
@@ -1236,6 +1278,37 @@ describe("after a whole restore, the reload keeps what another device changed be
     expect(cloud.liveStories()).toEqual(expected);
     expect(after.stories).toEqual(expected);
     expect(after.storyWrites).toEqual([]);
+  });
+
+  describe("when this browser couldn't take all of it", () => {
+    const PEER_FIRST = ["Backup revived", "Backup s2", "Backup s3", "Peer after restore"];
+
+    it("after the workspace was written: stores the record all the same, and keeps an edit another device made before the reload", async () => {
+      const { cloud, page } = await restoredWhole({ write: "afterWorkspace" });
+      expect(storedTitles()).toEqual(["Backup revived", ...BACKUP_THREE]);
+      const hash = (title: string) => page.hashEntityJson(JSON.stringify(story("s1", title)));
+      expect(baselineHashes("s1")).toEqual([hash("Backup s1"), hash("Cloud s1")]);
+      cloud.putEntity("s1", story("s1", "Peer after restore"));
+
+      const after = await reload(cloud, page);
+      expect(cloud.liveStories()).toEqual(PEER_FIRST);
+      expect(after.stories).toEqual(PEER_FIRST);
+      expect(after.storyWrites).toEqual([]);
+    });
+
+    it("before the workspace, with no room for the record either: the one from before stays, and the reload takes the account's copy", async () => {
+      const { cloud, page } = await restoredWhole({ write: "nothing" });
+      expect(storedTitles()).toEqual(["Cloud only", "Cloud s1", "Cloud s2", "Cloud s3"]);
+      expect(baselineHashes("s1")).toEqual([
+        page.hashEntityJson(JSON.stringify(story("s1", "Cloud s1"))),
+      ]);
+      cloud.putEntity("s1", story("s1", "Peer after restore"));
+
+      const after = await reload(cloud, page);
+      expect(cloud.liveStories()).toEqual(PEER_FIRST);
+      expect(after.stories).toEqual(PEER_FIRST);
+      expect(after.storyWrites).toEqual([]);
+    });
   });
 
   describe("and this page saves its copy from before it over the restored one", () => {

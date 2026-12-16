@@ -77,15 +77,15 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * took a row applied here from another device for an edit made here, and
  * sent it over the restored row.
  *
- * Once the whole backup is written to this browser too, what the account
+ * Once the whole backup has reached the account, what the account
  * acknowledged for each entity it restored becomes the stored entity
- * baseline (rememberRestoredEntities). The record left from before
- * described the old copies, so after the reload every restored item looked
- * like an edit made here, and one another device or an MCP agent changed
- * before the reloaded page's first pull went back as the backup's copy.
- * Never after a try that only partly arrived, or when the browser write
- * failed: this browser still holds the old copies then, and the old record
- * is the one that describes them.
+ * baseline (rememberRestoredEntities), as the backup is written to this
+ * browser. The record left from before described the old copies, so after
+ * the reload every restored item looked like an edit made here, and one
+ * another device or an MCP agent changed before the reloaded page's first
+ * pull went back as the backup's copy. Never after a try that only partly
+ * arrived: the old record still describes what the account holds for the
+ * kinds that didn't arrive.
  *
  * That record names the copies from before the restore too, as clean
  * against the restored row: the old record's, the stored workspace's and
@@ -99,6 +99,13 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * An item the restore deleted is in the record with its copies from before
  * only: saved back, it is no edit either, and isn't sent over the deletion
  * before the reloaded page's first pull.
+ *
+ * So the record holds whichever copy this browser ends up with, and is
+ * stored when the browser write fails too. restoreBackup writes keys until
+ * one fails, so the workspace may hold the backup by then. Left out there,
+ * the old record took each restored item for an edit made here, and an
+ * edit another device made before the reload went back as the backup's
+ * copy.
  *
  * A blob key the account has and the backup lacks is left alone: the app
  * can't tell what an unloaded tool starts from.
@@ -226,13 +233,14 @@ function copiesBefore(
 }
 
 /**
- * The backup the account took on this page's last try is written to this
- * browser now: store, as each restored kind's entity baseline, what the
- * account acknowledged for every entity the backup holds, naming this
- * browser's copies from before the restore as clean against it too. An id
- * the restore deleted is stored with its copies from before alone; any
- * other id the old record held is left out. Called right after the browser
- * write succeeds, before the reload (your-data-dialog.tsx).
+ * The backup the account took on this page's last try has been written to
+ * this browser, all of it or part: store, as each restored kind's entity
+ * baseline, what the account acknowledged for every entity the backup
+ * holds, naming this browser's copies from before the restore as clean
+ * against it too. An id the restore deleted is stored with its copies from
+ * before alone; any other id the old record held is left out. Called right
+ * after the browser write, whether or not it went through, before the
+ * reload (your-data-dialog.tsx).
  */
 export function rememberRestoredEntities(): void {
   const done = acknowledged;
