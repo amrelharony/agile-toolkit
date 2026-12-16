@@ -25,8 +25,13 @@ export interface BackupSource<T> {
   read: (stored: unknown) => T;
 }
 
+/** An entity kind's BackupSource, and the collection as this page holds it now. */
+export interface EntityBackupSource extends BackupSource<readonly { id: string }[]> {
+  current: () => readonly { id: string }[];
+}
+
 const blobBackupSources = new Map<string, BackupSource<unknown>>();
-const entityBackupSources = new Map<string, BackupSource<readonly { id: string }[]>>();
+const entityBackupSources = new Map<string, EntityBackupSource>();
 
 interface RegisterBlobOptions {
   storeKey: string;
@@ -99,7 +104,9 @@ export function registerEntityCollection<T extends { id: string }>(
     pushIntervalMs: opts.pushIntervalMs,
   });
   entityAdapters.set(opts.kind, adapter as unknown as EntitySyncAdapter<{ id: string }>);
-  if (opts.fromBackup) entityBackupSources.set(opts.kind, opts.fromBackup);
+  if (opts.fromBackup) {
+    entityBackupSources.set(opts.kind, { ...opts.fromBackup, current: opts.getEntities });
+  }
   syncEngine.register(adapter);
   opts.subscribe(() => adapter.markDirty());
 }
@@ -111,7 +118,7 @@ export function registerEntityCollection<T extends { id: string }>(
  */
 export function registeredBackupSources(): {
   blobs: ReadonlyMap<string, BackupSource<unknown> | null>;
-  entities: ReadonlyMap<string, BackupSource<readonly { id: string }[]>>;
+  entities: ReadonlyMap<string, EntityBackupSource>;
 } {
   const blobs = new Map<string, BackupSource<unknown> | null>();
   blobAdapters.forEach((_, key) => blobs.set(key, blobBackupSources.get(key) ?? null));

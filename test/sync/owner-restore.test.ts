@@ -41,6 +41,13 @@
  * changed before the reloaded page's first pull. Once the backup is written
  * to this browser, what the account acknowledged for it is stored instead.
  *
+ * That record named the backup's copies alone. Until they reload, this page
+ * and the other tabs of this browser still hold the copies from before the
+ * restore, and any workspace change saves them over the restored ones; the
+ * reload then took each for an edit made here and sent it over the
+ * restore, where the old record had let it take the account's row. The
+ * record now names the copies from before the restore as clean too.
+ *
  * A page left held told the owner that changes made there wouldn't reach
  * the account until it reloaded, as if they went out then. The reload puts
  * the account's copy back over most of them, and sends a workspace item
@@ -271,6 +278,13 @@ function makeCloud() {
     });
   };
 
+  /** Realtime hands the page the account's row for story `id`, as it is now. */
+  const echoStory = (id: string) =>
+    realtime.get("user_entities")?.({
+      eventType: "UPDATE",
+      new: { user_id: OWNER, ...clone(userEntities.get(`${STORY}|${id}`)) },
+    });
+
   /** Realtime hands the page the account's blob row for `key`, as it is now. */
   const echo = (key: string) =>
     realtime.get("user_state")?.({
@@ -293,6 +307,7 @@ function makeCloud() {
     liveStories,
     liveIds,
     peerEdit,
+    echoStory,
     echo,
     whenBlobRead,
   };
@@ -340,7 +355,8 @@ async function loadPage() {
   const { usePersisted } = await import("@/lib/utils/use-persisted");
   const restore = await import("@/lib/sync/restore-account");
   const backup = await import("@/lib/data/backup");
-  const { hashEntityJson } = await import("@/lib/sync/entity-baseline");
+  const { hashEntityJson, flushEntityBaselineWrites } = await import("@/lib/sync/entity-baseline");
+  const { forgetLocalDataInMemory } = await import("@/lib/utils/clear-local-data");
   for (let i = 0; i < 200; i++) {
     const r = _debugListAdapters();
     if (
@@ -352,7 +368,16 @@ async function loadPage() {
     await sleep(10);
   }
   if (!_debugListAdapters().entities.includes(STORY)) throw new Error("registrations missing");
-  return { useWorkspaceStore, syncEngine, usePersisted, hashEntityJson, ...restore, ...backup };
+  return {
+    useWorkspaceStore,
+    syncEngine,
+    usePersisted,
+    hashEntityJson,
+    flushEntityBaselineWrites,
+    forgetLocalDataInMemory,
+    ...restore,
+    ...backup,
+  };
 }
 
 type Page = Awaited<ReturnType<typeof loadPage>>;
@@ -402,6 +427,12 @@ const baselineHash = (id: string) =>
   (stored(STORY_BASELINE) as { rows: Record<string, [number | null, string]> } | null)?.rows[
     id
   ]?.[1];
+
+/** The titles of the stories in this browser's stored workspace, sorted. */
+const storedTitles = () =>
+  (stored(WS_KEY) as { state: { stories: Array<{ title: string }> } }).state.stories
+    .map((x) => x.title)
+    .sort();
 
 /**
  * Said with every message in a page a restore left stopped until the
@@ -1135,7 +1166,7 @@ describe("after a whole restore, the reload keeps what another device changed be
    * brings back one the account had deleted, and lacks "extra", which the
    * restore deletes. The dialog then writes this browser's copy.
    */
-  async function restoredWhole() {
+  async function restoredWhole({ record = true }: { record?: boolean } = {}) {
     localStorage.clear();
     const cloud = makeCloud();
     const before = [
@@ -1156,26 +1187,32 @@ describe("after a whole restore, the reload keeps what another device changed be
     ];
     const backup = backupFile(page, { [WS_KEY]: persistedWorkspace("Backup team", restored) });
     expect(await page.restoreBackupToAccount(backup.keys)).toEqual({ ok: true });
-    replaceHere(page, backup);
-    return { cloud, page, restored };
+    // Without the record: this browser written as it was before 'fec99035'.
+    if (record) replaceHere(page, backup);
+    else page.restoreBackup(backup, localStorage);
+    return { cloud, page, before, restored };
   }
 
-  it("stores what the account acknowledged for each restored item, and nothing for one it deleted", async () => {
-    const { cloud, page, restored } = await restoredWhole();
+  it("stores what the account acknowledged for each restored item, with the copy from before it, and only that copy for one it deleted", async () => {
+    const { cloud, page, before, restored } = await restoredWhole();
     const record = stored(STORY_BASELINE) as {
       user: string;
-      rows: Record<string, [number | null, string]>;
+      rows: Record<string, Array<number | string | null>>;
     };
     expect(record.user).toBe(OWNER);
-    expect(Object.keys(record.rows).sort()).toEqual(["revived", "s1", "s2", "s3"]);
+    expect(Object.keys(record.rows).sort()).toEqual(["extra", "revived", "s1", "s2", "s3"]);
+    const at = (id: string) =>
+      Date.parse(cloud.userEntities.get(`${STORY}|${id}`)?.updated_at ?? "");
+    const hash = (e: unknown) => page.hashEntityJson(JSON.stringify(e));
+    const old = new Map(before.map((e) => [e.id, hash(e)]));
     for (const e of restored) {
-      const row = cloud.userEntities.get(`${STORY}|${e.id}`);
-      expect(record.rows[e.id]).toEqual([
-        Date.parse(row?.updated_at ?? ""),
-        page.hashEntityJson(JSON.stringify(e)),
-      ]);
+      // The account's time, the backup's copy, then the copy this browser held before.
+      const was = old.get(e.id);
+      expect(record.rows[e.id]).toEqual(was ? [at(e.id), hash(e), was] : [at(e.id), hash(e)]);
     }
+    // Deleted by the restore: its copy from before, at the deletion's time.
     expect(cloud.userEntities.get(`${STORY}|extra`)?.deleted).toBe(true);
+    expect(record.rows.extra).toEqual([at("extra"), old.get("extra")]);
     page.syncEngine.stop();
   });
 
@@ -1198,6 +1235,115 @@ describe("after a whole restore, the reload keeps what another device changed be
     const expected = ["Backup revived", ...BACKUP_THREE];
     expect(cloud.liveStories()).toEqual(expected);
     expect(after.stories).toEqual(expected);
+    expect(after.storyWrites).toEqual([]);
+  });
+
+  describe("and this page saves its copy from before it over the restored one", () => {
+    // Any change to the workspace saves the whole of it from memory, which
+    // still holds the copies from before the restore until the reload: a
+    // kudos arriving, an agent action, a reload stopped at a prompt.
+    async function savedBack(opts: { record?: boolean } = {}) {
+      const { cloud, page } = await restoredWhole(opts);
+      page.useWorkspaceStore.setState({});
+      expect(storedTitles()).toEqual(["Cloud only", "Cloud s1", "Cloud s2", "Cloud s3"]);
+      return reload(cloud, page).then((after) => ({ cloud, after }));
+    }
+
+    it("takes the account's copy of every item on the reload, and sends nothing", async () => {
+      const { cloud, after } = await savedBack();
+      const expected = ["Backup revived", ...BACKUP_THREE];
+      expect(cloud.liveStories()).toEqual(expected);
+      expect(after.stories).toEqual(expected);
+      expect(after.storyWrites).toEqual([]);
+    });
+
+    it("CONTROL: without the restore's record, the same", async () => {
+      const { cloud, after } = await savedBack({ record: false });
+      const expected = ["Backup revived", ...BACKUP_THREE];
+      expect(cloud.liveStories()).toEqual(expected);
+      expect(after.stories).toEqual(expected);
+      expect(after.storyWrites).toEqual([]);
+    });
+  });
+});
+
+describe("after a whole restore, another tab of this browser saves its copies from before it over the restored ones", () => {
+  /**
+   * Two tabs of one browser, in step with the account: A restores, and the
+   * restore's own rows reach B by realtime one by one. B applies s1's, then
+   * A writes this browser; B is told of the restore, but before its reload
+   * goes through it applies s2's and saves its workspace, s3 still its old
+   * copy.
+   */
+  async function twoTabs({ record = true }: { record?: boolean } = {}) {
+    localStorage.clear();
+    const cloud = makeCloud();
+    const cloudStories = ["s1", "s2", "s3"].map((id) => story(id, `Cloud ${id}`));
+    localStorage.setItem(WS_KEY, persistedWorkspace("Cloud team", cloudStories));
+    cloud.putState(SCALARS_KEY, { teamName: "Cloud team", maturityLevel: null });
+    cloudStories.forEach((s) => cloud.putEntity(s.id, s));
+    const a = await loadPage();
+    await startSync(a, cloud.client());
+    // Realtime now reaches tab B.
+    const b = await loadPage();
+    await startSync(b, cloud.client());
+    const backup = backupFile(a, {
+      [WS_KEY]: persistedWorkspace("Backup team", [
+        story("s1", "Backup s1"),
+        story("s2", "Backup s2"),
+        story("s3", "Backup s3"),
+      ]),
+    });
+
+    expect(await a.restoreBackupToAccount(backup.keys)).toEqual({ ok: true });
+    cloud.echoStory("s1");
+    if (record) replaceHere(a, backup);
+    else a.restoreBackup(backup, localStorage);
+    // B is told: its record writes still waiting go out.
+    b.forgetLocalDataInMemory("restored");
+    return { cloud, a, b };
+  }
+
+  /** B's reload: its pagehide writes, then it stops. */
+  function reloadB(b: Page) {
+    b.flushEntityBaselineWrites();
+    b.syncEngine.stop();
+  }
+
+  it("takes the account's copy of every item on A's reload, and sends nothing", async () => {
+    const { cloud, a, b } = await twoTabs();
+    cloud.echoStory("s2");
+    expect(storedTitles()).toEqual(["Backup s1", "Backup s2", "Cloud s3"]);
+    reloadB(b);
+
+    const after = await reload(cloud, a);
+    expect(cloud.liveStories()).toEqual(BACKUP_THREE);
+    expect(after.stories).toEqual(BACKUP_THREE);
+    expect(after.storyWrites).toEqual([]);
+  });
+
+  it("CONTROL: without the restore's record, the same", async () => {
+    const { cloud, a, b } = await twoTabs({ record: false });
+    cloud.echoStory("s2");
+    expect(storedTitles()).toEqual(["Backup s1", "Backup s2", "Cloud s3"]);
+    reloadB(b);
+
+    const after = await reload(cloud, a);
+    expect(cloud.liveStories()).toEqual(BACKUP_THREE);
+    expect(after.stories).toEqual(BACKUP_THREE);
+    expect(after.storyWrites).toEqual([]);
+  });
+
+  it("keeps the copy from before a restored row B applied, so A saving its own copy changes nothing either", async () => {
+    // B's record of s1, the restored row it applied, went out after A's.
+    const { cloud, a, b } = await twoTabs();
+    a.useWorkspaceStore.setState({});
+    expect(storedTitles()).toEqual(["Cloud s1", "Cloud s2", "Cloud s3"]);
+    reloadB(b);
+
+    const after = await reload(cloud, a);
+    expect(cloud.liveStories()).toEqual(BACKUP_THREE);
+    expect(after.stories).toEqual(BACKUP_THREE);
     expect(after.storyWrites).toEqual([]);
   });
 });

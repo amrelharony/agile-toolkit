@@ -6,10 +6,12 @@ import {
   baselineTime,
   flushEntityBaselineWrites,
   hashEntityJson,
+  loadEntityBaseline,
   replaceEntityBaseline,
+  withCleanCopies,
   type EntityBaselineRow,
 } from "./entity-baseline";
-import { registeredBackupSources } from "./register";
+import { registeredBackupSources, type EntityBackupSource } from "./register";
 import { rememberRestoredBlobs } from "./restored-blobs";
 
 /**
@@ -84,6 +86,19 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * Never after a try that only partly arrived, or when the browser write
  * failed: this browser still holds the old copies then, and the old record
  * is the one that describes them.
+ *
+ * That record names the copies from before the restore too, as clean
+ * against the restored row: the old record's, the stored workspace's and
+ * this page's, taken as the account's write went through. Until each page
+ * reloads, this page and the other tabs of this browser still hold those
+ * copies, and any change to the workspace saves the whole of it: a kudos
+ * arriving here, or another tab applying the restore's own rows by
+ * realtime, one by one, while the rows it hasn't had yet are its old
+ * copies. With the backup's copy alone in the record, every item saved
+ * back that way was taken for an edit made here and sent over the restore.
+ * An item the restore deleted is in the record with its copies from before
+ * only: saved back, it is no edit either, and isn't sent over the deletion
+ * before the reloaded page's first pull.
  *
  * A blob key the account has and the backup lacks is left alone: the app
  * can't tell what an unloaded tool starts from.
@@ -161,36 +176,80 @@ function holdsFile(userId: string, keys: BackupKeys, partial: boolean): boolean 
 
 /**
  * What the account acknowledged for the entities of this page's last try
- * that went through: per kind, the entities the backup holds and the
- * server's `updated_at` for each. Cleared as every try starts, and once
- * written (rememberRestoredEntities).
+ * that went through: per kind, the entities the backup holds, the server's
+ * `updated_at` for each row sent (tombstones included), and the hashes of
+ * this browser's copies from before it, by id (copiesBefore). Cleared as
+ * every try starts, and once written (rememberRestoredEntities).
  */
 let acknowledged: {
   userId: string;
-  kinds: Map<string, { entities: Entity[]; times: Map<string, string> }>;
+  kinds: Map<
+    string,
+    { entities: Entity[]; times: Map<string, string>; before: Map<string, Set<string>> }
+  >;
 } | null = null;
+
+/** The hash the entity adapter compares with the stored entity baseline. */
+const hashOf = (e: Entity) => hashEntityJson(JSON.stringify(e));
+
+/**
+ * The hashes of every copy of each `kind` entity this browser holds before
+ * the restore reaches it, by id: the ones the stored entity baseline counts
+ * as clean (what the account acknowledged last), the stored copy's, and
+ * this page's. Until they reload, this page and the other tabs of this
+ * browser hold those copies and may save one over the restored one.
+ */
+function copiesBefore(
+  kind: string,
+  userId: string,
+  source: EntityBackupSource
+): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const add = (id: string, hashes: readonly string[]) => {
+    const set = out.get(id) ?? new Set<string>();
+    out.set(id, set);
+    hashes.forEach((h) => set.add(h));
+  };
+  loadEntityBaseline(kind, userId)?.forEach((row, id) => add(id, [row.h, ...(row.was ?? [])]));
+  const stored = () => {
+    const raw = window.localStorage.getItem(source.key);
+    return raw === null ? [] : source.read(JSON.parse(raw) as unknown);
+  };
+  for (const copy of [stored, source.current]) {
+    try {
+      for (const e of byId(copy())) add(e.id, [hashOf(e)]);
+    } catch {
+      /* storage blocked, or a stored copy that can't be read: nothing to add from it */
+    }
+  }
+  return out;
+}
 
 /**
  * The backup the account took on this page's last try is written to this
  * browser now: store, as each restored kind's entity baseline, what the
- * account acknowledged for every entity the backup holds. The ids the
- * restore tombstoned, and any other id the old record held, are left out:
- * the restored copy doesn't have them. Called right after the browser
+ * account acknowledged for every entity the backup holds, naming this
+ * browser's copies from before the restore as clean against it too. An id
+ * the restore deleted is stored with its copies from before alone; any
+ * other id the old record held is left out. Called right after the browser
  * write succeeds, before the reload (your-data-dialog.tsx).
  */
 export function rememberRestoredEntities(): void {
   const done = acknowledged;
   acknowledged = null;
   if (!done) return;
-  done.kinds.forEach(({ entities, times }, kind) => {
+  done.kinds.forEach(({ entities, times, before }, kind) => {
     const rows = new Map<string, EntityBaselineRow>();
     for (const e of entities) {
       // The copy this browser now holds, hashed as the entity adapter hashes it.
-      rows.set(e.id, {
-        u: baselineTime(times.get(e.id) ?? null),
-        h: hashEntityJson(JSON.stringify(e)),
-      });
+      const restored = { u: baselineTime(times.get(e.id) ?? null), h: hashOf(e) };
+      rows.set(e.id, withCleanCopies(restored, Array.from(before.get(e.id) ?? [])));
     }
+    times.forEach((at, id) => {
+      const was = Array.from(before.get(id) ?? []);
+      if (rows.has(id) || was.length === 0) return;
+      rows.set(id, withCleanCopies({ u: baselineTime(at), h: was[0] }, was.slice(1)));
+    });
     replaceEntityBaseline(kind, done.userId, rows);
   });
 }
@@ -492,13 +551,22 @@ export async function restoreBackupToAccount(
   holdUntilReload();
   rememberRestoredBlobs(unsent, { add: partial });
   accountHolds = { userId, keys, partial };
+  // This browser's copies are still the ones from before (the caller writes
+  // it next), and the old record has the writes waiting before the hold.
   acknowledged = {
     userId,
     kinds: new Map(
-      Array.from(changes.entities, ([kind, entities]) => [
-        kind,
-        { entities, times: times.get(kind) ?? new Map<string, string>() },
-      ])
+      Array.from(changes.entities, ([kind, entities]) => {
+        const source = sources.entities.get(kind);
+        return [
+          kind,
+          {
+            entities,
+            times: times.get(kind) ?? new Map<string, string>(),
+            before: source ? copiesBefore(kind, userId, source) : new Map<string, Set<string>>(),
+          },
+        ];
+      })
     ),
   };
   return { ok: true };

@@ -7,6 +7,7 @@ import {
   baselineTime,
   cancelEntityBaselineWrite,
   hashEntityJson,
+  isCleanCopy,
   loadEntityBaseline,
   sameEntityJson,
   saveEntityBaseline,
@@ -157,14 +158,17 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
   }
 
   /** DATA-05: the stored record for `id` when `json` is still the copy the
-   *  server acknowledged before this page loaded; null otherwise. */
+   *  server acknowledged before this page loaded, or another copy the record
+   *  counts as clean against that row (after an owner's restore, one from
+   *  before it); null otherwise. */
   private storedBaselineFor(id: string, json: string): EntityBaselineRow | null {
     const known = this.storedBaseline?.get(id);
-    return known && known.h === hashEntityJson(json) ? known : null;
+    return known && isCleanCopy(known, hashEntityJson(json)) ? known : null;
   }
 
   /** DATA-05: `localJson` is the copy the server acknowledged before this
-   *  page loaded, and the server's row is that write or a later one. */
+   *  page loaded (or one its record counts as clean, storedBaselineFor), and
+   *  the server's row is that write or a later one. */
   private isStoredBaseline(row: RemoteRow, localJson: string): boolean {
     const known = this.storedBaselineFor(row.entity_id, localJson);
     if (!known) return false;
