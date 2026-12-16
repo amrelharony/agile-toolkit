@@ -42,6 +42,7 @@ import { A11Y_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { removeWithUndo } from "@/lib/utils/undoable";
 
 // Recharts loads with the chart, not the page. ChartCard reserves the
 // chart's height while the chunk loads.
@@ -145,6 +146,11 @@ function ageDays(i: A11yIssue): number {
   return dayDiff(i.openedAt, isResolved(i) ? i.resolvedAt : undefined);
 }
 
+/** What the Undo calls an issue: its component and criterion, "Header, WCAG 1.4.3". */
+function issueName(i: A11yIssue): string {
+  return `${i.component}, WCAG ${i.wcagCriterion}`;
+}
+
 /* ── Main client ────────────────────────────────────────────────────────── */
 
 export function A11yTrackerClient() {
@@ -214,13 +220,18 @@ export function A11yTrackerClient() {
     }
   };
 
-  const remove = (id: string) => {
-    const i = state.issues.find((x) => x.id === id);
-    setState((s) => ({ issues: s.issues.filter((x) => x.id !== id) }));
+  // Deleted at once, with Undo: the issue goes back exactly as it was, at
+  // its old place in the list.
+  const remove = (i: A11yIssue) => {
+    removeWithUndo<A11yIssue>({
+      label: `Deleted “${issueName(i)}”`,
+      update: (fn) => setState((s) => ({ issues: fn(s.issues) })),
+      match: (x) => x.id === i.id,
+    });
     log(A11Y_ACTIONS.ISSUE_REMOVED, {
-      issueId: id,
-      component: i?.component,
-      wcagCriterion: i?.wcagCriterion,
+      issueId: i.id,
+      component: i.component,
+      wcagCriterion: i.wcagCriterion,
     });
   };
 
@@ -625,7 +636,7 @@ export function A11yTrackerClient() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => remove(i.id)}
+                    onClick={() => remove(i)}
                     className="text-sub hover:text-danger min-touch-coarse"
                     aria-label="Remove issue"
                   >
