@@ -40,7 +40,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { SendToMenuItems, preloadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { EditableName } from "@/components/shared/editable-name";
-import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { useHistoryLogger, type HistoryLogger } from "@/lib/history/use-history-logger";
 import { STORY_MAPPER_ACTIONS } from "@/lib/history/event-actions";
 import { plural } from "@/lib/charts/chart-text";
 import { cn } from "@/lib/utils";
@@ -85,6 +85,7 @@ import {
 } from "./estimate";
 import {
   SM_ID,
+  addedLink,
   backlogSource,
   cardsToSend,
   inBacklog,
@@ -347,11 +348,15 @@ const storyMapApi: Omit<StoryMapState, "steps" | "slices"> = {
   },
 };
 
-/** Record where a card was sent, on the freshest map. */
+/**
+ * Record where a card was sent, on the freshest map. Returns the link the
+ * write added (a send), or undefined (an Undo).
+ */
 function setCardLinks(
   cardId: string,
   update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]
-): void {
+): HandoffLink | undefined {
+  let added: HandoffLink | undefined;
   set((s) => ({
     slices: s.slices.map((sl) => {
       const stepId = Object.keys(sl.cards).find((k) =>
@@ -362,13 +367,17 @@ function setCardLinks(
         ...sl,
         cards: {
           ...sl.cards,
-          [stepId]: sl.cards[stepId].map((c) =>
-            c.id === cardId ? { ...c, sentTo: update(c.sentTo) } : c
-          ),
+          [stepId]: sl.cards[stepId].map((c) => {
+            if (c.id !== cardId) return c;
+            const sentTo = update(c.sentTo);
+            added = addedLink(c.sentTo, sentTo);
+            return { ...c, sentTo };
+          }),
         },
       };
     }),
   }));
+  return added;
 }
 
 /**
@@ -398,14 +407,15 @@ function setLinksFor(
 /**
  * "Send to backlog" for a whole slice: a backlog story per card, with its
  * points, skipping cards already there and example cards. One Undo takes
- * every story back off the backlog and drops the links.
+ * every story back off the backlog and drops the links. Returns how many
+ * cards went.
  */
-function sendSliceToBacklog(sliceId: string): void {
+function sendSliceToBacklog(sliceId: string): number {
   const cur = currentStoryMap();
   const slice = cur.slices.find((sl) => sl.id === sliceId);
-  if (!slice) return;
+  if (!slice) return 0;
   const cards = cardsToSend(slice, cur.steps);
-  if (cards.length === 0) return;
+  if (cards.length === 0) return 0;
   let sent: Map<string, SentCard> = new Map();
   undoable({
     label: `Added ${plural(cards.length, "story", "stories")} to the backlog`,
@@ -419,6 +429,7 @@ function sendSliceToBacklog(sliceId: string): void {
       setLinksFor(sent, linksAfterUnsend);
     },
   });
+  return cards.length;
 }
 
 /**
@@ -595,6 +606,9 @@ function decodeDragId(id: string) {
 /** moveCard's signature, passed down so menu moves are logged like drags. */
 type MoveCardFn = StoryMapState["moveCard"];
 
+/** The page's history logger, passed down so a card's edits, sends and deletes are logged. */
+type LogFn = HistoryLogger["log"];
+
 /**
  * Non-drag alternative to drag and drop (WCAG 2.5.7): move a card up or
  * down within its cell, or to the end of any other cell, from a menu.
@@ -606,6 +620,7 @@ function CardMoveMenu({
   index,
   count,
   onMove,
+  log,
 }: {
   card: StoryCard;
   sliceId: string;
@@ -613,6 +628,7 @@ function CardMoveMenu({
   index: number;
   count: number;
   onMove: MoveCardFn;
+  log: LogFn;
 }) {
   return (
     <DropdownMenu>
@@ -639,6 +655,7 @@ function CardMoveMenu({
           index={index}
           count={count}
           onMove={onMove}
+          log={log}
         />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -653,6 +670,7 @@ function CardMoveMenuItems({
   index,
   count,
   onMove,
+  log,
 }: {
   card: StoryCard;
   sliceId: string;
@@ -660,6 +678,7 @@ function CardMoveMenuItems({
   index: number;
   count: number;
   onMove: MoveCardFn;
+  log: LogFn;
 }) {
   const steps = useStoryMapStore((s) => s.steps);
   const slices = useStoryMapStore((s) => s.slices);
@@ -684,7 +703,10 @@ function CardMoveMenuItems({
         // The backlog keeps the card's points; Poker's queue ignores them.
         item={backlogSource(card)}
         sentTo={card.sentTo}
-        onLinksChange={(update) => setCardLinks(card.id, update)}
+        onLinksChange={(update) => {
+          const sent = setCardLinks(card.id, update);
+          if (sent) log(STORY_MAPPER_ACTIONS.CARDS_SENT, { route: sent.route, count: 1 });
+        }}
       />
       <DropdownMenuSeparator />
       <DropdownMenuItem disabled={index === 0} onSelect={() => move(sliceId, stepId, index - 1)}>
@@ -724,6 +746,7 @@ function DraggableCard({
   index,
   count,
   onMove,
+  log,
 }: {
   card: StoryCard;
   sliceId: string;
@@ -731,6 +754,7 @@ function DraggableCard({
   index: number;
   count: number;
   onMove: MoveCardFn;
+  log: LogFn;
 }) {
   // BUG-RD3-story-mapper-1: scope each selector to a single action, so a
   // card doesn't re-render whenever ANY card, step or slice changes (that
@@ -748,7 +772,10 @@ function DraggableCard({
     const neighbour = at >= 0 ? (cell[at + 1] ?? cell[at - 1]) : undefined;
     undoable({
       label: `Deleted “${shortName(card.title)}”`,
-      apply: () => removeCard(sliceId, stepId, card.id),
+      apply: () => {
+        removeCard(sliceId, stepId, card.id);
+        log(STORY_MAPPER_ACTIONS.CARD_REMOVED, { cardId: card.id });
+      },
       revert: () => restoreCard(sliceId, stepId, card, index),
     });
     focusSoon(() =>
@@ -758,7 +785,10 @@ function DraggableCard({
 
   const save = (values: CardValues) => {
     setEditing(false);
-    if (!sameCardValues(card, values)) updateCard(sliceId, stepId, withCardValues(card, values));
+    if (!sameCardValues(card, values)) {
+      updateCard(sliceId, stepId, withCardValues(card, values));
+      log(STORY_MAPPER_ACTIONS.CARD_EDITED, { cardId: card.id });
+    }
     focusCardEdit(card.id);
   };
   const cancel = () => {
@@ -857,6 +887,7 @@ function DraggableCard({
           index={index}
           count={count}
           onMove={onMove}
+          log={log}
         />
         <button
           type="button"
@@ -968,6 +999,7 @@ function CellDropZone({
   cards,
   onMove,
   onAdd,
+  log,
 }: {
   sliceId: string;
   stepId: string;
@@ -976,6 +1008,7 @@ function CellDropZone({
   cards: StoryCard[];
   onMove: MoveCardFn;
   onAdd: (title: string) => void;
+  log: LogFn;
 }) {
   // Memoize: SortableContext reinitializes on identity change of items.
   const sortableIds = useMemo(
@@ -1006,6 +1039,7 @@ function CellDropZone({
             index={i}
             count={cards.length}
             onMove={onMove}
+            log={log}
           />
         ))}
       </div>
@@ -1034,10 +1068,10 @@ export function StoryMapperClient() {
     slices,
     addStep: addStepRaw,
     removeStep: removeStepRaw,
-    renameStep,
+    renameStep: renameStepRaw,
     addSlice: addSliceRaw,
     removeSlice: removeSliceRaw,
-    renameSlice,
+    renameSlice: renameSliceRaw,
     addCard: addCardRaw,
     moveCard: moveCardRaw,
     reset: resetRaw,
@@ -1054,6 +1088,14 @@ export function StoryMapperClient() {
   const addCard: typeof addCardRaw = (...args) => {
     addCardRaw(...args);
     log(STORY_MAPPER_ACTIONS.CARD_ADDED, {});
+  };
+  const renameStep: typeof renameStepRaw = (id, name) => {
+    renameStepRaw(id, name);
+    log(STORY_MAPPER_ACTIONS.STEP_RENAMED, { stepId: id, name });
+  };
+  const renameSlice: typeof renameSliceRaw = (id, name) => {
+    renameSliceRaw(id, name);
+    log(STORY_MAPPER_ACTIONS.SLICE_RENAMED, { sliceId: id, name });
   };
   // Removing a step takes its cards in every slice with it; Undo puts the
   // step back at its position with those cards.
@@ -1466,7 +1508,7 @@ export function StoryMapperClient() {
                           </button>
                         )}
                       </div>
-                      <SliceFooter slice={slice} steps={steps} />
+                      <SliceFooter slice={slice} steps={steps} log={log} />
                     </div>
                   </div>
 
@@ -1484,6 +1526,7 @@ export function StoryMapperClient() {
                         cards={slice.cards[step.id] ?? []}
                         onMove={moveCard}
                         onAdd={(title) => addCard(slice.id, step.id, title)}
+                        log={log}
                       />
                     </div>
                   ))}
@@ -1531,7 +1574,7 @@ export function StoryMapperClient() {
  * Release Planner marks "(example)", and nothing reaches the backlog or a
  * sprint, unlike a send.
  */
-function SliceFooter({ slice, steps }: { slice: Slice; steps: Step[] }) {
+function SliceFooter({ slice, steps, log }: { slice: Slice; steps: Step[]; log: LogFn }) {
   const totals = sliceTotals(slice, steps);
   const toSend = cardsToSend(slice, steps).length;
   const sent = sliceCards(slice, steps).filter(inBacklog).length;
@@ -1549,7 +1592,14 @@ function SliceFooter({ slice, steps }: { slice: Slice; steps: Step[] }) {
           variant="ghost"
           size="sm"
           onClick={() => {
-            sendSliceToBacklog(slice.id);
+            const count = sendSliceToBacklog(slice.id);
+            if (count > 0) {
+              log(STORY_MAPPER_ACTIONS.CARDS_SENT, {
+                route: "backlog-story",
+                count,
+                sliceId: slice.id,
+              });
+            }
             // The button gives way to "All in backlog": focus that, not <body>.
             focusSoon(() => byData("slice-sent", slice.id));
           }}

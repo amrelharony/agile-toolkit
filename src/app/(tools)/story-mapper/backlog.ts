@@ -78,6 +78,22 @@ export function unsendCards(sent: ReadonlyMap<string, SentCard>): void {
   sent.forEach(({ link }) => route.remove(link.targetId));
 }
 
+/**
+ * The link `after` holds that `before` didn't, when its target exists: what
+ * a send just made. An Undo adds none (it takes its link away, and a link it
+ * puts back is a dead one).
+ */
+export function addedLink(
+  before: readonly HandoffLink[] | undefined,
+  after: readonly HandoffLink[]
+): HandoffLink | undefined {
+  return after.find(
+    (l) =>
+      !(before ?? []).some((b) => b.route === l.route && b.targetId === l.targetId) &&
+      liveLink(after, l.route)?.targetId === l.targetId
+  );
+}
+
 /** A card's links with the send recorded. */
 export function linksAfterSend(card: StoryMapCard, s: SentCard): HandoffLink[] {
   return withLink(card.sentTo, s.link);

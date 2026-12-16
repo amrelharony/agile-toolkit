@@ -479,6 +479,11 @@ export const STORY_MAPPER_ACTIONS = {
   CARD_ADDED: "card_added",
   CARD_REMOVED: "card_removed",
   CARD_MOVED: "card_moved",
+  CARD_EDITED: "card_edited",
+  STEP_RENAMED: "step_renamed",
+  SLICE_RENAMED: "slice_renamed",
+  /** Cards sent on: a slice to the backlog, or one card from its menu (payload `route`, `count`). */
+  CARDS_SENT: "cards_sent",
   STORY_MAP_RESET: "story_map_reset", // milestone
 } as const;
 
