@@ -6,7 +6,9 @@ import {
   linesAfterUndo,
   linesFromPosts,
   linesOfRound,
+  listsOfSave,
   plainLineNow,
+  resaveWords,
   roundSave,
   unsaveLines,
   type RoundLines,
@@ -207,7 +209,70 @@ describe("roundSave: a round saved again keeps one line per post", () => {
       line,
     });
     expect(plan.drop.map((l) => [l.list, l.text])).toEqual([["goals", "Ship weekly"]]);
-    expect(plan.add.map((a) => a.text)).toEqual(["Ship weekly"]);
+    expect(plan.add.map((a) => [a.text, a.from?.list])).toEqual([["Ship weekly", "goals"]]);
+    expect(resaveWords(plan)).toBe("1 moved here");
+  });
+
+  describe("a round saved again into another list with too little room", () => {
+    /** The round saved into "goals" first, then planned for "values" with `room` left. */
+    const moveTo = (room: number, posts: { text: string; merged: string[] }[], kept: RoundLines) =>
+      roundSave(posts, { kept, list: "values", items: [], now: () => "as-saved", room, line });
+    const where = (lines: SavedLine[]) => lines.map((l) => [l.list, l.text]);
+
+    it("leaves every saved line where it was when the list is full, so no post is left with no line", () => {
+      const first = saveInto([], [post("A"), post("B")], linesOfRound(NO_ROUND_LINES, "r1"));
+      const plan = moveTo(0, [post("A"), post("B"), post("C")], first.kept);
+      expect(plan).toMatchObject({ drop: [], add: [], left: 1, stayed: 2 });
+      expect(plan.keep.map((k) => [k.line.list, k.text])).toEqual([
+        ["goals", "A"],
+        ["goals", "B"],
+      ]);
+      expect(listsOfSave(plan, "values")).toEqual(["values"]);
+    });
+
+    it("gives the room to a post with no line first, then moves saved lines in the posts' order", () => {
+      const first = saveInto([], [post("A"), post("B")], linesOfRound(NO_ROUND_LINES, "r1"));
+      const one = moveTo(1, [post("A"), post("B"), post("C")], first.kept);
+      expect(one.add.map((a) => [a.text, a.from])).toEqual([["C", undefined]]);
+      expect(one).toMatchObject({ drop: [], left: 0, stayed: 2 });
+      const two = moveTo(2, [post("A"), post("B"), post("C")], first.kept);
+      expect(two.add.map((a) => [a.text, a.from?.text])).toEqual([
+        ["A", "A"],
+        ["C", undefined],
+      ]);
+      // A line comes out of "goals" only as its new line goes in.
+      expect(where(two.drop)).toEqual([["goals", "A"]]);
+      expect(two.keep.map((k) => [k.line.list, k.text])).toEqual([["goals", "B"]]);
+      expect(two).toMatchObject({ left: 0, stayed: 1 });
+      expect(resaveWords(two)).toBe("1 moved here");
+    });
+
+    it("changes a line that stays in place when its post took a merge, and takes the merged-away line out", () => {
+      const first = saveInto([], [post("X"), post("Y")], linesOfRound(NO_ROUND_LINES, "r1"));
+      const plan = moveTo(0, [post("X", ["Y"])], first.kept);
+      expect(plan.keep.map((k) => [k.line.list, k.line.text, k.text])).toEqual([
+        ["goals", "X", "X (also: Y)"],
+      ]);
+      expect(where(plan.drop)).toEqual([["goals", "Y"]]);
+      expect(plan).toMatchObject({ add: [], left: 0, stayed: 1 });
+      expect(resaveWords(plan)).toBe("1 changed, 1 taken out");
+      expect(listsOfSave(plan, "values")).toEqual(["values", "goals"]);
+    });
+
+    it("takes a line out of the list it was in when the list the round goes in holds its post already", () => {
+      const first = saveInto([], [post("A")], linesOfRound(NO_ROUND_LINES, "r1"));
+      const plan = roundSave([post("A")], {
+        kept: first.kept,
+        list: "values",
+        items: [{ id: "v1", text: "a" }],
+        now: () => "as-saved",
+        room: 0,
+        line,
+      });
+      expect(where(plan.drop)).toEqual([["goals", "A"]]);
+      expect(plan).toMatchObject({ add: [], keep: [], left: 0, stayed: 0 });
+      expect(resaveWords(plan)).toBe("1 taken out");
+    });
   });
 
   it("counts the room a line taken out frees", () => {

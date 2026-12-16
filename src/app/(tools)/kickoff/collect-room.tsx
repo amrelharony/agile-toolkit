@@ -17,6 +17,8 @@
  * its own lines (`roundSave`): an answer that took a merge changes its line,
  * one merged away or hidden comes out, a new one is added, and the lines
  * the host edited stay theirs; a round with nothing to change is saved.
+ * Saved again into another section, its lines move there as room allows,
+ * new answers first; the rest stay where they were (the page says so).
  *
  * While it is live it registers with Amr's live-wall registry (counts
  * only), so his Audience Wall room verbs reach it, and tells the page
@@ -39,6 +41,7 @@ import {
   linesAfterUndo,
   linesFromPosts,
   linesOfRound,
+  listsOfSave,
   plainLineNow,
   resaveWords,
   roundSave,
@@ -145,13 +148,18 @@ export function CollectRoom({
       line: lineFromPost,
     });
     const changed = new Map(changedLines(plan).map((c) => [c.line.id, c.text] as const));
-    const { left } = plan;
+    const { left, stayed } = plan;
     if (plan.add.length === 0 && plan.drop.length === 0 && changed.size === 0) {
       if (left === 0) {
-        // Every answer is in the section already, as it reads now (saved
-        // before, say): the round is kept, so it counts as saved.
+        // Every answer has its line already, as it reads now (saved before,
+        // say, or left where it was for want of room): the round is kept,
+        // so it counts as saved.
         setProblem(null);
-        setNote(`Every answer from this round is in “${def.label}” already.`);
+        setNote(
+          stayed > 0
+            ? `“${def.label}” is full, so this round's answers stay where they were.`
+            : `Every answer from this round is in “${def.label}” already.`
+        );
         return;
       }
       setProblem(`“${def.label}” is full. Delete a line there, or pick another section.`);
@@ -160,7 +168,7 @@ export function CollectRoom({
     const items: KickoffItem[] = plan.add.map((a) => ({ id: newKickoffItemId(), text: a.text }));
     const dropped = new Set(plan.drop.map((l) => l.id));
     // The sections it changes: the picked one, and any an earlier save of the round used.
-    const lists = Array.from(new Set([def.id, ...plan.drop.map((l) => l.list)]));
+    const lists = listsOfSave(plan, def.id);
     const was = new Map(lists.map((id) => [id, itemsOf(cur, id)] as const));
     const w = write((c, now) =>
       lists.reduce((acc, id) => {
@@ -194,6 +202,9 @@ export function CollectRoom({
         words ? `Updated this round's answers: ${words}.` : "",
         left > 0
           ? `${left} ${left === 1 ? "answer" : "answers"} didn't fit: “${def.label}” holds ${def.max}.`
+          : "",
+        stayed > 0
+          ? `${stayed} ${stayed === 1 ? "answer stays where it was" : "answers stay where they were"}: “${def.label}” holds ${def.max}.`
           : "",
       ]
         .filter(Boolean)

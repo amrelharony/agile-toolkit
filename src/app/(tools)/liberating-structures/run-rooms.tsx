@@ -12,7 +12,9 @@
  *   the line cap and to the room the section has left (the page says how
  *   many didn't fit), with the kit's Undo. A round saved again (it changed
  *   since) updates its own lines, as Kickoff's does (`roundSave`); with
- *   nothing to change, it is saved. While it is live it registers with
+ *   nothing to change, it is saved. Saved again into another section, its
+ *   lines move there as room allows and the rest stay where they were.
+ *   While it is live it registers with
  *   Amr's live-wall registry, counts only.
  * - "Vote in the room": Quick Vote's room. A dot vote on up to 12 of a
  *   section's lines (the Lightning Decision Jam), Now, How or Wow on each
@@ -68,6 +70,7 @@ import {
   linesAfterSave,
   linesAfterUndo,
   linesOfRound,
+  listsOfSave,
   plainLineNow,
   resaveWords,
   roundSave,
@@ -162,13 +165,18 @@ export function RunCollectRoom({
       line: (p) => lineFromPost(p, WORKSHOP_ITEM_MAX),
     });
     const changed = new Map(changedLines(plan).map((c) => [c.line.id, c.text] as const));
-    const { left } = plan;
+    const { left, stayed } = plan;
     if (plan.add.length === 0 && plan.drop.length === 0 && changed.size === 0) {
       if (left === 0) {
-        // Every post is in the section already, as it reads now (saved
-        // before, say): the round is kept, so it counts as saved.
+        // Every post has its line already, as it reads now (saved before,
+        // say, or left where it was for want of room): the round is kept,
+        // so it counts as saved.
         setProblem(null);
-        setNote(`Every post from this round is in “${def.label}” already.`);
+        setNote(
+          stayed > 0
+            ? `“${def.label}” is full, so this round's posts stay where they were.`
+            : `Every post from this round is in “${def.label}” already.`
+        );
         return;
       }
       setProblem(`“${def.label}” is full. Delete a line there, or pick another section.`);
@@ -176,7 +184,7 @@ export function RunCollectRoom({
     }
     const dropped = new Set(plan.drop.map((l) => l.id));
     // The sections it changes: the picked one, and any an earlier save of the round used.
-    const lists = Array.from(new Set([def.id, ...plan.drop.map((l) => l.list)]));
+    const lists = listsOfSave(plan, def.id);
     const was = new Map(lists.map((id) => [id, itemsOf(cur, id)] as const));
     let added: string[] = [];
     let wrote: { id: string; text: string }[] = [];
@@ -204,6 +212,8 @@ export function RunCollectRoom({
       );
       added = out.added;
       wrote = itemsOf(out.run, def.id).filter((i) => out.added.includes(i.id));
+      // A line it takes out may have moved here: every planned line goes in, or nothing changes.
+      if (out.added.length < plan.add.length) return null;
       return out.added.length > 0 || dropped.size > 0 || changed.size > 0 ? out.run : null;
     });
     if (!w.ok) {
@@ -227,6 +237,9 @@ export function RunCollectRoom({
         words ? `Updated this round's posts: ${words}.` : "",
         left > 0
           ? `${left} ${left === 1 ? "post" : "posts"} didn't fit: “${def.label}” holds ${def.max}.`
+          : "",
+        stayed > 0
+          ? `${stayed} ${stayed === 1 ? "post stays where it was" : "posts stay where they were"}: “${def.label}” holds ${def.max}.`
           : "",
       ]
         .filter(Boolean)

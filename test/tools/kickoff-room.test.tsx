@@ -603,6 +603,107 @@ describe("collecting from the room", () => {
     });
     expect(texts("goals")).toEqual(["Pair on every bug"]);
     expect([...texts("strengths")].sort()).toEqual(["Fewer handoffs", "Ship weekly"]);
+    expect(screen.getByText("Updated this round's answers: 1 moved here.")).toBeInTheDocument();
+  });
+
+  it("leaves the saved answers where they were when the section picked next has no room, and keeps the round unsaved while an answer has no line", async () => {
+    const crypto = fakeVoteCrypto();
+    const onLiveChange = vi.fn();
+    wrap(<CollectRoom handle={handleFor("k1")} crypto={crypto} onLiveChange={onLiveChange} />);
+    await flush();
+    const picker = screen.getByLabelText("Put the answers in");
+    fireEvent.change(picker, { target: { value: "goals" } });
+    const ch = await openRoom();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const round = states(ch).at(-1)!.round!.id;
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000041",
+      text: "Ship weekly",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await send(ch, crypto, B.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000042",
+      text: "Pair on bugs",
+      lock: lockOf("keyB_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    const texts = (id: string) => (row("k1").sections[id] ?? []).map((i) => i.text);
+    expect(texts("goals")).toEqual(["Ship weekly", "Pair on bugs"]);
+    // "What we hold to" fills up: 10 of its 10 lines.
+    const k = row("k1");
+    act(() =>
+      ws().upsertKickoff({
+        ...k,
+        sections: { ...k.sections, values: [...k.sections.values!, item("v9", "Value 9")] },
+      })
+    );
+    const values = texts("values");
+    expect(values).toHaveLength(10);
+
+    // A new answer since, and the host picks the full section.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Take posts again" }));
+    });
+    await tick(5_000);
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000043",
+      text: "Fewer handoffs",
+      lock: lockOf("keyA3_0123456789abcd"),
+    });
+    fireEvent.change(picker, { target: { value: "values" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    // Refused: nothing taken out of Goals, nothing added, and the round stays unsaved.
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "“What we hold to” is full. Delete a line there, or pick another section."
+    );
+    expect(texts("goals")).toEqual(["Ship weekly", "Pair on bugs"]);
+    expect(texts("values")).toEqual(values);
+    expect(screen.getByRole("button", { name: "Save round" })).toBeEnabled();
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: true, end: expect.any(Function) });
+
+    // Room for one: the answer with no line takes it, and the saved ones stay in Goals.
+    const full = row("k1");
+    act(() =>
+      ws().upsertKickoff({
+        ...full,
+        sections: { ...full.sections, values: full.sections.values!.slice(1) },
+      })
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(texts("goals")).toEqual(["Ship weekly", "Pair on bugs"]);
+    expect(texts("values")).toEqual([...values.slice(1), "Fewer handoffs"]);
+    expect(
+      screen.getByText("2 answers stay where they were: “What we hold to” holds 10.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: false, end: expect.any(Function) });
+
+    // Undo takes only the new line back out.
+    const undo = [...toastSpy.mock.calls].reverse().find((c) => c[0] === "Saved the round");
+    act(() => undo![1].action.onClick());
+    await flush();
+    expect(texts("values")).toEqual(values.slice(1));
+    expect(texts("goals")).toEqual(["Ship weekly", "Pair on bugs"]);
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: true, end: expect.any(Function) });
   });
 
   it("ends the room for everyone with the end it hands the page, then says so", async () => {

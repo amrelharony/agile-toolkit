@@ -15,7 +15,9 @@
  * post was merged away or hidden comes out, and only posts with no line yet
  * are added. The host's own work stays: lines that were there before the
  * round, and lines the host changed or deleted since (that post is theirs
- * now, and never added again).
+ * now, and never added again). A round saved again into another list moves
+ * its lines there only as room allows: a line that doesn't fit stays where
+ * it is, never taken out with nowhere to go.
  *
  * Pure and server-safe: no store, no React.
  */
@@ -126,18 +128,25 @@ export function plainLineNow(
 export interface RoundSave<P> {
   /**
    * Lines the round's earlier saves put in, to take out: their post was
-   * merged away or hidden, or the round goes in another list now.
+   * merged away or hidden, or it moved to `list` (its new line is in `add`,
+   * or `list` holds its line already).
    */
   drop: SavedLine[];
   /**
    * Lines the round's earlier saves put in that stay, each with its post and
    * its line now: `text` differs from `line.text` when the post took a merge.
+   * One in another list stays there when `list` has no room for its post.
    */
   keep: { line: SavedLine; text: string; post: P }[];
-  /** New lines, in the posts' order, as many as there is room for. */
-  add: { text: string; post: P }[];
-  /** Posts whose new line didn't fit. */
+  /**
+   * New lines, in the posts' order, as many as there is room for. `from`:
+   * the line in another list it takes the place of (that line is in `drop`).
+   */
+  add: { text: string; post: P; from?: SavedLine }[];
+  /** Posts with no line, whose new line didn't fit. */
   left: number;
+  /** Posts whose line stays in another list, as `list` had no room for them. */
+  stayed: number;
 }
 
 /**
@@ -145,11 +154,13 @@ export interface RoundSave<P> {
  * Each post (but one whose line the host changed or deleted since) gets one
  * line: the line an earlier save put in, changed in place if the post reads
  * differently now, or a new one, in the posts' order while there is room.
- * The earlier saves' lines with no post now come out, and so do the ones
- * in another list (the round goes in `list` now). Lines the list held
- * before the round are left alone; by default a post isn't added when the
- * list holds its line already, or holds it twice (`repeats` keeps every
- * post). With nothing kept yet this is `linesFromPosts`.
+ * The earlier saves' lines with no post now come out. The round goes in
+ * `list` now, so a line an earlier save put in another list moves here,
+ * but only into room a post with no line yet doesn't need: a line that
+ * doesn't fit stays where it is, so no post is left with no line. Lines
+ * the list held before the round are left alone; by default a post isn't
+ * added when the list holds its line already, or holds it twice (`repeats`
+ * keeps every post). With nothing kept yet this is `linesFromPosts`.
  */
 export function roundSave<P extends Pick<CollectPost, "text">>(
   posts: readonly P[],
@@ -177,25 +188,29 @@ export function roundSave<P extends Pick<CollectPost, "text">>(
     repeats?: boolean;
   }
 ): RoundSave<P> {
+  type Wanted = { post: P; text: string };
   const here = new Set(items.map((i) => i.id));
   const theirs = new Set<string>();
   const drop: SavedLine[] = [];
-  // The earlier saves' lines in this list, as they went in, not matched to a post yet.
+  // The earlier saves' lines as they went in, not matched to a post yet:
+  // in this list (`open`), and in another (`away`).
   const open: SavedLine[] = [];
+  const away: SavedLine[] = [];
   kept.lines.forEach((l) => {
     if (now(l) !== "as-saved") theirs.add(l.post);
-    else if (l.list === list && here.has(l.id)) open.push(l);
+    else if (l.list !== list) away.push(l);
+    else if (here.has(l.id)) open.push(l);
     else drop.push(l);
   });
   const mine = new Set(open.map((l) => l.id));
   const taken = new Set(items.filter((i) => !mine.has(i.id)).map((i) => lineKey(i.text)));
   const keep: RoundSave<P>["keep"] = [];
-  const claim = (l: SavedLine, w: { post: P; text: string }) => {
+  const claim = (l: SavedLine, w: Wanted) => {
     open.splice(open.indexOf(l), 1);
     taken.add(lineKey(w.text));
     keep.push({ line: l, text: w.text, post: w.post });
   };
-  const wanted = posts
+  const wanted: Wanted[] = posts
     .map((post) => ({ post, text: line(post) }))
     .filter((w) => w.text && !theirs.has(postKey(w.post)));
   // A post whose line reads as it did keeps it; then a post that took a
@@ -213,37 +228,85 @@ export function roundSave<P extends Pick<CollectPost, "text">>(
   });
   // What is left open had no post: it comes out, and frees its room.
   drop.push(...open);
+  // A post with a line in another list (the round went there before): that
+  // line, matched the same way, by its text and then by its post.
+  const from = new Map<Wanted, SavedLine>();
+  const pair = (same: (l: SavedLine, w: Wanted) => boolean) =>
+    fresh.forEach((w) => {
+      const l = from.has(w) ? undefined : away.find((o) => same(o, w));
+      if (!l) return;
+      away.splice(away.indexOf(l), 1);
+      from.set(w, l);
+    });
+  pair((l, w) => lineKey(l.text) === lineKey(w.text));
+  pair((l, w) => l.post === postKey(w.post));
+  // The lines left in another list had no post: they come out too.
+  drop.push(...away);
+  // A repeat of a line this list holds isn't added (but with `repeats`). A
+  // post whose line was in another list is in this one already: that line comes out.
+  const unique = fresh.filter((w) => {
+    const key = lineKey(w.text);
+    if (repeats || !taken.has(key)) {
+      if (!repeats) taken.add(key);
+      return true;
+    }
+    const l = from.get(w);
+    if (l) drop.push(l);
+    return false;
+  });
+  // The room goes to the posts with no line yet first, then to the ones
+  // whose line moves here, each in the posts' order.
   let fits = (Number.isNaN(room) ? 0 : Math.max(0, Math.floor(room))) + open.length;
+  const fit = new Set<Wanted>();
+  for (const moves of [false, true]) {
+    for (const w of unique) {
+      if (fits <= 0 || from.has(w) !== moves) continue;
+      fits -= 1;
+      fit.add(w);
+    }
+  }
   const add: RoundSave<P>["add"] = [];
   let left = 0;
-  for (const w of fresh) {
-    if (!repeats) {
-      const key = lineKey(w.text);
-      if (taken.has(key)) continue;
-      taken.add(key);
-    }
-    if (fits <= 0) {
-      left += 1;
-      continue;
-    }
-    fits -= 1;
-    add.push(w);
+  let stayed = 0;
+  for (const w of unique) {
+    const l = from.get(w);
+    if (fit.has(w)) {
+      // A line moves only when its new line goes in.
+      if (l) drop.push(l);
+      add.push(l ? { ...w, from: l } : w);
+    } else if (l) {
+      // No room here: the line stays where it is, as the post reads now.
+      keep.push({ line: l, text: w.text, post: w.post });
+      stayed += 1;
+    } else left += 1;
   }
-  return { drop, keep, add, left };
+  return { drop, keep, add, left, stayed };
 }
 
 /** The kept lines whose text changes (their post took a merge since). */
 export const changedLines = <P>(s: RoundSave<P>) => s.keep.filter((k) => k.text !== k.line.text);
 
-/** What a save did to the round's earlier lines, in words ("1 changed, 1 taken out"), or "". */
+/**
+ * What a save did to the round's earlier lines, in words ("1 changed,
+ * 2 moved here, 1 taken out"), or "".
+ */
 export function resaveWords<P>(s: RoundSave<P>, changed = changedLines(s).length): string {
+  const moved = s.add.filter((a) => a.from !== undefined).length;
+  const out = s.drop.length - moved;
   return [
     changed > 0 ? `${changed} changed` : "",
-    s.drop.length > 0 ? `${s.drop.length} taken out` : "",
+    moved > 0 ? `${moved} moved here` : "",
+    out > 0 ? `${out} taken out` : "",
   ]
     .filter(Boolean)
     .join(", ");
 }
+
+/** The lists a save writes: `list`, and any it takes lines out of or changes lines in. */
+export const listsOfSave = <P>(s: RoundSave<P>, list: string): string[] =>
+  Array.from(
+    new Set([list, ...s.drop.map((l) => l.list), ...changedLines(s).map((k) => k.line.list)])
+  );
 
 /**
  * The round's lines after a save wrote `s`: the ones it took out gone, the
