@@ -50,9 +50,12 @@ export interface WallRoomHostProps {
   /** Shown in the consent title and the panel, e.g. "Audience Wall". */
   toolName: string;
   /**
-   * Save round: the prompt and each post's text and votes, once per round.
-   * Return an undo to get Undo in the kit's toast, or false when nothing was
-   * stored (Save round stays).
+   * Save round: the prompt and each post's text and votes. A round that
+   * changed after its save (a new post, an upvote, Answered, Hide, Merge,
+   * shown scores) is unsaved again, and Save round hands over the whole
+   * round again: keep it once, by updating what the last save stored or
+   * adding only what is new. Return an undo to get Undo in the kit's toast,
+   * or false when nothing was stored (Save round stays).
    */
   onSave: SaveRound<WallRoundResult>;
   /** Shown under the posts, before Save round (the tool's own view of them). */

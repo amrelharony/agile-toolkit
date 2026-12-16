@@ -152,6 +152,18 @@ async function openRoom() {
   return ch;
 }
 
+/** The host merges the post `from` into the post `into`, on the wall's own controls. */
+async function mergeInto(from: string, into: string) {
+  const merge = screen.getByRole("button", { name: `Merge: ${from}` });
+  const pick = merge.parentElement!.querySelector("select")!;
+  const target = Array.from(pick.options).find((o) => o.text === into)!;
+  fireEvent.change(pick, { target: { value: target.value } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: `Merge: ${from}` }));
+  });
+  await tick(600);
+}
+
 beforeEach(() => {
   toastSpy.mockReset();
   history.log.mockReset();
@@ -371,6 +383,416 @@ describe("collecting from the room", () => {
     view.unmount();
     expect(onLiveChange).toHaveBeenLastCalledWith(null);
   });
+
+  it("adds only the new answers when a round is saved again, takes a hidden one out, and counts it saved when every answer is there", async () => {
+    const crypto = fakeVoteCrypto();
+    const onLiveChange = vi.fn();
+    wrap(<CollectRoom handle={handleFor("k1")} crypto={crypto} onLiveChange={onLiveChange} />);
+    await flush();
+    fireEvent.change(screen.getByLabelText("Put the answers in"), {
+      target: { value: "goals" },
+    });
+    const ch = await openRoom();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const round = states(ch).at(-1)!.round!.id;
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000011",
+      text: "Ship weekly",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    const goals = () => (row("k1").sections.goals ?? []).map((i) => i.text);
+    expect(goals()).toEqual(["Ship weekly"]);
+
+    // Posts taken again after the save: one more comes in, and the round is unsaved again.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Take posts again" }));
+    });
+    await tick(600);
+    await send(ch, crypto, B.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000012",
+      text: "Fewer handoffs",
+      lock: lockOf("keyB_0123456789abcdef"),
+    });
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: true, end: expect.any(Function) });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(goals()).toEqual(["Ship weekly", "Fewer handoffs"]);
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: false, end: expect.any(Function) });
+
+    // Hidden since: saving again takes its line out, as the round no longer holds it.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Hide: Fewer handoffs" }));
+    });
+    await tick(600);
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: true, end: expect.any(Function) });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(goals()).toEqual(["Ship weekly"]);
+    expect(screen.getByText("Updated this round's answers: 1 taken out.")).toBeInTheDocument();
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: false, end: expect.any(Function) });
+
+    // A repeat of an answer it holds: nothing to add, so saving is all it takes.
+    await tick(5_000);
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000013",
+      text: "ship  WEEKLY",
+      lock: lockOf("keyA3_0123456789abcd"),
+    });
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: true, end: expect.any(Function) });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(goals()).toEqual(["Ship weekly"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByText(
+        "Every answer from this round is in “What we're aiming for together” already."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: false, end: expect.any(Function) });
+  });
+
+  it("keeps one line per answer when a round is saved again after a merge, and Undo puts both back", async () => {
+    const crypto = fakeVoteCrypto();
+    const onLiveChange = vi.fn();
+    wrap(<CollectRoom handle={handleFor("k1")} crypto={crypto} onLiveChange={onLiveChange} />);
+    await flush();
+    fireEvent.change(screen.getByLabelText("Put the answers in"), {
+      target: { value: "goals" },
+    });
+    const ch = await openRoom();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const round = states(ch).at(-1)!.round!.id;
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000021",
+      text: "Ship weekly",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await send(ch, crypto, B.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000022",
+      text: "Ship every week",
+      lock: lockOf("keyB_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    const goals = () => (row("k1").sections.goals ?? []).map((i) => i.text);
+    expect(goals()).toEqual(["Ship weekly", "Ship every week"]);
+    const kept = row("k1").sections.goals![0].id;
+
+    // The host merges one into the other after the save: the round changed.
+    await mergeInto("Ship every week", "Ship weekly");
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: true, end: expect.any(Function) });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    // One line for the one post, changed where it was, never a third line.
+    expect(goals()).toEqual(["Ship weekly (also: Ship every week)"]);
+    expect(row("k1").sections.goals![0].id).toBe(kept);
+    expect(
+      screen.getByText("Updated this round's answers: 1 changed, 1 taken out.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: false, end: expect.any(Function) });
+
+    // Undo of the second save: the two lines as the first save left them, and Save round again.
+    const undo = [...toastSpy.mock.calls].reverse().find((c) => c[0] === "Saved the round");
+    act(() => undo![1].action.onClick());
+    await flush();
+    expect(goals()).toEqual(["Ship weekly", "Ship every week"]);
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: true, end: expect.any(Function) });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(goals()).toEqual(["Ship weekly (also: Ship every week)"]);
+  });
+
+  it("moves the round's answers when it is saved again into another section, leaving the ones the host edited", async () => {
+    const crypto = fakeVoteCrypto();
+    wrap(<CollectRoom handle={handleFor("k1")} crypto={crypto} />);
+    await flush();
+    const picker = screen.getByLabelText("Put the answers in");
+    fireEvent.change(picker, { target: { value: "goals" } });
+    const ch = await openRoom();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const round = states(ch).at(-1)!.round!.id;
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000031",
+      text: "Ship weekly",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await send(ch, crypto, B.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000032",
+      text: "Pair on bugs",
+      lock: lockOf("keyB_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    const texts = (id: string) => (row("k1").sections[id] ?? []).map((i) => i.text);
+    expect(texts("goals")).toEqual(["Ship weekly", "Pair on bugs"]);
+    // The host edits one line by hand: that line is theirs now.
+    const k = row("k1");
+    act(() =>
+      ws().upsertKickoff({
+        ...k,
+        sections: {
+          ...k.sections,
+          goals: k.sections.goals!.map((i) =>
+            i.text === "Pair on bugs" ? { ...i, text: "Pair on every bug" } : i
+          ),
+        },
+      })
+    );
+    // A new post since, and the host picks another section.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Take posts again" }));
+    });
+    await tick(5_000);
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000033",
+      text: "Fewer handoffs",
+      lock: lockOf("keyA3_0123456789abcd"),
+    });
+    fireEvent.change(picker, { target: { value: "strengths" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(texts("goals")).toEqual(["Pair on every bug"]);
+    expect([...texts("strengths")].sort()).toEqual(["Fewer handoffs", "Ship weekly"]);
+    expect(screen.getByText("Updated this round's answers: 1 moved here.")).toBeInTheDocument();
+  });
+
+  it("leaves the saved answers where they were when the section picked next has no room, and keeps the round unsaved while an answer has no line", async () => {
+    const crypto = fakeVoteCrypto();
+    const onLiveChange = vi.fn();
+    wrap(<CollectRoom handle={handleFor("k1")} crypto={crypto} onLiveChange={onLiveChange} />);
+    await flush();
+    const picker = screen.getByLabelText("Put the answers in");
+    fireEvent.change(picker, { target: { value: "goals" } });
+    const ch = await openRoom();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const round = states(ch).at(-1)!.round!.id;
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000041",
+      text: "Ship weekly",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await send(ch, crypto, B.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000042",
+      text: "Pair on bugs",
+      lock: lockOf("keyB_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    const texts = (id: string) => (row("k1").sections[id] ?? []).map((i) => i.text);
+    expect(texts("goals")).toEqual(["Ship weekly", "Pair on bugs"]);
+    // "What we hold to" fills up: 10 of its 10 lines.
+    const k = row("k1");
+    act(() =>
+      ws().upsertKickoff({
+        ...k,
+        sections: { ...k.sections, values: [...k.sections.values!, item("v9", "Value 9")] },
+      })
+    );
+    const values = texts("values");
+    expect(values).toHaveLength(10);
+
+    // A new answer since, and the host picks the full section.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Take posts again" }));
+    });
+    await tick(5_000);
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ko000043",
+      text: "Fewer handoffs",
+      lock: lockOf("keyA3_0123456789abcd"),
+    });
+    fireEvent.change(picker, { target: { value: "values" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    // Refused: nothing taken out of Goals, nothing added, and the round stays unsaved.
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "“What we hold to” is full. Delete a line there, or pick another section."
+    );
+    expect(texts("goals")).toEqual(["Ship weekly", "Pair on bugs"]);
+    expect(texts("values")).toEqual(values);
+    expect(screen.getByRole("button", { name: "Save round" })).toBeEnabled();
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: true, end: expect.any(Function) });
+
+    // Room for one: the answer with no line takes it, and the saved ones stay in Goals.
+    const full = row("k1");
+    act(() =>
+      ws().upsertKickoff({
+        ...full,
+        sections: { ...full.sections, values: full.sections.values!.slice(1) },
+      })
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(texts("goals")).toEqual(["Ship weekly", "Pair on bugs"]);
+    expect(texts("values")).toEqual([...values.slice(1), "Fewer handoffs"]);
+    expect(
+      screen.getByText("2 answers stay where they were: “What we hold to” holds 10.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: false, end: expect.any(Function) });
+
+    // Undo takes only the new line back out.
+    const undo = [...toastSpy.mock.calls].reverse().find((c) => c[0] === "Saved the round");
+    act(() => undo![1].action.onClick());
+    await flush();
+    expect(texts("values")).toEqual(values.slice(1));
+    expect(texts("goals")).toEqual(["Ship weekly", "Pair on bugs"]);
+    expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: true, end: expect.any(Function) });
+  });
+
+  it.each([
+    [
+      "hidden",
+      async () => {
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: "Hide: Pair on bugs" }));
+        });
+        await tick(600);
+      },
+    ],
+    ["merged", () => mergeInto("Pair on bugs", "Ship weekly")],
+  ])(
+    "refuses a save again into a full section when no new answer fits, though an answer was %s since",
+    async (_how, change) => {
+      const crypto = fakeVoteCrypto();
+      const onLiveChange = vi.fn();
+      wrap(<CollectRoom handle={handleFor("k1")} crypto={crypto} onLiveChange={onLiveChange} />);
+      await flush();
+      const picker = screen.getByLabelText("Put the answers in");
+      fireEvent.change(picker, { target: { value: "goals" } });
+      const ch = await openRoom();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+      });
+      await tick(600);
+      const round = states(ch).at(-1)!.round!.id;
+      await send(ch, crypto, A.id, {
+        t: "post",
+        r: round,
+        pid: "pid_ko000051",
+        text: "Ship weekly",
+        lock: lockOf("keyA_0123456789abcdef"),
+      });
+      await send(ch, crypto, B.id, {
+        t: "post",
+        r: round,
+        pid: "pid_ko000052",
+        text: "Pair on bugs",
+        lock: lockOf("keyB_0123456789abcdef"),
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+      });
+      await flush();
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+      });
+      const texts = (id: string) => (row("k1").sections[id] ?? []).map((i) => i.text);
+      expect(texts("goals")).toEqual(["Ship weekly", "Pair on bugs"]);
+      // "What we hold to" fills up: 10 of its 10 lines.
+      const k = row("k1");
+      act(() =>
+        ws().upsertKickoff({
+          ...k,
+          sections: { ...k.sections, values: [...k.sections.values!, item("v9", "Value 9")] },
+        })
+      );
+      const values = texts("values");
+      expect(values).toHaveLength(10);
+
+      // A new answer, an earlier one hidden or merged away, and the full section picked.
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Take posts again" }));
+      });
+      await tick(5_000);
+      await send(ch, crypto, A.id, {
+        t: "post",
+        r: round,
+        pid: "pid_ko000053",
+        text: "Fewer handoffs",
+        lock: lockOf("keyA3_0123456789abcd"),
+      });
+      await change();
+      fireEvent.change(picker, { target: { value: "values" } });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+      });
+      // Refused: the new answer has no line, so nothing changes and the round stays unsaved.
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "“What we hold to” is full. Delete a line there, or pick another section."
+      );
+      expect(texts("goals")).toEqual(["Ship weekly", "Pair on bugs"]);
+      expect(texts("values")).toEqual(values);
+      expect(screen.getByRole("button", { name: "Save round" })).toBeEnabled();
+      expect(onLiveChange).toHaveBeenLastCalledWith({ unsaved: true, end: expect.any(Function) });
+    }
+  );
 
   it("ends the room for everyone with the end it hands the page, then says so", async () => {
     const crypto = fakeVoteCrypto();
