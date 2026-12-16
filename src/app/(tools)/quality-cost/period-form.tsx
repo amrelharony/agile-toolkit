@@ -111,11 +111,33 @@ export function keptHoursCost(
 }
 
 /**
+ * The amount a category's hidden amount box still holds while it is taken
+ * as hours with no hours typed, or undefined: an amount typed (or saved)
+ * before "Hours × rate" was pressed. The cost a saved quarter worked out
+ * from its hours doesn't count: clearing those hours takes the cost away,
+ * as clearing an amount does.
+ */
+export function amountLeftBehind(
+  draft: PeriodDraft,
+  c: CostCategory,
+  saved: QualityCostPeriod | undefined
+): number | undefined {
+  if (!draft.byHours[c] || parseNumber(draft.hours[c]) !== undefined) return undefined;
+  const amount = parseNumber(cleanMoney(draft.amounts[c]));
+  // Only an amount the box could have saved: text that isn't one is no loss.
+  if (amount === undefined || !Number.isFinite(amount) || amount < 0) return undefined;
+  const fromHours = saved?.hours?.[c] !== undefined && saved.costs[c] === amount;
+  return fromHours ? undefined : amount;
+}
+
+/**
  * Check a quarter's draft. The quarter and the amounts go through
  * costPeriodErrors (lib/quality/cost); a category taken as hours needs
  * hours of 0 or more and an hourly rate, and its cost is hours × rate
  * (hoursTimesRate), except hours an edit left as `saved` holds them, which
- * keep their stored cost (keptHoursCost). Nothing blank becomes $0.
+ * keep their stored cost (keptHoursCost). Nothing blank becomes $0, and an
+ * amount switched to hours with none typed is never dropped unsaid
+ * (amountLeftBehind): the save asks for the hours or the amount back.
  */
 export function validatePeriod(
   draft: PeriodDraft,
@@ -133,7 +155,16 @@ export function validatePeriod(
       continue;
     }
     const h = parseNumber(draft.hours[c]);
-    if (h === undefined) continue;
+    if (h === undefined) {
+      const left = amountLeftBehind(draft, c, saved);
+      if (left !== undefined) {
+        // Counts as entered, so "Enter at least one cost" doesn't fire beside it.
+        typed[c] = 0;
+        errors[`hours-${c}`] =
+          `Enter the hours, or press “Enter an amount” to keep ${money(left)}.`;
+      }
+      continue;
+    }
     // A category with hours typed counts as entered, so "Enter at least
     // one cost" doesn't fire beside the hours' own error.
     typed[c] = 0;
