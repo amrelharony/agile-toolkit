@@ -630,6 +630,39 @@ describe("renaming a participant", () => {
     expect(nodes().at(-1)?.text).toBe("The participant said the export is slow.");
   });
 
+  /* A delete whose Undo comes after a rename. */
+
+  it("puts back an interview deleted before a rename with the new name in its tags", () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/^Sam/);
+    fireEvent.click(within(pane()).getByRole("button", { name: "Delete interview" }));
+    openInterview(/Nora Orbit/);
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    undoToast("Deleted the interview with Sam (1 quote)");
+    // Back in its place, his tag reads her new name, as the rename would have left it.
+    expect(stored().map((i) => i.id)).toEqual(["n", "s"]);
+    expect(one("s")).toEqual({
+      ...SAM,
+      quotes: [{ ...SAM.quotes[0], tags: ["customer 3", "exports"] }],
+    });
+    expect(leaks()).toEqual([]);
+  });
+
+  it("puts back a quote deleted before a rename with the new name in it", () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    fireEvent.click(within(pane()).getByRole("button", { name: "Delete quote 1" }));
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    undoToast("Deleted the quote");
+    expect(one("n")?.quotes).toEqual([
+      quote("q1", "Customer 3 said the export is slow.", ["exports", "customer 3"]),
+    ]);
+    expect(leaks()).toEqual([]);
+    expect(raiseFirst()).toBe("The participant said the export is slow.");
+  });
+
   it("keeps the notes and quotes as typed when the box is unticked", () => {
     seed([NORA]);
     renderPage();

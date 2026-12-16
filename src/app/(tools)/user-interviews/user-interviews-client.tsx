@@ -50,9 +50,12 @@ import { useShallow } from "zustand/react/shallow";
 import { buildExample } from "./example";
 import {
   applyInterviewValues,
+  participantsOf,
+  renamedSince,
   saveInterviewInLog,
   undoSave,
   type InterviewValues,
+  type Participants,
   type QuoteValues,
 } from "./form";
 import { InterviewPane } from "./interview-pane";
@@ -84,7 +87,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * participant's name. Renaming a participant offers to carry the new name
  * into that interview's context and quotes and into the tags that hold the
  * old one, naming each tag, so the old name isn't left where the
- * anonymiser no longer looks for it; Undo takes such a rename back.
+ * anonymiser no longer looks for it; Undo takes such a rename back. What
+ * a delete's Undo, or an open quote editor, puts back takes each rename
+ * made since (renamedSince).
  */
 export function UserInterviewsClient() {
   const hydrated = useWorkspaceHydrated();
@@ -211,22 +216,25 @@ export function UserInterviewsClient() {
     const quotes = (i.quotes ?? []).length;
     let index = -1;
     let removed: Interview | undefined;
+    let names: Participants = new Map();
     undoable({
       label: `Deleted the interview with ${nameOf(i)} (${plural(quotes, "quote")})`,
       apply: () =>
         updateList((list) => {
           index = list.findIndex((x) => x.id === i.id);
           removed = list[index];
+          names = participantsOf(list);
           return list.filter((x) => x.id !== i.id);
         }),
       revert: () => {
         const back = removed;
         if (!back) return;
-        // Back in its place, and open again.
+        // Back in its place, and open again, with each rename made since
+        // carried into it: its tags may hold a name that was renamed.
         updateList((list) => {
           const next = [...list];
           next.splice(Math.min(Math.max(index, 0), next.length), 0, back);
-          return next;
+          return renamedSince(next, names, back.id);
         });
         setSelected(back.id);
       },
@@ -283,10 +291,17 @@ export function UserInterviewsClient() {
 
   function removeQuote(i: Interview, q: InterviewQuote) {
     focusPastQuote(i, q);
+    // Put back by Undo, the quote takes each rename made since its delete.
+    const names = participantsOf(currentList()?.interviews ?? []);
     removeWithUndo<InterviewQuote>({
       label: "Deleted the quote",
       description: `From the interview with ${nameOf(i)}`,
-      update: (fn) => patchInterview(i.id, (x) => ({ ...x, quotes: fn(x.quotes ?? []) })),
+      update: (fn) =>
+        updateList((list) => {
+          const next = list.map((x) => (x.id === i.id ? { ...x, quotes: fn(x.quotes ?? []) } : x));
+          const back = next.find((x) => x.id === i.id)?.quotes.some((x) => x.id === q.id);
+          return back ? renamedSince(next, names, i.id, q.id) : next;
+        }),
       match: (x) => x.id === q.id,
     });
     record(i.id, INTERVIEW_ACTIONS.QUOTE_REMOVED, { interviewId: i.id, quoteId: q.id });
