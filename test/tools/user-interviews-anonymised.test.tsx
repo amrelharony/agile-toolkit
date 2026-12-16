@@ -21,7 +21,7 @@ import { OPPORTUNITY_TREE_ID } from "@/lib/opportunity-tree/model";
  */
 
 const toastSpy = vi.hoisted(() =>
-  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn() })
+  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() })
 );
 vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("@/lib/history/use-history-logger", () => ({
@@ -122,6 +122,7 @@ const themeRows = (md: string) =>
 
 beforeEach(() => {
   toastSpy.mockReset();
+  toastSpy.warning.mockReset();
   seed([]);
 });
 
@@ -417,6 +418,7 @@ describe("renaming a participant", () => {
     expect(one("c")?.quotes[0].tags).toEqual(["customer 3 sale", "pricing"]);
     undoLast();
     expect(stored()).toEqual(SUMMER);
+    expect(toastSpy.warning).not.toHaveBeenCalled();
     expect(within(pane()).getByLabelText(/^Participant/)).toHaveValue("Summer Lee");
   });
 
@@ -428,6 +430,9 @@ describe("renaming a participant", () => {
     act(() => opts?.action?.onClick());
   };
 
+  const REFUSED = "The rename wasn't undone";
+  const REFUSED_WHY = "The interview was deleted, or its participant renamed again, since.";
+
   it("puts nothing back when the participant was renamed again before Undo", () => {
     seed([NORA, SAM]);
     renderPage();
@@ -438,8 +443,12 @@ describe("renaming a participant", () => {
     expect(one("n")?.participant).toBe("Customer 3, PM");
     // Undo on the first rename's toast: the notes and tags would name Nora
     // again under a participant called something else, so nothing goes back.
+    expect(toastSpy.warning).not.toHaveBeenCalled();
     undoToast("Renamed to Customer 3");
     expect(stored()).toEqual(kept);
+    // Said on screen, not only to screen readers, and with no name in it.
+    expect(toastSpy.warning).toHaveBeenCalledTimes(1);
+    expect(toastSpy.warning).toHaveBeenCalledWith(REFUSED, { description: REFUSED_WHY });
     for (const id of OUTPUTS) {
       expect(output(id), id).not.toMatch(/nora|orbit|example\.com/i);
     }
@@ -455,6 +464,7 @@ describe("renaming a participant", () => {
     fireEvent.click(within(pane()).getByRole("button", { name: "Delete interview" }));
     expect(one("n")).toBeUndefined();
     undoToast("Renamed to Customer 3");
+    expect(toastSpy.warning).toHaveBeenCalledWith(REFUSED, { description: REFUSED_WHY });
     // Sam's tag stays as the rename left it: no participant is called Nora Orbit any more.
     expect(one("s")?.quotes[0].tags).toEqual(["customer 3", "exports"]);
     for (const id of OUTPUTS) {

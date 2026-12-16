@@ -45,6 +45,7 @@ import type {
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { cn } from "@/lib/utils";
 import { todayLocalISO } from "@/lib/utils/formatters";
+import { toast } from "@/lib/utils/toast";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { useShallow } from "zustand/react/shallow";
 import { buildExample } from "./example";
@@ -200,11 +201,17 @@ export function UserInterviewsClient() {
         apply: () => updateList(() => after),
         revert: () => {
           const back = undoSave(currentList()?.interviews ?? [], before, after, i.id);
-          if (back) updateList(() => back);
-          else
-            announce(
-              "Nothing was undone: the interview was deleted, or its participant renamed again, since."
-            );
+          if (back) {
+            updateList(() => back);
+            return;
+          }
+          // Said on screen too: an Undo that silently does nothing is worse than none.
+          toast.warning("The rename wasn't undone", {
+            description: "The interview was deleted, or its participant renamed again, since.",
+          });
+          announce(
+            "Nothing was undone: the interview was deleted, or its participant renamed again, since."
+          );
         },
       });
     }
