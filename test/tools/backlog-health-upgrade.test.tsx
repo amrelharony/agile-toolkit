@@ -427,6 +427,20 @@ describe("the review without AI", () => {
     expect(find("vague")?.gwt).toBeUndefined();
   });
 
+  it("keeps a story flagged while its added scenario has the template's outcome", async () => {
+    seed([story({ title: "Monthly sales reports for managers", acceptanceCriteria: undefined })]);
+    renderPage();
+    expect(await within(row("st1")).findByText("No acceptance criteria")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Review by the rules" }));
+    const list = screen.getByRole("region", { name: "Splits and scenarios to add" });
+    fireEvent.click(within(list).getAllByRole("button", { name: /^Add: Given/ })[0]);
+    expect(find("st1")?.gwt?.[0].then).toBe("it works, and they can see that it did");
+    expect(within(row("st1")).getByText("No acceptance criteria")).toBeInTheDocument();
+    expect(
+      within(row("st1")).getByText(/its scenarios still end in the template's outcome/)
+    ).toBeInTheDocument();
+  });
+
   it("takes its refinement back on Undo, so a stale story is stale again", async () => {
     seed([
       story({
