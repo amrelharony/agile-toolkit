@@ -20,6 +20,7 @@ import {
 } from "@/lib/product-metrics/model";
 import {
   AREA_LABEL,
+  AREA_PROGRESS_BASIS,
   EBM_CREDIT,
   areaProgress,
   experimentsFor,
@@ -75,12 +76,9 @@ export function toMarkdown({
   );
   for (const area of EBM_VALUE_AREAS) {
     const measures = byArea[area] ?? [];
-    out.push(
-      `## ${AREA_LABEL[area]}`,
-      "",
-      `Area progress: ${scoreText(areaProgress(measures))}`,
-      ""
-    );
+    const progress = areaProgress(measures);
+    const basis = progress === null ? "" : ` (${AREA_PROGRESS_BASIS})`;
+    out.push(`## ${AREA_LABEL[area]}`, "", `Area progress: ${scoreText(progress)}${basis}`, "");
     if (measures.length === 0) {
       out.push("No measures yet.", "");
       continue;

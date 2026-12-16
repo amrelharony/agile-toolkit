@@ -5,8 +5,10 @@
  * to the sprint's, and the reviews kept on the one `EbmBoard` document.
  *
  * "Area progress" is our own simplification (EBM itself gives no score):
- * the mean of the area's measures' progress to their targets, and "not
- * measured", never 0, when none has both a reading and a target.
+ * the equal-weight mean of the area's measures' progress to their
+ * targets, and "not measured", never 0, when none has both a reading and
+ * a target. The page and the export say how it is made
+ * (AREA_PROGRESS_BASIS).
  *
  * Pure; server-safe (the MCP route calls it): no "use client" module,
  * React or store anywhere below it.
@@ -242,7 +244,13 @@ export function sourceProblem(
   return null;
 }
 
-/** An area's progress: the mean of its measures' non-null progress; null when none has one. */
+/**
+ * How Area progress is made, said beside it: every measure with a
+ * progress counts the same, whatever it measures.
+ */
+export const AREA_PROGRESS_BASIS = "equal-weight mean of measures";
+
+/** An area's progress: the equal-weight mean of its measures' non-null progress; null when none has one. */
 export function areaProgress(measures: readonly ProductMetric[]): number | null {
   const ps = measures.map(metricProgress).filter((p): p is number => p !== null);
   if (ps.length === 0) return null;

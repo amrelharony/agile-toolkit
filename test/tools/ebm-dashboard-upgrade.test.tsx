@@ -716,8 +716,25 @@ describe("more of the contract", () => {
         /Current Value 50%, Unrealized Value not measured, Time to Market not measured/
       )
     ).toBeInTheDocument();
-    expect(screen.getByText(/Area progress is a guide, not a grade/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Area progress is a guide, not a grade: each is an equal-weight mean of measures\./
+      )
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Wall mode: EBM Dashboard" })).toBeInTheDocument();
+  });
+
+  it("says beside Area progress that it is an equal-weight mean of measures (T145)", async () => {
+    useWorkspaceStore.setState({ productMetrics: [measured()] });
+    renderPage();
+    const cv = await screen.findByRole("region", { name: "Current Value" });
+    expect(within(cv).getByText("equal-weight mean of measures")).toBeInTheDocument();
+    // An area not measured has no mean to explain.
+    const uv = screen.getByRole("region", { name: "Unrealized Value" });
+    expect(within(uv).queryByText("equal-weight mean of measures")).toBeNull();
+    const md = screen.getByTestId("export-markdown").textContent ?? "";
+    expect(md).toContain("Area progress: 50% (equal-weight mean of measures)");
+    expect(md).toContain("Area progress: not measured\n");
   });
 
   it("needs a goal for its why", async () => {
