@@ -245,7 +245,7 @@ export const AGREEMENT: WorkingAgreement = {
       appliedAt: "2026-10-03T09:00:00.000Z",
     },
   },
-  meta: { teamName: "Falcons", version: 2, publishedAt: "2026-10-02", description: "Our rules" },
+  meta: { teamName: "Falcons", version: 3, publishedAt: "2026-10-12", description: "Our rules" },
   checkIns: [
     {
       id: "checkin-1",
@@ -264,6 +264,22 @@ export const AGREEMENT: WorkingAgreement = {
       teamName: "Falcons",
       description: "Our rules",
       rules: [{ id: "rule-1", category: "meetings", text: "Cameras optional" }],
+    },
+    // Published with each rule's consent counts and the roster's size (T071).
+    {
+      version: 3,
+      publishedAt: "2026-10-12",
+      teamName: "Falcons",
+      description: "Our rules",
+      rules: [
+        {
+          id: "rule-1",
+          category: "meetings",
+          text: "Cameras optional",
+          consent: { consented: 1, concerns: 1, objections: 0, of: 3 },
+        },
+      ],
+      rosterSize: 3,
     },
   ],
 };

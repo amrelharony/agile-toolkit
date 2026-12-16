@@ -16,7 +16,7 @@
  *   5. set_consent     — one person's answer to a rule (or clear it).
  *   6. record_check_in — save a dated check-in round.
  *   7. remove_check_in — remove a saved round.
- *   8. publish         — snapshot the rules as the next version.
+ *   8. publish         — snapshot the rules and their consent as the next version.
  *   9. list_templates  — the four charter templates, applied or not.
  *  10. apply_template  — write (or rewrite) a template's rules.
  *
@@ -84,6 +84,7 @@ import {
   normalizeAgreement,
   published,
   ruleKey,
+  versionConsent,
   withCheckIn,
   withConsent,
   withRuleText,
@@ -201,11 +202,18 @@ function summarize(raw: WorkingAgreement | null, roster: readonly TeamMember[]) 
       ? { id: last.id, date: last.date, version: last.version, ...checkInAdherence(last) }
       : null,
     checkIns: checkInTrend(doc),
-    versions: (doc.versions ?? []).map((v) => ({
-      version: v.version,
-      publishedAt: v.publishedAt,
-      rules: v.rules.length,
-    })),
+    versions: (doc.versions ?? []).map((v) => {
+      // Null for a version published before its consent was kept.
+      const c = versionConsent(v);
+      return {
+        version: v.version,
+        publishedAt: v.publishedAt,
+        rules: v.rules.length,
+        consent: c
+          ? { rosterSize: c.rosterSize, fullyConsented: c.fullyConsented, proposal: c.proposal }
+          : null,
+      };
+    }),
     unpublishedChanges: hasUnpublishedChanges(doc),
     needsSnapshot: needsSnapshot(doc),
     changesSinceLatest: latest ? diffVersions(latest.rules, draftRules(doc)) : null,
@@ -219,7 +227,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the working agreement with the page's numbers. Returns {exists, total, byCategory: {communication, meetings, decisions, work, conflict, other}, stillWorkingCount, partlyWorkingCount and notWorkingCount (the marks of the check-in in progress, not yet saved), meta: {teamName?, version (0 = never published), publishedAt?, description?}, rules: {id, category, text, description?, agreedBy (the names voting consent), consent: {name, vote: 'consent'|'concern'|'object', note?, at}[], earlierConsent? ({text, consent}: answers given to an earlier wording, which don't count now), stillWorking? (true, false or 'partly'), template? ({id, slot}: the charter template that wrote it; see list_templates), sourceRef? (the item it was sent from, such as a kickoff's rule), consentSummary: {line, consented, concerns, objections, missing (roster members who haven't answered), full (everyone answered, nobody objects)}}[], consent: {rosterSize, fullyConsented, withObjection, missingPeople, objections: {ruleId, text, names}[]}, lastCheckIn: null | {id, date, version, checked, working, partly, pct}, checkIns: {id, date, version, sprintId?, checked, working, partly, pct (a rule partly working counts as half; null when nothing was checked)}[] oldest first, versions: {version, publishedAt, rules}[], unpublishedChanges (the draft differs from the latest version, or was never published; false when there is no snapshot to compare with), needsSnapshot (published before versions were kept: publish once to keep one), changesSinceLatest: null | {added, removed, reworded, recategorised, redescribed}, verdict}.",
+    "Summarise the working agreement with the page's numbers. Returns {exists, total, byCategory: {communication, meetings, decisions, work, conflict, other}, stillWorkingCount, partlyWorkingCount and notWorkingCount (the marks of the check-in in progress, not yet saved), meta: {teamName?, version (0 = never published), publishedAt?, description?}, rules: {id, category, text, description?, agreedBy (the names voting consent), consent: {name, vote: 'consent'|'concern'|'object', note?, at}[], earlierConsent? ({text, consent}: answers given to an earlier wording, which don't count now), stillWorking? (true, false or 'partly'), template? ({id, slot}: the charter template that wrote it; see list_templates), sourceRef? (the item it was sent from, such as a kickoff's rule), consentSummary: {line, consented, concerns, objections, missing (roster members who haven't answered), full (everyone answered, nobody objects)}}[], consent: {rosterSize, fullyConsented, withObjection, missingPeople, objections: {ruleId, text, names}[]}, lastCheckIn: null | {id, date, version, checked, working, partly, pct}, checkIns: {id, date, version, sprintId?, checked, working, partly, pct (a rule partly working counts as half; null when nothing was checked)}[] oldest first, versions: {version, publishedAt, rules, consent: null (published before consent was kept with versions) | {rosterSize, fullyConsented (rules that had everyone's consent then), proposal (true when some rule lacked it)}}[], unpublishedChanges (the draft differs from the latest version, or was never published; false when there is no snapshot to compare with), needsSnapshot (published before versions were kept: publish once to keep one), changesSinceLatest: null | {added, removed, reworded, recategorised, redescribed}, verdict}.",
   paramsSchema: z.object({}),
   handler: async () => summarize(await browserStore.getDoc(), await browserStore.roster()),
   mcpHandler: async (_params, ctx) => {
@@ -492,6 +500,7 @@ registry.register({
 
 async function publish(store: AgreementStore) {
   const at = new Date().toISOString();
+  const roster = await store.roster();
   return change(store, (doc) => {
     if (doc.rules.length === 0) return { refuse: { published: false, reason: "no_rules" } };
     if (!canPublish(doc)) {
@@ -499,7 +508,9 @@ async function publish(store: AgreementStore) {
     }
     const latest = latestVersion(doc);
     const diff = latest ? diffVersions(latest.rules, draftRules(doc)) : null;
-    const next = published(doc, at);
+    const next = published(doc, at, roster);
+    const kept = latestVersion(next);
+    const consent = kept ? versionConsent(kept) : null;
     return {
       doc: next,
       result: {
@@ -507,6 +518,9 @@ async function publish(store: AgreementStore) {
         version: next.meta.version,
         publishedAt: at,
         changes: diff && !diffIsEmpty(diff) ? diff : null,
+        proposal: consent?.proposal ?? false,
+        fullyConsented: consent?.fullyConsented ?? 0,
+        rules: doc.rules.length,
       },
     };
   });
@@ -519,7 +533,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Publish the agreement: snapshot the rules (with the team name and description) as the next version, as the page's Publish does. Refused when nothing changed since the latest version, or with no rules; allowed once for a charter published before versions were kept (needsSnapshot), to keep its first snapshot. Returns {published: true, version, publishedAt, changes: null | {added, removed, reworded, recategorised, redescribed} (against the previous version)}, or {published: false, reason: 'nothing_changed' (with version) | 'no_rules'}.",
+    "Publish the agreement: snapshot the rules (with the team name and description) as the next version, as the page's Publish does. Each rule's consent counts and the roster's size are kept with it. Publishing doesn't wait for consent: a version where some rule lacks everyone's consent is kept as a proposal (tell the user so). Refused when nothing changed since the latest version, or with no rules; allowed once for a charter published before versions were kept (needsSnapshot), to keep its first snapshot. Returns {published: true, version, publishedAt, changes: null | {added, removed, reworded, recategorised, redescribed} (against the previous version), proposal, fullyConsented, rules}, or {published: false, reason: 'nothing_changed' (with version) | 'no_rules'}.",
   paramsSchema: z.object({}),
   handler: async () => publish(browserStore),
   mcpHandler: async (_params, ctx) => publish(serverStore(ctx.userId)),

@@ -499,7 +499,8 @@ export function WorkingAgreementClient() {
     undoable({
       label: `Published v${next}`,
       apply: () => {
-        write((d) => (canPublish(d) ? published(d, at) : d));
+        // Each rule's consent goes with it: without everyone's, it is kept as a proposal.
+        write((d) => (canPublish(d) ? published(d, at, roster) : d));
         record(WORKING_AGREEMENT_ACTIONS.CHARTER_PUBLISHED, {
           version: next,
           ruleCount: doc.rules.length,
@@ -823,6 +824,7 @@ export function WorkingAgreementClient() {
           <SectionCard title="Publish and versions" icon={Send}>
             <VersionsPanel
               doc={doc}
+              roster={roster}
               onTeamName={(name) => setMeta("teamName", name)}
               onDescription={(description) => setMeta("description", description)}
               onPublish={publish}

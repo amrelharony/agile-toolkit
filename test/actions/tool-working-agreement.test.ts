@@ -300,6 +300,61 @@ describe("rules, consent, check-ins and publish", () => {
     expect(listed.unpublishedChanges).toBe(false);
   });
 
+  it("keeps each rule's consent with a version, and says when it is a proposal", async () => {
+    const { id } = await call<{ id: string }>("add_rule", {
+      category: "work",
+      text: "One",
+      agreedBy: ["alice"],
+    });
+    expect(await call("publish")).toMatchObject({
+      published: true,
+      version: 1,
+      proposal: true,
+      fullyConsented: 0,
+      rules: 1,
+    });
+    expect(doc().versions?.[0]).toMatchObject({
+      rosterSize: 2,
+      rules: [{ consent: { consented: 1, concerns: 0, objections: 0, of: 2 } }],
+    });
+    await call("set_consent", { ruleId: id, name: "sam", vote: "concern" });
+    await call("update_rule", { ruleId: id, description: "Why" });
+    expect(await call("publish")).toMatchObject({
+      published: true,
+      version: 2,
+      proposal: false,
+      fullyConsented: 1,
+    });
+    const listed = await call<{ versions: { version: number; consent: unknown }[] }>("list_state");
+    expect(listed.versions.map((v) => [v.version, v.consent])).toEqual([
+      [1, { rosterSize: 2, fullyConsented: 0, proposal: true }],
+      [2, { rosterSize: 2, fullyConsented: 1, proposal: false }],
+    ]);
+  });
+
+  it("says nothing about consent for a version published before it was kept", async () => {
+    useWorkspaceStore.setState({
+      workingAgreements: [
+        {
+          id: WA_ID,
+          rules: [{ id: "r1", category: "work", text: "One", agreedBy: ["Alice", "Sam"] }],
+          meta: { version: 1, publishedAt: "2026-09-12T10:00:00.000Z" },
+          versions: [
+            {
+              version: 1,
+              publishedAt: "2026-09-12T10:00:00.000Z",
+              rules: [{ id: "r1", category: "work", text: "One" }],
+            },
+          ],
+        },
+      ],
+    });
+    const listed = await call<{ versions: { version: number; consent: unknown }[] }>("list_state");
+    expect(listed.versions).toEqual([
+      { version: 1, publishedAt: "2026-09-12T10:00:00.000Z", rules: 1, consent: null },
+    ]);
+  });
+
   it("reads a charter published before versions were kept as needing a snapshot, not as changed", async () => {
     useWorkspaceStore.setState({
       workingAgreements: [

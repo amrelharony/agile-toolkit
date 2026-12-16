@@ -1148,12 +1148,23 @@ export interface CharterCheckIn {
   note?: string;
 }
 
+/** How the team had answered a rule when its version was published: counts, no names. */
+export interface CharterVersionConsent {
+  consented: number;
+  concerns: number;
+  objections: number;
+  /** Who it needed an answer from: the roster then, plus anyone else who answered. */
+  of: number;
+}
+
 /** A rule as it read in a published version. */
 export interface CharterVersionRule {
   id: string;
   category: CharterRuleCategory;
   text: string;
   description?: string;
+  /** Its answers when published; absent on versions published before they were kept. */
+  consent?: CharterVersionConsent;
 }
 
 /** A published version of the agreement, kept so versions can be compared. */
@@ -1163,6 +1174,8 @@ export interface CharterVersion {
   teamName?: string;
   description?: string;
   rules: CharterVersionRule[];
+  /** The roster's size when published; absent on versions published before consent was kept. */
+  rosterSize?: number;
 }
 
 export interface WorkingAgreement {

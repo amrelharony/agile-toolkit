@@ -159,7 +159,7 @@ describe("reading a stored agreement", () => {
     const doc = normalizeAgreement(old);
     expect(doc.meta).toEqual({ version: 0 });
     expect(agreementVerdict(doc, [])).toMatch(/^1 rule, not published yet;/);
-    expect(published(doc, PUBLISHED).meta.version).toBe(1);
+    expect(published(doc, PUBLISHED, ROSTER).meta.version).toBe(1);
     // Read twice, it stays the same.
     expect(normalizeAgreement(doc)).toEqual(doc);
     // One the page published keeps its number, with or without snapshots.
@@ -407,13 +407,13 @@ describe("published versions", () => {
   it("publishes a numbered snapshot and has nothing new to publish until something changes", () => {
     expect(hasUnpublishedChanges(emptyAgreement())).toBe(false);
     expect(hasUnpublishedChanges(base)).toBe(true);
-    const v1 = published(base, "2026-10-01T10:00:00.000Z");
+    const v1 = published(base, "2026-10-01T10:00:00.000Z", ROSTER);
     expect(v1.meta).toEqual({
       version: 1,
       teamName: "Team",
       publishedAt: "2026-10-01T10:00:00.000Z",
     });
-    expect(v1.versions?.[0]).toEqual(snapshotOf(base, "2026-10-01T10:00:00.000Z"));
+    expect(v1.versions?.[0]).toEqual(snapshotOf(base, "2026-10-01T10:00:00.000Z", ROSTER));
     expect(hasUnpublishedChanges(v1)).toBe(false);
     expect(hasUnpublishedChanges({ ...v1, meta: { ...v1.meta, teamName: "Squad" } })).toBe(true);
     expect(hasUnpublishedChanges({ ...v1, rules: [...v1.rules].reverse() })).toBe(true);
@@ -429,7 +429,7 @@ describe("published versions", () => {
       `2 rules in v3 (published ${dayLabel(PUBLISHED)}, before versions were kept: publish once to keep a snapshot)`
     );
     expect(verdict).not.toContain("changes not yet published");
-    const v4 = published(old, "2026-10-01T10:00:00.000Z");
+    const v4 = published(old, "2026-10-01T10:00:00.000Z", ROSTER);
     expect(v4.meta.version).toBe(4);
     expect(needsSnapshot(v4)).toBe(false);
     expect(canPublish(v4)).toBe(false);
@@ -442,7 +442,8 @@ describe("published versions", () => {
     for (let i = 0; i < VERSION_CAP + 3; i++) {
       doc = published(
         { ...doc, rules: [rule(`r${i}`, `Rule ${i}`)] },
-        `2026-01-01T00:00:${String(i).padStart(2, "0")}Z`
+        `2026-01-01T00:00:${String(i).padStart(2, "0")}Z`,
+        ROSTER
       );
     }
     expect(doc.versions).toHaveLength(VERSION_CAP);
@@ -684,6 +685,50 @@ describe("the page", () => {
     expect(stored().versions?.map((v) => v.version)).toEqual([1]);
   });
 
+  it("says before publishing that a version without everyone's consent is a proposal, and labels it", () => {
+    seed({ rules: [rule("r1", "One", { agreedBy: ["Ann"] })] });
+    renderPage();
+    expect(
+      screen.getByText(
+        "Snapshots the rules as v1, so later versions can be compared with it. Not every rule has everyone's consent yet, so v1 will be kept as a proposal."
+      )
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Publish v1" }));
+    expect(stored().versions?.[0]).toMatchObject({
+      rosterSize: 2,
+      rules: [{ consent: { consented: 1, concerns: 0, objections: 0, of: 2 } }],
+    });
+    expect(screen.getByRole("list", { name: "Published versions" })).toHaveTextContent(
+      "v1 · 22 Oct 2026 · 1 rule · Proposal: 0 of 1 rule had everyone's consent"
+    );
+  });
+
+  it("labels a version everyone agreed to, and nothing on one from before consent was kept", () => {
+    seed({
+      rules: [rule("r1", "One, reworded", { agreedBy: ["Ann", "Sam"] })],
+      meta: { version: 1, publishedAt: PUBLISHED },
+      versions: [
+        {
+          version: 1,
+          publishedAt: PUBLISHED,
+          rules: [{ id: "r1", category: "work", text: "One" }],
+        },
+      ],
+    });
+    renderPage();
+    expect(
+      screen.getByText("Snapshots the rules as v2; v1 stays to compare with.")
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Publish v2" }));
+    const items = within(screen.getByRole("list", { name: "Published versions" })).getAllByRole(
+      "listitem"
+    );
+    expect(items.map((li) => li.textContent)).toEqual([
+      "v2 · 22 Oct 2026 · 1 rule · Agreed: the rule had everyone's consent",
+      `v1 · ${dayLabel(PUBLISHED, true)} · 1 rule`,
+    ]);
+  });
+
   it("exports the charter as Markdown", () => {
     const ex = buildExample(TODAY);
     const md = agreementMarkdown(normalizeAgreement(ex.doc), ex.roster, {
@@ -696,6 +741,14 @@ describe("the page", () => {
     );
     expect(md).toContain("| Date | Version | Sprint | Working | Adherence |");
     expect(md).toContain("| v2 | Sprint 14 | 4 of 5 | 80% |");
+    // Sam's objection to cameras made both of the example's versions proposals.
+    const [v1, v2] = ex.doc.versions ?? [];
+    expect(md).toContain(
+      `- v2, ${dayLabel(v2.publishedAt, true)}: 5 rules (Proposal: 4 of 5 rules had everyone's consent)`
+    );
+    expect(md).toContain(
+      `- v1, ${dayLabel(v1.publishedAt, true)}: 4 rules (Proposal: 3 of 4 rules had everyone's consent)`
+    );
     expect(md).toContain("## Changes since v2");
     expect(md).toContain("- Added: Blameless write-up within two days of an incident");
     expect(agreementMarkdown(emptyAgreement(), [])).toContain("No rules agreed yet.");

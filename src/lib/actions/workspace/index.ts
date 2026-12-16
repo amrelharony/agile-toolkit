@@ -2224,8 +2224,25 @@ const CharterVersionSchema = z.object({
       category: CharterRuleCategorySchema,
       text: z.string(),
       description: z.string().optional(),
+      consent: z
+        .object({
+          consented: z.number().int().min(0),
+          concerns: z.number().int().min(0),
+          objections: z.number().int().min(0),
+          of: z.number().int().min(0),
+        })
+        .optional()
+        .describe(
+          "The rule's answers when published (counts; of = the roster then plus anyone else who answered)."
+        ),
     })
   ),
+  rosterSize: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe("The roster's size when published; absent on versions from before consent was kept."),
 });
 
 const WorkingAgreementSchema = z.object({

@@ -413,7 +413,7 @@ export const GUIDES: ToolGuide[] = [
       "Open a rule's Consent and answer for each teammate: Consent, Concern (with a note) or Object.",
       "Every month or so, mark each rule Working, Partly or Not working on its card, then under Check-in round set the Day and click Save check-in round.",
       "Adherence by check-in charts the saved rounds from two, a rule partly working counting as half; its Advanced analysis adds a trend test from six.",
-      "Under Publish and versions, add the team name and click Publish vN to keep the rules as a version. Compare … with … shows any two versions or the draft.",
+      "Under Publish and versions, add the team name and click Publish vN to keep the rules as a version, or as a proposal when not every rule has everyone's consent. Compare … with … shows any two versions or the draft.",
     ],
     tips: [
       "Keep it short. Five to ten rules people remember beat thirty nobody reads.",

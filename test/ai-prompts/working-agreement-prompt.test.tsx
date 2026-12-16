@@ -255,7 +255,8 @@ describe("the page's prompt", () => {
   it("says the charter is published, with changes since, as the verdict does", () => {
     const doc = published(
       { ...emptyAgreement(), rules: [rule("r1", "One")], meta: { version: 0 } },
-      PUBLISHED_AT
+      PUBLISHED_AT,
+      []
     );
     const changed = { ...doc, rules: [...doc.rules, rule("r2", "Two")] };
     seed(changed);
@@ -275,7 +276,8 @@ describe("the page's prompt", () => {
   it("says a published charter with no changes since as the verdict does", () => {
     const doc = published(
       { ...emptyAgreement(), rules: [rule("r1", "One"), rule("r2", "Two")], meta: { version: 0 } },
-      PUBLISHED_AT
+      PUBLISHED_AT,
+      []
     );
     seed(doc);
     renderPage();
