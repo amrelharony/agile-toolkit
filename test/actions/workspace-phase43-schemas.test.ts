@@ -55,6 +55,7 @@ import {
   type Improvement,
   type Kickoff,
   type ProductCanvas,
+  type ProductMetric,
   type Workspace,
   WORKFLOW_DEFINITION_KIND,
 } from "@/lib/stores/workspace-types";
@@ -1138,6 +1139,39 @@ describe("P2.5 product metrics", () => {
     for (const date of ["2026-02-30", "2026-13-01", "Monday"]) {
       rejects(T, { ...PRODUCT_METRIC, readings: [{ id: "r", date, value: 1 }] });
     }
+    rejects(T, {
+      ...PRODUCT_METRIC,
+      readings: [{ id: "r", date: "2026-01-01", value: 1, origin: "guess" }],
+    });
+  });
+
+  it("keep each reading's origin through a write, a new one with none typed (T145)", async () => {
+    const readings = [
+      { id: "r1", date: "2026-11-02", value: 1 },
+      { id: "r2", date: "2026-11-09", value: 2, origin: "typed" },
+      { id: "r3", date: "2026-11-16", value: 3, origin: "nps-90d" },
+    ];
+    const { id } = (await create(T, metric("m", { id: undefined, readings }))) as { id: string };
+    const stored = useWorkspaceStore.getState().productMetrics!.find((m) => m.id === id)!;
+    expect(stored.readings.map((r) => r.origin)).toEqual(["typed", "typed", "nps-90d"]);
+    // A row saved before origins were kept: its reading stays as it is.
+    const old = {
+      ...metric("metric_old", { readings: [{ id: "old", date: "2026-10-01", value: 9 }] }),
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const row = (await update(T, "productMetrics", old, {
+      readings: [
+        { id: "old", date: "2026-10-01", value: 9 },
+        { id: "new", date: "2026-11-23", value: 4 },
+        { id: "src", date: "2026-11-30", value: 5, origin: "nps-90d" },
+      ],
+    })) as unknown as ProductMetric;
+    expect(row.readings.map((r) => [r.id, r.origin])).toEqual([
+      ["old", undefined],
+      ["new", "typed"],
+      ["src", "nps-90d"],
+    ]);
   });
 
   it("keep readings oldest first, one per day, the later one winning", async () => {

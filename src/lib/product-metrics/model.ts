@@ -30,9 +30,11 @@ import {
   type MetricDirection,
   type MetricReading,
   type MetricRole,
+  type MetricSourceId,
   type ProductMetric,
 } from "@/lib/stores/workspace-types";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
+import { SOURCE_INFO } from "@/lib/ebm/source-info";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { krProgress } from "@/lib/okrs/progress";
 import { HYPOTHESIS_UNIT_MAX, formatMetric, isDay } from "@/lib/hypotheses/model";
@@ -260,6 +262,32 @@ export function trendText(t: MetricTrend): string {
 export function latestText(m: Pick<ProductMetric, "readings" | "unit">): string {
   const r = latestReading(m);
   return r ? formatMetric(r.value, m.unit) : "no reading yet";
+}
+
+/** The toolkit source a reading was read from, or null (typed, or its origin not recorded). */
+export function readingSource(r: Pick<MetricReading, "origin">): MetricSourceId | null {
+  const o = r.origin;
+  return typeof o === "string" && o !== "typed" && Object.hasOwn(SOURCE_INFO, o)
+    ? (o as MetricSourceId)
+    : null;
+}
+
+/**
+ * Where a reading came from, in words, wherever a typed reading could be
+ * taken for a toolkit one: "from NPS & CSAT" for one read from a source;
+ * on a metric that reads a source, "typed", or "origin not recorded" for
+ * one saved before readings kept their origin. null on a metric with no
+ * source for a reading not read from one: its readings are typed, and
+ * there is nothing to tell apart.
+ */
+export function readingOriginText(
+  m: Pick<ProductMetric, "source">,
+  r: Pick<MetricReading, "origin">
+): string | null {
+  const source = readingSource(r);
+  if (source) return `from ${SOURCE_INFO[source].tool}`;
+  if (!m.source) return null;
+  return r.origin === "typed" ? "typed" : "origin not recorded";
 }
 
 /** Whole days from `from` to `to` (YYYY-MM-DD), or null. */

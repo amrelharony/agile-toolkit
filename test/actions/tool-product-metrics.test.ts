@@ -117,6 +117,8 @@ describe("add_reading", () => {
     });
     expect(again.replaced).toBe(true);
     expect(metrics()[0].readings.map((x) => x.value)).toEqual([10, 13]);
+    // T145: an agent's reading is typed; the one saved before origins were kept has none.
+    expect(metrics()[0].readings.map((x) => x.origin)).toEqual([undefined, "typed"]);
     await expect(
       run("tool.product_metrics.add_reading", {
         metricId: "metric_a",
@@ -173,6 +175,7 @@ describe("add_funnel_period", () => {
       leakiest: "activation",
     });
     expect(metrics().map((m) => m.readings[0]?.value)).toEqual([100, 30]);
+    expect(metrics().map((m) => m.readings[0]?.origin)).toEqual(["typed", "typed"]);
   });
 
   it("needs Acquisition and another stage, each with a metric", async () => {

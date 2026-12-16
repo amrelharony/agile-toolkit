@@ -322,12 +322,13 @@ export function EbmDashboardClient() {
     done(`Saved “${merged.name}”.`);
   };
 
+  /** Add a reading: typed, or with `source` the toolkit's, which the reading keeps as its origin. */
   const addReading = (m: ProductMetric, values: ReadingValues, source?: MetricSourceId) => {
     const base = currentMetrics().find((x) => x.id === m.id);
     if (!base) return;
     const { metric, replaced, kept } = withReading(
       base,
-      { id: `${READING_ID_PREFIX}${nanoid(8)}`, ...values },
+      { id: `${READING_ID_PREFIX}${nanoid(8)}`, ...values, origin: source ?? "typed" },
       new Date().toISOString()
     );
     if (!kept) return setProblem(READING_TOO_OLD);
@@ -352,7 +353,7 @@ export function EbmDashboardClient() {
       left,
     } = withReadings(
       before,
-      rs.map((r) => ({ id: `${READING_ID_PREFIX}${nanoid(8)}`, ...r })),
+      rs.map((r) => ({ id: `${READING_ID_PREFIX}${nanoid(8)}`, ...r, origin: "typed" as const })),
       new Date().toISOString()
     );
     if (kept === 0) return setProblem(READING_TOO_OLD);

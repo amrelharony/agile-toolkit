@@ -5564,6 +5564,12 @@ const ProductMetricSchema = z.object({
         date: CalendarDay,
         value: z.number().finite(),
         note: z.string().max(TOOL_TEXT_MAX.short).optional(),
+        origin: z
+          .enum(["typed", ...METRIC_SOURCE_IDS])
+          .optional()
+          .describe(
+            "Where it came from: typed (by a person or an agent), or the toolkit source it was read from. Keep it as read. A new reading without one is stored as typed; a reading saved before origins were kept has none."
+          ),
       })
     )
     .max(KR_CHECK_IN_CAP)
@@ -5574,13 +5580,21 @@ const ProductMetricSchema = z.object({
   updatedAt: StampedAt,
 }) as unknown as z.ZodType<ProductMetric>;
 
-/** Times stamped, and the readings oldest first, one per day: the later one on a day wins. */
+/**
+ * Times stamped, and the readings oldest first, one per day: the later one
+ * on a day wins. A reading new to the row with no origin is typed (an
+ * agent wrote it); one the row already holds keeps what it has.
+ */
 function prepareProductMetric(
   next: ProductMetric,
   current: ProductMetric | undefined
 ): ProductMetric {
+  const held = new Set((current?.readings ?? []).map((r) => r.id));
   const byDay = new Map<string, ProductMetric["readings"][number]>();
-  for (const reading of next.readings) byDay.set(reading.date, reading);
+  for (const reading of next.readings) {
+    const typed = !reading.origin && !held.has(reading.id);
+    byDay.set(reading.date, typed ? { ...reading, origin: "typed" } : reading);
+  }
   const readings = Array.from(byDay.values()).sort((a, b) =>
     a.date < b.date ? -1 : a.date > b.date ? 1 : 0
   );
