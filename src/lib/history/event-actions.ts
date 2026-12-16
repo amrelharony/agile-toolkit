@@ -909,6 +909,7 @@ export const AI_FEATURE_SPEC_ACTIONS = {
 export const HALLUCINATION_ACTIONS = {
   HALLUCINATION_LOGGED: "hallucination_logged",
   HALLUCINATION_RESOLVED: "hallucination_resolved", // milestone
+  HALLUCINATION_REOPENED: "hallucination_reopened",
   HALLUCINATION_REMOVED: "hallucination_removed",
   HALLUCINATION_RESET: "hallucination_reset",
 } as const;
