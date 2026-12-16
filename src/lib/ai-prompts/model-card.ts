@@ -3,11 +3,16 @@ import { buildPreamble, sanitizePromptCell, wrapUserContent } from "./prompt-uti
 import type { ModelCard, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 
-export function generateModelCardPrompts(data: { items: ModelCard[] }, workspace?: Workspace | null): PromptDefinition[] {
+export function generateModelCardPrompts(
+  data: { items: ModelCard[] },
+  workspace?: Workspace | null
+): PromptDefinition[] {
   if (data.items.length === 0) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
-  // All five card fields are user-typed long-form descriptions —
-  // sanitize each cell and wrap the joined block.
+  // All six card fields are user-typed long-form descriptions —
+  // sanitize each cell and wrap the joined block. Training data is among
+  // them: the preamble says cards document it, and a review that could not
+  // see it would call it missing.
   const body = wrapUserContent(
     data.items
       .slice(0, 5)
@@ -15,11 +20,12 @@ export function generateModelCardPrompts(data: { items: ModelCard[] }, workspace
         (c) =>
           `### ${sanitizePromptCell(c.modelName, 80)}\n` +
           `- Use: ${sanitizePromptCell(c.intendedUse ?? "—", 300)}\n` +
+          `- Training data: ${sanitizePromptCell(c.trainingData ?? "—", 300)}\n` +
           `- Eval: ${sanitizePromptCell(c.evaluation ?? "—", 300)}\n` +
           `- Limitations: ${sanitizePromptCell(c.limitations ?? "—", 300)}\n` +
-          `- License: ${sanitizePromptCell(c.license ?? "—", 200)}`,
+          `- License: ${sanitizePromptCell(c.license ?? "—", 200)}`
       )
-      .join("\n\n"),
+      .join("\n\n")
   );
   return [
     {
@@ -27,8 +33,12 @@ export function generateModelCardPrompts(data: { items: ModelCard[] }, workspace
       title: "Model Card Completeness",
       description: "Identify gaps and missing risk disclosures across model cards.",
       prompt:
-        buildPreamble("Model Card Builder", "It documents each model's intended use, training data, evaluation, limitations, and license.") +
-        `## Cards\n\n${body}\n` + context +
+        buildPreamble(
+          "Model Card Builder",
+          "It documents each model's intended use, training data, evaluation, limitations, and license."
+        ) +
+        `## Cards\n\n${body}\n` +
+        context +
         `\n## Questions\n\n` +
         `1. Which cards are missing critical information (esp. limitations / biases)?\n` +
         `2. Are intended-use statements specific enough to prevent misuse?\n` +
