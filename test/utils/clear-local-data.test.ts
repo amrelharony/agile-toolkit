@@ -289,6 +289,37 @@ describe("clearLocalWorkspaceData", () => {
     uninstall();
   });
 
+  it("a late message keeps the history other tabs logged after the clear", async () => {
+    const { installLocalDataChannelListener, LOCAL_DATA_CHANNEL, useHistoryStore } = await load();
+    const clearedAt = Date.now() - 5 * 60_000;
+    // This tab, frozen since before the clear, still holds the owner's event.
+    useHistoryStore.getState().addEvents([{ ...event("owner-old"), userId: "owner-1" }]);
+    // Since the clear, a visitor logged an event in another tab. The stored
+    // log holds it (next to the owner's event, written back by this tab);
+    // this tab missed the storage event while it was frozen.
+    const since = {
+      ...event("visitor-new"),
+      occurredAt: new Date(clearedAt + 60_000).toISOString(),
+    };
+    const stored = JSON.parse(localStorage.getItem("agile-toolkit:history")!) as {
+      state: { events: HistoryEvent[] };
+    };
+    stored.state.events.push(since);
+    localStorage.setItem("agile-toolkit:history", JSON.stringify(stored));
+
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const uninstall = installLocalDataChannelListener();
+    new FakeBroadcastChannel(LOCAL_DATA_CHANNEL).postMessage({ type: "cleared", at: clearedAt });
+
+    // The owner's event goes; the visitor's stays, for the other tabs too.
+    const after = JSON.parse(localStorage.getItem("agile-toolkit:history")!) as {
+      state: { events: HistoryEvent[] };
+    };
+    expect(after.state.events.map((e) => e.clientEventId)).toEqual(["visitor-new"]);
+    expect(useHistoryStore.getState().events.map((e) => e.clientEventId)).toEqual(["visitor-new"]);
+    uninstall();
+  });
+
   it("when another tab restores a backup, forgets what Amr holds in mind before the reload", async () => {
     const { installLocalDataChannelListener, LOCAL_DATA_CHANNEL } = await load();
     const { MEMORY_KEY } = await import("@/lib/agent/mascot/memory");
