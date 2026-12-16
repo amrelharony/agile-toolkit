@@ -114,7 +114,7 @@ function makeCloud() {
       }
       if (table === "user_entities") {
         if (state.readFails) return { data: null, error: { message: "Failed to fetch" } };
-        const rows = [...entities.values()]
+        const rows = Array.from(entities.values())
           .filter((r) => r.kind === filters.kind)
           .filter((r) => gtId === null || r.entity_id > gtId)
           .sort((a, b) => (a.entity_id < b.entity_id ? -1 : 1))
@@ -578,7 +578,7 @@ describe("the stored baseline", () => {
     // ...and replaced, not merged, when another user stores theirs.
     saveEntityBaseline(STORY, "owner-2", new Map([["s2", { u: 2, h: "def" }]]), () => true);
     expect(loadEntityBaseline(STORY, "owner-1")).toBeNull();
-    expect([...loadEntityBaseline(STORY, "owner-2")!.keys()]).toEqual(["s2"]);
+    expect(Array.from(loadEntityBaseline(STORY, "owner-2")!.keys())).toEqual(["s2"]);
   });
 
   it("keeps another tab's later acknowledgement of an entity over this tab's older one", () => {
