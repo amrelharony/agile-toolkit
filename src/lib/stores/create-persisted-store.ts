@@ -1,5 +1,6 @@
 import { create, type StateCreator } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { otherTabsFollower, type OtherTabsFollower } from "./follow-other-tabs";
 import { reportStorageWriteFailure } from "./storage-health";
 
 export interface PersistedStoreActions {
@@ -17,6 +18,12 @@ export interface PersistedStoreActions {
  * `allowedKeys` is the same whitelist `importJSON` uses — a poisoned
  * cloud row that injects unknown keys gets filtered out instead of
  * silently corrupting the in-memory store.
+ *
+ * `otherTabs` keeps the store in step with this browser's other tabs
+ * (follow-other-tabs.ts). Another tab's save applied here is not a local
+ * edit, so it doesn't mark the blob dirty: the tab that saved it pushes it,
+ * or records it when sync is off. And a row this browser pushed is read
+ * back from localStorage, not applied (blob-adapter.ts, `thisBrowser`).
  */
 function registerForCloudSync(
   storeKey: string,
@@ -25,7 +32,8 @@ function registerForCloudSync(
     getState: () => unknown;
     setState: (next: unknown) => void;
     subscribe: (cb: () => void) => () => void;
-  }
+  },
+  otherTabs: OtherTabsFollower
 ): void {
   if (typeof window === "undefined") return;
   void import("@/lib/sync/register").then(({ registerBlobStore }) => {
@@ -58,7 +66,15 @@ function registerForCloudSync(
         }
         store.setState(cleaned);
       },
-      subscribe: (onChange) => store.subscribe(onChange),
+      subscribe: (onChange) =>
+        store.subscribe(() => {
+          if (!otherTabs.applying) onChange();
+        }),
+      thisBrowser: {
+        inStep: () => otherTabs.inStep,
+        readStored: () => otherTabs.readAgain(),
+        stored: () => otherTabs.stored(),
+      },
     });
   });
   // Silently swallow import failures so the store still works when the
@@ -118,6 +134,8 @@ export function createPersistedStore<T extends object>(
 ) {
   const storeKey = `agile-toolkit:${name}`;
   const allowedKeys = new Set(Object.keys(initialState));
+  // Another tab's saves of this key, read into this store as they land.
+  const otherTabs = otherTabsFollower(storeKey);
 
   const store = create<T & PersistedStoreActions>()(
     persist(
@@ -189,6 +207,9 @@ export function createPersistedStore<T extends object>(
               }
             },
             setItem: (k: string, v: string) => {
+              // Another tab's save (or removal) being applied: storage
+              // already holds it, and writing would undo a removal.
+              if (otherTabs.applying) return;
               try {
                 localStorage.setItem(k, v);
               } catch (err) {
@@ -199,6 +220,7 @@ export function createPersistedStore<T extends object>(
                 );
                 reportStorageWriteFailure();
               }
+              otherTabs.wrote(v);
             },
             removeItem: (k: string) => {
               try {
@@ -222,8 +244,10 @@ export function createPersistedStore<T extends object>(
       getState: () => unknown;
       setState: (next: unknown) => void;
       subscribe: (cb: () => void) => () => void;
-    }
+    },
+    otherTabs
   );
+  otherTabs.follow(store);
 
   return store;
 }
