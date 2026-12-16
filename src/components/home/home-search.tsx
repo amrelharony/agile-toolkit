@@ -40,7 +40,8 @@ function ResultLink({ tool, shelfNote = false }: { tool: ToolDefinition; shelfNo
  * Inline tool search on the home page — the same synonym-aware ranking as
  * the Ctrl/Cmd+K palette, without having to know the shortcut. Hits from the
  * "More tools" shelf are listed under their own heading unless the visitor
- * has turned "Show all tools" on; a tool's whole name or id lists it first,
+ * has turned "Show all tools" on; a tool's whole name, id or alias
+ * (TOOL_ALIASES in lib/search/tool-search, such as "A/B") lists it first,
  * whatever its shelf.
  */
 export function HomeSearch() {
