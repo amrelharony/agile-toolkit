@@ -12,11 +12,13 @@ import { todayLocalISO } from "@/lib/utils/formatters";
  * showed cents. All of them now go through one formatter (formatCostUsd,
  * the one the AI run panel uses for the same runs): sub-cent amounts keep
  * their digits, and only under a tenth of a cent does it say "<$0.001".
- * The projection also says how many days of spend it extrapolates from.
+ * The projection also says how many days of spend it extrapolates from,
+ * and the JSON download carries the monthly budget.
  */
 
 const seen = vi.hoisted(() => ({
   tooltipFormatter: null as null | ((v: unknown) => unknown),
+  exportJson: undefined as unknown,
 }));
 
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
@@ -26,7 +28,10 @@ vi.mock("@/components/shared/ai-prompt-generator", () => ({
   AiPromptGenerator: () => null,
 }));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: () => null,
+  ExportButton: (p: { jsonData?: unknown }) => {
+    seen.exportJson = p.jsonData;
+    return null;
+  },
 }));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: () => {} }),
@@ -84,6 +89,7 @@ const type = (label: string, value: string) =>
 
 beforeEach(() => {
   seen.tooltipFormatter = null;
+  seen.exportJson = undefined;
   useWorkspaceStore.setState({ tokenSpend: [] });
 });
 
@@ -179,5 +185,18 @@ describe("Token-Cost Tracker: the projection says what it's based on", () => {
     render(<TokenCostTrackerClient />);
     expect(kpi("Projected next 30d")).toBe("$0");
     expect(projectionNote()).toBeNull();
+  });
+});
+
+describe("Token-Cost Tracker: the JSON download carries the monthly budget", () => {
+  it("exports the budget beside the exact entries", () => {
+    const items = [row("a", 0.0007), row("b", 0.0011)];
+    useWorkspaceStore.setState({ tokenSpend: items });
+    render(<TokenCostTrackerClient />);
+    const budget = screen.getByLabelText("Monthly budget USD");
+    fireEvent.change(budget, { target: { value: "250" } });
+    fireEvent.blur(budget);
+
+    expect(seen.exportJson).toEqual({ monthlyBudgetUsd: 250, items });
   });
 });

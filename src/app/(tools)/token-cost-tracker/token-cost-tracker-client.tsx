@@ -344,6 +344,10 @@ export function TokenCostTrackerClient() {
     headers: ["Date", "Feature", "Model", "Input tokens", "Output tokens", "Cost USD"],
     rows: list.map((x) => [x.date, x.feature, x.model, x.inputTokens, x.outputTokens, x.costUsd]),
   };
+  // The budget lives in its own settings store, so the bare spend array
+  // left it out (audit E07). The JSON carries it beside the entries, the
+  // same shape the AI prompt reads.
+  const jsonData = { monthlyBudgetUsd: cfg.monthlyBudgetUsd, items: list };
 
   return (
     <ToolPageWrapper
@@ -472,7 +476,7 @@ export function TokenCostTrackerClient() {
                 <ExportButton
                   filename="token-cost"
                   csvData={csvData}
-                  jsonData={list}
+                  jsonData={jsonData}
                   targetRef={exportRef}
                 />
               </>
