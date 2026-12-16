@@ -422,6 +422,26 @@ describe("pairs and fresh company", () => {
     expect(screen.getByText(`Sitting out: ${out}`)).toBeInTheDocument();
   });
 
+  it("names a group of 3 as a group on the page, in history and in the export", async () => {
+    seed(SIX.slice(0, 5), { mode: "pairs" });
+    await mount();
+    fireEvent.click(mixButton());
+    const [round] = state().rounds;
+    const trio = round.groups.findIndex((g) => g.people.length === 3);
+    const pair = round.groups.findIndex((g) => g.people.length === 2);
+    expect(trio).toBeGreaterThanOrEqual(0);
+    expect(
+      screen.getByRole("heading", { name: "Round 1: 1 pair and a group of 3" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: `Group ${trio + 1}` })).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: `Pair ${trio + 1}` })).toBeNull();
+    expect(screen.getByRole("list", { name: `Pair ${pair + 1}` })).toBeInTheDocument();
+    const md = screen.getByTestId("export-team-mixer").textContent ?? "";
+    expect(md).toContain("## Round 1: 1 pair and a group of 3");
+    expect(md).toContain(`- **Group ${trio + 1}:** ${round.groups[trio].people.join(", ")}`);
+    expect(md).not.toContain(`- **Pair ${trio + 1}:**`);
+  });
+
   it("balances by role from the Team page, and shows each person's role", async () => {
     useWorkspaceStore.setState({ teamMembers: ROSTER });
     seed(["Ana", "Bo", "Cy", "Dee"], { mode: "pairs" });
