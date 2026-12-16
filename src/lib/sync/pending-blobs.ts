@@ -19,9 +19,12 @@
  * edit is made, at each push try, and every RENEW_EVERY_MS while the tab's
  * push is under way (waiting on its timer or on the wire), so a push slow to
  * land keeps the hold. Nothing renews it while the tab's sync is stopped or
- * paused, as no push is under way then: such a tab, or one closed before its
- * push landed, can't hold the key for good. Under `agile-toolkit:sync:`, so
- * a backup leaves it out and "Clear data" removes it.
+ * paused, as no push is under way then: such a tab can't hold the key for
+ * good. A page going away (closed, reloaded, or into the back/forward cache)
+ * removes its entries at `pagehide`, so the tabs left take the next row from
+ * another device as usual; a page back from that cache stamps them again at
+ * `pageshow`. Under `agile-toolkit:sync:`, so a backup leaves it out and
+ * "Clear data" removes it.
  */
 
 import { nanoid } from "nanoid";
@@ -45,6 +48,9 @@ const mine = new Map<string, () => boolean>();
 
 /** The one timer renewing this tab's entries, while any push is under way. */
 let renewal: ReturnType<typeof setInterval> | null = null;
+
+/** Whether this page listens for `pagehide` and `pageshow` yet. */
+let listening = false;
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -94,16 +100,54 @@ function stamp(storeKeys: string[]): void {
   write(entries);
 }
 
+/** This tab's entries for `storeKeys` (all of them if omitted), removed. */
+function unstamp(storeKeys?: string[]): void {
+  const entries = read(Date.now());
+  let changed = false;
+  for (const storeKey of storeKeys ?? Object.keys(entries)) {
+    const tabs = entries[storeKey];
+    if (!tabs || !Object.prototype.hasOwnProperty.call(tabs, THIS_TAB)) continue;
+    delete tabs[THIS_TAB];
+    if (Object.keys(tabs).length === 0) delete entries[storeKey];
+    changed = true;
+  }
+  if (changed) write(entries);
+}
+
 /** Stamp again the keys whose push is under way; with none, stop until the next mark. */
 function renew(): void {
   const sending = Array.from(mine.keys()).filter((storeKey) => mine.get(storeKey)?.());
-  if (sending.length > 0) stamp(sending);
-  else stopRenewal();
+  if (sending.length === 0) {
+    stopRenewal();
+    return;
+  }
+  stamp(sending);
+  startRenewal();
+}
+
+function startRenewal(): void {
+  if (renewal === null) renewal = setInterval(renew, RENEW_EVERY_MS);
 }
 
 function stopRenewal(): void {
   if (renewal !== null) clearInterval(renewal);
   renewal = null;
+}
+
+/**
+ * Closed, reloaded or into the back/forward cache: no answer to a push will
+ * be handled here now. Left in place, the entries held the key for up to
+ * PENDING_FOR_MS more, and a tab left behind skipped a row another device
+ * wrote meanwhile and never fetched it again until its next pull.
+ */
+function onPageHide(): void {
+  stopRenewal();
+  unstamp();
+}
+
+/** Back from the back/forward cache, with the same edits still to send. */
+function onPageShow(event: PageTransitionEvent): void {
+  if (event.persisted) renew();
 }
 
 /**
@@ -115,7 +159,12 @@ export function markBlobPending(storeKey: string, sending: () => boolean): void 
   if (typeof window === "undefined") return;
   mine.set(storeKey, sending);
   stamp([storeKey]);
-  if (renewal === null) renewal = setInterval(renew, RENEW_EVERY_MS);
+  startRenewal();
+  if (!listening) {
+    listening = true;
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
+  }
 }
 
 /** This tab has nothing left to push for `storeKey`. */
@@ -123,12 +172,7 @@ export function clearBlobPending(storeKey: string): void {
   if (typeof window === "undefined") return;
   mine.delete(storeKey);
   if (mine.size === 0) stopRenewal();
-  const entries = read(Date.now());
-  const tabs = entries[storeKey];
-  if (!tabs || !Object.prototype.hasOwnProperty.call(tabs, THIS_TAB)) return;
-  delete tabs[THIS_TAB];
-  if (Object.keys(tabs).length === 0) delete entries[storeKey];
-  write(entries);
+  unstamp([storeKey]);
 }
 
 /** Another tab of this browser holds an edit to `storeKey` not pushed yet. */

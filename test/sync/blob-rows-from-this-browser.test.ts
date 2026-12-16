@@ -48,6 +48,8 @@ interface Slow {
   select?: Promise<void>;
   /** An upsert reaches the server, and answers, only when this resolves. */
   upsert?: Promise<void>;
+  /** An upsert lands at once; its answer waits for this. */
+  upsertAnswer?: Promise<void>;
 }
 
 function fakeSupabase(slow: Slow = {}) {
@@ -76,11 +78,13 @@ function fakeSupabase(slow: Slow = {}) {
             return saved;
           };
           const arrives = slow.upsert;
+          const answers = slow.upsertAnswer;
           const saved = arrives ? null : land();
           return {
             select: () => ({
               single: async () => {
                 if (arrives) await arrives;
+                if (answers) await answers;
                 return { data: { updated_at: (saved ?? land()).updated_at }, error: null };
               },
             }),
@@ -710,6 +714,68 @@ describe("another device's row, while another tab holds an edit not sent yet", (
     expect(cloudTitle()).toBe("Mine");
   });
 
+  it("takes the phone's next row once tab A, closed as its push went out, is gone", async () => {
+    phoneSaves({ title: "Phone" });
+    const answer = gate();
+    const a = await openTab({ open: false, fake: fakeSupabase({ upsertAnswer: answer.promise }) });
+    holdPushes(a);
+    await a.mixer.loadMixer();
+    const b = await openTab();
+    await b.sync.flushAllNow();
+    expect(title(b)).toBe("Phone");
+    edit(a, "Mine");
+
+    // Tab A closes: the flush as it unloads sends its push, which lands, but
+    // the page is gone before the answer comes.
+    void a.sync.flushAllNow();
+    await settle();
+    expect(cloudTitle()).toBe("Mine");
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false }));
+
+    // The phone saves a moment later; realtime brings its row to tab B.
+    phoneSaves({ title: "Phone later" });
+    const before = localStorage.getItem(KEY);
+    b.receive(cloudRow());
+    tellOtherTabs(before);
+    expect(title(b)).toBe("Phone later");
+    expect(storedTitle()).toBe("Phone later");
+  });
+
+  it("keeps the edit when tab A comes back from the back/forward cache with its push still out", async () => {
+    const slow: Slow = {};
+    const a = await openTab({ fake: fakeSupabase(slow) });
+    const b = await openTab();
+    await a.sync.flushAllNow();
+    await b.sync.flushAllNow();
+    phoneSaves({ title: "Phone" });
+    // Realtime brings the phone's row to tab A only: tab B's connection had dropped.
+    let before = localStorage.getItem(KEY);
+    a.receive(cloudRow());
+    tellOtherTabs(before);
+    edit(a, "Mine");
+    const lands = gate();
+    slow.upsert = lands.promise;
+    const pushing = a.sync.flushAllNow();
+
+    // Tab A goes into the back/forward cache, and comes back.
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+
+    // Tab B comes to the front: its wake pull reads the phone's row.
+    before = localStorage.getItem(KEY);
+    const pulls = b.selects.length;
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(b.selects.length).toBe(pulls + 1));
+    await settle();
+    tellOtherTabs(before);
+    expect(storedTitle()).toBe("Mine");
+    expect(title(b)).toBe("Mine");
+
+    lands.release();
+    await pushing;
+    expect(cloudTitle()).toBe("Mine");
+  });
+
   it("CONTROL: keeps the edit when tab A's push waits on its own debounce (not held by the test)", async () => {
     phoneSaves({ title: "Phone" });
     const a = await openTab();
@@ -740,7 +806,7 @@ describe("another device's row, while another tab holds an edit not sent yet", (
 
   it("CONTROL: a tab gone before its push went out holds the key only for a while", async () => {
     const a = await editedAfterThePhone();
-    // Long after tab A's last stamp (closed inside its debounce, say).
+    // Long after tab A's last stamp (gone without a pagehide: it crashed, say).
     const { PENDING_FOR_MS } = await import("@/lib/sync/pending-blobs");
     const now = Date.now.bind(Date);
     vi.spyOn(Date, "now").mockImplementation(() => now() + PENDING_FOR_MS);
