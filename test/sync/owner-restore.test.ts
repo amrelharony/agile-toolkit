@@ -13,6 +13,11 @@
  * deleted again. Now both cycles end with the browser and the account equal
  * to the backup.
  *
+ * A tool only the backup had (not open while restoring, no row in the
+ * account) never reached the account, even once opened: hydration isn't an
+ * edit, and a pull that finds no row sends nothing. The restore now lists
+ * it, and its first pull after the reload sends it.
+ *
  * Only the Supabase client is a double: an in-memory user_state /
  * user_entities pair that stamps updated_at like the 0005 trigger.
  */
@@ -35,6 +40,13 @@ const UNOPENED = "agile-toolkit:restore-test-unopened";
 const NEW_TOOL = "agile-toolkit:restore-test-new";
 /** A createPersistedStore-shaped store ({ state, version }) no module loads here. */
 const STORE = "agile-toolkit:restore-test-store";
+/** Only in the backup: not open when restoring, no row in the account; open as the page loads. */
+const ONLY_BACKUP = "agile-toolkit:restore-test-only-backup";
+/** The same, opened once sync is running on the reloaded page. */
+const LATE = "agile-toolkit:restore-test-late";
+/** Only in the backup, and nothing ever registers it: a store kept on this device. */
+const LOCAL = "agile-toolkit:restore-test-local";
+const RESTORED_LIST = "agile-toolkit:sync:restored-blobs";
 
 // ───────── the account (the only double) ─────────
 
@@ -316,6 +328,9 @@ describe("the owner's restore replaces the account, and sync keeps it that way",
       [UNOPENED]: JSON.stringify(["backup U"]),
       [NEW_TOOL]: JSON.stringify(["backup N"]),
       [STORE]: JSON.stringify({ state: { title: "Backup mix" }, version: 0 }),
+      [ONLY_BACKUP]: JSON.stringify(["backup O"]),
+      [LATE]: JSON.stringify(["backup L"]),
+      [LOCAL]: JSON.stringify({ on: true }),
     });
 
     // The dialog's restore: the account first.
@@ -324,6 +339,7 @@ describe("the owner's restore replaces the account, and sync keeps it that way",
       team: (cloud.userState.get(SCALARS_KEY)?.payload as { teamName?: string }).teamName,
       stories: cloud.liveStories(),
     };
+    r.listedAtRestore = (stored(RESTORED_LIST) as string[]).slice().sort();
     r.storedTeamBeforeWrite = (stored(WS_KEY) as { state: { teamName: string } }).state.teamName;
     r.tombstones = cloud.writes.filter((w) => w.deleted).map((w) => w.id);
 
@@ -348,8 +364,10 @@ describe("the owner's restore replaces the account, and sync keeps it that way",
       tool: page.usePersisted<string[]>(TOOL, []),
       unopened: page.usePersisted<string[]>(UNOPENED, []),
       fresh: page.usePersisted<string[]>(NEW_TOOL, []),
+      onlyBackup: page.usePersisted<string[]>(ONLY_BACKUP, []),
     }));
     cleanups.push(hook.unmount, () => page.syncEngine.stop());
+    let late: { result: { current: [string[], unknown] } } | null = null;
 
     const point = () => {
       const s = page.useWorkspaceStore.getState();
@@ -363,6 +381,11 @@ describe("the owner's restore replaces the account, and sync keeps it that way",
         storedTool: stored(TOOL),
         unopened: hook.result.current.unopened[0],
         fresh: hook.result.current.fresh[0],
+        onlyBackup: hook.result.current.onlyBackup[0],
+        storedOnlyBackup: stored(ONLY_BACKUP),
+        late: late?.result.current[0],
+        storedLate: stored(LATE),
+        storedLocal: stored(LOCAL),
       };
     };
     const account = () => ({
@@ -372,10 +395,21 @@ describe("the owner's restore replaces the account, and sync keeps it that way",
       unopened: cloud.userState.get(UNOPENED)?.payload,
       fresh: cloud.userState.get(NEW_TOOL)?.payload ?? null,
       store: cloud.userState.get(STORE)?.payload,
+      onlyBackup: cloud.userState.get(ONLY_BACKUP)?.payload ?? null,
+      late: cloud.userState.get(LATE)?.payload ?? null,
+      local: cloud.userState.get(LOCAL)?.payload ?? null,
     });
 
     r.hydrated = point();
     await startSync(page, cloud.client());
+    // A tool opened once sync runs: it registers, pulls and finds no row.
+    const lateHook = renderHook(() => page.usePersisted<string[]>(LATE, []));
+    late = lateHook;
+    cleanups.push(lateHook.unmount);
+    await act(async () => {
+      await sleep(30);
+      await page.syncEngine.flushAllNow();
+    });
     r.cycle1 = point();
     r.account1 = account();
     await act(async () => {
@@ -385,6 +419,7 @@ describe("the owner's restore replaces the account, and sync keeps it that way",
     });
     r.cycle2 = point();
     r.account2 = account();
+    r.listedAfter = stored(RESTORED_LIST);
   }, 30_000);
 
   afterAll(() => {
@@ -400,6 +435,11 @@ describe("the owner's restore replaces the account, and sync keeps it that way",
     storedTool: unknown;
     unopened: unknown;
     fresh: unknown;
+    onlyBackup: unknown;
+    storedOnlyBackup: unknown;
+    late: unknown;
+    storedLate: unknown;
+    storedLocal: unknown;
   };
   type Account = {
     team: string;
@@ -408,6 +448,9 @@ describe("the owner's restore replaces the account, and sync keeps it that way",
     unopened: unknown;
     fresh: unknown;
     store: unknown;
+    onlyBackup: unknown;
+    late: unknown;
+    local: unknown;
   };
   const cycles = () => [r.cycle1 as Point, r.cycle2 as Point];
   const accounts = () => [r.account1 as Account, r.account2 as Account];
@@ -467,6 +510,32 @@ describe("the owner's restore replaces the account, and sync keeps it that way",
 
   it("sends a tool store's saved copy as its state, as the store syncs it", () => {
     for (const a of accounts()) expect(a.store).toEqual({ title: "Backup mix" });
+  });
+
+  it("lists the values it couldn't vouch for instead of sending them", () => {
+    expect(r.listedAtRestore).toEqual([LATE, LOCAL, ONLY_BACKUP].sort());
+  });
+
+  it("sends a tool only the backup had once it opens after the reload, as the page loads", () => {
+    for (const c of cycles()) {
+      expect(c.onlyBackup).toEqual(["backup O"]);
+      expect(c.storedOnlyBackup).toEqual(["backup O"]);
+    }
+    for (const a of accounts()) expect(a.onlyBackup).toEqual(["backup O"]);
+  });
+
+  it("sends a tool only the backup had once it opens after the reload, with sync running", () => {
+    for (const c of cycles()) {
+      expect(c.late).toEqual(["backup L"]);
+      expect(c.storedLate).toEqual(["backup L"]);
+    }
+    for (const a of accounts()) expect(a.late).toEqual(["backup L"]);
+  });
+
+  it("never sends a value nothing registers, which stays on the list and in this browser", () => {
+    for (const c of cycles()) expect(c.storedLocal).toEqual({ on: true });
+    for (const a of accounts()) expect(a.local).toBeNull();
+    expect(r.listedAfter).toEqual([LOCAL]);
   });
 });
 
@@ -543,6 +612,7 @@ describe("when the owner's restore can't go through", () => {
 
   it("leaves the stores a partial file lacks as the account has them", async () => {
     const { cloud, page } = await oldPage();
+    localStorage.setItem(RESTORED_LIST, JSON.stringify(["agile-toolkit:earlier"]));
     // Made while storage couldn't be read: no workspace in it.
     const keys = { [TOOL]: JSON.stringify(["partial note"]) };
     expect(await page.restoreBackupToAccount(keys, { partial: true })).toEqual({ ok: true });
@@ -550,15 +620,20 @@ describe("when the owner's restore can't go through", () => {
     expect((cloud.userState.get(SCALARS_KEY)?.payload as { teamName: string }).teamName).toBe(
       "Cloud team"
     );
+    // What an earlier restore listed is still unknown to this file.
+    expect(stored(RESTORED_LIST)).toEqual(["agile-toolkit:earlier", TOOL]);
     page.syncEngine.resume();
     page.syncEngine.stop();
   });
 
   it("empties the workspace for a whole file without one (control)", async () => {
     const { cloud, page } = await oldPage();
+    localStorage.setItem(RESTORED_LIST, JSON.stringify(["agile-toolkit:earlier"]));
     const keys = { [TOOL]: JSON.stringify(["whole note"]) };
     expect(await page.restoreBackupToAccount(keys)).toEqual({ ok: true });
     expect(cloud.liveStories()).toEqual([]);
+    // A whole file speaks for every key: its list replaces the earlier one.
+    expect(stored(RESTORED_LIST)).toEqual([TOOL]);
     page.syncEngine.resume();
     page.syncEngine.stop();
   });

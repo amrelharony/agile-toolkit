@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncEngine, type SyncAdapter } from "./engine";
 import { compareIso } from "./lww";
+import { clearRestoredBlob, isRestoredBlob } from "./restored-blobs";
 import {
   clearUnsyncedBlob,
   markBlobReconciled,
@@ -111,7 +112,18 @@ class BlobSyncAdapter implements SyncAdapter {
       .eq("store_key", this.storeKey)
       .maybeSingle();
     if (error) throw error;
-    if (!data) return; // nothing remote yet — keep local default
+    if (!data) {
+      // Nothing remote yet: keep local. A value an owner's restore wrote
+      // here without sending (restored-blobs.ts) is the account's now, so
+      // it goes up; anything else is a local default and stays put.
+      if (isRestoredBlob(this.storeKey)) {
+        this.lastPushedPayloadJson = null;
+        this.dirty = true;
+      }
+      return;
+    }
+    // The account has its own row for a restored key now: it wins as usual.
+    clearRestoredBlob(this.storeKey);
     // Skip apply if our locally-tracked update timestamp is newer than the
     // remote one (the local edit hasn't been pushed yet and would be
     // overwritten by a stale pull).
@@ -147,6 +159,7 @@ class BlobSyncAdapter implements SyncAdapter {
       if (this.lastPushedPayloadJson === payloadJson) {
         this.dirty = false;
         clearUnsyncedBlob(this.storeKey);
+        clearRestoredBlob(this.storeKey);
         return;
       }
       const clientId = syncEngine.getClientId();
@@ -171,6 +184,7 @@ class BlobSyncAdapter implements SyncAdapter {
       this.lastPushedPayloadJson = payloadJson;
       this.dirty = false;
       clearUnsyncedBlob(this.storeKey);
+      clearRestoredBlob(this.storeKey);
     } finally {
       this.pushInFlight = false;
       if (this.pendingFlushAfter) {

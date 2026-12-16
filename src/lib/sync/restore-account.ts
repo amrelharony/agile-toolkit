@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncEngine } from "./engine";
 import { registeredBackupSources } from "./register";
+import { rememberRestoredBlobs } from "./restored-blobs";
 
 /**
  * Restoring a backup for the signed-in owner: the file replaces the copy in
@@ -21,6 +22,12 @@ import { registeredBackupSources } from "./register";
  *     this page, or already in the account) is upserted as the file has it,
  *     whole. Never merged with the cloud row: mergeBlobPayloads would keep
  *     the cloud's own rows.
+ *
+ * Any other value the backup holds may be a tool that has never synced (not
+ * open here, no row in the account) or a store kept on this device only;
+ * nothing here tells the two apart. Those keys are listed instead
+ * (restored-blobs.ts), and a synced tool sends its value on its first pull
+ * once the page has reloaded, when it finds no row in the account.
  *
  * Sync is paused from before the first write until the page reloads, so no
  * pull, push or realtime row lands in between. The caller writes
@@ -213,6 +220,7 @@ export async function restoreBackupToAccount(
   }
   const { supabase, userId } = session;
   let changed = false;
+  let unsent: string[] = [];
   try {
     // Every read first, so a failure here changes nothing.
     const kinds = Array.from(changes.entities.keys());
@@ -223,6 +231,16 @@ export async function restoreBackupToAccount(
     // Synced keys this page hasn't registered (a tool not opened yet): the
     // account has a row for them.
     cloudKeys.forEach(ownBlob);
+    // The rest may be a tool that has never synced: listed, not sent.
+    unsent = Object.keys(keys).filter((key) => {
+      if (changes.blobs.has(key) || sourceKeys.has(key)) return false;
+      try {
+        const value = read(key);
+        return value !== undefined && value !== null;
+      } catch {
+        return false; // not JSON: not a synced value
+      }
+    });
 
     const clientId = syncEngine.getClientId();
     const now = new Date().toISOString();
@@ -290,5 +308,6 @@ export async function restoreBackupToAccount(
   // The account is the backup now: what each adapter knew of it is void.
   // Sync stays paused until the reload.
   syncEngine.forgetSyncState();
+  rememberRestoredBlobs(unsent, { add: partial });
   return { ok: true };
 }
