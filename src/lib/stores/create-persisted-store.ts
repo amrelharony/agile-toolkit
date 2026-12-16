@@ -1,5 +1,6 @@
 import { create, type StateCreator } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { otherTabsFollower, type OtherTabsFollower } from "./follow-other-tabs";
 import { reportStorageWriteFailure } from "./storage-health";
 
 export interface PersistedStoreActions {
@@ -17,6 +18,12 @@ export interface PersistedStoreActions {
  * `allowedKeys` is the same whitelist `importJSON` uses — a poisoned
  * cloud row that injects unknown keys gets filtered out instead of
  * silently corrupting the in-memory store.
+ *
+ * `otherTabs` keeps the store in step with this browser's other tabs
+ * (follow-other-tabs.ts). Another tab's save applied here is not a local
+ * edit, so it doesn't mark the blob dirty: the tab that saved it pushes it,
+ * or records it when sync is off. And a row this browser pushed is read
+ * back from localStorage, not applied (blob-adapter.ts, `thisBrowser`).
  *
  * `isHydrating` is true while the persist middleware loads this browser's
  * saved copy into the store. Its set() fires subscribers, but loading what
@@ -37,6 +44,7 @@ function registerForCloudSync(
     setState: (next: unknown) => void;
     subscribe: (cb: () => void) => () => void;
   },
+  otherTabs: OtherTabsFollower,
   isHydrating: () => boolean
 ): void {
   if (typeof window === "undefined") return;
@@ -72,9 +80,14 @@ function registerForCloudSync(
       },
       subscribe: (onChange) =>
         store.subscribe(() => {
-          if (isHydrating()) return;
+          if (isHydrating() || otherTabs.applying) return;
           onChange();
         }),
+      thisBrowser: {
+        inStep: () => otherTabs.inStep,
+        readStored: () => otherTabs.readAgain(),
+        stored: () => otherTabs.stored(),
+      },
     });
   });
   // Silently swallow import failures so the store still works when the
@@ -134,6 +147,8 @@ export function createPersistedStore<T extends object>(
 ) {
   const storeKey = `agile-toolkit:${name}`;
   const allowedKeys = new Set(Object.keys(initialState));
+  // Another tab's saves of this key, read into this store as they land.
+  const otherTabs = otherTabsFollower(storeKey);
   // True from the start of a rehydrate until it finishes or fails (see
   // registerForCloudSync). localStorage reads are synchronous, so this
   // covers the rehydrate's own set() and never an edit.
@@ -209,6 +224,9 @@ export function createPersistedStore<T extends object>(
               }
             },
             setItem: (k: string, v: string) => {
+              // Another tab's save (or removal) being applied: storage
+              // already holds it, and writing would undo a removal.
+              if (otherTabs.applying) return;
               try {
                 localStorage.setItem(k, v);
               } catch (err) {
@@ -219,6 +237,7 @@ export function createPersistedStore<T extends object>(
                 );
                 reportStorageWriteFailure();
               }
+              otherTabs.wrote(v);
             },
             removeItem: (k: string) => {
               try {
@@ -251,8 +270,10 @@ export function createPersistedStore<T extends object>(
       setState: (next: unknown) => void;
       subscribe: (cb: () => void) => () => void;
     },
+    otherTabs,
     () => hydrating
   );
+  otherTabs.follow(store);
 
   return store;
 }
