@@ -68,7 +68,7 @@ export function LobbyScreen({
    *  session to the restore. */
   onLoadExample?: () => void;
   isOwner: boolean;
-  /** Stories other tools queued for estimation (Story Mapper). */
+  /** Stories other tools queued for estimation (Story Mapper, Sprint Planning, Refinement, …). */
   queuedCount?: number;
   /** Queued stories an estimate-without-a-meeting round holds. */
   heldCount?: number;

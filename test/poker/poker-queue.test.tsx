@@ -14,6 +14,7 @@ import type { HandoffLink, StoryMap } from "@/lib/stores/workspace-types";
 
 const h = vi.hoisted(() => ({
   auth: null as Partial<AuthContextValue> | null,
+  success: [] as { message: unknown; opts?: { description?: unknown } }[],
 }));
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -36,6 +37,22 @@ vi.mock("@/lib/sonification/emit", () => ({ emit: () => {} }));
 vi.mock("@/lib/utils/undoable", () => ({
   undoable: (a: { apply: () => void }) => a.apply(),
 }));
+vi.mock("@/lib/utils/toast", () => {
+  const none = () => 1;
+  const toast = Object.assign(none, {
+    success: (message: unknown, opts?: { description?: unknown }) => {
+      h.success.push({ message, opts });
+      return 1;
+    },
+    error: none,
+    info: none,
+    warning: none,
+    message: none,
+    loading: none,
+    dismiss: () => {},
+  });
+  return { toast };
+});
 vi.mock("framer-motion", async () => {
   const React = await import("react");
   const motionProps = new Set([
@@ -71,7 +88,11 @@ import { SessionScreen } from "@/app/(tools)/planning-poker/session-screen";
 import type { Session } from "@/app/(tools)/planning-poker/types";
 import { sendHandoff } from "@/lib/handoffs/send";
 import { STORY_MAP_ID } from "@/lib/handoffs/poker-writeback";
-import { POKER_LOG_ID } from "@/lib/handoffs/targets/poker-queue";
+import {
+  POKER_LOG_ID,
+  pokerQueueRoute,
+  storyQueueSource,
+} from "@/lib/handoffs/targets/poker-queue";
 
 const ws = () => useWorkspaceStore.getState();
 const queue = () => ws().pokerEstimationLogs?.find((d) => d.id === POKER_LOG_ID)?.queue ?? [];
@@ -112,6 +133,7 @@ function queueCard(id: string, title: string) {
 beforeEach(() => {
   // A visitor: a browser-only session, so no Realtime channel is needed.
   h.auth = { status: "anonymous", user: null };
+  h.success = [];
   window.localStorage.clear();
   useWorkspaceStore.setState({ storyMaps: [storyMap()], pokerEstimationLogs: [] });
 });
@@ -147,6 +169,28 @@ describe("Planning Poker lobby queue", () => {
     expect(card("c1")?.estimate).toBe("5");
     expect(queue()).toEqual([]);
     expect(card("c2")?.estimate).toBeUndefined();
+    // The toast names where the estimate went: the card on the story map.
+    expect(h.success).toEqual([
+      { message: "Saved 5 on the story map", opts: { description: "“Search products”" } },
+    ]);
+  });
+
+  it("says a workspace story's estimate became its points, not a story-map card's", () => {
+    // Queued as Sprint Planning's "Estimate N in Planning Poker" does (and
+    // Refinement, the Epic Roadmap and Relative Sizing).
+    useWorkspaceStore.setState({
+      stories: [{ id: "st-refund", title: "Refund", status: "todo", sprintId: "sp1" }],
+    });
+    pokerQueueRoute.send(storyQueueSource({ id: "st-refund", title: "Refund" }));
+    render(<PlanningPokerClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Start with the queue" }));
+
+    voteRevealAccept("8");
+    expect(ws().stories[0].points).toBe(8);
+    expect(card("c1")?.estimate).toBeUndefined();
+    expect(h.success).toEqual([
+      { message: "Saved 8 as the story's points", opts: { description: "“Refund”" } },
+    ]);
   });
 
   it("adds stories queued after the session started", () => {
