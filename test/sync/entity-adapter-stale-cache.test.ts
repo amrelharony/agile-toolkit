@@ -26,6 +26,7 @@ import {
   flushEntityBaselineWrites,
   hashEntityJson,
   loadEntityBaseline,
+  sameEntityJson,
   saveEntityBaseline,
   writeEntityBaselineSoon,
 } from "@/lib/sync/entity-baseline";
@@ -181,8 +182,9 @@ function makeCloud() {
     /** A peer's write that reaches this tab over realtime. */
     putLive(id: string, payload: unknown, clientId: string) {
       put(id, payload, clientId);
-      const row = entities.get(`${STORY}|${id}`)!;
-      realtime.get("user_entities")?.({ eventType: "UPDATE", new: clone(row), old: null });
+      const row = clone(entities.get(`${STORY}|${id}`)!);
+      if (state.jsonb) row.payload = jsonbOrder(row.payload);
+      realtime.get("user_entities")?.({ eventType: "UPDATE", new: row, old: null });
     },
     story: (id: string) => entities.get(`${STORY}|${id}`),
     storyTitle: (id: string) =>
@@ -533,6 +535,82 @@ describe("edits made here are still kept and sent", () => {
   }, 30_000);
 });
 
+describe("an open page with a story created here, which the cloud hands back in another key order", () => {
+  /** Signed in, then s1 created here as {id, status, title}, an order jsonb
+   *  doesn't keep, and pushed. `pushed` is the upload count after that. */
+  async function createdHere(cloud: Cloud) {
+    cloud.state.jsonb = true;
+    const page = await openPage();
+    await sync(page, cloud);
+    page.setStories([{ id: "s1", status: "todo", title: "A's story" } as Story]);
+    await page.syncEngine.flushAllNow();
+    expect(cloud.storyTitle("s1")).toBe("A's story");
+    return { page, pushed: cloud.upserts.length };
+  }
+  /** A pull, as on focus (visibility and the realtime channel coming back pull too). */
+  async function pullOnFocus() {
+    window.dispatchEvent(new Event("focus"));
+    await sleep(100);
+  }
+
+  it("is not uploaded again by each pull", async () => {
+    const cloud = makeCloud();
+    const { page, pushed } = await createdHere(cloud);
+    for (let i = 0; i < 3; i++) {
+      await pullOnFocus();
+      await page.syncEngine.flushAllNow();
+    }
+    expect(cloud.upserts.length).toBe(pushed);
+    expect(page.titles()).toEqual([{ id: "s1", title: "A's story" }]);
+  }, 30_000);
+
+  it("takes another device's edit that arrives live just after a pull", async () => {
+    const cloud = makeCloud();
+    const { page, pushed } = await createdHere(cloud);
+    await pullOnFocus();
+    cloud.putLive("s1", story("s1", "B's edit", "done"), "peer-B");
+    expect(page.titles()).toEqual([{ id: "s1", title: "B's edit" }]);
+    await page.syncEngine.flushAllNow();
+
+    expect(cloud.storyTitle("s1")).toBe("B's edit");
+    expect(cloud.upserts.length).toBe(pushed);
+  }, 30_000);
+
+  it("takes an MCP agent's edit that only the next pull brings, after the wire was down", async () => {
+    const cloud = makeCloud();
+    const { page, pushed } = await createdHere(cloud);
+    await pullOnFocus();
+    // Offline for a moment: whatever this tab sends now fails.
+    cloud.state.offline = true;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await page.syncEngine.flushAllNow();
+    } finally {
+      warn.mockRestore();
+    }
+    cloud.state.offline = false;
+    // An agent renames the story meanwhile; no realtime row reaches this tab.
+    cloud.put("s1", story("s1", "renamed by agent via MCP", "in-progress"), "server-mcp");
+    await pullOnFocus();
+    await page.syncEngine.flushAllNow();
+
+    expect(page.titles()).toEqual([{ id: "s1", title: "renamed by agent via MCP" }]);
+    expect(cloud.storyTitle("s1")).toBe("renamed by agent via MCP");
+    expect(cloud.upserts.length).toBe(pushed);
+  }, 30_000);
+
+  it("still sends an edit made here after a pull", async () => {
+    const cloud = makeCloud();
+    const { page, pushed } = await createdHere(cloud);
+    await pullOnFocus();
+    page.setStories([{ id: "s1", status: "done", title: "A's edit" } as Story]);
+    await page.syncEngine.flushAllNow();
+
+    expect(cloud.storyTitle("s1")).toBe("A's edit");
+    expect(cloud.upserts.length).toBe(pushed + 1);
+  }, 30_000);
+});
+
 describe("the stored baseline", () => {
   it("is written when a push is acknowledged, not on every local change", async () => {
     const cloud = makeCloud();
@@ -561,15 +639,82 @@ describe("the stored baseline", () => {
     expect(hashEntityJson(a)).not.toBe(hashEntityJson(a.replace('"T"', '"U"')));
   });
 
+  it("tells a copy with its keys in another order from a changed one", () => {
+    const a = JSON.stringify({ id: "s1", status: "todo", title: "T", tags: [{ b: 1, a: 2 }] });
+    const b = JSON.stringify({ tags: [{ a: 2, b: 1 }], title: "T", id: "s1", status: "todo" });
+    expect(sameEntityJson(a, b)).toBe(true);
+    // Same length, one value changed.
+    expect(sameEntityJson(a, b.replace('"T"', '"U"'))).toBe(false);
+    // Array order is data.
+    const c = JSON.stringify({ id: "s1", tags: ["x", "y"] });
+    expect(sameEntityJson(c, JSON.stringify({ tags: ["y", "x"], id: "s1" }))).toBe(false);
+    expect(sameEntityJson(c, JSON.stringify({ tags: ["x", "y"], id: "s1" }))).toBe(true);
+    // Nothing recorded never matches.
+    expect(sameEntityJson(undefined, a)).toBe(false);
+  });
+
   it("drops a write still waiting when this browser's data is cleared", () => {
     const write = vi.fn();
     writeEntityBaselineSoon(STORY, write);
     // Clear data, Discard or a sign-out, then the reload's pagehide.
-    forgetLocalDataInMemory();
+    forgetLocalDataInMemory("cleared");
     window.dispatchEvent(new Event("pagehide"));
     flushEntityBaselineWrites();
     expect(write).not.toHaveBeenCalled();
   });
+
+  it("writes a write still waiting at once when a backup is restored", () => {
+    const write = vi.fn();
+    writeEntityBaselineSoon(STORY, write);
+    forgetLocalDataInMemory("restored");
+    expect(write).toHaveBeenCalledTimes(1);
+    // ...and only once: the reload's pagehide finds nothing left.
+    window.dispatchEvent(new Event("pagehide"));
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("is swept by Clear data even when another device's edit had just arrived", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    const page = await openPage();
+    await sync(page, cloud);
+    expect(localStorage.getItem(STORY_BASELINE)).not.toBeNull();
+    // Its record waits a moment to be written.
+    cloud.putLive("s1", story("s1", "B's edit"), "peer-B");
+    const { clearLocalWorkspaceData } = await import("@/lib/utils/clear-local-data");
+    clearLocalWorkspaceData({ broadcast: false });
+    window.dispatchEvent(new Event("pagehide")); // the reload
+    expect(localStorage.getItem(STORY_BASELINE)).toBeNull();
+  }, 30_000);
+
+  it("keeps what the server acknowledged last through a restored backup", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    const page = await openPage();
+    await sync(page, cloud);
+    const { collectBackup, restoreBackup } = await import("@/lib/data/backup");
+    const backup = collectBackup();
+    // Another device's edit arrives live; its record waits a moment to be
+    // written, and a backup is restored before that.
+    cloud.putLive("s1", story("s1", "B's edit"), "peer-B");
+    restoreBackup(backup);
+    window.dispatchEvent(new Event("pagehide")); // the reload
+
+    // The record stays beside this browser's cache, and says B's edit is
+    // what the server holds.
+    expect(loadEntityBaseline(STORY, OWNER)?.get("s1")?.h).toBe(
+      hashEntityJson(JSON.stringify(story("s1", "B's edit")))
+    );
+    page.syncEngine.stop();
+
+    // So the next load keeps the restored copy and sends it, as a change made
+    // here. Left at "first", the record passed it for a clean copy, and B's
+    // edit silently replaced it.
+    const next = await openPage();
+    await sync(next, cloud);
+    expect(next.titles()).toEqual([{ id: "s1", title: "first" }]);
+    expect(cloud.storyTitle("s1")).toBe("first");
+  }, 30_000);
 
   it("belongs to one user: another user's is ignored", () => {
     saveEntityBaseline(STORY, "owner-1", new Map([["s1", { u: 1, h: "abc" }]]));

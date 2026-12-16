@@ -8,6 +8,7 @@ import {
   cancelEntityBaselineWrite,
   hashEntityJson,
   loadEntityBaseline,
+  sameEntityJson,
   saveEntityBaseline,
   writeEntityBaselineSoon,
   type EntityBaselineRow,
@@ -58,7 +59,9 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
   private setEntities: EntityAdapterOptions<T>["setEntities"];
 
   /** Last-pushed snapshot keyed by id. Used to diff on push. `hash` caches
-   *  hashEntityJson(json) for the stored baseline. */
+   *  hashEntityJson(json) for the stored baseline. `json` may hold the keys
+   *  in the server's order rather than the local copy's, so it is compared
+   *  with sameEntityJson, never as a raw string. */
   private lastPushed = new Map<string, { json: string; updatedAt: string | null; hash?: string }>();
   /** DATA-05: the user whose baseline (entity-baseline.ts) this adapter
    *  reads and writes. Set by the first pull or push for that user. */
@@ -270,12 +273,16 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       // matches what the server acknowledged is clean and takes the remote
       // row; one that differs was edited here and is kept, as before.
       // Without a stored baseline (never synced here, or the first load
-      // since it existed) every difference still counts as an edit.
+      // since it existed) every difference still counts as an edit. A copy
+      // that differs from lastPushed only in the order of its keys is not an
+      // edit (sameEntityJson): the server hands payloads back in jsonb's order.
       const localEntity = localById.get(row.entity_id);
       if (localEntity) {
         const localJson = JSON.stringify(localEntity);
-        const lastJson = lastPushed?.json;
-        if (lastJson !== localJson && (lastPushed || !this.isStoredBaseline(row, localJson))) {
+        if (
+          !sameEntityJson(lastPushed?.json, localJson) &&
+          (lastPushed || !this.isStoredBaseline(row, localJson))
+        ) {
           // Unpushed local changes — keep local until we've successfully
           // pushed (which will then advance lastPushed).
           continue;
@@ -319,8 +326,16 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     // the server's own serialisation makes the diff see the edit; re-arm a
     // flush whenever local and remote disagree.
     //
-    // An unchanged row keeps its baseline hash, so a focus pull doesn't
-    // hash every entity again.
+    // DATA-05: a row the server still holds at the very version this tab
+    // recorded (its own push, or a row it applied) keeps the copy recorded
+    // then, which is that same write: the server's serialisation differs
+    // only in key order (jsonb's). Seeded from the server's, an entity
+    // created here looked edited after every pull: it was uploaded again
+    // each time, and until then a row from another device or an MCP agent
+    // was taken for something to keep the local copy over, then overwritten
+    // by that upload. The compare below ignores key order for the same
+    // reason. An unchanged row keeps its baseline hash, so a focus pull
+    // doesn't hash every entity again.
     const previous = this.lastPushed;
     this.lastPushed = new Map();
     let hasUnpushedLocal = false;
@@ -329,12 +344,13 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       const remoteJson = remoteJsonById.get(e.id);
       if (remoteTs && remoteJson !== undefined) {
         const prev = previous.get(e.id);
+        const json = prev && prev.updatedAt === remoteTs ? prev.json : remoteJson;
         this.lastPushed.set(e.id, {
-          json: remoteJson,
+          json,
           updatedAt: remoteTs,
-          hash: prev?.json === remoteJson ? prev.hash : undefined,
+          hash: prev?.json === json ? prev.hash : undefined,
         });
-        if (remoteJson !== JSON.stringify(e)) hasUnpushedLocal = true;
+        if (!sameEntityJson(json, JSON.stringify(e))) hasUnpushedLocal = true;
       } else {
         hasUnpushedLocal = true;
       }
@@ -399,7 +415,8 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     for (const e of live) {
       const json = JSON.stringify(e);
       const last = this.lastPushed.get(e.id);
-      if (last && last.json === json) continue;
+      // The same copy with its keys in another order is not a change.
+      if (sameEntityJson(last?.json, json)) continue;
       // DATA-05: until a pull succeeds on this page (the first one failed)
       // `lastPushed` is empty, and every cached entity looked new. One that
       // still matches what the server acknowledged before this page loaded
@@ -540,9 +557,9 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
         // row arriving mid-debounce must not clobber the user's in-flight edit.
         // remoteUpdatedAt is already advanced above for LWW; the pending flush
         // will push local and the server resolves the conflict by timestamp.
+        // Key order alone is not an edit (sameEntityJson).
         const localJson = JSON.stringify(current[idx]);
-        const last = this.lastPushed.get(entityId);
-        if (last?.json !== localJson) return;
+        if (!sameEntityJson(this.lastPushed.get(entityId)?.json, localJson)) return;
         next = current.slice();
         next[idx] = payload;
       }

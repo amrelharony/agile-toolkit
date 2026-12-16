@@ -73,6 +73,18 @@ function canonicalJson(json: string): string {
 }
 
 /**
+ * Two serialisations (JSON.stringify output) of one entity hold the same
+ * copy, whatever order their keys are in (see canonicalJson). `a` is
+ * undefined when nothing was recorded, and then never matches. Reordering
+ * keys never changes the length, so only copies of equal length are
+ * compared the slow way.
+ */
+export function sameEntityJson(a: string | undefined, b: string): boolean {
+  if (a === undefined) return false;
+  return a === b || (a.length === b.length && canonicalJson(a) === canonicalJson(b));
+}
+
+/**
  * A 53-bit hash (cyrb53) of an entity's JSON, in base 36, the same for any
  * order of its keys. Only compared for equality with an earlier hash of the
  * same entity, so a collision would need two different versions of one
@@ -217,13 +229,20 @@ function listen(): void {
   listening = true;
   window.addEventListener("pagehide", flushEntityBaselineWrites);
   document.addEventListener("visibilitychange", onVisibilityChange);
-  // Clear data, Discard, a sign-out or a restored backup: the reload that
-  // follows fires pagehide, and a write still waiting would put the record
-  // back after the sweep.
-  resetOnLocalDataReplaced(dropEntityBaselineWrites);
+  // Clear data, Discard or a sign-out: the reload that follows fires
+  // pagehide, and a write still waiting would put the record back after the
+  // sweep (or, in a tab told of the clear late, over whatever was stored
+  // since), so it is dropped. A restored backup leaves the record in place
+  // (backups never carry it), and a write still waiting holds what the server
+  // acknowledged last, so it is written at once. Dropped, it left an older
+  // acknowledgement behind, which the next load matched against the restored
+  // copy.
+  resetOnLocalDataReplaced((why) =>
+    why === "restored" ? flushEntityBaselineWrites() : dropEntityBaselineWrites()
+  );
 }
 
-/** Drop every waiting write: this browser's stored data is being replaced. */
+/** Drop every waiting write: this browser's stored data is being cleared. */
 export function dropEntityBaselineWrites(): void {
   if (pendingTimer !== null) {
     clearTimeout(pendingTimer);

@@ -75,14 +75,23 @@ const MASCOT_NOTE_KEYS: readonly string[] = [
  * every page's first load. Today that is Amr's mind (lib/agent/mascot/mind.ts),
  * which saves what he remembers a moment after anything happens to him.
  */
-const registeredResets = new Set<() => void>();
+const registeredResets = new Set<(why: LocalDataReplaced) => void>();
 
 /**
- * Have `reset` run whenever this browser's stored data is replaced: on every
- * clear, before the storage is swept, and on a restored backup, before it is
- * written (lib/data/backup.ts).
+ * What replaces this browser's stored data. A clear sweeps every app key,
+ * the sync bookkeeping under `agile-toolkit:sync:` included. A restored
+ * backup writes the backup's keys and leaves that bookkeeping as it is
+ * (lib/data/backup.ts).
  */
-export function resetOnLocalDataReplaced(reset: () => void): void {
+export type LocalDataReplaced = "cleared" | "restored";
+
+/**
+ * Have `reset` run whenever this browser's stored data is replaced, told
+ * why: on every clear, before the storage is swept, and on a restored backup,
+ * before it is written (lib/data/backup.ts) or before another tab reloads to
+ * read it.
+ */
+export function resetOnLocalDataReplaced(reset: (why: LocalDataReplaced) => void): void {
   registeredResets.add(reset);
 }
 
@@ -91,8 +100,8 @@ export function resetOnLocalDataReplaced(reset: () => void): void {
  * page is still open: the reload that follows takes a moment, and a save in
  * that moment would land over the new data.
  */
-export function forgetLocalDataInMemory(): void {
-  registeredResets.forEach((reset) => attempt(reset));
+export function forgetLocalDataInMemory(why: LocalDataReplaced): void {
+  registeredResets.forEach((reset) => attempt(() => reset(why)));
 }
 
 type ClearedMessage = { type: "cleared"; at?: number };
@@ -221,7 +230,7 @@ export function clearLocalWorkspaceData(
   );
   attempt(() => useLlmStore.getState().clearAll());
   attempt(() => resetCloudPersistedRegistry());
-  forgetLocalDataInMemory();
+  forgetLocalDataInMemory("cleared");
   // The menus forget the VIP tools. The access cookie is httpOnly, so it stays:
   // opening /vip on this device puts the hint back.
   attempt(() => clearVipHint());
@@ -272,7 +281,7 @@ export function installLocalDataChannelListener(
     // The reload takes a moment, so what Amr holds in mind is forgotten first:
     // a save of his in that moment would land over the restored memory.
     if (data.type === "restored") {
-      forgetLocalDataInMemory();
+      forgetLocalDataInMemory("restored");
       window.location.reload();
       return;
     }
