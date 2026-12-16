@@ -2,7 +2,13 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { syncEngine } from "./engine";
-import { flushEntityBaselineWrites } from "./entity-baseline";
+import {
+  baselineTime,
+  flushEntityBaselineWrites,
+  hashEntityJson,
+  replaceEntityBaseline,
+  type EntityBaselineRow,
+} from "./entity-baseline";
 import { registeredBackupSources } from "./register";
 import { rememberRestoredBlobs } from "./restored-blobs";
 
@@ -55,6 +61,16 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * took a row applied here from another device for an edit made here, and
  * sent it over the restored row.
  *
+ * Once the whole backup is written to this browser too, what the account
+ * acknowledged for each entity it restored becomes the stored entity
+ * baseline (rememberRestoredEntities). The record left from before
+ * described the old copies, so after the reload every restored item looked
+ * like an edit made here, and one another device or an MCP agent changed
+ * before the reloaded page's first pull went back as the backup's copy.
+ * Never after a try that only partly arrived, or when the browser write
+ * failed: this browser still holds the old copies then, and the old record
+ * is the one that describes them.
+ *
  * A blob key the account has and the backup lacks is left alone: the app
  * can't tell what an unloaded tool starts from.
  */
@@ -94,6 +110,42 @@ function holdUntilReload(): void {
 }
 
 type Entity = { id: string };
+
+/**
+ * What the account acknowledged for the entities of this page's last try
+ * that went through: per kind, the entities the backup holds and the
+ * server's `updated_at` for each. Cleared as every try starts, and once
+ * written (rememberRestoredEntities).
+ */
+let acknowledged: {
+  userId: string;
+  kinds: Map<string, { entities: Entity[]; times: Map<string, string> }>;
+} | null = null;
+
+/**
+ * The backup the account took on this page's last try is written to this
+ * browser now: store, as each restored kind's entity baseline, what the
+ * account acknowledged for every entity the backup holds. The ids the
+ * restore tombstoned, and any other id the old record held, are left out:
+ * the restored copy doesn't have them. Called right after the browser
+ * write succeeds, before the reload (your-data-dialog.tsx).
+ */
+export function rememberRestoredEntities(): void {
+  const done = acknowledged;
+  acknowledged = null;
+  if (!done) return;
+  done.kinds.forEach(({ entities, times }, kind) => {
+    const rows = new Map<string, EntityBaselineRow>();
+    for (const e of entities) {
+      // The copy this browser now holds, hashed as the entity adapter hashes it.
+      rows.set(e.id, {
+        u: baselineTime(times.get(e.id) ?? null),
+        h: hashEntityJson(JSON.stringify(e)),
+      });
+    }
+    replaceEntityBaseline(kind, done.userId, rows);
+  });
+}
 
 interface ChangeSet {
   /** Each kind's entities as the backup holds them. */
@@ -228,6 +280,7 @@ export async function restoreBackupToAccount(
   keys: Readonly<Record<string, string>>,
   { partial = false }: { partial?: boolean } = {}
 ): Promise<AccountRestoreResult> {
+  acknowledged = null;
   const sources = registeredBackupSources();
   if (!syncEngine.session() || sources.entities.size === 0) {
     return { ok: false, error: RESTORE_NOT_SYNCING };
@@ -275,6 +328,8 @@ export async function restoreBackupToAccount(
   const { supabase, userId } = session;
   let changed = false;
   let unsent: string[] = [];
+  // The server's `updated_at` for each entity row sent, by kind.
+  const times = new Map<string, Map<string, string>>();
   try {
     // Every read first, so a failure here changes nothing.
     const kinds = Array.from(changes.entities.keys());
@@ -329,9 +384,9 @@ export async function restoreBackupToAccount(
             deleted: true,
             updated_at: now,
           }));
-        return [...live, ...gone];
+        return { kind, rows: [...live, ...gone] };
       })
-      .filter((rows) => rows.length > 0);
+      .filter((batch) => batch.rows.length > 0);
 
     // The blobs in one request first: if it fails, nothing has changed.
     if (blobRows.length > 0) {
@@ -341,13 +396,20 @@ export async function restoreBackupToAccount(
       if (error) throw error;
       changed = true;
     }
-    // Then each kind's upserts and tombstones together, as a push sends them.
+    // Then each kind's upserts and tombstones together, as a push sends them,
+    // keeping the server's time for each row.
     const sent = await Promise.allSettled(
-      entityBatches.map(async (rows) => {
-        const { error } = await supabase
+      entityBatches.map(async ({ kind, rows }) => {
+        const { data, error } = await supabase
           .from("user_entities")
-          .upsert(rows, { onConflict: "user_id,kind,entity_id" });
+          .upsert(rows, { onConflict: "user_id,kind,entity_id" })
+          .select("entity_id, updated_at");
         if (error) throw error;
+        const at = new Map<string, string>();
+        for (const row of (data ?? []) as Array<{ entity_id: string; updated_at: string }>) {
+          at.set(row.entity_id, row.updated_at);
+        }
+        times.set(kind, at);
       })
     );
     if (sent.some((r) => r.status === "fulfilled")) changed = true;
@@ -372,5 +434,14 @@ export async function restoreBackupToAccount(
   // reload, whatever happens next.
   holdUntilReload();
   rememberRestoredBlobs(unsent, { add: partial });
+  acknowledged = {
+    userId,
+    kinds: new Map(
+      Array.from(changes.entities, ([kind, entities]) => [
+        kind,
+        { entities, times: times.get(kind) ?? new Map<string, string>() },
+      ])
+    ),
+  };
   return { ok: true };
 }

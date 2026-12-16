@@ -20,7 +20,12 @@ import { downloadBackup } from "@/lib/data/download-backup";
 import { useLastBackupAt } from "@/lib/data/use-last-backup";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { useVisitorDataPending } from "@/lib/sync/owner-sync-gate";
-import { RESTORE_HELD, restoreBackupToAccount, withHeldNote } from "@/lib/sync/restore-account";
+import {
+  RESTORE_HELD,
+  rememberRestoredEntities,
+  restoreBackupToAccount,
+  withHeldNote,
+} from "@/lib/sync/restore-account";
 import { visitorRoomsEnabled } from "@/lib/realtime/visitor-rooms";
 import {
   YOUR_DATA_AI,
@@ -57,9 +62,17 @@ const RESTORE_SYNC_PAUSED =
 /** The account took the backup, then writing this browser failed (storage full, most likely). */
 const RESTORE_BROWSER_FAILED = `Your account has the backup now, but this browser couldn't save it, perhaps because its storage is full. Free up space, then restore the file again. ${RESTORE_HELD}`;
 
-/** Write the backup into this browser, tell other tabs, and reload. */
-function replaceHere(backup: BackupFileV1): void {
+/**
+ * Write the backup into this browser, tell other tabs, and reload. For the
+ * owner, whose account took the backup first, what the account acknowledged
+ * for each restored item then describes this browser's copy too
+ * (restore-account.ts). Stored before the reload, it keeps the reloaded page
+ * from taking the restored copies for edits made here and sending them over
+ * whatever another device changed since.
+ */
+function replaceHere(backup: BackupFileV1, { owner = false }: { owner?: boolean } = {}): void {
   restoreBackup(backup);
+  if (owner) rememberRestoredEntities();
   announceRestored();
   window.location.reload();
 }
@@ -231,7 +244,7 @@ export function YourDataDialog({
         return;
       }
       try {
-        replaceHere(backup);
+        replaceHere(backup, { owner: true });
       } catch (err) {
         // Writing this browser failed after the account took the backup.
         // Sync stays paused until the reload (syncEngine.holdUntilReload),

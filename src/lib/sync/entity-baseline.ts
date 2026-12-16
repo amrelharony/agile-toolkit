@@ -175,15 +175,43 @@ export function saveEntityBaseline(
   rows: ReadonlyMap<string, EntityBaselineRow>,
   isLive: (id: string) => boolean = () => false
 ): void {
-  if (typeof window === "undefined") return;
-  const key = entityBaselineKey(kind);
-  try {
-    const raw = window.localStorage.getItem(key);
+  storeBaseline(kind, userId, (raw) => {
     const merged = new Map(rows);
     parseBaseline(raw, userId)?.forEach((theirs, id) => {
       const mine = merged.get(id);
       if (mine ? isLater(theirs, mine) : isLive(id)) merged.set(id, theirs);
     });
+    return merged;
+  });
+}
+
+/**
+ * Store exactly `rows` as this kind's record, whatever was stored: what the
+ * server acknowledged for a copy just written to this browser whole, an
+ * owner's restore (restore-account.ts). Any earlier record, a later
+ * acknowledgement another tab stored included, describes a copy this
+ * browser no longer holds; merged in, it would make the restored copy look
+ * like an edit made here. An empty record is removed.
+ */
+export function replaceEntityBaseline(
+  kind: string,
+  userId: string,
+  rows: ReadonlyMap<string, EntityBaselineRow>
+): void {
+  storeBaseline(kind, userId, () => rows);
+}
+
+/** Store the rows `merge` makes of the stored record (raw) as this kind's record. */
+function storeBaseline(
+  kind: string,
+  userId: string,
+  merge: (raw: string | null) => ReadonlyMap<string, EntityBaselineRow>
+): void {
+  if (typeof window === "undefined") return;
+  const key = entityBaselineKey(kind);
+  try {
+    const raw = window.localStorage.getItem(key);
+    const merged = merge(raw);
     if (merged.size === 0) {
       if (raw !== null) window.localStorage.removeItem(key);
       return;

@@ -26,6 +26,7 @@ import {
   flushEntityBaselineWrites,
   hashEntityJson,
   loadEntityBaseline,
+  replaceEntityBaseline,
   sameEntityJson,
   saveEntityBaseline,
   writeEntityBaselineSoon,
@@ -734,6 +735,24 @@ describe("the stored baseline", () => {
     // A later acknowledgement still replaces it.
     saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 3, h: "v3" }]]));
     expect(loadEntityBaseline(STORY, OWNER)?.get("s1")).toEqual({ u: 3, h: "v3" });
+  });
+
+  it("is replaced whole by a restore's record, a later acknowledgement another tab stored included", () => {
+    // Another tab applied a later row for s1 than the restore's, and still
+    // knew s9; the restore then wrote its own copy of s1 here.
+    saveEntityBaseline(
+      STORY,
+      OWNER,
+      new Map([
+        ["s1", { u: 5, h: "theirs" }],
+        ["s9", { u: 1, h: "old" }],
+      ]),
+      () => true
+    );
+    replaceEntityBaseline(STORY, OWNER, new Map([["s1", { u: 4, h: "restored" }]]));
+    expect(loadEntityBaseline(STORY, OWNER)).toEqual(new Map([["s1", { u: 4, h: "restored" }]]));
+    replaceEntityBaseline(STORY, OWNER, new Map());
+    expect(localStorage.getItem(STORY_BASELINE)).toBeNull();
   });
 
   it("keeps another tab's entry for an entity still here, and drops it once the entity is gone", () => {

@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 const h = vi.hoisted(() => ({
   auth: null as { status: string; user: { id: string } | null; error?: string } | null,
   toAccount: vi.fn(),
+  remember: vi.fn(),
   announced: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -22,6 +23,7 @@ vi.mock("@/lib/utils/toast", async (importOriginal) => {
 vi.mock("@/lib/sync/restore-account", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/sync/restore-account")>()),
   restoreBackupToAccount: h.toAccount,
+  rememberRestoredEntities: h.remember,
 }));
 
 vi.mock("@/lib/data/backup-meta", async (importOriginal) => ({
@@ -154,6 +156,7 @@ describe("YourDataDialog: restoring a backup", () => {
     localStorage.clear();
     localStorage.setItem(WS, '{"state":{"teamName":"Current team"},"version":1}');
     h.toAccount.mockReset();
+    h.remember.mockReset();
     h.announced.mockReset();
     h.toastError.mockReset();
   });
@@ -250,9 +253,16 @@ describe("YourDataDialog: restoring a backup", () => {
     expect(screen.getByRole("button", { name: "Restoring…" })).toBeDisabled();
     expect(storedTeam()).toBe("Current team");
 
+    // What the account acknowledged is stored once this browser holds the backup.
+    let teamWhenRemembered: unknown;
+    h.remember.mockImplementation(() => {
+      teamWhenRemembered = storedTeam();
+    });
     finish({ ok: true });
     await waitFor(() => expect(h.announced).toHaveBeenCalledTimes(1));
     expect(storedTeam()).toBe("Backup team");
+    expect(h.remember).toHaveBeenCalledTimes(1);
+    expect(teamWhenRemembered).toBe("Backup team");
   });
 
   it("for the owner, leaves this browser alone and says why when the account didn't take it", async () => {
@@ -304,6 +314,8 @@ describe("YourDataDialog: restoring a backup", () => {
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("button", { name: "Restore from file…" })).toBeEnabled();
     expect(h.announced).not.toHaveBeenCalled();
+    // This browser still holds its old copies, which the stored record describes.
+    expect(h.remember).not.toHaveBeenCalled();
   });
 
   const HELD = "Until this page reloads, changes made on it won't reach your account.";
@@ -366,5 +378,6 @@ describe("YourDataDialog: restoring a backup", () => {
     expect(h.toAccount).not.toHaveBeenCalled();
     expect(storedTeam()).toBe("Backup team");
     expect(h.announced).toHaveBeenCalledTimes(1);
+    expect(h.remember).not.toHaveBeenCalled();
   });
 });
