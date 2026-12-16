@@ -73,6 +73,18 @@ function canonicalJson(json: string): string {
 }
 
 /**
+ * Two serialisations (JSON.stringify output) of one entity hold the same
+ * copy, whatever order their keys are in (see canonicalJson). `a` is
+ * undefined when nothing was recorded, and then never matches. Reordering
+ * keys never changes the length, so only copies of equal length are
+ * compared the slow way.
+ */
+export function sameEntityJson(a: string | undefined, b: string): boolean {
+  if (a === undefined) return false;
+  return a === b || (a.length === b.length && canonicalJson(a) === canonicalJson(b));
+}
+
+/**
  * A 53-bit hash (cyrb53) of an entity's JSON, in base 36, the same for any
  * order of its keys. Only compared for equality with an earlier hash of the
  * same entity, so a collision would need two different versions of one
