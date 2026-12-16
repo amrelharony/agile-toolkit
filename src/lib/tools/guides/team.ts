@@ -772,7 +772,7 @@ export const GUIDES: ToolGuide[] = [
       "People and rhythm: add coordinators and members with their team and role, set how often you meet, and Add the next six sessions to your calendar.",
       "Topics: add them and count their votes, or Vote in Quick Vote. Ask Amr for topic ideas, or Ideas without AI. Open questions from Training Planner arrive here too, and Plan a session on this opens Training Planner.",
       "Sessions: log each one with the topics it covered, how many came and its takeaways. Send a takeaway on as a decision, a Working Agreement rule or an impediment.",
-      "Take the pulse: Run a live round on everyone's phones, or Enter counts, then Save round. Results show from 3 answers.",
+      "Take the pulse: Run a live round on everyone's phones, or collect paper slips (never a show of hands: answers stay anonymous) and press Enter counts, then Save round. Results show from 3 answers.",
       "How it's going flags late sessions, falling attendance, too few core members, topics waiting too long and a pulse that dropped.",
     ],
     tips: [
