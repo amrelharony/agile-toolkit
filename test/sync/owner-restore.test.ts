@@ -951,6 +951,23 @@ describe("when the owner's restore can't go through", () => {
     page.syncEngine.stop();
   });
 
+  it("leaves the account's workspace as it is when the file's copy can't be read", async () => {
+    const { cloud, page } = await oldPage();
+    // parseBackup left the workspace out and named it unreadable (audit DATA-02).
+    const keys = { [TOOL]: JSON.stringify(["whole note"]) };
+    expect(await page.restoreBackupToAccount(keys, { unreadable: [WS_KEY] })).toEqual({
+      ok: true,
+    });
+    expect(cloud.liveStories()).toEqual(["Cloud s1"]);
+    expect((cloud.userState.get(SCALARS_KEY)?.payload as { teamName: string }).teamName).toBe(
+      "Cloud team"
+    );
+    // The rest of the file is restored as from any whole file.
+    expect(stored(RESTORED_LIST)).toEqual([TOOL]);
+    page.syncEngine.resume();
+    page.syncEngine.stop();
+  });
+
   const ONCE = {
     [WS_KEY]: persistedWorkspace("Backup team", [{ id: "s1", title: "Backup s1", status: "todo" }]),
   };

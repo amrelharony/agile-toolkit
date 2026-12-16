@@ -446,4 +446,42 @@ describe("YourDataDialog: restoring a backup", () => {
     expect(h.announced).toHaveBeenCalledTimes(1);
     expect(h.remember).not.toHaveBeenCalled();
   });
+
+  /** A file whose workspace is damaged inside (audit DATA-02), with an API key in it too. */
+  const DAMAGED = JSON.stringify({
+    ...JSON.parse(BACKUP),
+    keys: {
+      [WS]: "incomplete {",
+      "agile-toolkit:retro": '{"state":{},"version":0}',
+      "agile-toolkit:llm": "{}",
+    },
+  });
+
+  it("names what the file holds but can't be read, and keeps this browser's copy of it", async () => {
+    h.auth = null;
+    const confirm = await pickBackup(DAMAGED);
+    expect(confirm).toHaveTextContent(
+      "1 item in the file can't be read, so this browser keeps its own: Workspace."
+    );
+    expect(confirm).toHaveTextContent(
+      "1 other entry is left out: a restore never brings back what each browser keeps for itself, such as AI keys, or another site's data."
+    );
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    expect(storedTeam()).toBe("Current team");
+    expect(localStorage.getItem("agile-toolkit:retro")).toBe('{"state":{},"version":0}');
+  });
+
+  it("for the owner, leaves what can't be read as the account has it too", async () => {
+    h.auth = OWNER;
+    h.toAccount.mockReturnValue(new Promise(() => {}));
+    const confirm = await pickBackup(DAMAGED);
+    expect(confirm).toHaveTextContent(
+      "1 item in the file can't be read, so this browser and your account keep their own: Workspace."
+    );
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    expect(h.toAccount).toHaveBeenCalledWith(
+      { "agile-toolkit:retro": '{"state":{},"version":0}' },
+      { partial: false, unreadable: [WS] }
+    );
+  });
 });

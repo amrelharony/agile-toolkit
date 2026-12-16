@@ -53,6 +53,27 @@ const EXCLUDED_PREFIXES = [
 const EXTRA_KEYS = ["ae-theme"];
 
 /**
+ * Keys under the prefix whose value is plain text, not JSON: the sprint the
+ * sprint tools last showed (lib/sprints/use-selected-sprint) and the size of
+ * Amr's panel (mascot-assistant). Every other key under the prefix holds a
+ * store's JSON, so a file whose value for one of them isn't JSON is damaged
+ * there. A legacy key's backup (`<key>:migrated`, lib/data/migrate-legacy-key)
+ * holds whatever the old key held, so it can be anything too.
+ */
+const PLAIN_TEXT_KEYS: readonly string[] = [
+  "agile-toolkit:sprint-metrics:selected",
+  "agile-toolkit:amr-panel-size",
+];
+const LEGACY_KEY_COPY = /:migrated(:\d+)?$/;
+
+/** Whether the toolkit only ever stores JSON under `key`. */
+function holdsJson(key: string): boolean {
+  return (
+    key.startsWith(APP_KEY_PREFIX) && !PLAIN_TEXT_KEYS.includes(key) && !LEGACY_KEY_COPY.test(key)
+  );
+}
+
+/**
  * Keys a restore leaves alone when the file doesn't have them. What Amr
  * remembers of a visitor (lib/agent/mascot/memory.ts) joined backups later
  * than the rest, and every browser he has appeared in holds one. So a file
@@ -78,9 +99,29 @@ export interface BackupFileV1 {
    * only the keys it holds.
    */
   partial?: true;
+  /**
+   * Keys the file has whose value can't be read: not text, or not the JSON
+   * the toolkit stores there. Set by parseBackup, never written to a file.
+   * The file can't speak for them, so a restore leaves this browser's copy
+   * of them (and the owner's account's) as it is.
+   */
+  unreadable?: string[];
 }
 
-export type ParseResult = { ok: true; backup: BackupFileV1 } | { ok: false; error: string };
+/** An entry of the file that a restore leaves out. */
+export interface SkippedEntry {
+  key: string;
+  /**
+   * "unreadable": toolkit data the file holds damaged (`unreadable` above).
+   * "not-restored": not the toolkit's to restore: another site's key, or one
+   * that each browser keeps for itself (API keys, identity, consents).
+   */
+  reason: "unreadable" | "not-restored";
+}
+
+export type ParseResult =
+  | { ok: true; backup: BackupFileV1; skipped: SkippedEntry[] }
+  | { ok: false; error: string };
 
 /** Whether `key` belongs in a backup. */
 export function isBackupKey(key: string): boolean {
@@ -178,14 +219,18 @@ function safeReviver(key: string, value: unknown): unknown {
 }
 
 /**
- * Re-serialise a stored value through the safe reviver when it is JSON, so a
- * crafted file can't smuggle `__proto__` into a store's rehydration.
+ * A file's value for `key` as a restore writes it: re-serialised through the
+ * safe reviver when it is JSON, so a crafted file can't smuggle `__proto__`
+ * into a store's rehydration. Null when it can't be read: not text, or not
+ * JSON where the toolkit only ever stores JSON (the store would fail to load
+ * it, and start empty).
  */
-function sanitizeValue(value: string): string {
+function readValue(key: string, value: unknown): string | null {
+  if (typeof value !== "string") return null;
   try {
     return JSON.stringify(JSON.parse(value, safeReviver));
   } catch {
-    return value; // plain string preference (e.g. ae-theme)
+    return holdsJson(key) ? null : value; // plain text (e.g. ae-theme)
   }
 }
 
@@ -214,9 +259,27 @@ export function parseBackup(text: string): ParseResult {
     return { ok: false, error: "This backup is damaged: it has no data section." };
   }
   const keys: Record<string, string> = {};
+  const skipped: SkippedEntry[] = [];
   for (const [key, value] of Object.entries(obj.keys)) {
-    if (!isBackupKey(key) || typeof value !== "string") continue;
-    keys[key] = withoutDeviceMarks(key, sanitizeValue(value));
+    if (!isBackupKey(key)) {
+      skipped.push({ key, reason: "not-restored" });
+      continue;
+    }
+    const read = readValue(key, value);
+    if (read === null) skipped.push({ key, reason: "unreadable" });
+    else keys[key] = withoutDeviceMarks(key, read);
+  }
+  const unreadable = skipped.filter((s) => s.reason === "unreadable").map((s) => s.key);
+  // Entries, and none of them to restore: restoring it would only empty this
+  // browser. (A file with no entries at all is still one: it empties it.)
+  if (skipped.length > 0 && Object.keys(keys).length === 0) {
+    return {
+      ok: false,
+      error:
+        unreadable.length > 0
+          ? "This backup is damaged: none of its data can be read."
+          : "This file holds no toolkit data to restore.",
+    };
   }
   return {
     ok: true,
@@ -226,7 +289,9 @@ export function parseBackup(text: string): ParseResult {
       createdAt: typeof obj.createdAt === "string" ? obj.createdAt : "",
       keys,
       ...(obj.partial === true ? { partial: true as const } : {}),
+      ...(unreadable.length > 0 ? { unreadable } : {}),
     },
+    skipped,
   };
 }
 
@@ -234,7 +299,8 @@ export function parseBackup(text: string): ParseResult {
  * Replace this browser's toolkit data with the backup's. Keys the backup
  * doesn't have are removed, so the result matches the backed-up browser
  * (KEPT_WHEN_MISSING aside), unless the file is partial: then only the keys
- * it holds change. Excluded keys (API keys, identity, sync state)
+ * it holds change. Keys whose value in the file can't be read (`unreadable`)
+ * keep this browser's copy. Excluded keys (API keys, identity, sync state)
  * are left alone. The caller must reload afterwards so in-memory stores pick
  * the data up. What a lazily loaded module holds is forgotten first (today
  * Amr's mind), so it isn't saved over the restored data before that reload.
@@ -244,9 +310,10 @@ export function restoreBackup(
   storage: Storage = window.localStorage
 ): { written: number; removed: number } {
   forgetLocalDataInMemory("restored");
+  const kept = new Set([...KEPT_WHEN_MISSING, ...(backup.unreadable ?? [])]);
   let removed = 0;
   for (const key of backup.partial ? [] : listKeys(storage)) {
-    if (!(key in backup.keys) && !KEPT_WHEN_MISSING.includes(key)) {
+    if (!(key in backup.keys) && !kept.has(key)) {
       storage.removeItem(key);
       removed++;
     }

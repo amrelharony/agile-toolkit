@@ -18,6 +18,7 @@ import { __resetMindForTests, feel, getMind } from "@/lib/agent/mascot/mind";
 import { MOTION_ASKED_KEY } from "@/lib/agent/mascot/store";
 import { VOICE_CONSENT_KEY, VOICE_CONSENT_VERSION } from "@/lib/agent/mascot/voice-consent";
 import { LIVE_ROOM_KEY_PREFIX } from "@/lib/realtime/live-visitor-room";
+import { SELECTED_SPRINT_KEY } from "@/lib/sprints/use-selected-sprint";
 import { entityBaselineKey } from "@/lib/sync/entity-baseline";
 import { LEGACY_APP_KEYS } from "@/lib/utils/clear-local-data";
 
@@ -63,7 +64,7 @@ describe("toolkit backup", () => {
         format: "agile-toolkit-backup",
         version: 1,
         createdAt: "",
-        keys: { [mark]: "2026-11-01" },
+        keys: { [mark]: "2026-11-01", "agile-toolkit:retro": "{}" },
       })
     );
     if (!parsed.ok) throw new Error(parsed.error);
@@ -160,7 +161,7 @@ describe("toolkit backup", () => {
           format: "agile-toolkit-backup",
           version: 1,
           createdAt: "",
-          keys: { [VOICE_CONSENT_KEY]: VOICE_CONSENT_VERSION },
+          keys: { [VOICE_CONSENT_KEY]: VOICE_CONSENT_VERSION, "agile-toolkit:retro": "{}" },
         })
       );
       if (!parsed.ok) throw new Error(parsed.error);
@@ -467,5 +468,101 @@ describe("toolkit backup", () => {
     expect(backupFilename(new Date(2026, 9, 16, 23, 30))).toBe(
       "agile-toolkit-backup-2026-10-16.json"
     );
+  });
+});
+
+/**
+ * A file that is JSON outside but damaged inside (audit DATA-02): a store's
+ * value that isn't JSON, or isn't text at all. parseBackup used to keep the
+ * first as it was, so the store failed to load it and started empty, and
+ * dropped the second without a word, so the restore then deleted this
+ * browser's copy of that store. A file whose every entry was dropped still
+ * offered to restore, and emptied the browser.
+ */
+describe("a backup whose data is damaged inside", () => {
+  const WS = "agile-toolkit:workspace";
+  const RETRO = "agile-toolkit:retro";
+  const current = '{"state":{"teamName":"Current"},"version":1}';
+  const file = (keys: Record<string, unknown>) =>
+    JSON.stringify({ format: "agile-toolkit-backup", version: 1, createdAt: "", keys });
+
+  beforeEach(() => {
+    localStorage.setItem(WS, current);
+    localStorage.setItem(RETRO, '{"r":"old"}');
+  });
+
+  it("names a store whose value isn't JSON, and the restore keeps this browser's copy of it", () => {
+    const parsed = parseBackup(file({ [WS]: "incomplete {", [RETRO]: '{"r":"new"}' }));
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.skipped).toEqual([{ key: WS, reason: "unreadable" }]);
+    expect(parsed.backup.unreadable).toEqual([WS]);
+    expect(Object.keys(parsed.backup.keys)).toEqual([RETRO]);
+
+    expect(restoreBackup(parsed.backup, localStorage)).toEqual({ written: 1, removed: 0 });
+    expect(localStorage.getItem(WS)).toBe(current);
+    expect(localStorage.getItem(RETRO)).toBe('{"r":"new"}');
+  });
+
+  it("names a store written as an object instead of text, and keeps this browser's copy", () => {
+    const parsed = parseBackup(
+      file({ [WS]: { version: 1, state: { teamName: "Incoming" } }, [RETRO]: "{}" })
+    );
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.skipped).toEqual([{ key: WS, reason: "unreadable" }]);
+    restoreBackup(parsed.backup, localStorage);
+    expect(localStorage.getItem(WS)).toBe(current);
+  });
+
+  it("keeps the values the toolkit stores as plain text, and a legacy key's copy, as they are", () => {
+    // backup.ts names these keys as literals. If one changes, this fails.
+    expect(SELECTED_SPRINT_KEY).toBe("agile-toolkit:sprint-metrics:selected");
+    const text = {
+      "ae-theme": "dark",
+      [SELECTED_SPRINT_KEY]: "sprint-7",
+      "agile-toolkit:amr-panel-size": "large",
+      // What a migration couldn't read, kept as it was (lib/data/migrate-legacy-key).
+      "agile-toolkit:raci:migrated": "not json {",
+      "agile-toolkit:raci:migrated:1700000000000": "also not json",
+    };
+    const parsed = parseBackup(file(text));
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.skipped).toEqual([]);
+    expect(parsed.backup.unreadable).toBeUndefined();
+    expect(parsed.backup.keys).toEqual(text);
+  });
+
+  it("records what it leaves out that isn't the toolkit's to restore", () => {
+    const parsed = parseBackup(
+      file({ "agile-toolkit:llm": '{"apiKey":"x"}', "evil:key": "x", [RETRO]: "{}" })
+    );
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.skipped).toEqual([
+      { key: "agile-toolkit:llm", reason: "not-restored" },
+      { key: "evil:key", reason: "not-restored" },
+    ]);
+  });
+
+  it("refuses a file whose every entry is damaged, before anything changes", () => {
+    const parsed = parseBackup(file({ [WS]: { version: 1, state: {} }, [RETRO]: 42 }));
+    expect(parsed).toEqual({
+      ok: false,
+      error: "This backup is damaged: none of its data can be read.",
+    });
+    expect(localStorage.getItem(WS)).toBe(current);
+  });
+
+  it("refuses a file that holds only what a restore never brings back", () => {
+    expect(parseBackup(file({ "agile-toolkit:llm": "{}", "evil:key": "x" }))).toEqual({
+      ok: false,
+      error: "This file holds no toolkit data to restore.",
+    });
+  });
+
+  it("still takes a file with no entries at all, which empties this browser (control)", () => {
+    const parsed = parseBackup(file({}));
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.skipped).toEqual([]);
+    restoreBackup(parsed.backup, localStorage);
+    expect(localStorage.getItem(WS)).toBeNull();
   });
 });

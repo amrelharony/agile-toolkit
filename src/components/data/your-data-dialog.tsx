@@ -14,7 +14,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { parseBackup, restoreBackup, type BackupFileV1 } from "@/lib/data/backup";
+import {
+  parseBackup,
+  restoreBackup,
+  type BackupFileV1,
+  type SkippedEntry,
+} from "@/lib/data/backup";
+import { backupKeyLabel } from "@/lib/data/backup-inventory";
 import { announceRestored } from "@/lib/data/backup-meta";
 import { downloadBackup } from "@/lib/data/download-backup";
 import { useLastBackupAt } from "@/lib/data/use-last-backup";
@@ -93,12 +99,14 @@ function formatDate(iso: string | null): string {
     : d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
 
+const itemCount = (n: number) => (n === 1 ? "1 item" : `${n} items`);
+
 /** What restoring `backup` will do, for the confirmation. */
 function restoreSummary(backup: BackupFileV1, isOwner: boolean): string {
   const from = `The backup from ${formatDate(backup.createdAt)}`;
   const n = Object.keys(backup.keys).length;
   // A partial file often holds a single item: only what failed to save.
-  const count = n === 1 ? "1 item" : `${n} items`;
+  const count = itemCount(n);
   if (backup.partial) {
     // Made while storage couldn't be read: it changes only the keys it holds.
     const where = isOwner ? "what's here now and in your account" : "what's here now";
@@ -109,6 +117,38 @@ function restoreSummary(backup: BackupFileV1, isOwner: boolean): string {
     return `${from} (${count}) will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. A tool first used after the backup keeps its data. The page reloads afterwards.`;
   }
   return `${from} (${count}) will replace what's here now. The page reloads afterwards.`;
+}
+
+/**
+ * What the confirmation says of the file's entries a restore leaves out
+ * (parseBackup's `skipped`): the damaged ones by name, since this browser
+ * (and the owner's account) keeps its own copy of those, and how many
+ * others it never restores. Empty when there are none.
+ */
+function skippedNote(skipped: readonly SkippedEntry[], isOwner: boolean): string {
+  const unreadable = skipped.filter((s) => s.reason === "unreadable");
+  const others = skipped.length - unreadable.length;
+  const notes: string[] = [];
+  if (unreadable.length > 0) {
+    const names = Array.from(new Set(unreadable.map((s) => backupKeyLabel(s.key)))).join(", ");
+    const keeps = isOwner
+      ? "this browser and your account keep their own"
+      : "this browser keeps its own";
+    notes.push(`${itemCount(unreadable.length)} in the file can't be read, so ${keeps}: ${names}.`);
+  }
+  if (others > 0) {
+    const left = others === 1 ? "1 other entry is" : `${others} other entries are`;
+    notes.push(
+      `${left} left out: a restore never brings back what each browser keeps for itself, such as AI keys, or another site's data.`
+    );
+  }
+  return notes.join(" ");
+}
+
+/** A picked file, parsed, waiting on the confirmation. */
+interface PendingRestore {
+  backup: BackupFileV1;
+  skipped: SkippedEntry[];
 }
 
 /**
@@ -161,7 +201,7 @@ export function YourDataDialog({
   // The download and "Last backup" confirm it in place; no toast.
   const { flash, isFlashing } = useFlash();
   const downloaded = isFlashing();
-  const [pending, setPending] = useState<BackupFileV1 | null>(null);
+  const [pending, setPending] = useState<PendingRestore | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Once a restore reached the account and this page's sync is held until
   // the reload, every message here says so (withHeldNote).
@@ -217,7 +257,7 @@ export function YourDataDialog({
       showError(RESTORE_SYNC_PAUSED);
       return;
     }
-    setPending(result.backup);
+    setPending({ backup: result.backup, skipped: result.skipped });
   };
 
   /** The owner's restore stopped: say why here, and in a toast if the dialog was closed meanwhile. */
@@ -232,7 +272,7 @@ export function YourDataDialog({
 
   const restore = () => {
     if (!pending) return;
-    const backup = pending;
+    const { backup } = pending;
     if (!isOwner && !visitor) {
       showError(RESTORE_UNCONFIRMED);
       return;
@@ -252,7 +292,9 @@ export function YourDataDialog({
     setError(null);
     setRestoring(true);
     const partial = backup.partial === true;
-    void restoreBackupToAccount(backup.keys, { partial }).then((result) => {
+    // What the file has but can't be read stays as the account has it too.
+    const unreadable = backup.unreadable ? { unreadable: backup.unreadable } : {};
+    void restoreBackupToAccount(backup.keys, { partial, ...unreadable }).then((result) => {
       if (!result.ok) {
         failed(result.error);
         return;
@@ -408,7 +450,13 @@ export function YourDataDialog({
         open={pending !== null}
         onOpenChange={(o) => !o && setPending(null)}
         title="Replace this browser's data?"
-        description={pending ? restoreSummary(pending, isOwner) : undefined}
+        description={
+          pending
+            ? [restoreSummary(pending.backup, isOwner), skippedNote(pending.skipped, isOwner)]
+                .filter(Boolean)
+                .join(" ")
+            : undefined
+        }
         confirmLabel="Restore backup"
         onConfirm={restore}
       />

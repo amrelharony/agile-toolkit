@@ -400,11 +400,13 @@ function addBlob(blobs: Map<string, unknown>, storeKey: string, payload: unknown
  *
  * A partial file (made while storage couldn't be read, lib/data/backup.ts)
  * speaks only for the keys it holds: a store whose key it lacks is left
- * as the account has it, never emptied.
+ * as the account has it, never emptied. Nor does any file speak for the
+ * keys whose value in it can't be read (`unreadable`, set by parseBackup):
+ * the account keeps those stores as they are, as this browser does.
  */
 export async function restoreBackupToAccount(
   keys: Readonly<Record<string, string>>,
-  { partial = false }: { partial?: boolean } = {}
+  { partial = false, unreadable = [] }: { partial?: boolean; unreadable?: readonly string[] } = {}
 ): Promise<AccountRestoreResult> {
   acknowledged = null;
   const sources = registeredBackupSources();
@@ -414,9 +416,10 @@ export async function restoreBackupToAccount(
 
   // Read the file before anything is paused or sent.
   const read = reader(keys);
+  const silent = (key: string) => unreadable.includes(key) || (partial && !(key in keys));
   let changes: ChangeSet;
   try {
-    changes = changeSetFrom(read, sources, (key) => partial && !(key in keys));
+    changes = changeSetFrom(read, sources, silent);
   } catch {
     return { ok: false, error: RESTORE_UNREADABLE };
   }
