@@ -23,16 +23,18 @@ import { toast } from "@/lib/utils/toast";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, SpaceScore } from "@/lib/stores/workspace-types";
+import {
+  QUARTER_FORMAT_WARNING,
+  canonicalQuarter,
+  isQuarterFormatted,
+  withSpaceScore,
+} from "@/lib/space-pulse/score";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
 const SpaceRadarChart = dynamic(() => import("./charts").then((m) => m.SpaceRadarChart), {
   ssr: false,
 });
-
-// Quarter must be `YYYY-Q[1-4]` so localeCompare yields chronological order.
-// Anything else slips through, but we warn the user at write-time.
-const QUARTER_FORMAT = /^\d{4}-Q[1-4]$/;
 
 type SpaceDimensionKey =
   | "satisfaction"
@@ -111,13 +113,14 @@ export function SpacePulseClient() {
     // BUG-T8-space-pulse-2: canonicalize to upper-case "YYYY-QN" on
     // commit so "2026-q1" and "2026-Q1" dedupe against each other.
     // The prior dedup compared raw strings and silently created two
-    // entries for the same quarter.
-    const quarter = draft.quarter.trim().toUpperCase();
+    // entries for the same quarter. The quarter rule and the one-pulse-
+    // per-quarter rule live in lib/space-pulse/score, which the agent's
+    // add_score uses too.
+    const quarter = canonicalQuarter(draft.quarter);
     if (!quarter) return;
-    if (!QUARTER_FORMAT.test(quarter)) {
-      toast.warning(
-        "Quarter should be formatted as YYYY-Q1..Q4 (e.g. 2026-Q1) — sort order may be off otherwise."
-      );
+    if (!isQuarterFormatted(quarter)) {
+      // Anything else slips through, but we warn the user at write-time.
+      toast.warning(QUARTER_FORMAT_WARNING);
     }
     const score: SpaceScore = {
       id: crypto.randomUUID(),
@@ -132,15 +135,13 @@ export function SpacePulseClient() {
     // De-dup: replace an existing entry for the same quarter so users don't
     // end up with two pulses for 2026-Q1 (the radar would silently show the
     // last-added one and the trend chip would compare against itself).
-    const existingIdx = state.scores.findIndex((x) => x.quarter === quarter);
-    if (existingIdx >= 0) {
-      setState((s) => ({
-        scores: s.scores.map((x) => (x.quarter === quarter ? score : x)),
-      }));
-      toast.warning(`Replaced existing entry for ${quarter}`);
-    } else {
-      setState((s) => ({ scores: [...s.scores, score] }));
-    }
+    let replaced = false;
+    setState((s) => {
+      const next = withSpaceScore(s.scores, score);
+      replaced = next.replaced !== null;
+      return { scores: next.scores };
+    });
+    if (replaced) toast.warning(`Replaced existing entry for ${quarter}`);
     log(SPACE_ACTIONS.SCORE_LOGGED, {
       scoreId: score.id,
       quarter: score.quarter,
