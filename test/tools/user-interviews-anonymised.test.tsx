@@ -406,6 +406,48 @@ describe("renaming a participant", () => {
     expect(within(pane()).getByLabelText(/^Participant/)).toHaveValue("Summer Lee");
   });
 
+  /** Clicks Undo on the latest toast titled `title`. */
+  const undoToast = (title: string) => {
+    const call = [...toastSpy.mock.calls].reverse().find((c) => c[0] === title);
+    const opts = call?.[1] as { action?: { onClick: () => void } } | undefined;
+    expect(opts?.action, title).toBeDefined();
+    act(() => opts?.action?.onClick());
+  };
+
+  it("puts nothing back when the participant was renamed again before Undo", () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    fireEvent.keyDown(rename("Customer 3, PM"), { key: "Enter" });
+    const kept = stored();
+    expect(one("n")?.participant).toBe("Customer 3, PM");
+    // Undo on the first rename's toast: the notes and tags would name Nora
+    // again under a participant called something else, so nothing goes back.
+    undoToast("Renamed to Customer 3");
+    expect(stored()).toEqual(kept);
+    for (const id of OUTPUTS) {
+      expect(output(id), id).not.toMatch(/nora|orbit|example\.com/i);
+    }
+    expect(raiseFirst()).not.toMatch(/nora|orbit/i);
+  });
+
+  it("puts nothing back when the interview was deleted before Undo", () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    expect(one("s")?.quotes[0].tags).toEqual(["customer 3", "exports"]);
+    fireEvent.click(within(pane()).getByRole("button", { name: "Delete interview" }));
+    expect(one("n")).toBeUndefined();
+    undoToast("Renamed to Customer 3");
+    // Sam's tag stays as the rename left it: no participant is called Nora Orbit any more.
+    expect(one("s")?.quotes[0].tags).toEqual(["customer 3", "exports"]);
+    for (const id of OUTPUTS) {
+      expect(output(id), id).not.toMatch(/nora|orbit/i);
+    }
+  });
+
   it("keeps an edit made since when a rename is undone", () => {
     const may = interview("m", "May Chen", {
       context: "You may want to ask May.",

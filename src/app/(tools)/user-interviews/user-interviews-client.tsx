@@ -183,7 +183,8 @@ export function UserInterviewsClient() {
       // A rename that wrote over the notes or the tags can be taken back
       // whole: an ordinary word that is also the old name ("we may ship")
       // changed with it. Only what still reads as the rename left it goes
-      // back; an edit made since stays.
+      // back; an edit made since stays. Nothing goes back once the
+      // interview is gone or renamed again (see undoSave).
       const where = [
         ...(text > 0 ? [`the notes and quotes (${text})`] : []),
         ...(tags.length > 0 ? [plural(tags.length, "tag")] : []),
@@ -192,7 +193,14 @@ export function UserInterviewsClient() {
         label: `Renamed to ${name}`,
         description: `Also replaced the old name in ${where}.`,
         apply: () => updateList(() => after),
-        revert: () => updateList((list) => undoSave(list, before, after)),
+        revert: () => {
+          const back = undoSave(currentList()?.interviews ?? [], before, after, i.id);
+          if (back) updateList(() => back);
+          else
+            announce(
+              "Nothing was undone: the interview was deleted, or its participant renamed again, since."
+            );
+        },
       });
     }
     record(i.id, INTERVIEW_ACTIONS.INTERVIEW_UPDATED, { interviewId: i.id, fields });

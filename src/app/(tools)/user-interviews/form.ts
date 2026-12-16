@@ -179,12 +179,22 @@ function putBack<T extends object>(now: T, was: T, saved: T, keys: readonly (key
  * and context, a quote's words and tags) as it was, wherever it still
  * reads as the save left it. An edit made since, and a quote added since,
  * stay.
+ *
+ * All or nothing for the interview `renamed`: null, with nothing put back,
+ * once it is gone or its participant no longer reads as the save left it.
+ * Otherwise the old name would go back into the notes and the tags while
+ * the participant keeps a newer name, and the anonymised outputs, which
+ * look for the participant's name as it is, would carry the old one.
  */
 export function undoSave(
   list: readonly Interview[],
   before: readonly Interview[],
-  after: readonly Interview[]
-): Interview[] {
+  after: readonly Interview[],
+  renamed: string
+): Interview[] | null {
+  const now = list.find((i) => i.id === renamed);
+  const left = after.find((i) => i.id === renamed);
+  if (!now || !left || !same(now.participant, left.participant)) return null;
   const was = new Map(before.map((i) => [i.id, i]));
   const saved = new Map(after.map((i) => [i.id, i]));
   return list.map((i) => {
