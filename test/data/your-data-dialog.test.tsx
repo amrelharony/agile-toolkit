@@ -36,7 +36,9 @@ import { syncEngine } from "@/lib/sync/engine";
 import { useOwnerSyncGateStore } from "@/lib/sync/owner-sync-gate";
 import {
   PAGE_SYNC_HELD,
+  RESTORE_ALREADY_IN_ACCOUNT,
   RESTORE_HELD,
+  RESTORE_NOT_RESENT,
   RESTORE_PARTLY,
   RESTORE_UNREADABLE,
 } from "@/lib/sync/restore-account";
@@ -395,6 +397,23 @@ describe("YourDataDialog: restoring a backup", () => {
       fireEvent.click(within(again).getByRole("button", { name: "Cancel" }));
       await alertSays(HELD);
       expect(h.toAccount).toHaveBeenCalledTimes(1);
+    });
+
+    it("says what the account holds after a try that didn't all arrive, and that this page doesn't show it", async () => {
+      // An earlier try sent this file whole.
+      h.toAccount.mockResolvedValueOnce({ ok: false, error: RESTORE_ALREADY_IN_ACCOUNT });
+      fireEvent.click(within(await pickBackup()).getByRole("button", { name: "Restore backup" }));
+      await alertSays(
+        `The backup didn't all reach your account this time, but your account already has it from an earlier try. This page doesn't show it yet: check your connection, then restore the file again. ${HELD}`
+      );
+      view.unmount();
+
+      // An earlier try sent part of it, or another file.
+      h.toAccount.mockResolvedValueOnce({ ok: false, error: RESTORE_NOT_RESENT });
+      fireEvent.click(within(await pickBackup()).getByRole("button", { name: "Restore backup" }));
+      await alertSays(
+        `The backup couldn't reach your account this time. Your account still has what reached it on an earlier try, but this page doesn't show it yet. Check your connection, then restore the file again. ${HELD}`
+      );
     });
 
     it("says so in the toast when the dialog was closed meanwhile", async () => {

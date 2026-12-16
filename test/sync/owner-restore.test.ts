@@ -47,6 +47,13 @@
  * added or edited there over the restore; the note now says so, and the
  * test below pins that it is what the reload does.
  *
+ * A second try in a page whose first sent the whole backup (then couldn't
+ * write this browser) said "Only part of the backup reached your account"
+ * when it partly arrived, though the account held all of it, and "this
+ * browser doesn't have it yet" when nothing arrived, though this browser's
+ * storage held part of it. Each failure now says what the account holds,
+ * and that this page doesn't show it yet.
+ *
  * Only the Supabase client is a double: an in-memory user_state /
  * user_entities pair that stamps updated_at like the 0005 trigger.
  */
@@ -830,7 +837,7 @@ describe("when the owner's restore can't go through", () => {
     // Not "unchanged": the account has the first try's part.
     expect(retry).toEqual({ ok: false, error: page.RESTORE_NOT_RESENT });
     expect(page.RESTORE_NOT_RESENT).toBe(
-      `The backup couldn't reach your account this time. Your account still has what reached it on an earlier try, but this browser doesn't have it yet. Check your connection, then restore the file again. ${HELD}`
+      `The backup couldn't reach your account this time. Your account still has what reached it on an earlier try, but this page doesn't show it yet. Check your connection, then restore the file again. ${HELD}`
     );
     expect(await syncAttempts(cloud, page)).toBe(0);
     expect(accountTeam(cloud)).toBe("Backup team");
@@ -875,14 +882,14 @@ describe("when the owner's restore can't go through", () => {
     page.syncEngine.stop();
   });
 
+  const ONCE = {
+    [WS_KEY]: persistedWorkspace("Backup team", [{ id: "s1", title: "Backup s1", status: "todo" }]),
+  };
+
   /** The account took the backup, then writing this browser failed: the page never reloaded. */
   async function restoredOnce() {
     const old = await oldPage();
-    const backup = backupFile(old.page, {
-      [WS_KEY]: persistedWorkspace("Backup team", [
-        { id: "s1", title: "Backup s1", status: "todo" },
-      ]),
-    });
+    const backup = backupFile(old.page, ONCE);
     expect(await old.page.restoreBackupToAccount(backup.keys)).toEqual({ ok: true });
     expect(old.cloud.liveStories()).toEqual(["Backup s1"]);
     // This page still holds its own, older copy.
@@ -892,14 +899,17 @@ describe("when the owner's restore can't go through", () => {
     return { ...old, backup };
   }
 
+  const ALREADY = `The backup didn't all reach your account this time, but your account already has it from an earlier try. This page doesn't show it yet: check your connection, then restore the file again. ${HELD}`;
+
   it("keeps sync held when a second try in the same page can't reach the account", async () => {
     const { cloud, page, backup } = await restoredOnce();
     cloud.failing.add("user_state");
     cloud.failing.add("user_entities");
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const retry = await page.restoreBackupToAccount(backup.keys);
-    // Not "unchanged": the account still has the first try.
-    expect(retry).toEqual({ ok: false, error: page.RESTORE_NOT_RESENT });
+    // Not "unchanged", nor only "what reached it": the account has this backup whole.
+    expect(retry).toEqual({ ok: false, error: page.RESTORE_ALREADY_IN_ACCOUNT });
+    expect(page.RESTORE_ALREADY_IN_ACCOUNT).toBe(ALREADY);
 
     expect(await syncAttempts(cloud, page)).toBe(0);
     expect(cloud.liveStories()).toEqual(["Backup s1"]);
@@ -912,16 +922,43 @@ describe("when the owner's restore can't go through", () => {
     vi.restoreAllMocks();
   });
 
-  it("keeps sync held when a second try only partly arrives", async () => {
-    const { cloud, page, backup } = await restoredOnce();
+  it("keeps sync held when a second try only partly arrives, and says the account has the backup", async () => {
+    const { cloud, page } = await restoredOnce();
     cloud.failing.add("user_entities");
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const retry = await page.restoreBackupToAccount(backup.keys);
-    expect(retry).toEqual({ ok: false, error: page.RESTORE_PARTLY });
+    // The same file, picked and read again.
+    const again = backupFile(page, ONCE);
+    const retry = await page.restoreBackupToAccount(again.keys);
+    // Not "only part of the backup reached your account": the first try sent it whole.
+    expect(retry).toEqual({ ok: false, error: page.RESTORE_ALREADY_IN_ACCOUNT });
 
     expect(await syncAttempts(cloud, page)).toBe(0);
     expect(cloud.liveStories()).toEqual(["Backup s1"]);
     expect(accountTeam(cloud)).toBe("Backup team");
+    page.syncEngine.stop();
+    vi.restoreAllMocks();
+  });
+
+  it("CONTROL: says only part arrived for another file over it, and then only what reached the account", async () => {
+    const { cloud, page, backup } = await restoredOnce();
+    cloud.failing.add("user_entities");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const other = backupFile(page, {
+      [WS_KEY]: persistedWorkspace("Other team", [{ id: "s7", title: "Other s7", status: "todo" }]),
+    });
+    expect(await page.restoreBackupToAccount(other.keys)).toEqual({
+      ok: false,
+      error: page.RESTORE_PARTLY,
+    });
+    // The other file's team name, the first file's stories: neither whole.
+    expect(accountTeam(cloud)).toBe("Other team");
+    expect(cloud.liveStories()).toEqual(["Backup s1"]);
+
+    cloud.failing.add("user_state");
+    expect(await page.restoreBackupToAccount(backup.keys)).toEqual({
+      ok: false,
+      error: page.RESTORE_NOT_RESENT,
+    });
     page.syncEngine.stop();
     vi.restoreAllMocks();
   });

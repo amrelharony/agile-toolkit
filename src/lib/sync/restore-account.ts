@@ -50,10 +50,13 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * realtime as this tab's own was taken as already sent, so the page kept
  * its old value and sent it with its next edit. Restoring the file again
  * in the same page finishes the job; a try that fails there leaves sync
- * paused too, and says the account still has what reached it before.
- * Any message shown in a page left paused says so (withHeldNote), and so do
- * the Your data dialog and the banner at the top of every page for as long
- * as it stays paused.
+ * paused too, and says what the account holds: the whole backup when an
+ * earlier try of the same file went through (its browser write failed),
+ * otherwise what reached it before. Either way this page doesn't show it
+ * yet, though this browser's storage may hold part of it (restoreBackup
+ * removes and writes keys until one fails). Any message shown in a page
+ * left paused says so (withHeldNote), and so do the Your data dialog and
+ * the banner at the top of every page for as long as it stays paused.
  *
  * What that note says is what the reload does with a change made in the
  * paused page. A blob's (the team name, a tool, a setting) was never sent
@@ -103,9 +106,15 @@ export const PAGE_SYNC_HELD =
 export const RESTORE_PARTLY = `Only part of the backup reached your account. Restore the file again to finish. ${RESTORE_HELD}`;
 /**
  * Nothing reached the account this time, which still has what an earlier
- * try in this page sent: the whole backup, or part of it.
+ * try in this page sent: part of a backup, or another file. This page
+ * doesn't show it; this browser's storage may hold part of it.
  */
-export const RESTORE_NOT_RESENT = `The backup couldn't reach your account this time. Your account still has what reached it on an earlier try, but this browser doesn't have it yet. Check your connection, then restore the file again. ${RESTORE_HELD}`;
+export const RESTORE_NOT_RESENT = `The backup couldn't reach your account this time. Your account still has what reached it on an earlier try, but this page doesn't show it yet. Check your connection, then restore the file again. ${RESTORE_HELD}`;
+/**
+ * This try reached the account only in part, or not at all, but an earlier
+ * try in this page sent this same file whole (its browser write failed).
+ */
+export const RESTORE_ALREADY_IN_ACCOUNT = `The backup didn't all reach your account this time, but your account already has it from an earlier try. This page doesn't show it yet: check your connection, then restore the file again. ${RESTORE_HELD}`;
 
 export type AccountRestoreResult = { ok: true } | { ok: false; error: string };
 
@@ -128,6 +137,27 @@ function holdUntilReload(): void {
 }
 
 type Entity = { id: string };
+
+/** A backup's keys, as restoreBackupToAccount takes them. */
+type BackupKeys = Readonly<Record<string, string>>;
+
+/**
+ * The file the account took whole on this page's last try that went
+ * through, while no later try changed the account with another one. Only
+ * a page whose browser write then failed is still here to try again.
+ */
+let accountHolds: { userId: string; keys: BackupKeys; partial: boolean } | null = null;
+
+/** Whether `userId`'s account holds this very file whole (accountHolds). */
+function holdsFile(userId: string, keys: BackupKeys, partial: boolean): boolean {
+  const held = accountHolds;
+  if (!held || held.userId !== userId || held.partial !== partial) return false;
+  const names = Object.keys(held.keys);
+  return (
+    names.length === Object.keys(keys).length &&
+    names.every((k) => Object.prototype.hasOwnProperty.call(keys, k) && keys[k] === held.keys[k])
+  );
+}
 
 /**
  * What the account acknowledged for the entities of this page's last try
@@ -344,6 +374,9 @@ export async function restoreBackupToAccount(
     return { ok: false, error: RESTORE_NOT_SYNCING };
   }
   const { supabase, userId } = session;
+  // An earlier try sent this very file whole: whatever happens to this one,
+  // the account holds it (sent again, the same rows go over themselves).
+  const heldWhole = holdsFile(userId, keys, partial);
   let changed = false;
   let unsent: string[] = [];
   // The server's `updated_at` for each entity row sent, by kind.
@@ -440,11 +473,17 @@ export async function restoreBackupToAccount(
     // there, so it never syncs again, as after a restore that went through.
     if (changed) holdUntilReload();
     else resumeSync();
-    const error = changed
-      ? RESTORE_PARTLY
-      : restoredBefore
-        ? RESTORE_NOT_RESENT
-        : RESTORE_NOT_CHANGED;
+    // Part of another file over the one the account held whole: it no
+    // longer holds either.
+    if (changed && !heldWhole) accountHolds = null;
+    // Said by what the account holds now.
+    const error = heldWhole
+      ? RESTORE_ALREADY_IN_ACCOUNT
+      : changed
+        ? RESTORE_PARTLY
+        : restoredBefore
+          ? RESTORE_NOT_RESENT
+          : RESTORE_NOT_CHANGED;
     return { ok: false, error };
   }
   // The account is the backup now: what each adapter knew of it is void,
@@ -452,6 +491,7 @@ export async function restoreBackupToAccount(
   // reload, whatever happens next.
   holdUntilReload();
   rememberRestoredBlobs(unsent, { add: partial });
+  accountHolds = { userId, keys, partial };
   acknowledged = {
     userId,
     kinds: new Map(
