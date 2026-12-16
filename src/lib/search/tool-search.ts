@@ -2,11 +2,12 @@
  * Find a tool by what the user is trying to do.
  *
  * Indexes every tool's name, id, category and description (the "More tools"
- * shelf included — callers group hits by `tool.shelf`; VIP tools never), plus a
- * small vocabulary of the words people actually type ("daily scrum",
+ * shelf included — callers group hits by `tool.shelf`; VIP tools never), plus
+ * a small vocabulary of the words people actually type ("daily scrum",
  * "definition of ready", "prioritise my backlog") that rarely appear in the
  * tool's own copy. Scored by the shared keyword/IDF matcher, which also
- * expands agile synonyms (standup↔daily, blocker↔impediment, …).
+ * expands agile synonyms (standup↔daily, blocker↔impediment, …). A query
+ * that is a tool's whole name or id puts that tool first.
  */
 
 import type { ToolDefinition } from "@/lib/constants/tools";
@@ -659,9 +660,33 @@ export const TOOL_KEYWORDS: Record<string, string[]> = {
   kudos: ["kudos screen", "appreciation wall"],
 };
 
-let cached: { index: KbIndex; byId: Map<string, ToolDefinition> } | null = null;
+interface ToolSearchIndex {
+  index: KbIndex;
+  byId: Map<string, ToolDefinition>;
+  /** exactKey of each tool's name and id → that tool; null where two tools share a key. */
+  exact: Map<string, ToolDefinition | null>;
+}
 
-function getIndex() {
+let cached: ToolSearchIndex | null = null;
+
+/**
+ * A name, id or query reduced for whole-title comparison: accents, case and
+ * punctuation folded, "&" read as "and". So "A/B Calculator" and "a/b
+ * calculator" are one key, and "health-check" and "Health check" another.
+ * Words of one letter stay ("a b calculator"): the matcher drops them.
+ */
+function exactKey(text: string): string {
+  return text
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .join(" ");
+}
+
+function getIndex(): ToolSearchIndex {
   if (cached) return cached;
   // Everything but an unshipped comic: shelved tools must stay findable by name.
   // VIP tools stay out for everyone, the hint included: the index is built once
@@ -677,8 +702,28 @@ function getIndex() {
       longDescription: [t.category, ...(TOOL_KEYWORDS[t.id] ?? [])].join(" "),
     }))
   );
-  cached = { index, byId: new Map(visible.map((t) => [t.id, t])) };
+  // Built from the same tools as the index, so it names nothing search hides.
+  const exact = new Map<string, ToolDefinition | null>();
+  for (const t of visible) {
+    for (const key of [exactKey(t.name), exactKey(t.id)]) {
+      if (!key) continue;
+      const owner = exact.get(key);
+      exact.set(key, owner === undefined || owner?.id === t.id ? t : null);
+    }
+  }
+  cached = { index, byId: new Map(visible.map((t) => [t.id, t])), exact };
   return cached;
+}
+
+/**
+ * The tool `query` names outright: its whole name ("Squad Health Check") or
+ * its id, the last part of its address ("health-check", "wsjf"), with case,
+ * accents and punctuation folded. Undefined when no tool, or more than one,
+ * answers to it.
+ */
+export function exactToolMatch(query: string): ToolDefinition | undefined {
+  const key = exactKey(query);
+  return (key && getIndex().exact.get(key)) || undefined;
 }
 
 /**
@@ -691,12 +736,23 @@ function normalizeQuery(query: string): string {
     .replace(/\bq\s*(?:&|and|n)\s*a\b/gi, " questions and answers ");
 }
 
-/** Best tools for `query`, most relevant first. Empty query → []. */
+/**
+ * Best tools for `query`, most relevant first. Empty query → [].
+ *
+ * A query that names a tool outright (exactToolMatch) puts that tool first.
+ * The matcher weighs a word in a tool's name no more than the same word in
+ * another tool's description, so "Squad Health Check" tied with Sprint
+ * Comparison, whose description quotes it, and lost on registry order. Every
+ * other query keeps the matcher's order.
+ */
 export function searchTools(query: string, limit = 8): ToolDefinition[] {
   const { index, byId } = getIndex();
-  return matchKb(normalizeQuery(query), index, { limit })
+  const exact = exactToolMatch(query);
+  const ranked = matchKb(normalizeQuery(query), index, { limit: exact ? limit + 1 : limit })
     .matches.map((m) => byId.get(m.entry.id))
     .filter((t): t is ToolDefinition => Boolean(t));
+  if (!exact) return ranked;
+  return [exact, ...ranked.filter((t) => t.id !== exact.id)].slice(0, limit);
 }
 
 /** Test hook: forget the memoised index. */

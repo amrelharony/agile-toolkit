@@ -1,6 +1,13 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { searchTools, resetToolSearchIndex, TOOL_KEYWORDS } from "@/lib/search/tool-search";
-import { getToolById } from "@/lib/constants/tools";
+import {
+  exactToolMatch,
+  searchTools,
+  resetToolSearchIndex,
+  TOOL_KEYWORDS,
+} from "@/lib/search/tool-search";
+import { buildKbIndex, matchKb } from "@/lib/search/kb-core";
+import { getToolById, tools } from "@/lib/constants/tools";
+import { getVisibleTools, isVipOnly } from "@/lib/tools/catalog";
 
 const ids = (q: string, n = 5) => searchTools(q, n).map((t) => t.id);
 
@@ -193,5 +200,93 @@ describe("searchTools", () => {
 
   it("returns nothing for an empty query", () => {
     expect(searchTools("   ")).toEqual([]);
+  });
+});
+
+// SYS-06 / D03 / S03: the matcher weighs a word in a tool's name no more than
+// the same word in another tool's description, so a tool's own name tied with
+// a neighbour and lost on registry order ("Squad Health Check" gave Sprint
+// Comparison, whose description quotes it). A whole name or id now wins.
+describe("a query that names a tool outright", () => {
+  beforeEach(() => resetToolSearchIndex());
+
+  const searchable = () => getVisibleTools(true).filter((t) => !isVipOnly(t));
+
+  it.each([
+    // The five names that lost: the audit's T028, T045, T144 and T149 among them.
+    ["Squad Health Check", "health-check"],
+    ["Dependency Map", "dependency-map"],
+    ["Sprint Metrics", "sprint-metrics"],
+    ["A/B Calculator", "ab-calculator"],
+    ["Team Time", "team-time"],
+    // Case, spacing and punctuation folded, "&" read as "and".
+    ["squad health check", "health-check"],
+    ["  Team   time ", "team-time"],
+    ["a/b calculator", "ab-calculator"],
+    ["SLO and Error Budget Builder", "slo-builder"],
+    // An id, the end of the tool's address: one-word method names among them.
+    ["health-check", "health-check"],
+    ["health check", "health-check"],
+    ["dependency map", "dependency-map"],
+    ["velocity", "velocity"],
+    ["WSJF", "wsjf"],
+    ["MoSCoW", "moscow"],
+    ["DACI", "daci"],
+    ["burndown", "burndown"],
+  ])("ranks %j's tool first, even with room for one result", (query, id) => {
+    expect(ids(query, 1)).toEqual([id]);
+    // Listed once, and a cap only cuts the list's end.
+    const list = ids(query, 50);
+    expect(list[0]).toBe(id);
+    expect(new Set(list).size).toBe(list.length);
+    expect(ids(query, 6)).toEqual(list.slice(0, 6));
+  });
+
+  it("names every searchable tool by its whole name and by its id", () => {
+    const misses: string[] = [];
+    for (const t of searchable()) {
+      for (const q of [t.name, t.id]) {
+        if (exactToolMatch(q)?.id !== t.id || ids(q, 1)[0] !== t.id) misses.push(`${q} → ${t.id}`);
+      }
+    }
+    expect(misses).toEqual([]);
+  });
+
+  it("names nothing search hides, and nothing for a partial or empty query", () => {
+    const vip = tools.find(isVipOnly);
+    expect(vip).toBeDefined();
+    expect(exactToolMatch(vip!.name)).toBeUndefined();
+    expect(searchTools(vip!.name, 12).filter(isVipOnly)).toEqual([]);
+    for (const q of ["", "   ", "&", "/", "Squad Health", "Squad Health Checks", "health"]) {
+      expect(exactToolMatch(q), q).toBeUndefined();
+    }
+  });
+
+  // The control: any other query keeps the matcher's own order, item for item.
+  it.each([
+    ["daily scrum"],
+    ["prioritise my backlog"],
+    ["health"],
+    ["squad health"],
+    ["Squad Health Checks"],
+    ["health check sprint"],
+    ["dependency"],
+    ["calculator"],
+    ["error budget"],
+    ["estimate story points"],
+    ["sprint review demo"],
+    ["burn down chart"],
+  ])("keeps the matcher's order for %j", (query) => {
+    const seeds = searchable().map((t) => ({
+      id: t.id,
+      toolId: t.id,
+      name: t.name,
+      category: t.category,
+      description: t.description,
+      longDescription: [t.category, ...(TOOL_KEYWORDS[t.id] ?? [])].join(" "),
+    }));
+    const raw = matchKb(query, buildKbIndex(seeds), { limit: 12 }).matches.map((m) => m.entry.id);
+    expect(raw.length).toBeGreaterThan(0);
+    expect(ids(query, 12)).toEqual(raw);
   });
 });
