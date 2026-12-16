@@ -24,7 +24,11 @@
 const VERSION = "v2";
 const STATIC_CACHE = `at-static-${VERSION}`;
 const PAGE_CACHE = `at-pages-${VERSION}`;
-/** When each saved page was saved, by this device's clock, under the page's own key. */
+/**
+ * When each saved page was saved, by this device's clock, under the page's own
+ * key. While a new copy is being stored, its time sits beside the earlier
+ * copy's, separated by a space (see handleNavigation).
+ */
 const PAGE_TIMES = `at-page-times-${VERSION}`;
 const MAX_PAGES = 60;
 
@@ -78,15 +82,22 @@ function staticWeekOf(name) {
   return /^\d+$/.test(week) ? Number(week) : null;
 }
 
+/**
+ * The times in a page's record: -Infinity alone for a copy saved before these
+ * times were kept.
+ */
+async function timesOf(times, key) {
+  const record = await times.match(key);
+  const saved = record ? (await record.text()).split(" ").map(Number).filter(Boolean) : [];
+  return saved.length ? saved : [-Infinity];
+}
+
 /** When each saved page was saved; -Infinity for one saved before these times were kept. */
 async function savedPageTimes() {
   const pages = await caches.open(PAGE_CACHE);
   const times = await caches.open(PAGE_TIMES);
   const saved = [];
-  for (const page of await pages.keys()) {
-    const time = await times.match(page);
-    saved.push((time && Number(await time.text())) || -Infinity);
-  }
+  for (const page of await pages.keys()) saved.push(...(await timesOf(times, page)));
   return saved;
 }
 
@@ -212,13 +223,23 @@ async function handleNavigation(event) {
     inBackground(event, async () => {
       const cache = await caches.open(PAGE_CACHE);
       const times = await caches.open(PAGE_TIMES);
-      await cache.put(key, copy);
-      // Kept with no time, or an older copy's, the page would pin a week that
-      // doesn't hold this copy's files, and they could go while it stays.
-      await times.put(key, new Response(String(savedAt))).catch(async () => {
-        await cache.delete(key);
-        await times.delete(key);
-      });
+      // Whichever copy the cache holds, its time must be in the record, or
+      // the week holding its files could go while it stays. So this time
+      // joins the earlier copy's before this copy is stored, and replaces it
+      // only after. A write that fails or never finishes leaves the earlier
+      // copy with its own time, or at worst keeps a week the page no longer
+      // needs until its next save.
+      const earlier = (await cache.match(key)) ? await timesOf(times, key) : [];
+      await times.put(key, new Response([...earlier, savedAt].join(" ")));
+      try {
+        await cache.put(key, copy);
+      } catch (error) {
+        await (earlier.length
+          ? times.put(key, new Response(earlier.join(" ")))
+          : times.delete(key));
+        throw error;
+      }
+      await times.put(key, new Response(String(savedAt))).catch(() => {});
       await trimPages();
     });
   }
