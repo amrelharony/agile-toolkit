@@ -42,6 +42,11 @@ describe("HomeSearch, a tool named outright", () => {
     ["Team Time", "team-time"],
     ["SPACE Pulse", "space-pulse"],
     ["Agentic Workflow Designer", "agentic-workflow"],
+    // An alias: Agile at Work was listed first for these.
+    ["A/B", "ab-calculator"],
+    ["a/b", "ab-calculator"],
+    ["a b", "ab-calculator"],
+    ["AB", "ab-calculator"],
   ])("lists %j's tool first", (query, id) => {
     render(<HomeSearch />);
     const links = toolLinks(search(query));

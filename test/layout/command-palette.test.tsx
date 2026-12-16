@@ -108,6 +108,12 @@ describe("a tool named outright", () => {
     ["Agentic Workflow Designer", "agentic-workflow", false],
     ["SLO & Error Budget Builder", "slo-builder", false],
     ["wsjf", "wsjf", false],
+    // An alias: with Show all off these led with Agile at Work and opened /comics.
+    ["A/B", "ab-calculator", false],
+    ["a/b", "ab-calculator", false],
+    ["a b", "ab-calculator", false],
+    ["AB", "ab-calculator", false],
+    ["A/B", "ab-calculator", true],
   ])("Enter on %j opens %s (Show all %s)", async (query, id, showAll) => {
     nav.showAll = showAll;
     const onOpenChange = vi.fn();

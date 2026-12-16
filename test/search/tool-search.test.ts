@@ -4,6 +4,7 @@ import {
   searchToolGroups,
   searchTools,
   resetToolSearchIndex,
+  TOOL_ALIASES,
   TOOL_KEYWORDS,
 } from "@/lib/search/tool-search";
 import { buildKbIndex, matchKb } from "@/lib/search/kb-core";
@@ -238,6 +239,13 @@ describe("a query that names a tool outright", () => {
     ["MoSCoW", "moscow"],
     ["DACI", "daci"],
     ["burndown", "burndown"],
+    // An alias (TOOL_ALIASES): "A/B" on its own read as "ab", which the
+    // matcher also finds inside other words ("capable": Agile at Work).
+    ["A/B", "ab-calculator"],
+    ["a/b", "ab-calculator"],
+    ["A / B", "ab-calculator"],
+    ["a b", "ab-calculator"],
+    ["AB", "ab-calculator"],
   ])("ranks %j's tool first, even with room for one result", (query, id) => {
     expect(ids(query, 1)).toEqual([id]);
     // Listed once, and a cap only cuts the list's end.
@@ -257,12 +265,34 @@ describe("a query that names a tool outright", () => {
     expect(misses).toEqual([]);
   });
 
+  it("gives each alias to one searchable tool, which it names", () => {
+    const searchableIds = new Set(searchable().map((t) => t.id));
+    for (const [id, aliases] of Object.entries(TOOL_ALIASES)) {
+      expect(searchableIds.has(id), `alias for a tool search hides or lacks: "${id}"`).toBe(true);
+      // A key two tools shared would name neither.
+      for (const alias of aliases) expect(exactToolMatch(alias)?.id, alias).toBe(id);
+    }
+  });
+
   it("names nothing search hides, and nothing for a partial or empty query", () => {
     const vip = tools.find(isVipOnly);
     expect(vip).toBeDefined();
     expect(exactToolMatch(vip!.name)).toBeUndefined();
     expect(searchTools(vip!.name, 12).filter(isVipOnly)).toEqual([]);
-    for (const q of ["", "   ", "&", "/", "Squad Health", "Squad Health Checks", "health"]) {
+    for (const q of [
+      "",
+      "   ",
+      "&",
+      "/",
+      "Squad Health",
+      "Squad Health Checks",
+      "health",
+      // An alias names its tool only as the whole query.
+      "A/B test",
+      "AB testing",
+      "a b c",
+      "ab calc",
+    ]) {
       expect(exactToolMatch(q), q).toBeUndefined();
     }
   });
@@ -281,6 +311,8 @@ describe("a query that names a tool outright", () => {
     ["estimate story points"],
     ["sprint review demo"],
     ["burn down chart"],
+    ["ab test"],
+    ["AB testing"],
   ])("keeps the matcher's order for %j", (query) => {
     const seeds = searchable().map((t) => ({
       id: t.id,
@@ -309,6 +341,11 @@ describe("searchToolGroups", () => {
     ["SLO & Error Budget Builder", "slo-builder"],
     ["A/B Calculator", "ab-calculator"],
     ["SPACE Pulse", "space-pulse"],
+    // An alias: Agile at Work was first for these, since "ab" is in "capable".
+    ["A/B", "ab-calculator"],
+    ["a/b", "ab-calculator"],
+    ["a b", "ab-calculator"],
+    ["AB", "ab-calculator"],
   ])("puts a shelved tool named outright (%j) first, out of the shelf's group", (query, id) => {
     expect(isShelved(getToolById(id)!)).toBe(true);
     const { main, shelved } = groupIds(query, 12, false);

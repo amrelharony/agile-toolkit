@@ -7,7 +7,7 @@
  * "definition of ready", "prioritise my backlog") that rarely appear in the
  * tool's own copy. Scored by the shared keyword/IDF matcher, which also
  * expands agile synonyms (standup↔daily, blocker↔impediment, …). A query
- * that is a tool's whole name or id puts that tool first.
+ * that is a tool's whole name, id or alias (TOOL_ALIASES) puts that tool first.
  */
 
 import type { ToolDefinition } from "@/lib/constants/tools";
@@ -660,10 +660,25 @@ export const TOOL_KEYWORDS: Record<string, string[]> = {
   kudos: ["kudos screen", "appreciation wall"],
 };
 
+/**
+ * Other whole queries that name a tool outright, as its own name and id do
+ * (exactToolMatch): a short form people type for the tool alone. Keep it to
+ * spellings no other tool could answer to; a TOOL_KEYWORDS phrase is not one.
+ */
+export const TOOL_ALIASES: Record<string, string[]> = {
+  // "A/B" ("a/b", "a b") and "AB" on their own. As words they're "ab", and
+  // the matcher's part-word rule also finds "ab" inside "capable", so with
+  // Show all off Agile at Work led the palette and Enter opened /comics.
+  "ab-calculator": ["A/B", "AB"],
+};
+
 interface ToolSearchIndex {
   index: KbIndex;
   byId: Map<string, ToolDefinition>;
-  /** exactKey of each tool's name and id → that tool; null where two tools share a key. */
+  /**
+   * exactKey of each tool's name, id and TOOL_ALIASES → that tool; null where
+   * two tools share a key.
+   */
   exact: Map<string, ToolDefinition | null>;
 }
 
@@ -705,7 +720,7 @@ function getIndex(): ToolSearchIndex {
   // Built from the same tools as the index, so it names nothing search hides.
   const exact = new Map<string, ToolDefinition | null>();
   for (const t of visible) {
-    for (const key of [exactKey(t.name), exactKey(t.id)]) {
+    for (const key of [t.name, t.id, ...(TOOL_ALIASES[t.id] ?? [])].map(exactKey)) {
       if (!key) continue;
       const owner = exact.get(key);
       exact.set(key, owner === undefined || owner?.id === t.id ? t : null);
@@ -716,10 +731,10 @@ function getIndex(): ToolSearchIndex {
 }
 
 /**
- * The tool `query` names outright: its whole name ("Squad Health Check") or
- * its id, the last part of its address ("health-check", "wsjf"), with case,
- * accents and punctuation folded. Undefined when no tool, or more than one,
- * answers to it.
+ * The tool `query` names outright: its whole name ("Squad Health Check"),
+ * its id, the last part of its address ("health-check", "wsjf"), or one of
+ * its TOOL_ALIASES ("A/B"), with case, accents and punctuation folded.
+ * Undefined when no tool, or more than one, answers to it.
  */
 export function exactToolMatch(query: string): ToolDefinition | undefined {
   const key = exactKey(query);
