@@ -137,11 +137,17 @@ const NEEDS: Record<DoraMetric, string> = {
   mttrHours: "Enter the time to restore in hours, 0 or more.",
 };
 
+/** Why a change failure rate can't go with 0 deploys: there is no deploy to fail. */
+export const NO_DEPLOYS_RATE =
+  "With 0 deploys there is no change failure rate: it is not measured (null).";
+
 /**
  * Why each of the four numbers can't be saved: missing, not a number,
  * negative, or (change failure) over 100%. A rate is never clamped: 140%
  * is an error to fix, not a silent 100%. Null is a metric not measured
- * this quarter, which is saved as null (no band, a gap in the trend).
+ * this quarter, which is saved as null (no band, a gap in the trend). A
+ * change failure rate needs a deploy to fail: beside 0 deploys a week it
+ * must be null, never a 0% that would band Elite.
  */
 export function numberErrors(values: DoraNumbers): Partial<Record<DoraMetric, string>> {
   const errors: Partial<Record<DoraMetric, string>> = {};
@@ -150,6 +156,13 @@ export function numberErrors(values: DoraNumbers): Partial<Record<DoraMetric, st
     if (v === null) continue;
     if (typeof v !== "number" || !Number.isFinite(v) || v < 0) errors[m] = NEEDS[m];
     else if (m === "changeFailRate" && v > 1) errors[m] = "Use a rate from 0% to 100%.";
+  }
+  if (
+    values.deployFreqPerWeek === 0 &&
+    typeof values.changeFailRate === "number" &&
+    !errors.changeFailRate
+  ) {
+    errors.changeFailRate = NO_DEPLOYS_RATE;
   }
   return errors;
 }
@@ -178,14 +191,18 @@ export function sampleCoverage(
 /**
  * A sample's `metric` as the scorecard reads it: the stored number, or null
  * when it wasn't measured (stored as null, or missing or not a number in an
- * older or hand-edited row). The page, its exports, the AI prompt and
- * tool.dora_scorecard all read a sample's numbers through this.
+ * older or hand-edited row). A change failure rate beside 0 deploys a week
+ * is null too: with no deploy there is no rate, whatever an older sample
+ * holds (the old form made one be typed, and 0% banded Elite). The page,
+ * its exports, the AI prompt and tool.dora_scorecard all read a sample's
+ * numbers through this.
  */
 export function measuredValue(
   s: Partial<Pick<DoraSample, DoraMetric>>,
   metric: DoraMetric
 ): number | null {
   const v = s[metric];
+  if (metric === "changeFailRate" && s.deployFreqPerWeek === 0) return null;
   return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
 }
 

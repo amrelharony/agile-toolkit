@@ -1499,3 +1499,79 @@ describe("the page, with a metric not measured", () => {
     expect(stored()[0].mttrHours).toBeNull();
   });
 });
+
+/* ── No change failure rate without a deploy (audit E04, T053) ──────── */
+
+describe("a quarter with no deploys", () => {
+  // The audit's two quarters: zeros typed because the old form wanted four numbers.
+  const q2 = s("q2", "2026-Q2", {
+    deployFreqPerWeek: 0,
+    leadTimeHours: 0,
+    changeFailRate: 1,
+    mttrHours: 12,
+  });
+  const q3 = s("q3", "2026-Q3", {
+    deployFreqPerWeek: 0,
+    leadTimeHours: 0,
+    changeFailRate: 0,
+    mttrHours: 0,
+  });
+
+  it("refuses a change failure rate with 0 deploys, and takes it Not measured", () => {
+    const draft = (changeFailRatePct: string): DoraDraft => ({
+      ...emptyDraft(LAST_Q),
+      deployFreqPerWeek: "0",
+      leadTimeHours: "30",
+      changeFailRatePct,
+      mttrHours: NOT_MEASURED_FIELD,
+    });
+    for (const pct of ["100", "0"]) {
+      const r = validateDoraDraft(draft(pct), { samples: [], today: TODAY });
+      expect(!r.ok && r.errors.changeFailRatePct).toBe(
+        "With 0 deploys there is no rate to measure: tick Not measured."
+      );
+    }
+    const ok = validateDoraDraft(draft(NOT_MEASURED_FIELD), { samples: [], today: TODAY });
+    expect(ok.ok && ok.values).toMatchObject({ deployFreqPerWeek: 0, changeFailRate: null });
+    // One deploy in four failing is still 25%, banded.
+    const one = validateDoraDraft(
+      { ...draft("25"), deployFreqPerWeek: "0.08" },
+      { samples: [], today: TODAY }
+    );
+    expect(one.ok && one.values.changeFailRate).toBe(0.25);
+  });
+
+  it("gives an older rate beside 0 deploys no band, in the verdict, the Markdown and the prompt", () => {
+    expect(sampleBands(q3).changeFailRate).toBeNull();
+    expect(sampleBands({ ...q3, deployFreqPerWeek: 10 }).changeFailRate).toBe("Elite");
+    expect(doraVerdict([q2, q3])).toBe(
+      "2026-Q3: deploy frequency is the weakest (Low, 0 a week); lead time and time to restore are Elite; change failure rate is not measured."
+    );
+    expect(toMarkdown([q2, q3])).toContain("| 2026-Q2 | 0 a week | 0 min | not measured | 12 h |");
+    expect(generateDoraPrompts({ samples: [q2] })[0].prompt).toContain("change-fail not measured");
+  });
+
+  it("leaves both quarters out of the change failure trend and the CSV", () => {
+    seed(q2, q3);
+    renderPage();
+    // No "fell from 100% to 0%" between two quarters that deployed nothing.
+    expect(
+      screen.getByText("Change failure rate is not measured in any quarter.")
+    ).toBeInTheDocument();
+    const csv = exported.csv!;
+    const col = csv.headers.indexOf("Change failure rate (%)");
+    expect(csv.rows.map((r) => r[col])).toEqual(["not measured", "not measured"]);
+    // Its editor asks for the box, rather than saving the old rate again.
+    fireEvent.click(screen.getByRole("button", { name: "Edit 2026-Q2" }));
+    const editor = screen.getByRole("listitem", { name: "2026-Q2" }).querySelector("form")!;
+    fireEvent.submit(editor);
+    expect(
+      within(editor).getByText("With 0 deploys there is no rate to measure: tick Not measured.")
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(editor).getByRole("checkbox", { name: "Not measured (Change failure rate (%))" })
+    );
+    fireEvent.submit(editor);
+    expect(stored().find((x) => x.id === "q2")?.changeFailRate).toBeNull();
+  });
+});

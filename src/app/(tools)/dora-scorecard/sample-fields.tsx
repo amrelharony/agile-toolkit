@@ -140,7 +140,10 @@ export function SampleFields({
           form={form}
           field="changeFailRatePct"
           label="Change failure rate (%)"
-          hint={note("changeFailRatePct", "Deployments that needed a fix or a rollback.")}
+          hint={note(
+            "changeFailRatePct",
+            "Deployments that needed a fix or a rollback; with no deploys, tick Not measured."
+          )}
           placeholder="e.g. 12"
         />
         <NumberField

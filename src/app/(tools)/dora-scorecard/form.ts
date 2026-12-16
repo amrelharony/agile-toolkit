@@ -20,6 +20,7 @@ import {
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import {
   DORA_DESCRIPTION_MAX,
+  NO_DEPLOYS_RATE,
   numberErrors,
   quarterError,
   sampleFor,
@@ -209,8 +210,9 @@ const BLANK: Record<DoraMetric, string> = {
 /**
  * Check a draft. Blanks are errors, never a silent 0 (a blank lead time
  * used to band as Elite): a metric with nothing to measure (no incident to
- * time) is ticked Not measured and saved as null, never typed as 0. A
- * percentage over 100 is an error, not a clamp. The quarter must be a
+ * time) is ticked Not measured and saved as null, never typed as 0. With 0
+ * deploys the change failure rate must be Not measured. A percentage over
+ * 100 is an error, not a clamp. The quarter must be a
  * started "YYYY-Qn" with no other sample (`editingId` is the sample being
  * edited, which may keep its own).
  */
@@ -245,9 +247,11 @@ export function validateDoraDraft(
   if (n.changeFailRate) {
     errors.changeFailRatePct = blank("changeFailRate")
       ? BLANK.changeFailRate
-      : n.changeFailRate === "Use a rate from 0% to 100%."
-        ? "Use a percentage from 0 to 100."
-        : "Enter the change failure rate as a percentage, 0 to 100.";
+      : n.changeFailRate === NO_DEPLOYS_RATE
+        ? "With 0 deploys there is no rate to measure: tick Not measured."
+        : n.changeFailRate === "Use a rate from 0% to 100%."
+          ? "Use a percentage from 0 to 100."
+          : "Enter the change failure rate as a percentage, 0 to 100.";
   }
   if (n.mttrHours) errors.mttrHours = blank("mttrHours") ? BLANK.mttrHours : n.mttrHours;
   const description = d.description.trim();

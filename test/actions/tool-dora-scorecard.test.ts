@@ -450,3 +450,48 @@ describe("tool.dora_scorecard — a metric not measured (audit E04, T053)", () =
     ).toBe(true);
   });
 });
+
+describe("tool.dora_scorecard — no change failure rate without a deploy (audit E04, T053)", () => {
+  beforeEach(() => useWorkspaceStore.setState({ doraScorecards: [] }));
+
+  it("add_sample refuses a rate beside 0 deploys and takes it not measured", async () => {
+    const zero = (await run(
+      "tool.dora_scorecard.add_sample",
+      sample("2026-Q1", 0, { changeFailRate: 0 })
+    )) as { added: boolean; reason: string; errors: Record<string, string> };
+    expect(zero).toMatchObject({ added: false, reason: "invalid" });
+    expect(zero.errors.changeFailRate).toMatch(/0 deploys/);
+    expect(samples()).toEqual([]);
+
+    await run(
+      "tool.dora_scorecard.add_sample",
+      sample("2026-Q1", 0, { changeFailRate: null, mttrHours: null })
+    );
+    const r = (await run("tool.dora_scorecard.list_state")) as {
+      bands: Record<string, string | null>;
+      verdict: string;
+    };
+    expect(r.bands).toMatchObject({ deployFreqPerWeek: "Low", changeFailRate: null });
+    expect(r.verdict).toMatch(/change failure rate and time to restore are not measured\.$/);
+  });
+
+  it("an older sample's rate beside 0 deploys is not banded or averaged", async () => {
+    useWorkspaceStore.setState({
+      doraScorecards: [
+        {
+          id: DS_ID,
+          samples: [
+            { id: "a", ...sample("2026-Q1", 2, { changeFailRate: 0.1 }) },
+            { id: "b", ...sample("2026-Q2", 0, { changeFailRate: 0 }) },
+          ],
+        },
+      ],
+    });
+    const r = (await run("tool.dora_scorecard.list_state")) as {
+      averages: Record<string, number | null>;
+      bands: Record<string, string | null>;
+    };
+    expect(r.bands.changeFailRate).toBeNull(); // not Elite
+    expect(r.averages.changeFailRate).toBe(0.1); // Q2's 0% left out
+  });
+});
