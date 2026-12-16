@@ -43,6 +43,15 @@ const MAX_PAGES = 60;
  * files were loaded with it, so they are in that week, and it needs them
  * offline. A page saved before these times were kept counts as saved before
  * weeks.
+ *
+ * Known limit, a tab left open: its page goes on asking for files after it
+ * was saved (a dialog's script the first time the dialog opens, say), and
+ * each lands in the week it is first asked for. The page keeps only its save
+ * time's week, and the next one if it was saved less than SLACK_MS before
+ * that one started. A file first asked for in any later week is only in
+ * that week's cache or newer ones, which can be dropped while the page stays
+ * saved. Offline, the page then opens without it (that dialog won't load).
+ * Keeping it would need to know which saved page asked for each file.
  */
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const KEEP_WEEKS = 4;
@@ -218,6 +227,8 @@ async function handleNavigation(event) {
     // The time and the copy are taken now, as the HTML starts to arrive and
     // before the page asks for its files: those land in this time's week or a
     // later one, never an earlier one, however long the HTML takes to store.
+    // A later week isn't always kept: see "Known limit" under "Static files
+    // by week".
     const savedAt = Date.now();
     const copy = response.clone();
     inBackground(event, async () => {
