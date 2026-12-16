@@ -8,14 +8,16 @@
  * Backing CRUD : workspace.runbook_scorer.* (auto-generated). Singleton: one
  *                RunbookScorer document (runbooks[]) under a fixed id.
  *
- *   1. list_state     — runbooks + total + avgHygiene.
- *   2. add_runbook    — add a runbook (scores default to 3, untested).
+ *   1. list_state     — runbooks + total + scoredCount + avgHygiene.
+ *   2. add_runbook    — add a runbook; scores left out stay unscored.
  *   3. score_runbook  — patch freshness/completeness/testedRecently by id.
  *   4. remove_runbook — delete a runbook by id.
  *
  * Hygiene = (freshness + completeness + (testedRecently ? 5 : 1)) / 3, matching
- * runbook-scorer-client.tsx. Entity kind "workspace:runbookScorer" + the fixed
- * RS_ID match the client, so MCP writes round-trip into the UI.
+ * runbook-scorer-client.tsx, and only once all three are answered. A new
+ * runbook used to get 3 / 3 / untested, indistinguishable from a real rating
+ * (audit E20/T062). Entity kind "workspace:runbookScorer" + the fixed RS_ID
+ * match the client, so MCP writes round-trip into the UI.
  */
 
 import { z } from "zod";
@@ -32,7 +34,10 @@ const ws = () => useWorkspaceStore.getState();
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-function hygiene(r: Runbook): number {
+/** Hygiene once all three answers are in; null while any is unscored. */
+function hygiene(r: Runbook): number | null {
+  if (r.freshness === undefined || r.completeness === undefined) return null;
+  if (r.testedRecently === undefined) return null;
   return (r.freshness + r.completeness + (r.testedRecently ? 5 : 1)) / 3;
 }
 
@@ -46,10 +51,20 @@ function browserDoc(): RunbookScorer | null {
 
 function summarize(doc: RunbookScorer | null) {
   const runbooks = doc?.runbooks ?? [];
-  const avgHygiene = runbooks.length
-    ? round2(runbooks.reduce((a, r) => a + hygiene(r), 0) / runbooks.length)
-    : 0;
-  return { exists: doc !== null, total: runbooks.length, avgHygiene, runbooks };
+  const scores = runbooks.flatMap((r) => {
+    const h = hygiene(r);
+    return h === null ? [] : [h];
+  });
+  const avgHygiene = scores.length
+    ? round2(scores.reduce((a, h) => a + h, 0) / scores.length)
+    : null;
+  return {
+    exists: doc !== null,
+    total: runbooks.length,
+    scoredCount: scores.length,
+    avgHygiene,
+    runbooks,
+  };
 }
 
 // ──────── tool.runbook_scorer.list_state ────────
@@ -59,7 +74,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the runbook scorecard. Returns {exists, total, avgHygiene (mean of (freshness+completeness+(tested?5:1))/3), runbooks: {id, name, owner, freshness, completeness, testedRecently}[]}.",
+    "Summarise the runbook scorecard. Returns {exists, total, scoredCount, avgHygiene (mean of (freshness+completeness+(tested?5:1))/3 over the scoredCount runbooks with all three answered; null when none is), runbooks: {id, name, owner, freshness?, completeness?, testedRecently?}[]}. A field absent on a runbook is not scored yet — never read it as 3 or untested.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {
@@ -85,7 +100,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Add a runbook. freshness/completeness are 1..5 (default 3); testedRecently defaults to false. Creates the scorecard if absent. Returns {added: true, id}.",
+    "Add a runbook. freshness/completeness (1..5) and testedRecently are optional: any left out stays not scored (no default) until score_runbook sets it, and the runbook has no hygiene until all three are set. Creates the scorecard if absent. Returns {added: true, id}.",
   paramsSchema: addParams,
   handler: async (params) => {
     const base = browserDoc() ?? emptyDoc();
@@ -166,9 +181,12 @@ function newRunbook(params: z.infer<typeof addParams>): Runbook {
     id: crypto.randomUUID(),
     name: params.name,
     owner: params.owner,
-    freshness: (params.freshness ?? 3) as ScoreValue,
-    completeness: (params.completeness ?? 3) as ScoreValue,
-    testedRecently: params.testedRecently ?? false,
+    // Only the answers given; the rest stay unscored.
+    ...(params.freshness !== undefined ? { freshness: params.freshness as ScoreValue } : {}),
+    ...(params.completeness !== undefined
+      ? { completeness: params.completeness as ScoreValue }
+      : {}),
+    ...(params.testedRecently !== undefined ? { testedRecently: params.testedRecently } : {}),
     description: params.description,
   };
 }

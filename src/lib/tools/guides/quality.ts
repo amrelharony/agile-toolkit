@@ -179,10 +179,10 @@ export const GUIDES: ToolGuide[] = [
       "As a quarterly check on operational readiness.",
     ],
     steps: [
-      "Under Add a runbook, enter its Name and Owner, then click Add runbook.",
+      "Under Add a runbook, enter its Name and Owner, then click Add runbook. It starts Not scored.",
       "In Per-runbook detail, set Freshness (does it match the system today?) and Completeness (does it cover diagnosis, fix and escalation?) from 1 to 5.",
-      "Turn on Tested recently only if someone has followed it in a drill or a real incident.",
-      "Set Last reviewed to the date of the check. This also sets Freshness from the review's age (up to 30 days = 5, 90 = 4, 180 = 3, a year = 2, older = 1); move the slider if the runbook is fresher or staler than that. Hygiene averages Freshness, Completeness and Tested (5 if yes, 1 if not).",
+      "Answer Tested recently Yes only if someone has followed it in a drill or a real incident.",
+      "Set Last reviewed to the date of the check. This also sets Freshness from the review's age (up to 30 days = 5, 90 = 4, 180 = 3, a year = 2, older = 1); pick another level if the runbook is fresher or staler than that. Hygiene averages Freshness, Completeness and Tested (5 if yes, 1 if not) once all three are set.",
       "Sort the Runbooks table by Hygiene, fix the lowest first, and re-score after each review.",
     ],
     tips: [
