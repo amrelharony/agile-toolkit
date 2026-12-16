@@ -24,7 +24,11 @@
 const VERSION = "v2";
 const STATIC_CACHE = `at-static-${VERSION}`;
 const PAGE_CACHE = `at-pages-${VERSION}`;
-/** When each saved page was saved, by this device's clock, under the page's own key. */
+/**
+ * When each saved page was saved, by this device's clock, under the page's own
+ * key. While a new copy is being stored, its time sits beside the earlier
+ * copy's, separated by a space (see handleNavigation).
+ */
 const PAGE_TIMES = `at-page-times-${VERSION}`;
 const MAX_PAGES = 60;
 
@@ -39,6 +43,15 @@ const MAX_PAGES = 60;
  * files were loaded with it, so they are in that week, and it needs them
  * offline. A page saved before these times were kept counts as saved before
  * weeks.
+ *
+ * Known limit, a tab left open: its page goes on asking for files after it
+ * was saved (a dialog's script the first time the dialog opens, say), and
+ * each lands in the week it is first asked for. The page keeps only its save
+ * time's week, and the next one if it was saved less than SLACK_MS before
+ * that one started. A file first asked for in any later week is only in
+ * that week's cache or newer ones, which can be dropped while the page stays
+ * saved. Offline, the page then opens without it (that dialog won't load).
+ * Keeping it would need to know which saved page asked for each file.
  */
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const KEEP_WEEKS = 4;
@@ -78,15 +91,22 @@ function staticWeekOf(name) {
   return /^\d+$/.test(week) ? Number(week) : null;
 }
 
+/**
+ * The times in a page's record: -Infinity alone for a copy saved before these
+ * times were kept.
+ */
+async function timesOf(times, key) {
+  const record = await times.match(key);
+  const saved = record ? (await record.text()).split(" ").map(Number).filter(Boolean) : [];
+  return saved.length ? saved : [-Infinity];
+}
+
 /** When each saved page was saved; -Infinity for one saved before these times were kept. */
 async function savedPageTimes() {
   const pages = await caches.open(PAGE_CACHE);
   const times = await caches.open(PAGE_TIMES);
   const saved = [];
-  for (const page of await pages.keys()) {
-    const time = await times.match(page);
-    saved.push((time && Number(await time.text())) || -Infinity);
-  }
+  for (const page of await pages.keys()) saved.push(...(await timesOf(times, page)));
   return saved;
 }
 
@@ -207,18 +227,30 @@ async function handleNavigation(event) {
     // The time and the copy are taken now, as the HTML starts to arrive and
     // before the page asks for its files: those land in this time's week or a
     // later one, never an earlier one, however long the HTML takes to store.
+    // A later week isn't always kept: see "Known limit" under "Static files
+    // by week".
     const savedAt = Date.now();
     const copy = response.clone();
     inBackground(event, async () => {
       const cache = await caches.open(PAGE_CACHE);
       const times = await caches.open(PAGE_TIMES);
-      await cache.put(key, copy);
-      // Kept with no time, or an older copy's, the page would pin a week that
-      // doesn't hold this copy's files, and they could go while it stays.
-      await times.put(key, new Response(String(savedAt))).catch(async () => {
-        await cache.delete(key);
-        await times.delete(key);
-      });
+      // Whichever copy the cache holds, its time must be in the record, or
+      // the week holding its files could go while it stays. So this time
+      // joins the earlier copy's before this copy is stored, and replaces it
+      // only after. A write that fails or never finishes leaves the earlier
+      // copy with its own time, or at worst keeps a week the page no longer
+      // needs until its next save.
+      const earlier = (await cache.match(key)) ? await timesOf(times, key) : [];
+      await times.put(key, new Response([...earlier, savedAt].join(" ")));
+      try {
+        await cache.put(key, copy);
+      } catch (error) {
+        await (earlier.length
+          ? times.put(key, new Response(earlier.join(" ")))
+          : times.delete(key));
+        throw error;
+      }
+      await times.put(key, new Response(String(savedAt))).catch(() => {});
       await trimPages();
     });
   }

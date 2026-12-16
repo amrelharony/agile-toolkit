@@ -174,8 +174,15 @@ function loadWorker() {
 
   return {
     faults,
+    /** The network, for a test that wants a page's next answer to differ. */
+    network,
     /** What one cache holds, by URL. */
     saved: (name: string) => Array.from(open(name).keys()),
+    /** The text of the worker's record of when a page was saved, if it has one. */
+    record: async (path: string) => {
+      const entry = open(TIMES).get(`${ORIGIN}${path}`);
+      return entry instanceof Response ? entry.clone().text() : undefined;
+    },
     /** Every static file still saved, whichever cache holds it. */
     staticFiles: () =>
       Array.from(stores)
@@ -412,17 +419,106 @@ describe("the service worker keeps static files only while they're needed", () =
     expect(await offlineFile(worker, "rare-dialog.js")).toBe(`fresh ${chunk("rare-dialog.js")}`);
   });
 
-  it("lets a page's new copy go when its time can't be saved, rather than keep it with the old time", async () => {
-    const worker = loadWorker();
-    await worker.load("/rare-tool", ["rare-1.js"]);
-    worker.later(7);
-    // The new copy needs this week's files; the old time would keep last week's.
-    worker.faults.set(`put ${TIMES}`, "reject");
-    await worker.load("/rare-tool", ["rare-2.js"]);
+  describe("a page's copy and its time, when one of their writes fails", () => {
+    /** Five weekly loads of another page, each starting a new week's cache and trimming old ones. */
+    const fiveWeeksLater = async (worker: ReturnType<typeof loadWorker>) => {
+      for (let week = 1; week <= 5; week++) {
+        worker.later(7);
+        await worker.load("/retro", ["retro.js"]);
+      }
+    };
+    /** A page saved last week with its file, and a new copy of it coming from the network now. */
+    const savedLastWeek = async () => {
+      const worker = loadWorker();
+      await worker.load("/rare-tool", ["rare-1.js"]);
+      const first = await worker.record("/rare-tool");
+      worker.later(7);
+      worker.network.mockImplementationOnce(async () => response("new /rare-tool"));
+      return { worker, first };
+    };
 
-    expect(worker.saved(PAGES)).not.toContain(`${ORIGIN}/rare-tool`);
-    expect(worker.saved(TIMES)).not.toContain(`${ORIGIN}/rare-tool`);
-    expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("status 503");
+    it("keeps the earlier copy and its time when the new time can't be saved", async () => {
+      const { worker, first } = await savedLastWeek();
+      worker.faults.set(`put ${TIMES}`, "reject");
+      await worker.load("/rare-tool", ["rare-2.js"]);
+      worker.faults.delete(`put ${TIMES}`);
+
+      expect(await worker.record("/rare-tool")).toBe(first);
+      await fiveWeeksLater(worker);
+      // Not the offline page's "hasn't been opened on this device yet".
+      expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("fresh /rare-tool");
+      expect(await offlineFile(worker, "rare-1.js")).toBe(`fresh ${chunk("rare-1.js")}`);
+    });
+
+    it("keeps the earlier copy and its time while the new time is never written", async () => {
+      const { worker, first } = await savedLastWeek();
+      worker.faults.set(`put ${TIMES}`, "hang");
+      expect(await nameOf(worker.online("/rare-tool").answer)).toBe("new /rare-tool");
+      await worker.online(chunk("rare-2.js"), "no-cors").done();
+      await flush();
+      worker.faults.delete(`put ${TIMES}`);
+
+      expect(await worker.record("/rare-tool")).toBe(first);
+      await fiveWeeksLater(worker);
+      expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("fresh /rare-tool");
+      expect(await offlineFile(worker, "rare-1.js")).toBe(`fresh ${chunk("rare-1.js")}`);
+    });
+
+    it("keeps the earlier copy and its time when the new copy can't be stored", async () => {
+      const { worker, first } = await savedLastWeek();
+      worker.faults.set(`put ${PAGES}`, "reject");
+      await worker.load("/rare-tool", ["rare-2.js"]);
+      worker.faults.delete(`put ${PAGES}`);
+
+      // The new time, written first, goes back to the earlier copy's.
+      expect(await worker.record("/rare-tool")).toBe(first);
+      await fiveWeeksLater(worker);
+      expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("fresh /rare-tool");
+      expect(await offlineFile(worker, "rare-1.js")).toBe(`fresh ${chunk("rare-1.js")}`);
+    });
+
+    it("keeps a copy saved before weeks, and its files, while a new copy is still being stored", async () => {
+      const worker = loadWorker();
+      worker.seed(PAGES, "/old-tool");
+      worker.seed("at-static-v2", chunk("old-tool.js"));
+      worker.faults.set(`put ${PAGES}`, "hang");
+      // The new copy is a new deploy's, so it loads new files into this week.
+      expect(await nameOf(worker.online("/old-tool").answer)).toBe("fresh /old-tool");
+      await worker.online(chunk("new-tool.js"), "no-cors").done();
+      await flush();
+      worker.faults.delete(`put ${PAGES}`);
+
+      await fiveWeeksLater(worker);
+      expect(await nameOf(worker.offline("/old-tool").answer)).toBe("saved /old-tool");
+      expect(await offlineFile(worker, "old-tool.js")).toBe(`saved ${chunk("old-tool.js")}`);
+    });
+
+    it("keeps the new copy's files when its time can't replace the earlier one", async () => {
+      const { worker } = await savedLastWeek();
+      const held = gate();
+      worker.faults.set(`put ${TIMES}`, held.shut);
+      const visit = worker.online("/rare-tool");
+      await flush();
+      // The first time write goes through; the one after the copy is stored fails.
+      worker.faults.set(`put ${TIMES}`, "reject");
+      held.open();
+      await visit.done();
+      await worker.online(chunk("rare-2.js"), "no-cors").done();
+      worker.faults.delete(`put ${TIMES}`);
+
+      await fiveWeeksLater(worker);
+      expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("new /rare-tool");
+      expect(await offlineFile(worker, "rare-2.js")).toBe(`fresh ${chunk("rare-2.js")}`);
+    });
+
+    it("leaves no time behind when a page's first copy can't be stored", async () => {
+      const worker = loadWorker();
+      worker.faults.set(`put ${PAGES}`, "reject");
+      await worker.online("/rare-tool").done();
+
+      expect(worker.saved(PAGES)).toEqual([]);
+      expect(worker.saved(TIMES)).toEqual([]);
+    });
   });
 
   it("doesn't save a page whose time can't be kept", async () => {
