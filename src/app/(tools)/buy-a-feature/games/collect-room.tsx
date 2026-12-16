@@ -14,7 +14,7 @@
  * (`roundSave`): their text and upvotes as they stand, one merged away or
  * hidden taken out, new posts added; a leaf the host placed, an answer in a
  * theme or a line they edited stays theirs. With nothing to change, it is
- * saved.
+ * saved; with no room for one new post, it is refused, whatever else changed.
  *
  * The room's game is fixed for its life: the panel keys this by the game
  * and holds it in its own slot, outside the game's view, until the host
@@ -217,22 +217,23 @@ export function CollectRoom({
           return was !== undefined && (was.text !== now.text || (was.votes ?? 0) !== now.votes);
         })
     );
-    if (plan.add.length === 0 && plan.drop.length === 0 && fresh.size === 0) {
-      if (plan.left === 0) {
-        // Every post is in the game already, as it stands now (saved before,
-        // say): the round is kept, so it counts as saved.
-        setProblem(null);
-        setNote(
-          `Every post from this round is ${tree ? "on the tree" : "in the answers"} already.`
-        );
-        return;
-      }
+    // Not one new post fits: refuse, whatever else the save would change (an
+    // upvote or a merge on a saved line frees no room), so the round stays
+    // unsaved and New round, End room and the agent still ask before its posts go.
+    if (plan.add.length === 0 && plan.left > 0) {
       setProblem(
         tree
           ? `A tree holds ${TOOL_LIST_MAX.productLeaves} leaves. Remove some first.`
           : `A look-back holds ${TOOL_LIST_MAX.productAnswers} answers. Remove some first.`
       );
       return false;
+    }
+    if (plan.add.length === 0 && plan.drop.length === 0 && fresh.size === 0) {
+      // Every post is in the game already, as it stands now (saved before,
+      // say): the round is kept, so it counts as saved.
+      setProblem(null);
+      setNote(`Every post from this round is ${tree ? "on the tree" : "in the answers"} already.`);
+      return;
     }
     const dropped = plan.drop.map((l) => l.id);
     const texts = plan.add.map((a) => a.text);
@@ -250,8 +251,9 @@ export function CollectRoom({
       added = r.added;
       wrote = itemsOfGame(r.game).filter((x) => r.added.includes(x.id));
       if (r.added.length > 0) return r.game;
-      // The new posts didn't go in: what else changed still does.
-      return next !== g ? next : (r.refused ?? "No new posts to add from this round.");
+      // Not one new post went in after all: nothing is written, not even what
+      // else changed, so the round stays unsaved.
+      return r.refused ?? "No new posts to add from this round.";
     });
     if (refused) {
       setProblem(refused);
