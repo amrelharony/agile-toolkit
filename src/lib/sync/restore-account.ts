@@ -60,14 +60,19 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * left paused says so (withHeldNote), and so do the Your data dialog and
  * the banner at the top of every page for as long as it stays paused.
  *
- * What that note says is what the reload does with a change made in the
- * paused page. A blob's (the team name, a tool, a setting) was never sent
- * nor listed as unsent: the engine still counts as running. So the
- * account's row replaces it, as it does an item deleted there. A workspace
- * item added or edited there differs from the stored entity baseline, so
- * the reload takes it for an edit not yet sent and sends it over the
- * restored row. "Until this page reloads, changes made on it won't reach
- * your account" read as if they went out after the reload.
+ * What that note says is what can happen to a change made in the paused
+ * page. A blob's (the team name, a tool, a setting) was never sent nor
+ * listed as unsent: the engine still counts as running. So the reload puts
+ * the account's row back over it, as it does over an item deleted there.
+ * A workspace item added or edited there differs from the stored entity
+ * baseline, so the reload takes it for an edit not yet sent and sends it
+ * over the restored row. Neither always holds: another tab of this browser
+ * that is still syncing reads a saved change from storage and sends it at
+ * once, a blob's included, and with storage full a change isn't saved at
+ * all and is gone on the reload. So the note says only that a change may
+ * be lost or may go over the restore. "Until this page reloads, changes
+ * made on it won't reach your account" read as if they went out after the
+ * reload; "except workspace items" promised what another tab undoes.
  *
  * The hold resets every adapter, which drops the entity-baseline writes
  * still waiting (entity-baseline.ts). Those hold what the server last
@@ -121,7 +126,7 @@ export const RESTORE_NOT_CHANGED =
  * reload, and on its own wherever the page shows that it is.
  */
 export const RESTORE_HELD =
-  "Reload this page before you change anything on it. On the reload, your account's copy replaces changes made here, except workspace items added or edited here: those go to your account, over what the restore put there.";
+  "Reload this page before you change anything on it. A change made here now may be lost on the reload, or go to your account over what the restore put there.";
 /** What a page whose sync is held until the reload is, said before RESTORE_HELD. */
 export const PAGE_SYNC_HELD =
   "A restore changed your account, so this page has stopped syncing with it.";

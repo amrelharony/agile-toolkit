@@ -56,9 +56,11 @@
  *
  * A page left held told the owner that changes made there wouldn't reach
  * the account until it reloaded, as if they went out then. The reload puts
- * the account's copy back over most of them, and sends a workspace item
- * added or edited there over the restore; the note now says so, and the
- * test below pins that it is what the reload does.
+ * the account's copy back over some of them and sends others over the
+ * restore (the test below pins both). Which one depends on more than the
+ * change: another tab of this browser still syncing sends what the held
+ * page saves, and a full storage saves nothing. The note now says only that
+ * a change made there may be lost on the reload, or go over the restore.
  *
  * A second try in a page whose first sent the whole backup (then couldn't
  * write this browser) said "Only part of the backup reached your account"
@@ -463,7 +465,7 @@ const storedTitles = () =>
  * reload: what that reload does with changes made there (pinned below).
  */
 const HELD =
-  "Reload this page before you change anything on it. On the reload, your account's copy replaces changes made here, except workspace items added or edited here: those go to your account, over what the restore put there.";
+  "Reload this page before you change anything on it. A change made here now may be lost on the reload, or go to your account over what the restore put there.";
 
 const story = (id: string, title: string) => ({ id, title, status: "todo" });
 const BACKUP_THREE = ["Backup s1", "Backup s2", "Backup s3"];
@@ -1119,7 +1121,7 @@ describe("after a restore that didn't finish here, the reload takes the restored
 });
 
 describe("a page a restore left held: what its reload does with changes made there, as its note says", () => {
-  it("says the account's copy replaces them, except workspace items added or edited there", async () => {
+  it("says a change made there may be lost on the reload, or go to the account over the restore", async () => {
     const page = await loadPage();
     expect(page.RESTORE_HELD).toBe(HELD);
     expect(page.PAGE_SYNC_HELD).toBe(

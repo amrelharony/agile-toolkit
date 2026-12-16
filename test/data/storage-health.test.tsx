@@ -51,7 +51,7 @@ describe("a page a restore left stopped syncing until it reloads", () => {
   const said = (row: HTMLElement) => row.querySelector("p")?.textContent;
 
   const HELD =
-    "A restore changed your account, so this page has stopped syncing with it. Reload this page before you change anything on it. On the reload, your account's copy replaces changes made here, except workspace items added or edited here: those go to your account, over what the restore put there.";
+    "A restore changed your account, so this page has stopped syncing with it. Reload this page before you change anything on it. A change made here now may be lost on the reload, or go to your account over what the restore put there.";
 
   it("says so at the top of the page from the moment the hold starts, with a way to reload and none to dismiss it", async () => {
     const { Banner, syncEngine } = await freshPage();

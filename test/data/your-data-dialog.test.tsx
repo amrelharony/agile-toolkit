@@ -45,7 +45,7 @@ import {
 
 /** Said with every message, and on its own, in a page a restore left stopped until the reload. */
 const HELD =
-  "Reload this page before you change anything on it. On the reload, your account's copy replaces changes made here, except workspace items added or edited here: those go to your account, over what the restore put there.";
+  "Reload this page before you change anything on it. A change made here now may be lost on the reload, or go to your account over what the restore put there.";
 /** The owner's description there, instead of saying the work syncs. */
 const PAGE_HELD = "A restore changed your account, so this page has stopped syncing with it.";
 
