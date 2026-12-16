@@ -75,8 +75,15 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
   private remoteUpdatedAt = new Map<string, string>();
   /** Snapshot of which ids existed locally at the time of the last
    *  markDirty. Captured eagerly so a pull that races a local delete
-   *  doesn't lose the deletion intent. (BUG-S7) */
-  private lastSeenLiveIds = new Set<string>();
+   *  doesn't lose the deletion intent. (BUG-S7)
+   *
+   *  DATA-07: it is also taken at registration (the store has loaded its
+   *  cache by then), after every pull and after every realtime row this tab
+   *  applies. It used to be taken only by a local change or a push, so the
+   *  first delete after a page load found it empty and queued no tombstone;
+   *  a pull inside the push debounce then dropped the id from `lastPushed`,
+   *  nothing was sent, and the next pull brought the entity back. */
+  private lastSeenLiveIds: Set<string>;
 
   private dirty = false;
   private suppressLocalChange = false;
@@ -92,6 +99,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     this.getEntities = opts.getEntities;
     this.setEntities = opts.setEntities;
     this.pushIntervalMs = opts.pushIntervalMs ?? 1000;
+    this.lastSeenLiveIds = new Set(opts.getEntities().map((e) => e.id));
   }
 
   get kind(): string {
@@ -118,6 +126,13 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     const liveNow = new Set(this.getEntities().map((e) => e.id));
     this.lastSeenLiveIds.forEach((prev) => {
       if (!liveNow.has(prev)) this.pendingDeletes.add(prev);
+    });
+    // DATA-07: an id that is live again (Undo inside the debounce) is no
+    // longer being deleted. BUG-S11 cancelled it only when the push ran, so
+    // a pull before that still applied the deletion (BUG-S8's filter), took
+    // the restored entity away again and let the push send its tombstone.
+    this.pendingDeletes.forEach((id) => {
+      if (liveNow.has(id)) this.pendingDeletes.delete(id);
     });
     this.lastSeenLiveIds = liveNow;
     syncEngine.scheduleFlush(this.id);
@@ -301,6 +316,9 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       });
     }
     this.applyRemote(Array.from(merged.values()));
+    // DATA-07: what this tab now holds is the view a later delete is told
+    // apart from (see lastSeenLiveIds).
+    this.lastSeenLiveIds = new Set(merged.keys());
     // After a successful pull, rebuild lastPushed against the merged view
     // so the next push diff is accurate.
     //
@@ -525,6 +543,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       if (current.some((e) => e.id === entityId)) {
         this.applyRemote(current.filter((e) => e.id !== entityId));
       }
+      this.lastSeenLiveIds.delete(entityId);
       this.lastPushed.delete(entityId);
       this.storedBaseline?.delete(entityId);
       this.remoteUpdatedAt.delete(entityId);
@@ -565,10 +584,14 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       }
     }
     this.applyRemote(next);
+    // DATA-07: an entity another device created here is one a later delete
+    // must be caught for, like any other (see lastSeenLiveIds).
     if (row.deleted) {
+      this.lastSeenLiveIds.delete(entityId);
       this.lastPushed.delete(entityId);
       this.storedBaseline?.delete(entityId);
     } else {
+      this.lastSeenLiveIds.add(entityId);
       this.lastPushed.set(entityId, { json: JSON.stringify(row.payload), updatedAt });
     }
     // DATA-05: the applied row is what the server holds now. Without this,
