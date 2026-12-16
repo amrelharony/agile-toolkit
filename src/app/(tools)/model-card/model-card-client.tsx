@@ -254,6 +254,11 @@ export function ModelCardClient() {
                       <span className="text-text">Use:</span> {c.intendedUse}
                     </p>
                   )}
+                  {c.trainingData && (
+                    <p className="text-xs text-sub mb-1">
+                      <span className="text-text">Training data:</span> {c.trainingData}
+                    </p>
+                  )}
                   {c.evaluation && (
                     <p className="text-xs text-sub mb-1">
                       <span className="text-text">Eval:</span> {c.evaluation}
