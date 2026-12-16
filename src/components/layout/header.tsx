@@ -34,7 +34,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { SonificationToggle } from "@/components/shared/sonification-toggle";
 import { LlmStatusChip } from "@/components/ai/llm-status-chip";
 import { useAgentStore } from "@/lib/agent/store";
-import { AMR_PANEL_ID, platformShortcut } from "@/components/agent/mascot/panel-ids";
+import {
+  AMR_PANEL_ID,
+  AMR_VISITOR_PURPOSE,
+  platformShortcut,
+} from "@/components/agent/mascot/panel-ids";
 import { closeAmrSheet } from "@/lib/layout/amr-sheet";
 import { XpBar } from "@/components/gamification/xp-bar";
 import { useNotificationPrefsStore } from "@/lib/stores/notification-prefs-store";
@@ -59,6 +63,9 @@ import { KudosHeaderBeacon } from "@/lib/kudos/beacon/header-beacon";
 import { useKudosSettingsStore } from "@/lib/stores/kudos-settings-store";
 import { cn } from "@/lib/utils";
 import { setThemePreference, useAppliedTheme, type AppliedTheme } from "@/lib/theme/theme";
+
+/** A visitor's "?" button: the "Ask Amr" of Amr's own button, and what his panel is for. */
+const VISITOR_AMR_OPENER = `Ask Amr: ${AMR_VISITOR_PURPOSE}`;
 
 /** What each theme is called, here and in Settings → Appearance. */
 const THEME_LABEL: Record<AppliedTheme, string> = {
@@ -392,12 +399,14 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
           onClick={(e) => openAgent({ via: e.detail === 0 ? "keyboard" : "pointer" })}
           data-no-sound="true"
           className="pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-9 h-9 rounded-lg flex items-center justify-center text-sub hover:text-accent hover:bg-accent/5 transition-all duration-fast"
-          aria-label={isOwner ? "Open agent chat" : "Open help"}
+          // A visitor's opens the same panel as Amr's own "Ask Amr" button, so
+          // it says so, and what the panel is for (it opens on the tool finder).
+          aria-label={isOwner ? "Open agent chat" : VISITOR_AMR_OPENER}
           aria-expanded={agentOpen}
           // The panel is in the page only while it is open.
           aria-controls={agentOpen ? AMR_PANEL_ID : undefined}
           // Spelled like the search keycap and Amr's panel: ⌘J on Apple, Ctrl J elsewhere.
-          title={isOwner ? `Open agent (${agentKey})` : `Find a tool or get help (${agentKey})`}
+          title={isOwner ? `Open agent (${agentKey})` : `${VISITOR_AMR_OPENER} (${agentKey})`}
         >
           {isOwner ? (
             <MessageSquare className="w-4 h-4" aria-hidden="true" />
