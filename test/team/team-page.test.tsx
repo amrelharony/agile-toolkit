@@ -69,6 +69,38 @@ describe("Team page — empty state", () => {
   });
 });
 
+describe("Team page — order (S10)", () => {
+  const follows = (a: Node, b: Node) =>
+    Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it("puts the charter under the members and before the long list of tools that read them", () => {
+    useWorkspaceStore.setState({ teamMembers: [{ id: "m1", name: "Ana" }] });
+    const { container } = render(<TeamClient />);
+    const members = screen.getByRole("list", { name: "Team members" });
+    const charter = screen.getByRole("heading", { name: "Team charter" });
+    const tools = screen.getByRole("heading", { name: "Where the team list is used" });
+    expect(follows(members, charter)).toBe(true);
+    expect(follows(charter, tools)).toBe(true);
+
+    // Focus goes the same way: the charter's controls, then the tool links,
+    // which are all that follow the list's heading.
+    const toolList = screen.getByRole("link", { name: "Standup Tracker" }).closest("ul")!;
+    const toolLinks = within(toolList).getAllByRole("link");
+    const tabbable = Array.from(
+      container.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea")
+    ).filter((el) => el.tabIndex >= 0 && !el.hasAttribute("disabled"));
+    expect(
+      tabbable.filter((el) => follows(charter, el) && follows(el, tools)).length
+    ).toBeGreaterThan(0);
+    expect(tabbable.filter((el) => follows(tools, el))).toEqual(toolLinks);
+    // No CSS reordering, so what shows first is what Tab reaches first.
+    const moved = Array.from(container.querySelectorAll("[class]")).filter((el) =>
+      /(^|\s)([\w-]+:)*-?order-/.test(el.getAttribute("class") ?? "")
+    );
+    expect(moved).toEqual([]);
+  });
+});
+
 describe("Team page — add", () => {
   it("adds a member with role, capacity and skills, and keeps the form open for the next", () => {
     render(<TeamClient />);
