@@ -45,11 +45,11 @@ How authorized AI agents call the Agile Toolkit via the Model Context Protocol. 
 
 ### Categories
 
-| `category` field | Semantics                                                                                            |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| `read`           | Pure read. No mutation, no confirmation required. Rate-limit headroom 600/min                        |
-| `write`          | Mutates state. Confirmation required for destructive verbs (delete, bulk_upsert). Rate-limit 120/min |
-| `intent`         | High-level composition. Always requires confirmation. Rate-limit 30/min                              |
+| `category` field | Semantics                                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `read`           | Pure read. No mutation, no confirmation required. Rate-limit headroom 600/min                                          |
+| `write`          | Mutates state. Confirmation required for destructive verbs (delete, remove, reset, clear, archive). Rate-limit 120/min |
+| `intent`         | High-level composition. Always requires confirmation. Rate-limit 30/min                                                |
 
 ## 3. Authentication
 
@@ -85,11 +85,13 @@ Subset of MCP 2024-11-05 implemented:
 | Method                      | Purpose                                                                                       |
 | --------------------------- | --------------------------------------------------------------------------------------------- |
 | `initialize`                | Protocol handshake — returns `protocolVersion`, `capabilities`, `serverInfo`                  |
-| `tools/list`                | Returns every callable action as `{ name, description, inputSchema }`                         |
+| `tools/list`                | Returns every callable action as `{ name, description, inputSchema, annotations }`            |
 | `tools/call`                | Invokes an action: `{ name, arguments }` → `{ content: [{type:"text",text:"..."}], isError }` |
 | `notifications/initialized` | Client → server ready notification (no response)                                              |
 
 Anything else → `-32601 method not found`.
+
+Each tool's `annotations` (MCP's tool annotations) come from what the action declares, never a hand list. `readOnlyHint` is true for a `read` action (the actions a read-only PAT may call) and false for writes and intents. `destructiveHint` is true for a write or intent whose name starts with delete, remove, reset, clear or archive, the same rule that makes the in-app agent always ask (`src/lib/actions/destructive.ts`). Other writes leave `destructiveHint` out, which MCP reads as "may be destructive".
 
 ## 6. Result envelope
 
