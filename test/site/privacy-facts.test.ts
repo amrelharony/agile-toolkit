@@ -294,9 +294,6 @@ describe("each row, against the site", () => {
     const off = votes.split("\n").find((l) => l.startsWith("**Turning it off:**")) ?? "";
     expect(off).not.toMatch(/count hands or collect paper answers, then type the totals/i);
     expect(off).toContain("Hands or paper answers are for open votes only.");
-    expect(off).toContain(
-      "Psych Safety's rounds are anonymous too: count them from slips as well."
-    );
     const list =
       /An anonymous round is counted from paper slips, never a show of hands: the count entry of (.+?) asks for paper only\./.exec(
         off
@@ -306,6 +303,16 @@ describe("each row, against the site", () => {
       .replace(/ \([^)]*\)/g, "")
       .split(/, (?:and )?/)
       .filter(Boolean);
+    // Psych Safety is counted from slips either way: in a sentence of its own
+    // while its page doesn't pass paperOnly, or in the list once it does
+    // (and then that sentence can go).
+    const ownSentence = off.includes(
+      "Psych Safety's rounds are anonymous too: count them from slips as well."
+    );
+    expect(
+      ownSentence || named.includes("Psych Safety"),
+      "Psych Safety's rounds are counted from slips"
+    ).toBe(true);
     const tool = (file: string) => path.join("src", "app", "(tools)", file);
     const asks: Record<string, [file: string, ...says: RegExp[]]> = {
       "Health Check": [tool("health-check/health-check-client.tsx"), /\bpaperOnly\b/],
