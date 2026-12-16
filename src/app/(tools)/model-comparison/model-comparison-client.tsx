@@ -34,6 +34,7 @@ import {
   MODEL_METRIC_FIELDS,
   MODEL_METRIC_LABELS,
   modelMetricProblems,
+  type ModelMetricField,
   type ModelMetricProblems,
 } from "@/lib/metrics/model-entry";
 
@@ -48,8 +49,23 @@ const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
 
 const STATUSES: ModelEntry["status"][] = ["production", "evaluation", "experimental", "deprecated"];
 
-/** A measurement field of Add model: a number input with its message under it. */
-function MetricInput({ error, ...props }: ComponentProps<typeof Input> & { error?: string }) {
+/**
+ * A measurement field of Add model: a number input with its message under it.
+ * `onUnreadable` hears, on every input event, whether the browser can't read
+ * the text as a number (validity.badInput: "1e", "--3", "0.8.9"). The field
+ * then shows the text while its value is "", which would otherwise pass for
+ * a blank "not measured"; React's onChange may not even fire, as the value
+ * stays "". Only badInput counts, not :invalid, which a valid 12.7 in a field
+ * without a step would also match (stepMismatch).
+ */
+function MetricInput({
+  error,
+  onUnreadable,
+  ...props
+}: ComponentProps<typeof Input> & {
+  error?: string;
+  onUnreadable: (unreadable: boolean) => void;
+}) {
   const errorId = useId();
   return (
     <div className="flex flex-col gap-1">
@@ -57,6 +73,7 @@ function MetricInput({ error, ...props }: ComponentProps<typeof Input> & { error
         type="number"
         min="0"
         {...props}
+        onInput={(e) => onUnreadable(e.currentTarget.validity.badInput)}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? errorId : undefined}
       />
@@ -101,14 +118,20 @@ export function ModelComparisonClient() {
   useEffect(() => {
     if (attempt > 0) focusFirstInvalid(addFormRef.current);
   }, [attempt]);
-  // A blank field is "not measured"; text that isn't a number is NaN, an error.
+  // Fields holding text the browser can't read as a number (see MetricInput).
+  const [unreadable, setUnreadable] = useState<Partial<Record<ModelMetricField, boolean>>>({});
+  const trackUnreadable = (f: ModelMetricField) => (bad: boolean) =>
+    setUnreadable((u) => (Boolean(u[f]) === bad ? u : { ...u, [f]: bad }));
+  // A blank field is "not measured"; text that isn't a number, including
+  // text the browser can't read (its value is ""), is NaN, an error.
+  const read = (f: ModelMetricField, raw: string) => (unreadable[f] ? NaN : parseNumber(raw));
   const metrics = {
-    inputCostPer1k: parseNumber(inputCost),
-    outputCostPer1k: parseNumber(outputCost),
-    contextWindow: parseNumber(contextWin),
-    latencyP50Ms: parseNumber(latencyP50),
-    latencyP95Ms: parseNumber(latencyP95),
-    evalScore: parseNumber(evalScore),
+    inputCostPer1k: read("inputCostPer1k", inputCost),
+    outputCostPer1k: read("outputCostPer1k", outputCost),
+    contextWindow: read("contextWindow", contextWin),
+    latencyP50Ms: read("latencyP50Ms", latencyP50),
+    latencyP95Ms: read("latencyP95Ms", latencyP95),
+    evalScore: read("evalScore", evalScore),
   };
   const metricErrors: ModelMetricProblems = attempt > 0 ? modelMetricProblems(metrics) : {};
 
@@ -459,6 +482,7 @@ export function ModelComparisonClient() {
               aria-label="Input cost ($ per 1k tokens)"
               value={inputCost}
               onChange={(e) => setInputCost(e.target.value)}
+              onUnreadable={trackUnreadable("inputCostPer1k")}
               error={metricErrors.inputCostPer1k}
             />
             <MetricInput
@@ -467,6 +491,7 @@ export function ModelComparisonClient() {
               aria-label="Output cost ($ per 1k tokens)"
               value={outputCost}
               onChange={(e) => setOutputCost(e.target.value)}
+              onUnreadable={trackUnreadable("outputCostPer1k")}
               error={metricErrors.outputCostPer1k}
             />
             <MetricInput
@@ -476,6 +501,7 @@ export function ModelComparisonClient() {
               aria-label="Context window (tokens)"
               value={contextWin}
               onChange={(e) => setContextWin(e.target.value)}
+              onUnreadable={trackUnreadable("contextWindow")}
               error={metricErrors.contextWindow}
             />
             <MetricInput
@@ -483,6 +509,7 @@ export function ModelComparisonClient() {
               aria-label="Latency p50 (ms)"
               value={latencyP50}
               onChange={(e) => setLatencyP50(e.target.value)}
+              onUnreadable={trackUnreadable("latencyP50Ms")}
               error={metricErrors.latencyP50Ms}
             />
             <MetricInput
@@ -490,6 +517,7 @@ export function ModelComparisonClient() {
               aria-label="Latency p95 (ms)"
               value={latencyP95}
               onChange={(e) => setLatencyP95(e.target.value)}
+              onUnreadable={trackUnreadable("latencyP95Ms")}
               error={metricErrors.latencyP95Ms}
             />
             <MetricInput
@@ -499,6 +527,7 @@ export function ModelComparisonClient() {
               aria-label="Eval score (0-1)"
               value={evalScore}
               onChange={(e) => setEvalScore(e.target.value)}
+              onUnreadable={trackUnreadable("evalScore")}
               error={metricErrors.evalScore}
             />
             <Select value={status} onValueChange={(v) => setStatus(v as ModelEntry["status"])}>

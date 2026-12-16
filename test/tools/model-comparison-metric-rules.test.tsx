@@ -138,6 +138,37 @@ describe("Add model refuses a measurement that breaks its rule", () => {
     });
   });
 
+  it("refuses text the browser can't read as a number, not saving it as not measured", () => {
+    // In a browser, a number field holding "1e", "--3" or "0.8.9" shows the
+    // text while its value is "" and validity.badInput is set; React's
+    // onChange may not even fire, since the value stays "". jsdom has no
+    // badInput, so it is stubbed, and the input event leaves the value "".
+    render(<ModelComparisonClient />);
+    const evalField = field(LABELS.evalScore);
+    let badInput = true;
+    Object.defineProperty(evalField, "validity", {
+      configurable: true,
+      get: () => ({ badInput }),
+    });
+    fireEvent.input(evalField, { target: { value: "" } });
+    fill({ name: "Garbled", ctx: "8000" });
+
+    expect(models()).toEqual([]);
+    expect(messageFor(LABELS.evalScore)).toBe("Enter a number.");
+    expect(evalField).toHaveAttribute("aria-invalid", "true");
+    expect(document.activeElement).toBe(evalField);
+    expect(field("Model name").value).toBe("Garbled");
+    expect(field(LABELS.ctx).value).toBe("8000");
+
+    // Once the text reads as a number, the message goes and the row saves.
+    badInput = false;
+    fireEvent.input(evalField, { target: { value: "0.8" } });
+    expect(messageFor(LABELS.evalScore)).toBeNull();
+    fireEvent.click(addButton());
+    expect(models()).toHaveLength(1);
+    expect(models()[0]).toMatchObject({ name: "Garbled", contextWindow: 8000, evalScore: 0.8 });
+  });
+
   it("marks the fields as hints for the browser: 0 or more, eval at most 1", () => {
     render(<ModelComparisonClient />);
     expect(field(LABELS.inCost)).toHaveAttribute("min", "0");
