@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { LLMEval, Workspace } from "@/lib/stores/workspace-types";
-import { detectRegressions } from "@/lib/analytics/eval-regression";
+import { CONSTANT_RUNS_NOTE, detectRegressions } from "@/lib/analytics/eval-regression";
 import { generateLLMEvalPrompts } from "@/lib/ai-prompts/llm-eval-tracker";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { LLM_EVAL_ACTIONS } from "@/lib/history/event-actions";
@@ -311,8 +311,10 @@ export function LLMEvalTrackerClient() {
                     {(f.baselineMean * 100).toFixed(1)}% → {(f.recentMean * 100).toFixed(1)}%
                   </span>
                   <span className="text-xs text-danger">
-                    Δ {(f.delta * 100).toFixed(1)} pts · t={f.tStat.toFixed(2)} ·{" "}
-                    {(f.confidence * 100).toFixed(0)}% conf
+                    Δ {(f.delta * 100).toFixed(1)} pts ·{" "}
+                    {f.tStat === null || f.confidence === null
+                      ? CONSTANT_RUNS_NOTE
+                      : `t=${f.tStat.toFixed(2)} · ${(f.confidence * 100).toFixed(0)}% conf`}
                   </span>
                 </li>
               ))}

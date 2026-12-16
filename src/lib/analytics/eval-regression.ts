@@ -5,7 +5,10 @@
  *
  *   1. Two-sample mean shift between consecutive windows of eval scores
  *      using Welch's t-statistic — flags when a model upgrade or prompt
- *      change has measurably moved accuracy.
+ *      change has measurably moved accuracy. When every run in both
+ *      windows scored the same (pass/fail grading, a deterministic suite)
+ *      there is no spread to test against: the drop is exact, so it is
+ *      reported as such (`constantRuns`, no t-stat) instead of dropped.
  *
  *   2. Per-prompt drift: for any (prompt, dataset) pair, compare the
  *      most recent score against the rolling baseline (mean - k*std)
@@ -29,13 +32,21 @@ export interface RegressionFinding {
   recentMean: number;
   /** delta in the metric units (recent - baseline). Negative is bad. */
   delta: number;
-  /** Welch t-statistic (absolute). Higher = more confident. */
-  tStat: number;
-  /** Approx. 0..1 significance, 1 = highly likely real. */
-  confidence: number;
+  /** Welch t-statistic (absolute). Higher = more confident. Null when
+   *  `constantRuns`: with no spread in either window there is no t. */
+  tStat: number | null;
+  /** Approx. 0..1 significance, 1 = highly likely real. Null when
+   *  `constantRuns`: the drop is exact, so there's nothing to estimate. */
+  confidence: number | null;
+  /** Every baseline run scored the same, and so did every recent run. */
+  constantRuns?: boolean;
   baselineN: number;
   recentN: number;
 }
+
+/** How the alert and the AI prompt describe a `constantRuns` finding, in place of "t · % conf". */
+export const CONSTANT_RUNS_NOTE =
+  "constant scores before and after: an exact drop, no confidence figure";
 
 function mean(xs: number[]): number {
   if (xs.length === 0) return 0;
@@ -53,18 +64,31 @@ function variance(xs: number[]): number {
 }
 
 /**
- * Welch's t-test for unequal variances. Returns the absolute t-stat.
+ * Below this a standard error is rounding left over from averaging equal
+ * scores (three 0.7s leave a variance near 1e-32, three 0.75s exactly 0),
+ * not spread. Scores that differ at all give a far larger one.
+ */
+const SE_EPSILON = 1e-12;
+/** A drop smaller than this between constant windows is rounding in the means. */
+const DELTA_EPSILON = 1e-9;
+
+/**
+ * Welch's t-test for unequal variances. Returns the absolute t-stat, or
+ * null when both windows are constant: there is no spread to measure the
+ * gap against. (Dividing by the rounding sliver used to give t≈1e15 for
+ * some constants and t=0 for others, so the same kind of step was flagged
+ * or missed depending on the score.)
  * We don't bother with p-value tables — the caller bins t into a
  * coarse confidence band that's good enough for UI display.
  */
-function welchT(a: number[], b: number[]): number {
+function welchT(a: number[], b: number[]): number | null {
   if (a.length < 2 || b.length < 2) return 0;
   const ma = mean(a);
   const mb = mean(b);
   const va = variance(a);
   const vb = variance(b);
   const se = Math.sqrt(va / a.length + vb / b.length);
-  if (se === 0) return 0;
+  if (se < SE_EPSILON) return null;
   return Math.abs(ma - mb) / se;
 }
 
@@ -96,7 +120,7 @@ export interface RegressionOptions {
  */
 export function detectRegressions(
   samples: EvalSample[],
-  opts: RegressionOptions = {},
+  opts: RegressionOptions = {}
 ): RegressionFinding[] {
   const minSamples = opts.minSamples ?? 3;
   const recentWindow = opts.recentWindow ?? 3;
@@ -113,7 +137,7 @@ export function detectRegressions(
   for (const [group, list] of Array.from(byGroup.entries())) {
     if (list.length < minSamples * 2) continue;
     const sorted = [...list].sort(
-      (a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime(),
+      (a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
     );
     const recent = sorted.slice(-recentWindow);
     const baseline = sorted.slice(0, sorted.length - recentWindow);
@@ -127,6 +151,23 @@ export function detectRegressions(
     if (delta >= 0) continue; // only report regressions
 
     const t = welchT(aScores, bScores);
+    if (t === null) {
+      // Both windows constant: the drop is exact, not noise, so it is
+      // reported without a t-stat (unless it is only rounding in the means).
+      if (delta > -DELTA_EPSILON) continue;
+      findings.push({
+        group,
+        baselineMean,
+        recentMean,
+        delta,
+        tStat: null,
+        confidence: null,
+        constantRuns: true,
+        baselineN: baseline.length,
+        recentN: recent.length,
+      });
+      continue;
+    }
     const confidence = tToConfidence(t);
     if (confidence < minConfidence) continue;
 
