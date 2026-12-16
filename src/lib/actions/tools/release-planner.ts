@@ -24,6 +24,7 @@ import { serverGetEntity, serverListEntities } from "../server-store";
 import {
   chanceWithin,
   deliverableIn,
+  effectiveScope,
   finishDate,
   simulateRelease,
   sprintsUntil,
@@ -91,7 +92,8 @@ type ForecastInput = z.infer<typeof ForecastParams>;
 
 export function releaseForecast(params: ForecastInput) {
   const change = params.scopeChangePct ?? params.scopeBufferPct ?? 0;
-  const effectiveBacklog = Math.round(params.backlogPoints * (1 + change / 100) * 10) / 10;
+  // The page's scope after the change, to the tenth it forecasts; 0 when nothing is left.
+  const effectiveBacklog = effectiveScope(params.backlogPoints, change) ?? 0;
   const velocities = params.velocities.filter((v) => Number.isFinite(v) && v >= 0);
   const avgVelocity =
     velocities.length > 0
@@ -127,7 +129,8 @@ export function releaseForecast(params: ForecastInput) {
     target = {
       date: targetDate,
       sprints: n,
-      chance: forecast ? Math.round(chanceWithin(forecast, n) * 1000) / 1000 : 0,
+      // Nothing left is done by any date, as the 0 sprints and the start-day finish say.
+      chance: done ? 1 : forecast ? Math.round(chanceWithin(forecast, n) * 1000) / 1000 : 0,
       deliverable: deliverableIn(velocities, n, options),
     };
   }

@@ -191,10 +191,3 @@ export function resolveScope(
     unestimated: 0,
   };
 }
-
-/** The scope after the expected change, rounded to a whole point; null without a scope. */
-export function effectiveScope(points: number | null, changePct: number | null): number | null {
-  if (points === null || !Number.isFinite(points) || points <= 0) return null;
-  const pct = changePct !== null && Number.isFinite(changePct) ? changePct : 0;
-  return Math.max(1, Math.round(points * (1 + pct / 100)));
-}

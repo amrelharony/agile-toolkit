@@ -55,7 +55,6 @@ import {
 } from "@/app/(tools)/release-planner/store";
 import {
   backlogScope,
-  effectiveScope,
   readSliceParam,
   resolveScope,
   resolveScopeSource,
@@ -74,6 +73,7 @@ import {
   addDaysIso,
   chanceWithin,
   deliverableIn,
+  effectiveScope,
   finishDate,
   formatDay,
   simulateRelease,
@@ -288,11 +288,15 @@ describe("scope sources", () => {
     expect(resolveScope("typed", { backlogSize: 75 }, backlog, slices).points).toBe(75);
   });
 
-  it("applies the expected change, and has no scope at 0 or below", () => {
+  it("applies the expected change to a tenth of a point, and has no scope at 0 or below", () => {
     expect(effectiveScope(100, null)).toBe(100);
     expect(effectiveScope(100, 32)).toBe(132);
     expect(effectiveScope(100, -50)).toBe(50);
-    expect(effectiveScope(1, -90)).toBe(1);
+    // Tenths, as the agent's forecast counts them (CALC-03), and never down to nothing.
+    expect(effectiveScope(40, 1)).toBe(40.4);
+    expect(effectiveScope(40.4, null)).toBe(40.4);
+    expect(effectiveScope(1, -90)).toBe(0.1);
+    expect(effectiveScope(0.01, null)).toBe(0.1);
     expect(effectiveScope(100_000, 300)).toBe(400_000);
     expect(effectiveScope(0, 10)).toBeNull();
     expect(effectiveScope(null, 10)).toBeNull();
@@ -1080,7 +1084,7 @@ describe("verdict wording", () => {
       "Unlikely: a 28% chance of finishing all 207 points (180 with a +15% change) by May 10, 2027; to be 85% sure, plan for May 24, 2027 or cut the 180 points to about 162."
     );
     // And the cut gets there.
-    expect(typed(162).effective).toBe(186);
+    expect(typed(162).effective).toBe(186.3);
     expect(typed(162).target!.chance).toBeGreaterThanOrEqual(0.85);
     // The Markdown export reuses the verdict.
     expect(toMarkdown(plan)).toContain("cut the 180 points to about 162.");

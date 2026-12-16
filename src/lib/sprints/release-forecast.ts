@@ -66,6 +66,24 @@ const usable = (samples: readonly number[]) => samples.filter((v) => Number.isFi
  */
 const leftOver = (scope: number) => scope * 1e-9;
 
+/**
+ * The scope a forecast runs on: the points after the expected change (a
+ * percent of them, negative for a cut), to a tenth of a point, as the
+ * backlog and slice totals are counted. At least 0.1, so a scope never
+ * rounds away; null without one (0 or less, or not a number). The page and
+ * tool.release_planner.forecast both use it, so they forecast the same
+ * number: the page used to round to a whole point and the action to a
+ * tenth, a sprint apart on some scopes.
+ */
+export function effectiveScope(
+  points: number | null,
+  changePct: number | null | undefined
+): number | null {
+  if (points === null || !Number.isFinite(points) || points <= 0) return null;
+  const pct = changePct != null && Number.isFinite(changePct) ? changePct : 0;
+  return Math.max(0.1, Math.round(points * (1 + pct / 100) * 10) / 10);
+}
+
 export interface SprintForecast {
   scope: number;
   iterations: number;

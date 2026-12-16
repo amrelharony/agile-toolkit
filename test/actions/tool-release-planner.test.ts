@@ -12,6 +12,8 @@
 
 import { describe, it, expect } from "vitest";
 import { registry } from "@/lib/actions/registry";
+import { planRelease } from "@/app/(tools)/release-planner/plan";
+import { velocity } from "@/lib/sprints/metrics";
 
 import "@/lib/actions/tools/release-planner";
 
@@ -105,6 +107,55 @@ describe("tool.release_planner.forecast matches the page", () => {
       (await run({ backlogPoints: 100, velocities: [20], scopeChangePct: -20, scopeBufferPct: 50 }))
         .effectiveBacklog
     ).toBe(80);
+  });
+
+  it("forecasts the page's scope after a change, to the same tenth (CALC-03)", async () => {
+    const page = (points: number, scopeChangePct: number | null) =>
+      planRelease({
+        scope: { source: "typed", points, items: 0, unestimated: 0 },
+        scopeChangePct,
+        velocitySource: "manual",
+        sample: { points: [10, 10, 10, 10], labels: [] },
+        headline: velocity([]),
+        lengthDays: 14,
+        lengthFrom: "user",
+        start: { date: "2026-01-05", from: "user" },
+        targetDate: "2026-03-02",
+        targetFrom: "user",
+      });
+    // 40 at +1% is 40.4 points: the page rounded it to 40, a sprint short of the action's.
+    for (const [points, change] of [
+      [40, 1],
+      [40.4, null],
+      [48, 4.2],
+    ] as const) {
+      const p = page(points, change);
+      const a = await run({
+        backlogPoints: points,
+        ...(change === null ? {} : { scopeChangePct: change }),
+        velocities: [10, 10, 10, 10],
+        startDate: "2026-01-05",
+        sprintLengthDays: 14,
+        targetDate: "2026-03-02",
+      });
+      expect(a.effectiveBacklog, `${points} ${change}`).toBe(p.effective);
+      expect(a.finishDates?.p85).toBe(p.rows.find((r) => r.pct === 85)?.date);
+      expect(a.target?.chance).toBe(p.target?.chance);
+    }
+    expect(page(40, 1).effective).toBe(40.4);
+  });
+
+  it("says a release with nothing left is done by the target date", async () => {
+    const r = await run({
+      backlogPoints: 0,
+      velocities: [10, 10, 10, 10],
+      startDate: "2026-01-05",
+      sprintLengthDays: 14,
+      targetDate: "2026-03-02",
+    });
+    expect(r.sprints.p85).toBe(0);
+    expect(r.finishDates?.p85).toBe("2026-01-05");
+    expect(r.target?.chance).toBe(1);
   });
 
   it("answers 'by this date?' with dates and the deliverable scope", async () => {
