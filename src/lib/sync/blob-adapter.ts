@@ -126,9 +126,18 @@ class BlobSyncAdapter implements SyncAdapter {
   private set dirty(next: boolean) {
     this.unsent = next;
     if (!this.thisBrowser) return;
-    if (next) markBlobPending(this.storeKey);
+    if (next) markBlobPending(this.storeKey, this.sending);
     else clearBlobPending(this.storeKey);
   }
+
+  /**
+   * This tab's push of the key is under way: on the wire, or waiting on the
+   * engine's timer (its debounce or a retry). The browser-wide record is
+   * stamped again while it is. Never while sync is stopped or paused: the
+   * engine clears its timers then, and starts no push.
+   */
+  private readonly sending = (): boolean =>
+    this.pushInFlight || syncEngine.isPushScheduled(this.id);
 
   markDirty(): void {
     if (this.suppressLocalChange) return;
@@ -189,7 +198,7 @@ class BlobSyncAdapter implements SyncAdapter {
   async push(supabase: SupabaseClient, userId: string): Promise<void> {
     if (!this.dirty) return;
     // Still to go out (a retry, say): stamp the browser-wide record again.
-    if (this.thisBrowser) markBlobPending(this.storeKey);
+    if (this.thisBrowser) markBlobPending(this.storeKey, this.sending);
     // Nothing stored under the key (see `thisBrowser`): nothing of this
     // browser's is left to send, or to merge at a later load.
     if (this.thisBrowser?.inStep() && !this.thisBrowser.stored()) {

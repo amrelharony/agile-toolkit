@@ -15,10 +15,13 @@
  * alone until the push lands, as the editing tab does (blob-adapter.ts,
  * `thisBrowser`); the push then reaches them as a row from this browser.
  *
- * An entry is stamped when the edit is made and at each push try, and
- * counts for PENDING_FOR_MS after that, so a tab closed before its push
- * went out can't hold the key for good. Under `agile-toolkit:sync:`, so a
- * backup leaves it out and "Clear data" removes it.
+ * An entry counts for PENDING_FOR_MS after its stamp. It is stamped when the
+ * edit is made, at each push try, and every RENEW_EVERY_MS while the tab's
+ * push is under way (waiting on its timer or on the wire), so a push slow to
+ * land keeps the hold. Nothing renews it while the tab's sync is stopped or
+ * paused, as no push is under way then: such a tab, or one closed before its
+ * push landed, can't hold the key for good. Under `agile-toolkit:sync:`, so
+ * a backup leaves it out and "Clear data" removes it.
  */
 
 import { nanoid } from "nanoid";
@@ -28,11 +31,20 @@ export const PENDING_BLOBS_KEY = "agile-toolkit:sync:pending-blobs";
 /** How long an entry counts after its stamp: three of the engine's 5 s push retries. */
 export const PENDING_FOR_MS = 15_000;
 
+/** How often this tab stamps its entries again while their pushes are under way. */
+export const RENEW_EVERY_MS = 5_000;
+
 /** This tab: each page has its own copy of this module. */
 const THIS_TAB = nanoid(10);
 
 /** store key → tab → when that tab last stamped it (ms). */
 type Entries = Record<string, Record<string, number>>;
+
+/** This tab's keys with an edit not pushed yet → whether its push is under way. */
+const mine = new Map<string, () => boolean>();
+
+/** The one timer renewing this tab's entries, while any push is under way. */
+let renewal: ReturnType<typeof setInterval> | null = null;
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -74,18 +86,43 @@ function write(entries: Entries): void {
   }
 }
 
-/** This tab holds an edit to `storeKey` not pushed yet (stamped now). */
-export function markBlobPending(storeKey: string): void {
-  if (typeof window === "undefined") return;
+/** This tab's entries for `storeKeys`, stamped now. */
+function stamp(storeKeys: string[]): void {
   const now = Date.now();
   const entries = read(now);
-  entries[storeKey] = { ...entries[storeKey], [THIS_TAB]: now };
+  for (const storeKey of storeKeys) entries[storeKey] = { ...entries[storeKey], [THIS_TAB]: now };
   write(entries);
+}
+
+/** Stamp again the keys whose push is under way; with none, stop until the next mark. */
+function renew(): void {
+  const sending = Array.from(mine.keys()).filter((storeKey) => mine.get(storeKey)?.());
+  if (sending.length > 0) stamp(sending);
+  else stopRenewal();
+}
+
+function stopRenewal(): void {
+  if (renewal !== null) clearInterval(renewal);
+  renewal = null;
+}
+
+/**
+ * This tab holds an edit to `storeKey` not pushed yet (stamped now).
+ * `sending` tells whether its push is still under way: the entry is stamped
+ * again while it is.
+ */
+export function markBlobPending(storeKey: string, sending: () => boolean): void {
+  if (typeof window === "undefined") return;
+  mine.set(storeKey, sending);
+  stamp([storeKey]);
+  if (renewal === null) renewal = setInterval(renew, RENEW_EVERY_MS);
 }
 
 /** This tab has nothing left to push for `storeKey`. */
 export function clearBlobPending(storeKey: string): void {
   if (typeof window === "undefined") return;
+  mine.delete(storeKey);
+  if (mine.size === 0) stopRenewal();
   const entries = read(Date.now());
   const tabs = entries[storeKey];
   if (!tabs || !Object.prototype.hasOwnProperty.call(tabs, THIS_TAB)) return;

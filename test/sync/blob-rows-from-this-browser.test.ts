@@ -46,6 +46,8 @@ function stamp(): string {
 interface Slow {
   /** A select reads the row when asked; its answer waits for this. */
   select?: Promise<void>;
+  /** An upsert reaches the server, and answers, only when this resolves. */
+  upsert?: Promise<void>;
 }
 
 function fakeSupabase(slow: Slow = {}) {
@@ -68,11 +70,19 @@ function fakeSupabase(slow: Slow = {}) {
           return { data: row, error: null };
         },
         upsert: (row: Row) => {
-          const saved = { ...row, updated_at: stamp() };
-          cloud.rows.set(row.store_key, saved);
+          const land = () => {
+            const saved = { ...row, updated_at: stamp() };
+            cloud.rows.set(row.store_key, saved);
+            return saved;
+          };
+          const arrives = slow.upsert;
+          const saved = arrives ? null : land();
           return {
             select: () => ({
-              single: async () => ({ data: { updated_at: saved.updated_at }, error: null }),
+              single: async () => {
+                if (arrives) await arrives;
+                return { data: { updated_at: (saved ?? land()).updated_at }, error: null };
+              },
             }),
           };
         },
@@ -194,6 +204,7 @@ afterEach(async () => {
   gates.splice(0).forEach((release) => release());
   await settle();
   tabs.splice(0).forEach((t) => t.sync.stop());
+  vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
 });
@@ -658,6 +669,62 @@ describe("another device's row, while another tab holds an edit not sent yet", (
     expect(title(await openTab())).toBe("Mine");
   });
 
+  it("keeps the edit while tab A's push is slow to land, long after the edit", async () => {
+    const slow: Slow = {};
+    const a = await openTab({ fake: fakeSupabase(slow) });
+    const b = await openTab();
+    await a.sync.flushAllNow();
+    await b.sync.flushAllNow();
+    phoneSaves({ title: "Phone" });
+    // Realtime brings the phone's row to tab A only: tab B's connection had dropped.
+    let before = localStorage.getItem(KEY);
+    a.receive(cloudRow());
+    tellOtherTabs(before);
+    expect(title(b)).toBe("Phone");
+
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    edit(a, "Mine");
+    // Tab A's push goes out on a slow network, and is still on its way
+    // past the time a stamp counts.
+    const lands = gate();
+    slow.upsert = lands.promise;
+    const pushing = a.sync.flushAllNow();
+    const { PENDING_FOR_MS } = await import("@/lib/sync/pending-blobs");
+    const now = Date.now.bind(Date);
+    vi.spyOn(Date, "now").mockImplementation(() => now() + PENDING_FOR_MS + 1_000);
+    vi.advanceTimersByTime(PENDING_FOR_MS);
+
+    // Tab B comes to the front: its wake pull reads the phone's row.
+    before = localStorage.getItem(KEY);
+    const pulls = b.selects.length;
+    window.dispatchEvent(new Event("focus"));
+    await vi.waitFor(() => expect(b.selects.length).toBe(pulls + 1));
+    await settle();
+    tellOtherTabs(before);
+    expect(storedTitle()).toBe("Mine");
+    expect(title(a)).toBe("Mine");
+    expect(title(b)).toBe("Mine");
+
+    lands.release();
+    await pushing;
+    expect(cloudTitle()).toBe("Mine");
+  });
+
+  it("CONTROL: keeps the edit when tab A's push waits on its own debounce (not held by the test)", async () => {
+    phoneSaves({ title: "Phone" });
+    const a = await openTab();
+    expect(title(a)).toBe("Phone");
+    edit(a, "Mine");
+    const before = localStorage.getItem(KEY);
+    await openTab({ open: false });
+    tellOtherTabs(before);
+    expect(storedTitle()).toBe("Mine");
+    expect(title(a)).toBe("Mine");
+
+    await a.sync.flushAllNow();
+    expect(cloudTitle()).toBe("Mine");
+  });
+
   it("CONTROL: with nothing left to send in tab A, a new tab takes the phone's newer row and A follows", async () => {
     const a = await editedAfterThePhone();
     await a.sync.flushAllNow();
@@ -677,6 +744,23 @@ describe("another device's row, while another tab holds an edit not sent yet", (
     const { PENDING_FOR_MS } = await import("@/lib/sync/pending-blobs");
     const now = Date.now.bind(Date);
     vi.spyOn(Date, "now").mockImplementation(() => now() + PENDING_FOR_MS);
+
+    const before = localStorage.getItem(KEY);
+    await openTab({ open: false });
+    tellOtherTabs(before);
+    expect(storedTitle()).toBe("Phone");
+    expect(title(a)).toBe("Phone");
+  });
+
+  it("CONTROL: a tab whose push isn't under way isn't stamped again, and holds the key only for a while", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    // Tab A's push waits on nothing the engine runs, as when its sync is
+    // stopped or paused.
+    const a = await editedAfterThePhone();
+    const { PENDING_FOR_MS } = await import("@/lib/sync/pending-blobs");
+    const now = Date.now.bind(Date);
+    vi.spyOn(Date, "now").mockImplementation(() => now() + PENDING_FOR_MS);
+    vi.advanceTimersByTime(PENDING_FOR_MS);
 
     const before = localStorage.getItem(KEY);
     await openTab({ open: false });
