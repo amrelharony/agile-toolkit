@@ -24,6 +24,17 @@ export interface PersistedStoreActions {
  * edit, so it doesn't mark the blob dirty: the tab that saved it pushes it,
  * or records it when sync is off. And a row this browser pushed is read
  * back from localStorage, not applied (blob-adapter.ts, `thisBrowser`).
+ *
+ * `isHydrating` is true while the persist middleware loads this browser's
+ * saved copy into the store. Its set() fires subscribers, but loading what
+ * is already stored is not an edit (as for usePersisted, BUG-S24, and the
+ * workspace store, BUG-W23). Counted as one, a tool that rehydrates on
+ * mount while sync is running marked its blob adapter dirty during the
+ * adapter's first pull: the pull's guard for edits made while it is in
+ * flight (DATA-06) then kept the old saved copy, and it was pushed over
+ * another device's newer cloud row. Before sign-in it recorded the store
+ * as edited while sync was off, so the first sync merged the old saved
+ * copy over the cloud row, local winning.
  */
 function registerForCloudSync(
   storeKey: string,
@@ -33,7 +44,8 @@ function registerForCloudSync(
     setState: (next: unknown) => void;
     subscribe: (cb: () => void) => () => void;
   },
-  otherTabs: OtherTabsFollower
+  otherTabs: OtherTabsFollower,
+  isHydrating: () => boolean
 ): void {
   if (typeof window === "undefined") return;
   void import("@/lib/sync/register").then(({ registerBlobStore }) => {
@@ -68,7 +80,8 @@ function registerForCloudSync(
       },
       subscribe: (onChange) =>
         store.subscribe(() => {
-          if (!otherTabs.applying) onChange();
+          if (isHydrating() || otherTabs.applying) return;
+          onChange();
         }),
       thisBrowser: {
         inStep: () => otherTabs.inStep,
@@ -136,6 +149,10 @@ export function createPersistedStore<T extends object>(
   const allowedKeys = new Set(Object.keys(initialState));
   // Another tab's saves of this key, read into this store as they land.
   const otherTabs = otherTabsFollower(storeKey);
+  // True from the start of a rehydrate until it finishes or fails (see
+  // registerForCloudSync). localStorage reads are synchronous, so this
+  // covers the rehydrate's own set() and never an edit.
+  let hydrating = false;
 
   const store = create<T & PersistedStoreActions>()(
     persist(
@@ -233,6 +250,14 @@ export function createPersistedStore<T extends object>(
           };
         }),
         skipHydration: true,
+        // Runs as a rehydrate starts; the function it returns runs when the
+        // rehydrate finishes, and also when it fails.
+        onRehydrateStorage: () => {
+          hydrating = true;
+          return () => {
+            hydrating = false;
+          };
+        },
       }
     )
   );
@@ -245,7 +270,8 @@ export function createPersistedStore<T extends object>(
       setState: (next: unknown) => void;
       subscribe: (cb: () => void) => () => void;
     },
-    otherTabs
+    otherTabs,
+    () => hydrating
   );
   otherTabs.follow(store);
 

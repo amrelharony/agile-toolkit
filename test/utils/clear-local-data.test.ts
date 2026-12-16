@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HistoryEvent } from "@/lib/history/types";
+import { entityBaselineKey } from "@/lib/sync/entity-baseline";
 
 /**
  * "Clear data on this browser" (visitor menu, owner sign-out, discarding
@@ -84,6 +85,8 @@ describe("clearLocalWorkspaceData", () => {
     localStorage.setItem("agile-toolkit:retro-board", "{}");
     localStorage.setItem("agile-toolkit:owner-seen", "1");
     localStorage.setItem("agile-toolkit:visitor-used", "1");
+    // Sync bookkeeping: what the cloud acknowledged for this browser's cache.
+    localStorage.setItem(entityBaselineKey("workspace:story"), "{}");
     localStorage.setItem("mascot_appearance", "{}");
     localStorage.setItem("agile-toolkit:mascot:motion-asked", "1");
     // What Amr notes about the visitor: his memory, the last day, today's greetings.
