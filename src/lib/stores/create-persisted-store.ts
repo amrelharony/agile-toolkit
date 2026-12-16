@@ -35,7 +35,7 @@ function registerForCloudSync(
         // Strip functions before pushing — the registry side relies on
         // pure JSON. The existing stripFunctions() below filters them
         // for export; here we apply the same logic.
-        const raw = store.getState() as Record<string, unknown>;
+        const raw = stateOnceLoaded(store, storeKey, allowedKeys);
         const out: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(raw)) {
           if (typeof v === "function") continue;
@@ -63,6 +63,55 @@ function registerForCloudSync(
   });
   // Silently swallow import failures so the store still works when the
   // sync layer isn't shipped (e.g., during early bundling tests).
+}
+
+/**
+ * The store's state as it is once it has read this browser's saved copy.
+ *
+ * A store skips hydration: its tool reads the saved copy when it opens. But
+ * it registers for sync as soon as its module loads, and the owner
+ * assistant loads every tool's module (register-all) before those tools
+ * are opened. Until then the store holds its starting state, and a push or
+ * a reconcile sent that, not what this browser holds: a tool an owner's
+ * restore wrote here without sending (restored-blobs.ts) went to the
+ * account empty, and a tool edited while signed out was merged from empty,
+ * its saved copy written over with the result.
+ *
+ * So until the store has read its copy, the copy is read here as the
+ * persist middleware will read it: its state over the starting state, when
+ * saved at the store's version, keeping only the keys a cloud row may set.
+ * `persist` is there because createPersistedStore passes its own store.
+ */
+function stateOnceLoaded(
+  store: {
+    getState: () => unknown;
+    persist?: { hasHydrated: () => boolean; getOptions: () => { version?: number } };
+  },
+  storeKey: string,
+  allowedKeys: Set<string>
+): Record<string, unknown> {
+  const state = store.getState() as Record<string, unknown>;
+  const persist = store.persist;
+  if (!persist || persist.hasHydrated()) return state;
+  let saved: unknown;
+  try {
+    const raw = localStorage.getItem(storeKey);
+    if (raw === null) return state;
+    saved = JSON.parse(raw);
+  } catch {
+    return state; // blocked or not JSON: the store keeps its starting state too
+  }
+  const isObject = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null && !Array.isArray(v);
+  if (!isObject(saved) || !isObject(saved.state)) return state;
+  // Saved at another version with no migration: persist doesn't read it.
+  const version = persist.getOptions().version ?? 0;
+  if (typeof saved.version === "number" && saved.version !== version) return state;
+  const out = { ...state };
+  for (const [k, v] of Object.entries(saved.state)) {
+    if (allowedKeys.has(k)) out[k] = v;
+  }
+  return out;
 }
 
 /** Cap to avoid OOM on hostile/oversized imports. 5MB covers every realistic
