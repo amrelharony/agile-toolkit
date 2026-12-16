@@ -46,8 +46,8 @@ interface CommandPaletteProps {
  * so "daily scrum", "definition of ready" or "prioritise my backlog" find the
  * right tools even when those words aren't in a tool's name. Hits from the
  * "More tools" shelf sit in their own group unless "Show all tools" is on,
- * but a tool's whole name or id puts it in the first row, whatever its shelf,
- * so Enter opens the tool named.
+ * but a tool's whole name, id or alias (TOOL_ALIASES, such as "A/B") puts it
+ * in the first row, whatever its shelf, so Enter opens the tool named.
  * With an empty query it shows favourites and recent tools first, then every
  * visible category.
  *
