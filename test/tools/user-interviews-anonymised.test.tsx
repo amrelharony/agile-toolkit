@@ -768,6 +768,71 @@ describe("renaming a participant", () => {
     expect(raiseFirst()).toBe("The participant said the export is slow.");
   });
 
+  // An ordinary word that is also her first name: the reason the box can be unticked.
+  const MAY = interview("m", "May Chen", {
+    quotes: [quote("q1", "We may ship in June."), quote("q2", "We may cut the price.")],
+  });
+
+  it("puts back a quote deleted before a rename as the rename's unticked box kept the others", () => {
+    seed([MAY]);
+    renderPage();
+    openInterview(/May Chen/);
+    fireEvent.click(within(pane()).getByRole("button", { name: "Delete quote 2" }));
+    const name = rename("Customer 3");
+    fireEvent.click(replaceBox("May Chen")!);
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(one("m")?.quotes.map((q) => q.text)).toEqual(["We may ship in June."]);
+    undoToast("Deleted the quote");
+    expect(one("m")).toEqual({ ...MAY, participant: "Customer 3" });
+  });
+
+  it("puts back a quote deleted before two renames as each rename's boxes said", () => {
+    seed([MAY]);
+    renderPage();
+    openInterview(/May Chen/);
+    fireEvent.click(within(pane()).getByRole("button", { name: "Delete quote 2" }));
+    const name = rename("Customer 3");
+    fireEvent.click(replaceBox("May Chen")!);
+    fireEvent.keyDown(name, { key: "Enter" });
+    // Nothing reads "Customer 3" to replace: this one asks nothing, and its boxes stay ticked.
+    fireEvent.keyDown(rename("Customer 4"), { key: "Enter" });
+    expect(one("m")?.participant).toBe("Customer 4");
+    undoToast("Deleted the quote");
+    expect(one("m")).toEqual({ ...MAY, participant: "Customer 4" });
+  });
+
+  it("puts back an interview deleted before a rename as the rename's unticked tags box kept the others", () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/^Sam/);
+    fireEvent.click(within(pane()).getByRole("button", { name: "Delete interview" }));
+    openInterview(/Nora Orbit/);
+    const name = rename("Customer 3");
+    fireEvent.click(tagsBox()!);
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(one("n")?.quotes[0].tags).toEqual(["exports", "nora orbit", "nora"]);
+    undoToast("Deleted the interview with Sam (1 quote)");
+    // His tag stays as typed, as hers did.
+    expect(one("s")).toEqual(SAM);
+  });
+
+  it("puts back a quote deleted before an agent's rename with the new name in it", async () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    fireEvent.click(within(pane()).getByRole("button", { name: "Delete quote 1" }));
+    await agent("tool.user_interviews.update_interview", {
+      interviewId: "n",
+      participant: "Customer 3",
+    });
+    undoToast("Deleted the quote");
+    // The agent's choice isn't known here: both boxes count as ticked.
+    expect(one("n")?.quotes).toEqual([
+      quote("q1", "Customer 3 said the export is slow.", ["exports", "customer 3"]),
+    ]);
+    expect(leaks()).toEqual([]);
+  });
+
   it("keeps the notes and quotes as typed when the box is unticked", () => {
     seed([NORA]);
     renderPage();

@@ -56,6 +56,7 @@ import {
   saveInterviewInLog,
   undoSave,
   type InterviewValues,
+  type PageRename,
   type Participants,
   type QuoteValues,
 } from "./form";
@@ -91,7 +92,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * old one, naming each tag, so the old name isn't left where the
  * anonymiser no longer looks for it; Undo takes such a rename back. What
  * a delete's Undo, or an open quote editor, puts back takes each rename
- * made since (renamedSince).
+ * made since (renamedSince); a delete's Undo takes this page's renames
+ * with the boxes each was saved with, an agent's with both ticked.
  */
 export function UserInterviewsClient() {
   const hydrated = useWorkspaceHydrated();
@@ -109,6 +111,12 @@ export function UserInterviewsClient() {
   const [anonymise, setAnonymise] = useState(true);
   const paneRef = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
+  // Each rename made here, numbered, with its boxes; an undone one leaves.
+  // A delete's Undo makes those since the delete again, each with its own
+  // boxes, on what it puts back (renamedSince).
+  const renames = useRef<{ n: number; step: PageRename }[]>([]);
+  const renameCount = useRef(0);
+  const renamesAfter = (n: number) => renames.current.filter((r) => r.n > n).map((r) => r.step);
 
   const themes = useMemo(() => themeCounts(interviews), [interviews]);
   const people = useMemo(() => participantCount(interviews), [interviews]);
@@ -184,6 +192,11 @@ export function UserInterviewsClient() {
     const { interviews: after, text, tags } = saveInterviewInLog(before, i, values, choice);
     if (JSON.stringify(after) === JSON.stringify(before)) return;
     const name = nameOf(applyInterviewValues(i, values));
+    const from = before.find((x) => x.id === i.id)?.participant;
+    const to = after.find((x) => x.id === i.id)?.participant;
+    const made =
+      from === to ? undefined : { n: ++renameCount.current, step: { id: i.id, from, to, choice } };
+    if (made) renames.current.push(made);
     if (text === 0 && tags.length === 0) {
       updateList(() => after);
     } else {
@@ -204,6 +217,7 @@ export function UserInterviewsClient() {
           const back = undoSave(currentList()?.interviews ?? [], before, after, i.id);
           if (back) {
             updateList(() => back);
+            renames.current = renames.current.filter((r) => r !== made);
             return;
           }
           // Said on screen too: an Undo that silently does nothing is worse than none.
@@ -225,6 +239,7 @@ export function UserInterviewsClient() {
     let index = -1;
     let removed: Interview | undefined;
     let names: Participants = new Map();
+    const mark = renameCount.current;
     undoable({
       label: `Deleted the interview with ${nameOf(i)} (${plural(quotes, "quote")})`,
       apply: () =>
@@ -238,11 +253,12 @@ export function UserInterviewsClient() {
         const back = removed;
         if (!back) return;
         // Back in its place, and open again, with each rename made since
-        // carried into it: its tags may hold a name that was renamed.
+        // carried into it as that rename's boxes said: its tags may hold a
+        // name that was renamed.
         updateList((list) => {
           const next = [...list];
           next.splice(Math.min(Math.max(index, 0), next.length), 0, back);
-          return renamedSince(next, names, back.id);
+          return renamedSince(next, names, back.id, { steps: renamesAfter(mark) });
         });
         setSelected(back.id);
       },
@@ -299,8 +315,10 @@ export function UserInterviewsClient() {
 
   function removeQuote(i: Interview, q: InterviewQuote) {
     focusPastQuote(i, q);
-    // Put back by Undo, the quote takes each rename made since its delete.
+    // Put back by Undo, the quote takes each rename made since its delete,
+    // as that rename's boxes said.
     const names = participantsOf(currentList()?.interviews ?? []);
+    const mark = renameCount.current;
     removeWithUndo<InterviewQuote>({
       label: "Deleted the quote",
       description: `From the interview with ${nameOf(i)}`,
@@ -308,7 +326,9 @@ export function UserInterviewsClient() {
         updateList((list) => {
           const next = list.map((x) => (x.id === i.id ? { ...x, quotes: fn(x.quotes ?? []) } : x));
           const back = next.find((x) => x.id === i.id)?.quotes.some((x) => x.id === q.id);
-          return back ? renamedSince(next, names, i.id, q.id) : next;
+          return back
+            ? renamedSince(next, names, i.id, { quoteId: q.id, steps: renamesAfter(mark) })
+            : next;
         }),
       match: (x) => x.id === q.id,
     });

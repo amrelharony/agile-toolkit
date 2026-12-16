@@ -227,6 +227,49 @@ const sameParticipants = (a: Participants, b: Participants) =>
   a.size === b.size && Array.from(a).every(([id, p]) => b.has(id) && b.get(id) === p);
 
 /**
+ * A rename made on the page, with its two boxes (`choice`), from one
+ * participant label to the next as stored. An agent's rename leaves none:
+ * its choice isn't known.
+ */
+export interface PageRename {
+  /** The interview renamed. */
+  id: string;
+  from: string | undefined;
+  to: string | undefined;
+  choice: RenameChoice;
+}
+
+/**
+ * The page's renames of interview `id` among `steps`, in order, when they
+ * alone took its participant from `from` to `to`; else null (an agent
+ * renamed it too, or a rename of it was undone).
+ */
+function renameChain(
+  steps: readonly PageRename[],
+  id: string,
+  from: string | undefined,
+  to: string | undefined
+): PageRename[] | null {
+  const mine = steps.filter((s) => s.id === id);
+  if (mine.length === 0) return null;
+  let at = from;
+  for (const s of mine) {
+    if (s.from !== at) return null;
+    at = s.to;
+  }
+  return at === to ? mine : null;
+}
+
+/** The log as rename `s` left it: renameInLog wants the interview under its new label. */
+const renameStep = (list: readonly Interview[], s: PageRename): Interview[] =>
+  renameInLog(
+    list.map((i) => (i.id === s.id ? { ...i, participant: s.to ?? "" } : i)),
+    s.id,
+    s.from,
+    s.choice
+  ).interviews;
+
+/**
  * `list` with interview `id`, or only its quote `quoteId`, renamed as the
  * log was renamed since `names` was read: for each interview whose
  * participant now differs, its old name becomes the new one as a rename
@@ -234,19 +277,29 @@ const sameParticipants = (a: Participants, b: Participants) =>
  * the tags of any interview). For what was read before those renames and
  * so missed them: what an open quote editor holds, or an interview or a
  * quote that Undo puts back after a delete. `choice` keeps its words or
- * its tags as typed. Every other interview and quote stays as it is.
+ * its tags as typed. Where the page's own renames (`steps`, in order)
+ * alone took a participant from its name in `names` to its name now, each
+ * is made again with its own boxes, so what is put back reads as the
+ * rest of the log does; a box left unticked holds there too. Every other
+ * interview and quote stays as it is.
  */
 export function renamedSince(
   list: readonly Interview[],
   names: Participants,
   id: string,
-  quoteId?: string,
-  choice: RenameChoice = {}
+  {
+    quoteId,
+    choice = {},
+    steps = [],
+  }: { quoteId?: string; choice?: RenameChoice; steps?: readonly PageRename[] } = {}
 ): Interview[] {
   let renamed: readonly Interview[] = list;
   for (const i of list) {
     if (!names.has(i.id) || names.get(i.id) === i.participant) continue;
-    renamed = renameInLog(renamed, i.id, names.get(i.id), choice).interviews;
+    const chain = renameChain(steps, i.id, names.get(i.id), i.participant);
+    renamed = chain
+      ? chain.reduce(renameStep, renamed)
+      : renameInLog(renamed, i.id, names.get(i.id), choice).interviews;
   }
   const out = renamed === list ? undefined : renamed.find((i) => i.id === id);
   return list.map((i) => {
@@ -340,7 +393,7 @@ export function followStoredQuote(
           ),
         }
   );
-  const q = renamedSince(withDraft, was.names, id, quoteId, choice)
+  const q = renamedSince(withDraft, was.names, id, { quoteId, choice })
     .find((i) => i.id === id)
     ?.quotes.find((x) => x.id === quoteId);
   let renamed = false;
