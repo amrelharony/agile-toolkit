@@ -67,6 +67,18 @@ export function pulseTimeline(scores: readonly SpaceScore[]): {
 }
 
 /**
+ * The stored pulses filed under `quarter`, compared canonically (a "2026-q1"
+ * saved before quarters were canonicalised is 2026-Q1): what a new pulse for
+ * that quarter replaces (see {@link withSpaceScore}), which the page shows
+ * before it does. More than one only where an older write appended without
+ * checking.
+ */
+export function pulsesForQuarter(scores: readonly SpaceScore[], quarter: string): SpaceScore[] {
+  const q = canonicalQuarter(quarter);
+  return scores.filter((x) => canonicalQuarter(x.quarter) === q);
+}
+
+/**
  * The scores with `score` added. One pulse per quarter: a score for a
  * quarter that already has one takes its place (the radar and the trend chip
  * would otherwise read two pulses for one quarter), and `replaced` is every

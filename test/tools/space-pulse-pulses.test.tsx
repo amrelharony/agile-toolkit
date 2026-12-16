@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import type { SpaceScore } from "@/lib/stores/workspace-types";
 
@@ -9,7 +9,10 @@ import type { SpaceScore } from "@/lib/stores/workspace-types";
  * YYYY-Q1..Q4 ("2026-Q5") sorted after 2026-Q4 as text and drove the cards,
  * the radar and the AI prompts as the latest pulse (audit E10/T054). Such a
  * pulse now stays in the table, flagged, and in the export, and the cards,
- * the radar and the prompts read only the pulses placed in time.
+ * the radar and the prompts read only the pulses placed in time. A new pulse
+ * for a quarter that already has one used to replace it at once, with a
+ * toast after the fact (same audit); the page now shows the logged and the
+ * new values and asks first.
  */
 
 const seen = vi.hoisted(() => ({
@@ -137,5 +140,77 @@ describe("SPACE Pulse: a pulse whose quarter isn't YYYY-Qn", () => {
     expect(screen.getByText(/^Radar — /)).toHaveTextContent("Radar — 2026-Q2");
     expect(screen.getAllByText("+3 vs prior")).toHaveLength(5);
     expect(screen.queryByText(/Not a quarter/)).not.toBeInTheDocument();
+  });
+});
+
+describe("SPACE Pulse: logging a quarter that already has a pulse", () => {
+  const picker = () => screen.getByLabelText(/^Quarter/) as HTMLSelectElement;
+  const addPulse = () => fireEvent.click(screen.getByRole("button", { name: /Add pulse/ }));
+  const crunch = { id: "q4", quarter: "2026-Q4", ...rated(2), description: "Crunch" };
+
+  it("shows the logged and the new values and asks first; Cancel keeps the pulse and the draft", () => {
+    seed([crunch]);
+    render(<SpacePulseClient />);
+    // The current quarter is preselected, and the picker says it's logged.
+    expect(picker()).toHaveValue("2026-Q4");
+    expect(
+      within(picker()).getByRole("option", { name: "2026-Q4 (this quarter, logged)" })
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^Description/), { target: { value: "Calmer" } });
+    addPulse();
+
+    expect(stored()).toEqual([crunch]);
+    const dialog = screen.getByRole("dialog", { name: "Replace the 2026-Q4 pulse?" });
+    expect(dialog).toHaveTextContent("2026-Q4 already has a pulse. Saving this one replaces it.");
+    const cells = within(dialog)
+      .getAllByRole("row")
+      .map((r) => Array.from(r.children).map((c) => c.textContent));
+    expect(cells).toEqual([
+      ["Dimension", "Logged", "New"],
+      ["Satisfaction", "2", "3"],
+      ["Performance", "2", "3"],
+      ["Activity", "2", "3"],
+      ["Communication", "2", "3"],
+      ["Efficiency", "2", "3"],
+      ["Description", "Crunch", "Calmer"],
+    ]);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(stored()).toEqual([crunch]);
+    expect(screen.getByLabelText(/^Description/)).toHaveValue("Calmer");
+
+    addPulse();
+    fireEvent.click(screen.getByRole("button", { name: "Replace pulse" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(stored()).toEqual([
+      { id: expect.any(String), quarter: "2026-Q4", ...rated(3), description: "Calmer" },
+    ]);
+    expect(stored()[0].id).not.toBe("q4");
+  });
+
+  it("saves a pulse for a quarter with none without asking", () => {
+    seed([{ id: "q3", quarter: "2026-Q3", ...rated(2) }]);
+    render(<SpacePulseClient />);
+    addPulse();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(stored().map((s) => s.quarter)).toEqual(["2026-Q3", "2026-Q4"]);
+  });
+
+  it("shows each pulse an older write left for the quarter, and replaces them all", () => {
+    seed([
+      { id: "a", quarter: "2026-Q4", ...rated(1) },
+      { id: "b", quarter: "2026-q4", ...rated(5) },
+    ]);
+    render(<SpacePulseClient />);
+    addPulse();
+    const dialog = screen.getByRole("dialog", { name: "Replace the 2026-Q4 pulse?" });
+    const [head, satisfaction] = within(dialog)
+      .getAllByRole("row")
+      .map((r) => Array.from(r.children).map((c) => c.textContent));
+    expect(head).toEqual(["Dimension", "Logged 1", "Logged 2", "New"]);
+    expect(satisfaction).toEqual(["Satisfaction", "1", "5", "3"]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Replace pulse" }));
+    expect(stored().map((s) => [s.quarter, s.satisfaction])).toEqual([["2026-Q4", 3]]);
   });
 });

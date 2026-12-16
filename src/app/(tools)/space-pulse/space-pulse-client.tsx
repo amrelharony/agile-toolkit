@@ -19,7 +19,6 @@ import { Plus, Trash2, ArrowUp, ArrowDown, Minus } from "lucide-react";
 import { generateSpacePrompts } from "@/lib/ai-prompts/space-pulse";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPACE_ACTIONS } from "@/lib/history/event-actions";
-import { toast } from "@/lib/utils/toast";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, SpaceScore } from "@/lib/stores/workspace-types";
@@ -27,9 +26,11 @@ import {
   canonicalQuarter,
   isDatedPulse,
   pulseTimeline,
+  pulsesForQuarter,
   quarterError,
   withSpaceScore,
 } from "@/lib/space-pulse/score";
+import { ReplacePulseDialog, type PendingReplace } from "./replace-pulse-dialog";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
@@ -113,6 +114,8 @@ export function SpacePulseClient() {
   const [draft, setDraft] = useState<DraftState>(makeDraft);
   // Why the last Add pulse was refused; cleared when the quarter changes.
   const [quarterProblem, setQuarterProblem] = useState<string | null>(null);
+  // A pulse for a quarter that already has one, waiting for Replace pulse.
+  const [pending, setPending] = useState<PendingReplace | null>(null);
   const { log } = useHistoryLogger("space-pulse");
 
   const addScore = () => {
@@ -141,23 +144,23 @@ export function SpacePulseClient() {
       efficiency: draft.efficiency,
       description: draft.description.trim() || undefined,
     };
+    // A quarter that already has a pulse asks first, showing the logged and
+    // the new values (audit E10/T054: the replacement used to commit at
+    // once, with a toast after the fact).
+    const logged = pulsesForQuarter(state.scores, quarter);
+    if (logged.length > 0) {
+      setPending({ score, logged });
+      return;
+    }
+    saveScore(score);
+  };
+
+  const saveScore = (score: SpaceScore) => {
     // De-dup: replace an existing entry for the same quarter so users don't
     // end up with two pulses for 2026-Q1 (the radar would silently show the
     // last-added one and the trend chip would compare against itself).
     // A quarter an older write left with two pulses gets the new one only.
-    let replaced = 0;
-    setState((s) => {
-      const next = withSpaceScore(s.scores, score);
-      replaced = next.replaced.length;
-      return { scores: next.scores };
-    });
-    if (replaced > 0) {
-      toast.warning(
-        replaced === 1
-          ? `Replaced existing entry for ${quarter}`
-          : `Replaced ${replaced} existing entries for ${quarter}`
-      );
-    }
+    setState((s) => ({ scores: withSpaceScore(s.scores, score).scores }));
     log(SPACE_ACTIONS.SCORE_LOGGED, {
       scoreId: score.id,
       quarter: score.quarter,
@@ -409,6 +412,16 @@ export function SpacePulseClient() {
           </div>
         </SectionCard>
       )}
+
+      <ReplacePulseDialog
+        pending={pending}
+        dimensions={DIMENSIONS}
+        onCancel={() => setPending(null)}
+        onConfirm={() => {
+          if (pending) saveScore(pending.score);
+          setPending(null);
+        }}
+      />
     </ToolPageWrapper>
   );
 }

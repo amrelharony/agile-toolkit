@@ -104,8 +104,10 @@ describe("SPACE Pulse: page and agent share the quarter rules", () => {
     );
     render(<SpacePulseClient />);
     addOnPage("2026-Q2");
+    // The page asks first (space-pulse-pulses.test.tsx covers the dialog).
+    fireEvent.click(screen.getByRole("button", { name: "Replace pulse" }));
     expect(scores().map((s) => [s.quarter, s.satisfaction])).toEqual([["2026-Q2", 3]]);
-    expect(toasts.warnings).toEqual(["Replaced existing entry for 2026-Q2"]);
+    expect(toasts.warnings).toEqual([]);
   });
 
   it("offers only YYYY-Q1..Q4 quarters and saves no other, saying why inline", () => {
@@ -145,7 +147,10 @@ describe("SPACE Pulse: page and agent share the quarter rules", () => {
     });
     render(<SpacePulseClient />);
     addOnPage("2026-Q2");
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "2026-Q2 has 2 pulses, saved before one pulse per quarter was kept. Saving this one replaces all of them."
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Replace pulse" }));
     expect(scores().map((s) => [s.quarter, s.satisfaction])).toEqual([["2026-Q2", 3]]);
-    expect(toasts.warnings).toEqual(["Replaced 2 existing entries for 2026-Q2"]);
   });
 });
