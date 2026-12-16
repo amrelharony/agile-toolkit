@@ -209,6 +209,7 @@ import {
 } from "@/lib/opportunity-tree/model";
 import {
   UI_ID,
+  anonymiseLog,
   participantCount,
   quotesTagged,
   sentOpportunity,
@@ -4035,7 +4036,8 @@ const RULES: Record<string, NextStepRule<object>> = {
   "user-interviews": rule({
     select: (ws) => ({ logs: ws.userInterviewLogs, trees: ws.opportunityTrees }),
     steps: ({ logs, trees }) => {
-      const interviews = real((logs ?? []).find((l) => l.id === UI_ID)?.interviews);
+      const log = (logs ?? []).find((l) => l.id === UI_ID)?.interviews ?? [];
+      const interviews = real(log);
       if (interviews.length === 0) return [];
       const nodes = treeNodes(trees);
       // A theme enough people raised (counted per participant), with no
@@ -4046,10 +4048,14 @@ const RULES: Record<string, NextStepRule<object>> = {
           !quotesTagged(interviews, t.tag).some(({ quote: q }) => sentOpportunity(q, nodes))
       );
       if (!theme) return [];
+      // Named as the page's anonymised theme view names it (Anonymise is on
+      // by default, and this card can't see the switch): a tag that holds a
+      // participant's name, an email or a phone number reads redacted.
+      const shown = anonymiseLog(log).tag(theme.tag);
       return [
         {
           id: "user-interviews-opportunity",
-          label: `Turn the “${theme.tag}” theme into an opportunity`,
+          label: `Turn the “${shown}” theme into an opportunity`,
           detail: `${theme.participants} of ${plural(participantCount(interviews), "participant")} raised it. “Raise as an opportunity” on one of its quotes puts it on the Opportunity Tree.`,
           href: "/user-interviews",
         },
