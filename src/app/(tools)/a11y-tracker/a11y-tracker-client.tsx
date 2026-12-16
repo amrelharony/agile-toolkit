@@ -148,12 +148,19 @@ function ageDays(i: A11yIssue): number {
 
 /**
  * What an issue is called in its row's Status and Remove controls and in
- * its Undo: its component and criterion, "Header, WCAG 1.4.3". Every
+ * its Undo: its component and criterion, then the start of its description
+ * when it has one, "Header, WCAG 1.4.3: Grey nav links on white". Every
  * Remove was "Remove issue", and two issues on one component shared a
- * Status name.
+ * Status name. Component and criterion alone still left two issues on one
+ * component and criterion, such as two contrast failures on the header,
+ * with one name. The description is cut to 40 characters, as a vuln's is.
  */
 function issueName(i: A11yIssue): string {
-  return `${i.component}, WCAG ${i.wcagCriterion}`;
+  const name = `${i.component}, WCAG ${i.wcagCriterion}`;
+  const chars = Array.from((i.description ?? "").replace(/\s+/g, " ").trim());
+  if (chars.length > 40) return `${name}: ${chars.slice(0, 39).join("").trimEnd()}…`;
+  if (chars.length > 0) return `${name}: ${chars.join("")}`;
+  return name;
 }
 
 /* ── Main client ────────────────────────────────────────────────────────── */
