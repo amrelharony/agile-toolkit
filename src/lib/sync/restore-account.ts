@@ -44,7 +44,7 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * its old value and sent it with its next edit. Restoring the file again
  * in the same page finishes the job; a try that fails there leaves sync
  * paused too, and says the account still has what reached it before.
- * Both messages for a page left paused say so (RESTORE_HELD).
+ * Any message shown in a page left paused says so (withHeldNote).
  *
  * A blob key the account has and the backup lacks is left alone: the app
  * can't tell what an unloaded tool starts from.
@@ -65,6 +65,18 @@ export const RESTORE_PARTLY = `Only part of the backup reached your account. Res
 export const RESTORE_NOT_RESENT = `The backup couldn't reach your account this time. Your account still has what reached it on an earlier try, but this browser doesn't have it yet. Check your connection, then restore the file again. ${RESTORE_HELD}`;
 
 export type AccountRestoreResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * `message` as a page must show it once a restore has reached the account
+ * and its sync is held until the reload: with RESTORE_HELD after it,
+ * unless it says so already. Whatever goes wrong next there (a broken file
+ * picked for another try, sync not running) replaces the message that
+ * said so, and the owner would lose the warning.
+ */
+export function withHeldNote(message: string): string {
+  if (!syncEngine.isHeldUntilReload() || message.includes(RESTORE_HELD)) return message;
+  return `${message} ${RESTORE_HELD}`;
+}
 
 type Entity = { id: string };
 

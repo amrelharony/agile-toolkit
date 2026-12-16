@@ -19,7 +19,8 @@ vi.mock("@/lib/utils/toast", async (importOriginal) => {
 });
 
 // The account side has its own tests (test/sync/owner-restore.test.ts).
-vi.mock("@/lib/sync/restore-account", () => ({
+vi.mock("@/lib/sync/restore-account", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/sync/restore-account")>()),
   restoreBackupToAccount: h.toAccount,
 }));
 
@@ -29,7 +30,9 @@ vi.mock("@/lib/data/backup-meta", async (importOriginal) => ({
 }));
 
 import { YourDataDialog } from "@/components/data/your-data-dialog";
+import { syncEngine } from "@/lib/sync/engine";
 import { useOwnerSyncGateStore } from "@/lib/sync/owner-sync-gate";
+import { RESTORE_PARTLY, RESTORE_UNREADABLE } from "@/lib/sync/restore-account";
 
 const COUNTS =
   "The comics and kudos pages do send anonymous counts: which printed piece brought you there, if any, and on a weekly story whether you opened and finished it, roughly how long you read, and your answers, love, share, retro hand-off or click on its tool.";
@@ -301,6 +304,56 @@ describe("YourDataDialog: restoring a backup", () => {
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("button", { name: "Restore from file…" })).toBeEnabled();
     expect(h.announced).not.toHaveBeenCalled();
+  });
+
+  const HELD = "Until this page reloads, changes made on it won't reach your account.";
+
+  describe("in a page whose sync a restore left stopped until the reload", () => {
+    beforeEach(() => {
+      h.auth = OWNER;
+      vi.spyOn(syncEngine, "isHeldUntilReload").mockReturnValue(true);
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+
+    it("says so after whatever stopped the next try", async () => {
+      h.toAccount.mockResolvedValue({ ok: false, error: RESTORE_UNREADABLE });
+      const confirm = await pickBackup();
+      fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        `Part of this backup can't be read, so nothing was restored. ${HELD}`
+      );
+    });
+
+    it("says so when the file picked for the next try isn't a backup", async () => {
+      openAndChoose("not a backup");
+      expect(await screen.findByRole("alert")).toHaveTextContent(HELD);
+      expect(screen.queryByRole("dialog", { name: "Replace this browser's data?" })).toBeNull();
+    });
+
+    it("says it once when the message already does", async () => {
+      h.toAccount.mockResolvedValue({ ok: false, error: RESTORE_PARTLY });
+      const confirm = await pickBackup();
+      fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toBe(RESTORE_PARTLY);
+      expect(alert.textContent?.split(HELD)).toHaveLength(2);
+    });
+
+    it("says so in the toast when the dialog was closed meanwhile", async () => {
+      let finish!: (r: { ok: false; error: string }) => void;
+      h.toAccount.mockReturnValue(new Promise((r) => (finish = r)));
+      const confirm = await pickBackup();
+      fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+      await screen.findByRole("status");
+      view.unmount();
+
+      finish({ ok: false, error: RESTORE_UNREADABLE });
+      await waitFor(() =>
+        expect(h.toastError).toHaveBeenCalledWith("Restoring the backup didn't finish", {
+          description: `${RESTORE_UNREADABLE} ${HELD}`,
+        })
+      );
+    });
   });
 
   it("for a visitor, replaces this browser's copy alone, as before", async () => {
