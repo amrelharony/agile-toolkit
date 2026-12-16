@@ -84,7 +84,7 @@ The audit fired 10 parallel Explore agents producing ~150 raw findings. Below is
 | async-standup midnight race                             | 1-minute tick re-renders + handler re-reads `todayLocalISO()`                                     |
 | oncall-roster setDate across DST                        | Deliberate per its comment; ms-arithmetic is the bug they avoided                                 |
 | feature-flag-tracker UTC/local week drift               | Already fixed; comment documents the switch to local                                              |
-| LLM-eval-tracker dedup not cleared on model change      | Dedupe key includes the group/model + persisted; correct                                          |
+| LLM-eval-tracker dedup not cleared on model change      | Wrong premise (the key has no model), corrected below; only an exact repeat stays silent          |
 | Mood-tracker placeholder permanent                      | Filtered from analytics by design; user re-completes later                                        |
 | Wardley/working-agreement focused draft sync            | Intentional design — don't clobber in-progress typing                                             |
 | one-on-one notes draft cleared                          | Already deps `[activeMeeting?.id]` only, fix documented                                           |
@@ -97,6 +97,13 @@ The audit fired 10 parallel Explore agents producing ~150 raw findings. Below is
 | Release-readiness p-chart at exactly 4 releases         | `< 4 → null` means 4+ renders correctly                                                           |
 | Runbook-scorer Mann-Kendall on n<5                      | Guarded `if (reviewed.length < 5) return null`                                                    |
 | Cycle-time stale trend state                            | `useMemo` returns null when length < 5, no staleness possible                                     |
+
+**LLM-eval dedupe row, corrected (audit V3, 2026-12):** it first said the key "includes the
+group/model". It doesn't. The group is `${promptVersion ?? "default"}|${dataset}`, with no model
+(`llm-eval-tracker-client.tsx`), and the key is that group plus the delta, the recent mean and the
+baseline mean to 3 decimals, kept in localStorage. A model switch doesn't clear it, but a drop after
+a switch still emits whenever its delta or either mean differs; only a drop with the same group,
+delta and both means as one already emitted stays silent. Rare, so left as is.
 
 ### Documented trade-off (no change needed)
 
