@@ -152,11 +152,18 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     this.storedBaseline = loadEntityBaseline(this.kind, userId);
   }
 
+  /** DATA-05: the stored record for `id` when `json` is still the copy the
+   *  server acknowledged before this page loaded; null otherwise. */
+  private storedBaselineFor(id: string, json: string): EntityBaselineRow | null {
+    const known = this.storedBaseline?.get(id);
+    return known && known.h === hashEntityJson(json) ? known : null;
+  }
+
   /** DATA-05: `localJson` is the copy the server acknowledged before this
    *  page loaded, and the server's row is that write or a later one. */
   private isStoredBaseline(row: RemoteRow, localJson: string): boolean {
-    const known = this.storedBaseline?.get(row.entity_id);
-    if (!known || known.h !== hashEntityJson(localJson)) return false;
+    const known = this.storedBaselineFor(row.entity_id, localJson);
+    if (!known) return false;
     // A row OLDER than our acknowledged write means the server lost it:
     // keep local and push it again.
     const remoteAt = baselineTime(row.updated_at);
@@ -381,6 +388,13 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       const json = JSON.stringify(e);
       const last = this.lastPushed.get(e.id);
       if (last && last.json === json) continue;
+      // DATA-05: until a pull succeeds on this page (the first one failed)
+      // `lastPushed` is empty, and every cached entity looked new. One that
+      // still matches what the server acknowledged before this page loaded
+      // is a clean copy, not an edit: uploading it would overwrite a later
+      // cloud row (another device's or an MCP agent's edit). The next pull
+      // decides it.
+      if (!last && this.storedBaselineFor(e.id, json)) continue;
       upserts.push({
         user_id: userId,
         kind: this.kind,

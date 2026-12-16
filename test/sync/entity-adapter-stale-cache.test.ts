@@ -51,7 +51,8 @@ function makeCloud() {
   const entities = new Map<string, EntityRow>();
   const upserts: Array<{ kind: string; id: string; deleted: boolean; payload: unknown }> = [];
   const realtime = new Map<string, (p: { eventType: string; new: unknown; old: null }) => void>();
-  const state = { offline: false };
+  /** offline: writes fail. readFails: user_entities reads fail. */
+  const state = { offline: false, readFails: false };
   let clock = Date.parse("2026-12-10T00:00:00.000Z");
   const stamp = () => new Date(++clock).toISOString();
   const channel = {
@@ -101,6 +102,7 @@ function makeCloud() {
         return { data: out, error: null };
       }
       if (table === "user_entities") {
+        if (state.readFails) return { data: null, error: { message: "Failed to fetch" } };
         const rows = [...entities.values()]
           .filter((r) => r.kind === filters.kind)
           .filter((r) => gtId === null || r.entity_id > gtId)
@@ -148,14 +150,15 @@ function makeCloud() {
     removeChannel: async () => "ok",
     from,
   } as unknown as SupabaseClient;
-  /** Another device or an MCP agent writes the row (this tab isn't told). */
-  const put = (id: string, payload: unknown, clientId: string, deleted = false) => {
+  /** Another device or an MCP agent writes the row (this tab isn't told).
+   *  `at` sets an older updated_at (a row the server rolled back to). */
+  const put = (id: string, payload: unknown, clientId: string, deleted = false, at?: string) => {
     entities.set(`${STORY}|${id}`, {
       kind: STORY,
       entity_id: id,
       payload: clone(payload),
       deleted,
-      updated_at: stamp(),
+      updated_at: at ?? stamp(),
       client_id: clientId,
     });
   };
@@ -294,6 +297,46 @@ describe("a clean cached entity on a cold load", () => {
     expect(cloud.upserts.slice(before)).toEqual([]);
   }, 30_000);
 
+  it("is not uploaded when the first pull fails and another entity is edited", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    cloud.put("s2", story("s2", "second"), "peer-B");
+    const page1 = await openPage();
+    await sync(page1, cloud);
+    page1.syncEngine.stop();
+
+    cloud.put("s1", story("s1", "B's later edit"), "peer-B");
+    cloud.state.readFails = true; // a flaky load: the first pull fails
+    const page2 = await openPage();
+    // Every collection's failed pull logs a warning.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await sync(page2, cloud);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(page2.titles()).toEqual([
+      { id: "s1", title: "first" },
+      { id: "s2", title: "second" },
+    ]);
+    page2.setStories([story("s1", "first"), story("s2", "A's edit")]);
+    await page2.syncEngine.flushAllNow();
+
+    expect(cloud.upserts.map((u) => u.id)).toEqual(["s2"]);
+    expect(cloud.storyTitle("s1")).toBe("B's later edit");
+
+    // The next load, with reads working again, still takes B's edit.
+    cloud.state.readFails = false;
+    page2.syncEngine.stop();
+    const page3 = await openPage();
+    await sync(page3, cloud);
+    expect(page3.titles()).toEqual([
+      { id: "s1", title: "B's later edit" },
+      { id: "s2", title: "A's edit" },
+    ]);
+    expect(cloud.upserts.map((u) => u.id)).toEqual(["s2"]);
+  }, 30_000);
+
   it("still honours a story another device deleted meanwhile", async () => {
     const cloud = makeCloud();
     cloud.put("s1", story("s1", "first"), "peer-B");
@@ -348,6 +391,26 @@ describe("edits made here are still kept and sent", () => {
 
     expect(page2.titles()).toEqual([{ id: "s1", title: "A's offline edit" }]);
     expect(cloud.storyTitle("s1")).toBe("A's offline edit");
+  }, 30_000);
+
+  it("sends a clean copy again when the cloud row is older than its acknowledged write", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    const page1 = await openPage();
+    await sync(page1, cloud);
+    page1.setStories([story("s1", "A's edit")]);
+    await page1.syncEngine.flushAllNow();
+    page1.syncEngine.stop();
+
+    // The server lost that write: it holds an older row again.
+    cloud.put("s1", story("s1", "first"), "peer-B", false, "2026-12-09T00:00:00.000Z");
+    const before = cloud.upserts.length;
+    const page2 = await openPage();
+    await sync(page2, cloud);
+
+    expect(page2.titles()).toEqual([{ id: "s1", title: "A's edit" }]);
+    expect(cloud.upserts.slice(before).map((u) => u.id)).toEqual(["s1"]);
+    expect(cloud.storyTitle("s1")).toBe("A's edit");
   }, 30_000);
 
   it("uploads a story created here and never sent, and only that one", async () => {
