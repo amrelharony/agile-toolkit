@@ -182,11 +182,11 @@ export function roundSave<P extends Pick<CollectPost, "text">>(
   const drop: SavedLine[] = [];
   // The earlier saves' lines in this list, as they went in, not matched to a post yet.
   const open: SavedLine[] = [];
-  for (const l of kept.lines.values()) {
+  kept.lines.forEach((l) => {
     if (now(l) !== "as-saved") theirs.add(l.post);
     else if (l.list === list && here.has(l.id)) open.push(l);
     else drop.push(l);
-  }
+  });
   const mine = new Set(open.map((l) => l.id));
   const taken = new Set(items.filter((i) => !mine.has(i.id)).map((i) => lineKey(i.text)));
   const keep: RoundSave<P>["keep"] = [];
@@ -275,7 +275,7 @@ export function linesAfterSave<P extends Pick<CollectPost, "text">>(
 export function linesAfterUndo(
   now: RoundLines,
   before: RoundLines,
-  ids: Iterable<string>,
+  ids: readonly string[],
   holds: (id: string) => boolean
 ): RoundLines {
   if (now.round !== before.round) return now;

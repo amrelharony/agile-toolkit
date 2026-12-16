@@ -259,7 +259,7 @@ export function CollectRoom({
     }
     kept.current = linesAfterSave(before, plan, "", wrote);
     const ids = added;
-    const touched = savedIds(plan, ids).concat([...fresh.keys()]);
+    const touched = savedIds(plan, ids).concat(Array.from(fresh.keys()));
     // The posts that didn't fit, and any new one the game turned away all the same.
     const left = plan.left + texts.length - ids.length;
     if (ids.length > 0) {

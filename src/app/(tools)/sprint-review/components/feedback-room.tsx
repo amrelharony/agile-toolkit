@@ -161,7 +161,7 @@ export function FeedbackRoom({
       "",
       items.map((i) => ({ id: i.id, text: i.feedback }))
     );
-    const touched = savedIds(plan, [...added]);
+    const touched = savedIds(plan, Array.from(added));
     if (items.length > 0 && category) {
       log(SPRINT_REVIEW_ACTIONS.FEEDBACK_ADDED, { category, count: items.length, from: "room" });
     }

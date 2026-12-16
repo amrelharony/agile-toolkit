@@ -179,7 +179,7 @@ export function CollectRoom({
     }
     kept.current = linesAfterSave(before, plan, def.id, items);
     const added = new Set(items.map((i) => i.id));
-    const touched = savedIds(plan, [...added]);
+    const touched = savedIds(plan, Array.from(added));
     if (items.length > 0) {
       log(KICKOFF_ACTIONS.ITEMS_COLLECTED, {
         kickoffId: k.id,

@@ -259,7 +259,7 @@ describe("roundSave: a round saved again keeps one line per post", () => {
       ...again.added.map((a) => a.id),
     ];
     const kept = linesAfterUndo(again.kept, first.kept, ids, (id) => back.some((i) => i.id === id));
-    expect([...kept.lines.values()]).toEqual([...first.kept.lines.values()]);
+    expect(Array.from(kept.lines.values())).toEqual(Array.from(first.kept.lines.values()));
     // A round opened since keeps its own lines.
     const other: RoundLines = { round: "r2", lines: new Map<string, SavedLine>() };
     expect(linesAfterUndo(other, first.kept, ids, () => true)).toBe(other);
