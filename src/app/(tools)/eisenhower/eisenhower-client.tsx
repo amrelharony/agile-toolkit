@@ -28,6 +28,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ResetButton } from "@/components/shared/reset-button";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
@@ -218,29 +219,32 @@ export function EisenhowerClient() {
         {hasExampleItems(rows) && <ExampleNotice onClear={actions.clearExample} />}
 
         <SectionCard title="Add task" icon={Plus}>
-          <ItemForm
-            form={form}
-            submitLabel="Add task"
-            submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-          >
-            <Field label={EIS_CONFIG.titleLabel} error={form.errors.title} required>
-              {(props) => (
-                <Input
-                  {...props}
-                  value={form.draft.title}
-                  onChange={(e) => form.update({ title: e.target.value })}
-                  placeholder={EIS_CONFIG.titlePlaceholder}
-                />
-              )}
-            </Field>
-            <EisenhowerInputs
-              method={EISENHOWER}
-              draft={form.draft}
-              update={form.update}
-              errors={form.errors}
-              size="md"
-            />
-          </ItemForm>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <ItemForm
+              form={form}
+              submitLabel="Add task"
+              submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+            >
+              <Field label={EIS_CONFIG.titleLabel} error={form.errors.title} required>
+                {(props) => (
+                  <Input
+                    {...props}
+                    value={form.draft.title}
+                    onChange={(e) => form.update({ title: e.target.value })}
+                    placeholder={EIS_CONFIG.titlePlaceholder}
+                  />
+                )}
+              </Field>
+              <EisenhowerInputs
+                method={EISENHOWER}
+                draft={form.draft}
+                update={form.update}
+                errors={form.errors}
+                size="md"
+              />
+            </ItemForm>
+          </ReadyFieldset>
         </SectionCard>
 
         {ranked.length === 0 ? (

@@ -11,6 +11,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { OnSearchParams, dropSearchParam } from "@/components/shared/on-search-params";
 import { SectionCard } from "@/components/shared/section-card";
+import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import {
   ExampleNotice,
   LoadExampleButton,
@@ -480,12 +481,9 @@ export function AbCalculatorClient() {
     >
       <OnSearchParams onChange={(search) => setPendingHypothesis(readHypothesisParam(search))} />
       {!hydrated ? (
-        <p
-          role="status"
-          className="rounded-lg border border-border bg-card px-4 py-10 text-center text-sm text-sub"
-        >
-          Loading the A/B tests…
-        </p>
+        // Tall: the calculator, save form, guide and list fill more than a
+        // first screen, so Related tools stays below the fold through the swap.
+        <WorkspaceLoading tall>Loading the A/B tests…</WorkspaceLoading>
       ) : (
         <div className="space-y-4">
           {hasExampleItems(tests) && (

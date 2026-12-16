@@ -33,6 +33,7 @@ import {
   type KanoCounts,
   type KanoReading,
 } from "@/lib/prioritization/methods/kano";
+import { listAnd } from "@/lib/charts/chart-text";
 import { formatNumber, toNumber } from "@/lib/prioritization/methods/fields";
 import { rankMethodRows, type RankedRow } from "@/lib/prioritization/rank";
 
@@ -73,7 +74,36 @@ export interface FeatureView {
   picked: boolean;
   /** The category comes from one person's answer pair, not a survey. */
   fromPair: boolean;
+  /**
+   * The other categories whose class has as many survey answers as the
+   * shown one's: a tie the rule (M, O, A, I, R, Q) broke. Empty without one.
+   */
+  tiedWith: KanoCategory[];
   group: KanoGroupId;
+}
+
+/** Each category's answer class (Performance is O). */
+const CLASS_OF = Object.fromEntries(KANO_CLASSES.map((k) => [KANO_CLASS_CATEGORY[k], k])) as Record<
+  KanoCategory,
+  KanoClass
+>;
+
+/** The categories that tie with the derived one for the most survey answers (FeatureView.tiedWith). */
+function tiedWith(counts: KanoCounts | null, category: KanoCategory | null): KanoCategory[] {
+  if (!counts || !category) return [];
+  const most = counts[CLASS_OF[category]];
+  return KANO_CATEGORIES.filter((c) => c !== category && counts[CLASS_OF[c]] === most);
+}
+
+/**
+ * "Tied with Attractive (2 answers each)": the category shown won a tie
+ * for the most answers on the tie rule; "" without a tie.
+ */
+export function tieText(f: FeatureView): string {
+  if (f.tiedWith.length === 0 || !f.category || !f.reading.counts) return "";
+  const each = f.reading.counts[CLASS_OF[f.category]];
+  const names = listAnd(f.tiedWith.map((c) => KANO_CATEGORY_LABEL[c]));
+  return `Tied with ${names} (${each === 1 ? "1 answer" : `${each} answers`} each)`;
 }
 
 /**
@@ -112,6 +142,7 @@ export function featureView(r: RankedRow): FeatureView {
     said: reading.counts ? (kanoCoefficients(reading.counts)?.n ?? 0) : 0,
     picked: reading.source === "picked",
     fromPair: category !== null && reading.counts === null && reading.pair !== null,
+    tiedWith: tiedWith(reading.counts, category),
     group,
   };
 }
