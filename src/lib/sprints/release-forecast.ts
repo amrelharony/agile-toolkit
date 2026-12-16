@@ -56,6 +56,16 @@ function rankAt(sorted: ArrayLike<number>, p: number): number {
 
 const usable = (samples: readonly number[]) => samples.filter((v) => Number.isFinite(v) && v >= 0);
 
+/**
+ * What still counts as scope left over in a run: more than a billionth of
+ * the scope. Decimal points don't add up exactly in floating point (101
+ * minus ten draws of 10.1 leaves 1e-14), and a residue like that used to
+ * count as one more sprint in every run that landed on the scope. The
+ * rounding error of 500 sprints' draws stays far below this margin, and a
+ * real remainder (a tenth of a point, say) far above it.
+ */
+const leftOver = (scope: number) => scope * 1e-9;
+
 export interface SprintForecast {
   scope: number;
   iterations: number;
@@ -88,6 +98,7 @@ export function simulateRelease(
   const runs = new Float64Array(iterations);
   let unfinished = 0;
   const neverDone = draws.every((d) => d === 0);
+  const margin = leftOver(scope);
   for (let i = 0; i < iterations; i++) {
     if (neverDone) {
       runs[i] = Number.POSITIVE_INFINITY;
@@ -96,11 +107,11 @@ export function simulateRelease(
     }
     let left = scope;
     let sprints = 0;
-    while (left > 0 && sprints < maxSprints) {
+    while (left > margin && sprints < maxSprints) {
       left -= draws[Math.floor(rng() * draws.length)];
       sprints++;
     }
-    if (left > 0) {
+    if (left > margin) {
       runs[i] = Number.POSITIVE_INFINITY;
       unfinished++;
     } else {
