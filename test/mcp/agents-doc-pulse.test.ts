@@ -204,6 +204,31 @@ describe("MCP-AGENTS.md: the pulse tools' minimums", () => {
     expect(bullet).not.toMatch(/counted by hand/);
   });
 
+  it("the vote-rounds bullet says a page asks for slips only where its round is paper-only", () => {
+    const bullet =
+      TEAM.split("\n").find((l) => l.startsWith("- **Vote rounds run in the browser.**")) ?? "";
+    const claim = /\(the three rounds are anonymous, and (the [^)]*?pages) ask for slips\)/.exec(
+      bullet
+    )?.[1];
+    expect(claim, "the bullet's slips claim").toBeDefined();
+    const pages = {
+      "Health Check": "health-check/health-check-client.tsx",
+      "Mood Tracker": "mood-tracker/mood-tracker-client.tsx",
+      "Psych Safety": "psych-safety/psych-safety-client.tsx",
+    } as const;
+    const all = Object.keys(pages) as (keyof typeof pages)[];
+    // "the pages" names all three; otherwise only the pages it names.
+    const named = claim === "the pages" ? all : all.filter((n) => claim?.includes(n));
+    expect(named).toEqual(expect.arrayContaining(["Health Check", "Mood Tracker"]));
+    for (const name of named) {
+      const source = readFileSync(
+        join(process.cwd(), "src", "app", "(tools)", ...pages[name].split("/")),
+        "utf8"
+      );
+      expect(source, `${name}'s page passes paperOnly`).toMatch(/\bpaperOnly\b/);
+    }
+  });
+
   it("Mood Tracker: list_state's average is its window's, not the sprint's", () => {
     // Same rule, different dates: a sprint that ended before the window.
     const day = (d: string, score: MoodEntry["score"], memberId: string): MoodEntry => ({
