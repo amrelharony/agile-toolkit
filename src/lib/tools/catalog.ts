@@ -75,9 +75,9 @@ export function getVisibleCategories(showAll = false, vip = false): ToolCategory
   return categories.filter((c) => getVisibleToolsByCategory(c, showAll, vip).length > 0);
 }
 
-/** The shelved tools, in registry order. */
+/** The shelved tools, in registry order; a pending one (`pendingApproval`) is listed for nobody. */
 export function getShelfTools(): ToolDefinition[] {
-  return tools.filter(isShelved);
+  return tools.filter((t) => isShelved(t) && !t.pendingApproval);
 }
 
 /** Shelved tools grouped by registry category, in category order. */
