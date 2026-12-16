@@ -419,7 +419,10 @@ export function OncallRosterClient() {
       .sort((a, b) => b.totalPages - a.totalPages);
   }, [state.shifts, pageCountByShift, now]);
 
-  const topPagedPerson = personStats[0]?.person ?? null;
+  // Nobody is top-paged until someone has been paged (audit T060: with every
+  // count at 0, the first person in the roster was named).
+  const topPagedPerson =
+    personStats[0] && personStats[0].totalPages > 0 ? personStats[0].person : null;
 
   // ── Tier-2: weekly paging trend + CUSUM changepoints ──────────────
   // Bucket pages into the most recent 26 calendar weeks: 25 full weeks
@@ -600,7 +603,7 @@ export function OncallRosterClient() {
           icon={Flame}
           label="Top-paged person"
           value={topPagedPerson ?? "—"}
-          hint={personStats[0] ? `${personStats[0].totalPages} pages` : "no pages logged"}
+          hint={topPagedPerson ? `${personStats[0].totalPages} pages` : "no pages logged"}
         />
       </KpiGrid>
 
