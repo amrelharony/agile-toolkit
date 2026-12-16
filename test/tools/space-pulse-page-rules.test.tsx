@@ -72,8 +72,8 @@ describe("SPACE Pulse: page and agent share the quarter rules", () => {
         efficiency: 5,
       }),
       ctx
-    )) as { replaced: string | null };
-    expect(r.replaced).not.toBeNull();
+    )) as { replaced: string[] };
+    expect(r.replaced).toHaveLength(1);
     expect(scores()).toHaveLength(1);
     expect(scores()[0].satisfaction).toBe(5);
   });
@@ -99,5 +99,24 @@ describe("SPACE Pulse: page and agent share the quarter rules", () => {
     addOnPage("2026-Q5");
     expect(toasts.warnings).toContain(QUARTER_FORMAT_WARNING);
     expect(scores().map((s) => s.quarter)).toEqual(["2026-Q2", "2026-Q5"]);
+  });
+
+  it("replaces every pulse an older write left for the quarter, and says how many", () => {
+    const ones = { satisfaction: 1, performance: 1, activity: 1, communication: 1, efficiency: 1 };
+    useWorkspaceStore.setState({
+      spacePulses: [
+        {
+          id: "spacePulse:current",
+          scores: [
+            { id: "a", quarter: "2026-Q2", ...ones },
+            { id: "b", quarter: "2026-q2", ...ones },
+          ],
+        },
+      ],
+    });
+    render(<SpacePulseClient />);
+    addOnPage("2026-Q2");
+    expect(scores().map((s) => [s.quarter, s.satisfaction])).toEqual([["2026-Q2", 3]]);
+    expect(toasts.warnings).toEqual(["Replaced 2 existing entries for 2026-Q2"]);
   });
 });

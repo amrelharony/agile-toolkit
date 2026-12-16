@@ -135,13 +135,20 @@ export function SpacePulseClient() {
     // De-dup: replace an existing entry for the same quarter so users don't
     // end up with two pulses for 2026-Q1 (the radar would silently show the
     // last-added one and the trend chip would compare against itself).
-    let replaced = false;
+    // A quarter an older write left with two pulses gets the new one only.
+    let replaced = 0;
     setState((s) => {
       const next = withSpaceScore(s.scores, score);
-      replaced = next.replaced !== null;
+      replaced = next.replaced.length;
       return { scores: next.scores };
     });
-    if (replaced) toast.warning(`Replaced existing entry for ${quarter}`);
+    if (replaced > 0) {
+      toast.warning(
+        replaced === 1
+          ? `Replaced existing entry for ${quarter}`
+          : `Replaced ${replaced} existing entries for ${quarter}`
+      );
+    }
     log(SPACE_ACTIONS.SCORE_LOGGED, {
       scoreId: score.id,
       quarter: score.quarter,

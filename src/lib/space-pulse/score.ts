@@ -30,18 +30,23 @@ export function isQuarterFormatted(quarter: string): boolean {
 /**
  * The scores with `score` added. One pulse per quarter: a score for a
  * quarter that already has one takes its place (the radar and the trend chip
- * would otherwise read two pulses for one quarter), and `replaced` is the
- * one it took the place of.
+ * would otherwise read two pulses for one quarter), and `replaced` is every
+ * one it took the place of. Stored quarters are compared canonically, so a
+ * "2026-q1" saved before quarters were canonicalised is the same quarter as
+ * "2026-Q1". A quarter that already holds two pulses (the agent's add_score
+ * used to append without checking) ends with the new one only, at the first
+ * one's place, never with two copies of it.
  */
 export function withSpaceScore(
   scores: readonly SpaceScore[],
   score: SpaceScore
-): { scores: SpaceScore[]; replaced: SpaceScore | null } {
-  const replaced = scores.find((x) => x.quarter === score.quarter) ?? null;
+): { scores: SpaceScore[]; replaced: SpaceScore[] } {
+  const quarter = canonicalQuarter(score.quarter);
+  const sameQuarter = (x: SpaceScore) => canonicalQuarter(x.quarter) === quarter;
+  const at = scores.findIndex(sameQuarter);
+  if (at === -1) return { scores: [...scores, score], replaced: [] };
   return {
-    scores: replaced
-      ? scores.map((x) => (x.quarter === score.quarter ? score : x))
-      : [...scores, score],
-    replaced,
+    scores: [...scores.slice(0, at), score, ...scores.slice(at).filter((x) => !sameQuarter(x))],
+    replaced: scores.filter(sameQuarter),
   };
 }

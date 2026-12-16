@@ -101,7 +101,7 @@ const addParams = z.object({
  * The doc with the score added and what add_score answers. Same rules as the
  * page's Add pulse: the quarter is trimmed and upper-cased, a quarter outside
  * YYYY-Q1..Q4 is kept with the page's warning, and a quarter that already has
- * a pulse has it replaced.
+ * a pulse has it replaced (every one, when an older write left two).
  */
 function applyAddScore(base: SpacePulse, params: z.infer<typeof addParams>) {
   const quarter = canonicalQuarter(params.quarter);
@@ -122,7 +122,7 @@ function applyAddScore(base: SpacePulse, params: z.infer<typeof addParams>) {
       added: true as const,
       id: score.id,
       quarter,
-      replaced: next.replaced?.id ?? null,
+      replaced: next.replaced.map((x) => x.id),
       ...(isQuarterFormatted(quarter) ? {} : { warning: QUARTER_FORMAT_WARNING }),
     },
   };
@@ -136,7 +136,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    'Record a quarterly SPACE score, as the page\'s Add pulse does. Each dimension is 1 (low) … 5 (high). quarter is stored trimmed and upper-cased ("2026-q1" → "2026-Q1"); use YYYY-Q1..Q4, which sorts chronologically: any other quarter is still saved, with a warning. One pulse per quarter: a score for a quarter that already has one replaces it. Creates the doc if absent. Returns {added: true, id, quarter (as stored), replaced (the replaced score\'s id, or null), warning? (when the quarter isn\'t YYYY-Q1..Q4)}.',
+    'Record a quarterly SPACE score, as the page\'s Add pulse does. Each dimension is 1 (low) … 5 (high). quarter is stored trimmed and upper-cased ("2026-q1" → "2026-Q1"); use YYYY-Q1..Q4, which sorts chronologically: any other quarter is still saved, with a warning. One pulse per quarter: a score for a quarter that already has one replaces it, in its place. Stored quarters match in any case ("2026-q1" is 2026-Q1), and a quarter an older write left with two pulses keeps only this one. Creates the doc if absent. Returns {added: true, id, quarter (as stored), replaced (the ids of the scores it replaced, [] when none), warning? (when the quarter isn\'t YYYY-Q1..Q4)}.',
   paramsSchema: addParams,
   handler: async (params) => {
     const { doc, result } = applyAddScore(browserDoc() ?? emptyDoc(), params);
