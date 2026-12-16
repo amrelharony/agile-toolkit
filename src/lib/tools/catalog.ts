@@ -8,10 +8,13 @@
  *   neighbouring audience — AI/LLM product work, security, SRE and incident
  *   response, developer-experience surveys, strategy frameworks. The toolkit
  *   is for Scrum masters and agile teams, so these stay out of the home grid,
- *   the sidebar, the palette's browse list and default search until a visitor
- *   turns "Show all tools" on (`useToolPrefs().showAllTools`; the reactive
- *   hook is `use-visible-tools.ts`). They keep their routes, guides, actions
- *   and sitemap entries.
+ *   the sidebar and the palette's browse list until a visitor turns "Show all
+ *   tools" on (`useToolPrefs().showAllTools`; the reactive hook is
+ *   `use-visible-tools.ts`). Search still finds them: with Show all off, the
+ *   palette and the home search list their hits under a "More tools" heading,
+ *   except a tool the query names outright, which comes first with a "More
+ *   tools" mark (searchToolGroups in lib/search/tool-search). They keep their
+ *   routes, guides, actions and sitemap entries.
  * - VIP tools (`tool.access === "vip"`): extras for readers of the printed
  *   book. Menus and counts list them only when `vip` is true, which callers
  *   take from the display hint cookie (lib/vip/use-vip-hint). That only changes

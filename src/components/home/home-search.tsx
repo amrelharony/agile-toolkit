@@ -7,9 +7,9 @@ import { Input } from "@/components/ui/input";
 import type { ToolDefinition } from "@/lib/constants/tools";
 import { isShelved } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
-import { searchTools } from "@/lib/search/tool-search";
+import { searchToolGroups } from "@/lib/search/tool-search";
 
-function ResultLink({ tool }: { tool: ToolDefinition }) {
+function ResultLink({ tool, shelfNote = false }: { tool: ToolDefinition; shelfNote?: boolean }) {
   const Icon = tool.icon;
   return (
     <Link
@@ -18,7 +18,18 @@ function ResultLink({ tool }: { tool: ToolDefinition }) {
     >
       <Icon className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
       <span className="min-w-0">
-        <span className="block text-sm font-medium text-text">{tool.name}</span>
+        <span className="block text-sm font-medium text-text">
+          {tool.name}
+          {/* A "More tools" tool named outright, listed outside the shelf's group. */}
+          {shelfNote && (
+            <>
+              {" "}
+              <span className="ml-1 rounded-md border border-border px-1 text-xs font-normal text-sub">
+                More tools
+              </span>
+            </>
+          )}
+        </span>
         <span className="block truncate text-xs text-sub">{tool.description}</span>
       </span>
     </Link>
@@ -29,16 +40,19 @@ function ResultLink({ tool }: { tool: ToolDefinition }) {
  * Inline tool search on the home page — the same synonym-aware ranking as
  * the Ctrl/Cmd+K palette, without having to know the shortcut. Hits from the
  * "More tools" shelf are listed under their own heading unless the visitor
- * has turned "Show all tools" on.
+ * has turned "Show all tools" on; a tool's whole name, id or alias
+ * (TOOL_ALIASES in lib/search/tool-search, such as "A/B") lists it first,
+ * whatever its shelf.
  */
 export function HomeSearch() {
   const [query, setQuery] = useState("");
   const id = useId();
   const { showAll } = useToolVisibility();
   const trimmed = query.trim();
-  const results = useMemo(() => (trimmed ? searchTools(trimmed, 6) : []), [trimmed]);
-  const main = showAll ? results : results.filter((t) => !isShelved(t));
-  const shelved = showAll ? [] : results.filter(isShelved);
+  const { main, shelved } = useMemo(
+    () => searchToolGroups(trimmed, 6, showAll),
+    [trimmed, showAll]
+  );
 
   return (
     <div className="relative w-full max-w-xl">
@@ -67,7 +81,7 @@ export function HomeSearch() {
           aria-label="Search results"
           aria-live="polite"
         >
-          {results.length === 0 ? (
+          {main.length + shelved.length === 0 ? (
             <p className="px-3 py-2 text-sm text-sub">
               No tools match “{trimmed}”. Try a task (retro, estimate) or a method (OKR, WSJF).
             </p>
@@ -77,7 +91,7 @@ export function HomeSearch() {
                 <ul>
                   {main.map((tool) => (
                     <li key={tool.id}>
-                      <ResultLink tool={tool} />
+                      <ResultLink tool={tool} shelfNote={!showAll && isShelved(tool)} />
                     </li>
                   ))}
                 </ul>
