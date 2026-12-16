@@ -640,6 +640,28 @@ describe("renaming a participant", () => {
     expect(nodes().at(-1)?.text).toBe("The participant said the export is slow.");
   });
 
+  it("says on the Raise form which name it reads as “the participant”, and no more", () => {
+    seed([
+      interview("n", "Nora Orbit", {
+        quotes: [quote("q1", "Orbit here: Nora and Sam think exports are slow.")],
+      }),
+    ]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    fireEvent.click(
+      within(pane()).getByRole("button", { name: "Raise as an opportunity: quote 1" })
+    );
+    const form = within(pane()).getByRole("form", { name: "Raise quote 1 as an opportunity" });
+    expect(within(form).getByText(/^The opportunity gets/)).toHaveTextContent(
+      "The opportunity gets the quote’s words with emails and phone numbers taken out, and the name in the Participant field, in full or by first name, read as “the participant”. A surname alone or anyone else’s name stays as typed."
+    );
+    fireEvent.click(within(form).getByRole("button", { name: "Add to the tree" }));
+    // As it says: her first name goes; her surname alone, and Sam, stay.
+    expect(nodes().at(-1)?.text).toBe(
+      "Orbit here: the participant and Sam think exports are slow."
+    );
+  });
+
   /* A delete whose Undo comes after a rename. */
 
   it("puts back an interview deleted before a rename with the new name in its tags", () => {

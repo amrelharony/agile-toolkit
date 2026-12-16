@@ -328,9 +328,11 @@ function SendForm({
       <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
         Cancel
       </Button>
+      {/* As quoteOpportunitySource does it (withoutName): no more, so no one trusts it with more. */}
       <p className="w-full text-xs text-sub">
-        The opportunity gets the quote&rsquo;s words with emails, phone numbers and the
-        participant&rsquo;s name taken out.
+        The opportunity gets the quote&rsquo;s words with emails and phone numbers taken out, and
+        the name in the Participant field, in full or by first name, read as &ldquo;the
+        participant&rdquo;. A surname alone or anyone else&rsquo;s name stays as typed.
       </p>
     </form>
   );
