@@ -33,6 +33,7 @@ import { todayIso } from "@/lib/sprints/series";
 import { formatDay } from "@/lib/sprints/release-forecast";
 import { createForecastCache } from "@/lib/sprints/throughput-forecast";
 import { removeWithUndo } from "@/lib/utils/undoable";
+import type { ReleasePlannerNextStepPage } from "@/lib/tools/next-steps";
 import { cn } from "@/lib/utils";
 import {
   EMPTY_CONFIG,
@@ -60,6 +61,7 @@ import {
   type VelocitySource,
 } from "./velocity-source";
 import { planRelease, resolveTargetDate, signedPct, type VelocitySample } from "./plan";
+import { releaseNextStep } from "./next-step";
 import { headlineText, unestimatedText } from "./describe";
 import { validateScopeChange, validateScopePoints, validateSprintLength } from "./validate";
 import { DateField, NumberField, VelocityField, inputCls } from "./inputs";
@@ -236,6 +238,19 @@ export function ReleasePlannerClient() {
       target.date,
       target.from,
     ]
+  );
+
+  // The next step under the page is the forecast's own (./next-step): it
+  // reads the scope source and the velocities, typed ones included, that
+  // the workspace's rule can't see, so it wins, none included. The item
+  // count mode has none: its forecast says itself what it still needs.
+  const nextStep = useMemo(
+    () => ({
+      data: {
+        step: mode === "items" ? null : releaseNextStep(plan),
+      } satisfies ReleasePlannerNextStepPage,
+    }),
+    [mode, plan]
   );
 
   /* -- The "count items" mode ---------------------------------------------- */
@@ -433,6 +448,7 @@ export function ReleasePlannerClient() {
       title="Release Planner"
       description="Forecast a release from the backlog or a story-map slice and the team's real velocity: the date to commit to, and the chance of hitting the one stakeholders ask about."
       category="Sprint Planning & Estimation"
+      nextStep={nextStep}
     >
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-2">

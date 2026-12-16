@@ -345,6 +345,17 @@ export interface CycleTimeNextStepPage {
   form?: boolean;
 }
 
+/**
+ * What the Release Planner page hands its next step (`<ToolPageWrapper
+ * nextStep={{ data }}>`): the step its own rule (release-planner/next-step)
+ * gives for the forecast on screen, or null when that forecast needs none.
+ * That rule reads what the workspace doesn't hold (the scope source, typed
+ * velocities, the target date), so its answer wins, none included.
+ */
+export interface ReleasePlannerNextStepPage {
+  step: NextStep | null;
+}
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** "is" / "are" for a count. */
@@ -1611,7 +1622,13 @@ const RULES: Record<string, NextStepRule<object>> = {
 
   "release-planner": rule({
     select: (ws) => ({ sprints: ws.sprints, stories: ws.stories }),
-    steps: ({ sprints, stories }) => {
+    // `page`: the page's own step for the forecast it shows. It wins, none
+    // included: the workspace alone can't tell typed velocities, a slice or
+    // a typed scope from the backlog and closed sprints read below, so this
+    // asked for "4 completed sprints, it has 0" beside a forecast from
+    // four typed ones.
+    steps: ({ sprints, stories }, page?: ReleasePlannerNextStepPage) => {
+      if (page) return page.step ? [page.step] : [];
       const steps: NextStep[] = [];
       const closed = new Set(
         (sprints ?? [])

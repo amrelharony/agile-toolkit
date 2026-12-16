@@ -8,9 +8,10 @@ import type { ReleasePlan } from "./plan";
  * it: points missing from the scope, too little history, or a target date
  * that is a long shot. Null when the forecast stands on its own.
  *
- * Rendered inline under the result (the page's own data drives it: the
- * scope source, the sample and the target date aren't workspace state the
- * shared next-step rules can see).
+ * The page hands it to the "Next step" card under the page
+ * (`ReleasePlannerNextStepPage` in lib/tools/next-steps), where it wins over
+ * the workspace's rule, none included: the scope source, the sample and the
+ * target date aren't workspace state that rule can see.
  */
 export function releaseNextStep(plan: ReleasePlan): NextStep | null {
   const { scope } = plan;

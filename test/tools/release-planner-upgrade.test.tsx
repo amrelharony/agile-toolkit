@@ -854,9 +854,8 @@ describe("scope on the page", () => {
       screen.getByText("1 open story has no points, so the forecast leaves it out.")
     ).toBeInTheDocument();
     expect(verdict()).toMatch(/finishing the 13 estimated points\.$/);
-    expect(
-      screen.getByRole("heading", { name: "Estimate the unsized stories" })
-    ).toBeInTheDocument();
+    // Its next step ("Estimate the unsized stories") shows in the card under
+    // the page: release-planner-next-step.test.tsx.
   });
 
   it("opens on the slice a ?slice= link names", () => {
