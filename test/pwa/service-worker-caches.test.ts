@@ -4,15 +4,17 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 /**
- * The real public/sw.js against an in-memory Cache Storage, a stub network and
- * fetch events that record what the worker hands to waitUntil. Each cache
- * operation can be made to fail, never settle, or wait for the test.
+ * The real public/sw.js against an in-memory Cache Storage, a stub network, a
+ * clock the test moves, and fetch events that record what the worker hands
+ * to waitUntil. Each cache operation can be made to fail, never settle, or
+ * wait for the test.
  */
 const ORIGIN = "https://agile.test";
 const SOURCE = readFileSync(join(process.cwd(), "public", "sw.js"), "utf8");
 const PAGES = "at-pages-v2";
+const DAY = 24 * 60 * 60 * 1000;
 
-type FakeRequest = { method: string; url: string; mode: string };
+type FakeRequest = { method: string; url: string; mode: string; offline: boolean };
 type FakeResponse = {
   name: string;
   ok: true;
@@ -25,11 +27,15 @@ type Op = "open" | "match" | "put" | "keys";
 type Fault = "reject" | "hang" | Promise<void>;
 type Listener = (event: unknown) => void;
 
+/**
+ * A response as the server sends it. Its Date is years off, as a CDN's cached
+ * copy or a wrong server clock can be: the worker must go by its own clock.
+ */
 const response = (name: string): FakeResponse => ({
   name,
   ok: true,
   type: "basic",
-  headers: new Headers(),
+  headers: new Headers({ Date: "Mon, 01 Jan 2018 00:00:00 GMT" }),
   clone() {
     return this;
   },
@@ -37,6 +43,7 @@ const response = (name: string): FakeResponse => ({
 
 const urlOf = (key: FakeRequest | string) => (typeof key === "string" ? key : key.url);
 const withoutQuery = (url: string) => url.split("?")[0];
+const chunk = (file: string) => `/_next/static/chunks/${file}`;
 
 /** A promise the test resolves when it chooses. */
 function gate() {
@@ -62,6 +69,16 @@ async function settled(promise: Promise<unknown>) {
 }
 
 function loadWorker() {
+  // Monday midday: the worker's weeks start on Thursdays (UTC), so every load
+  // below is days from a week's edge.
+  let now = Date.UTC(2026, 11, 14, 12);
+  /** The worker's Date: the test's clock. */
+  class WorkerDate extends Date {
+    static now() {
+      return now;
+    }
+  }
+
   const faults = new Map<Op, Fault>();
   const step = async (op: Op) => {
     const fault = faults.get(op);
@@ -70,21 +87,24 @@ function loadWorker() {
     if (fault) await fault;
   };
 
-  const stores = new Map<string, Map<string, FakeResponse>>();
-  const cacheFor = (entries: Map<string, FakeResponse>) => ({
-    put: async (key: FakeRequest | string, value: FakeResponse) => {
+  /** Pages and files, and the worker's own records of when pages were saved. */
+  type Entry = FakeResponse | Response;
+  const stores = new Map<string, Map<string, Entry>>();
+  const cacheFor = (entries: Map<string, Entry>) => ({
+    put: async (key: FakeRequest | string, value: Entry) => {
       await step("put");
       entries.delete(urlOf(key));
       entries.set(urlOf(key), value);
     },
+    // Like the real Cache, each match is a fresh copy whose body can be read.
     match: async (key: FakeRequest | string, options?: { ignoreSearch?: boolean }) => {
       await step("match");
       const wanted = urlOf(key);
-      if (!options?.ignoreSearch) return entries.get(wanted);
+      if (!options?.ignoreSearch) return entries.get(wanted)?.clone();
       const url = Array.from(entries.keys()).find(
         (saved) => withoutQuery(saved) === withoutQuery(wanted)
       );
-      return url === undefined ? undefined : entries.get(url);
+      return url === undefined ? undefined : entries.get(url)?.clone();
     },
     keys: async () => {
       await step("keys");
@@ -96,29 +116,42 @@ function loadWorker() {
     if (!stores.has(name)) stores.set(name, new Map());
     return stores.get(name)!;
   };
+  /** Like the real CacheStorage, match looks through every cache, oldest first. */
   const caches = {
     open: async (name: string) => {
       await step("open");
       return cacheFor(open(name));
     },
+    has: async (name: string) => stores.has(name),
     keys: async () => Array.from(stores.keys()),
     delete: async (name: string) => stores.delete(name),
+    match: async (key: FakeRequest | string) => {
+      await step("match");
+      const hit = Array.from(stores.values())
+        .map((entries) => entries.get(urlOf(key)))
+        .find(Boolean);
+      return hit?.clone();
+    },
   };
 
   const listeners = new Map<string, Listener>();
   const self = {
     location: { origin: ORIGIN },
     addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
+    clients: { claim: async () => {} },
   };
-  const network = vi.fn<(request: FakeRequest) => Promise<FakeResponse>>();
-  new Function("self", "caches", "fetch", SOURCE)(self, caches, network);
+  const network = vi.fn(async (request: FakeRequest) => {
+    if (request.offline) throw new TypeError("Failed to fetch");
+    return response(`fresh ${request.url.slice(ORIGIN.length)}`);
+  });
+  new Function("self", "caches", "fetch", "Date", SOURCE)(self, caches, network, WorkerDate);
 
   /** Sends one GET to the worker: what the page gets, and the work kept alive beside it. */
-  const request = (path: string, mode: string) => {
+  const request = (path: string, mode: string, offline: boolean) => {
     let answer: Promise<Answer> | undefined;
     const background: Promise<unknown>[] = [];
     listeners.get("fetch")!({
-      request: { method: "GET", url: `${ORIGIN}${path}`, mode },
+      request: { method: "GET", url: `${ORIGIN}${path}`, mode, offline },
       respondWith: (promise: Promise<Answer>) => {
         answer = promise;
       },
@@ -138,18 +171,32 @@ function loadWorker() {
 
   return {
     faults,
-    /** What each cache holds, by URL. */
+    /** What one cache holds, by URL. */
     saved: (name: string) => Array.from(open(name).keys()),
-    seed: (name: string, path: string, value = response(`saved ${path}`)) => {
-      open(name).set(`${ORIGIN}${path}`, value);
+    /** Every static file still saved, whichever cache holds it. */
+    staticFiles: () =>
+      Array.from(stores)
+        .filter(([name]) => name.startsWith("at-static-"))
+        .flatMap(([, entries]) => Array.from(entries.keys(), (url) => url.slice(ORIGIN.length))),
+    cacheNames: () => Array.from(stores.keys()),
+    seed: (name: string, path: string) => {
+      open(name).set(`${ORIGIN}${path}`, response(`saved ${path}`));
     },
-    online: (path: string, mode = "navigate") => {
-      network.mockResolvedValueOnce(response(`fresh ${path}`));
-      return request(path, mode);
+    later: (days: number) => {
+      now += days * DAY;
     },
-    offline: (path: string, mode = "navigate") => {
-      network.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-      return request(path, mode);
+    online: (path: string, mode = "navigate") => request(path, mode, false),
+    offline: (path: string, mode = "navigate") => request(path, mode, true),
+    /** A full page load: the page, then its files, each one's saving done before the next. */
+    load: async (path: string, files: string[]) => {
+      await request(path, "navigate", false).done();
+      for (const file of files) await request(chunk(file), "no-cors", false).done();
+    },
+    /** A new worker of this version takes over, as after a deploy that changes sw.js. */
+    activate: async () => {
+      const work: Promise<unknown>[] = [];
+      listeners.get("activate")!({ waitUntil: (promise: Promise<unknown>) => work.push(promise) });
+      await Promise.all(work);
     },
   };
 }
@@ -179,13 +226,14 @@ describe("the service worker saves copies beside the response", () => {
     const worker = loadWorker();
     const save = gate();
     worker.faults.set("put", save.shut);
-    const chunk = worker.online("/_next/static/chunks/retro.js", "no-cors");
+    const script = worker.online(chunk("retro.js"), "no-cors");
 
-    expect(await settled(chunk.answer)).toBe(true);
-    expect(await nameOf(chunk.answer)).toBe("fresh /_next/static/chunks/retro.js");
-    expect(chunk.background).toHaveLength(1);
+    expect(await settled(script.answer)).toBe(true);
+    expect(await nameOf(script.answer)).toBe(`fresh ${chunk("retro.js")}`);
+    expect(await settled(script.done())).toBe(false);
     save.open();
-    await chunk.done();
+    await script.done();
+    expect(worker.staticFiles()).toEqual([chunk("retro.js")]);
   });
 
   it("gives the fresh page, not an older copy, when the save fails", async () => {
@@ -210,10 +258,10 @@ describe("the service worker saves copies beside the response", () => {
   it("hands the script over when its save fails", async () => {
     const worker = loadWorker();
     worker.faults.set("put", "reject");
-    const chunk = worker.online("/_next/static/chunks/retro.js", "no-cors");
+    const script = worker.online(chunk("retro.js"), "no-cors");
 
-    expect(await nameOf(chunk.answer)).toBe("fresh /_next/static/chunks/retro.js");
-    await chunk.done();
+    expect(await nameOf(script.answer)).toBe(`fresh ${chunk("retro.js")}`);
+    await script.done();
   });
 
   it("keeps the worker alive until the saved pages are trimmed to 60", async () => {
@@ -248,5 +296,90 @@ describe("the service worker saves copies beside the response", () => {
     await worker.online("/retro").done();
     expect(await nameOf(worker.offline("/retro").answer)).toBe("fresh /retro");
     expect(await nameOf(worker.offline("/standup").answer)).toBe("status 503");
+  });
+});
+
+describe("the service worker keeps static files only while they're needed", () => {
+  /** What a script request gets with no connection. */
+  const offlineFile = async (worker: ReturnType<typeof loadWorker>, file: string) =>
+    nameOf(worker.offline(chunk(file), "no-cors").answer).catch(() => "network error");
+
+  it("lets an old deploy's files go once nothing uses them", async () => {
+    const worker = loadWorker();
+    await worker.load("/retro", ["app-1.js", "framework.js"]);
+    for (let week = 1; week <= 6; week++) {
+      worker.later(7);
+      await worker.load("/retro", ["app-2.js", "framework.js"]);
+    }
+    const files = worker.staticFiles();
+    expect(files).not.toContain(chunk("app-1.js"));
+    expect(files).toContain(chunk("app-2.js"));
+    expect(files).toContain(chunk("framework.js"));
+  });
+
+  it("keeps a file used in the last three weeks, then lets it go", async () => {
+    const worker = loadWorker();
+    await worker.load("/retro", ["framework.js", "export-dialog.js"]);
+    for (let week = 1; week <= 3; week++) {
+      worker.later(7);
+      await worker.load("/retro", ["framework.js"]);
+    }
+    expect(worker.staticFiles()).toContain(chunk("export-dialog.js"));
+    worker.later(7);
+    await worker.load("/retro", ["framework.js"]);
+    expect(worker.staticFiles()).not.toContain(chunk("export-dialog.js"));
+  });
+
+  it("keeps what a saved page needs offline, however long ago it was saved", async () => {
+    const worker = loadWorker();
+    await worker.load("/old-tool", ["old-tool.js", "framework-1.js"]);
+    worker.later(7);
+    await worker.load("/retro", ["retro.js", "framework-2.js", "one-off.js"]);
+    for (let week = 2; week <= 8; week++) {
+      worker.later(7);
+      await worker.load("/retro", ["retro.js", "framework-2.js"]);
+    }
+    // A week no saved page arrived in has gone...
+    expect(worker.staticFiles()).not.toContain(chunk("one-off.js"));
+    // ...but the old page still works offline.
+    expect(await nameOf(worker.offline("/old-tool").answer)).toBe("fresh /old-tool");
+    expect(await offlineFile(worker, "old-tool.js")).toBe(`fresh ${chunk("old-tool.js")}`);
+    expect(await offlineFile(worker, "framework-1.js")).toBe(`fresh ${chunk("framework-1.js")}`);
+  });
+
+  it("forgets when a page was saved once the page itself is dropped", async () => {
+    const worker = loadWorker();
+    for (let i = 1; i <= 61; i++) await worker.online(`/tool-${i}`).done();
+    const times = worker.saved("at-page-times-v2");
+    expect(times).toEqual(worker.saved(PAGES));
+    expect(times).toHaveLength(60);
+    expect(times).not.toContain(`${ORIGIN}/tool-1`);
+  });
+
+  it("never drops the week in use, even after the device's clock goes back", async () => {
+    const worker = loadWorker();
+    await worker.load("/retro", ["app-0.js"]);
+    for (let week = 1; week <= 5; week++) {
+      worker.later(7);
+      await worker.load("/retro", [`app-${week}.js`]);
+    }
+    worker.later(-8 * 7);
+    // Client-side navigation: new files, no page load.
+    await worker.online(chunk("standup.js"), "no-cors").done();
+    expect(await offlineFile(worker, "standup.js")).toBe(`fresh ${chunk("standup.js")}`);
+  });
+
+  it("keeps this version's files through a new worker, and drops older versions' caches", async () => {
+    const worker = loadWorker();
+    worker.seed("at-static-v1", chunk("v1.js"));
+    worker.seed("at-pages-v1", "/retro");
+    worker.seed("at-static-v2", chunk("before-weeks.js"));
+    await worker.load("/retro", ["framework.js"]);
+    await worker.activate();
+
+    expect(worker.cacheNames().filter((name) => name.endsWith("-v1"))).toEqual([]);
+    expect(await nameOf(worker.offline("/retro").answer)).toBe("fresh /retro");
+    expect(await offlineFile(worker, "framework.js")).toBe(`fresh ${chunk("framework.js")}`);
+    expect(await offlineFile(worker, "before-weeks.js")).toBe(`saved ${chunk("before-weeks.js")}`);
   });
 });

@@ -4,7 +4,8 @@
  * Visitors' work already lives in localStorage, so once a tool's page and
  * its scripts are cached the tool keeps working without a connection.
  *
- *  - /_next/static/* (content-hashed, immutable): cache first.
+ *  - /_next/static/* (content-hashed, immutable): cache first, in one cache
+ *    per week (see "Static files by week" below), so old deploys' files go.
  *  - Page navigations: network first; on failure, the last copy of that
  *    same page; failing that, a small offline page.
  *  - Everything else (API, auth, Supabase, AI providers, RSC fetches, the
@@ -22,7 +23,26 @@
 const VERSION = "v2";
 const STATIC_CACHE = `at-static-${VERSION}`;
 const PAGE_CACHE = `at-pages-${VERSION}`;
+/** When each saved page was saved, by this device's clock, under the page's own key. */
+const PAGE_TIMES = `at-page-times-${VERSION}`;
 const MAX_PAGES = 60;
+
+/*
+ * Static files by week. Every deploy brings new file names, and a cache that
+ * only ever grows fills the device's storage. So files are kept in one cache
+ * per week, `${STATIC_CACHE}-w<week>`; STATIC_CACHE itself holds what was
+ * saved before weeks. A file found in an earlier week's cache is copied into
+ * this week's, so each week's cache holds the files used that week. When a
+ * new week starts, the caches older than the newest KEEP_WEEKS are dropped,
+ * except a week in which a page still saved here was saved: that page's
+ * files were loaded with it, so they are in that week, and it needs them
+ * offline. A page saved before these times were kept counts as saved before
+ * weeks.
+ */
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const KEEP_WEEKS = 4;
+/** A page saved this close to a week's start may load more files in that week. */
+const SLACK_MS = 24 * 60 * 60 * 1000;
 
 /** Routes that must never come from a cache. */
 const NEVER_CACHE = /^\/(api|auth|settings|guest|not-authorized)(\/|$)/;
@@ -34,20 +54,88 @@ self.addEventListener("install", () => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      const keep = new Set([STATIC_CACHE, PAGE_CACHE]);
       for (const key of await caches.keys()) {
-        if (key.startsWith("at-") && !keep.has(key)) await caches.delete(key);
+        const ours = key === PAGE_CACHE || key === PAGE_TIMES || staticWeekOf(key) !== null;
+        if (key.startsWith("at-") && !ours) {
+          await caches.delete(key);
+        }
       }
       await self.clients.claim();
     })()
   );
 });
 
+const staticCacheFor = (week) => `${STATIC_CACHE}-w${week}`;
+
+/**
+ * The week a cache of this version's static files holds: -Infinity for the
+ * one from before weeks, null for any other cache.
+ */
+function staticWeekOf(name) {
+  if (name === STATIC_CACHE) return -Infinity;
+  const week = name.startsWith(`${STATIC_CACHE}-w`) ? name.slice(STATIC_CACHE.length + 2) : "";
+  return /^\d+$/.test(week) ? Number(week) : null;
+}
+
+/** When each saved page was saved; -Infinity for one saved before these times were kept. */
+async function savedPageTimes() {
+  const pages = await caches.open(PAGE_CACHE);
+  const times = await caches.open(PAGE_TIMES);
+  const saved = [];
+  for (const page of await pages.keys()) {
+    const time = await times.match(page);
+    saved.push((time && Number(await time.text())) || -Infinity);
+  }
+  return saved;
+}
+
+/** Drops the static caches no saved page and no recent week needs. */
+async function trimStatic(current) {
+  const names = new Set(await caches.keys());
+  names.add(staticCacheFor(current));
+  const weeks = Array.from(names, (name) => ({ name, week: staticWeekOf(name) }))
+    .filter(({ week }) => week !== null)
+    .sort((a, b) => a.week - b.week);
+  const old = weeks.slice(0, Math.max(0, weeks.length - KEEP_WEEKS));
+  if (!old.length) return;
+  const saved = await savedPageTimes();
+  for (const [i, { name, week }] of old.entries()) {
+    // Only a clock set back can make the week in use look old.
+    if (week === current) continue;
+    // A week's cache took new files until the next one started.
+    const from = week * WEEK_MS - SLACK_MS;
+    const until = weeks[i + 1].week * WEEK_MS;
+    if (!saved.some((time) => time >= from && time < until)) await caches.delete(name);
+  }
+}
+
+/** The week this worker last checked for a new start, and that check. */
+let weekCheck = null;
+
+/**
+ * Before the first static file of a new week, drops the weeks nothing needs
+ * any more. Once per week and worker, shared by the requests that start it.
+ */
+function startWeek(event, week) {
+  if (!weekCheck || weekCheck.week !== week) {
+    const ready = caches.has(staticCacheFor(week)).then(
+      (started) => {
+        if (!started) inBackground(event, () => trimStatic(week));
+      },
+      () => {}
+    );
+    weekCheck = { week, ready };
+  }
+  return weekCheck.ready;
+}
+
 async function trimPages() {
   const cache = await caches.open(PAGE_CACHE);
+  const times = await caches.open(PAGE_TIMES);
   const keys = await cache.keys();
   for (const request of keys.slice(0, Math.max(0, keys.length - MAX_PAGES))) {
     await cache.delete(request);
+    await times.delete(request);
   }
 }
 
@@ -115,6 +203,7 @@ async function handleNavigation(event) {
     inBackground(event, async () => {
       const cache = await caches.open(PAGE_CACHE);
       await cache.put(key, copy);
+      await (await caches.open(PAGE_TIMES)).put(key, new Response(String(Date.now())));
       await trimPages();
     });
   }
@@ -123,9 +212,18 @@ async function handleNavigation(event) {
 
 async function handleStatic(event) {
   const { request } = event;
-  const cache = await caches.open(STATIC_CACHE);
+  const week = Math.floor(Date.now() / WEEK_MS);
+  await startWeek(event, week);
+  const cache = await caches.open(staticCacheFor(week));
   const cached = await cache.match(request);
   if (cached) return cached;
+  const earlier = await caches.match(request);
+  if (earlier) {
+    // Still in use, so this week keeps it too.
+    const copy = earlier.clone();
+    inBackground(event, () => cache.put(request, copy));
+    return earlier;
+  }
   const response = await fetch(request);
   if (cacheable(response)) {
     const copy = response.clone();
