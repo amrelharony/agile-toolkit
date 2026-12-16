@@ -445,7 +445,7 @@ describe("the service worker keeps static files only while they're needed", () =
 
       expect(await worker.record("/rare-tool")).toBe(first);
       await fiveWeeksLater(worker);
-      // Not the offline page's "hasn't been opened on this device yet".
+      // Not the offline page's "This page isn't saved on this device".
       expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("fresh /rare-tool");
       expect(await offlineFile(worker, "rare-1.js")).toBe(`fresh ${chunk("rare-1.js")}`);
     });

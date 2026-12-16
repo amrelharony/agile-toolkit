@@ -105,6 +105,19 @@ const isOfflinePage = (answer: FakePage | Response) =>
   answer instanceof Response && answer.status === 503;
 
 describe("the service worker with no connection", () => {
+  it("says only what's true on the offline page", async () => {
+    const worker = loadWorker();
+    const answer = await worker.offline("/retro");
+    expect(isOfflinePage(answer)).toBe(true);
+    const text = await (answer as Response).text();
+    expect(text).toContain("This page isn't saved on this device");
+    // A page can be missing though it was opened: before the worker ran, or
+    // dropped since. And no promise that every tool used before still works.
+    expect(text).not.toMatch(/hasn't been opened/);
+    expect(text).not.toMatch(/used before still work/);
+    expect(text).toContain("may still work offline");
+  });
+
   it("shows the offline page for a comic this device hasn't opened", async () => {
     const worker = loadWorker();
     await worker.visit("/comics?ep=05&src=poster");
