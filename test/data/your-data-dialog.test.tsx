@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 // Owner state comes from useAuthOptional (via useOwnerState).
 const h = vi.hoisted(() => ({
@@ -120,6 +120,11 @@ const BACKUP = JSON.stringify({
 
 /** Made while storage couldn't be read (lib/data/backup.ts): only what failed to save. */
 const PARTIAL = JSON.stringify({ ...JSON.parse(BACKUP), partial: true });
+/** The same, with two items that failed to save. */
+const PARTIAL_TWO = JSON.stringify({
+  ...JSON.parse(PARTIAL),
+  keys: { ...JSON.parse(BACKUP).keys, "agile-toolkit:retro": '{"state":{},"version":0}' },
+});
 
 /** The open dialog, from the last pickBackup / openAndChoose. */
 let view: ReturnType<typeof render>;
@@ -169,7 +174,7 @@ describe("YourDataDialog: restoring a backup", () => {
     h.auth = OWNER;
     const confirm = await pickBackup(PARTIAL);
     expect(confirm).toHaveTextContent(
-      "holds only part of your data (1 items). Those items will replace what's here now and in your account, and everything else stays as it is. The page reloads afterwards."
+      "holds only part of your data (1 item). That item will replace what's here now and in your account, and everything else stays as it is. The page reloads afterwards."
     );
     expect(confirm).not.toHaveTextContent("Workspace items added since the backup are deleted");
   });
@@ -178,7 +183,15 @@ describe("YourDataDialog: restoring a backup", () => {
     h.auth = null;
     const confirm = await pickBackup(PARTIAL);
     expect(confirm).toHaveTextContent(
-      "holds only part of your data (1 items). Those items will replace what's here now, and everything else stays as it is. The page reloads afterwards."
+      "holds only part of your data (1 item). That item will replace what's here now, and everything else stays as it is. The page reloads afterwards."
+    );
+  });
+
+  it("counts a partial file's items in the plural when there are more", async () => {
+    h.auth = null;
+    const confirm = await pickBackup(PARTIAL_TWO);
+    expect(confirm).toHaveTextContent(
+      "holds only part of your data (2 items). Those items will replace what's here now,"
     );
   });
 
@@ -193,14 +206,26 @@ describe("YourDataDialog: restoring a backup", () => {
     expect(storedTeam()).toBe("Current team");
   });
 
-  it("restores nothing for the owner while sync waits on the signed-out work answer", async () => {
+  const SYNC_PAUSED =
+    "Cloud sync is paused until you choose what to do with work created while signed out, so nothing was restored.";
+
+  it("restores nothing for the owner while sync waits on the signed-out work answer, and says so first", async () => {
     h.auth = OWNER;
     useOwnerSyncGateStore.setState({ decision: "pending", promptOpen: false });
+    openAndChoose();
+    expect(await screen.findByRole("alert")).toHaveTextContent(SYNC_PAUSED);
+    // No confirmation promising to replace the account.
+    expect(screen.queryByRole("dialog", { name: "Replace this browser's data?" })).toBeNull();
+    expect(h.toAccount).not.toHaveBeenCalled();
+    expect(storedTeam()).toBe("Current team");
+  });
+
+  it("restores nothing for the owner when sync starts waiting on that answer after the file was picked", async () => {
+    h.auth = OWNER;
     const confirm = await pickBackup();
+    act(() => useOwnerSyncGateStore.setState({ decision: "pending", promptOpen: false }));
     fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Cloud sync is paused until you choose what to do with work created while signed out, so nothing was restored."
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(SYNC_PAUSED);
     expect(h.toAccount).not.toHaveBeenCalled();
     expect(storedTeam()).toBe("Current team");
   });
@@ -282,7 +307,7 @@ describe("YourDataDialog: restoring a backup", () => {
     h.auth = null;
     const confirm = await pickBackup();
     expect(confirm).toHaveTextContent(
-      "(1 items) will replace what's here now. The page reloads afterwards."
+      "(1 item) will replace what's here now. The page reloads afterwards."
     );
     fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
     expect(h.toAccount).not.toHaveBeenCalled();

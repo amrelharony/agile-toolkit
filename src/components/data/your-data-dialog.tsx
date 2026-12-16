@@ -76,16 +76,19 @@ function formatDate(iso: string | null): string {
 /** What restoring `backup` will do, for the confirmation. */
 function restoreSummary(backup: BackupFileV1, isOwner: boolean): string {
   const from = `The backup from ${formatDate(backup.createdAt)}`;
-  const count = Object.keys(backup.keys).length;
+  const n = Object.keys(backup.keys).length;
+  // A partial file often holds a single item: only what failed to save.
+  const count = n === 1 ? "1 item" : `${n} items`;
   if (backup.partial) {
     // Made while storage couldn't be read: it changes only the keys it holds.
     const where = isOwner ? "what's here now and in your account" : "what's here now";
-    return `${from} holds only part of your data (${count} items). Those items will replace ${where}, and everything else stays as it is. The page reloads afterwards.`;
+    const those = n === 1 ? "That item" : "Those items";
+    return `${from} holds only part of your data (${count}). ${those} will replace ${where}, and everything else stays as it is. The page reloads afterwards.`;
   }
   if (isOwner) {
-    return `${from} (${count} items) will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. A tool first used after the backup keeps its data. The page reloads afterwards.`;
+    return `${from} (${count}) will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. A tool first used after the backup keeps its data. The page reloads afterwards.`;
   }
-  return `${from} (${count} items) will replace what's here now. The page reloads afterwards.`;
+  return `${from} (${count}) will replace what's here now. The page reloads afterwards.`;
 }
 
 /**
@@ -180,6 +183,11 @@ export function YourDataDialog({
       setError(RESTORE_UNCONFIRMED);
       return;
     }
+    // Said before the confirmation, which promises to replace the account.
+    if (isOwner && syncPending) {
+      setError(RESTORE_SYNC_PAUSED);
+      return;
+    }
     setPending(result.backup);
   };
 
@@ -203,6 +211,7 @@ export function YourDataDialog({
       replaceHere(backup);
       return;
     }
+    // Checked again: sync may have started waiting on that answer since the file was picked.
     if (syncPending) {
       setError(RESTORE_SYNC_PAUSED);
       return;
@@ -222,8 +231,9 @@ export function YourDataDialog({
         replaceHere(backup);
       } catch (err) {
         // Writing this browser failed after the account took the backup.
-        // Sync stays paused: resumed, this page's older copy would go back
-        // over the account. Restoring the file again finishes the job.
+        // Sync stays paused until the reload (syncEngine.holdUntilReload),
+        // even if a second try fails: resumed, this page's older copy would
+        // go back over the account. Restoring the file again finishes the job.
         // eslint-disable-next-line no-console
         console.warn("[backup] writing the restored backup to this browser failed", err);
         failed(RESTORE_BROWSER_FAILED);
