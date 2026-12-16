@@ -55,7 +55,7 @@ function registerForCloudSync(
         // Strip functions before pushing — the registry side relies on
         // pure JSON. The existing stripFunctions() below filters them
         // for export; here we apply the same logic.
-        const raw = stateOnceLoaded(store, storeKey, allowedKeys);
+        const raw = stateOnceLoaded(store, storeKey, allowedKeys, otherTabs);
         const out: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(raw)) {
           if (typeof v === "function") continue;
@@ -110,6 +110,16 @@ function registerForCloudSync(
  * persist middleware will read it: its state over the starting state, when
  * saved at the store's version, keeping only the keys a cloud row may set.
  * `persist` is there because createPersistedStore passes its own store.
+ *
+ * Unless the store's own last save in this page didn't reach localStorage
+ * (`otherTabs` out of step: quota, site data blocked). Each set saves the
+ * whole store, so after one that saved, the copy holds what memory holds
+ * (or what another tab saved since, which the store reads when it loads);
+ * after one that failed, memory holds the newer state and the copy an
+ * older one. A merge with the account's row that didn't fit in a full
+ * storage went to the account as the copy from before it, and the rows
+ * only the account had (another device's hosts or notes) were gone from
+ * every device. The store's own state goes out then, as once it has loaded.
  */
 function stateOnceLoaded(
   store: {
@@ -117,11 +127,12 @@ function stateOnceLoaded(
     persist?: { hasHydrated: () => boolean; getOptions: () => { version?: number } };
   },
   storeKey: string,
-  allowedKeys: Set<string>
+  allowedKeys: Set<string>,
+  otherTabs: Pick<OtherTabsFollower, "inStep">
 ): Record<string, unknown> {
   const state = store.getState() as Record<string, unknown>;
   const persist = store.persist;
-  if (!persist || persist.hasHydrated()) return state;
+  if (!persist || persist.hasHydrated() || !otherTabs.inStep) return state;
   let saved: unknown;
   try {
     const raw = localStorage.getItem(storeKey);
