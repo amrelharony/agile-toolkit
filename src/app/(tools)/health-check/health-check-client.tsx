@@ -646,11 +646,15 @@ export function HealthCheckClient() {
                 ½ and red 0: green when the votes average ¾ or more, red below ¼, yellow in between.
                 You can still change it by hand.
               </p>
+              {/* Anonymous, as this card's title says: counted from paper
+                  slips, never a show of hands. Talking a dimension through
+                  in the open is Green, Yellow or Red under Current check. */}
               <VoteRoundPanel
                 tool="health-check"
                 toolName="Health Check"
                 questionnaire={questionnaire}
                 minN={MIN_SAMPLE.anonymous}
+                paperOnly
                 onSave={saveRound}
               />
             </>

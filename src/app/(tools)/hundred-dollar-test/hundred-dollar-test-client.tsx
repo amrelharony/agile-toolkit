@@ -389,6 +389,8 @@ export function HundredDollarTestClient() {
                   ? "Add at least two items to split between first, then run a round."
                   : null
             }
+            // Split anonymously: every way to count it asks for paper, never hands.
+            paperOnly
           />
         </SectionCard>
 

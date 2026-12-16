@@ -47,7 +47,7 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Under How the team checks in, pick By name or Anonymous. Anonymous records only team pulses: how many picked each face on a day, never who.",
       "By name: under Check-ins by name, each person (or you, for them) picks a face; a note typed first is saved with it. To fill in a missed day, change Check-ins for or click the day in the heatmap.",
-      "For a pulse, in either mode: under Anonymous pulse, set Pulse for and press Run a live round, give your name, tick the consent, then share the link with Copy link or Show QR code. Everyone picks a face on their phone; press Reveal results once 3 have answered, then Save round. Or press Enter counts (where live rounds aren't available, the count boxes show on their own), type how many picked each face, then Show totals and Save round.",
+      "For a pulse, in either mode: under Anonymous pulse, set Pulse for and press Run a live round, give your name, tick the consent, then share the link with Copy link or Show QR code. Everyone picks a face on their phone; press Reveal results once 3 have answered, then Save round. Or collect paper slips (never a show of hands, so nobody's face is seen), press Enter counts (where live rounds aren't available, the count boxes show on their own), type how many picked each face, then Show totals and Save round.",
       "Read the 14-day average (from 3 check-ins, pulse answers included) and the Trend (from 6 days with check-ins). Daily team average charts it; its Advanced analysis adds shifts and the weekly trend.",
       "When the team averages 2.5 or less on 3 check-in days in a row, each with 3 or more check-ins, the Low mood callout offers Send to… → Retro topic (no names).",
     ],
@@ -772,7 +772,7 @@ export const GUIDES: ToolGuide[] = [
       "People and rhythm: add coordinators and members with their team and role, set how often you meet, and Add the next six sessions to your calendar.",
       "Topics: add them and count their votes, or Vote in Quick Vote. Ask Amr for topic ideas, or Ideas without AI. Open questions from Training Planner arrive here too, and Plan a session on this opens Training Planner.",
       "Sessions: log each one with the topics it covered, how many came and its takeaways. Send a takeaway on as a decision, a Working Agreement rule or an impediment.",
-      "Take the pulse: Run a live round on everyone's phones, or Enter counts, then Save round. Results show from 3 answers.",
+      "Take the pulse: Run a live round on everyone's phones, or collect paper slips (never a show of hands: answers stay anonymous) and press Enter counts, then Save round. Results show from 3 answers.",
       "How it's going flags late sessions, falling attendance, too few core members, topics waiting too long and a pulse that dropped.",
     ],
     tips: [

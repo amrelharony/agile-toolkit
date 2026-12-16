@@ -164,6 +164,19 @@ describe("MCP-AGENTS.md: the pulse tools' minimums", () => {
     expect(HEALTH).toContain(`fewer than ${MIN_SAMPLE.anonymous} votes`);
   });
 
+  it("Health Check: an agent's anonymous votes are paper slips, never a show of hands", () => {
+    // The page's Vote anonymously round asks for paper slips: so do the verb and its doc.
+    const verb = registry.get("tool.health_check.set_dimension");
+    expect(verb?.description).toMatch(
+      /anonymous vote counts \{green, yellow, red\} from paper slips, never a show of hands/
+    );
+    expect(HEALTH).toMatch(
+      /anonymous counts, from 3 votes, counted from paper slips and never a show of hands/
+    );
+    expect(DOC).toMatch(/\/\/ Rate a dimension from counted paper slips/);
+    expect(DOC).not.toMatch(/Rate a dimension from a show of hands/);
+  });
+
   it("Psych Safety: results and people from five, a fall over ANOMALY_DROP", () => {
     expect(PSYCH).toContain(`results show from ${PSYCH_SAFETY_MIN_RESPONSES} responses`);
     expect(PSYCH).toContain(`at least ${PSYCH_SAFETY_MIN_RESPONSES} people`);
@@ -176,6 +189,44 @@ describe("MCP-AGENTS.md: the pulse tools' minimums", () => {
     expect(MOOD).toContain(`null below ${MIN_SAMPLE.average} check-ins`);
     expect(MOOD).toContain(`averaging ${LOW_MOOD} or less`);
     expect(MOOD).toContain(`at least ${MIN_SAMPLE.anonymous} answers`);
+  });
+
+  it("Mood Tracker: an agent's pulse is counted from paper slips, never a show of hands", () => {
+    // The page's Anonymous pulse asks for paper slips: so do the verb and its doc.
+    expect(registry.get("tool.mood_tracker.record_pulse")?.description).toMatch(
+      /^Record an anonymous team mood pulse, as the page's count entry takes it: counted from paper slips, never a show of hands/
+    );
+    expect(MOOD).toMatch(/a pulse counted from paper slips, never a show of hands/);
+    const bullet = TEAM.split("\n").find((l) =>
+      l.startsWith("- **Vote rounds run in the browser.**")
+    );
+    expect(bullet).toMatch(/Agents record totals counted from paper slips, never a show of hands/);
+    expect(bullet).not.toMatch(/counted by hand/);
+  });
+
+  it("the vote-rounds bullet says a page asks for slips only where its round is paper-only", () => {
+    const bullet =
+      TEAM.split("\n").find((l) => l.startsWith("- **Vote rounds run in the browser.**")) ?? "";
+    const claim = /\(the three rounds are anonymous, and (the [^)]*?pages) ask for slips\)/.exec(
+      bullet
+    )?.[1];
+    expect(claim, "the bullet's slips claim").toBeDefined();
+    const pages = {
+      "Health Check": "health-check/health-check-client.tsx",
+      "Mood Tracker": "mood-tracker/mood-tracker-client.tsx",
+      "Psych Safety": "psych-safety/psych-safety-client.tsx",
+    } as const;
+    const all = Object.keys(pages) as (keyof typeof pages)[];
+    // "the pages" names all three; otherwise only the pages it names.
+    const named = claim === "the pages" ? all : all.filter((n) => claim?.includes(n));
+    expect(named).toEqual(expect.arrayContaining(["Health Check", "Mood Tracker"]));
+    for (const name of named) {
+      const source = readFileSync(
+        join(process.cwd(), "src", "app", "(tools)", ...pages[name].split("/")),
+        "utf8"
+      );
+      expect(source, `${name}'s page passes paperOnly`).toMatch(/\bpaperOnly\b/);
+    }
   });
 
   it("Mood Tracker: list_state's average is its window's, not the sprint's", () => {

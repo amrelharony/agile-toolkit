@@ -395,6 +395,8 @@ export function KanoModelClient() {
                 minN={KANO_MIN_RESPONSES}
                 onSave={saveRound}
                 renderResults={(r) => <KanoRoundPreview result={r} rows={all} add={addToEarlier} />}
+                // Answered anonymously: every way to count it asks for paper, never hands.
+                paperOnly
               />
             </>
           )}

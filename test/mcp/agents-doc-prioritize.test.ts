@@ -10,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { registry } from "@/lib/actions/registry";
+import { registry, zodToJsonSchema } from "@/lib/actions/registry";
 import "@/lib/actions/workspace";
 import "@/lib/actions/tools/prioritizer";
 import "@/lib/actions/tools/rice-scoring";
@@ -171,6 +171,27 @@ describe("MCP-AGENTS.md: the Prioritize & decide rules", () => {
     expect(MIN_SAMPLE.distribution).toBe(5);
     expect(bullet).toContain("results from 3 people, who backed what and the spread from 5");
     expect(bullet).toContain("No action takes or returns anyone's answers or split.");
+  });
+
+  it("agents record the anonymous rounds' totals from paper, never a show of hands", () => {
+    // The three pages promise anonymity and ask for paper on every count path.
+    const bullet =
+      PRIORITIZE.split("\n").find((l) => l.startsWith("- **Live rounds run in the browser.**")) ??
+      "";
+    expect(bullet).toMatch(
+      /Agents record totals counted from paper answers and splits, never a show of hands, as the pages ask \(the three rounds are anonymous\)/
+    );
+    expect(bullet).not.toMatch(/counted by hand/);
+    const kano = registry.get("tool.kano_model.record_round");
+    if (!kano) throw new Error("missing tool.kano_model.record_round");
+    const props = zodToJsonSchema(kano.paramsSchema).properties as Record<
+      string,
+      { description?: string }
+    >;
+    expect(props.source.description).toMatch(
+      /'tally' \(default: counted from paper answers, never a show of hands, or in another survey tool\)/
+    );
+    expect(props.source.description).not.toMatch(/counted by hand/);
   });
 
   it("one value field on the Fibonacci steps, and the decided rank", () => {

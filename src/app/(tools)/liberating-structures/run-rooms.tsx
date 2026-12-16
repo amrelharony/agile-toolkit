@@ -19,9 +19,11 @@
  * - "Vote in the room": Quick Vote's room. A dot vote on up to 12 of a
  *   section's lines (the Lightning Decision Jam), Now, How or Wow on each
  *   idea (How-Now-Wow), or a strength from 1 to 5 on each force or quality
- *   (Force Field, STAR: STAR's shows from 5 answers). Every option and
- *   question is the line's own id, so the totals come back by id; Save
- *   round writes them into the run, with Undo.
+ *   (Force Field, STAR: STAR's shows from 5 answers, so nobody's rating
+ *   stands out, and so it is counted from paper slips, never a show of
+ *   hands, and asked once). Every option and question is the line's own id,
+ *   so the totals come back by id; Save round writes them into the run,
+ *   with Undo.
  *
  * Each tells the panel while its room is open (and while results or posts
  * aren't saved), with the signed end, so the page can ask before taking the
@@ -474,7 +476,12 @@ export function RunVoteRoom({
 
   if (!def) return null;
   const live = snapshot !== null;
-  const minN = kind === "rating" ? MIN_SAMPLE.psychSafety : undefined;
+  // STAR rates how the group's own people get on: from 5 answers, as the
+  // sensitive checks do, counted from paper slips, never a show of hands,
+  // and asked once, so a second round with the same people can't single
+  // anyone's rating out. Force Field and How-Now-Wow are open votes.
+  const sensitive = kind === "rating";
+  const minN = sensitive ? MIN_SAMPLE.psychSafety : undefined;
 
   /** Write a round's totals, with an undo that puts the section's marks back. */
   const saveWith = (
@@ -615,6 +622,8 @@ export function RunVoteRoom({
           toolName="Quick Vote"
           questionnaire={snapshot?.questionnaire ?? questionnaire}
           minN={minN}
+          paperOnly={sensitive}
+          askOnce={sensitive}
           onLiveChange={onLiveChange}
           onRoomEndedChange={onRoomEndedChange}
           endRoomRef={endRoomRef}

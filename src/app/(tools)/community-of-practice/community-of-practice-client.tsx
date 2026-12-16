@@ -7,8 +7,9 @@
  * many teams, a rhythm with its next meeting days and a calendar file, a
  * topic backlog the group votes on (here or in Quick Vote), sessions with
  * takeaways that go on to the Decision Log, the Working Agreement or
- * Impediments, a pulse taken in Quick Vote's room or from counted hands, and
- * How it's going, from its own rows with no AI.
+ * Impediments, a pulse taken in Quick Vote's room or from counted paper
+ * slips (never hands: its answers stay anonymous), and How it's going, from
+ * its own rows with no AI.
  *
  * Communities and sessions live in the workspace (practiceCommunities,
  * communitySessions), so Amr, the community-topic route (Training Planner's

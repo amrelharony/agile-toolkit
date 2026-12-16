@@ -927,6 +927,8 @@ export function BuyAFeatureClient({
                 blockedReason={blockedReason}
                 renderResults={renderResults}
                 onLiveChange={(r) => setVoteLive(r !== null)}
+                // Split anonymously: every way to count it asks for paper, never hands.
+                paperOnly
               />
             </div>
             <ConfirmDialog
