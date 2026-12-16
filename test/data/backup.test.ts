@@ -5,6 +5,7 @@ import {
   isBackupKey,
   parseBackup,
   restoreBackup,
+  RestoreWriteError,
   serializeBackup,
 } from "@/lib/data/backup";
 import { INTRO_KINDS, introMarkKey } from "@/lib/comics/intro";
@@ -564,5 +565,128 @@ describe("a backup whose data is damaged inside", () => {
     expect(parsed.skipped).toEqual([]);
     restoreBackup(parsed.backup, localStorage);
     expect(localStorage.getItem(WS)).toBeNull();
+  });
+});
+
+/**
+ * A restore that doesn't fit (audit DATA-03). It removed and wrote key by
+ * key with nothing to fall back on, so a write that failed part way (storage
+ * full) left this browser half old, half new, and the open page, never
+ * reloaded, then saved its old state over part of it. Now every key it
+ * touched goes back as it was, and it says so.
+ */
+describe("a restore whose write fails part way", () => {
+  const WS = "agile-toolkit:workspace";
+  const THEME = "ae-theme";
+  const RETRO = "agile-toolkit:retro";
+  const NEW = "agile-toolkit:new";
+  const OLD: Record<string, string> = {
+    [WS]: '{"state":{"teamName":"Current"},"version":1}',
+    [THEME]: "light",
+    [RETRO]: '{"r":"old"}',
+  };
+  const NEXT: Record<string, string> = {
+    [NEW]: '{"n":1}',
+    [RETRO]: '{"r":"new"}',
+    [WS]: '{"state":{"teamName":"Incoming"},"version":1}',
+  };
+  const file = (keys: Record<string, string>) =>
+    JSON.stringify({ format: "agile-toolkit-backup", version: 1, createdAt: "", keys });
+  const held = () => {
+    const out: Record<string, string> = {};
+    for (const key of [WS, THEME, RETRO, NEW]) {
+      const value = localStorage.getItem(key);
+      if (value !== null) out[key] = value;
+    }
+    return out;
+  };
+
+  /** Make the `n`th write from now on fail, or every one from it on. */
+  function failWrite(n: number, { andAfter = false } = {}) {
+    const real = Storage.prototype.setItem;
+    let count = 0;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string
+    ) {
+      count++;
+      if (count === n || (andAfter && count > n)) {
+        throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+      }
+      return real.call(this, key, value);
+    });
+  }
+
+  beforeEach(() => {
+    for (const [key, value] of Object.entries(OLD)) localStorage.setItem(key, value);
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([1, 2, 3])("puts everything back as it was when write %i fails", (n) => {
+    const parsed = parseBackup(file(NEXT));
+    if (!parsed.ok) throw new Error(parsed.error);
+    failWrite(n);
+    let thrown: unknown;
+    try {
+      restoreBackup(parsed.backup, localStorage);
+    } catch (err) {
+      thrown = err;
+    }
+    vi.restoreAllMocks();
+    expect(thrown).toBeInstanceOf(RestoreWriteError);
+    expect((thrown as RestoreWriteError).intact).toBe(true);
+    expect((thrown as RestoreWriteError).cause).toMatchObject({ name: "QuotaExceededError" });
+    expect(held()).toEqual(OLD);
+  });
+
+  it("says so when not everything could go back", () => {
+    const parsed = parseBackup(file(NEXT));
+    if (!parsed.ok) throw new Error(parsed.error);
+    failWrite(2, { andAfter: true });
+    let thrown: unknown;
+    try {
+      restoreBackup(parsed.backup, localStorage);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(RestoreWriteError);
+    expect((thrown as RestoreWriteError).intact).toBe(false);
+  });
+
+  it("puts everything back when the browser's real storage fills up", () => {
+    const pad = (n: number) => "x".repeat(n);
+    localStorage.clear();
+    // The Activity inbox is never in a backup, and a restore leaves it alone.
+    localStorage.setItem("agile-toolkit:activity", JSON.stringify({ rows: pad(2_200_000) }));
+    localStorage.setItem(WS, JSON.stringify({ state: { notes: pad(200_000) }, version: 1 }));
+    localStorage.setItem(RETRO, '{"r":"old"}');
+    const all = () => {
+      const out: Record<string, string | null> = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)!;
+        out[key] = localStorage.getItem(key);
+      }
+      return out;
+    };
+    const before = all();
+    const parsed = parseBackup(
+      file({
+        "agile-toolkit:canvas": JSON.stringify({ state: { boards: pad(1_000_000) }, version: 0 }),
+        [RETRO]: '{"r":"new"}',
+        [WS]: JSON.stringify({ state: { notes: pad(2_000_000) }, version: 1 }),
+      })
+    );
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(() => restoreBackup(parsed.backup, localStorage)).toThrow(RestoreWriteError);
+    expect(all()).toEqual(before);
+  });
+
+  it("a restore that fits still writes everything (control)", () => {
+    const parsed = parseBackup(file(NEXT));
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(restoreBackup(parsed.backup, localStorage)).toEqual({ written: 3, removed: 1 });
+    expect(held()).toEqual(NEXT);
   });
 });

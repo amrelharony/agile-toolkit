@@ -296,32 +296,116 @@ export function parseBackup(text: string): ParseResult {
 }
 
 /**
+ * A restore whose write to this browser failed. `intact`: every key it
+ * touched went back as it was, so this browser holds what it held before.
+ * Otherwise some keys may hold the backup's value and others the old one.
+ */
+export class RestoreWriteError extends Error {
+  readonly intact: boolean;
+
+  constructor(intact: boolean, cause: unknown) {
+    super(
+      intact
+        ? "Writing the backup to this browser failed; nothing was changed."
+        : "Writing the backup to this browser failed, and not every key went back as it was.",
+      { cause }
+    );
+    this.name = "RestoreWriteError";
+    this.intact = intact;
+  }
+}
+
+/**
  * Replace this browser's toolkit data with the backup's. Keys the backup
  * doesn't have are removed, so the result matches the backed-up browser
  * (KEPT_WHEN_MISSING aside), unless the file is partial: then only the keys
  * it holds change. Keys whose value in the file can't be read (`unreadable`)
  * keep this browser's copy. Excluded keys (API keys, identity, sync state)
  * are left alone. The caller must reload afterwards so in-memory stores pick
- * the data up. What a lazily loaded module holds is forgotten first (today
- * Amr's mind), so it isn't saved over the restored data before that reload.
+ * the data up. What a lazily loaded module holds (today Amr's mind) is
+ * forgotten once the data is written, so it isn't saved over it before that
+ * reload.
+ *
+ * All or nothing: when a write fails part way (storage full, most likely),
+ * every key it touched is put back as it was and RestoreWriteError is
+ * thrown. The page, which isn't reloaded then, still matches its storage.
  */
 export function restoreBackup(
   backup: BackupFileV1,
   storage: Storage = window.localStorage
 ): { written: number; removed: number } {
-  forgetLocalDataInMemory("restored");
   const kept = new Set([...KEPT_WHEN_MISSING, ...(backup.unreadable ?? [])]);
-  let removed = 0;
-  for (const key of backup.partial ? [] : listKeys(storage)) {
-    if (!(key in backup.keys) && !kept.has(key)) {
-      storage.removeItem(key);
-      removed++;
+  // Every key this may touch, as it is now. Read before anything changes:
+  // storage that can't be read fails here, with nothing changed.
+  let present: string[];
+  const before = new Map<string, string>();
+  try {
+    present = listKeys(storage);
+    for (const key of Array.from(new Set([...present, ...Object.keys(backup.keys)]))) {
+      const value = storage.getItem(key);
+      if (value !== null) before.set(key, value);
     }
+  } catch (err) {
+    throw new RestoreWriteError(true, err);
   }
+  const touched: string[] = [];
+  let removed = 0;
   let written = 0;
-  for (const [key, value] of Object.entries(backup.keys)) {
-    storage.setItem(key, value);
-    written++;
+  try {
+    for (const key of backup.partial ? [] : present) {
+      if (!(key in backup.keys) && !kept.has(key)) {
+        touched.push(key);
+        storage.removeItem(key);
+        removed++;
+      }
+    }
+    for (const [key, value] of Object.entries(backup.keys)) {
+      touched.push(key);
+      storage.setItem(key, value);
+      written++;
+    }
+  } catch (err) {
+    throw new RestoreWriteError(putBack(storage, touched, before), err);
   }
+  forgetLocalDataInMemory("restored");
   return { written, removed };
+}
+
+/**
+ * Put each of `touched` back as `before` has it. Never by removing a key
+ * that had a value, which a failed write could then lose: the keys the
+ * restore added are removed, then each changed key's old value is written
+ * over its new one, the ones that shrink first. Together they take the
+ * space they took before the restore, so they fit again. A key whose write
+ * failed still holds its old value and is left as it is. Whether all of
+ * them went back.
+ */
+function putBack(
+  storage: Storage,
+  touched: readonly string[],
+  before: ReadonlyMap<string, string>
+): boolean {
+  let intact = true;
+  const attempt = (fn: () => void) => {
+    try {
+      fn();
+    } catch {
+      intact = false;
+    }
+  };
+  const changed: Array<{ key: string; value: string; growth: number }> = [];
+  for (const key of touched) {
+    const value = before.get(key);
+    if (value === undefined) {
+      attempt(() => storage.removeItem(key));
+      continue;
+    }
+    attempt(() => {
+      const now = storage.getItem(key);
+      if (now !== value) changed.push({ key, value, growth: value.length - (now?.length ?? 0) });
+    });
+  }
+  changed.sort((a, b) => a.growth - b.growth);
+  for (const { key, value } of changed) attempt(() => storage.setItem(key, value));
+  return intact;
 }

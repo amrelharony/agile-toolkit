@@ -484,4 +484,30 @@ describe("YourDataDialog: restoring a backup", () => {
       { partial: false, unreadable: [WS] }
     );
   });
+
+  it("for a visitor, says so and changes nothing when this browser can't fit the backup", async () => {
+    h.auth = null;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const confirm = await pickBackup();
+    const real = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string
+    ) {
+      // The backup's workspace doesn't fit; putting the old one back does.
+      if (value.includes("Backup team")) {
+        throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+      }
+      return real.call(this, key, value);
+    });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This browser couldn't save the backup, perhaps because its storage is full, so nothing was changed. Free up space, then restore the file again."
+    );
+    expect(storedTeam()).toBe("Current team");
+    expect(h.announced).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: "Replace this browser's data?" })).toBeNull();
+  });
 });

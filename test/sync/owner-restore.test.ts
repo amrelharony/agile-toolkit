@@ -1314,9 +1314,10 @@ describe("after a whole restore, the reload keeps what another device changed be
   describe("when this browser couldn't take all of it", () => {
     const PEER_FIRST = ["Backup revived", "Backup s2", "Backup s3", "Peer after restore"];
 
-    it("after the workspace was written: stores the record all the same, and keeps an edit another device made before the reload", async () => {
+    it("after the workspace was written: puts it back, stores the record all the same, and keeps an edit another device made before the reload", async () => {
       const { cloud, page } = await restoredWhole({ write: "afterWorkspace" });
-      expect(storedTitles()).toEqual(["Backup revived", ...BACKUP_THREE]);
+      // A write that fails part way puts every key back as it was (audit DATA-03).
+      expect(storedTitles()).toEqual(["Cloud only", "Cloud s1", "Cloud s2", "Cloud s3"]);
       const hash = (title: string) => page.hashEntityJson(JSON.stringify(story("s1", title)));
       expect(baselineHashes("s1")).toEqual([hash("Backup s1"), hash("Cloud s1")]);
       cloud.putEntity("s1", story("s1", "Peer after restore"));

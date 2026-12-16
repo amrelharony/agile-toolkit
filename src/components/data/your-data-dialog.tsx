@@ -17,6 +17,7 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import {
   parseBackup,
   restoreBackup,
+  RestoreWriteError,
   type BackupFileV1,
   type SkippedEntry,
 } from "@/lib/data/backup";
@@ -69,6 +70,12 @@ const RESTORE_SYNC_PAUSED =
   "Cloud sync is paused until you choose what to do with work created while signed out, so nothing was restored.";
 /** The account took the backup, then writing this browser failed (storage full, most likely). */
 const RESTORE_BROWSER_FAILED = `Your account has the backup now, but this browser couldn't save it, perhaps because its storage is full. Free up space, then restore the file again. ${RESTORE_HELD}`;
+/** A visitor's restore that didn't fit: every key it wrote went back as it was. */
+const RESTORE_HERE_FAILED =
+  "This browser couldn't save the backup, perhaps because its storage is full, so nothing was changed. Free up space, then restore the file again.";
+/** The same, when not every key could be put back. */
+const RESTORE_HERE_MIXED =
+  "This browser couldn't save the backup, perhaps because its storage is full, and couldn't put everything back as it was: some of your data may be the backup's and some what was here. Free up space, then restore the file again.";
 
 /**
  * Write the backup into this browser, tell other tabs, and reload. For the
@@ -77,9 +84,11 @@ const RESTORE_BROWSER_FAILED = `Your account has the backup now, but this browse
  * (restore-account.ts). Stored before the reload, it keeps the reloaded page
  * from taking the restored copies for edits made here and sending them over
  * whatever another device changed since. It is stored when the write fails
- * part way too: the workspace may be written by then, and the record counts
- * the copies from before the restore as clean as well, so it holds for
- * whichever this browser ends up with.
+ * part way too: restoreBackup puts every key back then, but one may not
+ * have gone back, and the record counts the copies from before the restore
+ * as clean as well, so it holds for whichever this browser ends up with.
+ * A failed write throws (RestoreWriteError), with nothing announced and no
+ * reload.
  */
 function replaceHere(backup: BackupFileV1, { owner = false }: { owner?: boolean } = {}): void {
   try {
@@ -278,7 +287,16 @@ export function YourDataDialog({
       return;
     }
     if (!isOwner) {
-      replaceHere(backup);
+      try {
+        replaceHere(backup);
+      } catch (err) {
+        // Nothing announced and no reload: this page still matches its storage.
+        // eslint-disable-next-line no-console
+        console.warn("[backup] writing the backup to this browser failed", err);
+        showError(
+          err instanceof RestoreWriteError && !err.intact ? RESTORE_HERE_MIXED : RESTORE_HERE_FAILED
+        );
+      }
       return;
     }
     // Checked again: sync may have started waiting on that answer since the file was picked.
