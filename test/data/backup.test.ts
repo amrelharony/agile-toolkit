@@ -447,6 +447,21 @@ describe("toolkit backup", () => {
     ).toBe(false);
   });
 
+  it("says a file is from a newer toolkit only when its format number is higher", () => {
+    const error = (version: unknown) => {
+      const parsed = parseBackup(
+        JSON.stringify({ format: "agile-toolkit-backup", version, keys: {} })
+      );
+      return parsed.ok ? null : parsed.error;
+    };
+    expect(error(99)).toBe("This backup is from a newer version of the toolkit (format 99).");
+    expect(error(0)).toBe("This backup's format (0) isn't one the toolkit can read.");
+    expect(error("1")).toBe("This backup's format (1) isn't one the toolkit can read.");
+    expect(error(1.5)).toBe("This backup's format (1.5) isn't one the toolkit can read.");
+    expect(error(undefined)).toBe("This backup is damaged: it doesn't say which format it is in.");
+    expect(error(null)).toBe("This backup is damaged: it doesn't say which format it is in.");
+  });
+
   it("drops foreign keys, secrets and prototype-polluting payloads", () => {
     const text = JSON.stringify({
       format: "agile-toolkit-backup",

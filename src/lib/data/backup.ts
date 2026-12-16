@@ -234,6 +234,17 @@ function readValue(key: string, value: unknown): string | null {
   }
 }
 
+/** Why a file whose format isn't this one can't be read: only a higher number is from a newer toolkit. */
+function versionError(version: unknown): string {
+  if (typeof version === "number" && Number.isInteger(version) && version > BACKUP_VERSION) {
+    return `This backup is from a newer version of the toolkit (format ${version}).`;
+  }
+  if (version === undefined || version === null) {
+    return "This backup is damaged: it doesn't say which format it is in.";
+  }
+  return `This backup's format (${String(version)}) isn't one the toolkit can read.`;
+}
+
 /** Validate a file the user picked. Never throws. */
 export function parseBackup(text: string): ParseResult {
   if (text.length > MAX_BACKUP_BYTES) {
@@ -249,12 +260,7 @@ export function parseBackup(text: string): ParseResult {
   if (!obj || typeof obj !== "object" || obj.format !== BACKUP_FORMAT) {
     return { ok: false, error: "This file isn't an Agile Toolkit backup." };
   }
-  if (obj.version !== BACKUP_VERSION) {
-    return {
-      ok: false,
-      error: `This backup is from a newer version of the toolkit (format ${String(obj.version)}).`,
-    };
-  }
+  if (obj.version !== BACKUP_VERSION) return { ok: false, error: versionError(obj.version) };
   if (!obj.keys || typeof obj.keys !== "object" || Array.isArray(obj.keys)) {
     return { ok: false, error: "This backup is damaged: it has no data section." };
   }
