@@ -324,8 +324,8 @@ export const GUIDES: ToolGuide[] = [
       "Before changing an embedding model, which means re-embedding every collection that uses it.",
     ],
     steps: [
-      "Under Add collection, enter the Collection name and Embedding model; both are required.",
-      "Add the Dimension (the vector size the model produces), Doc count, Refresh cadence (e.g. nightly) and Owner, then click Add.",
+      "Under Add collection, enter the Collection name, Embedding model and Dimension (the vector size the model produces, a whole number above 0, e.g. 1536); all three are required.",
+      "Add the Doc count, Refresh cadence (e.g. nightly) and Owner if you know them, then click Add.",
       "Review the Collections table monthly. To update a row, remove it and add it again.",
       "Remove collections nobody uses anymore, after checking with the owner.",
     ],
