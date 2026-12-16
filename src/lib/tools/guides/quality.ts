@@ -149,7 +149,7 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Under Add shift, enter the Person, Start date and End date for each rotation slot, with handover notes if useful.",
       "Set Expected pages per week as the team's agreed baseline load.",
-      "Each time someone is paged, use Log a page: pick the Severity and note what fired. The page goes to the shift covering today.",
+      "Each time someone is paged, use Log a page: pick the Severity and note what fired. The page goes to the shift covering today; when shifts overlap, pick who took it (the newest shift is preselected).",
       "Read the Rotation calendar (burnout heatmap): each shift is colored by its pages per 7 days on call, so a short shift and a long one compare fairly.",
       "Each month, review Per-person paging stats and the Paging frequency by week chart, then rebalance shifts or fix noisy alerts.",
     ],

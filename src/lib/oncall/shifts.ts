@@ -1,9 +1,10 @@
 /**
  * On-Call Roster — which shift is on call at a moment. The page's Log page
- * credits a page to the shift on call now, and the agent's
- * `tool.oncall_roster.log_page` credits a page only to a shift on call at
- * the page's time, both by these rules, so neither can put a page on a shift
- * that wasn't on call when it fired. Over MCP, where the clock is the
+ * credits a page to a shift on call now (the user picks when shifts
+ * overlap), and the agent's `tool.oncall_roster.log_page` credits a page
+ * only to a shift on call at the page's time, both by these rules, so
+ * neither can put a page on a shift that wasn't on call when it fired. Over
+ * MCP, where the clock is the
  * server's, a time that names its offset is judged on the date written in it
  * ({@link writtenDate}, {@link shiftsOnCallOn}).
  */
@@ -78,14 +79,23 @@ export function shiftsOnCallOn<S extends ShiftWindow>(shifts: readonly S[], date
 }
 
 /**
- * Which of the shifts on call when a page fired it is credited to. For
- * overlapping shifts (handover days), the newest start wins so a hand-over
- * to the next shift is reflected immediately; on equal starts, the one added
- * first.
+ * The shifts on call ranked as {@link creditedShift} picks: the newest start
+ * first, on equal starts the one added first. The page's Log page lists
+ * overlapping shifts in this order, the first one preselected.
+ */
+export function rankedOnCall<S extends ShiftWindow>(onCall: readonly S[]): S[] {
+  return [...onCall].sort((a, b) => b.startDate.localeCompare(a.startDate));
+}
+
+/**
+ * Which of the shifts on call when a page fired it is credited to when no
+ * one names a shift. For overlapping shifts (handover days), the newest
+ * start wins so a hand-over to the next shift is reflected immediately; on
+ * equal starts, the one added first. The page preselects it and lets the
+ * user pick another shift on call.
  */
 export function creditedShift<S extends ShiftWindow>(onCall: readonly S[]): S | null {
-  if (onCall.length === 0) return null;
-  return [...onCall].sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+  return rankedOnCall(onCall)[0] ?? null;
 }
 
 /** The shift a page at `ts` is credited to (see {@link creditedShift}). */
