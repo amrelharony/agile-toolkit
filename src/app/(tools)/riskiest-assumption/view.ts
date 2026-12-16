@@ -90,8 +90,13 @@ export interface CanvasView {
   tested: Assumption[];
   /** Ranked only: an unrated or tested assumption isn't placed. */
   quadrants: Record<Quadrant, Assumption[]>;
-  /** Ranked, rated risk 4 or 5, and with no test yet: untested, and no hypothesis testing it. */
+  /**
+   * Ranked, rated risk 4 or 5, and with no test yet: untested, and no
+   * hypothesis running on it. A drafted hypothesis isn't a test yet.
+   */
   untestedRisky: number;
+  /** Of those, the ones whose hypothesis is drafted: awaiting a test plan. */
+  awaitingPlan: number;
 }
 
 export function canvasView(assumptions: readonly Assumption[], hypotheses: Hypotheses): CanvasView {
@@ -106,14 +111,22 @@ export function canvasView(assumptions: readonly Assumption[], hypotheses: Hypot
     const q = quadrantOf(r.assumption);
     if (q) quadrants[q].push(r.assumption);
   }
-  // One whose hypothesis is running is being tested, whatever its own status says.
-  const untestedRisky = ranked.filter(
-    (r) =>
-      r.assumption.status === "untested" &&
-      linkedTest(r.assumption.sentTo, hypotheses).state === "none" &&
-      (ratingOf(r.assumption.riskLevel) ?? 0) >= 4
-  ).length;
-  return { ranked, unrated, tested, quadrants, untestedRisky };
+  // One whose hypothesis is running is being tested, whatever its own status
+  // says; a drafted one still waits for its test plan, so it isn't yet.
+  const notRunning = ranked
+    .filter(
+      (r) => r.assumption.status === "untested" && (ratingOf(r.assumption.riskLevel) ?? 0) >= 4
+    )
+    .map((r) => linkedTest(r.assumption.sentTo, hypotheses))
+    .filter((t) => t.state === "none" || (t.state === "testing" && t.status === "drafted"));
+  return {
+    ranked,
+    unrated,
+    tested,
+    quadrants,
+    untestedRisky: notRunning.length,
+    awaitingPlan: notRunning.filter((t) => t.state === "testing").length,
+  };
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
