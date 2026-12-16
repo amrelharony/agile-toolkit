@@ -20,6 +20,7 @@
 
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import { reportStorageWriteFailure, reportStorageWriteSuccess } from "./storage-health";
 
 export interface KudosSettings {
   aiSentiment: boolean;
@@ -75,15 +76,19 @@ export const useKudosSettingsStore = create<KudosSettings & Actions>()(
           setItem: (k, v) => {
             try {
               localStorage.setItem(k, v);
+              reportStorageWriteSuccess(k);
             } catch {
-              /* quota / private mode — keep in memory */
+              // Quota / private mode: kept in memory, and held for the
+              // storage banner's backup.
+              reportStorageWriteFailure(k, v);
             }
           },
           removeItem: (k) => {
             try {
               localStorage.removeItem(k);
+              reportStorageWriteSuccess(k);
             } catch {
-              /* swallow */
+              reportStorageWriteFailure(k, null);
             }
           },
         };

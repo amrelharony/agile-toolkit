@@ -6,7 +6,8 @@
  * blocked the click threw and no file came at all.
  *
  * Real modules: the workspace store, the Team Mixer store
- * (createPersistedStore), usePersisted, the banner and the backup code.
+ * (createPersistedStore), usePersisted, the history and kudos settings
+ * stores (each with its own storage wrapper), the banner and the backup code.
  * Mocked: file-saver (to read the file), the sync registry (network side),
  * and the storage failures themselves.
  */
@@ -24,6 +25,9 @@ import { saveAs } from "file-saver";
 import { StorageHealthBanner } from "@/components/data/storage-health-banner";
 import { collectBackup, parseBackup, restoreBackup } from "@/lib/data/backup";
 import { downloadBackup } from "@/lib/data/download-backup";
+import { useHistoryStore } from "@/lib/history/history-store";
+import type { HistoryEvent } from "@/lib/history/types";
+import { useKudosSettingsStore } from "@/lib/stores/kudos-settings-store";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import {
   reportStorageWriteSuccess,
@@ -40,6 +44,8 @@ import { toast } from "@/lib/utils/toast";
 const WS = "agile-toolkit:workspace";
 const MIXER = "agile-toolkit:team-mixer";
 const NOTES = "agile-toolkit:backup-test-notes";
+const HISTORY = "agile-toolkit:history";
+const KUDOS_SETTINGS = "agile-toolkit:kudos-settings";
 /** Fired by recordBackup: the download counted as the last backup. */
 const RECORDED = "agile-toolkit:backup-recorded";
 
@@ -101,7 +107,27 @@ beforeAll(async () => {
   localStorage.clear();
   await useWorkspaceStore.persist.rehydrate();
   await loadMixer();
+  await useHistoryStore.persist.rehydrate();
+  await useKudosSettingsStore.persist.rehydrate();
 });
+
+/** One history event, as a tool logs it. */
+const historyEvent = (id: string) =>
+  ({
+    id,
+    clientEventId: id,
+    clientId: "c1",
+    toolRunId: "r1",
+    userId: null,
+    toolId: "retro",
+    action: "card_added",
+    payload: {},
+    isMilestone: false,
+    occurredAt: new Date().toISOString(),
+  }) as unknown as HistoryEvent;
+
+const eventIds = (file: BackupFile) =>
+  (stateOf(file, HISTORY).events as HistoryEvent[]).map((e) => e.id);
 
 beforeEach(() => {
   vi.mocked(saveAs).mockClear();
@@ -183,6 +209,36 @@ describe("the backup when writes fail", () => {
     failing.mockRestore();
     storage?.removeItem("agile-toolkit:retro");
     expect(collectBackup().keys).not.toHaveProperty("agile-toolkit:retro");
+  });
+
+  it("holds the history and the kudos settings that didn't save", async () => {
+    useHistoryStore.getState().addEvent(historyEvent("saved-event"));
+    failWritesTo(HISTORY, KUDOS_SETTINGS);
+    // The history store drops its oldest events and tries again; that fails too.
+    useHistoryStore.getState().addEvent(historyEvent("unsaved-event"));
+    useKudosSettingsStore.getState().setAiSentiment(false);
+    expect(useStorageHealth.getState().writeFailed).toBe(true);
+    expect(localStorage.getItem(HISTORY)).not.toContain("unsaved-event");
+
+    downloadBackup();
+    const file = await lastFile();
+    expect(eventIds(file)).toEqual(expect.arrayContaining(["saved-event", "unsaved-event"]));
+    expect(stateOf(file, KUDOS_SETTINGS).aiSentiment).toBe(false);
+  });
+
+  it("lets the history's save without its oldest events win over the value held back", async () => {
+    const failing = failWritesTo(HISTORY);
+    useHistoryStore.getState().addEvent(historyEvent("held-event"));
+    expect(unsavedStorageValues().has(HISTORY)).toBe(true);
+    failing.mockRestore();
+
+    // Full once more: the first write fails and the retry, lighter, goes through.
+    vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    useHistoryStore.getState().addEvent(historyEvent("after-event"));
+    expect(unsavedStorageValues().has(HISTORY)).toBe(false);
+    expect(localStorage.getItem(HISTORY)).not.toBeNull();
   });
 
   it("keeps out what never belongs in a backup, held back or not", () => {
