@@ -15,6 +15,8 @@ import { EMPTY_GUESTBOOK_DRAFT } from "@/lib/comics/guestbook";
 import { EMPTY_LICENCE_DRAFT } from "@/lib/comics/licence";
 import { getToolById } from "@/lib/constants/tools";
 import { PROVIDER_IDS, PROVIDER_META } from "@/lib/llm/registry";
+import { DEFAULT_MIN_N, presetMinN } from "@/lib/quick-vote/draft";
+import { QUICK_VOTE_PRESETS } from "@/lib/quick-vote/presets";
 import { ROOM_LENDERS, VISITOR_LIMITS, VISITOR_TOOLS } from "@/lib/realtime/visitor-rooms";
 import { CSP_HOSTS, cspDirective } from "@/lib/site/csp.mjs";
 import {
@@ -280,6 +282,71 @@ describe("each row, against the site", () => {
     expect(runbook).toContain(
       "(vote rounds, wall rooms and quiz rooms have their own text, below)"
     );
+  });
+
+  it("the RUNBOOK counts anonymous rounds from paper, naming only rounds whose count entry asks for it", () => {
+    // "Turning it off" under the vote rounds: count entry keeps working, an
+    // anonymous round is never a show of hands, and every round it names as
+    // asking for paper passes the kit's paperOnly. Psych Safety's page does
+    // only once PR #301 lands, so until then naming it in that list fails.
+    const runbook = read("RUNBOOK.md");
+    const votes = runbook.slice(runbook.indexOf("\n### Live vote rounds"));
+    const off = votes.split("\n").find((l) => l.startsWith("**Turning it off:**")) ?? "";
+    expect(off).not.toMatch(/count hands or collect paper answers, then type the totals/i);
+    expect(off).toContain("Hands or paper answers are for open votes only.");
+    expect(off).toContain(
+      "Psych Safety's rounds are anonymous too: count them from slips as well."
+    );
+    const list =
+      /An anonymous round is counted from paper slips, never a show of hands: the count entry of (.+?) asks for paper only\./.exec(
+        off
+      )?.[1];
+    expect(list, "the rounds whose count entry asks for paper").toBeDefined();
+    const named = (list ?? "")
+      .replace(/ \([^)]*\)/g, "")
+      .split(/, (?:and )?/)
+      .filter(Boolean);
+    const tool = (file: string) => path.join("src", "app", "(tools)", file);
+    const asks: Record<string, [file: string, ...says: RegExp[]]> = {
+      "Health Check": [tool("health-check/health-check-client.tsx"), /\bpaperOnly\b/],
+      "Mood Tracker": [tool("mood-tracker/mood-tracker-client.tsx"), /\bpaperOnly\b/],
+      "Psych Safety": [tool("psych-safety/psych-safety-client.tsx"), /\bpaperOnly\b/],
+      Kano: [tool("kano-model/kano-model-client.tsx"), /\bpaperOnly\b/],
+      "Buy-a-Feature": [tool("buy-a-feature/buy-a-feature-client.tsx"), /\bpaperOnly\b/],
+      "the $100 Test": [
+        tool("hundred-dollar-test/hundred-dollar-test-client.tsx"),
+        /\bpaperOnly\b/,
+      ],
+      "the Community of Practice Kit's pulse": [
+        tool("community-of-practice/pulse-room.tsx"),
+        /\bpaperOnly\b/,
+      ],
+      "Liberating Structures' STAR": [
+        tool("liberating-structures/run-rooms.tsx"),
+        /const sensitive = kind === "rating";/,
+        /paperOnly=\{sensitive\}/,
+      ],
+      "Quick Vote's safety check and ESVP": [
+        tool("quick-vote/run-round.tsx"),
+        /const anonymous = formatMinN > DEFAULT_MIN_N;/,
+        /paperOnly: anonymous,/,
+      ],
+      "the sensitive checks": [
+        path.join("src", "components", "assessments", "run-panel.tsx"),
+        /const sensitive = active\.instrument\.sensitive === true;/,
+        /paperOnly=\{sensitive\}/,
+      ],
+    };
+    expect(named.length).toBeGreaterThan(0);
+    for (const name of named) {
+      expect(Object.keys(asks), `"${name}" is a round this test knows`).toContain(name);
+      const [file, ...says] = asks[name];
+      for (const pattern of says) expect(read(file), `${name}: ${file}`).toMatch(pattern);
+    }
+    // Quick Vote's anonymous formats are exactly the two with a raised floor.
+    expect(
+      QUICK_VOTE_PRESETS.filter((p) => presetMinN(p) > DEFAULT_MIN_N).map((p) => p.name)
+    ).toEqual(["ESVP", "Safety check"]);
   });
 
   it("AI with your own key: the providers by the names AI settings gives them", () => {
