@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -183,52 +184,55 @@ export function StaceyMatrixClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="Plot item" icon={Plus}>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Item / problem"
-              aria-label="Item or problem"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            <Input
-              type="number"
-              step="0.05"
-              min="0"
-              max="1"
-              placeholder="Agreement 0-1"
-              aria-label="Agreement (0–1)"
-              value={agreement}
-              onChange={(e) => setAgreement(e.target.value)}
-              aria-invalid={errors.agreement ? true : undefined}
-              aria-describedby={errors.agreement ? `${errorId}-agreement` : undefined}
-            />
-            <Input
-              type="number"
-              step="0.05"
-              min="0"
-              max="1"
-              placeholder="Certainty 0-1"
-              aria-label="Certainty (0–1)"
-              value={certainty}
-              onChange={(e) => setCertainty(e.target.value)}
-              aria-invalid={errors.certainty ? true : undefined}
-              aria-describedby={errors.certainty ? `${errorId}-certainty` : undefined}
-            />
-          </div>
-          {errors.agreement && (
-            <p id={`${errorId}-agreement`} className="mt-1 text-xs text-danger" role="alert">
-              Agreement: {errors.agreement}
-            </p>
-          )}
-          {errors.certainty && (
-            <p id={`${errorId}-certainty`} className="mt-1 text-xs text-danger" role="alert">
-              Certainty: {errors.certainty}
-            </p>
-          )}
-          <Button onClick={add} className="mt-3 gap-1">
-            <Plus className="w-4 h-4" />
-            Plot
-          </Button>
+          {/* Disabled until hydration: values typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <Input
+                placeholder="Item / problem"
+                aria-label="Item or problem"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+              <Input
+                type="number"
+                step="0.05"
+                min="0"
+                max="1"
+                placeholder="Agreement 0-1"
+                aria-label="Agreement (0–1)"
+                value={agreement}
+                onChange={(e) => setAgreement(e.target.value)}
+                aria-invalid={errors.agreement ? true : undefined}
+                aria-describedby={errors.agreement ? `${errorId}-agreement` : undefined}
+              />
+              <Input
+                type="number"
+                step="0.05"
+                min="0"
+                max="1"
+                placeholder="Certainty 0-1"
+                aria-label="Certainty (0–1)"
+                value={certainty}
+                onChange={(e) => setCertainty(e.target.value)}
+                aria-invalid={errors.certainty ? true : undefined}
+                aria-describedby={errors.certainty ? `${errorId}-certainty` : undefined}
+              />
+            </div>
+            {errors.agreement && (
+              <p id={`${errorId}-agreement`} className="mt-1 text-xs text-danger" role="alert">
+                Agreement: {errors.agreement}
+              </p>
+            )}
+            {errors.certainty && (
+              <p id={`${errorId}-certainty`} className="mt-1 text-xs text-danger" role="alert">
+                Certainty: {errors.certainty}
+              </p>
+            )}
+            <Button onClick={add} className="mt-3 gap-1">
+              <Plus className="w-4 h-4" />
+              Plot
+            </Button>
+          </ReadyFieldset>
         </SectionCard>
 
         {scatter.length > 0 && (

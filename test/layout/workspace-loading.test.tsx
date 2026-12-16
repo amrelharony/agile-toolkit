@@ -51,6 +51,7 @@ import { RefinementClient } from "@/app/(tools)/refinement/refinement-client";
 import { TeamClient } from "@/app/(meta)/team/team-client";
 import { CycleTimeClient } from "@/app/(tools)/cycle-time/cycle-time-client";
 import { CFDClient } from "@/app/(tools)/cumulative-flow/cfd-client";
+import { AbCalculatorClient } from "@/app/(tools)/ab-calculator/ab-calculator-client";
 
 /** The first HTML's status placeholder, parsed back into the DOM. */
 function serverStatus(ui: ReactElement): HTMLElement {
@@ -192,6 +193,14 @@ describe("pre-hydration placeholders reserve the tool's room", () => {
     // Short until the boards load: the phone-only reserve.
     expect(status).toHaveClass(WORKSPACE_LOADING_RESERVE);
     expect(status).not.toHaveClass(WORKSPACE_LOADING_RESERVE_TALL);
+  });
+
+  it("the A/B Calculator, whose one-line card shifted Related tools by 0.25 on phones", () => {
+    const status = serverStatus(<AbCalculatorClient />);
+    expect(status).toHaveTextContent("Loading the A/B tests…");
+    // The calculator, save form, guide and list fill more than any first
+    // screen: a phone screen's reserve, and a full screen from md up.
+    expect(status).toHaveClass(WORKSPACE_LOADING_RESERVE, WORKSPACE_LOADING_RESERVE_TALL);
   });
 
   it("the Team page, capped near its empty state's height", () => {
