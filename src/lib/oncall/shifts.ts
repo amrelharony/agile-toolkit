@@ -50,15 +50,17 @@ export function shiftsOnCallAt<S extends ShiftWindow>(shifts: readonly S[], ts: 
 
 /**
  * An ISO date-time that names its offset: `YYYY-MM-DDTHH:MM[:SS[.sss]]`
- * then `Z` or `±HH:MM`. Group 1 is the date as written.
+ * then `Z` or `±HH:MM`, with a T or, as RFC 3339 allows, one space between
+ * the date and the time. Group 1 is the date as written.
  */
 const ZONED_ISO =
-  /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
+  /^(\d{4}-\d{2}-\d{2})[T ](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i;
 
 /**
  * The calendar date `ts` is written on, when it names its offset:
- * `2026-05-07T18:00:00-08:00` is 7 May to whoever stamped it, though it is
- * 8 May in UTC. Null for any other string, or one that isn't a time.
+ * `2026-05-07T18:00:00-08:00` (or `2026-05-07 18:00:00-08:00`) is 7 May to
+ * whoever stamped it, though it is 8 May in UTC. Null for any other string,
+ * or one that isn't a time.
  */
 export function writtenDate(ts: string): string | null {
   const m = ZONED_ISO.exec(ts);
