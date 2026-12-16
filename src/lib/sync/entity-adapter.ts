@@ -247,7 +247,8 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     }
     // Build a merged view: take the live local entities (so unflushed
     // local writes survive) overlaid with any remote rows that are newer.
-    const localById = new Map(this.getEntities().map((e) => [e.id, e]));
+    const local = this.getEntities();
+    const localById = new Map(local.map((e) => [e.id, e]));
     const merged = new Map<string, T>(localById);
     // Remember each live remote row's serialisation — the lastPushed rebuild
     // below must be seeded from what the SERVER holds, not from the merged
@@ -323,6 +324,9 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
           // pushed (which will then advance lastPushed).
           continue;
         }
+        // DATA-11: the server holds this very copy, perhaps with its keys in
+        // jsonb's order. Keep the local object, so nothing is written for it.
+        if (sameEntityJson(remoteJsonById.get(row.entity_id), localJson)) continue;
       }
       merged.set(row.entity_id, row.payload as T);
     }
@@ -336,7 +340,17 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
         merged.delete(id);
       });
     }
-    this.applyRemote(Array.from(merged.values()));
+    // DATA-11: write only when the merge changed something. Every focus, tab
+    // return and realtime reconnect pulls every collection (about 150), and
+    // each pull used to write its slice back even when nothing differed:
+    // a store notification, and a serialisation of the whole persisted
+    // workspace into localStorage, per collection. `merged` starts as the
+    // local objects, in their order, so an unchanged view is the same
+    // objects in the same order.
+    const next = Array.from(merged.values());
+    if (next.length !== local.length || next.some((e, i) => e !== local[i])) {
+      this.applyRemote(next);
+    }
     // DATA-07: what this tab now holds is the view a later delete is told
     // apart from (see lastSeenLiveIds).
     this.lastSeenLiveIds = new Set(merged.keys());
