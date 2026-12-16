@@ -284,7 +284,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record an anonymous team mood pulse, counted by hand: totals only, never who. Params: {date?: YYYY-MM-DD (default today; never a future day; pass the user's local date: over MCP the default is the server's (UTC) day, and the day after it is still accepted), counts: {1..5: how many picked each face}}. Needs at least 3 answers in all (as the page's count entry), so no one's mood can be singled out. Works in either mode. Returns {added: true, id, answers} or {added: false, reason}.",
+    "Record an anonymous team mood pulse, as the page's count entry takes it: counted from paper slips, never a show of hands, so nobody's face is seen; totals only, never who. Params: {date?: YYYY-MM-DD (default today; never a future day; pass the user's local date: over MCP the default is the server's (UTC) day, and the day after it is still accepted), counts: {1..5: how many picked each face}}. Needs at least 3 answers in all (as the page's count entry), so no one's mood can be singled out. Works in either mode. Returns {added: true, id, answers} or {added: false, reason}.",
   paramsSchema: pulseParams,
   handler: (params) => recordPulse(browserStore, params, false),
   mcpHandler: (params, ctx) => recordPulse(serverStore(ctx.userId), params, true),

@@ -86,13 +86,13 @@ describe("the pulse guides' count entry, as the panel shows it", () => {
 
   // Their rounds are anonymous, so the pages count them from paper slips:
   // so do the guides, never a show of hands.
-  it.each([["health-check", guide(CORE_GUIDES, "health-check")]])(
-    "%s asks for paper slips, never counted hands",
-    (_id, text) => {
-      expect(text).toMatch(/paper slips,? \(?never a show of hands/);
-      expect(text).not.toMatch(/count(ing)? hands/i);
-    }
-  );
+  it.each([
+    ["health-check", guide(CORE_GUIDES, "health-check")],
+    ["mood-tracker", guide(GUIDES, "mood-tracker")],
+  ])("%s asks for paper slips, never counted hands", (_id, text) => {
+    expect(text).toMatch(/paper slips,? \(?never a show of hands/);
+    expect(text).not.toMatch(/count(ing)? hands/i);
+  });
 
   it("live rounds available: Enter counts is a button beside Run a live round", async () => {
     renderPanel();

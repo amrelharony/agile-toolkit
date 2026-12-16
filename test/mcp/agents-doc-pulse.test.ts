@@ -191,6 +191,19 @@ describe("MCP-AGENTS.md: the pulse tools' minimums", () => {
     expect(MOOD).toContain(`at least ${MIN_SAMPLE.anonymous} answers`);
   });
 
+  it("Mood Tracker: an agent's pulse is counted from paper slips, never a show of hands", () => {
+    // The page's Anonymous pulse asks for paper slips: so do the verb and its doc.
+    expect(registry.get("tool.mood_tracker.record_pulse")?.description).toMatch(
+      /^Record an anonymous team mood pulse, as the page's count entry takes it: counted from paper slips, never a show of hands/
+    );
+    expect(MOOD).toMatch(/a pulse counted from paper slips, never a show of hands/);
+    const bullet = TEAM.split("\n").find((l) =>
+      l.startsWith("- **Vote rounds run in the browser.**")
+    );
+    expect(bullet).toMatch(/Agents record totals counted from paper slips, never a show of hands/);
+    expect(bullet).not.toMatch(/counted by hand/);
+  });
+
   it("Mood Tracker: list_state's average is its window's, not the sprint's", () => {
     // Same rule, different dates: a sprint that ended before the window.
     const day = (d: string, score: MoodEntry["score"], memberId: string): MoodEntry => ({
