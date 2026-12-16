@@ -34,7 +34,18 @@ vi.mock("@/lib/data/backup-meta", async (importOriginal) => ({
 import { YourDataDialog } from "@/components/data/your-data-dialog";
 import { syncEngine } from "@/lib/sync/engine";
 import { useOwnerSyncGateStore } from "@/lib/sync/owner-sync-gate";
-import { RESTORE_PARTLY, RESTORE_UNREADABLE } from "@/lib/sync/restore-account";
+import {
+  PAGE_SYNC_HELD,
+  RESTORE_HELD,
+  RESTORE_PARTLY,
+  RESTORE_UNREADABLE,
+} from "@/lib/sync/restore-account";
+
+/** Said with every message, and on its own, in a page a restore left stopped until the reload. */
+const HELD =
+  "Reload this page before you change anything on it. On the reload, your account's copy replaces changes made here, except workspace items added or edited here: those go to your account, over what the restore put there.";
+/** The owner's description there, instead of saying the work syncs. */
+const PAGE_HELD = "A restore changed your account, so this page has stopped syncing with it.";
 
 const COUNTS =
   "The comics and kudos pages do send anonymous counts: which printed piece brought you there, if any, and on a weekly story whether you opened and finished it, roughly how long you read, and your answers, love, share, retro hand-off or click on its tool.";
@@ -309,7 +320,7 @@ describe("YourDataDialog: restoring a backup", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Your account has the backup now, but this browser couldn't save it, perhaps because its storage is full. Free up space, then restore the file again. Until this page reloads, changes made on it won't reach your account."
+      `Your account has the backup now, but this browser couldn't save it, perhaps because its storage is full. Free up space, then restore the file again. ${HELD}`
     );
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.getByRole("button", { name: "Restore from file…" })).toBeEnabled();
@@ -318,8 +329,6 @@ describe("YourDataDialog: restoring a backup", () => {
     expect(h.remember).not.toHaveBeenCalled();
   });
 
-  const HELD = "Until this page reloads, changes made on it won't reach your account.";
-
   describe("in a page whose sync a restore left stopped until the reload", () => {
     beforeEach(() => {
       h.auth = OWNER;
@@ -327,18 +336,25 @@ describe("YourDataDialog: restoring a backup", () => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
     });
 
+    /** The dialog's one message, once it reads `text`. */
+    const alertSays = (text: string) =>
+      waitFor(() => expect(screen.getByRole("alert").textContent).toBe(text));
+
+    it("says what the reload does with changes made there", () => {
+      expect(RESTORE_HELD).toBe(HELD);
+      expect(PAGE_SYNC_HELD).toBe(PAGE_HELD);
+    });
+
     it("says so after whatever stopped the next try", async () => {
       h.toAccount.mockResolvedValue({ ok: false, error: RESTORE_UNREADABLE });
       const confirm = await pickBackup();
       fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
-      expect(await screen.findByRole("alert")).toHaveTextContent(
-        `Part of this backup can't be read, so nothing was restored. ${HELD}`
-      );
+      await alertSays(`Part of this backup can't be read, so nothing was restored. ${HELD}`);
     });
 
     it("says so when the file picked for the next try isn't a backup", async () => {
       openAndChoose("not a backup");
-      expect(await screen.findByRole("alert")).toHaveTextContent(HELD);
+      await alertSays(`This file isn't valid JSON. Choose a toolkit backup (.json). ${HELD}`);
       expect(screen.queryByRole("dialog", { name: "Replace this browser's data?" })).toBeNull();
     });
 
@@ -346,9 +362,39 @@ describe("YourDataDialog: restoring a backup", () => {
       h.toAccount.mockResolvedValue({ ok: false, error: RESTORE_PARTLY });
       const confirm = await pickBackup();
       fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
-      const alert = await screen.findByRole("alert");
-      expect(alert.textContent).toBe(RESTORE_PARTLY);
-      expect(alert.textContent?.split(HELD)).toHaveLength(2);
+      await alertSays(RESTORE_PARTLY);
+      expect(screen.getByRole("alert").textContent?.split(HELD)).toHaveLength(2);
+    });
+
+    it("says so whenever the dialog opens there, and never that the work syncs", () => {
+      render(<YourDataDialog open onOpenChange={() => {}} />);
+      expect(screen.getByRole("alert").textContent).toBe(HELD);
+      const dialog = screen.getByRole("dialog", { name: "Your data" });
+      const said = document.getElementById(dialog.getAttribute("aria-describedby") ?? "");
+      expect(said?.textContent).toBe(PAGE_HELD);
+      expect(dialog).not.toHaveTextContent("Your work syncs to your account");
+    });
+
+    it("keeps saying so once a try's message is gone: the dialog opened again, or a file picked and not restored", async () => {
+      h.toAccount.mockResolvedValue({ ok: false, error: RESTORE_PARTLY });
+      const confirm = await pickBackup();
+      fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+      await alertSays(RESTORE_PARTLY);
+
+      // Closed and opened again where the dialog stays mounted (the Saved chip).
+      view.rerender(<YourDataDialog open={false} onOpenChange={() => {}} />);
+      view.rerender(<YourDataDialog open onOpenChange={() => {}} />);
+      await alertSays(HELD);
+
+      // Another file picked, then its confirmation cancelled.
+      const input = document.getElementById("restore-backup-file") as HTMLInputElement;
+      fireEvent.change(input, {
+        target: { files: [new File([BACKUP], "backup.json", { type: "application/json" })] },
+      });
+      const again = await screen.findByRole("dialog", { name: "Replace this browser's data?" });
+      fireEvent.click(within(again).getByRole("button", { name: "Cancel" }));
+      await alertSays(HELD);
+      expect(h.toAccount).toHaveBeenCalledTimes(1);
     });
 
     it("says so in the toast when the dialog was closed meanwhile", async () => {

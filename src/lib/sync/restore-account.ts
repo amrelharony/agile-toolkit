@@ -51,7 +51,18 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * its old value and sent it with its next edit. Restoring the file again
  * in the same page finishes the job; a try that fails there leaves sync
  * paused too, and says the account still has what reached it before.
- * Any message shown in a page left paused says so (withHeldNote).
+ * Any message shown in a page left paused says so (withHeldNote), and so do
+ * the Your data dialog and the banner at the top of every page for as long
+ * as it stays paused.
+ *
+ * What that note says is what the reload does with a change made in the
+ * paused page. A blob's (the team name, a tool, a setting) was never sent
+ * nor listed as unsent: the engine still counts as running. So the
+ * account's row replaces it, as it does an item deleted there. A workspace
+ * item added or edited there differs from the stored entity baseline, so
+ * the reload takes it for an edit not yet sent and sends it over the
+ * restored row. "Until this page reloads, changes made on it won't reach
+ * your account" read as if they went out after the reload.
  *
  * The hold resets every adapter, which drops the entity-baseline writes
  * still waiting (entity-baseline.ts). Those hold what the server last
@@ -80,8 +91,15 @@ export const RESTORE_NOT_SYNCING =
 export const RESTORE_UNREADABLE = "Part of this backup can't be read, so nothing was restored.";
 export const RESTORE_NOT_CHANGED =
   "The backup couldn't reach your account, so nothing was restored. Your account and this browser are unchanged. Check your connection and try again.";
-/** Said with every message shown while this page's sync is held until the reload. */
-export const RESTORE_HELD = "Until this page reloads, changes made on it won't reach your account.";
+/**
+ * Said with every message shown while this page's sync is held until the
+ * reload, and on its own wherever the page shows that it is.
+ */
+export const RESTORE_HELD =
+  "Reload this page before you change anything on it. On the reload, your account's copy replaces changes made here, except workspace items added or edited here: those go to your account, over what the restore put there.";
+/** What a page whose sync is held until the reload is, said before RESTORE_HELD. */
+export const PAGE_SYNC_HELD =
+  "A restore changed your account, so this page has stopped syncing with it.";
 export const RESTORE_PARTLY = `Only part of the backup reached your account. Restore the file again to finish. ${RESTORE_HELD}`;
 /**
  * Nothing reached the account this time, which still has what an earlier

@@ -41,6 +41,12 @@
  * changed before the reloaded page's first pull. Once the backup is written
  * to this browser, what the account acknowledged for it is stored instead.
  *
+ * A page left held told the owner that changes made there wouldn't reach
+ * the account until it reloaded, as if they went out then. The reload puts
+ * the account's copy back over most of them, and sends a workspace item
+ * added or edited there over the restore; the note now says so, and the
+ * test below pins that it is what the reload does.
+ *
  * Only the Supabase client is a double: an in-memory user_state /
  * user_entities pair that stamps updated_at like the 0005 trigger.
  */
@@ -390,6 +396,13 @@ const baselineHash = (id: string) =>
     id
   ]?.[1];
 
+/**
+ * Said with every message in a page a restore left stopped until the
+ * reload: what that reload does with changes made there (pinned below).
+ */
+const HELD =
+  "Reload this page before you change anything on it. On the reload, your account's copy replaces changes made here, except workspace items added or edited here: those go to your account, over what the restore put there.";
+
 const story = (id: string, title: string) => ({ id, title, status: "todo" });
 const BACKUP_THREE = ["Backup s1", "Backup s2", "Backup s3"];
 
@@ -735,8 +748,6 @@ describe("when the owner's restore can't go through", () => {
     vi.restoreAllMocks();
   });
 
-  const HELD = "Until this page reloads, changes made on it won't reach your account.";
-
   it("says only part of it arrived when the entities failed after the blobs, and that the page's sync stops", async () => {
     const { cloud, page, backup } = await oldPage();
     cloud.failing.add("user_entities");
@@ -1011,6 +1022,73 @@ describe("after a restore that didn't finish here, the reload takes the restored
     expect(cloud.liveStories()).toEqual(BACKUP_THREE);
     expect(after.stories).toEqual(BACKUP_THREE);
     expect(after.storyWrites).toEqual([]);
+  });
+});
+
+describe("a page a restore left held: what its reload does with changes made there, as its note says", () => {
+  it("says the account's copy replaces them, except workspace items added or edited there", async () => {
+    const page = await loadPage();
+    expect(page.RESTORE_HELD).toBe(HELD);
+    expect(page.PAGE_SYNC_HELD).toBe(
+      "A restore changed your account, so this page has stopped syncing with it."
+    );
+  });
+
+  it("puts the account's copy back over a changed team name and a deleted item, and sends an added or edited item over the restore", async () => {
+    localStorage.clear();
+    const cloud = makeCloud();
+    const cloudStories = [story("s1", "Cloud s1"), story("s2", "Cloud s2")];
+    const oldSprint = { id: "sp-old", name: "Old sprint" };
+    localStorage.setItem(
+      WS_KEY,
+      persistedWorkspace("Cloud team", cloudStories, { sprints: [oldSprint] })
+    );
+    cloud.putState(SCALARS_KEY, { teamName: "Cloud team", maturityLevel: null });
+    cloudStories.forEach((s) => cloud.putEntity(s.id, s));
+    cloud.putEntity("sp-old", oldSprint, false, SPRINT);
+    const page = await loadPage();
+    await startSync(page, cloud.client());
+    const backup = backupFile(page, {
+      [WS_KEY]: persistedWorkspace("Backup team", [
+        story("s1", "Backup s1"),
+        story("s2", "Backup s2"),
+      ]),
+    });
+    // The stories and the team name arrive; the sprint's tombstone doesn't.
+    cloud.failingKinds.add(SPRINT);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await page.restoreBackupToAccount(backup.keys)).toEqual({
+      ok: false,
+      error: page.RESTORE_PARTLY,
+    });
+    expect(page.RESTORE_PARTLY).toContain(page.RESTORE_HELD);
+    cloud.failingKinds.clear();
+
+    // What the note warns against: changes made on the held page.
+    const writesBefore = cloud.writes.length;
+    await act(async () => {
+      const ws = page.useWorkspaceStore.getState();
+      ws.setTeamName("Held team");
+      const s1 = ws.stories.find((x) => x.id === "s1");
+      ws.upsertStory({ ...s1!, title: "Held s1" });
+      ws.upsertStory({ ...s1!, id: "s9", title: "Held new" });
+      ws.removeStory("s2");
+      await sleep(30);
+      await page.syncEngine.flushAllNow();
+    });
+    expect(cloud.writes.length).toBe(writesBefore);
+    const after = await reload(cloud, page);
+
+    // The account's copy replaces the team name and brings the deleted item back.
+    expect((cloud.userState.get(SCALARS_KEY)?.payload as { teamName: string }).teamName).toBe(
+      "Backup team"
+    );
+    expect((stored(WS_KEY) as { state: { teamName: string } }).state.teamName).toBe("Backup team");
+    // A workspace item added or edited there goes to the account, over the restore.
+    const expected = ["Backup s2", "Held new", "Held s1"];
+    expect(cloud.liveStories()).toEqual(expected);
+    expect(after.stories).toEqual(expected);
+    vi.restoreAllMocks();
   });
 });
 

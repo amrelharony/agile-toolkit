@@ -117,6 +117,8 @@ class SyncEngine {
   private paused = false;
   /** Set by holdUntilReload(): resume() no longer lifts the pause. */
   private heldUntilReload = false;
+  /** Told when holdUntilReload() runs (subscribeHeldUntilReload). */
+  private heldListeners = new Set<() => void>();
   /** Pulls and pushes on the wire, so pause() can wait for them to land. */
   private inFlight = new Set<Promise<void>>();
 
@@ -392,11 +394,24 @@ class SyncEngine {
     this.pushTimers.forEach((t) => clearTimeout(t));
     this.pushTimers.clear();
     this.adapters.forEach((a) => a.resetSyncState?.());
+    this.heldListeners.forEach((listener) => listener());
   }
 
   /** Whether a restore has replaced the account under this page (holdUntilReload). */
   isHeldUntilReload(): boolean {
     return this.heldUntilReload;
+  }
+
+  /**
+   * Call `listener` each time holdUntilReload() runs, so what the page shows
+   * can follow isHeldUntilReload() (useHeldUntilReload). Returns the
+   * unsubscribe.
+   */
+  subscribeHeldUntilReload(listener: () => void): () => void {
+    this.heldListeners.add(listener);
+    return () => {
+      this.heldListeners.delete(listener);
+    };
   }
 
   // ───────── internals ─────────

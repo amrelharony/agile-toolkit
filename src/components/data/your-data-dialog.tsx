@@ -19,8 +19,10 @@ import { announceRestored } from "@/lib/data/backup-meta";
 import { downloadBackup } from "@/lib/data/download-backup";
 import { useLastBackupAt } from "@/lib/data/use-last-backup";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
+import { syncEngine } from "@/lib/sync/engine";
 import { useVisitorDataPending } from "@/lib/sync/owner-sync-gate";
 import {
+  PAGE_SYNC_HELD,
   RESTORE_HELD,
   rememberRestoredEntities,
   restoreBackupToAccount,
@@ -158,6 +160,12 @@ export function YourDataDialog({
   // Once a restore reached the account and this page's sync is held until
   // the reload, every message here says so (withHeldNote).
   const showError = (message: string) => setError(withHeldNote(message));
+  // And so does the dialog itself, whenever it opens there: its messages
+  // are gone once it closes (the Account menu drops it), and so was the
+  // warning. Read as it renders, not followed: the hold starts while a
+  // restore runs, which ends with the reload or with a message.
+  const held = syncEngine.isHeldUntilReload();
+  const message = error ?? (held ? RESTORE_HELD : null);
   // The owner's restore, while the account takes the backup.
   const [restoring, setRestoring] = useState(false);
 
@@ -275,7 +283,9 @@ export function YourDataDialog({
             <DialogTitle>Your data</DialogTitle>
             <DialogDescription>
               {isOwner
-                ? "Your work syncs to your account and is also kept in this browser."
+                ? held
+                  ? PAGE_SYNC_HELD
+                  : "Your work syncs to your account and is also kept in this browser."
                 : visitorDescription()}
             </DialogDescription>
             {/* Outside the description, which a screen reader reads with the
@@ -348,9 +358,9 @@ export function YourDataDialog({
                 Replacing the copy in your account. The page reloads when it&apos;s done.
               </p>
             )}
-            {error && (
+            {message && (
               <p className="text-sm text-danger" role="alert">
-                {error}
+                {message}
               </p>
             )}
           </section>
