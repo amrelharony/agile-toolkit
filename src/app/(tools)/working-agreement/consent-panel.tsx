@@ -9,7 +9,12 @@ import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { PersonPicker } from "@/components/team/person-picker";
 import type { CharterConsent, CharterConsentVote, CharterRule } from "@/lib/stores/workspace-types";
 import { findRosterMember, nameKey } from "@/lib/team/names";
-import { CONSENT_NOTE_MAX, consentEntries } from "@/lib/working-agreement/model";
+import {
+  CONSENT_NOTE_MAX,
+  consentEntries,
+  consentLine,
+  consentOf,
+} from "@/lib/working-agreement/model";
 import {
   EMPTY_CONSENT,
   validateConsent,
@@ -104,6 +109,7 @@ export function ConsentPanel({
   const entries = consentEntries(rule);
   const byKey = new Map(entries.map((e) => [nameKey(e.name), e]));
   const others = entries.filter((e) => !findRosterMember(roster, e.name));
+  const earlier = rule.earlierConsent;
 
   const form = useItemForm<ConsentDraft, ConsentValues, ConsentField>({
     initial: EMPTY_CONSENT,
@@ -114,6 +120,13 @@ export function ConsentPanel({
 
   return (
     <div className="space-y-3">
+      {earlier && (
+        <p className="break-words text-xs text-sub">
+          Answers to the earlier wording, “{earlier.text}”:{" "}
+          {consentLine(consentOf({ consent: earlier.consent, agreedBy: [] }, roster))}. They
+          don&apos;t count for this wording{consentOf(rule, roster).full ? "." : ", so ask again."}
+        </p>
+      )}
       {roster.length > 0 || others.length > 0 ? (
         <ul className="divide-y divide-border" aria-label={`Answers to “${rule.text}”`}>
           {roster.map((m) => (

@@ -2100,6 +2100,12 @@ const CharterRuleSchema = z.object({
     .optional()
     .describe("The draft of the check-in in progress: true, false or 'partly'."),
   consent: z.array(CharterConsentSchema).optional().describe("Each person's answer to the rule."),
+  earlierConsent: z
+    .object({ text: z.string(), consent: z.array(CharterConsentSchema) })
+    .optional()
+    .describe(
+      "Answers given to an earlier wording (text), which don't count as consent to the rule as it reads now."
+    ),
   sourceRef: HandoffRefSchema.optional().describe("The item it was sent from (a kickoff's rule)."),
   template: z
     .object({

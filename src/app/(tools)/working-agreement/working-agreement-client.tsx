@@ -278,9 +278,23 @@ export function WorkingAgreementClient() {
       toast.error(`“${text}” is already in the charter.`);
       return;
     }
-    // A hand edit makes a template's rule the team's own (withRuleText).
+    // A hand edit makes a template's rule the team's own, and a new wording
+    // is asked again: its answers stay with the earlier wording (withRuleText).
     patchRule(rule.id, (r) => withRuleText(r, text, description));
     record(WORKING_AGREEMENT_ACTIONS.RULE_UPDATED, { ruleId: rule.id, text });
+    if (ruleKey(text) === ruleKey(rule.text)) return;
+    const before = consentEntries(rule).length;
+    const after = consentEntries(withRuleText(rule, text, description)).length;
+    const answers = (n: number) => (n === 1 ? "the answer given" : `the ${n} answers given`);
+    if (after > 0) {
+      announce(
+        `Reworded “${text}”: ${answers(after)} to this wording ${after === 1 ? "counts" : "count"} again`
+      );
+    } else if (before > 0) {
+      announce(
+        `Reworded “${text}”: ${answers(before)} to the earlier wording no longer ${before === 1 ? "counts" : "count"}, so ask again`
+      );
+    }
   };
 
   const setCategory = (rule: CharterRule, category: CharterRuleCategory) => {

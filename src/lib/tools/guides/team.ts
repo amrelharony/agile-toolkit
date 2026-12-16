@@ -419,6 +419,7 @@ export const GUIDES: ToolGuide[] = [
       "Keep it short. Five to ten rules people remember beat thirty nobody reads.",
       "Write behaviors (“PRs reviewed within one working day”), not values (“be respectful”).",
       "A concern still counts as consent; one objection means the rule doesn't have everyone's consent.",
+      "Reword a rule and the team is asked again: answers to the old wording stay listed but no longer count.",
       "Edit a template's rule by hand and it becomes your own: applying the template again leaves it alone.",
       "A rule not working, or only partly, in the last check-in can go to the retro with Send to… → Retro topic.",
       "Rules sent from other tools, such as Kickoff or the Management Kit, arrive under Other with nobody's consent yet.",

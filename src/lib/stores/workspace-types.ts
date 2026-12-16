@@ -1093,6 +1093,12 @@ export interface CharterConsent {
   at: ISODateString;
 }
 
+/** Answers given to an earlier wording of a rule, and that wording. */
+export interface CharterEarlierConsent {
+  text: string;
+  consent: CharterConsent[];
+}
+
 export interface CharterRule {
   id: string;
   category: CharterRuleCategory;
@@ -1107,6 +1113,10 @@ export interface CharterRule {
   stillWorking?: boolean | "partly";
   /** Each person's answer; the source of truth for `agreedBy` once present. */
   consent?: CharterConsent[];
+  /** Answers given to an earlier wording. A hand edit that rewords the
+   *  rule moves its answers here, so they stop counting as consent to the
+   *  new text; rewording it back brings them back (model `withRuleText`). */
+  earlierConsent?: CharterEarlierConsent;
   /** The item it was sent from (a kickoff's rule). */
   sourceRef?: HandoffRef;
   /** The charter template that wrote it, and which of its lines (slot, at most 40 characters). */

@@ -11,7 +11,9 @@
  *   - Consent is one answer per person per rule (consent, a concern they
  *     can live with, or an objection), matched by name. `agreedBy` stays on
  *     each rule, derived from it (the names voting consent), so the charter
- *     and older readers keep working.
+ *     and older readers keep working. Rewording a rule asks again: its
+ *     answers are kept for the earlier wording (`earlierConsent`), never
+ *     carried onto words nobody answered.
  *   - A check-in is the round the team runs every few sprints: each rule
  *     working, partly working or not, dated (backdatable) and kept, so
  *     adherence has a history. The round in progress is the rules'
@@ -25,6 +27,7 @@ import type {
   CharterCheckInResult,
   CharterConsent,
   CharterConsentVote,
+  CharterEarlierConsent,
   CharterMeta,
   CharterRule,
   CharterRuleCategory,
@@ -141,6 +144,14 @@ export function agreedByOf(consent: readonly CharterConsent[]): string[] {
   return consent.filter((c) => c.vote === "consent").map((c) => c.name);
 }
 
+/** Answers kept for an earlier wording, or undefined when there are none (or no wording). */
+function normalizeEarlierConsent(raw: unknown): CharterEarlierConsent | undefined {
+  if (!isRecord(raw)) return undefined;
+  const wording = text(raw.text);
+  const consent = normalizeConsent(raw.consent);
+  return wording && consent.length > 0 ? { text: wording, consent } : undefined;
+}
+
 function normalizeRule(raw: unknown): CharterRule | null {
   if (!isRecord(raw)) return null;
   const id = text(raw.id);
@@ -171,6 +182,9 @@ function normalizeRule(raw: unknown): CharterRule | null {
   else delete rule.description;
   if (isCheckInMark(raw.stillWorking)) rule.stillWorking = raw.stillWorking;
   else delete rule.stillWorking;
+  const earlier = normalizeEarlierConsent(raw.earlierConsent);
+  if (earlier) rule.earlierConsent = earlier;
+  else delete rule.earlierConsent;
   // A charter template's line keeps its mark; anything else in its place goes.
   const template = readTemplateRef(raw.template);
   if (template) rule.template = template;
@@ -179,11 +193,33 @@ function normalizeRule(raw: unknown): CharterRule | null {
 }
 
 /**
+ * The answers once `rule` reads `wording`. Answers given to the old wording
+ * stop counting: they are kept as `earlierConsent`, with the wording they
+ * were given to, so nobody's consent is carried onto words they didn't see.
+ * Back to the wording answers were kept for, those answers count again.
+ */
+function answersForWording(
+  rule: CharterRule,
+  wording: string
+): Pick<CharterRule, "consent" | "agreedBy" | "earlierConsent"> {
+  const live = consentEntries(rule);
+  const kept = normalizeEarlierConsent(rule.earlierConsent);
+  const given = live.length > 0 ? { text: rule.text, consent: live } : undefined;
+  if (kept && ruleKey(kept.text) === ruleKey(wording)) {
+    return { consent: kept.consent, agreedBy: agreedByOf(kept.consent), earlierConsent: given };
+  }
+  return { consent: [], agreedBy: [], earlierConsent: given ?? kept };
+}
+
+/**
  * `rule` as edited by hand: its text, its description (undefined leaves it;
  * an emptied one goes) and, when given, its category. A change makes the
  * rule the team's own: it loses its charter template's mark, so applying
  * the template again won't overwrite it. Where it came from (`sourceRef`, a
- * kickoff's rule) stays. Nothing changed gives `rule` back as it is.
+ * kickoff's rule) stays. A new wording (more than case, spacing or a
+ * closing full stop) is asked again: the answers move to `earlierConsent`
+ * (answersForWording). A new category or description keeps them. Nothing
+ * changed gives `rule` back as it is.
  */
 export function withRuleText(
   rule: CharterRule,
@@ -203,6 +239,13 @@ export function withRuleText(
     next.category !== rule.category;
   if (!changed) return rule;
   delete next.template;
+  if (ruleKey(next.text) !== ruleKey(rule.text)) {
+    const answers = answersForWording(rule, next.text);
+    next.consent = answers.consent;
+    next.agreedBy = answers.agreedBy;
+    if (answers.earlierConsent) next.earlierConsent = answers.earlierConsent;
+    else delete next.earlierConsent;
+  }
   return next;
 }
 

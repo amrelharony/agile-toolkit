@@ -575,6 +575,30 @@ describe("the page", () => {
     expect(stored().rules[0].consent?.[1]).toMatchObject({ vote: "object", note: "Shared room" });
   });
 
+  it("asks again once a rule is reworded, keeping the answers with the earlier wording", () => {
+    seed({ rules: [rule("r1", "Cameras on", { agreedBy: ["Ann", "Sam"] })] });
+    renderPage();
+    expect(screen.getByText("2 of 2 consented")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Cameras on/ }));
+    const editor = screen.getByLabelText("Rule text");
+    fireEvent.change(editor, { target: { value: "Cameras on for retros" } });
+    fireEvent.keyDown(editor, { key: "Enter" });
+    expect(stored().rules[0]).toMatchObject({
+      text: "Cameras on for retros",
+      agreedBy: [],
+      consent: [],
+    });
+    expect(stored().rules[0].earlierConsent?.consent.map((c) => c.name)).toEqual(["Ann", "Sam"]);
+    expect(
+      screen.getByText("No answers yet (2 to ask) · reworded since the last answers")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Answers to the earlier wording, “Cameras on”: 2 of 2 consented. They don't count for this wording, so ask again."
+      )
+    ).toBeInTheDocument();
+  });
+
   it("reads an old agreement's names as consent from the roster", () => {
     seed({ rules: [rule("r1", "Core hours", { agreedBy: ["ann", "Sam"] })], meta: { version: 1 } });
     renderPage();

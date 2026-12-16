@@ -183,6 +183,18 @@ export const AGREEMENT: WorkingAgreement = {
       agreedBy: ["Ana"],
       template: { id: "urgency-ladder", slot: "levels" },
     },
+    // A rule reworded by hand: its answers stay with the earlier wording (T071).
+    {
+      id: "rule-4",
+      category: "work",
+      text: "Pair on every bug",
+      agreedBy: [],
+      consent: [],
+      earlierConsent: {
+        text: "Pair on bugs",
+        consent: [{ name: "Ana", vote: "consent", at: "2026-10-01T10:00:00.000Z" }],
+      },
+    },
   ],
   // The charter templates applied (the tools plan's phase 2, P2.9).
   templates: {
