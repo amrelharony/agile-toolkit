@@ -1,13 +1,14 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import {
   exactToolMatch,
+  searchToolGroups,
   searchTools,
   resetToolSearchIndex,
   TOOL_KEYWORDS,
 } from "@/lib/search/tool-search";
 import { buildKbIndex, matchKb } from "@/lib/search/kb-core";
 import { getToolById, tools } from "@/lib/constants/tools";
-import { getVisibleTools, isVipOnly } from "@/lib/tools/catalog";
+import { getVisibleTools, isShelved, isVipOnly } from "@/lib/tools/catalog";
 
 const ids = (q: string, n = 5) => searchTools(q, n).map((t) => t.id);
 
@@ -288,5 +289,47 @@ describe("a query that names a tool outright", () => {
     const raw = matchKb(query, buildKbIndex(seeds), { limit: 12 }).matches.map((m) => m.entry.id);
     expect(raw.length).toBeGreaterThan(0);
     expect(ids(query, 12)).toEqual(raw);
+  });
+});
+
+describe("searchToolGroups", () => {
+  beforeEach(() => resetToolSearchIndex());
+
+  const groupIds = (q: string, limit: number, showAll: boolean) => {
+    const { main, shelved } = searchToolGroups(q, limit, showAll);
+    return { main: main.map((t) => t.id), shelved: shelved.map((t) => t.id) };
+  };
+
+  it.each([
+    ["Agentic Workflow Designer", "agentic-workflow"],
+    ["SLO & Error Budget Builder", "slo-builder"],
+    ["A/B Calculator", "ab-calculator"],
+    ["SPACE Pulse", "space-pulse"],
+  ])("puts a shelved tool named outright (%j) first, out of the shelf's group", (query, id) => {
+    expect(isShelved(getToolById(id)!)).toBe(true);
+    const { main, shelved } = groupIds(query, 12, false);
+    expect(main[0]).toBe(id);
+    expect(shelved).not.toContain(id);
+    // Every other shelved hit stays in its own group.
+    expect(main.slice(1).filter((x) => isShelved(getToolById(x)!))).toEqual([]);
+    expect([...main, ...shelved].sort()).toEqual(ids(query, 12).sort());
+  });
+
+  it("keeps every shelved hit in its own group for any other query", () => {
+    const { main, shelved } = groupIds("error budget", 12, false);
+    expect(shelved).toContain("slo-builder");
+    expect(main.filter((x) => isShelved(getToolById(x)!))).toEqual([]);
+    expect([...main, ...shelved].sort()).toEqual(ids("error budget", 12).sort());
+  });
+
+  it("lists every hit in one group, in rank order, with Show all on", () => {
+    expect(groupIds("Agentic Workflow Designer", 12, true)).toEqual({
+      main: ids("Agentic Workflow Designer", 12),
+      shelved: [],
+    });
+  });
+
+  it("finds nothing for an empty query", () => {
+    expect(groupIds("  ", 12, false)).toEqual({ main: [], shelved: [] });
   });
 });

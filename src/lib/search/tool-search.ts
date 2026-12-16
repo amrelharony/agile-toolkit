@@ -11,7 +11,7 @@
  */
 
 import type { ToolDefinition } from "@/lib/constants/tools";
-import { getVisibleTools, isVipOnly } from "@/lib/tools/catalog";
+import { getVisibleTools, isShelved, isVipOnly } from "@/lib/tools/catalog";
 import { buildKbIndex, matchKb, type KbIndex } from "./kb-core";
 
 /** Extra search vocabulary per tool id. Plain words; phrases are tokenised. */
@@ -753,6 +753,33 @@ export function searchTools(query: string, limit = 8): ToolDefinition[] {
     .filter((t): t is ToolDefinition => Boolean(t));
   if (!exact) return ranked;
   return [exact, ...ranked.filter((t) => t.id !== exact.id)].slice(0, limit);
+}
+
+export interface ToolSearchGroups {
+  /**
+   * Listed first: the everyday tools' hits (every hit with Show all on), led
+   * by the tool the query names outright, shelved or not.
+   */
+  main: ToolDefinition[];
+  /** Hits from the "More tools" shelf, listed under their own heading. */
+  shelved: ToolDefinition[];
+}
+
+/**
+ * searchTools split the way the palette and the home search list it: hits
+ * from the "More tools" shelf under their own heading unless `showAll`. A
+ * shelved tool the query names outright stays first in `main` instead: the
+ * palette's Enter opens the first row.
+ */
+export function searchToolGroups(query: string, limit: number, showAll: boolean): ToolSearchGroups {
+  if (!query.trim()) return { main: [], shelved: [] };
+  const hits = searchTools(query, limit);
+  if (showAll) return { main: hits, shelved: [] };
+  const exactId = exactToolMatch(query)?.id;
+  return {
+    main: hits.filter((t) => !isShelved(t) || t.id === exactId),
+    shelved: hits.filter((t) => isShelved(t) && t.id !== exactId),
+  };
 }
 
 /** Test hook: forget the memoised index. */

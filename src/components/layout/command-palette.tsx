@@ -16,7 +16,7 @@ import { getToolById, type ToolDefinition } from "@/lib/constants/tools";
 import { isShelved, isVipHidden } from "@/lib/tools/catalog";
 import { useVipHint } from "@/lib/vip/use-vip-hint";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
-import { searchTools } from "@/lib/search/tool-search";
+import { searchToolGroups } from "@/lib/search/tool-search";
 import { useToolPrefs } from "@/lib/tools/tool-prefs";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -45,7 +45,9 @@ interface CommandPaletteProps {
  * Typing ranks tools with the synonym-aware matcher (lib/search/tool-search),
  * so "daily scrum", "definition of ready" or "prioritise my backlog" find the
  * right tools even when those words aren't in a tool's name. Hits from the
- * "More tools" shelf sit in their own group unless "Show all tools" is on.
+ * "More tools" shelf sit in their own group unless "Show all tools" is on,
+ * but a tool's whole name or id puts it in the first row, whatever its shelf,
+ * so Enter opens the tool named.
  * With an empty query it shows favourites and recent tools first, then every
  * visible category.
  *
@@ -97,9 +99,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   }, [active, open, router]);
 
   const trimmed = query.trim();
-  const matches = useMemo(() => (trimmed ? searchTools(trimmed, 12) : []), [trimmed]);
-  const bestMatches = showAll ? matches : matches.filter((t) => !isShelved(t));
-  const shelvedMatches = showAll ? [] : matches.filter(isShelved);
+  const { main: bestMatches, shelved: shelvedMatches } = useMemo(
+    () => searchToolGroups(trimmed, 12, showAll),
+    [trimmed, showAll]
+  );
 
   const pinned = useMemo(() => {
     const ids = [...favorites, ...recent.map((r) => r.id)];
@@ -143,7 +146,13 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             {bestMatches.length > 0 && (
               <CommandGroup heading="Best matches">
                 {bestMatches.map((tool) => (
-                  <ToolItem key={tool.id} tool={tool} onSelect={() => go(tool)} />
+                  <ToolItem
+                    key={tool.id}
+                    tool={tool}
+                    // Only a shelved tool named outright leaves its group: it says where it lives.
+                    shelfNote={!showAll && isShelved(tool)}
+                    onSelect={() => go(tool)}
+                  />
                 ))}
               </CommandGroup>
             )}
@@ -186,10 +195,13 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 function ToolItem({
   tool,
   value,
+  shelfNote = false,
   onSelect,
 }: {
   tool: ToolDefinition;
   value?: string;
+  /** Marks a "More tools" tool listed outside the shelf's group. */
+  shelfNote?: boolean;
   onSelect: () => void;
 }) {
   const Icon = tool.icon;
@@ -215,6 +227,11 @@ function ToolItem({
           )}
         >
           {tool.badge}
+        </Badge>
+      )}
+      {shelfNote && (
+        <Badge variant="outline" className="text-xs px-1 py-0 font-normal border-border text-sub">
+          More tools
         </Badge>
       )}
     </CommandItem>

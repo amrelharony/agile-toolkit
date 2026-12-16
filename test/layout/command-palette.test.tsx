@@ -6,10 +6,12 @@ const nav = vi.hoisted(() => ({
     push: (...args: unknown[]) => void;
     prefetch?: (...args: unknown[]) => void;
   },
+  /** The visitor's "Show all tools" switch. */
+  showAll: false,
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => nav.router }));
 vi.mock("@/lib/tools/tool-prefs", () => ({
-  useToolPrefs: () => ({ favorites: [], recent: [] }),
+  useToolPrefs: () => ({ favorites: [], recent: [], showAllTools: nav.showAll }),
 }));
 
 import { CommandPalette } from "@/components/layout/command-palette";
@@ -34,6 +36,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   nav.router = { push: vi.fn(), prefetch: vi.fn() };
+  nav.showAll = false;
 });
 
 afterEach(async () => {
@@ -76,6 +79,95 @@ describe("CommandPalette", () => {
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "daily scrum" } });
     const options = screen.getAllByRole("option").map((o) => o.textContent ?? "");
     expect(options[0]).toMatch(/Standup/);
+  });
+});
+
+// D03 / S03 / SYS-06: a tool's own name lost first place, to a neighbour that
+// tied with it or, with Show all off, to every everyday hit listed above the
+// "More tools" group; Enter then opened that other tool.
+describe("a tool named outright", () => {
+  /** Types `text` a key at a time, as a person does. */
+  async function typeQuery(text: string) {
+    const box = screen.getByRole("combobox");
+    for (let i = 1; i <= text.length; i++) {
+      fireEvent.change(box, { target: { value: text.slice(0, i) } });
+      await act(async () => {});
+    }
+  }
+
+  const rows = () => screen.getAllByRole("option");
+
+  it.each([
+    ["Squad Health Check", "health-check", false],
+    ["Squad Health Check", "health-check", true],
+    ["Dependency Map", "dependency-map", false],
+    ["Sprint Metrics", "sprint-metrics", false],
+    ["Team Time", "team-time", false],
+    ["A/B Calculator", "ab-calculator", true],
+    ["A/B Calculator", "ab-calculator", false],
+    ["Agentic Workflow Designer", "agentic-workflow", false],
+    ["SLO & Error Budget Builder", "slo-builder", false],
+    ["wsjf", "wsjf", false],
+  ])("Enter on %j opens %s (Show all %s)", async (query, id, showAll) => {
+    nav.showAll = showAll;
+    const onOpenChange = vi.fn();
+    render(<CommandPalette open onOpenChange={onOpenChange} />);
+    await typeQuery(query);
+    expect(rows()[0]).toHaveAttribute("data-value", id);
+    expect(rows()[0]).toHaveAttribute("aria-selected", "true");
+    // Listed once.
+    expect(rows().filter((r) => r.getAttribute("data-value") === id)).toHaveLength(1);
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
+    await act(async () => {});
+    expect(nav.router.push).toHaveBeenCalledWith(getToolById(id)!.path, { scroll: true });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("marks a shelved tool it lifts out of the More tools group, and only that one", async () => {
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    await typeQuery("Agentic Workflow Designer");
+    const best = screen.getByRole("group", { name: "Best matches" });
+    const first = within(best).getAllByRole("option")[0];
+    expect(first).toHaveAttribute("data-value", "agentic-workflow");
+    expect(within(first).getByText("More tools")).toBeInTheDocument();
+    for (const row of within(best).getAllByRole("option").slice(1)) {
+      expect(within(row).queryByText("More tools")).toBeNull();
+    }
+    const shelf = screen.queryByRole("group", { name: "More tools (off the main navigation)" });
+    if (shelf) {
+      expect(
+        within(shelf)
+          .queryAllByRole("option")
+          .map((o) => o.getAttribute("data-value"))
+      ).not.toContain("agentic-workflow");
+    }
+  });
+
+  it("adds no mark with Show all on", async () => {
+    nav.showAll = true;
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    await typeQuery("Agentic Workflow Designer");
+    expect(rows()[0]).toHaveAttribute("data-value", "agentic-workflow");
+    expect(screen.queryByText("More tools")).toBeNull();
+  });
+
+  it("keeps shelved hits in their own group for any other query", async () => {
+    render(<CommandPalette open onOpenChange={() => {}} />);
+    // Its top hit, but not its whole name ("agentic workflow" would be its id).
+    await typeQuery("workflow designer");
+    const best = screen.getByRole("group", { name: "Best matches" });
+    const shelf = screen.getByRole("group", { name: "More tools (off the main navigation)" });
+    expect(
+      within(best)
+        .getAllByRole("option")
+        .map((o) => o.getAttribute("data-value"))
+    ).not.toContain("agentic-workflow");
+    expect(
+      within(shelf)
+        .getAllByRole("option")
+        .map((o) => o.getAttribute("data-value"))
+    ).toContain("agentic-workflow");
+    expect(screen.queryByText("More tools")).toBeNull();
   });
 });
 
