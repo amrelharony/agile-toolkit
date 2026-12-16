@@ -10,7 +10,9 @@ import { dismissUndoToasts } from "@/lib/utils/undoable";
 /**
  * Vulnerability Burn-Down (audit T064): Remove deleted a vuln at once, with
  * no confirm and no Undo. It now offers Undo, which puts the vuln back
- * exactly as it was, at its old place in the list.
+ * exactly as it was, at its old place in the list. And every row without a
+ * CVE had the same "Remove vuln" and "Status for vuln" names: each row's
+ * controls now name its vuln.
  */
 
 const toastSpy = vi.hoisted(() =>
@@ -99,6 +101,46 @@ describe("Vulnerability Burn-Down remove", () => {
     expect(stored()).toEqual([A, B, C]);
     expect(stored()?.[1]).toBe(B);
     expect(screen.getByText("Outdated TLS library")).toBeInTheDocument();
+  });
+
+  it("names each row's Status and Remove by its vuln, CVE or not", () => {
+    const noCve = (id: string, over: Partial<Vulnerability>): Vulnerability => ({
+      id,
+      severity: "high",
+      status: "open",
+      openedAt: "2026-12-05",
+      slaTargetDays: 30,
+      ...over,
+    });
+    useWorkspaceStore.setState({
+      vulnBurndowns: [
+        {
+          id: VB_ID,
+          vulns: [
+            A,
+            noCve("d", { description: "SQL injection in the\n  login form" }),
+            noCve("e", {
+              description: "Stored XSS in the profile bio field, reachable by any signed-in user",
+            }),
+            noCve("f", {}),
+          ],
+        },
+      ],
+    });
+    renderPage();
+    const labels = (els: HTMLElement[]) => els.map((el) => el.getAttribute("aria-label")).sort();
+    expect(labels(screen.getAllByRole("button", { name: /^Remove / }))).toEqual([
+      "Remove CVE-2024-0001",
+      "Remove SQL injection in the login form",
+      "Remove Stored XSS in the profile bio field, re…",
+      "Remove high vuln opened 2026-12-05",
+    ]);
+    expect(labels(screen.getAllByRole("combobox", { name: /^Status for / }))).toEqual([
+      "Status for CVE-2024-0001",
+      "Status for SQL injection in the login form",
+      "Status for Stored XSS in the profile bio field, re…",
+      "Status for high vuln opened 2026-12-05",
+    ]);
   });
 
   it("keeps an edit made to another vuln before the Undo", () => {

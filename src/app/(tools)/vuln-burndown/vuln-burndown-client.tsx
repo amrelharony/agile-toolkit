@@ -138,8 +138,10 @@ function ageDays(v: Vuln): number {
 }
 
 /**
- * What the Undo calls a vuln: its CVE, else the start of its description,
- * else its severity and the day it was opened (the CVE is optional).
+ * What a vuln is called in its row's Status and Remove controls and in its
+ * Undo: its CVE, else the start of its description, else its severity and
+ * the day it was opened. The CVE is optional, so the CVE alone left every
+ * row without one named "Remove vuln".
  */
 function vulnName(v: Vuln): string {
   if (v.cve) return v.cve;
@@ -699,7 +701,7 @@ export function VulnBurndownClient() {
                       <Select value={v.status} onValueChange={(s) => setStatus(v.id, s as Status)}>
                         <SelectTrigger
                           className="h-8 w-36 bg-bg border-border text-xs capitalize"
-                          aria-label={`Status for ${v.cve ?? "vuln"}`}
+                          aria-label={`Status for ${vulnName(v)}`}
                         >
                           <SelectValue />
                         </SelectTrigger>
@@ -716,7 +718,7 @@ export function VulnBurndownClient() {
                         size="sm"
                         onClick={() => remove(v)}
                         className="text-sub hover:text-danger min-touch-coarse"
-                        aria-label={`Remove vuln ${v.cve ?? ""}`.trim()}
+                        aria-label={`Remove ${vulnName(v)}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>
