@@ -163,7 +163,7 @@ export function PlanningBoard({
   example?: boolean;
   onSelect: (id: string) => void;
   onNewSprint: () => void;
-  /** After "Start the sprint" (the page opens the cockpit). */
+  /** After the sprint is started (the page opens the cockpit). */
   onCommitted?: () => void;
   log: (action: string, payload: Record<string, unknown>) => void;
 }) {
@@ -645,7 +645,7 @@ export function PlanningBoard({
   const fillToCapacity = () => {
     if (closed) return;
     if (targetPoints === null || targetPoints <= 0) {
-      toast.error("Set the points to commit to first.");
+      toast.error("Set a capacity target first.");
       return;
     }
     const room = round1(targetPoints - planned);
@@ -844,10 +844,10 @@ export function PlanningBoard({
             </p>
           </div>
           <Field
-            label="Commit to"
+            label="Capacity target"
             hint={
               suggestion === null
-                ? "Points this sprint can take"
+                ? "Points this sprint can take, for the checks below"
                 : `Blank uses the suggestion, ${fmt(suggestion)}`
             }
             error={targetProblem}
@@ -1184,7 +1184,11 @@ export function PlanningBoard({
           ) : (
             <Button type="button" onClick={commit} disabled={inSprint.length === 0}>
               <Rocket className="mr-1 h-4 w-4" aria-hidden="true" />
-              {sprint.status === "active" ? "Update the commitment" : "Start the sprint"}
+              {/* What is saved as the commitment: the points of the stories in
+                  the sprint, never the capacity target above. */}
+              {sprint.status === "active"
+                ? `Commit ${pointsCount(planned)}`
+                : `Commit ${pointsCount(planned)} and start`}
             </Button>
           )}
           <Link
