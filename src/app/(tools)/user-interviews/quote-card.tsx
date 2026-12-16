@@ -20,13 +20,16 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { getHandoffRoute, liveLink } from "@/lib/handoffs/registry";
 import { QUOTE_TEXT_MAX } from "@/lib/interviews/model";
-import type { InterviewQuote, TreeNode } from "@/lib/stores/workspace-types";
+import type { Interview, InterviewQuote, TreeNode } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
   emptyQuoteDraft,
+  followStoredQuote,
   quoteDraftFrom,
+  quoteEditorBase,
   validateQuote,
   type QuoteDraft,
+  type QuoteEditorBase,
   type QuoteField,
   type QuoteValues,
 } from "./form";
@@ -112,6 +115,9 @@ export function AddQuoteForm({
 
 export interface QuoteCardProps {
   quote: InterviewQuote;
+  /** Its interview's id, and the whole log: an open editor follows a rename made meanwhile. */
+  interviewId: string;
+  interviews: readonly Interview[];
   /** 1-based, for names: "Quote 2". */
   index: number;
   /** The tree's nodes, read live: where it can go and whether its opportunity is still there. */
@@ -125,6 +131,8 @@ export interface QuoteCardProps {
 
 export function QuoteCard({
   quote: q,
+  interviewId,
+  interviews,
   index,
   nodes,
   example,
@@ -159,6 +167,8 @@ export function QuoteCard({
     return (
       <QuoteEditor
         quote={q}
+        interviewId={interviewId}
+        interviews={interviews}
         label={`Quote ${index}`}
         onSave={(values) => {
           onSave(q, values);
@@ -326,13 +336,25 @@ function SendForm({
   );
 }
 
+/**
+ * A quote edited in place. The stored quote can change while it is open:
+ * the participant renamed (on the page, by Undo or by an agent), or
+ * another participant's name renamed in its tags. A field not typed in
+ * follows it; a typed field keeps what was typed, with the rename carried
+ * into it where the rename reached the stored quote, and says so
+ * (followStoredQuote), so Save never writes the old name back.
+ */
 function QuoteEditor({
   quote,
+  interviewId,
+  interviews,
   label,
   onSave,
   onCancel,
 }: {
   quote: InterviewQuote;
+  interviewId: string;
+  interviews: readonly Interview[];
   label: string;
   onSave: (values: QuoteValues) => void;
   onCancel: () => void;
@@ -343,14 +365,32 @@ function QuoteEditor({
     onSave,
     resetOnSave: false,
   });
-  const { formRef } = form;
+  const { formRef, draft, update } = form;
+  const [opened] = useState(() => quoteEditorBase(quote, interviews));
+  const base = useRef<QuoteEditorBase>(opened);
+  const [renamed, setRenamed] = useState(false);
   useEffect(() => {
     formRef.current?.querySelector<HTMLElement>("textarea")?.focus();
   }, [formRef]);
+  useEffect(() => {
+    const was = base.current;
+    const now = quoteEditorBase(quote, interviews);
+    const next = followStoredQuote(draft, was, now, interviews, interviewId, quote.id);
+    if (!next) return;
+    base.current = now;
+    if (next.draft.text !== draft.text || next.draft.tags !== draft.tags) update(next.draft);
+    if (next.renamed) setRenamed(true);
+  }, [quote, interviews, interviewId, draft, update]);
   return (
     <li className="rounded-md border border-accent/40 bg-card p-3">
       <ItemForm form={form} submitLabel="Save quote" onCancel={onCancel}>
         <QuoteFields form={form} textLabel={label} />
+        {renamed && (
+          <p className="text-xs text-sub" role="status">
+            A participant was renamed while you edited: what you typed now has the new name in place
+            of the old one.
+          </p>
+        )}
       </ItemForm>
     </li>
   );

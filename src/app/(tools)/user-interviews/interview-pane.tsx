@@ -156,6 +156,8 @@ export const InterviewPane = forwardRef<HTMLHeadingElement, InterviewPaneProps>(
                 <QuoteCard
                   key={q.id}
                   quote={q}
+                  interviewId={i.id}
+                  interviews={interviews}
                   index={idx + 1}
                   nodes={nodes}
                   example={example}

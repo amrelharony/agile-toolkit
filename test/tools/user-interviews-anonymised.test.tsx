@@ -55,6 +55,9 @@ vi.mock("@/components/shared/export-button", () => ({
 
 import { UserInterviewsClient } from "@/app/(tools)/user-interviews/user-interviews-client";
 import { buildExample } from "@/app/(tools)/user-interviews/example";
+import { registry } from "@/lib/actions/registry";
+import "@/lib/actions/tools/user-interviews";
+import "@/lib/actions/workspace";
 
 const TODAY = todayLocalISO();
 const ago = (n: number) => addDays(TODAY, -n) as string;
@@ -98,6 +101,17 @@ const openInterview = (name: RegExp) =>
   fireEvent.click(within(list()).getByRole("button", { name }));
 const pane = () => screen.getByRole("region", { name: /^Interview with/ });
 const output = (id: (typeof OUTPUTS)[number]) => screen.getByTestId(id).textContent ?? "";
+
+/** Runs an agent action in the browser, as the page's agent does. */
+const agent = async (id: string, params: Record<string, unknown>) => {
+  const action = registry.get(id)!;
+  const ctx = { userId: "u", source: "agent" as const, squadProfileIds: [] as string[] };
+  let out: unknown;
+  await act(async () => {
+    out = await action.handler!(action.paramsSchema.parse(params), ctx);
+  });
+  return out;
+};
 
 /** The Markdown theme table's rows: [theme, "n of m", quotes]. */
 const themeRows = (md: string) =>
@@ -494,6 +508,126 @@ describe("renaming a participant", () => {
     openInterview(/Nora Orbit/);
     fireEvent.blur(rename("Customer 3"));
     expect(raiseFirst()).toBe("The participant said the export is slow.");
+  });
+
+  /* A quote editor open while the participant is renamed. */
+
+  const editQuote1 = () =>
+    fireEvent.click(within(pane()).getByRole("button", { name: "Edit quote 1" }));
+  /** The open quote editor. */
+  const editor = () =>
+    within(within(pane()).getByRole("button", { name: "Save quote" }).closest("form")!);
+  const editText = () => editor().getByLabelText(/^Quote 1/);
+  const editTags = () => editor().getByLabelText(/^Tags/);
+  const typeIn = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+  const leaks = () => OUTPUTS.filter((id) => /nora|orbit/i.test(output(id)));
+
+  it("follows a rename in an open quote editor nothing was typed in, so Save keeps the new name", () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    editQuote1();
+    expect(editText()).toHaveValue("Nora said the export is slow.");
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    expect(editText()).toHaveValue("Customer 3 said the export is slow.");
+    expect(editTags()).toHaveValue("exports, customer 3");
+    // Nothing typed was changed, so there is nothing to say.
+    expect(editor().queryByRole("status")).toBeNull();
+    fireEvent.click(editor().getByRole("button", { name: "Save quote" }));
+    expect(one("n")?.quotes).toEqual([
+      quote("q1", "Customer 3 said the export is slow.", ["exports", "customer 3"]),
+    ]);
+    expect(leaks()).toEqual([]);
+    expect(raiseFirst()).toBe("The participant said the export is slow.");
+  });
+
+  it("keeps what was typed in an open quote editor, with the rename carried into it", () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    editQuote1();
+    typeIn(editText(), "Nora said the export is very slow.");
+    typeIn(editTags(), "exports, nora orbit, Speed");
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    expect(editText()).toHaveValue("Customer 3 said the export is very slow.");
+    expect(editTags()).toHaveValue("exports, customer 3, speed");
+    expect(editor().getByRole("status")).toHaveTextContent(
+      "A participant was renamed while you edited: what you typed now has the new name in place of the old one."
+    );
+    expect(editor().getByRole("status").textContent).not.toMatch(/nora|orbit|customer/i);
+    fireEvent.click(editor().getByRole("button", { name: "Save quote" }));
+    expect(one("n")?.quotes).toEqual([
+      quote("q1", "Customer 3 said the export is very slow.", ["exports", "customer 3", "speed"]),
+    ]);
+    expect(leaks()).toEqual([]);
+  });
+
+  it("leaves typed words as typed where the rename kept the quotes as typed", () => {
+    seed([NORA]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    editQuote1();
+    typeIn(editText(), "Nora said the export is very slow.");
+    typeIn(editTags(), "exports, nora orbit, speed");
+    const name = rename("Customer 3");
+    fireEvent.click(replaceBox()!);
+    fireEvent.keyDown(name, { key: "Enter" });
+    // The box kept her words as typed; the tags, still ticked, took the new name.
+    expect(editText()).toHaveValue("Nora said the export is very slow.");
+    expect(editTags()).toHaveValue("exports, customer 3, speed");
+  });
+
+  it("carries an agent's rename into an open quote editor", async () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    editQuote1();
+    typeIn(editText(), "Nora said the export is very slow.");
+    await agent("tool.user_interviews.update_interview", {
+      interviewId: "n",
+      participant: "Customer 3",
+    });
+    expect(editText()).toHaveValue("Customer 3 said the export is very slow.");
+    // Not typed in, the tags follow the stored quote.
+    expect(editTags()).toHaveValue("exports, customer 3");
+    fireEvent.click(editor().getByRole("button", { name: "Save quote" }));
+    expect(leaks()).toEqual([]);
+  });
+
+  it("carries a rename into the tags typed in another interview's open quote editor", async () => {
+    // Sam's quote is tagged with her name: the generic update renames her
+    // while his quote is open with tags typed.
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/^Sam/);
+    editQuote1();
+    typeIn(editTags(), "nora orbit, exports, later");
+    const doc = (ws().userInterviewLogs ?? []).find((d) => d.id === UI_ID)!;
+    await agent("workspace.user_interview_log.update", {
+      id: UI_ID,
+      patch: {
+        interviews: doc.interviews.map((i) =>
+          i.id === "n" ? { ...i, participant: "Customer 3" } : i
+        ),
+      },
+    });
+    expect(one("s")?.quotes[0].tags).toEqual(["customer 3", "exports"]);
+    expect(editTags()).toHaveValue("customer 3, exports, later");
+    fireEvent.click(editor().getByRole("button", { name: "Save quote" }));
+    expect(one("s")?.quotes[0].tags).toEqual(["customer 3", "exports", "later"]);
+    expect(leaks()).toEqual([]);
+  });
+
+  it("raises a quote whose Raise form was open before the rename with no old name", () => {
+    seed([NORA]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    fireEvent.click(
+      within(pane()).getByRole("button", { name: "Raise as an opportunity: quote 1" })
+    );
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    fireEvent.click(within(pane()).getByRole("button", { name: "Add to the tree" }));
+    expect(nodes().at(-1)?.text).toBe("The participant said the export is slow.");
   });
 
   it("keeps the notes and quotes as typed when the box is unticked", () => {
