@@ -43,6 +43,9 @@ import { selectCadenceDoc } from "@/lib/sprints/use-ceremony-cadence";
 import { goalDocId } from "@/lib/sprints/goal-doc";
 import { unansweredGoal } from "@/app/(tools)/sprint-goal/doc";
 import { cycleStats } from "@/lib/kanban/flow";
+import { typedDays } from "@/app/(tools)/cycle-time/helpers";
+import { TYPE_ITEM_ID } from "@/app/(tools)/cycle-time/form";
+import type { WorkItem } from "@/app/(tools)/cycle-time/types";
 import { impedimentStatus } from "@/lib/impediments/model";
 import { RETRO_CURRENT_ID, collectRetroActions, followThroughByRetro } from "@/lib/retro/actions";
 import { hasOwnCards } from "@/lib/retro/board";
@@ -277,17 +280,24 @@ export interface NextStep {
   href: string;
 }
 
-export interface NextStepRule<S extends object> {
+export interface NextStepRule<S extends object, P = unknown> {
   select: (ws: Workspace) => S;
-  /** No steps (`[]`) while the rule's model is still loading (`ready`). */
-  steps: (slices: S) => NextStep[];
+  /**
+   * No steps (`[]`) while the rule's model is still loading (`ready`).
+   * `page`: the page's own data, in the shape this rule declares, when its
+   * page hands it over (`<ToolPageWrapper nextStep={{ data }}>`): what the
+   * page counts that the workspace doesn't hold, such as a tool's own
+   * store. Absent anywhere else, where the rule reads the workspace alone.
+   */
+  steps: (slices: S, page?: P) => NextStep[];
   /** A rule whose model loads on demand (`lazyRule`): whether it has. */
   ready?: () => boolean;
   /** Loads the rule's model, once (`loadNextStepRule` calls it). */
   load?: () => Promise<void>;
 }
 
-const rule = <S extends object>(r: NextStepRule<S>) => r as unknown as NextStepRule<object>;
+const rule = <S extends object, P = unknown>(r: NextStepRule<S, P>) =>
+  r as unknown as NextStepRule<object>;
 
 /**
  * A rule whose steps need a tool's own model (the tools plan's phase 1
@@ -295,15 +305,15 @@ const rule = <S extends object>(r: NextStepRule<S>) => r as unknown as NextStepR
  * (`loadNextStepRule`, which `<NextStepCard>` calls), not with this table,
  * which every tool page fetches. Until it has, the rule gives no steps.
  */
-function lazyRule<S extends object, M>(
+function lazyRule<S extends object, M, P = unknown>(
   loadModel: () => Promise<M>,
-  r: { select: (ws: Workspace) => S; steps: (slices: S, model: M) => NextStep[] }
+  r: { select: (ws: Workspace) => S; steps: (slices: S, model: M, page?: P) => NextStep[] }
 ): NextStepRule<object> {
   let model: M | null = null;
   let loading: Promise<void> | null = null;
-  return rule<S>({
+  return rule<S, P>({
     select: r.select,
-    steps: (slices) => (model ? r.steps(slices, model) : []),
+    steps: (slices, page) => (model ? r.steps(slices, model, page) : []),
     ready: () => model !== null,
     load: () =>
       (loading ??= loadModel().then(
@@ -320,6 +330,20 @@ function lazyRule<S extends object, M>(
 }
 
 const nextStepsPhase42 = () => import("@/lib/tools/next-steps-phase42");
+
+/**
+ * What the Cycle Time page hands its next step (`<ToolPageWrapper
+ * nextStep={{ data }}>`): the items typed by hand, from the tool's own
+ * store, which the page counts with the boards' finished work.
+ */
+export interface CycleTimeNextStepPage {
+  typed: readonly Pick<WorkItem, "startDate" | "endDate">[];
+  /**
+   * The page shows its "Type an item" form (it doesn't beside its example),
+   * so a step asking for more typed items can go straight to it.
+   */
+  form?: boolean;
+}
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -1126,11 +1150,29 @@ const RULES: Record<string, NextStepRule<object>> = {
 
   "cycle-time": rule({
     select: (ws) => ({ stories: ws.stories, boards: ws.kanbanBoards }),
-    steps: ({ stories, boards }) => {
+    // `page`: the items typed on the page (its own store), which count with
+    // the boards' as the page counts them.
+    steps: ({ stories, boards }, page?: CycleTimeNextStepPage) => {
       const board = (boards ?? []).find((b) => b.id === FLOW_BOARD_ID);
       const items = [...storyItems(stories ?? []), ...cardItems(board?.cards ?? [])];
       const finished = finishedItems(items);
-      if (finished.length < MIN_SAMPLE.distribution) {
+      // Both dates, the right way round: the page's own count (helpers typedDays).
+      const typed = (page?.typed ?? []).map(typedDays).filter((d): d is number => d !== null);
+      const count = finished.length + typed.length;
+      if (count < MIN_SAMPLE.distribution && typed.length > 0) {
+        const more = MIN_SAMPLE.distribution - count;
+        return [
+          {
+            id: "cycle-time-finish-more",
+            label: `Finish ${plural(more, "more item")} to see the spread`,
+            detail: `You typed ${plural(typed.length, "finished item")} here and ${plural(finished.length, "item")} finished on your boards; a spread needs ${MIN_SAMPLE.distribution}. Type more here, or move work to Done on the board.`,
+            // Go opens the page's own form to type the next one; beside the
+            // example, which hides the form, the board.
+            href: page?.form ? `/cycle-time#${TYPE_ITEM_ID}` : "/kanban",
+          },
+        ];
+      }
+      if (count < MIN_SAMPLE.distribution) {
         return [
           {
             id: "cycle-time-move-work",
@@ -1141,7 +1183,8 @@ const RULES: Record<string, NextStepRule<object>> = {
           },
         ];
       }
-      const { p85 } = cycleSummary(finished.map((f) => f.days));
+      // The page's P85: finished work from every source. Only the boards have work in progress.
+      const { p85 } = cycleSummary([...finished.map((f) => f.days), ...typed]);
       const old = ageingWip(items, todayIso(), p85).filter((a) => a.overP85);
       return old.length > 0
         ? [
