@@ -243,6 +243,30 @@ describe("useVisitorDataTracker", () => {
     expect(localStorage.getItem(VISITOR_USED_KEY)).toBe("1");
   });
 
+  it("reads another tab's history back without counting it as this tab's write", () => {
+    setAuth("anonymous");
+    renderHook(() => useVisitorDataTracker());
+    const key = "agile-toolkit:history";
+    act(() => {
+      const oldValue = localStorage.getItem(key);
+      localStorage.setItem(
+        key,
+        JSON.stringify({ state: { events: [event("other-tab")] }, version: 1 })
+      );
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key,
+          oldValue,
+          newValue: localStorage.getItem(key),
+          storageArea: localStorage,
+        })
+      );
+    });
+    expect(useHistoryStore.getState().events.map((e) => e.id)).toEqual(["other-tab"]);
+    // The other tab marks the browser for its own writes.
+    expect(localStorage.getItem(VISITOR_USED_KEY)).toBeNull();
+  });
+
   it("ignores writes while an owner check is unanswered, but not other auth errors", () => {
     h.auth = { status: "error", user: null, error: OWNER_UNVERIFIED };
     const { rerender } = renderHook(() => useVisitorDataTracker());

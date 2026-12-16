@@ -209,7 +209,7 @@ export function restoreBackup(
   backup: BackupFileV1,
   storage: Storage = window.localStorage
 ): { written: number; removed: number } {
-  forgetLocalDataInMemory();
+  forgetLocalDataInMemory("restored");
   let removed = 0;
   for (const key of listKeys(storage)) {
     if (!(key in backup.keys) && !KEPT_WHEN_MISSING.includes(key)) {

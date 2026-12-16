@@ -18,6 +18,7 @@ import { __resetMindForTests, feel, getMind } from "@/lib/agent/mascot/mind";
 import { MOTION_ASKED_KEY } from "@/lib/agent/mascot/store";
 import { VOICE_CONSENT_KEY, VOICE_CONSENT_VERSION } from "@/lib/agent/mascot/voice-consent";
 import { LIVE_ROOM_KEY_PREFIX } from "@/lib/realtime/live-visitor-room";
+import { entityBaselineKey } from "@/lib/sync/entity-baseline";
 import { LEGACY_APP_KEYS } from "@/lib/utils/clear-local-data";
 
 beforeEach(() => localStorage.clear());
@@ -30,6 +31,9 @@ describe("toolkit backup", () => {
     expect(isBackupKey("agile-toolkit:llm")).toBe(false);
     expect(isBackupKey("agile-toolkit:user")).toBe(false);
     expect(isBackupKey("agile-toolkit:sync:unsynced-blobs")).toBe(false);
+    // What the cloud acknowledged for this browser's synced entities: true
+    // only beside this browser's own cache.
+    expect(isBackupKey(entityBaselineKey("workspace:story"))).toBe(false);
     expect(isBackupKey("someone-else:key")).toBe(false);
   });
 
