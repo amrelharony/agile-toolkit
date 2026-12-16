@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 
@@ -6,6 +6,8 @@ import type { ReactNode } from "react";
  * SPACE Pulse: the page's Add pulse and the agent's add_score file a quarter
  * by one rule (lib/space-pulse/score), so a pulse the page logged and one an
  * agent logged for the same quarter are one pulse, whichever writes second.
+ * The page takes its quarter from a picker of YYYY-Q1..Q4 quarters and saves
+ * no other (audit E10/T054: a typed "2026-Q5" was kept with a warning).
  */
 
 const toasts = vi.hoisted(() => ({ warnings: [] as string[] }));
@@ -39,26 +41,35 @@ vi.stubGlobal(
 import { SpacePulseClient } from "@/app/(tools)/space-pulse/space-pulse-client";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { QUARTER_FORMAT_WARNING } from "@/lib/space-pulse/score";
+import { QUARTER_FORMAT } from "@/lib/space-pulse/score";
 import "@/lib/actions/tools/space-pulse";
 
 const ctx = { userId: "u", source: "agent" as const, squadProfileIds: [] as string[] };
 const scores = () => (useWorkspaceStore.getState().spacePulses ?? [])[0]?.scores ?? [];
 
+const picker = () => screen.getByLabelText(/^Quarter/) as HTMLSelectElement;
+
 function addOnPage(quarter: string) {
-  fireEvent.change(screen.getByLabelText("Quarter"), { target: { value: quarter } });
+  fireEvent.change(picker(), { target: { value: quarter } });
   fireEvent.click(screen.getByRole("button", { name: /Add pulse/ }));
 }
 
 beforeEach(() => {
+  // 2026-Q4, so the picker's years hold every quarter these tests pick.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 2, 12));
   toasts.warnings = [];
   useWorkspaceStore.setState({ spacePulses: [] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("SPACE Pulse: page and agent share the quarter rules", () => {
   it("an agent's pulse for a quarter the page logged replaces it", async () => {
     render(<SpacePulseClient />);
-    addOnPage("2026-q1");
+    addOnPage("2026-Q1");
     expect(scores().map((s) => s.quarter)).toEqual(["2026-Q1"]);
 
     const action = registry.get("tool.space_pulse.add_score")!;
@@ -78,7 +89,7 @@ describe("SPACE Pulse: page and agent share the quarter rules", () => {
     expect(scores()[0].satisfaction).toBe(5);
   });
 
-  it("the page replaces an agent's pulse for the same quarter and warns on a bad one", async () => {
+  it("the page replaces an agent's pulse for the same quarter", async () => {
     const action = registry.get("tool.space_pulse.add_score")!;
     await action.handler(
       action.paramsSchema.parse({
@@ -95,10 +106,28 @@ describe("SPACE Pulse: page and agent share the quarter rules", () => {
     addOnPage("2026-Q2");
     expect(scores().map((s) => [s.quarter, s.satisfaction])).toEqual([["2026-Q2", 3]]);
     expect(toasts.warnings).toEqual(["Replaced existing entry for 2026-Q2"]);
+  });
 
+  it("offers only YYYY-Q1..Q4 quarters and saves no other, saying why inline", () => {
+    render(<SpacePulseClient />);
     addOnPage("2026-Q5");
-    expect(toasts.warnings).toContain(QUARTER_FORMAT_WARNING);
-    expect(scores().map((s) => s.quarter)).toEqual(["2026-Q2", "2026-Q5"]);
+    expect(scores()).toEqual([]);
+    expect(screen.getByRole("alert")).toHaveTextContent("Pick a quarter.");
+    expect(picker()).toHaveAttribute("aria-invalid", "true");
+    expect(toasts.warnings).toEqual([]);
+
+    const offered = Array.from(picker().options)
+      .map((o) => o.value)
+      .filter(Boolean);
+    expect(offered).toContain("2026-Q4");
+    for (const q of offered) expect(q).toMatch(QUARTER_FORMAT);
+    expect(offered).not.toContain("2026-Q5");
+
+    // Picking a quarter clears the message, and that quarter saves.
+    fireEvent.change(picker(), { target: { value: "2026-Q3" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Add pulse/ }));
+    expect(scores().map((s) => s.quarter)).toEqual(["2026-Q3"]);
   });
 
   it("replaces every pulse an older write left for the quarter, and says how many", () => {

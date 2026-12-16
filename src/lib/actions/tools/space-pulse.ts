@@ -11,8 +11,9 @@
  *
  *   1. list_state — scores + latest + per-dimension averages + overall.
  *   2. add_score  — record a quarterly SPACE score (each dimension 1..5),
- *                   filed as the page files it (lib/space-pulse/score): the
- *                   quarter canonicalised, one pulse per quarter.
+ *                   filed as the page files it (lib/space-pulse/score): only
+ *                   a YYYY-Q1..Q4 quarter, canonicalised, one pulse per
+ *                   quarter.
  *
  * Entity kind "workspace:spacePulse" + the fixed SP_ID match
  * space-pulse-client.tsx, so MCP writes round-trip into the UI.
@@ -24,9 +25,9 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { SpacePulse, SpaceScore } from "@/lib/stores/workspace-types";
 import {
-  QUARTER_FORMAT_WARNING,
+  QUARTER_FORMAT_MESSAGE,
+  QUARTER_INPUT,
   canonicalQuarter,
-  isQuarterFormatted,
   withSpaceScore,
 } from "@/lib/space-pulse/score";
 
@@ -88,7 +89,9 @@ registry.register({
 });
 
 const addParams = z.object({
-  quarter: z.string().trim().min(1).max(50),
+  // Only YYYY-Q1..Q4 (any case), the form the page's picker writes: "2026-Q5"
+  // sorted after 2026-Q4 and became the latest pulse (audit E10/T054).
+  quarter: z.string().trim().regex(QUARTER_INPUT, QUARTER_FORMAT_MESSAGE),
   satisfaction: z.number().int().min(1).max(5),
   performance: z.number().int().min(1).max(5),
   activity: z.number().int().min(1).max(5),
@@ -99,9 +102,9 @@ const addParams = z.object({
 
 /**
  * The doc with the score added and what add_score answers. Same rules as the
- * page's Add pulse: the quarter is trimmed and upper-cased, a quarter outside
- * YYYY-Q1..Q4 is kept with the page's warning, and a quarter that already has
- * a pulse has it replaced (every one, when an older write left two).
+ * page's Add pulse: the quarter (YYYY-Q1..Q4, which the schema checks) is
+ * trimmed and upper-cased, and a quarter that already has a pulse has it
+ * replaced (every one, when an older write left two).
  */
 function applyAddScore(base: SpacePulse, params: z.infer<typeof addParams>) {
   const quarter = canonicalQuarter(params.quarter);
@@ -123,7 +126,6 @@ function applyAddScore(base: SpacePulse, params: z.infer<typeof addParams>) {
       id: score.id,
       quarter,
       replaced: next.replaced.map((x) => x.id),
-      ...(isQuarterFormatted(quarter) ? {} : { warning: QUARTER_FORMAT_WARNING }),
     },
   };
 }
@@ -136,7 +138,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    'Record a quarterly SPACE score, as the page\'s Add pulse does. Each dimension is 1 (low) … 5 (high). quarter is stored trimmed and upper-cased ("2026-q1" → "2026-Q1"); use YYYY-Q1..Q4, which sorts chronologically: any other quarter is still saved, with a warning. One pulse per quarter: a score for a quarter that already has one replaces it, in its place. Stored quarters match in any case ("2026-q1" is 2026-Q1), and a quarter an older write left with two pulses keeps only this one. Creates the doc if absent. Returns {added: true, id, quarter (as stored), replaced (the ids of the scores it replaced, [] when none), warning? (when the quarter isn\'t YYYY-Q1..Q4)}.',
+    'Record a quarterly SPACE score, as the page\'s Add pulse does. Each dimension is 1 (low) … 5 (high). quarter must be YYYY-Q1..Q4 (the year, a dash, Q1 to Q4), the form the page\'s quarter picker writes: anything else ("2026-Q5", "Q1 2026") is refused and nothing is saved. It is stored trimmed and upper-cased ("2026-q1" → "2026-Q1"). One pulse per quarter: a score for a quarter that already has one replaces it, in its place. Stored quarters match in any case ("2026-q1" is 2026-Q1), and a quarter an older write left with two pulses keeps only this one. Creates the doc if absent. Returns {added: true, id, quarter (as stored), replaced (the ids of the scores it replaced, [] when none)}.',
   paramsSchema: addParams,
   handler: async (params) => {
     const { doc, result } = applyAddScore(browserDoc() ?? emptyDoc(), params);

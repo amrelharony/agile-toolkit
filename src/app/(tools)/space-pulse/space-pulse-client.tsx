@@ -10,8 +10,8 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
+import { QuarterPicker } from "@/components/shared/quarter-picker";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
@@ -24,9 +24,9 @@ import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, SpaceScore } from "@/lib/stores/workspace-types";
 import {
-  QUARTER_FORMAT_WARNING,
   canonicalQuarter,
   isQuarterFormatted,
+  quarterError,
   withSpaceScore,
 } from "@/lib/space-pulse/score";
 
@@ -76,6 +76,9 @@ const DIMENSIONS: { key: SpaceDimensionKey; label: string }[] = [
   { key: "efficiency", label: "Efficiency" },
 ];
 
+/** How many years back the quarter picker reaches (as the DORA Scorecard's does). */
+const YEARS_BACK = 6;
+
 function defaultQuarter(): string {
   const d = new Date();
   const q = Math.floor(d.getMonth() / 3) + 1;
@@ -107,6 +110,8 @@ function makeDraft(): DraftState {
 export function SpacePulseClient() {
   const [state, setState] = useSpacePulse();
   const [draft, setDraft] = useState<DraftState>(makeDraft);
+  // Why the last Add pulse was refused; cleared when the quarter changes.
+  const [quarterProblem, setQuarterProblem] = useState<string | null>(null);
   const { log } = useHistoryLogger("space-pulse");
 
   const addScore = () => {
@@ -117,10 +122,13 @@ export function SpacePulseClient() {
     // per-quarter rule live in lib/space-pulse/score, which the agent's
     // add_score uses too.
     const quarter = canonicalQuarter(draft.quarter);
-    if (!quarter) return;
-    if (!isQuarterFormatted(quarter)) {
-      // Anything else slips through, but we warn the user at write-time.
-      toast.warning(QUARTER_FORMAT_WARNING);
+    // Only YYYY-Q1..Q4 is saved (audit E10/T054): "2026-Q5" used to be kept
+    // with a warning toast and, sorting after 2026-Q4, became the latest
+    // pulse. The picker offers only real quarters; this is its backstop.
+    const problem = quarterError(quarter);
+    if (problem) {
+      setQuarterProblem(problem);
+      return;
     }
     const score: SpaceScore = {
       id: crypto.randomUUID(),
@@ -160,6 +168,7 @@ export function SpacePulseClient() {
       description: score.description,
     });
     setDraft(makeDraft());
+    setQuarterProblem(null);
   };
 
   const removeScore = (id: string) => {
@@ -178,6 +187,14 @@ export function SpacePulseClient() {
   );
   const latest = sorted[sorted.length - 1];
   const prior = sorted.length >= 2 ? sorted[sorted.length - 2] : undefined;
+  // Quarters already holding a pulse, tagged "logged" in the picker.
+  const logged = useMemo(
+    () =>
+      new Set(
+        state.scores.map((s) => canonicalQuarter(s.quarter)).filter((q) => isQuarterFormatted(q))
+      ),
+    [state.scores]
+  );
 
   const radarData = useMemo(() => {
     if (!latest) {
@@ -272,18 +289,21 @@ export function SpacePulseClient() {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <SectionCard title="Log a quarterly pulse" icon={Plus} titleSize="lg">
           <div className="space-y-4">
-            <div>
-              <Label htmlFor="space-quarter" className="text-xs text-sub">
-                Quarter
-              </Label>
-              <Input
-                id="space-quarter"
-                value={draft.quarter}
-                onChange={(e) => setDraft((d) => ({ ...d, quarter: e.target.value }))}
-                placeholder="2026-Q1"
-                className="bg-surface border-border"
-              />
-            </div>
+            <QuarterPicker
+              label="Quarter"
+              format="dash"
+              value={draft.quarter}
+              onChange={(quarter) => {
+                setDraft((d) => ({ ...d, quarter }));
+                setQuarterProblem(null);
+              }}
+              yearsBack={YEARS_BACK}
+              also={Array.from(logged)}
+              marked={logged}
+              markLabel="logged"
+              error={quarterProblem}
+              required
+            />
             {DIMENSIONS.map((dim) => (
               <div key={dim.key} className="space-y-2">
                 <div className="flex items-center justify-between">

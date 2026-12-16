@@ -10,9 +10,15 @@ import type { SpaceScore } from "@/lib/stores/workspace-types";
 /** `YYYY-Q1`…`YYYY-Q4`: the form that sorts chronologically as a string. */
 export const QUARTER_FORMAT = /^\d{4}-Q[1-4]$/;
 
+/**
+ * A quarter as an agent may send it: {@link QUARTER_FORMAT} in either case,
+ * since it is stored upper-cased. The agent's schema refuses anything else.
+ */
+export const QUARTER_INPUT = /^\d{4}-[Qq][1-4]$/;
+
 /** What the page and the agent say about a quarter outside {@link QUARTER_FORMAT}. */
-export const QUARTER_FORMAT_WARNING =
-  "Quarter should be formatted as YYYY-Q1..Q4 (e.g. 2026-Q1) — sort order may be off otherwise.";
+export const QUARTER_FORMAT_MESSAGE =
+  "Use a quarter like 2026-Q3: the year, a dash, then Q1 to Q4.";
 
 /**
  * The quarter as it is stored: trimmed and upper-cased, so "2026-q1" and
@@ -25,6 +31,17 @@ export function canonicalQuarter(raw: string): string {
 /** Whether a canonical quarter sorts chronologically (see {@link QUARTER_FORMAT}). */
 export function isQuarterFormatted(quarter: string): boolean {
   return QUARTER_FORMAT.test(quarter);
+}
+
+/**
+ * Why a quarter can't be saved, or null when it can. Only YYYY-Q1..Q4 is
+ * saved: "2026-Q5" used to be kept with a warning and, sorting after
+ * 2026-Q4, then drove the cards and the radar as the latest pulse.
+ */
+export function quarterError(raw: string): string | null {
+  const quarter = canonicalQuarter(raw);
+  if (!quarter) return "Pick a quarter.";
+  return isQuarterFormatted(quarter) ? null : QUARTER_FORMAT_MESSAGE;
 }
 
 /**
