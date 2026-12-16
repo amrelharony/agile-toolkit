@@ -30,6 +30,7 @@ import { moodDuring } from "@/lib/team/mood";
 import { followThroughByRetro, type RetroFollowThrough } from "./actions";
 import { isArchivedRetroOf, localDay, retroWindow } from "./board";
 import { isOverallRetro } from "./overall-format";
+import { sprintOver } from "./suggest";
 
 export type BurndownShape = "none" | "steady" | "late";
 
@@ -41,10 +42,19 @@ export interface RetroFacts {
   goal: string | null;
   /** The answer to "Did we meet the sprint goal?", from Sprint Goal. */
   goalOutcome: SprintGoalOutcome | null;
+  /**
+   * The commitment recorded on the sprint (Sprint Planning's, the Cockpit's
+   * Committed), else, for a sprint still open, its stories' points.
+   */
   committed: number;
+  /** Points of the sprint's stories now; differs from `committed` when scope changed. */
+  scope: number;
   completed: number;
-  /** Whether the points come from the sprint's stories (else the sprint's typed points). */
+  /** Whether the points done come from the sprint's stories (else the sprint's typed points). */
   fromStories: boolean;
+  /** Whether the sprint is over (`sprintOver`): closed, or on or past its last day. */
+  ended: boolean;
+  /** Say/do, graded only once the sprint is over (`ended`); null before. */
   sayDo: SayDo | null;
   /** How the done points spread over the sprint; null without done, pointed stories. */
   burndown: { shape: BurndownShape; lateShare: number | null; sentence: string } | null;
@@ -151,6 +161,9 @@ const isRecognition = (k: Pick<Kudos, "id" | "replyTo">) => !k.replyTo && !isExa
 export function retroFacts(input: RetroFactsInput): RetroFacts {
   const { sprint, today } = input;
   const review = reviewFacts(sprint, input.stories, input.goals);
+  // A running sprint's open work isn't unfinished yet (lib/retro/suggest):
+  // its say/do is graded once it is over, never on day 5.
+  const ended = sprintOver(sprint, today);
   const dated = !hasSyntheticDates(sprint);
   const start = dayOf(sprint.startDate) ?? "";
   const end = dayOf(sprint.endDate) ?? "";
@@ -204,9 +217,11 @@ export function retroFacts(input: RetroFactsInput): RetroFacts {
     goal: review.goal,
     goalOutcome: review.goalOutcome,
     committed: review.committed,
+    scope: review.scope,
     completed: review.completed,
     fromStories: review.fromStories,
-    sayDo: review.sayDo,
+    ended,
+    sayDo: ended ? review.sayDo : null,
     burndown: burndownShape(sprint, input.stories),
     impediments,
     mood,

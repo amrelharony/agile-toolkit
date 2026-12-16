@@ -240,7 +240,7 @@ describe("tool.retro", () => {
     useWorkspaceStore.setState({
       retroBoards: [{ ...blankRetroBoard(retroFormats[0]), sprintId: "s1" }],
       stories: [
-        { id: "a", title: "A", points: 5, status: "done", sprintId: "s1", doneAt: "2026-10-22" },
+        { id: "a", title: "A", points: 8, status: "done", sprintId: "s1", doneAt: "2026-10-22" },
       ],
       impediments: [{ id: "i", title: "VPN", severity: "high", raisedAt: "2026-10-14" }],
     });
@@ -250,7 +250,9 @@ describe("tool.retro", () => {
     expect(r.sprintId).toBe("s1");
     expect(r.facts).toMatchObject({
       sprintName: "Sprint 1",
-      completed: 5,
+      committed: 8,
+      completed: 8,
+      ended: true,
       impediments: { raised: 1, stillOpen: 1 },
       burndown: { shape: "late" },
     });
