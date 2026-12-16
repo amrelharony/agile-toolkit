@@ -1,6 +1,6 @@
 import type { Interview } from "@/lib/stores/workspace-types";
-import { normTags, participantCount, themeCounts } from "@/lib/interviews/model";
-import { forExport, interviewsVerdict } from "./view";
+import { normTags, participantCount } from "@/lib/interviews/model";
+import { logView } from "./view";
 
 const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
 /** A table cell: one line, with pipes escaped so they don't split the cell. */
@@ -10,8 +10,8 @@ const cell = (v: string | number) => oneLine(String(v)).replace(/\|/g, "\\|");
  * The interview log as Markdown: the verdict, the themes with how many
  * participants raised each, then every interview (day, who, context) with
  * its quotes and tags. Anonymised (participants as "Participant N",
- * context and quotes redacted) while the page's toggle is on, as the CSV
- * and JSON exports are.
+ * context, quotes, tags and themes redacted) while the page's toggle is
+ * on, as the CSV and JSON exports are: all of it from the one logView.
  */
 export function interviewsToMarkdown(
   interviews: readonly Interview[],
@@ -22,14 +22,15 @@ export function interviewsToMarkdown(
     lines.push("No interviews yet.");
     return `${lines.join("\n")}\n`;
   }
-  const rows = forExport(interviews, anonymise);
-  lines.push(`> ${interviewsVerdict(interviews)}`, "");
+  const view = logView(interviews, anonymise);
+  const rows = view.rows;
+  lines.push(`> ${view.verdict}`, "");
   if (anonymise)
     lines.push(
-      "_Anonymised: participants are numbered; emails, phone numbers and their names are removed._",
+      "_Anonymised: participants are numbered. Emails and phone numbers are removed, and so is each participant's name from their own context and quotes and from every tag._",
       ""
     );
-  const themes = themeCounts(interviews);
+  const themes = view.themes;
   if (themes.length > 0) {
     const people = participantCount(interviews);
     lines.push(

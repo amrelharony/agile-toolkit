@@ -173,6 +173,13 @@ interface CrudOptions<T extends { id: string }, L = undefined> {
     current: T | undefined
   ) => string | null;
   /**
+   * A sentence added to the update verb's description, for an entity whose
+   * `prepare` changes more than the patch sets (a user-interview log whose
+   * renamed participant is replaced in its notes and tags too), so an agent
+   * reads it before it writes.
+   */
+  updateNote?: string;
+  /**
    * For an entity whose store `remove` takes other rows with it (a weighted
    * matrix's options and criteria): `describe` says what goes, in the delete
    * verb's description, and `server` does the same on the MCP transport —
@@ -363,7 +370,9 @@ export function defineCrudActions<T extends { id: string }, L = undefined>(
     toolId,
     name: "update",
     category: "write",
-    description: `Update a ${entityName} by id (partial patch merged into existing record).`,
+    description: opts.updateNote
+      ? `Update a ${entityName} by id (partial patch merged into existing record). ${opts.updateNote}`
+      : `Update a ${entityName} by id (partial patch merged into existing record).`,
     paramsSchema: updateSchema,
     wordsSchema: updateWordsSchema,
     ...(ownDetail
