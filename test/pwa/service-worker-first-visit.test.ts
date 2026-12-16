@@ -5,9 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 
 /**
  * Audit V3 D04: the first page a visitor opens arrives before the worker
- * exists, so no page load saves it. The real public/sw.js, through install
- * and activate, then the app's message naming that page, against an
- * in-memory Cache Storage, a stub network and a clock the test moves.
+ * exists, and a page reached by an in-app link never passes through it as a
+ * page load, so no page load saves them. The real public/sw.js, through
+ * install and activate, then the app's message naming such a page, against
+ * an in-memory Cache Storage, a stub network and a clock the test moves.
  */
 const ORIGIN = "https://agile.test";
 const SOURCE = readFileSync(join(process.cwd(), "public", "sw.js"), "utf8");
@@ -21,7 +22,10 @@ type FakeResponse = {
   status: number;
   type: string;
   headers: Headers;
+  /** The HTML, for a page. */
+  body: string;
   clone(): FakeResponse;
+  text(): Promise<string>;
 };
 type Answer = FakeResponse | Response;
 type Entry = FakeResponse | Response;
@@ -34,8 +38,12 @@ const response = (name: string, more: Partial<FakeResponse> = {}): FakeResponse 
   status: 200,
   type: "basic",
   headers: new Headers(),
+  body: "",
   clone() {
     return this;
+  },
+  async text() {
+    return this.body;
   },
   ...more,
 });
@@ -158,6 +166,8 @@ function loadWorker() {
       await request(path, "navigate");
       for (const file of files) await request(chunk(file), "no-cors");
     },
+    /** A script the page asks for while online, as a link's new page does. */
+    script: (file: string) => request(chunk(file), "no-cors"),
     /** What a page load gets with no connection. */
     offline: async (path: string) => {
       online = false;
@@ -167,11 +177,11 @@ function loadWorker() {
         online = true;
       }
     },
-    /** What a script request gets with no connection. */
+    /** What a request for a chunk, or a static file by path, gets with no connection. */
     offlineFile: async (file: string) => {
       online = false;
       try {
-        return await request(chunk(file), "no-cors");
+        return await request(file.startsWith("/") ? file : chunk(file), "no-cors");
       } finally {
         online = true;
       }
@@ -301,5 +311,65 @@ describe("the first page a visitor opens", () => {
 
     expect(worker.network).not.toHaveBeenCalled();
     expect(worker.savedPages()).toEqual([]);
+  });
+});
+
+describe("a page reached by an in-app link", () => {
+  it("is saved once the app names it, fetching only its HTML", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    await worker.load("/", ["framework.js"]);
+    // The link fetches the page's RSC payload, which the worker leaves to the
+    // network, and the page's own script, which it saves.
+    await worker.script("rice.js");
+    worker.special.set("/rice-scoring", () =>
+      response("fresh /rice-scoring", {
+        body: `<script src="${chunk("framework.js")}" async=""></script><script src="${chunk("rice.js")}" async=""></script>`,
+      })
+    );
+    const fetched = worker.network.mock.calls.length;
+
+    await worker.tell(savePage("/rice-scoring", ["framework.js", "rice.js"]));
+
+    expect(worker.network.mock.calls.slice(fetched).map(([request]) => request.url)).toEqual([
+      at("/rice-scoring"),
+    ]);
+    expect(await worker.offline("/rice-scoring")).toBe("fresh /rice-scoring");
+    expect(await worker.offlineFile("rice.js")).toBe(`fresh ${chunk("rice.js")}`);
+  });
+
+  it("is saved with the files its HTML names, in a tab open since an older deploy", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    await worker.load("/", ["framework-1.js"]);
+    // Weeks and a deploy later, the same tab follows a link to a tool not
+    // used before, loading its own deploy's script for it...
+    worker.later(21);
+    await worker.script("rice-1.js");
+    // ...while the page's HTML fetched now is the new deploy's.
+    const page = chunk("app/(tools)/rice-scoring/page-2.js");
+    const style = "/_next/static/css/app-2.css?dpl=d2&v=2";
+    const font = "/_next/static/media/font-2.woff2";
+    worker.special.set("/rice-scoring", () =>
+      response("fresh /rice-scoring", {
+        body: [
+          `<link rel="stylesheet" href="${style.replace("&", "&amp;")}"/>`,
+          `<script src="${chunk("framework-2.js")}" async=""></script>`,
+          `<script src="${page}" async=""></script>`,
+          `<script>self.__next_f.push([1,":HL[\\"${font}\\",\\"font\\"]"])</script>`,
+        ].join(""),
+      })
+    );
+    await worker.tell(savePage("/rice-scoring", ["framework-1.js", "rice-1.js"]));
+    // The home page is loaded again each week, so the first week's cache goes.
+    for (let week = 1; week <= 6; week++) {
+      worker.later(7);
+      await worker.load("/", ["framework-3.js"]);
+    }
+
+    expect(await worker.offline("/rice-scoring")).toBe("fresh /rice-scoring");
+    for (const file of [chunk("framework-2.js"), page, style, font]) {
+      expect(await worker.offlineFile(file)).toBe(`fresh ${file}`);
+    }
   });
 });

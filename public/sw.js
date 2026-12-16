@@ -8,8 +8,9 @@
  *    per week (see "Static files by week" below), so old deploys' files go.
  *  - Page navigations: network first; on failure, the last copy of that
  *    same page; failing that, a small offline page.
- *  - A page the app names in a message, with the files it loaded: saved
- *    if no copy of it is (see "Pages this worker never saw" below).
+ *  - A page the app names in a message (the first one opened, and those
+ *    reached by in-app links): fetched and saved with its files if no copy
+ *    of it is (see "Pages this worker never saw" below).
  *  - Everything else (API, auth, Supabase, AI providers, RSC fetches, the
  *    mascot sheet) is left to the network and the browser's HTTP cache.
  *
@@ -269,12 +270,17 @@ async function handleNavigation(event) {
 /*
  * Pages this worker never saw. The app registers it once the first page has
  * loaded, so that page's HTML and first files arrive before any worker does,
- * and nothing saves them. Once this worker is active, the app names the page
- * in a message (components/pwa/service-worker.tsx), with the site's static
- * files the page has loaded. A page with no saved copy is then fetched and
+ * and nothing saves them. A page reached by an in-app link arrives as an RSC
+ * fetch, which isn't a page load, so it isn't saved either (see the fetch
+ * listener). Once this worker is active, the app names each such page in a
+ * message (components/pwa/service-worker.tsx), with the site's static files
+ * the page has loaded. A page with no saved copy is then fetched and
  * saved as a page load saves it: its HTML and time first, then its files,
  * into this week's cache or later, where the weekly trim keeps them for it.
- * The files usually come from the browser's HTTP cache, not the network.
+ * Its files are the ones its HTML refers to (a tab open since an earlier
+ * deploy loaded that deploy's files, and the HTML fetched now is this
+ * deploy's), then the ones the page loaded (fonts its styles asked for, say).
+ * They usually come from the browser's HTTP cache, not the network.
  */
 const MAX_NAMED_FILES = 500;
 
@@ -294,14 +300,25 @@ async function keepPage(event, url, files) {
   // load doesn't follow one through here either; cacheable turns it away.
   const response = await fetch(request, { redirect: "manual" });
   if (!cacheable(response)) return;
+  const html = response.clone();
   await storePage(pageKey(request).key, response, Date.now());
-  for (const file of namedFiles(files)) {
+  const named = [...filesIn(await html.text()), ...(Array.isArray(files) ? files : [])];
+  for (const file of namedFiles(named)) {
     // As if the page asked for it now. One that can't be had isn't saved.
     await handleStatic(event, new Request(file)).catch(() => {});
   }
 }
 
-/** The site's own static files in a message's list. */
+/**
+ * The site's static files a page's HTML refers to: its scripts, styles and
+ * preloaded fonts, by address. A route group's parentheses are part of one.
+ */
+function filesIn(html) {
+  const paths = html.match(/\/_next\/static\/[^"'\s<>\\]+/g) || [];
+  return paths.map((path) => new URL(path.replace(/&amp;/g, "&"), self.location.origin).href);
+}
+
+/** The site's own static files in a list of addresses. */
 function namedFiles(files) {
   const found = new Set();
   for (const file of Array.isArray(files) ? files : []) {
@@ -357,7 +374,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   // Full page loads only. App Router client navigations fetch RSC payloads
-  // (not "navigate" requests) and fall back to a full load when offline.
+  // (not "navigate" requests) and fall back to a full load when offline;
+  // the app names those pages in a message ("Pages this worker never saw").
   if (request.mode === "navigate") {
     event.respondWith(handleNavigation(event));
   }
