@@ -8,6 +8,8 @@
  *    per week (see "Static files by week" below), so old deploys' files go.
  *  - Page navigations: network first; on failure, the last copy of that
  *    same page; failing that, a small offline page.
+ *  - A page the app names in a message, with the files it loaded: saved
+ *    if no copy of it is (see "Pages this worker never saw" below).
  *  - Everything else (API, auth, Supabase, AI providers, RSC fetches, the
  *    mascot sheet) is left to the network and the browser's HTTP cache.
  *
@@ -198,20 +200,48 @@ function pageKey(request) {
   return { key: key.href, ignoreSearch: false };
 }
 
+/**
+ * This page's saved copy, if there is one. Only this page's own copy: serving
+ * another page's HTML under this URL would hydrate the wrong route. Then this
+ * exact address, as the worker before pageKey saved pages.
+ */
+async function savedCopy(request) {
+  const { key, ignoreSearch } = pageKey(request);
+  const cache = await caches.open(PAGE_CACHE);
+  return (await cache.match(key, { ignoreSearch })) || (await cache.match(request));
+}
+
+/** Stores a page's copy under its key, with the time it was saved. */
+async function storePage(key, copy, savedAt) {
+  const cache = await caches.open(PAGE_CACHE);
+  const times = await caches.open(PAGE_TIMES);
+  // Whichever copy the cache holds, its time must be in the record, or
+  // the week holding its files could go while it stays. So this time
+  // joins the earlier copy's before this copy is stored, and replaces it
+  // only after. A write that fails or never finishes leaves the earlier
+  // copy with its own time, or at worst keeps a week the page no longer
+  // needs until its next save.
+  const earlier = (await cache.match(key)) ? await timesOf(times, key) : [];
+  await times.put(key, new Response([...earlier, savedAt].join(" ")));
+  try {
+    await cache.put(key, copy);
+  } catch (error) {
+    await (earlier.length ? times.put(key, new Response(earlier.join(" "))) : times.delete(key));
+    throw error;
+  }
+  await times.put(key, new Response(String(savedAt))).catch(() => {});
+  await trimPages();
+}
+
 async function handleNavigation(event) {
   const { request } = event;
-  const { key, ignoreSearch } = pageKey(request);
   let response;
   try {
     response = await fetch(request);
   } catch {
-    // Only this page's own copy: serving another page's HTML under this URL
-    // would hydrate the wrong route.
-    // Then this exact address, as the worker before pageKey saved pages.
     let cached;
     try {
-      const cache = await caches.open(PAGE_CACHE);
-      cached = (await cache.match(key, { ignoreSearch })) || (await cache.match(request));
+      cached = await savedCopy(request);
     } catch {
       // A cache that can't be read has no copy to give.
     }
@@ -231,34 +261,64 @@ async function handleNavigation(event) {
     // by week".
     const savedAt = Date.now();
     const copy = response.clone();
-    inBackground(event, async () => {
-      const cache = await caches.open(PAGE_CACHE);
-      const times = await caches.open(PAGE_TIMES);
-      // Whichever copy the cache holds, its time must be in the record, or
-      // the week holding its files could go while it stays. So this time
-      // joins the earlier copy's before this copy is stored, and replaces it
-      // only after. A write that fails or never finishes leaves the earlier
-      // copy with its own time, or at worst keeps a week the page no longer
-      // needs until its next save.
-      const earlier = (await cache.match(key)) ? await timesOf(times, key) : [];
-      await times.put(key, new Response([...earlier, savedAt].join(" ")));
-      try {
-        await cache.put(key, copy);
-      } catch (error) {
-        await (earlier.length
-          ? times.put(key, new Response(earlier.join(" ")))
-          : times.delete(key));
-        throw error;
-      }
-      await times.put(key, new Response(String(savedAt))).catch(() => {});
-      await trimPages();
-    });
+    inBackground(event, () => storePage(pageKey(request).key, copy, savedAt));
   }
   return response;
 }
 
-async function handleStatic(event) {
-  const { request } = event;
+/*
+ * Pages this worker never saw. The app registers it once the first page has
+ * loaded, so that page's HTML and first files arrive before any worker does,
+ * and nothing saves them. Once this worker is active, the app names the page
+ * in a message (components/pwa/service-worker.tsx), with the site's static
+ * files the page has loaded. A page with no saved copy is then fetched and
+ * saved as a page load saves it: its HTML and time first, then its files,
+ * into this week's cache or later, where the weekly trim keeps them for it.
+ * The files usually come from the browser's HTTP cache, not the network.
+ */
+const MAX_NAMED_FILES = 500;
+
+self.addEventListener("message", (event) => {
+  const { data } = event;
+  if (!data || data.type !== "save-page" || typeof data.url !== "string") return;
+  inBackground(event, () => keepPage(event, data.url, data.files));
+});
+
+async function keepPage(event, url, files) {
+  const page = new URL(url);
+  page.hash = "";
+  if (page.origin !== self.location.origin || NEVER_CACHE.test(page.pathname)) return;
+  const request = new Request(page.href);
+  if (await savedCopy(request)) return;
+  // A redirect answers for another page, so it isn't followed, as a page
+  // load doesn't follow one through here either; cacheable turns it away.
+  const response = await fetch(request, { redirect: "manual" });
+  if (!cacheable(response)) return;
+  await storePage(pageKey(request).key, response, Date.now());
+  for (const file of namedFiles(files)) {
+    // As if the page asked for it now. One that can't be had isn't saved.
+    await handleStatic(event, new Request(file)).catch(() => {});
+  }
+}
+
+/** The site's own static files in a message's list. */
+function namedFiles(files) {
+  const found = new Set();
+  for (const file of Array.isArray(files) ? files : []) {
+    if (found.size >= MAX_NAMED_FILES) break;
+    try {
+      const url = new URL(file);
+      if (url.origin === self.location.origin && url.pathname.startsWith("/_next/static/")) {
+        found.add(url.href);
+      }
+    } catch {
+      // Not an address.
+    }
+  }
+  return found;
+}
+
+async function handleStatic(event, request = event.request) {
   const week = Math.floor(Date.now() / WEEK_MS);
   await startWeek(event, week);
   let cache = null;

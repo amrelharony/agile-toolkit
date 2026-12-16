@@ -1,0 +1,305 @@
+// @vitest-environment node
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+
+/**
+ * Audit V3 D04: the first page a visitor opens arrives before the worker
+ * exists, so no page load saves it. The real public/sw.js, through install
+ * and activate, then the app's message naming that page, against an
+ * in-memory Cache Storage, a stub network and a clock the test moves.
+ */
+const ORIGIN = "https://agile.test";
+const SOURCE = readFileSync(join(process.cwd(), "public", "sw.js"), "utf8");
+const PAGES = "at-pages-v2";
+const DAY = 24 * 60 * 60 * 1000;
+
+type FakeRequest = { url: string; method?: string; mode?: string };
+type FakeResponse = {
+  name: string;
+  ok: boolean;
+  status: number;
+  type: string;
+  headers: Headers;
+  clone(): FakeResponse;
+};
+type Answer = FakeResponse | Response;
+type Entry = FakeResponse | Response;
+type Listener = (event: unknown) => void;
+type Special = (init?: RequestInit) => FakeResponse;
+
+const response = (name: string, more: Partial<FakeResponse> = {}): FakeResponse => ({
+  name,
+  ok: true,
+  status: 200,
+  type: "basic",
+  headers: new Headers(),
+  clone() {
+    return this;
+  },
+  ...more,
+});
+
+const urlOf = (key: FakeRequest | string) => (typeof key === "string" ? key : key.url);
+const withoutQuery = (url: string) => url.split("?")[0];
+const chunk = (file: string) => `/_next/static/chunks/${file}`;
+const at = (path: string) => `${ORIGIN}${path}`;
+
+/** Waits for everything handed to waitUntil, including work added while waiting. */
+async function settle(work: Promise<unknown>[]) {
+  for (let seen = 0; seen < work.length; seen = work.length) await Promise.all(work);
+}
+
+function loadWorker() {
+  // Monday midday: the worker's weeks start on Thursdays (UTC).
+  let now = Date.UTC(2026, 11, 14, 12);
+  class WorkerDate extends Date {
+    static now() {
+      return now;
+    }
+  }
+
+  const stores = new Map<string, Map<string, Entry>>();
+  const open = (name: string) => {
+    if (!stores.has(name)) stores.set(name, new Map());
+    return stores.get(name)!;
+  };
+  const cacheFor = (entries: Map<string, Entry>) => ({
+    put: async (key: FakeRequest | string, value: Entry) => {
+      entries.delete(urlOf(key));
+      entries.set(urlOf(key), value);
+    },
+    match: async (key: FakeRequest | string, options?: { ignoreSearch?: boolean }) => {
+      const wanted = urlOf(key);
+      if (!options?.ignoreSearch) return entries.get(wanted)?.clone();
+      const url = Array.from(entries.keys()).find(
+        (saved) => withoutQuery(saved) === withoutQuery(wanted)
+      );
+      return url === undefined ? undefined : entries.get(url)?.clone();
+    },
+    keys: async () => Array.from(entries.keys()),
+    delete: async (key: FakeRequest | string) => entries.delete(urlOf(key)),
+  });
+  const caches = {
+    open: async (name: string) => cacheFor(open(name)),
+    has: async (name: string) => stores.has(name),
+    keys: async () => Array.from(stores.keys()),
+    delete: async (name: string) => stores.delete(name),
+    match: async (key: FakeRequest | string) =>
+      Array.from(stores.values())
+        .map((entries) => entries.get(urlOf(key)))
+        .find(Boolean)
+        ?.clone(),
+  };
+
+  let online = true;
+  /** Answers for particular paths; every other path gets "fresh <path>". */
+  const special = new Map<string, Special>();
+  const network = vi.fn(async (request: FakeRequest, init?: RequestInit) => {
+    if (!online) throw new TypeError("Failed to fetch");
+    const path = request.url.slice(ORIGIN.length);
+    return special.get(path)?.(init) ?? response(`fresh ${path}`);
+  });
+
+  const listeners = new Map<string, Listener>();
+  const self = {
+    location: { origin: ORIGIN },
+    addEventListener: (type: string, listener: Listener) => listeners.set(type, listener),
+    skipWaiting: () => {},
+    clients: { claim: async () => {} },
+  };
+  new Function("self", "caches", "fetch", "Date", SOURCE)(self, caches, network, WorkerDate);
+
+  /** One GET through the worker: what the page gets, once its saving is done. */
+  const request = async (path: string, mode: string) => {
+    let answer: Promise<Answer> | undefined;
+    const work: Promise<unknown>[] = [];
+    listeners.get("fetch")!({
+      request: { method: "GET", url: at(path), mode },
+      respondWith: (promise: Promise<Answer>) => {
+        answer = promise;
+      },
+      waitUntil: (promise: Promise<unknown>) => work.push(promise),
+    });
+    const got = await answer!.catch(() => undefined);
+    await settle(work);
+    if (!got) return "network error";
+    return got instanceof Response ? `status ${got.status}` : got.name;
+  };
+
+  return {
+    network,
+    special,
+    setOnline: (value: boolean) => {
+      online = value;
+    },
+    later: (days: number) => {
+      now += days * DAY;
+    },
+    /** The worker installed and activated, as after register() on a first visit. */
+    start: async () => {
+      const work: Promise<unknown>[] = [];
+      const event = { waitUntil: (promise: Promise<unknown>) => work.push(promise) };
+      listeners.get("install")!(event);
+      listeners.get("activate")!(event);
+      await settle(work);
+    },
+    /** A message from a page, and the work it starts. */
+    tell: async (data: unknown) => {
+      const work: Promise<unknown>[] = [];
+      listeners.get("message")?.({
+        data,
+        waitUntil: (promise: Promise<unknown>) => work.push(promise),
+      });
+      await settle(work);
+    },
+    /** A full page load while the worker controls the page: the page, then its files. */
+    load: async (path: string, files: string[]) => {
+      await request(path, "navigate");
+      for (const file of files) await request(chunk(file), "no-cors");
+    },
+    /** What a page load gets with no connection. */
+    offline: async (path: string) => {
+      online = false;
+      try {
+        return await request(path, "navigate");
+      } finally {
+        online = true;
+      }
+    },
+    /** What a script request gets with no connection. */
+    offlineFile: async (file: string) => {
+      online = false;
+      try {
+        return await request(chunk(file), "no-cors");
+      } finally {
+        online = true;
+      }
+    },
+    savedPages: () => Array.from(open(PAGES).keys()),
+    staticFiles: () =>
+      Array.from(stores)
+        .filter(([name]) => name.startsWith("at-static-"))
+        .flatMap(([, entries]) => Array.from(entries.keys(), (url) => url.slice(ORIGIN.length))),
+  };
+}
+
+const savePage = (path: string, files: string[] = []) => ({
+  type: "save-page",
+  url: at(path),
+  files: files.map((file) => at(chunk(file))),
+});
+
+describe("the first page a visitor opens", () => {
+  it("is saved once the app names it, and opens offline", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    // The page and its scripts arrived before the worker existed.
+    expect(worker.savedPages()).toEqual([]);
+
+    await worker.tell(savePage("/planning-poker", ["framework.js", "poker.js"]));
+
+    expect(await worker.offline("/planning-poker")).toBe("fresh /planning-poker");
+    expect(await worker.offlineFile("framework.js")).toBe(`fresh ${chunk("framework.js")}`);
+    expect(await worker.offlineFile("poker.js")).toBe(`fresh ${chunk("poker.js")}`);
+  });
+
+  it("keeps its files through the weekly trim, as a page load's are kept", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    await worker.tell(savePage("/planning-poker", ["framework-1.js", "poker.js"]));
+    for (let week = 1; week <= 6; week++) {
+      worker.later(7);
+      await worker.load("/retro", ["framework-2.js", "retro.js"]);
+    }
+
+    expect(await worker.offline("/planning-poker")).toBe("fresh /planning-poker");
+    expect(await worker.offlineFile("framework-1.js")).toBe(`fresh ${chunk("framework-1.js")}`);
+    expect(await worker.offlineFile("poker.js")).toBe(`fresh ${chunk("poker.js")}`);
+  });
+
+  it("is saved under its episode when it's a comic", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    await worker.tell(savePage("/comics?ep=07&src=poster"));
+
+    expect(await worker.offline("/comics?ep=7")).toBe("fresh /comics?ep=07&src=poster");
+    expect(await worker.offline("/comics?ep=8")).toBe("status 503");
+  });
+
+  it("isn't fetched again when a copy is already saved", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    await worker.load("/retro", ["retro.js"]);
+    await worker.load("/comics?ep=7", []);
+    const fetched = worker.network.mock.calls.length;
+
+    await worker.tell(savePage("/retro?tab=actions", ["retro.js"]));
+    await worker.tell(savePage("/comics?ep=07&src=poster"));
+
+    expect(worker.network.mock.calls.length).toBe(fetched);
+  });
+
+  it("is saved only where a page load would be saved", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    // An owner page sends a visitor to sign in: that answer isn't this page.
+    worker.special.set("/sprint-cockpit", (init) =>
+      init?.redirect === "manual"
+        ? response("redirect", { ok: false, status: 0, type: "opaqueredirect" })
+        : response("the sign-in page")
+    );
+    worker.special.set("/private", () =>
+      response("private", { headers: new Headers({ "Cache-Control": "no-store" }) })
+    );
+
+    await worker.tell(savePage("/settings"));
+    await worker.tell(savePage("/auth/sign-in"));
+    await worker.tell(savePage("/sprint-cockpit"));
+    await worker.tell(savePage("/private"));
+    await worker.tell({ type: "save-page", url: "https://elsewhere.test/retro", files: [] });
+    worker.setOnline(false);
+    await worker.tell(savePage("/retro"));
+    worker.setOnline(true);
+
+    expect(worker.savedPages()).toEqual([]);
+    // Pages never saved aren't even fetched.
+    expect(worker.network.mock.calls.map(([request]) => request.url)).toEqual([
+      at("/sprint-cockpit"),
+      at("/private"),
+      at("/retro"),
+    ]);
+  });
+
+  it("takes only the site's own static files from the list", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    await worker.tell({
+      type: "save-page",
+      url: at("/retro"),
+      files: [
+        at(chunk("retro.js")),
+        `https://cdn.elsewhere.test${chunk("other.js")}`,
+        at("/api/health"),
+        at("/_next/static/css/app.css"),
+        42,
+        "not an address",
+      ],
+    });
+
+    expect(worker.savedPages()).toEqual([at("/retro")]);
+    expect(worker.staticFiles().sort()).toEqual([chunk("retro.js"), "/_next/static/css/app.css"]);
+  });
+
+  it("leaves every other message alone", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    await worker.tell(null);
+    await worker.tell("save-page");
+    await worker.tell({ type: "skip-waiting" });
+    await worker.tell({ type: "save-page", url: 42 });
+
+    expect(worker.network).not.toHaveBeenCalled();
+    expect(worker.savedPages()).toEqual([]);
+  });
+});
