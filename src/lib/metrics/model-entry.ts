@@ -45,6 +45,16 @@ const KIND: Readonly<Record<ModelMetricField, MetricKind>> = {
   evalScore: "fraction",
 };
 
+/** How the page names each measurement in a note about a row. */
+export const MODEL_METRIC_LABELS: Readonly<Record<ModelMetricField, string>> = {
+  inputCostPer1k: "input cost",
+  outputCostPer1k: "output cost",
+  contextWindow: "context window",
+  latencyP50Ms: "p50",
+  latencyP95Ms: "p95",
+  evalScore: "eval score",
+};
+
 /**
  * The table shows the eval score as a percentage, so a percentage typed in
  * its place (89 for 0.89) is the likely slip; the message says how to write it.
