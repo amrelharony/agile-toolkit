@@ -18,6 +18,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HITL_ACTIONS } from "@/lib/history/event-actions";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { themed } from "@/lib/utils/theme-color";
+import { hasReviewContext } from "@/lib/hitl/review";
 
 // Lazy-load — keep adapter chunks out of the eager bundle for users who
 // only manually log reviewer ratings.
@@ -61,7 +62,8 @@ export function HitlQualityClient() {
     // Require at least one identifying field — feature, reviewer, or reason.
     // Otherwise the table fills up with rows showing only "anon" + rating,
     // which is rarely useful and impossible to associate back to context.
-    if (!feature.trim() && !reviewer.trim() && !reason.trim()) return;
+    // Same rule as the agent's record_review (lib/hitl/review).
+    if (!hasReviewContext({ feature, reviewer, reason })) return;
     // Defensive bound on rating in case the casted Select value somehow
     // landed outside 1..5 (e.g. a corrupt persisted draft that bypassed the
     // dropdown).

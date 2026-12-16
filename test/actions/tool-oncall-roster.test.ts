@@ -3,7 +3,8 @@
  *
  *   1. registration — list_state read; shift/page/expected write + hardening.
  *   2. add_shift — valid add; endDate<startDate → {added:false}.
- *   3. log_page — by shiftId (severity tally); unknown shift → {logged:false}.
+ *   3. log_page — by shiftId at a time the shift is on call (severity tally);
+ *      unknown shift → {logged:false}.
  *   4. remove_shift — cascades pages tied to the shift.
  *   5. set_expected_pages — round-trips into list_state.
  */
@@ -74,10 +75,11 @@ describe("tool.oncall_roster — shifts, pages, cascade", () => {
     const p1 = (await call("log_page", {
       shiftId: s1.id,
       severity: "sev2",
+      ts: "2026-05-03T10:00:00",
       description: "DB latency",
     })) as { logged: boolean; id: string };
     expect(p1.logged).toBe(true);
-    await call("log_page", { shiftId: s1.id, severity: "sev1" });
+    await call("log_page", { shiftId: s1.id, severity: "sev1", ts: "2026-05-07" });
 
     // page on unknown shift → not logged
     const pBad = (await call("log_page", { shiftId: "nope", severity: "sev3" })) as {
