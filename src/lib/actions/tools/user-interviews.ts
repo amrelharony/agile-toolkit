@@ -20,7 +20,9 @@
  *                                   (renameTags), listing those tags.
  *   4. add_quote                  — attach a tagged quote to an interview.
  *   5. send_quote_to_opportunity  — raise a quote as an opportunity on the
- *                                   Opportunity Tree (redacted, no name).
+ *                                   Opportunity Tree (redacted, and the
+ *                                   participant's name read as "the
+ *                                   participant").
  *
  * Themes, tags and the quote's hand-off come from lib/interviews and
  * lib/opportunity-tree, which the pages use too. Entity kinds
@@ -356,7 +358,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Raise an interview quote as an opportunity on the Opportunity Tree, as the page does: the quote's text with emails, phone numbers and keys redacted, and the participant's name in it, as the Participant field holds it, read as 'the participant' (any other name stays as typed), as the opportunity, 'From an interview on <day>' as its evidence, linked both ways. It goes under parentId (an outcome or an opportunity) or at the root. Once per quote while that opportunity exists. Params: interviewId, quoteId, parentId?. Returns {sent: true, nodeId, parentId, text} or {sent: false, reason: 'not_found' | 'example' (an example quote, interview or parent node) | 'already_sent' (with nodeId) | 'parent_not_found' | 'kind' (the parent can't hold an opportunity) | 'blank'}.",
+    "Raise an interview quote as an opportunity on the Opportunity Tree, as the page does: the quote's text with emails, phone numbers and keys redacted, and the participant's name in it read as 'the participant', matched against the Participant field as it is now, as the anonymised exports match a name (the whole label, its name and the name's first word, in any case; a surname alone or any other name stays as typed), as the opportunity, 'From an interview on <day>' as its evidence, linked both ways. It goes under parentId (an outcome or an opportunity) or at the root. Once per quote while that opportunity exists. Params: interviewId, quoteId, parentId?. Returns {sent: true, nodeId, parentId, text} or {sent: false, reason: 'not_found' | 'example' (an example quote, interview or parent node) | 'already_sent' (with nodeId) | 'parent_not_found' | 'kind' (the parent can't hold an opportunity) | 'blank'}.",
   paramsSchema: SendSchema,
   handler: async (params) => sendQuote(browserStore, params),
   mcpHandler: async (params, ctx) => sendQuote(serverStore(ctx.userId), params),

@@ -1,7 +1,8 @@
 /**
  * lib/interviews/model: themes counted per participant, the quotes behind a
  * tag, stable pseudonyms with redacted context and quotes, and what raising
- * a quote as an opportunity hands over (never the participant's name).
+ * a quote as an opportunity hands over (the participant's name read as
+ * "the participant").
  */
 
 import { describe, expect, it } from "vitest";

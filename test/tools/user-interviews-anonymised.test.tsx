@@ -21,7 +21,7 @@ import { OPPORTUNITY_TREE_ID } from "@/lib/opportunity-tree/model";
  */
 
 const toastSpy = vi.hoisted(() =>
-  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn() })
+  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), warning: vi.fn() })
 );
 vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("@/lib/history/use-history-logger", () => ({
@@ -55,6 +55,9 @@ vi.mock("@/components/shared/export-button", () => ({
 
 import { UserInterviewsClient } from "@/app/(tools)/user-interviews/user-interviews-client";
 import { buildExample } from "@/app/(tools)/user-interviews/example";
+import { registry } from "@/lib/actions/registry";
+import "@/lib/actions/tools/user-interviews";
+import "@/lib/actions/workspace";
 
 const TODAY = todayLocalISO();
 const ago = (n: number) => addDays(TODAY, -n) as string;
@@ -99,6 +102,17 @@ const openInterview = (name: RegExp) =>
 const pane = () => screen.getByRole("region", { name: /^Interview with/ });
 const output = (id: (typeof OUTPUTS)[number]) => screen.getByTestId(id).textContent ?? "";
 
+/** Runs an agent action in the browser, as the page's agent does. */
+const agent = async (id: string, params: Record<string, unknown>) => {
+  const action = registry.get(id)!;
+  const ctx = { userId: "u", source: "agent" as const, squadProfileIds: [] as string[] };
+  let out: unknown;
+  await act(async () => {
+    out = await action.handler!(action.paramsSchema.parse(params), ctx);
+  });
+  return out;
+};
+
 /** The Markdown theme table's rows: [theme, "n of m", quotes]. */
 const themeRows = (md: string) =>
   md
@@ -108,6 +122,7 @@ const themeRows = (md: string) =>
 
 beforeEach(() => {
   toastSpy.mockReset();
+  toastSpy.warning.mockReset();
   seed([]);
 });
 
@@ -403,6 +418,7 @@ describe("renaming a participant", () => {
     expect(one("c")?.quotes[0].tags).toEqual(["customer 3 sale", "pricing"]);
     undoLast();
     expect(stored()).toEqual(SUMMER);
+    expect(toastSpy.warning).not.toHaveBeenCalled();
     expect(within(pane()).getByLabelText(/^Participant/)).toHaveValue("Summer Lee");
   });
 
@@ -414,6 +430,9 @@ describe("renaming a participant", () => {
     act(() => opts?.action?.onClick());
   };
 
+  const REFUSED = "The rename wasn't undone";
+  const REFUSED_WHY = "The interview was deleted, or its participant renamed again, since.";
+
   it("puts nothing back when the participant was renamed again before Undo", () => {
     seed([NORA, SAM]);
     renderPage();
@@ -424,8 +443,12 @@ describe("renaming a participant", () => {
     expect(one("n")?.participant).toBe("Customer 3, PM");
     // Undo on the first rename's toast: the notes and tags would name Nora
     // again under a participant called something else, so nothing goes back.
+    expect(toastSpy.warning).not.toHaveBeenCalled();
     undoToast("Renamed to Customer 3");
     expect(stored()).toEqual(kept);
+    // Said on screen, not only to screen readers, and with no name in it.
+    expect(toastSpy.warning).toHaveBeenCalledTimes(1);
+    expect(toastSpy.warning).toHaveBeenCalledWith(REFUSED, { description: REFUSED_WHY });
     for (const id of OUTPUTS) {
       expect(output(id), id).not.toMatch(/nora|orbit|example\.com/i);
     }
@@ -441,6 +464,7 @@ describe("renaming a participant", () => {
     fireEvent.click(within(pane()).getByRole("button", { name: "Delete interview" }));
     expect(one("n")).toBeUndefined();
     undoToast("Renamed to Customer 3");
+    expect(toastSpy.warning).toHaveBeenCalledWith(REFUSED, { description: REFUSED_WHY });
     // Sam's tag stays as the rename left it: no participant is called Nora Orbit any more.
     expect(one("s")?.quotes[0].tags).toEqual(["customer 3", "exports"]);
     for (const id of OUTPUTS) {
@@ -494,6 +518,319 @@ describe("renaming a participant", () => {
     openInterview(/Nora Orbit/);
     fireEvent.blur(rename("Customer 3"));
     expect(raiseFirst()).toBe("The participant said the export is slow.");
+  });
+
+  /* A quote editor open while the participant is renamed. */
+
+  const editQuote1 = () =>
+    fireEvent.click(within(pane()).getByRole("button", { name: "Edit quote 1" }));
+  /** The open quote editor. */
+  const editor = () =>
+    within(within(pane()).getByRole("button", { name: "Save quote" }).closest("form")!);
+  const editText = () => editor().getByLabelText(/^Quote 1/);
+  const editTags = () => editor().getByLabelText(/^Tags/);
+  const typeIn = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
+  const leaks = () => OUTPUTS.filter((id) => /nora|orbit/i.test(output(id)));
+
+  it("follows a rename in an open quote editor nothing was typed in, so Save keeps the new name", () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    editQuote1();
+    expect(editText()).toHaveValue("Nora said the export is slow.");
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    expect(editText()).toHaveValue("Customer 3 said the export is slow.");
+    expect(editTags()).toHaveValue("exports, customer 3");
+    // Nothing typed was changed, so there is nothing to say.
+    expect(editor().queryByRole("status")).toBeNull();
+    fireEvent.click(editor().getByRole("button", { name: "Save quote" }));
+    expect(one("n")?.quotes).toEqual([
+      quote("q1", "Customer 3 said the export is slow.", ["exports", "customer 3"]),
+    ]);
+    expect(leaks()).toEqual([]);
+    expect(raiseFirst()).toBe("The participant said the export is slow.");
+  });
+
+  /**
+   * A tap on Save quote while the Participant field holds a new name: focus
+   * leaves the field (which saves the rename) and the click lands in the
+   * same task, with no act() between them to render what React has queued.
+   */
+  const tapSaveAfterRename = async () => {
+    const save = editor().getByRole("button", { name: "Save quote" });
+    const name = within(pane()).getByLabelText(/^Participant/);
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const wasAct = env.IS_REACT_ACT_ENVIRONMENT;
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      name.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: save }));
+      // The rename renders in a microtask, as after a real blur: saved before the click.
+      for (let k = 0; k < 5; k++) await Promise.resolve();
+      expect(one("n")?.participant).toBe("Customer 3");
+      save.click();
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = wasAct;
+    }
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+  };
+
+  it("saves the followed quote when one tap on Save quote also saves the rename", async () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    editQuote1();
+    rename("Customer 3");
+    await tapSaveAfterRename();
+    expect(one("n")?.quotes).toEqual([
+      quote("q1", "Customer 3 said the export is slow.", ["exports", "customer 3"]),
+    ]);
+    expect(leaks()).toEqual([]);
+  });
+
+  it("saves the typed quote with the new name when one tap on Save quote also saves the rename", async () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    editQuote1();
+    typeIn(editText(), "Nora said the export is very slow.");
+    rename("Customer 3");
+    await tapSaveAfterRename();
+    expect(one("n")?.quotes).toEqual([
+      quote("q1", "Customer 3 said the export is very slow.", ["exports", "customer 3"]),
+    ]);
+    expect(leaks()).toEqual([]);
+  });
+
+  it("keeps what was typed in an open quote editor, with the rename carried into it", () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    editQuote1();
+    typeIn(editText(), "Nora said the export is very slow.");
+    typeIn(editTags(), "exports, nora orbit, Speed");
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    expect(editText()).toHaveValue("Customer 3 said the export is very slow.");
+    expect(editTags()).toHaveValue("exports, customer 3, speed");
+    expect(editor().getByRole("status")).toHaveTextContent(
+      "A participant was renamed while you edited: what you typed now has the new name in place of the old one."
+    );
+    expect(editor().getByRole("status").textContent).not.toMatch(/nora|orbit|customer/i);
+    fireEvent.click(editor().getByRole("button", { name: "Save quote" }));
+    expect(one("n")?.quotes).toEqual([
+      quote("q1", "Customer 3 said the export is very slow.", ["exports", "customer 3", "speed"]),
+    ]);
+    expect(leaks()).toEqual([]);
+  });
+
+  it("leaves typed words as typed where the rename kept the quotes as typed", () => {
+    seed([NORA]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    editQuote1();
+    typeIn(editText(), "Nora said the export is very slow.");
+    typeIn(editTags(), "exports, nora orbit, speed");
+    const name = rename("Customer 3");
+    fireEvent.click(replaceBox()!);
+    fireEvent.keyDown(name, { key: "Enter" });
+    // The box kept her words as typed; the tags, still ticked, took the new name.
+    expect(editText()).toHaveValue("Nora said the export is very slow.");
+    expect(editTags()).toHaveValue("exports, customer 3, speed");
+  });
+
+  it("carries an agent's rename into an open quote editor", async () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    editQuote1();
+    typeIn(editText(), "Nora said the export is very slow.");
+    await agent("tool.user_interviews.update_interview", {
+      interviewId: "n",
+      participant: "Customer 3",
+    });
+    expect(editText()).toHaveValue("Customer 3 said the export is very slow.");
+    // Not typed in, the tags follow the stored quote.
+    expect(editTags()).toHaveValue("exports, customer 3");
+    fireEvent.click(editor().getByRole("button", { name: "Save quote" }));
+    expect(leaks()).toEqual([]);
+  });
+
+  it("carries a rename into the tags typed in another interview's open quote editor", async () => {
+    // Sam's quote is tagged with her name: the generic update renames her
+    // while his quote is open with tags typed.
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/^Sam/);
+    editQuote1();
+    typeIn(editTags(), "nora orbit, exports, later");
+    const doc = (ws().userInterviewLogs ?? []).find((d) => d.id === UI_ID)!;
+    await agent("workspace.user_interview_log.update", {
+      id: UI_ID,
+      patch: {
+        interviews: doc.interviews.map((i) =>
+          i.id === "n" ? { ...i, participant: "Customer 3" } : i
+        ),
+      },
+    });
+    expect(one("s")?.quotes[0].tags).toEqual(["customer 3", "exports"]);
+    expect(editTags()).toHaveValue("customer 3, exports, later");
+    fireEvent.click(editor().getByRole("button", { name: "Save quote" }));
+    expect(one("s")?.quotes[0].tags).toEqual(["customer 3", "exports", "later"]);
+    expect(leaks()).toEqual([]);
+  });
+
+  it("raises a quote whose Raise form was open before the rename with no old name", () => {
+    seed([NORA]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    fireEvent.click(
+      within(pane()).getByRole("button", { name: "Raise as an opportunity: quote 1" })
+    );
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    fireEvent.click(within(pane()).getByRole("button", { name: "Add to the tree" }));
+    expect(nodes().at(-1)?.text).toBe("The participant said the export is slow.");
+  });
+
+  it("says on the Raise form which name it reads as “the participant”, and no more", () => {
+    seed([
+      interview("n", "Nora Orbit", {
+        quotes: [quote("q1", "Orbit here: Nora and Sam think exports are slow.")],
+      }),
+    ]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    fireEvent.click(
+      within(pane()).getByRole("button", { name: "Raise as an opportunity: quote 1" })
+    );
+    const form = within(pane()).getByRole("form", { name: "Raise quote 1 as an opportunity" });
+    expect(within(form).getByText(/^The opportunity gets/)).toHaveTextContent(
+      "The opportunity gets the quote’s words with emails and phone numbers taken out, and the name in the Participant field, in full or by first name, read as “the participant”. A surname alone or anyone else’s name stays as typed."
+    );
+    fireEvent.click(within(form).getByRole("button", { name: "Add to the tree" }));
+    // As it says: her first name goes; her surname alone, and Sam, stay.
+    expect(nodes().at(-1)?.text).toBe(
+      "Orbit here: the participant and Sam think exports are slow."
+    );
+  });
+
+  it("hands an agent's quote over as its description says, a surname alone left as typed", async () => {
+    const { description } = registry.get("tool.user_interviews.send_quote_to_opportunity")!;
+    expect(description).toContain(
+      "(the whole label, its name and the name's first word, in any case; a surname alone or any other name stays as typed)"
+    );
+    seed([
+      interview("n", "Nora Orbit, PM", {
+        quotes: [quote("q1", "Orbit here: nora orbit, PM, and Nora think exports are slow.")],
+      }),
+    ]);
+    expect(
+      await agent("tool.user_interviews.send_quote_to_opportunity", {
+        interviewId: "n",
+        quoteId: "q1",
+      })
+    ).toMatchObject({
+      sent: true,
+      text: "Orbit here: the participant, and the participant think exports are slow.",
+    });
+  });
+
+  /* A delete whose Undo comes after a rename. */
+
+  it("puts back an interview deleted before a rename with the new name in its tags", () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/^Sam/);
+    fireEvent.click(within(pane()).getByRole("button", { name: "Delete interview" }));
+    openInterview(/Nora Orbit/);
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    undoToast("Deleted the interview with Sam (1 quote)");
+    // Back in its place, his tag reads her new name, as the rename would have left it.
+    expect(stored().map((i) => i.id)).toEqual(["n", "s"]);
+    expect(one("s")).toEqual({
+      ...SAM,
+      quotes: [{ ...SAM.quotes[0], tags: ["customer 3", "exports"] }],
+    });
+    expect(leaks()).toEqual([]);
+  });
+
+  it("puts back a quote deleted before a rename with the new name in it", () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    fireEvent.click(within(pane()).getByRole("button", { name: "Delete quote 1" }));
+    fireEvent.keyDown(rename("Customer 3"), { key: "Enter" });
+    undoToast("Deleted the quote");
+    expect(one("n")?.quotes).toEqual([
+      quote("q1", "Customer 3 said the export is slow.", ["exports", "customer 3"]),
+    ]);
+    expect(leaks()).toEqual([]);
+    expect(raiseFirst()).toBe("The participant said the export is slow.");
+  });
+
+  // An ordinary word that is also her first name: the reason the box can be unticked.
+  const MAY = interview("m", "May Chen", {
+    quotes: [quote("q1", "We may ship in June."), quote("q2", "We may cut the price.")],
+  });
+
+  it("puts back a quote deleted before a rename as the rename's unticked box kept the others", () => {
+    seed([MAY]);
+    renderPage();
+    openInterview(/May Chen/);
+    fireEvent.click(within(pane()).getByRole("button", { name: "Delete quote 2" }));
+    const name = rename("Customer 3");
+    fireEvent.click(replaceBox("May Chen")!);
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(one("m")?.quotes.map((q) => q.text)).toEqual(["We may ship in June."]);
+    undoToast("Deleted the quote");
+    expect(one("m")).toEqual({ ...MAY, participant: "Customer 3" });
+  });
+
+  it("puts back a quote deleted before two renames as each rename's boxes said", () => {
+    seed([MAY]);
+    renderPage();
+    openInterview(/May Chen/);
+    fireEvent.click(within(pane()).getByRole("button", { name: "Delete quote 2" }));
+    const name = rename("Customer 3");
+    fireEvent.click(replaceBox("May Chen")!);
+    fireEvent.keyDown(name, { key: "Enter" });
+    // Nothing reads "Customer 3" to replace: this one asks nothing, and its boxes stay ticked.
+    fireEvent.keyDown(rename("Customer 4"), { key: "Enter" });
+    expect(one("m")?.participant).toBe("Customer 4");
+    undoToast("Deleted the quote");
+    expect(one("m")).toEqual({ ...MAY, participant: "Customer 4" });
+  });
+
+  it("puts back an interview deleted before a rename as the rename's unticked tags box kept the others", () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/^Sam/);
+    fireEvent.click(within(pane()).getByRole("button", { name: "Delete interview" }));
+    openInterview(/Nora Orbit/);
+    const name = rename("Customer 3");
+    fireEvent.click(tagsBox()!);
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(one("n")?.quotes[0].tags).toEqual(["exports", "nora orbit", "nora"]);
+    undoToast("Deleted the interview with Sam (1 quote)");
+    // His tag stays as typed, as hers did.
+    expect(one("s")).toEqual(SAM);
+  });
+
+  it("puts back a quote deleted before an agent's rename with the new name in it", async () => {
+    seed([NORA, SAM]);
+    renderPage();
+    openInterview(/Nora Orbit/);
+    fireEvent.click(within(pane()).getByRole("button", { name: "Delete quote 1" }));
+    await agent("tool.user_interviews.update_interview", {
+      interviewId: "n",
+      participant: "Customer 3",
+    });
+    undoToast("Deleted the quote");
+    // The agent's choice isn't known here: both boxes count as ticked.
+    expect(one("n")?.quotes).toEqual([
+      quote("q1", "Customer 3 said the export is slow.", ["exports", "customer 3"]),
+    ]);
+    expect(leaks()).toEqual([]);
   });
 
   it("keeps the notes and quotes as typed when the box is unticked", () => {

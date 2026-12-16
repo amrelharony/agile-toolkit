@@ -4,8 +4,9 @@
  * first, update_interview and the generic workspace update renaming as the
  * page does (the old name replaced in the context, quotes and tags unless
  * replaceMentions is false), and a quote raised as an opportunity under a
- * picked node (redacted, no name, a former one included, once while that
- * node exists, never an example).
+ * picked node (redacted, the participant's name in it read as "the
+ * participant", a former name too once a rename has replaced it, once
+ * while that node exists, never an example).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
