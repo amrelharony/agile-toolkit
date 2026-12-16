@@ -22,6 +22,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, act, cleanup } from "@testing-library/react";
 import { useEffect } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { UNSYNCED_BLOBS_KEY } from "@/lib/sync/unsynced-blobs";
 
 const OWNER = "owner-1";
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -449,5 +450,104 @@ describe("an edit made while a blob push is in flight", () => {
     await page.syncEngine.flushAllNow();
     expect(cloud.sentFor(key, "title")).toEqual(["B"]);
     expect(pending(page, key)).toBe(false);
+  }, 20_000);
+});
+
+/**
+ * Loading this browser's saved copy into a tool store (the persist
+ * rehydrate a tool page runs on mount) is not an edit. Counted as one, the
+ * in-flight guard above kept the old saved copy when it loaded during the
+ * store's first pull and pushed it over another device's newer cloud row;
+ * before sign-in it marked the store as edited while sync was off, so the
+ * first sync merged the old copy over the cloud row, local winning.
+ */
+describe("a tool store loading this browser's saved copy", () => {
+  const saveCopy = (key: string, title: string) =>
+    localStorage.setItem(key, JSON.stringify({ state: { title }, version: 0 }));
+
+  it("takes the cloud row when the copy loads during the store's first pull, and uploads nothing", async () => {
+    const cloud = makeCloud();
+    const name = freshName();
+    const key = `agile-toolkit:${name}`;
+    cloud.put(key, { title: "peer" }); // another device's later edit
+    saveCopy(key, "stale");
+    const page = await loadPage();
+    await page.syncEngine.start(cloud.client, OWNER); // signed in already
+
+    // The tool page opens: its store registers and register() pulls...
+    const gate = cloud.holdPull(key);
+    const store = page.createPersistedStore(name, { title: "A" });
+    await vi.waitFor(() => expect(gate.arrived).toBe(true), { timeout: 3000 });
+    // ...while its mount effect loads the saved copy.
+    void store.persist.rehydrate();
+    expect(store.getState().title).toBe("stale");
+    gate.release();
+    await sleep(30);
+    expect(store.getState().title).toBe("peer");
+    expect(pending(page, key)).toBe(false);
+
+    await sleep(DEBOUNCE);
+    expect(cloud.sentFor(key)).toEqual([]);
+    expect(cloud.cloudValue(key, "title")).toBe("peer");
+  }, 20_000);
+
+  it("takes the cloud's newer row on sign-in when the copy loaded before it, and uploads nothing", async () => {
+    const cloud = makeCloud();
+    const name = freshName();
+    const key = `agile-toolkit:${name}`;
+    cloud.put(key, { title: "peer" });
+    saveCopy(key, "stale");
+    const page = await loadPage();
+    const store = await makeTitleStore(page, name);
+    // A page load: the tool's mount effect runs before sign-in finishes.
+    void store.persist.rehydrate();
+    expect(store.getState().title).toBe("stale");
+    expect(localStorage.getItem(UNSYNCED_BLOBS_KEY)).toBeNull();
+
+    await page.syncEngine.start(cloud.client, OWNER);
+    await page.syncEngine.flushAllNow();
+    expect(store.getState().title).toBe("peer");
+    expect(cloud.sentFor(key)).toEqual([]);
+    expect(cloud.cloudValue(key, "title")).toBe("peer");
+  }, 20_000);
+
+  it("control: an edit made after the copy loads, before sign-in, is still merged and sent", async () => {
+    const cloud = makeCloud();
+    const name = freshName();
+    const key = `agile-toolkit:${name}`;
+    cloud.put(key, { title: "peer" });
+    saveCopy(key, "stale");
+    const page = await loadPage();
+    const store = await makeTitleStore(page, name);
+    void store.persist.rehydrate();
+    store.setState({ title: "B" }); // edited while sync is off
+    expect(localStorage.getItem(UNSYNCED_BLOBS_KEY)).toContain(key);
+
+    await page.syncEngine.start(cloud.client, OWNER);
+    await page.syncEngine.flushAllNow();
+    expect(store.getState().title).toBe("B");
+    expect(cloud.sentFor(key, "title")).toEqual(["B"]);
+  }, 20_000);
+
+  it("still keeps and sends an edit made after the copy loads during the first pull", async () => {
+    const cloud = makeCloud();
+    const name = freshName();
+    const key = `agile-toolkit:${name}`;
+    cloud.put(key, { title: "peer" });
+    saveCopy(key, "stale");
+    const page = await loadPage();
+    await page.syncEngine.start(cloud.client, OWNER);
+
+    const gate = cloud.holdPull(key);
+    const store = page.createPersistedStore(name, { title: "A" });
+    await vi.waitFor(() => expect(gate.arrived).toBe(true), { timeout: 3000 });
+    void store.persist.rehydrate();
+    store.setState({ title: "B" }); // edited as the tool opens
+    gate.release();
+    await sleep(30);
+    expect(store.getState().title).toBe("B");
+
+    await sleep(DEBOUNCE);
+    expect(cloud.sentFor(key, "title")).toEqual(["B"]);
   }, 20_000);
 });

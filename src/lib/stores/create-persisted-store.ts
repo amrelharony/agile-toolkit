@@ -17,6 +17,17 @@ export interface PersistedStoreActions {
  * `allowedKeys` is the same whitelist `importJSON` uses — a poisoned
  * cloud row that injects unknown keys gets filtered out instead of
  * silently corrupting the in-memory store.
+ *
+ * `isHydrating` is true while the persist middleware loads this browser's
+ * saved copy into the store. Its set() fires subscribers, but loading what
+ * is already stored is not an edit (as for usePersisted, BUG-S24, and the
+ * workspace store, BUG-W23). Counted as one, a tool that rehydrates on
+ * mount while sync is running marked its blob adapter dirty during the
+ * adapter's first pull: the pull's guard for edits made while it is in
+ * flight (DATA-06) then kept the old saved copy, and it was pushed over
+ * another device's newer cloud row. Before sign-in it recorded the store
+ * as edited while sync was off, so the first sync merged the old saved
+ * copy over the cloud row, local winning.
  */
 function registerForCloudSync(
   storeKey: string,
@@ -25,7 +36,8 @@ function registerForCloudSync(
     getState: () => unknown;
     setState: (next: unknown) => void;
     subscribe: (cb: () => void) => () => void;
-  }
+  },
+  isHydrating: () => boolean
 ): void {
   if (typeof window === "undefined") return;
   void import("@/lib/sync/register").then(({ registerBlobStore }) => {
@@ -58,7 +70,11 @@ function registerForCloudSync(
         }
         store.setState(cleaned);
       },
-      subscribe: (onChange) => store.subscribe(onChange),
+      subscribe: (onChange) =>
+        store.subscribe(() => {
+          if (isHydrating()) return;
+          onChange();
+        }),
     });
   });
   // Silently swallow import failures so the store still works when the
@@ -118,6 +134,10 @@ export function createPersistedStore<T extends object>(
 ) {
   const storeKey = `agile-toolkit:${name}`;
   const allowedKeys = new Set(Object.keys(initialState));
+  // True from the start of a rehydrate until it finishes or fails (see
+  // registerForCloudSync). localStorage reads are synchronous, so this
+  // covers the rehydrate's own set() and never an edit.
+  let hydrating = false;
 
   const store = create<T & PersistedStoreActions>()(
     persist(
@@ -211,6 +231,14 @@ export function createPersistedStore<T extends object>(
           };
         }),
         skipHydration: true,
+        // Runs as a rehydrate starts; the function it returns runs when the
+        // rehydrate finishes, and also when it fails.
+        onRehydrateStorage: () => {
+          hydrating = true;
+          return () => {
+            hydrating = false;
+          };
+        },
       }
     )
   );
@@ -222,7 +250,8 @@ export function createPersistedStore<T extends object>(
       getState: () => unknown;
       setState: (next: unknown) => void;
       subscribe: (cb: () => void) => () => void;
-    }
+    },
+    () => hydrating
   );
 
   return store;
