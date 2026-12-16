@@ -24,7 +24,7 @@ interface RegisterBlobOptions {
    *  the snapshot might have changed — the adapter handles diffing. */
   subscribe: (onChange: () => void) => () => void;
   /** The store follows this browser's other tabs (blob-adapter.ts). */
-  thisBrowser?: { inStep: () => boolean; readStored: () => boolean };
+  thisBrowser?: { inStep: () => boolean; readStored: () => boolean; stored: () => boolean };
   /** Optional debounce. */
   pushIntervalMs?: number;
 }

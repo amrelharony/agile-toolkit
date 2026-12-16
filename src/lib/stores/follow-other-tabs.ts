@@ -57,6 +57,8 @@ export interface OtherTabsFollower {
    * and the store now holds it, or will when it first reads the key.
    */
   readAgain(): boolean;
+  /** Whether anything is stored under the key (true when storage is blocked). */
+  stored(): boolean;
 }
 
 /** The key's saved value; undefined when storage is blocked. */
@@ -126,6 +128,9 @@ export function otherTabsFollower(key: string): OtherTabsFollower {
         if (saved === undefined) return;
         target.take(saved);
       });
+    },
+    stored() {
+      return savedValue(key) !== null;
     },
     readAgain() {
       const saved = savedValue(key);

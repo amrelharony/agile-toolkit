@@ -73,6 +73,7 @@ function registerForCloudSync(
       thisBrowser: {
         inStep: () => otherTabs.inStep,
         readStored: () => otherTabs.readAgain(),
+        stored: () => otherTabs.stored(),
       },
     });
   });

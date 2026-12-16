@@ -262,6 +262,33 @@ describe("cloud rows this browser pushed, with the tool open in two tabs", () =>
     expect(storedTitle()).toBe("One");
   });
 
+  it("sends nothing over the account's row when another tab clears this browser's data during an unsent edit", async () => {
+    const [a, b] = await twoTabs();
+    edit(a, "One");
+    await a.sync.flushAllNow();
+    expect(cloudTitle()).toBe("One");
+
+    // Tab A edits again; its push waits for the debounce.
+    edit(a, "Two");
+    // Tab B's Clear data: every key goes, and the open tabs follow.
+    localStorage.clear();
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: null,
+        oldValue: null,
+        newValue: null,
+        storageArea: localStorage,
+      })
+    );
+    expect(title(a)).toBe("");
+    expect(title(b)).toBe("");
+
+    // Tab A's pending push (or the flush on its reload) sends no empty Team Mixer.
+    await a.sync.flushAllNow();
+    await b.sync.flushAllNow();
+    expect(cloudTitle()).toBe("One");
+  });
+
   it("CONTROL: a save that didn't reach storage goes out as the tab's own, and its row doesn't undo it", async () => {
     const [a, b] = await twoTabs();
     const setItem = Storage.prototype.setItem;

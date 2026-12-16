@@ -29,10 +29,12 @@ import { clearVipHint } from "@/lib/vip/hint";
  * (createPersistedStore) and the history store follow another tab's
  * changes to their keys (stores/follow-other-tabs.ts), so a removed key
  * puts them back to their starting state in memory at once. That reset is
- * not an edit and never marks a blob for a cloud push. But a blob adapter
- * that was already dirty in such a tab, with the owner's sync running
- * there, is still pushed by the engine's flush on the reload that follows,
- * and it sends the starting state with that edit on top.
+ * not an edit and never marks a blob for a cloud push. A blob adapter that
+ * was already dirty in such a tab (an edit still inside its push debounce)
+ * would have sent that starting state over the account's row on the flush
+ * that follows; it sends nothing once its key is gone (blob-adapter.ts,
+ * `thisBrowser.stored`), so that last unsent edit is dropped with the rest
+ * of this browser's data and the account keeps what it had.
  */
 
 export const LOCAL_DATA_CHANNEL = "agile-toolkit:local-data";

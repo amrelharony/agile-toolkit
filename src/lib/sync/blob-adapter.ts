@@ -60,8 +60,14 @@ interface BlobAdapterOptions {
    * localStorage (quota): its rows then go out under the tab's id, and rows
    * are applied as before. `readStored()` is false when nothing is stored
    * under the key (removed since): the row is applied as any other.
+   *
+   * `stored()` is false when nothing is stored under the key. In step, that
+   * means the key was removed since the store's last save (Clear data, in
+   * this tab or another), and the store went back to its starting state:
+   * a push then would put that empty state over the account's row on every
+   * device, so none goes out.
    */
-  thisBrowser?: { inStep: () => boolean; readStored: () => boolean };
+  thisBrowser?: { inStep: () => boolean; readStored: () => boolean; stored: () => boolean };
 }
 
 class BlobSyncAdapter implements SyncAdapter {
@@ -145,6 +151,12 @@ class BlobSyncAdapter implements SyncAdapter {
 
   async push(supabase: SupabaseClient, userId: string): Promise<void> {
     if (!this.dirty) return;
+    // This browser's data was cleared since the store's last save (see
+    // `thisBrowser`): nothing of it is left to send.
+    if (this.thisBrowser?.inStep() && !this.thisBrowser.stored()) {
+      this.dirty = false;
+      return;
+    }
     // BUG-S1: serialise pushes.
     if (this.pushInFlight) {
       this.pendingFlushAfter = true;
