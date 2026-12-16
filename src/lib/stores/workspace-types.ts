@@ -1333,9 +1333,13 @@ export interface Runbook {
   name: string;
   owner?: string;
   lastReviewedAt?: string;
-  freshness: ScoreValue;
-  completeness: ScoreValue;
-  testedRecently: boolean;
+  /**
+   * The three hygiene answers are absent until someone gives them: a new
+   * runbook is "not scored", not a 3 / 3 / untested rating (audit E20/T062).
+   */
+  freshness?: ScoreValue;
+  completeness?: ScoreValue;
+  testedRecently?: boolean;
   description?: string;
 }
 

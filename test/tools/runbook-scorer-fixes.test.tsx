@@ -1,13 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { generateRunbookScorerPrompts } from "@/lib/ai-prompts/runbook-scorer";
 
 /**
- * Runbook scorer: Freshness was a manual slider with no link to "Last
- * reviewed". Setting the review date now derives Freshness from its age
- * (≤30 days = 5 … older than a year = 1) and says so; the slider still
- * overrides it.
+ * Runbook scorer:
+ * - Freshness was a manual score with no link to "Last reviewed". Setting
+ *   the review date now derives Freshness from its age (≤30 days = 5 …
+ *   older than a year = 1) and says so; picking a level still overrides it.
+ * - Audit E20/T062: a new runbook was stored as 3 / 3 / untested and scored
+ *   2.33, the same as a human rating, and with freshness 3 it never counted
+ *   as stale. A new runbook is now "Not scored": no hygiene until all three
+ *   answers are in, and each KPI counts the runbooks that answered it.
+ *   Clear takes Freshness, Completeness or Tested back to not scored.
  */
 
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
@@ -17,7 +23,9 @@ vi.mock("@/components/shared/ai-prompt-generator", () => ({
   AiPromptGenerator: () => null,
 }));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: () => null,
+  ExportButton: ({ csvData }: { csvData?: { rows: unknown[][] } }) => (
+    <pre data-testid="export-csv">{JSON.stringify(csvData?.rows)}</pre>
+  ),
 }));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: () => {} }),
@@ -33,7 +41,16 @@ vi.stubGlobal(
 
 import { RunbookScorerClient } from "@/app/(tools)/runbook-scorer/runbook-scorer-client";
 
-const runbook = () => (useWorkspaceStore.getState().runbookScorers ?? [])[0]?.runbooks[0];
+const runbooks = () => (useWorkspaceStore.getState().runbookScorers ?? [])[0]?.runbooks ?? [];
+const runbook = () => runbooks()[0];
+const byName = (name: string) => runbooks().find((r) => r.name === name);
+const group = (name: string) => screen.getByRole("radiogroup", { name });
+const pick = (name: string, option: string) =>
+  fireEvent.click(within(group(name)).getByRole("radio", { name: option }));
+// The KPI row comes first ("Runbooks" is also the table's title).
+const kpi = (label: string) => screen.getAllByText(label)[0].parentElement?.parentElement;
+const csvRows = () =>
+  JSON.parse(screen.getByTestId("export-csv").textContent ?? "[]") as unknown[][];
 
 function setReviewed(date: string) {
   const input = screen.getByLabelText("Last reviewed");
@@ -41,24 +58,24 @@ function setReviewed(date: string) {
   fireEvent.blur(input);
 }
 
+function addRunbook(name: string) {
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: name } });
+  fireEvent.click(screen.getByRole("button", { name: /Add runbook/ }));
+}
+
+const LEGACY = {
+  id: "rb1",
+  name: "DB failover",
+  freshness: 3,
+  completeness: 3,
+  testedRecently: false,
+};
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 9, 19, 12));
   useWorkspaceStore.setState({
-    runbookScorers: [
-      {
-        id: "runbookScorer:current",
-        runbooks: [
-          {
-            id: "rb1",
-            name: "DB failover",
-            freshness: 3,
-            completeness: 3,
-            testedRecently: false,
-          },
-        ],
-      },
-    ] as never,
+    runbookScorers: [{ id: "runbookScorer:current", runbooks: [LEGACY] }] as never,
   });
 });
 
@@ -74,9 +91,8 @@ describe("Runbook freshness from Last reviewed", () => {
     setReviewed("2026-10-09"); // 10 days ago
     expect(runbook()?.lastReviewedAt).toBe("2026-10-09");
     expect(runbook()?.freshness).toBe(5);
-    const slider = screen.getByRole("slider", { name: "Freshness for DB failover" });
-    expect(slider).toHaveAccessibleDescription(
-      "Suggested 5 from Last reviewed 10 days ago. Move the slider to override."
+    expect(group("Freshness for DB failover")).toHaveAccessibleDescription(
+      "Suggested 5 from Last reviewed 10 days ago. Pick another level to override."
     );
 
     setReviewed("2026-06-01"); // 140 days ago
@@ -86,12 +102,195 @@ describe("Runbook freshness from Last reviewed", () => {
     expect(runbook()?.freshness).toBe(1);
   });
 
-  it("still lets the slider override the suggestion", () => {
+  it("still lets a picked level override the suggestion", () => {
     render(<RunbookScorerClient />);
     setReviewed("2026-10-09");
-    const slider = screen.getByRole("slider", { name: "Freshness for DB failover" });
-    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    pick("Freshness for DB failover", "4");
     expect(runbook()?.freshness).toBe(4);
     expect(runbook()?.lastReviewedAt).toBe("2026-10-09");
+  });
+});
+
+describe("Runbook scorer: a new runbook is not scored (E20/T062)", () => {
+  it("adds a runbook with no scores, and it doesn't move the hygiene KPIs", () => {
+    render(<RunbookScorerClient />);
+    addRunbook("API incident");
+    const added = byName("API incident");
+    expect(added).toBeDefined();
+    expect(added).not.toHaveProperty("freshness");
+    expect(added).not.toHaveProperty("completeness");
+    expect(added).not.toHaveProperty("testedRecently");
+
+    // The legacy 3 / 3 / untested rating stays a rating: 2.33 over 1 of 2.
+    expect(kpi("Avg hygiene")).toHaveTextContent("2.33");
+    expect(kpi("Avg hygiene")).toHaveTextContent("of 5 · 1 of 2 scored");
+    expect(kpi("Runbooks")).toHaveTextContent("1 not scored yet");
+    // Not counted fresh or tested: named as unknown instead.
+    expect(kpi("Stale (freshness <3)")).toHaveTextContent("1 without a freshness score");
+    expect(kpi("Untested")).toHaveTextContent("1");
+    expect(kpi("Untested")).toHaveTextContent("1 not answered");
+    expect(screen.getByText(/Hygiene not scored \(0 of 3 answered\)/)).toBeInTheDocument();
+    for (const radio of within(group("Freshness for API incident")).getAllByRole("radio")) {
+      expect(radio).toHaveAttribute("aria-checked", "false");
+    }
+
+    const row = csvRows().find((r) => r[0] === "API incident");
+    expect(row).toEqual([
+      "API incident",
+      "",
+      "not scored",
+      "not scored",
+      "not answered",
+      "",
+      "not scored",
+      "",
+    ]);
+  });
+
+  it("scores it once all three are answered: 5 / 3 / tested is 4.33", () => {
+    useWorkspaceStore.setState({ runbookScorers: [] });
+    render(<RunbookScorerClient />);
+    addRunbook("API incident");
+    expect(kpi("Avg hygiene")).toHaveTextContent("—");
+    pick("Freshness for API incident", "5");
+    pick("Completeness for API incident", "3");
+    expect(screen.getByText(/Hygiene not scored \(2 of 3 answered\)/)).toBeInTheDocument();
+    // The table and the detail both offer Tested; either answers it.
+    fireEvent.click(
+      within(
+        screen.getAllByRole("radiogroup", { name: "Tested recently for API incident" })[0]
+      ).getByRole("radio", { name: "Yes" })
+    );
+    expect(byName("API incident")).toMatchObject({
+      freshness: 5,
+      completeness: 3,
+      testedRecently: true,
+    });
+    expect(screen.getByText("Hygiene 4.33")).toBeInTheDocument();
+    expect(kpi("Avg hygiene")).toHaveTextContent("4.33");
+    expect(kpi("Avg hygiene")).toHaveTextContent("1 of 1 scored");
+    expect(csvRows()[0]).toEqual(["API incident", "", 5, 3, "yes", "", "4.33", ""]);
+  });
+
+  it("Clear takes each answer back to not scored", () => {
+    render(<RunbookScorerClient />);
+    expect(screen.getByText("Hygiene 2.33")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear Freshness for DB failover" }));
+    expect(runbook()).not.toHaveProperty("freshness");
+    expect(runbook()).toMatchObject({ completeness: 3, testedRecently: false });
+    expect(screen.getByText(/Hygiene not scored \(2 of 3 answered\)/)).toBeInTheDocument();
+    for (const radio of within(group("Freshness for DB failover")).getAllByRole("radio")) {
+      expect(radio).toHaveAttribute("aria-checked", "false");
+    }
+    expect(kpi("Avg hygiene")).toHaveTextContent("—");
+    expect(kpi("Avg hygiene")).toHaveTextContent("0 of 1 scored");
+    expect(kpi("Stale (freshness <3)")).toHaveTextContent("1 without a freshness score");
+    // Clear is offered only while there is an answer to take back.
+    expect(screen.queryByRole("button", { name: "Clear Freshness for DB failover" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear Completeness for DB failover" }));
+    expect(runbook()).not.toHaveProperty("completeness");
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear Tested recently for DB failover" }));
+    expect(runbook()).not.toHaveProperty("testedRecently");
+    // Neither Yes nor No, in the table or the detail.
+    for (const g of screen.getAllByRole("radiogroup", {
+      name: "Tested recently for DB failover",
+    })) {
+      for (const radio of within(g).getAllByRole("radio")) {
+        expect(radio).toHaveAttribute("aria-checked", "false");
+      }
+    }
+    expect(kpi("Untested")).toHaveTextContent("1 not answered");
+    expect(
+      screen.queryByRole("button", { name: "Clear Tested recently for DB failover" })
+    ).toBeNull();
+    expect(screen.getByText(/Hygiene not scored \(0 of 3 answered\)/)).toBeInTheDocument();
+    expect(csvRows()[0]).toEqual([
+      "DB failover",
+      "",
+      "not scored",
+      "not scored",
+      "not answered",
+      "",
+      "not scored",
+      "",
+    ]);
+  });
+
+  it("Clear on Freshness or Completeness leaves focus on that scale's 1, not on the page", () => {
+    render(<RunbookScorerClient />);
+    for (const field of ["Freshness", "Completeness"]) {
+      const clear = screen.getByRole("button", { name: `Clear ${field} for DB failover` });
+      clear.focus(); // as a keyboard user reaches it
+      fireEvent.click(clear);
+      expect(screen.queryByRole("button", { name: `Clear ${field} for DB failover` })).toBeNull();
+      const first = within(group(`${field} for DB failover`)).getByRole("radio", { name: "1" });
+      expect(first).toHaveFocus();
+      expect(first).toHaveAttribute("aria-checked", "false");
+    }
+    expect(runbook()).not.toHaveProperty("freshness");
+    expect(runbook()).not.toHaveProperty("completeness");
+  });
+
+  it("Clear on Tested recently leaves focus on the detail's Yes, not on the page", () => {
+    render(<RunbookScorerClient />);
+    const clear = screen.getByRole("button", { name: "Clear Tested recently for DB failover" });
+    clear.focus(); // as a keyboard user reaches it
+    fireEvent.click(clear);
+    expect(runbook()).not.toHaveProperty("testedRecently");
+    // The table's group comes first; the detail's sits beside the Clear.
+    const [, detail] = screen.getAllByRole("radiogroup", {
+      name: "Tested recently for DB failover",
+    });
+    const yes = within(detail).getByRole("radio", { name: "Yes" });
+    expect(yes).toHaveFocus();
+    expect(yes).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("names each runbook's Clear after the runbook", () => {
+    useWorkspaceStore.setState({
+      runbookScorers: [
+        {
+          id: "runbookScorer:current",
+          runbooks: [LEGACY, { ...LEGACY, id: "rb2", name: "API incident" }],
+        },
+      ] as never,
+    });
+    render(<RunbookScorerClient />);
+    for (const name of ["DB failover", "API incident"]) {
+      for (const field of ["Freshness", "Completeness", "Tested recently"]) {
+        expect(
+          screen.getByRole("button", { name: `Clear ${field} for ${name}` })
+        ).toBeInTheDocument();
+      }
+    }
+  });
+
+  it("the AI prompt says not scored instead of 3 / untested", () => {
+    const [gaps] = generateRunbookScorerPrompts({
+      runbooks: [
+        {
+          name: "DB failover",
+          freshness: 3,
+          completeness: 3,
+          testedRecently: false,
+          hygiene: 7 / 3,
+        },
+        { name: "API incident", hygiene: null },
+      ],
+      avgHygiene: 7 / 3,
+      scoredCount: 1,
+      staleCount: 0,
+      freshnessUnscored: 1,
+      untestedCount: 1,
+      testedUnanswered: 1,
+    });
+    expect(gaps.prompt).toContain("Avg hygiene: 2.33 / 5 over 1 of 2 runbooks fully scored.");
+    expect(gaps.prompt).toContain("Stale runbooks: 0 (1 without a freshness score).");
+    expect(gaps.prompt).toMatch(
+      /API incident \| — \| not scored \| not scored \| not answered \| not scored/
+    );
   });
 });

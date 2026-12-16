@@ -244,7 +244,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Ask each developer to rate the three areas from 1 to 5, ideally anonymously.",
-      "Log each answer: set the Date, leave Respondent blank to keep it anonymous, move the sliders, add Comments and click Submit response.",
+      "Log each answer: set the Date, leave Respondent blank to keep it anonymous, pick 1–5 for each area (nothing is pre-selected), add Comments and click Submit response.",
       "Read the averages. Higher is better for flow and feedback; lower is better for cognitive load.",
       "Use the Score distribution chart to see whether a low average comes from a few people or the whole team.",
       "Read the comments, pick the weakest area and agree one fix before the next round. Averages cover every response logged, so export after each round to compare.",

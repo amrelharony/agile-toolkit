@@ -15,6 +15,8 @@ import { z } from "zod";
 import { nanoid } from "nanoid";
 import { defineCrudActions, type CrudEnv } from "../define-crud";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { nameVersionClash, nameVersionClashMessage } from "@/lib/prompt-registry/versions";
+import { isVectorDim, vectorDimError } from "@/lib/vector-store/dim";
 import {
   AARRR_STAGES,
   AB_DECISIONS,
@@ -1372,14 +1374,35 @@ defineCrudActions<LLMEval>({
   generateId: () => `llmEval_${nanoid(8)}`,
 });
 
+/**
+ * One prompt version per name@version, as the Prompt Registry's Save draft
+ * keeps it (lib/prompt-registry/versions). An update that leaves the name and
+ * version as stored is let through, so a pair saved twice before this rule
+ * can still be edited.
+ */
+async function beforePromptVersionWrite(
+  next: PromptVersion,
+  current: PromptVersion | undefined,
+  env: CrudEnv<PromptVersion>
+): Promise<void> {
+  if (current && current.name === next.name && current.version === next.version) return;
+  const clash = nameVersionClash(await env.all(), next);
+  if (clash) {
+    throw new Error(
+      `duplicate_version: ${nameVersionClashMessage(clash)} (${clash.id} has it.) Nothing was saved.`
+    );
+  }
+}
+
 defineCrudActions<PromptVersion>({
   toolId: "workspace.prompt",
-  entityName: "prompt version",
+  entityName: "prompt version (one per name@version)",
   schema: PromptVersionSchema,
   selectAll: () => ws().prompts ?? [],
   upsert: (x) => ws().upsertPrompt(x),
   remove: (id) => ws().removePrompt(id),
   generateId: () => `prompt_${nanoid(8)}`,
+  beforeWrite: beforePromptVersionWrite,
 });
 
 defineCrudActions<Hallucination>({
@@ -1536,14 +1559,31 @@ defineCrudActions<RlhfPair>({
   generateId: () => `rlhfPair_${nanoid(8)}`,
 });
 
+/**
+ * A collection's dimension is a whole number above 0, as the Vector Store
+ * Inventory's Add and add_collection take it (lib/vector-store/dim). An
+ * update that leaves the stored dimension alone goes through, so a row saved
+ * with 0 before this rule can still be edited.
+ */
+async function beforeVectorCollectionWrite(
+  next: VectorCollection,
+  current: VectorCollection | undefined
+): Promise<void> {
+  if (current && current.dim === next.dim) return;
+  if (!isVectorDim(next.dim)) {
+    throw new Error(`invalid_dim: ${vectorDimError(String(next.dim))} Nothing was saved.`);
+  }
+}
+
 defineCrudActions<VectorCollection>({
   toolId: "workspace.vector_collection",
-  entityName: "vector collection",
+  entityName: "vector collection (dim a whole number above 0)",
   schema: VectorCollectionSchema,
   selectAll: () => ws().vectorCollections ?? [],
   upsert: (x) => ws().upsertVectorCollection(x),
   remove: (id) => ws().removeVectorCollection(id),
   generateId: () => `vectorCollection_${nanoid(8)}`,
+  beforeWrite: beforeVectorCollectionWrite,
 });
 
 /* ── S12b singleton-doc tools (ai-feature-spec, ai-safety-checklist,
@@ -2961,9 +3001,10 @@ const RunbookSchema = z.object({
   name: z.string(),
   owner: z.string().optional(),
   lastReviewedAt: z.string().optional(),
-  freshness: z.number().int().min(1).max(5),
-  completeness: z.number().int().min(1).max(5),
-  testedRecently: z.boolean(),
+  // Absent until scored: a new runbook isn't a 3 / 3 / untested rating.
+  freshness: z.number().int().min(1).max(5).optional(),
+  completeness: z.number().int().min(1).max(5).optional(),
+  testedRecently: z.boolean().optional(),
   description: z.string().optional(),
 });
 
