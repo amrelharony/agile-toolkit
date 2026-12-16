@@ -67,7 +67,8 @@ interface BlobAdapterOptions {
    * browser has nothing of its own to send: a push would put the starting
    * state over the account's row on every device, so none goes out, and a
    * record of edits made while sync was off (unsynced-blobs.ts) describes
-   * edits that are gone, so it is cleared.
+   * edits that are gone, so it is cleared; its first sync takes the
+   * account's row as it is instead of merging the starting state into it.
    */
   thisBrowser?: { inStep: () => boolean; readStored: () => boolean; stored: () => boolean };
 }
@@ -277,7 +278,9 @@ class BlobSyncAdapter implements SyncAdapter {
    * First sync of a key edited while sync was off: fetch the cloud row and
    * leave the store holding `mergeBlobPayloads(local, cloud)`, dirty so the
    * next flush pushes it (the push then clears the record). When the cloud
-   * already has everything local has, just take the cloud row.
+   * already has everything local has, just take the cloud row. When nothing
+   * is stored under the key (see `thisBrowser`), there is nothing local to
+   * merge: take the cloud row as it is, if any, and clear the record.
    */
   private async reconcile(supabase: SupabaseClient, userId: string): Promise<void> {
     const { data, error } = await supabase
@@ -288,6 +291,15 @@ class BlobSyncAdapter implements SyncAdapter {
       .maybeSingle();
     if (error) throw error;
     markBlobReconciled(this.storeKey);
+    // The edits the record describes are gone with the key. Merging the
+    // store's starting state instead would put its settings (local scalars
+    // win) over the account's row on every device.
+    if (this.thisBrowser?.inStep() && !this.thisBrowser.stored()) {
+      if (data) this.applyRemote(data.payload, data.updated_at as string);
+      this.dirty = false;
+      clearUnsyncedBlob(this.storeKey);
+      return;
+    }
     if (!data) {
       // Nothing in the cloud yet: the local value is the whole story.
       this.lastPushedPayloadJson = null;

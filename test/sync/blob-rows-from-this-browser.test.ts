@@ -433,4 +433,29 @@ describe("a key recorded as edited while sync was off, with nothing stored under
     await b.sync.flushAllNow();
     expect((cloudRow().payload as MixerState).size).toBe(6);
   });
+
+  it("takes the account's row as it is at its first sync, not merged under the starting state", async () => {
+    localStorage.setItem(UNSYNCED, JSON.stringify([KEY]));
+    phoneSaves({ title: "From the phone", size: 6, hosts: ["Ann"] });
+    const phone = cloudRow();
+
+    const a = await openTab();
+    await a.sync.flushAllNow();
+    expect(cloudRow()).toEqual(phone);
+    expect(title(a)).toBe("From the phone");
+    expect(a.mixer.readMixer().size).toBe(6);
+    expect(localStorage.getItem(UNSYNCED)).toBeNull();
+  });
+
+  it("CONTROL: a signed-out save still stored is merged with the account's row", async () => {
+    saveHere({ title: "Signed out", hosts: ["Bo"] });
+    localStorage.setItem(UNSYNCED, JSON.stringify([KEY]));
+    phoneSaves({ title: "From the phone", size: 6, hosts: ["Ann"] });
+
+    const a = await openToolThenSync();
+    await a.sync.flushAllNow();
+    expect(cloudTitle()).toBe("Signed out");
+    expect((cloudRow().payload as MixerState).hosts).toEqual(["Bo", "Ann"]);
+    expect(localStorage.getItem(UNSYNCED)).toBeNull();
+  });
 });
