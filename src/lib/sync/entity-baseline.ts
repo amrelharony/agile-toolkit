@@ -22,6 +22,8 @@
  * and backups leave them out (lib/data/backup.ts).
  */
 
+import { resetOnLocalDataReplaced } from "@/lib/utils/clear-local-data";
+
 export const ENTITY_BASELINE_KEY_PREFIX = "agile-toolkit:sync:entity-baseline:";
 
 /** One record per entity kind; the user it belongs to is stored inside. */
@@ -215,6 +217,19 @@ function listen(): void {
   listening = true;
   window.addEventListener("pagehide", flushEntityBaselineWrites);
   document.addEventListener("visibilitychange", onVisibilityChange);
+  // Clear data, Discard, a sign-out or a restored backup: the reload that
+  // follows fires pagehide, and a write still waiting would put the record
+  // back after the sweep.
+  resetOnLocalDataReplaced(dropEntityBaselineWrites);
+}
+
+/** Drop every waiting write: this browser's stored data is being replaced. */
+export function dropEntityBaselineWrites(): void {
+  if (pendingTimer !== null) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
+  pendingWrites.clear();
 }
 
 /** Run `write` for this kind shortly; a later call for the kind replaces it. */

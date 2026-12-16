@@ -23,10 +23,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { emptyWorkspace, type Workspace } from "@/lib/stores/workspace-types";
 import {
   entityBaselineKey,
+  flushEntityBaselineWrites,
   hashEntityJson,
   loadEntityBaseline,
   saveEntityBaseline,
+  writeEntityBaselineSoon,
 } from "@/lib/sync/entity-baseline";
+import { forgetLocalDataInMemory } from "@/lib/utils/clear-local-data";
 
 const OWNER = "owner-1";
 const WS_KEY = "agile-toolkit:workspace";
@@ -556,6 +559,16 @@ describe("the stored baseline", () => {
     const b = JSON.stringify({ tags: [{ a: 2, b: 1 }], title: "T", id: "s1", status: "todo" });
     expect(hashEntityJson(a)).toBe(hashEntityJson(b));
     expect(hashEntityJson(a)).not.toBe(hashEntityJson(a.replace('"T"', '"U"')));
+  });
+
+  it("drops a write still waiting when this browser's data is cleared", () => {
+    const write = vi.fn();
+    writeEntityBaselineSoon(STORY, write);
+    // Clear data, Discard or a sign-out, then the reload's pagehide.
+    forgetLocalDataInMemory();
+    window.dispatchEvent(new Event("pagehide"));
+    flushEntityBaselineWrites();
+    expect(write).not.toHaveBeenCalled();
   });
 
   it("belongs to one user: another user's is ignored", () => {
