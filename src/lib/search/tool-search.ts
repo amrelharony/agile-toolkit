@@ -727,13 +727,14 @@ export function exactToolMatch(query: string): ToolDefinition | undefined {
 }
 
 /**
- * Spellings the tokenizer would otherwise drop ("1:1" and "Q&A" are each two
- * 1-char tokens).
+ * Spellings the tokenizer would otherwise drop ("1:1", "Q&A" and "A/B" are
+ * each two 1-char tokens).
  */
 function normalizeQuery(query: string): string {
   return query
     .replace(/\b1\s*[:\-/]\s*1s?\b/gi, " one on one ")
-    .replace(/\bq\s*(?:&|and|n)\s*a\b/gi, " questions and answers ");
+    .replace(/\bq\s*(?:&|and|n)\s*a\b/gi, " questions and answers ")
+    .replace(/\ba\s*\/\s*b\b/gi, " ab ");
 }
 
 /**

@@ -32,6 +32,10 @@ describe("searchTools", () => {
     ["1:1 with my report", "one-on-one"],
     ["Q&A", "audience-wall"],
     ["Q & A session", "audience-wall"],
+    // SYS-06: "A/B" was two dropped letters, so these read only "test(ing)".
+    ["A/B test", "ab-calculator"],
+    ["a / b testing", "ab-calculator"],
+    ["A/B", "ab-calculator"],
     ["coffee chat", "team-mixer"],
     ["pair rotation", "team-mixer"],
     ["world café", "team-mixer"],
