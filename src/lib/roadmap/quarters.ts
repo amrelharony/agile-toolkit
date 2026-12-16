@@ -59,6 +59,19 @@ export function isDashQuarter(q: unknown): q is string {
   return typeof q === "string" && /^\d{4}-Q[1-4]$/.test(q) && quarterIndex(q) !== 0;
 }
 
+/**
+ * Whether the whole of `q` is one quarter, as the roadmap and OKRs take one:
+ * "2026 Q3", "2026-Q3", "2026Q3" or "Q3 2026" (any case, spaces around
+ * allowed), with a year from 1900 to 2200. Stricter than `quarterIndex`,
+ * which finds a quarter inside other text ("2026 Q14" reads as Q1), so a
+ * write checked with it refuses a slip instead of storing another quarter.
+ */
+export function isQuarterText(q: unknown): q is string {
+  if (typeof q !== "string") return false;
+  const v = q.trim();
+  return /^(?:\d{4}[\s-]*Q[1-4]|Q[1-4][\s-]*\d{4})$/i.test(v) && quarterIndex(v) !== 0;
+}
+
 /** The first and last day ("YYYY-MM-DD") of a quarter, or null when it can't be read. */
 export function quarterBounds(q: string | null | undefined): { start: string; end: string } | null {
   const i = quarterIndex(q);

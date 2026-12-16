@@ -241,6 +241,7 @@ import { isTimeZone } from "@/lib/team-time/zones";
 import { personProblems, pollProblems, rotationProblems, samePerson } from "@/lib/team-time/rows";
 import { RESPONDENT_MAX, VERBATIM_MAX, normalizeTags, tagsProblem } from "@/lib/nps/score";
 import { withMirroredCheckIns } from "@/lib/okrs/progress";
+import { isDashQuarter, isQuarterText } from "@/lib/roadmap/quarters";
 import { targetClashes } from "@/lib/opportunity-tree/model";
 import { isDay } from "@/lib/notebook/model";
 import { savedSession, validateSession } from "@/lib/whiteboard/session";
@@ -923,19 +924,55 @@ function withCheckInsMirrored(next: Okr, current: Okr | undefined): [Okr, string
 }
 
 /**
- * An OKR's write, judged on the key-result confidences it sets: one that
- * is new, or differs from its key result's stored value, is 0–10 (see
- * "Bounds a write must meet").
+ * Why a quarter a write sets is refused: it isn't exactly one quarter
+ * (isQuarterText), so readers would take "2026 Q14" as 2026 Q1 or free
+ * text as no quarter. Judged on write only (see "Bounds a write must
+ * meet"): a stored label from before the check stays editable around.
+ */
+const quarterProblem = (field: string, value: unknown, example = "2026 Q3") =>
+  `${field}: ${JSON.stringify(value)} isn't a quarter; write one such as "${example}".`;
+
+/**
+ * The quarters a write sets on a document's rows (a DORA scorecard's
+ * samples, a roadmap's epics) that `ok` refuses: on a row new to the
+ * document, or one whose field differs from its stored row's (by id). A
+ * stored row the write leaves alone isn't judged.
+ */
+function rowQuarterProblems<R extends { id: string }>(
+  label: string,
+  next: readonly R[],
+  stored: readonly R[] | undefined,
+  fields: readonly (keyof R & string)[],
+  check: { ok: (q: unknown) => boolean; example: string }
+): string[] {
+  const before = new Map((stored ?? []).map((row) => [row.id, row]));
+  return next.flatMap((row) =>
+    fields
+      .filter((f) => writes(row, before.get(row.id), f) && !check.ok(row[f]))
+      .map((f) => quarterProblem(`${label} ${row.id} ${f}`, row[f], check.example))
+  );
+}
+
+/**
+ * An OKR's write, judged on what it sets: a quarter that is new or changed
+ * is exactly one quarter, and a key-result confidence that is new, or
+ * differs from its key result's stored value, is 0–10 (see "Bounds a write
+ * must meet").
  */
 function okrWriteProblems(next: Okr, current: Okr | undefined): string[] {
+  const quarter =
+    writes(next, current, "quarter") && !isQuarterText(next.quarter)
+      ? [quarterProblem("quarter", next.quarter)]
+      : [];
   const stored = new Map((current?.keyResults ?? []).map((kr) => [kr.id, kr]));
-  return next.keyResults
+  const confidences = next.keyResults
     .filter((kr) => {
       const c = kr.confidence;
       if (c === undefined || !writes(kr, stored.get(kr.id), "confidence")) return false;
       return !(Number.isFinite(c) && c >= 0 && c <= 10);
     })
     .map((kr) => `keyResults ${kr.id}: confidence is from 0 to 10, or left out (not scored).`);
+  return [...quarter, ...confidences];
 }
 
 const OkrSchema = z.object({
@@ -943,7 +980,13 @@ const OkrSchema = z.object({
   objective: z.string(),
   description: z.string().optional(),
   keyResults: z.array(KeyResultSchema),
-  quarter: z.string(),
+  // Any string here, as stored rows may hold one: a write that sets it is
+  // judged by okrWriteProblems instead.
+  quarter: z
+    .string()
+    .describe(
+      'A quarter, such as "2026 Q3" ("Q3 2026" and "2026-Q3" read the same). A write that sets it must be exactly one quarter.'
+    ),
   owner: z.string().optional(),
 }) as unknown as z.ZodType<Okr>;
 
@@ -2019,12 +2062,23 @@ const PlatformMaturitySchema = z.object({
 
 defineCrudActions<DoraScorecard>({
   toolId: "workspace.dora_scorecard",
-  entityName: "DORA scorecard (singleton id doraScorecard:current)",
+  entityName:
+    'DORA scorecard (singleton id doraScorecard:current; a sample\'s quarter is "YYYY-Qn", e.g. "2026-Q3")',
   schema: DoraScorecardSchema,
   selectAll: () => ws().doraScorecards ?? [],
   upsert: (x) => ws().upsertDoraScorecard(x),
   remove: (id) => ws().removeDoraScorecard(id),
   generateId: () => `doraScorecard_${nanoid(8)}`,
+  // The scorecard sorts its samples by quarter as text: a sample's quarter
+  // a write sets is the exact dash form its add_sample takes.
+  prepare: (next, current) =>
+    unlessRefused(
+      next,
+      rowQuarterProblems("samples", next.samples, current?.samples, ["quarter"], {
+        ok: isDashQuarter,
+        example: "2026-Q3",
+      })
+    ),
 });
 
 defineCrudActions<SloBuilder>({
@@ -2425,8 +2479,14 @@ const EpicSchema = z.object({
   id: z.string(),
   title: z.string(),
   description: z.string().optional(),
-  startQuarter: z.string(),
-  endQuarter: z.string(),
+  // Any string here, as stored epics may hold one: the CRUD's prepare
+  // judges a quarter a write sets.
+  startQuarter: z
+    .string()
+    .describe('A quarter, such as "2026 Q3"; a write that sets it must be exactly one quarter.'),
+  endQuarter: z
+    .string()
+    .describe('A quarter, such as "2026 Q4"; a write that sets it must be exactly one quarter.'),
   progress: z.number(),
   owner: z.string().optional(),
   color: z.string().optional(),
@@ -3105,6 +3165,15 @@ defineCrudActions<EpicRoadmap>({
   upsert: (x) => ws().upsertEpicRoadmap(x),
   remove: (id) => ws().removeEpicRoadmap(id),
   generateId: () => `epicRoadmap_${nanoid(8)}`,
+  // An epic's start or end quarter a write sets is exactly one quarter.
+  prepare: (next, current) =>
+    unlessRefused(
+      next,
+      rowQuarterProblems("epics", next.epics, current?.epics, ["startQuarter", "endQuarter"], {
+        ok: isQuarterText,
+        example: "2026 Q3",
+      })
+    ),
 });
 
 defineCrudActions<HypothesisTracker>({

@@ -178,7 +178,7 @@ The Plan tools read and write the same data as their pages:
 
 #### Epic Roadmap — `tool.epic_roadmap.*`
 
-One document, `epicRoadmap:current`. `list_state` also reports each epic's place on the Now, Next, Later board: `horizonShown` (`now`, `next`, `later` or `done`) and `horizonFrom` (`done`; `set` by hand; `quarters`: started → now, starting within 2 quarters → next, else later; `none`: no valid quarters → later), plus `byHorizon` counts. Every epic still has quarters.
+One document, `epicRoadmap:current`. `list_state` also reports each epic's place on the Now, Next, Later board: `horizonShown` (`now`, `next`, `later` or `done`) and `horizonFrom` (`done`; `set` by hand; `quarters`: started → now, starting within 2 quarters → next, else later; `none`: no valid quarters → later), plus `byHorizon` counts. Every epic still has quarters. Through the generic `workspace.epic_roadmap.*`, an epic's `startQuarter` or `endQuarter` that a write sets must be exactly one quarter, such as `2026 Q3`; a stored one the write leaves alone stays.
 
 - **`set_horizon`** (write) `{epicId, horizon: now | next | later | null}` — moves an epic by hand, or back to its quarters with `null`; quarters never change, and a done epic still shows under Done. Returns `{updated: true, horizon, from}` (where it now shows, and why) or `{updated: false, reason: not_found}`.
 
@@ -477,6 +477,8 @@ The scorecard is one document, `doraScorecard:current`, with one sample per quar
   - time to restore: the mean of Incident Commander incidents resolved in the quarter.
 
   A metric the data can't give comes back null, with the reason in `missing`. Save the result with `add_sample` (`source: "derived"`, `derivedFrom`).
+
+The generic `workspace.dora_scorecard.*` refuses a sample whose `quarter` a write sets to anything but `"YYYY-Qn"` (the samples sort by it as text); a stored one the write leaves alone stays.
 
 #### Release Readiness (`tool.release_readiness.*`)
 
@@ -1145,7 +1147,7 @@ Progress runs from a key result's baseline to its target, up or down: `(current 
 - **`check_in`** (write) `{okrId, keyResultId, value, confidence? (0–10), date?, note? (≤500)}` — a dated check-in, as the page's Check in. `date` defaults to today and is never in the future. A backdated check-in older than the newest joins the history without changing `current`. A key result's first check-in becomes its current value whatever its date: when one dated before today replaces a different value typed earlier, `replacedUndated` says which (a `current` still at the baseline a new key result starts at was never typed, so it reads `null`). Returns `{recorded: true, checkInId, date, current, confidence | null, keyResultProgressPct, progressPct (the objective's), replacedUndated: {current, confidence, message} | null}` or `{recorded: false, reason: not_found | future_day | too_old, message}`.
 - **`update_key_result`** (write) `{okrId, keyResultId, current, confidence?, date?, note?}` — kept for old callers: it records a check-in with `value = current`, so the update joins the trend. Returns `{updated: true, progressPct, checkInId, current, replacedUndated}` or `{updated: false, reason, message}`.
 - **`remove_check_in`** (write, asks first) `{okrId, keyResultId, checkInId}` — deletes one check-in, as the page's check-in history does. `current` and `confidence` then follow the newest one left; with none left, `current` goes back to the baseline (a key result with no baseline keeps its value). Returns `{removed: true, current, confidence | null, keyResultProgressPct, progressPct, checkInCount}` or `{removed: false, reason: not_found, message}`. The page offers Undo; an agent re-records with `check_in`.
-- Objectives and key results themselves go through `workspace.okr.*`. An `update` whose `keyResults` leave a key result's `checkIns` out keeps the stored ones, and a confidence it sets must be 0–10. A key result with check-ins takes `current` from its newest one and `confidence` from its newest scored one, as `check_in` keeps them: a write setting either to anything else is refused (record values with `check_in`), and check-ins sent are stored oldest first. Write new key results as the page does: a `baseline`, a `direction`, `checkIns: []` and no `confidence`.
+- Objectives and key results themselves go through `workspace.okr.*`. An `update` whose `keyResults` leave a key result's `checkIns` out keeps the stored ones, and a confidence it sets must be 0–10. A `quarter` a write sets must be exactly one quarter, such as `2026 Q3` (`Q3 2026` and `2026-Q3` read the same); `2026 Q14` or free text is refused, and a stored one the write leaves alone stays. A key result with check-ins takes `current` from its newest one and `confidence` from its newest scored one, as `check_in` keeps them: a write setting either to anything else is refused (record values with `check_in`), and check-ins sent are stored oldest first. Write new key results as the page does: a `baseline`, a `direction`, `checkIns: []` and no `confidence`.
 
 #### NPS / CSAT — `tool.nps_csat.*`
 
