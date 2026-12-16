@@ -3,7 +3,8 @@
  * draft and the agent's `workspace.prompt.create` / `.update` refuse a
  * second version under a name@version that is already saved, by this one
  * rule, so two drafts can't share a label the list, the CSV and the
- * production pointer tell versions apart by.
+ * production pointer tell versions apart by. Pairs saved before the rule
+ * are kept and flagged ({@link nameVersionCopies}).
  */
 
 import type { PromptVersion } from "@/lib/stores/workspace-types";
@@ -24,6 +25,35 @@ export function nameVersionClash(
   candidate: Labelled & { id?: string }
 ): PromptVersion | undefined {
   return saved.find((p) => p.id !== candidate.id && sameNameVersion(p, candidate));
+}
+
+/** Which copy of a shared name@version a saved version is (1-based, in stored order). */
+export interface NameVersionCopy {
+  copy: number;
+  of: number;
+}
+
+/**
+ * The saved versions that share their name@version with another (saved
+ * before the one-version rule, which only refuses new ones), by id: which
+ * copy each is, in stored order, and of how many. A version whose label is
+ * its own is not in the map. The page flags these, and names their controls
+ * apart, without removing any.
+ */
+export function nameVersionCopies(saved: readonly PromptVersion[]): Map<string, NameVersionCopy> {
+  const groups = new Map<string, PromptVersion[]>();
+  for (const p of saved) {
+    const key = JSON.stringify([p.name.trim(), p.version.trim()]);
+    const group = groups.get(key);
+    if (group) group.push(p);
+    else groups.set(key, [p]);
+  }
+  const copies = new Map<string, NameVersionCopy>();
+  groups.forEach((group) => {
+    if (group.length < 2) return;
+    group.forEach((p, i) => copies.set(p.id, { copy: i + 1, of: group.length }));
+  });
+  return copies;
 }
 
 /** What the page and the agent say about a clash. */
