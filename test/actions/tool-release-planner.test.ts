@@ -162,6 +162,43 @@ describe("tool.release_planner.forecast matches the page", () => {
     expect(page(40, 1).effective).toBe(40.4);
   });
 
+  it("gives the page's chance by the target date, not one rounded again", async () => {
+    const velocities = [18, 22, 19, 25, 21, 17, 23, 20];
+    const start = { date: "2026-01-05", from: "user" as const };
+    // Where the page shows 91%, 52% and 97%: the action's chance, rounded to
+    // a tenth of a percent first, read 92%, 53% and 98%.
+    for (const [points, change] of [
+      [130, 20],
+      [137, 20],
+      [144, 5],
+    ]) {
+      const plan = (targetDate: string) =>
+        planRelease({
+          scope: { source: "typed", points, items: 0, unestimated: 0 },
+          scopeChangePct: change,
+          velocitySource: "manual",
+          sample: { points: velocities, labels: [] },
+          headline: velocity([]),
+          lengthDays: 14,
+          lengthFrom: "user",
+          start,
+          targetDate,
+          targetFrom: "user",
+        });
+      const p50 = plan("").rows.find((r) => r.pct === 50)!.date;
+      const p = plan(p50);
+      const a = await run({
+        backlogPoints: points,
+        scopeChangePct: change,
+        velocities,
+        startDate: start.date,
+        sprintLengthDays: 14,
+        targetDate: p50,
+      });
+      expect(a.target?.chance, `${points} ${change}`).toBe(p.target?.chance);
+    }
+  });
+
   it("says a release with nothing left is done by the target date", async () => {
     const r = await run({
       backlogPoints: 0,

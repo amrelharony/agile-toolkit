@@ -143,7 +143,9 @@ export function releaseForecast(params: ForecastInput) {
       date: targetDate,
       sprints: n,
       // Nothing left is done by any date, as the 0 sprints and the start-day finish say.
-      chance: done ? 1 : forecast ? Math.round(chanceWithin(forecast, n) * 1000) / 1000 : 0,
+      // Else the page's share of runs, unrounded: rounded to 0.001 first, a
+      // 0.9148 the page shows as 91% read 92%.
+      chance: done ? 1 : forecast ? chanceWithin(forecast, n) : 0,
       deliverable: deliverableIn(velocities, n, options),
     };
   }
