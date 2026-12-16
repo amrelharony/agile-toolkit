@@ -71,6 +71,7 @@ import {
   type DoraTrendRow,
 } from "@/app/(tools)/dora-scorecard/chart-text";
 import {
+  NOT_MEASURED_FIELD,
   applyValues,
   draftFrom,
   draftWithDerivation,
@@ -90,6 +91,7 @@ import {
   latestSample,
   numberErrors,
   quarterError,
+  sampleBands,
   sampleCoverage,
   sampleFor,
   scorecardSummary,
@@ -107,6 +109,7 @@ import {
   sampleSourceText,
 } from "@/lib/dora/derive";
 import { doraVerdict } from "@/lib/dora/verdict";
+import { generateDoraPrompts } from "@/lib/ai-prompts/dora-scorecard";
 import { todayIso } from "@/lib/sprints/series";
 
 const NOW = new Date();
@@ -1322,5 +1325,177 @@ describe("the page, as reviewed", () => {
     });
     // Saved after the quarter ended: no longer partial.
     expect(screen.getByRole("listitem", { name: LAST_Q })).not.toHaveTextContent("Partial quarter");
+  });
+});
+
+/* ── A metric not measured (audit E04, T053) ────────────────────────── */
+
+describe("a metric not measured", () => {
+  const filled = (patch: Partial<DoraDraft> = {}): DoraDraft => ({
+    ...emptyDraft(LAST_Q),
+    deployFreqPerWeek: "3",
+    leadTimeHours: "40",
+    changeFailRatePct: "12",
+    mttrHours: "2",
+    ...patch,
+  });
+
+  it("saves a field ticked Not measured as null; a blank still asks for a number or the tick", () => {
+    const r = validateDoraDraft(filled({ mttrHours: NOT_MEASURED_FIELD }), {
+      samples: [],
+      today: TODAY,
+    });
+    expect(r).toEqual({
+      ok: true,
+      values: {
+        quarter: LAST_Q,
+        deployFreqPerWeek: 3,
+        leadTimeHours: 40,
+        changeFailRate: 0.12,
+        mttrHours: null,
+      },
+    });
+    const blank = validateDoraDraft(filled({ mttrHours: "" }), { samples: [], today: TODAY });
+    expect(!blank.ok && blank.errors.mttrHours).toBe(
+      "Enter the time to restore in hours (0 or more), or tick Not measured."
+    );
+    // A stored null opens ticked; Fill replaces a tick only with a number it found.
+    const d = draftFrom(s("a", LAST_Q, { mttrHours: null, changeFailRate: null }));
+    expect(d).toMatchObject({
+      mttrHours: NOT_MEASURED_FIELD,
+      changeFailRatePct: NOT_MEASURED_FIELD,
+    });
+    expect(
+      draftWithDerivation(d, {
+        ...deriveDoraSample({ quarter: LAST_Q, items: [], today: TODAY })!,
+        changeFailRate: 0.25,
+      })
+    ).toMatchObject({ changeFailRatePct: "25", mttrHours: NOT_MEASURED_FIELD });
+  });
+
+  it("gives a metric not measured no band, and the verdict names it rather than banding it", () => {
+    const q = s("a", "2026-Q1", { mttrHours: null });
+    expect(sampleBands(q)).toEqual({
+      deployFreqPerWeek: "High",
+      leadTimeHours: "High",
+      changeFailRate: "High",
+      mttrHours: null,
+    });
+    expect(doraVerdict([q])).toBe(
+      "2026-Q1: deploy frequency, lead time and change failure rate are High; time to restore is not measured."
+    );
+    expect(
+      doraVerdict([
+        s("a", "2026-Q1", {
+          deployFreqPerWeek: 10,
+          leadTimeHours: 200,
+          changeFailRate: 0.04,
+          mttrHours: null,
+        }),
+      ])
+    ).toBe(
+      "2026-Q1: lead time is the weakest (Medium, 8.3 days); deploy frequency and change failure rate are Elite; time to restore is not measured."
+    );
+    expect(
+      doraVerdict([
+        s("a", "2026-Q1", {
+          deployFreqPerWeek: null,
+          leadTimeHours: null,
+          changeFailRate: null,
+          mttrHours: null,
+        }),
+      ])
+    ).toBe("2026-Q1: no metric is measured.");
+  });
+
+  it("leaves a gap in the trend, never a 0, and says which quarters weren't measured", () => {
+    const row = (quarter: string, mttrHours: number | null): DoraTrendRow => ({
+      quarter,
+      deployFreqPerWeek: 2,
+      leadTimeHours: 48,
+      changeFailRatePct: 10,
+      mttrHours,
+    });
+    const rows = [row("2026-Q1", 6), row("2026-Q2", null), row("2026-Q3", 2)];
+    const text = metricTrendText("mttrHours", rows);
+    expect(text.summary).toBe(
+      "From 2026-Q1 to 2026-Q3, time to restore fell from 6 h to 2 h; 2026-Q3 is High; not measured in 2026-Q2."
+    );
+    expect(text.table.rows[1]).toEqual(["2026-Q2", "—", "—"]);
+    expect(metricTrendText("mttrHours", [row("2026-Q1", null), row("2026-Q2", null)]).summary).toBe(
+      "Time to restore is not measured in any quarter."
+    );
+    expect(doraTrendText(rows).summary).toBe(
+      "From 2026-Q1 to 2026-Q3, deploys a week stayed at 2, lead time stayed at 48 hours, change failure rate stayed at 10% and time to restore fell from 6 hours to 2 hours."
+    );
+    expect(doraTrendText([row("2026-Q2", null)]).summary).toBe(
+      "2026-Q2: 2 deploys a week, 48 hours lead time, a 10% change failure rate and time to restore not measured."
+    );
+    // The trend test counts the quarters that measured it, a gap never as 0.
+    const six = analyseDora(
+      Array.from({ length: 6 }, (_, i) =>
+        row(dashQuarter(quarterIndex("2024-Q1") + i), i < 2 ? null : 5)
+      )
+    );
+    expect(six.trends?.[3].text).toBe(
+      "Time to restore: measured in 4 of 6 quarters; a trend test needs 6."
+    );
+  });
+
+  it("says not measured in the Markdown, the source line and the AI prompt", () => {
+    const q = s("a", "2026-Q1", {
+      mttrHours: null,
+      source: "derived",
+      derivedFrom: { releases: 26, rolledBack: 2, items: 30, incidents: 0 },
+    });
+    const md = toMarkdown([q]);
+    expect(md).toContain("| Time to restore | not measured | — |");
+    expect(md).toContain("| 2026-Q1 | 2 a week | 2 days | 8% | not measured |");
+    expect(md).toContain(
+      "From 26 releases (2 rolled back) and 30 finished items. Time to restore not measured."
+    );
+    expect(
+      sampleSourceText({ ...q, leadTimeHours: 40, derivedFrom: { ...q.derivedFrom!, items: 0 } })
+    ).toBe("From 26 releases (2 rolled back). Lead time typed. Time to restore not measured.");
+    const [assessment] = generateDoraPrompts({ samples: [q] });
+    expect(assessment.prompt).toContain("MTTR not measured.");
+    expect(assessment.prompt).toContain("| not measured |");
+    expect(assessment.prompt).not.toMatch(/NaN|null/);
+  });
+});
+
+describe("the page, with a metric not measured", () => {
+  it("saves a ticked metric as null, shows it as not measured and exports it so", () => {
+    renderPage();
+    const form = logForm();
+    fill(form, /^Deploys a week/, "3");
+    fill(form, /^Lead time/, "40");
+    fill(form, /^Change failure rate/, "12");
+    const box = within(form).getByRole("checkbox", {
+      name: "Not measured (Time to restore (hours))",
+    });
+    fireEvent.click(box);
+    expect(within(form).getByLabelText(/^Time to restore/)).toBeDisabled();
+    fireEvent.submit(form);
+    expect(stored()).toMatchObject([{ quarter: LAST_Q, mttrHours: null, deployFreqPerWeek: 3 }]);
+    expect(screen.getByRole("listitem", { name: LAST_Q })).toHaveTextContent(
+      /Time to restore\s*not measured/
+    );
+    expect(screen.getByText(/time to restore is not measured\.$/)).toBeInTheDocument();
+    const csv = exported.csv!;
+    expect(csv.rows[0][csv.headers.indexOf("Time to restore (h)")]).toBe("not measured");
+    // The row's editor opens with the box ticked; unticking asks for a number.
+    fireEvent.click(screen.getByRole("button", { name: `Edit ${LAST_Q}` }));
+    const editor = screen.getByRole("listitem", { name: LAST_Q }).querySelector("form")!;
+    const again = within(editor).getByRole("checkbox", { name: /^Not measured \(Time to restore/ });
+    expect(again).toBeChecked();
+    fireEvent.click(again);
+    fireEvent.submit(editor);
+    expect(
+      within(editor).getByText(
+        "Enter the time to restore in hours (0 or more), or tick Not measured."
+      )
+    ).toBeInTheDocument();
+    expect(stored()[0].mttrHours).toBeNull();
   });
 });

@@ -103,8 +103,11 @@ export function loggedQuarters(samples: readonly DoraSample[], exceptId?: string
   return out;
 }
 
-/** A sample's four numbers, any of which may be missing or wrong (a draft, an agent's patch). */
-export type DoraNumbers = Partial<Record<DoraMetric, number>>;
+/**
+ * A sample's four numbers, any of which may be missing or wrong (a draft, an
+ * agent's patch); null is a metric not measured, which is valid.
+ */
+export type DoraNumbers = Partial<Record<DoraMetric, number | null>>;
 
 export type DoraField = DoraMetric | "quarter" | "description";
 
@@ -137,12 +140,14 @@ const NEEDS: Record<DoraMetric, string> = {
 /**
  * Why each of the four numbers can't be saved: missing, not a number,
  * negative, or (change failure) over 100%. A rate is never clamped: 140%
- * is an error to fix, not a silent 100%.
+ * is an error to fix, not a silent 100%. Null is a metric not measured
+ * this quarter, which is saved as null (no band, a gap in the trend).
  */
 export function numberErrors(values: DoraNumbers): Partial<Record<DoraMetric, string>> {
   const errors: Partial<Record<DoraMetric, string>> = {};
   for (const m of DORA_METRICS) {
     const v = values[m];
+    if (v === null) continue;
     if (typeof v !== "number" || !Number.isFinite(v) || v < 0) errors[m] = NEEDS[m];
     else if (m === "changeFailRate" && v > 1) errors[m] = "Use a rate from 0% to 100%.";
   }
@@ -170,10 +175,31 @@ export function sampleCoverage(
   return saved !== null && saved <= bounds.end ? "early" : null;
 }
 
-/** Each metric's band for a sample. */
-export function sampleBands(s: Pick<DoraSample, DoraMetric>): Record<DoraMetric, DoraBand | null> {
+/**
+ * A sample's `metric` as the scorecard reads it: the stored number, or null
+ * when it wasn't measured (stored as null, or missing or not a number in an
+ * older or hand-edited row). The page, its exports, the AI prompt and
+ * tool.dora_scorecard all read a sample's numbers through this.
+ */
+export function measuredValue(
+  s: Partial<Pick<DoraSample, DoraMetric>>,
+  metric: DoraMetric
+): number | null {
+  const v = s[metric];
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+}
+
+/** The metrics of a sample that weren't measured, in the scorecard's order. */
+export function unmeasuredMetrics(s: Partial<Pick<DoraSample, DoraMetric>>): DoraMetric[] {
+  return DORA_METRICS.filter((m) => measuredValue(s, m) === null);
+}
+
+/** Each metric's band for a sample: null for one not measured. */
+export function sampleBands(
+  s: Partial<Pick<DoraSample, DoraMetric>>
+): Record<DoraMetric, DoraBand | null> {
   const out = {} as Record<DoraMetric, DoraBand | null>;
-  for (const m of DORA_METRICS) out[m] = doraBand(m, s[m]);
+  for (const m of DORA_METRICS) out[m] = doraBand(m, measuredValue(s, m));
   return out;
 }
 
@@ -200,15 +226,16 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * The scorecard as tool.dora_scorecard.list_state reports it: the samples
- * by quarter, the latest quarter's sample and bands, the averages (null
- * with no samples), and whose bands they are.
+ * by quarter, the latest quarter's sample and bands, the averages (over the
+ * quarters that measured each metric; null with none), and whose bands
+ * they are.
  */
 export function scorecardSummary(doc: DoraScorecard | null | undefined) {
   const all = usableSamples(doc, { includeExamples: true });
   const samples = sortSamples(all.filter((s) => !isExampleSample(s)));
   const latest = latestSample(samples);
   const avg = (m: DoraMetric) => {
-    const xs = samples.map((s) => s[m]).filter((v) => typeof v === "number" && Number.isFinite(v));
+    const xs = samples.map((s) => measuredValue(s, m)).filter((v): v is number => v !== null);
     return xs.length ? round2(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
   };
   return {

@@ -17,6 +17,7 @@ import { currentQuarterIndex, dashQuarter } from "@/lib/roadmap/quarters";
 import { editedSource } from "@/lib/dora/derive";
 
 import "@/lib/actions/tools/dora-scorecard";
+import "@/lib/actions/workspace";
 
 const DS_ID = "doraScorecard:current";
 
@@ -26,7 +27,11 @@ function ctx() {
 
 const run = (id: string, params: unknown = {}) => registry.get(id)!.handler(params, ctx());
 
-const sample = (quarter: string, deployFreqPerWeek: number, extra: Partial<DoraSample> = {}) => ({
+const sample = (
+  quarter: string,
+  deployFreqPerWeek: number | null,
+  extra: Partial<DoraSample> = {}
+) => ({
   quarter,
   deployFreqPerWeek,
   leadTimeHours: 4,
@@ -396,5 +401,52 @@ describe("tool.dora_scorecard — where the numbers came from", () => {
       },
       { id: "now", origin: "typed", fromData: [] },
     ]);
+  });
+});
+
+describe("tool.dora_scorecard — a metric not measured (audit E04, T053)", () => {
+  beforeEach(() => useWorkspaceStore.setState({ doraScorecards: [] }));
+
+  it("takes null for a metric not measured, and never bands or averages it", async () => {
+    const schema = registry.get("tool.dora_scorecard.add_sample")!.paramsSchema;
+    expect(schema.safeParse(sample("2026-Q1", 4, { mttrHours: null })).success).toBe(true);
+    // Leaving one out is still refused: not measured is said, as the page's box is ticked.
+    const { mttrHours: _left, ...missing } = sample("2026-Q1", 4);
+    void _left;
+    expect(schema.safeParse(missing).success).toBe(false);
+
+    await run("tool.dora_scorecard.add_sample", sample("2026-Q1", 4, { mttrHours: null }));
+    const r = (await run("tool.dora_scorecard.list_state")) as {
+      latest: DoraSample;
+      averages: Record<string, number | null>;
+      bands: Record<string, string | null>;
+      verdict: string;
+    };
+    expect(r.latest.mttrHours).toBeNull();
+    expect(r.averages.mttrHours).toBeNull(); // not 0
+    expect(r.bands.mttrHours).toBeNull(); // not Elite
+    expect(r.verdict).toMatch(/; time to restore is not measured\.$/);
+  });
+
+  it("update_sample sets a metric to not measured, and the confirm card says so", async () => {
+    useWorkspaceStore.setState({
+      doraScorecards: [{ id: DS_ID, samples: [{ id: "a", ...sample("2026-Q1", 2) }] }],
+    });
+    const update = registry.get("tool.dora_scorecard.update_sample")!;
+    const params = { id: "a", patch: { mttrHours: null } };
+    expect(update.paramsSchema.safeParse(params).success).toBe(true);
+    expect(update.confirmDetail?.(params as never)).toBe("Time to restore: not measured");
+    const r = (await run("tool.dora_scorecard.update_sample", params)) as { updated: boolean };
+    expect(r.updated).toBe(true);
+    expect(samples()[0].mttrHours).toBeNull();
+  });
+
+  it("the workspace CRUD schema keeps a sample with a metric not measured", () => {
+    const create = registry.get("workspace.dora_scorecard.create")!;
+    expect(
+      create.paramsSchema.safeParse({
+        entity: { id: DS_ID, samples: [{ id: "a", ...sample("2026-Q1", null) }] },
+      }).success
+    ).toBe(true);
   });
 });

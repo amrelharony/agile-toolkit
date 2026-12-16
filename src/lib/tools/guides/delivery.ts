@@ -277,7 +277,7 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Under Log a quarter, pick the Quarter: it starts on the latest finished quarter without a sample, and logged ones are marked. On an empty page, Load an example shows six quarters (not saved).",
       "Click Fill from your data to work the four numbers out from Release Readiness (deploys, rollbacks), the Sprint and Flow boards (lead time) and Incident Commander (time to restore). A metric it can't give stays empty, with why and a link.",
-      "Check or type Deploys a week, Lead time (hours), Change failure rate (%) and Time to restore (hours), add what changed this quarter, and click Save quarter.",
+      "Check or type Deploys a week, Lead time (hours), Change failure rate (%) and Time to restore (hours), or tick Not measured (never 0 for none). Add what changed and click Save quarter.",
       "The sentence names the latest quarter's weakest metric; the tiles show each band, and How they're set gives the ranges. Trend across quarters charts each metric from two quarters.",
       "Fix a quarter with the pencil on its row (Refill from your data works it out again). The bin deletes it with Undo; Clear all samples asks first, then offers Undo.",
       "Export it as Markdown or CSV, then agree one improvement to the weakest metric for next quarter.",

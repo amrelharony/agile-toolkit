@@ -461,14 +461,16 @@ The scorecard is one document, `doraScorecard:current`, with one sample per quar
 | Medium | monthly or more | ≤ 30 days | ≤ 15%          | ≤ 1 week |
 | Low    | slower or worse |           |                |          |
 
+A metric is `null` when it was not measured that quarter (the page's Not measured box): no incident to time, say. It has no band, leaves a gap in the trend, and the verdict and exports call it not measured, never 0. Samples saved before this hold four numbers.
+
 - `list_state` (read) returns:
   - the samples, oldest quarter first;
   - `latest`: the latest quarter, not the last one added;
-  - `averages`: null when there are no samples;
-  - `bands` and `weakest` for the latest sample, and the `verdict`;
+  - `averages`: each over the quarters that measured it; null when none did;
+  - `bands` and `weakest` for the latest sample (a band is null for a metric not measured), and the `verdict`;
   - `bandsSource {report, publisher, year, note, citation, cut}` and `bandTable`.
-- `add_sample` (write) takes `{quarter, deployFreqPerWeek, leadTimeHours, changeFailRate (0..1), mttrHours, description?, source?, derivedFrom?}`. It refuses a malformed quarter (schema), a quarter that hasn't started (`reason: "not_started"`) and a duplicate (`reason: "duplicate"` with the existing `id`; edit it instead).
-- `update_sample` (write) takes `{id, patch}`. The patch is checked as the page checks it, and `updatedAt` is stamped. Returns `{updated, sample}` or `{updated: false, reason: "not_found" | "invalid", errors}`.
+- `add_sample` (write) takes `{quarter, deployFreqPerWeek, leadTimeHours, changeFailRate (0..1), mttrHours, description?, source?, derivedFrom?}`; each metric is a number or `null` (not measured). It refuses a malformed quarter (schema), a quarter that hasn't started (`reason: "not_started"`) and a duplicate (`reason: "duplicate"` with the existing `id`; edit it instead).
+- `update_sample` (write) takes `{id, patch}`; a metric patched to `null` is not measured. The patch is checked as the page checks it, and `updatedAt` is stamped. Returns `{updated, sample}` or `{updated: false, reason: "not_found" | "invalid", errors}`.
 - `remove_sample` (write) takes `{id}` and returns the removed sample so it can be added back.
 - `derive_sample` (read) takes `{quarter}` and works the quarter out from the data without writing anything:
   - deploy frequency: Release Readiness ships per week;
