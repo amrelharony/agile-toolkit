@@ -56,6 +56,12 @@ export interface ScalePickerProps {
    */
   onClear?: () => void;
   /**
+   * Clear's accessible name when "Clear <label>" would repeat on the page,
+   * e.g. "Clear Freshness for DB failover" where every runbook has its own
+   * Freshness picker. Defaults to "Clear <label>".
+   */
+  clearLabel?: string;
+  /**
    * An off-scale value the item already held. It stays on offer as
    * "Custom: …" so picking a scale value by mistake can be taken back.
    */
@@ -89,6 +95,7 @@ export function ScalePicker({
   value,
   onValueChange,
   onClear,
+  clearLabel,
   custom,
   format = String,
   hint,
@@ -136,7 +143,7 @@ export function ScalePicker({
           <button
             type="button"
             onClick={onClear}
-            aria-label={`Clear ${label}`}
+            aria-label={clearLabel ?? `Clear ${label}`}
             className="min-touch-coarse rounded text-xs text-sub underline-offset-2 hover:text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             Clear

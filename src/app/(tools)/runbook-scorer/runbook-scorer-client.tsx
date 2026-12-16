@@ -109,6 +109,22 @@ function hygieneScore(r: Runbook): number | null {
   return (r.freshness + r.completeness + (r.testedRecently ? 5 : 1)) / 3;
 }
 
+/**
+ * The runbook with a patch applied. A field patched to undefined is
+ * dropped, so a cleared answer is stored the same as one never given.
+ */
+function withPatch(r: Runbook, patch: Partial<Runbook>): Runbook {
+  const next: Partial<Runbook> = { ...r, ...patch };
+  for (const key of Object.keys(patch) as (keyof Runbook)[]) {
+    if (patch[key] === undefined) delete next[key];
+  }
+  return next as Runbook;
+}
+
+/** Same look as ScalePicker's Clear, for the Tested recently choice. */
+const CLEAR_BUTTON_CLASS =
+  "min-touch-coarse rounded text-xs text-sub underline-offset-2 hover:text-text hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+
 const SCORE_STEPS = [1, 2, 3, 4, 5].map((value) => ({ value }));
 
 type TestedAnswer = "yes" | "no";
@@ -176,7 +192,7 @@ export function RunbookScorerClient() {
 
   const updateRunbook = (id: string, patch: Partial<Runbook>) => {
     setState((s) => ({
-      runbooks: s.runbooks.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+      runbooks: s.runbooks.map((r) => (r.id === id ? withPatch(r, patch) : r)),
     }));
     log(RUNBOOK_SCORER_ACTIONS.RUNBOOK_SCORED, {
       runbookId: id,
@@ -648,13 +664,16 @@ function RunbookEditor({
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-3">
-          {/* Each answer is unpicked until given; nothing is pre-scored. */}
+          {/* Each answer is unpicked until given; nothing is pre-scored, and
+              Clear takes an answer back to not scored. */}
           <ScalePicker
             label="Freshness"
             groupLabel={`Freshness for ${runbook.name}`}
             steps={SCORE_STEPS}
             value={runbook.freshness ?? null}
             onValueChange={(v) => onUpdate({ freshness: clampScore(v) })}
+            onClear={() => onUpdate({ freshness: undefined })}
+            clearLabel={`Clear Freshness for ${runbook.name}`}
             size="sm"
             hint={
               suggestedFreshness === null
@@ -670,6 +689,8 @@ function RunbookEditor({
             steps={SCORE_STEPS}
             value={runbook.completeness ?? null}
             onValueChange={(v) => onUpdate({ completeness: clampScore(v) })}
+            onClear={() => onUpdate({ completeness: undefined })}
+            clearLabel={`Clear Completeness for ${runbook.name}`}
             size="sm"
           />
           <div className="flex flex-wrap items-center gap-2">
@@ -684,6 +705,16 @@ function RunbookEditor({
               value={testedValue(runbook)}
               onValueChange={(v) => onUpdate({ testedRecently: v === "yes" })}
             />
+            {runbook.testedRecently !== undefined && (
+              <button
+                type="button"
+                onClick={() => onUpdate({ testedRecently: undefined })}
+                aria-label={`Clear Tested recently for ${runbook.name}`}
+                className={CLEAR_BUTTON_CLASS}
+              >
+                Clear
+              </button>
+            )}
           </div>
         </div>
         <div className="space-y-3">
