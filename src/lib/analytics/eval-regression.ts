@@ -44,6 +44,14 @@ export interface RegressionFinding {
   recentN: number;
 }
 
+/**
+ * What a series is, for the alert and the AI prompt. The LLM Eval Tracker
+ * groups by `${promptVersion}|${dataset}` on purpose, so runs from different
+ * models under one prompt version are one series.
+ */
+export const SERIES_BOUNDARY_NOTE =
+  "Each series is a prompt version and dataset, not a model: runs from every model logged under it are compared together.";
+
 /** How the alert and the AI prompt describe a `constantRuns` finding, in place of "t · % conf". */
 export const CONSTANT_RUNS_NOTE =
   "constant scores before and after: an exact drop, no confidence figure";

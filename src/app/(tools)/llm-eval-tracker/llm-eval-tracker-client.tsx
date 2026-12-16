@@ -13,7 +13,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { LLMEval, Workspace } from "@/lib/stores/workspace-types";
-import { CONSTANT_RUNS_NOTE, detectRegressions } from "@/lib/analytics/eval-regression";
+import {
+  CONSTANT_RUNS_NOTE,
+  SERIES_BOUNDARY_NOTE,
+  detectRegressions,
+} from "@/lib/analytics/eval-regression";
 import { generateLLMEvalPrompts } from "@/lib/ai-prompts/llm-eval-tracker";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { LLM_EVAL_ACTIONS } from "@/lib/history/event-actions";
@@ -319,6 +323,11 @@ export function LLMEvalTrackerClient() {
                 </li>
               ))}
             </ul>
+            {/* Grouping without the model is the documented design (guide:
+                "log a new prompt version when you switch models"); say so
+                where the drop is read, so a model switch isn't mistaken for
+                a same-model slide. */}
+            <p className="mt-2 text-xs text-sub">{SERIES_BOUNDARY_NOTE}</p>
           </SectionCard>
         )}
 

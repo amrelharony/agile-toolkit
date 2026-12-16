@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { generateLLMEvalPrompts } from "@/lib/ai-prompts/llm-eval-tracker";
-import { CONSTANT_RUNS_NOTE, detectRegressions } from "@/lib/analytics/eval-regression";
+import {
+  CONSTANT_RUNS_NOTE,
+  SERIES_BOUNDARY_NOTE,
+  detectRegressions,
+} from "@/lib/analytics/eval-regression";
 import type { LLMEval } from "@/lib/stores/workspace-types";
 
 /**
@@ -9,6 +13,8 @@ import type { LLMEval } from "@/lib/stores/workspace-types";
  * A drop between constant windows has no confidence band, so the prompt says
  * it is an exact drop instead of printing a "0% conf" it never measured, and a
  * collapse no longer reads as "No statistically significant regressions".
+ * The section also says a series is a prompt version and dataset, not a
+ * model, so a drop across a model switch is read for what it is.
  */
 
 function evals(scores: number[], model = "Lime"): LLMEval[] {
@@ -52,5 +58,13 @@ describe("LLM eval triage prompt", () => {
     const prompt = triage(evals([1, 1, 0.99, 0.01, 0, 0]));
     expect(prompt).toContain("99% conf");
     expect(prompt).not.toContain(CONSTANT_RUNS_NOTE);
+  });
+
+  it("says each series pools every model, only when there is something to read", () => {
+    const flagged = triage(evals([1, 1, 1, 0, 0, 0]));
+    expect(flagged).toContain(
+      `## Detected Regressions\n\n${SERIES_BOUNDARY_NOTE}\n\n- v3|pass-fail`
+    );
+    expect(triage(evals([1, 1, 1, 1, 1, 1]))).not.toContain(SERIES_BOUNDARY_NOTE);
   });
 });

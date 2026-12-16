@@ -1,7 +1,11 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable, sanitizePromptCell } from "./prompt-utils";
 import type { LLMEval, Workspace } from "../stores/workspace-types";
-import { CONSTANT_RUNS_NOTE, type RegressionFinding } from "../analytics/eval-regression";
+import {
+  CONSTANT_RUNS_NOTE,
+  SERIES_BOUNDARY_NOTE,
+  type RegressionFinding,
+} from "../analytics/eval-regression";
 import { buildWorkspaceContext } from "./cross-tool-context";
 
 interface Data {
@@ -53,7 +57,7 @@ export function generateLLMEvalPrompts(
         ) +
         `## Recent Eval Runs\n\n${evalTable}\n\n` +
         (data.regressions.length > 0
-          ? `## Detected Regressions\n\n${regressionLines}\n\n`
+          ? `## Detected Regressions\n\n${SERIES_BOUNDARY_NOTE}\n\n${regressionLines}\n\n`
           : `## Detected Regressions\n\n_No statistically significant regressions in the current window._\n\n`) +
         context +
         `\n## Questions\n\n` +

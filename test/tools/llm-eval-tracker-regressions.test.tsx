@@ -3,7 +3,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { LLMEval } from "@/lib/stores/workspace-types";
-import { CONSTANT_RUNS_NOTE } from "@/lib/analytics/eval-regression";
+import { CONSTANT_RUNS_NOTE, SERIES_BOUNDARY_NOTE } from "@/lib/analytics/eval-regression";
 import { recentSignals, __resetSignalBus } from "@/lib/signals/signal-bus";
 
 /**
@@ -12,7 +12,9 @@ import { recentSignals, __resetSignalBus } from "@/lib/signals/signal-bus";
  * no spread for a t-test: it used to show "Regressions 0" in green, no card
  * and no llmEval.regressionDetected signal. Now the card shows the exact drop
  * with no confidence figure, the KPI counts it and the signal goes out once.
- * A tested drop still shows its t and band.
+ * A tested drop still shows its t and band. Series are a prompt version and
+ * dataset by design, not a model, and the card says so: a switch from one
+ * model to another under one prompt version is compared as one series.
  */
 
 vi.mock("@/lib/utils/toast", () => ({
@@ -43,10 +45,10 @@ vi.mock("next/dynamic", () => ({
 
 import { LLMEvalTrackerClient } from "@/app/(tools)/llm-eval-tracker/llm-eval-tracker-client";
 
-function evals(scores: number[]): LLMEval[] {
+function evals(scores: number[], models: string[] = []): LLMEval[] {
   return scores.map((score, i) => ({
     id: `e${i}`,
-    model: "Lime",
+    model: models[i] ?? "Lime",
     dataset: "pass-fail",
     score,
     promptVersion: "v3",
@@ -90,6 +92,18 @@ describe("LLM Eval Tracker: Detected regressions", () => {
     expect(row.textContent).toMatch(/t=\d+\.\d{2} · 99% conf/);
     expect(row.textContent).not.toContain(CONSTANT_RUNS_NOTE);
     expect(regressionsKpi()).toMatch(/Regressions1$/);
+  });
+
+  it("says a series pools every model, where a model switch is read as a drop", () => {
+    const models = ["Lime", "Lime", "Lime", "Violet", "Violet", "Violet"];
+    useWorkspaceStore.setState({ llmEvals: evals([0.9, 0.92, 0.91, 0.6, 0.62, 0.61], models) });
+    render(<LLMEvalTrackerClient />);
+
+    const list = screen.getByText("v3|pass-fail").closest("ul") as HTMLElement;
+    const note = screen.getByText(SERIES_BOUNDARY_NOTE);
+    // Under the alerts, in the same card.
+    expect(note.parentElement).toBe(list.parentElement);
+    expect(SERIES_BOUNDARY_NOTE).toMatch(/not a model/);
   });
 
   it("shows no card while the scores hold", () => {
