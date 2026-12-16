@@ -44,6 +44,28 @@ export function quarterError(raw: string): string | null {
   return isQuarterFormatted(quarter) ? null : QUARTER_FORMAT_MESSAGE;
 }
 
+/** Whether a stored pulse has a quarter the cards and the radar can place in time. */
+export function isDatedPulse(score: Pick<SpaceScore, "quarter">): boolean {
+  return isQuarterFormatted(canonicalQuarter(score.quarter));
+}
+
+/**
+ * The stored pulses split by whether they can be placed in time: `dated`
+ * (quarter YYYY-Qn in any case) oldest first, which the latest and prior
+ * cards, the radar and the AI prompts read; `undated` (a quarter an older
+ * write kept, such as "2026-Q5", which sorted after 2026-Q4 as text), in
+ * stored order, for the table to flag.
+ */
+export function pulseTimeline(scores: readonly SpaceScore[]): {
+  dated: SpaceScore[];
+  undated: SpaceScore[];
+} {
+  const dated = scores
+    .filter(isDatedPulse)
+    .sort((a, b) => canonicalQuarter(a.quarter).localeCompare(canonicalQuarter(b.quarter)));
+  return { dated, undated: scores.filter((s) => !isDatedPulse(s)) };
+}
+
 /**
  * The scores with `score` added. One pulse per quarter: a score for a
  * quarter that already has one takes its place (the radar and the trend chip

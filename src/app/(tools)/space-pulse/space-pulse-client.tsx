@@ -25,7 +25,8 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, SpaceScore } from "@/lib/stores/workspace-types";
 import {
   canonicalQuarter,
-  isQuarterFormatted,
+  isDatedPulse,
+  pulseTimeline,
   quarterError,
   withSpaceScore,
 } from "@/lib/space-pulse/score";
@@ -181,20 +182,15 @@ export function SpacePulseClient() {
     });
   };
 
-  const sorted = useMemo(
-    () => [...state.scores].sort((a, b) => a.quarter.localeCompare(b.quarter)),
-    [state.scores]
-  );
-  const latest = sorted[sorted.length - 1];
-  const prior = sorted.length >= 2 ? sorted[sorted.length - 2] : undefined;
+  // Latest and prior come from the pulses whose quarter is YYYY-Qn (audit
+  // E10/T054): an older write's "2026-Q5" sorted after 2026-Q4 as text and
+  // drove the cards and the radar. Such a pulse stays in the table, flagged,
+  // and in the exports.
+  const { dated, undated } = useMemo(() => pulseTimeline(state.scores), [state.scores]);
+  const latest = dated[dated.length - 1];
+  const prior = dated.length >= 2 ? dated[dated.length - 2] : undefined;
   // Quarters already holding a pulse, tagged "logged" in the picker.
-  const logged = useMemo(
-    () =>
-      new Set(
-        state.scores.map((s) => canonicalQuarter(s.quarter)).filter((q) => isQuarterFormatted(q))
-      ),
-    [state.scores]
-  );
+  const logged = useMemo(() => new Set(dated.map((s) => canonicalQuarter(s.quarter))), [dated]);
 
   const radarData = useMemo(() => {
     if (!latest) {
@@ -227,9 +223,9 @@ export function SpacePulseClient() {
   const promptConfig = useMemo(
     () => ({
       toolName: "SPACE Pulse",
-      prompts: generateSpacePrompts({ scores: sorted }, workspace),
+      prompts: generateSpacePrompts({ scores: dated }, workspace),
     }),
-    [sorted, workspace]
+    [dated, workspace]
   );
 
   return (
@@ -253,7 +249,7 @@ export function SpacePulseClient() {
               "Efficiency",
               "Description",
             ],
-            rows: sorted.map((s) => [
+            rows: [...dated, ...undated].map((s) => [
               s.quarter,
               s.satisfaction,
               s.performance,
@@ -350,8 +346,15 @@ export function SpacePulseClient() {
         </ChartCard>
       </div>
 
-      {sorted.length > 0 && (
+      {state.scores.length > 0 && (
         <SectionCard title="Pulses" titleSize="lg" className="mt-6">
+          {undated.length > 0 && (
+            <p className="mb-3 text-xs text-sub">
+              {undated.length === 1
+                ? "1 pulse has a quarter that isn't YYYY-Q1 to Q4, so the cards and the radar leave it out. Remove it and log the pulse again under its quarter."
+                : `${undated.length} pulses have a quarter that isn't YYYY-Q1 to Q4, so the cards and the radar leave them out. Remove them and log each pulse again under its quarter.`}
+            </p>
+          )}
           <div className="table-wrap-responsive -mx-4 px-4">
             <table className="w-full text-xs min-w-full md:min-w-[640px]">
               <thead>
@@ -367,9 +370,17 @@ export function SpacePulseClient() {
                 </tr>
               </thead>
               <tbody>
-                {[...sorted].reverse().map((s) => (
+                {/* The flagged pulses first, then the newest quarter first. */}
+                {[...undated, ...[...dated].reverse()].map((s) => (
                   <tr key={s.id} className="border-b border-border">
-                    <td className="py-2 pr-3 font-data text-text">{s.quarter}</td>
+                    <td className="py-2 pr-3 font-data text-text">
+                      {s.quarter}
+                      {!isDatedPulse(s) && (
+                        <span className="block font-sans text-xs text-warning">
+                          Not a quarter: not charted
+                        </span>
+                      )}
+                    </td>
                     {DIMENSIONS.map((d) => (
                       <td key={d.key} className="py-2 pr-3 font-data">
                         {s[d.key]}
