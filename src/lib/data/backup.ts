@@ -303,6 +303,20 @@ export function parseBackup(text: string): ParseResult {
 }
 
 /**
+ * Whether restoring `backup` leaves this browser's `key` as it is though the
+ * file doesn't hold it: the file is partial, the key is one a file may
+ * predate (KEPT_WHEN_MISSING), or the file's value for it can't be read.
+ */
+export function restoreKeeps(backup: BackupFileV1, key: string): boolean {
+  if (key in backup.keys) return false;
+  return (
+    backup.partial === true ||
+    KEPT_WHEN_MISSING.includes(key) ||
+    (backup.unreadable?.includes(key) ?? false)
+  );
+}
+
+/**
  * A restore whose write to this browser failed. `intact`: every key it
  * touched went back as it was, so this browser holds what it held before.
  * Otherwise some keys may hold the backup's value and others the old one.
@@ -344,7 +358,6 @@ export function restoreBackup(
   backup: BackupFileV1,
   storage: Storage = window.localStorage
 ): { written: number; removed: number } {
-  const kept = new Set([...KEPT_WHEN_MISSING, ...(backup.unreadable ?? [])]);
   // Every key this may touch, as it is now. Read before anything changes:
   // storage that can't be read fails here, with nothing changed.
   let present: string[];
@@ -363,8 +376,8 @@ export function restoreBackup(
   let removed = 0;
   let written = 0;
   try {
-    for (const key of backup.partial ? [] : present) {
-      if (!(key in backup.keys) && !kept.has(key)) {
+    for (const key of present) {
+      if (!(key in backup.keys) && !restoreKeeps(backup, key)) {
         touched.push(key);
         storage.removeItem(key);
         removed++;

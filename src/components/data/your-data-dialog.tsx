@@ -14,14 +14,16 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { RestoreInventory } from "@/components/data/restore-inventory";
 import {
+  collectBackup,
   parseBackup,
   restoreBackup,
   RestoreWriteError,
   type BackupFileV1,
   type SkippedEntry,
 } from "@/lib/data/backup";
-import { backupKeyLabel } from "@/lib/data/backup-inventory";
+import { backupInventory, backupKeyLabel, type InventoryRow } from "@/lib/data/backup-inventory";
 import { announceRestored } from "@/lib/data/backup-meta";
 import { downloadBackup } from "@/lib/data/download-backup";
 import { useLastBackupAt } from "@/lib/data/use-last-backup";
@@ -170,6 +172,8 @@ function skippedNote(skipped: readonly SkippedEntry[], isOwner: boolean): string
 interface PendingRestore {
   backup: BackupFileV1;
   skipped: SkippedEntry[];
+  /** What it holds against what this browser holds now (audit D02/S12). */
+  inventory: InventoryRow[];
 }
 
 /**
@@ -262,6 +266,13 @@ export function YourDataDialog({
     if (!partial) flash(`Backup downloaded: ${items} items saved.`);
   };
 
+  /** From the restore confirmation: keep what's here before it's replaced (audit S12). */
+  const downloadFirst = () => {
+    const { items, partial } = downloadBackup();
+    if (!partial) flash(`Backup of what's here downloaded: ${itemCount(items)} saved.`, "first");
+  };
+  const downloadedFirst = isFlashing("first");
+
   const pickFile = async (file: File) => {
     setError(null);
     const result = parseBackup(await file.text());
@@ -278,7 +289,9 @@ export function YourDataDialog({
       showError(RESTORE_SYNC_PAUSED);
       return;
     }
-    setPending({ backup: result.backup, skipped: result.skipped });
+    // What's here now as a download takes it: storage, with what didn't save.
+    const inventory = backupInventory(result.backup, collectBackup().keys);
+    setPending({ backup: result.backup, skipped: result.skipped, inventory });
   };
 
   /** The owner's restore stopped: say why here, and in a toast if the dialog was closed meanwhile. */
@@ -489,7 +502,23 @@ export function YourDataDialog({
         }
         confirmLabel="Restore backup"
         onConfirm={restore}
-      />
+      >
+        {pending && (
+          <div className="space-y-3">
+            <RestoreInventory rows={pending.inventory} />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              onClick={downloadFirst}
+            >
+              {downloadedFirst ? <Check aria-hidden="true" /> : <Download aria-hidden="true" />}
+              {downloadedFirst ? "Downloaded what's here" : "Download what's here first"}
+            </Button>
+          </div>
+        )}
+      </ConfirmDialog>
     </>
   );
 }

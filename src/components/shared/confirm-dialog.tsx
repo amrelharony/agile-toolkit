@@ -23,6 +23,8 @@ export interface ConfirmDialogProps {
   /** `danger` for anything that deletes or discards work. */
   tone?: "danger" | "default";
   onConfirm: () => void;
+  /** More to read or do before deciding, between the description and the buttons. */
+  children?: React.ReactNode;
 }
 
 /**
@@ -40,6 +42,7 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   tone = "danger",
   onConfirm,
+  children,
 }: ConfirmDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -51,6 +54,7 @@ export function ConfirmDialog({
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
+        {children}
         <DialogFooter className="gap-2 sm:gap-0">
           <Button
             type="button"
