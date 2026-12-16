@@ -229,13 +229,20 @@ function listen(): void {
   listening = true;
   window.addEventListener("pagehide", flushEntityBaselineWrites);
   document.addEventListener("visibilitychange", onVisibilityChange);
-  // Clear data, Discard, a sign-out or a restored backup: the reload that
-  // follows fires pagehide, and a write still waiting would put the record
-  // back after the sweep.
-  resetOnLocalDataReplaced(dropEntityBaselineWrites);
+  // Clear data, Discard or a sign-out: the reload that follows fires
+  // pagehide, and a write still waiting would put the record back after the
+  // sweep (or, in a tab told of the clear late, over whatever was stored
+  // since), so it is dropped. A restored backup leaves the record in place
+  // (backups never carry it), and a write still waiting holds what the server
+  // acknowledged last, so it is written at once. Dropped, it left an older
+  // acknowledgement behind, which the next load matched against the restored
+  // copy.
+  resetOnLocalDataReplaced((why) =>
+    why === "restored" ? flushEntityBaselineWrites() : dropEntityBaselineWrites()
+  );
 }
 
-/** Drop every waiting write: this browser's stored data is being replaced. */
+/** Drop every waiting write: this browser's stored data is being cleared. */
 export function dropEntityBaselineWrites(): void {
   if (pendingTimer !== null) {
     clearTimeout(pendingTimer);

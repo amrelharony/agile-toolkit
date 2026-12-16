@@ -657,11 +657,64 @@ describe("the stored baseline", () => {
     const write = vi.fn();
     writeEntityBaselineSoon(STORY, write);
     // Clear data, Discard or a sign-out, then the reload's pagehide.
-    forgetLocalDataInMemory();
+    forgetLocalDataInMemory("cleared");
     window.dispatchEvent(new Event("pagehide"));
     flushEntityBaselineWrites();
     expect(write).not.toHaveBeenCalled();
   });
+
+  it("writes a write still waiting at once when a backup is restored", () => {
+    const write = vi.fn();
+    writeEntityBaselineSoon(STORY, write);
+    forgetLocalDataInMemory("restored");
+    expect(write).toHaveBeenCalledTimes(1);
+    // ...and only once: the reload's pagehide finds nothing left.
+    window.dispatchEvent(new Event("pagehide"));
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("is swept by Clear data even when another device's edit had just arrived", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    const page = await openPage();
+    await sync(page, cloud);
+    expect(localStorage.getItem(STORY_BASELINE)).not.toBeNull();
+    // Its record waits a moment to be written.
+    cloud.putLive("s1", story("s1", "B's edit"), "peer-B");
+    const { clearLocalWorkspaceData } = await import("@/lib/utils/clear-local-data");
+    clearLocalWorkspaceData({ broadcast: false });
+    window.dispatchEvent(new Event("pagehide")); // the reload
+    expect(localStorage.getItem(STORY_BASELINE)).toBeNull();
+  }, 30_000);
+
+  it("keeps what the server acknowledged last through a restored backup", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "first"), "peer-B");
+    const page = await openPage();
+    await sync(page, cloud);
+    const { collectBackup, restoreBackup } = await import("@/lib/data/backup");
+    const backup = collectBackup();
+    // Another device's edit arrives live; its record waits a moment to be
+    // written, and a backup is restored before that.
+    cloud.putLive("s1", story("s1", "B's edit"), "peer-B");
+    restoreBackup(backup);
+    window.dispatchEvent(new Event("pagehide")); // the reload
+
+    // The record stays beside this browser's cache, and says B's edit is
+    // what the server holds.
+    expect(loadEntityBaseline(STORY, OWNER)?.get("s1")?.h).toBe(
+      hashEntityJson(JSON.stringify(story("s1", "B's edit")))
+    );
+    page.syncEngine.stop();
+
+    // So the next load keeps the restored copy and sends it, as a change made
+    // here. Left at "first", the record passed it for a clean copy, and B's
+    // edit silently replaced it.
+    const next = await openPage();
+    await sync(next, cloud);
+    expect(next.titles()).toEqual([{ id: "s1", title: "first" }]);
+    expect(cloud.storyTitle("s1")).toBe("first");
+  }, 30_000);
 
   it("belongs to one user: another user's is ignored", () => {
     saveEntityBaseline(STORY, "owner-1", new Map([["s1", { u: 1, h: "abc" }]]));
