@@ -48,6 +48,13 @@
  * restore, where the old record had let it take the account's row. The
  * record now names the copies from before the restore as clean too.
  *
+ * It went on naming them after the reloaded page's first pull, for as long
+ * as nobody changed the item. An edit made later that put an item back as
+ * it was before the restore then counted as clean, and if it wasn't sent
+ * before the next load, that load replaced it with the account's row. A
+ * pull that reads the account now stores the account's copy alone; a pull
+ * that fails leaves the copies from before named.
+ *
  * When writing this browser failed after the workspace key, no record was
  * stored, and the old one took the restored copies for edits made here: an
  * edit another device made before the reload went back as the backup's
@@ -84,6 +91,7 @@ const WS_KEY = "agile-toolkit:workspace";
 const SCALARS_KEY = "agile-toolkit:workspace:scalars";
 const STORY = "workspace:story";
 const SPRINT = "workspace:sprint";
+const RISK = "workspace:risk";
 const STORY_BASELINE = "agile-toolkit:sync:entity-baseline:workspace:story";
 /** A usePersisted tool open before and after the restore. */
 const TOOL = "agile-toolkit:restore-test-notes";
@@ -127,6 +135,8 @@ function makeCloud() {
   const failing = new Set<string>();
   /** Entity kinds whose writes fail, the other kinds' going through. */
   const failingKinds = new Set<string>();
+  /** A table whose reads fail (a load while offline); its writes go through. */
+  const failingReads = new Set<string>();
   /** The page's realtime handlers, by table. */
   const realtime = new Map<string, (payload: { eventType: string; new: unknown }) => void>();
   /** Runs as a pull reads one blob row, before the answer comes back. */
@@ -188,6 +198,7 @@ function makeCloud() {
           }
           return { data: out, error: null };
         }
+        if (failingReads.has(table)) return { data: null, error: { message: "offline" } };
         if (table === "user_entities") {
           const rows = Array.from(userEntities.values())
             .filter((r) => r.kind === filters.kind)
@@ -311,6 +322,7 @@ function makeCloud() {
     writes,
     failing,
     failingKinds,
+    failingReads,
     client,
     putEntity,
     putState,
@@ -1339,6 +1351,110 @@ describe("after a whole restore, the reload keeps what another device changed be
       expect(after.stories).toEqual(expected);
       expect(after.storyWrites).toEqual([]);
     });
+
+    it("CONTROL: a reload whose first pull fails sends only an edit made there, and the next load takes the account's copy of the rest", async () => {
+      const { cloud, page } = await restoredWhole();
+      page.useWorkspaceStore.setState({});
+      expect(storedTitles()).toEqual(["Cloud only", "Cloud s1", "Cloud s2", "Cloud s3"]);
+      page.syncEngine.stop();
+
+      // The reload, offline for reads: no pull reaches the account.
+      cloud.failingReads.add("user_entities");
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      const offline = await loadPage();
+      await startSync(offline, cloud.client());
+      const before = cloud.writes.length;
+      await act(async () => {
+        const ws = offline.useWorkspaceStore.getState();
+        const s2 = ws.stories.find((x) => x.id === "s2");
+        ws.upsertStory({ ...s2!, title: "Edited after reload" });
+        await sleep(30);
+        await offline.syncEngine.flushAllNow();
+      });
+      expect(cloud.writes.slice(before).map((w) => w.id)).toEqual(["s2"]);
+      cloud.failingReads.clear();
+      vi.restoreAllMocks();
+
+      const after = await reload(cloud, offline);
+      const expected = ["Backup revived", "Backup s1", "Backup s3", "Edited after reload"];
+      expect(cloud.liveStories()).toEqual(expected);
+      expect(after.stories).toEqual(expected);
+      expect(after.storyWrites).toEqual([]);
+    });
+  });
+});
+
+describe("after a whole restore and its reload, a later edit that puts an item back as it was before the restore", () => {
+  /**
+   * The account and this browser hold risk r1 at probability 4; the backup
+   * has 3. The owner restores it whole and the page reloads. A later page
+   * then sets r1 to `probability` (4 re-applies the change the restore
+   * undid), but can't send it before it closes. Returns r1's probability on
+   * the next load and in the account.
+   */
+  async function editedLater(probability: 4 | 5) {
+    localStorage.clear();
+    const cloud = makeCloud();
+    const r1 = (p: number) => ({
+      id: "r1",
+      title: "Vendor slips",
+      probability: p,
+      impact: 3,
+      status: "open",
+      raisedAt: "2026-12-01",
+    });
+    localStorage.setItem(WS_KEY, persistedWorkspace("Cloud team", [], { risks: [r1(4)] }));
+    cloud.putState(SCALARS_KEY, { teamName: "Cloud team", maturityLevel: null });
+    cloud.putEntity("r1", r1(4), false, RISK);
+    const page = await loadPage();
+    await startSync(page, cloud.client());
+    const backup = backupFile(page, {
+      [WS_KEY]: persistedWorkspace("Cloud team", [], { risks: [r1(3)] }),
+    });
+    expect(await page.restoreBackupToAccount(backup.keys)).toEqual({ ok: true });
+    replaceHere(page, backup);
+    await reload(cloud, page);
+
+    const account = () =>
+      (cloud.userEntities.get(`${RISK}|r1`)?.payload as { probability: number }).probability;
+    const here = (p: Page) => p.useWorkspaceStore.getState().risks.find((r) => r.id === "r1");
+    const later = await loadPage();
+    await startSync(later, cloud.client());
+    expect(here(later)?.probability).toBe(3);
+    cloud.failingKinds.add(RISK);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await act(async () => {
+      later.useWorkspaceStore.getState().upsertRisk({ ...here(later)!, probability });
+      await sleep(30);
+      await later.syncEngine.flushAllNow();
+    });
+    expect(account()).toBe(3);
+    // Closed while still offline: the push stop() tries fails too.
+    later.syncEngine.stop();
+    await act(async () => {
+      await sleep(30);
+    });
+    expect(account()).toBe(3);
+    cloud.failingKinds.clear();
+    vi.restoreAllMocks();
+
+    const next = await loadPage();
+    await startSync(next, cloud.client());
+    await act(async () => {
+      window.dispatchEvent(new Event("focus"));
+      await sleep(50);
+      await next.syncEngine.flushAllNow();
+    });
+    next.syncEngine.stop();
+    return { here: here(next)?.probability, account: account() };
+  }
+
+  it("keeps it on the next load and sends it", async () => {
+    expect(await editedLater(4)).toEqual({ here: 4, account: 4 });
+  });
+
+  it("CONTROL: an edit to any other value, the same", async () => {
+    expect(await editedLater(5)).toEqual({ here: 5, account: 5 });
   });
 });
 

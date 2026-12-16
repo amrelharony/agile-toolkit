@@ -24,6 +24,17 @@
  * copies from before it (`was`): one of those found on the next load is no
  * edit made here either, and takes the account's row.
  *
+ * Only until a pull reads the account. A page whose pull went through holds
+ * the account's copy of each item (or an edit made there), so the record it
+ * stores names that copy alone, as the record before the restore did after
+ * that pull. A page open before the restore that saves its copy after that
+ * (one whose reload was stopped) isn't covered, as it wasn't before; while
+ * a synced page is open, that page would send such a save anyway. Kept
+ * until the item's next acknowledged write, `was` passed a later edit that
+ * put an item back as it was before the restore for a clean copy, and if it
+ * wasn't sent before the next load, that load replaced it with the
+ * account's row.
+ *
  * Keys live under `agile-toolkit:sync:`, like the unsynced-blobs record:
  * "Clear data", Discard and the owner's sign-out sweep them with the rest,
  * and backups leave them out (lib/data/backup.ts).
@@ -45,8 +56,8 @@ export interface EntityBaselineRow {
   h: string;
   /**
    * Hashes of other copies that are clean against that same row: after an
-   * owner's restore, the copies this browser held before it. Absent when
-   * there are none.
+   * owner's restore, the copies this browser held before it, until a pull
+   * reads the account (saveEntityBaseline). Absent when there are none.
    */
   was?: readonly string[];
 }
@@ -201,12 +212,19 @@ function isLater(a: EntityBaselineRow, b: EntityBaselineRow): boolean {
  * kept: a restore's record (restore-account.ts) names the copies from before
  * it, which a tab that applied a restored row by realtime doesn't know of,
  * and a page that hasn't reloaded may still save one of them here.
+ *
+ * Not when `pulled`: `rows` are what a pull just read from the account, and
+ * this tab now holds those copies. The copies from before a restore were
+ * for the pages still holding them, which a pull read past; kept, they would
+ * pass an edit made later that puts an item back as it was before the
+ * restore for a clean copy, and the next load would replace it.
  */
 export function saveEntityBaseline(
   kind: string,
   userId: string,
   rows: ReadonlyMap<string, EntityBaselineRow>,
-  isLive: (id: string) => boolean = () => false
+  isLive: (id: string) => boolean = () => false,
+  { pulled = false }: { pulled?: boolean } = {}
 ): void {
   storeBaseline(kind, userId, (raw) => {
     const merged = new Map(rows);
@@ -216,7 +234,12 @@ export function saveEntityBaseline(
         if (isLive(id)) merged.set(id, theirs);
       } else if (isLater(theirs, mine)) {
         merged.set(id, theirs);
-      } else if (theirs.u !== null && theirs.u === mine.u && isCleanCopy(theirs, mine.h)) {
+      } else if (
+        !pulled &&
+        theirs.u !== null &&
+        theirs.u === mine.u &&
+        isCleanCopy(theirs, mine.h)
+      ) {
         merged.set(id, withCleanCopies(mine, [theirs.h, ...(theirs.was ?? [])]));
       }
     });

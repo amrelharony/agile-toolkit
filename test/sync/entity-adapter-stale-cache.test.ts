@@ -834,6 +834,27 @@ describe("the stored baseline", () => {
     expect(loadEntityBaseline(STORY, OWNER)?.get("s1")).toEqual({ u: 5, h: "edited" });
   });
 
+  it("drops a restore's other clean copies once a pull has read the account, and keeps another restore's later record", () => {
+    replaceEntityBaseline(STORY, OWNER, new Map([["s1", { u: 4, h: "restored", was: ["old"] }]]));
+    // A pull read the restored row: the same write, read from the account.
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 4, h: "restored" }]]), () => true, {
+      pulled: true,
+    });
+    expect(JSON.parse(localStorage.getItem(STORY_BASELINE) ?? "null").rows).toEqual({
+      s1: [4, "restored"],
+    });
+    // A restore that reached the account after that pull read it stays whole.
+    replaceEntityBaseline(STORY, OWNER, new Map([["s1", { u: 6, h: "again", was: ["restored"] }]]));
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 4, h: "restored" }]]), () => true, {
+      pulled: true,
+    });
+    expect(loadEntityBaseline(STORY, OWNER)?.get("s1")).toEqual({
+      u: 6,
+      h: "again",
+      was: ["restored"],
+    });
+  });
+
   it("keeps another tab's entry for an entity still here, and drops it once the entity is gone", () => {
     saveEntityBaseline(STORY, OWNER, new Map([["s3", { u: 4, h: "a" }]])); // tab A's new story
     saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 1, h: "v1" }]]), (id) => id === "s3");

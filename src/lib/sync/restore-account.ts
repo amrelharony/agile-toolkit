@@ -105,6 +105,12 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * only: saved back, it is no edit either, and isn't sent over the deletion
  * before the reloaded page's first pull.
  *
+ * It names them until a pull reads the account (entity-baseline.ts), as the
+ * old record covered them until then; a pull that fails leaves them named.
+ * Named for longer, an edit made after the reload that put an item back as
+ * it was before the restore counted as clean, and if it wasn't sent before
+ * the next load, that load replaced it with the account's row.
+ *
  * So the record holds whichever copy this browser ends up with, and is
  * stored when the browser write fails too. restoreBackup writes keys until
  * one fails, so the workspace may hold the backup by then. Left out there,

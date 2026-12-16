@@ -182,8 +182,9 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
    *  tab knows (`lastPushed`), plus what the previous page stored for ids a
    *  pull hasn't covered yet (a failed first pull). saveEntityBaseline
    *  merges it with what another tab of this browser may have stored since;
-   *  that tab's entry is kept for an id this tab knows less about. */
-  private persistBaseline(): void {
+   *  that tab's entry is kept for an id this tab knows less about. `pulled`:
+   *  a pull just rebuilt `lastPushed` from the account (saveEntityBaseline). */
+  private persistBaseline({ pulled = false }: { pulled?: boolean } = {}): void {
     const userId = this.baselineUserId;
     if (!userId) return;
     cancelEntityBaselineWrite(this.kind);
@@ -193,7 +194,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       rows.set(id, { u: baselineTime(entry.updatedAt), h: entry.hash });
     });
     const liveIds = new Set(this.getEntities().map((e) => e.id));
-    saveEntityBaseline(this.kind, userId, rows, (id) => liveIds.has(id));
+    saveEntityBaseline(this.kind, userId, rows, (id) => liveIds.has(id), { pulled });
   }
 
   /** Realtime rows come in bursts: store the baseline shortly, once. */
@@ -362,9 +363,11 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     });
     // DATA-05: lastPushed now covers every id the server holds for what we
     // merged, so it replaces the previous page's baseline and is stored as
-    // the next one.
+    // the next one. That is what the account holds: the copies from before
+    // an owner's restore that the stored record counted as clean besides
+    // (restore-account.ts) have been read past, and aren't kept for these ids.
     this.storedBaseline = null;
-    this.persistBaseline();
+    this.persistBaseline({ pulled: true });
     if (hasUnpushedLocal) {
       this.dirty = true;
       syncEngine.scheduleFlush(this.id);
