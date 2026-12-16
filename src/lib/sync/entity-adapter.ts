@@ -172,7 +172,9 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
 
   /** Store the baseline: what the server holds for each id, as far as this
    *  tab knows (`lastPushed`), plus what the previous page stored for ids a
-   *  pull hasn't covered yet (a failed first pull). */
+   *  pull hasn't covered yet (a failed first pull). saveEntityBaseline
+   *  merges it with what another tab of this browser may have stored since;
+   *  that tab's entry is kept for an id this tab knows less about. */
   private persistBaseline(): void {
     const userId = this.baselineUserId;
     if (!userId) return;
@@ -182,7 +184,8 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       entry.hash ??= hashEntityJson(entry.json);
       rows.set(id, { u: baselineTime(entry.updatedAt), h: entry.hash });
     });
-    saveEntityBaseline(this.kind, userId, rows);
+    const liveIds = new Set(this.getEntities().map((e) => e.id));
+    saveEntityBaseline(this.kind, userId, rows, (id) => liveIds.has(id));
   }
 
   /** Realtime rows come in bursts: store the baseline shortly, once. */

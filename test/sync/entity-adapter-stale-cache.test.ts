@@ -337,6 +337,39 @@ describe("a clean cached entity on a cold load", () => {
     expect(cloud.upserts.map((u) => u.id)).toEqual(["s2"]);
   }, 30_000);
 
+  it("takes the later edit when another tab of this browser pushed the copy it holds", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "v1"), "peer-B");
+    const tabA = await openPage();
+    await sync(tabA, cloud);
+    const tabB = await openPage();
+    await sync(tabB, cloud);
+    // Tab A edits the story and pushes it. Tab B gets the new copy through
+    // the shared workspace storage (its storage listener rehydrates), not
+    // as an acknowledgement of its own.
+    tabA.setStories([story("s1", "v2")]);
+    await tabA.syncEngine.flushAllNow();
+    await tabB.useWorkspaceStore.persist.rehydrate();
+    expect(tabB.titles()).toEqual([{ id: "s1", title: "v2" }]);
+    // Tab B then stores its baseline (another device's story reached it
+    // live) as the browser is closed.
+    cloud.putLive("s2", story("s2", "from B"), "peer-B");
+    window.dispatchEvent(new Event("pagehide"));
+    tabA.syncEngine.stop();
+    tabB.syncEngine.stop();
+
+    cloud.put("s1", story("s1", "v3 from B"), "peer-B");
+    const before = cloud.upserts.length;
+    const page = await openPage();
+    await sync(page, cloud);
+
+    expect(page.titles()).toEqual([
+      { id: "s1", title: "v3 from B" },
+      { id: "s2", title: "from B" },
+    ]);
+    expect(cloud.upserts.slice(before)).toEqual([]);
+  }, 30_000);
+
   it("still honours a story another device deleted meanwhile", async () => {
     const cloud = makeCloud();
     cloud.put("s1", story("s1", "first"), "peer-B");
@@ -486,6 +519,28 @@ describe("the stored baseline", () => {
     saveEntityBaseline(STORY, "owner-1", new Map([["s1", { u: 1, h: "abc" }]]));
     expect(loadEntityBaseline(STORY, "owner-1")?.get("s1")).toEqual({ u: 1, h: "abc" });
     expect(loadEntityBaseline(STORY, "owner-2")).toBeNull();
+    // ...and replaced, not merged, when another user stores theirs.
+    saveEntityBaseline(STORY, "owner-2", new Map([["s2", { u: 2, h: "def" }]]), () => true);
+    expect(loadEntityBaseline(STORY, "owner-1")).toBeNull();
+    expect([...loadEntityBaseline(STORY, "owner-2")!.keys()]).toEqual(["s2"]);
+  });
+
+  it("keeps another tab's later acknowledgement of an entity over this tab's older one", () => {
+    // Tab A pushed v2; tab B only knows v1 was acknowledged.
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 2, h: "v2" }]]));
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 1, h: "v1" }]]));
+    expect(loadEntityBaseline(STORY, OWNER)?.get("s1")).toEqual({ u: 2, h: "v2" });
+    // A later acknowledgement still replaces it.
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 3, h: "v3" }]]));
+    expect(loadEntityBaseline(STORY, OWNER)?.get("s1")).toEqual({ u: 3, h: "v3" });
+  });
+
+  it("keeps another tab's entry for an entity still here, and drops it once the entity is gone", () => {
+    saveEntityBaseline(STORY, OWNER, new Map([["s3", { u: 4, h: "a" }]])); // tab A's new story
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 1, h: "v1" }]]), (id) => id === "s3");
+    expect(loadEntityBaseline(STORY, OWNER)?.get("s3")).toEqual({ u: 4, h: "a" });
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 1, h: "v1" }]]), () => false);
+    expect(loadEntityBaseline(STORY, OWNER)?.has("s3")).toBe(false);
   });
 
   it("is removed when empty, and dropped when storage is full", () => {

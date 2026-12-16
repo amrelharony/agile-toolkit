@@ -69,22 +69,8 @@ export function baselineTime(updatedAt: string | null): number | null {
   return Number.isNaN(t) ? null : t;
 }
 
-/**
- * The baseline a previous page left for this user and kind. null when there
- * is none: never synced here, written for another user, unreadable, or the
- * first load since this record existed.
- */
-export function loadEntityBaseline(
-  kind: string,
-  userId: string
-): Map<string, EntityBaselineRow> | null {
-  if (typeof window === "undefined") return null;
-  let raw: string | null;
-  try {
-    raw = window.localStorage.getItem(entityBaselineKey(kind));
-  } catch {
-    return null;
-  }
+/** The rows of a stored record, if it is readable and belongs to `userId`. */
+function parseBaseline(raw: string | null, userId: string): Map<string, EntityBaselineRow> | null {
   if (!raw) return null;
   let parsed: unknown;
   try {
@@ -107,27 +93,64 @@ export function loadEntityBaseline(
   return out;
 }
 
-/** Replace this kind's record. An empty one is removed. */
+/**
+ * The baseline a previous page left for this user and kind. null when there
+ * is none: never synced here, written for another user, unreadable, or the
+ * first load since this record existed.
+ */
+export function loadEntityBaseline(
+  kind: string,
+  userId: string
+): Map<string, EntityBaselineRow> | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return parseBaseline(window.localStorage.getItem(entityBaselineKey(kind)), userId);
+  } catch {
+    return null;
+  }
+}
+
+/** `a` records a later acknowledged write than `b`. */
+function isLater(a: EntityBaselineRow, b: EntityBaselineRow): boolean {
+  return a.u !== null && (b.u === null || a.u > b.u);
+}
+
+/**
+ * Store this kind's record: `rows`, what this tab knows the server
+ * acknowledged, merged with the record already stored. Other tabs of this
+ * browser share the key, and one may have stored a later acknowledgement
+ * than this tab has seen (its own push, which reached this tab through the
+ * shared workspace copy rather than as an acknowledgement). Per id, the
+ * later acknowledged write wins. An id only the stored record has is kept
+ * while `isLive(id)` (the entity is still here) and dropped otherwise, so
+ * deleted entities don't pile up. An empty record is removed.
+ */
 export function saveEntityBaseline(
   kind: string,
   userId: string,
-  rows: ReadonlyMap<string, EntityBaselineRow>
+  rows: ReadonlyMap<string, EntityBaselineRow>,
+  isLive: (id: string) => boolean = () => false
 ): void {
   if (typeof window === "undefined") return;
   const key = entityBaselineKey(kind);
   try {
-    if (rows.size === 0) {
-      if (window.localStorage.getItem(key) !== null) window.localStorage.removeItem(key);
+    const raw = window.localStorage.getItem(key);
+    const merged = new Map(rows);
+    parseBaseline(raw, userId)?.forEach((theirs, id) => {
+      const mine = merged.get(id);
+      if (mine ? isLater(theirs, mine) : isLive(id)) merged.set(id, theirs);
+    });
+    if (merged.size === 0) {
+      if (raw !== null) window.localStorage.removeItem(key);
       return;
     }
     const out: StoredBaseline = { v: 1, user: userId, rows: {} };
-    rows.forEach((row, id) => {
+    merged.forEach((row, id) => {
       out.rows[id] = [row.u, row.h];
     });
     const next = JSON.stringify(out);
-    // Most pulls change nothing: skip the write. Read back rather than
-    // remembered, since another tab may have written the key meanwhile.
-    if (window.localStorage.getItem(key) === next) return;
+    // Most pulls change nothing: skip the write.
+    if (raw === next) return;
     window.localStorage.setItem(key, next);
   } catch {
     // Full or blocked storage. An outdated record is worse than none (none
