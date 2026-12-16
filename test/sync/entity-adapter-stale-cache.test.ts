@@ -26,6 +26,7 @@ import {
   flushEntityBaselineWrites,
   hashEntityJson,
   loadEntityBaseline,
+  replaceEntityBaseline,
   sameEntityJson,
   saveEntityBaseline,
   writeEntityBaselineSoon,
@@ -373,6 +374,50 @@ describe("a clean cached entity on a cold load", () => {
     await sync(page3, cloud);
     expect(page3.titles()).toEqual([
       { id: "s1", title: "B's later edit" },
+      { id: "s2", title: "A's edit" },
+    ]);
+    expect(cloud.upserts.map((u) => u.id)).toEqual(["s2"]);
+  }, 30_000);
+
+  it("takes the cloud row for a copy the record counts as clean besides, and never uploads it while the first pull fails", async () => {
+    const cloud = makeCloud();
+    cloud.put("s1", story("s1", "restored"), "peer-B");
+    cloud.put("s2", story("s2", "second"), "peer-B");
+    const page1 = await openPage();
+    await sync(page1, cloud);
+    page1.syncEngine.stop();
+    // An owner's restore stored s1's record naming the copy from before it
+    // (restore-account.ts), and a page that hadn't reloaded saved that copy.
+    const at = Date.parse(cloud.story("s1")!.updated_at);
+    const restored = hashEntityJson(JSON.stringify(story("s1", "restored")));
+    const before = hashEntityJson(JSON.stringify(story("s1", "from before")));
+    saveEntityBaseline(
+      STORY,
+      OWNER,
+      new Map([["s1", { u: at, h: restored, was: [before] }]]),
+      () => true
+    );
+    page1.setStories([story("s1", "from before"), story("s2", "second")]);
+
+    cloud.state.readFails = true;
+    const page2 = await openPage();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await sync(page2, cloud);
+    } finally {
+      warn.mockRestore();
+    }
+    page2.setStories([story("s1", "from before"), story("s2", "A's edit")]);
+    await page2.syncEngine.flushAllNow();
+    expect(cloud.upserts.map((u) => u.id)).toEqual(["s2"]);
+    expect(cloud.storyTitle("s1")).toBe("restored");
+
+    cloud.state.readFails = false;
+    page2.syncEngine.stop();
+    const page3 = await openPage();
+    await sync(page3, cloud);
+    expect(page3.titles()).toEqual([
+      { id: "s1", title: "restored" },
       { id: "s2", title: "A's edit" },
     ]);
     expect(cloud.upserts.map((u) => u.id)).toEqual(["s2"]);
@@ -736,6 +781,80 @@ describe("the stored baseline", () => {
     expect(loadEntityBaseline(STORY, OWNER)?.get("s1")).toEqual({ u: 3, h: "v3" });
   });
 
+  it("is replaced whole by a restore's record, a later acknowledgement another tab stored included", () => {
+    // Another tab applied a later row for s1 than the restore's, and still
+    // knew s9; the restore then wrote its own copy of s1 here.
+    saveEntityBaseline(
+      STORY,
+      OWNER,
+      new Map([
+        ["s1", { u: 5, h: "theirs" }],
+        ["s9", { u: 1, h: "old" }],
+      ]),
+      () => true
+    );
+    replaceEntityBaseline(STORY, OWNER, new Map([["s1", { u: 4, h: "restored" }]]));
+    expect(loadEntityBaseline(STORY, OWNER)).toEqual(new Map([["s1", { u: 4, h: "restored" }]]));
+    replaceEntityBaseline(STORY, OWNER, new Map());
+    expect(localStorage.getItem(STORY_BASELINE)).toBeNull();
+  });
+
+  it("keeps the other copies a restore's record counts as clean, as [u, h, ...was]", () => {
+    replaceEntityBaseline(
+      STORY,
+      OWNER,
+      new Map([
+        ["s1", { u: 4, h: "restored", was: ["old", "older"] }],
+        ["s2", { u: 4, h: "restored2" }],
+      ])
+    );
+    expect(JSON.parse(localStorage.getItem(STORY_BASELINE) ?? "null").rows).toEqual({
+      s1: [4, "restored", "old", "older"],
+      s2: [4, "restored2"],
+    });
+    expect(loadEntityBaseline(STORY, OWNER)).toEqual(
+      new Map([
+        ["s1", { u: 4, h: "restored", was: ["old", "older"] }],
+        ["s2", { u: 4, h: "restored2" }],
+      ])
+    );
+  });
+
+  it("keeps a restore's other clean copies when a tab stores the same write, and drops them with a later one", () => {
+    replaceEntityBaseline(STORY, OWNER, new Map([["s1", { u: 4, h: "restored", was: ["old"] }]]));
+    // Another tab applied the restored row by realtime: the same write.
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 4, h: "restored" }]]));
+    expect(loadEntityBaseline(STORY, OWNER)?.get("s1")).toEqual({
+      u: 4,
+      h: "restored",
+      was: ["old"],
+    });
+    // A later write replaces it, as any later acknowledgement does.
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 5, h: "edited" }]]));
+    expect(loadEntityBaseline(STORY, OWNER)?.get("s1")).toEqual({ u: 5, h: "edited" });
+  });
+
+  it("drops a restore's other clean copies once a pull has read the account, and keeps another restore's later record", () => {
+    replaceEntityBaseline(STORY, OWNER, new Map([["s1", { u: 4, h: "restored", was: ["old"] }]]));
+    // A pull read the restored row: the same write, read from the account.
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 4, h: "restored" }]]), () => true, {
+      pulled: true,
+    });
+    expect(JSON.parse(localStorage.getItem(STORY_BASELINE) ?? "null").rows).toEqual({
+      s1: [4, "restored"],
+    });
+    // A restore that reached the account after that pull read it stays whole.
+    replaceEntityBaseline(STORY, OWNER, new Map([["s1", { u: 6, h: "again", was: ["restored"] }]]));
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 4, h: "restored" }]]), () => true, {
+      pulled: true,
+    });
+    expect(loadEntityBaseline(STORY, OWNER)?.get("s1")).toEqual({
+      u: 6,
+      h: "again",
+      was: ["restored"],
+    });
+  });
+
   it("keeps another tab's entry for an entity still here, and drops it once the entity is gone", () => {
     saveEntityBaseline(STORY, OWNER, new Map([["s3", { u: 4, h: "a" }]])); // tab A's new story
     saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 1, h: "v1" }]]), (id) => id === "s3");
@@ -760,5 +879,24 @@ describe("the stored baseline", () => {
     }
     // An outdated record would be worse than none.
     expect(localStorage.getItem(STORY_BASELINE)).toBeNull();
+  });
+
+  it("stays as it was when a restore's record doesn't fit", () => {
+    saveEntityBaseline(STORY, OWNER, new Map([["s1", { u: 1, h: "before" }]]));
+    const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    try {
+      replaceEntityBaseline(
+        STORY,
+        OWNER,
+        new Map([["s1", { u: 2, h: "restored", was: ["before"] }]])
+      );
+    } finally {
+      setItem.mockRestore();
+    }
+    // It still counts the copy from before the restore as clean; none would
+    // count every copy here as an edit, to be sent over the restore.
+    expect(loadEntityBaseline(STORY, OWNER)).toEqual(new Map([["s1", { u: 1, h: "before" }]]));
   });
 });

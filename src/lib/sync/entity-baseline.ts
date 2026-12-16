@@ -17,6 +17,24 @@
  * row is applied, never per local change: markDirty runs on every frame of
  * a canvas drag.
  *
+ * An owner's restore stores one too (restore-account.ts), for the copies it
+ * put in the account. Until each page reloads, this page and the other tabs
+ * of this browser still hold the copies from before it, and any of them can
+ * save those over the restored ones. So a restore's record also names the
+ * copies from before it (`was`): one of those found on the next load is no
+ * edit made here either, and takes the account's row.
+ *
+ * Only until a pull reads the account. A page whose pull went through holds
+ * the account's copy of each item (or an edit made there), so the record it
+ * stores names that copy alone, as the record before the restore did after
+ * that pull. A page open before the restore that saves its copy after that
+ * (one whose reload was stopped) isn't covered, as it wasn't before; while
+ * a synced page is open, that page would send such a save anyway. Kept
+ * until the item's next acknowledged write, `was` passed a later edit that
+ * put an item back as it was before the restore for a clean copy, and if it
+ * wasn't sent before the next load, that load replaced it with the
+ * account's row.
+ *
  * Keys live under `agile-toolkit:sync:`, like the unsynced-blobs record:
  * "Clear data", Discard and the owner's sign-out sweep them with the rest,
  * and backups leave them out (lib/data/backup.ts).
@@ -36,12 +54,31 @@ export interface EntityBaselineRow {
   u: number | null;
   /** hashEntityJson() of the acknowledged JSON. */
   h: string;
+  /**
+   * Hashes of other copies that are clean against that same row: after an
+   * owner's restore, the copies this browser held before it, until a pull
+   * reads the account (saveEntityBaseline). Absent when there are none.
+   */
+  was?: readonly string[];
 }
 
 interface StoredBaseline {
   v: 1;
   user: string;
-  rows: Record<string, [number | null, string]>;
+  /** id -> [u, h, ...was]. A page that knows only [u, h] reads the first two. */
+  rows: Record<string, [number | null, string, ...string[]]>;
+}
+
+/** `hash` is a copy `row` counts as clean: the acknowledged one, or one it names besides. */
+export function isCleanCopy(row: EntityBaselineRow, hash: string): boolean {
+  return row.h === hash || (row.was?.includes(hash) ?? false);
+}
+
+/** `row` naming the copies `was` too, less its own hash and repeats; no `was` when none are left. */
+export function withCleanCopies(row: EntityBaselineRow, was: readonly string[]): EntityBaselineRow {
+  const others = new Set([...(row.was ?? []), ...was]);
+  others.delete(row.h);
+  return others.size > 0 ? { u: row.u, h: row.h, was: Array.from(others) } : { u: row.u, h: row.h };
 }
 
 /** `value` with every object's keys in sorted order, all the way down. */
@@ -132,7 +169,8 @@ function parseBaseline(raw: string | null, userId: string): Map<string, EntityBa
   for (const [id, row] of Object.entries(rows)) {
     if (!Array.isArray(row) || typeof row[1] !== "string") continue;
     const u = typeof row[0] === "number" && Number.isFinite(row[0]) ? row[0] : null;
-    out.set(id, { u, h: row[1] });
+    const was = (row as unknown[]).slice(2).filter((h): h is string => typeof h === "string");
+    out.set(id, withCleanCopies({ u, h: row[1] }, was));
   }
   return out;
 }
@@ -168,29 +206,89 @@ function isLater(a: EntityBaselineRow, b: EntityBaselineRow): boolean {
  * later acknowledged write wins. An id only the stored record has is kept
  * while `isLive(id)` (the entity is still here) and dropped otherwise, so
  * deleted entities don't pile up. An empty record is removed.
+ *
+ * When both describe the same write (one time, and the stored record counts
+ * this tab's copy as clean), the copies the stored record names besides are
+ * kept: a restore's record (restore-account.ts) names the copies from before
+ * it, which a tab that applied a restored row by realtime doesn't know of,
+ * and a page that hasn't reloaded may still save one of them here.
+ *
+ * Not when `pulled`: `rows` are what a pull just read from the account, and
+ * this tab now holds those copies. The copies from before a restore were
+ * for the pages still holding them, which a pull read past; kept, they would
+ * pass an edit made later that puts an item back as it was before the
+ * restore for a clean copy, and the next load would replace it.
  */
 export function saveEntityBaseline(
   kind: string,
   userId: string,
   rows: ReadonlyMap<string, EntityBaselineRow>,
-  isLive: (id: string) => boolean = () => false
+  isLive: (id: string) => boolean = () => false,
+  { pulled = false }: { pulled?: boolean } = {}
+): void {
+  storeBaseline(kind, userId, (raw) => {
+    const merged = new Map(rows);
+    parseBaseline(raw, userId)?.forEach((theirs, id) => {
+      const mine = merged.get(id);
+      if (!mine) {
+        if (isLive(id)) merged.set(id, theirs);
+      } else if (isLater(theirs, mine)) {
+        merged.set(id, theirs);
+      } else if (
+        !pulled &&
+        theirs.u !== null &&
+        theirs.u === mine.u &&
+        isCleanCopy(theirs, mine.h)
+      ) {
+        merged.set(id, withCleanCopies(mine, [theirs.h, ...(theirs.was ?? [])]));
+      }
+    });
+    return merged;
+  });
+}
+
+/**
+ * Store exactly `rows` as this kind's record, whatever was stored: what the
+ * server acknowledged for a copy just written to this browser whole, an
+ * owner's restore (restore-account.ts). Any earlier record, a later
+ * acknowledgement another tab stored included, describes a copy this
+ * browser no longer holds; merged in, it would make the restored copy look
+ * like an edit made here. The copies it described are in `rows` as `was`
+ * instead, clean against the restore's row. An empty record is removed.
+ *
+ * A record that doesn't fit (full storage, which may be why the restore
+ * couldn't write this browser either) leaves the stored one as it was. That
+ * one still counts the copies from before the restore as clean, so they
+ * take the account's row on the reload; dropped, every copy here would count
+ * as an edit made here and go over the restore.
+ */
+export function replaceEntityBaseline(
+  kind: string,
+  userId: string,
+  rows: ReadonlyMap<string, EntityBaselineRow>
+): void {
+  storeBaseline(kind, userId, () => rows, { keepOnFailure: true });
+}
+
+/** Store the rows `merge` makes of the stored record (raw) as this kind's record. */
+function storeBaseline(
+  kind: string,
+  userId: string,
+  merge: (raw: string | null) => ReadonlyMap<string, EntityBaselineRow>,
+  { keepOnFailure = false }: { keepOnFailure?: boolean } = {}
 ): void {
   if (typeof window === "undefined") return;
   const key = entityBaselineKey(kind);
   try {
     const raw = window.localStorage.getItem(key);
-    const merged = new Map(rows);
-    parseBaseline(raw, userId)?.forEach((theirs, id) => {
-      const mine = merged.get(id);
-      if (mine ? isLater(theirs, mine) : isLive(id)) merged.set(id, theirs);
-    });
+    const merged = merge(raw);
     if (merged.size === 0) {
       if (raw !== null) window.localStorage.removeItem(key);
       return;
     }
     const out: StoredBaseline = { v: 1, user: userId, rows: {} };
     merged.forEach((row, id) => {
-      out.rows[id] = [row.u, row.h];
+      out.rows[id] = row.was?.length ? [row.u, row.h, ...row.was] : [row.u, row.h];
     });
     const next = JSON.stringify(out);
     // Most pulls change nothing: skip the write.
@@ -199,7 +297,8 @@ export function saveEntityBaseline(
   } catch {
     // Full or blocked storage. An outdated record is worse than none (none
     // means "treat a difference as an edit made here", the old behaviour),
-    // so drop it.
+    // so drop it. Not for a restore's record (replaceEntityBaseline).
+    if (keepOnFailure) return;
     try {
       window.localStorage.removeItem(key);
     } catch {
@@ -236,7 +335,9 @@ function listen(): void {
   // (backups never carry it), and a write still waiting holds what the server
   // acknowledged last, so it is written at once. Dropped, it left an older
   // acknowledgement behind, which the next load matched against the restored
-  // copy.
+  // copy. That is for the tabs told of a restore: the page whose owner
+  // restore reached the account wrote its waiting writes before its sync was
+  // held (restore-account.ts), as the hold resets the adapters and drops them.
   resetOnLocalDataReplaced((why) =>
     why === "restored" ? flushEntityBaselineWrites() : dropEntityBaselineWrites()
   );

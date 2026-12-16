@@ -117,6 +117,8 @@ class SyncEngine {
   private paused = false;
   /** Set by holdUntilReload(): resume() no longer lifts the pause. */
   private heldUntilReload = false;
+  /** Told when holdUntilReload() runs (subscribeHeldUntilReload). */
+  private heldListeners = new Set<() => void>();
   /** Pulls and pushes on the wire, so pause() can wait for them to land. */
   private inFlight = new Set<Promise<void>>();
 
@@ -330,6 +332,11 @@ class SyncEngine {
     return this.state.kind === "running";
   }
 
+  /** A push for this adapter waits on its timer: its debounce or a retry. */
+  isPushScheduled(adapterId: string): boolean {
+    return this.pushTimers.has(adapterId);
+  }
+
   getClientId(): string {
     return getClientId();
   }
@@ -382,6 +389,9 @@ class SyncEngine {
    * no baselines left, every entity it holds would read as an edit not yet
    * sent and go back over the restored copies. Only the reload, which loads
    * the restored copy, syncs again.
+   *
+   * The reset drops the entity-baseline writes still waiting; the caller
+   * writes them first (restore-account.ts).
    */
   holdUntilReload(): void {
     this.paused = true;
@@ -389,11 +399,24 @@ class SyncEngine {
     this.pushTimers.forEach((t) => clearTimeout(t));
     this.pushTimers.clear();
     this.adapters.forEach((a) => a.resetSyncState?.());
+    this.heldListeners.forEach((listener) => listener());
   }
 
   /** Whether a restore has replaced the account under this page (holdUntilReload). */
   isHeldUntilReload(): boolean {
     return this.heldUntilReload;
+  }
+
+  /**
+   * Call `listener` each time holdUntilReload() runs, so what the page shows
+   * can follow isHeldUntilReload() (useHeldUntilReload). Returns the
+   * unsubscribe.
+   */
+  subscribeHeldUntilReload(listener: () => void): () => void {
+    this.heldListeners.add(listener);
+    return () => {
+      this.heldListeners.delete(listener);
+    };
   }
 
   // ───────── internals ─────────

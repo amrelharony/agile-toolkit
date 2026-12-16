@@ -15,6 +15,11 @@
  *
  * Now a store that hasn't read its copy yet syncs that copy. Team Mixer is
  * the tool here; the cloud is the only double.
+ *
+ * Unless its own save didn't land: a merge with the account's row that a
+ * full storage couldn't save was sent as the copy from before it, and the
+ * account's own rows were gone from every device. The store's state goes
+ * out then, as it does once the tool is open.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -88,6 +93,51 @@ async function pageWithToolNotOpened(rows: Map<string, Row>) {
   return { syncEngine, mixer, cloud };
 }
 
+/** The same page load with Team Mixer open before sync starts: it has read its copy. */
+async function pageWithToolOpened(rows: Map<string, Row>) {
+  vi.resetModules();
+  const { syncEngine } = await import("@/lib/sync/engine");
+  const { _debugListAdapters } = await import("@/lib/sync/register");
+  const cloud = fakeCloud(rows);
+  const mixer = await import("@/lib/team-mixer/store");
+  await vi.waitFor(() => expect(_debugListAdapters().blobs).toContain(KEY));
+  await mixer.loadMixer();
+  await syncEngine.start(cloud.client, "owner-1");
+  stop = () => syncEngine.stop();
+  await settle();
+  return { syncEngine, mixer, cloud };
+}
+
+/** Saves of Team Mixer fail as on a full localStorage; other keys save. */
+function storageFull() {
+  const setItem = Storage.prototype.setItem;
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+    this: Storage,
+    k: string,
+    v: string
+  ) {
+    if (k === KEY) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+    setItem.call(this, k, v);
+  });
+}
+
+/** Edited while signed out ("Ana"); the account has another device's row ("Bo"). */
+function editedOfflineWithAccountRow(): Map<string, Row> {
+  localStorage.setItem(KEY, saved({ ...MIXER_INITIAL, title: "Offline title", hosts: ["Ana"] }));
+  localStorage.setItem(UNSYNCED_LIST, JSON.stringify([KEY]));
+  return new Map<string, Row>([
+    [
+      KEY,
+      {
+        payload: { ...MIXER_INITIAL, title: "Cloud title", hosts: ["Bo"] },
+        updated_at: "2026-12-16T11:00:00.000Z",
+        client_id: "c_phone",
+      },
+    ],
+  ]);
+}
+
 describe("a tool store syncing before its tool opens", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -96,6 +146,7 @@ describe("a tool store syncing before its tool opens", () => {
   afterEach(() => {
     stop?.();
     stop = null;
+    vi.restoreAllMocks();
   });
 
   it("sends the saved copy a restore wrote here, and nothing more once the tool opens", async () => {
@@ -167,5 +218,45 @@ describe("a tool store syncing before its tool opens", () => {
     expect(cloud.upserts).toEqual([]);
     await mixer.loadMixer();
     expect(mixer.readMixer().title).toBe("Newer in the account");
+  });
+
+  const merged = { ...MIXER_INITIAL, title: "Offline title", hosts: ["Ana", "Bo"] };
+
+  it("sends the merge a full storage couldn't save, not the copy from before it", async () => {
+    const rows = editedOfflineWithAccountRow();
+    storageFull();
+    const { syncEngine, mixer, cloud } = await pageWithToolNotOpened(rows);
+    // The store holds the merge; storage still holds the signed-out copy.
+    expect(mixer.useTeamMixerStore.getState().hosts).toEqual(["Ana", "Bo"]);
+    expect(stored()?.hosts).toEqual(["Ana"]);
+
+    await syncEngine.flushAllNow();
+    expect(cloud.upserts).toEqual([{ store_key: KEY, payload: merged }]);
+    // The other device's host is still in the account.
+    expect(rows.get(KEY)?.payload).toEqual(merged);
+  });
+
+  it("CONTROL: sends the merge a full storage couldn't save when the tool was open first", async () => {
+    const rows = editedOfflineWithAccountRow();
+    storageFull();
+    const { syncEngine, cloud } = await pageWithToolOpened(rows);
+
+    await syncEngine.flushAllNow();
+    expect(cloud.upserts).toEqual([{ store_key: KEY, payload: merged }]);
+  });
+
+  it("CONTROL: sends what another tab saved over the merge since, which the tool reads when it opens", async () => {
+    const rows = editedOfflineWithAccountRow();
+    const { syncEngine, mixer, cloud } = await pageWithToolNotOpened(rows);
+    expect(stored()).toEqual(merged);
+    // A tab with Team Mixer open took the merge and added a host. This tab
+    // hasn't read its copy, so it doesn't follow that save.
+    const theirs = { ...merged, hosts: ["Ana", "Bo", "Cy"] };
+    localStorage.setItem(KEY, saved(theirs));
+
+    await syncEngine.flushAllNow();
+    expect(cloud.upserts).toEqual([{ store_key: KEY, payload: theirs }]);
+    await mixer.loadMixer();
+    expect(mixer.readMixer().hosts).toEqual(["Ana", "Bo", "Cy"]);
   });
 });

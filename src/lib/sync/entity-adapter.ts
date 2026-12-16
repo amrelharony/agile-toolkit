@@ -7,6 +7,7 @@ import {
   baselineTime,
   cancelEntityBaselineWrite,
   hashEntityJson,
+  isCleanCopy,
   loadEntityBaseline,
   sameEntityJson,
   saveEntityBaseline,
@@ -141,7 +142,8 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     this.dirty = false;
     this.pendingFlushAfter = false;
     // The previous user's stored baseline stays theirs; the next pull loads
-    // the new user's.
+    // the new user's. A restore's hold writes the waiting one first
+    // (restore-account.ts): it still describes this browser's copy.
     cancelEntityBaselineWrite(this.kind);
     this.baselineUserId = null;
     this.storedBaseline = null;
@@ -156,14 +158,17 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
   }
 
   /** DATA-05: the stored record for `id` when `json` is still the copy the
-   *  server acknowledged before this page loaded; null otherwise. */
+   *  server acknowledged before this page loaded, or another copy the record
+   *  counts as clean against that row (after an owner's restore, one from
+   *  before it); null otherwise. */
   private storedBaselineFor(id: string, json: string): EntityBaselineRow | null {
     const known = this.storedBaseline?.get(id);
-    return known && known.h === hashEntityJson(json) ? known : null;
+    return known && isCleanCopy(known, hashEntityJson(json)) ? known : null;
   }
 
   /** DATA-05: `localJson` is the copy the server acknowledged before this
-   *  page loaded, and the server's row is that write or a later one. */
+   *  page loaded (or one its record counts as clean, storedBaselineFor), and
+   *  the server's row is that write or a later one. */
   private isStoredBaseline(row: RemoteRow, localJson: string): boolean {
     const known = this.storedBaselineFor(row.entity_id, localJson);
     if (!known) return false;
@@ -177,8 +182,9 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
    *  tab knows (`lastPushed`), plus what the previous page stored for ids a
    *  pull hasn't covered yet (a failed first pull). saveEntityBaseline
    *  merges it with what another tab of this browser may have stored since;
-   *  that tab's entry is kept for an id this tab knows less about. */
-  private persistBaseline(): void {
+   *  that tab's entry is kept for an id this tab knows less about. `pulled`:
+   *  a pull just rebuilt `lastPushed` from the account (saveEntityBaseline). */
+  private persistBaseline({ pulled = false }: { pulled?: boolean } = {}): void {
     const userId = this.baselineUserId;
     if (!userId) return;
     cancelEntityBaselineWrite(this.kind);
@@ -188,7 +194,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       rows.set(id, { u: baselineTime(entry.updatedAt), h: entry.hash });
     });
     const liveIds = new Set(this.getEntities().map((e) => e.id));
-    saveEntityBaseline(this.kind, userId, rows, (id) => liveIds.has(id));
+    saveEntityBaseline(this.kind, userId, rows, (id) => liveIds.has(id), { pulled });
   }
 
   /** Realtime rows come in bursts: store the baseline shortly, once. */
@@ -357,9 +363,11 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     });
     // DATA-05: lastPushed now covers every id the server holds for what we
     // merged, so it replaces the previous page's baseline and is stored as
-    // the next one.
+    // the next one. That is what the account holds: the copies from before
+    // an owner's restore that the stored record counted as clean besides
+    // (restore-account.ts) have been read past, and aren't kept for these ids.
     this.storedBaseline = null;
-    this.persistBaseline();
+    this.persistBaseline({ pulled: true });
     if (hasUnpushedLocal) {
       this.dirty = true;
       syncEngine.scheduleFlush(this.id);

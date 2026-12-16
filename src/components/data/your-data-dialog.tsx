@@ -19,8 +19,15 @@ import { announceRestored } from "@/lib/data/backup-meta";
 import { downloadBackup } from "@/lib/data/download-backup";
 import { useLastBackupAt } from "@/lib/data/use-last-backup";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
+import { syncEngine } from "@/lib/sync/engine";
 import { useVisitorDataPending } from "@/lib/sync/owner-sync-gate";
-import { RESTORE_HELD, restoreBackupToAccount, withHeldNote } from "@/lib/sync/restore-account";
+import {
+  PAGE_SYNC_HELD,
+  RESTORE_HELD,
+  rememberRestoredEntities,
+  restoreBackupToAccount,
+  withHeldNote,
+} from "@/lib/sync/restore-account";
 import { visitorRoomsEnabled } from "@/lib/realtime/visitor-rooms";
 import {
   YOUR_DATA_AI,
@@ -57,9 +64,23 @@ const RESTORE_SYNC_PAUSED =
 /** The account took the backup, then writing this browser failed (storage full, most likely). */
 const RESTORE_BROWSER_FAILED = `Your account has the backup now, but this browser couldn't save it, perhaps because its storage is full. Free up space, then restore the file again. ${RESTORE_HELD}`;
 
-/** Write the backup into this browser, tell other tabs, and reload. */
-function replaceHere(backup: BackupFileV1): void {
-  restoreBackup(backup);
+/**
+ * Write the backup into this browser, tell other tabs, and reload. For the
+ * owner, whose account took the backup first, what the account acknowledged
+ * for each restored item then describes this browser's copy too
+ * (restore-account.ts). Stored before the reload, it keeps the reloaded page
+ * from taking the restored copies for edits made here and sending them over
+ * whatever another device changed since. It is stored when the write fails
+ * part way too: the workspace may be written by then, and the record counts
+ * the copies from before the restore as clean as well, so it holds for
+ * whichever this browser ends up with.
+ */
+function replaceHere(backup: BackupFileV1, { owner = false }: { owner?: boolean } = {}): void {
+  try {
+    restoreBackup(backup);
+  } finally {
+    if (owner) rememberRestoredEntities();
+  }
   announceRestored();
   window.location.reload();
 }
@@ -145,6 +166,12 @@ export function YourDataDialog({
   // Once a restore reached the account and this page's sync is held until
   // the reload, every message here says so (withHeldNote).
   const showError = (message: string) => setError(withHeldNote(message));
+  // And so does the dialog itself, whenever it opens there: its messages
+  // are gone once it closes (the Account menu drops it), and so was the
+  // warning. Read as it renders, not followed: the hold starts while a
+  // restore runs, which ends with the reload or with a message.
+  const held = syncEngine.isHeldUntilReload();
+  const message = error ?? (held ? RESTORE_HELD : null);
   // The owner's restore, while the account takes the backup.
   const [restoring, setRestoring] = useState(false);
 
@@ -231,7 +258,7 @@ export function YourDataDialog({
         return;
       }
       try {
-        replaceHere(backup);
+        replaceHere(backup, { owner: true });
       } catch (err) {
         // Writing this browser failed after the account took the backup.
         // Sync stays paused until the reload (syncEngine.holdUntilReload),
@@ -262,7 +289,9 @@ export function YourDataDialog({
             <DialogTitle>Your data</DialogTitle>
             <DialogDescription>
               {isOwner
-                ? "Your work syncs to your account and is also kept in this browser."
+                ? held
+                  ? PAGE_SYNC_HELD
+                  : "Your work syncs to your account and is also kept in this browser."
                 : visitorDescription()}
             </DialogDescription>
             {/* Outside the description, which a screen reader reads with the
@@ -335,9 +364,9 @@ export function YourDataDialog({
                 Replacing the copy in your account. The page reloads when it&apos;s done.
               </p>
             )}
-            {error && (
+            {message && (
               <p className="text-sm text-danger" role="alert">
-                {error}
+                {message}
               </p>
             )}
           </section>
