@@ -745,8 +745,10 @@ export function applyLayout(
 
 /**
  * `fromId` merged into `intoId`: the higher Going stays, "(also: …)" with
- * the merged title joins the detail (cut to its cap), and the merged one's
- * notes and actions follow while they fit. Null when either is missing.
+ * the merged title, its convener and its own detail joins the detail (cut
+ * to its cap), and the merged one's notes and actions follow while they
+ * fit. Its convener becomes the convener when the kept one has none, and
+ * is named in the detail when it differs. Null when either is missing.
  */
 export function mergeSessions(
   e: OpenSpaceEvent,
@@ -757,7 +759,14 @@ export function mergeSessions(
   const from = e.sessions.find((s) => s.id === fromId);
   if (!into || !from || into === from) return null;
   const going = Math.max(goingOf(into), goingOf(from));
-  const also = `(also: ${oneLine(from.text) || "Untitled session"})`;
+  const convener = oneLine(from.owner ?? "");
+  const takesConvener = convener !== "" && lineKey(into.owner ?? "") === "";
+  const namesConvener =
+    convener !== "" && !takesConvener && lineKey(convener) !== lineKey(into.owner ?? "");
+  const detail = oneLine(from.note ?? "");
+  const also = `(also: ${oneLine(from.text) || "Untitled session"}${
+    namesConvener ? `, convened by ${convener}` : ""
+  }${detail ? `: ${detail}` : ""})`;
   const note = cutText(
     [into.note?.trim(), also].filter(Boolean).join(" "),
     OPEN_SPACE_MAX.detail
@@ -773,6 +782,7 @@ export function mergeSessions(
   const merged: OpenSpaceSession = {
     ...into,
     note,
+    ...(takesConvener ? { owner: from.owner } : {}),
     ...(going > 0 || into.interest !== undefined || from.interest !== undefined
       ? { interest: going }
       : {}),
