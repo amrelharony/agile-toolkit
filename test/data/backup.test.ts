@@ -10,6 +10,7 @@ import {
 } from "@/lib/data/backup";
 import { INTRO_KINDS, introMarkKey } from "@/lib/comics/intro";
 import { COUNTED_KEY, READING_KEY, RETIRED_KEY } from "@/lib/comics/reading";
+import { LAST_BACKUP_KEY, readLastBackupAt } from "@/lib/data/backup-meta";
 import {
   VISITOR_AI_CONSENT_KEY,
   VISITOR_AI_CONSENT_VERSION,
@@ -703,5 +704,78 @@ describe("a restore whose write fails part way", () => {
     if (!parsed.ok) throw new Error(parsed.error);
     expect(restoreBackup(parsed.backup, localStorage)).toEqual({ written: 3, removed: 1 });
     expect(held()).toEqual(NEXT);
+  });
+});
+
+/**
+ * "Last backup" says how new the data here is. It is set by a download and
+ * isn't in any file, so a restore left it as it was: after restoring a
+ * November file over work downloaded today, it still said "today" for data
+ * that was never in today's file (audit V3 validation, missed defects).
+ */
+describe("'Last backup' after a restore", () => {
+  const RETRO = "agile-toolkit:retro";
+  const TODAY = "2026-12-16T09:00:00.000Z";
+  const NOVEMBER = "2026-11-01T12:00:00.000Z";
+  const restore = (fields: Record<string, unknown>) => {
+    const parsed = parseBackup(
+      JSON.stringify({
+        format: "agile-toolkit-backup",
+        version: 1,
+        keys: { [RETRO]: "{}" },
+        ...fields,
+      })
+    );
+    if (!parsed.ok) throw new Error(parsed.error);
+    restoreBackup(parsed.backup, localStorage);
+  };
+
+  beforeEach(() => localStorage.setItem(LAST_BACKUP_KEY, TODAY));
+
+  it("takes the restored file's date, older or newer", () => {
+    restore({ createdAt: NOVEMBER });
+    expect(readLastBackupAt()).toBe(NOVEMBER);
+    restore({ createdAt: "2026-12-20T08:00:00.000Z" });
+    expect(readLastBackupAt()).toBe("2026-12-20T08:00:00.000Z");
+  });
+
+  it("forgets it when the file's date can't be read", () => {
+    restore({ createdAt: "" });
+    expect(readLastBackupAt()).toBeNull();
+  });
+
+  it("takes the earlier date when the file changed only part of the data", () => {
+    restore({ createdAt: NOVEMBER, partial: true });
+    expect(readLastBackupAt()).toBe(NOVEMBER);
+    // The rest is still only as new as the last download.
+    localStorage.setItem(LAST_BACKUP_KEY, TODAY);
+    restore({ createdAt: "2026-12-20T08:00:00.000Z", partial: true });
+    expect(readLastBackupAt()).toBe(TODAY);
+    // A key the file can't read stays as it was here: the same.
+    restore({
+      createdAt: "2026-12-20T08:00:00.000Z",
+      keys: { [RETRO]: "{}", "agile-toolkit:workspace": "incomplete {" },
+    });
+    expect(readLastBackupAt()).toBe(TODAY);
+    // Nothing here was backed up: still none.
+    localStorage.removeItem(LAST_BACKUP_KEY);
+    restore({ createdAt: NOVEMBER, partial: true });
+    expect(readLastBackupAt()).toBeNull();
+  });
+
+  it("stays as it was when the restore doesn't fit", () => {
+    const real = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string
+    ) {
+      if (key === RETRO)
+        throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+      return real.call(this, key, value);
+    });
+    expect(() => restore({ createdAt: NOVEMBER })).toThrow(RestoreWriteError);
+    vi.restoreAllMocks();
+    expect(readLastBackupAt()).toBe(TODAY);
   });
 });

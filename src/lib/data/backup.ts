@@ -9,6 +9,7 @@
  * from them.
  */
 
+import { LAST_BACKUP_KEY } from "@/lib/data/backup-meta";
 import { unsavedStorageValues } from "@/lib/stores/storage-health";
 import { forgetLocalDataInMemory, LEGACY_APP_KEYS } from "@/lib/utils/clear-local-data";
 
@@ -332,6 +333,9 @@ export class RestoreWriteError extends Error {
  * forgotten once the data is written, so it isn't saved over it before that
  * reload.
  *
+ * "Last backup" moves with the data: it says how new the restored data is
+ * (lastBackupAfter), not when this browser last downloaded a file.
+ *
  * All or nothing: when a write fails part way (storage full, most likely),
  * every key it touched is put back as it was and RestoreWriteError is
  * thrown. The page, which isn't reloaded then, still matches its storage.
@@ -347,7 +351,8 @@ export function restoreBackup(
   const before = new Map<string, string>();
   try {
     present = listKeys(storage);
-    for (const key of Array.from(new Set([...present, ...Object.keys(backup.keys)]))) {
+    const keys = [...present, ...Object.keys(backup.keys), LAST_BACKUP_KEY];
+    for (const key of Array.from(new Set(keys))) {
       const value = storage.getItem(key);
       if (value !== null) before.set(key, value);
     }
@@ -370,11 +375,34 @@ export function restoreBackup(
       storage.setItem(key, value);
       written++;
     }
+    const last = lastBackupAfter(backup, before.get(LAST_BACKUP_KEY) ?? null);
+    touched.push(LAST_BACKUP_KEY);
+    if (last === null) storage.removeItem(LAST_BACKUP_KEY);
+    else storage.setItem(LAST_BACKUP_KEY, last);
   } catch (err) {
     throw new RestoreWriteError(putBack(storage, touched, before), err);
   }
   forgetLocalDataInMemory("restored");
   return { written, removed };
+}
+
+/**
+ * "Last backup" (LAST_BACKUP_KEY) once `backup` is restored over a browser
+ * whose last backup was `current`. It said when this browser's data was last
+ * downloaded, and a restore replaces that data, so it says how new the
+ * restored data is: the file's date. When the file changed only part of it
+ * (partial, or a key it couldn't read kept as it was), the rest is still
+ * only as new as `current`, so the earlier of the two. Null, for no backup,
+ * when the file's date can't be read, or when nothing here was backed up.
+ */
+function lastBackupAfter(backup: BackupFileV1, current: string | null): string | null {
+  const at = Date.parse(backup.createdAt);
+  if (Number.isNaN(at)) return null;
+  const restored = new Date(at).toISOString();
+  if (!backup.partial && !backup.unreadable?.length) return restored;
+  const was = current === null ? NaN : Date.parse(current);
+  if (Number.isNaN(was)) return null;
+  return at < was ? restored : current;
 }
 
 /**
