@@ -31,6 +31,7 @@ import { Plus, Trash2, ScrollText, ListChecks, Search, X } from "lucide-react";
 import type { ActionItem, PMStatus, PostMortem } from "../types";
 import { STATUS_BADGE } from "../constants";
 import { isOverdue, sortByEventTime } from "../helpers";
+import { publishGaps, publishGapsNote } from "@/lib/post-mortem/readiness";
 import { ActionItemRow } from "./action-item-row";
 
 /** An analysis in Root Cause, as the post-mortem links to it. */
@@ -100,6 +101,9 @@ export function PostMortemEditor({
   const [actionDraft, setActionDraft] = useState("");
 
   const openCount = pm.actions.filter((a) => a.status !== "done").length;
+  // Publishing isn't refused; a published post-mortem says what it still
+  // lacks (the same rule the agent's set_status answers with).
+  const gaps = pm.status === "published" ? publishGaps(pm) : [];
   const timeline = useMemo(() => sortByEventTime(pm.timeline), [pm.timeline]);
 
   const submitTimelineEntry = () => {
@@ -155,6 +159,7 @@ export function PostMortemEditor({
             {pm.actions.length} actions · {openCount} open
           </span>
         </div>
+        {gaps.length > 0 && <p className="text-xs text-warning">{publishGapsNote(gaps)}</p>}
         {pm.description && (
           <p className="text-xs text-sub whitespace-pre-wrap break-words">{pm.description}</p>
         )}

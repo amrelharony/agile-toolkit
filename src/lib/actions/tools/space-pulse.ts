@@ -10,7 +10,9 @@
  *                SpacePulse document (scores[]) under a fixed id.
  *
  *   1. list_state — scores + latest + per-dimension averages + overall.
- *   2. add_score  — record a quarterly SPACE score (each dimension 1..5).
+ *   2. add_score  — record a quarterly SPACE score (each dimension 1..5),
+ *                   filed as the page files it (lib/space-pulse/score): the
+ *                   quarter canonicalised, one pulse per quarter.
  *
  * Entity kind "workspace:spacePulse" + the fixed SP_ID match
  * space-pulse-client.tsx, so MCP writes round-trip into the UI.
@@ -21,6 +23,12 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { SpacePulse, SpaceScore } from "@/lib/stores/workspace-types";
+import {
+  QUARTER_FORMAT_WARNING,
+  canonicalQuarter,
+  isQuarterFormatted,
+  withSpaceScore,
+} from "@/lib/space-pulse/score";
 
 const KIND_SPACE = "workspace:spacePulse";
 // MUST match SP_ID in space-pulse-client.tsx.
@@ -79,6 +87,47 @@ registry.register({
   },
 });
 
+const addParams = z.object({
+  quarter: z.string().trim().min(1).max(50),
+  satisfaction: z.number().int().min(1).max(5),
+  performance: z.number().int().min(1).max(5),
+  activity: z.number().int().min(1).max(5),
+  communication: z.number().int().min(1).max(5),
+  efficiency: z.number().int().min(1).max(5),
+  description: z.string().max(2000).optional(),
+});
+
+/**
+ * The doc with the score added and what add_score answers. Same rules as the
+ * page's Add pulse: the quarter is trimmed and upper-cased, a quarter outside
+ * YYYY-Q1..Q4 is kept with the page's warning, and a quarter that already has
+ * a pulse has it replaced (every one, when an older write left two).
+ */
+function applyAddScore(base: SpacePulse, params: z.infer<typeof addParams>) {
+  const quarter = canonicalQuarter(params.quarter);
+  const score: SpaceScore = {
+    id: crypto.randomUUID(),
+    quarter,
+    satisfaction: params.satisfaction,
+    performance: params.performance,
+    activity: params.activity,
+    communication: params.communication,
+    efficiency: params.efficiency,
+    description: params.description?.trim() || undefined,
+  };
+  const next = withSpaceScore(base.scores, score);
+  return {
+    doc: { ...base, id: SP_ID, scores: next.scores },
+    result: {
+      added: true as const,
+      id: score.id,
+      quarter,
+      replaced: next.replaced.map((x) => x.id),
+      ...(isQuarterFormatted(quarter) ? {} : { warning: QUARTER_FORMAT_WARNING }),
+    },
+  };
+}
+
 // ──────── tool.space_pulse.add_score ────────
 registry.register({
   id: "tool.space_pulse.add_score",
@@ -87,30 +136,17 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record a quarterly SPACE score. Each dimension is 1 (low) … 5 (high). Creates the doc if absent. Returns {added: true, id}.",
-  paramsSchema: z.object({
-    quarter: z.string().min(1).max(50),
-    satisfaction: z.number().int().min(1).max(5),
-    performance: z.number().int().min(1).max(5),
-    activity: z.number().int().min(1).max(5),
-    communication: z.number().int().min(1).max(5),
-    efficiency: z.number().int().min(1).max(5),
-    description: z.string().max(2000).optional(),
-  }),
+    'Record a quarterly SPACE score, as the page\'s Add pulse does. Each dimension is 1 (low) … 5 (high). quarter is stored trimmed and upper-cased ("2026-q1" → "2026-Q1"); use YYYY-Q1..Q4, which sorts chronologically: any other quarter is still saved, with a warning. One pulse per quarter: a score for a quarter that already has one replaces it, in its place. Stored quarters match in any case ("2026-q1" is 2026-Q1), and a quarter an older write left with two pulses keeps only this one. Creates the doc if absent. Returns {added: true, id, quarter (as stored), replaced (the ids of the scores it replaced, [] when none), warning? (when the quarter isn\'t YYYY-Q1..Q4)}.',
+  paramsSchema: addParams,
   handler: async (params) => {
-    const base = browserDoc() ?? emptyDoc();
-    const score: SpaceScore = { id: crypto.randomUUID(), ...params };
-    ws().upsertSpacePulse({ ...base, id: SP_ID, scores: [...base.scores, score] });
-    return { added: true, id: score.id };
+    const { doc, result } = applyAddScore(browserDoc() ?? emptyDoc(), params);
+    ws().upsertSpacePulse(doc);
+    return result;
   },
   mcpHandler: async (params, ctx) => {
     const base = (await serverGetEntity<SpacePulse>(ctx.userId, KIND_SPACE, SP_ID)) ?? emptyDoc();
-    const score: SpaceScore = { id: crypto.randomUUID(), ...params };
-    await serverUpsertEntity<SpacePulse>(ctx.userId, KIND_SPACE, {
-      ...base,
-      id: SP_ID,
-      scores: [...base.scores, score],
-    });
-    return { added: true, id: score.id };
+    const { doc, result } = applyAddScore(base, params);
+    await serverUpsertEntity<SpacePulse>(ctx.userId, KIND_SPACE, doc);
+    return result;
   },
 });
