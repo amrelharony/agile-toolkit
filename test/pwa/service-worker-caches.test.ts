@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 const ORIGIN = "https://agile.test";
 const SOURCE = readFileSync(join(process.cwd(), "public", "sw.js"), "utf8");
 const PAGES = "at-pages-v2";
+const TIMES = "at-page-times-v2";
 const DAY = 24 * 60 * 60 * 1000;
 
 type FakeRequest = { method: string; url: string; mode: string; offline: boolean };
@@ -24,6 +25,8 @@ type FakeResponse = {
 };
 type Answer = FakeResponse | Response;
 type Op = "open" | "match" | "put" | "keys";
+/** An operation on every cache, or on one cache by name ("put at-page-times-v2"). */
+type Where = Op | `${Op} ${string}`;
 type Fault = "reject" | "hang" | Promise<void>;
 type Listener = (event: unknown) => void;
 
@@ -79,9 +82,9 @@ function loadWorker() {
     }
   }
 
-  const faults = new Map<Op, Fault>();
-  const step = async (op: Op) => {
-    const fault = faults.get(op);
+  const faults = new Map<Where, Fault>();
+  const step = async (op: Op, cache?: string) => {
+    const fault = (cache && faults.get(`${op} ${cache}`)) || faults.get(op);
     if (fault === "reject") throw new DOMException("Storage is full", "QuotaExceededError");
     if (fault === "hang") await new Promise(() => {});
     if (fault) await fault;
@@ -90,15 +93,15 @@ function loadWorker() {
   /** Pages and files, and the worker's own records of when pages were saved. */
   type Entry = FakeResponse | Response;
   const stores = new Map<string, Map<string, Entry>>();
-  const cacheFor = (entries: Map<string, Entry>) => ({
+  const cacheFor = (name: string, entries: Map<string, Entry>) => ({
     put: async (key: FakeRequest | string, value: Entry) => {
-      await step("put");
+      await step("put", name);
       entries.delete(urlOf(key));
       entries.set(urlOf(key), value);
     },
     // Like the real Cache, each match is a fresh copy whose body can be read.
     match: async (key: FakeRequest | string, options?: { ignoreSearch?: boolean }) => {
-      await step("match");
+      await step("match", name);
       const wanted = urlOf(key);
       if (!options?.ignoreSearch) return entries.get(wanted)?.clone();
       const url = Array.from(entries.keys()).find(
@@ -107,7 +110,7 @@ function loadWorker() {
       return url === undefined ? undefined : entries.get(url)?.clone();
     },
     keys: async () => {
-      await step("keys");
+      await step("keys", name);
       return Array.from(entries.keys());
     },
     delete: async (key: FakeRequest | string) => entries.delete(urlOf(key)),
@@ -119,8 +122,8 @@ function loadWorker() {
   /** Like the real CacheStorage, match looks through every cache, oldest first. */
   const caches = {
     open: async (name: string) => {
-      await step("open");
-      return cacheFor(open(name));
+      await step("open", name);
+      return cacheFor(name, open(name));
     },
     has: async (name: string) => stores.has(name),
     keys: async () => Array.from(stores.keys()),
@@ -184,6 +187,10 @@ function loadWorker() {
     },
     later: (days: number) => {
       now += days * DAY;
+    },
+    /** Sets the clock to this moment. */
+    at: (time: number) => {
+      now = time;
     },
     online: (path: string, mode = "navigate") => request(path, mode, false),
     offline: (path: string, mode = "navigate") => request(path, mode, true),
@@ -377,10 +384,65 @@ describe("the service worker keeps static files only while they're needed", () =
     expect(await offlineFile(worker, "framework-1.js")).toBe(`fresh ${chunk("framework-1.js")}`);
   });
 
+  it("keeps a page's scripts when its HTML is still arriving as a new week starts", async () => {
+    const worker = loadWorker();
+    const weekStart = Date.UTC(2026, 11, 17); // a Thursday, 00:00 UTC
+    const store = gate();
+    worker.faults.set("put", store.shut);
+    // A second before the week starts, the HTML begins to arrive and the page asks for its script...
+    worker.at(weekStart - 1000);
+    const visit = worker.online("/rare-tool");
+    expect(await nameOf(visit.answer)).toBe("fresh /rare-tool");
+    const script = worker.online(chunk("rare.js"), "no-cors");
+    expect(await nameOf(script.answer)).toBe(`fresh ${chunk("rare.js")}`);
+    // ...and the whole HTML is stored a second after it started.
+    worker.at(weekStart + 1000);
+    store.open();
+    await visit.done();
+    await script.done();
+    // The same visit loads one more file, which starts the new week's cache.
+    await worker.online(chunk("rare-dialog.js"), "no-cors").done();
+    for (let week = 1; week <= 5; week++) {
+      worker.later(7);
+      await worker.load("/retro", ["retro.js"]);
+    }
+
+    expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("fresh /rare-tool");
+    expect(await offlineFile(worker, "rare.js")).toBe(`fresh ${chunk("rare.js")}`);
+    expect(await offlineFile(worker, "rare-dialog.js")).toBe(`fresh ${chunk("rare-dialog.js")}`);
+  });
+
+  it("lets a page's new copy go when its time can't be saved, rather than keep it with the old time", async () => {
+    const worker = loadWorker();
+    await worker.load("/rare-tool", ["rare-1.js"]);
+    worker.later(7);
+    // The new copy needs this week's files; the old time would keep last week's.
+    worker.faults.set(`put ${TIMES}`, "reject");
+    await worker.load("/rare-tool", ["rare-2.js"]);
+
+    expect(worker.saved(PAGES)).not.toContain(`${ORIGIN}/rare-tool`);
+    expect(worker.saved(TIMES)).not.toContain(`${ORIGIN}/rare-tool`);
+    expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("status 503");
+  });
+
+  it("doesn't save a page whose time can't be kept", async () => {
+    const worker = loadWorker();
+    worker.faults.set(`open ${TIMES}`, "reject");
+    const visit = worker.online("/rare-tool");
+
+    expect(await nameOf(visit.answer)).toBe("fresh /rare-tool");
+    await visit.done();
+    expect(worker.saved(PAGES)).toEqual([]);
+    worker.faults.delete(`open ${TIMES}`);
+    worker.faults.set(`put ${TIMES}`, "reject");
+    await worker.online("/rare-tool").done();
+    expect(worker.saved(PAGES)).toEqual([]);
+  });
+
   it("forgets when a page was saved once the page itself is dropped", async () => {
     const worker = loadWorker();
     for (let i = 1; i <= 61; i++) await worker.online(`/tool-${i}`).done();
-    const times = worker.saved("at-page-times-v2");
+    const times = worker.saved(TIMES);
     expect(times).toEqual(worker.saved(PAGES));
     expect(times).toHaveLength(60);
     expect(times).not.toContain(`${ORIGIN}/tool-1`);

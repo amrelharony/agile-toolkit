@@ -204,12 +204,21 @@ async function handleNavigation(event) {
     );
   }
   if (cacheable(response)) {
-    // The copy is taken now, while the body is unread.
+    // The time and the copy are taken now, as the HTML starts to arrive and
+    // before the page asks for its files: those land in this time's week or a
+    // later one, never an earlier one, however long the HTML takes to store.
+    const savedAt = Date.now();
     const copy = response.clone();
     inBackground(event, async () => {
       const cache = await caches.open(PAGE_CACHE);
+      const times = await caches.open(PAGE_TIMES);
       await cache.put(key, copy);
-      await (await caches.open(PAGE_TIMES)).put(key, new Response(String(Date.now())));
+      // Kept with no time, or an older copy's, the page would pin a week that
+      // doesn't hold this copy's files, and they could go while it stays.
+      await times.put(key, new Response(String(savedAt))).catch(async () => {
+        await cache.delete(key);
+        await times.delete(key);
+      });
       await trimPages();
     });
   }
