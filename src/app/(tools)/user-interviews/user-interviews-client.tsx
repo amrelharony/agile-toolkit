@@ -84,8 +84,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * and redacts context, quotes, tags and theme names in that view (the
  * interview list beside it included), every export and the AI prompt, all
  * read from the one logView. A quote can be raised as an opportunity on
- * the Opportunity Tree, with its redacted words and never the
- * participant's name. Renaming a participant offers to carry the new name
+ * the Opportunity Tree, with its redacted words and the participant's
+ * name in them read as "the participant" (a surname alone or anyone
+ * else's name stays as typed: quoteOpportunitySource). Renaming a participant offers to carry the new name
  * into that interview's context and quotes and into the tags that hold the
  * old one, naming each tag, so the old name isn't left where the
  * anonymiser no longer looks for it; Undo takes such a rename back. What

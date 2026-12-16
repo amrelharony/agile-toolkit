@@ -5,8 +5,10 @@
  * (Edit), deleted with Undo, and raised as an opportunity on the
  * Opportunity Tree under an outcome or opportunity the user picks (the
  * top of the tree when there is none). The opportunity gets the quote's
- * redacted text and never the participant's name (lib/interviews'
- * quoteOpportunitySource); once it is on the tree the quote links to it.
+ * redacted text with the participant's name, in full or by first name,
+ * read as "the participant"; a surname alone or anyone else's name stays
+ * as typed (lib/interviews' quoteOpportunitySource). Once it is on the
+ * tree the quote links to it.
  */
 
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";

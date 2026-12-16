@@ -662,6 +662,27 @@ describe("renaming a participant", () => {
     );
   });
 
+  it("hands an agent's quote over as its description says, a surname alone left as typed", async () => {
+    const { description } = registry.get("tool.user_interviews.send_quote_to_opportunity")!;
+    expect(description).toContain(
+      "(the whole label, its name and the name's first word, in any case; a surname alone or any other name stays as typed)"
+    );
+    seed([
+      interview("n", "Nora Orbit, PM", {
+        quotes: [quote("q1", "Orbit here: nora orbit, PM, and Nora think exports are slow.")],
+      }),
+    ]);
+    expect(
+      await agent("tool.user_interviews.send_quote_to_opportunity", {
+        interviewId: "n",
+        quoteId: "q1",
+      })
+    ).toMatchObject({
+      sent: true,
+      text: "Orbit here: the participant, and the participant think exports are slow.",
+    });
+  });
+
   /* A delete whose Undo comes after a rename. */
 
   it("puts back an interview deleted before a rename with the new name in its tags", () => {

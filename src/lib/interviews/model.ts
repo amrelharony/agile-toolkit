@@ -16,7 +16,8 @@
  * interview (renameInLog), so the old name is never left behind where the
  * anonymiser no longer looks for it. A quote can be raised as an
  * opportunity on the Opportunity Tree (the "opportunity" hand-off), with
- * its redacted text and never the participant's name.
+ * its redacted text and the participant's name in it read as "the
+ * participant" (withoutName: a surname alone or another name stays).
  *
  * Shared by the User Interviews page (its exports, markdown and AI
  * prompt), tool.user_interviews and the next steps. Pure and server-safe:
@@ -545,10 +546,12 @@ export function sentOpportunity(
 }
 
 /**
- * What raising a quote as an opportunity hands over: its redacted text
- * (no participant name: the name typed in the quote reads "the
- * participant"), the interview's day as the evidence, the node to go
- * under, and where it came from.
+ * What raising a quote as an opportunity hands over: its redacted text,
+ * with the participant's name typed in it read as "the participant" (as
+ * withoutName finds it: the whole label, its name and the name's first
+ * word; a surname alone or anyone else's name stays as typed), the
+ * interview's day as the evidence, the node to go under, and where it
+ * came from.
  */
 export function quoteOpportunitySource(
   q: InterviewQuote,
