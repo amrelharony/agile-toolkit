@@ -43,7 +43,7 @@ import { WordCloud } from "./word-cloud";
 
 export interface LiveWallProps {
   kind: WallKind;
-  /** Save round: the room's result, once per round (an undo back, or false). */
+  /** Save round: the room's result, again after the round changed (an undo back, or false). */
   onSave: SaveRound<WallRoundResult>;
   /** The room is live (its controls are on screen), or not any more. */
   onLiveChange?: (live: boolean) => void;

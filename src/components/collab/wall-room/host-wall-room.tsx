@@ -44,6 +44,14 @@ export interface WallSession {
   startedAt: number;
 }
 
+/**
+ * What a round's save holds, for Save round's test: the round as the tool
+ * gets it, but for `closedAt`, which `room.result()` stamps on every render.
+ */
+function wallRevision(result: WallRoundResult): string {
+  return JSON.stringify({ ...result, closedAt: null });
+}
+
 const MODES: { value: WallMode; label: string; hint: string }[] = [
   {
     value: "hidden",
@@ -90,7 +98,7 @@ export function HostWallRoom({
   const extras = useRoomExtras(room.extras);
   const big = useBigScreen();
   const announce = useAnnounce();
-  const { save, isSaved } = useSaveRound<WallRoundResult>(onSave);
+  const { save, isSaved, isSavedAsIs } = useSaveRound<WallRoundResult>(onSave, wallRevision);
   const [prompt, setPrompt] = useState(defaultPrompt);
   const [mode, setMode] = useState<WallMode>(defaultMode);
   const [promptError, setPromptError] = useState<string | null>(null);
@@ -105,7 +113,10 @@ export function HostWallRoom({
   const { status, round } = room;
   const closed = isSignedRoomClosed(status);
   const result = round ? room.result() : null;
-  const saved = isSaved(round?.id);
+  // Saved as it stands: the round keeps taking posts, answers and upvotes
+  // after Save round, and any change since makes it unsaved again. With
+  // nothing on the wall (every post hidden), a save made before still counts.
+  const saved = result ? isSavedAsIs(result) : isSaved(round?.id);
   const unsaved = Boolean(result) && !saved;
 
   // The session as the tool sees it (onSessionChange), from this mount
