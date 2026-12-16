@@ -641,6 +641,18 @@ describe("user-interviews", () => {
     );
   });
 
+  it("names the theme as the anonymised theme view does", () => {
+    // A participant's name typed as a tag reads as their pseudonym, numbered
+    // as the page numbers them (the last logged on a day comes first).
+    const named = [
+      interview("i1", "Nora Orbit", [["nora orbit"]]),
+      interview("i2", "Bo", [["nora orbit"]]),
+      interview("i3", "Cy", [["Nora Orbit"]]),
+    ];
+    const [step] = steps("user-interviews", { userInterviewLogs: logs(named) });
+    expect(step.label).toBe("Turn the “participant 3” theme into an opportunity");
+  });
+
   it("ignores example interviews", () => {
     const examples = LOG.map((i) => ({ ...i, id: `example-${i.id}` }));
     expect(steps("user-interviews", { userInterviewLogs: logs(examples) })).toEqual([]);

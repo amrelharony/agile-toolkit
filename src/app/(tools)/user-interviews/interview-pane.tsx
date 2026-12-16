@@ -2,7 +2,9 @@
 
 /**
  * The selected interview: who it was with, when and the context, edited
- * in place (a name can't be cleared, a day can't be in the future), its
+ * in place (a name can't be cleared, a day can't be in the future; a new
+ * name offers to replace the old one in the context and quotes, and in the
+ * tags that hold it, saying which), its
  * quotes (edited in place, deleted with Undo, raised as opportunities),
  * a form for the next quote (not on an example interview: "Clear example"
  * removes it whole), and "Delete interview" with Undo.
@@ -15,24 +17,29 @@ import { DayInput } from "@/components/shared/day-input";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { CONTEXT_MAX, PARTICIPANT_MAX } from "@/lib/interviews/model";
+import { CONTEXT_MAX, PARTICIPANT_MAX, type RenameChoice } from "@/lib/interviews/model";
 import type { Interview, InterviewQuote, TreeNode } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
   PARTICIPANT_REQUIRED,
   interviewDraftFrom,
+  renamePreview,
   validateInterview,
   type InterviewDraft,
   type InterviewValues,
   type QuoteValues,
+  type RenamePreview,
 } from "./form";
 import { AddQuoteForm, QuoteCard } from "./quote-card";
 
 export interface InterviewPaneProps {
   interview: Interview;
+  /** The whole log: a rename also replaces the old name in its tags. */
+  interviews: readonly Interview[];
   today: string;
   nodes: readonly TreeNode[];
-  onSave: (i: Interview, values: InterviewValues, fields: string[]) => void;
+  /** A rename's `choice` keeps the old name in the context and quotes, or in the tags, as typed. */
+  onSave: (i: Interview, values: InterviewValues, fields: string[], choice?: RenameChoice) => void;
   onRemove: (i: Interview) => void;
   onAddQuote: (i: Interview, values: QuoteValues) => void;
   onSaveQuote: (i: Interview, q: InterviewQuote, values: QuoteValues) => void;
@@ -44,6 +51,7 @@ export const InterviewPane = forwardRef<HTMLHeadingElement, InterviewPaneProps>(
   function InterviewPane(
     {
       interview: i,
+      interviews,
       today,
       nodes,
       onSave,
@@ -63,9 +71,9 @@ export const InterviewPane = forwardRef<HTMLHeadingElement, InterviewPaneProps>(
     /** The interview with `patch` typed over its details, checked as the add form checks it. */
     const check = (patch: Partial<InterviewDraft>) =>
       validateInterview({ ...interviewDraftFrom(i), ...patch }, today, i);
-    const save = (patch: Partial<InterviewDraft>, field: string) => {
+    const save = (patch: Partial<InterviewDraft>, field: string, choice?: RenameChoice) => {
       const r = check(patch);
-      if (r.ok) onSave(i, r.values, [field]);
+      if (r.ok) onSave(i, r.values, [field], choice);
       return r;
     };
 
@@ -94,7 +102,8 @@ export const InterviewPane = forwardRef<HTMLHeadingElement, InterviewPaneProps>(
               const r = check({ participant: v });
               return r.ok ? null : (r.errors.participant ?? null);
             }}
-            onCommit={(v) => save({ participant: v }, "participant")}
+            preview={(v) => renamePreview(interviews, i, v)}
+            onCommit={(v, choice) => save({ participant: v }, "participant", choice)}
           />
           <div className="flex min-w-0 flex-col gap-1.5">
             <span className="text-sm text-text" aria-hidden="true">
@@ -188,25 +197,56 @@ export const InterviewPane = forwardRef<HTMLHeadingElement, InterviewPaneProps>(
   }
 );
 
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** Where a rename's tags are: "this interview", "this interview and 1 other", "2 other interviews". */
+function tagsWhere(p: RenamePreview): string {
+  if (!p.ownTags) return plural(p.otherInterviews, "other interview");
+  if (p.otherInterviews === 0) return "this interview";
+  return `this interview and ${plural(p.otherInterviews, "other")}`;
+}
+
 /**
- * Who it was with, saved when the field is left or on Enter. A blank or
- * too-long name is refused with its reason, and the saved one stays.
+ * Who it was with, saved on Enter or when focus leaves the field (and its
+ * boxes). A blank or too-long name is refused with its reason, and the
+ * saved one stays. While a new name is typed, a box (ticked) offers to
+ * replace the old one in this interview's context and quotes, when it
+ * appears there, with how many times; and another (ticked) to rename the
+ * tags that hold it, in any interview, naming each tag and what it will
+ * read, so an ordinary word that is also the name ("summer sale") is seen
+ * before it changes. Unticked, the text or the tags stay as typed. The
+ * page offers Undo after a rename that changed either. Pressing a box
+ * keeps focus in the field, so it can be unticked before the name is
+ * saved; Escape puts back the name and the boxes.
  */
 function ParticipantInPlace({
   value,
   validate,
+  preview,
   onCommit,
 }: {
   value: string;
   validate: (v: string) => string | null;
-  onCommit: (v: string) => void;
+  /** What a rename to `v` would change. */
+  preview: (v: string) => RenamePreview;
+  onCommit: (v: string, choice: RenameChoice) => void;
 }) {
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState<string | null>(null);
+  const [replaceText, setReplaceText] = useState(true);
+  const [renameTags, setRenameTags] = useState(true);
+  const reset = () => {
+    setError(null);
+    setReplaceText(true);
+    setRenameTags(true);
+  };
   useEffect(() => {
     setDraft(value);
     setError(null);
+    setReplaceText(true);
+    setRenameTags(true);
   }, [value]);
+  const found = draft.trim() && draft !== value ? preview(draft) : null;
   const commit = () => {
     if (draft === value) {
       setError(null);
@@ -214,32 +254,74 @@ function ParticipantInPlace({
     }
     const why = validate(draft);
     setError(why);
-    if (!why) onCommit(draft);
+    if (!why) onCommit(draft, { text: replaceText, tags: renameTags });
   };
+  /** A box under the name. A press on it or its words leaves focus in the name. */
+  const box = (checked: boolean, set: (on: boolean) => void, words: string) => (
+    // The name isn't saved before the box changes; the checkbox inside is the control.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <label
+      className="flex min-h-11 items-center gap-2 text-sm text-text"
+      onMouseDown={(e) => e.preventDefault()}
+    >
+      <input
+        type="checkbox"
+        className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+        checked={checked}
+        onChange={(e) => set(e.target.checked)}
+      />
+      <span className="min-w-0 break-words">{words}</span>
+    </label>
+  );
   return (
-    <Field label="Participant" error={error ?? undefined} required>
-      {(props) => (
-        <Input
-          {...props}
-          maxLength={Math.max(PARTICIPANT_MAX, value.length)}
-          value={draft}
-          onChange={(e) => {
-            setDraft(e.target.value);
-            if (error) setError(validate(e.target.value));
-          }}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              commit();
-            } else if (e.key === "Escape") {
-              e.preventDefault();
-              setDraft(value);
-              setError(null);
-            }
-          }}
-        />
-      )}
-    </Field>
+    // Blur only saves what was typed; the input and the boxes inside are the controls.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <fieldset
+      className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0"
+      onBlur={(e) => {
+        // Moving to a box beside it doesn't save yet.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commit();
+      }}
+    >
+      <Field label="Participant" error={error ?? undefined} required>
+        {(props) => (
+          <Input
+            {...props}
+            maxLength={Math.max(PARTICIPANT_MAX, value.length)}
+            value={draft}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              if (error) setError(validate(e.target.value));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commit();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setDraft(value);
+                reset();
+              }
+            }}
+          />
+        )}
+      </Field>
+      {found &&
+        found.text > 0 &&
+        box(
+          replaceText,
+          setReplaceText,
+          `Also replace “${value.trim()}” in this interview’s notes and quotes (${found.text})`
+        )}
+      {found &&
+        found.tags.length > 0 &&
+        box(
+          renameTags,
+          setRenameTags,
+          `Also rename tags in ${tagsWhere(found)}: ${found.tags
+            .map((t) => `“${t.from}” to “${t.to}”`)
+            .join(", ")}`
+        )}
+    </fieldset>
   );
 }

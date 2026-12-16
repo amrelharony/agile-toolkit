@@ -31,6 +31,7 @@ import {
   quoteOpportunitySource,
   quotesTagged,
   themeCounts,
+  type RenameChoice,
 } from "@/lib/interviews/model";
 import { treeNodes } from "@/lib/opportunity-tree/model";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -47,12 +48,18 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { useShallow } from "zustand/react/shallow";
 import { buildExample } from "./example";
-import { applyInterviewValues, type InterviewValues, type QuoteValues } from "./form";
+import {
+  applyInterviewValues,
+  saveInterviewInLog,
+  undoSave,
+  type InterviewValues,
+  type QuoteValues,
+} from "./form";
 import { InterviewPane } from "./interview-pane";
 import { interviewsToMarkdown } from "./markdown";
 import { NewInterviewForm } from "./new-interview-form";
 import { TaggedQuotes, ThemePanel } from "./themes";
-import { anonymisedById, compareInterviews, forExport, interviewsVerdict } from "./view";
+import { compareInterviews, logView } from "./view";
 
 // Stable empty lists: zustand re-renders forever on a selector that
 // returns a fresh array each call.
@@ -70,9 +77,14 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
  * counts the participants who raised it, not the quotes (lib/interviews,
  * as tool.user_interviews counts it); a theme opens the quotes behind it
  * across interviews. Anonymising (on by default) numbers the participants
- * and redacts context and quotes in that view, every export and the AI
- * prompt. A quote can be raised as an opportunity on the Opportunity Tree,
- * with its redacted words and never the participant's name.
+ * and redacts context, quotes, tags and theme names in that view (the
+ * interview list beside it included), every export and the AI prompt, all
+ * read from the one logView. A quote can be raised as an opportunity on
+ * the Opportunity Tree, with its redacted words and never the
+ * participant's name. Renaming a participant offers to carry the new name
+ * into that interview's context and quotes and into the tags that hold the
+ * old one, naming each tag, so the old name isn't left where the
+ * anonymiser no longer looks for it; Undo takes such a rename back.
  */
 export function UserInterviewsClient() {
   const hydrated = useWorkspaceHydrated();
@@ -93,8 +105,9 @@ export function UserInterviewsClient() {
 
   const themes = useMemo(() => themeCounts(interviews), [interviews]);
   const people = useMemo(() => participantCount(interviews), [interviews]);
-  const anon = useMemo(() => anonymisedById(interviews), [interviews]);
-  const shownAs = (i: Interview) => (anonymise ? (anon.get(i.id) ?? i) : i);
+  // Every anonymised reading on the page and in its exports comes from this one view.
+  const view = useMemo(() => logView(interviews, anonymise), [interviews, anonymise]);
+  const shownAs = (i: Interview) => view.byId.get(i.id) ?? i;
   const tag = activeTag && themes.some((t) => t.tag === activeTag) ? activeTag : null;
   const listed = useMemo(
     () => (tag ? interviews.filter((i) => quotesTagged([i], tag).length > 0) : interviews),
@@ -130,6 +143,12 @@ export function UserInterviewsClient() {
     if (!isExampleId(id)) log(action, payload);
   };
 
+  // While Anonymise is on, the list beside an open theme names people by
+  // pseudonym: an interview already open there would put a name next to
+  // one. It closes as the theme (or Anonymise) opens, and opens again from
+  // the list or the theme's quotes.
+  const closeBesideTheme = () => setSelected(null);
+
   const open = (id: string) => {
     setSelected(id);
     // On a phone the pane sits under the list: focusing its heading brings it into view.
@@ -148,12 +167,44 @@ export function UserInterviewsClient() {
     open(i.id);
   }
 
-  function saveInterview(i: Interview, values: InterviewValues, fields: string[]) {
-    const next = applyInterviewValues(i, values);
-    if (JSON.stringify(next) === JSON.stringify(i)) return;
-    patchInterview(i.id, () => next);
+  function saveInterview(
+    i: Interview,
+    values: InterviewValues,
+    fields: string[],
+    choice: RenameChoice = {}
+  ) {
+    const before = currentList()?.interviews ?? [];
+    const { interviews: after, text, tags } = saveInterviewInLog(before, i, values, choice);
+    if (JSON.stringify(after) === JSON.stringify(before)) return;
+    const name = nameOf(applyInterviewValues(i, values));
+    if (text === 0 && tags.length === 0) {
+      updateList(() => after);
+    } else {
+      // A rename that wrote over the notes or the tags can be taken back
+      // whole: an ordinary word that is also the old name ("we may ship")
+      // changed with it. Only what still reads as the rename left it goes
+      // back; an edit made since stays. Nothing goes back once the
+      // interview is gone or renamed again (see undoSave).
+      const where = [
+        ...(text > 0 ? [`the notes and quotes (${text})`] : []),
+        ...(tags.length > 0 ? [plural(tags.length, "tag")] : []),
+      ].join(" and ");
+      undoable({
+        label: `Renamed to ${name}`,
+        description: `Also replaced the old name in ${where}.`,
+        apply: () => updateList(() => after),
+        revert: () => {
+          const back = undoSave(currentList()?.interviews ?? [], before, after, i.id);
+          if (back) updateList(() => back);
+          else
+            announce(
+              "Nothing was undone: the interview was deleted, or its participant renamed again, since."
+            );
+        },
+      });
+    }
     record(i.id, INTERVIEW_ACTIONS.INTERVIEW_UPDATED, { interviewId: i.id, fields });
-    announce(`Saved the interview with ${nameOf(next)}`);
+    announce(`Saved the interview with ${name}`);
   }
 
   function removeInterview(i: Interview) {
@@ -268,7 +319,7 @@ export function UserInterviewsClient() {
   /* ── Exports ── */
 
   // Newest first, as the list reads; the pseudonyms number by first interview either way.
-  const exported = forExport([...interviews].sort(compareInterviews), anonymise);
+  const exported = [...view.rows].sort(compareInterviews);
   const csvData = {
     headers: ["Date", "Participant", "Context", "Quote", "Tags", "On the Opportunity Tree"],
     rows: exported.flatMap((i) => {
@@ -304,11 +355,8 @@ export function UserInterviewsClient() {
   const promptConfig = useMemo(
     () => ({
       toolName: "User Interview Log",
-      // The prompt follows the toggle: anonymised interviews when it is on.
-      prompts: generateUserInterviewsPrompts(
-        { interviews: forExport(interviews, anonymise), anonymised: anonymise },
-        workspace
-      ),
+      // The prompt follows the toggle: it reads the log through logView, as the exports do.
+      prompts: generateUserInterviewsPrompts({ interviews, anonymised: anonymise }, workspace),
     }),
     [interviews, anonymise, workspace]
   );
@@ -329,7 +377,7 @@ export function UserInterviewsClient() {
             Stored unencrypted in this browser{isOwner ? " and synced to your cloud workspace" : ""}
             . Redact names, employers and other details before saving. While “Anonymise” is on, the
             theme view, every export and the AI prompt number the participants and take emails,
-            phone numbers and their names out of the context and the quotes.
+            phone numbers and their names out of the context, the quotes and the tags.
           </p>
         </div>
 
@@ -342,7 +390,10 @@ export function UserInterviewsClient() {
                   type="checkbox"
                   className="h-4 w-4 accent-[var(--accent)]"
                   checked={anonymise}
-                  onChange={(e) => setAnonymise(e.target.checked)}
+                  onChange={(e) => {
+                    setAnonymise(e.target.checked);
+                    if (e.target.checked && tag) closeBesideTheme();
+                  }}
                 />
                 Anonymise
               </label>
@@ -366,7 +417,7 @@ export function UserInterviewsClient() {
           )
         ) : (
           <>
-            <p className="text-sm font-medium text-text">{interviewsVerdict(interviews)}</p>
+            <p className="text-sm font-medium text-text">{view.verdict}</p>
             <KpiGrid cols={3}>
               <StatCard variant="compact" label="Interviews" value={interviews.length} />
               <StatCard
@@ -383,12 +434,17 @@ export function UserInterviewsClient() {
                 themes={themes}
                 people={people}
                 active={tag}
-                onToggle={(t) => setActiveTag((cur) => (cur === t ? null : t))}
+                label={view.tag}
+                onToggle={(t) => {
+                  if (anonymise && t !== tag) closeBesideTheme();
+                  setActiveTag((cur) => (cur === t ? null : t));
+                }}
               />
             )}
             {tag && (
               <TaggedQuotes
                 tag={tag}
+                label={view.tag}
                 interviews={interviews}
                 shownAs={shownAs}
                 onOpen={open}
@@ -400,34 +456,40 @@ export function UserInterviewsClient() {
               <div className="min-w-0 space-y-2">
                 {tag && (
                   <p className="text-xs text-sub" role="status">
-                    {plural(ordered.length, "interview")} with “{tag}”
+                    {plural(ordered.length, "interview")} with “{view.tag(tag)}”
                   </p>
                 )}
                 <ResortChip isStale={isStale} onResort={resort} what="Dates" />
                 <ul className="space-y-2" aria-label="Interviews, newest first">
-                  {ordered.map((i) => (
-                    <li key={i.id}>
-                      <button
-                        type="button"
-                        onClick={() => open(i.id)}
-                        aria-pressed={selected === i.id}
-                        className={cn(
-                          "w-full rounded-lg border p-3 text-left transition hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
-                          selected === i.id
-                            ? "border-accent/60 bg-accent/5"
-                            : "border-border bg-surface"
-                        )}
-                      >
-                        <span className="block truncate text-sm font-semibold text-text">
-                          {i.participant?.trim() || "(unnamed)"}
-                        </span>
-                        <span className="block text-xs text-sub">
-                          {(i.date ?? "").slice(0, 10) || "undated"} ·{" "}
-                          {plural((i.quotes ?? []).length, "quote")}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
+                  {ordered.map((i) => {
+                    // Filtered by a theme, the list sits beside its quotes: it
+                    // names people as they do, so no row maps a pseudonym to
+                    // a name. Opening the interview shows who it was with.
+                    const who = tag ? shownAs(i) : i;
+                    return (
+                      <li key={i.id}>
+                        <button
+                          type="button"
+                          onClick={() => open(i.id)}
+                          aria-pressed={selected === i.id}
+                          className={cn(
+                            "w-full rounded-lg border p-3 text-left transition hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                            selected === i.id
+                              ? "border-accent/60 bg-accent/5"
+                              : "border-border bg-surface"
+                          )}
+                        >
+                          <span className="block truncate text-sm font-semibold text-text">
+                            {who.participant?.trim() || "(unnamed)"}
+                          </span>
+                          <span className="block text-xs text-sub">
+                            {(i.date ?? "").slice(0, 10) || "undated"} ·{" "}
+                            {plural((i.quotes ?? []).length, "quote")}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
 
@@ -437,6 +499,7 @@ export function UserInterviewsClient() {
                     key={active.id}
                     ref={paneRef}
                     interview={active}
+                    interviews={interviews}
                     today={today}
                     nodes={nodes}
                     onSave={saveInterview}

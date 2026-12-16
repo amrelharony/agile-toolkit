@@ -13,8 +13,13 @@
  *                                   the themes (participants, then quotes).
  *   2. add_interview              — log an interview (a day, backdated; first
  *                                   in the list, as on the page).
- *   3. add_quote                  — attach a tagged quote to an interview.
- *   4. send_quote_to_opportunity  — raise a quote as an opportunity on the
+ *   3. update_interview           — edit its participant, day or context; a
+ *                                   new name replaces the old one in its
+ *                                   context and quotes (replaceMentions)
+ *                                   and in the tags that hold it
+ *                                   (renameTags), listing those tags.
+ *   4. add_quote                  — attach a tagged quote to an interview.
+ *   5. send_quote_to_opportunity  — raise a quote as an opportunity on the
  *                                   Opportunity Tree (redacted, no name).
  *
  * Themes, tags and the quote's hand-off come from lib/interviews and
@@ -46,6 +51,7 @@ import {
   normTags,
   participantCount,
   quoteOpportunitySource,
+  renameInLog,
   sentOpportunity,
   themeCounts,
 } from "@/lib/interviews/model";
@@ -177,6 +183,71 @@ registry.register({
   mcpHandler: async (params, ctx) => addInterview(serverStore(ctx.userId), params),
 });
 
+/* ── update_interview ────────────────────────────────────────────────── */
+
+const UpdateInterviewSchema = z.object({
+  interviewId: z.string(),
+  participant: z.string().min(1).max(PARTICIPANT_MAX).optional(),
+  date: IsoDay.optional().describe(
+    "YYYY-MM-DD, the user's local day of the interview (backdated; not in the future)."
+  ),
+  context: z.string().max(CONTEXT_MAX).optional().describe("Blank removes it."),
+  replaceMentions: z
+    .boolean()
+    .optional()
+    .describe(
+      "With a new participant: also replace the old name with the new one in this interview's context and quotes (default true). False keeps them as typed."
+    ),
+  renameTags: z
+    .boolean()
+    .optional()
+    .describe(
+      "With a new participant: also rename the tags that hold the old name, in this interview and the others (default true); the result lists each one. False keeps every tag as typed."
+    ),
+});
+
+async function updateInterview(store: LogStore, p: z.infer<typeof UpdateInterviewSchema>) {
+  const doc = await store.log();
+  const interview = doc?.interviews.find((i) => i.id === p.interviewId);
+  if (!doc || !interview) return { updated: false, reason: "not_found" };
+  const participant = p.participant === undefined ? interview.participant : p.participant.trim();
+  if (p.participant !== undefined && !participant) return { updated: false, reason: "blank" };
+  // A day left as it is stays valid, as on the page.
+  if (p.date !== undefined && p.date !== (interview.date ?? "").slice(0, 10)) {
+    if (!isDay(p.date)) return { updated: false, reason: "not_a_day" };
+    if (p.date > latestDay(todayLocalISO(), store.onServer)) {
+      return { updated: false, reason: "future_day" };
+    }
+  }
+  const edited: Interview = { ...interview, participant, date: p.date ?? interview.date };
+  if (p.context !== undefined) {
+    const context = p.context.trim();
+    if (context) edited.context = context;
+    else delete edited.context;
+  }
+  const list = doc.interviews.map((i) => (i.id === interview.id ? edited : i));
+  // The old name goes where the new one now stands; it is kept nowhere.
+  const r = renameInLog(list, interview.id, interview.participant, {
+    text: p.replaceMentions !== false,
+    tags: p.renameTags !== false,
+  });
+  await store.put({ ...doc, id: UI_ID, interviews: r.interviews });
+  return { updated: true, id: interview.id, replaced: r.text, renamedTags: r.tags };
+}
+
+registry.register({
+  id: "tool.user_interviews.update_interview",
+  toolId: "tool.user_interviews",
+  name: "update_interview",
+  category: "write",
+  requiresConfirmation: false,
+  description:
+    "Edit an interview's participant, date or context, as the page does (blank context removes it; date is YYYY-MM-DD, backdated, not in the future). A new participant also replaces the old name with the new one, matched as the anonymised exports match a name (the whole label, its name and the name's first word, in any case), in that interview's context and quotes (replaceMentions: false keeps them as typed) and in the tags that hold it, in any interview (renameTags: false keeps them as typed), so no old name is left for an anonymised export to miss. An ordinary word that is also the old name changes too ('we may ship' when May is renamed, a tag 'summer sale' when Summer is): check renamedTags and tell the user. The old name is kept nowhere. Returns {updated: true, id, replaced (mentions replaced in the context and quotes), renamedTags [{from, to, quotes}]} or {updated: false, reason: 'not_found' | 'blank' | 'not_a_day' | 'future_day'}.",
+  paramsSchema: UpdateInterviewSchema,
+  handler: async (params) => updateInterview(browserStore, params),
+  mcpHandler: async (params, ctx) => updateInterview(serverStore(ctx.userId), params),
+});
+
 /* ── add_quote ───────────────────────────────────────────────────────── */
 
 const AddQuoteSchema = z.object({
@@ -285,7 +356,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Raise an interview quote as an opportunity on the Opportunity Tree, as the page does: the quote's text with emails, phone numbers and keys redacted, and the participant's own name in it read as 'the participant' (their name is never sent), as the opportunity, 'From an interview on <day>' as its evidence, linked both ways. It goes under parentId (an outcome or an opportunity) or at the root. Once per quote while that opportunity exists. Params: interviewId, quoteId, parentId?. Returns {sent: true, nodeId, parentId, text} or {sent: false, reason: 'not_found' | 'example' (an example quote, interview or parent node) | 'already_sent' (with nodeId) | 'parent_not_found' | 'kind' (the parent can't hold an opportunity) | 'blank'}.",
+    "Raise an interview quote as an opportunity on the Opportunity Tree, as the page does: the quote's text with emails, phone numbers and keys redacted, and the participant's name in it, as the Participant field holds it, read as 'the participant' (any other name stays as typed), as the opportunity, 'From an interview on <day>' as its evidence, linked both ways. It goes under parentId (an outcome or an opportunity) or at the root. Once per quote while that opportunity exists. Params: interviewId, quoteId, parentId?. Returns {sent: true, nodeId, parentId, text} or {sent: false, reason: 'not_found' | 'example' (an example quote, interview or parent node) | 'already_sent' (with nodeId) | 'parent_not_found' | 'kind' (the parent can't hold an opportunity) | 'blank'}.",
   paramsSchema: SendSchema,
   handler: async (params) => sendQuote(browserStore, params),
   mcpHandler: async (params, ctx) => sendQuote(serverStore(ctx.userId), params),
