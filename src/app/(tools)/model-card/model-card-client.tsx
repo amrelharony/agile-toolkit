@@ -11,11 +11,42 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { ModelCard, Workspace } from "@/lib/stores/workspace-types";
+import type { ModelCard, WhiteboardObject, Workspace } from "@/lib/stores/workspace-types";
 import { generateModelCardPrompts } from "@/lib/ai-prompts/model-card";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MODEL_CARD_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
+import { undoable } from "@/lib/utils/undoable";
+
+/** A canvas card's link to a model card, as the delete found it. */
+type CanvasLink = { id: string; sourceRef: NonNullable<WhiteboardObject["sourceRef"]> };
+
+/** The canvas cards pinned to model card `id` (the store's remove unpins them). */
+function canvasLinksTo(id: string): CanvasLink[] {
+  return (useWorkspaceStore.getState().whiteboardObjects ?? []).flatMap((o) =>
+    o.sourceRef && o.sourceRef.tool === "modelCard" && o.sourceRef.entityId === id
+      ? [{ id: o.id, sourceRef: o.sourceRef }]
+      : []
+  );
+}
+
+/**
+ * Re-pin cards a delete unpinned (its Undo), each only while it is still
+ * there and unpinned, as lib/risks/store's restoreRiskRecord does.
+ */
+function repinCanvasCards(links: readonly CanvasLink[]): void {
+  if (links.length === 0) return;
+  const objects = new Map(
+    (useWorkspaceStore.getState().whiteboardObjects ?? []).map((o) => [o.id, o])
+  );
+  const at = new Date().toISOString();
+  const back = links.flatMap(({ id, sourceRef }) => {
+    const o = objects.get(id);
+    // version + updatedAt bump so peers accept the change (last write wins).
+    return o && !o.sourceRef ? [{ ...o, sourceRef, version: o.version + 1, updatedAt: at }] : [];
+  });
+  if (back.length > 0) useWorkspaceStore.getState().upsertWhiteboardObjects(back);
+}
 
 export function ModelCardClient() {
   const list = useWorkspaceStore((s) => s.modelCards ?? []);
@@ -58,8 +89,28 @@ export function ModelCardClient() {
     });
   }
 
+  // Deleted at once, with Undo: the card goes back exactly as it was, at its
+  // old place in the list, and the canvas cards the store's remove unpinned
+  // from it are pinned again.
   function remove(id: string) {
-    removeOne(id);
+    const ws = useWorkspaceStore.getState();
+    const index = (ws.modelCards ?? []).findIndex((c) => c.id === id);
+    if (index < 0) return;
+    const card = (ws.modelCards ?? [])[index];
+    const pinned = canvasLinksTo(id);
+    undoable({
+      label: `Deleted “${card.modelName}”`,
+      apply: () => removeOne(id),
+      revert: () => {
+        const cards = useWorkspaceStore.getState().modelCards ?? [];
+        if (!cards.some((c) => c.id === id)) {
+          const next = [...cards];
+          next.splice(Math.min(index, next.length), 0, card);
+          useWorkspaceStore.setState({ modelCards: next });
+        }
+        repinCanvasCards(pinned);
+      },
+    });
     log(MODEL_CARD_ACTIONS.CARD_REMOVED, { id });
   }
 
