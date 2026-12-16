@@ -480,7 +480,10 @@ export function HealthCheckClient() {
     >
       {(preview || legacyExamples) && (
         <div>
-          <ExampleNotice onClear={preview ? () => setExample(null) : clearLegacyExamples} />
+          <ExampleNotice
+            onClear={preview ? () => setExample(null) : clearLegacyExamples}
+            readOnly={preview}
+          />
           {preview && (
             <p className="-mt-2 mb-4 text-xs text-sub">
               Example: a checkout squad&apos;s last three checks and this sprint&apos;s, three

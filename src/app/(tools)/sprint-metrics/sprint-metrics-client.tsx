@@ -332,7 +332,7 @@ export function SprintMetricsClient() {
     <div className="space-y-6">
       {example && (
         <div>
-          <ExampleNotice onClear={() => setExample(null)} />
+          <ExampleNotice onClear={() => setExample(null)} readOnly />
           <div className="-mt-2 flex flex-wrap items-center gap-2 text-xs text-sub">
             <span>
               Example: six closed sprints and their stories. A preview only: nothing in it is saved.

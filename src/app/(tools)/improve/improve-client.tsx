@@ -208,6 +208,7 @@ function ItemView({
           label="Who leads it"
           value={item.owner ?? ""}
           onCommit={(name) => actions.setPerson("owner", name)}
+          offerAddToRoster={!actions.example}
           className="max-w-sm"
         />
         {actions.rowError && (

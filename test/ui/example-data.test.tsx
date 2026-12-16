@@ -34,4 +34,19 @@ describe("example data helpers", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
     expect(onClear).toHaveBeenCalledTimes(1);
   });
+
+  // T014, T107, T108: a read-only preview was told "edit it" right above
+  // its own "read-only preview" line.
+  it("invites editing only when the example can be edited", () => {
+    const { rerender } = render(<ExampleNotice onClear={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Example data. Explore it, edit it, or clear it and start with your own."
+    );
+    rerender(<ExampleNotice onClear={vi.fn()} readOnly />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Example data. Explore it, or clear it and start with your own."
+    );
+    expect(screen.getByRole("status")).not.toHaveTextContent(/\bedit\b/i);
+    expect(screen.getByRole("button", { name: "Clear example" })).toBeInTheDocument();
+  });
 });

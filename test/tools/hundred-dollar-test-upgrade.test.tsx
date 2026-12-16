@@ -555,6 +555,8 @@ describe("$100 Test page: first run and the example", () => {
     expect(screen.getByText(/No items yet\. Add two or more above/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(screen.getByText("Example data.")).toBeInTheDocument();
+    // T108: a read-only preview's notice doesn't invite editing.
+    expect(screen.getByText("Example data.").parentElement).not.toHaveTextContent(/\bedit\b/i);
     expect(box("Faster search")).toBeDisabled();
     expect(
       screen.getByText("Clear the example to run a round with your team.")

@@ -712,7 +712,7 @@ export function BuyAFeatureClient({
       <div hidden={tab !== "buy"}>
         {preview && (
           <div>
-            <ExampleNotice onClear={() => setExample(null)} />
+            <ExampleNotice onClear={() => setExample(null)} readOnly />
             <p className="-mt-2 mb-4 text-xs text-sub">
               Example: five customer advisers, $100 each, after one anonymous round. It&apos;s a
               read-only preview: nothing is saved or sent.

@@ -398,6 +398,8 @@ describe("the page", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(screen.getByText("Example data.")).toBeInTheDocument();
+    // A read-only preview's notice doesn't invite editing.
+    expect(screen.getByText("Example data.").parentElement).not.toHaveTextContent(/\bedit\b/i);
     expect(useWorkspaceStore.getState().psychSafetyLogs).toEqual([]);
     expect(screen.getByText(/One statement fell/)).toBeInTheDocument();
     expect(

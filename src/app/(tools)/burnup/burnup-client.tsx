@@ -648,7 +648,7 @@ export function BurnupClient() {
         )}
         renderNotice={({ onStart, onClear }) => (
           <div>
-            <ExampleNotice onClear={onClear} />
+            <ExampleNotice onClear={onClear} readOnly />
             <div className="-mt-2 flex flex-wrap items-center gap-3">
               <p className="min-w-0 flex-1 text-xs text-sub">
                 Example sprint: a read-only preview. Nothing in it can be changed or saved, and your

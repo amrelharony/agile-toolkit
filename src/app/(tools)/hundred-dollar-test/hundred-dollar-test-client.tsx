@@ -254,7 +254,7 @@ export function HundredDollarTestClient() {
     >
       {preview && (
         <div>
-          <ExampleNotice onClear={() => setExample(null)} />
+          <ExampleNotice onClear={() => setExample(null)} readOnly />
           <p className="-mt-2 mb-4 text-xs text-sub">
             Example: five themes for next quarter, the group&apos;s agreed split and one anonymous
             round of six people. It&apos;s a read-only preview: nothing is saved.
