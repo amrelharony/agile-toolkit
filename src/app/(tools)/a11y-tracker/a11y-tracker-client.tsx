@@ -146,7 +146,12 @@ function ageDays(i: A11yIssue): number {
   return dayDiff(i.openedAt, isResolved(i) ? i.resolvedAt : undefined);
 }
 
-/** What the Undo calls an issue: its component and criterion, "Header, WCAG 1.4.3". */
+/**
+ * What an issue is called in its row's Status and Remove controls and in
+ * its Undo: its component and criterion, "Header, WCAG 1.4.3". Every
+ * Remove was "Remove issue", and two issues on one component shared a
+ * Status name.
+ */
 function issueName(i: A11yIssue): string {
   return `${i.component}, WCAG ${i.wcagCriterion}`;
 }
@@ -621,7 +626,7 @@ export function A11yTrackerClient() {
                   <Select value={i.status} onValueChange={(v) => setStatus(i.id, v as Status)}>
                     <SelectTrigger
                       className="h-8 w-32 bg-bg border-border text-xs capitalize"
-                      aria-label={`Status for ${i.component}`}
+                      aria-label={`Status for ${issueName(i)}`}
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -638,7 +643,7 @@ export function A11yTrackerClient() {
                     size="sm"
                     onClick={() => remove(i)}
                     className="text-sub hover:text-danger min-touch-coarse"
-                    aria-label="Remove issue"
+                    aria-label={`Remove issue ${issueName(i)}`}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </Button>

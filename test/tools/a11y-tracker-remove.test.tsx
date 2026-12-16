@@ -10,7 +10,9 @@ import { dismissUndoToasts } from "@/lib/utils/undoable";
 /**
  * Accessibility Audit Tracker (audit T066): Remove deleted an issue at once,
  * with no confirm and no Undo. It now offers Undo, which puts the issue back
- * exactly as it was, at its old place in the list.
+ * exactly as it was, at its old place in the list. And every Remove was
+ * "Remove issue", while two issues on one component shared a Status name:
+ * each row's controls now name its component and criterion.
  */
 
 const toastSpy = vi.hoisted(() =>
@@ -106,6 +108,21 @@ describe("Accessibility Audit Tracker remove", () => {
     expect(stored()).toEqual([A, B, C]);
     expect(stored()?.[1]).toBe(B);
     expect(screen.getByText("No focus ring on the menu button")).toBeInTheDocument();
+  });
+
+  it("names each row's Status and Remove by its component and criterion", () => {
+    renderPage();
+    const labels = (els: HTMLElement[]) => els.map((el) => el.getAttribute("aria-label")).sort();
+    expect(labels(screen.getAllByRole("button", { name: /^Remove issue/ }))).toEqual([
+      "Remove issue Checkout form, WCAG 3.3.1",
+      "Remove issue Header, WCAG 1.4.3",
+      "Remove issue Header, WCAG 2.4.7",
+    ]);
+    expect(labels(screen.getAllByRole("combobox", { name: /^Status for / }))).toEqual([
+      "Status for Checkout form, WCAG 3.3.1",
+      "Status for Header, WCAG 1.4.3",
+      "Status for Header, WCAG 2.4.7",
+    ]);
   });
 
   it("keeps an edit made to another issue before the Undo", () => {
