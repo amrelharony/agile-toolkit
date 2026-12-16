@@ -482,6 +482,12 @@ const HandoffLinkSchema = z.object({
   route: z.enum(HANDOFF_ROUTE_IDS),
   targetId: z.string(),
   at: z.string(),
+  sent: z
+    .object({ title: z.string(), points: z.number().optional() })
+    .optional()
+    .describe(
+      "What the item held when it was sent (a story-map card sent to the backlog: its title and points), so the page can tell it changed since."
+    ),
 });
 
 // A blocked spell on a story or a Kanban card (workspace-types BlockSpell),

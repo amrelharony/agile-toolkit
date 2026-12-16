@@ -332,11 +332,23 @@ export const HANDOFF_ROUTE_IDS = [
 
 export type HandoffRouteId = (typeof HANDOFF_ROUTE_IDS)[number];
 
+/**
+ * What an item held when it was sent, kept on its link so the source can
+ * tell when the item has changed since (a story-map card sent to the
+ * backlog: its title and its estimate in points, absent when it had none).
+ */
+export interface HandoffSentSnapshot {
+  title: string;
+  points?: number;
+}
+
 /** Where an item was sent. */
 export interface HandoffLink {
   route: HandoffRouteId;
   targetId: string;
   at: ISODateString;
+  /** What was sent (Story Mapper's backlog sends). Absent on links sent before, or by other tools. */
+  sent?: HandoffSentSnapshot;
 }
 
 /** A 1–5 rating (a risk's probability or impact, before or after mitigation). */

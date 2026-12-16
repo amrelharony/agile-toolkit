@@ -196,6 +196,41 @@ describe("hand-off and backlog link fields survive agent updates", () => {
     expect(card.sentTo?.[0].route).toBe("poker-queue");
   });
 
+  it("story_map card's backlog link keeps what was sent", async () => {
+    const sentLink = {
+      route: "backlog-story" as const,
+      targetId: "story_1",
+      at: "2026-10-18T10:00:00.000Z",
+      sent: { title: "Search", points: 5 },
+    };
+    const map: StoryMap = {
+      id: "story-mapper:current",
+      steps: [{ id: "st-1", name: "Browse" }],
+      slices: [
+        {
+          id: "sl-1",
+          name: "MVP",
+          cards: {
+            "st-1": [
+              {
+                id: "card-1",
+                title: "Search",
+                description: "",
+                color: "blue",
+                estimate: "5",
+                sentTo: [sentLink],
+              },
+            ],
+          },
+        },
+      ],
+    };
+    useWorkspaceStore.setState({ storyMaps: [map] });
+    await update("story_map", "story-mapper:current", { steps: map.steps });
+    const card = useWorkspaceStore.getState().storyMaps![0].slices[0].cards["st-1"][0];
+    expect(card.sentTo).toEqual([sentLink]);
+  });
+
   it("capacity_plan member teamMemberId", async () => {
     const plan: CapacityPlan = {
       id: "capacity-planner:current",

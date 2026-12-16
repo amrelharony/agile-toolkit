@@ -6,12 +6,16 @@ import {
   withLink,
   withoutLink,
 } from "@/lib/handoffs/registry";
+import { buildBacklogStory } from "@/lib/handoffs/targets/backlog-story";
 import type { HandoffSource } from "@/lib/handoffs/types";
 import type {
   HandoffLink,
+  HandoffSentSnapshot,
+  Story,
   StoryMapCard,
   StoryMapSlice,
   StoryMapStep,
+  StoryStatus,
 } from "@/lib/stores/workspace-types";
 import { estimatePoints, sliceCards } from "./estimate";
 import { STORY_MAP_ID } from "@/lib/stores/workspace-types";
@@ -34,6 +38,73 @@ export function backlogSource(card: StoryMapCard): HandoffSource {
     points: estimatePoints(card.estimate),
     sourceRef: { tool: "story-mapper", id: card.id, doc: SM_ID },
   };
+}
+
+/**
+ * What a send hands the backlog, as the card's link keeps it: the title and
+ * the points (absent when the card has none in points). The card is
+ * "changed since sent" once it no longer matches.
+ */
+export function sentSnapshot(card: StoryMapCard): HandoffSentSnapshot {
+  const { points } = backlogSource(card);
+  return points === undefined ? { title: card.title } : { title: card.title, points };
+}
+
+/**
+ * The card's backlog link when the card's title or points have changed
+ * since it was sent, so its story no longer says what the card says. A link
+ * kept from before snapshots were stored (no `sent`) never counts: what went
+ * is unknown.
+ */
+export function changedSinceSent(card: StoryMapCard): HandoffLink | undefined {
+  const link = liveLink(card.sentTo, ROUTE);
+  if (!link?.sent) return undefined;
+  const now = sentSnapshot(card);
+  return now.title !== link.sent.title || now.points !== link.sent.points ? link : undefined;
+}
+
+/** `links` with the backlog link to `targetId` noting `sent` (none: the note goes). */
+export function withSentSnapshot(
+  links: readonly HandoffLink[] | undefined,
+  targetId: string,
+  sent: HandoffSentSnapshot | undefined
+): HandoffLink[] {
+  return (links ?? []).map((l) => {
+    if (l.route !== ROUTE || l.targetId !== targetId) return l;
+    const next: HandoffLink = { ...l };
+    if (sent) next.sent = sent;
+    else delete next.sent;
+    return next;
+  });
+}
+
+/** Work on the story has started (as lib/sprints/story-status reads it): its points stay. */
+const STARTED: ReadonlySet<StoryStatus> = new Set<StoryStatus>(["in_progress", "review", "done"]);
+
+export interface SentStoryUpdate {
+  /** The story with the card's title, and the card's points unless they stay. */
+  story: Story;
+  /**
+   * Why the story keeps its own points, when they differ from the card's:
+   * its work has started ("started"), or the card has none in points
+   * ("unsized"). Absent: the points match or were written.
+   */
+  pointsKept?: "started" | "unsized";
+}
+
+/**
+ * What "Update story" writes for a card whose story has drifted: the card's
+ * title and points, read as a send reads them. A story already in progress,
+ * in review or done keeps its points (the sprint counted on them); so does
+ * any story when the card has no points to give.
+ */
+export function storyUpdateFromCard(card: StoryMapCard, story: Story): SentStoryUpdate {
+  const fresh = buildBacklogStory(backlogSource(card), story.id);
+  const next: Story = { ...story, title: fresh.title };
+  if (fresh.points === story.points) return { story: next };
+  if (STARTED.has(story.status)) return { story: next, pointsKept: "started" };
+  if (fresh.points === undefined) return { story: next, pointsKept: "unsized" };
+  return { story: { ...next, points: fresh.points } };
 }
 
 /**
@@ -65,7 +136,12 @@ export function sendCards(cards: readonly StoryMapCard[], at: string): Map<strin
   const sent = new Map<string, SentCard>();
   for (const card of cards) {
     sent.set(card.id, {
-      link: { route: ROUTE, targetId: route.send(backlogSource(card)), at },
+      link: {
+        route: ROUTE,
+        targetId: route.send(backlogSource(card)),
+        at,
+        sent: sentSnapshot(card),
+      },
       previous: findLink(card.sentTo, ROUTE),
     });
   }
@@ -92,6 +168,20 @@ export function addedLink(
       !(before ?? []).some((b) => b.route === l.route && b.targetId === l.targetId) &&
       liveLink(after, l.route)?.targetId === l.targetId
   );
+}
+
+/**
+ * `links` as a write leaves them, with a backlog link that write added
+ * noting what `card` held (a send from the card's menu, which records a
+ * plain link).
+ */
+export function withNewSendNoted(
+  card: StoryMapCard,
+  added: HandoffLink | undefined,
+  links: HandoffLink[]
+): HandoffLink[] {
+  if (added?.route !== ROUTE || added.sent) return links;
+  return withSentSnapshot(links, added.targetId, sentSnapshot(card));
 }
 
 /** A card's links with the send recorded. */

@@ -34,10 +34,13 @@ import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   Workspace,
+  Story,
   StoryMap,
+  StoryStatus,
   HandoffLink,
   HandoffRouteId,
 } from "@/lib/stores/workspace-types";
+import { withRefinedPutBack } from "@/lib/sprints/story-status";
 import { SendToMenuItems, preloadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { EditableName } from "@/components/shared/editable-name";
 import { useHistoryLogger, type HistoryLogger } from "@/lib/history/use-history-logger";
@@ -88,12 +91,18 @@ import {
   addedLink,
   backlogSource,
   cardsToSend,
+  changedSinceSent,
   inBacklog,
   linksAfterSend,
   linksAfterUnsend,
   sendCards,
+  sentSnapshot,
+  storyUpdateFromCard,
   unsendCards,
+  withNewSendNoted,
+  withSentSnapshot,
   type SentCard,
+  type SentStoryUpdate,
 } from "./backlog";
 
 /* -------------------------------------------------------------------------- */
@@ -350,7 +359,8 @@ const storyMapApi: Omit<StoryMapState, "steps" | "slices"> = {
 
 /**
  * Record where a card was sent, on the freshest map. Returns the link the
- * write added (a send), or undefined (an Undo).
+ * write added (a send), or undefined (an Undo). A backlog link it adds notes
+ * what the card held, so a later edit shows as "Changed since sent".
  */
 function setCardLinks(
   cardId: string,
@@ -371,7 +381,7 @@ function setCardLinks(
             if (c.id !== cardId) return c;
             const sentTo = update(c.sentTo);
             added = addedLink(c.sentTo, sentTo);
-            return { ...c, sentTo };
+            return { ...c, sentTo: withNewSendNoted(c, added, sentTo) };
           }),
         },
       };
@@ -430,6 +440,86 @@ function sendSliceToBacklog(sliceId: string): number {
     },
   });
   return cards.length;
+}
+
+/** The card with this id, wherever it sits on the freshest map. */
+function findCard(cardId: string): StoryCard | undefined {
+  for (const sl of currentStoryMap().slices) {
+    for (const cards of Object.values(sl.cards)) {
+      const card = cards.find((c) => c.id === cardId);
+      if (card) return card;
+    }
+  }
+  return undefined;
+}
+
+const STARTED_PHRASE: Partial<Record<StoryStatus, string>> = {
+  in_progress: "in progress",
+  review: "in review",
+  done: "done",
+};
+
+/** Why "Update story" left the story's points alone, for its toast. */
+function pointsKeptNote(kept: SentStoryUpdate["pointsKept"], story: Story): string | undefined {
+  if (!kept) return undefined;
+  const points =
+    story.points === undefined ? "Its points stay unset" : `Its ${story.points} points stay`;
+  return kept === "started"
+    ? `${points}: the story is already ${STARTED_PHRASE[story.status] ?? "started"}.`
+    : `${points}: the card has none in points.`;
+}
+
+/**
+ * "Update story" for a card changed since it was sent: its backlog story
+ * takes the card's title and points (not the points of a story whose work
+ * has started), and the link notes what the card holds now. Undo puts the
+ * story's title and points, and the link's note, back. False when the card
+ * no longer differs or its story is gone.
+ */
+function updateSentStory(cardId: string): boolean {
+  const card = findCard(cardId);
+  const link = card && changedSinceSent(card);
+  if (!card || !link) return false;
+  const before = useWorkspaceStore.getState().stories.find((st) => st.id === link.targetId);
+  if (!before) return false;
+  const { story, pointsKept } = storyUpdateFromCard(card, before);
+  const sent = sentSnapshot(card);
+  // The refinedAt the write leaves, for the Undo to take back.
+  let stamp: string | undefined;
+  undoable({
+    label: `Updated “${shortName(story.title)}” in the backlog`,
+    description: pointsKeptNote(pointsKept, before),
+    apply: () => {
+      useWorkspaceStore.getState().upsertStory(story);
+      stamp = useWorkspaceStore.getState().stories.find((st) => st.id === story.id)?.refinedAt;
+      setCardLinks(card.id, (links) => withSentSnapshot(links, link.targetId, sent));
+    },
+    revert: () => {
+      const cur = useWorkspaceStore.getState().stories.find((st) => st.id === before.id);
+      if (cur) {
+        const restored: Story = { ...cur, title: before.title, points: before.points };
+        if (before.points === undefined) delete restored.points;
+        useWorkspaceStore
+          .getState()
+          .upsertStory(withRefinedPutBack(restored, stamp, before.refinedAt));
+      }
+      setCardLinks(card.id, (links) => withSentSnapshot(links, link.targetId, link.sent));
+    },
+  });
+  return true;
+}
+
+/**
+ * "Keep separate" for a card changed since it was sent: the story stays as
+ * it is, and the link notes what the card holds now, so the card stops
+ * asking until it changes again. False when there is nothing to keep apart.
+ */
+function keepSentCardSeparate(cardId: string): boolean {
+  const card = findCard(cardId);
+  const link = card && changedSinceSent(card);
+  if (!card || !link) return false;
+  setCardLinks(card.id, (links) => withSentSnapshot(links, link.targetId, sentSnapshot(card)));
+  return true;
 }
 
 /**
@@ -866,6 +956,7 @@ function DraggableCard({
           <p className="mt-1 text-xs text-sub line-clamp-2 pl-3.5">{card.description}</p>
         )}
         <CardMeta card={card} />
+        <SentDrift card={card} log={log} />
       </div>
 
       {/* Action buttons (top-right) — always visible on coarse pointers. */}
@@ -965,6 +1056,52 @@ function CardMeta({ card }: { card: StoryCard }) {
         </span>
       )}
     </p>
+  );
+}
+
+/**
+ * Under a card sent to the backlog whose title or points changed since:
+ * nothing carried the change to its story, which was made from what was
+ * sent. Update story copies the card over (the points stay on a story
+ * already started); Keep separate leaves the story as it is. Either way the
+ * card stops asking until it changes again.
+ */
+function SentDrift({ card, log }: { card: StoryCard; log: LogFn }) {
+  const link = changedSinceSent(card);
+  if (!link?.sent) return null;
+  const was = link.sent;
+  const choose = (done: boolean, action: string) => {
+    if (done) log(action, { cardId: card.id });
+    focusCardEdit(card.id);
+  };
+  const button =
+    "min-touch-coarse rounded px-1 py-0.5 text-sub underline underline-offset-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+  return (
+    <div className="mt-1 pl-3.5 text-xs">
+      <p className="text-warning">Changed since sent</p>
+      <p className="text-sub">
+        Sent as “{shortName(was.title, 30)}”,{" "}
+        {was.points === undefined ? "no points" : `${was.points} pts`}.
+      </p>
+      <div className="mt-0.5 flex flex-wrap gap-x-1">
+        <button
+          type="button"
+          className={button}
+          onClick={() => choose(updateSentStory(card.id), STORY_MAPPER_ACTIONS.SENT_STORY_UPDATED)}
+        >
+          Update story<span className="sr-only">: {card.title}</span>
+        </button>
+        <button
+          type="button"
+          className={button}
+          onClick={() =>
+            choose(keepSentCardSeparate(card.id), STORY_MAPPER_ACTIONS.SENT_CARD_KEPT_SEPARATE)
+          }
+        >
+          Keep separate<span className="sr-only">: {card.title}</span>
+        </button>
+      </div>
+    </div>
   );
 }
 
