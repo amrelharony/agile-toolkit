@@ -10,7 +10,8 @@
  *
  *   1. list_state     — runbooks + total + scoredCount + avgHygiene.
  *   2. add_runbook    — add a runbook; scores left out stay unscored.
- *   3. score_runbook  — patch freshness/completeness/testedRecently by id.
+ *   3. score_runbook  — patch freshness/completeness/testedRecently by id;
+ *                       null clears a field back to not scored.
  *   4. remove_runbook — delete a runbook by id.
  *
  * Hygiene = (freshness + completeness + (testedRecently ? 5 : 1)) / 3, matching
@@ -122,9 +123,27 @@ registry.register({
 
 const scoreParams = z.object({
   runbookId: z.string(),
-  freshness: z.number().int().min(1).max(5).optional(),
-  completeness: z.number().int().min(1).max(5).optional(),
-  testedRecently: z.boolean().optional(),
+  freshness: z
+    .number()
+    .int()
+    .min(1)
+    .max(5)
+    .nullable()
+    .optional()
+    .describe("1..5, or null to clear it back to not scored."),
+  completeness: z
+    .number()
+    .int()
+    .min(1)
+    .max(5)
+    .nullable()
+    .optional()
+    .describe("1..5, or null to clear it back to not scored."),
+  testedRecently: z
+    .boolean()
+    .nullable()
+    .optional()
+    .describe("true or false, or null to clear it back to not answered."),
 });
 
 // ──────── tool.runbook_scorer.score_runbook ────────
@@ -135,7 +154,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Patch a runbook's freshness/completeness (1..5) and/or testedRecently by id. Returns {updated: false} when the scorecard or runbook id is unknown.",
+    "Patch a runbook's freshness/completeness (1..5) and/or testedRecently by id. A field left out keeps its value; a field set to null is cleared back to not scored (not answered for testedRecently), and the runbook has no hygiene until all three are set again. Returns {updated: false} when the scorecard or runbook id is unknown.",
   paramsSchema: scoreParams,
   handler: async (params) => {
     const next = applyScore(browserDoc(), params);
@@ -198,23 +217,24 @@ function applyScore(
   if (!doc || !doc.runbooks.some((r) => r.id === params.runbookId)) return null;
   return {
     ...doc,
-    runbooks: doc.runbooks.map((r) =>
-      r.id === params.runbookId
-        ? {
-            ...r,
-            ...(params.freshness !== undefined
-              ? { freshness: params.freshness as ScoreValue }
-              : {}),
-            ...(params.completeness !== undefined
-              ? { completeness: params.completeness as ScoreValue }
-              : {}),
-            ...(params.testedRecently !== undefined
-              ? { testedRecently: params.testedRecently }
-              : {}),
-          }
-        : r
-    ),
+    runbooks: doc.runbooks.map((r) => (r.id === params.runbookId ? scored(r, params) : r)),
   };
+}
+
+/**
+ * The runbook with the given answers. Left out keeps a field; null drops it,
+ * so a cleared answer is stored the same as one never given (as the page's
+ * Clear does).
+ */
+function scored(r: Runbook, params: z.infer<typeof scoreParams>): Runbook {
+  const next: Runbook = { ...r };
+  if (params.freshness === null) delete next.freshness;
+  else if (params.freshness !== undefined) next.freshness = params.freshness as ScoreValue;
+  if (params.completeness === null) delete next.completeness;
+  else if (params.completeness !== undefined) next.completeness = params.completeness as ScoreValue;
+  if (params.testedRecently === null) delete next.testedRecently;
+  else if (params.testedRecently !== undefined) next.testedRecently = params.testedRecently;
+  return next;
 }
 
 function applyRemove(doc: RunbookScorer | null, runbookId: string): RunbookScorer | null {
