@@ -63,9 +63,12 @@ describe("generateMoscowPrompts", () => {
   });
 
   it("states the Must budget and the verdict as the page does", () => {
+    // Themes (a Could) has no effort, so 69% is a ceiling, not yet over for sure.
     expect(p.prompt).toContain(
-      "Musts: 69% of the planned effort (11 of 16 points; limit about 60%)."
+      "Musts: at most 69% of the planned effort (11 of 16 points; limit about 60%; 1 Should or Could item not sized)."
     );
+    expect(p.prompt).toContain("so the share can only fall: size it before moving any Musts down.");
+    expect(p.prompt).not.toContain("Move about");
     expect(p.prompt).toContain(`Verdict: ${moscowVerdict(ranked, items)}`);
   });
 

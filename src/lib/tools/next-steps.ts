@@ -155,6 +155,7 @@ import {
   MUST_BUDGET_SHARE,
   moscowEffort,
   mustBudget,
+  settledOver,
 } from "@/lib/prioritization/methods/moscow";
 import { consensusMethods, rankMethodRows } from "@/lib/prioritization/rank";
 import { eisRows, taskView } from "@/app/(tools)/eisenhower/model";
@@ -2675,11 +2676,13 @@ const RULES: Record<string, NextStepRule<object>> = {
       });
       const budget = mustBudget(entries);
       const steps: NextStep[] = [];
-      if (budget.over && budget.share !== null) {
+      // Only when sizing the rest can't bring it under: an unsized Should or
+      // Could would add to the planned effort, never to the Musts'.
+      if (settledOver(budget) && budget.share !== null) {
         steps.push({
           id: "moscow-over-budget",
           label: "Order the Musts with WSJF",
-          detail: `Musts take ${Math.round(budget.share * 100)}% of the planned effort, over the limit of about ${Math.round(MUST_BUDGET_SHARE * 100)}%. Score them with WSJF to see which can drop to Should.`,
+          detail: `Musts take ${budget.bound === "lower" ? "at least " : ""}${Math.round(budget.share * 100)}% of the planned effort, over the limit of about ${Math.round(MUST_BUDGET_SHARE * 100)}%. Score them with WSJF to see which can drop to Should.`,
           href: "/wsjf",
         });
       }

@@ -29,7 +29,12 @@ import {
 } from "@/lib/prioritization/methods/kano";
 import { cd3, latestStart } from "@/lib/prioritization/methods/cost-of-delay";
 import { dueText, eisenhowerQuadrant, urgency } from "@/lib/prioritization/methods/eisenhower";
-import { mustBudget, moscowEffort } from "@/lib/prioritization/methods/moscow";
+import {
+  mustBudget,
+  moscowEffort,
+  settledInside,
+  settledOver,
+} from "@/lib/prioritization/methods/moscow";
 import { tools } from "@/lib/constants/tools";
 
 /**
@@ -312,7 +317,47 @@ describe("MoSCoW", () => {
       { bucket: "should", effort: 2 },
       { bucket: "could", effort: 2 },
     ]);
-    expect(at).toMatchObject({ share: 0.6, over: false, excess: 0 });
+    expect(at).toMatchObject({ share: 0.6, over: false, excess: 0, bound: "final" });
+  });
+
+  it("says which way the unsized planned items can move the share", () => {
+    const sized = [
+      { bucket: "must" as const, effort: 6 },
+      { bucket: "should" as const, effort: 4 },
+      { bucket: "could" as const, effort: 2 },
+      { bucket: "wont" as const, effort: null },
+    ];
+    const bound = (more: { bucket: "must" | "could"; effort: null }[]) =>
+      mustBudget([...sized, ...more]);
+    expect(bound([])).toMatchObject({ unsized: 0, unsizedMusts: 0, bound: "final" });
+    expect(bound([{ bucket: "must", effort: null }])).toMatchObject({
+      unsizedMusts: 1,
+      bound: "lower",
+    });
+    expect(bound([{ bucket: "could", effort: null }])).toMatchObject({
+      unsizedMusts: 0,
+      bound: "upper",
+    });
+    expect(
+      bound([
+        { bucket: "must", effort: null },
+        { bucket: "could", effort: null },
+      ])
+    ).toMatchObject({ unsized: 2, unsizedMusts: 1, bound: "provisional" });
+    // Over stays over only under a floor; inside stays inside only under a ceiling.
+    const bounds = ["final", "lower", "upper", "provisional"] as const;
+    expect(bounds.map((b) => settledOver({ over: true, bound: b }))).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    expect(bounds.map((b) => settledInside({ share: 0.5, over: false, bound: b }))).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
   });
 
   it("takes a linked item's job size as the effort, else the row's own", () => {

@@ -187,15 +187,12 @@ function groupByCategory(rows: readonly PrioritizationItem[], items: readonly Ba
   for (const c of [...MOSCOW_BUCKETS, "unsorted"] as const) {
     grouped[c].sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
   }
-  // Musts with no effort are left out of the share, so while any is, the
-  // share is a floor (the page never calls it inside the limit then).
-  const unsizedMusts = entries.filter(
-    (e) => e.bucket === "must" && (e.effort === null || !Number.isFinite(e.effort) || e.effort < 0)
-  ).length;
+  // The registry's budget, as the page reads it: unsizedMusts and the
+  // share's bound included.
   return {
     ...grouped,
     total: rows.length,
-    budget: { ...mustBudget(entries), unsizedMusts, limit: MUST_BUDGET_SHARE },
+    budget: { ...mustBudget(entries), limit: MUST_BUDGET_SHARE },
   };
 }
 
@@ -213,7 +210,7 @@ registry.register({
   name: "list_items",
   category: "read",
   description:
-    "List all MoSCoW-classified scope items in the workspace, grouped by category: { must, should, could, wont, unsorted, total, budget }. The groups hold the stored rows (not the {values, score, rank} rows other methods list): the bucket is fields.bucket, and a row linked to a backlog item takes it from the item, while fields.effort is the row's own; one with no (or an unknown) bucket is under unsorted, never Must. Each group is sorted by recency (newest first). budget = { mustEffort, plannedEffort, share, over, excess, sized, unsized, unsizedMusts, limit }: Musts should take at most about 60% of the Must+Should+Could effort (a linked item's job size, else the row's effort); share is null below 3 sized items. unsizedMusts counts the Musts with no effort: they're left out of the share, so while it's above 0 the share is a lower bound (with every Must unsized it can't be judged at all). Filtered to framework='moscow' so other prioritization frameworks (WSJF, RICE…) don't leak through.",
+    "List all MoSCoW-classified scope items in the workspace, grouped by category: { must, should, could, wont, unsorted, total, budget }. The groups hold the stored rows (not the {values, score, rank} rows other methods list): the bucket is fields.bucket, and a row linked to a backlog item takes it from the item, while fields.effort is the row's own; one with no (or an unknown) bucket is under unsorted, never Must. Each group is sorted by recency (newest first). budget = { mustEffort, plannedEffort, share, over, excess, sized, unsized, unsizedMusts, bound, limit }: Musts should take at most about 60% of the Must+Should+Could effort (a linked item's job size, else the row's effort); share is null below 3 sized items. The share counts sized items only; unsizedMusts counts the Musts with no effort (with every Must unsized it can't be judged at all). bound says what sizing the rest can do: final (all sized), lower (only Musts unsized: the share can only rise, so over stays over), upper (only Shoulds or Coulds unsized: it can only fall, so inside stays inside), provisional (both: either way). Advise moving Musts down only when over with bound final or lower. Filtered to framework='moscow' so other prioritization frameworks (WSJF, RICE…) don't leak through.",
   paramsSchema: z.object({}),
   handler: async () => listItems(clientStore()),
   mcpHandler: async (_params, ctx) => listItems(serverStore(ctx.userId)),

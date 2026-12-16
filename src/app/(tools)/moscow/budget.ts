@@ -38,14 +38,12 @@ export function effortOf(
 const isSized = (effort: number | null): effort is number =>
   effort !== null && Number.isFinite(effort) && effort >= 0;
 
-/** The Must budget as the page reads it: the registry's, plus the Musts it couldn't count. */
-export interface MoscowPageBudget extends MoscowBudget {
-  /**
-   * Musts with no effort. The share leaves them out, so while any is
-   * unsized it can only rise: the page never calls it inside the limit.
-   */
-  unsizedMusts: number;
-}
+/**
+ * The Must budget as the page reads it: the registry's, with the Musts it
+ * couldn't count (unsizedMusts) and which way the unsized items can move
+ * the share (bound).
+ */
+export type MoscowPageBudget = MoscowBudget;
 
 /**
  * The Must budget over the tool's rows, by the registry's mustBudget (Won't
@@ -56,11 +54,7 @@ export function budgetOf(
   rows: readonly RankedRow[],
   items: readonly BacklogItem[]
 ): MoscowPageBudget {
-  const entries = rows.map((r) => ({ bucket: bucketOf(r), effort: effortOf(r, items).effort }));
-  return {
-    ...mustBudget(entries),
-    unsizedMusts: entries.filter((e) => e.bucket === "must" && !isSized(e.effort)).length,
-  };
+  return mustBudget(rows.map((r) => ({ bucket: bucketOf(r), effort: effortOf(r, items).effort })));
 }
 
 /**
