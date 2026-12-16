@@ -32,15 +32,19 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * Sync is paused from before the first write until the page reloads, so no
  * pull, push or realtime row lands in between. The caller writes
  * localStorage and reloads only when every write went through. On a failure
- * this browser's copy isn't written and sync resumes: after a failure part
- * way, the browser then follows what the account took, and restoring the
- * file again finishes the job.
+ * this browser's copy isn't written, and sync resumes only when nothing
+ * reached the account.
  *
- * Once a restore has gone through, this page never syncs again
- * (syncEngine.holdUntilReload): its copy is older than the account's. So if
- * writing this browser then fails and the file is restored again in the
- * same page, a failure of that second try leaves sync paused too, and says
- * the account still has the earlier restore.
+ * Once any of a restore has reached the account, all of it or part, this
+ * page never syncs again (syncEngine.holdUntilReload): its copy is older
+ * than the account's there. Resumed after a failure part way, it pushed
+ * that older copy back over the part that arrived: an edit still waiting to
+ * be sent went out whole, and a blob whose restored row came back by
+ * realtime as this tab's own was taken as already sent, so the page kept
+ * its old value and sent it with its next edit. Restoring the file again
+ * in the same page finishes the job; a try that fails there leaves sync
+ * paused too, and says the account still has what reached it before.
+ * Any message shown in a page left paused says so (withHeldNote).
  *
  * A blob key the account has and the backup lacks is left alone: the app
  * can't tell what an unloaded tool starts from.
@@ -51,13 +55,28 @@ export const RESTORE_NOT_SYNCING =
 export const RESTORE_UNREADABLE = "Part of this backup can't be read, so nothing was restored.";
 export const RESTORE_NOT_CHANGED =
   "The backup couldn't reach your account, so nothing was restored. Your account and this browser are unchanged. Check your connection and try again.";
-export const RESTORE_PARTLY =
-  "Only part of the backup reached your account. Restore the file again to finish.";
-/** Nothing reached the account, which still has a restore this page made before. */
-export const RESTORE_NOT_RESENT =
-  "The backup couldn't reach your account this time. Your account still has the backup you restored before, but this browser doesn't have it yet. Check your connection, then restore the file again. Until this page reloads, changes made on it won't reach your account.";
+/** Said with every message shown while this page's sync is held until the reload. */
+export const RESTORE_HELD = "Until this page reloads, changes made on it won't reach your account.";
+export const RESTORE_PARTLY = `Only part of the backup reached your account. Restore the file again to finish. ${RESTORE_HELD}`;
+/**
+ * Nothing reached the account this time, which still has what an earlier
+ * try in this page sent: the whole backup, or part of it.
+ */
+export const RESTORE_NOT_RESENT = `The backup couldn't reach your account this time. Your account still has what reached it on an earlier try, but this browser doesn't have it yet. Check your connection, then restore the file again. ${RESTORE_HELD}`;
 
 export type AccountRestoreResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * `message` as a page must show it once a restore has reached the account
+ * and its sync is held until the reload: with RESTORE_HELD after it,
+ * unless it says so already. Whatever goes wrong next there (a broken file
+ * picked for another try, sync not running) replaces the message that
+ * said so, and the owner would lose the warning.
+ */
+export function withHeldNote(message: string): string {
+  if (!syncEngine.isHeldUntilReload() || message.includes(RESTORE_HELD)) return message;
+  return `${message} ${RESTORE_HELD}`;
+}
 
 type Entity = { id: string };
 
@@ -182,8 +201,9 @@ function addBlob(blobs: Map<string, unknown>, storeKey: string, payload: unknown
  * Replace the owner's account with the backup's `keys`. Resolves ok once
  * the account holds the backup; sync then stays paused, and the caller
  * writes this browser's copy and reloads. Otherwise resolves with the error
- * to show, this browser's copy unwritten and sync running again, unless an
- * earlier restore in this page went through: then sync stays paused.
+ * to show, this browser's copy unwritten. Sync runs again only when neither
+ * this try nor an earlier one in this page reached the account; otherwise
+ * it stays paused until the reload.
  *
  * A partial file (made while storage couldn't be read, lib/data/backup.ts)
  * speaks only for the keys it holds: a store whose key it lacks is left
@@ -222,9 +242,10 @@ export async function restoreBackupToAccount(
     if (!source) ownBlob(storeKey);
   });
 
-  // An earlier restore in this page already replaced the account. Its sync
-  // is held for the reload (resume() does nothing), and a failure now leaves
-  // the account with that restore, not unchanged.
+  // An earlier try in this page already reached the account, all of the
+  // backup or part. Its sync is held for the reload (resume() does
+  // nothing), and a failure now leaves the account with what that try
+  // sent, not unchanged.
   const restoredBefore = syncEngine.isHeldUntilReload();
   const resumeSync = () => {
     if (!restoredBefore) syncEngine.resume();
@@ -320,7 +341,10 @@ export async function restoreBackupToAccount(
   } catch (err) {
     // eslint-disable-next-line no-console
     console.warn("[sync] restoring the backup to the account failed", err);
-    resumeSync();
+    // Part of it arrived: this page's copy is older than the account's
+    // there, so it never syncs again, as after a restore that went through.
+    if (changed) syncEngine.holdUntilReload();
+    else resumeSync();
     const error = changed
       ? RESTORE_PARTLY
       : restoredBefore

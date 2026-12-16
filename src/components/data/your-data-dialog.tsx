@@ -20,7 +20,7 @@ import { downloadBackup } from "@/lib/data/download-backup";
 import { useLastBackupAt } from "@/lib/data/use-last-backup";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { useVisitorDataPending } from "@/lib/sync/owner-sync-gate";
-import { restoreBackupToAccount } from "@/lib/sync/restore-account";
+import { RESTORE_HELD, restoreBackupToAccount, withHeldNote } from "@/lib/sync/restore-account";
 import { visitorRoomsEnabled } from "@/lib/realtime/visitor-rooms";
 import {
   YOUR_DATA_AI,
@@ -55,8 +55,7 @@ const RESTORE_UNCONFIRMED =
 const RESTORE_SYNC_PAUSED =
   "Cloud sync is paused until you choose what to do with work created while signed out, so nothing was restored.";
 /** The account took the backup, then writing this browser failed (storage full, most likely). */
-const RESTORE_BROWSER_FAILED =
-  "Your account has the backup now, but this browser couldn't save it, perhaps because its storage is full. Free up space, then restore the file again. Until this page reloads, changes made on it won't reach your account.";
+const RESTORE_BROWSER_FAILED = `Your account has the backup now, but this browser couldn't save it, perhaps because its storage is full. Free up space, then restore the file again. ${RESTORE_HELD}`;
 
 /** Write the backup into this browser, tell other tabs, and reload. */
 function replaceHere(backup: BackupFileV1): void {
@@ -143,6 +142,9 @@ export function YourDataDialog({
   const downloaded = isFlashing();
   const [pending, setPending] = useState<BackupFileV1 | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Once a restore reached the account and this page's sync is held until
+  // the reload, every message here says so (withHeldNote).
+  const showError = (message: string) => setError(withHeldNote(message));
   // The owner's restore, while the account takes the backup.
   const [restoring, setRestoring] = useState(false);
 
@@ -176,16 +178,16 @@ export function YourDataDialog({
     setError(null);
     const result = parseBackup(await file.text());
     if (!result.ok) {
-      setError(result.error);
+      showError(result.error);
       return;
     }
     if (!isOwner && !visitor) {
-      setError(RESTORE_UNCONFIRMED);
+      showError(RESTORE_UNCONFIRMED);
       return;
     }
     // Said before the confirmation, which promises to replace the account.
     if (isOwner && syncPending) {
-      setError(RESTORE_SYNC_PAUSED);
+      showError(RESTORE_SYNC_PAUSED);
       return;
     }
     setPending(result.backup);
@@ -193,10 +195,11 @@ export function YourDataDialog({
 
   /** The owner's restore stopped: say why here, and in a toast if the dialog was closed meanwhile. */
   const failed = (message: string) => {
+    const text = withHeldNote(message);
     setRestoring(false);
-    setError(message);
+    setError(text);
     if (!shownRef.current) {
-      toast.error("Restoring the backup didn't finish", { description: message });
+      toast.error("Restoring the backup didn't finish", { description: text });
     }
   };
 
@@ -204,7 +207,7 @@ export function YourDataDialog({
     if (!pending) return;
     const backup = pending;
     if (!isOwner && !visitor) {
-      setError(RESTORE_UNCONFIRMED);
+      showError(RESTORE_UNCONFIRMED);
       return;
     }
     if (!isOwner) {
@@ -213,7 +216,7 @@ export function YourDataDialog({
     }
     // Checked again: sync may have started waiting on that answer since the file was picked.
     if (syncPending) {
-      setError(RESTORE_SYNC_PAUSED);
+      showError(RESTORE_SYNC_PAUSED);
       return;
     }
     // The owner's account takes the backup first, and this browser only
