@@ -10,7 +10,10 @@
  * `power.prop.test` (pooled under the null, the other tail ignored), so
  * 10% → 12% at 95% and 80% power needs 3,841 a version. A one-sided plan
  * reads the one-sided p for "B is better", with its intervals two-sided at
- * 1 − 2α, so the interval and the p value always agree.
+ * 1 − 2α, so an interval's lower end is the one-sided bound at the same α.
+ * The p value (the pooled z test) and the intervals (Newcombe's, Katz's)
+ * are different methods: they agree away from α, but near it they can fall
+ * either side (a p just below α beside an interval that still reaches 0).
  *
  * Pure: imports only the normal distribution.
  */
