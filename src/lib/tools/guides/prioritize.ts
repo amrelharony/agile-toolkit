@@ -430,7 +430,7 @@ export const GUIDES: ToolGuide[] = [
       "Observe: write down what's happening, the facts and signals.",
       "Orient: what does it mean? Note the context, your assumptions and possible biases.",
       "Decide: write the call you're making. Act: record what you did and the outcome.",
-      "Mark the cycle complete with the tick, then start a new cycle with what you learned.",
+      "Mark the cycle complete with the tick; it then shows Completed and the date, and Reopen takes it back. Start a new cycle with what you learned.",
     ],
     tips: [
       "Orient is the heart of the loop. It's where you challenge your assumptions.",

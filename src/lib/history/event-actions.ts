@@ -1145,6 +1145,7 @@ export const OODA_ACTIONS = {
   CYCLE_REMOVED: "cycle_removed",
   STAGE_UPDATED: "stage_updated",
   CYCLE_COMPLETED: "cycle_completed", // milestone
+  CYCLE_REOPENED: "cycle_reopened",
   OODA_RESET: "ooda_reset",
 } as const;
 
