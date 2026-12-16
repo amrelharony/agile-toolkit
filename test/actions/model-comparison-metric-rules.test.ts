@@ -3,8 +3,8 @@
  * FLOW-07, T091; lib/metrics/model-entry), in the tab and over MCP:
  *
  *   - list_state never picks a value that breaks a rule (a negative price or
- *     p50, an eval score over 1, a p50 above its p95) and names those rows
- *     in `invalid`;
+ *     p50, an eval score over 1, a p50 above its p95), nor a p50 whose p95
+ *     breaks its own rule, and names those rows in `invalid`;
  *   - add_model refuses eval > 1 and a p95 below its p50, as it already
  *     refused negatives, with the page's messages;
  *   - workspace.model.create refuses any value that breaks a rule, and
@@ -131,6 +131,27 @@ describe("tool.model_comparison.list_state — picks only values that keep their
     list.mockResolvedValue([slow, outlier, good]);
     check((await listState.mcpHandler!({}, mcp())) as Summary);
     expect(list).toHaveBeenCalledWith("u", "workspace:model");
+  });
+
+  it("never picks as fastest a p50 whose p95 breaks its own rule, in the tab and over MCP", async () => {
+    // -5 is below 100 too: the p50 isn't picked, though only the p95 is named.
+    const negP95: ModelEntry = {
+      ...good,
+      id: "neg",
+      name: "NegP95",
+      latencyP50Ms: 100,
+      latencyP95Ms: -5,
+    };
+    const expectPicks = (r: Summary) => {
+      expect(r.fastestP50).toEqual({ name: "Good", value: 300 });
+      expect(r.invalid).toEqual([
+        { id: "neg", name: "NegP95", problems: { latencyP95Ms: "Use 0 or more." } },
+      ]);
+    };
+    useWorkspaceStore.setState({ models: [negP95, good] });
+    expectPicks((await listState.handler({}, tab())) as Summary);
+    list.mockResolvedValue([negP95, good]);
+    expectPicks((await listState.mcpHandler!({}, mcp())) as Summary);
   });
 
   it("answers an empty invalid list when every row keeps the rules", async () => {
@@ -299,5 +320,10 @@ describe("docs/MCP-AGENTS.md says so", () => {
     // A p95 below its p50: both named in invalid, the changed one in an update.
     expect(text).toContain("under both `latencyP50Ms` and `latencyP95Ms`");
     expect(text).toContain("on the latency the patch changed");
+    // A p95 that breaks its own rule keeps its p50 out of fastestP50 too.
+    expect(text).toContain("a p50 is never the fastest while its p95 breaks a rule");
+    expect(listState.description).toContain(
+      "a p50 is never the fastest while its p95 breaks a rule"
+    );
   });
 });

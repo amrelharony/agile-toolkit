@@ -52,7 +52,8 @@ const ws = () => useWorkspaceStore.getState();
 
 /** Name of the entry minimising (or maximising) a metric, considering ONLY
  *  entries where the metric is defined and its value keeps its rule (a
- *  negative price, an eval score over 1 or a p50 above its p95 never wins).
+ *  negative price, an eval score over 1 or a p50 above its p95 never wins,
+ *  nor a p50 whose p95 breaks its own rule, see rankableMetric).
  *  Returns null when none carry it — so the agent never sees a misleading
  *  "cheapest: <model with no price>". */
 function pick(
@@ -73,7 +74,9 @@ function pick(
 
 /** Rows with a measurement that breaks its rule (stored before the rules,
  *  or imported): left out of the picks for that measurement, named here.
- *  A p95 below its p50 names both, as both are left out of the picks. */
+ *  A p95 below its p50 names both, as both are left out of the picks. A
+ *  p95 that breaks its own rule is named alone, though its p50 is left out
+ *  of the picks too. */
 function invalidRows(
   items: ModelEntry[]
 ): { id: string; name: string; problems: ModelMetricProblems }[] {
@@ -113,7 +116,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List all models with comparison summary. Returns {total, byStatus, byVendor, cheapestInput, fastestP50, highestEval, largestContext, invalid, items}. Each pick is {name, value} computed only over models carrying that metric with a value its rule takes (prices and latencies 0 or more, context a whole number above 0, evalScore 0 to 1, p95 at least p50), or null when none do. invalid lists the rows that break a rule, {id, name, problems: {field: message}}, a p95 below its p50 under both latencyP50Ms and latencyP95Ms since either may be the wrong one; they stay in items but never win a pick on a value that breaks one.",
+    "List all models with comparison summary. Returns {total, byStatus, byVendor, cheapestInput, fastestP50, highestEval, largestContext, invalid, items}. Each pick is {name, value} computed only over models carrying that metric with a value its rule takes (prices and latencies 0 or more, context a whole number above 0, evalScore 0 to 1, p95 at least p50), or null when none do; a p50 is never the fastest while its p95 breaks a rule (below it, below 0 or not a number). invalid lists the rows that break a rule, {id, name, problems: {field: message}}, a p95 below its p50 under both latencyP50Ms and latencyP95Ms since either may be the wrong one; they stay in items but never win a pick on a value that breaks one.",
   paramsSchema: z.object({}),
   handler: async () => summarize(ws().models ?? []),
   mcpHandler: async (_params, ctx) => {

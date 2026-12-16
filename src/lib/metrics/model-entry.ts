@@ -115,10 +115,15 @@ export function modelRowProblems(m: ModelMetrics): ModelMetricProblems {
 
 /**
  * A row's `field` as a ranking may use it: undefined when it isn't measured
- * or breaks its rule. A p50 and p95 out of order are both left out.
+ * or breaks its rule. A p50 and p95 out of order are both left out, and so
+ * is a p50 whose p95 breaks its own rule (below 0, or not a number), though
+ * only the p95 is named then: the order can't be checked against it, so the
+ * p50 is never the fastest on a p95 that may be below it.
  */
 export function rankableMetric(m: ModelEntry, field: ModelMetricField): number | undefined {
-  if (modelRowProblems(m)[field]) return undefined;
+  const problems = modelRowProblems(m);
+  if (problems[field]) return undefined;
+  if (field === "latencyP50Ms" && problems.latencyP95Ms) return undefined;
   const v = m[field];
   return typeof v === "number" ? v : undefined;
 }

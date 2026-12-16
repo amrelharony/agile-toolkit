@@ -152,6 +152,19 @@ describe("a Model Comparison row's measurements", () => {
     expect(rankableMetric(row(), "evalScore")).toBeUndefined();
   });
 
+  it("doesn't rank a p50 whose p95 breaks its own rule, though only the p95 is named", () => {
+    // A p95 of -5 is below a p50 of 100 too, so that p50 is never the fastest.
+    const negative = row({ latencyP50Ms: 100, latencyP95Ms: -5 });
+    expect(modelRowProblems(negative)).toEqual({ latencyP95Ms: "Use 0 or more." });
+    expect(rankableMetric(negative, "latencyP50Ms")).toBeUndefined();
+    // Nor one whose p95 isn't a number (an import).
+    const text = row({ latencyP50Ms: 100, latencyP95Ms: "fast" as unknown as number });
+    expect(modelRowProblems(text)).toEqual({ latencyP95Ms: NOT_A_NUMBER });
+    expect(rankableMetric(text, "latencyP50Ms")).toBeUndefined();
+    // A p95 that isn't measured leaves the p50 ranked.
+    expect(rankableMetric(row({ latencyP50Ms: 100 }), "latencyP50Ms")).toBe(100);
+  });
+
   it("judges a create on every value and an update on the values it changes", () => {
     const legacy = row({ inputCostPer1k: -0.012, latencyP50Ms: 400, latencyP95Ms: 290 });
     expect(Object.keys(modelWriteProblems(legacy))).toEqual(["inputCostPer1k", "latencyP95Ms"]);
