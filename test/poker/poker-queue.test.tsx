@@ -9,12 +9,14 @@ import type { HandoffLink, StoryMap } from "@/lib/stores/workspace-types";
  * Planning Poker's queue in the UI: the lobby shows how many stories other
  * tools queued and can start a session with them, the host can add stories
  * queued later, and accepting an estimate writes it back to the Story Mapper
- * card. A guest's screen has neither control.
+ * card or the workspace story, and says where, or why it couldn't (audit
+ * FLOW-06). A guest's screen has neither control.
  */
 
 const h = vi.hoisted(() => ({
   auth: null as Partial<AuthContextValue> | null,
   success: [] as { message: unknown; opts?: { description?: unknown } }[],
+  warning: [] as { message: unknown; opts?: { description?: unknown } }[],
 }));
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -46,7 +48,10 @@ vi.mock("@/lib/utils/toast", () => {
     },
     error: none,
     info: none,
-    warning: none,
+    warning: (message: unknown, opts?: { description?: unknown }) => {
+      h.warning.push({ message, opts });
+      return 1;
+    },
     message: none,
     loading: none,
     dismiss: () => {},
@@ -134,6 +139,7 @@ beforeEach(() => {
   // A visitor: a browser-only session, so no Realtime channel is needed.
   h.auth = { status: "anonymous", user: null };
   h.success = [];
+  h.warning = [];
   window.localStorage.clear();
   useWorkspaceStore.setState({ storyMaps: [storyMap()], pokerEstimationLogs: [] });
 });
@@ -190,6 +196,46 @@ describe("Planning Poker lobby queue", () => {
     expect(card("c1")?.estimate).toBeUndefined();
     expect(h.success).toEqual([
       { message: "Saved 8 as the story's points", opts: { description: "“Refund”" } },
+    ]);
+    expect(h.warning).toEqual([]);
+  });
+
+  it("says a size accepted for a workspace story isn't its points, and it still needs some", () => {
+    useWorkspaceStore.setState({
+      stories: [{ id: "st-refund", title: "Refund", status: "todo", sprintId: "sp1" }],
+    });
+    pokerQueueRoute.send(storyQueueSource({ id: "st-refund", title: "Refund" }));
+    render(<PlanningPokerClient />);
+    fireEvent.click(screen.getByRole("button", { name: "T-Shirt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start with the queue" }));
+
+    voteRevealAccept("M");
+    // No points invented, and the story has left the queue: the host is told.
+    expect(ws().stories[0].points).toBeUndefined();
+    expect(queue()).toEqual([]);
+    expect(h.success).toEqual([]);
+    expect(h.warning).toEqual([
+      {
+        message: "Agreed M: “Refund” still needs points",
+        opts: { description: "Only a number can become a story's points." },
+      },
+    ]);
+  });
+
+  it("says nothing was saved when the card was deleted before Accept", () => {
+    queueCard("c1", "Search products");
+    render(<PlanningPokerClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Start with the queue" }));
+    act(() => useWorkspaceStore.setState({ storyMaps: [] }));
+
+    voteRevealAccept("5");
+    expect(queue()).toEqual([]);
+    expect(h.success).toEqual([]);
+    expect(h.warning).toEqual([
+      {
+        message: "Agreed 5, but “Search products” is gone",
+        opts: { description: "Nothing was saved where it came from." },
+      },
     ]);
   });
 

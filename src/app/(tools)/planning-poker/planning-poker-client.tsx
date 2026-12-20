@@ -392,10 +392,11 @@ export function PlanningPokerClient() {
 
   // The host accepted an estimate. A story pulled from this browser's queue
   // gets it written back to where it came from (a story-map card, or a
-  // workspace story's points); any other story is ignored.
+  // workspace story's points), and the host is told where, or why not;
+  // any other story is ignored.
   const handleEstimateAccepted = (storyId: string, value: string, votes: string[]) => {
     if (!session) return;
-    const { item, written } = writeBackPokerEstimate({
+    const { item, written, reason } = writeBackPokerEstimate({
       sessionStoryId: storyId,
       value,
       scaleType: session.scaleType,
@@ -410,6 +411,22 @@ export function PlanningPokerClient() {
       toast.success(`Saved ${value} ${where}`, {
         description: `“${shortName(item.title)}”`,
       });
+    } else if (item && reason) {
+      // Not written back, though the story has left the queue: say why. A
+      // T-shirt size or word card can't be a story's points; a card or story
+      // deleted meanwhile has nowhere to take it.
+      const name = `“${shortName(item.title)}”`;
+      const notPoints = reason === "not-points";
+      toast.warning(
+        notPoints
+          ? `Agreed ${value}: ${name} still needs points`
+          : `Agreed ${value}, but ${name} is gone`,
+        {
+          description: notPoints
+            ? "Only a number can become a story's points."
+            : "Nothing was saved where it came from.",
+        }
+      );
     }
     // A story a round without a meeting sent here ("Talk about it live")
     // is agreed on that round too, as its own Accept would: a queue story's

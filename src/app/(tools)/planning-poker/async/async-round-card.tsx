@@ -62,9 +62,29 @@ import {
   roundById,
   saveRound,
   shortTitle,
+  type AcceptResult,
 } from "./round-actions";
 
 type Log = (action: string, payload?: Record<string, unknown>) => void;
+
+/**
+ * The status line after Accept. A queue story's estimate goes back where it
+ * came from; when it can't (a size isn't points, or the card or story is
+ * gone), the line says so, since the story has left the queue all the same.
+ */
+function acceptedLine(done: AcceptResult, value: string, storyTitle: string): string {
+  if (done.via === "queue") {
+    const name = shortTitle(done.title);
+    if (done.written) return `Saved ${value} on “${name}” where it came from.`;
+    if (done.reason === "not-points") {
+      return `Agreed ${value} for “${name}”, which still needs points: only a number can become them.`;
+    }
+    if (done.reason === "source-gone") {
+      return `Agreed ${value} for “${name}”, but it's gone, so nothing was saved where it came from.`;
+    }
+  }
+  return `Agreed ${value} for “${shortTitle(storyTitle)}”.`;
+}
 
 /** A session "Talk about it live" opens. */
 export interface AsyncLiveStart {
@@ -690,11 +710,7 @@ function RevealedRound({
       value,
       via: "async",
     });
-    say(
-      done.via === "queue" && done.written
-        ? `Saved ${value} on “${shortTitle(done.title)}” where it came from.`
-        : `Agreed ${value} for “${shortTitle(result.story.title)}”.`
-    );
+    say(acceptedLine(done, value, result.story.title));
   };
 
   const flag = (storyId: string, discuss: boolean) => {

@@ -38,6 +38,7 @@ describe("poker write-back to stories", () => {
     const sessionStoryId = queueAndTake();
     const result = writeBackPokerEstimate({ sessionStoryId, value: "5", scaleType: "fibonacci" });
     expect(result.written).toBe(true);
+    expect(result.reason).toBeUndefined();
     expect(ws().stories[0].points).toBe(5);
     expect(log()?.queue ?? []).toHaveLength(0);
     expect(log()?.estimates[0]).toMatchObject({
@@ -49,20 +50,34 @@ describe("poker write-back to stories", () => {
     });
   });
 
-  it("logs a non-numeric estimate without inventing points", () => {
+  it("logs a non-numeric estimate without inventing points, and says it isn't points", () => {
     const sessionStoryId = queueAndTake();
     const result = writeBackPokerEstimate({ sessionStoryId, value: "M", scaleType: "tshirt" });
     expect(result.written).toBe(false);
+    // The page tells the host the story still needs points: it has left the queue.
+    expect(result.reason).toBe("not-points");
     expect(ws().stories[0].points).toBeUndefined();
     expect(log()?.estimates[0]?.finalEstimate).toBe("M");
+    expect(log()?.queue ?? []).toHaveLength(0);
   });
 
-  it("does nothing when the story is gone", () => {
+  it("writes nothing when the story is gone, but still logs the estimate and clears the queue", () => {
     const sessionStoryId = queueAndTake();
     useWorkspaceStore.setState({ stories: [] });
-    expect(
-      writeBackPokerEstimate({ sessionStoryId, value: "3", scaleType: "fibonacci" }).written
-    ).toBe(false);
+    const result = writeBackPokerEstimate({ sessionStoryId, value: "3", scaleType: "fibonacci" });
+    expect(result).toMatchObject({ written: false, reason: "source-gone" });
+    expect(result.item?.sourceRef).toEqual({ tool: "story", id: "st1" });
+    expect(log()?.estimates.map((e) => e.finalEstimate)).toEqual(["3"]);
+    expect(log()?.queue ?? []).toHaveLength(0);
+  });
+
+  it("says the story is gone even for a value that isn't points", () => {
+    // There is no story left to need points.
+    const sessionStoryId = queueAndTake();
+    useWorkspaceStore.setState({ stories: [] });
+    expect(writeBackPokerEstimate({ sessionStoryId, value: "M", scaleType: "tshirt" }).reason).toBe(
+      "source-gone"
+    );
   });
 });
 
