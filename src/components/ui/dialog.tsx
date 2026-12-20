@@ -54,6 +54,7 @@ interface DialogContentProps extends React.ComponentPropsWithoutRef<
 
 /** What holds focus as a dialog opens: an element on the page, never <body>. */
 function heldFocus(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
   const el = document.activeElement;
   return el instanceof HTMLElement && el !== document.body ? el : null;
 }
@@ -88,27 +89,37 @@ function returnFocusTo(opener: HTMLElement | null): boolean {
  * panel), so focus fell to <body> and the next Tab started again at "Skip to
  * content". A caller's own onCloseAutoFocus goes first: one that places
  * focus, or prevents the default, keeps the say. On a touch screen a text
- * field isn't refocused, which would raise the keyboard.
+ * field isn't refocused, which would raise the keyboard. This holds for a box
+ * with an autoFocus child too (ConfirmDialog's Cancel), as the opener is taken
+ * when the box first renders, before that child takes focus.
  */
 const ReturningContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
 >(({ onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
-  // Set on each open; not cleared on close, as React's development double
-  // mount closes the first mount after the second one has opened.
-  const opener = React.useRef<HTMLElement | null>(null);
+  // Taken at the first render, while focus is still on the opener. React
+  // focuses an autoFocus child as it commits the box, before Radix's open
+  // autofocus, which then doesn't fire at all. The box mounts afresh on each
+  // open, and React's development double mount keeps this state.
+  const [opener] = React.useState(heldFocus);
+  // Radix's open autofocus, for when nothing held focus at the first render.
+  // Not cleared on close, as the development double mount closes the first
+  // mount after the second one has opened.
+  const lateOpener = React.useRef<HTMLElement | null>(null);
   return (
     <DialogPrimitive.Content
       ref={ref}
       {...props}
       onOpenAutoFocus={(e) => {
-        // Radix fires this before it moves focus in, so focus is still on the opener.
-        opener.current = heldFocus();
+        // Radix fires this before it moves focus in.
+        lateOpener.current = heldFocus();
         onOpenAutoFocus?.(e);
       }}
       onCloseAutoFocus={(e) => {
         onCloseAutoFocus?.(e);
-        if (!e.defaultPrevented && returnFocusTo(opener.current)) e.preventDefault();
+        if (!e.defaultPrevented && returnFocusTo(opener ?? lateOpener.current)) {
+          e.preventDefault();
+        }
       }}
     />
   );

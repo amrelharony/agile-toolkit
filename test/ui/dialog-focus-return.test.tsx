@@ -5,11 +5,16 @@
  * <body> and the next Tab started again at "Skip to content". DialogContent
  * now sends it back to what held it when the dialog opened, unless the caller
  * placed it, the opener is gone, or it is a text field on a touch screen.
+ * That holds too for a dialog whose content focuses a child with autoFocus
+ * (ConfirmDialog's Cancel): React focuses it as the box commits, so Radix's
+ * open autofocus never fires there, and the opener is taken as the box first
+ * renders instead.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { useState, type ComponentProps } from "react";
+import { StrictMode, useState, type ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 const matchMediaBefore = window.matchMedia;
 
@@ -153,6 +158,108 @@ describe("DialogContent: focus after closing", () => {
     render(<Host />);
     const opener = screen.getByRole("button", { name: "Open settings" });
     await openFrom(opener);
+    await closeWithEscape();
+    expect(document.activeElement).toBe(opener);
+  });
+});
+
+/** ConfirmDialog opened from state, as its callers do. Its Cancel has autoFocus. */
+function ConfirmHost() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <a href="#main">Skip to content</a>
+      <button type="button" onClick={() => setOpen(true)}>
+        Clear board
+      </button>
+      <button type="button">Elsewhere</button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Clear this board?"
+        confirmLabel="Clear"
+        onConfirm={() => {}}
+      />
+    </>
+  );
+}
+
+async function openConfirm() {
+  const opener = screen.getByRole("button", { name: "Clear board" });
+  opener.focus();
+  fireEvent.click(opener, { detail: 0 });
+  await screen.findByRole("dialog", { name: "Clear this board?" });
+  // React's autoFocus, not Radix, put focus here.
+  expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+  return opener;
+}
+
+describe("DialogContent: focus after closing a dialog that autofocuses a child", () => {
+  it("goes back to the opener after Escape", async () => {
+    render(<ConfirmHost />);
+    const opener = await openConfirm();
+    await closeWithEscape();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("goes back to the opener after Cancel", async () => {
+    render(<ConfirmHost />);
+    const opener = await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await settle();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("goes back to the opener after the action, and again on a second open", async () => {
+    render(<ConfirmHost />);
+    let opener = await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await settle();
+    expect(document.activeElement).toBe(opener);
+
+    screen.getByRole("button", { name: "Elsewhere" }).focus();
+    opener = await openConfirm();
+    await closeWithEscape();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("goes back to the opener under React's development double mount", async () => {
+    render(
+      <StrictMode>
+        <ConfirmHost />
+      </StrictMode>
+    );
+    const opener = await openConfirm();
+    await closeWithEscape();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("goes back to the opener of a plain DialogContent with an autoFocus field", async () => {
+    function AutoHost() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Rename
+          </button>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent aria-describedby={undefined}>
+              <DialogTitle>Rename</DialogTitle>
+              <input aria-label="First" />
+              <input aria-label="New name" autoFocus />
+            </DialogContent>
+          </Dialog>
+        </>
+      );
+    }
+    render(<AutoHost />);
+    const opener = screen.getByRole("button", { name: "Rename" });
+    opener.focus();
+    fireEvent.click(opener, { detail: 0 });
+    await screen.findByRole("dialog", { name: "Rename" });
+    expect(screen.getByRole("textbox", { name: "New name" })).toHaveFocus();
     await closeWithEscape();
     expect(document.activeElement).toBe(opener);
   });
