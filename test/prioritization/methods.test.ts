@@ -344,6 +344,33 @@ describe("MoSCoW", () => {
         { bucket: "could", effort: null },
       ])
     ).toMatchObject({ unsized: 2, unsizedMusts: 1, bound: "provisional" });
+    // A ceiling at 0% (no Must effort) or a floor at 100% (all of it Must) can't move.
+    const others = [
+      { bucket: "should" as const, effort: 4 },
+      { bucket: "could" as const, effort: 2 },
+      { bucket: "must" as const, effort: 0 },
+    ];
+    expect(mustBudget([...others, { bucket: "could", effort: null }])).toMatchObject({
+      share: 0,
+      bound: "final",
+    });
+    expect(mustBudget([...others, { bucket: "must", effort: null }])).toMatchObject({
+      share: 0,
+      bound: "lower",
+    });
+    const musts = [
+      { bucket: "must" as const, effort: 4 },
+      { bucket: "must" as const, effort: 2 },
+      { bucket: "should" as const, effort: 0 },
+    ];
+    expect(mustBudget([...musts, { bucket: "must", effort: null }])).toMatchObject({
+      share: 1,
+      bound: "final",
+    });
+    expect(mustBudget([...musts, { bucket: "could", effort: null }])).toMatchObject({
+      share: 1,
+      bound: "upper",
+    });
     // Over stays over only under a floor; inside stays inside only under a ceiling.
     const bounds = ["final", "lower", "upper", "provisional"] as const;
     expect(bounds.map((b) => settledOver({ over: true, bound: b }))).toEqual([

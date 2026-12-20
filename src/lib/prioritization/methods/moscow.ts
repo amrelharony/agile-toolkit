@@ -166,11 +166,13 @@ export interface MoscowBudget {
 }
 
 /**
- * What sizing the rest can do to the share. final: every planned item is
- * sized, so the share is the share. lower: only Musts lack an effort, so
- * sizing them can only raise it (a floor). upper: only Shoulds or Coulds
- * do, so it can only fall (a ceiling). provisional: both do, so it could
- * go either way.
+ * What sizing the rest can do to the share. final: nothing; every planned
+ * item is sized, or the share already sits where the unsized ones would
+ * push it (0% with no Must effort and only Shoulds or Coulds unsized, 100%
+ * with only Musts unsized and all the sized effort theirs). lower: only
+ * Musts lack an effort, so sizing them can only raise it (a floor). upper:
+ * only Shoulds or Coulds do, so it can only fall (a ceiling). provisional:
+ * both do, so it could go either way.
  */
 export type MustBudgetBound = "final" | "lower" | "upper" | "provisional";
 
@@ -208,6 +210,11 @@ export function mustBudget(entries: readonly MoscowBudgetEntry[]): MoscowBudget 
   const share =
     sized >= MUST_BUDGET_MIN_SIZED && plannedEffort > 0 ? mustEffort / plannedEffort : null;
   const excess = share === null ? 0 : Math.max(0, mustEffort - MUST_BUDGET_SHARE * plannedEffort);
+  const others = unsized - unsizedMusts;
+  // A ceiling at 0% or a floor at 100% can't move: the share is final.
+  const pinned =
+    (unsizedMusts === 0 && mustEffort === 0) ||
+    (others === 0 && plannedEffort > 0 && mustEffort === plannedEffort);
   return {
     mustEffort,
     plannedEffort,
@@ -218,9 +225,9 @@ export function mustBudget(entries: readonly MoscowBudgetEntry[]): MoscowBudget 
     unsized,
     unsizedMusts,
     bound:
-      unsized === 0
+      unsized === 0 || pinned
         ? "final"
-        : unsizedMusts === unsized
+        : others === 0
           ? "lower"
           : unsizedMusts === 0
             ? "upper"

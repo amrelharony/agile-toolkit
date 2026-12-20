@@ -371,6 +371,49 @@ describe("MoSCoW Must budget", () => {
     );
   });
 
+  it("gives a share that can't move as it is: 0% with no Musts, 100% with only Musts", () => {
+    // No Must effort and only a Should unsized: sizing it leaves the share at 0%.
+    const none = [
+      sized("s", "should", 3),
+      sized("c1", "could", 2),
+      sized("c2", "could", 2),
+      sized("s2", "should"),
+    ];
+    expect(budgetOf(rankMethodRows("moscow", none), [])).toMatchObject({
+      share: 0,
+      unsized: 1,
+      bound: "final",
+    });
+    useWorkspaceStore.setState({ prioritizations: none });
+    const { unmount } = render(<MoscowClient />);
+    expect(
+      screen.getByText("4 items: 2 Should and 2 Could. No Musts yet: the whole plan can bend.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("meter")).toHaveAttribute("aria-valuetext", "0%, limit about 60%");
+    expect(
+      screen.getByText(
+        "Musts: 0% of the planned effort (0 of 7 points; limit about 60%; 1 Should or Could item not sized)."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/at most/i)).toBeNull();
+    unmount();
+    // Only Musts, one unsized: sizing it leaves the share at 100%.
+    const all = [
+      sized("m1", "must", 3),
+      sized("m2", "must", 2),
+      sized("m3", "must", 2),
+      sized("m4", "must"),
+    ];
+    expect(budgetOf(rankMethodRows("moscow", all), [])).toMatchObject({
+      share: 1,
+      unsizedMusts: 1,
+      bound: "final",
+    });
+    expect(toMarkdown(rankMethodRows("moscow", all), [])).toContain(
+      "Musts: 100% of the planned effort (7 of 7 points; limit about 60%; 1 more Must not sized)."
+    );
+  });
+
   it("points a linked unsized item to the Prioritizer and an unlinked one to Edit", () => {
     const item: BacklogItem = {
       id: "b1",
