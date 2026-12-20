@@ -52,11 +52,12 @@ export function ServiceWorker() {
 
 /**
  * Names pages the worker never saw, once it is active, with the site's static
- * files the page has loaded; the worker saves each one it has no copy of
- * (public/sw.js, "Pages this worker never saw"). Those are the page loaded
- * before any worker controlled it (the first visit, as the worker is
- * registered after load; a reload that skips it), and every page reached by
- * an in-app link, which arrives as an RSC fetch rather than a page load. A
+ * files the page has loaded; the worker saves each one it has no copy of, or
+ * only a week-old one (public/sw.js, "Pages this worker never saw"). Those
+ * are the page loaded before any worker controlled it (the first visit, as
+ * the worker is registered after load; a reload that skips it), and every
+ * page reached by an in-app link, which arrives as an RSC fetch rather than
+ * a page load. A
  * page the worker controlled as it loaded was saved then. The query counts
  * because stories are /comics?ep=N.
  */

@@ -10,7 +10,8 @@
  *    same page; failing that, a small offline page.
  *  - A page the app names in a message (the first one opened, and those
  *    reached by in-app links): fetched and saved with its files if no copy
- *    of it is (see "Pages this worker never saw" below).
+ *    of it is, or its copy is a week old (see "Pages this worker never saw"
+ *    below).
  *  - Everything else (API, auth, Supabase, AI providers, RSC fetches, the
  *    mascot sheet) is left to the network and the browser's HTTP cache.
  *
@@ -283,13 +284,20 @@ async function handleNavigation(event) {
  * fetch, which isn't a page load, so it isn't saved either (see the fetch
  * listener). Once this worker is active, the app names each such page in a
  * message (components/pwa/service-worker.tsx), with the site's static files
- * the page has loaded. A page with no saved copy is then fetched and
- * saved as a page load saves it: its HTML and time first, then its files,
- * into this week's cache or later, where the weekly trim keeps them for it.
- * Its files are the ones its HTML refers to (a tab open since an earlier
- * deploy loaded that deploy's files, and the HTML fetched now is this
- * deploy's), then the ones the page loaded (fonts its styles asked for, say).
- * They usually come from the browser's HTTP cache, not the network.
+ * the page has loaded. A page with no saved copy, or whose copy was saved
+ * REFETCH_MS ago or more, is then fetched and saved as a page load saves
+ * it: its HTML and time first, then its files, into this week's cache or
+ * later, where the weekly trim keeps them for it. Its files are the ones
+ * its HTML refers to (a tab open since an earlier deploy loaded that
+ * deploy's files, and the HTML fetched now is this deploy's), then the ones
+ * the page loaded (fonts its styles asked for, say). They usually come from
+ * the browser's HTTP cache, not the network.
+ *
+ * A page load saves its page again each time; a page reached only by links
+ * is saved again this way. The fresh copy takes the place of the one
+ * offline gives (outside the comics a page has one copy whatever its
+ * query), so that copy stays near the live deploy, and its save time moves
+ * on, so the weekly trim can drop the week of its first save.
  *
  * An answer that can't be saved (a page rendered for each visit, which Next
  * sends with no-store; a redirect to sign in; an error) is remembered for
@@ -313,7 +321,10 @@ async function keepPage(event, url, files) {
   page.hash = "";
   if (page.origin !== self.location.origin || NEVER_CACHE.test(page.pathname)) return;
   const request = new Request(page.href);
-  if (await savedCopy(request)) return;
+  const saved = await savedKey(request);
+  if (saved && recent(Math.max(...(await timesOf(await caches.open(PAGE_TIMES), saved))))) {
+    return;
+  }
   const unsaved = await caches.open(UNSAVED_PAGES);
   const tried = await unsaved.match(unsavedKey(request));
   if (tried && recent(Number(await tried.text()))) return;
@@ -329,12 +340,20 @@ async function keepPage(event, url, files) {
     return;
   }
   const html = response.clone();
-  await storePage(pageKey(request).key, response, Date.now());
+  const { key, ignoreSearch } = pageKey(request);
+  await storePage(ignoreSearch && saved ? saved : key, response, Date.now());
   const named = [...filesIn(await html.text()), ...(Array.isArray(files) ? files : [])];
   for (const file of namedFiles(named)) {
     // As if the page asked for it now. One that can't be had isn't saved.
     await handleStatic(event, new Request(file)).catch(() => {});
   }
+}
+
+/** The key of the copy savedCopy gives for this page, if there is one. */
+async function savedKey(request) {
+  const { key, ignoreSearch } = pageKey(request);
+  const cache = await caches.open(PAGE_CACHE);
+  return (await cache.keys(key, { ignoreSearch }))[0] || (await cache.keys(request))[0];
 }
 
 /** Whether this time, by this device's clock, is less than REFETCH_MS ago. */

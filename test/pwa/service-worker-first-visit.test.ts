@@ -72,20 +72,28 @@ function loadWorker() {
     if (!stores.has(name)) stores.set(name, new Map());
     return stores.get(name)!;
   };
+  /** The saved addresses a key matches, oldest first, as Cache Storage lists them. */
+  const matching = (
+    entries: Map<string, Entry>,
+    key: FakeRequest | string,
+    options?: { ignoreSearch?: boolean }
+  ) => {
+    const wanted = urlOf(key);
+    return Array.from(entries.keys()).filter((saved) =>
+      options?.ignoreSearch ? withoutQuery(saved) === withoutQuery(wanted) : saved === wanted
+    );
+  };
   const cacheFor = (entries: Map<string, Entry>) => ({
     put: async (key: FakeRequest | string, value: Entry) => {
       entries.delete(urlOf(key));
       entries.set(urlOf(key), value);
     },
     match: async (key: FakeRequest | string, options?: { ignoreSearch?: boolean }) => {
-      const wanted = urlOf(key);
-      if (!options?.ignoreSearch) return entries.get(wanted)?.clone();
-      const url = Array.from(entries.keys()).find(
-        (saved) => withoutQuery(saved) === withoutQuery(wanted)
-      );
+      const [url] = matching(entries, key, options);
       return url === undefined ? undefined : entries.get(url)?.clone();
     },
-    keys: async () => Array.from(entries.keys()),
+    keys: async (key?: FakeRequest | string, options?: { ignoreSearch?: boolean }) =>
+      key === undefined ? Array.from(entries.keys()) : matching(entries, key, options),
     delete: async (key: FakeRequest | string) => entries.delete(urlOf(key)),
   });
   const caches = {
@@ -386,8 +394,11 @@ describe("a page the app names again", () => {
     init?.redirect === "manual"
       ? response("redirect", { ok: false, status: 0, type: "opaqueredirect" })
       : response("the sign-in page");
+  /** The pages the worker has asked the network for, leaving out static files. */
   const fetchedPaths = (worker: ReturnType<typeof loadWorker>) =>
-    worker.network.mock.calls.map(([request]) => request.url.slice(ORIGIN.length));
+    worker.network.mock.calls
+      .map(([request]) => request.url.slice(ORIGIN.length))
+      .filter((path) => !path.startsWith("/_next/static/"));
 
   it("isn't fetched again for a week when its answer can't be saved", async () => {
     const worker = loadWorker();
@@ -445,5 +456,53 @@ describe("a page the app names again", () => {
     await worker.tell(savePage("/room/0"));
 
     expect(fetchedPaths(worker).slice(fetched)).toEqual(["/room/0"]);
+  });
+
+  /** A tool's page as one deploy serves it: its HTML names that deploy's script. */
+  const deployed = (deploy: number) => () =>
+    response(`rice-scoring, deploy ${deploy}`, {
+      body: `<script src="${chunk(`rice-${deploy}.js`)}" async=""></script>`,
+    });
+
+  it("is fetched again once its copy is a week old, in place of the copy offline gives", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    worker.special.set("/rice-scoring?view=grid", deployed(1));
+    await worker.tell(savePage("/rice-scoring?view=grid", ["rice-1.js"]));
+    // A deploy later, a tab still on the first one follows a link to it again.
+    for (const view of ["grid", "list"]) {
+      worker.special.set(`/rice-scoring?view=${view}`, deployed(2));
+    }
+    worker.later(6);
+    await worker.tell(savePage("/rice-scoring?view=list", ["rice-1.js"]));
+
+    expect(fetchedPaths(worker)).toEqual(["/rice-scoring?view=grid"]);
+
+    worker.later(1);
+    await worker.tell(savePage("/rice-scoring?view=list", ["rice-1.js"]));
+
+    expect(fetchedPaths(worker)).toEqual(["/rice-scoring?view=grid", "/rice-scoring?view=list"]);
+    expect(worker.savedPages()).toEqual([at("/rice-scoring?view=grid")]);
+    expect(await worker.offline("/rice-scoring?view=list")).toBe("rice-scoring, deploy 2");
+    expect(await worker.offlineFile("rice-2.js")).toBe(`fresh ${chunk("rice-2.js")}`);
+  });
+
+  it("moves its save on when fetched again, so the week of its first save can go", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    worker.special.set("/rice-scoring", deployed(1));
+    await worker.tell(savePage("/rice-scoring", ["rice-1.js"]));
+    worker.later(7);
+    worker.special.set("/rice-scoring", deployed(2));
+    // A tab opened on the new deploy.
+    await worker.tell(savePage("/rice-scoring", ["rice-2.js"]));
+    for (let week = 1; week <= 6; week++) {
+      worker.later(7);
+      await worker.load("/", [`home-${week}.js`]);
+    }
+
+    expect(worker.staticFiles()).not.toContain(chunk("rice-1.js"));
+    expect(await worker.offline("/rice-scoring")).toBe("rice-scoring, deploy 2");
+    expect(await worker.offlineFile("rice-2.js")).toBe(`fresh ${chunk("rice-2.js")}`);
   });
 });
