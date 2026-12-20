@@ -23,7 +23,16 @@ vi.mock("@/lib/signals/signal-bus", () => ({ emitSignal: () => {} }));
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+/** The completeness prompt the page offers, as last rendered. */
+const promptProps = vi.hoisted(() => ({
+  current: null as null | { config: { prompts: { prompt: string }[] } },
+}));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: (p: { config: { prompts: { prompt: string }[] } }) => {
+    promptProps.current = p;
+    return null;
+  },
+}));
 const exportProps = vi.hoisted(() => ({ current: null as null | Record<string, unknown> }));
 vi.mock("@/components/shared/export-button", () => ({
   ExportButton: (p: Record<string, unknown>) => {
@@ -73,6 +82,7 @@ const items = () => screen.getAllByRole("listitem");
 
 beforeEach(() => {
   exportProps.current = null;
+  promptProps.current = null;
   useWorkspaceStore.setState({ modelCards: [A, B, BARE] });
 });
 
@@ -157,8 +167,27 @@ describe("Model Card Builder list", () => {
     expect(within(items()[0]).getByText("gpt4-card-current")).toBeInTheDocument();
   });
 
+  it("heads each card in the completeness prompt by the model and ID its Remove names", () => {
+    // Both same-name cards were headed "### Atlas-B", so the review could
+    // not say which revision it meant.
+    render(<ModelCardClient />);
+    const asHeading = (label: string | null) =>
+      label?.replace(/^Remove model card (.*), ID (.*)$/, "### $1 (ID $2)");
+    const removes = screen
+      .getAllByRole("button", { name: /^Remove model card/ })
+      .map((b) => asHeading(b.getAttribute("aria-label")));
+    expect(removes).toEqual([
+      "### Atlas-B (ID be9672b7)",
+      "### Atlas-B (ID 947f6df1)",
+      "### Cirrus (ID Q7xK2mPz)",
+    ]);
+    const prompt = promptProps.current?.config.prompts[0]?.prompt ?? "";
+    expect(prompt.match(/^### .*$/gm)).toEqual(removes);
+  });
+
   it("shows no date for a card saved without one, and a date that does not parse as stored", () => {
-    // The agent's create takes updatedAt as optional, and any text.
+    // Stored before the agent's create and update stamped the date, a card
+    // may have none, or any text.
     const undated = { id: "modelCard_N0date00", modelName: "Orion" } as ModelCard;
     const odd: ModelCard = { id: "modelCard_0ddDate0", modelName: "Vega", updatedAt: "last week" };
     useWorkspaceStore.setState({ modelCards: [undated, odd] });

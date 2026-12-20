@@ -2,6 +2,7 @@ import type { PromptDefinition } from "./types";
 import { buildPreamble, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 import type { ModelCard, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
+import { modelCardShortIds } from "../model-cards/short-ids";
 
 export function generateModelCardPrompts(
   data: { items: ModelCard[] },
@@ -12,13 +13,18 @@ export function generateModelCardPrompts(
   // All six card fields are user-typed long-form descriptions —
   // sanitize each cell and wrap the joined block. Training data is among
   // them: the preamble says cards document it, and a review that could not
-  // see it would call it missing.
+  // see it would call it missing. Each card is headed by its model and the
+  // ID the page shows on it (worked out over every card, as the page does):
+  // two cards under one name are a model's revisions, and the review has to
+  // say which one it means.
+  const ids = modelCardShortIds(data.items);
   const body = wrapUserContent(
     data.items
       .slice(0, 5)
       .map(
         (c) =>
-          `### ${sanitizePromptCell(c.modelName, 80)}\n` +
+          `### ${sanitizePromptCell(c.modelName, 80)} ` +
+          `(ID ${sanitizePromptCell(ids.get(c.id) ?? c.id, 80)})\n` +
           `- Use: ${sanitizePromptCell(c.intendedUse ?? "—", 300)}\n` +
           `- Training data: ${sanitizePromptCell(c.trainingData ?? "—", 300)}\n` +
           `- Eval: ${sanitizePromptCell(c.evaluation ?? "—", 300)}\n` +
@@ -40,6 +46,7 @@ export function generateModelCardPrompts(
         `## Cards\n\n${body}\n` +
         context +
         `\n## Questions\n\n` +
+        `Name each card by its model and ID.\n\n` +
         `1. Which cards are missing critical information (esp. limitations / biases)?\n` +
         `2. Are intended-use statements specific enough to prevent misuse?\n` +
         `3. Are licenses commercially compatible with our use case?\n` +

@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { ModelCard, WhiteboardObject, Workspace } from "@/lib/stores/workspace-types";
 import { generateModelCardPrompts } from "@/lib/ai-prompts/model-card";
+import { modelCardShortIds } from "@/lib/model-cards/short-ids";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MODEL_CARD_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
@@ -46,18 +47,6 @@ function repinCanvasCards(links: readonly CanvasLink[]): void {
     return o && !o.sourceRef ? [{ ...o, sourceRef, version: o.version + 1, updatedAt: at }] : [];
   });
   if (back.length > 0) useWorkspaceStore.getState().upsertWhiteboardObjects(back);
-}
-
-/**
- * Each card's id as the card, its Remove and its Undo show it: the last 8
- * characters, the random part of both the page's ids (UUIDs) and the
- * agent's ("modelCard_" and 8 more). An id whose end another card shares is
- * shown whole. The CSV and JSON carry the whole id.
- */
-function shortIds(cards: readonly ModelCard[]): Map<string, string> {
-  const ends = new Map<string, number>();
-  for (const c of cards) ends.set(c.id.slice(-8), (ends.get(c.id.slice(-8)) ?? 0) + 1);
-  return new Map(cards.map((c) => [c.id, ends.get(c.id.slice(-8)) === 1 ? c.id.slice(-8) : c.id]));
 }
 
 /**
@@ -138,7 +127,7 @@ export function ModelCardClient() {
     const card = (ws.modelCards ?? [])[index];
     const pinned = canvasLinksTo(id);
     undoable({
-      label: `Deleted “${cardName(card, shortIds(ws.modelCards ?? []))}”`,
+      label: `Deleted “${cardName(card, modelCardShortIds(ws.modelCards ?? []))}”`,
       apply: () => removeOne(id),
       revert: () => {
         const cards = useWorkspaceStore.getState().modelCards ?? [];
@@ -179,7 +168,8 @@ export function ModelCardClient() {
     [list, workspace]
   );
 
-  const ids = useMemo(() => shortIds(list), [list]);
+  // The same IDs the completeness prompt heads the cards with.
+  const ids = useMemo(() => modelCardShortIds(list), [list]);
 
   // ID last, as in Decision Log's CSV, so the earlier columns keep their
   // places: the whole id, the stable reference the JSON carries too, and
