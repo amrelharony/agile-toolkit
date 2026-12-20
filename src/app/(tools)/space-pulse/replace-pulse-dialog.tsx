@@ -23,8 +23,9 @@ export interface PendingReplace {
  * Asks before a new pulse replaces the one already logged for its quarter
  * (audit E10/T054: the replacement used to commit at once, with a toast
  * after the fact). Shows the logged and the new values side by side; Cancel
- * keeps the logged pulse and the draft. A quarter an older write left with
- * more than one pulse shows each, and all of them are replaced.
+ * keeps the logged pulse and the draft. A quarter holding more than one
+ * pulse (from the old add_score, or a write through the generic
+ * workspace.space_pulse CRUD) shows each, and all of them are replaced.
  */
 export function ReplacePulseDialog({
   pending,
@@ -48,7 +49,7 @@ export function ReplacePulseDialog({
           <DialogDescription>
             {logged.length === 1
               ? `${quarter} already has a pulse. Saving this one replaces it.`
-              : `${quarter} has ${logged.length} pulses, saved before one pulse per quarter was kept. Saving this one replaces all of them.`}
+              : `${quarter} has ${logged.length} pulses. Saving this one replaces all of them.`}
           </DialogDescription>
         </DialogHeader>
         {pending && (

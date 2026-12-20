@@ -148,8 +148,11 @@ describe("SPACE Pulse: page and agent share the quarter rules", () => {
     render(<SpacePulseClient />);
     addOnPage("2026-Q2");
     expect(screen.getByRole("dialog")).toHaveTextContent(
-      "2026-Q2 has 2 pulses, saved before one pulse per quarter was kept. Saving this one replaces all of them."
+      "2026-Q2 has 2 pulses. Saving this one replaces all of them."
     );
+    // Not "saved before one pulse per quarter was kept": the generic
+    // workspace.space_pulse CRUD can still write a second one.
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/saved before/);
     fireEvent.click(screen.getByRole("button", { name: "Replace pulse" }));
     expect(scores().map((s) => [s.quarter, s.satisfaction])).toEqual([["2026-Q2", 3]]);
   });
