@@ -63,7 +63,7 @@ const ForecastParams = z.object({
       `Pass at least ${MIN_SAMPLE.forecast} past sprints: the page doesn't forecast from fewer.`
     )
     .describe(
-      `Completed points of past sprints, at least ${MIN_SAMPLE.forecast} (as the page), e.g. the last 6–8. Sprints that delivered 0 count: they are real history.`
+      `Completed points of past sprints, at least ${MIN_SAMPLE.forecast} (as on the page), e.g. the last 6–8. Sprints that delivered 0 count: they are real history.`
     ),
   scopeChangePct: z
     .number()
