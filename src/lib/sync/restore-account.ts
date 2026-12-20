@@ -55,10 +55,12 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * paused too, and says what the account holds: the whole backup when an
  * earlier try of the same file went through (its browser write failed),
  * otherwise what reached it before. Either way this page doesn't show it
- * yet, though this browser's storage may hold part of it (restoreBackup
- * removes and writes keys until one fails). Any message shown in a page
- * left paused says so (withHeldNote), and so do the Your data dialog and
- * the banner at the top of every page for as long as it stays paused.
+ * yet, and this browser's storage holds what it held before: restoreBackup
+ * puts every key back when a write fails, though one may not go back
+ * (RestoreWriteError.intact false), and then part of it is there. Any
+ * message shown in a page left paused says so (withHeldNote), and so do
+ * the Your data dialog and the banner at the top of every page for as long
+ * as it stays paused.
  *
  * What that note says is what can happen to a change made in the paused
  * page. A blob's (the team name, a tool, a setting) was never sent nor
@@ -112,8 +114,9 @@ import { rememberRestoredBlobs } from "./restored-blobs";
  * the next load, that load replaced it with the account's row.
  *
  * So the record holds whichever copy this browser ends up with, and is
- * stored when the browser write fails too. restoreBackup writes keys until
- * one fails, so the workspace may hold the backup by then. Left out there,
+ * stored when the browser write fails too. restoreBackup puts the keys back
+ * when a write fails, but one may not go back (RestoreWriteError.intact
+ * false), so the workspace may hold the backup by then. Left out there,
  * the old record took each restored item for an edit made here, and an
  * edit another device made before the reload went back as the backup's
  * copy.
@@ -140,7 +143,8 @@ export const RESTORE_PARTLY = `Only part of the backup reached your account. Res
 /**
  * Nothing reached the account this time, which still has what an earlier
  * try in this page sent: part of a backup, or another file. This page
- * doesn't show it; this browser's storage may hold part of it.
+ * doesn't show it, and nor does this browser's storage, unless a failed
+ * write there couldn't all be put back (RestoreWriteError.intact false).
  */
 export const RESTORE_NOT_RESENT = `The backup couldn't reach your account this time. Your account still has what reached it on an earlier try, but this page doesn't show it yet. Check your connection, then restore the file again. ${RESTORE_HELD}`;
 /**
