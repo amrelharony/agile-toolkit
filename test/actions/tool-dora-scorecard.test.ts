@@ -494,4 +494,30 @@ describe("tool.dora_scorecard — no change failure rate without a deploy (audit
     expect(r.bands.changeFailRate).toBeNull(); // not Elite
     expect(r.averages.changeFailRate).toBe(0.1); // Q2's 0% left out
   });
+
+  it("update_sample on an older rate beside 0 deploys needs changeFailRate null, as it says", async () => {
+    const update = registry.get("tool.dora_scorecard.update_sample")!;
+    // The description tells an agent what the refusal below asks for.
+    expect(update.description).toMatch(
+      /stored with 0 deploys and a rate .*must also send changeFailRate: null/
+    );
+    useWorkspaceStore.setState({
+      doraScorecards: [
+        { id: DS_ID, samples: [{ id: "b", ...sample("2026-Q2", 0, { changeFailRate: 1 }) }] },
+      ],
+    });
+    const refused = (await run("tool.dora_scorecard.update_sample", {
+      id: "b",
+      patch: { description: "x" },
+    })) as { updated: boolean; reason: string; errors: Record<string, string> };
+    expect(refused).toMatchObject({ updated: false, reason: "invalid" });
+    expect(Object.keys(refused.errors)).toEqual(["changeFailRate"]);
+    expect(samples()[0].description).toBeUndefined();
+    const ok = (await run("tool.dora_scorecard.update_sample", {
+      id: "b",
+      patch: { description: "x", changeFailRate: null },
+    })) as { updated: boolean };
+    expect(ok.updated).toBe(true);
+    expect(samples()[0]).toMatchObject({ description: "x", changeFailRate: null });
+  });
 });
