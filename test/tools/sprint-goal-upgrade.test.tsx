@@ -1118,6 +1118,18 @@ describe("Sprint Goal criteria and key results", () => {
     expect(docById("sprint-goal:sprint:s2")?.criteria[0].relevantChecked).toBe(true);
   });
 
+  it("says which checks a number and a deadline pass, never that they make it SMART (T012)", () => {
+    renderGoal();
+    openStep("Acceptance Criteria");
+    const step = screen.getByRole("heading", { name: "Acceptance Criteria" }).parentElement!;
+    expect(
+      within(step).getByText(
+        "Something you can check at the review. A number and a deadline make it measurable and time-bound."
+      )
+    ).toBeInTheDocument();
+    expect(step.textContent).not.toMatch(/SMART/);
+  });
+
   it("deletes the last criterion too, with Undo", () => {
     useWorkspaceStore.setState({
       sprintGoals: [
