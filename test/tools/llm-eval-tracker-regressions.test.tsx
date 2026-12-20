@@ -14,7 +14,9 @@ import { recentSignals, __resetSignalBus } from "@/lib/signals/signal-bus";
  * with no confidence figure, the KPI counts it and the signal goes out once.
  * A tested drop still shows its t and band. Series are a prompt version and
  * dataset by design, not a model, and the card says so: a switch from one
- * model to another under one prompt version is compared as one series.
+ * model to another under one prompt version is compared as one series. When
+ * the drop crosses a model change, its row names the models on each side
+ * (E17); a drop within one model names none.
  */
 
 vi.mock("@/lib/utils/toast", () => ({
@@ -56,6 +58,20 @@ function evals(scores: number[], models: string[] = []): LLMEval[] {
   }));
 }
 
+type Row = [model: string, dataset: string, prompt: string, score: number];
+
+/** Runs in the order given, one a day. */
+function runs(rows: Row[]): LLMEval[] {
+  return rows.map(([model, dataset, promptVersion, score], i) => ({
+    id: `r${i}`,
+    model,
+    dataset,
+    score,
+    promptVersion,
+    recordedAt: new Date(Date.UTC(2026, 0, 1 + i)).toISOString(),
+  }));
+}
+
 const regressionsKpi = () => screen.getByText("Regressions").parentElement?.textContent ?? "";
 const regressionSignals = () =>
   recentSignals().filter((s) => s.kind === "llmEval.regressionDetected");
@@ -79,6 +95,8 @@ describe("LLM Eval Tracker: Detected regressions", () => {
     expect(row.textContent).toContain("100.0% → 0.0%");
     expect(within(row).getByText(/Δ -100\.0 pts/).textContent).toContain(CONSTANT_RUNS_NOTE);
     expect(row.textContent).not.toMatch(/% conf|t=/);
+    // One model (Lime) on both sides: no model change to name.
+    expect(row.textContent).not.toMatch(/model change|Lime/);
     expect(regressionsKpi()).toMatch(/Regressions1$/);
     expect(regressionSignals()).toHaveLength(1);
     expect(regressionSignals()[0].payload).toMatchObject({ constantRuns: true, delta: -1 });
@@ -104,6 +122,40 @@ describe("LLM Eval Tracker: Detected regressions", () => {
     // Under the alerts, in the same card.
     expect(note.parentElement).toBe(list.parentElement);
     expect(SERIES_BOUNDARY_NOTE).toMatch(/not a model/);
+  });
+
+  it("names the models on each side of a drop across a model change (E17)", () => {
+    useWorkspaceStore.setState({
+      llmEvals: runs([
+        // E17 sequence 1: one model, two datasets, no regression.
+        ["Atlas", "easy", "1", 0.9],
+        ["Atlas", "easy", "1", 0.88],
+        ["Atlas", "hard", "1", 0.52],
+        ["Atlas", "hard", "1", 0.55],
+        ["Atlas", "easy", "1", 0.89],
+        ["Atlas", "hard", "1", 0.57],
+        // Sequence 2: Violet-A, then Violet-B, under one prompt version.
+        ["Violet-A", "fixed-panel", "2", 0.88],
+        ["Violet-A", "fixed-panel", "2", 0.89],
+        ["Violet-A", "fixed-panel", "2", 0.9],
+        ["Violet-B", "fixed-panel", "2", 0.32],
+        ["Violet-B", "fixed-panel", "2", 0.31],
+        ["Violet-B", "fixed-panel", "2", 0.3],
+      ]),
+    });
+    render(<LLMEvalTrackerClient />);
+
+    const rows = Array.from(document.querySelectorAll("li"));
+    expect(rows).toHaveLength(1);
+    const row = rows[0].textContent ?? "";
+    expect(row).toContain("2|fixed-panel (model change: Violet-A → Violet-B) — 89.0% → 31.0%");
+    expect(row).toContain("99% conf");
+    expect(regressionSignals()).toHaveLength(1);
+    expect(regressionSignals()[0].payload).toMatchObject({
+      group: "2|fixed-panel",
+      baselineModels: ["Violet-A"],
+      recentModels: ["Violet-B"],
+    });
   });
 
   it("shows no card while the scores hold", () => {

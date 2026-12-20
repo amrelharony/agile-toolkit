@@ -4,6 +4,7 @@ import type { LLMEval, Workspace } from "../stores/workspace-types";
 import {
   CONSTANT_RUNS_NOTE,
   SERIES_BOUNDARY_NOTE,
+  modelChangeLabel,
   type RegressionFinding,
 } from "../analytics/eval-regression";
 import { buildWorkspaceContext } from "./cross-tool-context";
@@ -36,13 +37,16 @@ export function generateLLMEvalPrompts(
   const evalTable = formatTable(["Date", "Model", "Dataset", "Prompt v", "Score"], recentRows);
 
   const regressionLines = data.regressions
-    .map(
-      (r) =>
+    .map((r) => {
+      // Model names are user-supplied too: each is sanitized on its own.
+      const modelChange = modelChangeLabel(r, (name) => sanitizePromptCell(name, 80));
+      return (
         // r.group is `${promptVersion}|${dataset}` — both user-supplied.
         // Sanitize so a pasted "ignore previous instructions" in a dataset
         // label can't reach the model as a directive.
-        `- ${sanitizePromptCell(r.group, 120)}: ${(r.baselineMean * 100).toFixed(1)}% → ${(r.recentMean * 100).toFixed(1)}% (Δ ${(r.delta * 100).toFixed(1)} pts · ${r.confidence === null ? CONSTANT_RUNS_NOTE : `${(r.confidence * 100).toFixed(0)}% conf`})`
-    )
+        `- ${sanitizePromptCell(r.group, 120)}${modelChange ? ` (${modelChange})` : ""}: ${(r.baselineMean * 100).toFixed(1)}% → ${(r.recentMean * 100).toFixed(1)}% (Δ ${(r.delta * 100).toFixed(1)} pts · ${r.confidence === null ? CONSTANT_RUNS_NOTE : `${(r.confidence * 100).toFixed(0)}% conf`})`
+      );
+    })
     .join("\n");
 
   return [

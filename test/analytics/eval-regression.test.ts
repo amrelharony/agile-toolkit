@@ -6,10 +6,15 @@
  * dropped, or, when the mean picked up rounding, as t ≈ 1e15 at "99% conf".
  * Now it is reported as an exact drop (`constantRuns`, no t, no confidence),
  * and a tested drop keeps its t-stat and band.
+ *
+ * A series is a prompt version and dataset, so it can pool models (E17): a
+ * Violet-A → Violet-B switch used to read like one model sliding. Each finding
+ * now lists the models in each window, and `modelChangeLabel` names the
+ * change when the windows' models differ.
  */
 
 import { describe, expect, it } from "vitest";
-import { detectRegressions } from "@/lib/analytics/eval-regression";
+import { detectRegressions, modelChangeLabel } from "@/lib/analytics/eval-regression";
 
 // The page's settings (llm-eval-tracker-client.tsx).
 const OPTS = { minSamples: 3, recentWindow: 3, minConfidence: 0.7 };
@@ -103,5 +108,129 @@ describe("detectRegressions: windows with spread keep the t-test", () => {
 
   it("needs six runs in a group", () => {
     expect(detectRegressions(series([1, 1, 0, 0, 0]), OPTS)).toEqual([]);
+  });
+});
+
+/** One series, one run a day, each run with its model. */
+function modelSeries(runs: [model: string, score: number][], group = "2|fixed-panel") {
+  return runs.map(([model, score], i) => ({
+    group,
+    score,
+    model,
+    recordedAt: new Date(Date.UTC(2026, 0, 1 + i)).toISOString(),
+  }));
+}
+
+describe("detectRegressions: the models in each window", () => {
+  it("names a Violet-A → Violet-B switch (the E17 sequence)", () => {
+    const [f, ...rest] = detectRegressions(
+      modelSeries([
+        ["Violet-A", 0.88],
+        ["Violet-A", 0.89],
+        ["Violet-A", 0.9],
+        ["Violet-B", 0.32],
+        ["Violet-B", 0.31],
+        ["Violet-B", 0.3],
+      ]),
+      OPTS
+    );
+    expect(rest).toEqual([]);
+    expect(f).toMatchObject({ baselineModels: ["Violet-A"], recentModels: ["Violet-B"] });
+    expect(f.confidence).toBe(0.99);
+    expect(modelChangeLabel(f)).toBe("model change: Violet-A → Violet-B");
+  });
+
+  it("names no change when one model slides", () => {
+    const [f] = detectRegressions(
+      modelSeries([
+        ["Lime", 1],
+        ["Lime", 1],
+        ["Lime", 1],
+        ["Lime", 0],
+        ["Lime", 0],
+        ["Lime", 0],
+      ]),
+      OPTS
+    );
+    expect(f).toMatchObject({
+      constantRuns: true,
+      baselineModels: ["Lime"],
+      recentModels: ["Lime"],
+    });
+    expect(modelChangeLabel(f)).toBeNull();
+  });
+
+  it("lists each model once, in the order it first ran, and the same set in any order is no change", () => {
+    const [f] = detectRegressions(
+      modelSeries([
+        ["A", 0.9],
+        ["B", 0.91],
+        ["A", 0.9],
+        ["B", 0.3],
+        ["A", 0.31],
+        ["B", 0.3],
+      ]),
+      OPTS
+    );
+    expect(f).toMatchObject({ baselineModels: ["A", "B"], recentModels: ["B", "A"] });
+    expect(modelChangeLabel(f)).toBeNull();
+  });
+
+  it("names a partial change with every model on each side", () => {
+    const [f] = detectRegressions(
+      modelSeries([
+        ["A", 0.9],
+        ["A", 0.91],
+        ["A", 0.9],
+        ["A", 0.3],
+        ["B", 0.31],
+        ["B", 0.3],
+      ]),
+      OPTS
+    );
+    expect(modelChangeLabel(f)).toBe("model change: A → A, B");
+  });
+
+  it("names the latest three baseline models and counts the earlier ones", () => {
+    const [f] = detectRegressions(
+      modelSeries([
+        ["A", 0.9],
+        ["B", 0.91],
+        ["C", 0.9],
+        ["D", 0.92],
+        ["E", 0.9],
+        ["F", 0.3],
+        ["F", 0.31],
+        ["F", 0.3],
+      ]),
+      OPTS
+    );
+    expect(f.baselineModels).toEqual(["A", "B", "C", "D", "E"]);
+    expect(modelChangeLabel(f)).toBe("model change: (+2 earlier) C, D, E → F");
+    expect(modelChangeLabel(f, (name) => name.toLowerCase())).toBe(
+      "model change: (+2 earlier) c, d, e → f"
+    );
+  });
+
+  it("leaves the model lists out when the samples carry no model", () => {
+    const [f] = detectRegressions(series([1, 1, 1, 0, 0, 0]), OPTS);
+    expect(f).not.toHaveProperty("baselineModels");
+    expect(f).not.toHaveProperty("recentModels");
+    expect(modelChangeLabel(f)).toBeNull();
+  });
+
+  it("ignores blank model names", () => {
+    const [f] = detectRegressions(
+      modelSeries([
+        ["Violet-A", 0.88],
+        [" ", 0.89],
+        ["Violet-A ", 0.9],
+        ["", 0.32],
+        ["Violet-B", 0.31],
+        ["Violet-B", 0.3],
+      ]),
+      OPTS
+    );
+    expect(f).toMatchObject({ baselineModels: ["Violet-A"], recentModels: ["Violet-B"] });
   });
 });

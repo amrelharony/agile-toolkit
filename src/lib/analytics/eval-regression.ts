@@ -14,6 +14,11 @@
  *      most recent score against the rolling baseline (mean - k*std)
  *      and flag if the latest run breaches the lower bound.
  *
+ * A series can pool runs from several models (the LLM Eval Tracker groups
+ * by prompt version and dataset), so when samples carry their model each
+ * finding lists the models in each window, and `modelChangeLabel` says
+ * when a drop crosses a model change.
+ *
  * Both return null when there's not enough data to make a confident
  * call, which the caller renders as "more data needed."
  */
@@ -24,6 +29,9 @@ export interface EvalSample {
   /** 0..1 metric — accuracy, faithfulness, relevance, etc. */
   score: number;
   recordedAt: string; // ISO timestamp
+  /** The model that produced the run. Not part of the group: it only
+   *  labels the finding, so a drop across a model change says so. */
+  model?: string;
 }
 
 export interface RegressionFinding {
@@ -42,6 +50,11 @@ export interface RegressionFinding {
   constantRuns?: boolean;
   baselineN: number;
   recentN: number;
+  /** The models in the baseline window, each once, in the order they first
+   *  ran. Absent when no sample in the series carries a model. */
+  baselineModels?: string[];
+  /** The models in the recent window, as `baselineModels`. */
+  recentModels?: string[];
 }
 
 /**
@@ -55,6 +68,44 @@ export const SERIES_BOUNDARY_NOTE =
 /** How the alert and the AI prompt describe a `constantRuns` finding, in place of "t · % conf". */
 export const CONSTANT_RUNS_NOTE =
   "constant scores before and after: an exact drop, no confidence figure";
+
+/** Models named per window in `modelChangeLabel`; the rest are counted. */
+const MAX_MODELS_SHOWN = 3;
+
+function listModels(models: string[], formatName: (name: string) => string): string {
+  const shown = models.slice(-MAX_MODELS_SHOWN).map(formatName).join(", ");
+  const hidden = models.length - Math.min(models.length, MAX_MODELS_SHOWN);
+  return hidden > 0 ? `(+${hidden} earlier) ${shown}` : shown;
+}
+
+/**
+ * "model change: Violet-A → Violet-B" when the recent window's models are
+ * not the baseline's, for the alert and the AI prompt; null when they are
+ * the same (one model sliding) or a window has no model. `formatName` lets
+ * the prompt sanitise each name. At most three models are named per window,
+ * the latest; earlier ones are counted.
+ */
+export function modelChangeLabel(
+  f: Pick<RegressionFinding, "baselineModels" | "recentModels">,
+  formatName: (name: string) => string = (name) => name
+): string | null {
+  const before = f.baselineModels ?? [];
+  const after = f.recentModels ?? [];
+  if (before.length === 0 || after.length === 0) return null;
+  // Each list holds a model once, so equal length + containment = same set.
+  if (before.length === after.length && before.every((m) => after.includes(m))) return null;
+  return `model change: ${listModels(before, formatName)} → ${listModels(after, formatName)}`;
+}
+
+/** The window's models, each once, in the order they first ran. */
+function distinctModels(runs: EvalSample[]): string[] {
+  const out: string[] = [];
+  for (const s of runs) {
+    const m = typeof s.model === "string" ? s.model.trim() : "";
+    if (m && !out.includes(m)) out.push(m);
+  }
+  return out;
+}
 
 function mean(xs: number[]): number {
   if (xs.length === 0) return 0;
@@ -158,6 +209,11 @@ export function detectRegressions(
     const delta = recentMean - baselineMean;
     if (delta >= 0) continue; // only report regressions
 
+    const baselineModels = distinctModels(baseline);
+    const recentModels = distinctModels(recent);
+    const models =
+      baselineModels.length > 0 || recentModels.length > 0 ? { baselineModels, recentModels } : {};
+
     const t = welchT(aScores, bScores);
     if (t === null) {
       // Both windows constant: the drop is exact, not noise, so it is
@@ -173,6 +229,7 @@ export function detectRegressions(
         constantRuns: true,
         baselineN: baseline.length,
         recentN: recent.length,
+        ...models,
       });
       continue;
     }
@@ -188,6 +245,7 @@ export function detectRegressions(
       confidence,
       baselineN: baseline.length,
       recentN: recent.length,
+      ...models,
     });
   }
 
