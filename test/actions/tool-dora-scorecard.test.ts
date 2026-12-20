@@ -521,3 +521,14 @@ describe("tool.dora_scorecard — no change failure rate without a deploy (audit
     expect(samples()[0]).toMatchObject({ description: "x", changeFailRate: null });
   });
 });
+
+describe("tool.dora_scorecard — a null from derive_sample (audit E04, T053)", () => {
+  it("says a null is not worked out, to ask the person about, not not measured", () => {
+    // add_sample takes null as not measured, so passing a derivation straight
+    // through would record what the page leaves for the person to fill in.
+    const derive = registry.get("tool.dora_scorecard.derive_sample")!.description;
+    expect(derive).toMatch(/null here means the data couldn't work it out/);
+    expect(derive).toMatch(/ask them for the number/);
+    expect(derive).toMatch(/send null to add_sample only for a metric really not measured/);
+  });
+});

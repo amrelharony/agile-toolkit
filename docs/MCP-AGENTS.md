@@ -478,7 +478,7 @@ A metric is `null` when it was not measured that quarter (the page's Not measure
   - lead time: the median hours from the start of work to the release that shipped it (by `Release.storyIds`, else the first ship on or after done; start to done when no releases are tracked). It needs 3 items;
   - time to restore: the mean of Incident Commander incidents resolved in the quarter.
 
-  A metric the data can't give comes back null, with the reason in `missing`. Save the result with `add_sample` (`source: "derived"`, `derivedFrom`).
+  A metric the data can't give comes back null, with the reason in `missing`. That null means not worked out, not "not measured": the page's Fill leaves the field for the person, so ask them for the number (no release out in the quarter can be 0 deploys a week, its `changeFailRate` then `null`), and send `null` to `add_sample` only for a metric that really wasn't measured that quarter (no incident to restore). Save the result with `add_sample` (`source: "derived"`, `derivedFrom`).
 
 #### Release Readiness (`tool.release_readiness.*`)
 
