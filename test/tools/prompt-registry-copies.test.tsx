@@ -72,8 +72,12 @@ describe("Prompt Registry: versions sharing a name@version", () => {
     expect(useWorkspaceStore.getState().prompts).toHaveLength(3);
     expect(screen.getByText("copy 1 of 2")).toBeInTheDocument();
     expect(screen.getByText("copy 2 of 2")).toBeInTheDocument();
+    // Copies can still arrive (two devices saving offline, then syncing),
+    // so the note doesn't say they all date from before the rule.
     expect(
-      screen.getByText(/^2 versions share their name@version with another/)
+      screen.getByText(
+        "2 versions share their name@version with another. They are marked as copies below and nothing was removed: keep one of each and remove the rest, or save a body again under a new version."
+      )
     ).toBeInTheDocument();
   });
 

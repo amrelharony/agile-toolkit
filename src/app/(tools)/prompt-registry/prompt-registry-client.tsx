@@ -181,8 +181,9 @@ export function PromptRegistryClient() {
     log(PROMPT_REGISTRY_ACTIONS.PROMPT_REMOVED, { id });
   }
 
-  // Versions saved under the same name@version before Save draft refused
-  // that (audit E18/T087): kept, flagged, and their controls named apart.
+  // Versions sharing a name@version (audit E18/T087): saved before Save
+  // draft refused that, or saved offline on two devices and then synced.
+  // Kept, flagged, and their controls named apart.
   const copies = useMemo(() => nameVersionCopies(list), [list]);
 
   const inProd = list.filter((p) => p.status === "production");
@@ -331,10 +332,9 @@ export function PromptRegistryClient() {
             </p>
             {copies.size > 0 && (
               <p className="mb-2 text-xs text-warning">
-                {copies.size} versions share their name@version with another, saved before a
-                name@version could be saved only once. They are marked as copies below and nothing
-                was removed: keep one of each and remove the rest, or save a body again under a new
-                version.
+                {copies.size} versions share their name@version with another. They are marked as
+                copies below and nothing was removed: keep one of each and remove the rest, or save
+                a body again under a new version.
               </p>
             )}
             <ul className="space-y-2">

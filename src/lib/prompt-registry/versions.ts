@@ -3,8 +3,9 @@
  * draft and the agent's `workspace.prompt.create` / `.update` refuse a
  * second version under a name@version that is already saved, by this one
  * rule, so two drafts can't share a label the list, the CSV and the
- * production pointer tell versions apart by. Pairs saved before the rule
- * are kept and flagged ({@link nameVersionCopies}).
+ * production pointer tell versions apart by. Pairs saved before the rule,
+ * or saved offline on two devices and then synced, are kept and flagged
+ * ({@link nameVersionCopies}).
  */
 
 import type { PromptVersion } from "@/lib/stores/workspace-types";
@@ -34,8 +35,9 @@ export interface NameVersionCopy {
 }
 
 /**
- * The saved versions that share their name@version with another (saved
- * before the one-version rule, which only refuses new ones), by id: which
+ * The saved versions that share their name@version with another (the
+ * one-version rule refuses only a new one on the device that saves it), by
+ * id: which
  * copy each is, in stored order, and of how many. A version whose label is
  * its own is not in the map. The page flags these, and names their controls
  * apart, without removing any.
