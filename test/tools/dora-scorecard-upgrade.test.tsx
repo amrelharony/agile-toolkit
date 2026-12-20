@@ -1541,6 +1541,28 @@ describe("a quarter with no deploys", () => {
     expect(one.ok && one.values.changeFailRate).toBe(0.25);
   });
 
+  it("asks for the tick straight away with 0 deploys, not for a percentage it would refuse", () => {
+    const draft = (deployFreqPerWeek: string, changeFailRatePct: string): DoraDraft => ({
+      ...emptyDraft(LAST_Q),
+      deployFreqPerWeek,
+      leadTimeHours: "30",
+      changeFailRatePct,
+      mttrHours: NOT_MEASURED_FIELD,
+    });
+    // Blank, not a number, over 100: typing a percentage would only be refused next.
+    for (const pct of ["", "abc", "140"]) {
+      const r = validateDoraDraft(draft("0", pct), { samples: [], today: TODAY });
+      expect(!r.ok && r.errors.changeFailRatePct, JSON.stringify(pct)).toBe(
+        "With 0 deploys there is no rate to measure: tick Not measured."
+      );
+    }
+    // With a deploy, a blank still asks for the percentage or the tick.
+    const blank = validateDoraDraft(draft("2", ""), { samples: [], today: TODAY });
+    expect(!blank.ok && blank.errors.changeFailRatePct).toBe(
+      "Enter the change failure rate as a percentage (0 to 100), or tick Not measured."
+    );
+  });
+
   it("gives an older rate beside 0 deploys no band, in the verdict, the Markdown and the prompt", () => {
     expect(sampleBands(q3).changeFailRate).toBeNull();
     expect(sampleBands({ ...q3, deployFreqPerWeek: 10 }).changeFailRate).toBe("Elite");
