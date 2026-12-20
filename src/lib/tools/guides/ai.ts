@@ -78,7 +78,7 @@ export const GUIDES: ToolGuide[] = [
       "Set a status: production, evaluation, experimental or deprecated, then click Add model.",
       "The Models table sorts by eval score. Read it against cost and p95 latency, not on score alone.",
       "To compare real outputs, use Live Compare (BYOK): type a prompt, tick the providers you've set up in AI settings and click Run all.",
-      "To update a model, add it again with the same Model name. The form warns that its row will be replaced, and you can undo it.",
+      "To update a model, add it again with the same Model name and Vendor. The form warns that its row will be replaced, and you can undo it.",
     ],
     tips: [
       "Use the same dataset and grading for every model's eval score, or the column isn't comparable. The LLM Eval Tracker keeps the history.",
