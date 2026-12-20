@@ -480,6 +480,8 @@ The scorecard is one document, `doraScorecard:current`, with one sample per quar
 
 The generic `workspace.dora_scorecard.*` refuses a sample whose `quarter` a write sets to anything but `"YYYY-Qn"` (the samples sort by it as text); a stored one the write leaves alone stays.
 
+SPACE Pulse's generic `workspace.space_pulse.*` holds a score's `quarter` to the same rule: a write that sets it to anything but `"YYYY-Qn"` (`2026-Q5`, `2026 Q3`, `2026-q3`) is refused and nothing is saved, as SPACE Pulse sorts its scores by it as text; a stored one the write leaves alone stays.
+
 #### Release Readiness (`tool.release_readiness.*`)
 
 One document, `workspace:releaseReadiness` / `releaseReadiness:current`, holds the releases and the team's gate list (`gates`; the nine built-ins until the team changes it). Two gates are checked automatically: **Feature flag ready** (`auto: "flags"`) reads `workspace:featureFlag`. It passes once the release has live flags linked (`releaseId`) and every linked rollout or experiment flag has an owner and a removal date that hasn't passed. **Definition of Done met** (`auto: "dod"`, id `dod_met`, not a default) reads the workspace Definition of Done (`definitionOfDone:current`, else the DoD Builder's old blob until it has moved in). It passes when every done story the release links (`storyIds`) meets the DoD, and fails naming the ones that don't. With no linked stories, it reads the DoD's old team-level ticks while the DoD still has them. A check that can't tell (no flags linked; no DoD or no required criterion; none of the linked stories done yet; no linked stories once the old ticks are gone) leaves the gate to a manual tick. Numbers come from `lib/releases` (gates, model, auto-gates), the same functions the page uses.

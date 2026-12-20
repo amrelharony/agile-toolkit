@@ -2093,12 +2093,22 @@ defineCrudActions<SloBuilder>({
 
 defineCrudActions<SpacePulse>({
   toolId: "workspace.space_pulse",
-  entityName: "SPACE pulse",
+  entityName: 'SPACE pulse (a score\'s quarter is "YYYY-Qn", e.g. "2026-Q3")',
   schema: SpacePulseSchema,
   selectAll: () => ws().spacePulses ?? [],
   upsert: (x) => ws().upsertSpacePulse(x),
   remove: (id) => ws().removeSpacePulse(id),
   generateId: () => `spacePulse_${nanoid(8)}`,
+  // SPACE Pulse sorts its scores by quarter as text, so the latest pulse is
+  // the last one: a score's quarter a write sets is the exact dash form.
+  prepare: (next, current) =>
+    unlessRefused(
+      next,
+      rowQuarterProblems("scores", next.scores, current?.scores, ["quarter"], {
+        ok: isDashQuarter,
+        example: "2026-Q3",
+      })
+    ),
 });
 
 defineCrudActions<DevexSurvey>({

@@ -1,8 +1,8 @@
 /**
  * The generic workspace CRUDs judge a quarter a write sets: an OKR's
  * quarter and an epic's start and end are exactly one quarter ("2026 Q3",
- * "Q3 2026", "2026-Q3"), and a DORA sample's is the dash form the
- * scorecard sorts by ("2026-Q3"). A slip such as "2026 Q14", which readers
+ * "Q3 2026", "2026-Q3"), and a DORA sample's and a SPACE Pulse score's are
+ * the dash form the scorecard and the pulses sort by ("2026-Q3"). A slip such as "2026 Q14", which readers
  * would take as 2026 Q1, or free text is refused on both transports with
  * nothing written. A stored quarter the write leaves alone isn't judged, so
  * a row saved before the check stays editable around.
@@ -31,6 +31,8 @@ import type {
   Epic,
   EpicRoadmap,
   Okr,
+  SpacePulse,
+  SpaceScore,
   Workspace,
 } from "@/lib/stores/workspace-types";
 import "@/lib/actions/workspace";
@@ -249,6 +251,56 @@ describe("a DORA sample's quarter", () => {
       stored,
       { samples: [sample("2026 Q3")] },
       /samples s1 quarter/
+    );
+  });
+});
+
+describe("a SPACE Pulse score's quarter", () => {
+  const score = (quarter: string, id = "sc1"): SpaceScore => ({
+    id,
+    quarter,
+    satisfaction: 4,
+    performance: 4,
+    activity: 3,
+    communication: 4,
+    efficiency: 3,
+  });
+  const pulse = (...scores: SpaceScore[]): SpacePulse => ({ id: "spacePulse_q", scores });
+
+  it("is the dash form the pulses sort by", async () => {
+    await create("workspace.space_pulse", "spacePulses", pulse(score("2026-Q3")));
+    // Only the exact form, as for DORA samples: "2026-q3" is refused too.
+    for (const q of ["2026-Q5", "2026 Q3", "Q3 2026", "2026-q3", "next spring"]) {
+      await create(
+        "workspace.space_pulse",
+        "spacePulses",
+        pulse(score(q)),
+        /scores sc1 quarter: .* isn't a quarter; write one such as "2026-Q3"/
+      );
+    }
+  });
+
+  it("an update judges a new or changed score, never a stored one left alone", async () => {
+    const stored = pulse(score("2026-Q5"));
+    const saved = await update("workspace.space_pulse", "spacePulses", stored, {
+      scores: [score("2026-Q5"), score("2026-Q3", "sc2")],
+    });
+    for (const doc of [saved?.inTab, saved?.onServer]) {
+      expect((doc as SpacePulse).scores.map((s) => s.quarter)).toEqual(["2026-Q5", "2026-Q3"]);
+    }
+    await update(
+      "workspace.space_pulse",
+      "spacePulses",
+      stored,
+      { scores: [score("2026-Q6")] },
+      /scores sc1 quarter: "2026-Q6"/
+    );
+    await update(
+      "workspace.space_pulse",
+      "spacePulses",
+      pulse(score("2026-Q3")),
+      { scores: [score("2026-Q3"), score("2026-Q5", "sc2")] },
+      /scores sc2 quarter: "2026-Q5"/
     );
   });
 });
