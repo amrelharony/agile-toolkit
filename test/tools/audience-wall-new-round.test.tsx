@@ -272,6 +272,36 @@ describe("a post that comes in while the host writes the next prompt", () => {
     expect(states(ch).at(-1)!.round).toMatchObject({ prompt: "Next prompt?", count: 0 });
   });
 
+  it("on a saved wall whose save is undone while the host writes: Open the wall asks", async () => {
+    const { ch, crypto, round } = await openWall("questions");
+    await send(
+      ch,
+      crypto,
+      A.id,
+      post(round, "pid_u0000001", "Who owns onboarding?", "keyA_0123456789abcdef")
+    );
+    await click("Save round");
+    expect(walls()).toHaveLength(1);
+    await click("New round");
+    expect(newRound()).toBeNull(); // saved: straight to setup
+    // The save toast's Undo, with the setup form up: the round is unsaved again.
+    const saves = toastSpy.mock.calls.filter((c) => c[0] === "Saved the round");
+    act(() => (saves.at(-1)![1] as { action: { onClick: () => void } }).action.onClick());
+    await flush();
+    expect(walls()).toHaveLength(0);
+
+    await openNext("Next topic?");
+    const dialog = newRound()!;
+    expect(dialog).not.toBeNull();
+    expect(dialog).toHaveTextContent(
+      "The last round's save was undone while you wrote this prompt, so its posts aren't saved."
+    );
+    await answer(dialog, "Cancel");
+    expect(states(ch).at(-1)!.round).toMatchObject({ id: round, count: 1 });
+    await click("Back to the wall");
+    expect(screen.getByRole("button", { name: "Save round" })).toBeEnabled();
+  });
+
   it("asks once when nothing came in since New round was confirmed", async () => {
     const { ch, crypto, round } = await openWall("questions");
     await send(

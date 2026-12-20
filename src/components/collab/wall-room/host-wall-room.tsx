@@ -52,6 +52,12 @@ function wallRevision(result: WallRoundResult): string {
   return JSON.stringify({ ...result, closedAt: null });
 }
 
+/**
+ * Why Open the wall asks again after New round: something came in on the
+ * last round, or its save was undone, while the host wrote the next prompt.
+ */
+type LateChange = "came-in" | "unsaved";
+
 const MODES: { value: WallMode; label: string; hint: string }[] = [
   {
     value: "hidden",
@@ -130,11 +136,14 @@ export function HostWallRoom({
       : result
         ? wallRevision(result)
         : "empty";
-  // The round, and what it held, when the host pressed New round: what they
-  // agreed to clear. The round keeps taking posts while they write the next
-  // prompt, and anything that comes in meanwhile is not part of that.
-  const approvedRef = useRef<{ roundId: string; holding: string } | null>(null);
+  // The round, what it held, and whether a new round would have cleared
+  // anything, when the host pressed New round: what they agreed to clear.
+  // The round keeps taking posts while they write the next prompt, and
+  // anything that comes in meanwhile is not part of that; nor is a round
+  // whose save is undone meanwhile (the save toast's Undo).
+  const approvedRef = useRef<{ roundId: string; holding: string; atRisk: boolean } | null>(null);
   const [confirmLate, setConfirmLate] = useState(false);
+  const [lateWhy, setLateWhy] = useState<LateChange>("came-in");
 
   // The session as the tool sees it (onSessionChange), from this mount
   // until the host presses Close (the unmount): `end` ends the room for
@@ -179,19 +188,28 @@ export function HostWallRoom({
   }, [status, closed, announce]);
 
   const toSetup = () => {
-    approvedRef.current = round ? { roundId: round.id, holding } : null;
+    approvedRef.current = round ? { roundId: round.id, holding, atRisk } : null;
     setSetup(true);
+  };
+
+  // What a new round would clear now that the host didn't agree to clear
+  // at New round, and why, or null for nothing.
+  const lateChange = (): LateChange | null => {
+    if (!round || !atRisk) return null;
+    const approved = approvedRef.current;
+    if (!approved || approved.roundId !== round.id || approved.holding !== holding) {
+      return "came-in";
+    }
+    // The round as agreed, but at risk only now: its save was undone.
+    return approved.atRisk ? null : "unsaved";
   };
 
   const start = () => {
     // Opening the wall replaces the last round: ask again if it changed
     // since New round, rather than clear posts the host never saw.
-    const approved = approvedRef.current;
-    if (
-      round &&
-      atRisk &&
-      !(approved && approved.roundId === round.id && approved.holding === holding)
-    ) {
+    const late = lateChange();
+    if (late) {
+      setLateWhy(late);
       setConfirmLate(true);
       return;
     }
@@ -630,9 +648,11 @@ export function HostWallRoom({
         onOpenChange={setConfirmLate}
         title="Start a new round?"
         description={
-          hiddenUntilReveal
-            ? "Posts came in on the last round while you wrote this prompt, and they haven't been revealed. A new round clears them. To keep them, cancel and go back to the wall."
-            : "Posts or upvotes came in on the last round while you wrote this prompt, and they aren't saved. A new round clears them. To keep them, cancel and go back to the wall."
+          lateWhy === "unsaved"
+            ? "The last round's save was undone while you wrote this prompt, so its posts aren't saved. A new round clears them. To keep them, cancel and go back to the wall."
+            : hiddenUntilReveal
+              ? "Posts came in on the last round while you wrote this prompt, and they haven't been revealed. A new round clears them. To keep them, cancel and go back to the wall."
+              : "Posts or upvotes came in on the last round while you wrote this prompt, and they aren't saved. A new round clears them. To keep them, cancel and go back to the wall."
         }
         confirmLabel="New round"
         onConfirm={() => {
