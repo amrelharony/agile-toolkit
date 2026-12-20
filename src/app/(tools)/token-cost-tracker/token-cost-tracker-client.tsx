@@ -19,7 +19,7 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
-import { MODELS_BY_PROVIDER, estimateCostUsd, formatCostUsd } from "@/lib/llm/pricing";
+import { MODELS_BY_PROVIDER, estimateCostUsd, formatSignedCostUsd } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
@@ -356,12 +356,15 @@ export function TokenCostTrackerClient() {
       description="Per-feature token spend with daily rollup, projection, and budget alerts."
     >
       <div ref={exportRef} className="space-y-6">
+        {/* Every amount on the page goes through formatSignedCostUsd:
+            sub-cent spend keeps its digits (audit E07 / T090), and a
+            negative row (a refund or credit) keeps its sign. */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <KPI label="Total spend" value={formatCostUsd(totalSpend)} />
-          <KPI label="Last 30d" value={formatCostUsd(last30Spend)} />
+          <KPI label="Total spend" value={formatSignedCostUsd(totalSpend)} />
+          <KPI label="Last 30d" value={formatSignedCostUsd(last30Spend)} />
           <KPI
             label="Projected next 30d"
-            value={formatCostUsd(projected)}
+            value={formatSignedCostUsd(projected)}
             note={
               daysObserved !== null
                 ? `based on ${daysObserved} ${daysObserved === 1 ? "day" : "days"}`
@@ -369,14 +372,14 @@ export function TokenCostTrackerClient() {
             }
             tone={overBudget ? "danger" : "default"}
           />
-          <KPI label="Monthly budget" value={formatCostUsd(cfg.monthlyBudgetUsd)} tone="ok" />
+          <KPI label="Monthly budget" value={formatSignedCostUsd(cfg.monthlyBudgetUsd)} tone="ok" />
         </div>
 
         {overBudget && (
           <div className="rounded border border-danger/30 bg-danger/5 p-3 text-sm text-danger flex items-center gap-2">
             <AlertTriangle className="w-4 h-4" />
-            Projected spend {formatCostUsd(projected)} exceeds monthly budget{" "}
-            {formatCostUsd(cfg.monthlyBudgetUsd)}.
+            Projected spend {formatSignedCostUsd(projected)} exceeds monthly budget{" "}
+            {formatSignedCostUsd(cfg.monthlyBudgetUsd)}.
           </div>
         )}
 
@@ -433,7 +436,7 @@ export function TokenCostTrackerClient() {
               step="0.01"
               placeholder={
                 previewCost !== null
-                  ? `Cost USD (auto ≈ ${formatCostUsd(previewCost)})`
+                  ? `Cost USD (auto ≈ ${formatSignedCostUsd(previewCost)})`
                   : "Cost USD"
               }
               aria-label="Cost USD"
@@ -444,8 +447,9 @@ export function TokenCostTrackerClient() {
           </div>
           {previewCost !== null && (
             <p className="mt-2 text-xs text-sub">
-              Price-table match: leave Cost blank to auto-fill with {formatCostUsd(previewCost)}.
-              Type a value to override (e.g. for custom-priced model variants).
+              Price-table match: leave Cost blank to auto-fill with{" "}
+              {formatSignedCostUsd(previewCost)}. Type a value to override (e.g. for custom-priced
+              model variants).
             </p>
           )}
           {logError && (
@@ -494,7 +498,7 @@ export function TokenCostTrackerClient() {
               {featureBreakdown.map((f) => (
                 <li key={f.feature} className="flex justify-between">
                   <span>{f.feature}</span>
-                  <span className="font-mono">{formatCostUsd(f.cost)}</span>
+                  <span className="font-mono">{formatSignedCostUsd(f.cost)}</span>
                 </li>
               ))}
             </ul>
@@ -547,7 +551,7 @@ export function TokenCostTrackerClient() {
                             : "—"}
                         </td>
                         <td className="p-2 text-right font-mono">
-                          {Number.isFinite(x.costUsd) ? formatCostUsd(x.costUsd) : "—"}
+                          {Number.isFinite(x.costUsd) ? formatSignedCostUsd(x.costUsd) : "—"}
                         </td>
                         <td className="p-2">
                           <button

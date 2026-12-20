@@ -14,7 +14,7 @@ import {
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
 import { tint } from "@/lib/utils/theme-color";
-import { formatCostUsd } from "@/lib/llm/pricing";
+import { formatSignedCostUsd } from "@/lib/llm/pricing";
 
 interface DailySpendChartProps {
   data: { date: string; cost: number; tokens: number }[];
@@ -33,7 +33,7 @@ export function DailySpendChart({ data, dailyBudgetUsd }: DailySpendChartProps) 
             costs carries float drift (0.0024000000000000002). */}
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
-          formatter={(v) => formatCostUsd(Number(v))}
+          formatter={(v) => formatSignedCostUsd(Number(v))}
         />
         <ReferenceLine
           y={dailyBudgetUsd}

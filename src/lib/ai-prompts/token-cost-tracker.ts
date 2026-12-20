@@ -3,8 +3,8 @@ import { buildPreamble, formatTable, sanitizePromptCell } from "./prompt-utils";
 import type { TokenSpend, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 // The page's money format, so a sub-cent spend reaches the model as
-// "$0.0024", not "$0.00".
-import { formatCostUsd } from "../llm/pricing";
+// "$0.0024", not "$0.00", and a negative (refund) row as "-$2.00".
+import { formatSignedCostUsd } from "../llm/pricing";
 
 interface Data {
   items: TokenSpend[];
@@ -28,7 +28,7 @@ export function generateTokenCostPrompts(
       x.model,
       x.inputTokens.toLocaleString(),
       x.outputTokens.toLocaleString(),
-      formatCostUsd(x.costUsd),
+      formatSignedCostUsd(x.costUsd),
     ]);
   const table = formatTable(["Date", "Feature", "Model", "In", "Out", "Cost"], rows);
 
@@ -44,7 +44,7 @@ export function generateTokenCostPrompts(
   // Feature names are user-typed — sanitize before interpolating into
   // the freeform bullet list.
   const byFeatureLines = byFeature
-    .map(([f, c]) => `- ${sanitizePromptCell(f, 60)}: ${formatCostUsd(c)}`)
+    .map(([f, c]) => `- ${sanitizePromptCell(f, 60)}: ${formatSignedCostUsd(c)}`)
     .join("\n");
 
   return [
@@ -54,7 +54,7 @@ export function generateTokenCostPrompts(
       description: "Identify the highest-leverage cost-cutting opportunities.",
       prompt:
         buildPreamble("Token-Cost Tracker", "It tracks AI/LLM token spend per feature.") +
-        `## Total Spend: ${formatCostUsd(total)} | Monthly Budget: ${formatCostUsd(data.monthlyBudgetUsd)}\n\n## Top Features\n\n${byFeatureLines}\n\n## Recent Log\n\n${table}\n` +
+        `## Total Spend: ${formatSignedCostUsd(total)} | Monthly Budget: ${formatSignedCostUsd(data.monthlyBudgetUsd)}\n\n## Top Features\n\n${byFeatureLines}\n\n## Recent Log\n\n${table}\n` +
         context +
         `\n## Questions\n\n` +
         `1. Where is the biggest cost-saving opportunity? Specifically.\n` +

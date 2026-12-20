@@ -30,3 +30,16 @@ describe("token-cost-tracker prompt: sub-cent spend", () => {
     expect(p.prompt).not.toMatch(/\$0\.00(?!\d)/);
   });
 });
+
+describe("token-cost-tracker prompt: a negative (refund) row", () => {
+  it("keeps its sign instead of telling the model the spend is $0", () => {
+    const [p] = generateTokenCostPrompts({
+      items: [row("a", 1.5), row("b", -2)],
+      monthlyBudgetUsd: 5,
+    });
+    expect(p.prompt).toContain("## Total Spend: -$0.500 | Monthly Budget: $5.00");
+    expect(p.prompt).toContain("- Summarize: -$0.500");
+    expect(p.prompt).toContain("| -$2.00 |");
+    expect(p.prompt).not.toContain("Total Spend: $0 ");
+  });
+});

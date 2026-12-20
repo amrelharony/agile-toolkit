@@ -9,9 +9,11 @@ import { todayLocalISO } from "@/lib/utils/formatters";
  * Token-Cost Tracker, audit E07 / T090: a run on a cheap model costs well
  * under a cent, and every money figure on the page rounded it to "$0.00"
  * (spend-log rows, By feature, Total spend, Last 30d) while the projection
- * showed cents. All of them now go through one formatter (formatCostUsd,
- * the one the AI run panel uses for the same runs): sub-cent amounts keep
- * their digits, and only under a tenth of a cent does it say "<$0.001".
+ * showed cents. All of them now go through one formatter
+ * (formatSignedCostUsd: the AI run panel's formatCostUsd with the sign
+ * kept): sub-cent amounts keep their digits, only under a tenth of a cent
+ * does it say "<$0.001", and a negative row (a refund the generic CRUD
+ * action accepts) reads "-$2.00", not "$0".
  * The projection also says how many days of spend it extrapolates from,
  * and the JSON download carries the monthly budget.
  */
@@ -140,6 +142,21 @@ describe("Token-Cost Tracker: sub-cent spend keeps its digits", () => {
     expect(costCells()).toEqual([amount]);
   });
 
+  it("a negative (refund) row keeps its sign in the rows and every total", () => {
+    // workspace.token_spend.create/update take any number for costUsd, and
+    // synced data can carry one; the page used to show "$-2.00" and a
+    // "$-0.50" total, and must not turn either into "$0".
+    useWorkspaceStore.setState({ tokenSpend: [row("a", 1.5), row("b", -2)] });
+    render(<TokenCostTrackerClient />);
+
+    expect([...costCells()].sort()).toEqual(["$1.50", "-$2.00"]);
+    expect(kpi("Total spend")).toBe("-$0.500");
+    expect(kpi("Last 30d")).toBe("-$0.500");
+    expect(kpi("Projected next 30d")).toBe("-$15.00");
+    expect(featureTotal("Summarize")).toBe("-$0.500");
+    expect(screen.queryAllByText("$0")).toHaveLength(0);
+  });
+
   it("the daily chart's tooltip shows the day's spend in the same format", () => {
     render(
       <DailySpendChart
@@ -149,6 +166,7 @@ describe("Token-Cost Tracker: sub-cent spend keeps its digits", () => {
     );
     expect(seen.tooltipFormatter).toBeTypeOf("function");
     expect(seen.tooltipFormatter!(0.0007 + 0.0011 + 0.0006)).toBe("$0.0024");
+    expect(seen.tooltipFormatter!(-0.5)).toBe("-$0.500");
   });
 });
 
