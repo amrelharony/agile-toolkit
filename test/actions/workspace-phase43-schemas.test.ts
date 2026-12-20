@@ -1174,6 +1174,45 @@ describe("P2.5 product metrics", () => {
     ]);
   });
 
+  // T145 review: an agent that sends the readings back without their origin
+  // must not strip a source's origin from a reading it didn't change.
+  it("keep a held reading's origin when it comes back unchanged without one, typed once changed", async () => {
+    const held = {
+      ...metric("metric_held", {
+        readings: [
+          { id: "r1", date: "2026-10-01", value: 9, origin: "nps-90d" },
+          { id: "r2", date: "2026-10-08", value: 10, origin: "nps-90d" },
+          { id: "r3", date: "2026-10-15", value: 11, origin: "nps-90d" },
+          { id: "r4", date: "2026-10-22", value: 12 },
+          { id: "r5", date: "2026-10-29", value: 13 },
+        ],
+      }),
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const patch = {
+      readings: [
+        { id: "r1", date: "2026-10-01", value: 9, note: "kept" },
+        { id: "r2", date: "2026-10-08", value: 20 },
+        { id: "r3", date: "2026-10-16", value: 11 },
+        { id: "r4", date: "2026-10-22", value: 12 },
+        { id: "r5", date: "2026-10-29", value: 14 },
+      ],
+    };
+    const expected = [
+      ["r1", "nps-90d"],
+      ["r2", "typed"],
+      ["r3", "typed"],
+      ["r4", undefined],
+      ["r5", "typed"],
+    ];
+    const row = (await update(T, "productMetrics", held, patch)) as unknown as ProductMetric;
+    expect(row.readings.map((r) => [r.id, r.origin])).toEqual(expected);
+    expect(row.readings.find((r) => r.id === "r4")).not.toHaveProperty("origin");
+    const overMcp = (await updateOverMcp(T, held, patch)) as unknown as ProductMetric;
+    expect(overMcp.readings.map((r) => [r.id, r.origin])).toEqual(expected);
+  });
+
   it("keep readings oldest first, one per day, the later one winning", async () => {
     const { id } = (await create(
       T,
