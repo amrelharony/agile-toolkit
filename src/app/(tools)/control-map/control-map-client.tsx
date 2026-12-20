@@ -416,7 +416,9 @@ export function ControlMapClient() {
   );
   const pctVerified = totalControls === 0 ? 0 : (verifiedCount / totalControls) * 100;
   // Verified is a menu pick, not a check: this counts the Verified controls
-  // that also have evidence attached, so a bare Verified shows as a gap.
+  // that also have evidence attached, so a bare Verified shows on the
+  // "Verified with evidence" tile. Open gaps still counts only Not started
+  // and In progress.
   const verifiedWithEvidence = useMemo(
     () =>
       state.controls.filter((c) => c.status === "verified" && c.evidenceLinks.length > 0).length,
