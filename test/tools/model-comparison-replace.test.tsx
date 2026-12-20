@@ -249,4 +249,23 @@ describe("Model Comparison replace: a row that changed after the page showed it"
     });
     expect((screen.getByLabelText("Latency p50 (ms)") as HTMLInputElement).value).toBe("300");
   });
+
+  it("isn't brought back when it was removed as the button was pressed, and says so", () => {
+    render(<ModelComparisonClient />);
+    type("Model name", "gpt-x");
+    type("Vendor", "OpenAI");
+    type("Latency p50 (ms)", "300");
+    const button = screen.getByRole("button", { name: /Replace model/ });
+    // An agent's remove (or another device's delete) lands in the store as
+    // the button is pressed, before the page has drawn it.
+    const removed = () => useWorkspaceStore.getState().removeModel("m1");
+    window.addEventListener("click", removed, { capture: true, once: true });
+    fireEvent.click(button);
+    expect(models()).toHaveLength(0);
+    expect(undo.last).toBeNull();
+    expect(toastSpy.error).toHaveBeenCalledWith("Couldn't replace gpt-x", {
+      description: "It was removed while you were typing. Check the table, then add it again.",
+    });
+    expect((screen.getByLabelText("Latency p50 (ms)") as HTMLInputElement).value).toBe("300");
+  });
 });

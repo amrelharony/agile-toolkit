@@ -232,11 +232,15 @@ export function ModelComparisonClient() {
     if (prior) {
       const stored = () =>
         (useWorkspaceStore.getState().models ?? []).find((m) => m.id === prior.id);
-      if (changedSince(prior, stored())) {
+      const now = stored();
+      if (changedSince(prior, now)) {
         // The row moved on after this render (an agent, another device):
-        // upsertModel would refuse the write. What was typed stays.
+        // upsertModel would refuse the write, or bring back a row that was
+        // removed. What was typed stays.
         toast.error(`Couldn't replace ${prior.name}`, {
-          description: "It changed while you were typing. Check the table, then replace it again.",
+          description: now
+            ? "It changed while you were typing. Check the table, then replace it again."
+            : "It was removed while you were typing. Check the table, then add it again.",
         });
         return;
       }

@@ -50,13 +50,14 @@ export function replacementRow(prior: ModelEntry, fields: ModelFormFields): Mode
 }
 
 /**
- * Whether the stored row has moved on from the one the form was showing:
- * upsertModel's rule (a write from an older version is refused), checked
- * before the write so the page can say so instead of announcing a replace
- * that didn't happen.
+ * Whether the stored row has moved on from the one the form was showing,
+ * checked before the write so the page can say so instead of announcing a
+ * replace that didn't happen: a newer version (upsertModel's rule, a write
+ * from an older version is refused) or a row removed since (upsertModel
+ * would take the replace as a new row and bring it back).
  */
 export function changedSince(prior: ModelEntry, now: ModelEntry | undefined): boolean {
-  return now !== undefined && (now.version ?? 0) > (prior.version ?? 0);
+  return now === undefined || (now.version ?? 0) > (prior.version ?? 0);
 }
 
 /** Same values, version aside (it moves on every write); null and a missing key are both blank. */
