@@ -289,6 +289,31 @@ describe("one set of runs behind every answer (CALC-02)", () => {
     expect(disagreements).toEqual([]);
   });
 
+  it("rounds the chance down, so it reaches a confidence exactly when that date fits", () => {
+    // 8,496 of the 10,000 runs make the target here: 84.96%, which rounded
+    // to 0.85 ("85%") next to a P85 date a week after the target.
+    const edge = throughputForecast({ ...EDGE, items: 16 }).when!;
+    expect(edge.weeks.p85).toBe(21);
+    expect(edge.chance).toBe(0.849);
+
+    const disagreements: unknown[] = [];
+    for (const samples of [
+      [0, 1, 1, 1, 1, 1, 1],
+      [2, 3, 0, 4, 1, 3, 2, 5],
+    ]) {
+      for (let items = 1; items <= 40; items++) {
+        const { weeks, chance } = throughputForecast({ ...EDGE, samples, items }).when!;
+        const fits = (w: number | null) => w !== null && w <= 20;
+        const agrees =
+          chance! >= 0.5 === fits(weeks.p50) &&
+          chance! >= 0.85 === fits(weeks.p85) &&
+          chance! >= 0.95 === fits(weeks.p95);
+        if (!agrees) disagreements.push({ samples, items, weeks, chance });
+      }
+    }
+    expect(disagreements).toEqual([]);
+  }, 30_000);
+
   it("leaves the rows above as they were when a feature is added at the end", () => {
     const sampleSets = [
       [0, 1, 1, 1, 1, 1, 1],

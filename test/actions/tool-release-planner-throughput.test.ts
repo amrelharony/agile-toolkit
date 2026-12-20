@@ -82,6 +82,8 @@ describe("tool.release_planner.throughput_forecast", () => {
     expect(row.p85Date).toBe(r.when!.dates.p85);
     expect(row.inByTarget).toBe(r.howMany!.p85 >= 16);
     expect(r.cutLine!.above).toBe(r.howMany!.p85 >= 16 ? 1 : 0);
+    // The chance is rounded down, so "0.85 or more" makes the same call.
+    expect(r.when!.chance! >= 0.85).toBe(row.inByTarget);
   });
 
   it("reads the Sprint board's complete weeks when nothing is typed", async () => {

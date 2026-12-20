@@ -213,12 +213,17 @@ function weeksAt(sorted: Float64Array): WeeksAt {
   return { p50: at(50), p85: at(85), p95: at(95) };
 }
 
-/** Share of runs (0–1) done within `weeks` weeks. */
+/**
+ * Share of runs (0–1) done within `weeks` weeks, to three decimals, rounded
+ * down from the whole count of runs: it reaches 0.5, 0.85 or 0.95 exactly
+ * when the P50, P85 or P95 week is `weeks` or sooner. Rounded to nearest,
+ * 8,496 runs in 10,000 read 0.85 next to a P85 week after the target.
+ */
 function chanceWithin(sorted: Float64Array, weeks: number): number {
   if (sorted.length === 0 || !(weeks >= 1)) return 0;
   let done = 0;
   while (done < sorted.length && sorted[done] <= weeks) done++;
-  return done / sorted.length;
+  return Math.floor((done * 1000) / sorted.length) / 1000;
 }
 
 /** Whole weeks from `start` that end on or before `target`; 0 when none fits. */
@@ -243,7 +248,11 @@ export interface WhenAnswer {
   histogram: { weeks: number; count: number }[];
   /** Runs still short after `MAX_WEEKS`. */
   unfinished: number;
-  /** The chance (0–1) of finishing by the target date, when one is given. */
+  /**
+   * The chance (0–1) of finishing by the target date, when one is given: to
+   * three decimals, rounded down, so 0.85 or more exactly when the P85 date
+   * is on or before the target (and likewise at 50% and 95%).
+   */
   chance: number | null;
 }
 
@@ -451,8 +460,7 @@ export function throughputForecast(
       },
       histogram: countsHistogram(sorted).map(({ value, count }) => ({ weeks: value, count })),
       unfinished,
-      chance:
-        targetWeeks === null ? null : Math.round(chanceWithin(sorted, targetWeeks) * 1000) / 1000,
+      chance: targetWeeks === null ? null : chanceWithin(sorted, targetWeeks),
     };
   }
 

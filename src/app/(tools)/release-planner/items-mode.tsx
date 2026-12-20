@@ -50,6 +50,7 @@ import {
   EMPTY_FEATURE_DRAFT,
   ITEMS_SOURCE_LABEL,
   THROUGHPUT_SOURCE_LABEL,
+  chanceText,
   itemsVerdict,
   sampleLine,
   validateFeatureDraft,
@@ -418,7 +419,7 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
               <StatCard
                 variant="compact"
                 label="By the target"
-                value={when.chance === null ? "—" : `${Math.round(when.chance * 100)}%`}
+                value={when.chance === null ? "—" : chanceText(when.chance)}
                 hint={plan.target ? formatDay(plan.target) : "Set a target date"}
                 tone={when.chance !== null && when.chance < 0.5 ? "warning" : "default"}
               />
