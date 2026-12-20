@@ -32,6 +32,7 @@ const spies = vi.hoisted(() => ({
   cheer: vi.fn(),
   show: vi.fn<(kind: string, payload: unknown) => boolean>(() => true),
   aiInput: vi.fn(),
+  prompts: vi.fn<(prompts: { prompt: string }[]) => void>(),
 }));
 const aiHolder = vi.hoisted(() => ({ value: null as unknown }));
 
@@ -44,7 +45,13 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+// Records the copyable prompts the page hands over, and draws nothing.
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => {
+    spies.prompts(config.prompts);
+    return null;
+  },
+}));
 vi.mock("@/components/shared/export-button", () => ({
   ExportButton: ({ markdown, filename }: { markdown?: string; filename: string }) => (
     <pre data-testid={`export-${filename}`}>{markdown}</pre>
@@ -150,6 +157,7 @@ beforeEach(() => {
   spies.cheer.mockReset();
   spies.show.mockClear();
   spies.aiInput.mockReset();
+  spies.prompts.mockReset();
   aiHolder.value = null;
   localStorage.clear();
   useTeamMixerStore.setState({ ...MIXER_INITIAL });
@@ -440,6 +448,24 @@ describe("pairs and fresh company", () => {
     expect(md).toContain("## Round 1: 1 pair and a group of 3");
     expect(md).toContain(`- **Group ${trio + 1}:** ${round.groups[trio].people.join(", ")}`);
     expect(md).not.toContain(`- **Pair ${trio + 1}:**`);
+    // Said the same way to a screen reader, and in the pairs prompt.
+    await waitFor(() =>
+      expect(screen.getByTestId("live-polite")).toHaveTextContent(
+        "Round 1: 1 pair and a group of 3."
+      )
+    );
+    const pairsPrompt = () => spies.prompts.mock.calls.at(-1)?.[0][0]?.prompt ?? "";
+    expect(pairsPrompt()).toContain("We pair 5 colleagues");
+    expect(pairsPrompt()).toContain("(1 pair and a group of 3)");
+  });
+
+  it("says a group of 3 in the pairs prompt before the first mix too", async () => {
+    seed(SIX.slice(0, 5), { mode: "pairs" });
+    await mount();
+    const pairsPrompt = () => spies.prompts.mock.calls.at(-1)?.[0][0]?.prompt ?? "";
+    expect(pairsPrompt()).toContain("(1 pair and a group of 3)");
+    fireEvent.click(radio("With an odd number of people", "One person sits out"));
+    expect(pairsPrompt()).toContain("(2 pairs)");
   });
 
   it("balances by role from the Team page, and shows each person's role", async () => {

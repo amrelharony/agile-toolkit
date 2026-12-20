@@ -13,7 +13,13 @@ import { generateTeamMixerPrompts } from "@/lib/ai-prompts/team-mixer";
 import { cheer } from "@/lib/celebrate/cheer";
 import { TEAM_MIXER_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
-import { BROKEN_KINDS, MIXER_LIMITS, plural } from "@/lib/team-mixer/model";
+import {
+  BROKEN_KINDS,
+  MIXER_LIMITS,
+  pairSizes,
+  plural,
+  roundGroupsText,
+} from "@/lib/team-mixer/model";
 import {
   addPeople,
   addRule,
@@ -177,7 +183,7 @@ export function TeamMixerClient() {
         broken,
       });
       announce(
-        `Round ${step.round.number}: ${plural(sizes.length, step.round.mode === "pairs" ? "pair" : "group")}.${
+        `Round ${step.round.number}: ${roundGroupsText(step.round.mode, sizes)}.${
           broken > 0 ? ` ${plural(broken, "rule")} couldn't be kept.` : ""
         }`
       );
@@ -299,6 +305,13 @@ export function TeamMixerClient() {
           state.mode === "cafe"
             ? state.tables
             : (latest?.groups.length ?? Math.max(1, Math.round(state.people.length / 2))),
+        // In pairs: the newest round's sizes, else the split the settings make.
+        sizes:
+          state.mode !== "pairs"
+            ? undefined
+            : latest?.mode === "pairs"
+              ? latest.groups.map((g) => g.people.length)
+              : pairSizes(state.people.length, state.odd).sizes,
         rounds: state.cafeRounds,
         title: state.title,
       }),
