@@ -34,6 +34,11 @@ const PAGE_CACHE = `at-pages-${VERSION}`;
  */
 const PAGE_TIMES = `at-page-times-${VERSION}`;
 const MAX_PAGES = 60;
+/**
+ * Pages the app named whose answer couldn't be saved, with when it came
+ * (see "Pages this worker never saw").
+ */
+const UNSAVED_PAGES = `at-unsaved-pages-${VERSION}`;
 
 /*
  * Static files by week. Every deploy brings new file names, and a cache that
@@ -72,7 +77,11 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       for (const key of await caches.keys()) {
-        const ours = key === PAGE_CACHE || key === PAGE_TIMES || staticWeekOf(key) !== null;
+        const ours =
+          key === PAGE_CACHE ||
+          key === PAGE_TIMES ||
+          key === UNSAVED_PAGES ||
+          staticWeekOf(key) !== null;
         if (key.startsWith("at-") && !ours) {
           await caches.delete(key);
         }
@@ -281,8 +290,17 @@ async function handleNavigation(event) {
  * deploy loaded that deploy's files, and the HTML fetched now is this
  * deploy's), then the ones the page loaded (fonts its styles asked for, say).
  * They usually come from the browser's HTTP cache, not the network.
+ *
+ * An answer that can't be saved (a page rendered for each visit, which Next
+ * sends with no-store; a redirect to sign in; an error) is remembered for
+ * REFETCH_MS, and the page isn't fetched again by name until then, so each
+ * visit by link doesn't cost the server a second render. A try that never
+ * reached the server isn't remembered. The latest MAX_PAGES such pages are
+ * kept, each under its page's key without the query (outside the comics,
+ * the query is only page state).
  */
 const MAX_NAMED_FILES = 500;
+const REFETCH_MS = WEEK_MS;
 
 self.addEventListener("message", (event) => {
   const { data } = event;
@@ -296,10 +314,20 @@ async function keepPage(event, url, files) {
   if (page.origin !== self.location.origin || NEVER_CACHE.test(page.pathname)) return;
   const request = new Request(page.href);
   if (await savedCopy(request)) return;
+  const unsaved = await caches.open(UNSAVED_PAGES);
+  const tried = await unsaved.match(unsavedKey(request));
+  if (tried && recent(Number(await tried.text()))) return;
   // A redirect answers for another page, so it isn't followed, as a page
   // load doesn't follow one through here either; cacheable turns it away.
   const response = await fetch(request, { redirect: "manual" });
-  if (!cacheable(response)) return;
+  if (!cacheable(response)) {
+    await unsaved.put(unsavedKey(request), new Response(String(Date.now())));
+    const keys = await unsaved.keys();
+    for (const old of keys.slice(0, Math.max(0, keys.length - MAX_PAGES))) {
+      await unsaved.delete(old);
+    }
+    return;
+  }
   const html = response.clone();
   await storePage(pageKey(request).key, response, Date.now());
   const named = [...filesIn(await html.text()), ...(Array.isArray(files) ? files : [])];
@@ -307,6 +335,21 @@ async function keepPage(event, url, files) {
     // As if the page asked for it now. One that can't be had isn't saved.
     await handleStatic(event, new Request(file)).catch(() => {});
   }
+}
+
+/** Whether this time, by this device's clock, is less than REFETCH_MS ago. */
+function recent(time) {
+  const now = Date.now();
+  return time <= now && now - time < REFETCH_MS;
+}
+
+/** What a page whose answer couldn't be saved is remembered under. */
+function unsavedKey(request) {
+  const { key, ignoreSearch } = pageKey(request);
+  if (!ignoreSearch) return key;
+  const url = new URL(request.url);
+  url.search = "";
+  return url.href;
 }
 
 /**

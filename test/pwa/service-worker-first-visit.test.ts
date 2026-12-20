@@ -373,3 +373,77 @@ describe("a page reached by an in-app link", () => {
     }
   });
 });
+
+describe("a page the app names again", () => {
+  /** Next sends a page it renders for each visit like this. */
+  const rendered = () =>
+    response("rendered for this visit", {
+      headers: new Headers({
+        "Cache-Control": "private, no-cache, no-store, max-age=0, must-revalidate",
+      }),
+    });
+  const signIn = (init?: RequestInit) =>
+    init?.redirect === "manual"
+      ? response("redirect", { ok: false, status: 0, type: "opaqueredirect" })
+      : response("the sign-in page");
+  const fetchedPaths = (worker: ReturnType<typeof loadWorker>) =>
+    worker.network.mock.calls.map(([request]) => request.url.slice(ORIGIN.length));
+
+  it("isn't fetched again for a week when its answer can't be saved", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    worker.special.set("/which-colleague", rendered);
+    for (let ep = 1; ep <= 4; ep++) worker.special.set(`/squad-session?ep=${ep}`, rendered);
+    worker.special.set("/sprint-cockpit", signIn);
+
+    for (let ep = 1; ep <= 3; ep++) {
+      await worker.tell(savePage("/which-colleague"));
+      await worker.tell(savePage(`/squad-session?ep=${ep}`));
+      await worker.tell(savePage("/sprint-cockpit"));
+    }
+    // A new worker of the same version still knows.
+    await worker.start();
+    worker.later(6);
+    await worker.tell(savePage("/which-colleague"));
+    await worker.tell(savePage("/squad-session?ep=3"));
+
+    expect(fetchedPaths(worker)).toEqual([
+      "/which-colleague",
+      "/squad-session?ep=1",
+      "/sprint-cockpit",
+    ]);
+
+    worker.later(1);
+    await worker.tell(savePage("/which-colleague"));
+    await worker.tell(savePage("/squad-session?ep=4"));
+
+    expect(fetchedPaths(worker).slice(3)).toEqual(["/which-colleague", "/squad-session?ep=4"]);
+    expect(worker.savedPages()).toEqual([]);
+  });
+
+  it("is still saved after a try that never reached the server", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    worker.setOnline(false);
+    await worker.tell(savePage("/retro"));
+    worker.setOnline(true);
+    await worker.tell(savePage("/retro"));
+
+    expect(worker.savedPages()).toEqual([at("/retro")]);
+  });
+
+  it("is remembered as unsaved among the latest 60 such pages only", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    for (let page = 0; page <= 60; page++) {
+      worker.special.set(`/room/${page}`, rendered);
+      await worker.tell(savePage(`/room/${page}`));
+    }
+    const fetched = worker.network.mock.calls.length;
+
+    await worker.tell(savePage("/room/1"));
+    await worker.tell(savePage("/room/0"));
+
+    expect(fetchedPaths(worker).slice(fetched)).toEqual(["/room/0"]);
+  });
+});
