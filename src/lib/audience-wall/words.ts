@@ -82,7 +82,10 @@ export interface WordCloudView {
   words: CloudWord[];
   /** Words left out because only one post uses each (while some word repeats). */
   once: number;
-  /** Words left out past `max`, the least used. */
+  /**
+   * Words left out past `max`: none used in more posts than a word shown,
+   * but often in as many (ties go by the alphabet).
+   */
   past: number;
 }
 

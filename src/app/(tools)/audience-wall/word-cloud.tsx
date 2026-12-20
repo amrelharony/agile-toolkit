@@ -36,8 +36,10 @@ export function WordCloud({
     once > 0
       ? `${once} ${once === 1 ? "word" : "words"} used in only one post ${once === 1 ? "isn't" : "aren't"} shown.`
       : "",
+    // Not "used in fewer posts": the words cut at the cap often tie with the
+    // last word shown, and with nothing repeated every word is used once.
     past > 0
-      ? `${past} more ${past === 1 ? "word" : "words"} used in fewer posts ${past === 1 ? "isn't" : "aren't"} shown.`
+      ? `${past} more ${past === 1 ? "word" : "words"} ${past === 1 ? "isn't" : "aren't"} shown: the cloud shows ${max} ${max === 1 ? "word" : "words"} at most.`
       : "",
   ]
     .filter(Boolean)
