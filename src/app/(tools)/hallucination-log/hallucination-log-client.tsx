@@ -170,6 +170,9 @@ export function HallucinationLogClient() {
     void _resolvedAt;
     upsert(rest);
     log(HALLUCINATION_ACTIONS.HALLUCINATION_REOPENED, { id });
+    // Reopen unmounts with the click; focus goes to the check icon that
+    // takes its place (same id) rather than falling to the page.
+    requestAnimationFrame(() => document.getElementById(resolveActionId(id))?.focus());
   }
 
   function remove(id: string) {

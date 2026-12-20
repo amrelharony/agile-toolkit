@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Hallucination } from "@/lib/stores/workspace-types";
@@ -148,6 +148,28 @@ describe("Hallucination Log: resolving takes a note (T089)", () => {
       "true"
     );
     expect(within(dialog).getByLabelText(/^Why it's accepted/)).toHaveValue("Legacy plans only");
+  });
+
+  it("Reopen hands keyboard focus to the check icon that replaces it", async () => {
+    // Its own id: a dialog left open by an earlier test hands focus back
+    // to h1's button after cleanup, which would pass this by accident.
+    useWorkspaceStore.setState({
+      hallucinations: [
+        incident({
+          id: "h2",
+          feature: "Plan limits",
+          fixApplied: "Re-indexed",
+          resolvedAt: "2026-12-05T10:00:00.000Z",
+        }),
+      ],
+    });
+    render(<HallucinationLogClient />);
+    const reopen = screen.getByRole("button", { name: "Reopen: Plan limits" });
+    reopen.focus();
+    fireEvent.click(reopen);
+
+    const check = screen.getByRole("button", { name: "Mark resolved: Plan limits" });
+    await waitFor(() => expect(check).toHaveFocus());
   });
 
   it("says when an incident resolved before this change has no fix recorded", () => {
