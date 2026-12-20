@@ -348,7 +348,8 @@ export class RestoreWriteError extends Error {
  * reload.
  *
  * "Last backup" moves with the data: it says how new the restored data is
- * (lastBackupAfter), not when this browser last downloaded a file.
+ * (lastBackupAfter), not when this browser last downloaded a file, and
+ * never a time later than `now`.
  *
  * All or nothing: when a write fails part way (storage full, most likely),
  * every key it touched is put back as it was and RestoreWriteError is
@@ -356,7 +357,8 @@ export class RestoreWriteError extends Error {
  */
 export function restoreBackup(
   backup: BackupFileV1,
-  storage: Storage = window.localStorage
+  storage: Storage = window.localStorage,
+  now: Date = new Date()
 ): { written: number; removed: number } {
   // Every key this may touch, as it is now. Read before anything changes:
   // storage that can't be read fails here, with nothing changed.
@@ -388,7 +390,7 @@ export function restoreBackup(
       storage.setItem(key, value);
       written++;
     }
-    const last = lastBackupAfter(backup, before.get(LAST_BACKUP_KEY) ?? null);
+    const last = lastBackupAfter(backup, before.get(LAST_BACKUP_KEY) ?? null, now.getTime());
     touched.push(LAST_BACKUP_KEY);
     if (last === null) storage.removeItem(LAST_BACKUP_KEY);
     else storage.setItem(LAST_BACKUP_KEY, last);
@@ -407,10 +409,16 @@ export function restoreBackup(
  * (partial, or a key it couldn't read kept as it was), the rest is still
  * only as new as `current`, so the earlier of the two. Null, for no backup,
  * when the file's date can't be read, or when nothing here was backed up.
+ *
+ * A file dated after `now` counts as made now. Its date comes from the
+ * file, not this browser's clock: edited by hand, or written on a computer
+ * whose clock ran ahead, it can be in the future, and taken as it was it
+ * said "Last backup: today" and kept the backup reminder quiet until then.
  */
-function lastBackupAfter(backup: BackupFileV1, current: string | null): string | null {
-  const at = Date.parse(backup.createdAt);
-  if (Number.isNaN(at)) return null;
+function lastBackupAfter(backup: BackupFileV1, current: string | null, now: number): string | null {
+  const dated = Date.parse(backup.createdAt);
+  if (Number.isNaN(dated)) return null;
+  const at = Math.min(dated, now);
   const restored = new Date(at).toISOString();
   if (!backup.partial && !backup.unreadable?.length) return restored;
   const was = current === null ? NaN : Date.parse(current);

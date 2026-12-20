@@ -717,6 +717,8 @@ describe("'Last backup' after a restore", () => {
   const RETRO = "agile-toolkit:retro";
   const TODAY = "2026-12-16T09:00:00.000Z";
   const NOVEMBER = "2026-11-01T12:00:00.000Z";
+  /** When each restore here runs. */
+  const NOW = "2026-12-21T12:00:00.000Z";
   const restore = (fields: Record<string, unknown>) => {
     const parsed = parseBackup(
       JSON.stringify({
@@ -727,7 +729,7 @@ describe("'Last backup' after a restore", () => {
       })
     );
     if (!parsed.ok) throw new Error(parsed.error);
-    restoreBackup(parsed.backup, localStorage);
+    restoreBackup(parsed.backup, localStorage, new Date(NOW));
   };
 
   beforeEach(() => localStorage.setItem(LAST_BACKUP_KEY, TODAY));
@@ -737,6 +739,16 @@ describe("'Last backup' after a restore", () => {
     expect(readLastBackupAt()).toBe(NOVEMBER);
     restore({ createdAt: "2026-12-20T08:00:00.000Z" });
     expect(readLastBackupAt()).toBe("2026-12-20T08:00:00.000Z");
+  });
+
+  /**
+   * The file's date isn't this browser's clock: a hand-edited file, or one
+   * made where the clock ran ahead, said "Last backup: today" until 2099 and
+   * kept the backup reminder quiet until then.
+   */
+  it("never takes a date later than the restore: a file dated in the future counts as made now", () => {
+    restore({ createdAt: "2099-01-01T00:00:00.000Z" });
+    expect(readLastBackupAt()).toBe(NOW);
   });
 
   it("forgets it when the file's date can't be read", () => {
