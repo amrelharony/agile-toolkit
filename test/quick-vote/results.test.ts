@@ -294,6 +294,49 @@ describe("reading a result", () => {
     );
   });
 
+  it("says gradients of agreement's blocks and votes below “I can live with it” first (T121)", () => {
+    const consent = (totals: number[]) =>
+      saved(
+        choiceResult(
+          "consent",
+          totals,
+          totals.reduce((a, b) => a + b, 0)
+        ),
+        "consent"
+      );
+    // The steps the line counts from: "I can live with it" is the 4th of 8, "I block this" the last.
+    const steps = presetById("consent")!.options!.map((o) => o.text);
+    expect(steps).toHaveLength(8);
+    expect(steps[3]).toBe("I can live with it");
+    expect(steps[7]).toBe("I block this");
+    // One block and two fully in favour: the top answer alone reads as support.
+    const blocked = consent([2, 0, 0, 0, 0, 0, 0, 1]);
+    expect(resultSummary(blocked)).toBe(
+      "3 people answered: 1 block. Top: Fully in favour (2 votes)."
+    );
+    expect(latestVerdict([blocked])).toBe(
+      "Latest, Gradients of agreement: “Where do you stand on this proposal?”. 3 people answered: 1 block. Top: Fully in favour (2 votes)."
+    );
+    expect(resultSummary(consent([2, 0, 0, 0, 1, 0, 1, 1]))).toBe(
+      "5 people answered: 1 block · 2 more votes below “I can live with it”. Top: Fully in favour (2 votes)."
+    );
+    expect(resultSummary(consent([1, 2, 0, 0, 0, 1, 0, 0]))).toBe(
+      "4 people answered: 1 vote below “I can live with it”. Top: In favour (2 votes)."
+    );
+    expect(resultSummary(consent([2, 0, 0, 0, 0, 0, 0, 2]))).toBe(
+      "4 people answered: 2 blocks. Tied at the top: Fully in favour and I block this (2 votes each)."
+    );
+    // The line and the cheer agree: nobody below "I can live with it" sums up as before.
+    expect(showsAgreement(blocked)).toBe(false);
+    const agreed = consent([2, 1, 1, 1, 0, 0, 0, 0]);
+    expect(showsAgreement(agreed)).toBe(true);
+    expect(resultSummary(agreed)).toBe("5 people answered. Top: Fully in favour (2 votes).");
+    // A Roman vote's thumbs down is no block.
+    expect(resultSummary(saved(choiceResult("roman", [2, 0, 1], 3), "roman"))).toBe(
+      "3 people answered. Top: Thumbs up (2 votes)."
+    );
+  });
+
   it("says the latest result on the page, or how to start", () => {
     expect(latestVerdict([])).toMatch(/^No rounds saved yet/);
     expect(latestVerdict([saved(choiceResult("roman", [4, 1, 0], 5), "roman")])).toBe(
@@ -328,6 +371,37 @@ describe("sending and exporting", () => {
     expect(
       resultHandoff(saved(scaleResult("fist-of-five", [0, 0, 0, 2, 2, 1]), "fist-of-five")).title
     ).toBe("How much do you support this plan? Average 3.8 of 5");
+  });
+
+  it("hands gradients of agreement on with its blocks in the title and the description (T121)", () => {
+    const consent = (totals: number[]) =>
+      resultHandoff(
+        saved(
+          choiceResult(
+            "consent",
+            totals,
+            totals.reduce((a, b) => a + b, 0)
+          ),
+          "consent"
+        )
+      );
+    const src = consent([2, 0, 0, 0, 0, 0, 0, 1]);
+    expect(src.title).toBe(
+      "Where do you stand on this proposal? 1 block · most picked: Fully in favour (2)"
+    );
+    expect(src.description).toBe(
+      "Gradients of agreement. 3 people answered: 1 block. Top: Fully in favour (2 votes)."
+    );
+    expect(consent([2, 0, 0, 0, 0, 0, 0, 2]).title).toBe(
+      "Where do you stand on this proposal? 2 blocks · tied: Fully in favour, I block this (2 each)"
+    );
+    expect(consent([1, 2, 0, 0, 1, 0, 0, 0]).title).toBe(
+      "Where do you stand on this proposal? 1 vote below “I can live with it” · most picked: In favour (2)"
+    );
+    // Nobody below "I can live with it": the top answer alone, as before.
+    expect(consent([2, 1, 1, 1, 0, 0, 0, 0]).title).toBe(
+      "Where do you stand on this proposal? Most picked: Fully in favour (2)"
+    );
   });
 
   it("ends a question with no mark of its own before the headline", () => {

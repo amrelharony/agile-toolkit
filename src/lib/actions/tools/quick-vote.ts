@@ -477,7 +477,7 @@ registry.register({
   name: "list_results",
   category: "read",
   description:
-    "Saved Quick Vote rounds, newest first. Params: {limit?: 1-50 (default 10)}. Returns {total, results: {id, format, formatName, kind, question, savedAt, people, how: live room | counted by hand, summary (one line: average, top option, first place, median, where a 2×2 or XY plot put its items, or where most taps landed on a picture; a fist of five with votes under 3 names its blocks and votes under 3 first), realAnswer? (guess-number), valueSaved? (value-poker: the value saved to its backlog item), sentTo: routes it was sent on (decision, retro-topic)}[]}. Totals only: never who answered what.",
+    "Saved Quick Vote rounds, newest first. Params: {limit?: 1-50 (default 10)}. Returns {total, results: {id, format, formatName, kind, question, savedAt, people, how: live room | counted by hand, summary (one line: average, top option, first place, median, where a 2×2 or XY plot put its items, or where most taps landed on a picture; a fist of five with votes under 3, or gradients of agreement with votes below “I can live with it”, names its blocks and those votes first), realAnswer? (guess-number), valueSaved? (value-poker: the value saved to its backlog item), sentTo: routes it was sent on (decision, retro-topic)}[]}. Totals only: never who answered what.",
   paramsSchema: resultsParams,
   handler: async (params) => listResults(await browserState(), params.limit ?? 10),
   mcpHandler: async (params, ctx) => listResults(await serverState(ctx.userId), params.limit ?? 10),
