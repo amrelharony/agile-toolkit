@@ -271,6 +271,23 @@ describe("a delete with a pull before its push", () => {
     expect(p.cloud.story("s3")?.deleted).toBe(true);
     expect(p.ids()).toEqual(["s1", "s2"]);
   }, 30_000);
+
+  // This tab missed the realtime event, so only a pull told it about s3: the
+  // record a pull keeps of what this tab holds is the only one with s3 in it.
+  it("is sent for a story another device created that this tab got from a pull", async () => {
+    const p = await openSyncedPage();
+    p.cloud.put("s3", S3);
+    await p.focusPull();
+    expect(p.ids()).toEqual(["s1", "s2", "s3"]);
+    p.deleteStoryKeepingUndo("s3");
+    await p.focusPull(); // inside the 1 s push debounce
+    await p.syncEngine.flushAllNow();
+    await p.focusPull();
+
+    expect(p.cloud.storyUpserts()).toEqual([{ kind: STORY, id: "s3", deleted: true }]);
+    expect(p.cloud.story("s3")?.deleted).toBe(true);
+    expect(p.ids()).toEqual(["s1", "s2"]);
+  }, 30_000);
 });
 
 describe("an Undo with a pull before the push", () => {
