@@ -459,46 +459,76 @@ const STARTED_PHRASE: Partial<Record<StoryStatus, string>> = {
   done: "done",
 };
 
-/** Why "Update story" left the story's points alone, for its toast. */
-function pointsKeptNote(kept: SentStoryUpdate["pointsKept"], story: Story): string | undefined {
-  if (!kept) return undefined;
-  const points =
-    story.points === undefined ? "Its points stay unset" : `Its ${story.points} points stay`;
-  return kept === "started"
-    ? `${points}: the story is already ${STARTED_PHRASE[story.status] ?? "started"}.`
-    : `${points}: the card has none in points.`;
+/** Why "Update story" left the story's title or points alone, for its toast. */
+function keptNote(update: SentStoryUpdate, story: Story): string | undefined {
+  const notes: string[] = [];
+  if (update.titleKept) {
+    notes.push(
+      `It keeps the title “${shortName(story.title, 30)}”: the story was renamed after the card was sent.`
+    );
+  }
+  if (update.pointsKept) {
+    const points =
+      story.points === undefined ? "Its points stay unset" : `Its ${story.points} points stay`;
+    notes.push(
+      update.pointsKept === "started"
+        ? `${points}: the story is already ${STARTED_PHRASE[story.status] ?? "started"}.`
+        : update.pointsKept === "changed"
+          ? `${points}: the story was re-estimated after the card was sent.`
+          : `${points}: the card has none in points.`
+    );
+  }
+  return notes.length > 0 ? notes.join(" ") : undefined;
 }
 
 /**
  * "Update story" for a card changed since it was sent: its backlog story
- * takes the card's title and points (not the points of a story whose work
- * has started), and the link notes what the card holds now. Undo puts the
- * story's title and points, and the link's note, back. False when the card
- * no longer differs or its story is gone.
+ * takes what changed on the card since (storyUpdateFromCard: never a field
+ * the story changed since too, nor the points of a story whose work has
+ * started), and the link notes what the card holds now. Undo puts back the
+ * fields it wrote, and the link's note. False when the card no longer
+ * differs or its story is gone.
  */
 function updateSentStory(cardId: string): boolean {
   const card = findCard(cardId);
   const link = card && changedSinceSent(card);
-  if (!card || !link) return false;
+  if (!card || !link?.sent) return false;
   const before = useWorkspaceStore.getState().stories.find((st) => st.id === link.targetId);
   if (!before) return false;
-  const { story, pointsKept } = storyUpdateFromCard(card, before);
+  const update = storyUpdateFromCard(card, before, link.sent);
+  const { story, wrote } = update;
+  const wroteAny = wrote.title || wrote.points;
+  const note = keptNote(update, before);
+  const name = shortName(story.title);
   const sent = sentSnapshot(card);
   // The refinedAt the write leaves, for the Undo to take back.
   let stamp: string | undefined;
   undoable({
-    label: `Updated “${shortName(story.title)}” in the backlog`,
-    description: pointsKeptNote(pointsKept, before),
+    label: wroteAny
+      ? `Updated “${name}” in the backlog`
+      : note
+        ? `Kept “${name}” as it is in the backlog`
+        : `“${name}” in the backlog already matches the card`,
+    description: note,
     apply: () => {
-      useWorkspaceStore.getState().upsertStory(story);
-      stamp = useWorkspaceStore.getState().stories.find((st) => st.id === story.id)?.refinedAt;
+      if (wroteAny) {
+        useWorkspaceStore.getState().upsertStory(story);
+        stamp = useWorkspaceStore.getState().stories.find((st) => st.id === story.id)?.refinedAt;
+      }
       setCardLinks(card.id, (links) => withSentSnapshot(links, link.targetId, sent));
     },
     revert: () => {
-      const cur = useWorkspaceStore.getState().stories.find((st) => st.id === before.id);
+      const cur = wroteAny
+        ? useWorkspaceStore.getState().stories.find((st) => st.id === before.id)
+        : undefined;
       if (cur) {
-        const restored: Story = { ...cur, title: before.title, points: before.points };
-        if (before.points === undefined) delete restored.points;
+        // Only what the update wrote goes back: a later edit to the rest stays.
+        const restored: Story = { ...cur };
+        if (wrote.title) restored.title = before.title;
+        if (wrote.points) {
+          if (before.points === undefined) delete restored.points;
+          else restored.points = before.points;
+        }
         useWorkspaceStore
           .getState()
           .upsertStory(withRefinedPutBack(restored, stamp, before.refinedAt));
@@ -1062,9 +1092,10 @@ function CardMeta({ card }: { card: StoryCard }) {
 /**
  * Under a card sent to the backlog whose title or points changed since:
  * nothing carried the change to its story, which was made from what was
- * sent. Update story copies the card over (the points stay on a story
- * already started); Keep separate leaves the story as it is. Either way the
- * card stops asking until it changes again.
+ * sent. Update story copies what changed on the card over (not a field the
+ * story changed since too, nor the points of a story already started; its
+ * toast says which stayed); Keep separate leaves the story as it is. Either
+ * way the card stops asking until it changes again.
  */
 function SentDrift({ card, log }: { card: StoryCard; log: LogFn }) {
   const link = changedSinceSent(card);

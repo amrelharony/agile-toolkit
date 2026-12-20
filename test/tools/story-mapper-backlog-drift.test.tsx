@@ -14,8 +14,9 @@ import {
  * send is a one-time copy, so a later edit to the card's title or points
  * never reached its story while both still said "In backlog". Now the link
  * notes what was sent, the card says "Changed since sent", and the user
- * chooses: Update story (the card's title and points, but not the points of
- * a story already started) or Keep separate. Either choice is logged.
+ * chooses: Update story (what changed on the card, but never a field the
+ * story changed since too, nor the points of a story already started) or
+ * Keep separate. Either choice is logged.
  */
 
 const logSpy = vi.hoisted(() => vi.fn());
@@ -136,6 +137,57 @@ describe("Story Mapper: a sent card changed since", () => {
     expect(screen.queryByText("Changed since sent")).toBeNull();
   });
 
+  it("writes only the card's change: a re-estimate made since stays", () => {
+    sendReleaseA();
+    // The team re-estimated the story since, as Refinement into Planning Poker does.
+    act(() => ws().upsertStory({ ...storyFor("a1")!, points: 5 }));
+    editCard("A1 Pay", { title: "A1 Pay by card" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay by card" }));
+    expect(storyFor("a1")).toMatchObject({ title: "A1 Pay by card", points: 5 });
+    expect(lastToast()[0]).toBe("Updated “A1 Pay by card” in the backlog");
+    expect(lastToast()[1].description).toBeUndefined();
+  });
+
+  it("writes only the card's change: a rename made since stays", () => {
+    sendReleaseA();
+    act(() => ws().upsertStory({ ...storyFor("a1")!, title: "Pay with a saved card" }));
+    editCard("A1 Pay", { points: "13" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay" }));
+    expect(storyFor("a1")).toMatchObject({ title: "Pay with a saved card", points: 13 });
+    expect(lastToast()[0]).toBe("Updated “Pay with a saved card” in the backlog");
+  });
+
+  it("keeps what the story changed since too, and says so", () => {
+    sendReleaseA();
+    act(() => ws().upsertStory({ ...storyFor("a1")!, title: "Pay with a saved card", points: 5 }));
+    editCard("A1 Pay", { title: "A1 Pay by card", points: "13" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay by card" }));
+    expect(storyFor("a1")).toMatchObject({ title: "Pay with a saved card", points: 5 });
+    expect(lastToast()[0]).toBe("Kept “Pay with a saved card” as it is in the backlog");
+    expect(lastToast()[1].description).toBe(
+      "It keeps the title “Pay with a saved card”: the story was renamed after the card was sent. " +
+        "Its 5 points stay: the story was re-estimated after the card was sent."
+    );
+    // The choice was made: the card stops asking.
+    expect(screen.queryByText("Changed since sent")).toBeNull();
+  });
+
+  it("Undo takes back only what Update story wrote", () => {
+    sendReleaseA();
+    editCard("A1 Pay", { title: "A1 Pay by card" });
+    fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay by card" }));
+    const undo = lastToast()[1].action.onClick;
+    // Re-estimated after the update, before its Undo.
+    act(() => ws().upsertStory({ ...storyFor("a1")!, points: 5 }));
+
+    act(() => undo());
+    expect(storyFor("a1")).toMatchObject({ title: "A1 Pay", points: 5 });
+    expect(screen.getAllByText("Changed since sent")).toHaveLength(1);
+  });
+
   it("Keep separate leaves the story as it is until the card changes again", () => {
     sendReleaseA();
     editCard("A1 Pay", { points: "13" });
@@ -194,33 +246,89 @@ describe("storyUpdateFromCard", () => {
     ...patch,
   });
 
-  it("gives a story not yet started the card's title and points", () => {
-    expect(storyUpdateFromCard(card("c", "Pay by card", { estimate: "13" }), story())).toEqual({
+  /** What went: the story was made from this. */
+  const sent = { title: "Pay", points: 8 };
+  const none = { title: false, points: false };
+
+  it("gives a story not yet started what changed on the card", () => {
+    expect(
+      storyUpdateFromCard(card("c", "Pay by card", { estimate: "13" }), story(), sent)
+    ).toEqual({
       story: story({ title: "Pay by card", points: 13 }),
+      wrote: { title: true, points: true },
     });
     expect(
-      storyUpdateFromCard(card("c", "Pay", { estimate: "5" }), story({ status: "todo" })).story
-        .points
+      storyUpdateFromCard(card("c", "Pay", { estimate: "5" }), story({ status: "todo" }), sent)
+        .story.points
     ).toBe(5);
+  });
+
+  it("writes only the field the card changed", () => {
+    // The title alone: the story's points, re-estimated since, stay.
+    expect(
+      storyUpdateFromCard(card("c", "Pay by card", { estimate: "8" }), story({ points: 5 }), sent)
+    ).toEqual({
+      story: story({ title: "Pay by card", points: 5 }),
+      wrote: { title: true, points: false },
+    });
+    // The points alone: the story's title, renamed since, stays.
+    expect(
+      storyUpdateFromCard(
+        card("c", "Pay", { estimate: "13" }),
+        story({ title: "Pay with a saved card" }),
+        sent
+      )
+    ).toEqual({
+      story: story({ title: "Pay with a saved card", points: 13 }),
+      wrote: { title: false, points: true },
+    });
+  });
+
+  it("keeps a field the story changed since too", () => {
+    expect(
+      storyUpdateFromCard(
+        card("c", "Pay by card", { estimate: "13" }),
+        story({ title: "Saved card", points: 5 }),
+        sent
+      )
+    ).toEqual({
+      story: story({ title: "Saved card", points: 5 }),
+      wrote: none,
+      titleKept: "changed",
+      pointsKept: "changed",
+    });
+    // A story that already says what the card now says has nothing to keep.
+    const already = story({ title: "Saved card", points: 5 });
+    expect(storyUpdateFromCard(card("c", "Saved card", { estimate: "5" }), already, sent)).toEqual({
+      story: already,
+      wrote: none,
+    });
   });
 
   it("keeps the points of a story in progress, in review or done", () => {
     for (const status of ["in_progress", "review", "done"] as const) {
-      expect(storyUpdateFromCard(card("c", "Pay", { estimate: "13" }), story({ status }))).toEqual({
+      expect(
+        storyUpdateFromCard(card("c", "Pay", { estimate: "13" }), story({ status }), sent)
+      ).toEqual({
         story: story({ status }),
+        wrote: none,
         pointsKept: "started",
       });
     }
   });
 
   it("keeps the story's points when the card has none in points", () => {
-    expect(storyUpdateFromCard(card("c", "Pay", { estimate: "XL" }), story())).toEqual({
+    expect(storyUpdateFromCard(card("c", "Pay", { estimate: "XL" }), story(), sent)).toEqual({
       story: story(),
+      wrote: none,
       pointsKept: "unsized",
     });
     // Nothing to keep when neither has points.
-    expect(storyUpdateFromCard(card("c", "Pay"), story({ points: undefined }))).toEqual({
+    expect(
+      storyUpdateFromCard(card("c", "Pay"), story({ points: undefined }), { title: "Pay" })
+    ).toEqual({
       story: story({ points: undefined }),
+      wrote: none,
     });
   });
 });

@@ -82,29 +82,59 @@ export function withSentSnapshot(
 const STARTED: ReadonlySet<StoryStatus> = new Set<StoryStatus>(["in_progress", "review", "done"]);
 
 export interface SentStoryUpdate {
-  /** The story with the card's title, and the card's points unless they stay. */
+  /** The story with what it takes from the card (possibly nothing). */
   story: Story;
+  /** Which of the story's fields the update wrote. */
+  wrote: { title: boolean; points: boolean };
   /**
-   * Why the story keeps its own points, when they differ from the card's:
-   * its work has started ("started"), or the card has none in points
-   * ("unsized"). Absent: the points match or were written.
+   * The story keeps its own title, though the card's changed since the
+   * send: the story was renamed since too ("changed").
    */
-  pointsKept?: "started" | "unsized";
+  titleKept?: "changed";
+  /**
+   * Why the story keeps its own points, though the card's changed since the
+   * send: its work has started ("started"), it was re-estimated since too
+   * ("changed"), or the card has no points to give ("unsized").
+   */
+  pointsKept?: "started" | "changed" | "unsized";
 }
 
 /**
- * What "Update story" writes for a card whose story has drifted: the card's
- * title and points, read as a send reads them. A story already in progress,
- * in review or done keeps its points (the sprint counted on them); so does
- * any story when the card has no points to give.
+ * What "Update story" writes for a card whose story has drifted: only what
+ * changed on the card since `sent`, read as a send reads it. A title edit
+ * leaves the story's points alone, and a points edit its title. A field the
+ * story changed since the send too (a rename in the backlog, a Planning
+ * Poker re-estimate) keeps the story's value, never silently replaced. A
+ * story already in progress, in review or done keeps its points (the sprint
+ * counted on them); so does any story when the card has no points to give.
  */
-export function storyUpdateFromCard(card: StoryMapCard, story: Story): SentStoryUpdate {
-  const fresh = buildBacklogStory(backlogSource(card), story.id);
-  const next: Story = { ...story, title: fresh.title };
-  if (fresh.points === story.points) return { story: next };
-  if (STARTED.has(story.status)) return { story: next, pointsKept: "started" };
-  if (fresh.points === undefined) return { story: next, pointsKept: "unsized" };
-  return { story: { ...next, points: fresh.points } };
+export function storyUpdateFromCard(
+  card: StoryMapCard,
+  story: Story,
+  sent: HandoffSentSnapshot
+): SentStoryUpdate {
+  const source = backlogSource(card);
+  const fresh = buildBacklogStory(source, story.id);
+  // What the send gave the story, read the same way.
+  const was = buildBacklogStory({ ...source, title: sent.title, points: sent.points }, story.id);
+  const out: SentStoryUpdate = { story: { ...story }, wrote: { title: false, points: false } };
+  if (fresh.title !== was.title && fresh.title !== story.title) {
+    if (story.title !== was.title) out.titleKept = "changed";
+    else {
+      out.story.title = fresh.title;
+      out.wrote.title = true;
+    }
+  }
+  if (fresh.points !== was.points && fresh.points !== story.points) {
+    if (STARTED.has(story.status)) out.pointsKept = "started";
+    else if (story.points !== was.points) out.pointsKept = "changed";
+    else if (fresh.points === undefined) out.pointsKept = "unsized";
+    else {
+      out.story.points = fresh.points;
+      out.wrote.points = true;
+    }
+  }
+  return out;
 }
 
 /**

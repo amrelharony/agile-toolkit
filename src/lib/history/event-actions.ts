@@ -484,7 +484,7 @@ export const STORY_MAPPER_ACTIONS = {
   SLICE_RENAMED: "slice_renamed",
   /** Cards sent on: a slice to the backlog, or one card from its menu (payload `route`, `count`). */
   CARDS_SENT: "cards_sent",
-  /** A card changed since it was sent: its backlog story took the card's title and points. */
+  /** A card changed since it was sent: its backlog story took what changed on the card. */
   SENT_STORY_UPDATED: "sent_story_updated",
   /** A card changed since it was sent: its backlog story was left as it is. */
   SENT_CARD_KEPT_SEPARATE: "sent_card_kept_separate",
