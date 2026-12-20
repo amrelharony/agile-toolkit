@@ -53,10 +53,11 @@ function wallRevision(result: WallRoundResult): string {
 }
 
 /**
- * Why Open the wall asks again after New round: something came in on the
- * last round, or its save was undone, while the host wrote the next prompt.
+ * Why Open the wall asks again after New round: the last round changed (a
+ * hidden one: posts came in), or its save was undone, while the host wrote
+ * the next prompt.
  */
-type LateChange = "came-in" | "unsaved";
+type LateChange = "changed" | "unsaved";
 
 const MODES: { value: WallMode; label: string; hint: string }[] = [
   {
@@ -140,10 +141,16 @@ export function HostWallRoom({
   // anything, when the host pressed New round: what they agreed to clear.
   // The round keeps taking posts while they write the next prompt, and
   // anything that comes in meanwhile is not part of that; nor is a round
-  // whose save is undone meanwhile (the save toast's Undo).
-  const approvedRef = useRef<{ roundId: string; holding: string; atRisk: boolean } | null>(null);
+  // whose save is undone meanwhile (the save toast's Undo). `hidden`: its
+  // count then, while hidden until reveal.
+  const approvedRef = useRef<{
+    roundId: string;
+    holding: string;
+    atRisk: boolean;
+    hidden: number | null;
+  } | null>(null);
   const [confirmLate, setConfirmLate] = useState(false);
-  const [lateWhy, setLateWhy] = useState<LateChange>("came-in");
+  const [lateWhy, setLateWhy] = useState<LateChange>("changed");
 
   // The session as the tool sees it (onSessionChange), from this mount
   // until the host presses Close (the unmount): `end` ends the room for
@@ -188,7 +195,9 @@ export function HostWallRoom({
   }, [status, closed, announce]);
 
   const toSetup = () => {
-    approvedRef.current = round ? { roundId: round.id, holding, atRisk } : null;
+    approvedRef.current = round
+      ? { roundId: round.id, holding, atRisk, hidden: hiddenUntilReveal ? round.count : null }
+      : null;
     setSetup(true);
   };
 
@@ -197,9 +206,13 @@ export function HostWallRoom({
   const lateChange = (): LateChange | null => {
     if (!round || !atRisk) return null;
     const approved = approvedRef.current;
-    if (!approved || approved.roundId !== round.id || approved.holding !== holding) {
-      return "came-in";
+    if (!approved || approved.roundId !== round.id) return "changed";
+    // Hidden posts are known here only by their count: ask if it went up,
+    // not for a post taken back (less to clear than the host agreed to).
+    if (hiddenUntilReveal && approved.hidden !== null) {
+      return round.count > approved.hidden ? "changed" : null;
     }
+    if (approved.holding !== holding) return "changed";
     // The round as agreed, but at risk only now: its save was undone.
     return approved.atRisk ? null : "unsaved";
   };
@@ -652,7 +665,8 @@ export function HostWallRoom({
             ? "The last round's save was undone while you wrote this prompt, so its posts aren't saved. A new round clears them. To keep them, cancel and go back to the wall."
             : hiddenUntilReveal
               ? "Posts came in on the last round while you wrote this prompt, and they haven't been revealed. A new round clears them. To keep them, cancel and go back to the wall."
-              : "Posts or upvotes came in on the last round while you wrote this prompt, and they aren't saved. A new round clears them. To keep them, cancel and go back to the wall."
+              : // Not "posts came in": a post or upvote taken back changes it too.
+                "The last round changed while you wrote this prompt, and it isn't saved as it stands. A new round clears it. To keep it, cancel and go back to the wall."
         }
         confirmLabel="New round"
         onConfirm={() => {

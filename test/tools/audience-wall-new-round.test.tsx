@@ -195,7 +195,7 @@ describe("a post that comes in while the host writes the next prompt", () => {
     let dialog = newRound()!;
     expect(dialog).not.toBeNull();
     expect(dialog).toHaveTextContent(
-      "Posts or upvotes came in on the last round while you wrote this prompt, and they aren't saved."
+      "The last round changed while you wrote this prompt, and it isn't saved as it stands."
     );
     await answer(dialog, "Cancel");
     expect(states(ch).at(-1)!.round).toMatchObject({ id: round, count: 1 });
@@ -270,6 +270,71 @@ describe("a post that comes in while the host writes the next prompt", () => {
     expect(dialog).not.toHaveTextContent("A late answer");
     await answer(dialog, "New round");
     expect(states(ch).at(-1)!.round).toMatchObject({ prompt: "Next prompt?", count: 0 });
+  });
+
+  it("on a hidden wall: a post taken back after New round isn't asked about again", async () => {
+    const { ch, crypto, round } = await openWall("answers"); // hidden until reveal
+    await send(
+      ch,
+      crypto,
+      A.id,
+      post(round, "pid_t0000001", "First answer", "keyA_0123456789abcdef")
+    );
+    await send(
+      ch,
+      crypto,
+      B.id,
+      post(round, "pid_t0000002", "Second answer", "keyB_0123456789abcdef")
+    );
+    await click("New round");
+    await answer(newRound()!, "New round"); // agreed to clear 2 hidden posts
+    await send(ch, crypto, B.id, {
+      t: "withdraw",
+      r: round,
+      pid: "pid_t0000002",
+      key: "keyB_0123456789abcdef",
+    });
+    expect(states(ch).at(-1)!.round).toMatchObject({ id: round, count: 1, posts: null });
+
+    // Less to clear than the host agreed to, and nothing came in: no question.
+    await openNext("Next prompt?");
+    expect(newRound()).toBeNull();
+    expect(states(ch).at(-1)!.round).toMatchObject({ prompt: "Next prompt?", count: 0 });
+  });
+
+  it("on a saved wall: a post taken back while the host writes is asked about as a change", async () => {
+    const { ch, crypto, round } = await openWall("questions");
+    await send(
+      ch,
+      crypto,
+      A.id,
+      post(round, "pid_v0000001", "First question", "keyA_0123456789abcdef")
+    );
+    await send(
+      ch,
+      crypto,
+      B.id,
+      post(round, "pid_v0000002", "Second question", "keyB_0123456789abcdef")
+    );
+    await click("Save round");
+    await click("New round");
+    expect(newRound()).toBeNull(); // saved: straight to setup
+    await send(ch, crypto, B.id, {
+      t: "withdraw",
+      r: round,
+      pid: "pid_v0000002",
+      key: "keyB_0123456789abcdef",
+    });
+    expect(states(ch).at(-1)!.round).toMatchObject({ id: round, count: 1 });
+
+    // Not saved as it stands any more, but nothing came in: the question says so.
+    await openNext("Next topic?");
+    const dialog = newRound()!;
+    expect(dialog).not.toBeNull();
+    expect(dialog).toHaveTextContent(
+      "The last round changed while you wrote this prompt, and it isn't saved as it stands."
+    );
+    expect(dialog).not.toHaveTextContent(/came in/);
   });
 
   it("on a saved wall whose save is undone while the host writes: Open the wall asks", async () => {
