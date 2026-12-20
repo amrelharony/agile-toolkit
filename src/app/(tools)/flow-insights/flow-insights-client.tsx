@@ -34,6 +34,7 @@ import {
   WEEK_WINDOWS,
   defaultBoard,
   flowInsights,
+  fullPeriods,
   unsortedItems,
   type FlowBoard,
   type MixItem,
@@ -398,7 +399,16 @@ function FlowInsightsBody() {
 
   const windows = board === "sprint" ? SPRINT_WINDOWS : WEEK_WINDOWS;
   const unitWord = board === "sprint" ? "sprints" : "weeks";
-  const perPeriod = x.periods.length > 0 ? x.totals.finished / x.periods.length : null;
+  // The rate per week reads whole weeks only: this week, still under way,
+  // would pull it down.
+  const full = fullPeriods(x.periods);
+  const perPeriod = full.length > 0 ? full.reduce((n, p) => n + p.finished, 0) / full.length : null;
+  const perNote =
+    board === "sprint"
+      ? `Over the last ${x.periods.length} ${unitWord}`
+      : full.length === 0
+        ? "Needs a full week"
+        : `Over the last ${full.length} full ${full.length === 1 ? "week" : "weeks"}`;
   const latestStability = [...x.stability.rows].reverse().find((r) => r.pct !== null);
 
   return (
@@ -462,7 +472,7 @@ function FlowInsightsBody() {
         <Tile
           term={`Finished per ${board === "sprint" ? "sprint" : "week"}`}
           value={perPeriod === null ? "—" : String(Math.round(perPeriod * 10) / 10)}
-          note={`Over the last ${x.periods.length} ${unitWord}`}
+          note={perNote}
         />
         <Tile
           term="Cycle time P85"

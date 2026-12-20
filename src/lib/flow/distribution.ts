@@ -200,6 +200,12 @@ export interface MixPeriod {
   failure: number;
   /** Failure demand as a whole-number share of what finished; null with nothing finished. */
   failurePct: number | null;
+  /**
+   * Flow board: today's week, still under way (its label ends "(so far)").
+   * The repeat-work trend, the verdict's week count and the per-week rate
+   * leave it out. Absent on every other period.
+   */
+  open?: true;
 }
 
 export interface MixInput {
@@ -263,7 +269,8 @@ function period(id: string, label: string, end: string | null, items: MixItem[])
  *   - Sprint board: per finished sprint, its stories (`storyItems` with the
  *     sprint) done on or before its end;
  *   - Flow board: per ISO week of the cards' done days, quiet weeks as 0,
- *     up to `today`'s week when given.
+ *     up to `today`'s week when given, which is still under way: it is
+ *     marked `open` and labelled "2026-W43 (so far)".
  */
 export function mixByPeriod(input: MixInput): MixPeriod[] {
   const { board, includeExamples = false } = input;
@@ -301,16 +308,35 @@ export function mixByPeriod(input: MixInput): MixPeriod[] {
   const todayN = input.today ? dayNumber(input.today) : null;
   const stop = todayN !== null && todayN > last ? todayN : last;
   const stopWeek = weekOf(isoFromDayNumber(stop));
+  const todayWeek = todayN !== null ? weekOf(isoFromDayNumber(todayN)) : null;
   const out: MixPeriod[] = [];
   // Day numbers step whole days; a 1000-week cap keeps a bad date from looping long.
   for (let n = first; out.length < 1000; n += 7) {
     const week = weekOf(isoFromDayNumber(n)) as string;
     const items = (weeks.get(week) ?? []).sort((a, b) => a.doneOn.localeCompare(b.doneOn));
     const lastDone = items.length ? items[items.length - 1].doneOn : null;
-    out.push(period(week, week, lastDone, items));
+    out.push(
+      week === todayWeek
+        ? { ...period(week, `${week} (so far)`, lastDone, items), open: true }
+        : period(week, week, lastDone, items)
+    );
     if (week === stopWeek) break;
   }
   return out;
+}
+
+/** The periods that are over: all but the Flow board's week still under way. */
+export function fullPeriods<T extends Pick<MixPeriod, "open">>(periods: readonly T[]): T[] {
+  return periods.filter((p) => !p.open);
+}
+
+/**
+ * The periods the repeat-work trend reads: every one that is over and
+ * finished work. This week, still under way, would count as a whole week
+ * and could pass the trend's 10-period gate on its own.
+ */
+export function trendPeriods(periods: readonly MixPeriod[]): MixPeriod[] {
+  return fullPeriods(periods).filter((p) => p.failurePct !== null);
 }
 
 /** The last `n` periods. */
@@ -421,11 +447,12 @@ export interface FailureTrend {
 }
 
 /**
- * The trend of the failure-demand share over every period with finished
- * work (not only the window), or null below FLOW_TREND_MIN such periods.
+ * The trend of the failure-demand share over every period that is over and
+ * finished work (`trendPeriods`, not only the window), or null below
+ * FLOW_TREND_MIN such periods.
  */
 export function failureTrend(periods: readonly MixPeriod[], board: FlowBoard): FailureTrend | null {
-  const series = periods.filter((p) => p.failurePct !== null).map((p) => p.failurePct as number);
+  const series = trendPeriods(periods).map((p) => p.failurePct as number);
   if (series.length < FLOW_TREND_MIN) return null;
   const t = mannKendall(series);
   const p = t.pValue.toFixed(2);
@@ -506,7 +533,7 @@ export interface BlockedShare {
 
 export interface FlowInsights {
   board: FlowBoard;
-  /** Every period, oldest first (the trend reads them all). */
+  /** Every period, oldest first (the trend reads every one that is over). */
   all: MixPeriod[];
   /** The window's periods, oldest first. */
   periods: MixPeriod[];
@@ -589,17 +616,24 @@ const unitOf = (board: FlowBoard, n: number) =>
  * The one-sentence read above the page: what finished over the window, how
  * much was repeat work, the widest gap to the target mix (5 points or
  * more), what isn't sorted, and a team change in the last two sprints.
- * Counts only, never names.
+ * The week still under way is said apart ("over the last 9 weeks and this
+ * week so far"), never counted as a whole week. Counts only, never names.
  */
 export function flowVerdict(x: Omit<FlowInsights, "verdict">): string {
-  const n = x.periods.length;
+  const n = fullPeriods(x.periods).length;
   if (x.totals.finished === 0) {
     return x.board === "sprint"
       ? "Nothing finished yet in a completed sprint. Finish work on the Sprint board to see its mix."
       : "Nothing finished yet on the Flow board. Move cards to Done to see their mix.";
   }
+  const over = `over the last ${n} ${unitOf(x.board, n)}`;
+  const span = !x.periods.some((p) => p.open)
+    ? over
+    : n > 0
+      ? `${over} and this week so far`
+      : "this week so far";
   const parts: string[] = [
-    `${x.totals.finished} ${x.totals.finished === 1 ? "item" : "items"} finished over the last ${n} ${unitOf(x.board, n)}`,
+    `${x.totals.finished} ${x.totals.finished === 1 ? "item" : "items"} finished ${span}`,
   ];
   // Each share says what it is of: repeat work of everything finished, a
   // kind's share of the sorted items only (gapLabel), and the unsorted rest.

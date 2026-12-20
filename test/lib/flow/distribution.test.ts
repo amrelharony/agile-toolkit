@@ -2,8 +2,8 @@
  * lib/flow/distribution: how a finished story or card is sorted (set, its
  * story kind, tags, where it came from; title words only in the keyword
  * fallback), what counts as repeat work, the mix per sprint and per week,
- * examples left out, the gaps to a target, and the trend gate at 10 over
- * every period.
+ * examples left out, the gaps to a target, the trend gate at 10 over
+ * every period, and the Flow board's week still under way said apart.
  */
 
 import { describe, expect, it } from "vitest";
@@ -14,6 +14,7 @@ import {
   defaultBoard,
   failureTrend,
   flowInsights,
+  fullPeriods,
   gapLabel,
   guessWorkType,
   isFailureDemand,
@@ -21,12 +22,14 @@ import {
   mixByPeriod,
   mixTotals,
   targetGaps,
+  trendPeriods,
   unsortedItems,
   windowOf,
 } from "@/lib/flow/distribution";
 import { withTargetSplit } from "@/lib/flow/work-types";
 import { addDays } from "@/lib/flow";
 import { buildExample } from "@/app/(tools)/flow-insights/example";
+import { toMarkdown } from "@/app/(tools)/flow-insights/markdown";
 import { card, local, sprint, story } from "./fixtures";
 
 const done = (id: string, sprintId: string, day: string, patch: Partial<Story> = {}): Story =>
@@ -298,6 +301,86 @@ describe("the repeat-work trend", () => {
     expect(trend?.n).toBe(12);
     expect(trend?.sentence).toMatch(/over the last 12 sprints \(Mann-Kendall p = /);
     expect(windowOf(all, 3)).toHaveLength(3);
+  });
+});
+
+describe("this week, still under way, on the Flow board", () => {
+  // Tuesday 20 Oct 2026, two days into 2026-W43; W42 began on Monday 12 Oct.
+  const today = "2026-10-20";
+  const doneOn = (id: string, day: string, patch: Partial<KanbanCard> = {}) =>
+    card(id, { column: "done", startedAt: local(day, 9), completedAt: local(day, 15), ...patch });
+  /** `weeks` whole weeks up to W42, four cards each, one in three a defect. */
+  const fullWeeks = (weeks: number) =>
+    Array.from({ length: weeks }, (_, w) => {
+      const monday = addDays("2026-10-12", -7 * (weeks - 1 - w)) as string;
+      return Array.from({ length: 4 }, (_, k) =>
+        doneOn(
+          `w${w}-${k}`,
+          addDays(monday, k) as string,
+          k === 0 && w % 3 === 0 ? { workType: "defect" } : {}
+        )
+      );
+    }).flat();
+  const mondayDefect = doneOn("now", "2026-10-19", { workType: "defect" });
+  const read = (cards: KanbanCard[]) =>
+    flowInsights({
+      board: "flow",
+      stories: [],
+      sprints: [],
+      cards,
+      plans: [],
+      workflow: null,
+      periods: 12,
+      today,
+      now: Date.parse(`${today}T12:00:00Z`),
+    });
+
+  it("marks it so far and leaves it out of the trend's 10 periods", () => {
+    const cards = [...fullWeeks(9), mondayDefect];
+    const all = mixByPeriod({ board: "flow", stories: [], sprints: [], cards, today });
+    expect(all).toHaveLength(10);
+    expect(all[9]).toMatchObject({
+      id: "2026-W43",
+      label: "2026-W43 (so far)",
+      open: true,
+      finished: 1,
+      failurePct: 100,
+    });
+    expect(all.slice(0, 9).every((p) => !p.open && p.label === p.id)).toBe(true);
+    expect(fullPeriods(all)).toHaveLength(9);
+    expect(trendPeriods(all)).toHaveLength(9);
+    // A two-day-old week read as a whole one passed the gate: "over the last 10 weeks".
+    expect(failureTrend(all, "flow")).toBeNull();
+    // Without today nothing is known to be under way.
+    expect(
+      mixByPeriod({ board: "flow", stories: [], sprints: [], cards }).some((p) => p.open)
+    ).toBe(false);
+
+    const ten = mixByPeriod({
+      board: "flow",
+      stories: [],
+      sprints: [],
+      cards: [...fullWeeks(10), mondayDefect],
+      today,
+    });
+    const trend = failureTrend(ten, "flow");
+    expect(trend?.n).toBe(10);
+    expect(trend?.sentence).toMatch(/over the last 10 weeks \(Mann-Kendall p = /);
+  });
+
+  it("says it apart in the verdict and the export, never as a whole week", () => {
+    const x = read([...fullWeeks(9), mondayDefect]);
+    expect(x.periods).toHaveLength(10);
+    // It read "37 items finished over the last 10 weeks".
+    expect(x.verdict).toMatch(/^37 items finished over the last 9 weeks and this week so far, /);
+    expect(x.trend).toBeNull();
+    const md = toMarkdown(x, today);
+    expect(md).toContain("A trend needs 10 full weeks with finished work; there are 9.");
+    expect(md).toContain("| 2026-W43 (so far) | 1 |");
+
+    expect(read([mondayDefect]).verdict).toBe(
+      "1 item finished this week so far, 1 of 1 repeat work (100%)."
+    );
   });
 });
 

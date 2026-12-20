@@ -190,6 +190,7 @@ async function listState(store: FlowStore, p: z.infer<typeof ListParams>) {
       guessed: q.guessed,
       failure: q.failure,
       failurePct: q.failurePct,
+      ...(q.open ? { open: true } : {}),
     })),
     totals: { ...x.totals, ...x.totals.counts },
     target: x.target,
@@ -217,7 +218,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Read Flow Insights as the page shows it. Returns {today, board: sprint|flow, verdict, periods: {id, label, end, finished, feature, defect, debt, risk, unsorted, guessed, failure, failurePct | null}[] (oldest first, the window only), totals, target: {feature, defect, debt, risk} | null (the target mix from the workflow definition), gaps: {type, target, delivered | null (a whole-number share of the sorted items), gap | null, count (items of the type), guessed (of count, not set on the item), sorted (the share's denominator)}[], failureTrend: {n, trend: up|down|none, pValue, significant, sentence} | null (over every period, from 10), cycleP85 | null, blockedPct | null, stability: {sprintId, name, people, stayed, joined: names, left: names, pct | null, source: capacity|owners, pointsCompleted | null}[]}. A type counts when set on the item or guessed from its story kind, tags or the tool it came from; 'unsorted' have neither. Example rows are left out.",
+    "Read Flow Insights as the page shows it. Returns {today, board: sprint|flow, verdict, periods: {id, label, end, finished, feature, defect, debt, risk, unsorted, guessed, failure, failurePct | null, open?: true}[] (oldest first, the window only; on the Flow board the last is this week, still under way: open, labelled '… (so far)', and the verdict says it apart), totals, target: {feature, defect, debt, risk} | null (the target mix from the workflow definition), gaps: {type, target, delivered | null (a whole-number share of the sorted items), gap | null, count (items of the type), guessed (of count, not set on the item), sorted (the share's denominator)}[], failureTrend: {n, trend: up|down|none, pValue, significant, sentence} | null (over every period that is over, from 10; never this week), cycleP85 | null, blockedPct | null, stability: {sprintId, name, people, stayed, joined: names, left: names, pct | null, source: capacity|owners, pointsCompleted | null}[]}. A type counts when set on the item or guessed from its story kind, tags or the tool it came from; 'unsorted' have neither. Example rows are left out.",
   paramsSchema: ListParams,
   handler: async (p) => listState(browserStore, p),
   mcpHandler: async (p, ctx) => listState(serverStore(ctx.userId), p),
