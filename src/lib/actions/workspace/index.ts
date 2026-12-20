@@ -580,7 +580,10 @@ const SavedAt = z
     "ISO timestamp of the last save; stamped by every create and update (a value given is ignored)."
   );
 
-/** The record with `updatedAt` stamped now: what a risk's or tech-debt item's CRUD saves. */
+/**
+ * The record with `updatedAt` stamped now: what a risk's, tech-debt item's
+ * or model card's CRUD saves.
+ */
 function stampUpdatedAt<T extends { updatedAt?: string }>(next: T): T {
   return { ...next, updatedAt: new Date().toISOString() };
 }
@@ -1347,7 +1350,7 @@ const ModelCardSchema = z.object({
   evaluation: z.string().optional(),
   limitations: z.string().optional(),
   license: z.string().optional(),
-  updatedAt: z.string().optional(),
+  updatedAt: SavedAt,
 }) as unknown as z.ZodType<ModelCard>;
 
 const RedTeamFindingSchema = z.object({
@@ -1431,6 +1434,9 @@ defineCrudActions<ModelCard>({
   upsert: (x) => ws().upsertModelCard(x),
   remove: (id) => ws().removeModelCard(id),
   generateId: () => `modelCard_${nanoid(8)}`,
+  // The page stamps updatedAt on every save and shows it on the card as
+  // "Updated <date>"; an agent's create and update are saves too.
+  prepare: (next) => stampUpdatedAt(next),
 });
 
 defineCrudActions<RedTeamFinding>({
