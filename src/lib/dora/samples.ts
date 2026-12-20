@@ -206,11 +206,6 @@ export function measuredValue(
   return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
 }
 
-/** The metrics of a sample that weren't measured, in the scorecard's order. */
-export function unmeasuredMetrics(s: Partial<Pick<DoraSample, DoraMetric>>): DoraMetric[] {
-  return DORA_METRICS.filter((m) => measuredValue(s, m) === null);
-}
-
 /** Each metric's band for a sample: null for one not measured. */
 export function sampleBands(
   s: Partial<Pick<DoraSample, DoraMetric>>
