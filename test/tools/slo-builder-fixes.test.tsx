@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
@@ -151,6 +151,41 @@ describe("SLO builder budget preset and preview", () => {
     // Nothing to show while a field is not a valid number yet.
     typeNumber("Target (%)", "");
     expect(preview()).toBe("");
+  });
+
+  it("follows each keystroke while the field still has focus, before it commits", () => {
+    // The fields commit on blur; the line used to wait for that, so a
+    // focused Target reading 100 sat next to "Budget: 43.2 min".
+    render(<SloBuilderClient />);
+    const targetInput = screen.getByLabelText("Target (%)");
+    targetInput.focus();
+    fireEvent.change(targetInput, { target: { value: "100" } });
+    expect(document.activeElement).toBe(targetInput);
+    expect(target()).toBe("100");
+    expect(preview()).toBe("Budget: 0.0 min over 30 days. A 100% target allows no errors at all.");
+    fireEvent.change(targetInput, { target: { value: "99.99" } });
+    expect(preview()).toBe("Budget: 4.3 min over 30 days");
+    fireEvent.change(targetInput, { target: { value: "" } });
+    expect(preview()).toBe("");
+    // Committing keeps the line on what the field holds.
+    fireEvent.change(targetInput, { target: { value: "99.99" } });
+    act(() => targetInput.blur());
+    expect(document.activeElement).not.toBe(targetInput);
+    expect(preview()).toBe("Budget: 4.3 min over 30 days");
+
+    const windowInput = screen.getByLabelText("Window (days)");
+    windowInput.focus();
+    fireEvent.change(windowInput, { target: { value: "7" } });
+    expect(document.activeElement).toBe(windowInput);
+    expect(preview()).toBe("Budget: 1.0 min over 7 days");
+
+    // After the field commits, the preset still sets both and the line follows it.
+    act(() => windowInput.blur());
+    expect(preview()).toBe("Budget: 1.0 min over 7 days");
+    fireEvent.click(preset());
+    expect(target()).toBe("99.9");
+    expect(windowDays()).toBe("30");
+    expect(preview()).toBe("Budget: 43.2 min over 30 days");
   });
 
   it("says a 100% target allows no errors", () => {

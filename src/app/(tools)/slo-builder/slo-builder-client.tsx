@@ -76,6 +76,8 @@ interface SloDraft {
   windowDays: string;
   description: string;
 }
+/** The two fields the budget line reads. */
+type BudgetField = "targetPct" | "windowDays";
 function makeSloDraft(): SloDraft {
   return {
     name: "",
@@ -254,6 +256,18 @@ function consumedMinutes(slo: SloDefinition, burns: SloBurn[]): number {
 export function SloBuilderClient() {
   const [state, setState] = useSloBuilder();
   const [sloDraft, setSloDraft] = useState<SloDraft>(makeSloDraft);
+  // Target and Window commit on blur. Until then this holds the text typed
+  // in them, so the budget line follows each keystroke instead of showing
+  // the last committed pair next to a field that says otherwise.
+  const [typing, setTyping] = useState<Partial<Pick<SloDraft, BudgetField>>>({});
+  const commitBudgetField = (field: BudgetField, v: string) => {
+    setSloDraft((d) => ({ ...d, [field]: v }));
+    setTyping((t) => {
+      const rest = { ...t };
+      delete rest[field];
+      return rest;
+    });
+  };
   const [burnDraft, setBurnDraft] = useState<BurnDraft>(() => makeBurnDraft(""));
   // Validation shows after the first failed submit, then tracks the draft
   // live so each message clears as soon as its field is fixed.
@@ -482,7 +496,7 @@ export function SloBuilderClient() {
     };
   }, [state.slos, state.burns]);
 
-  const budgetPreview = draftBudgetWords(sloDraft);
+  const budgetPreview = draftBudgetWords({ ...sloDraft, ...typing });
 
   const promptConfig = useMemo(
     () => ({
@@ -589,14 +603,16 @@ export function SloBuilderClient() {
                 id="slo-target"
                 label="Target (%)"
                 value={sloDraft.targetPct}
-                onChange={(v) => setSloDraft((d) => ({ ...d, targetPct: v }))}
+                onChange={(v) => commitBudgetField("targetPct", v)}
+                onTyping={(v) => setTyping((t) => ({ ...t, targetPct: v }))}
                 placeholder="99.9"
               />
               <NumericField
                 id="slo-window"
                 label="Window (days)"
                 value={sloDraft.windowDays}
-                onChange={(v) => setSloDraft((d) => ({ ...d, windowDays: v }))}
+                onChange={(v) => commitBudgetField("windowDays", v)}
+                onTyping={(v) => setTyping((t) => ({ ...t, windowDays: v }))}
                 placeholder="30"
               />
             </div>
@@ -870,19 +886,23 @@ function FormErrors({ id, errors }: { id: string; errors: string[] }) {
 
 /**
  * String-draft numeric field (commit on blur / Enter). Keeps the cursor
- * stable while users type — no mid-edit clamp.
+ * stable while users type — no mid-edit clamp. `onTyping` hears each
+ * keystroke's text before it commits, for a readout that must match the
+ * field as it is typed.
  */
 function NumericField({
   id,
   label,
   value,
   onChange,
+  onTyping,
   placeholder,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (v: string) => void;
+  onTyping?: (v: string) => void;
   placeholder?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -909,7 +929,10 @@ function NumericField({
         type="text"
         inputMode="decimal"
         value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          onTyping?.(e.target.value);
+        }}
         onBlur={() => {
           lastCommittedRef.current = draft;
           onChange(draft);
