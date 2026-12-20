@@ -64,7 +64,7 @@ import {
 } from "@/app/(tools)/backlog-health/store";
 import { BACKLOG_HEALTH_ACTIONS } from "@/lib/history/event-actions";
 import { dismissUndoToasts } from "@/lib/utils/undoable";
-import { backlogForHealth, backlogHealth } from "@/lib/backlog/health";
+import { backlogForHealth, backlogHealth, draftScenarios } from "@/lib/backlog/health";
 
 const story = (over: Partial<Story> = {}): Story => ({
   id: "st1",
@@ -439,6 +439,42 @@ describe("the review without AI", () => {
     expect(
       within(row("st1")).getByText(/its scenarios still end in the template's outcome/)
     ).toBeInTheDocument();
+  });
+
+  it("flags a story with only template drafts as the page does, and offers no draft twice", async () => {
+    const title = "Monthly sales reports for managers";
+    const [works, fails] = draftScenarios(title);
+    seed([
+      story({
+        title,
+        acceptanceCriteria: undefined,
+        gwt: [
+          { id: "g1", ...works },
+          { id: "g2", ...fails },
+        ],
+      }),
+    ]);
+    renderPage();
+    expect(await within(row("st1")).findByText("No acceptance criteria")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Review by the rules" }));
+    const noticed = screen.getByText(/What the rules noticed/).parentElement as HTMLElement;
+    expect(within(noticed).getByText(/No acceptance criteria:/)).toBeInTheDocument();
+    // Both drafts are on the story already: nothing to add.
+    expect(screen.queryByRole("region", { name: "Splits and scenarios to add" })).toBeNull();
+    expect(screen.queryByText("Nothing to suggest: every story looks fine.")).toBeNull();
+  });
+
+  it("offers only the template draft the story doesn't hold yet", async () => {
+    const title = "Monthly sales reports for managers";
+    const [works] = draftScenarios(title);
+    seed([story({ title, acceptanceCriteria: undefined, gwt: [{ id: "g1", ...works }] })]);
+    renderPage();
+    await screen.findByText("Stories to look at");
+    fireEvent.click(screen.getByRole("button", { name: "Review by the rules" }));
+    const list = screen.getByRole("region", { name: "Splits and scenarios to add" });
+    const adds = within(list).getAllByRole("button", { name: /^Add: Given/ });
+    expect(adds).toHaveLength(1);
+    expect(adds[0]).toHaveAccessibleName(/then they are told what happened and what to do next/);
   });
 
   it("takes its refinement back on Undo, so a stale story is stale again", async () => {

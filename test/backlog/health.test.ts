@@ -10,8 +10,10 @@ import {
   DEEP_TOP_N,
   backlogForHealth,
   backlogHealth,
+  criteriaLine,
   draftScenarios,
   hasCriteria,
+  holdsScenario,
   isTemplateScenario,
   isVagueTitle,
   lastTouched,
@@ -275,5 +277,36 @@ describe("splits and scenarios without AI", () => {
     expect(isTemplateScenario(own)).toBe(false);
     expect(isTemplateScenario(draftScenarios("As a manager, I want reports")[0])).toBe(true);
     expect(isTemplateScenario({ then: " It works, and they can see that it did. " })).toBe(true);
+  });
+
+  it("gives a review the criteria the page counts, template drafts left out", () => {
+    const [works, fails] = draftScenarios("Monthly sales reports for managers");
+    const drafts = [
+      { id: "g1", ...works },
+      { id: "g2", ...fails },
+    ];
+    const drafted = story({ acceptanceCriteria: undefined, gwt: drafts });
+    expect(criteriaLine(drafted)).toBe("");
+    expect(hasCriteria(drafted)).toBe(false);
+    const own = { id: "g3", given: "a month closed", when: "I open it", then: "the totals match" };
+    expect(
+      criteriaLine(story({ acceptanceCriteria: " Charged once. ", gwt: [...drafts, own] }))
+    ).toBe("Charged once. / Given a month closed, when I open it, then the totals match");
+  });
+
+  it("knows a scenario the story already holds, spacing, case and a closing period aside", () => {
+    const [works, fails] = draftScenarios("Monthly sales reports for managers");
+    const rows = [{ id: "g1", ...works }];
+    expect(holdsScenario(rows, works)).toBe(true);
+    expect(
+      holdsScenario(rows, {
+        given: ` ${works.given.toUpperCase()} `,
+        when: works.when.replace(/ /g, "  "),
+        then: `${works.then}.`,
+      })
+    ).toBe(true);
+    expect(holdsScenario(rows, fails)).toBe(false);
+    expect(holdsScenario(rows, { ...works, when: "someone opens it" })).toBe(false);
+    expect(holdsScenario(undefined, works)).toBe(false);
   });
 });

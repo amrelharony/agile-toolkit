@@ -203,6 +203,37 @@ export function hasCriteria(story: Pick<Story, "acceptanceCriteria" | "gwt">): b
   );
 }
 
+/**
+ * The story's criteria as one line, as a review reads them: the free text,
+ * then each scenario with an outcome of its own ("Given …, when …, then
+ * …"). Template drafts are left out, so it is empty exactly when
+ * hasCriteria is false.
+ */
+export function criteriaLine(story: Pick<Story, "acceptanceCriteria" | "gwt">): string {
+  return [
+    story.acceptanceCriteria?.trim(),
+    ...(story.gwt ?? [])
+      .filter((g) => !isTemplateScenario(g))
+      .map((g) => `Given ${g.given}, when ${g.when}, then ${g.then}`),
+  ]
+    .filter(Boolean)
+    .join(" / ");
+}
+
+type ScenarioText = Pick<StoryGwt, "given" | "when" | "then">;
+
+/** A scenario's words, spacing, case and a closing period aside. */
+const scenarioKey = (g: ScenarioText) =>
+  [g.given, g.when, g.then]
+    .map((part) => outcomeKey(String(part ?? "").replace(/\s+/g, " ")))
+    .join("\u0000");
+
+/** Whether `rows` already hold scenario `g`: the same given, when and then. */
+export function holdsScenario(rows: readonly ScenarioText[] | undefined, g: ScenarioText): boolean {
+  const key = scenarioKey(g);
+  return (rows ?? []).some((row) => scenarioKey(row) === key);
+}
+
 /** The flags on one story, at `place` in the backlog. */
 export function storyFlags(
   story: Story,
