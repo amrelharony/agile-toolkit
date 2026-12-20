@@ -475,7 +475,7 @@ function keptNote(update: SentStoryUpdate, story: Story): string | undefined {
         ? `${points}: the story is already ${STARTED_PHRASE[story.status] ?? "started"}.`
         : update.pointsKept === "changed"
           ? `${points}: the story was re-estimated after the card was sent.`
-          : `${points}: the card has none in points.`
+          : `${points}: the card has no points to give.`
     );
   }
   return notes.length > 0 ? notes.join(" ") : undefined;

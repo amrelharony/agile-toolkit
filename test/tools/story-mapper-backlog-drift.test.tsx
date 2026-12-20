@@ -32,7 +32,7 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 }));
 
 import { StoryMapperClient } from "@/app/(tools)/story-mapper/story-mapper-client";
-import { storyUpdateFromCard } from "@/app/(tools)/story-mapper/backlog";
+import { sentSnapshot, storyUpdateFromCard } from "@/app/(tools)/story-mapper/backlog";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 
 beforeAll(async () => {
@@ -234,6 +234,47 @@ describe("Story Mapper: a sent card changed since", () => {
     render(<StoryMapperClient />);
     expect(screen.getAllByText("In backlog")).toHaveLength(1);
     expect(screen.queryByText("Changed since sent")).toBeNull();
+  });
+
+  it("reads a card estimated 0 as sent with no points, as its story got none", () => {
+    const map = structuredClone(MAP);
+    map.slices[0].cards.st[1].estimate = "0";
+    useWorkspaceStore.setState({ storyMaps: [map] });
+    sendReleaseA();
+    expect(storyFor("a2")?.points).toBeUndefined();
+    expect(cardById("a2")?.sentTo?.[0].sent).toEqual({ title: "A2 Receipt" });
+
+    editCard("A2 Receipt", { title: "A2 Email receipt" });
+    expect(screen.getByText("Sent as “A2 Receipt”, no points.")).toBeInTheDocument();
+  });
+
+  it("keeps the story's points when the card's estimate becomes 0, and says why", () => {
+    sendReleaseA();
+    // A Planning Poker write-back can leave 0 on the card (the editor's deck has none).
+    act(() => {
+      const map = structuredClone(ws().storyMaps!.find((m) => m.id === STORY_MAP_ID)!);
+      map.slices[0].cards.st[0].estimate = "0";
+      ws().upsertStoryMap(map);
+    });
+    expect(screen.getByText("Sent as “A1 Pay”, 8 pts.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay" }));
+    expect(storyFor("a1")).toMatchObject({ title: "A1 Pay", points: 8 });
+    expect(lastToast()[0]).toBe("Kept “A1 Pay” as it is in the backlog");
+    expect(lastToast()[1].description).toBe("Its 8 points stay: the card has no points to give.");
+  });
+});
+
+describe("sentSnapshot", () => {
+  it("keeps the points a backlog story takes from the card: above 0 only", () => {
+    expect(sentSnapshot(card("c", "Pay", { estimate: "8" }))).toEqual({ title: "Pay", points: 8 });
+    expect(sentSnapshot(card("c", "Pay", { estimate: "½" }))).toEqual({
+      title: "Pay",
+      points: 0.5,
+    });
+    for (const estimate of ["0", "XL", undefined]) {
+      expect(sentSnapshot(card("c", "Pay", { estimate }))).toEqual({ title: "Pay" });
+    }
   });
 });
 
