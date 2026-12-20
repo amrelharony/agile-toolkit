@@ -352,13 +352,22 @@ describe("tool.retro", () => {
       "tool.retro.list_state",
       { sprintId: "s2" }
     );
-    expect(early.facts).toMatchObject({ committed: 20, completed: 0 });
+    // Running: no grade and no burndown shape yet.
+    expect(early.facts).toMatchObject({
+      committed: 20,
+      completed: 0,
+      ended: false,
+      sayDo: null,
+      burndown: { shape: null, lateShare: null },
+    });
     expect(early.suggestedFormat).toBeNull();
     // On its last day the open work is unfinished.
     vi.setSystemTime(new Date("2026-11-04T16:00:00"));
-    const last = await call<{ suggestedFormat: unknown }>("tool.retro.list_state", {
-      sprintId: "s2",
-    });
+    const last = await call<{ facts: Record<string, unknown>; suggestedFormat: unknown }>(
+      "tool.retro.list_state",
+      { sprintId: "s2" }
+    );
+    expect(last.facts).toMatchObject({ ended: true, burndown: { shape: "none" } });
     expect(last.suggestedFormat).toMatchObject({ formatId: "daki" });
   });
 

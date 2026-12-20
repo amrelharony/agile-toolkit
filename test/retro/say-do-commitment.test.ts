@@ -79,6 +79,46 @@ describe("retro say/do against the recorded commitment", () => {
   });
 });
 
+describe("retro burndown before the sprint ends", () => {
+  const burndown = (sprint: Sprint, stories: Story[], today: string) => {
+    const facts = retroFacts({ sprint, sprints: [sprint], stories, today });
+    return { facts, line: factLines(facts).find((l) => l.key === "burndown")!.sentence };
+  };
+
+  it("reads no shape on day 5: the sprint's last third hasn't started", () => {
+    const { facts, line } = burndown(QA, DAY5, "2026-12-15");
+    expect(facts.ended).toBe(false);
+    expect(facts.burndown).toEqual({
+      shape: null,
+      lateShare: null,
+      sentence: "8 points done so far; the burndown's shape is read once the sprint ends.",
+    });
+    expect(line).toBe(facts.burndown!.sentence);
+    expect(line).not.toMatch(/through the sprint|last third|was finished/i);
+  });
+
+  it("says nothing is finished yet, not that nothing was finished", () => {
+    const { facts, line } = burndown(QA, [st("A1", 8), st("A2", 5)], "2026-12-15");
+    expect(facts.burndown).toMatchObject({ shape: null, lateShare: null });
+    expect(line).toBe(
+      "No pointed story is finished yet; the burndown's shape is read once the sprint ends."
+    );
+  });
+
+  it("reads the shape once the sprint is over", () => {
+    expect(burndown(QA, DAY5, "2026-12-24").facts.burndown).toEqual({
+      shape: "steady",
+      lateShare: 0,
+      sentence: "Points were finished through the sprint (0% in its last third).",
+    });
+    const closedEarly: Sprint = { ...QA, status: "completed" };
+    expect(burndown(closedEarly, [st("A1", 8)], "2026-12-15").facts.burndown).toMatchObject({
+      shape: "none",
+      sentence: "No pointed story was finished.",
+    });
+  });
+});
+
 describe("Sprint Review's numbers say where the commitment comes from", () => {
   it("names the recorded commitment beside the stories' points when they differ", () => {
     const blank = { committed: 0, completed: 0 };

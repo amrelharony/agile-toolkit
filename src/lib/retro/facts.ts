@@ -19,6 +19,7 @@ import type {
   SprintGoalOutcome,
   Story,
 } from "@/lib/stores/workspace-types";
+import { plural } from "@/lib/charts/chart-text";
 import { isExampleId } from "@/lib/utils/example-id";
 import { doneOn } from "@/lib/flow";
 import { dayOf, impedimentStatus } from "@/lib/impediments/model";
@@ -56,8 +57,16 @@ export interface RetroFacts {
   ended: boolean;
   /** Say/do, graded only once the sprint is over (`ended`); null before. */
   sayDo: SayDo | null;
-  /** How the done points spread over the sprint; null without done, pointed stories. */
-  burndown: { shape: BurndownShape; lateShare: number | null; sentence: string } | null;
+  /**
+   * How the done points spread over the sprint; null without pointed stories.
+   * `shape` and `lateShare` stay null until the sprint is over (`ended`): a
+   * running sprint's last third hasn't happened yet.
+   */
+  burndown: {
+    shape: BurndownShape | null;
+    lateShare: number | null;
+    sentence: string;
+  } | null;
   impediments: {
     /** Raised during the sprint. */
     raised: number;
@@ -109,10 +118,15 @@ const pct = (n: number) => `${Math.round(n * 100)}%`;
  * when most done points landed in the sprint's last third (a hockey stick),
  * "steady" otherwise, "none" when nothing was done. Stories done after the
  * last day count on it; a story with no done date counts as late.
+ *
+ * `ended: false` (a sprint still running, as retroFacts passes it) reads no
+ * shape: before the last third every done point would count as "steady",
+ * and in it the share is still moving. The sentence says what's done so far.
  */
 export function burndownShape(
   sprint: Pick<Sprint, "id" | "startDate" | "endDate">,
-  stories: readonly Story[]
+  stories: readonly Story[],
+  { ended = true }: { ended?: boolean } = {}
 ): RetroFacts["burndown"] {
   const planned = stories.filter((s) => s.sprintId === sprint.id);
   if (!planned.some((s) => storyPoints(s) > 0)) return null;
@@ -120,6 +134,15 @@ export function burndownShape(
   const end = dayOf(sprint.endDate);
   const done = planned.filter((s) => s.status === "done" && storyPoints(s) > 0);
   const total = done.reduce((sum, s) => sum + storyPoints(s), 0);
+  if (!ended) {
+    const sofar =
+      total === 0 ? "No pointed story is finished yet" : `${plural(total, "point")} done so far`;
+    return {
+      shape: null,
+      lateShare: null,
+      sentence: `${sofar}; the burndown's shape is read once the sprint ends.`,
+    };
+  }
   if (total === 0) {
     return { shape: "none", lateShare: null, sentence: "No pointed story was finished." };
   }
@@ -222,7 +245,7 @@ export function retroFacts(input: RetroFactsInput): RetroFacts {
     fromStories: review.fromStories,
     ended,
     sayDo: ended ? review.sayDo : null,
-    burndown: burndownShape(sprint, input.stories),
+    burndown: burndownShape(sprint, input.stories, { ended }),
     impediments,
     mood,
     followThrough: previous ?? null,
