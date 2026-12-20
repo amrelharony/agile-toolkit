@@ -30,6 +30,14 @@ export type ResolutionKind = "fixed" | "accepted";
 const ACCEPTED_PREFIX = "Accepted limitation: ";
 
 /**
+ * An "Accepted limitation" lead-in in any case, ended by a colon or a dash
+ * or standing alone: the one test compose and split both use, so a typed
+ * "accepted limitation - legacy" is stored and read back as accepted.
+ */
+const ACCEPTED_LEAD = /^accepted limitation\s*(?:[:\u2013\u2014-]\s*|$)/i;
+const RETEST_OPEN = " (retest: ";
+
+/**
  * Caps for the two parts. With the prefix and the retest wrapper they stay
  * under the 2000 characters the agent's mark_resolved allows for fixApplied.
  */
@@ -39,29 +47,48 @@ export const RETEST_MAX = 200;
 /** The id of an incident's resolve or reopen button (one shows at a time), where focus goes back to. */
 export const resolveActionId = (id: string) => `hallucination-resolve-${id}`;
 
-/**
- * The fixApplied text for a resolution: the note, marked "Accepted
- * limitation: " when it is one (once), and the retest reference after it.
- */
-export function composeFixApplied(kind: ResolutionKind, note: string, retest = ""): string {
+/** The note as it will be stored after the prefix: an accepted one without a typed lead-in. */
+export function resolutionBody(kind: ResolutionKind, note: string): string {
   const text = note.trim();
-  const base =
-    kind === "accepted" && !/^accepted limitation\b/i.test(text)
-      ? `${ACCEPTED_PREFIX}${text}`
-      : text;
-  const ref = retest.trim();
-  return ref ? `${base} (retest: ${ref})` : base;
+  return kind === "accepted" ? text.replace(ACCEPTED_LEAD, "") : text;
 }
 
-/** Where the dialog starts: an earlier resolution split back into its kind and note. */
+/**
+ * The fixApplied text for a resolution: the note, marked "Accepted
+ * limitation: " when it is one (once, however it was typed), and the
+ * retest reference after it.
+ */
+export function composeFixApplied(kind: ResolutionKind, note: string, retest = ""): string {
+  const body = resolutionBody(kind, note);
+  const base = kind === "accepted" ? `${ACCEPTED_PREFIX}${body}` : body;
+  const ref = retest.trim();
+  return ref ? `${base}${RETEST_OPEN}${ref})` : base;
+}
+
+/**
+ * Where the dialog starts: an earlier resolution split back into its kind,
+ * note and retest reference, so saving it again rewrites the reference
+ * rather than adding a second one.
+ */
 export function splitFixApplied(fixApplied: string | undefined): {
   kind: ResolutionKind;
   note: string;
+  retest: string;
 } {
   const text = fixApplied?.trim() ?? "";
-  return text.startsWith(ACCEPTED_PREFIX)
-    ? { kind: "accepted", note: text.slice(ACCEPTED_PREFIX.length) }
-    : { kind: "fixed", note: text };
+  if (ACCEPTED_LEAD.test(text)) {
+    // The dialog asks no retest for an accepted limitation, so any stays in the note.
+    return { kind: "accepted", note: text.replace(ACCEPTED_LEAD, ""), retest: "" };
+  }
+  const at = text.lastIndexOf(RETEST_OPEN);
+  if (at > 0 && text.endsWith(")")) {
+    return {
+      kind: "fixed",
+      note: text.slice(0, at).trimEnd(),
+      retest: text.slice(at + RETEST_OPEN.length, -1).trim(),
+    };
+  }
+  return { kind: "fixed", note: text, retest: "" };
 }
 
 const OUTCOMES = [
@@ -119,12 +146,12 @@ function ResolveForm({
   const start = splitFixApplied(item.fixApplied);
   const [kind, setKind] = useState<ResolutionKind>(start.kind);
   const [note, setNote] = useState(start.note);
-  const [retest, setRetest] = useState("");
+  const [retest, setRetest] = useState(start.retest);
   const [error, setError] = useState<string | null>(null);
   const accepted = kind === "accepted";
 
   const save = () => {
-    if (!note.trim()) {
+    if (!resolutionBody(kind, note)) {
       setError(accepted ? "Say why it's accepted as a limitation." : "Say what fixed it.");
       return;
     }

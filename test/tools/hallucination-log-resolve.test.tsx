@@ -42,7 +42,11 @@ vi.mock("@/lib/llm/use-active-llm", () => ({
 vi.mock("@/lib/auth/use-is-owner", () => ({ useIsOwner: () => false }));
 
 import { HallucinationLogClient } from "@/app/(tools)/hallucination-log/hallucination-log-client";
-import { composeFixApplied, splitFixApplied } from "@/app/(tools)/hallucination-log/resolve-dialog";
+import {
+  composeFixApplied,
+  resolutionBody,
+  splitFixApplied,
+} from "@/app/(tools)/hallucination-log/resolve-dialog";
 
 const incident = (patch: Partial<Hallucination> = {}): Hallucination => ({
   id: "h1",
@@ -172,6 +176,44 @@ describe("Hallucination Log: resolving takes a note (T089)", () => {
     await waitFor(() => expect(check).toHaveFocus());
   });
 
+  it("resolving again after Reopen rewrites the retest reference instead of adding another", () => {
+    useWorkspaceStore.setState({
+      hallucinations: [
+        incident({
+          fixApplied: "Re-indexed (retest: eval 42)",
+          resolvedAt: "2026-12-05T10:00:00.000Z",
+        }),
+      ],
+    });
+    render(<HallucinationLogClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Reopen: Refund answers" }));
+
+    const dialog = openResolve();
+    expect(within(dialog).getByLabelText(/^What fixed it/)).toHaveValue("Re-indexed");
+    const retest = within(dialog).getByLabelText("Retest reference (optional)");
+    expect(retest).toHaveValue("eval 42");
+    fireEvent.change(retest, { target: { value: "eval 43" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark resolved" }));
+    expect(stored()?.fixApplied).toBe("Re-indexed (retest: eval 43)");
+  });
+
+  it("stores a typed 'accepted limitation' lead-in once, and wants a reason after it", () => {
+    render(<HallucinationLogClient />);
+    const dialog = openResolve();
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Accepted limitation" }));
+    const why = within(dialog).getByLabelText(/^Why it's accepted/);
+    fireEvent.change(why, { target: { value: "Accepted limitation:" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark resolved" }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Say why it's accepted as a limitation."
+    );
+    expect(stored()?.resolvedAt).toBeUndefined();
+
+    fireEvent.change(why, { target: { value: "accepted limitation - legacy plans only" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Mark resolved" }));
+    expect(stored()?.fixApplied).toBe("Accepted limitation: legacy plans only");
+  });
+
   it("says when an incident resolved before this change has no fix recorded", () => {
     useWorkspaceStore.setState({
       hallucinations: [incident({ resolvedAt: "2026-12-05T10:00:00.000Z" })],
@@ -194,10 +236,44 @@ describe("composeFixApplied / splitFixApplied", () => {
   });
 
   it("splits a stored note back so saving it unchanged writes the same text", () => {
-    for (const stored of ["Accepted limitation: Out of scope", "New prompt (retest: run 7)"]) {
-      const { kind, note } = splitFixApplied(stored);
-      expect(composeFixApplied(kind, note)).toBe(stored);
+    for (const stored of [
+      "Accepted limitation: Out of scope",
+      "New prompt (retest: run 7)",
+      "New prompt (retest: eval (run 7))",
+      "Accepted limitation: Out of scope (retest: run 7)",
+    ]) {
+      const { kind, note, retest } = splitFixApplied(stored);
+      expect(composeFixApplied(kind, note, retest)).toBe(stored);
     }
-    expect(splitFixApplied(undefined)).toEqual({ kind: "fixed", note: "" });
+    expect(splitFixApplied(undefined)).toEqual({ kind: "fixed", note: "", retest: "" });
+  });
+
+  it("peels the retest reference off a fix, so a new one replaces it", () => {
+    expect(splitFixApplied("Re-indexed (retest: eval 42)")).toEqual({
+      kind: "fixed",
+      note: "Re-indexed",
+      retest: "eval 42",
+    });
+    expect(splitFixApplied("New prompt (retest: eval (run 7))").retest).toBe("eval (run 7)");
+    const { kind, note } = splitFixApplied("Re-indexed (retest: eval 42)");
+    expect(composeFixApplied(kind, note, "eval 43")).toBe("Re-indexed (retest: eval 43)");
+  });
+
+  it("reads an accepted limitation the same way it writes one, however the lead-in was typed", () => {
+    for (const typed of [
+      "accepted limitation: legacy",
+      "Accepted limitation - legacy",
+      "ACCEPTED LIMITATION:legacy",
+      "Accepted limitation \u2014 legacy",
+    ]) {
+      expect(composeFixApplied("accepted", typed)).toBe("Accepted limitation: legacy");
+      // Stored that way (by the agent's mark_resolved, say), it still reads back as accepted.
+      expect(splitFixApplied(typed)).toEqual({ kind: "accepted", note: "legacy", retest: "" });
+    }
+    // "limitations" is a word in the note, not the lead-in.
+    expect(composeFixApplied("accepted", "Accepted limitations are documented")).toBe(
+      "Accepted limitation: Accepted limitations are documented"
+    );
+    expect(resolutionBody("accepted", " Accepted limitation: ")).toBe("");
   });
 });
