@@ -60,7 +60,10 @@ function summarize(doc: SloBuilder | null) {
       budgetMinutes: round2(budget),
       burnedMinutes: round2(burned),
       budgetRemainingMinutes: round2(budget - burned),
-      budgetBurnedPct: budget > 0 ? round2(burned / budget) : 0,
+      // A fraction of the budget (1 = all of it). A zero budget (target 1)
+      // has no room for errors, so any burned minute burns all of it (the
+      // page reads "Budget burned"); it read 0 here, i.e. nothing burned.
+      budgetBurnedPct: budget > 0 ? round2(burned / budget) : burned > 0 ? 1 : 0,
     };
   });
   return {
@@ -79,7 +82,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise SLOs + error-budget burn. Returns {exists, sloCount, burnCount, slos, perSlo: {sloId, name, target, windowDays, budgetMinutes, burnedMinutes, budgetRemainingMinutes, budgetBurnedPct}[]}.",
+    "Summarise SLOs + error-budget burn. Returns {exists, sloCount, burnCount, slos, perSlo: {sloId, name, target, windowDays, budgetMinutes, burnedMinutes, budgetRemainingMinutes, budgetBurnedPct}[]}. budgetBurnedPct is burnedMinutes / budgetMinutes as a fraction (0.5 = half, above 1 = overspent); with a zero budget (target 1) it is 1 once any minute is burned, else 0.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {
