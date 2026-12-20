@@ -27,7 +27,9 @@ import type { SpacePulse, SpaceScore } from "@/lib/stores/workspace-types";
 import {
   QUARTER_FORMAT_MESSAGE,
   QUARTER_INPUT,
+  QUARTER_YEAR_MESSAGE,
   canonicalQuarter,
+  isPulseQuarter,
   withSpaceScore,
 } from "@/lib/space-pulse/score";
 
@@ -90,8 +92,15 @@ registry.register({
 
 const addParams = z.object({
   // Only YYYY-Q1..Q4 (any case), the form the page's picker writes: "2026-Q5"
-  // sorted after 2026-Q4 and became the latest pulse (audit E10/T054).
-  quarter: z.string().trim().regex(QUARTER_INPUT, QUARTER_FORMAT_MESSAGE),
+  // sorted after 2026-Q4 and became the latest pulse (audit E10/T054), as a
+  // well-formed "9999-Q4" would, so the year is 1900 to 2200 too.
+  quarter: z
+    .string()
+    .trim()
+    .regex(QUARTER_INPUT, QUARTER_FORMAT_MESSAGE)
+    .refine((q) => !QUARTER_INPUT.test(q) || isPulseQuarter(canonicalQuarter(q)), {
+      message: QUARTER_YEAR_MESSAGE,
+    }),
   satisfaction: z.number().int().min(1).max(5),
   performance: z.number().int().min(1).max(5),
   activity: z.number().int().min(1).max(5),
@@ -138,7 +147,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    'Record a quarterly SPACE score, as the page\'s Add pulse does. Each dimension is 1 (low) … 5 (high). quarter must be YYYY-Q1..Q4 (the year, a dash, Q1 to Q4), the form the page\'s quarter picker writes: anything else ("2026-Q5", "Q1 2026") is refused and nothing is saved. It is stored trimmed and upper-cased ("2026-q1" → "2026-Q1"). One pulse per quarter: a score for a quarter that already has one replaces it, in its place. Stored quarters match in any case ("2026-q1" is 2026-Q1), and a quarter an older write left with two pulses keeps only this one. Creates the doc if absent. Returns {added: true, id, quarter (as stored), replaced (the ids of the scores it replaced, [] when none)}.',
+    'Record a quarterly SPACE score, as the page\'s Add pulse does. Each dimension is 1 (low) … 5 (high). quarter must be YYYY-Q1..Q4 (the year, a dash, Q1 to Q4) with a year from 1900 to 2200, the form the page\'s quarter picker writes: anything else ("2026-Q5", "Q1 2026", "9999-Q4") is refused and nothing is saved. It is stored trimmed and upper-cased ("2026-q1" → "2026-Q1"). One pulse per quarter: a score for a quarter that already has one replaces it, in its place. Stored quarters match in any case ("2026-q1" is 2026-Q1), and a quarter an older write left with two pulses keeps only this one. Creates the doc if absent. Returns {added: true, id, quarter (as stored), replaced (the ids of the scores it replaced, [] when none)}.',
   paramsSchema: addParams,
   handler: async (params) => {
     const { doc, result } = applyAddScore(browserDoc() ?? emptyDoc(), params);

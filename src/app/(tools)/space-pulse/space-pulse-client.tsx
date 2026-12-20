@@ -126,9 +126,10 @@ export function SpacePulseClient() {
     // per-quarter rule live in lib/space-pulse/score, which the agent's
     // add_score uses too.
     const quarter = canonicalQuarter(draft.quarter);
-    // Only YYYY-Q1..Q4 is saved (audit E10/T054): "2026-Q5" used to be kept
-    // with a warning toast and, sorting after 2026-Q4, became the latest
-    // pulse. The picker offers only real quarters; this is its backstop.
+    // Only YYYY-Q1..Q4 from 1900 to 2200 is saved (audit E10/T054):
+    // "2026-Q5" used to be kept with a warning toast and, sorting after
+    // 2026-Q4, became the latest pulse. The picker offers only real
+    // quarters; this is its backstop.
     const problem = quarterError(quarter);
     if (problem) {
       setQuarterProblem(problem);
@@ -354,8 +355,8 @@ export function SpacePulseClient() {
           {undated.length > 0 && (
             <p className="mb-3 text-xs text-sub">
               {undated.length === 1
-                ? "1 pulse has a quarter that isn't YYYY-Q1 to Q4, so the cards and the radar leave it out. Remove it and log the pulse again under its quarter."
-                : `${undated.length} pulses have a quarter that isn't YYYY-Q1 to Q4, so the cards and the radar leave them out. Remove them and log each pulse again under its quarter.`}
+                ? "1 pulse has a quarter that isn't YYYY-Q1 to Q4 with a year from 1900 to 2200, so the cards and the radar leave it out. Remove it and log the pulse again under its quarter."
+                : `${undated.length} pulses have a quarter that isn't YYYY-Q1 to Q4 with a year from 1900 to 2200, so the cards and the radar leave them out. Remove them and log each pulse again under its quarter.`}
             </p>
           )}
           <div className="table-wrap-responsive -mx-4 px-4">

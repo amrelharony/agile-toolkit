@@ -5,6 +5,7 @@
  * files it.
  */
 
+import { isDashQuarter } from "@/lib/roadmap/quarters";
 import type { SpaceScore } from "@/lib/stores/workspace-types";
 
 /** `YYYY-Q1`…`YYYY-Q4`: the form that sorts chronologically as a string. */
@@ -20,6 +21,9 @@ export const QUARTER_INPUT = /^\d{4}-[Qq][1-4]$/;
 export const QUARTER_FORMAT_MESSAGE =
   "Use a quarter like 2026-Q3: the year, a dash, then Q1 to Q4.";
 
+/** What the page and the agent say about a YYYY-Qn quarter outside 1900–2200. */
+export const QUARTER_YEAR_MESSAGE = "Use a quarter from 1900-Q1 to 2200-Q4.";
+
 /**
  * The quarter as it is stored: trimmed and upper-cased, so "2026-q1" and
  * "2026-Q1 " file under the same quarter. Empty when nothing was typed.
@@ -34,27 +38,39 @@ export function isQuarterFormatted(quarter: string): boolean {
 }
 
 /**
- * Why a quarter can't be saved, or null when it can. Only YYYY-Q1..Q4 is
- * saved: "2026-Q5" used to be kept with a warning and, sorting after
- * 2026-Q4, then drove the cards and the radar as the latest pulse.
+ * Whether a canonical quarter is one a pulse is filed under: YYYY-Q1..Q4
+ * with a year from 1900 to 2200, the quarters the roadmap and the DORA
+ * Scorecard read (lib/roadmap/quarters). "9999-Q4" is well formed but, as
+ * the latest quarter, would drive the cards and the radar for good.
+ */
+export function isPulseQuarter(quarter: string): boolean {
+  return isDashQuarter(quarter);
+}
+
+/**
+ * Why a quarter can't be saved, or null when it can. Only YYYY-Q1..Q4 from
+ * 1900 to 2200 is saved: "2026-Q5" used to be kept with a warning and,
+ * sorting after 2026-Q4, then drove the cards and the radar as the latest
+ * pulse, as "9999-Q4" would.
  */
 export function quarterError(raw: string): string | null {
   const quarter = canonicalQuarter(raw);
   if (!quarter) return "Pick a quarter.";
-  return isQuarterFormatted(quarter) ? null : QUARTER_FORMAT_MESSAGE;
+  if (!isQuarterFormatted(quarter)) return QUARTER_FORMAT_MESSAGE;
+  return isPulseQuarter(quarter) ? null : QUARTER_YEAR_MESSAGE;
 }
 
 /** Whether a stored pulse has a quarter the cards and the radar can place in time. */
 export function isDatedPulse(score: Pick<SpaceScore, "quarter">): boolean {
-  return isQuarterFormatted(canonicalQuarter(score.quarter));
+  return isPulseQuarter(canonicalQuarter(score.quarter));
 }
 
 /**
  * The stored pulses split by whether they can be placed in time: `dated`
- * (quarter YYYY-Qn in any case) oldest first, which the latest and prior
- * cards, the radar and the AI prompts read; `undated` (a quarter an older
- * write kept, such as "2026-Q5", which sorted after 2026-Q4 as text), in
- * stored order, for the table to flag.
+ * (quarter YYYY-Qn in any case, 1900 to 2200) oldest first, which the
+ * latest and prior cards, the radar and the AI prompts read; `undated` (a
+ * quarter an older write kept, such as "2026-Q5", which sorted after
+ * 2026-Q4 as text, or "9999-Q4"), in stored order, for the table to flag.
  */
 export function pulseTimeline(scores: readonly SpaceScore[]): {
   dated: SpaceScore[];

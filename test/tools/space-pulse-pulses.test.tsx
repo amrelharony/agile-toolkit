@@ -131,6 +131,32 @@ describe("SPACE Pulse: a pulse whose quarter isn't YYYY-Qn", () => {
     expect(screen.getByText(/^1 pulse has a quarter that isn't YYYY-Q1 to Q4/)).toBeInTheDocument();
   });
 
+  // Well formed, but no quarter the tools read (1900 to 2200): "9999-Q4"
+  // sorted after 2026-Q4 and drove the cards and the radar for good.
+  it("flags a YYYY-Qn quarter outside 1900 to 2200 and leaves it off the cards and the radar", () => {
+    seed([
+      { id: "q3", quarter: "2026-Q3", ...rated(3) },
+      { id: "far", quarter: "9999-Q4", ...rated(1) },
+      { id: "q4", quarter: "2026-Q4", ...rated(4) },
+    ]);
+    render(<SpacePulseClient />);
+    expect(screen.getByText(/^Radar — /)).toHaveTextContent("Radar — 2026-Q4");
+    expect(screen.getAllByText("+1 vs prior")).toHaveLength(5);
+    expect(seen.prompts[0].prompt).not.toContain("9999-Q4");
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getAllByRole("cell")[0].textContent)).toEqual([
+      "9999-Q4Not a quarter: not charted",
+      "2026-Q4",
+      "2026-Q3",
+    ]);
+    expect(
+      screen.getByText(
+        "1 pulse has a quarter that isn't YYYY-Q1 to Q4 with a year from 1900 to 2200, so the cards and the radar leave it out. Remove it and log the pulse again under its quarter."
+      )
+    ).toBeInTheDocument();
+    expect(stored()).toHaveLength(3);
+  });
+
   it("reads a quarter stored in lower case as that quarter", () => {
     seed([
       { id: "q1", quarter: "2026-q1", ...rated(2) },
