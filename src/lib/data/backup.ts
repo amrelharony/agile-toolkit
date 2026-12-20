@@ -9,7 +9,7 @@
  * from them.
  */
 
-import { LAST_BACKUP_KEY } from "@/lib/data/backup-meta";
+import { LAST_BACKUP_KEY, LAST_RESTORE_KEY } from "@/lib/data/backup-meta";
 import { unsavedStorageValues } from "@/lib/stores/storage-health";
 import { forgetLocalDataInMemory, LEGACY_APP_KEYS } from "@/lib/utils/clear-local-data";
 
@@ -317,6 +317,15 @@ export function restoreKeeps(backup: BackupFileV1, key: string): boolean {
 }
 
 /**
+ * Whether restoring `backup` leaves this browser holding only what the file
+ * holds (KEPT_WHEN_MISSING aside): it isn't partial, and every value in it
+ * can be read.
+ */
+function wholeFile(backup: BackupFileV1): boolean {
+  return !backup.partial && !backup.unreadable?.length;
+}
+
+/**
  * A restore whose write to this browser failed. `intact`: every key it
  * touched went back as it was, so this browser holds what it held before.
  * Otherwise some keys may hold the backup's value and others the old one.
@@ -349,7 +358,12 @@ export class RestoreWriteError extends Error {
  *
  * "Last backup" moves with the data: it says how new the restored data is
  * (lastBackupAfter), not when this browser last downloaded a file, and
- * never a time later than `now`.
+ * never a time later than `now`. The backup reminder counts from `now`
+ * instead when the file is whole (LAST_RESTORE_KEY): everything here is
+ * then in a file the visitor holds, however old its date. Counted from that
+ * date, it asked for a backup as soon as a two-week-old file was restored.
+ * A partial file, or one with a key it can't read, leaves the rest as it
+ * was, no newer than before, so it leaves that time alone.
  *
  * All or nothing: when a write fails part way (storage full, most likely),
  * every key it touched is put back as it was and RestoreWriteError is
@@ -366,7 +380,7 @@ export function restoreBackup(
   const before = new Map<string, string>();
   try {
     present = listKeys(storage);
-    const keys = [...present, ...Object.keys(backup.keys), LAST_BACKUP_KEY];
+    const keys = [...present, ...Object.keys(backup.keys), LAST_BACKUP_KEY, LAST_RESTORE_KEY];
     for (const key of Array.from(new Set(keys))) {
       const value = storage.getItem(key);
       if (value !== null) before.set(key, value);
@@ -394,6 +408,10 @@ export function restoreBackup(
     touched.push(LAST_BACKUP_KEY);
     if (last === null) storage.removeItem(LAST_BACKUP_KEY);
     else storage.setItem(LAST_BACKUP_KEY, last);
+    if (wholeFile(backup)) {
+      touched.push(LAST_RESTORE_KEY);
+      storage.setItem(LAST_RESTORE_KEY, now.toISOString());
+    }
   } catch (err) {
     throw new RestoreWriteError(putBack(storage, touched, before), err);
   }
@@ -420,7 +438,7 @@ function lastBackupAfter(backup: BackupFileV1, current: string | null, now: numb
   if (Number.isNaN(dated)) return null;
   const at = Math.min(dated, now);
   const restored = new Date(at).toISOString();
-  if (!backup.partial && !backup.unreadable?.length) return restored;
+  if (wholeFile(backup)) return restored;
   const was = current === null ? NaN : Date.parse(current);
   if (Number.isNaN(was)) return null;
   return at < was ? restored : current;

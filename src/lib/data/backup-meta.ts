@@ -8,6 +8,16 @@ import { signalGamification } from "@/lib/gamification/signal";
 
 export const LAST_BACKUP_KEY = "agile-toolkit:backup:last";
 
+/**
+ * When a whole backup file was last restored here (restoreBackup, lib/data/
+ * backup.ts). "Last backup" then says the file's own date, which can be
+ * months back, but everything here was in a file the visitor holds as of
+ * the restore, so the backup reminder counts from this instead
+ * (backup-reminder.ts). Never in a backup itself, like the rest of
+ * `agile-toolkit:backup:`.
+ */
+export const LAST_RESTORE_KEY = "agile-toolkit:backup:restored";
+
 export function readLastBackupAt(): string | null {
   try {
     return window.localStorage.getItem(LAST_BACKUP_KEY);

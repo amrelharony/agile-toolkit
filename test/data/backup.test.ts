@@ -10,7 +10,7 @@ import {
 } from "@/lib/data/backup";
 import { INTRO_KINDS, introMarkKey } from "@/lib/comics/intro";
 import { COUNTED_KEY, READING_KEY, RETIRED_KEY } from "@/lib/comics/reading";
-import { LAST_BACKUP_KEY, readLastBackupAt } from "@/lib/data/backup-meta";
+import { LAST_BACKUP_KEY, LAST_RESTORE_KEY, readLastBackupAt } from "@/lib/data/backup-meta";
 import {
   VISITOR_AI_CONSENT_KEY,
   VISITOR_AI_CONSENT_VERSION,
@@ -640,7 +640,8 @@ describe("a restore whose write fails part way", () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it.each([1, 2, 3])("puts everything back as it was when write %i fails", (n) => {
+  // Write 4 is the time of the restore, which the backup reminder counts from.
+  it.each([1, 2, 3, 4])("puts everything back as it was when write %i fails", (n) => {
     const parsed = parseBackup(file(NEXT));
     if (!parsed.ok) throw new Error(parsed.error);
     failWrite(n);
@@ -655,6 +656,7 @@ describe("a restore whose write fails part way", () => {
     expect((thrown as RestoreWriteError).intact).toBe(true);
     expect((thrown as RestoreWriteError).cause).toMatchObject({ name: "QuotaExceededError" });
     expect(held()).toEqual(OLD);
+    expect(localStorage.getItem(LAST_RESTORE_KEY)).toBeNull();
   });
 
   it("says so when not everything could go back", () => {
