@@ -206,6 +206,20 @@ function shiftLabel(s: OncallShift): string {
   return `${s.person} (${s.startDate} → ${s.endDate})`;
 }
 
+/**
+ * Why Log a page preselects the first of `onCall` (2+ shifts, ranked by
+ * rankedOnCall). "These shifts started the same day" only when every one
+ * did: with an older shift still on call, only the newest ones tie.
+ */
+function recipientHint(onCall: readonly OncallShift[]): string {
+  const tied = onCall.filter((s) => s.startDate === onCall[0].startDate).length;
+  if (tied === 1)
+    return "The newest shift is preselected, as a hand-over goes to the incoming shift. Pick who took this page.";
+  if (tied === onCall.length)
+    return "These shifts started the same day; the one added first is preselected. Pick who took this page.";
+  return `The ${tied} newest shifts started the same day; the one of them added first is preselected. Pick who took this page.`;
+}
+
 function emptyShiftDraft(): ShiftDraft {
   const today = todayIso();
   return { person: "", startDate: today, endDate: today, description: "" };
@@ -745,15 +759,7 @@ export function OncallRosterClient() {
                   → {active.endDate}).
                 </p>
               ) : (
-                <Field
-                  label="Assign the page to"
-                  hint={
-                    onCall[1].startDate === active.startDate
-                      ? "These shifts started the same day; the one added first is preselected. Pick who took this page."
-                      : "The newest shift is preselected, as a hand-over goes to the incoming shift. Pick who took this page."
-                  }
-                  required
-                >
+                <Field label="Assign the page to" hint={recipientHint(onCall)} required>
                   {(props) => (
                     <select
                       {...props}

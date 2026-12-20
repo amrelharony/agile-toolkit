@@ -118,6 +118,37 @@ describe("On-call: Log a page with more than one shift on call", () => {
     expect(pages().map((p) => p.shiftId)).toEqual(["ana"]);
   });
 
+  // The hint used to say "These shifts started the same day" whenever the
+  // top two tied, also with an older shift on call beside them.
+  it("with an older shift on call too, says only the newest ones started the same day", () => {
+    seed([
+      { id: "old", person: "Old", startDate: "2026-12-10", endDate: "2026-12-20" },
+      ALPHA,
+      BRAVO,
+    ]);
+    render(<OncallRosterClient />);
+    expect(options()).toEqual([
+      "Alpha (2026-12-15 → 2026-12-15)",
+      "Bravo (2026-12-15 → 2026-12-15)",
+      "Old (2026-12-10 → 2026-12-20)",
+    ]);
+    expect(picker()).toHaveValue("alpha");
+    expect(picker()).toHaveAccessibleDescription(
+      "The 2 newest shifts started the same day; the one of them added first is preselected. Pick who took this page."
+    );
+    fireEvent.change(picker(), { target: { value: "old" } });
+    logPage();
+    expect(pages().map((p) => p.shiftId)).toEqual(["old"]);
+  });
+
+  it("says these shifts started the same day only when all of them did", () => {
+    seed([ALPHA, BRAVO, { ...BRAVO, id: "charlie", person: "Charlie" }]);
+    render(<OncallRosterClient />);
+    expect(picker()).toHaveAccessibleDescription(
+      "These shifts started the same day; the one added first is preselected. Pick who took this page."
+    );
+  });
+
   it("asks nothing when one shift is on call: the page goes to it", () => {
     seed([ALPHA, { ...BRAVO, startDate: "2026-12-16", endDate: "2026-12-16" }]);
     render(<OncallRosterClient />);
