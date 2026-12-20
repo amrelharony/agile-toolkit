@@ -225,7 +225,7 @@ registry.register({
   name: "check_goal",
   category: "read",
   description:
-    "Run the Product Goal check list on a goal text (nothing is saved): is it outcome-shaped, measurable (a measure, or the statement, has a number to check: a measure in words alone such as “More customers” doesn't count), one goal, and does it share words with the product vision when one is given. Returns {checks: {id, label, hint, met: boolean | null}[]}. The readings are hints for a conversation, not a score.",
+    "Run the Product Goal check list on a goal text (nothing is saved): is it outcome-shaped, measurable (a measure, or the statement, has a number to check: a measure in words alone such as “More customers”, “All customers happier” or “None” doesn't count), one goal, and does it share words with the product vision when one is given. Returns {checks: {id, label, hint, met: boolean | null}[]}. The readings are hints for a conversation, not a score.",
   paramsSchema: z.object({
     statement: z.string().trim().min(1).max(TOOL_TEXT_MAX.text),
     measures: z.array(z.string().max(TOOL_TEXT_MAX.short)).max(TOOL_LIST_MAX.measures).optional(),

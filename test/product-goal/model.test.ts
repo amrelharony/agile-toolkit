@@ -123,6 +123,22 @@ describe("the check list", () => {
     expect(met("Shops get their payouts within 1 day", ["Faster payouts"]).measurable).toBe(true);
   });
 
+  // T126 review: "None" is a placeholder like "TBD", and "all"/"every" name
+  // no amount on a measure line; a number word still does.
+  it("reads a measure line as numbered only with digits, a % or a number word", () => {
+    const statement = "Shops can take card payments without a terminal";
+    const measurable = (measures: string[]) =>
+      goalChecks({ statement, measures }).find((c) => c.id === "measurable")?.met;
+    expect(measurable(["None"])).toBe(false);
+    expect(measurable(["All customers happier"])).toBe(false);
+    expect(measurable(["Every shop is pleased"])).toBe(false);
+    expect(measurable(["Zero failed payments"])).toBe(true);
+    expect(measurable(["Half the time to take a payment"])).toBe(true);
+    expect(measurable(["Payments a week double"])).toBe(true);
+    // The statement still reads as before (its own fallback is unchanged).
+    expect(met("Every shop takes card payments", ["None"]).measurable).toBe(true);
+  });
+
   it("leaves the vision to the team when none is written", () => {
     expect(met("Customers can pay by phone", ["Share of phone payments"]).vision).toBeNull();
     const vision = goalChecks({ statement: "x", measures: [] }).find((c) => c.id === "vision");

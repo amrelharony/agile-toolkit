@@ -133,6 +133,13 @@ const OUTCOME_WORDS =
   /\b(so that|so|customers?|users?|people|teams?|patients?|shoppers?|members?|clients?|owners?|buyers?|sellers?|staff|employees?|students?|readers?|players?|guests?|drivers?|riders?|everyone|anyone|anywhere|can|able|without|faster|fewer|less|more|reduce|increase|grow|halve|double|trust|choose|keep|stay|reach|become|be)\b/i;
 /** A number, a percentage or a money amount: something to measure against. */
 const MEASURE_HINT = /\d|%|\b(half|double|twice|triple|zero|none|every|all)\b/i;
+/**
+ * A number on a measure line: digits, a percentage or a number word. Not
+ * "none", "every" or "all": on a measure line they name no amount to check
+ * ("None" is a placeholder like "TBD"; "All customers happier" says what
+ * to watch, not when it is reached).
+ */
+const MEASURE_NUMBER = /\d|%|\b(half|double|twice|triple|zero)\b/i;
 
 const STOP_WORDS = new Set(
   "a an and are as at be by for from has have in into is it its of on or our so that the their them they this to us we what when where which who will with without you your".split(
@@ -152,9 +159,10 @@ function keywords(text: string): Set<string> {
 /**
  * The check list, in our own words, with a reading of each from the text:
  *   - outcome-shaped: says what changes for someone, not what gets built;
- *   - measurable: a measure line, or the statement, has a number to
- *     check in it (MEASURE_HINT): a measure in words alone, such as
- *     "More customers", says what to watch but not when it is reached;
+ *   - measurable: a measure line has a number to check in it
+ *     (MEASURE_NUMBER), or the statement has a hint of one (MEASURE_HINT):
+ *     a measure in words alone, such as "More customers" or "None", says
+ *     what to watch but not when it is reached;
  *   - one goal: a single objective, not a list joined by "and" or ";";
  *   - fits the vision: shares words with the product vision when one is
  *     written (otherwise only the team can say).
@@ -168,7 +176,7 @@ export function goalChecks(
   const measures = (goal.measures ?? []).filter((m) => m.trim());
   const outcome =
     statement.length > 0 && !OUTPUT_START.test(statement) && OUTCOME_WORDS.test(statement);
-  const numbered = measures.some((m) => MEASURE_HINT.test(m));
+  const numbered = measures.some((m) => MEASURE_NUMBER.test(m));
   const measurable = numbered || MEASURE_HINT.test(statement);
   const joins = (statement.match(/\band\b|;|\s\+\s|,\s*(?:and\s+)?(?:also|plus)\b/gi) ?? []).length;
   const single = statement.length > 0 && joins <= 1 && statement.split(/[.!?]\s+\S/).length <= 2;
