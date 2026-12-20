@@ -478,6 +478,11 @@ describe("YourDataDialog: restoring a backup", () => {
     expect(confirm).toHaveTextContent(
       "1 item in the file can't be read, so this browser and your account keep their own: Workspace."
     );
+    // The workspace stays as it is, so the summary doesn't say its items come and go.
+    expect(confirm).toHaveTextContent(
+      "will replace what's here now and the same data in your account. A tool first used after the backup keeps its data."
+    );
+    expect(confirm).not.toHaveTextContent("Workspace items added since the backup are deleted");
     fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
     expect(h.toAccount).toHaveBeenCalledWith(
       { "agile-toolkit:retro": '{"state":{},"version":0}' },

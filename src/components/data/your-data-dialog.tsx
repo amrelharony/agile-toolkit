@@ -19,6 +19,7 @@ import {
   collectBackup,
   parseBackup,
   restoreBackup,
+  restoreKeeps,
   RestoreWriteError,
   type BackupFileV1,
   type SkippedEntry,
@@ -38,6 +39,7 @@ import {
   withHeldNote,
 } from "@/lib/sync/restore-account";
 import { visitorRoomsEnabled } from "@/lib/realtime/visitor-rooms";
+import { WORKSPACE_STORAGE_KEY } from "@/lib/stores/storage-room";
 import {
   YOUR_DATA_AI,
   YOUR_DATA_COUNTS,
@@ -137,7 +139,12 @@ function restoreSummary(backup: BackupFileV1, isOwner: boolean): string {
     return `${from} holds only part of your data (${count}). ${those} will replace ${where}, and everything else stays as it is. ${RESTORE_RELOADS}`;
   }
   if (isOwner) {
-    return `${from} (${count}) will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. A tool first used after the backup keeps its data. ${RESTORE_RELOADS}`;
+    // A workspace the file can't read stays as it is, here and in the
+    // account (skippedNote says so), so none of its items come or go.
+    const workspace = restoreKeeps(backup, WORKSPACE_STORAGE_KEY)
+      ? ""
+      : " Workspace items added since the backup are deleted, and ones deleted since come back.";
+    return `${from} (${count}) will replace what's here now and the same data in your account.${workspace} A tool first used after the backup keeps its data. ${RESTORE_RELOADS}`;
   }
   return `${from} (${count}) will replace what's here now. ${RESTORE_RELOADS}`;
 }
