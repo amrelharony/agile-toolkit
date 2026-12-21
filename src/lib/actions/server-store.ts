@@ -40,7 +40,8 @@
  * (`serverUpsertEntity`, `serverDeleteEntity`, `serverBulkUpsertEntities`)
  * are kept until the handler returns, then saved as compare-and-sets on what
  * was read; a row someone else changed meanwhile re-runs the handler instead
- * of being overwritten. Outside a unit (the browser, scripts, tests calling
+ * of being overwritten. A write after the handler has returned (one it
+ * didn't await) throws. Outside a unit (the browser, scripts, tests calling
  * these functions directly) every function behaves exactly as it always has.
  * `serverVersionedUpdate` and the blob patches stay immediate (they are
  * compare-and-sets with their own retries); in a unit they first save the
@@ -54,6 +55,7 @@ import {
   ABSENT,
   WriteConflictError,
   activeWriteUnit,
+  lateWriteError,
   partlySavedMessage,
   writeLabel,
   type PendingWrite,
@@ -109,11 +111,25 @@ export function kindFromToolId(toolId: string): string {
 
 type EntityRow = { entity_id: string; payload: unknown; deleted: boolean; updated_at: string };
 
-/** The unit of the MCP call this runs in, if any, with this module's commit attached. */
+/**
+ * The open unit of the MCP call this runs in, if any, with this module's
+ * commit attached. A read after the call's handler returned reads as
+ * outside a unit.
+ */
 function unitHere(): WriteUnit | undefined {
   const unit = activeWriteUnit();
-  if (unit) unit.committer = commitPending;
+  if (!unit || unit.closed) return undefined;
+  unit.committer = commitPending;
   return unit;
+}
+
+/**
+ * unitHere, for a write to `what`: a write after the call's handler returned
+ * throws rather than going straight to the database, unchecked.
+ */
+function unitForWrite(what: string): WriteUnit | undefined {
+  if (activeWriteUnit()?.closed) throw lateWriteError(what);
+  return unitHere();
 }
 
 const tokenOf = (row: { updated_at: string; deleted: boolean } | null | undefined): RowToken =>
@@ -435,7 +451,7 @@ export async function serverUpsertEntity<T extends { id: string }>(
   kind: string,
   entity: T
 ): Promise<void> {
-  const unit = unitHere();
+  const unit = unitForWrite(writeLabel({ kind, id: entity.id }));
   if (unit) {
     unit.buffer({ userId, kind, id: entity.id, payload: jsonCopy(entity), deleted: false });
     return;
@@ -483,7 +499,7 @@ export async function serverVersionedUpdate<T extends { id: string; version?: nu
   mutate: (current: T) => T,
   maxAttempts = 5
 ): Promise<T | null> {
-  const unit = unitHere();
+  const unit = unitForWrite(writeLabel({ kind, id }));
   if (unit) await flushBeforeImmediate(unit);
   const c = admin();
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -538,7 +554,7 @@ export async function serverVersionedUpdate<T extends { id: string; version?: nu
 /** Soft-delete (tombstone) so other devices reconcile correctly via the
  *  same sync engine path browser writes go through. */
 export async function serverDeleteEntity(userId: string, kind: string, id: string): Promise<void> {
-  const unit = unitHere();
+  const unit = unitForWrite(writeLabel({ kind, id }));
   if (unit) {
     unit.buffer({ userId, kind, id, payload: {}, deleted: true });
     return;
@@ -565,7 +581,11 @@ export async function serverBulkUpsertEntities<T extends { id: string }>(
   entities: T[]
 ): Promise<void> {
   if (entities.length === 0) return;
-  const unit = unitHere();
+  const unit = unitForWrite(
+    entities.length === 1
+      ? writeLabel({ kind, id: entities[0].id })
+      : `${entities.length} rows of ${kind}`
+  );
   if (unit) {
     for (const e of entities) {
       unit.buffer({ userId, kind, id: e.id, payload: jsonCopy(e), deleted: false });
@@ -697,7 +717,7 @@ async function casUserState<T>(
   maxAttempts: number,
   { maxBytes = Infinity, what }: { maxBytes?: number; what: string }
 ): Promise<BlobPatchResult<T>> {
-  const unit = unitHere();
+  const unit = unitForWrite(storeKey);
   if (unit) await flushBeforeImmediate(unit);
   const written = (payload: T): BlobPatchResult<T> => {
     unit?.saved.push(storeKey);

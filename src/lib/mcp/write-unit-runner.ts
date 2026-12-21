@@ -53,6 +53,9 @@ function pauseBefore(attempt: number): Promise<void> {
  *
  * Any other error (the handler's own, or the database's) ends the call as
  * before; what the handler had not saved yet is dropped.
+ *
+ * `run` must await its writes: one that comes after it has returned throws
+ * (see WriteUnit.closed).
  */
 export async function runInWriteUnit<T>(
   run: (attempt: number) => Promise<T>,
@@ -65,6 +68,10 @@ export async function runInWriteUnit<T>(
     try {
       const result = await scope().run(unit, () => run(attempt));
       if (unit.failed) throw unit.failed.error;
+      // Closed before the save: a write the handler started and didn't wait
+      // for now throws, rather than being kept after the save took the rest
+      // (and lost) or sent unchecked after it.
+      unit.closed = true;
       await unit.commit();
       return result;
     } catch (err) {

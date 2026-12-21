@@ -76,6 +76,25 @@ let runsBy: Record<string, number> = {};
 /** Runs inside the handler after its reads: the place "someone else" writes. */
 let meanwhile: (run: number) => void = () => {};
 
+/** Writes a handler started and didn't wait for: how each ended ("saved", or its error). */
+let stragglers: Promise<string[]> = Promise.resolve([]);
+/** What the stragglers wait for before they write. */
+let stragglersGo: Promise<void> = Promise.resolve();
+const settle = (p: Promise<unknown>) =>
+  p.then(
+    () => "saved",
+    (e: unknown) => (e as Error).message
+  );
+/** Every kind of server-store write, each settled. */
+const everyWrite = (userId: string) =>
+  Promise.all([
+    settle(serverUpsertEntity<Doc>(userId, KIND, { id: "late", items: ["late"] })),
+    settle(serverDeleteEntity(userId, KIND, "d0")),
+    settle(serverBulkUpsertEntities<Doc>(userId, KIND, [{ id: "late2", items: [] }])),
+    settle(serverVersionedUpdate<Doc>(userId, KIND, "d0", (d) => ({ ...d, items: ["late"] }))),
+    settle(serverPatchWorkspaceBlob(userId, { teamName: "Late" })),
+  ]);
+
 /**
  * Hold every entity update until none has come for a few ms, then let them
  * through crosswise: call A's rows first to last, call B's last to first,
@@ -142,6 +161,13 @@ const ACTIONS: Record<string, Handler> = {
     const d2 = await serverGetEntity<Doc>(ctx.userId, KIND, "d2");
     await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...d2!, items: [...d2!.items, item] });
     await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...d1!, items: [...d1!.items, item] });
+    return { ok: true };
+  },
+  // Writes d1, and starts writes it doesn't wait for: they go once stragglersGo settles.
+  straggle: async (_p, ctx) => {
+    runs += 1;
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, { id: "d1", items: ["mine"] });
+    stragglers = stragglersGo.then(() => everyWrite(ctx.userId));
     return { ok: true };
   },
   // Writes, then reads them back within the same call.
@@ -220,6 +246,8 @@ beforeEach(() => {
   runs = 0;
   runsBy = {};
   meanwhile = () => {};
+  stragglers = Promise.resolve([]);
+  stragglersGo = Promise.resolve();
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
 });
@@ -343,6 +371,56 @@ describe("inside one call", () => {
     expect(res).toEqual({ isError: true, body: { error: "Stopped on purpose." } });
     expect(runs).toBe(1);
     expect(fakeDb.entity(U, KIND, "d5")).toBeUndefined();
+  });
+});
+
+describe("a write the handler didn't wait for", () => {
+  const late = (what: string) =>
+    `A write to ${what} came after its MCP call's handler had returned, so it was not saved: an mcpHandler must await every write before it returns.`;
+  const LATE = [
+    late("workspace:wuDoc/late"),
+    late("workspace:wuDoc/d0"),
+    late("workspace:wuDoc/late2"),
+    late("workspace:wuDoc/d0"),
+    late(WORKSPACE_SCALARS_STORE_KEY),
+  ];
+
+  it("coming after the call has ended, throws and reaches nothing", async () => {
+    put("d0", ["seed"]);
+    stragglersGo = new Promise((go) => setTimeout(go, 20));
+    const res = await call("__wu.straggle");
+    expect(res).toEqual({ isError: false, body: { ok: true } });
+    const whenDone = fakeDb.statements.length;
+    expect(await stragglers).toEqual(LATE);
+    expect(fakeDb.statements.slice(whenDone)).toEqual([]);
+    expect(items("d1")).toEqual(["mine"]);
+    expect(fakeDb.entity(U, KIND, "d0")).toMatchObject({
+      deleted: false,
+      payload: { items: ["seed"] },
+    });
+    expect(fakeDb.entity(U, KIND, "late")).toBeUndefined();
+    expect(fakeDb.blob(U, WORKSPACE_SCALARS_STORE_KEY)).toBeUndefined();
+  });
+
+  it("coming while the call's writes are being saved, throws: it is neither saved nor lost", async () => {
+    put("d0", ["seed"]);
+    let go!: () => void;
+    stragglersGo = new Promise((resolve) => (go = resolve));
+    // The save's first statement reads the rows it writes.
+    fakeDb.beforeStatement = (s) => {
+      if (s.verb === "select" && s.filters.some((f) => f.op === "in")) go();
+    };
+    const res = await call("__wu.straggle");
+    expect(res).toEqual({ isError: false, body: { ok: true } });
+    expect(await stragglers).toEqual(LATE);
+    expect(items("d1")).toEqual(["mine"]);
+    expect(fakeDb.entity(U, KIND, "d0")).toMatchObject({
+      deleted: false,
+      payload: { items: ["seed"] },
+    });
+    expect(fakeDb.entity(U, KIND, "late")).toBeUndefined();
+    expect(fakeDb.entity(U, KIND, "late2")).toBeUndefined();
+    expect(fakeDb.blob(U, WORKSPACE_SCALARS_STORE_KEY)).toBeUndefined();
   });
 });
 

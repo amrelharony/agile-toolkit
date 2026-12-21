@@ -22,7 +22,9 @@
  *   written and the handler runs again on the new rows (the MCP transport's
  *   runner, src/lib/mcp/write-unit-runner.ts). Otherwise each row is written
  *   as a compare-and-set on the token just read: an update only while
- *   `updated_at` is unchanged, an insert for a row that isn't there.
+ *   `updated_at` is unchanged, an insert for a row that isn't there;
+ * - a write after the handler has returned (one it started and didn't
+ *   await) throws: it is neither saved unchecked nor kept and lost.
  *
  * This module is bundled for the browser with the actions (server-store
  * imports it), so it imports nothing from Node. The server-only runner puts
@@ -67,6 +69,17 @@ export class WriteConflictError extends Error {
   }
 }
 
+/**
+ * The error for a write that came after its call's handler had returned (a
+ * write the handler started and didn't wait for). Saving it then would skip
+ * the unit's check, and keeping it would lose it, so it fails instead.
+ */
+export function lateWriteError(what: string): Error {
+  return new Error(
+    `A write to ${what} came after its MCP call's handler had returned, so it was not saved: an mcpHandler must await every write before it returns.`
+  );
+}
+
 /** The error for a call that saved some of its writes and not the rest. */
 export function partlySavedMessage(saved: string[], unsaved: string[], why: string): string {
   const were = (n: number) => (n === 1 ? "was" : "were");
@@ -87,7 +100,11 @@ export class WriteUnit {
   readonly saved: string[] = [];
   /** A commit inside the handler that failed: kept so a handler that catches it can't hide it. */
   failed: { error: unknown } | null = null;
-  /** Set when the call is over: a straggling write after it goes straight to the database. */
+  /**
+   * Set once the handler has returned (or failed), before what it kept is
+   * saved: from then on a write in this call's context throws (lateWriteError)
+   * instead of reaching the database unchecked or being kept and lost.
+   */
   closed = false;
   /** server-store's commit, attached by server-store itself (this module imports nothing). */
   committer: ((unit: WriteUnit) => Promise<void>) | null = null;
@@ -120,6 +137,7 @@ export class WriteUnit {
 
   /** Keep a write for the commit (a later write to the same row replaces it). */
   buffer(write: PendingWrite): void {
+    if (this.closed) throw lateWriteError(writeLabel(write));
     this.pending.set(rowKey(write.userId, write.kind, write.id), write);
   }
 
@@ -171,11 +189,14 @@ export interface WriteUnitScope {
   getStore(): WriteUnit | undefined;
 }
 
-/** The unit of the call this code runs in, or undefined (the browser, a script, after the call). */
+/**
+ * The unit of the call this code runs in, closed once its handler has
+ * returned; undefined outside one (the browser, a script, a test calling
+ * server-store directly).
+ */
 export function activeWriteUnit(): WriteUnit | undefined {
   const scope = (globalThis as unknown as Record<symbol, WriteUnitScope | undefined>)[
     WRITE_UNIT_SCOPE
   ];
-  const unit = scope?.getStore();
-  return unit && !unit.closed ? unit : undefined;
+  return scope?.getStore();
 }
