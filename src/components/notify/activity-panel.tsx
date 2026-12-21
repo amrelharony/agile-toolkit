@@ -18,6 +18,7 @@ import {
   Settings,
 } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { ReturningContent, returnFocusTo } from "@/components/ui/dialog";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
 import { closeAmrSheet } from "@/lib/layout/amr-sheet";
@@ -74,6 +75,20 @@ function timeLabel(at: string, now: Date): string {
 }
 
 /**
+ * What opens Activity, in the order focus tries them when a surface closes
+ * and what opened it has gone (the Activity panel itself, or the trophy case
+ * opened from it): the header's XP bar or level chip, whichever this screen
+ * shows (a hidden one doesn't take focus), or else the account menu's button,
+ * which is all a phone shows and all that is left with the XP bar turned off.
+ */
+export function whatOpensActivity(): HTMLElement[] {
+  return [
+    ...Array.from(document.querySelectorAll<HTMLElement>("[data-activity-trigger]")),
+    ...Array.from(document.querySelectorAll<HTMLElement>("[data-account-menu-trigger]")),
+  ];
+}
+
+/**
  * The Activity panel: the inbox of rewards (levels, badges, challenges,
  * kudos), your progress and today's challenges. Opened from the avatar menu
  * and, on larger screens, the XP bar.
@@ -83,12 +98,20 @@ function timeLabel(at: string, now: Date): string {
  *   top band clear too. 80 dvh max, 44 px rows.
  * - Larger screens: a 22 rem popover under the header's right cluster.
  *
- * Everything shown is marked read when the panel closes.
+ * Everything shown is marked read when the panel closes. Closing hands focus
+ * back rather than dropping it to <body>: the sheet to what opened it (for
+ * the account menu's Activity item, the menu's button), or to what opens
+ * Activity once that has gone (a moment chip); the popover, which has no
+ * trigger of its own, to what opens Activity, unless a press outside closed
+ * it (focus stays where that press put it).
  */
 export function ActivityPanel() {
   const open = useActivityUiStore((s) => s.activityOpen);
   const setOpen = useActivityUiStore((s) => s.setActivityOpen);
   const phone = useMediaQuery(PHONE_MEDIA_QUERY);
+  // The popover is closing from a press outside it: focus stays where that
+  // press put it (Radix's own rule for a popover).
+  const interactedOutside = useRef(false);
   const items = useInboxStore((s) => s.items);
   const gamificationEnabled = useNotificationPrefsStore((s) => s.gamificationEnabled);
   const visible = useMemo(
@@ -136,7 +159,8 @@ export function ActivityPanel() {
             className="fixed inset-x-0 top-0 z-modal bg-black/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
             style={{ bottom: SHEET_BOTTOM }}
           />
-          <DialogPrimitive.Content
+          <ReturningContent
+            fallbackFocus={whatOpensActivity}
             data-testid="activity-sheet"
             aria-describedby={undefined}
             className="fixed inset-x-0 z-modal flex max-h-[min(80dvh,calc(100dvh-var(--amr-band-top,0px)-var(--amr-band-bottom,0px)-1rem))] flex-col rounded-t-xl border-t border-border bg-bg shadow-lg outline-none pl-safe pr-safe data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom motion-reduce:animate-none"
@@ -156,7 +180,7 @@ export function ActivityPanel() {
               </DialogPrimitive.Close>
             </div>
             <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-4">{body}</div>
-          </DialogPrimitive.Content>
+          </ReturningContent>
         </DialogPrimitive.Portal>
       </DialogPrimitive.Root>
     );
@@ -181,12 +205,27 @@ export function ActivityPanel() {
         // outside or Escape still closes it.
         onFocusOutside={(e) => e.preventDefault()}
         // The XP bar toggles the panel itself; a pointerdown on it must not
-        // close the panel first (the click would only reopen it).
+        // close the panel first (the click would only reopen it). Any other
+        // press outside closes it and keeps focus where the press put it.
         onInteractOutside={(e) => {
           const target = e.target;
           if (target instanceof Element && target.closest("[data-activity-trigger]")) {
             e.preventDefault();
+          } else if (!e.defaultPrevented) {
+            interactedOutside.current = true;
           }
+        }}
+        onOpenAutoFocus={() => {
+          interactedOutside.current = false;
+        }}
+        // Radix's popover only refocuses a PopoverTrigger, which this panel
+        // hasn't got, so closing it from inside (Escape, the Trophies button,
+        // a row link) dropped focus to <body>. It goes to what opens Activity
+        // instead, unless something else took it (the trophy case opening).
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          if (!interactedOutside.current) returnFocusTo(whatOpensActivity());
+          interactedOutside.current = false;
         }}
         className="w-[22rem] max-w-[min(22rem,calc(100vw-1rem))] p-0 max-h-[min(36rem,var(--radix-popover-content-available-height))] flex flex-col"
       >

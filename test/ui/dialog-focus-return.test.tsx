@@ -9,14 +9,45 @@
  * (ConfirmDialog's Cancel): React focuses it as the box commits, so Radix's
  * open autofocus never fires there, and the opener is taken as the box first
  * renders instead.
+ *
+ * An opener that has left the page by the close can't take focus back. A
+ * menu item closes with its menu, so its menu's trigger (the outermost one,
+ * for an item in a submenu) takes focus instead. For anything else, such as a
+ * button in a panel that closed as the dialog opened, the caller's
+ * `fallbackFocus` names the place, the first of its list that takes focus.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { StrictMode, useState, type ComponentProps } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 
 const matchMediaBefore = window.matchMedia;
+
+// The menus' popper measures its trigger.
+beforeAll(() => {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 afterEach(() => {
   cleanup();
@@ -262,5 +293,149 @@ describe("DialogContent: focus after closing a dialog that autofocuses a child",
     expect(screen.getByRole("textbox", { name: "New name" })).toHaveFocus();
     await closeWithEscape();
     expect(document.activeElement).toBe(opener);
+  });
+});
+
+/**
+ * A dialog opened from state by a menu item, as the account menu's are: the
+ * menu closes as the item is picked, so the item is gone by the close.
+ */
+function MenuHost({ sub = false, content }: { sub?: boolean; content?: Partial<ContentProps> }) {
+  const [open, setOpen] = useState(false);
+  const item = <DropdownMenuItem onSelect={() => setOpen(true)}>Settings…</DropdownMenuItem>;
+  return (
+    <>
+      <a href="#main">Skip to content</a>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button">Account</button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem>Profile</DropdownMenuItem>
+          {sub ? (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>More</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>{item}</DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : (
+            item
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <button type="button">Elsewhere</button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent aria-describedby={undefined} {...content}>
+          <DialogTitle>Settings</DialogTitle>
+          <input aria-label="Inside" />
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** Opens the menu from the keyboard and picks "Settings…" with Enter. */
+async function pickSettings({ sub = false } = {}) {
+  const trigger = screen.getByRole("button", { name: "Account" });
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  // Each menu's popper places it after a tick.
+  await settle();
+  if (sub) {
+    const more = await screen.findByRole("menuitem", { name: "More" });
+    act(() => more.focus());
+    fireEvent.keyDown(more, { key: "ArrowRight" });
+    await settle();
+  }
+  const item = await screen.findByRole("menuitem", { name: "Settings…" });
+  // A Radix item notes its own focus in state.
+  act(() => item.focus());
+  fireEvent.keyDown(item, { key: "Enter" });
+  await screen.findByRole("dialog", { name: "Settings" });
+  await waitFor(() => expect(screen.getByRole("textbox", { name: "Inside" })).toHaveFocus());
+  expect(screen.queryByRole("menuitem", { name: "Settings…" })).toBeNull();
+  await settle();
+  return trigger;
+}
+
+describe("DialogContent: focus after closing, when the opener has left the page", () => {
+  it("goes to the trigger of the menu whose item opened it", async () => {
+    render(<MenuHost />);
+    const trigger = await pickSettings();
+    await closeWithEscape();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("goes to the outermost menu's trigger for an item in a submenu", async () => {
+    render(<MenuHost sub />);
+    const trigger = await pickSettings({ sub: true });
+    await closeWithEscape();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("goes to the caller's fallback when the opener was no menu item", async () => {
+    render(
+      <Host
+        keepOpener={false}
+        content={{
+          fallbackFocus: () => [screen.getByRole("button", { name: "Elsewhere" })],
+        }}
+      />
+    );
+    await openFrom(screen.getByRole("button", { name: "Open settings" }));
+    await closeWithEscape();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
+  });
+
+  it("passes over a fallback that can't take focus, and one that has left the page", async () => {
+    const gone = document.createElement("button");
+    const disabled = document.createElement("button");
+    disabled.disabled = true;
+    document.body.append(disabled);
+    try {
+      render(
+        <Host
+          keepOpener={false}
+          content={{
+            fallbackFocus: () => [
+              gone,
+              disabled,
+              screen.getByRole("button", { name: "Elsewhere" }),
+            ],
+          }}
+        />
+      );
+      await openFrom(screen.getByRole("button", { name: "Open settings" }));
+      await closeWithEscape();
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
+    } finally {
+      disabled.remove();
+    }
+  });
+
+  it("leaves the fallback alone while the opener is still there", async () => {
+    render(
+      <Host
+        content={{
+          fallbackFocus: () => [screen.getByRole("button", { name: "Elsewhere" })],
+        }}
+      />
+    );
+    const opener = screen.getByRole("button", { name: "Open settings" });
+    await openFrom(opener);
+    await closeWithEscape();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("leaves the menu's trigger alone when the caller places focus itself", async () => {
+    render(
+      <MenuHost
+        content={{
+          onCloseAutoFocus: () => screen.getByRole("button", { name: "Elsewhere" }).focus(),
+        }}
+      />
+    );
+    await pickSettings();
+    await closeWithEscape();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Elsewhere" }));
   });
 });
