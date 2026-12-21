@@ -2227,9 +2227,14 @@ const CharterRuleCategorySchema = z.enum([
 ]);
 
 // Consent, check-ins and versions are listed so an update keeps them
-// (z.object drops keys it doesn't know).
+// (z.object drops keys it doesn't know). workspace.working_agreement.create
+// is among the biggest tools the signed-out visitor's browser sends, and that
+// request has a byte cap (test/api/agent-visitor-route.test.ts), so the
+// consent fields carry no descriptions here: list_state's description and
+// docs/MCP-AGENTS.md say what they mean. A described schema used twice is
+// described twice, so CharterConsentSchema's name is described on `consent`.
 const CharterConsentSchema = z.object({
-  name: z.string().describe("The roster spelling when the person is on the team."),
+  name: z.string(),
   vote: z.enum(["consent", "concern", "object"]),
   note: z.string().optional(),
   at: z.string(),
@@ -2247,13 +2252,12 @@ const CharterRuleSchema = z.object({
     .union([z.boolean(), z.literal("partly")])
     .optional()
     .describe("The draft of the check-in in progress: true, false or 'partly'."),
-  consent: z.array(CharterConsentSchema).optional().describe("Each person's answer to the rule."),
-  earlierConsent: z
-    .object({ text: z.string(), consent: z.array(CharterConsentSchema) })
+  consent: z
+    .array(CharterConsentSchema)
     .optional()
-    .describe(
-      "Answers given to an earlier wording (text), which don't count as consent to the rule as it reads now."
-    ),
+    .describe("Each person's answer to the rule (name: the roster spelling when on the team)."),
+  // Answers given to an earlier wording (text); they don't count now.
+  earlierConsent: z.object({ text: z.string(), consent: z.array(CharterConsentSchema) }).optional(),
   sourceRef: HandoffRefSchema.optional().describe("The item it was sent from (a kickoff's rule)."),
   template: z
     .object({
@@ -2372,6 +2376,9 @@ const CharterVersionSchema = z.object({
       category: CharterRuleCategorySchema,
       text: z.string(),
       description: z.string().optional(),
+      // The rule's answers when published, as counts (of: the roster then
+      // plus anyone else who answered). Absent on versions from before
+      // consent was kept, as rosterSize is.
       consent: z
         .object({
           consented: z.number().int().min(0),
@@ -2379,18 +2386,10 @@ const CharterVersionSchema = z.object({
           objections: z.number().int().min(0),
           of: z.number().int().min(0),
         })
-        .optional()
-        .describe(
-          "The rule's answers when published (counts; of = the roster then plus anyone else who answered)."
-        ),
+        .optional(),
     })
   ),
-  rosterSize: z
-    .number()
-    .int()
-    .min(0)
-    .optional()
-    .describe("The roster's size when published; absent on versions from before consent was kept."),
+  rosterSize: z.number().int().min(0).optional(),
 });
 
 const WorkingAgreementSchema = z.object({
