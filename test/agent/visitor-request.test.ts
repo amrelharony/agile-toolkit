@@ -2,12 +2,16 @@
 /**
  * parseVisitorBody: what the visitor route accepts from the browser. Forged
  * system messages and every field the contract doesn't name are dropped, each
- * size limit holds, and the tool names it allows are the real registry's.
+ * size limit holds, and the tool names it allows are the real registry's. The
+ * browser's wire tools (visitorWireTool) arrive already cut as the server
+ * cuts them, so the server keeps each exactly as sent.
  */
 
+import { isDeepStrictEqual } from "node:util";
 import { describe, expect, it } from "vitest";
 import "@/lib/actions/register-all";
 import { registry } from "@/lib/actions/registry";
+import { visitorWireTool } from "@/lib/agent/visitor-tools";
 import { VISITOR_LIMITS } from "@/lib/visitor-ai/contract";
 import {
   REQUEST_LIMITS,
@@ -196,6 +200,7 @@ describe("refusals", () => {
     expect(REQUEST_LIMITS.totalChars).toBe(VISITOR_LIMITS.totalChars);
     expect(REQUEST_LIMITS.tools).toBe(VISITOR_LIMITS.maxTools);
     expect(REQUEST_LIMITS.toolRounds).toBe(VISITOR_LIMITS.maxToolRounds);
+    expect(REQUEST_LIMITS.toolDescriptionChars).toBe(VISITOR_LIMITS.toolDescriptionChars);
     // The server keeps some slack over the history the browser sends.
     expect(REQUEST_LIMITS.messages).toBeGreaterThanOrEqual(VISITOR_LIMITS.historyMessages);
   });
@@ -375,6 +380,32 @@ describe("tools", () => {
       tools: [tool("tool_a", { description: "d".repeat(3000) })],
     });
     expect(body.tools[0].function.description).toHaveLength(REQUEST_LIMITS.toolDescriptionChars);
+  });
+
+  it("keeps the browser's wire tool of every registered action as sent, and it is what the server made of the whole description", () => {
+    // Through JSON both ways, as the browser posts it and the route reads it.
+    const sent = (v: unknown) => JSON.parse(JSON.stringify(v));
+    const kept = (t: unknown) => ok({ messages: [ASK], tools: [t] }).tools;
+    const actions = registry.list();
+    // Some descriptions are over the cut, so the browser's cut is exercised.
+    expect(
+      actions.filter((a) => a.description.length > REQUEST_LIMITS.toolDescriptionChars).length
+    ).toBeGreaterThan(0);
+    const changedByServer: string[] = [];
+    const notAsBefore: string[] = [];
+    for (const action of actions) {
+      const wire = sent(visitorWireTool(action));
+      // parse(wire(a)) is wire(a): the server leaves nothing more to cut.
+      if (!isDeepStrictEqual(kept(wire), [wire])) changedByServer.push(action.id);
+      // And the model sees what it saw when the browser sent the whole description.
+      const whole = sent({
+        ...wire,
+        function: { ...wire.function, description: action.description },
+      });
+      if (!isDeepStrictEqual(kept(whole), [wire])) notAsBefore.push(action.id);
+    }
+    expect(changedByServer).toEqual([]);
+    expect(notAsBefore).toEqual([]);
   });
 
   it("keeps the tools under 48 KB, leaving out the last-offered ones but never one the history calls", () => {

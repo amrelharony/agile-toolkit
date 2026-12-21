@@ -14,8 +14,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import "@/lib/actions/register-all";
-import { claudeNameFromId, registry, zodToJsonSchema } from "@/lib/actions/registry";
+import { registry } from "@/lib/actions/registry";
 import { IDLE_TIMEOUT_MS } from "@/lib/agent/upstream";
+import { visitorWireTool } from "@/lib/agent/visitor-tools";
 import {
   VISITOR_HEADERS,
   VISITOR_LIMITS,
@@ -240,7 +241,7 @@ describe("refused before the meter", () => {
     await expectRefusal(await POST(post(sized(MAX_BODY_BYTES + 1))), 413, "too_large");
   });
 
-  it("takes a body at the browser's own limits: all the text it may send, in 3-byte characters, and the 24 biggest tools", async () => {
+  it("takes a body at the browser's own limits: all the text it may send, in 3-byte characters, and the 24 biggest tools as it sends them", async () => {
     // "界" is one UTF-16 unit (one character to VISITOR_LIMITS) and 3 bytes of
     // UTF-8, the most any such character takes, and JSON doesn't escape it.
     const text = (n: number) => "界".repeat(n);
@@ -255,21 +256,23 @@ describe("refused before the meter", () => {
     ];
     expect(messages.reduce((n, m) => n + m.content.length, 0)).toBe(totalChars);
     expect(messages.length).toBeLessThanOrEqual(VISITOR_LIMITS.historyMessages);
+    // Each tool as the browser's own wire builder makes it (descriptions
+    // already cut to the server's limit), the biggest 24 of the whole
+    // registry, closed-to-visitor actions too.
+    const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
     const tools = registry
       .list()
-      .map((action) => ({
-        type: "function",
-        function: {
-          name: claudeNameFromId(action.id),
-          description: action.description,
-          parameters: zodToJsonSchema(action.paramsSchema),
-        },
-      }))
-      .sort((x, y) => JSON.stringify(y).length - JSON.stringify(x).length)
+      .map(visitorWireTool)
+      .sort((x, y) => bytes(y) - bytes(x))
       .slice(0, VISITOR_LIMITS.maxTools);
     const body = JSON.stringify({ messages, tools, context: { toolId: "retro" } });
     expect(new TextEncoder().encode(body).length).toBeLessThanOrEqual(MAX_BODY_BYTES);
     expect((await POST(post(body))).status).toBe(200);
+    // The tools that fit the route's 48 KiB go on to the gateway as sent: the
+    // browser's cut left the route nothing more to cut.
+    const kept = forwarded().tools as unknown[];
+    expect(kept.length).toBeGreaterThan(0);
+    expect(JSON.parse(JSON.stringify(tools))).toEqual(expect.arrayContaining(kept));
   });
 
   it.each([
