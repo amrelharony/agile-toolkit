@@ -486,6 +486,18 @@ const HandoffLinkSchema = z.object({
   route: z.enum(HANDOFF_ROUTE_IDS),
   targetId: z.string(),
   at: z.string(),
+  sent: z
+    .object({ title: z.string(), points: z.number().optional() })
+    .optional()
+    .describe(
+      "What the target took from the item (a story-map card sent to the backlog: the title and points its story got, at the send or since by Update story), so the page can tell the item changed since."
+    ),
+  seen: z
+    .object({ title: z.string(), points: z.number().optional() })
+    .optional()
+    .describe(
+      "What the item held when the user last chose on a change since `sent` (Keep separate, or an Update story that kept a field); the page asks again only once the item differs from this too."
+    ),
 });
 
 // A blocked spell on a story or a Kanban card (workspace-types BlockSpell),

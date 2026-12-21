@@ -100,6 +100,16 @@ function stampQueued(items: readonly PokerQueueItem[]): QueuedSessionStory[] {
   return stories;
 }
 
+/**
+ * Why an accepted estimate didn't land where its story came from:
+ * "not-points" (a workspace story takes only a number as its points, so a
+ * T-shirt size or word card is only logged), "source-gone" (the card or
+ * story was deleted), or "other-tool" (it came from a tool Planning Poker
+ * doesn't write estimates to: only a story-map card or a workspace story
+ * takes one; an agent can queue from any tool).
+ */
+export type WriteBackMiss = "not-points" | "source-gone" | "other-tool";
+
 /** Set `estimate` on a story-map card. False when the card is gone. */
 function setStoryMapEstimate(cardId: string, estimate: string): boolean {
   const map: StoryMap | undefined = (useWorkspaceStore.getState().storyMaps ?? []).find(
@@ -130,15 +140,16 @@ function setStoryMapEstimate(cardId: string, estimate: string): boolean {
 /**
  * Set `points` on a workspace story (Sprint Planning queues these). Only a
  * numeric estimate can become points; a T-shirt size is logged but not
- * written. False when the story is gone or the value isn't a number.
+ * written. Why not, when it isn't: the story is gone, or the value isn't a
+ * number.
  */
-function setStoryPoints(storyId: string, estimate: string): boolean {
-  const n = Number(estimate);
-  if (!Number.isFinite(n) || n < 0) return false;
+function setStoryPoints(storyId: string, estimate: string): WriteBackMiss | undefined {
   const story = useWorkspaceStore.getState().stories.find((st) => st.id === storyId);
-  if (!story) return false;
+  if (!story) return "source-gone";
+  const n = Number(estimate);
+  if (!Number.isFinite(n) || n < 0) return "not-points";
   useWorkspaceStore.getState().upsertStory({ ...story, points: n });
-  return true;
+  return undefined;
 }
 
 export interface WriteBackInput {
@@ -154,13 +165,20 @@ export interface WriteBackResult {
   item: PokerQueueItem | null;
   /** Whether the estimate landed on the source card. */
   written: boolean;
+  /**
+   * Why it didn't, when the story came from the queue (`item` set) but the
+   * estimate wasn't written: the page says so, since the entry still leaves
+   * the queue.
+   */
+  reason?: WriteBackMiss;
 }
 
 /**
  * The host accepted `value` for a session story. When that story came from
  * this browser's queue: write the estimate to the source card, log it (under
  * the queue item's id, with its sourceRef and the session story's id) and
- * take it off the queue. Anything else is ignored.
+ * take it off the queue, written or not (`reason` says why not). Anything
+ * else is ignored.
  */
 export function writeBackPokerEstimate({
   sessionStoryId,
@@ -175,12 +193,14 @@ export function writeBackPokerEstimate({
   const item = currentPokerLog()?.queue?.find((q) => q.sessionStoryId === sessionStoryId);
   if (!item) return none;
 
-  const written =
+  const missed: WriteBackMiss | undefined =
     item.sourceRef.tool === "story-mapper"
       ? setStoryMapEstimate(item.sourceRef.id, estimate)
+        ? undefined
+        : "source-gone"
       : item.sourceRef.tool === "story"
         ? setStoryPoints(item.sourceRef.id, estimate)
-        : false;
+        : "other-tool";
 
   const logged: PokerEstimate = {
     id: item.id,
@@ -198,5 +218,5 @@ export function writeBackPokerEstimate({
     estimates: [...(doc.estimates ?? []).filter((e) => e.id !== item.id), logged],
     queue: (doc.queue ?? []).filter((q) => q.id !== item.id),
   }));
-  return { item, written };
+  return missed ? { item, written: false, reason: missed } : { item, written: true };
 }

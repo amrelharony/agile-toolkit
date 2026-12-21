@@ -256,7 +256,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "Down the side, click Add slice for each release. The first slice is the smallest version that works end to end.",
       "In each cell, click Add card, type the story and press Enter. Edit a card to add a description, its Points and a colour; drag cards to reorder or move them.",
       "Use a card's Send or move menu to move it to another slice, Estimate in Planning Poker, or Add to the backlog.",
-      "Read each slice's total at its foot. Send N to backlog makes a backlog story per card, with its points.",
+      "Read each slice's total at its foot. Send N to backlog makes a backlog story per card, with its points. A sent card whose title or points you change says Changed since sent: Update story copies it over, Keep separate leaves the story as it is.",
       "Click Plan this release to open the Release Planner on that slice and see when it can ship.",
     ],
     tips: [

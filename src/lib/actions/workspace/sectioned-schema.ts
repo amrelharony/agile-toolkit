@@ -20,7 +20,8 @@ import {
 /** A section id: a lowercase letter, then up to 31 lowercase letters, digits or hyphens. */
 export const SECTION_KEY_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 
-// Mirrors the hand-off link schema of ./index.ts (workspace-types HandoffLink).
+// Mirrors the hand-off link schema of ./index.ts (workspace-types HandoffLink),
+// less its `sent` and `seen` notes: only story-map cards' backlog links carry them.
 const HandoffLinkSchema = z.object({
   route: z.enum(HANDOFF_ROUTE_IDS),
   targetId: z.string(),

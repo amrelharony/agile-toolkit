@@ -15,7 +15,7 @@ import type { Story, Workspace } from "@/lib/stores/workspace-types";
 import { undoable } from "@/lib/utils/undoable";
 import { withRefinedPutBack } from "@/lib/sprints/story-status";
 import { toast } from "@/lib/utils/toast";
-import { POKER_LOG_ID } from "@/lib/handoffs/targets/poker-queue";
+import { POKER_LOG_ID, STORY_QUEUE_TOOL } from "@/lib/handoffs/targets/poker-queue";
 import {
   pendingQueueItems,
   takeQueuedStories,
@@ -272,7 +272,8 @@ export function PlanningPokerClient() {
     saveQueuedStoryIds(session.stories.map((st) => st.id).filter((id) => fromQueue.has(id)));
   }, [session, isLocalOnly, visitorRoom, fromQueue]);
 
-  // ─── Queue: stories other tools sent (Story Mapper) ───
+  // ─── Queue: stories other tools sent (Story Mapper, Sprint Planning,
+  // Refinement, the Epic Roadmap, Relative Sizing) ───
   // It lives on the estimate log in this browser's workspace, never in the
   // session payload. Only this owner-side client reads it; guests don't.
   const queue = useWorkspaceStore(
@@ -390,19 +391,45 @@ export function PlanningPokerClient() {
   };
 
   // The host accepted an estimate. A story pulled from this browser's queue
-  // gets it written back to its source card; any other story is ignored.
+  // gets it written back to where it came from (a story-map card, or a
+  // workspace story's points), and the host is told where, or why not;
+  // any other story is ignored.
   const handleEstimateAccepted = (storyId: string, value: string, votes: string[]) => {
     if (!session) return;
-    const { item, written } = writeBackPokerEstimate({
+    const { item, written, reason } = writeBackPokerEstimate({
       sessionStoryId: storyId,
       value,
       scaleType: session.scaleType,
       votes,
     });
     if (item && written) {
-      toast.success(`Saved ${value} on the story map`, {
+      // A story-map card keeps the estimate as it is; a workspace story
+      // (queued from Sprint Planning, Refinement, the Epic Roadmap or
+      // Relative Sizing) gets it as its points.
+      const where =
+        item.sourceRef.tool === STORY_QUEUE_TOOL ? "as the story's points" : "on the story map";
+      toast.success(`Saved ${value} ${where}`, {
         description: `“${shortName(item.title)}”`,
       });
+    } else if (item && reason) {
+      // Not written back, though the story has left the queue: say why. A
+      // T-shirt size or word card can't be a story's points; a card or story
+      // deleted meanwhile has nowhere to take it; a story an agent queued
+      // from another tool may still be there, but Poker can't write to it.
+      const name = `“${shortName(item.title)}”`;
+      const [message, description] =
+        reason === "not-points"
+          ? [
+              `Agreed ${value}: ${name} still needs points`,
+              "Only a number can become a story's points.",
+            ]
+          : reason === "source-gone"
+            ? [`Agreed ${value}, but ${name} is gone`, "Nothing was saved where it came from."]
+            : [
+                `Agreed ${value} for ${name}`,
+                "Planning Poker saves estimates only to story-map cards and stories, so nothing was saved where it came from.",
+              ];
+      toast.warning(message, { description });
     }
     // A story a round without a meeting sent here ("Talk about it live")
     // is agreed on that round too, as its own Accept would: a queue story's

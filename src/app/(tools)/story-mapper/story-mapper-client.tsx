@@ -34,13 +34,16 @@ import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type {
   Workspace,
+  Story,
   StoryMap,
+  StoryStatus,
   HandoffLink,
   HandoffRouteId,
 } from "@/lib/stores/workspace-types";
+import { withRefinedPutBack } from "@/lib/sprints/story-status";
 import { SendToMenuItems, preloadSendToMenuItems } from "@/components/handoff/send-to-menu";
 import { EditableName } from "@/components/shared/editable-name";
-import { useHistoryLogger } from "@/lib/history/use-history-logger";
+import { useHistoryLogger, type HistoryLogger } from "@/lib/history/use-history-logger";
 import { STORY_MAPPER_ACTIONS } from "@/lib/history/event-actions";
 import { plural } from "@/lib/charts/chart-text";
 import { cn } from "@/lib/utils";
@@ -85,14 +88,23 @@ import {
 } from "./estimate";
 import {
   SM_ID,
+  addedLink,
   backlogSource,
   cardsToSend,
+  changedSinceSent,
   inBacklog,
   linksAfterSend,
   linksAfterUnsend,
   sendCards,
+  sentNoteAfterUpdate,
+  sentNoteKeptSeparate,
+  storyUpdateFromCard,
   unsendCards,
+  withNewSendNoted,
+  withSentNote,
   type SentCard,
+  type SentNote,
+  type SentStoryUpdate,
 } from "./backlog";
 
 /* -------------------------------------------------------------------------- */
@@ -347,11 +359,16 @@ const storyMapApi: Omit<StoryMapState, "steps" | "slices"> = {
   },
 };
 
-/** Record where a card was sent, on the freshest map. */
+/**
+ * Record where a card was sent, on the freshest map. Returns the link the
+ * write added (a send), or undefined (an Undo). A backlog link it adds notes
+ * what the card held, so a later edit shows as "Changed since sent".
+ */
 function setCardLinks(
   cardId: string,
   update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]
-): void {
+): HandoffLink | undefined {
+  let added: HandoffLink | undefined;
   set((s) => ({
     slices: s.slices.map((sl) => {
       const stepId = Object.keys(sl.cards).find((k) =>
@@ -362,13 +379,17 @@ function setCardLinks(
         ...sl,
         cards: {
           ...sl.cards,
-          [stepId]: sl.cards[stepId].map((c) =>
-            c.id === cardId ? { ...c, sentTo: update(c.sentTo) } : c
-          ),
+          [stepId]: sl.cards[stepId].map((c) => {
+            if (c.id !== cardId) return c;
+            const sentTo = update(c.sentTo);
+            added = addedLink(c.sentTo, sentTo);
+            return { ...c, sentTo: withNewSendNoted(c, added, sentTo) };
+          }),
         },
       };
     }),
   }));
+  return added;
 }
 
 /**
@@ -398,14 +419,15 @@ function setLinksFor(
 /**
  * "Send to backlog" for a whole slice: a backlog story per card, with its
  * points, skipping cards already there and example cards. One Undo takes
- * every story back off the backlog and drops the links.
+ * every story back off the backlog and drops the links. Returns how many
+ * cards went.
  */
-function sendSliceToBacklog(sliceId: string): void {
+function sendSliceToBacklog(sliceId: string): number {
   const cur = currentStoryMap();
   const slice = cur.slices.find((sl) => sl.id === sliceId);
-  if (!slice) return;
+  if (!slice) return 0;
   const cards = cardsToSend(slice, cur.steps);
-  if (cards.length === 0) return;
+  if (cards.length === 0) return 0;
   let sent: Map<string, SentCard> = new Map();
   undoable({
     label: `Added ${plural(cards.length, "story", "stories")} to the backlog`,
@@ -419,6 +441,122 @@ function sendSliceToBacklog(sliceId: string): void {
       setLinksFor(sent, linksAfterUnsend);
     },
   });
+  return cards.length;
+}
+
+/** The card with this id, wherever it sits on the freshest map. */
+function findCard(cardId: string): StoryCard | undefined {
+  for (const sl of currentStoryMap().slices) {
+    for (const cards of Object.values(sl.cards)) {
+      const card = cards.find((c) => c.id === cardId);
+      if (card) return card;
+    }
+  }
+  return undefined;
+}
+
+const STARTED_PHRASE: Partial<Record<StoryStatus, string>> = {
+  in_progress: "in progress",
+  review: "in review",
+  done: "done",
+};
+
+/** Why "Update story" left the story's title or points alone, for its toast. */
+function keptNote(update: SentStoryUpdate, story: Story): string | undefined {
+  const notes: string[] = [];
+  if (update.titleKept) {
+    notes.push(
+      `It keeps the title “${shortName(story.title, 30)}”: the story was renamed after the card was sent.`
+    );
+  }
+  if (update.pointsKept) {
+    const points =
+      story.points === undefined ? "Its points stay unset" : `Its ${story.points} points stay`;
+    notes.push(
+      update.pointsKept === "started"
+        ? `${points}: the story is already ${STARTED_PHRASE[story.status] ?? "started"}.`
+        : update.pointsKept === "changed"
+          ? `${points}: the story was re-estimated after the card was sent.`
+          : `${points}: the card has no points to give.`
+    );
+  }
+  return notes.length > 0 ? notes.join(" ") : undefined;
+}
+
+/**
+ * "Update story" for a card changed since it was sent: its backlog story
+ * takes what changed on the card since (storyUpdateFromCard: never a field
+ * the story changed since too, nor the points of a story whose work has
+ * started). The link notes what the story now holds of the card's, and the
+ * card as it is (sentNoteAfterUpdate), so a field kept stays "sent" as it
+ * was and a later Update story can still carry it. Undo puts back the
+ * fields it wrote, and the link's note. False when the card no longer
+ * differs or its story is gone.
+ */
+function updateSentStory(cardId: string): boolean {
+  const card = findCard(cardId);
+  const link = card && changedSinceSent(card);
+  if (!card || !link?.sent) return false;
+  const before = useWorkspaceStore.getState().stories.find((st) => st.id === link.targetId);
+  if (!before) return false;
+  const update = storyUpdateFromCard(card, before, link.sent);
+  const { story, wrote } = update;
+  const wroteAny = wrote.title || wrote.points;
+  const note = keptNote(update, before);
+  const name = shortName(story.title);
+  const after = sentNoteAfterUpdate(card, story, link.sent);
+  const prior: SentNote = { sent: link.sent, seen: link.seen };
+  // The refinedAt the write leaves, for the Undo to take back.
+  let stamp: string | undefined;
+  undoable({
+    label: wroteAny
+      ? `Updated “${name}” in the backlog`
+      : note
+        ? `Kept “${name}” as it is in the backlog`
+        : `“${name}” in the backlog already matches the card`,
+    description: note,
+    apply: () => {
+      if (wroteAny) {
+        useWorkspaceStore.getState().upsertStory(story);
+        stamp = useWorkspaceStore.getState().stories.find((st) => st.id === story.id)?.refinedAt;
+      }
+      setCardLinks(card.id, (links) => withSentNote(links, link.targetId, after));
+    },
+    revert: () => {
+      const cur = wroteAny
+        ? useWorkspaceStore.getState().stories.find((st) => st.id === before.id)
+        : undefined;
+      if (cur) {
+        // Only what the update wrote goes back: a later edit to the rest stays.
+        const restored: Story = { ...cur };
+        if (wrote.title) restored.title = before.title;
+        if (wrote.points) {
+          if (before.points === undefined) delete restored.points;
+          else restored.points = before.points;
+        }
+        useWorkspaceStore
+          .getState()
+          .upsertStory(withRefinedPutBack(restored, stamp, before.refinedAt));
+      }
+      setCardLinks(card.id, (links) => withSentNote(links, link.targetId, prior));
+    },
+  });
+  return true;
+}
+
+/**
+ * "Keep separate" for a card changed since it was sent: the story stays as
+ * it is, and so does what the link says it took; the link notes the card
+ * as it is now, so the card stops asking until it changes again. False
+ * when there is nothing to keep apart.
+ */
+function keepSentCardSeparate(cardId: string): boolean {
+  const card = findCard(cardId);
+  const link = card && changedSinceSent(card);
+  if (!card || !link) return false;
+  const note = sentNoteKeptSeparate(card, link);
+  setCardLinks(card.id, (links) => withSentNote(links, link.targetId, note));
+  return true;
 }
 
 /**
@@ -595,6 +733,9 @@ function decodeDragId(id: string) {
 /** moveCard's signature, passed down so menu moves are logged like drags. */
 type MoveCardFn = StoryMapState["moveCard"];
 
+/** The page's history logger, passed down so a card's edits, sends and deletes are logged. */
+type LogFn = HistoryLogger["log"];
+
 /**
  * Non-drag alternative to drag and drop (WCAG 2.5.7): move a card up or
  * down within its cell, or to the end of any other cell, from a menu.
@@ -606,6 +747,7 @@ function CardMoveMenu({
   index,
   count,
   onMove,
+  log,
 }: {
   card: StoryCard;
   sliceId: string;
@@ -613,6 +755,7 @@ function CardMoveMenu({
   index: number;
   count: number;
   onMove: MoveCardFn;
+  log: LogFn;
 }) {
   return (
     <DropdownMenu>
@@ -639,6 +782,7 @@ function CardMoveMenu({
           index={index}
           count={count}
           onMove={onMove}
+          log={log}
         />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -653,6 +797,7 @@ function CardMoveMenuItems({
   index,
   count,
   onMove,
+  log,
 }: {
   card: StoryCard;
   sliceId: string;
@@ -660,6 +805,7 @@ function CardMoveMenuItems({
   index: number;
   count: number;
   onMove: MoveCardFn;
+  log: LogFn;
 }) {
   const steps = useStoryMapStore((s) => s.steps);
   const slices = useStoryMapStore((s) => s.slices);
@@ -684,7 +830,10 @@ function CardMoveMenuItems({
         // The backlog keeps the card's points; Poker's queue ignores them.
         item={backlogSource(card)}
         sentTo={card.sentTo}
-        onLinksChange={(update) => setCardLinks(card.id, update)}
+        onLinksChange={(update) => {
+          const sent = setCardLinks(card.id, update);
+          if (sent) log(STORY_MAPPER_ACTIONS.CARDS_SENT, { route: sent.route, count: 1 });
+        }}
       />
       <DropdownMenuSeparator />
       <DropdownMenuItem disabled={index === 0} onSelect={() => move(sliceId, stepId, index - 1)}>
@@ -724,6 +873,7 @@ function DraggableCard({
   index,
   count,
   onMove,
+  log,
 }: {
   card: StoryCard;
   sliceId: string;
@@ -731,6 +881,7 @@ function DraggableCard({
   index: number;
   count: number;
   onMove: MoveCardFn;
+  log: LogFn;
 }) {
   // BUG-RD3-story-mapper-1: scope each selector to a single action, so a
   // card doesn't re-render whenever ANY card, step or slice changes (that
@@ -748,7 +899,10 @@ function DraggableCard({
     const neighbour = at >= 0 ? (cell[at + 1] ?? cell[at - 1]) : undefined;
     undoable({
       label: `Deleted “${shortName(card.title)}”`,
-      apply: () => removeCard(sliceId, stepId, card.id),
+      apply: () => {
+        removeCard(sliceId, stepId, card.id);
+        log(STORY_MAPPER_ACTIONS.CARD_REMOVED, { cardId: card.id });
+      },
       revert: () => restoreCard(sliceId, stepId, card, index),
     });
     focusSoon(() =>
@@ -758,7 +912,10 @@ function DraggableCard({
 
   const save = (values: CardValues) => {
     setEditing(false);
-    if (!sameCardValues(card, values)) updateCard(sliceId, stepId, withCardValues(card, values));
+    if (!sameCardValues(card, values)) {
+      updateCard(sliceId, stepId, withCardValues(card, values));
+      log(STORY_MAPPER_ACTIONS.CARD_EDITED, { cardId: card.id });
+    }
     focusCardEdit(card.id);
   };
   const cancel = () => {
@@ -836,6 +993,7 @@ function DraggableCard({
           <p className="mt-1 text-xs text-sub line-clamp-2 pl-3.5">{card.description}</p>
         )}
         <CardMeta card={card} />
+        <SentDrift card={card} log={log} />
       </div>
 
       {/* Action buttons (top-right) — always visible on coarse pointers. */}
@@ -857,6 +1015,7 @@ function DraggableCard({
           index={index}
           count={count}
           onMove={onMove}
+          log={log}
         />
         <button
           type="button"
@@ -937,6 +1096,55 @@ function CardMeta({ card }: { card: StoryCard }) {
   );
 }
 
+/**
+ * Under a card sent to the backlog whose title or points changed since:
+ * nothing carried the change to its story, which was made from what was
+ * sent. "Sent as" names what the story took. Update story copies what
+ * changed on the card over (not a field the story changed since too, nor
+ * the points of a story already started; its toast says which stayed);
+ * Keep separate leaves the story as it is. Either way the card stops asking
+ * until it changes again, and a later Update story can still carry a field
+ * kept.
+ */
+function SentDrift({ card, log }: { card: StoryCard; log: LogFn }) {
+  const link = changedSinceSent(card);
+  if (!link?.sent) return null;
+  const was = link.sent;
+  const choose = (done: boolean, action: string) => {
+    if (done) log(action, { cardId: card.id });
+    focusCardEdit(card.id);
+  };
+  const button =
+    "min-touch-coarse rounded px-1 py-0.5 text-sub underline underline-offset-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
+  return (
+    <div className="mt-1 pl-3.5 text-xs">
+      <p className="text-warning">Changed since sent</p>
+      <p className="text-sub">
+        Sent as “{shortName(was.title, 30)}”,{" "}
+        {was.points === undefined ? "no points" : `${was.points} pts`}.
+      </p>
+      <div className="mt-0.5 flex flex-wrap gap-x-1">
+        <button
+          type="button"
+          className={button}
+          onClick={() => choose(updateSentStory(card.id), STORY_MAPPER_ACTIONS.SENT_STORY_UPDATED)}
+        >
+          Update story<span className="sr-only">: {card.title}</span>
+        </button>
+        <button
+          type="button"
+          className={button}
+          onClick={() =>
+            choose(keepSentCardSeparate(card.id), STORY_MAPPER_ACTIONS.SENT_CARD_KEPT_SEPARATE)
+          }
+        >
+          Keep separate<span className="sr-only">: {card.title}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /*  StaticCard (used in DragOverlay)                                          */
 /* -------------------------------------------------------------------------- */
@@ -968,6 +1176,7 @@ function CellDropZone({
   cards,
   onMove,
   onAdd,
+  log,
 }: {
   sliceId: string;
   stepId: string;
@@ -976,6 +1185,7 @@ function CellDropZone({
   cards: StoryCard[];
   onMove: MoveCardFn;
   onAdd: (title: string) => void;
+  log: LogFn;
 }) {
   // Memoize: SortableContext reinitializes on identity change of items.
   const sortableIds = useMemo(
@@ -1006,6 +1216,7 @@ function CellDropZone({
             index={i}
             count={cards.length}
             onMove={onMove}
+            log={log}
           />
         ))}
       </div>
@@ -1034,10 +1245,10 @@ export function StoryMapperClient() {
     slices,
     addStep: addStepRaw,
     removeStep: removeStepRaw,
-    renameStep,
+    renameStep: renameStepRaw,
     addSlice: addSliceRaw,
     removeSlice: removeSliceRaw,
-    renameSlice,
+    renameSlice: renameSliceRaw,
     addCard: addCardRaw,
     moveCard: moveCardRaw,
     reset: resetRaw,
@@ -1054,6 +1265,14 @@ export function StoryMapperClient() {
   const addCard: typeof addCardRaw = (...args) => {
     addCardRaw(...args);
     log(STORY_MAPPER_ACTIONS.CARD_ADDED, {});
+  };
+  const renameStep: typeof renameStepRaw = (id, name) => {
+    renameStepRaw(id, name);
+    log(STORY_MAPPER_ACTIONS.STEP_RENAMED, { stepId: id, name });
+  };
+  const renameSlice: typeof renameSliceRaw = (id, name) => {
+    renameSliceRaw(id, name);
+    log(STORY_MAPPER_ACTIONS.SLICE_RENAMED, { sliceId: id, name });
   };
   // Removing a step takes its cards in every slice with it; Undo puts the
   // step back at its position with those cards.
@@ -1466,7 +1685,7 @@ export function StoryMapperClient() {
                           </button>
                         )}
                       </div>
-                      <SliceFooter slice={slice} steps={steps} />
+                      <SliceFooter slice={slice} steps={steps} log={log} />
                     </div>
                   </div>
 
@@ -1484,6 +1703,7 @@ export function StoryMapperClient() {
                         cards={slice.cards[step.id] ?? []}
                         onMove={moveCard}
                         onAdd={(title) => addCard(slice.id, step.id, title)}
+                        log={log}
                       />
                     </div>
                   ))}
@@ -1531,7 +1751,7 @@ export function StoryMapperClient() {
  * Release Planner marks "(example)", and nothing reaches the backlog or a
  * sprint, unlike a send.
  */
-function SliceFooter({ slice, steps }: { slice: Slice; steps: Step[] }) {
+function SliceFooter({ slice, steps, log }: { slice: Slice; steps: Step[]; log: LogFn }) {
   const totals = sliceTotals(slice, steps);
   const toSend = cardsToSend(slice, steps).length;
   const sent = sliceCards(slice, steps).filter(inBacklog).length;
@@ -1549,7 +1769,14 @@ function SliceFooter({ slice, steps }: { slice: Slice; steps: Step[] }) {
           variant="ghost"
           size="sm"
           onClick={() => {
-            sendSliceToBacklog(slice.id);
+            const count = sendSliceToBacklog(slice.id);
+            if (count > 0) {
+              log(STORY_MAPPER_ACTIONS.CARDS_SENT, {
+                route: "backlog-story",
+                count,
+                sliceId: slice.id,
+              });
+            }
             // The button gives way to "All in backlog": focus that, not <body>.
             focusSoon(() => byData("slice-sent", slice.id));
           }}

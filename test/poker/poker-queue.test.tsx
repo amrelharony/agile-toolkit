@@ -9,11 +9,14 @@ import type { HandoffLink, StoryMap } from "@/lib/stores/workspace-types";
  * Planning Poker's queue in the UI: the lobby shows how many stories other
  * tools queued and can start a session with them, the host can add stories
  * queued later, and accepting an estimate writes it back to the Story Mapper
- * card. A guest's screen has neither control.
+ * card or the workspace story, and says where, or why it couldn't (audit
+ * FLOW-06). A guest's screen has neither control.
  */
 
 const h = vi.hoisted(() => ({
   auth: null as Partial<AuthContextValue> | null,
+  success: [] as { message: unknown; opts?: { description?: unknown } }[],
+  warning: [] as { message: unknown; opts?: { description?: unknown } }[],
 }));
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -36,6 +39,25 @@ vi.mock("@/lib/sonification/emit", () => ({ emit: () => {} }));
 vi.mock("@/lib/utils/undoable", () => ({
   undoable: (a: { apply: () => void }) => a.apply(),
 }));
+vi.mock("@/lib/utils/toast", () => {
+  const none = () => 1;
+  const toast = Object.assign(none, {
+    success: (message: unknown, opts?: { description?: unknown }) => {
+      h.success.push({ message, opts });
+      return 1;
+    },
+    error: none,
+    info: none,
+    warning: (message: unknown, opts?: { description?: unknown }) => {
+      h.warning.push({ message, opts });
+      return 1;
+    },
+    message: none,
+    loading: none,
+    dismiss: () => {},
+  });
+  return { toast };
+});
 vi.mock("framer-motion", async () => {
   const React = await import("react");
   const motionProps = new Set([
@@ -71,7 +93,11 @@ import { SessionScreen } from "@/app/(tools)/planning-poker/session-screen";
 import type { Session } from "@/app/(tools)/planning-poker/types";
 import { sendHandoff } from "@/lib/handoffs/send";
 import { STORY_MAP_ID } from "@/lib/handoffs/poker-writeback";
-import { POKER_LOG_ID } from "@/lib/handoffs/targets/poker-queue";
+import {
+  POKER_LOG_ID,
+  pokerQueueRoute,
+  storyQueueSource,
+} from "@/lib/handoffs/targets/poker-queue";
 
 const ws = () => useWorkspaceStore.getState();
 const queue = () => ws().pokerEstimationLogs?.find((d) => d.id === POKER_LOG_ID)?.queue ?? [];
@@ -112,6 +138,8 @@ function queueCard(id: string, title: string) {
 beforeEach(() => {
   // A visitor: a browser-only session, so no Realtime channel is needed.
   h.auth = { status: "anonymous", user: null };
+  h.success = [];
+  h.warning = [];
   window.localStorage.clear();
   useWorkspaceStore.setState({ storyMaps: [storyMap()], pokerEstimationLogs: [] });
 });
@@ -147,6 +175,88 @@ describe("Planning Poker lobby queue", () => {
     expect(card("c1")?.estimate).toBe("5");
     expect(queue()).toEqual([]);
     expect(card("c2")?.estimate).toBeUndefined();
+    // The toast names where the estimate went: the card on the story map.
+    expect(h.success).toEqual([
+      { message: "Saved 5 on the story map", opts: { description: "“Search products”" } },
+    ]);
+  });
+
+  it("says a workspace story's estimate became its points, not a story-map card's", () => {
+    // Queued as Sprint Planning's "Estimate N in Planning Poker" does (and
+    // Refinement, the Epic Roadmap and Relative Sizing).
+    useWorkspaceStore.setState({
+      stories: [{ id: "st-refund", title: "Refund", status: "todo", sprintId: "sp1" }],
+    });
+    pokerQueueRoute.send(storyQueueSource({ id: "st-refund", title: "Refund" }));
+    render(<PlanningPokerClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Start with the queue" }));
+
+    voteRevealAccept("8");
+    expect(ws().stories[0].points).toBe(8);
+    expect(card("c1")?.estimate).toBeUndefined();
+    expect(h.success).toEqual([
+      { message: "Saved 8 as the story's points", opts: { description: "“Refund”" } },
+    ]);
+    expect(h.warning).toEqual([]);
+  });
+
+  it("says a size accepted for a workspace story isn't its points, and it still needs some", () => {
+    useWorkspaceStore.setState({
+      stories: [{ id: "st-refund", title: "Refund", status: "todo", sprintId: "sp1" }],
+    });
+    pokerQueueRoute.send(storyQueueSource({ id: "st-refund", title: "Refund" }));
+    render(<PlanningPokerClient />);
+    fireEvent.click(screen.getByRole("button", { name: "T-Shirt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start with the queue" }));
+
+    voteRevealAccept("M");
+    // No points invented, and the story has left the queue: the host is told.
+    expect(ws().stories[0].points).toBeUndefined();
+    expect(queue()).toEqual([]);
+    expect(h.success).toEqual([]);
+    expect(h.warning).toEqual([
+      {
+        message: "Agreed M: “Refund” still needs points",
+        opts: { description: "Only a number can become a story's points." },
+      },
+    ]);
+  });
+
+  it("says an item queued from a tool Poker can't write to wasn't saved there, not that it's gone", () => {
+    // An agent can queue from any tool; the Kanban card may still be there.
+    pokerQueueRoute.send({ title: "Export CSV", sourceRef: { tool: "kanban", id: "k1" } });
+    render(<PlanningPokerClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Start with the queue" }));
+
+    voteRevealAccept("5");
+    expect(queue()).toEqual([]);
+    expect(h.success).toEqual([]);
+    expect(h.warning).toEqual([
+      {
+        message: "Agreed 5 for “Export CSV”",
+        opts: {
+          description:
+            "Planning Poker saves estimates only to story-map cards and stories, so nothing was saved where it came from.",
+        },
+      },
+    ]);
+  });
+
+  it("says nothing was saved when the card was deleted before Accept", () => {
+    queueCard("c1", "Search products");
+    render(<PlanningPokerClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Start with the queue" }));
+    act(() => useWorkspaceStore.setState({ storyMaps: [] }));
+
+    voteRevealAccept("5");
+    expect(queue()).toEqual([]);
+    expect(h.success).toEqual([]);
+    expect(h.warning).toEqual([
+      {
+        message: "Agreed 5, but “Search products” is gone",
+        opts: { description: "Nothing was saved where it came from." },
+      },
+    ]);
   });
 
   it("adds stories queued after the session started", () => {
