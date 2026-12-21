@@ -111,6 +111,36 @@ describe("list_state", () => {
     expect(r.exampleLoaded).toBe(true);
     expect(r.ladder.strategic).toBeNull();
   });
+
+  it("says where each measure's latest reading came from (T145)", async () => {
+    const ex = buildEbmExample(todayLocalISO(), NOW);
+    useWorkspaceStore.setState({
+      productMetrics: [
+        ...ex.metrics,
+        {
+          id: "metric_old",
+          name: "Old",
+          direction: "increase",
+          kva: "current-value",
+          source: "nps-90d",
+          readings: [{ id: "r", date: "2026-10-01", value: 3 }],
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+    });
+    const r = await run<{
+      areas: { measures: { id: string; latest: { origin?: string } | null }[] }[];
+    }>("tool.ebm_dashboard.list_state");
+    const all = r.areas.flatMap((a) => a.measures);
+    // The example's NPS is linked to the NPS tool, but its readings were typed.
+    expect(all.find((m) => m.id === "example-ebm-nps")?.latest?.origin).toBe("typed");
+    // A reading saved before origins were kept says nothing it can't know.
+    expect(all.find((m) => m.id === "metric_old")?.latest).toEqual({
+      date: "2026-10-01",
+      value: 3,
+    });
+  });
 });
 
 describe("add_measure", () => {
@@ -274,6 +304,13 @@ describe("read_sources and accept_source_reading", () => {
     );
     expect(a).toMatchObject({ recorded: true, value: 2 });
     expect(metrics()[0].readings.map((x) => x.value)).toEqual([2]);
+    // T145: the reading keeps its source as its origin, and list_state says so.
+    expect(metrics()[0].readings[0].origin).toBe("open-tech-debt");
+    const state = await run<{
+      areas: { measures: { id: string; latest: { origin?: string } | null }[] }[];
+    }>("tool.ebm_dashboard.list_state");
+    const debtMeasure = state.areas.flatMap((x) => x.measures).find((m) => m.id === "metric_debt");
+    expect(debtMeasure?.latest?.origin).toBe("open-tech-debt");
   });
 
   it("says why it can't read a source", async () => {

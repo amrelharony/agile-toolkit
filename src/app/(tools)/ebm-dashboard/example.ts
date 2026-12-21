@@ -1,8 +1,8 @@
 /**
  * The EBM Dashboard's example: the same retro tool for remote teams as
  * Product Metrics', with a strategic goal, two measures in each key value
- * area (each with a target and three monthly readings; five read from the
- * toolkit) and two past reviews. Every row id is `exampleId("ebm-…")`, so
+ * area (each with a target and three monthly typed readings; five linked
+ * to a toolkit source) and two past reviews. Every row id is `exampleId("ebm-…")`, so
  * "Clear example" removes exactly these (and the example's goal, while it
  * is still its text) and never Product Metrics' rows.
  */
@@ -138,10 +138,13 @@ export function buildEbmExample(
     target: s.target,
     kva: s.area,
     ...(s.source ? { source: s.source } : {}),
+    // Made-up numbers, typed even on a measure that reads a toolkit source:
+    // the page and the export say so beside "not enough data there yet".
     readings: s.values.map((value, i) => ({
       id: exampleId(`ebm-${s.key}-r${i + 1}`),
       date: ago(today, (2 - i) * 30),
       value,
+      origin: "typed" as const,
     })),
     createdAt: now,
     updatedAt: now,

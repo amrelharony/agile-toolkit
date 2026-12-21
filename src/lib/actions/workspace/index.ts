@@ -5760,6 +5760,12 @@ const ProductMetricSchema = z.object({
         date: CalendarDay,
         value: z.number().finite(),
         note: z.string().max(TOOL_TEXT_MAX.short).optional(),
+        origin: z
+          .enum(["typed", ...METRIC_SOURCE_IDS])
+          .optional()
+          .describe(
+            "Where it came from: typed (by a person or an agent), or the toolkit source it was read from. Send it back as read. Without one, a reading the row holds, sent back on the same day with the same value, keeps its stored origin; a new reading, or one whose day or value changed, is stored as typed. A reading saved before origins were kept has none."
+          ),
       })
     )
     .max(KR_CHECK_IN_CAP)
@@ -5770,13 +5776,39 @@ const ProductMetricSchema = z.object({
   updatedAt: StampedAt,
 }) as unknown as z.ZodType<ProductMetric>;
 
-/** Times stamped, and the readings oldest first, one per day: the later one on a day wins. */
+type MetricReadingRow = ProductMetric["readings"][number];
+
+/**
+ * A written reading's origin. One that gives an origin keeps it. One that
+ * gives none and is a reading the row holds, sent back on the same day
+ * with the same value, keeps the stored origin (none for a reading saved
+ * before origins were kept). Any other with none (new to the row, or its
+ * day or value changed) is typed: an agent wrote it.
+ */
+function readingWithOrigin(
+  reading: MetricReadingRow,
+  held: MetricReadingRow | undefined
+): MetricReadingRow {
+  if (reading.origin) return reading;
+  if (held && held.date === reading.date && held.value === reading.value) {
+    return held.origin ? { ...reading, origin: held.origin } : reading;
+  }
+  return { ...reading, origin: "typed" };
+}
+
+/**
+ * Times stamped, and the readings oldest first, one per day: the later one
+ * on a day wins. Each reading's origin as readingWithOrigin gives it.
+ */
 function prepareProductMetric(
   next: ProductMetric,
   current: ProductMetric | undefined
 ): ProductMetric {
-  const byDay = new Map<string, ProductMetric["readings"][number]>();
-  for (const reading of next.readings) byDay.set(reading.date, reading);
+  const held = new Map((current?.readings ?? []).map((r) => [r.id, r]));
+  const byDay = new Map<string, MetricReadingRow>();
+  for (const reading of next.readings) {
+    byDay.set(reading.date, readingWithOrigin(reading, held.get(reading.id)));
+  }
   const readings = Array.from(byDay.values()).sort((a, b) =>
     a.date < b.date ? -1 : a.date > b.date ? 1 : 0
   );

@@ -35,6 +35,7 @@ import {
   pctText,
   pointsText,
   progressText,
+  readingOriginText,
   sortedReadings,
   trendText,
   type FunnelView,
@@ -105,11 +106,18 @@ export function MetricNumbers({
 }) {
   const latest = latestReading(metric);
   const change = changeText(metric);
+  // On a measure that reads a toolkit source, say whether the reading came from it.
+  const origin = latest ? readingOriginText(metric, latest) : null;
   return (
     <div className="min-w-0 space-y-1">
       <p className={cn("flex flex-wrap items-baseline gap-x-2", large ? "text-2xl" : "text-base")}>
         <span className="font-data font-semibold text-text">{latestText(metric)}</span>
-        {latest && <span className="text-xs text-sub">on {latest.date}</span>}
+        {latest && (
+          <span className="text-xs text-sub">
+            on {latest.date}
+            {origin && `, ${origin}`}
+          </span>
+        )}
         {change && <span className={cn("text-xs", changeClass(metric))}>{change}</span>}
       </p>
       <p className="text-xs text-sub">

@@ -4587,14 +4587,26 @@ export const METRIC_SOURCE_IDS = [
 ] as const;
 export type MetricSourceId = (typeof METRIC_SOURCE_IDS)[number];
 
+/**
+ * Where a metric's reading came from: "typed" (by a person, a paste or an
+ * agent's add_reading) or the toolkit source it was read from.
+ */
+export type MetricReadingOrigin = "typed" | MetricSourceId;
+
 /** One dated reading of a product metric. */
 export interface MetricReading {
   id: string;
-  /** YYYY-MM-DD. */
+  /** YYYY-MM-DD: the day it reads (a source's own day for a toolkit reading). */
   date: string;
   value: number;
   /** At most "short". */
   note?: string;
+  /**
+   * Where it came from. The pages and the agent verbs write one on every
+   * new reading; a reading saved before readings kept their origin has
+   * none, and where it came from isn't known.
+   */
+  origin?: MetricReadingOrigin;
 }
 
 /** A number the product lives by (Product Metrics), or an EBM measure (`kva`). */

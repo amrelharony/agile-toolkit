@@ -28,6 +28,8 @@ import {
   northStarWrites,
   parseReadingsPaste,
   pointsText,
+  readingOriginText,
+  readingSource,
   sortedReadings,
   trendText,
   validateFunnelPeriod,
@@ -55,6 +57,24 @@ const metric = (over: Partial<ProductMetric> = {}): ProductMetric => ({
 });
 
 describe("readings", () => {
+  // T145: a typed reading and a toolkit one must be told apart.
+  it("says where a reading came from beside a metric that reads a toolkit source", () => {
+    const linked = { source: "nps-90d" as const };
+    const typed = { origin: "typed" as const };
+    const fromNps = { origin: "nps-90d" as const };
+    expect(readingSource(fromNps)).toBe("nps-90d");
+    expect(readingSource(typed)).toBeNull();
+    expect(readingSource({})).toBeNull();
+    expect(readingSource({ origin: "toString" as never })).toBeNull();
+    expect(readingOriginText(linked, typed)).toBe("typed");
+    expect(readingOriginText(linked, fromNps)).toBe("from NPS & CSAT");
+    expect(readingOriginText(linked, {})).toBe("origin not recorded");
+    // No source on the metric: its readings are typed, nothing to tell apart.
+    expect(readingOriginText({}, typed)).toBeNull();
+    expect(readingOriginText({}, {})).toBeNull();
+    expect(readingOriginText({}, fromNps)).toBe("from NPS & CSAT");
+  });
+
   it("sorts oldest first, keeps one per day (the later one) and drops unreadable ones", () => {
     const m = metric({
       readings: [

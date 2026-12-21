@@ -532,13 +532,45 @@ export function quarterPace(quarter: string, today: string): QuarterPace | null 
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** The progress half of the verdict: how far, against the quarter's days. */
+/**
+ * The progress half of the verdict for an ended quarter (`quarter`, its
+ * last day `end`) when a check-in is dated after that day; null when none
+ * is. `current` mirrors the newest check-in, so after a later one the
+ * objective's progress is no longer where the quarter ended. The close is
+ * the progressTrend replay as of `end` (each key result at its latest
+ * check-in by then), labelled with the day its check-ins run to; the
+ * progress now follows with its check-in's day. With no check-in on or
+ * before `end` there is no close to give, and the sentence says so.
+ */
+function closeAndNow(okr: Okr, quarter: string, end: string): string | null {
+  let latest: string | null = null;
+  for (const kr of okr.keyResults ?? []) {
+    const last = lastCheckIn(kr);
+    if (last && last.date > end && (latest === null || last.date > latest)) latest = last.date;
+  }
+  if (latest === null) return null;
+  const now = `now ${Math.round(objectiveProgress(okr) * 100)}% (checked in ${shortDay(latest)})`;
+  const atEnd = progressTrend(okr)
+    .filter((p) => p.date <= end)
+    .pop();
+  if (!atEnd) return `${quarter} ended with no check-in by its last day; ${now}`;
+  const close = Math.round(atEnd.progress * 100);
+  return `${quarter} ended at ${close}% of the way (check-ins to ${shortDay(atEnd.date)}); ${now}`;
+}
+
+/**
+ * The progress half of the verdict: how far, against the quarter's days.
+ * Once the quarter has ended it gives the progress at its end, and the
+ * progress now as well when a check-in is dated later (closeAndNow).
+ */
 function progressClause(okr: Okr, today: string): string {
   const progress = objectiveProgress(okr);
   const pct = `${Math.round(progress * 100)}%`;
-  if (progress >= 1) return "Every key result has reached its target";
   const quarter = normalizeQuarter(okr.quarter);
   const pace = quarterPace(okr.quarter, today);
+  const later = pace?.phase === "after" ? closeAndNow(okr, quarter, pace.end) : null;
+  if (later) return later;
+  if (progress >= 1) return "Every key result has reached its target";
   if (!pace) return `${pct} of the way (no quarter to judge the pace against)`;
   if (pace.phase === "before")
     return `${pct} of the way; ${quarter} starts ${shortDay(pace.start)}`;
@@ -584,7 +616,9 @@ function confidenceClause(okr: Okr): string {
  * quarter (quarterBounds; within 5 points counts as on pace), and its
  * confidence with the direction since the reading before. "63% of the way
  * with 40 of 92 days left (57% of the quarter gone): ahead of pace;
- * confidence 6/10, down from 8 since 3 Oct."
+ * confidence 6/10, down from 8 since 3 Oct." After the quarter, a check-in
+ * dated later doesn't become its close: "2026 Q1 ended at 40% of the way
+ * (check-ins to 31 Mar); now 80% (checked in 15 Apr); …".
  */
 export function okrVerdict(okr: Okr, now: Date = new Date()): string {
   if ((okr.keyResults ?? []).length === 0) {

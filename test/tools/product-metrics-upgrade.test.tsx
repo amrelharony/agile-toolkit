@@ -254,6 +254,8 @@ describe("readings", () => {
     type(/^Value/, "12");
     fireEvent.click(screen.getByRole("button", { name: "Add the reading" }));
     expect(metrics()[0].readings.map((r) => r.value)).toEqual([12]);
+    // T145: every new reading keeps its origin.
+    expect(metrics()[0].readings[0].origin).toBe("typed");
     expect(logs.at(-1)).toMatchObject({ action: PRODUCT_METRICS_ACTIONS.READING_ADDED });
     type(/^Value/, "14");
     fireEvent.click(screen.getByRole("button", { name: "Add the reading" }));
@@ -302,6 +304,7 @@ describe("readings", () => {
     type(/^Paste readings/, "2026-10-01, 40\nnonsense\n2026-10-08, 42");
     fireEvent.click(screen.getByRole("button", { name: "Add these readings" }));
     expect(metrics()[0].readings.map((r) => r.value)).toEqual([40, 42]);
+    expect(metrics()[0].readings.map((r) => r.origin)).toEqual(["typed", "typed"]);
     expect(
       screen.getByText(/Line 2 \(“nonsense”\): Write a day, then the number\./)
     ).toBeInTheDocument();
@@ -449,6 +452,12 @@ describe("the funnel", () => {
         )
         .map((m) => m.id.startsWith("example-"))
     ).toEqual([false, false]);
+    expect(
+      metrics()
+        .flatMap((m) => m.readings)
+        .filter((r) => r.date === today && (r.value === 100 || r.value === 40))
+        .map((r) => r.origin)
+    ).toEqual(["typed", "typed"]);
     expect(metrics().filter((m) => m.aarrr && m.id.startsWith("example-"))).toEqual(exampleBefore);
     expect(logs.at(-1)).toMatchObject({ action: PRODUCT_METRICS_ACTIONS.FUNNEL_PERIOD_ADDED });
   });

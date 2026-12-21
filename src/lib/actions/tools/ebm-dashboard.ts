@@ -188,7 +188,13 @@ function measureSummary(m: ProductMetric) {
     ...(m.target !== undefined ? { target: m.target } : {}),
     ...(m.baseline !== undefined ? { baseline: m.baseline } : {}),
     ...(m.source ? { source: m.source } : {}),
-    latest: latest ? { date: latest.date, value: latest.value } : null,
+    latest: latest
+      ? {
+          date: latest.date,
+          value: latest.value,
+          ...(latest.origin ? { origin: latest.origin } : {}),
+        }
+      : null,
     progress: metricProgress(m),
     trend: metricTrend(m).word,
     example: isExampleId(m.id),
@@ -236,7 +242,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Read the EBM Dashboard as the page shows it. Returns {verdict, ladder: {strategic: {goal, why?} | null, intermediate: {id, statement} | null (the active Product Goal), tactical: {sprintId, sprintName, goal} | null (the active or planned sprint's goal)}, areas: {area: current-value|unrealized-value|time-to-market|ability-to-innovate, label, progress (0..1, the mean of its measures' progress to their targets; null = not measured, never a grade), measures: {id, name, unit?, direction, target?, baseline?, source?, latest: {date, value} | null, progress, trend: rising|falling|flat|null, example}[], experiments: {hypothesisId, metricId, status, believe}[]}[], weakestArea: area | null, lastReview: {id, date, focus, note?, areas} | null, reviews (count), exampleLoaded}. Area progress is the page's own simplification: EBM itself gives no score.",
+    "Read the EBM Dashboard as the page shows it. Returns {verdict, ladder: {strategic: {goal, why?} | null, intermediate: {id, statement} | null (the active Product Goal), tactical: {sprintId, sprintName, goal} | null (the active or planned sprint's goal)}, areas: {area: current-value|unrealized-value|time-to-market|ability-to-innovate, label, progress (0..1, the equal-weight mean of its measures' progress to their targets, as the page says beside it; null = not measured, never a grade), measures: {id, name, unit?, direction, target?, baseline?, source?, latest: {date, value, origin?: typed | the source id it was read from (absent: saved before readings kept their origin, not known)} | null, progress, trend: rising|falling|flat|null, example}[], experiments: {hypothesisId, metricId, status, believe}[]}[], weakestArea: area | null, lastReview: {id, date, focus, note?, areas} | null, reviews (count), exampleLoaded}. Area progress is the page's own simplification: EBM itself gives no score.",
   paramsSchema: z.object({}),
   handler: async () => listState(browserStore),
   mcpHandler: async (_p, ctx) => listState(serverStore(ctx.userId)),
@@ -373,7 +379,12 @@ async function acceptSourceReading(store: EbmStore, p: z.infer<typeof AcceptPara
   }
   const { metric, replaced, kept } = withReading(
     m,
-    { id: `${READING_ID_PREFIX}${nanoid(8)}`, date: reading.date, value: reading.value },
+    {
+      id: `${READING_ID_PREFIX}${nanoid(8)}`,
+      date: reading.date,
+      value: reading.value,
+      origin: m.source,
+    },
     new Date().toISOString()
   );
   if (!kept) return { recorded: false as const, reason: "older_than_kept" as const };
@@ -393,7 +404,7 @@ registry.register({
   name: "accept_source_reading",
   category: "write",
   description:
-    "Write a measure's toolkit reading (its source's number today, as read_sources gives it) as a reading on the measure; a reading already on that day is replaced. Returns {recorded: true, date, value, basis, replaced} or {recorded: false, reason: not_found | no_source | no_reading | older_than_kept (older than all 52 readings kept, so nothing was saved)}.",
+    "Write a measure's toolkit reading (its source's number today, as read_sources gives it) as a reading on the measure, its origin that source (so it reads apart from a typed one); a reading already on that day is replaced. Returns {recorded: true, date, value, basis, replaced} or {recorded: false, reason: not_found | no_source | no_reading | older_than_kept (older than all 52 readings kept, so nothing was saved)}.",
   paramsSchema: AcceptParams,
   handler: async (p) => acceptSourceReading(browserStore, p),
   mcpHandler: async (p, ctx) => acceptSourceReading(serverStore(ctx.userId), p),
