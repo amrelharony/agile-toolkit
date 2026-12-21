@@ -17,6 +17,7 @@ import { currentQuarterIndex, dashQuarter } from "@/lib/roadmap/quarters";
 import { editedSource } from "@/lib/dora/derive";
 
 import "@/lib/actions/tools/dora-scorecard";
+import "@/lib/actions/workspace";
 
 const DS_ID = "doraScorecard:current";
 
@@ -26,7 +27,11 @@ function ctx() {
 
 const run = (id: string, params: unknown = {}) => registry.get(id)!.handler(params, ctx());
 
-const sample = (quarter: string, deployFreqPerWeek: number, extra: Partial<DoraSample> = {}) => ({
+const sample = (
+  quarter: string,
+  deployFreqPerWeek: number | null,
+  extra: Partial<DoraSample> = {}
+) => ({
   quarter,
   deployFreqPerWeek,
   leadTimeHours: 4,
@@ -396,5 +401,134 @@ describe("tool.dora_scorecard — where the numbers came from", () => {
       },
       { id: "now", origin: "typed", fromData: [] },
     ]);
+  });
+});
+
+describe("tool.dora_scorecard — a metric not measured (audit E04, T053)", () => {
+  beforeEach(() => useWorkspaceStore.setState({ doraScorecards: [] }));
+
+  it("takes null for a metric not measured, and never bands or averages it", async () => {
+    const schema = registry.get("tool.dora_scorecard.add_sample")!.paramsSchema;
+    expect(schema.safeParse(sample("2026-Q1", 4, { mttrHours: null })).success).toBe(true);
+    // Leaving one out is still refused: not measured is said, as the page's box is ticked.
+    const { mttrHours: _left, ...missing } = sample("2026-Q1", 4);
+    void _left;
+    expect(schema.safeParse(missing).success).toBe(false);
+
+    await run("tool.dora_scorecard.add_sample", sample("2026-Q1", 4, { mttrHours: null }));
+    const r = (await run("tool.dora_scorecard.list_state")) as {
+      latest: DoraSample;
+      averages: Record<string, number | null>;
+      bands: Record<string, string | null>;
+      verdict: string;
+    };
+    expect(r.latest.mttrHours).toBeNull();
+    expect(r.averages.mttrHours).toBeNull(); // not 0
+    expect(r.bands.mttrHours).toBeNull(); // not Elite
+    expect(r.verdict).toMatch(/; time to restore is not measured\.$/);
+  });
+
+  it("update_sample sets a metric to not measured, and the confirm card says so", async () => {
+    useWorkspaceStore.setState({
+      doraScorecards: [{ id: DS_ID, samples: [{ id: "a", ...sample("2026-Q1", 2) }] }],
+    });
+    const update = registry.get("tool.dora_scorecard.update_sample")!;
+    const params = { id: "a", patch: { mttrHours: null } };
+    expect(update.paramsSchema.safeParse(params).success).toBe(true);
+    expect(update.confirmDetail?.(params as never)).toBe("Time to restore: not measured");
+    const r = (await run("tool.dora_scorecard.update_sample", params)) as { updated: boolean };
+    expect(r.updated).toBe(true);
+    expect(samples()[0].mttrHours).toBeNull();
+  });
+
+  it("the workspace CRUD schema keeps a sample with a metric not measured", () => {
+    const create = registry.get("workspace.dora_scorecard.create")!;
+    expect(
+      create.paramsSchema.safeParse({
+        entity: { id: DS_ID, samples: [{ id: "a", ...sample("2026-Q1", null) }] },
+      }).success
+    ).toBe(true);
+  });
+});
+
+describe("tool.dora_scorecard — no change failure rate without a deploy (audit E04, T053)", () => {
+  beforeEach(() => useWorkspaceStore.setState({ doraScorecards: [] }));
+
+  it("add_sample refuses a rate beside 0 deploys and takes it not measured", async () => {
+    const zero = (await run(
+      "tool.dora_scorecard.add_sample",
+      sample("2026-Q1", 0, { changeFailRate: 0 })
+    )) as { added: boolean; reason: string; errors: Record<string, string> };
+    expect(zero).toMatchObject({ added: false, reason: "invalid" });
+    expect(zero.errors.changeFailRate).toMatch(/0 deploys/);
+    expect(samples()).toEqual([]);
+
+    await run(
+      "tool.dora_scorecard.add_sample",
+      sample("2026-Q1", 0, { changeFailRate: null, mttrHours: null })
+    );
+    const r = (await run("tool.dora_scorecard.list_state")) as {
+      bands: Record<string, string | null>;
+      verdict: string;
+    };
+    expect(r.bands).toMatchObject({ deployFreqPerWeek: "Low", changeFailRate: null });
+    expect(r.verdict).toMatch(/change failure rate and time to restore are not measured\.$/);
+  });
+
+  it("an older sample's rate beside 0 deploys is not banded or averaged", async () => {
+    useWorkspaceStore.setState({
+      doraScorecards: [
+        {
+          id: DS_ID,
+          samples: [
+            { id: "a", ...sample("2026-Q1", 2, { changeFailRate: 0.1 }) },
+            { id: "b", ...sample("2026-Q2", 0, { changeFailRate: 0 }) },
+          ],
+        },
+      ],
+    });
+    const r = (await run("tool.dora_scorecard.list_state")) as {
+      averages: Record<string, number | null>;
+      bands: Record<string, string | null>;
+    };
+    expect(r.bands.changeFailRate).toBeNull(); // not Elite
+    expect(r.averages.changeFailRate).toBe(0.1); // Q2's 0% left out
+  });
+
+  it("update_sample on an older rate beside 0 deploys needs changeFailRate null, as it says", async () => {
+    const update = registry.get("tool.dora_scorecard.update_sample")!;
+    // The description tells an agent what the refusal below asks for.
+    expect(update.description).toMatch(
+      /stored with 0 deploys and a rate .*must also send changeFailRate: null/
+    );
+    useWorkspaceStore.setState({
+      doraScorecards: [
+        { id: DS_ID, samples: [{ id: "b", ...sample("2026-Q2", 0, { changeFailRate: 1 }) }] },
+      ],
+    });
+    const refused = (await run("tool.dora_scorecard.update_sample", {
+      id: "b",
+      patch: { description: "x" },
+    })) as { updated: boolean; reason: string; errors: Record<string, string> };
+    expect(refused).toMatchObject({ updated: false, reason: "invalid" });
+    expect(Object.keys(refused.errors)).toEqual(["changeFailRate"]);
+    expect(samples()[0].description).toBeUndefined();
+    const ok = (await run("tool.dora_scorecard.update_sample", {
+      id: "b",
+      patch: { description: "x", changeFailRate: null },
+    })) as { updated: boolean };
+    expect(ok.updated).toBe(true);
+    expect(samples()[0]).toMatchObject({ description: "x", changeFailRate: null });
+  });
+});
+
+describe("tool.dora_scorecard — a null from derive_sample (audit E04, T053)", () => {
+  it("says a null is not worked out, to ask the person about, not not measured", () => {
+    // add_sample takes null as not measured, so passing a derivation straight
+    // through would record what the page leaves for the person to fill in.
+    const derive = registry.get("tool.dora_scorecard.derive_sample")!.description;
+    expect(derive).toMatch(/null here means the data couldn't work it out/);
+    expect(derive).toMatch(/ask them for the number/);
+    expect(derive).toMatch(/send null to add_sample only for a metric really not measured/);
   });
 });
