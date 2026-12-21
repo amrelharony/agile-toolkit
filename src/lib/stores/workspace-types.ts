@@ -1093,6 +1093,12 @@ export interface CharterConsent {
   at: ISODateString;
 }
 
+/** Answers given to an earlier wording of a rule, and that wording. */
+export interface CharterEarlierConsent {
+  text: string;
+  consent: CharterConsent[];
+}
+
 export interface CharterRule {
   id: string;
   category: CharterRuleCategory;
@@ -1107,6 +1113,10 @@ export interface CharterRule {
   stillWorking?: boolean | "partly";
   /** Each person's answer; the source of truth for `agreedBy` once present. */
   consent?: CharterConsent[];
+  /** Answers given to an earlier wording. A hand edit that rewords the
+   *  rule moves its answers here, so they stop counting as consent to the
+   *  new text; rewording it back brings them back (model `withRuleText`). */
+  earlierConsent?: CharterEarlierConsent;
   /** The item it was sent from (a kickoff's rule). */
   sourceRef?: HandoffRef;
   /** The charter template that wrote it, and which of its lines (slot, at most 40 characters). */
@@ -1138,12 +1148,23 @@ export interface CharterCheckIn {
   note?: string;
 }
 
+/** How the team had answered a rule when its version was published: counts, no names. */
+export interface CharterVersionConsent {
+  consented: number;
+  concerns: number;
+  objections: number;
+  /** Who it needed an answer from: the roster then, plus anyone else who answered. */
+  of: number;
+}
+
 /** A rule as it read in a published version. */
 export interface CharterVersionRule {
   id: string;
   category: CharterRuleCategory;
   text: string;
   description?: string;
+  /** Its answers when published; absent on versions published before they were kept. */
+  consent?: CharterVersionConsent;
 }
 
 /** A published version of the agreement, kept so versions can be compared. */
@@ -1153,6 +1174,8 @@ export interface CharterVersion {
   teamName?: string;
   description?: string;
   rules: CharterVersionRule[];
+  /** The roster's size when published; absent on versions published before consent was kept. */
+  rosterSize?: number;
 }
 
 export interface WorkingAgreement {

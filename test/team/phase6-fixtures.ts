@@ -183,6 +183,18 @@ export const AGREEMENT: WorkingAgreement = {
       agreedBy: ["Ana"],
       template: { id: "urgency-ladder", slot: "levels" },
     },
+    // A rule reworded by hand: its answers stay with the earlier wording (T071).
+    {
+      id: "rule-4",
+      category: "work",
+      text: "Pair on every bug",
+      agreedBy: [],
+      consent: [],
+      earlierConsent: {
+        text: "Pair on bugs",
+        consent: [{ name: "Ana", vote: "consent", at: "2026-10-01T10:00:00.000Z" }],
+      },
+    },
   ],
   // The charter templates applied (the tools plan's phase 2, P2.9).
   templates: {
@@ -233,7 +245,7 @@ export const AGREEMENT: WorkingAgreement = {
       appliedAt: "2026-10-03T09:00:00.000Z",
     },
   },
-  meta: { teamName: "Falcons", version: 2, publishedAt: "2026-10-02", description: "Our rules" },
+  meta: { teamName: "Falcons", version: 3, publishedAt: "2026-10-12", description: "Our rules" },
   checkIns: [
     {
       id: "checkin-1",
@@ -252,6 +264,22 @@ export const AGREEMENT: WorkingAgreement = {
       teamName: "Falcons",
       description: "Our rules",
       rules: [{ id: "rule-1", category: "meetings", text: "Cameras optional" }],
+    },
+    // Published with each rule's consent counts and the roster's size (T071).
+    {
+      version: 3,
+      publishedAt: "2026-10-12",
+      teamName: "Falcons",
+      description: "Our rules",
+      rules: [
+        {
+          id: "rule-1",
+          category: "meetings",
+          text: "Cameras optional",
+          consent: { consented: 1, concerns: 1, objections: 0, of: 3 },
+        },
+      ],
+      rosterSize: 3,
     },
   ],
 };
