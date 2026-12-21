@@ -14,7 +14,9 @@
  * How, inside a unit (see server-store.ts):
  * - every `user_entities` row a read returns has its `updated_at` noted, the
  *   first one seen per row ("absent" for no row): its token. A kind read in
- *   full (`serverListEntities`) also notes every other id of it as absent;
+ *   full (`serverListEntities`) also notes every other id of it as absent.
+ *   A later read that sees a row at another version marks it, and a write
+ *   to a marked row runs the handler again;
  * - upserts, deletes and bulk upserts are kept here instead of sent, and
  *   later reads in the same call see them (read-your-writes);
  * - when the handler returns, the rows about to be written are read again;
@@ -39,6 +41,10 @@ export type RowToken =
   | { readonly exists: true; readonly updatedAt: string; readonly deleted: boolean };
 
 export const ABSENT: RowToken = Object.freeze({ exists: false as const });
+
+/** Whether two tokens name the same version of a row (updated_at only rises). */
+export const sameRowToken = (a: RowToken, b: RowToken): boolean =>
+  a.exists ? b.exists && a.updatedAt === b.updatedAt : !b.exists;
 
 /** A write waiting for the commit. */
 export interface PendingWrite {
@@ -91,6 +97,8 @@ export class WriteUnit {
   private readonly tokens = new Map<string, RowToken>();
   private readonly listed = new Set<string>();
   private readonly pending = new Map<string, PendingWrite>();
+  /** Rows two reads of this unit saw at different versions. */
+  private readonly moved = new Set<string>();
   /**
    * What this unit has saved for good: rows written before a blob patch or
    * a versioned update (which write at once), and those writes themselves.
@@ -109,10 +117,19 @@ export class WriteUnit {
   /** server-store's commit, attached by server-store itself (this module imports nothing). */
   committer: ((unit: WriteUnit) => Promise<void>) | null = null;
 
-  /** A read saw this row. Only the first sighting counts: a later read doesn't move the token. */
+  /**
+   * A read saw this row. The first sighting is the token. A later one at
+   * another version marks the row moved: the handler may have used either
+   * copy (two reads at once can answer in either order), so a write to the
+   * row can't be checked against one version and runs the handler again.
+   */
   noteRow(userId: string, kind: string, id: string, token: RowToken): void {
     const key = rowKey(userId, kind, id);
-    if (this.tokens.has(key)) return;
+    const seen = this.tokens.get(key);
+    if (seen) {
+      if (!sameRowToken(seen, token)) this.moved.add(key);
+      return;
+    }
     // A kind read in full had no row for this id then.
     this.tokens.set(key, this.listed.has(kindKey(userId, kind)) ? ABSENT : token);
   }
@@ -130,9 +147,16 @@ export class WriteUnit {
     );
   }
 
+  /** Two reads of this unit saw the row at different versions (see noteRow). */
+  hasMoved(userId: string, kind: string, id: string): boolean {
+    return this.moved.has(rowKey(userId, kind, id));
+  }
+
   /** This unit wrote the row: a later write in the same call compares against our own write. */
   wrote(userId: string, kind: string, id: string, token: RowToken): void {
-    this.tokens.set(rowKey(userId, kind, id), token);
+    const key = rowKey(userId, kind, id);
+    this.tokens.set(key, token);
+    this.moved.delete(key);
   }
 
   /** Keep a write for the commit (a later write to the same row replaces it). */

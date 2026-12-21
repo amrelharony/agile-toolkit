@@ -236,6 +236,17 @@ const ACTIONS: Record<string, Handler> = {
     await serverUpsertEntity<Doc>(ctx.userId, KIND, { id: "d3", items: [`run ${runs}`] });
     return { caught };
   },
+  // Reads d1 twice at once (a list and a get), and writes it from the list's copy.
+  list_and_get: async (_p, ctx) => {
+    runs += 1;
+    const [all] = await Promise.all([
+      serverListEntities<Doc>(ctx.userId, KIND),
+      serverGetEntity<Doc>(ctx.userId, KIND, "d1"),
+    ]);
+    const d1 = all.find((d) => d.id === "d1")!;
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...d1, items: [...d1.items, "mine"] });
+    return { ok: true };
+  },
   // Two new docs, with ids of this run.
   create_two: async (_p, ctx) => {
     runs += 1;
@@ -348,6 +359,37 @@ describe("a row changed between the read and the save", () => {
     });
     expect(items("a1")).toEqual(["seed", "mine", "theirs a"]);
     expect(items("b1")).toEqual(["seed", "theirs b"]);
+  });
+});
+
+describe("two reads of one row in a call", () => {
+  it("that saw it at different versions make a write to it run again, whichever answer came first", async () => {
+    put("d1", ["seed"]);
+    // Run 1: the list reads d1, then someone changes d1, then the get reads
+    // the new d1 and answers; the list's answer (the older d1) comes last.
+    let listRan!: () => void;
+    const listHasRun = new Promise<void>((resolve) => (listRan = resolve));
+    let listed = false;
+    fakeDb.afterStatement = (s) => {
+      if (listed || s.verb !== "select" || !s.order) return;
+      listed = true;
+      listRan();
+      return new Promise((go) => setTimeout(go, 20));
+    };
+    let got = false;
+    fakeDb.beforeStatement = async (s) => {
+      const getsD1 =
+        s.verb === "select" && s.filters.some((f) => f.col === "entity_id" && f.value === "d1");
+      if (got || !getsD1) return;
+      got = true;
+      await listHasRun;
+      theirs("d1", "theirs");
+    };
+    const res = await call("__wu.list_and_get");
+    expect(res).toEqual({ isError: false, body: { ok: true } });
+    // Run 1 wrote from the list's older copy, so it was not saved.
+    expect(items("d1")).toEqual(["seed", "theirs", "mine"]);
+    expect(runs).toBe(2);
   });
 });
 

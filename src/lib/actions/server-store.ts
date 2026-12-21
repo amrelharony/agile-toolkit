@@ -57,6 +57,7 @@ import {
   activeWriteUnit,
   lateWriteError,
   partlySavedMessage,
+  sameRowToken,
   writeLabel,
   type PendingWrite,
   type RowToken,
@@ -134,9 +135,6 @@ function unitForWrite(what: string): WriteUnit | undefined {
 
 const tokenOf = (row: { updated_at: string; deleted: boolean } | null | undefined): RowToken =>
   row ? { exists: true, updatedAt: row.updated_at, deleted: row.deleted } : ABSENT;
-
-const sameToken = (a: RowToken, b: RowToken): boolean =>
-  a.exists ? b.exists && a.updatedAt === b.updatedAt : !b.exists;
 
 /** A JSON copy: what the database would store and hand back. */
 const jsonCopy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
@@ -272,8 +270,9 @@ async function undoWrites(c: SupabaseClient, done: readonly Done[]): Promise<Pen
  * blob patch or versioned update inside a unit, see flushBeforeImmediate).
  *
  * 1. Read every row about to be written. One whose token differs from the
- *    one the unit read means another write landed since: WriteConflictError,
- *    nothing written.
+ *    one the unit read means another write landed since, and one the unit
+ *    read at two versions can't be checked against either: both are a
+ *    WriteConflictError, nothing written.
  * 2. Write them in a fixed order (kind, then id): rows that aren't there in
  *    one insert per kind (a duplicate key, 23505, is a conflict and inserts
  *    none of them), then the others one at a time, each as an update on the
@@ -297,7 +296,8 @@ async function commitPending(unit: WriteUnit): Promise<void> {
   const plan: Planned[] = writes.map((w) => {
     const before = now.get(w) ?? null;
     const expected = unit.expected(w.userId, w.kind, w.id);
-    if (expected && !sameToken(expected, tokenOf(before))) {
+    const changed = expected && !sameRowToken(expected, tokenOf(before));
+    if (changed || unit.hasMoved(w.userId, w.kind, w.id)) {
       const conflict = new WriteConflictError(writeLabel(w));
       conflict.unsaved = labels;
       throw conflict;

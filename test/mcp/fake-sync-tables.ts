@@ -15,8 +15,9 @@
  * - each statement first waits a macrotask, so two calls in flight
  *   interleave, then runs `beforeStatement` (which may hold it, write
  *   something itself as another device would, or return `{ error }` to make
- *   it fail as the database would, writing nothing), then runs.
- *   `statements` records them all.
+ *   it fail as the database would, writing nothing), then runs, then
+ *   runs `afterStatement` (which may hold the answer, as a slow network
+ *   would). `statements` records them all.
  *
  * Use it with
  *   vi.mock("@supabase/supabase-js", async () => {
@@ -59,11 +60,13 @@ export class FakeSyncTables {
   private stamp = 0;
   readonly statements: Statement[] = [];
   beforeStatement: ((s: Statement) => void | Failure | Promise<void | Failure>) | null = null;
+  afterStatement: ((s: Statement) => void | Promise<void>) | null = null;
 
   reset(): void {
     this.tables.clear();
     this.statements.length = 0;
     this.beforeStatement = null;
+    this.afterStatement = null;
   }
 
   /** A new updated_at, later than every one before (the trigger's now()). */
@@ -299,7 +302,9 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
     this.db.statements.push(s);
     const failure = this.db.beforeStatement ? await this.db.beforeStatement(s) : undefined;
     if (failure) return { data: null, error: failure.error };
-    return this.db.execute(s, this.single);
+    const result = this.db.execute(s, this.single);
+    if (this.db.afterStatement) await this.db.afterStatement(s);
+    return result;
   }
 }
 
