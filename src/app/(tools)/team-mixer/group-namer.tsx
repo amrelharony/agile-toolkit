@@ -27,6 +27,8 @@ export interface GroupNamerProps {
   count: number;
   /** "Group", "Pair" or "Table", for the words. */
   unit: string;
+  /** A group's label by its place ("Pair 2", or "Group 1" for a group of 3 in pairs); else unit and number. */
+  placeLabel?: (index: number) => string;
   /** Name groups by place: null leaves one as it is (Undo is the caller's). */
   onApply: (names: (string | null)[]) => void;
 }
@@ -38,7 +40,7 @@ export interface GroupNamerProps {
  * when the person uses them, with Undo. The AI gets the theme and a count,
  * never who is in a group.
  */
-export function GroupNamer({ count, unit, onApply }: GroupNamerProps) {
+export function GroupNamer({ count, unit, placeLabel, onApply }: GroupNamerProps) {
   const [theme, setTheme] = useState("");
   const [suggested, setSuggested] = useState<{
     items: Suggestion[];
@@ -136,7 +138,10 @@ export function GroupNamer({ count, unit, onApply }: GroupNamerProps) {
           source={suggested.source}
           title={suggested.list ? `Suggested names: ${suggested.list}` : "Suggested names"}
           acceptLabel="Use"
-          render={(it) => ({ title: it.name, detail: `For ${unit} ${it.index + 1}` })}
+          render={(it) => ({
+            title: it.name,
+            detail: `For ${placeLabel ? placeLabel(it.index) : `${unit} ${it.index + 1}`}`,
+          })}
           onAccept={(it) => apply([it])}
           // The list stays: it hides what was used, says "All added." and
           // takes focus on its heading; Dismiss clears it.

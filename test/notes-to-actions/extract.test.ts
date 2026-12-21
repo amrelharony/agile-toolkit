@@ -93,6 +93,26 @@ describe("extractByRules", () => {
     expect(extractByRules({ notes: "We will chase the vendor", date: FRI })).toEqual([]);
   });
 
+  it("names the owner of a line after its Action:, TODO or [ ] marker", () => {
+    for (const line of [
+      "Action: Dana to send the release notes by Friday",
+      "Action item: Dana will send the release notes",
+      "TODO: Dana to send the release notes",
+      "[ ] Dana to send the release notes",
+    ]) {
+      const [item] = extractByRules({ notes: line, date: FRI });
+      expect(item, line).toMatchObject({ kind: "action", owner: "Dana", quote: line });
+    }
+    expect(
+      extractByRules({ notes: "Action: Dana to send it by Friday", date: FRI })[0]
+    ).toMatchObject({ text: "Dana to send it by Friday", due: "2026-11-20" });
+    // Not a name after the marker: no owner, as on a bare line.
+    expect(extractByRules({ notes: "Action: We will chase the vendor", date: FRI })[0].owner).toBe(
+      undefined
+    );
+    expect(extractByRules({ notes: "Action: book the room", date: FRI })[0].owner).toBe(undefined);
+  });
+
   it("reads 'went down well' as praise, and 'the site went down' as a blocker", () => {
     const notes = [
       "- The new search went down well with the three customers who came.",

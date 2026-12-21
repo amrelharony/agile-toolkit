@@ -6,7 +6,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import type { TeamMember } from "@/lib/stores/workspace-types";
-import { BROKEN_KINDS, groupLabel, plural } from "@/lib/team-mixer/model";
+import { BROKEN_KINDS, groupLabel, roundGroupsText } from "@/lib/team-mixer/model";
 import type { MixerRound } from "@/lib/team-mixer/state";
 import { findRosterMember } from "@/lib/team/names";
 import { cn } from "@/lib/utils";
@@ -48,7 +48,9 @@ export function RoundCard({ round, roster, onMove, onName }: RoundCardProps) {
   const [who, setWho] = useState("");
   const [to, setTo] = useState("");
   const [moveError, setMoveError] = useState<string | null>(null);
-  const label = (i: number) => round.groups[i].name || groupLabel(round.mode, i);
+  /** "Pair 2", or "Group 1" for a group of 3 in pairs: by its place and size. */
+  const placeLabel = (i: number) => groupLabel(round.mode, i, round.groups[i]?.people.length);
+  const label = (i: number) => round.groups[i].name || placeLabel(i);
 
   const move = () => {
     if (!who) return setMoveError("Pick who to move.");
@@ -64,7 +66,10 @@ export function RoundCard({ round, roster, onMove, onName }: RoundCardProps) {
 
   return (
     <SectionCard
-      title={`Round ${number}: ${plural(round.groups.length, word.toLowerCase())}`}
+      title={`Round ${number}: ${roundGroupsText(
+        round.mode,
+        round.groups.map((g) => g.people.length)
+      )}`}
       icon={LayoutGrid}
     >
       <div className="space-y-4">
@@ -75,9 +80,7 @@ export function RoundCard({ round, roster, onMove, onName }: RoundCardProps) {
               <p className="break-words font-semibold text-text">
                 {label(i)}
                 {g.name && (
-                  <span className="ml-1.5 text-xs font-normal text-sub">
-                    {groupLabel(round.mode, i)}
-                  </span>
+                  <span className="ml-1.5 text-xs font-normal text-sub">{placeLabel(i)}</span>
                 )}
               </p>
               <ul className="mt-1.5 space-y-1" aria-label={label(i)}>
@@ -162,7 +165,12 @@ export function RoundCard({ round, roster, onMove, onName }: RoundCardProps) {
           </p>
         </div>
 
-        <GroupNamer count={round.groups.length} unit={word} onApply={onName} />
+        <GroupNamer
+          count={round.groups.length}
+          unit={word}
+          placeLabel={placeLabel}
+          onApply={onName}
+        />
       </div>
     </SectionCard>
   );

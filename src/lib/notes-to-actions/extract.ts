@@ -210,7 +210,12 @@ export function extractByRules(input: ExtractInput): FoundItem[] {
     const key = `${rule.kind}:${normalized(text)}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const owner = rule.kind === "action" ? ownerIn(line) : undefined;
+    // "Action: Dana to …": the owner is read after the marker too, since
+    // "Name to …" names one only at the start of the words.
+    const owner =
+      rule.kind === "action"
+        ? (ownerIn(line) ?? (rule.strip ? ownerIn(line.replace(rule.strip, "")) : undefined))
+        : undefined;
     const due =
       rule.kind === "action" || rule.kind === "story" || rule.kind === "bug"
         ? dueFromText(line, input.date, { sprintEnd: input.sprintEnd })

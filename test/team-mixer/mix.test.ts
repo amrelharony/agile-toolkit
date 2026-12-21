@@ -15,6 +15,7 @@ import {
   ordinal,
   pairKey,
   pairSizes,
+  roundGroupsText,
   uniquePeople,
   type MixPerson,
   type PastRound,
@@ -63,6 +64,15 @@ describe("group sizes", () => {
     expect(groupSizes(7, { by: "count", n: 1 })).toEqual([7]);
   });
 
+  it("says a round's groups by their sizes, a group of 3 in pairs as one", () => {
+    expect(roundGroupsText("groups", [4, 3, 3])).toBe("3 groups");
+    expect(roundGroupsText("pairs", [2, 2, 2])).toBe("3 pairs");
+    expect(roundGroupsText("pairs", [3, 2])).toBe("1 pair and a group of 3");
+    expect(roundGroupsText("pairs", [3])).toBe("a group of 3");
+    expect(roundGroupsText("pairs", [3, 3, 2])).toBe("1 pair and 2 groups of 3");
+    expect(roundGroupsText("pairs", [1, 3])).toBe("2 groups of 1 or 3");
+  });
+
   it("pairs: twos, then a trio or one sitting out", () => {
     expect(pairSizes(6, "trio")).toEqual({ sizes: [2, 2, 2], sitOut: 0 });
     expect(pairSizes(7, "trio")).toEqual({ sizes: [3, 2, 2], sitOut: 0 });
@@ -88,6 +98,10 @@ describe("words", () => {
     ]);
     expect(groupLabel("pairs", 0)).toBe("Pair 1");
     expect(groupLabel("cafe", 2)).toBe("Table 3");
+    // In pairs a group that isn't two people is a group, never a pair.
+    expect(groupLabel("pairs", 1, 2)).toBe("Pair 2");
+    expect(groupLabel("pairs", 0, 3)).toBe("Group 1");
+    expect(groupLabel("groups", 0, 3)).toBe("Group 1");
     expect(pairList([["Ana", "Bo"]])).toBe("Ana with Bo");
     expect(
       pairList([

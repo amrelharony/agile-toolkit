@@ -113,8 +113,12 @@ export function AISafetyChecklistClient() {
     )
   );
 
-  const total = SECTIONS.reduce((s, sec) => s + sec.items.length, 0);
-  const done = Object.values(checks).filter(Boolean).length;
+  const items = SECTIONS.flatMap((sec) => sec.items);
+  const total = items.length;
+  // The ticks shown: only the checklist's own items count, as on Amr's
+  // list_state, so a key written through workspace.ai_safety_checklist.*
+  // that names no item can't take the count past the total.
+  const done = items.filter((it) => Boolean(checks[it.id])).length;
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
 
   const promptConfig = useMemo(

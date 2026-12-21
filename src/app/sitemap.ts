@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
-import { tools } from "@/lib/constants/tools";
 import { PRIVACY_PATH } from "@/lib/site/owner";
+import { getVisibleTools } from "@/lib/tools/catalog";
 
 /** Mirrors `metadataBase` in src/app/layout.tsx. */
 const SITE_URL = "https://agile.amrelharony.com";
@@ -18,16 +18,16 @@ const SITE_PAGES = ["/team", "/more-tools", PRIVACY_PATH];
  * /sitemap.xml — the landing page, the pages in SITE_PAGES and every public
  * tool route, straight from the tool registry so new tools are indexed without
  * touching this file. The stories have their own /comics/sitemap.xml, so this
- * one stays sync. VIP tools are left out: their pages say noindex and show a
- * lock to a crawler anyway.
+ * one stays sync. The tools are every one a visitor can open, the shelf
+ * included (getVisibleTools with Show all on): VIP tools are left out, as
+ * their pages say noindex and show a lock to a crawler anyway, and so is a
+ * tool held back with `pendingApproval`, which is listed for nobody.
  *
  * URLs only, no lastModified: the registry holds no date for a tool, and a
  * made-up date is worse for a crawler than none.
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   const paths = new Set<string>(["/", ...SITE_PAGES]);
-  for (const tool of tools) {
-    if (tool.access !== "vip") paths.add(tool.path);
-  }
+  for (const tool of getVisibleTools(true)) paths.add(tool.path);
   return Array.from(paths, (path) => ({ url: `${SITE_URL}${path}` }));
 }

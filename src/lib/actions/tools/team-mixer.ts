@@ -106,7 +106,7 @@ function roundOut(r: MixerRound) {
     title: r.title ?? null,
     balance: r.balance,
     groups: r.groups.map((g, i) => ({
-      label: g.name ?? groupLabel(r.mode, i),
+      label: g.name ?? groupLabel(r.mode, i, g.people.length),
       people: g.people,
     })),
     sitOut: r.sitOut,
