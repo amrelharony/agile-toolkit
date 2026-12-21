@@ -73,6 +73,10 @@ export function useBoardExport(params: {
   ): Promise<void> => {
     const node = viewportRef.current;
     if (!node || !board) return;
+    // The image library loads on the first image export (lib/whiteboard/
+    // export): fetch it before the camera moves, so the board doesn't sit
+    // fitted while it downloads.
+    await import("html-to-image");
     if (objects.length === 0) {
       // Nothing to capture — fall back to a plain viewport snapshot so
       // the user at least gets the empty board's background.

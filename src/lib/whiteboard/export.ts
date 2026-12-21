@@ -2,16 +2,16 @@
  * Canvas export — PNG, SVG, JSON.
  *
  * - PNG export piggy-backs the existing `html-to-image` helper used by
- *   `ExportButton`. Caller passes the DOM node containing the rendered
- *   canvas; we set CSS to ignore current transforms so the exported image
- *   shows the natural object positions.
+ *   `ExportButton`, loaded on the first image export (PNG, JPG or PDF) so
+ *   the board's page doesn't carry it. Caller passes the DOM node
+ *   containing the rendered canvas; we set CSS to ignore current
+ *   transforms so the exported image shows the natural object positions.
  * - SVG export builds a fresh SVG document by walking the object list.
  *   No DOM dependency — runs server-side too. Hand-rolled so we can control
  *   the cyberpunk palette and embed text faithfully.
  * - JSON export is straight serialisation of (board, objects, comments).
  */
 
-import { toPng, toJpeg } from "html-to-image";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
 import { objectText } from "./search";
 import type {
@@ -82,6 +82,7 @@ function bgColor(): string {
  * board, not the whole UI shell.
  */
 export async function exportPng(node: HTMLElement, filename = "canvas.png"): Promise<void> {
+  const { toPng } = await import("html-to-image");
   const dataUrl = await toPng(node, {
     cacheBust: true,
     pixelRatio: 2,
@@ -100,6 +101,7 @@ export async function exportPng(node: HTMLElement, filename = "canvas.png"): Pro
  * sharing snapshots over Slack / email.
  */
 export async function exportJpg(node: HTMLElement, filename = "canvas.jpg"): Promise<void> {
+  const { toJpeg } = await import("html-to-image");
   const dataUrl = await toJpeg(node, {
     cacheBust: true,
     pixelRatio: 2,
@@ -120,6 +122,7 @@ export async function exportJpg(node: HTMLElement, filename = "canvas.jpg"): Pro
  */
 export async function exportPdf(node: HTMLElement, filename = "canvas.pdf"): Promise<void> {
   // Reuse the PNG path so we get the same toolbar-stripping behaviour.
+  const { toPng } = await import("html-to-image");
   const pngDataUrl = await toPng(node, {
     cacheBust: true,
     pixelRatio: 2,
