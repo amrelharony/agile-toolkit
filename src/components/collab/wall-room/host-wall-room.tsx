@@ -52,6 +52,13 @@ function wallRevision(result: WallRoundResult): string {
   return JSON.stringify({ ...result, closedAt: null });
 }
 
+/**
+ * Why Open the wall asks again after New round: the last round changed (a
+ * hidden one: posts came in), or its save was undone, while the host wrote
+ * the next prompt.
+ */
+type LateChange = "changed" | "unsaved";
+
 const MODES: { value: WallMode; label: string; hint: string }[] = [
   {
     value: "hidden",
@@ -118,6 +125,32 @@ export function HostWallRoom({
   // nothing on the wall (every post hidden), a save made before still counts.
   const saved = result ? isSavedAsIs(result) : isSaved(round?.id);
   const unsaved = Boolean(result) && !saved;
+  const hiddenUntilReveal = round !== null && round.posts === null;
+  // What a new round would clear: posts not saved as they stand, or hidden ones.
+  const atRisk = unsaved || (hiddenUntilReveal && (round?.count ?? 0) > 0);
+  // What the round holds, for New round to tell a change: hidden posts only
+  // by their count, as this page holds no post text before Reveal.
+  const holding = !round
+    ? ""
+    : hiddenUntilReveal
+      ? `hidden ${round.count}`
+      : result
+        ? wallRevision(result)
+        : "empty";
+  // The round, what it held, and whether a new round would have cleared
+  // anything, when the host pressed New round: what they agreed to clear.
+  // The round keeps taking posts while they write the next prompt, and
+  // anything that comes in meanwhile is not part of that; nor is a round
+  // whose save is undone meanwhile (the save toast's Undo). `hidden`: its
+  // count then, while hidden until reveal.
+  const approvedRef = useRef<{
+    roundId: string;
+    holding: string;
+    atRisk: boolean;
+    hidden: number | null;
+  } | null>(null);
+  const [confirmLate, setConfirmLate] = useState(false);
+  const [lateWhy, setLateWhy] = useState<LateChange>("changed");
 
   // The session as the tool sees it (onSessionChange), from this mount
   // until the host presses Close (the unmount): `end` ends the room for
@@ -161,7 +194,38 @@ export function HostWallRoom({
     if (closed) closedRef.current?.focus();
   }, [status, closed, announce]);
 
+  const toSetup = () => {
+    approvedRef.current = round
+      ? { roundId: round.id, holding, atRisk, hidden: hiddenUntilReveal ? round.count : null }
+      : null;
+    setSetup(true);
+  };
+
+  // What a new round would clear now that the host didn't agree to clear
+  // at New round, and why, or null for nothing.
+  const lateChange = (): LateChange | null => {
+    if (!round || !atRisk) return null;
+    const approved = approvedRef.current;
+    if (!approved || approved.roundId !== round.id) return "changed";
+    // Hidden posts are known here only by their count: ask if it went up,
+    // not for a post taken back (less to clear than the host agreed to).
+    if (hiddenUntilReveal && approved.hidden !== null) {
+      return round.count > approved.hidden ? "changed" : null;
+    }
+    if (approved.holding !== holding) return "changed";
+    // The round as agreed, but at risk only now: its save was undone.
+    return approved.atRisk ? null : "unsaved";
+  };
+
   const start = () => {
+    // Opening the wall replaces the last round: ask again if it changed
+    // since New round, rather than clear posts the host never saw.
+    const late = lateChange();
+    if (late) {
+      setLateWhy(late);
+      setConfirmLate(true);
+      return;
+    }
     if (!room.openRound(prompt, mode, roundOptions)) {
       setPromptError(
         status === "live" ? "Write a prompt for the wall." : "Wait until the room is connected."
@@ -246,7 +310,6 @@ export function HostWallRoom({
   const hash = room.joinPath ? room.joinPath.slice(room.joinPath.indexOf("#")) : "";
   const fingerprint = readVoteLinkFragment(hash);
   const others = room.members.filter((m) => m.id !== room.selfId);
-  const hiddenUntilReveal = round !== null && round.posts === null;
 
   return (
     <section
@@ -296,6 +359,12 @@ export function HostWallRoom({
             start();
           }}
         >
+          {round?.open && (
+            <p className="text-xs text-sub">
+              The last round still takes posts until you open the wall: {round.count}{" "}
+              {round.count === 1 ? "post" : "posts"} so far.
+            </p>
+          )}
           <Field
             label="Prompt"
             hint="What you ask the room, e.g. What should we stop doing?"
@@ -446,7 +515,7 @@ export function HostWallRoom({
               type="button"
               variant="outline"
               className="gap-1.5"
-              onClick={() => (unsaved || hiddenUntilReveal ? setConfirmNew(true) : setSetup(true))}
+              onClick={() => (unsaved || hiddenUntilReveal ? setConfirmNew(true) : toSetup())}
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               New round
@@ -507,7 +576,7 @@ export function HostWallRoom({
         </div>
       )}
 
-      {children?.(room, { unsaved: unsaved || (hiddenUntilReveal && (round?.count ?? 0) > 0) })}
+      {children?.(room, { unsaved: atRisk })}
 
       {room.hands.length > 0 && (
         <section aria-label="Raised hands" className="space-y-2">
@@ -585,7 +654,25 @@ export function HostWallRoom({
             : "These posts aren't saved yet. A new round clears them."
         }
         confirmLabel="New round"
-        onConfirm={() => setSetup(true)}
+        onConfirm={toSetup}
+      />
+      <ConfirmDialog
+        open={confirmLate}
+        onOpenChange={setConfirmLate}
+        title="Start a new round?"
+        description={
+          lateWhy === "unsaved"
+            ? "The last round's save was undone while you wrote this prompt, so its posts aren't saved. A new round clears them. To keep them, cancel and go back to the wall."
+            : hiddenUntilReveal
+              ? "Posts came in on the last round while you wrote this prompt, and they haven't been revealed. A new round clears them. To keep them, cancel and go back to the wall."
+              : // Not "posts came in": a post or upvote taken back changes it too.
+                "The last round changed while you wrote this prompt, and it isn't saved as it stands. A new round clears it. To keep it, cancel and go back to the wall."
+        }
+        confirmLabel="New round"
+        onConfirm={() => {
+          toSetup();
+          start();
+        }}
       />
       <ConfirmDialog
         open={confirmEnd}

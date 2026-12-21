@@ -450,6 +450,47 @@ describe("the marketplace", () => {
       ["b", 8, undefined],
     ]);
   });
+
+  it("keeps the merged session's convener and detail, and Undo takes them back off", () => {
+    seed(
+      event({
+        sessions: [
+          session("a", "Flaky tests", { interest: 3 }),
+          session("b", "Tests that fail at random", {
+            interest: 8,
+            order: 1,
+            owner: "Bo",
+            note: "Mobile suite only",
+          }),
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Merge Tests that fail at random into another session" })
+    );
+    expect(
+      screen.getByText(
+        "The higher Going stays. This title and its detail join the other's detail, and its convener is kept."
+      )
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Merge “Tests that fail at random” into"), {
+      target: { value: "a" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Merge" }));
+    expect(stored()!.sessions).toEqual([
+      expect.objectContaining({
+        id: "a",
+        owner: "Bo",
+        note: "(also: Tests that fail at random: Mobile suite only)",
+      }),
+    ]);
+    undo(/^Merged/);
+    expect(stored()!.sessions.map((s) => [s.id, s.owner, s.note])).toEqual([
+      ["a", undefined, undefined],
+      ["b", "Bo", "Mobile suite only"],
+    ]);
+  });
 });
 
 describe("the agenda", () => {

@@ -31,6 +31,7 @@ import {
 } from "@/lib/ai/tasks/audience-wall.lite";
 import { registerLiveWall } from "@/lib/audience-wall/live";
 import type { WallKind } from "@/lib/audience-wall/model";
+import { cloudTexts } from "@/lib/audience-wall/words";
 import { AUDIENCE_WALL_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { WALL_LIMITS, type WallRoundResult } from "@/lib/realtime/wall-room/protocol";
@@ -71,7 +72,7 @@ export function LiveWall({ kind, onSave, onLiveChange, crypto }: LiveWallProps) 
       description={WALL_KIND_HOW[kind]}
       renderResults={(result) =>
         kind === "answers" || kind === "brainwriting" ? (
-          <ResultCloud texts={result.posts.map((p) => p.text)} />
+          <ResultCloud texts={cloudTexts(result.posts)} />
         ) : null
       }
     >

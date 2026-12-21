@@ -16,7 +16,14 @@ import {
   withThemes,
   type WallSession,
 } from "@/lib/audience-wall/model";
-import { duplicateGroups, keywordGroups, postWords, wordCloud } from "@/lib/audience-wall/words";
+import {
+  cloudTexts,
+  duplicateGroups,
+  keywordGroups,
+  postWords,
+  wordCloud,
+  wordCloudView,
+} from "@/lib/audience-wall/words";
 import { sessionMarkdown, wallsMarkdown } from "@/lib/audience-wall/markdown";
 
 /**
@@ -278,6 +285,43 @@ describe("words without AI", () => {
       "reply",
     ]);
     expect(wordCloud([])).toEqual([]);
+  });
+
+  it("says how many words the cloud leaves out: used in one post only, or past its cap (T122)", () => {
+    // The lone "Quality" isn't in the cloud while "delay" repeats, but it is counted.
+    const lines = ["Delay", "Delay", "delay", "Quality"];
+    expect(wordCloudView(lines)).toEqual({
+      words: [{ word: "delay", count: 3, weight: 3 }],
+      once: 1,
+      past: 0,
+    });
+    // Nothing repeats: every word shows, none left out.
+    expect(wordCloudView(["Delay", "Quality"])).toMatchObject({ once: 0, past: 0 });
+    expect(wordCloudView(["Delay", "Quality"]).words).toHaveLength(2);
+    // Past the cap: the least used are left out, and counted apart.
+    const capped = wordCloudView(["red blue green", "red blue green", "red blue", "solo"], {
+      max: 2,
+    });
+    expect(capped.words.map((w) => [w.word, w.count])).toEqual([
+      ["blue", 3],
+      ["red", 3],
+    ]);
+    expect(capped).toMatchObject({ once: 1, past: 1 });
+  });
+
+  it("counts each text merged into a post as its own post, so a merge keeps the mentions (T122)", () => {
+    let s = sessionFromDraft(
+      { prompt: "Concerns?", posts: "Delay\nDelay\ndelay\nQuality" },
+      "answers",
+      { id: "w1", savedAt: AT }
+    )!;
+    const [p1, p2, p3] = s.posts.map((p) => p.id);
+    s = mergeSessionPosts(s, p2, p1);
+    s = mergeSessionPosts(s, p3, p1);
+    expect(s.posts).toHaveLength(2);
+    expect(cloudTexts(s.posts)).toEqual(["Delay", "Delay", "delay", "Quality"]);
+    expect(wordCloud(cloudTexts(s.posts))).toEqual([{ word: "delay", count: 3, weight: 3 }]);
+    expect(cloudTexts([{ text: "No merges" }])).toEqual(["No merges"]);
   });
 
   it("groups posts that share a word", () => {
