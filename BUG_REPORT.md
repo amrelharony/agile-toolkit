@@ -84,7 +84,6 @@ The audit fired 10 parallel Explore agents producing ~150 raw findings. Below is
 | async-standup midnight race                             | 1-minute tick re-renders + handler re-reads `todayLocalISO()`                                     |
 | oncall-roster setDate across DST                        | Deliberate per its comment; ms-arithmetic is the bug they avoided                                 |
 | feature-flag-tracker UTC/local week drift               | Already fixed; comment documents the switch to local                                              |
-| LLM-eval-tracker dedup not cleared on model change      | Dedupe key includes the group/model + persisted; correct                                          |
 | Mood-tracker placeholder permanent                      | Filtered from analytics by design; user re-completes later                                        |
 | Wardley/working-agreement focused draft sync            | Intentional design — don't clobber in-progress typing                                             |
 | one-on-one notes draft cleared                          | Already deps `[activeMeeting?.id]` only, fix documented                                           |
@@ -102,6 +101,7 @@ The audit fired 10 parallel Explore agents producing ~150 raw findings. Below is
 
 - **MCP rate limit is instance-local** — `src/app/api/mcp/route.ts:10-22` has an inline comment explaining this is intentional for a single-user toolkit; Redis would be needed for strict global enforcement but isn't worth the dependency.
 - **CSP uses `*.supabase.co` wildcard** — `next.config.mjs:36` documented as "tighten in production if you want defense-in-depth". Already mitigated by SOP + CORS.
+- **LLM-eval-tracker regression dedupe isn't cleared on a model change** — true, but harmless. (This claim was first filed under Verified FALSE because the key "includes the group/model"; it doesn't. Corrected in audit V3, 2026-12.) The key in `llm-eval-tracker-client.tsx` is the `${promptVersion ?? "default"}|${dataset}` group plus the delta, the recent mean and the baseline mean to 3 decimals, kept in localStorage, with no model in it, so a model switch doesn't clear it. It only gates the `llmEval.regressionDetected` signal: the Detected regressions card shows every finding either way. A drop after a switch still emits whenever its delta or either mean differs; only a drop with the same group, delta and both means as one already emitted stays silent. Rare, so left as is.
 
 ---
 
