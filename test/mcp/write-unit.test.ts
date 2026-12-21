@@ -1,0 +1,379 @@
+/**
+ * The MCP write unit (audit V3 FLOW-01): each tools/call's entity writes are
+ * kept until its handler returns, then saved as compare-and-sets on the rows
+ * it read; a row someone else changed meanwhile re-runs the handler.
+ *
+ * Small test actions call the real server-store functions, run by the real
+ * runner (runInWriteUnit, as the MCP transport runs each tools/call), over a
+ * stateful fake of the Supabase sync tables (fake-sync-tables.ts). "Someone
+ * else" is fakeDb.write, which changes a row directly as another device or
+ * call would. flow01-concurrent-writes.test.ts drives real tools through the
+ * transport itself.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+
+vi.mock("@supabase/supabase-js", async () => {
+  const { fakeDb } = await import("./fake-sync-tables");
+  return { createClient: () => fakeDb.client() };
+});
+
+import { fakeDb, type Statement } from "./fake-sync-tables";
+import { WRITE_UNIT_ATTEMPTS, runInWriteUnit } from "@/lib/mcp/write-unit-runner";
+import { registry } from "@/lib/actions/registry";
+import { makeContext, type ActionContext } from "@/lib/actions/context";
+import {
+  WORKSPACE_SCALARS_STORE_KEY,
+  serverBulkUpsertEntities,
+  serverDeleteEntity,
+  serverGetEntity,
+  serverListEntities,
+  serverPatchWorkspaceBlob,
+  serverUpsertEntity,
+  serverVersionedUpdate,
+} from "@/lib/actions/server-store";
+
+const U = "u1";
+const KIND = "workspace:wuDoc";
+type Doc = { id: string; items: string[]; version?: number };
+
+/** Seed (or overwrite, as another writer) a doc row. */
+const put = (id: string, items: string[], extra: Record<string, unknown> = {}) =>
+  fakeDb.write("user_entities", {
+    user_id: U,
+    kind: KIND,
+    entity_id: id,
+    payload: { id, items },
+    ...extra,
+  });
+const items = (id: string) => (fakeDb.entity(U, KIND, id)?.payload as Doc | undefined)?.items;
+/** Another writer appends to a doc. */
+const theirs = (id: string, item: string) => put(id, [...(items(id) ?? []), item]);
+
+/** An action's mcpHandler run as one write unit, its result or error as the transport reports them. */
+async function call(name: string, args: Record<string, unknown> = {}) {
+  const action = registry.resolve(name)!;
+  try {
+    const body = await runInWriteUnit(() =>
+      action.mcpHandler!(structuredClone(args), makeContext(U, "mcp"))
+    );
+    return { isError: false, body: JSON.parse(JSON.stringify(body)) };
+  } catch (err) {
+    return { isError: true, body: { error: (err as Error).message } };
+  }
+}
+
+/** Whether a write statement aims at this entity id. */
+const writesTo = (s: Statement, id: string) =>
+  s.verb !== "select" &&
+  s.table === "user_entities" &&
+  (s.filters.some((f) => f.col === "entity_id" && f.value === id) ||
+    (s.rows ?? []).some((r) => r.entity_id === id));
+
+let runs = 0;
+/** Runs inside the handler after its reads: the place "someone else" writes. */
+let meanwhile: (run: number) => void = () => {};
+
+type Handler = (p: Record<string, unknown>, ctx: ActionContext) => Promise<unknown>;
+const ACTIONS: Record<string, Handler> = {
+  // Read a doc, append an item, write it back: the read-modify-write every tool does.
+  append: async (p, ctx) => {
+    runs += 1;
+    const id = p.id as string;
+    const doc = (await serverGetEntity<Doc>(ctx.userId, KIND, id)) ?? { id, items: [] };
+    meanwhile(runs);
+    const next = { ...doc, items: [...doc.items, p.item as string] };
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, next);
+    return { items: next.items };
+  },
+  // Append to two docs.
+  pair: async (_p, ctx) => {
+    runs += 1;
+    const [a, b] = await Promise.all([
+      serverGetEntity<Doc>(ctx.userId, KIND, "a1"),
+      serverGetEntity<Doc>(ctx.userId, KIND, "b1"),
+    ]);
+    meanwhile(runs);
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...a!, items: [...a!.items, "mine"] });
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...b!, items: [...b!.items, "mine"] });
+    return { ok: true };
+  },
+  // Writes, then reads them back within the same call.
+  read_own: async (_p, ctx) => {
+    runs += 1;
+    const d2: Doc = { id: "d2", items: ["new"] };
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, d2);
+    d2.items.push("changed after the write"); // never written: the write took a copy
+    await serverDeleteEntity(ctx.userId, KIND, "d1");
+    await serverBulkUpsertEntities<Doc>(ctx.userId, KIND, [
+      { id: "d4", items: ["four"] },
+      { id: "d3", items: ["three"] },
+    ]);
+    return {
+      d2: await serverGetEntity<Doc>(ctx.userId, KIND, "d2"),
+      d1: await serverGetEntity<Doc>(ctx.userId, KIND, "d1"),
+      listIds: (await serverListEntities<Doc>(ctx.userId, KIND)).map((d) => d.id),
+      inDatabaseYet: {
+        d2: fakeDb.entity(U, KIND, "d2") !== undefined,
+        d1Deleted: fakeDb.entity(U, KIND, "d1")?.deleted === true,
+      },
+    };
+  },
+  // Writes, then fails.
+  write_then_fail: async (_p, ctx) => {
+    runs += 1;
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, { id: "d5", items: ["x"] });
+    throw new Error("Stopped on purpose.");
+  },
+  // A row, then a versioned update, then a blob patch: the order of the writes.
+  row_then_immediate: async (_p, ctx) => {
+    runs += 1;
+    const d1 = await serverGetEntity<Doc>(ctx.userId, KIND, "d1");
+    meanwhile(runs);
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...d1!, items: [...d1!.items, "mine"] });
+    await serverVersionedUpdate<Doc>(ctx.userId, KIND, "d0", (d) => ({
+      ...d,
+      items: [...d.items, "versioned"],
+    }));
+    await serverPatchWorkspaceBlob(ctx.userId, { teamName: `Team ${runs}` });
+    return { ok: true };
+  },
+  // A row and a blob patch (both saved), then a row that changed meanwhile.
+  blob_then_row: async (_p, ctx) => {
+    runs += 1;
+    const d1 = await serverGetEntity<Doc>(ctx.userId, KIND, "d1");
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...d1!, items: [...d1!.items, "mine"] });
+    await serverPatchWorkspaceBlob(ctx.userId, { teamName: "Blob" });
+    const d2 = await serverGetEntity<Doc>(ctx.userId, KIND, "d2");
+    meanwhile(runs);
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...d2!, items: [...d2!.items, "mine"] });
+    return { ok: true };
+  },
+};
+
+beforeAll(() => {
+  for (const [name, mcpHandler] of Object.entries(ACTIONS)) {
+    registry.register({
+      id: `__wu.${name}`,
+      toolId: "__wu",
+      name,
+      category: "write",
+      description: `Write-unit test action ${name}.`,
+      paramsSchema: z.object({ id: z.string().optional(), item: z.string().optional() }),
+      handler: async () => ({ browser: true }),
+      mcpHandler,
+    });
+  }
+});
+afterAll(() => {
+  for (const name of Object.keys(ACTIONS)) registry.unregister(`__wu.${name}`);
+});
+
+beforeEach(() => {
+  fakeDb.reset();
+  runs = 0;
+  meanwhile = () => {};
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost";
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
+});
+
+describe("a row changed between the read and the save", () => {
+  it("runs the handler again on the new row, and both changes stay", async () => {
+    put("d1", ["seed"]);
+    meanwhile = (run) => {
+      if (run === 1) theirs("d1", "theirs");
+    };
+    const res = await call("__wu.append", { id: "d1", item: "mine" });
+    expect(res).toEqual({ isError: false, body: { items: ["seed", "theirs", "mine"] } });
+    expect(runs).toBe(2);
+    expect(items("d1")).toEqual(["seed", "theirs", "mine"]);
+  });
+
+  it(`gives up after ${WRITE_UNIT_ATTEMPTS} runs, saves nothing and says to call again`, async () => {
+    put("d1", ["seed"]);
+    meanwhile = (run) => theirs("d1", `theirs ${run}`);
+    const res = await call("__wu.append", { id: "d1", item: "mine" });
+    expect(WRITE_UNIT_ATTEMPTS).toBe(4);
+    expect(runs).toBe(4);
+    expect(res).toEqual({
+      isError: true,
+      body: {
+        error:
+          "Nothing was saved: workspace:wuDoc/d1 changed while this call was running, 4 times. Call it again.",
+      },
+    });
+    expect(items("d1")).toEqual(["seed", "theirs 1", "theirs 2", "theirs 3", "theirs 4"]);
+  });
+
+  it("a conflict on the second of two rows puts the first back, then runs again", async () => {
+    put("a1", ["seed"]);
+    put("b1", ["seed"]);
+    let once = false;
+    fakeDb.beforeStatement = (s) => {
+      if (once || !writesTo(s, "b1")) return;
+      once = true;
+      theirs("b1", "theirs");
+    };
+    const res = await call("__wu.pair");
+    expect(res).toEqual({ isError: false, body: { ok: true } });
+    expect(runs).toBe(2);
+    expect(items("a1")).toEqual(["seed", "mine"]);
+    expect(items("b1")).toEqual(["seed", "theirs", "mine"]);
+    // The first run's a1 was written and then put back to what it was.
+    const a1Writes = fakeDb.statements.filter((s) => writesTo(s, "a1"));
+    expect(a1Writes.map((s) => (s.values?.payload as Doc).items)).toEqual([
+      ["seed", "mine"],
+      ["seed"],
+      ["seed", "mine"],
+    ]);
+  });
+
+  it("when the first row can't be put back (someone wrote over it), names what was saved", async () => {
+    put("a1", ["seed"]);
+    put("b1", ["seed"]);
+    let once = false;
+    fakeDb.beforeStatement = (s) => {
+      if (once || !writesTo(s, "b1")) return;
+      once = true;
+      theirs("b1", "theirs b");
+      theirs("a1", "theirs a"); // on top of this call's a1
+    };
+    const res = await call("__wu.pair");
+    expect(runs).toBe(1);
+    expect(res).toEqual({
+      isError: true,
+      body: {
+        error:
+          "Only part of this call was saved: workspace:wuDoc/a1 was saved; workspace:wuDoc/b1 was not, because workspace:wuDoc/b1 changed while this call was running. Read them before calling it again.",
+      },
+    });
+    expect(items("a1")).toEqual(["seed", "mine", "theirs a"]);
+    expect(items("b1")).toEqual(["seed", "theirs b"]);
+  });
+});
+
+describe("inside one call", () => {
+  it("reads see the call's own writes, and nothing reaches the database before it returns", async () => {
+    put("d0", []);
+    put("d1", ["seed"]);
+    const res = await call("__wu.read_own");
+    expect(res.isError).toBe(false);
+    expect(res.body).toEqual({
+      d2: { id: "d2", items: ["new"] },
+      d1: null,
+      listIds: ["d0", "d2", "d3", "d4"],
+      inDatabaseYet: { d2: false, d1Deleted: false },
+    });
+    expect(items("d2")).toEqual(["new"]);
+    expect(fakeDb.entity(U, KIND, "d1")).toMatchObject({ deleted: true });
+    expect(items("d3")).toEqual(["three"]);
+    expect(items("d4")).toEqual(["four"]);
+  });
+
+  it("a handler that fails saves none of its writes", async () => {
+    const res = await call("__wu.write_then_fail");
+    expect(res).toEqual({ isError: true, body: { error: "Stopped on purpose." } });
+    expect(runs).toBe(1);
+    expect(fakeDb.entity(U, KIND, "d5")).toBeUndefined();
+  });
+});
+
+describe("blob patches and versioned updates write at once", () => {
+  const userStateWrites = () =>
+    fakeDb.statements.filter((s) => s.table === "user_state" && s.verb !== "select");
+
+  it("after the rows written before them, in the handler's order", async () => {
+    put("d0", []);
+    put("d1", ["seed"]);
+    const res = await call("__wu.row_then_immediate");
+    expect(res).toEqual({ isError: false, body: { ok: true } });
+    const writes = fakeDb.statements.filter((s) => s.verb !== "select");
+    const at = (pred: (s: Statement) => boolean) => writes.findIndex(pred);
+    const d1 = at((s) => writesTo(s, "d1"));
+    const d0 = at((s) => writesTo(s, "d0"));
+    const blob = at((s) => s.table === "user_state");
+    expect(d1).toBeGreaterThanOrEqual(0);
+    expect(d1).toBeLessThan(d0);
+    expect(d0).toBeLessThan(blob);
+    expect(items("d1")).toEqual(["seed", "mine"]);
+    expect(items("d0")).toEqual(["versioned"]);
+  });
+
+  it("a conflict on the rows before them runs the handler again: the blob is written once", async () => {
+    put("d0", []);
+    put("d1", ["seed"]);
+    meanwhile = (run) => {
+      if (run === 1) theirs("d1", "theirs");
+    };
+    const res = await call("__wu.row_then_immediate");
+    expect(res).toEqual({ isError: false, body: { ok: true } });
+    expect(runs).toBe(2);
+    expect(items("d1")).toEqual(["seed", "theirs", "mine"]);
+    expect(items("d0")).toEqual(["versioned"]);
+    expect(userStateWrites()).toHaveLength(1);
+    expect(fakeDb.blob(U, WORKSPACE_SCALARS_STORE_KEY)?.payload).toEqual({ teamName: "Team 2" });
+  });
+
+  it("a conflict after a blob patch doesn't run it again: the error names what was saved", async () => {
+    put("d1", ["seed"]);
+    put("d2", ["seed"]);
+    meanwhile = () => theirs("d2", "theirs");
+    const res = await call("__wu.blob_then_row");
+    expect(runs).toBe(1);
+    expect(res).toEqual({
+      isError: true,
+      body: {
+        error: `Only part of this call was saved: workspace:wuDoc/d1, ${WORKSPACE_SCALARS_STORE_KEY} were saved; workspace:wuDoc/d2 was not, because workspace:wuDoc/d2 changed while this call was running. Read them before calling it again.`,
+      },
+    });
+    expect(items("d1")).toEqual(["seed", "mine"]);
+    expect(items("d2")).toEqual(["seed", "theirs"]);
+    expect(userStateWrites()).toHaveLength(1);
+  });
+});
+
+describe("outside an MCP call nothing changes", () => {
+  it("server-store reads and writes go straight to the database, as they always have", async () => {
+    put("d1", ["seed"]);
+    // After a call run as a unit, so its unit can't leak into later code.
+    await call("__wu.append", { id: "d1", item: "mine" });
+    fakeDb.statements.length = 0;
+
+    await serverUpsertEntity<Doc>(U, KIND, { id: "x1", items: [] });
+    expect(items("x1")).toEqual([]);
+    await serverDeleteEntity(U, KIND, "d1");
+    expect(fakeDb.entity(U, KIND, "d1")).toMatchObject({ deleted: true, payload: {} });
+    await serverBulkUpsertEntities<Doc>(U, KIND, [
+      { id: "x2", items: ["2"] },
+      { id: "x3", items: ["3"] },
+    ]);
+    expect(items("x3")).toEqual(["3"]);
+    expect(await serverGetEntity<Doc>(U, KIND, "x2")).toEqual({ id: "x2", items: ["2"] });
+    expect((await serverListEntities<Doc>(U, KIND)).map((d) => d.id)).toEqual(["x1", "x2", "x3"]);
+
+    expect(
+      fakeDb.statements.map((s) => ({ verb: s.verb, n: s.rows?.length, columns: s.columns }))
+    ).toEqual([
+      { verb: "upsert", n: 1, columns: undefined },
+      { verb: "upsert", n: 1, columns: undefined },
+      { verb: "upsert", n: 2, columns: undefined },
+      { verb: "select", n: undefined, columns: "payload, deleted" },
+      { verb: "select", n: undefined, columns: "entity_id, payload, deleted" },
+    ]);
+  });
+
+  it("an mcpHandler called directly (not run as a unit) writes at once", async () => {
+    put("d1", ["seed"]);
+    const action = registry.resolve("__wu.append")!;
+    let seenBeforeReturn: string[] | undefined;
+    meanwhile = () => {
+      seenBeforeReturn = items("d1");
+    };
+    await action.mcpHandler!({ id: "d1", item: "mine" }, makeContext(U, "mcp"));
+    expect(seenBeforeReturn).toEqual(["seed"]);
+    expect(items("d1")).toEqual(["seed", "mine"]);
+    expect(fakeDb.statements.filter((s) => s.verb !== "select").map((s) => s.verb)).toEqual([
+      "upsert",
+    ]);
+  });
+});
