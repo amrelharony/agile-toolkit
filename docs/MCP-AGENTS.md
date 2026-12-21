@@ -101,6 +101,16 @@ Each tool's `annotations` (MCP 2025-03-26 tool annotations) come from what the a
 - **Semantic failure** (`isError: true`) — caller adapts (e.g. sprint not found)
 - **Internal error** (`-32603 Internal error`) — bug; surfaces to logs
 
+### Calls that write at the same time
+
+Calls in one batch run side by side, and so do parallel `tools/call` requests. Each call is a write unit (`src/lib/mcp/write-unit-runner.ts`): its workspace-row writes are saved when its handler returns, and each only if the row is still the one the call read. When another call or a browser tab changed one of those rows in between, nothing of the call is saved and, after a short random pause, it runs again on the new rows, up to 4 times; then it fails with `Nothing was saved: … Call it again.` A call that fails saves none of the row writes it was still holding; rows it saved before a blob patch or a versioned update stay saved (see the first limit below). A handler must await every write: one that comes after the handler has returned is not saved and fails with `A write to … came after its MCP call's handler had returned`. So two calls that change the same document (two quotes sent to the Opportunity Tree, two patches to one sprint) both land, and the same quote sent twice makes one opportunity.
+
+Limits:
+
+- Tool blobs (`serverPatchUserStateBlob`, the workspace scalars) and versioned updates (`serverVersionedUpdate`) are saved at once, with their own compare-and-set. In a call they come after the rows written before them, and from then on those rows and the blob stay saved whatever happens later in the call; the call can't run again after one. A conflict later in that call fails with `Only part of this call was saved: … were saved; … not …`, which says what to read before calling again; any other error later in the call comes back as it is, and what was saved before it stays. The same message comes in the rare case where a call's rows are saved one by one, a later one conflicts, and an earlier one can't be put back because someone already wrote over it.
+- Only the rows a call writes are checked. A call that reads one document and writes another can still act on a read that changed meanwhile.
+- A browser tab's own writes are not checked: the tab writes whole rows, and a tab holding an edit it hasn't saved yet keeps its copy over a call's.
+
 ## 7. Example workflows
 
 ### Plan a sprint and log impediments
