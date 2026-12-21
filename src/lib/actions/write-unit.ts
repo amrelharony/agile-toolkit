@@ -136,9 +136,12 @@ export class WriteUnit {
   }
 
   /**
-   * Hand the pending writes to a commit, in one fixed order (kind, then id),
-   * so two units writing the same rows meet at the first of them and the
-   * loser has written nothing yet.
+   * Hand the pending writes to a commit, in one fixed order (kind, then id).
+   * server-store writes them one at a time in this order, so two units that
+   * read the same rows and write them meet at the first: the one that loses
+   * there has written nothing, and only it runs again. (A unit that read
+   * after the other had saved some of the rows can lose further on; its
+   * commit then puts back what it wrote.)
    */
   takePending(): PendingWrite[] {
     const out = Array.from(this.pending.values()).sort((a, b) =>

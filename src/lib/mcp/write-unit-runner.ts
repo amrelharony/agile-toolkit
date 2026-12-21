@@ -26,11 +26,24 @@ function scope(): AsyncLocalStorage<WriteUnit> {
 /** How many times a call runs before it gives up on rows that keep changing under it. */
 export const WRITE_UNIT_ATTEMPTS = 4;
 
+/** The longest pause before a call's second run, in ms; it doubles before each run after. */
+export const WRITE_UNIT_BACKOFF_MS = 10;
+
+/**
+ * A random pause before run `attempt`, so two calls that met don't run again
+ * in step and meet again the same way.
+ */
+function pauseBefore(attempt: number): Promise<void> {
+  const most = WRITE_UNIT_BACKOFF_MS * Math.pow(2, attempt - 2);
+  return new Promise((resolve) => setTimeout(resolve, Math.random() * most));
+}
+
 /**
  * Run `run` in a fresh unit and save its writes when it returns. When
  * another write changed a row it read before the save, nothing of it is
- * saved and it runs again on the new rows, up to `attempts` times in all;
- * then it fails with an error that says nothing was saved.
+ * saved and, after a short random pause, it runs again on the new rows, up
+ * to `attempts` times in all; then it fails with an error that says nothing
+ * was saved.
  *
  * `run` gets the attempt number (1 first). It must be safe to run again:
  * its writes go through server-store, which keeps them in the unit until
@@ -47,6 +60,7 @@ export async function runInWriteUnit<T>(
 ): Promise<T> {
   let conflict: WriteConflictError | null = null;
   for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (attempt > 1) await pauseBefore(attempt);
     const unit = new WriteUnit();
     try {
       const result = await scope().run(unit, () => run(attempt));

@@ -251,9 +251,6 @@ async function undoWrites(c: SupabaseClient, done: readonly Done[]): Promise<Pen
   return stuck;
 }
 
-/** How many compare-and-set updates a commit sends at once. */
-const CAS_BATCH = 8;
-
 /**
  * Save a unit's pending writes (the unit's committer; also run before a
  * blob patch or versioned update inside a unit, see flushBeforeImmediate).
@@ -263,9 +260,10 @@ const CAS_BATCH = 8;
  *    nothing written.
  * 2. Write them in a fixed order (kind, then id): rows that aren't there in
  *    one insert per kind (a duplicate key, 23505, is a conflict and inserts
- *    none of them), the others each as an update on the updated_at read in
- *    step 1. A row this unit never read (a new id) is checked against step 1
- *    alone.
+ *    none of them), then the others one at a time, each as an update on the
+ *    updated_at read in step 1. A row this unit never read (a new id) is
+ *    checked against step 1 alone. Two calls that read the same rows meet
+ *    at the first statement, so the one that loses has written nothing.
  * 3. A conflict or error after something was written puts the written rows
  *    back (undoWrites), so a conflict still leaves nothing and the handler
  *    can run again. A row it can't put back, because someone already wrote
@@ -318,19 +316,12 @@ async function commitPending(unit: WriteUnit): Promise<void> {
         );
         for (const p of fresh) done.push({ ...p, after: stamps.get(p.w.id) ?? "" });
       }
-      const existing = group.filter((p): p is Planned & { before: EntityRow } => !!p.before);
-      for (let i = 0; i < existing.length; i += CAS_BATCH) {
-        const batch = existing.slice(i, i + CAS_BATCH);
-        const results = await Promise.allSettled(batch.map((p) => casUpdateRow(c, p)));
-        // Every row that did get written is recorded first, so it is put back.
-        let failure: PromiseRejectedResult | null = null;
-        for (let j = 0; j < results.length; j++) {
-          const r = results[j];
-          if (r.status === "fulfilled") done.push({ ...batch[j], after: r.value });
-          // A conflict wins over a database error: the call can then run again.
-          else if (!failure || r.reason instanceof WriteConflictError) failure = r;
-        }
-        if (failure) throw failure.reason;
+      // One at a time, in order: two calls that read the same rows meet at
+      // the first of them, and the one that loses there has written nothing.
+      // (Sent together, each could win one row and lose another, and both
+      // would undo and run again in step, until both gave up.)
+      for (const p of group) {
+        if (p.before) done.push({ ...p, after: await casUpdateRow(c, { ...p, before: p.before }) });
       }
     }
   } catch (err) {

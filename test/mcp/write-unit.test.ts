@@ -71,8 +71,44 @@ const writesTo = (s: Statement, id: string) =>
     (s.rows ?? []).some((r) => r.entity_id === id));
 
 let runs = 0;
+/** Runs of `__wu.both` by the item it adds. */
+let runsBy: Record<string, number> = {};
 /** Runs inside the handler after its reads: the place "someone else" writes. */
 let meanwhile: (run: number) => void = () => {};
+
+/**
+ * Hold every entity update until none has come for a few ms, then let them
+ * through crosswise: call A's rows first to last, call B's last to first,
+ * taking turns (others, such as undos, first). Two calls that send their
+ * rows together then each win one row and lose the other.
+ */
+function crosswise(): void {
+  let held: Array<{ s: Statement; go: () => void }> = [];
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const by = (s: Statement) => (s.values?.payload as Doc | undefined)?.items.slice(-1)[0];
+  const idOf = (s: Statement) => String(s.filters.find((f) => f.col === "entity_id")?.value);
+  const release = () => {
+    const ofCall = (who: string, dir: number) =>
+      held.filter((h) => by(h.s) === who).sort((x, y) => dir * (idOf(x.s) < idOf(y.s) ? -1 : 1));
+    const a = ofCall("A", 1);
+    const b = ofCall("B", -1);
+    const order = held.filter((h) => by(h.s) !== "A" && by(h.s) !== "B");
+    for (let i = 0; i < Math.max(a.length, b.length); i++) {
+      if (a[i]) order.push(a[i]);
+      if (b[i]) order.push(b[i]);
+    }
+    held = [];
+    for (const h of order) h.go();
+  };
+  fakeDb.beforeStatement = (s) => {
+    if (s.verb !== "update" || s.table !== "user_entities") return;
+    return new Promise<void>((go) => {
+      held.push({ s, go });
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(release, 5);
+    });
+  };
+}
 
 type Handler = (p: Record<string, unknown>, ctx: ActionContext) => Promise<unknown>;
 const ACTIONS: Record<string, Handler> = {
@@ -96,6 +132,16 @@ const ACTIONS: Record<string, Handler> = {
     meanwhile(runs);
     await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...a!, items: [...a!.items, "mine"] });
     await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...b!, items: [...b!.items, "mine"] });
+    return { ok: true };
+  },
+  // Add this call's item to d1 and d2.
+  both: async (p, ctx) => {
+    const item = p.item as string;
+    runsBy[item] = (runsBy[item] ?? 0) + 1;
+    const d1 = await serverGetEntity<Doc>(ctx.userId, KIND, "d1");
+    const d2 = await serverGetEntity<Doc>(ctx.userId, KIND, "d2");
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...d2!, items: [...d2!.items, item] });
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...d1!, items: [...d1!.items, item] });
     return { ok: true };
   },
   // Writes, then reads them back within the same call.
@@ -172,6 +218,7 @@ afterAll(() => {
 beforeEach(() => {
   fakeDb.reset();
   runs = 0;
+  runsBy = {};
   meanwhile = () => {};
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-key";
@@ -249,6 +296,27 @@ describe("a row changed between the read and the save", () => {
     });
     expect(items("a1")).toEqual(["seed", "mine", "theirs a"]);
     expect(items("b1")).toEqual(["seed", "theirs b"]);
+  });
+});
+
+describe("two calls writing the same rows at once", () => {
+  it("meet at the first row: one saves, the other runs again, and neither gives up", async () => {
+    put("d1", ["seed"]);
+    put("d2", ["seed"]);
+    crosswise();
+    const [a, b] = await Promise.all([
+      call("__wu.both", { item: "A" }),
+      call("__wu.both", { item: "B" }),
+    ]);
+    expect([a, b]).toEqual([
+      { isError: false, body: { ok: true } },
+      { isError: false, body: { ok: true } },
+    ]);
+    // A's d1 went first, so A never lost a row; B lost at d1 and ran again.
+    expect(runsBy.A).toBe(1);
+    expect(runsBy.B).toBeGreaterThan(1);
+    expect(items("d1")).toEqual(["seed", "A", "B"]);
+    expect(items("d2")).toEqual(["seed", "A", "B"]);
   });
 });
 
