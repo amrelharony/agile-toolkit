@@ -494,6 +494,7 @@ export function ParkingLotClient() {
       title="Parking Lot"
       description="Park off-topic points during a meeting, then send each one to the backlog, impediments or retro actions so none get lost."
       category="Ceremonies"
+      nextStep={{ preview: hasExample }}
     >
       {!hydrated ? (
         <p

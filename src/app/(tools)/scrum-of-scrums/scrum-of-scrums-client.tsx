@@ -373,6 +373,7 @@ export function ScrumOfScrumsClient() {
       title="Scrum of Scrums Tracker"
       description="Cross-team coordination log with blockers, dependencies, and decisions per meeting."
       category="Portfolio & Scaling"
+      nextStep={{ preview: hasExampleItems(entries) }}
     >
       <div ref={exportRef} className="space-y-4">
         {hasExampleItems(entries) && <ExampleNotice onClear={clearExample} />}

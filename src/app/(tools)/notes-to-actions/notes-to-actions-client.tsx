@@ -466,7 +466,7 @@ export function NotesToActionsClient() {
   const over = draft.text.length > TOOL_TEXT_MAX.paste;
 
   return (
-    <ToolPageWrapper toolId="notes-to-actions" {...PAGE}>
+    <ToolPageWrapper toolId="notes-to-actions" {...PAGE} nextStep={{ preview: hasExample }}>
       <OnSearchParams onChange={onParams} />
       <div className="space-y-4">
         {hasExample && (

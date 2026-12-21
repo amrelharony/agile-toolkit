@@ -13,7 +13,12 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { WorkspaceLoading } from "@/components/shared/workspace-loading";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup } from "@/components/ui/toggle-group";
-import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
+import {
+  ExampleNotice,
+  LoadExampleButton,
+  exampleId,
+  hasExampleItems,
+} from "@/components/tool-frame/example-data";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { generateKanbanPrompts } from "@/lib/ai-prompts/kanban";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -314,7 +319,11 @@ export function KanbanClient() {
       title="Kanban Board"
       description="Run the sprint on a board of its stories, or keep a WIP-limited flow board with cycle time, throughput and a Definition of Workflow."
       category="Flow & Delivery"
-      nextStep={{ preview: (view !== "flow" && exampleStore !== null) || workflow.example }}
+      nextStep={{
+        preview:
+          (view === "flow" ? hasExampleItems(board.cards) : exampleStore !== null) ||
+          workflow.example,
+      }}
     >
       <ActionRow
         left={

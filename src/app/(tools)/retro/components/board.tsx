@@ -1050,6 +1050,7 @@ export function Board({
       title={`Retro Board — ${state.format.name}`}
       description={state.format.description}
       category="Ceremonies"
+      nextStep={{ preview: Boolean(onClearExample) && hasExampleItems(state.cards) }}
     >
       {onClearExample && hasExampleItems(state.cards) && <ExampleNotice onClear={clearExample} />}
       <div className="space-y-5">
