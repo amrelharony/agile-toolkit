@@ -18,31 +18,36 @@ export {
   type ThemePreference,
 } from "./boot-script";
 
-/**
- * The colour theme the visitor chose, and the one actually applied.
- *
- * "system" follows the OS (`prefers-color-scheme`); "light" (comic), "dark"
- * (night comic) and "hc" (high contrast) are explicit. Without a stored choice
- * the toolkit is the comic. A visitor who already stored a choice keeps it. The
- * choice lives under the existing `ae-theme` key, which the blocking script in
- * app/layout.tsx reads before first paint, so there's no wrong-theme flash.
- */
+declare global {
+  interface Window {
+    AmrNetwork?: { remember: (mode: "light" | "dark" | "auto") => void; refresh: () => void };
+  }
+}
 
 const listeners = new Set<() => void>();
 
+// Read only the colour preference shared on Amr's sites. Access to either
+// store may be blocked independently. High contrast is local to the toolkit.
 function readPreference(): ThemePreference {
+  let local: string | null = null;
   try {
-    const v = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (v === "dark" || v === "light" || v === "hc" || v === "system") return v;
+    local = window.localStorage.getItem(THEME_STORAGE_KEY);
   } catch {
     /* storage blocked */
   }
-  return DEFAULT_PREFERENCE;
+  if (local === "hc") return local;
+  try {
+    const shared = document.cookie.match(/(?:^|;\s*)amr_theme=(dark|light)(?:;|$)/)?.[1];
+    if (shared === "dark" || shared === "light") return shared;
+  } catch {
+    /* cookies blocked */
+  }
+  return local === "dark" || local === "light" ? local : DEFAULT_PREFERENCE;
 }
 
 function systemTheme(): AppliedTheme {
   try {
-    return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   } catch {
     return "light";
   }
@@ -59,6 +64,7 @@ export function applyTheme(theme: AppliedTheme): void {
   root.classList.toggle("light", theme === "light");
   root.classList.toggle("hc", theme === "hc");
   root.setAttribute("data-theme", theme);
+  root.dataset.amrTheme = theme === "light" ? "light" : "dark";
   document
     .querySelectorAll('meta[name="theme-color"]')
     .forEach((m) => m.setAttribute("content", THEME_COLORS[theme]));
@@ -78,12 +84,13 @@ export function getThemePreference(): ThemePreference {
   return readPreference();
 }
 
-export function setThemePreference(pref: ThemePreference): void {
+export function setThemePreference(pref: ThemePreference, share = true): void {
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, pref);
   } catch {
     /* preference stays for this page only */
   }
+  if (share && pref !== "hc") window.AmrNetwork?.remember(pref === "system" ? "auto" : pref);
   applyTheme(resolveTheme(pref, systemTheme()));
   listeners.forEach((l) => l());
 }
@@ -122,7 +129,7 @@ export function useThemePreference(): ThemePreference {
   return useSyncExternalStore(subscribe, readPreference, () => DEFAULT_PREFERENCE);
 }
 
-/** The theme in effect (the comic on the server). */
+/** The theme in effect (light on the server). */
 export function useAppliedTheme(): AppliedTheme {
   return useSyncExternalStore(
     subscribe,

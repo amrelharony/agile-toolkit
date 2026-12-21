@@ -199,7 +199,7 @@ function FullAppShell({ children }: { children: React.ReactNode }) {
                               Skip to content
                             </a>
 
-                            <div className="flex min-h-screen">
+                            <div className="toolkit-shell flex min-h-screen">
                               <Sidebar
                                 mobileOpen={sidebarOpen}
                                 onClose={() => setSidebarOpen(false)}
@@ -212,6 +212,12 @@ function FullAppShell({ children }: { children: React.ReactNode }) {
                                 <Header
                                   onOpenSearch={() => setSearchOpen(true)}
                                   onOpenSidebar={() => setSidebarOpen(true)}
+                                />
+                                <div
+                                  data-chrome="network"
+                                  data-amr-network="agile"
+                                  data-amr-no-toggle=""
+                                  suppressHydrationWarning
                                 />
                                 {/* Side safe areas: the right one at every width (md
                                     covers every landscape iPhone, notch and all); the

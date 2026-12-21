@@ -431,7 +431,7 @@ export function accessibilityLines(): LabelledLine[] {
   return [
     {
       label: "What is tested",
-      text: `Lighthouse checks each change proposed to the site: accessibility must score at least ${Math.round(gate.minScore * 100)} out of 100 on ${gate.pages} public pages, measured as a phone, or the check fails. A test also holds the colours used for text to a contrast of at least 4.5 to 1 on the surfaces they sit on, in all three themes: Comic, Night and High contrast.`,
+      text: `Lighthouse checks each change proposed to the site: accessibility must score at least ${Math.round(gate.minScore * 100)} out of 100 on ${gate.pages} public pages, measured as a phone, or the check fails. A test also holds the colours used for text to a contrast of at least 4.5 to 1 on the surfaces they sit on, in all three themes: Light, Dark and High contrast.`,
     },
     {
       label: "What is not",
@@ -449,7 +449,7 @@ export function securityChecks(): LabelledLine[] {
   return [
     {
       label: "No cookie on a first visit",
-      text: "Open the site in a private window and look at the response headers: there is no Set-Cookie. The site sets a cookie in three cases only: the owner signing in, the link printed in the book, and a squad invite code.",
+      text: "Open the site in a private window and look at the response headers: there is no Set-Cookie. Cookies are used for owner sign-in, the link printed in the book and squad invites. Choosing Light or Dark also saves a colour preference across Amr’s sites for one year. Choose System to clear it.",
     },
     {
       label: "No third-party script",
