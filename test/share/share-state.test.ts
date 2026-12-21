@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { Okr, StoryMapSlice, StoryMapStep } from "@/lib/stores/workspace-types";
+import type {
+  KeyResult,
+  KeyResultCheckIn,
+  Okr,
+  StoryMapSlice,
+  StoryMapStep,
+} from "@/lib/stores/workspace-types";
+import { okrVerdict, progressTrend, withCheckIn } from "@/lib/okrs/progress";
 import { retroFormats } from "@/lib/constants/retro-formats";
 import { snapshotValidators } from "@/lib/share/snapshot-import";
 import { buildShareState } from "@/app/(tools)/retro/helpers";
@@ -134,7 +141,7 @@ describe("an OKR share link", () => {
     ],
   };
 
-  it("carries what the page shows: the last check-in's day, no notes, history or ids", () => {
+  it("carries what the page shows: the check-ins its last day and verdict read, no notes or ids", () => {
     const link = viaLink(okrShareState([okr]));
     expect(link).toEqual([
       {
@@ -151,17 +158,22 @@ describe("an OKR share link", () => {
             confidence: 6,
             baseline: 25,
             direction: "increase",
-            checkIns: [{ date: "2026-10-20", value: 31, confidence: 6 }],
+            checkIns: [
+              { date: "2026-10-05", value: 27, confidence: 4 },
+              { date: "2026-10-20", value: 31, confidence: 6 },
+            ],
           },
           { title: "NPS", target: 50, current: 0 },
         ],
       },
     ]);
-    expect(JSON.stringify(link)).not.toMatch(/Acme|Dana|can't name|"o1"|"k1"|"c2"/);
-    // The page names the owner, the description, the confidence and the last check-in.
+    expect(JSON.stringify(link)).not.toMatch(/Acme|Dana|can't name|"o1"|"k1"|"c1"|"c2"/);
+    // The page names the owner, the description, the confidence, the last
+    // check-in and, in the verdict, the reading before.
     const md = okrMarkdown([okr]);
     expect(md).toContain("Owner: Priya. Retention first");
     expect(md).toMatch(/\| Repeat rate \|.*\| 6\/10 .*\| 20 Oct/);
+    expect(md).toContain("up from 4 since 5 Oct");
     expect(md).not.toContain("can't name");
   });
 
@@ -174,9 +186,142 @@ describe("an OKR share link", () => {
       direction: "increase",
     });
     expect(copy.keyResults[0].checkIns?.map((c) => [c.date, c.value])).toEqual([
+      ["2026-10-05", 27],
       ["2026-10-20", 31],
     ]);
     expect(readOkrs(viaLink([okr]))?.[0].keyResults[0].checkIns).toHaveLength(2);
+    // A link made with only each key result's last check-in still imports.
+    const lastOnly = [
+      {
+        objective: "Grow repeat orders",
+        quarter: "2026 Q4",
+        keyResults: [
+          {
+            title: "Repeat rate",
+            target: 40,
+            current: 31,
+            checkIns: [{ date: "2026-10-20", value: 31, confidence: 6 }],
+          },
+        ],
+      },
+    ];
+    expect(readOkrs(viaLink(lastOnly))?.[0].keyResults[0]).toMatchObject({
+      current: 31,
+      confidence: 6,
+      checkIns: [{ date: "2026-10-20", value: 31, confidence: 6 }],
+    });
+  });
+});
+
+describe("an OKR share link's copy", () => {
+  // The verdict in the Markdown reads more than the last check-in: an ended
+  // quarter's close (each key result's latest check-in by its last day, once
+  // a later one moved the value on) and the reading before (the trend line's
+  // "up from 5.5 since 10 Apr"). The copy must read the same.
+  const ci = (date: string, value: number, confidence?: number, note?: string) =>
+    ({
+      id: `ci-${date}-${value}`,
+      date,
+      value,
+      ...(confidence !== undefined ? { confidence } : {}),
+      ...(note !== undefined ? { note } : {}),
+    }) satisfies KeyResultCheckIn;
+  /** A key result checked in as the OKR page records it. */
+  const kr = (title: string, checkIns: KeyResultCheckIn[], patch: Partial<KeyResult> = {}) =>
+    checkIns.reduce(withCheckIn, {
+      id: title,
+      title,
+      target: 100,
+      current: 0,
+      baseline: 0,
+      ...patch,
+    } as KeyResult);
+  /** The objectives "Copy into my browser" makes of a share link for `okrs`. */
+  const copyOf = (okrs: Okr[]) => readOkrs(viaLink(okrShareState(okrs)))!;
+  /** Each key result's check-ins as the link carries them. */
+  const sent = (o: Okr) =>
+    (viaLink(okrShareState([o])) as { keyResults: { checkIns?: unknown }[] }[])[0].keyResults.map(
+      (k) => k.checkIns
+    );
+
+  it("closes an ended quarter where it closed, after a check-in dated later", () => {
+    const NOW = new Date(2026, 3, 16); // 16 Apr 2026: 2026 Q1 ended on 31 Mar
+    const ended: Okr = {
+      id: "o1",
+      objective: "Ship the mobile app",
+      quarter: "2026 Q1",
+      keyResults: [
+        kr("Installs", [
+          ci("2026-02-10", 20, undefined, "Board wants 50 by May"),
+          ci("2026-03-31", 40, 6),
+          ci("2026-04-15", 80, 7),
+        ]),
+        kr("Rating", [ci("2026-03-20", 30, 4), ci("2026-04-10", 50, 5)]),
+      ],
+    };
+    expect(okrVerdict(ended, NOW)).toMatch(/; confidence 6\/10, up from 5\.5 since 10 Apr\.$/);
+    const [copy] = copyOf([ended]);
+    // Where the quarter closed: the progress as of the last check-in day by 31 Mar.
+    const close = (o: Okr) =>
+      progressTrend(o)
+        .filter((p) => p.date <= "2026-03-31")
+        .pop();
+    expect(close(copy)).toEqual(close(ended));
+    expect(okrVerdict(copy, NOW)).toBe(okrVerdict(ended, NOW));
+    expect(okrMarkdown([copy], NOW)).toBe(okrMarkdown([ended], NOW));
+    // Only the check-ins those read, without notes: 10 Feb's stays here, and
+    // 20 Mar's (the Rating's close) goes without the confidence nothing reads.
+    expect(sent(ended)).toEqual([
+      [
+        { date: "2026-03-31", value: 40, confidence: 6 },
+        { date: "2026-04-15", value: 80, confidence: 7 },
+      ],
+      [
+        { date: "2026-03-20", value: 30 },
+        { date: "2026-04-10", value: 50, confidence: 5 },
+      ],
+    ]);
+  });
+
+  it("says where confidence went since the reading before, as the Markdown does", () => {
+    const NOW = new Date(2026, 10, 3); // 3 Nov 2026, inside 2026 Q4
+    const growing: Okr = {
+      id: "o2",
+      objective: "Grow repeat orders",
+      quarter: "2026 Q4",
+      keyResults: [
+        kr("Repeat rate", [
+          ci("2026-10-01", 30, 9, "Lost the Acme deal"),
+          ci("2026-10-03", 40, 8),
+          ci("2026-10-20", 63, 6, "Ask Dana why"),
+          ci("2026-10-28", 65),
+        ]),
+        kr("Basket size", [ci("2026-10-10", 20, 5)], { target: 50 }),
+        // Scored, never checked in: its score counts on every day.
+        kr("NPS", [], { target: 10, current: 4, confidence: 7 }),
+        // Scored for the first time after the reading before.
+        kr("Referrals", [ci("2026-10-20", 10, 3)]),
+      ],
+    };
+    expect(okrVerdict(growing, NOW)).toMatch(
+      /; confidence 5\.3\/10, down from 6\.7 since 10 Oct \(3 of 4 key results scored then\)\.$/
+    );
+    const [copy] = copyOf([growing]);
+    expect(okrVerdict(copy, NOW)).toBe(okrVerdict(growing, NOW));
+    expect(okrMarkdown([copy], NOW)).toBe(okrMarkdown([growing], NOW));
+    // The last check-in, the latest scored one and the one the reading
+    // before took; 1 Oct's and every note stay here.
+    expect(sent(growing)).toEqual([
+      [
+        { date: "2026-10-03", value: 40, confidence: 8 },
+        { date: "2026-10-20", value: 63, confidence: 6 },
+        { date: "2026-10-28", value: 65 },
+      ],
+      [{ date: "2026-10-10", value: 20, confidence: 5 }],
+      undefined,
+      [{ date: "2026-10-20", value: 10, confidence: 3 }],
+    ]);
+    expect(JSON.stringify(viaLink(okrShareState([growing])))).not.toMatch(/2026-10-01|Acme|Dana/);
   });
 });
 
