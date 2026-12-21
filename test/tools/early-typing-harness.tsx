@@ -7,7 +7,8 @@
  * shell's wrapper, toasts, next/navigation, next/dynamic), and the sign-in
  * context with ./early-typing-auth.
  */
-import { act, type ComponentType, type ReactElement } from "react";
+import { readdirSync } from "node:fs";
+import { act, type ComponentType, type ReactElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { hydrateRoot, type Root } from "react-dom/client";
 import { cleanup, fireEvent } from "@testing-library/react";
@@ -16,6 +17,7 @@ import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { authDouble } from "./early-typing-auth";
+import { settleDynamic } from "./early-typing-dynamic";
 
 /** A tool as the app shell hosts it. */
 export function page(Tool: ComponentType): () => ReactElement {
@@ -161,4 +163,81 @@ export function unmountAll() {
   }
   cleanup();
   localStorage.clear();
+}
+
+// ── The whole-app census ─────────────────────────────────────────────────
+
+/** Every page under src/app/(tools) and src/app/(meta), as its route folder. */
+export function appPages(): string[] {
+  const routes: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(`src/app/${dir}`, { withFileTypes: true })) {
+      if (entry.isDirectory()) walk(`${dir}/${entry.name}`);
+      else if (entry.name === "page.tsx") routes.push(dir);
+    }
+  };
+  walk("(tools)");
+  walk("(meta)");
+  return routes.sort();
+}
+
+/** Part `part` (from 1) of `parts` of appPages(), for a census split over files. */
+export function appPagesPart(part: number, parts: number): string[] {
+  const all = appPages();
+  const size = Math.ceil(all.length / parts);
+  return all.slice((part - 1) * size, part * size);
+}
+
+type PageProps = { params: { n: string }; searchParams: Record<string, string> };
+type PageComponent = (props: PageProps) => ReactNode | Promise<ReactNode>;
+
+/** The query a page gets in the census where its form needs one; any other gets none. */
+const PAGE_QUERY: Record<string, Record<string, string>> = {
+  // Squad Session's actions form is on an episode's session.
+  "(tools)/squad-session": { ep: "1" },
+};
+
+/** A page's server HTML, with its dynamic imports rendered as Next renders them. */
+export async function pageServerHtml(route: string): Promise<string> {
+  const Page = (
+    (await import(/* @vite-ignore */ `@/app/${route}/page`)) as { default: PageComponent }
+  ).default;
+  // An episode number for a dynamic route.
+  const props: PageProps = { params: { n: "1" }, searchParams: PAGE_QUERY[route] ?? {} };
+  // An async server page is awaited for its element; any other is a component.
+  const body = Page.constructor.name === "AsyncFunction" ? await Page(props) : <Page {...props} />;
+  const ui = page(() => <>{body}</>);
+  let html = renderToString(ui());
+  for (let round = 0; round < 5 && (await settleDynamic()); round++) html = renderToString(ui());
+  return html;
+}
+
+/**
+ * Fields a page may show enabled in its server HTML. Each says why; a new
+ * entry needs as good a reason.
+ */
+const ALLOWED: Record<string, (field: Element) => boolean> = {
+  // The board switcher holds one option on the server ("No boards yet"):
+  // nothing can be picked before hydration.
+  "(tools)/canvas": (f) =>
+    f instanceof HTMLSelectElement &&
+    f.getAttribute("aria-label") === "Active board" &&
+    f.options.length <= 1,
+  // Its forms are gated on their own branch; drop this entry when it lands.
+  "(tools)/wardley-map": () => true,
+};
+
+/** The fields of a page's server HTML that take typing, less the allowed ones. */
+export async function typingFieldsInServerHtml(route: string): Promise<string[]> {
+  const host = document.createElement("div");
+  host.innerHTML = await pageServerHtml(route);
+  document.body.appendChild(host);
+  try {
+    const allowed = ALLOWED[route] ?? (() => false);
+    return entryFields(host)
+      .filter((f) => !isDisabled(f) && !allowed(f))
+      .map(nameOf);
+  } finally {
+    host.remove();
+  }
 }
