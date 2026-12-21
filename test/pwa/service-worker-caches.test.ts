@@ -44,8 +44,12 @@ const response = (name: string): FakeResponse => ({
   },
 });
 
-const urlOf = (key: FakeRequest | string) => (typeof key === "string" ? key : key.url);
+/** A request, as the worker passes one or the cache lists one, or its URL. */
+type Key = { url: string } | string;
+const urlOf = (key: Key) => (typeof key === "string" ? key : key.url);
 const withoutQuery = (url: string) => url.split("?")[0];
+/** Cache Storage tells addresses apart without their fragments. */
+const withoutFragment = (url: string) => url.split("#")[0];
 const chunk = (file: string) => `/_next/static/chunks/${file}`;
 
 /** A promise the test resolves when it chooses. */
@@ -93,27 +97,41 @@ function loadWorker() {
   /** Pages and files, and the worker's own records of when pages were saved. */
   type Entry = FakeResponse | Response;
   const stores = new Map<string, Map<string, Entry>>();
+  /** The saved addresses a key matches, oldest first, as Cache Storage lists them. */
+  const matching = (
+    entries: Map<string, Entry>,
+    key: Key,
+    options?: { ignoreSearch?: boolean }
+  ) => {
+    const address = (url: string) =>
+      options?.ignoreSearch ? withoutQuery(withoutFragment(url)) : withoutFragment(url);
+    return Array.from(entries.keys()).filter((saved) => address(saved) === address(urlOf(key)));
+  };
   const cacheFor = (name: string, entries: Map<string, Entry>) => ({
-    put: async (key: FakeRequest | string, value: Entry) => {
+    // Like the real Cache, a copy saved again replaces the one at its address
+    // and moves to the end of the list.
+    put: async (key: Key, value: Entry) => {
       await step("put", name);
-      entries.delete(urlOf(key));
+      for (const url of matching(entries, key)) entries.delete(url);
       entries.set(urlOf(key), value);
     },
     // Like the real Cache, each match is a fresh copy whose body can be read.
-    match: async (key: FakeRequest | string, options?: { ignoreSearch?: boolean }) => {
+    match: async (key: Key, options?: { ignoreSearch?: boolean }) => {
       await step("match", name);
-      const wanted = urlOf(key);
-      if (!options?.ignoreSearch) return entries.get(wanted)?.clone();
-      const url = Array.from(entries.keys()).find(
-        (saved) => withoutQuery(saved) === withoutQuery(wanted)
-      );
+      const [url] = matching(entries, key, options);
       return url === undefined ? undefined : entries.get(url)?.clone();
     },
-    keys: async () => {
+    // Like the real Cache, the keys are requests.
+    keys: async (key?: Key, options?: { ignoreSearch?: boolean }) => {
       await step("keys", name);
-      return Array.from(entries.keys());
+      const urls = key === undefined ? Array.from(entries.keys()) : matching(entries, key, options);
+      return urls.map((url) => ({ url }));
     },
-    delete: async (key: FakeRequest | string) => entries.delete(urlOf(key)),
+    delete: async (key: Key) => {
+      const urls = matching(entries, key);
+      for (const url of urls) entries.delete(url);
+      return urls.length > 0;
+    },
   });
   const open = (name: string) => {
     if (!stores.has(name)) stores.set(name, new Map());
@@ -128,7 +146,7 @@ function loadWorker() {
     has: async (name: string) => stores.has(name),
     keys: async () => Array.from(stores.keys()),
     delete: async (name: string) => stores.delete(name),
-    match: async (key: FakeRequest | string) => {
+    match: async (key: Key) => {
       await step("match");
       const hit = Array.from(stores.values())
         .map((entries) => entries.get(urlOf(key)))
@@ -569,5 +587,131 @@ describe("the service worker keeps static files only while they're needed", () =
     expect(await nameOf(worker.offline("/retro").answer)).toBe("fresh /retro");
     expect(await offlineFile(worker, "framework.js")).toBe(`fresh ${chunk("framework.js")}`);
     expect(await offlineFile(worker, "before-weeks.js")).toBe(`saved ${chunk("before-weeks.js")}`);
+  });
+});
+
+describe("the service worker keeps one copy of a page saved under other queries", () => {
+  it("keeps the earlier copy when the new one can't be stored", async () => {
+    const worker = loadWorker();
+    await worker.online("/rare-tool?s=a").done();
+    worker.later(1);
+    worker.faults.set(`put ${PAGES}`, "reject");
+    await worker.online("/rare-tool?s=b").done();
+    worker.faults.delete(`put ${PAGES}`);
+
+    expect(worker.saved(PAGES)).toEqual([`${ORIGIN}/rare-tool?s=a`]);
+    expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("fresh /rare-tool?s=a");
+  });
+
+  it("stores a later load's copy after an earlier load's, which then goes", async () => {
+    const worker = loadWorker();
+    const store = gate();
+    worker.faults.set(`put ${PAGES}`, store.shut);
+    const first = worker.online("/rare-tool?s=a");
+    await flush();
+    worker.faults.delete(`put ${PAGES}`);
+    // Meanwhile another tab loads the page with another query, later by the clock.
+    worker.later(1);
+    const second = worker.online("/rare-tool?s=b");
+    // It gets its page at once, but its copy waits for the earlier load's.
+    expect(await nameOf(second.answer)).toBe("fresh /rare-tool?s=b");
+    await flush();
+    expect(worker.saved(PAGES)).toEqual([]);
+    store.open();
+    await Promise.all([first.done(), second.done()]);
+
+    expect(worker.saved(PAGES)).toEqual([`${ORIGIN}/rare-tool?s=b`]);
+    expect(worker.saved(TIMES)).toEqual([`${ORIGIN}/rare-tool?s=b`]);
+    expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("fresh /rare-tool?s=b");
+  });
+
+  it.each([
+    ["the same address", "/rare-tool?s=a", "/rare-tool?s=a"],
+    ["the same address with another fragment", "/rare-tool?s=a#one", "/rare-tool?s=a#two"],
+  ])(
+    "keeps the later copy when an earlier save of %s is still being stored",
+    async (_, first, second) => {
+      const worker = loadWorker();
+      const store = gate();
+      worker.faults.set(`put ${PAGES}`, store.shut);
+      const earlier = worker.online(first);
+      await flush();
+      worker.faults.delete(`put ${PAGES}`);
+      // Meanwhile another tab loads the page at that address, from a newer deploy.
+      worker.later(0.001);
+      worker.network.mockImplementationOnce(async () => response(`new ${second}`));
+      const again = worker.online(second);
+      await flush();
+      store.open();
+      await Promise.all([earlier.done(), again.done()]);
+
+      expect(worker.saved(PAGES)).toEqual([`${ORIGIN}${second}`]);
+      expect(await nameOf(worker.offline("/rare-tool").answer)).toBe(`new ${second}`);
+    }
+  );
+
+  it("keeps the latest copy when three loads of the page overlap, two of them at one address", async () => {
+    const worker = loadWorker();
+    // The first load's copy is slow to store...
+    const firstStore = gate();
+    worker.faults.set(`put ${PAGES}`, firstStore.shut);
+    const first = worker.online("/rare-tool?s=a");
+    await flush();
+    worker.faults.delete(`put ${PAGES}`);
+    // ...and so is a second tab's, under another query...
+    worker.later(0.001);
+    const secondStore = gate();
+    worker.faults.set(`put ${PAGES}`, secondStore.shut);
+    const second = worker.online("/rare-tool?s=b");
+    await flush();
+    worker.faults.delete(`put ${PAGES}`);
+    // ...while the first address is loaded again from a newer deploy, and
+    // that load is slow to look for earlier copies.
+    worker.later(0.001);
+    const look = gate();
+    worker.faults.set(`keys ${PAGES}`, look.shut);
+    worker.network.mockImplementationOnce(async () => response("new /rare-tool?s=a"));
+    const third = worker.online("/rare-tool?s=a");
+    await flush();
+    worker.faults.delete(`keys ${PAGES}`);
+    firstStore.open();
+    await flush();
+    secondStore.open();
+    await flush();
+    look.open();
+    await Promise.all([first.done(), second.done(), third.done()]);
+
+    expect(worker.saved(PAGES)).toEqual([`${ORIGIN}/rare-tool?s=a`]);
+    expect(worker.saved(TIMES)).toEqual([`${ORIGIN}/rare-tool?s=a`]);
+    // Not the offline page's "This page isn't saved on this device".
+    expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("new /rare-tool?s=a");
+  });
+
+  it("stores another page's copy while one page's copy is still being stored", async () => {
+    const worker = loadWorker();
+    worker.faults.set(`put ${PAGES}`, "hang");
+    const stalled = worker.online("/rare-tool");
+    await flush();
+    worker.faults.delete(`put ${PAGES}`);
+    await worker.online("/retro").done();
+
+    expect(worker.saved(PAGES)).toEqual([`${ORIGIN}/retro`]);
+    expect(await settled(stalled.done())).toBe(false);
+  });
+
+  it("drops the earlier copy before trimming to 60, so no other page goes in its place", async () => {
+    const worker = loadWorker();
+    await worker.online("/page-0").done();
+    await worker.online("/rare-tool?s=a").done();
+    for (let i = 1; i <= 58; i++) await worker.online(`/page-${i}`).done();
+    expect(worker.saved(PAGES)).toHaveLength(60);
+    worker.later(1);
+    await worker.online("/rare-tool?s=b").done();
+
+    const pages = worker.saved(PAGES);
+    expect(pages).toHaveLength(60);
+    expect(pages).toContain(`${ORIGIN}/page-0`);
+    expect(pages).not.toContain(`${ORIGIN}/rare-tool?s=a`);
+    expect(pages).toContain(`${ORIGIN}/rare-tool?s=b`);
   });
 });

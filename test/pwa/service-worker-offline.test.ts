@@ -38,18 +38,31 @@ function loadWorker() {
   const stored = named("at-pages-v2");
   /** Like the real Cache, a key is a request or its URL. */
   const urlOf = (key: FakeRequest | string) => (typeof key === "string" ? key : key.url);
+  /** The saved addresses a key matches, oldest first, as Cache Storage lists them. */
+  const matching = (
+    entries: Map<string, FakePage | Response>,
+    key: FakeRequest | string,
+    options?: { ignoreSearch?: boolean }
+  ) => {
+    const wanted = urlOf(key);
+    return Array.from(entries.keys()).filter((saved) =>
+      options?.ignoreSearch ? withoutQuery(saved) === withoutQuery(wanted) : saved === wanted
+    );
+  };
   const cacheOf = (entries: Map<string, FakePage | Response>) => ({
+    // Like the real Cache, a copy saved again moves to the end of the list.
     put: async (key: FakeRequest | string, response: FakePage | Response) => {
+      entries.delete(urlOf(key));
       entries.set(urlOf(key), response);
     },
-    keys: async () => Array.from(entries.keys()),
+    // Like the real Cache, the keys are requests.
+    keys: async (key?: FakeRequest | string, options?: { ignoreSearch?: boolean }) =>
+      (key === undefined ? Array.from(entries.keys()) : matching(entries, key, options)).map(
+        (url) => ({ url })
+      ),
     delete: async (key: FakeRequest | string) => entries.delete(urlOf(key)),
     match: async (key: FakeRequest | string, options?: { ignoreSearch?: boolean }) => {
-      const wanted = urlOf(key);
-      if (!options?.ignoreSearch) return entries.get(wanted);
-      const url = Array.from(entries.keys()).find(
-        (saved) => withoutQuery(saved) === withoutQuery(wanted)
-      );
+      const [url] = matching(entries, key, options);
       return url === undefined ? undefined : entries.get(url);
     },
   });

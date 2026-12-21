@@ -92,8 +92,11 @@ function loadWorker() {
       const [url] = matching(entries, key, options);
       return url === undefined ? undefined : entries.get(url)?.clone();
     },
+    // Like the real Cache, the keys are requests.
     keys: async (key?: FakeRequest | string, options?: { ignoreSearch?: boolean }) =>
-      key === undefined ? Array.from(entries.keys()) : matching(entries, key, options),
+      (key === undefined ? Array.from(entries.keys()) : matching(entries, key, options)).map(
+        (url) => ({ url })
+      ),
     delete: async (key: FakeRequest | string) => entries.delete(urlOf(key)),
   });
   const caches = {
@@ -207,6 +210,12 @@ const savePage = (path: string, files: string[] = []) => ({
   url: at(path),
   files: files.map((file) => at(chunk(file))),
 });
+
+/** A tool's page as one deploy serves it: its HTML names that deploy's script. */
+const deployed = (deploy: number) => () =>
+  response(`rice-scoring, deploy ${deploy}`, {
+    body: `<script src="${chunk(`rice-${deploy}.js`)}" async=""></script>`,
+  });
 
 describe("the first page a visitor opens", () => {
   it("is saved once the app names it, and opens offline", async () => {
@@ -458,12 +467,6 @@ describe("a page the app names again", () => {
     expect(fetchedPaths(worker).slice(fetched)).toEqual(["/room/0"]);
   });
 
-  /** A tool's page as one deploy serves it: its HTML names that deploy's script. */
-  const deployed = (deploy: number) => () =>
-    response(`rice-scoring, deploy ${deploy}`, {
-      body: `<script src="${chunk(`rice-${deploy}.js`)}" async=""></script>`,
-    });
-
   it("is fetched again once its copy is a week old, in place of the copy offline gives", async () => {
     const worker = loadWorker();
     await worker.start();
@@ -482,7 +485,7 @@ describe("a page the app names again", () => {
     await worker.tell(savePage("/rice-scoring?view=list", ["rice-1.js"]));
 
     expect(fetchedPaths(worker)).toEqual(["/rice-scoring?view=grid", "/rice-scoring?view=list"]);
-    expect(worker.savedPages()).toEqual([at("/rice-scoring?view=grid")]);
+    expect(worker.savedPages()).toEqual([at("/rice-scoring?view=list")]);
     expect(await worker.offline("/rice-scoring?view=list")).toBe("rice-scoring, deploy 2");
     expect(await worker.offlineFile("rice-2.js")).toBe(`fresh ${chunk("rice-2.js")}`);
   });
@@ -503,6 +506,119 @@ describe("a page the app names again", () => {
 
     expect(worker.staticFiles()).not.toContain(chunk("rice-1.js"));
     expect(await worker.offline("/rice-scoring")).toBe("rice-scoring, deploy 2");
+    expect(await worker.offlineFile("rice-2.js")).toBe(`fresh ${chunk("rice-2.js")}`);
+  });
+});
+
+/**
+ * Review note on D04: a page load saves a page under its whole address, so a
+ * tool opened by two share links had two copies, and offline gave whichever
+ * the cache lists first. A copy saved again moves to the end of that list.
+ */
+describe("a page saved under more than one query", () => {
+  /** Outside the comics the query is read in the browser: each address gets the same HTML. */
+  const serve = (worker: ReturnType<typeof loadWorker>, deploy: number) => {
+    for (const query of ["", "?s=a", "?s=b"]) {
+      worker.special.set(`/rice-scoring${query}`, deployed(deploy));
+    }
+  };
+  /** The pages the worker asks the network for while this runs, leaving out static files. */
+  const pagesFetched = async (worker: ReturnType<typeof loadWorker>, run: () => Promise<void>) => {
+    const from = worker.network.mock.calls.length;
+    await run();
+    return worker.network.mock.calls
+      .slice(from)
+      .map(([request]) => request.url.slice(ORIGIN.length))
+      .filter((path) => !path.startsWith("/_next/static/"));
+  };
+
+  it("gives offline the copy its latest page load saved", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    serve(worker, 1);
+    await worker.load("/rice-scoring?s=a", ["rice-1.js"]);
+    worker.later(1);
+    await worker.load("/rice-scoring?s=b", ["rice-1.js"]);
+    await worker.load("/retro", []);
+    await worker.load("/comics?ep=5", []);
+    // Each comic is a page of its own, so a later episode leaves the earlier one.
+    worker.later(1);
+    await worker.load("/comics?ep=6", []);
+    // A deploy later, the first share link is opened again.
+    worker.later(1);
+    serve(worker, 2);
+    await worker.load("/rice-scoring?s=a", ["rice-2.js"]);
+
+    expect(await worker.offline("/rice-scoring?s=b")).toBe("rice-scoring, deploy 2");
+    // Other pages, and each comic, keep their own copies.
+    expect(worker.savedPages()).toEqual([
+      at("/retro"),
+      at("/comics?ep=5"),
+      at("/comics?ep=6"),
+      at("/rice-scoring?s=a"),
+    ]);
+  });
+
+  it("gives offline the copy a link saves again, and fetches it once that week", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    serve(worker, 1);
+    await worker.load("/rice-scoring?s=a", ["rice-1.js"]);
+    worker.later(1);
+    await worker.load("/rice-scoring?s=b", ["rice-1.js"]);
+    // A week and a deploy later, an in-app link opens the tool.
+    worker.later(7);
+    serve(worker, 2);
+
+    expect(
+      await pagesFetched(worker, () => worker.tell(savePage("/rice-scoring", ["rice-2.js"])))
+    ).toEqual(["/rice-scoring"]);
+    expect(await worker.offline("/rice-scoring")).toBe("rice-scoring, deploy 2");
+    expect(await worker.offline("/rice-scoring?s=b")).toBe("rice-scoring, deploy 2");
+    expect(
+      await pagesFetched(worker, () => worker.tell(savePage("/rice-scoring?s=b", ["rice-2.js"])))
+    ).toEqual([]);
+    expect(worker.savedPages()).toEqual([at("/rice-scoring")]);
+  });
+
+  it("gives offline a link's fresh copy, not one saved while the device's clock was ahead", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    serve(worker, 1);
+    // A share link is opened while the device's clock runs a month ahead...
+    worker.later(30);
+    await worker.load("/rice-scoring?s=a", ["rice-1.js"]);
+    // ...then the clock is put right, and a deploy later an in-app link opens the tool, three times.
+    worker.later(-30);
+    serve(worker, 2);
+
+    expect(
+      await pagesFetched(worker, async () => {
+        for (let visit = 1; visit <= 3; visit++) {
+          await worker.tell(savePage("/rice-scoring", ["rice-2.js"]));
+        }
+      })
+    ).toEqual(["/rice-scoring"]);
+    expect(await worker.offline("/rice-scoring")).toBe("rice-scoring, deploy 2");
+    expect(await worker.offline("/rice-scoring?s=a")).toBe("rice-scoring, deploy 2");
+    expect(worker.savedPages()).toEqual([at("/rice-scoring")]);
+  });
+
+  it("lets the week of an earlier copy's files go once a later copy is saved", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    serve(worker, 1);
+    await worker.load("/rice-scoring?s=a", ["rice-1.js"]);
+    worker.later(7);
+    serve(worker, 2);
+    await worker.load("/rice-scoring?s=b", ["rice-2.js"]);
+    for (let week = 1; week <= 6; week++) {
+      worker.later(7);
+      await worker.load("/", [`home-${week}.js`]);
+    }
+
+    expect(worker.staticFiles()).not.toContain(chunk("rice-1.js"));
+    expect(await worker.offline("/rice-scoring?s=a")).toBe("rice-scoring, deploy 2");
     expect(await worker.offlineFile("rice-2.js")).toBe(`fresh ${chunk("rice-2.js")}`);
   });
 });
