@@ -444,6 +444,12 @@ export function HealthBoard({
     }),
   });
 
+  /** No note, split or scenario left to show on a story still in the backlog. */
+  const showsNothing = (data: ReviewOutput) =>
+    !data.stories.some(
+      (r) => byId.has(r.id) && r.flags.length + r.splits.length + r.gwt.length > 0
+    );
+
   // Only answers about stories still in the backlog count; their text is plain.
   const reviewed = (review?.data.stories ?? []).filter((r) => byId.has(r.id));
   const notes = reviewed.flatMap((r) =>
@@ -666,9 +672,10 @@ export function HealthBoard({
               fallbackLabel="Review by the rules"
               input={reviewInput}
               onResult={(data, meta) => {
-                setReview({ data: withoutHeld(data), source: meta.source });
-                if (data.stories.length === 0)
-                  setAnnounce("Nothing to suggest: every story looks fine.");
+                // Said from what the page shows: a scenario the story holds is gone.
+                const left = withoutHeld(data);
+                setReview({ data: left, source: meta.source });
+                if (showsNothing(left)) setAnnounce("Nothing to suggest: every story looks fine.");
               }}
             />
           </div>

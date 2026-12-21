@@ -3,17 +3,19 @@
  * in-memory example; the DEEP scan of the workspace's backlog with plain
  * reasons; per-story flags with fixes in place (points, criteria both
  * ways, splits) and Drop with Undo; the review without AI, each suggestion
- * added through the story with Undo; the settings checked first; the export
- * holding both kinds of criteria; and the history it logs.
+ * added through the story with Undo; Amr's review saying so when nothing
+ * is left to show; the settings checked first; the export holding both
+ * kinds of criteria; and the history it logs.
  */
 
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Story } from "@/lib/stores/workspace-types";
+import { VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION } from "@/lib/visitor-ai/consent";
 
 const toastSpy = vi.hoisted(() =>
   Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn(), info: vi.fn() })
@@ -621,6 +623,41 @@ describe("the review follows the page's settings", () => {
     expect(
       await screen.findByText("Nothing to suggest: every story looks fine.")
     ).toBeInTheDocument();
+  });
+
+  describe("with Amr", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    });
+
+    it("says there is nothing to suggest when every scenario Amr gives is on its story already", async () => {
+      vi.stubEnv("NEXT_PUBLIC_VISITOR_AI", "1");
+      localStorage.setItem(VISITOR_AI_CONSENT_KEY, VISITOR_AI_CONSENT_VERSION);
+      const held = { given: "a saved card", when: "I pay", then: "I am charged once" };
+      // The output allows a story with no flags; its only scenario is one it holds.
+      const fetchMock = vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ok: true,
+              source: "ai",
+              data: { stories: [{ id: "st1", flags: [], splits: [], gwt: [held] }] },
+            }),
+            { status: 200 }
+          )
+      );
+      vi.stubGlobal("fetch", fetchMock);
+      seed([story({ acceptanceCriteria: undefined, gwt: [{ id: "g1", ...held }] })]);
+      renderPage();
+      fireEvent.click(await screen.findByRole("button", { name: "Review the backlog with Amr" }));
+      expect(
+        await screen.findByText("Nothing to suggest: every story looks fine.")
+      ).toBeInTheDocument();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(screen.queryByText(/What Amr noticed/)).toBeNull();
+      expect(screen.queryByRole("region", { name: "Splits and scenarios to add" })).toBeNull();
+    });
   });
 
   it("flags the stories again when the settings change", async () => {
