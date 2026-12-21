@@ -9,6 +9,12 @@
  * year was held to 1900-2200, the quarters lib/roadmap/quarters reads. Docs
  * that old add_score wrote still hold such pulses: a new score for the
  * quarter replaces all of them, once.
+ *
+ * tool.space_pulse.list_state reads `latest` as the page's cards and radar
+ * do (pulseTimeline): the newest quarter placed in time. It used to take the
+ * last pulse stored, so a flagged "2026-Q5", or a 2025-Q2 backfilled after
+ * 2026-Q4, was the agent's latest while the page showed another (final
+ * review note on E10/T054).
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -155,6 +161,61 @@ describe.each<Path>(["handler", "mcpHandler"])("tool.space_pulse.add_score (%s)"
     const first = await add({ quarter: "1900-q1", ...ones }, path);
     const last = await add({ quarter: "2200-Q4", ...ones }, path);
     expect([first.quarter, last.quarter]).toEqual(["1900-Q1", "2200-Q4"]);
+  });
+});
+
+type State = {
+  exists: boolean;
+  total: number;
+  undated: number;
+  latest: { id: string; quarter: string } | null;
+  averages: { satisfaction: number; overall: number };
+};
+const listState = (path: Path) =>
+  registry.get("tool.space_pulse.list_state")![path]!({}, ctx) as Promise<State>;
+
+describe.each<Path>(["handler", "mcpHandler"])("tool.space_pulse.list_state (%s)", (path) => {
+  // For this doc the page reads "Radar — 2026-Q3" and flags the other two.
+  it("never answers a flagged quarter as latest, and counts the flagged pulses", async () => {
+    seed({
+      id: "spacePulse:current",
+      scores: [
+        { id: "q3", quarter: "2026-Q3", ...ones },
+        { id: "q5", quarter: "2026-Q5", ...fives },
+        { id: "far", quarter: "9999-Q4", ...fives },
+      ],
+    });
+    const r = await listState(path);
+    expect(r.latest).toEqual(expect.objectContaining({ id: "q3", quarter: "2026-Q3" }));
+    expect(r.undated).toBe(2);
+    // total and the averages still cover every stored pulse.
+    expect(r.total).toBe(3);
+    expect(r.averages.satisfaction).toBe(3.67); // (1+5+5)/3
+  });
+
+  it("answers the newest quarter as latest, not the pulse logged last", async () => {
+    seed({
+      id: "spacePulse:current",
+      scores: [
+        { id: "new", quarter: "2026-Q4", ...ones },
+        { id: "backfill", quarter: "2025-Q2", ...fives },
+        // Stored before quarters were canonicalised: still 2026-Q1.
+        { id: "low", quarter: "2026-q1", ...fives },
+      ],
+    });
+    const r = await listState(path);
+    expect(r.latest).toEqual(expect.objectContaining({ id: "new", quarter: "2026-Q4" }));
+    expect(r.undated).toBe(0);
+  });
+
+  it("answers latest null when no pulse has a quarter placed in time", async () => {
+    expect(await listState(path)).toEqual(
+      expect.objectContaining({ exists: false, total: 0, undated: 0, latest: null })
+    );
+    seed({ id: "spacePulse:current", scores: [{ id: "q5", quarter: "2026-Q5", ...fives }] });
+    expect(await listState(path)).toEqual(
+      expect.objectContaining({ exists: true, total: 1, undated: 1, latest: null })
+    );
   });
 });
 
