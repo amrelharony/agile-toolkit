@@ -386,6 +386,7 @@ export function TestPyramidClient() {
       title="Test Pyramid Analyzer"
       description="Enter your test counts per layer to see the shape they make (pyramid, ice-cream cone, hourglass or diamond), what a run costs, and how the shape changes across snapshots."
       category="Quality Engineering"
+      nextStep={{ preview }}
     >
       <div ref={exportRef} className="space-y-6">
         {preview && (

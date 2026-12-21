@@ -318,6 +318,7 @@ export function FlakyTestsClient() {
       title="Flaky Test Scoreboard"
       description="Log flaky tests with their failed runs out of all runs, triage them through quarantine to fixed, and see the failure rate weighted by runs."
       category="Quality Engineering"
+      nextStep={{ preview }}
     >
       <div ref={exportRef} className="space-y-6">
         {preview && (

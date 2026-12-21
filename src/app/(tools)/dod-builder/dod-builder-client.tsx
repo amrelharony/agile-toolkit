@@ -278,6 +278,7 @@ export function DodBuilderClient() {
       title="Definition of Done Builder"
       description="The team's Definition of Done, ticked on each story's Sprint board card, and how many done stories meet it, sprint by sprint."
       category="Risk & Governance"
+      nextStep={{ preview }}
     >
       {body}
     </ToolPageWrapper>

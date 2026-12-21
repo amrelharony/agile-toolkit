@@ -592,6 +592,7 @@ export function FlowGamesClient() {
       title="Flow Games"
       description="Quick team games about how work flows, with round timers and charts of what changed."
       category="Flow & Delivery"
+      nextStep={{ preview: hasExample }}
     >
       {children}
     </ToolPageWrapper>

@@ -407,6 +407,7 @@ export function QualityCostClient() {
       title="Cost of Quality Calculator"
       description="Log prevention, detection and failure costs quarter by quarter to see the failure share of your quality spend and where it is heading."
       category="Quality Engineering"
+      nextStep={{ preview }}
     >
       <div ref={exportRef} className="space-y-6">
         {preview && (
