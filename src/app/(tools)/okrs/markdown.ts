@@ -1,7 +1,14 @@
-import type { KeyResult, Okr, Sprint, SprintGoal } from "@/lib/stores/workspace-types";
+import type {
+  KeyResult,
+  KeyResultCheckIn,
+  Okr,
+  Sprint,
+  SprintGoal,
+} from "@/lib/stores/workspace-types";
 import {
   confidenceBand,
   CONFIDENCE_BAND_LABEL,
+  confidenceTrend,
   isConfidence,
   krBaseline,
   krDirection,
@@ -12,6 +19,7 @@ import {
   okrVerdict,
   sprintGoalsFor,
 } from "@/lib/okrs/progress";
+import { quarterBounds } from "@/lib/roadmap/quarters";
 import { GOAL_OUTCOME_LABEL } from "@/lib/sprints/goal-doc";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { measuredObjectives, measuredProgressPct, quarterKey } from "./view";
@@ -122,48 +130,95 @@ export function toMarkdown(
 }
 
 /**
+ * A key result's latest readable check-in that `keep` takes, as
+ * lastCheckIn picks one (of two on the same day, the one recorded last),
+ * or null.
+ */
+function latestWhere(kr: KeyResult, keep: (c: KeyResultCheckIn) => boolean) {
+  return lastCheckIn({ checkIns: (kr.checkIns ?? []).filter(keep) });
+}
+
+/**
+ * The check-ins of `kr` a share link carries: the ones the Markdown reads,
+ * each with its day and value, never its note, oldest first (two on the
+ * same day in the order recorded, as the import records them):
+ * - its last check-in, the day the table names;
+ * - its latest check-in by `quarterEnd`, its quarter's last day: where an
+ *   ended quarter closed (progressTrend as of that day), which a check-in
+ *   dated later doesn't move;
+ * - when the verdict reads a trend (`before` isn't null), its latest scored
+ *   check-in, and its latest scored by `before`, the day of the verdict's
+ *   reading before (confidenceTrend's last day but one), with their
+ *   confidence: so the copy's trend has the same last two days and the
+ *   same mean on the earlier one ("down from 8 since 3 Oct").
+ * With no reading before, the verdict gives only the confidence now, which
+ * the key result's own confidence carries, so no check-in goes for its
+ * score; the latest scored one keeps its confidence (the key result's)
+ * when it goes as one of the others. A confidence none of these reads is
+ * left out.
+ */
+function sharedCheckIns(kr: KeyResult, quarterEnd: string | null, before: string | null) {
+  const scored = (c: KeyResultCheckIn) => isConfidence(c.confidence);
+  const latestScored = latestWhere(kr, scored);
+  const trendReads =
+    before === null ? [] : [latestScored, latestWhere(kr, (c) => scored(c) && c.date <= before)];
+  const withConfidence = new Set([latestScored, ...trendReads]);
+  const kept = new Set([
+    lastCheckIn(kr),
+    quarterEnd === null ? null : latestWhere(kr, (c) => c.date <= quarterEnd),
+    ...trendReads,
+  ]);
+  return (kr.checkIns ?? [])
+    .filter((c) => kept.has(c))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    .map((c) => ({
+      date: c.date,
+      value: c.value,
+      ...(withConfidence.has(c) && isConfidence(c.confidence) ? { confidence: c.confidence } : {}),
+    }));
+}
+
+/**
  * What the share link carries beside the Markdown, for "Copy into my
  * browser" (lib/share/snapshot-import's readOkrs): the objectives the
  * Markdown is made from (the quarter picked, not every quarter), each with
  * only what it shows: the objective, quarter, owner and description, and
  * each key result's title, start, target, unit, direction, value now and
- * confidence, with its last check-in (day, value and confidence, no note) so
- * the copy keeps the day the Markdown names. A key result's description and
- * its earlier check-ins stay in this browser; ids are left out, as the
- * import makes new ones. Links made before carry whole objectives, and
- * readOkrs still takes them.
+ * confidence, with the check-ins the Markdown's last check-in day and
+ * verdict read (sharedCheckIns: day, value and, on the scored ones the
+ * verdict's trend or the key result's confidence reads, confidence; no
+ * note), so the copy's Markdown reads as this one does. A
+ * key result's description and its other check-ins stay in this browser;
+ * ids are left out, as the import makes new ones. Links made before carry
+ * whole objectives, or one check-in per key result, and readOkrs still
+ * takes them.
  */
 export function toShareState(okrs: readonly Okr[]) {
-  return okrs.map((o) => ({
-    objective: o.objective,
-    quarter: o.quarter,
-    ...(o.owner ? { owner: o.owner } : {}),
-    ...(o.description ? { description: o.description } : {}),
-    keyResults: o.keyResults.map((kr) => {
-      const last = lastCheckIn(kr);
-      const base = krBaseline(kr);
-      return {
-        title: kr.title,
-        target: kr.target,
-        current: kr.current,
-        ...(kr.unit !== undefined ? { unit: kr.unit } : {}),
-        ...(isConfidence(kr.confidence) ? { confidence: kr.confidence } : {}),
-        ...(base !== null ? { baseline: base } : {}),
-        ...(kr.direction === "increase" || kr.direction === "decrease"
-          ? { direction: kr.direction }
-          : {}),
-        ...(last
-          ? {
-              checkIns: [
-                {
-                  date: last.date,
-                  value: last.value,
-                  ...(isConfidence(last.confidence) ? { confidence: last.confidence } : {}),
-                },
-              ],
-            }
-          : {}),
-      };
-    }),
-  }));
+  return okrs.map((o) => {
+    const trend = confidenceTrend(o);
+    const before = trend.length >= 2 ? trend[trend.length - 2].date : null;
+    const quarterEnd = quarterBounds(o.quarter)?.end ?? null;
+    return {
+      objective: o.objective,
+      quarter: o.quarter,
+      ...(o.owner ? { owner: o.owner } : {}),
+      ...(o.description ? { description: o.description } : {}),
+      keyResults: o.keyResults.map((kr) => {
+        const base = krBaseline(kr);
+        const checkIns = sharedCheckIns(kr, quarterEnd, before);
+        return {
+          title: kr.title,
+          target: kr.target,
+          current: kr.current,
+          ...(kr.unit !== undefined ? { unit: kr.unit } : {}),
+          ...(isConfidence(kr.confidence) ? { confidence: kr.confidence } : {}),
+          ...(base !== null ? { baseline: base } : {}),
+          ...(kr.direction === "increase" || kr.direction === "decrease"
+            ? { direction: kr.direction }
+            : {}),
+          ...(checkIns.length > 0 ? { checkIns } : {}),
+        };
+      }),
+    };
+  });
 }
