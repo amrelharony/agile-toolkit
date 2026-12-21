@@ -22,6 +22,7 @@ import { ActionRow } from "@/components/shared/action-row";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { EmptyState } from "@/components/shared/empty-state";
 import { KpiGrid } from "@/components/shared/kpi-grid";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { Button } from "@/components/ui/button";
@@ -425,44 +426,47 @@ export function ScrumOfScrumsClient() {
         )}
 
         <SectionCard title="Meeting" icon={CalendarDays}>
-          <div className="flex flex-wrap items-end gap-3">
-            {meetings.length > 0 && (
-              <SelectField
-                label="Show meeting"
-                className="w-full sm:w-64"
-                options={meetings.map((d) => {
-                  const n = entries.filter((e) => meetingDay(e) === d).length;
-                  return {
-                    value: d,
-                    label: `${dayLabel(d, true)} (${n} ${n === 1 ? "entry" : "entries"})`,
-                  };
-                })}
-                value={selected}
-                onChange={setPicked}
-              />
-            )}
-            <Field label="New meeting on" hint="Open items carry forward to it.">
-              {(props) => (
-                <Input
-                  {...props}
-                  type="date"
-                  className="w-full sm:w-44"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="flex flex-wrap items-end gap-3">
+              {meetings.length > 0 && (
+                <SelectField
+                  label="Show meeting"
+                  className="w-full sm:w-64"
+                  options={meetings.map((d) => {
+                    const n = entries.filter((e) => meetingDay(e) === d).length;
+                    return {
+                      value: d,
+                      label: `${dayLabel(d, true)} (${n} ${n === 1 ? "entry" : "entries"})`,
+                    };
+                  })}
+                  value={selected}
+                  onChange={setPicked}
                 />
               )}
-            </Field>
-            <Button
-              type="button"
-              variant="outline"
-              className="gap-1"
-              disabled={!parseDay(startDate)}
-              onClick={startMeeting}
-            >
-              <Plus aria-hidden="true" />
-              Start a meeting
-            </Button>
-          </div>
+              <Field label="New meeting on" hint="Open items carry forward to it.">
+                {(props) => (
+                  <Input
+                    {...props}
+                    type="date"
+                    className="w-full sm:w-44"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                )}
+              </Field>
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-1"
+                disabled={!parseDay(startDate)}
+                onClick={startMeeting}
+              >
+                <Plus aria-hidden="true" />
+                Start a meeting
+              </Button>
+            </div>
+          </ReadyFieldset>
         </SectionCard>
 
         <SectionCard title="Log an entry" icon={GitBranch}>
