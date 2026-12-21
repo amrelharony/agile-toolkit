@@ -210,6 +210,20 @@ function loadWorker() {
     seed: (name: string, path: string) => {
       open(name).set(`${ORIGIN}${path}`, response(`saved ${path}`));
     },
+    /**
+     * A page's copy and its time, stored now by another worker sharing these
+     * caches: the one this worker replaced, finishing its last saves.
+     */
+    savedElsewhere: (path: string) => {
+      const url = `${ORIGIN}${path}`;
+      for (const [name, entry] of [
+        [PAGES, response(`saved elsewhere ${path}`)],
+        [TIMES, new Response(String(now))],
+      ] as const) {
+        open(name).delete(url);
+        open(name).set(url, entry);
+      }
+    },
     later: (days: number) => {
       now += days * DAY;
     },
@@ -623,6 +637,28 @@ describe("the service worker keeps one copy of a page saved under other queries"
     expect(worker.saved(PAGES)).toEqual([`${ORIGIN}/rare-tool?s=b`]);
     expect(worker.saved(TIMES)).toEqual([`${ORIGIN}/rare-tool?s=b`]);
     expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("fresh /rare-tool?s=b");
+  });
+
+  it("keeps a later copy that the worker this one replaced stored under another query", async () => {
+    const worker = loadWorker();
+    // This worker's copy is stored, and it is slow to look for the page's other copies...
+    const look = gate();
+    worker.faults.set(`keys ${PAGES}`, look.shut);
+    const load = worker.online("/rare-tool?s=a");
+    await flush();
+    worker.faults.delete(`keys ${PAGES}`);
+    expect(worker.saved(PAGES)).toEqual([`${ORIGIN}/rare-tool?s=a`]);
+    // ...while the worker it replaced, finishing its last saves, stores the page
+    // under another query: later than this copy's time, but not later than now.
+    worker.later(0.001);
+    worker.savedElsewhere("/rare-tool?s=b");
+    worker.later(0.001);
+    look.open();
+    await load.done();
+
+    // Dropping it would leave the page no copy once that worker's own drop ran.
+    expect(worker.saved(PAGES)).toEqual([`${ORIGIN}/rare-tool?s=a`, `${ORIGIN}/rare-tool?s=b`]);
+    expect(worker.saved(TIMES)).toEqual([`${ORIGIN}/rare-tool?s=a`, `${ORIGIN}/rare-tool?s=b`]);
   });
 
   it.each([
