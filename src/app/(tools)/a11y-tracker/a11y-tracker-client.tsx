@@ -11,6 +11,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -471,72 +472,75 @@ export function A11yTrackerClient() {
       </KpiGrid>
 
       <SectionCard title="Log a11y issue" icon={Eye} className="mb-6 bg-surface border-border">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="a11y-component" className="text-xs text-sub">
-              Component
-            </Label>
-            <Input
-              id="a11y-component"
-              value={component}
-              onChange={(e) => setComponent(e.target.value)}
-              placeholder="Header, ProductCard, Modal..."
-              className="bg-bg border-border"
-            />
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="a11y-component" className="text-xs text-sub">
+                Component
+              </Label>
+              <Input
+                id="a11y-component"
+                value={component}
+                onChange={(e) => setComponent(e.target.value)}
+                placeholder="Header, ProductCard, Modal..."
+                className="bg-bg border-border"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="a11y-wcag" className="text-xs text-sub">
+                WCAG criterion
+              </Label>
+              <Input
+                id="a11y-wcag"
+                value={wcagCriterion}
+                onChange={(e) => setWcagCriterion(e.target.value)}
+                placeholder="1.4.3, 2.1.1..."
+                className="bg-bg border-border font-data"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="a11y-severity" className="text-xs text-sub">
+                Severity
+              </Label>
+              <Select value={severity} onValueChange={(v) => setSeverity(v as Severity)}>
+                <SelectTrigger id="a11y-severity" className="bg-bg border-border capitalize">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SEVERITY_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-end">
+              <Button
+                onClick={addIssue}
+                disabled={!component.trim() || !wcagCriterion.trim()}
+                className="gap-2 w-full bg-accent text-bg hover:bg-accent/90 disabled:opacity-40"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                Add issue
+              </Button>
+            </div>
+            <div className="sm:col-span-2 lg:col-span-4 space-y-1">
+              <Label htmlFor="a11y-description" className="text-xs text-sub">
+                Description (optional)
+              </Label>
+              <Textarea
+                id="a11y-description"
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="What fails, who's affected, repro steps..."
+                className="bg-bg border-border text-sm"
+              />
+            </div>
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="a11y-wcag" className="text-xs text-sub">
-              WCAG criterion
-            </Label>
-            <Input
-              id="a11y-wcag"
-              value={wcagCriterion}
-              onChange={(e) => setWcagCriterion(e.target.value)}
-              placeholder="1.4.3, 2.1.1..."
-              className="bg-bg border-border font-data"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="a11y-severity" className="text-xs text-sub">
-              Severity
-            </Label>
-            <Select value={severity} onValueChange={(v) => setSeverity(v as Severity)}>
-              <SelectTrigger id="a11y-severity" className="bg-bg border-border capitalize">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SEVERITY_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex items-end">
-            <Button
-              onClick={addIssue}
-              disabled={!component.trim() || !wcagCriterion.trim()}
-              className="gap-2 w-full bg-accent text-bg hover:bg-accent/90 disabled:opacity-40"
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              Add issue
-            </Button>
-          </div>
-          <div className="sm:col-span-2 lg:col-span-4 space-y-1">
-            <Label htmlFor="a11y-description" className="text-xs text-sub">
-              Description (optional)
-            </Label>
-            <Textarea
-              id="a11y-description"
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="What fails, who's affected, repro steps..."
-              className="bg-bg border-border text-sm"
-            />
-          </div>
-        </div>
+        </ReadyFieldset>
       </SectionCard>
 
       {chartData.length > 0 && (

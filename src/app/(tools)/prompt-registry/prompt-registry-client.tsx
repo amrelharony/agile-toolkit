@@ -261,7 +261,7 @@ export function PromptRegistryClient() {
           />
         </div>
 
-        <SectionCard title="Draft new prompt version" icon={Plus}>
+        <SectionCard title="Draft new prompt version" icon={Plus} gateUntilHydrated>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <Input
               placeholder="Prompt name"

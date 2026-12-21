@@ -380,7 +380,7 @@ export function PlatformMaturityClient() {
       </CalloutAlert>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <SectionCard title="Dimension scores" icon={Layers} titleSize="lg">
+        <SectionCard title="Dimension scores" icon={Layers} titleSize="lg" gateUntilHydrated>
           <div className="space-y-5">
             {DIMENSIONS.map((d) => {
               const score = levelOf(state.dimensions, d.id);

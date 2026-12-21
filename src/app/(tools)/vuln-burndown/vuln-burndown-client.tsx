@@ -11,6 +11,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -483,137 +484,143 @@ export function VulnBurndownClient() {
       </KpiGrid>
 
       <SectionCard title="Log a vulnerability" icon={Bug} className="mb-6 bg-surface border-border">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="vuln-cve" className="text-xs text-sub">
-              CVE (optional)
-            </Label>
-            <Input
-              id="vuln-cve"
-              value={cve}
-              onChange={(e) => setCve(e.target.value)}
-              placeholder="CVE-2024-12345"
-              className="bg-bg border-border font-data"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="vuln-severity" className="text-xs text-sub">
-              Severity
-            </Label>
-            <Select value={severity} onValueChange={(v) => setSeverity(v as Severity)}>
-              <SelectTrigger id="vuln-severity" className="bg-bg border-border capitalize">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SEVERITY_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="vuln-sla" className="text-xs text-sub">
-              SLA target (days)
-            </Label>
-            {severity === "critical" ? (
-              <SmartInput<number>
-                predicted={slaCriticalPrediction}
-                onAccept={(v) => {
-                  slaOverriddenRef.current.add(severity);
-                  setSlaDraft(String(v));
-                }}
-                render={({ ghost, chip, accept }) => (
-                  <>
-                    <Input
-                      id="vuln-sla"
-                      type="text"
-                      inputMode="numeric"
-                      value={slaDraft}
-                      placeholder={ghost ?? "e.g. 7"}
-                      onKeyDown={(e) => {
-                        if (e.key === "Tab" && slaDraft === "") {
-                          e.preventDefault();
-                          accept();
-                        }
-                      }}
-                      onChange={(e) => {
-                        slaOverriddenRef.current.add(severity);
-                        setSlaDraft(e.target.value);
-                      }}
-                      onBlur={() => {
-                        const n = Number(slaDraft);
-                        if (!Number.isFinite(n) || n < 1) {
-                          slaOverriddenRef.current.delete(severity);
-                          setSlaDraft(String(SEVERITY_DEFAULT_SLA[severity]));
-                        } else {
-                          setSlaDraft(String(Math.round(n)));
-                        }
-                      }}
-                      className="bg-bg border-border font-data"
-                    />
-                    {chip}
-                  </>
-                )}
-              />
-            ) : (
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="vuln-cve" className="text-xs text-sub">
+                CVE (optional)
+              </Label>
               <Input
-                id="vuln-sla"
-                type="text"
-                inputMode="numeric"
-                value={slaDraft}
-                onChange={(e) => {
-                  slaOverriddenRef.current.add(severity);
-                  setSlaDraft(e.target.value);
-                }}
-                onBlur={() => {
-                  const n = Number(slaDraft);
-                  if (!Number.isFinite(n) || n < 1) {
-                    // Reset to severity default and treat as unmodified again.
-                    slaOverriddenRef.current.delete(severity);
-                    setSlaDraft(String(SEVERITY_DEFAULT_SLA[severity]));
-                  } else {
-                    setSlaDraft(String(Math.round(n)));
-                  }
-                }}
-                placeholder="e.g. 30"
+                id="vuln-cve"
+                value={cve}
+                onChange={(e) => setCve(e.target.value)}
+                placeholder="CVE-2024-12345"
                 className="bg-bg border-border font-data"
               />
-            )}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="vuln-severity" className="text-xs text-sub">
+                Severity
+              </Label>
+              <Select value={severity} onValueChange={(v) => setSeverity(v as Severity)}>
+                <SelectTrigger id="vuln-severity" className="bg-bg border-border capitalize">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SEVERITY_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="vuln-sla" className="text-xs text-sub">
+                SLA target (days)
+              </Label>
+              {severity === "critical" ? (
+                <SmartInput<number>
+                  predicted={slaCriticalPrediction}
+                  onAccept={(v) => {
+                    slaOverriddenRef.current.add(severity);
+                    setSlaDraft(String(v));
+                  }}
+                  render={({ ghost, chip, accept }) => (
+                    <>
+                      <Input
+                        id="vuln-sla"
+                        type="text"
+                        inputMode="numeric"
+                        value={slaDraft}
+                        placeholder={ghost ?? "e.g. 7"}
+                        onKeyDown={(e) => {
+                          if (e.key === "Tab" && slaDraft === "") {
+                            e.preventDefault();
+                            accept();
+                          }
+                        }}
+                        onChange={(e) => {
+                          slaOverriddenRef.current.add(severity);
+                          setSlaDraft(e.target.value);
+                        }}
+                        onBlur={() => {
+                          const n = Number(slaDraft);
+                          if (!Number.isFinite(n) || n < 1) {
+                            slaOverriddenRef.current.delete(severity);
+                            setSlaDraft(String(SEVERITY_DEFAULT_SLA[severity]));
+                          } else {
+                            setSlaDraft(String(Math.round(n)));
+                          }
+                        }}
+                        className="bg-bg border-border font-data"
+                      />
+                      {chip}
+                    </>
+                  )}
+                />
+              ) : (
+                <Input
+                  id="vuln-sla"
+                  type="text"
+                  inputMode="numeric"
+                  value={slaDraft}
+                  onChange={(e) => {
+                    slaOverriddenRef.current.add(severity);
+                    setSlaDraft(e.target.value);
+                  }}
+                  onBlur={() => {
+                    const n = Number(slaDraft);
+                    if (!Number.isFinite(n) || n < 1) {
+                      // Reset to severity default and treat as unmodified again.
+                      slaOverriddenRef.current.delete(severity);
+                      setSlaDraft(String(SEVERITY_DEFAULT_SLA[severity]));
+                    } else {
+                      setSlaDraft(String(Math.round(n)));
+                    }
+                  }}
+                  placeholder="e.g. 30"
+                  className="bg-bg border-border font-data"
+                />
+              )}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="vuln-owner" className="text-xs text-sub">
+                Owner (optional)
+              </Label>
+              <Input
+                id="vuln-owner"
+                value={owner}
+                onChange={(e) => setOwner(e.target.value)}
+                placeholder="Team or DRI"
+                className="bg-bg border-border"
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-3 space-y-1">
+              <Label htmlFor="vuln-description" className="text-xs text-sub">
+                Description (optional)
+              </Label>
+              <Textarea
+                id="vuln-description"
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Affected component, exploit details, observed impact..."
+                className="bg-bg border-border text-sm"
+              />
+            </div>
+            <div className="flex items-end">
+              <Button
+                onClick={addVuln}
+                className="gap-2 w-full bg-accent text-bg hover:bg-accent/90"
+              >
+                <Plus className="w-4 h-4" />
+                Add vuln
+              </Button>
+            </div>
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="vuln-owner" className="text-xs text-sub">
-              Owner (optional)
-            </Label>
-            <Input
-              id="vuln-owner"
-              value={owner}
-              onChange={(e) => setOwner(e.target.value)}
-              placeholder="Team or DRI"
-              className="bg-bg border-border"
-            />
-          </div>
-          <div className="sm:col-span-2 lg:col-span-3 space-y-1">
-            <Label htmlFor="vuln-description" className="text-xs text-sub">
-              Description (optional)
-            </Label>
-            <Textarea
-              id="vuln-description"
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Affected component, exploit details, observed impact..."
-              className="bg-bg border-border text-sm"
-            />
-          </div>
-          <div className="flex items-end">
-            <Button onClick={addVuln} className="gap-2 w-full bg-accent text-bg hover:bg-accent/90">
-              <Plus className="w-4 h-4" />
-              Add vuln
-            </Button>
-          </div>
-        </div>
+        </ReadyFieldset>
       </SectionCard>
 
       {chartData.length > 0 && (

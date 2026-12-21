@@ -369,7 +369,7 @@ export function RlhfLogClient() {
           )}
         </SectionCard>
 
-        <SectionCard title="Log pairwise comparison" icon={Plus}>
+        <SectionCard title="Log pairwise comparison" icon={Plus} gateUntilHydrated>
           <Textarea
             placeholder="Prompt"
             aria-label="Prompt"

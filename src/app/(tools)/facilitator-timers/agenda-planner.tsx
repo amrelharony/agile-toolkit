@@ -9,6 +9,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ResetButton } from "@/components/shared/reset-button";
 import { SectionCard } from "@/components/shared/section-card";
 import { agendaTask } from "@/lib/ai/tasks/facilitator-timers.lite";
@@ -207,193 +208,196 @@ export function AgendaPlanner({
         )
       }
     >
-      <div ref={rootRef} className="flex flex-col gap-4">
-        <Field
-          label="What is the meeting for?"
-          error={goal.trim() ? errors.goal : undefined}
-          required
-        >
-          {(p) => (
-            <Textarea
-              {...p}
-              rows={2}
-              maxLength={AGENDA_GOAL_MAX}
-              value={goal}
-              placeholder="Agree how we split the checkout rewrite into releases"
-              onChange={(e) => setGoal(e.target.value)}
-              onBlur={commit}
-            />
-          )}
-        </Field>
-        <Field
-          label="Minutes"
-          hint="5 to 480."
-          error={minutes.trim() ? errors.minutes : undefined}
-          required
-        >
-          {(p) => (
-            <Input
-              {...p}
-              type="number"
-              inputMode="numeric"
-              min={5}
-              max={480}
-              step={1}
-              value={minutes}
-              onChange={(e) => setMinutes(e.target.value)}
-              onBlur={commit}
-              className="max-w-[8rem] font-data"
-            />
-          )}
-        </Field>
-        <div ref={askRef}>
-          <AiButton
-            task={agendaTask}
-            input={() => ({ goal: goal.trim(), minutes: Number(minutes) })}
-            label="Ask Amr for an agenda"
-            fallbackLabel="Suggest from a template"
-            disabledReason={
-              full
-                ? FULL_TEXT
-                : request.ok
-                  ? null
-                  : "Say what the meeting is for and how many minutes it has first."
-            }
-            onResult={(data, meta) => {
-              if (!request.ok) return;
-              onRequest(request.values.goal, request.values.minutes);
-              setSuggested((cur) => ({
-                title: data.title,
-                items: fitToTotal(data.segments, request.values.minutes),
-                source: meta.source,
-                round: (cur?.round ?? 0) + 1,
-              }));
-            }}
-          />
-        </div>
-
-        {suggested && full && (
-          <p ref={fullRef} tabIndex={-1} className="text-sm text-sub focus:outline-none">
-            The draft is full: it holds up to {DRAFT_MAX_SEGMENTS} segments. Remove one to add the
-            rest of the suggestions.
-          </p>
-        )}
-        {suggested && (
-          // The whole list each time, so it keeps track of what was added
-          // itself. Hidden (not closed) while the draft is full, so what is
-          // left comes back as it was once there is room.
-          <div className={full ? "hidden" : undefined}>
-            <AiSuggestions
-              key={suggested.round}
-              items={suggested.items}
-              title={`Suggested: ${suggested.title}`}
-              source={suggested.source}
-              acceptLabel="Add"
-              render={(s) => ({
-                title: `${s.label} · ${minutesText(s.minutes)}`,
-                detail: s.hint || undefined,
-              })}
-              onAccept={(s) => addOne(s)}
-              onAcceptAll={addAll}
-              onDismiss={() => {
-                focusNext.current = "ask";
-                setSuggested(null);
+      {/* Disabled until hydration: text typed earlier would be lost. */}
+      <ReadyFieldset>
+        <div ref={rootRef} className="flex flex-col gap-4">
+          <Field
+            label="What is the meeting for?"
+            error={goal.trim() ? errors.goal : undefined}
+            required
+          >
+            {(p) => (
+              <Textarea
+                {...p}
+                rows={2}
+                maxLength={AGENDA_GOAL_MAX}
+                value={goal}
+                placeholder="Agree how we split the checkout rewrite into releases"
+                onChange={(e) => setGoal(e.target.value)}
+                onBlur={commit}
+              />
+            )}
+          </Field>
+          <Field
+            label="Minutes"
+            hint="5 to 480."
+            error={minutes.trim() ? errors.minutes : undefined}
+            required
+          >
+            {(p) => (
+              <Input
+                {...p}
+                type="number"
+                inputMode="numeric"
+                min={5}
+                max={480}
+                step={1}
+                value={minutes}
+                onChange={(e) => setMinutes(e.target.value)}
+                onBlur={commit}
+                className="max-w-[8rem] font-data"
+              />
+            )}
+          </Field>
+          <div ref={askRef}>
+            <AiButton
+              task={agendaTask}
+              input={() => ({ goal: goal.trim(), minutes: Number(minutes) })}
+              label="Ask Amr for an agenda"
+              fallbackLabel="Suggest from a template"
+              disabledReason={
+                full
+                  ? FULL_TEXT
+                  : request.ok
+                    ? null
+                    : "Say what the meeting is for and how many minutes it has first."
+              }
+              onResult={(data, meta) => {
+                if (!request.ok) return;
+                onRequest(request.values.goal, request.values.minutes);
+                setSuggested((cur) => ({
+                  title: data.title,
+                  items: fitToTotal(data.segments, request.values.minutes),
+                  source: meta.source,
+                  round: (cur?.round ?? 0) + 1,
+                }));
               }}
             />
           </div>
-        )}
 
-        {agenda.segments.length > 0 && (
-          <div className="flex flex-col gap-2">
-            <h3 className="text-sm font-medium text-text">
-              Your draft: {minutesText(total)}
-              {agenda.minutes && agenda.minutes !== total ? ` of ${agenda.minutes} planned` : ""}
-            </h3>
-            {nameForm.errors.total && (
-              <p className="text-xs text-danger" role="alert">
-                {nameForm.errors.total}
-              </p>
-            )}
-            <ol className="flex flex-col gap-1" aria-label="Agenda draft">
-              {agenda.segments.map((s, i) => (
-                // On a phone the move and remove buttons go under the label,
-                // so the label and its hint keep the row's width.
-                <li
-                  key={s.id}
-                  className="grid grid-cols-1 items-start gap-2 rounded-lg border border-border px-3 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto]"
-                >
-                  <span className="min-w-0">
-                    <span className="block break-words text-text">
-                      {i + 1}. {s.label}{" "}
-                      <span className="whitespace-nowrap font-data text-xs text-sub">
-                        {minutesText(s.minutes)}
+          {suggested && full && (
+            <p ref={fullRef} tabIndex={-1} className="text-sm text-sub focus:outline-none">
+              The draft is full: it holds up to {DRAFT_MAX_SEGMENTS} segments. Remove one to add the
+              rest of the suggestions.
+            </p>
+          )}
+          {suggested && (
+            // The whole list each time, so it keeps track of what was added
+            // itself. Hidden (not closed) while the draft is full, so what is
+            // left comes back as it was once there is room.
+            <div className={full ? "hidden" : undefined}>
+              <AiSuggestions
+                key={suggested.round}
+                items={suggested.items}
+                title={`Suggested: ${suggested.title}`}
+                source={suggested.source}
+                acceptLabel="Add"
+                render={(s) => ({
+                  title: `${s.label} · ${minutesText(s.minutes)}`,
+                  detail: s.hint || undefined,
+                })}
+                onAccept={(s) => addOne(s)}
+                onAcceptAll={addAll}
+                onDismiss={() => {
+                  focusNext.current = "ask";
+                  setSuggested(null);
+                }}
+              />
+            </div>
+          )}
+
+          {agenda.segments.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium text-text">
+                Your draft: {minutesText(total)}
+                {agenda.minutes && agenda.minutes !== total ? ` of ${agenda.minutes} planned` : ""}
+              </h3>
+              {nameForm.errors.total && (
+                <p className="text-xs text-danger" role="alert">
+                  {nameForm.errors.total}
+                </p>
+              )}
+              <ol className="flex flex-col gap-1" aria-label="Agenda draft">
+                {agenda.segments.map((s, i) => (
+                  // On a phone the move and remove buttons go under the label,
+                  // so the label and its hint keep the row's width.
+                  <li
+                    key={s.id}
+                    className="grid grid-cols-1 items-start gap-2 rounded-lg border border-border px-3 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto]"
+                  >
+                    <span className="min-w-0">
+                      <span className="block break-words text-text">
+                        {i + 1}. {s.label}{" "}
+                        <span className="whitespace-nowrap font-data text-xs text-sub">
+                          {minutesText(s.minutes)}
+                        </span>
                       </span>
+                      {s.hint && <span className="block text-xs text-sub">{s.hint}</span>}
                     </span>
-                    {s.hint && <span className="block text-xs text-sub">{s.hint}</span>}
-                  </span>
-                  <span className="flex items-center gap-1 justify-self-end">
-                    <IconButton
-                      label={`Move ${s.label} up`}
-                      icon={<ArrowUp className="h-4 w-4" aria-hidden="true" />}
-                      onClick={() => move(s, "up")}
-                      disabled={i === 0}
-                      data-draft={`${s.id}:up`}
-                    />
-                    <IconButton
-                      label={`Move ${s.label} down`}
-                      icon={<ArrowDown className="h-4 w-4" aria-hidden="true" />}
-                      onClick={() => move(s, "down")}
-                      disabled={i === agenda.segments.length - 1}
-                      data-draft={`${s.id}:down`}
-                    />
-                    <IconButton
-                      label={`Remove ${s.label}`}
-                      icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
-                      onClick={() => remove(s, i)}
-                      className="text-sub hover:text-danger"
-                      data-draft={`${s.id}:remove`}
-                    />
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <ItemForm
-              form={nameForm}
-              submitLabel="Save to the Ceremony Timer"
-              submitIcon={<Save aria-hidden="true" />}
-            >
-              <Field
-                label="Agenda name"
-                hint="It joins Your agendas in the Ceremony Timer."
-                error={nameForm.errors.name}
-                required
+                    <span className="flex items-center gap-1 justify-self-end">
+                      <IconButton
+                        label={`Move ${s.label} up`}
+                        icon={<ArrowUp className="h-4 w-4" aria-hidden="true" />}
+                        onClick={() => move(s, "up")}
+                        disabled={i === 0}
+                        data-draft={`${s.id}:up`}
+                      />
+                      <IconButton
+                        label={`Move ${s.label} down`}
+                        icon={<ArrowDown className="h-4 w-4" aria-hidden="true" />}
+                        onClick={() => move(s, "down")}
+                        disabled={i === agenda.segments.length - 1}
+                        data-draft={`${s.id}:down`}
+                      />
+                      <IconButton
+                        label={`Remove ${s.label}`}
+                        icon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
+                        onClick={() => remove(s, i)}
+                        className="text-sub hover:text-danger"
+                        data-draft={`${s.id}:remove`}
+                      />
+                    </span>
+                  </li>
+                ))}
+              </ol>
+              <ItemForm
+                form={nameForm}
+                submitLabel="Save to the Ceremony Timer"
+                submitIcon={<Save aria-hidden="true" />}
               >
-                {(p) => (
-                  <Input
-                    {...p}
-                    maxLength={AGENDA_NAME_MAX}
-                    value={nameForm.draft.name}
-                    placeholder={suggested?.title ?? "Release slicing workshop"}
-                    onChange={(e) => nameForm.update({ name: e.target.value })}
-                  />
-                )}
-              </Field>
-            </ItemForm>
-          </div>
-        )}
+                <Field
+                  label="Agenda name"
+                  hint="It joins Your agendas in the Ceremony Timer."
+                  error={nameForm.errors.name}
+                  required
+                >
+                  {(p) => (
+                    <Input
+                      {...p}
+                      maxLength={AGENDA_NAME_MAX}
+                      value={nameForm.draft.name}
+                      placeholder={suggested?.title ?? "Release slicing workshop"}
+                      onChange={(e) => nameForm.update({ name: e.target.value })}
+                    />
+                  )}
+                </Field>
+              </ItemForm>
+            </div>
+          )}
 
-        {saved && (
-          <p className="text-sm text-text" role="status">
-            Saved “{saved.name}” to the Ceremony Timer.{" "}
-            <Link
-              href={`/ceremony-timer?agenda=${saved.id}`}
-              className="font-medium text-accent underline underline-offset-2"
-            >
-              Run it in the Ceremony Timer
-            </Link>
-          </p>
-        )}
-      </div>
+          {saved && (
+            <p className="text-sm text-text" role="status">
+              Saved “{saved.name}” to the Ceremony Timer.{" "}
+              <Link
+                href={`/ceremony-timer?agenda=${saved.id}`}
+                className="font-medium text-accent underline underline-offset-2"
+              >
+                Run it in the Ceremony Timer
+              </Link>
+            </p>
+          )}
+        </div>
+      </ReadyFieldset>
     </SectionCard>
   );
 }

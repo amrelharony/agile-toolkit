@@ -9,6 +9,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
@@ -469,18 +470,21 @@ export function SixHatsClient() {
 
         {(firstRun || mode === "new") && (
           <SectionCard title="Start a session" icon={Plus}>
-            <SessionForm
-              autoFocus={!firstRun}
-              onSave={start}
-              onCancel={
-                firstRun
-                  ? undefined
-                  : () => {
-                      setMode("view");
-                      focusSoon('[data-focus="new-session"]');
-                    }
-              }
-            />
+            {/* Disabled until hydration: text typed earlier would be lost. */}
+            <ReadyFieldset>
+              <SessionForm
+                autoFocus={!firstRun}
+                onSave={start}
+                onCancel={
+                  firstRun
+                    ? undefined
+                    : () => {
+                        setMode("view");
+                        focusSoon('[data-focus="new-session"]');
+                      }
+                }
+              />
+            </ReadyFieldset>
           </SectionCard>
         )}
 

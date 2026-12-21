@@ -7,6 +7,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -249,56 +250,59 @@ export function PolarityMapClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="New polarity" icon={Plus}>
-          <Input
-            placeholder="Polarity title (e.g. Autonomy ↔ Standardisation)"
-            aria-label="Polarity title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            {...flag(!title.trim())}
-          />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
             <Input
-              placeholder="Left pole label"
-              aria-label="Left pole label"
-              value={leftLabel}
-              onChange={(e) => setLeftLabel(e.target.value)}
-              {...flag(!leftLabel.trim())}
+              placeholder="Polarity title (e.g. Autonomy ↔ Standardisation)"
+              aria-label="Polarity title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              {...flag(!title.trim())}
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+              <Input
+                placeholder="Left pole label"
+                aria-label="Left pole label"
+                value={leftLabel}
+                onChange={(e) => setLeftLabel(e.target.value)}
+                {...flag(!leftLabel.trim())}
+              />
+              <Input
+                placeholder="Right pole label"
+                aria-label="Right pole label"
+                value={rightLabel}
+                onChange={(e) => setRightLabel(e.target.value)}
+                {...flag(!rightLabel.trim())}
+              />
+            </div>
+            <Input
+              placeholder="Greater purpose (above both poles)"
+              aria-label="Greater purpose (above both poles)"
+              value={greater}
+              onChange={(e) => setGreater(e.target.value)}
+              className="mt-2"
             />
             <Input
-              placeholder="Right pole label"
-              aria-label="Right pole label"
-              value={rightLabel}
-              onChange={(e) => setRightLabel(e.target.value)}
-              {...flag(!rightLabel.trim())}
+              placeholder="Deeper fear (below both poles)"
+              aria-label="Deeper fear (below both poles)"
+              value={deeper}
+              onChange={(e) => setDeeper(e.target.value)}
+              className="mt-2"
             />
-          </div>
-          <Input
-            placeholder="Greater purpose (above both poles)"
-            aria-label="Greater purpose (above both poles)"
-            value={greater}
-            onChange={(e) => setGreater(e.target.value)}
-            className="mt-2"
-          />
-          <Input
-            placeholder="Deeper fear (below both poles)"
-            aria-label="Deeper fear (below both poles)"
-            value={deeper}
-            onChange={(e) => setDeeper(e.target.value)}
-            className="mt-2"
-          />
-          {showError && (
-            <p id={errorId} role="alert" className="mt-2 text-xs text-danger">
-              Enter{" "}
-              {missing.length === 1
-                ? missing[0]
-                : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`}{" "}
-              to create the polarity.
-            </p>
-          )}
-          <Button onClick={add} className="mt-3 gap-1">
-            <Plus className="w-4 h-4" />
-            Create polarity
-          </Button>
+            {showError && (
+              <p id={errorId} role="alert" className="mt-2 text-xs text-danger">
+                Enter{" "}
+                {missing.length === 1
+                  ? missing[0]
+                  : `${missing.slice(0, -1).join(", ")} and ${missing[missing.length - 1]}`}{" "}
+                to create the polarity.
+              </p>
+            )}
+            <Button onClick={add} className="mt-3 gap-1">
+              <Plus className="w-4 h-4" />
+              Create polarity
+            </Button>
+          </ReadyFieldset>
         </SectionCard>
 
         {polarities.map((pol) => {

@@ -10,6 +10,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -498,89 +499,92 @@ export function IncidentCommanderClient() {
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
         <SectionCard title="Declare an incident" icon={Plus} titleSize="lg">
-          <div className="space-y-3">
-            <div>
-              <Label htmlFor="ic-title" className="text-xs text-sub">
-                Title
-              </Label>
-              <Input
-                id="ic-title"
-                value={draft.title}
-                onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") addIncident();
-                }}
-                placeholder="e.g. Checkout 500s spiking"
-                className="bg-surface border-border"
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="space-y-3">
               <div>
-                <Label htmlFor="ic-sev" className="text-xs text-sub">
-                  Severity
-                </Label>
-                <Select
-                  value={draft.severity}
-                  onValueChange={(v) => setDraft((d) => ({ ...d, severity: v as Severity }))}
-                >
-                  <SelectTrigger id="ic-sev" className="bg-surface border-border">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(SEVERITY_LABEL) as Severity[]).map((s) => (
-                      <SelectItem key={s} value={s}>
-                        {SEVERITY_LABEL[s]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="ic-cmd" className="text-xs text-sub">
-                  Commander
+                <Label htmlFor="ic-title" className="text-xs text-sub">
+                  Title
                 </Label>
                 <Input
-                  id="ic-cmd"
-                  value={draft.commander}
-                  onChange={(e) => setDraft((d) => ({ ...d, commander: e.target.value }))}
-                  placeholder="optional"
+                  id="ic-title"
+                  value={draft.title}
+                  onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") addIncident();
+                  }}
+                  placeholder="e.g. Checkout 500s spiking"
                   className="bg-surface border-border"
                 />
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <Label htmlFor="ic-sev" className="text-xs text-sub">
+                    Severity
+                  </Label>
+                  <Select
+                    value={draft.severity}
+                    onValueChange={(v) => setDraft((d) => ({ ...d, severity: v as Severity }))}
+                  >
+                    <SelectTrigger id="ic-sev" className="bg-surface border-border">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(Object.keys(SEVERITY_LABEL) as Severity[]).map((s) => (
+                        <SelectItem key={s} value={s}>
+                          {SEVERITY_LABEL[s]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="ic-cmd" className="text-xs text-sub">
+                    Commander
+                  </Label>
+                  <Input
+                    id="ic-cmd"
+                    value={draft.commander}
+                    onChange={(e) => setDraft((d) => ({ ...d, commander: e.target.value }))}
+                    placeholder="optional"
+                    className="bg-surface border-border"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="ic-scribe" className="text-xs text-sub">
+                    Scribe
+                  </Label>
+                  <Input
+                    id="ic-scribe"
+                    value={draft.scribe}
+                    onChange={(e) => setDraft((d) => ({ ...d, scribe: e.target.value }))}
+                    placeholder="optional"
+                    className="bg-surface border-border"
+                  />
+                </div>
+              </div>
               <div>
-                <Label htmlFor="ic-scribe" className="text-xs text-sub">
-                  Scribe
+                <Label htmlFor="ic-desc" className="text-xs text-sub">
+                  Description (optional)
                 </Label>
-                <Input
-                  id="ic-scribe"
-                  value={draft.scribe}
-                  onChange={(e) => setDraft((d) => ({ ...d, scribe: e.target.value }))}
-                  placeholder="optional"
-                  className="bg-surface border-border"
+                <Textarea
+                  id="ic-desc"
+                  value={draft.description}
+                  onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+                  rows={2}
+                  placeholder="What's the user-visible symptom? Any blast-radius hints?"
+                  className="bg-surface border-border resize-none text-xs"
                 />
               </div>
+              <Button
+                onClick={addIncident}
+                className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
+              >
+                <Siren className="w-4 h-4" aria-hidden="true" />
+                Declare incident
+              </Button>
             </div>
-            <div>
-              <Label htmlFor="ic-desc" className="text-xs text-sub">
-                Description (optional)
-              </Label>
-              <Textarea
-                id="ic-desc"
-                value={draft.description}
-                onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-                rows={2}
-                placeholder="What's the user-visible symptom? Any blast-radius hints?"
-                className="bg-surface border-border resize-none text-xs"
-              />
-            </div>
-            <Button
-              onClick={addIncident}
-              className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
-            >
-              <Siren className="w-4 h-4" aria-hidden="true" />
-              Declare incident
-            </Button>
-          </div>
+          </ReadyFieldset>
         </SectionCard>
 
         <SectionCard title="Severity matrix" icon={ShieldAlert} titleSize="lg">

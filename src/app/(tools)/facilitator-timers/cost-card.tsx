@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ResetButton } from "@/components/shared/reset-button";
 import { SectionCard } from "@/components/shared/section-card";
 import {
@@ -211,73 +212,76 @@ function CostForm({
     onSave: (v) => onSave(v),
     resetOnSave: false,
   });
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel={resume ? "Save and carry on" : "Start the ticker"}
-      submitIcon={<Play aria-hidden="true" />}
-      onCancel={onCancel}
-      footer={
-        rosterCount > 0 && (
-          <Button
-            type="button"
-            variant="toolkit"
-            className="gap-1.5"
-            onClick={() => form.update({ attendees: String(rosterCount) })}
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel={resume ? "Save and carry on" : "Start the ticker"}
+        submitIcon={<Play aria-hidden="true" />}
+        onCancel={onCancel}
+        footer={
+          rosterCount > 0 && (
+            <Button
+              type="button"
+              variant="toolkit"
+              className="gap-1.5"
+              onClick={() => form.update({ attendees: String(rosterCount) })}
+            >
+              <Users className="h-4 w-4" aria-hidden="true" />
+              Count the team ({rosterCount})
+            </Button>
+          )
+        }
+      >
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="People" error={form.errors.attendees} required>
+            {(p) => (
+              <Input
+                {...p}
+                type="number"
+                inputMode="numeric"
+                min={LIMITS.attendees.min}
+                max={LIMITS.attendees.max}
+                step={1}
+                value={form.draft.attendees}
+                onChange={(e) => form.update({ attendees: e.target.value })}
+                className="font-data"
+              />
+            )}
+          </Field>
+          <Field
+            label="Rough hourly rate"
+            hint="An average per person, a round figure."
+            error={form.errors.hourlyRate}
+            required
           >
-            <Users className="h-4 w-4" aria-hidden="true" />
-            Count the team ({rosterCount})
-          </Button>
-        )
-      }
-    >
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Field label="People" error={form.errors.attendees} required>
-          {(p) => (
-            <Input
-              {...p}
-              type="number"
-              inputMode="numeric"
-              min={LIMITS.attendees.min}
-              max={LIMITS.attendees.max}
-              step={1}
-              value={form.draft.attendees}
-              onChange={(e) => form.update({ attendees: e.target.value })}
-              className="font-data"
-            />
-          )}
-        </Field>
-        <Field
-          label="Rough hourly rate"
-          hint="An average per person, a round figure."
-          error={form.errors.hourlyRate}
-          required
-        >
-          {(p) => (
-            <Input
-              {...p}
-              type="number"
-              inputMode="decimal"
-              min={0}
-              step="any"
-              value={form.draft.hourlyRate}
-              onChange={(e) => form.update({ hourlyRate: e.target.value })}
-              className="font-data"
-            />
-          )}
-        </Field>
-        <Field label="Currency" hint="A code such as EUR." error={form.errors.currency} required>
-          {(p) => (
-            <Input
-              {...p}
-              value={form.draft.currency}
-              maxLength={8}
-              autoComplete="off"
-              onChange={(e) => form.update({ currency: e.target.value })}
-            />
-          )}
-        </Field>
-      </div>
-    </ItemForm>
+            {(p) => (
+              <Input
+                {...p}
+                type="number"
+                inputMode="decimal"
+                min={0}
+                step="any"
+                value={form.draft.hourlyRate}
+                onChange={(e) => form.update({ hourlyRate: e.target.value })}
+                className="font-data"
+              />
+            )}
+          </Field>
+          <Field label="Currency" hint="A code such as EUR." error={form.errors.currency} required>
+            {(p) => (
+              <Input
+                {...p}
+                value={form.draft.currency}
+                maxLength={8}
+                autoComplete="off"
+                onChange={(e) => form.update({ currency: e.target.value })}
+              />
+            )}
+          </Field>
+        </div>
+      </ItemForm>
+    </ReadyFieldset>
   );
 }

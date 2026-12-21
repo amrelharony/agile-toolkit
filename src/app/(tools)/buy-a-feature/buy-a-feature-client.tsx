@@ -22,6 +22,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { OnSearchParams, dropSearchParams } from "@/components/shared/on-search-params";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Button } from "@/components/ui/button";
@@ -888,15 +889,18 @@ export function BuyAFeatureClient({
               are kept, never anyone&apos;s split. A feature can&apos;t take more than it needs: the
               rest goes back to the pool.
             </p>
-            <DayField
-              label="Round held on"
-              value={roundDay}
-              max={today}
-              problem={(d) => roundDayProblem(d, today, lastRoundDay)}
-              onChange={setRoundDay}
-              hint={roundDay !== today ? "Backdated" : "Paper rounds can be backdated."}
-              disabled={preview}
-            />
+            {/* Disabled until hydration: text typed earlier would be lost. */}
+            <ReadyFieldset>
+              <DayField
+                label="Round held on"
+                value={roundDay}
+                max={today}
+                problem={(d) => roundDayProblem(d, today, lastRoundDay)}
+                onChange={setRoundDay}
+                hint={roundDay !== today ? "Backdated" : "Paper rounds can be backdated."}
+                disabled={preview}
+              />
+            </ReadyFieldset>
             {held.stale && (
               <div
                 role="status"

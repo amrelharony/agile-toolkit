@@ -296,7 +296,7 @@ export function HitlQualityClient() {
           )}
         </SectionCard>
 
-        <SectionCard title="Log review" icon={Plus}>
+        <SectionCard title="Log review" icon={Plus} gateUntilHydrated>
           <div ref={formRef} className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <div className="min-w-0">
               <Input

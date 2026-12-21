@@ -4,6 +4,7 @@ import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 
 import Link from "@/components/motion/transition-link";
 import { ArrowUpRight, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { useHydrated } from "@/hooks/use-hydrated";
 import type { ToolDefinition } from "@/lib/constants/tools";
 import { isShelved } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
@@ -58,6 +59,7 @@ function ResultLink({
  */
 export function HomeSearch() {
   const [query, setQuery] = useState("");
+  const hydrated = useHydrated(); // Text typed before hydration would be lost.
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   function resetSearch() {
@@ -136,6 +138,7 @@ export function HomeSearch() {
         type="search"
         enterKeyHint="search"
         value={query}
+        disabled={!hydrated}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Search tools, e.g. retro"
         className="pl-11 pr-12"

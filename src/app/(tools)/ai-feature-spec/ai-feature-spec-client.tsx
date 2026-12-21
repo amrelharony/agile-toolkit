@@ -7,6 +7,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -227,17 +228,20 @@ export function AIFeatureSpecClient() {
             </>
           }
         >
-          <div className="space-y-3">
-            {FIELDS.map((f) => (
-              <SpecField
-                key={f.key}
-                field={f}
-                value={(spec as unknown as Record<string, string>)[f.key]}
-                onChange={(v) => set(f.key, v)}
-                onCommit={() => log(AI_FEATURE_SPEC_ACTIONS.SECTION_UPDATED, { section: f.key })}
-              />
-            ))}
-          </div>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="space-y-3">
+              {FIELDS.map((f) => (
+                <SpecField
+                  key={f.key}
+                  field={f}
+                  value={(spec as unknown as Record<string, string>)[f.key]}
+                  onChange={(v) => set(f.key, v)}
+                  onCommit={() => log(AI_FEATURE_SPEC_ACTIONS.SECTION_UPDATED, { section: f.key })}
+                />
+              ))}
+            </div>
+          </ReadyFieldset>
         </SectionCard>
       </div>
     </ToolPageWrapper>

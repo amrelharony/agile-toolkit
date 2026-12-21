@@ -572,7 +572,7 @@ export function SloBuilderClient() {
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <SectionCard title="Define an SLO" icon={Plus} titleSize="lg">
+        <SectionCard title="Define an SLO" icon={Plus} titleSize="lg" gateUntilHydrated>
           <div className="space-y-3">
             <div>
               <Label htmlFor="slo-name" className="text-xs text-sub">

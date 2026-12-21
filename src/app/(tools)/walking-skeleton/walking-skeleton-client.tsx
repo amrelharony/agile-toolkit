@@ -23,6 +23,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ResetButton } from "@/components/shared/reset-button";
 import { BlurTextarea } from "@/components/shared/blur-fields";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import {
@@ -221,13 +222,16 @@ export function WalkingSkeletonClient() {
         {hasExample && <ExampleNotice onClear={clearExample} />}
 
         <SectionCard title="Goal">
-          <BlurTextarea
-            placeholder="What's the smallest end-to-end happy path you can ship?"
-            aria-label="Walking skeleton goal"
-            value={goal}
-            onCommit={setGoal}
-            rows={2}
-          />
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <BlurTextarea
+              placeholder="What's the smallest end-to-end happy path you can ship?"
+              aria-label="Walking skeleton goal"
+              value={goal}
+              onCommit={setGoal}
+              rows={2}
+            />
+          </ReadyFieldset>
         </SectionCard>
 
         <SectionCard title="Add step" icon={Plus}>

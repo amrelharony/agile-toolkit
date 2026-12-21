@@ -287,7 +287,7 @@ export function SpacePulseClient() {
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <SectionCard title="Log a quarterly pulse" icon={Plus} titleSize="lg">
+        <SectionCard title="Log a quarterly pulse" icon={Plus} titleSize="lg" gateUntilHydrated>
           <div className="space-y-4">
             <QuarterPicker
               label="Quarter"

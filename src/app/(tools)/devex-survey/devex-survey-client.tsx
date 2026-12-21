@@ -295,7 +295,7 @@ export function DevexSurveyClient() {
       </KpiGrid>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <SectionCard title="Log a response" icon={Plus} titleSize="lg">
+        <SectionCard title="Log a response" icon={Plus} titleSize="lg" gateUntilHydrated>
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
 import { isValidScore, type SurveyKind } from "@/lib/nps/score";
 import { NPS_TAG_LIMIT, NPS_TAG_MAX_LENGTH } from "@/lib/stores/workspace-types";
@@ -102,121 +103,125 @@ export function ResponseForm({
   const steps = draft.kind === "csat" ? CSAT_STEPS : NPS_STEPS;
   // The stored score stays on offer only on its own survey's scale.
   const custom = draft.kind !== null && draft.kind === keepKind ? keepScore : undefined;
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel={submitLabel}
-      submitIcon={
-        onCancel ? (
-          <Check className="h-4 w-4" aria-hidden="true" />
-        ) : (
-          <Plus className="h-4 w-4" aria-hidden="true" />
-        )
-      }
-      onCancel={onCancel}
-    >
-      <div className="flex flex-wrap items-start gap-4">
-        <div
-          className="flex min-w-0 flex-col gap-1.5"
-          data-scale-invalid={errors.kind ? "true" : undefined}
-        >
-          <span className="text-sm text-text" aria-hidden="true">
-            Survey<span className="ml-0.5 text-danger">*</span>
-          </span>
-          <ToggleGroup
-            label="Survey"
-            options={KINDS}
-            value={draft.kind}
-            onValueChange={(kind) =>
-              update({
-                kind,
-                score: draft.score !== null && isValidScore(kind, draft.score) ? draft.score : null,
-              })
-            }
-            aria-describedby={errors.kind ? kindErrorId : undefined}
-          />
-          {errors.kind && (
-            <p id={kindErrorId} className="text-xs text-danger" role="alert">
-              {errors.kind}
-            </p>
-          )}
-        </div>
-        <Field label="Day" error={errors.date} required className="w-44">
-          {(props) => (
-            <Input
-              {...props}
-              type="date"
-              max={today}
-              value={draft.date}
-              onChange={(e) => update({ date: e.target.value })}
-            />
-          )}
-        </Field>
-      </div>
-      {draft.kind ? (
-        <ScalePicker
-          label="Score"
-          steps={steps}
-          value={draft.score}
-          custom={custom}
-          onValueChange={(score) => update({ score })}
-          hint={
-            draft.kind === "nps"
-              ? "9–10 promoter, 7–8 passive, 0–6 detractor."
-              : "4–5 satisfied, 3 neutral, 1–2 dissatisfied."
-          }
-          error={errors.score}
-          size="sm"
-          optionsClassName={draft.kind === "nps" ? "grid grid-cols-6 sm:inline-flex" : undefined}
-        />
-      ) : (
-        <p className="text-xs text-sub" data-scale-invalid={errors.score ? "true" : undefined}>
-          Pick the survey to see its scale.
-          {errors.score && (
-            <span className="ml-1 text-danger" role="alert">
-              {errors.score}
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel={submitLabel}
+        submitIcon={
+          onCancel ? (
+            <Check className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          )
+        }
+        onCancel={onCancel}
+      >
+        <div className="flex flex-wrap items-start gap-4">
+          <div
+            className="flex min-w-0 flex-col gap-1.5"
+            data-scale-invalid={errors.kind ? "true" : undefined}
+          >
+            <span className="text-sm text-text" aria-hidden="true">
+              Survey<span className="ml-0.5 text-danger">*</span>
             </span>
-          )}
-        </p>
-      )}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[14rem_minmax(0,1fr)]">
-        <Field label="Respondent" hint="A name or email (optional)" error={errors.respondent}>
-          {(props) => (
-            <Input
-              {...props}
-              value={draft.respondent}
-              maxLength={RESPONDENT_MAX}
-              onChange={(e) => update({ respondent: e.target.value })}
+            <ToggleGroup
+              label="Survey"
+              options={KINDS}
+              value={draft.kind}
+              onValueChange={(kind) =>
+                update({
+                  kind,
+                  score:
+                    draft.score !== null && isValidScore(kind, draft.score) ? draft.score : null,
+                })
+              }
+              aria-describedby={errors.kind ? kindErrorId : undefined}
             />
-          )}
-        </Field>
-        <Field
-          label="Tags"
-          hint={`Themes, comma-separated: checkout, pricing (up to ${NPS_TAG_LIMIT}, ${NPS_TAG_MAX_LENGTH} characters each).`}
-          error={errors.tags}
-        >
-          {(props) => (
-            <Input
-              {...props}
-              value={draft.tags}
-              onChange={(e) => update({ tags: e.target.value })}
-            />
-          )}
-        </Field>
-      </div>
-      <Field label="Verbatim" error={errors.verbatim}>
-        {(props) => (
-          <Textarea
-            {...props}
-            rows={2}
-            value={draft.verbatim}
-            maxLength={VERBATIM_MAX}
-            onChange={(e) => update({ verbatim: e.target.value })}
-            placeholder="What the customer wrote (optional)"
-            className="resize-none"
+            {errors.kind && (
+              <p id={kindErrorId} className="text-xs text-danger" role="alert">
+                {errors.kind}
+              </p>
+            )}
+          </div>
+          <Field label="Day" error={errors.date} required className="w-44">
+            {(props) => (
+              <Input
+                {...props}
+                type="date"
+                max={today}
+                value={draft.date}
+                onChange={(e) => update({ date: e.target.value })}
+              />
+            )}
+          </Field>
+        </div>
+        {draft.kind ? (
+          <ScalePicker
+            label="Score"
+            steps={steps}
+            value={draft.score}
+            custom={custom}
+            onValueChange={(score) => update({ score })}
+            hint={
+              draft.kind === "nps"
+                ? "9–10 promoter, 7–8 passive, 0–6 detractor."
+                : "4–5 satisfied, 3 neutral, 1–2 dissatisfied."
+            }
+            error={errors.score}
+            size="sm"
+            optionsClassName={draft.kind === "nps" ? "grid grid-cols-6 sm:inline-flex" : undefined}
           />
+        ) : (
+          <p className="text-xs text-sub" data-scale-invalid={errors.score ? "true" : undefined}>
+            Pick the survey to see its scale.
+            {errors.score && (
+              <span className="ml-1 text-danger" role="alert">
+                {errors.score}
+              </span>
+            )}
+          </p>
         )}
-      </Field>
-    </ItemForm>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[14rem_minmax(0,1fr)]">
+          <Field label="Respondent" hint="A name or email (optional)" error={errors.respondent}>
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.respondent}
+                maxLength={RESPONDENT_MAX}
+                onChange={(e) => update({ respondent: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field
+            label="Tags"
+            hint={`Themes, comma-separated: checkout, pricing (up to ${NPS_TAG_LIMIT}, ${NPS_TAG_MAX_LENGTH} characters each).`}
+            error={errors.tags}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.tags}
+                onChange={(e) => update({ tags: e.target.value })}
+              />
+            )}
+          </Field>
+        </div>
+        <Field label="Verbatim" error={errors.verbatim}>
+          {(props) => (
+            <Textarea
+              {...props}
+              rows={2}
+              value={draft.verbatim}
+              maxLength={VERBATIM_MAX}
+              onChange={(e) => update({ verbatim: e.target.value })}
+              placeholder="What the customer wrote (optional)"
+              className="resize-none"
+            />
+          )}
+        </Field>
+      </ItemForm>
+    </ReadyFieldset>
   );
 }

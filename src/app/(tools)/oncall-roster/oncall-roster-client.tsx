@@ -10,6 +10,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -623,16 +624,19 @@ export function OncallRosterClient() {
 
       <SectionCard title="Capacity expectation" icon={Phone} titleSize="lg" className="mb-6">
         <div className="grid grid-cols-1 sm:grid-cols-[260px_1fr] gap-4 items-start">
-          <div>
-            <Label htmlFor="oncall-expected-pages" className="text-xs text-sub mb-1 block">
-              Expected pages per week
-            </Label>
-            <ExpectedPagesInput
-              id="oncall-expected-pages"
-              value={state.expectedPagesPerWeek}
-              commit={(next) => setState((s) => ({ ...s, expectedPagesPerWeek: next }))}
-            />
-          </div>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div>
+              <Label htmlFor="oncall-expected-pages" className="text-xs text-sub mb-1 block">
+                Expected pages per week
+              </Label>
+              <ExpectedPagesInput
+                id="oncall-expected-pages"
+                value={state.expectedPagesPerWeek}
+                commit={(next) => setState((s) => ({ ...s, expectedPagesPerWeek: next }))}
+              />
+            </div>
+          </ReadyFieldset>
           <p className="text-xs text-sub max-w-prose">
             The team&apos;s expected paging load. Used as a baseline for the capacity-planning
             conversation; the predictor seeds a default if you haven&apos;t set one.
@@ -684,65 +688,68 @@ export function OncallRosterClient() {
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
         <SectionCard title="Add shift" icon={Plus} titleSize="lg">
-          <div className="space-y-3">
-            <div>
-              <Label htmlFor="oc-person" className="text-xs text-sub">
-                Person
-              </Label>
-              <Input
-                id="oc-person"
-                value={shiftDraft.person}
-                onChange={(e) => setShiftDraft((d) => ({ ...d, person: e.target.value }))}
-                placeholder="e.g. @aalvarez"
-                className="bg-surface border-border"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="space-y-3">
               <div>
-                <Label htmlFor="oc-start" className="text-xs text-sub">
-                  Start date
+                <Label htmlFor="oc-person" className="text-xs text-sub">
+                  Person
                 </Label>
                 <Input
-                  id="oc-start"
-                  type="date"
-                  value={shiftDraft.startDate}
-                  onChange={(e) => setShiftDraft((d) => ({ ...d, startDate: e.target.value }))}
-                  className="bg-surface border-border font-data"
+                  id="oc-person"
+                  value={shiftDraft.person}
+                  onChange={(e) => setShiftDraft((d) => ({ ...d, person: e.target.value }))}
+                  placeholder="e.g. @aalvarez"
+                  className="bg-surface border-border"
                 />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="oc-start" className="text-xs text-sub">
+                    Start date
+                  </Label>
+                  <Input
+                    id="oc-start"
+                    type="date"
+                    value={shiftDraft.startDate}
+                    onChange={(e) => setShiftDraft((d) => ({ ...d, startDate: e.target.value }))}
+                    className="bg-surface border-border font-data"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="oc-end" className="text-xs text-sub">
+                    End date
+                  </Label>
+                  <Input
+                    id="oc-end"
+                    type="date"
+                    value={shiftDraft.endDate}
+                    onChange={(e) => setShiftDraft((d) => ({ ...d, endDate: e.target.value }))}
+                    className="bg-surface border-border font-data"
+                  />
+                </div>
               </div>
               <div>
-                <Label htmlFor="oc-end" className="text-xs text-sub">
-                  End date
+                <Label htmlFor="oc-shift-desc" className="text-xs text-sub">
+                  Description (optional)
                 </Label>
-                <Input
-                  id="oc-end"
-                  type="date"
-                  value={shiftDraft.endDate}
-                  onChange={(e) => setShiftDraft((d) => ({ ...d, endDate: e.target.value }))}
-                  className="bg-surface border-border font-data"
+                <Textarea
+                  id="oc-shift-desc"
+                  value={shiftDraft.description}
+                  onChange={(e) => setShiftDraft((d) => ({ ...d, description: e.target.value }))}
+                  placeholder="Notes about this shift (handover, expected events…)"
+                  rows={2}
+                  className="bg-surface border-border resize-none text-xs"
                 />
               </div>
+              <Button
+                onClick={addShift}
+                className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" /> Add shift
+              </Button>
             </div>
-            <div>
-              <Label htmlFor="oc-shift-desc" className="text-xs text-sub">
-                Description (optional)
-              </Label>
-              <Textarea
-                id="oc-shift-desc"
-                value={shiftDraft.description}
-                onChange={(e) => setShiftDraft((d) => ({ ...d, description: e.target.value }))}
-                placeholder="Notes about this shift (handover, expected events…)"
-                rows={2}
-                className="bg-surface border-border resize-none text-xs"
-              />
-            </div>
-            <Button
-              onClick={addShift}
-              className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" /> Add shift
-            </Button>
-          </div>
+          </ReadyFieldset>
         </SectionCard>
 
         <SectionCard title="Log a page" icon={Phone} titleSize="lg">

@@ -6,6 +6,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { PersonPicker } from "@/components/team/person-picker";
 import { findRosterMember, nameKey, useTeamRoster } from "@/lib/team/use-team-roster";
 import type { Validation } from "@/lib/utils/form";
@@ -102,67 +103,70 @@ export function PersonForm({
     const member = findRosterMember(roster, name);
     update(member?.role && !draft.role.trim() ? { name, role: member.role } : { name });
   };
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel={submitLabel}
-      submitIcon={onCancel ? undefined : <UserPlus className="h-4 w-4" aria-hidden="true" />}
-      onCancel={onCancel}
-    >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_11rem]">
-        <PersonPicker
-          label="Name"
-          required
-          value={draft.name}
-          onChange={pickName}
-          error={errors.name}
-          placeholder="Jane Doe"
-          offerAddToRoster={offerAddToRoster}
-        />
-        <Field label="Role">
-          {(props) => (
-            <Input
-              {...props}
-              value={draft.role}
-              maxLength={NAME_MAX}
-              onChange={(e) => update({ role: e.target.value })}
-              placeholder="Software Engineer"
-            />
-          )}
-        </Field>
-        <Field label="Start date" required error={errors.startDate}>
-          {(props) => (
-            <Input
-              {...props}
-              type="date"
-              value={draft.startDate}
-              onChange={(e) => update({ startDate: e.target.value })}
-            />
-          )}
-        </Field>
-      </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <PersonPicker
-          label="Buddy (optional)"
-          value={draft.buddy}
-          onChange={(buddy) => update({ buddy })}
-          error={errors.buddy}
-          placeholder="Who shows them around"
-          offerAddToRoster={offerAddToRoster}
-        />
-        <Field label="Description (optional)">
-          {(props) => (
-            <Textarea
-              {...props}
-              value={draft.description}
-              onChange={(e) => update({ description: e.target.value })}
-              placeholder="Team, focus area, anything to remember"
-              rows={2}
-              className="resize-none text-xs"
-            />
-          )}
-        </Field>
-      </div>
-    </ItemForm>
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel={submitLabel}
+        submitIcon={onCancel ? undefined : <UserPlus className="h-4 w-4" aria-hidden="true" />}
+        onCancel={onCancel}
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_11rem]">
+          <PersonPicker
+            label="Name"
+            required
+            value={draft.name}
+            onChange={pickName}
+            error={errors.name}
+            placeholder="Jane Doe"
+            offerAddToRoster={offerAddToRoster}
+          />
+          <Field label="Role">
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.role}
+                maxLength={NAME_MAX}
+                onChange={(e) => update({ role: e.target.value })}
+                placeholder="Software Engineer"
+              />
+            )}
+          </Field>
+          <Field label="Start date" required error={errors.startDate}>
+            {(props) => (
+              <Input
+                {...props}
+                type="date"
+                value={draft.startDate}
+                onChange={(e) => update({ startDate: e.target.value })}
+              />
+            )}
+          </Field>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <PersonPicker
+            label="Buddy (optional)"
+            value={draft.buddy}
+            onChange={(buddy) => update({ buddy })}
+            error={errors.buddy}
+            placeholder="Who shows them around"
+            offerAddToRoster={offerAddToRoster}
+          />
+          <Field label="Description (optional)">
+            {(props) => (
+              <Textarea
+                {...props}
+                value={draft.description}
+                onChange={(e) => update({ description: e.target.value })}
+                placeholder="Team, focus area, anything to remember"
+                rows={2}
+                className="resize-none text-xs"
+              />
+            )}
+          </Field>
+        </div>
+      </ItemForm>
+    </ReadyFieldset>
   );
 }

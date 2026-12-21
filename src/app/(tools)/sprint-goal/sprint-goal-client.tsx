@@ -23,6 +23,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { BlurTextarea } from "@/components/shared/blur-fields";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import {
   ChevronRight,
   ChevronLeft,
@@ -769,14 +770,17 @@ export function SprintGoalClient() {
                         </Button>
                       )}
                     </ProductGoalLine>
-                    <BlurTextarea
-                      id={objectiveId}
-                      aria-label="Business objective"
-                      placeholder="e.g., Increase user retention by streamlining the onboarding experience..."
-                      value={businessObjective}
-                      onCommit={setBusinessObjective}
-                      className="min-h-[120px] bg-card border-border text-text placeholder:text-sub focus:border-accent-cyan/50 focus:ring-accent-cyan/20"
-                    />
+                    {/* Disabled until hydration: text typed earlier would be lost. */}
+                    <ReadyFieldset>
+                      <BlurTextarea
+                        id={objectiveId}
+                        aria-label="Business objective"
+                        placeholder="e.g., Increase user retention by streamlining the onboarding experience..."
+                        value={businessObjective}
+                        onCommit={setBusinessObjective}
+                        className="min-h-[120px] bg-card border-border text-text placeholder:text-sub focus:border-accent-cyan/50 focus:ring-accent-cyan/20"
+                      />
+                    </ReadyFieldset>
                   </motion.div>
                 </AnimatePresence>
               </TabsContent>

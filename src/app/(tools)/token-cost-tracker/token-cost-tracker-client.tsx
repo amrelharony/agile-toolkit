@@ -397,7 +397,7 @@ export function TokenCostTrackerClient() {
           </span>
         </div>
 
-        <SectionCard title="Log spend" icon={Plus}>
+        <SectionCard title="Log spend" icon={Plus} gateUntilHydrated>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <Input
               placeholder="Feature"
@@ -463,7 +463,7 @@ export function TokenCostTrackerClient() {
           </Button>
         </SectionCard>
 
-        <SectionCard title="Monthly budget">
+        <SectionCard title="Monthly budget" gateUntilHydrated>
           <div className="flex items-center gap-3">
             <span className="text-sm text-sub">USD/month</span>
             <BudgetInput value={cfg.monthlyBudgetUsd} onCommit={cfg.setBudget} />
