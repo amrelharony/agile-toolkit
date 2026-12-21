@@ -246,7 +246,7 @@ async function storePage(request, copy, savedAt) {
   }
   await times.put(key, new Response(String(savedAt))).catch(() => {});
   // Before the trim, so a dropped copy never pushes out another page.
-  if (ignoreSearch) await dropEarlierCopies(cache, times, key, savedAt).catch(() => {});
+  if (ignoreSearch) await dropEarlierCopies(cache, times, request, savedAt).catch(() => {});
   await trimPages();
 }
 
@@ -256,12 +256,20 @@ async function storePage(request, copy, savedAt) {
  * has two copies. Offline gives the first one the cache lists, and a copy
  * saved again moves to the end of that list, so the older copy would be the
  * one given, and its time would keep its week of files. So once a copy is
- * stored, the page's copies saved before it go, with their times. One with a
- * time no earlier than this copy's (saved meanwhile, or under a clock set
- * back) stays.
+ * stored, the page's copies saved before it under other queries go, with
+ * their times. One with a time no earlier than this copy's (saved meanwhile,
+ * or under a clock set back) stays.
+ *
+ * The copy at this copy's own address always stays. Cache.put already
+ * replaced the one before it, so it is this copy, or another save's of the
+ * same address: one that started earlier can store its copy and its time
+ * after this one's, and is still the page's only copy. The caches tell
+ * addresses apart without their fragments, so this does too.
  */
-async function dropEarlierCopies(cache, times, key, savedAt) {
-  for (const copy of await cache.keys(key, { ignoreSearch: true })) {
+async function dropEarlierCopies(cache, times, request, savedAt) {
+  const address = (url) => url.split("#")[0];
+  for (const copy of await cache.keys(request, { ignoreSearch: true })) {
+    if (address(copy.url) === address(request.url)) continue;
     if (Math.max(...(await timesOf(times, copy))) < savedAt) {
       await cache.delete(copy);
       await times.delete(copy);

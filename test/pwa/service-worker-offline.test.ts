@@ -55,8 +55,11 @@ function loadWorker() {
       entries.delete(urlOf(key));
       entries.set(urlOf(key), response);
     },
+    // Like the real Cache, the keys are requests.
     keys: async (key?: FakeRequest | string, options?: { ignoreSearch?: boolean }) =>
-      key === undefined ? Array.from(entries.keys()) : matching(entries, key, options),
+      (key === undefined ? Array.from(entries.keys()) : matching(entries, key, options)).map(
+        (url) => ({ url })
+      ),
     delete: async (key: FakeRequest | string) => entries.delete(urlOf(key)),
     match: async (key: FakeRequest | string, options?: { ignoreSearch?: boolean }) => {
       const [url] = matching(entries, key, options);

@@ -92,8 +92,11 @@ function loadWorker() {
       const [url] = matching(entries, key, options);
       return url === undefined ? undefined : entries.get(url)?.clone();
     },
+    // Like the real Cache, the keys are requests.
     keys: async (key?: FakeRequest | string, options?: { ignoreSearch?: boolean }) =>
-      key === undefined ? Array.from(entries.keys()) : matching(entries, key, options),
+      (key === undefined ? Array.from(entries.keys()) : matching(entries, key, options)).map(
+        (url) => ({ url })
+      ),
     delete: async (key: FakeRequest | string) => entries.delete(urlOf(key)),
   });
   const caches = {
