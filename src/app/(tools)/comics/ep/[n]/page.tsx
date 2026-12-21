@@ -219,6 +219,7 @@ function WeeklyStoryPage({
         {readable ? <SeenAtWork ep={ep} /> : null}
         <TakeItToYourTeam
           ep={ep}
+          weeklyTitle={title}
           question={story.squadQuestion}
           themes={story.themes}
           tryTool={extras.tryTool}

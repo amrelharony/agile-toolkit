@@ -81,6 +81,23 @@ describe("/book", () => {
     );
   });
 
+  it("keeps the exercise distinct from the volume and links to a blank decision log", () => {
+    render(<BookPage />);
+    const section = within(screen.getByRole("region", { name: "Who Invited AI to the Standup?" }));
+    expect(section.getByRole("link", { name: /15-minute team exercise/ })).toHaveAttribute(
+      "href",
+      "https://amrelharony.com/books#team-exercise"
+    );
+    expect(section.getByRole("link", { name: "Open the Decision Log" })).toHaveAttribute(
+      "href",
+      "/decision-log"
+    );
+    const arabic = screen.getByRole("link", { name: /عمرو الحاروني/ });
+    expect(arabic).toHaveAttribute("href", "https://amrelharony.com/ar");
+    expect(arabic).toHaveAttribute("lang", "ar");
+    expect(arabic).toHaveAttribute("dir", "rtl");
+  });
+
   it("labels the Amazon listing as the Kindle edition", () => {
     render(<BookPage />);
     expect(screen.getByRole("link", { name: "View on Amazon · Kindle" })).toHaveAttribute(

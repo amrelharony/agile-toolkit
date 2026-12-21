@@ -96,6 +96,13 @@ function ThisWeek({ story }: { story: StorySummary }) {
             </Button>
             <OwnerPortalLink />
           </div>
+          <Link
+            href={`${comicHref(story.ep)}#team-exercise`}
+            prefetch={false}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline underline-offset-4"
+          >
+            Try this story’s 15-minute team exercise
+          </Link>
         </div>
       </Card>
     </section>

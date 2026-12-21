@@ -64,6 +64,7 @@ import { BOOK_DIALOGUE } from "@/lib/comics/book-dialogue";
 import { BOOK_EPISODES } from "@/lib/comics/book-episodes";
 import { COVER_HEIGHT, COVER_WIDTH } from "@/lib/comics/images";
 import { INTRO_ATTR, INTRO_RUN_ATTR } from "@/lib/comics/intro";
+import { THEME_LABELS } from "@/lib/comics/themes";
 import { POSTER_ART } from "@/lib/comics/poster-panels.generated";
 import { EVENT_SCENES } from "@/components/agent/mascot/engine/scenes";
 import { useMascotStore } from "@/lib/agent/mascot/store";
@@ -914,6 +915,58 @@ describe("the story reader", () => {
     expect(screen.queryByText(/one anonymous count when you arrive/)).toBeNull();
   });
 
+  it("turns the weekly comic into a 3/7/5-minute discussion followed by an optional decision", async () => {
+    render(await ComicStoryPage(params(30)));
+    const exercise = within(screen.getByRole("region", { name: "15-minute team exercise" }));
+    expect(exercise.getByRole("heading")).toHaveAttribute("id", "team-exercise");
+    expect(exercise.getByText(STORY.title)).toBeTruthy();
+    expect(exercise.getAllByRole("term").map((node) => node.textContent)).toEqual([
+      "3 min",
+      "7 min",
+      "5 min",
+    ]);
+    expect(exercise.getByText(/new teammate/)).toBeTruthy();
+    expect(exercise.getByText("New ADR")).toBeTruthy();
+    expect(exercise.getByRole("link", { name: /comic licence/ })).toHaveAttribute(
+      "href",
+      "/comics/license"
+    );
+    expect(exercise.getByRole("link", { name: /Volume 2/ })).toHaveAttribute(
+      "href",
+      "https://amrelharony.com/books#team-exercise"
+    );
+    expect(exercise.getByRole("link", { name: /Decision Log/ })).toHaveAttribute(
+      "href",
+      "/decision-log"
+    );
+    expect(exercise.queryByRole("button")).toBeNull();
+  });
+
+  it("matches each theme with a separate question and example and never repeats the Decision Log link", async () => {
+    const questions = new Set();
+    const examples = new Set();
+    for (const code of Object.keys(THEME_LABELS)) {
+      h.story = { ...STORY, themes: ["unknown", code] };
+      const { container, unmount } = render(await ComicStoryPage(params(30)));
+      const exercise = within(screen.getByRole("region", { name: "15-minute team exercise" }));
+      questions.add(exercise.getAllByRole("definition")[1].textContent);
+      examples.add(exercise.getByText("Example decision").nextElementSibling?.textContent);
+      expect(container.querySelectorAll('a[href="/decision-log"]')).toHaveLength(1);
+      unmount();
+    }
+    expect(questions.size).toBe(Object.keys(THEME_LABELS).length);
+    expect(examples.size).toBe(questions.size);
+  });
+
+  it("keeps the weekly exercise off printed posters and unreleased stories", async () => {
+    h.story = null;
+    for (const ep of [12, 31]) {
+      const { unmount } = render(await ComicStoryPage(params(ep)));
+      expect(document.getElementById("team-exercise")).toBeNull();
+      unmount();
+    }
+  });
+
   it("puts a heart with the readers' count under the panels", async () => {
     h.totals = { ...h.totals, loves: 24 };
     render(await ComicStoryPage(params(30)));
@@ -1343,6 +1396,7 @@ describe("Seen this at work and Try this week", () => {
     h.story = { ...STORY, tryAction: null, squadQuestion: "", themes: [] };
     render(await ComicStoryPage(params(30)));
     expect(screen.queryByRole("region", { name: "Take it to your team" })).toBeNull();
+    expect(screen.getByText(/What would you have done differently/)).toBeTruthy();
   });
 
   describe("and Amr", () => {
@@ -1485,6 +1539,10 @@ describe("the gallery", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Newest story" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Read this story/ }).getAttribute("href")).toBe(
       "/comics?ep=30"
+    );
+    expect(screen.getByRole("link", { name: /15-minute team exercise/ })).toHaveAttribute(
+      "href",
+      "/comics?ep=30#team-exercise"
     );
     const weekly = screen.getByRole("region", { name: "Weekly stories" });
     const cards = within(weekly)

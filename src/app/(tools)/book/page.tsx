@@ -19,10 +19,12 @@ import { SITE_URL, jsonLdScript } from "@/lib/comics/rights";
 import {
   AGILE_SERIES_URL,
   AGILE_VOLUME_TWO_URL,
+  ARABIC_PROFILE_URL,
   BANKING_BOOKS_URL,
   COMMUNITY_URL,
   SITE_OWNER,
   SPEAKING_URL,
+  TEAM_EXERCISE_URL,
 } from "@/lib/site/owner";
 import { comicMetadata } from "../comics/comic-metadata";
 import { bookArt } from "@/lib/ink/drawings/pages/book";
@@ -148,22 +150,29 @@ export default function BookPage() {
             Who Invited AI to the Standup?
           </h2>
           <p className="max-w-3xl text-sub">
-            The meeting assistant reports a decision. Half the team remembers a proposal. Take 15
-            minutes to compare what each person heard, then decide who should check the summary
-            before it goes out.
+            An AI meeting assistant says the team agreed to release on Friday. Half the room
+            remembers a suggestion. Who can confirm the date? Compare notes, rewrite the summary
+            together and name the person who will check it.
           </p>
           <div className="flex flex-wrap gap-x-5 text-sm font-medium text-accent">
             <a
               className="inline-flex min-h-11 items-center underline underline-offset-4"
               href={AGILE_VOLUME_TWO_URL}
             >
-              Explore Volume 2 and its team exercise
+              Explore Volume 2
+            </a>
+            <a
+              className="inline-flex min-h-11 items-center underline underline-offset-4"
+              href={TEAM_EXERCISE_URL}
+            >
+              Try the 15-minute team exercise
             </a>
             <Link
               className="inline-flex min-h-11 items-center underline underline-offset-4"
               href="/decision-log"
+              prefetch={false}
             >
-              Record the decision
+              Open the Decision Log
             </Link>
           </div>
         </section>
@@ -174,13 +183,24 @@ export default function BookPage() {
           </h2>
           <Card>
             <CardContent className="space-y-1 p-4 sm:p-6">
-              <a
-                href={SITE_OWNER.url}
-                rel="author"
-                className="inline-flex min-h-11 items-center font-semibold text-text underline underline-offset-4"
-              >
-                {BOOK.author}
-              </a>
+              <div className="flex flex-wrap items-center gap-x-5">
+                <a
+                  href={SITE_OWNER.url}
+                  rel="author"
+                  className="inline-flex min-h-11 items-center font-semibold text-text underline underline-offset-4"
+                >
+                  {BOOK.author}
+                </a>
+                <a
+                  href={ARABIC_PROFILE_URL}
+                  lang="ar"
+                  dir="rtl"
+                  hrefLang="ar"
+                  className="inline-flex min-h-11 items-center text-text underline underline-offset-4"
+                >
+                  نبذة عن عمرو الحاروني
+                </a>
+              </div>
               <p className="text-sub">{BOOK.authorBio}</p>
               <div className="flex flex-wrap gap-x-5">
                 <a

@@ -25,7 +25,7 @@ const GALLERY_URL = `${SITE_URL}${COMICS_ROUTE}`;
 export const metadata: Metadata = comicMetadata({
   title: GALLERY_TITLE,
   description:
-    "Read Amr Elharony’s weekly workplace comics. Explore the 26 stories in Agile at Work, Volume 1, and bring a discussion question to your next retrospective.",
+    "Read a weekly workplace comic by Amr Elharony. Try a 15-minute team exercise in your next retrospective, then use the Decision Log to record what you agreed.",
   canonical: COMICS_ROUTE,
 });
 

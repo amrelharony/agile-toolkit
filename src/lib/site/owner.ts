@@ -25,6 +25,8 @@ export const SITE_PERSON = {
 
 export const AGILE_SERIES_URL = `${SITE_OWNER.url}/books#agile-at-work`;
 export const AGILE_VOLUME_TWO_URL = `${SITE_OWNER.url}/books#agile-volume-2`;
+export const TEAM_EXERCISE_URL = `${SITE_OWNER.url}/books#team-exercise`;
+export const ARABIC_PROFILE_URL = `${SITE_OWNER.url}/ar`;
 export const COMMUNITY_URL = "https://fintechbilinguals.amrelharony.com/";
 export const PODCAST_URL = `${COMMUNITY_URL}#podcast`;
 export const SPEAKING_URL = `${SITE_OWNER.url}/speaking#sessions`;
