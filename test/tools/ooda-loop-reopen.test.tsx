@@ -87,3 +87,55 @@ describe("OODA Loop: a completed cycle says so and can be reopened (T115)", () =
     expect(h.logs.map((l) => l.action)).toContain("cycle_reopened");
   });
 });
+
+/**
+ * On a phone a completed cycle's start time, "Completed <date>" badge,
+ * Reopen and trash need about 400 px on a touch screen (two 44 px targets
+ * among them), and the card leaves about 265 px at 375 px wide. The cluster
+ * was `shrink-0` with no wrap, so it ran past the card's edge. jsdom has no
+ * layout, so these pin the classes that keep it inside the card (as
+ * test/ui/section-card-wrap.test.tsx does for SectionCard's actions).
+ */
+describe("OODA Loop: a cycle's header stays inside its card on a phone", () => {
+  const completed = () =>
+    useWorkspaceStore.setState({
+      oodaCycles: [cycle({ completedAt: "2026-12-05T12:00:00.000Z" })],
+    });
+  /** The start time's parent: the cluster beside the topic. */
+  const cluster = () => screen.getByText("2026-12-01 09:00").parentElement!;
+
+  it("caps the completed cycle's cluster at the card's width and lets it wrap", () => {
+    completed();
+    render(<OodaLoopClient />);
+    const row = cluster();
+    // `shrink-0` with a max-content width ran past the card; `max-w-full`
+    // caps it (a capped flex item still sizes to its content otherwise).
+    expect(row).toHaveClass("flex", "flex-wrap", "max-w-full", "min-w-0");
+    expect(row).toContainElement(screen.getByText("Completed Dec 5, 2026"));
+    expect(row.parentElement).toHaveClass("flex-wrap");
+  });
+
+  it("wraps Reopen and the trash as one unit, so the trash never sits alone", () => {
+    completed();
+    render(<OodaLoopClient />);
+    const reopen = screen.getByRole("button", { name: "Reopen cycle: Competitor price cut" });
+    const trash = screen.getByRole("button", { name: "Remove cycle: Competitor price cut" });
+    const buttons = reopen.parentElement!;
+    expect(trash.parentElement).toBe(buttons);
+    expect(buttons.parentElement).toBe(cluster());
+    expect(buttons).not.toHaveClass("flex-wrap");
+    // The badge wraps on its own, apart from the buttons.
+    expect(screen.getByText("Completed Dec 5, 2026").parentElement).toBe(cluster());
+  });
+
+  it("keeps an open cycle's tick and trash together in the same wrapping cluster", () => {
+    render(<OodaLoopClient />);
+    const tick = screen.getByRole("button", {
+      name: "Mark cycle complete: Competitor price cut",
+    });
+    const trash = screen.getByRole("button", { name: "Remove cycle: Competitor price cut" });
+    expect(trash.parentElement).toBe(tick.parentElement);
+    expect(tick.parentElement!.parentElement).toBe(cluster());
+    expect(cluster()).toHaveClass("flex-wrap", "max-w-full");
+  });
+});

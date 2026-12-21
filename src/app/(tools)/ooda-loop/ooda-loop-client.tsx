@@ -222,15 +222,23 @@ export function OodaLoopClient() {
                   >
                     <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                       <span className="font-medium text-text min-w-0 break-words">{c.topic}</span>
-                      <span className="flex items-center gap-2 shrink-0">
+                      {/* On a touch screen a completed cycle's start time, badge,
+                          Reopen and trash need about 400 px; a phone's card
+                          leaves about 265. Capped at the card's width
+                          (`max-w-full`), the cluster wraps inside the card
+                          instead of running past its edge, and the two
+                          buttons wrap as one, so the trash never sits alone. */}
+                      <span className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2">
                         <span className="text-xs text-sub font-mono">
                           {(c.startedAt ?? "").slice(0, 16).replace("T", " ")}
                         </span>
-                        {c.completedAt ? (
-                          <>
-                            <span className="rounded border border-success/40 px-1.5 py-0.5 text-xs font-medium text-success">
-                              Completed {formatDate(c.completedAt)}
-                            </span>
+                        {c.completedAt && (
+                          <span className="rounded border border-success/40 px-1.5 py-0.5 text-xs font-medium text-success">
+                            Completed {formatDate(c.completedAt)}
+                          </span>
+                        )}
+                        <span className="flex items-center gap-2">
+                          {c.completedAt ? (
                             <Button
                               id={closeButtonId(c)}
                               type="button"
@@ -243,29 +251,29 @@ export function OodaLoopClient() {
                               <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                               Reopen
                             </Button>
-                          </>
-                        ) : (
+                          ) : (
+                            <button
+                              id={closeButtonId(c)}
+                              type="button"
+                              onClick={() => complete(c)}
+                              aria-label={`Mark cycle complete: ${c.topic}`}
+                              className="min-touch-coarse inline-flex items-center justify-center text-success hover:text-success"
+                            >
+                              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          )}
                           <button
-                            id={closeButtonId(c)}
                             type="button"
-                            onClick={() => complete(c)}
-                            aria-label={`Mark cycle complete: ${c.topic}`}
-                            className="min-touch-coarse inline-flex items-center justify-center text-success hover:text-success"
+                            onClick={() => {
+                              removeOne(c.id);
+                              log(OODA_ACTIONS.CYCLE_REMOVED, { id: c.id });
+                            }}
+                            aria-label={`Remove cycle: ${c.topic}`}
+                            className="min-touch-coarse inline-flex items-center justify-center text-sub hover:text-danger"
                           >
-                            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            removeOne(c.id);
-                            log(OODA_ACTIONS.CYCLE_REMOVED, { id: c.id });
-                          }}
-                          aria-label={`Remove cycle: ${c.topic}`}
-                          className="min-touch-coarse inline-flex items-center justify-center text-sub hover:text-danger"
-                        >
-                          <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        </button>
+                        </span>
                       </span>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
