@@ -51,9 +51,15 @@ export function sentSnapshot(card: StoryMapCard): HandoffSentSnapshot {
   return points === undefined ? { title: card.title } : { title: card.title, points };
 }
 
+function sameSnapshot(a: HandoffSentSnapshot, b: HandoffSentSnapshot): boolean {
+  return a.title === b.title && a.points === b.points;
+}
+
 /**
  * The card's backlog link when the card's title or points have changed
- * since it was sent, so its story no longer says what the card says. A link
+ * since its story took them (`sent`), so the story no longer says what the
+ * card says, and the user hasn't already chosen on the card as it is now
+ * (`seen`: Keep separate, or an Update story that kept a field). A link
  * kept from before snapshots were stored (no `sent`) never counts: what went
  * is unknown.
  */
@@ -61,22 +67,59 @@ export function changedSinceSent(card: StoryMapCard): HandoffLink | undefined {
   const link = liveLink(card.sentTo, ROUTE);
   if (!link?.sent) return undefined;
   const now = sentSnapshot(card);
-  return now.title !== link.sent.title || now.points !== link.sent.points ? link : undefined;
+  if (sameSnapshot(now, link.sent)) return undefined;
+  return link.seen && sameSnapshot(now, link.seen) ? undefined : link;
 }
 
-/** `links` with the backlog link to `targetId` noting `sent` (none: the note goes). */
-export function withSentSnapshot(
+/** What a backlog link notes: what its story took (`sent`), and what the user last chose on (`seen`). */
+export interface SentNote {
+  sent?: HandoffSentSnapshot;
+  seen?: HandoffSentSnapshot;
+}
+
+/** `links` with the backlog link to `targetId` noting exactly `note` (a field left out goes). */
+export function withSentNote(
   links: readonly HandoffLink[] | undefined,
   targetId: string,
-  sent: HandoffSentSnapshot | undefined
+  note: SentNote
 ): HandoffLink[] {
   return (links ?? []).map((l) => {
     if (l.route !== ROUTE || l.targetId !== targetId) return l;
     const next: HandoffLink = { ...l };
-    if (sent) next.sent = sent;
+    if (note.sent) next.sent = note.sent;
     else delete next.sent;
+    if (note.seen) next.seen = note.seen;
+    else delete next.seen;
     return next;
   });
+}
+
+/**
+ * The note "Update story" leaves on the link: a field the story now holds
+ * as the card says it takes the card's value as `sent`; a field the story
+ * kept its own value for keeps what it took before, so the "Sent as" line
+ * names only what the story got, and a later Update story can still carry
+ * the card's value. `seen` is the card now, unless that is all `sent` says.
+ */
+export function sentNoteAfterUpdate(
+  card: StoryMapCard,
+  story: Story,
+  sent: HandoffSentSnapshot
+): SentNote {
+  const now = sentSnapshot(card);
+  const fresh = buildBacklogStory(backlogSource(card), story.id);
+  const title = story.title === fresh.title ? now.title : sent.title;
+  const points = story.points === fresh.points ? now.points : sent.points;
+  const took: HandoffSentSnapshot = points === undefined ? { title } : { title, points };
+  return sameSnapshot(now, took) ? { sent: took } : { sent: took, seen: now };
+}
+
+/**
+ * The note "Keep separate" leaves on the link: what the story took stays,
+ * and the card as it is now is what the user chose on.
+ */
+export function sentNoteKeptSeparate(card: StoryMapCard, link: HandoffLink): SentNote {
+  return { sent: link.sent, seen: sentSnapshot(card) };
 }
 
 /** Work on the story has started (as lib/sprints/story-status reads it): its points stay. */
@@ -102,7 +145,8 @@ export interface SentStoryUpdate {
 
 /**
  * What "Update story" writes for a card whose story has drifted: only what
- * changed on the card since `sent`, read as a send reads it. A title edit
+ * changed on the card since `sent` (what the story took from it, never
+ * what the user kept separate), read as a send reads it. A title edit
  * leaves the story's points alone, and a points edit its title. A field the
  * story changed since the send too (a rename in the backlog, a Planning
  * Poker re-estimate) keeps the story's value, never silently replaced. A
@@ -212,7 +256,7 @@ export function withNewSendNoted(
   links: HandoffLink[]
 ): HandoffLink[] {
   if (added?.route !== ROUTE || added.sent) return links;
-  return withSentSnapshot(links, added.targetId, sentSnapshot(card));
+  return withSentNote(links, added.targetId, { sent: sentSnapshot(card) });
 }
 
 /** A card's links with the send recorded. */

@@ -16,7 +16,9 @@ import {
  * notes what was sent, the card says "Changed since sent", and the user
  * chooses: Update story (what changed on the card, but never a field the
  * story changed since too, nor the points of a story already started) or
- * Keep separate. Either choice is logged.
+ * Keep separate. Either choice is logged. What the link notes as sent stays
+ * what the story took: a choice made never stands in for it, so the "Sent
+ * as" line stays true and a later Update story can still carry a field kept.
  */
 
 const logSpy = vi.hoisted(() => vi.fn());
@@ -32,7 +34,11 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 }));
 
 import { StoryMapperClient } from "@/app/(tools)/story-mapper/story-mapper-client";
-import { sentSnapshot, storyUpdateFromCard } from "@/app/(tools)/story-mapper/backlog";
+import {
+  sentNoteAfterUpdate,
+  sentSnapshot,
+  storyUpdateFromCard,
+} from "@/app/(tools)/story-mapper/backlog";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 
 beforeAll(async () => {
@@ -196,12 +202,106 @@ describe("Story Mapper: a sent card changed since", () => {
     fireEvent.click(screen.getByRole("button", { name: "Keep separate: A1 Pay" }));
     expect(storyFor("a1")).toMatchObject({ title: "A1 Pay", points: 8 });
     expect(screen.queryByText("Changed since sent")).toBeNull();
-    expect(cardById("a1")?.sentTo?.[0].sent).toEqual({ title: "A1 Pay", points: 13 });
+    // What the story took stays noted as sent; the card as kept is noted apart.
+    expect(cardById("a1")?.sentTo?.[0]).toMatchObject({
+      sent: { title: "A1 Pay", points: 8 },
+      seen: { title: "A1 Pay", points: 13 },
+    });
     expect(logged()).toContain("sent_card_kept_separate");
 
     editCard("A1 Pay", { points: "21" });
     expect(screen.getAllByText("Changed since sent")).toHaveLength(1);
-    expect(screen.getByText("Sent as “A1 Pay”, 13 pts.")).toBeInTheDocument();
+    // 13 never went: the line names what the story got.
+    expect(screen.getByText("Sent as “A1 Pay”, 8 pts.")).toBeInTheDocument();
+
+    // Synced after all: the story takes 21, as nobody re-estimated it.
+    fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay" }));
+    expect(storyFor("a1")).toMatchObject({ title: "A1 Pay", points: 21 });
+    expect(lastToast()[0]).toBe("Updated “A1 Pay” in the backlog");
+    expect(lastToast()[1].description).toBeUndefined();
+    expect(cardById("a1")?.sentTo?.[0].sent).toEqual({ title: "A1 Pay", points: 21 });
+    expect(cardById("a1")?.sentTo?.[0].seen).toBeUndefined();
+    expect(screen.queryByText("Changed since sent")).toBeNull();
+  });
+
+  it("carries a rename kept separate once the card is renamed again", () => {
+    sendReleaseA();
+    editCard("A1 Pay", { title: "A1 Pay by card" });
+    fireEvent.click(screen.getByRole("button", { name: "Keep separate: A1 Pay by card" }));
+    editCard("A1 Pay by card", { title: "A1 Pay with a saved card" });
+    expect(screen.getByText("Sent as “A1 Pay”, 8 pts.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay with a saved card" }));
+    expect(storyFor("a1")).toMatchObject({ title: "A1 Pay with a saved card", points: 8 });
+    expect(lastToast()[0]).toBe("Updated “A1 Pay with a saved card” in the backlog");
+    expect(lastToast()[1].description).toBeUndefined();
+  });
+
+  it("asks nothing once a card kept separate is put back as its story took it", () => {
+    sendReleaseA();
+    editCard("A1 Pay", { points: "13" });
+    fireEvent.click(screen.getByRole("button", { name: "Keep separate: A1 Pay" }));
+    editCard("A1 Pay", { points: "8" });
+    // The card says what its story got: nothing to carry.
+    expect(screen.queryByText("Changed since sent")).toBeNull();
+  });
+
+  it("carries points kept from a started story once it is back in to-do", () => {
+    sendReleaseA();
+    act(() => ws().upsertStory({ ...storyFor("a1")!, status: "in_progress", sprintId: "sp1" }));
+    editCard("A1 Pay", { points: "13" });
+    fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay" }));
+    expect(storyFor("a1")?.points).toBe(8);
+    expect(cardById("a1")?.sentTo?.[0]).toMatchObject({
+      sent: { title: "A1 Pay", points: 8 },
+      seen: { title: "A1 Pay", points: 13 },
+    });
+
+    act(() => ws().upsertStory({ ...storyFor("a1")!, status: "todo" }));
+    editCard("A1 Pay", { points: "21" });
+    expect(screen.getByText("Sent as “A1 Pay”, 8 pts.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay" }));
+    expect(storyFor("a1")?.points).toBe(21);
+    expect(lastToast()[0]).toBe("Updated “A1 Pay” in the backlog");
+    expect(lastToast()[1].description).toBeUndefined();
+  });
+
+  it("carries points once a card that had none to give is sized again", () => {
+    sendReleaseA();
+    // A Planning Poker T-shirt round leaves a size on the card, not points.
+    act(() => {
+      const map = structuredClone(ws().storyMaps!.find((m) => m.id === STORY_MAP_ID)!);
+      map.slices[0].cards.st[0].estimate = "M";
+      ws().upsertStoryMap(map);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay" }));
+    expect(lastToast()[1].description).toBe("Its 8 points stay: the card has no points to give.");
+
+    editCard("A1 Pay", { points: "21" });
+    expect(screen.getByText("Sent as “A1 Pay”, 8 pts.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay" }));
+    expect(storyFor("a1")?.points).toBe(21);
+    expect(lastToast()[0]).toBe("Updated “A1 Pay” in the backlog");
+    expect(lastToast()[1].description).toBeUndefined();
+  });
+
+  it("notes as sent only the fields Update story gave the story, with Undo", () => {
+    sendReleaseA();
+    act(() => ws().upsertStory({ ...storyFor("a1")!, title: "Pay with a saved card" }));
+    editCard("A1 Pay", { title: "A1 Pay by card", points: "13" });
+    fireEvent.click(screen.getByRole("button", { name: "Update story: A1 Pay by card" }));
+    // The story took 13, and kept its own title: the title noted as sent stays.
+    expect(storyFor("a1")).toMatchObject({ title: "Pay with a saved card", points: 13 });
+    expect(cardById("a1")?.sentTo?.[0]).toMatchObject({
+      sent: { title: "A1 Pay", points: 13 },
+      seen: { title: "A1 Pay by card", points: 13 },
+    });
+    const undo = lastToast()[1].action.onClick;
+
+    act(() => undo());
+    expect(storyFor("a1")).toMatchObject({ title: "Pay with a saved card", points: 8 });
+    expect(cardById("a1")?.sentTo?.[0].sent).toEqual({ title: "A1 Pay", points: 8 });
+    expect(cardById("a1")?.sentTo?.[0].seen).toBeUndefined();
   });
 
   it("notes a card sent alone from its menu too", () => {
@@ -275,6 +375,46 @@ describe("sentSnapshot", () => {
     for (const estimate of ["0", "XL", undefined]) {
       expect(sentSnapshot(card("c", "Pay", { estimate }))).toEqual({ title: "Pay" });
     }
+  });
+});
+
+describe("sentNoteAfterUpdate", () => {
+  const sent = { title: "Pay", points: 8 };
+  const story = (patch: Partial<Story> = {}): Story => ({
+    id: "s1",
+    title: "Pay",
+    status: "backlog",
+    points: 8,
+    ...patch,
+  });
+
+  it("notes the card as sent once the story holds all of it", () => {
+    expect(
+      sentNoteAfterUpdate(
+        card("c", "Pay by card", { estimate: "13" }),
+        story({ title: "Pay by card", points: 13 }),
+        sent
+      )
+    ).toEqual({ sent: { title: "Pay by card", points: 13 } });
+  });
+
+  it("keeps what was sent for a field the story kept, and notes the card as seen", () => {
+    // Points kept (a started story, or one re-estimated since): the title went.
+    expect(
+      sentNoteAfterUpdate(
+        card("c", "Pay by card", { estimate: "13" }),
+        story({ title: "Pay by card", status: "in_progress" }),
+        sent
+      )
+    ).toEqual({
+      sent: { title: "Pay by card", points: 8 },
+      seen: { title: "Pay by card", points: 13 },
+    });
+    // The card has no points to give: the story's 8 stay noted as sent.
+    expect(sentNoteAfterUpdate(card("c", "Pay", { estimate: "XL" }), story(), sent)).toEqual({
+      sent,
+      seen: { title: "Pay" },
+    });
   });
 });
 

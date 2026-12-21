@@ -96,12 +96,14 @@ import {
   linksAfterSend,
   linksAfterUnsend,
   sendCards,
-  sentSnapshot,
+  sentNoteAfterUpdate,
+  sentNoteKeptSeparate,
   storyUpdateFromCard,
   unsendCards,
   withNewSendNoted,
-  withSentSnapshot,
+  withSentNote,
   type SentCard,
+  type SentNote,
   type SentStoryUpdate,
 } from "./backlog";
 
@@ -485,7 +487,9 @@ function keptNote(update: SentStoryUpdate, story: Story): string | undefined {
  * "Update story" for a card changed since it was sent: its backlog story
  * takes what changed on the card since (storyUpdateFromCard: never a field
  * the story changed since too, nor the points of a story whose work has
- * started), and the link notes what the card holds now. Undo puts back the
+ * started). The link notes what the story now holds of the card's, and the
+ * card as it is (sentNoteAfterUpdate), so a field kept stays "sent" as it
+ * was and a later Update story can still carry it. Undo puts back the
  * fields it wrote, and the link's note. False when the card no longer
  * differs or its story is gone.
  */
@@ -500,7 +504,8 @@ function updateSentStory(cardId: string): boolean {
   const wroteAny = wrote.title || wrote.points;
   const note = keptNote(update, before);
   const name = shortName(story.title);
-  const sent = sentSnapshot(card);
+  const after = sentNoteAfterUpdate(card, story, link.sent);
+  const prior: SentNote = { sent: link.sent, seen: link.seen };
   // The refinedAt the write leaves, for the Undo to take back.
   let stamp: string | undefined;
   undoable({
@@ -515,7 +520,7 @@ function updateSentStory(cardId: string): boolean {
         useWorkspaceStore.getState().upsertStory(story);
         stamp = useWorkspaceStore.getState().stories.find((st) => st.id === story.id)?.refinedAt;
       }
-      setCardLinks(card.id, (links) => withSentSnapshot(links, link.targetId, sent));
+      setCardLinks(card.id, (links) => withSentNote(links, link.targetId, after));
     },
     revert: () => {
       const cur = wroteAny
@@ -533,7 +538,7 @@ function updateSentStory(cardId: string): boolean {
           .getState()
           .upsertStory(withRefinedPutBack(restored, stamp, before.refinedAt));
       }
-      setCardLinks(card.id, (links) => withSentSnapshot(links, link.targetId, link.sent));
+      setCardLinks(card.id, (links) => withSentNote(links, link.targetId, prior));
     },
   });
   return true;
@@ -541,14 +546,16 @@ function updateSentStory(cardId: string): boolean {
 
 /**
  * "Keep separate" for a card changed since it was sent: the story stays as
- * it is, and the link notes what the card holds now, so the card stops
- * asking until it changes again. False when there is nothing to keep apart.
+ * it is, and so does what the link says it took; the link notes the card
+ * as it is now, so the card stops asking until it changes again. False
+ * when there is nothing to keep apart.
  */
 function keepSentCardSeparate(cardId: string): boolean {
   const card = findCard(cardId);
   const link = card && changedSinceSent(card);
   if (!card || !link) return false;
-  setCardLinks(card.id, (links) => withSentSnapshot(links, link.targetId, sentSnapshot(card)));
+  const note = sentNoteKeptSeparate(card, link);
+  setCardLinks(card.id, (links) => withSentNote(links, link.targetId, note));
   return true;
 }
 
@@ -1092,10 +1099,12 @@ function CardMeta({ card }: { card: StoryCard }) {
 /**
  * Under a card sent to the backlog whose title or points changed since:
  * nothing carried the change to its story, which was made from what was
- * sent. Update story copies what changed on the card over (not a field the
- * story changed since too, nor the points of a story already started; its
- * toast says which stayed); Keep separate leaves the story as it is. Either
- * way the card stops asking until it changes again.
+ * sent. "Sent as" names what the story took. Update story copies what
+ * changed on the card over (not a field the story changed since too, nor
+ * the points of a story already started; its toast says which stayed);
+ * Keep separate leaves the story as it is. Either way the card stops asking
+ * until it changes again, and a later Update story can still carry a field
+ * kept.
  */
 function SentDrift({ card, log }: { card: StoryCard; log: LogFn }) {
   const link = changedSinceSent(card);

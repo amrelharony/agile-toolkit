@@ -196,12 +196,13 @@ describe("hand-off and backlog link fields survive agent updates", () => {
     expect(card.sentTo?.[0].route).toBe("poker-queue");
   });
 
-  it("story_map card's backlog link keeps what was sent", async () => {
+  it("story_map card's backlog link keeps what was sent, and what was kept separate", async () => {
     const sentLink = {
       route: "backlog-story" as const,
       targetId: "story_1",
       at: "2026-10-18T10:00:00.000Z",
       sent: { title: "Search", points: 5 },
+      seen: { title: "Search", points: 8 },
     };
     const map: StoryMap = {
       id: "story-mapper:current",

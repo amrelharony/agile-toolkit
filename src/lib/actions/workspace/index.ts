@@ -486,7 +486,13 @@ const HandoffLinkSchema = z.object({
     .object({ title: z.string(), points: z.number().optional() })
     .optional()
     .describe(
-      "What the item held when it was sent (a story-map card sent to the backlog: its title and points), so the page can tell it changed since."
+      "What the target took from the item (a story-map card sent to the backlog: the title and points its story got, at the send or since by Update story), so the page can tell the item changed since."
+    ),
+  seen: z
+    .object({ title: z.string(), points: z.number().optional() })
+    .optional()
+    .describe(
+      "What the item held when the user last chose on a change since `sent` (Keep separate, or an Update story that kept a field); the page asks again only once the item differs from this too."
     ),
 });
 
