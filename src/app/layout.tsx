@@ -2,16 +2,10 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono, Shantell_Sans, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import { cn } from "@/lib/utils";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { AppShell } from "@/components/layout/app-shell";
-import { AppToaster } from "@/components/layout/app-toaster";
-import { NotifyProvider } from "@/lib/notify/provider";
-import { InkDefs } from "@/components/ink/ink-defs";
-import { ThemeRestore } from "@/components/layout/theme-restore";
-import { ServiceWorker } from "@/components/pwa/service-worker";
-import { INTRO_BOOT_SCRIPT } from "@/lib/comics/intro";
+import { DocumentBody } from "@/components/layout/document-body";
+import { DocumentBoot } from "@/components/layout/document-boot";
 import { SITE_METADATA } from "@/lib/seo/site-metadata";
-import { THEME_BOOT_SCRIPT, THEME_COLORS } from "@/lib/theme/boot-script";
+import { THEME_COLORS } from "@/lib/theme/boot-script";
 
 // Variable fonts (no `weight` list): the UI uses font-medium (500) and
 // font-bold (700) hundreds of times, and with only 300/400/600/800 loaded
@@ -82,21 +76,10 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        {/* Blocking script: apply the saved (or system) theme before paint. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
-        {/* Blocking too: a comic intro has to be decided before the first paint. */}
-        <script dangerouslySetInnerHTML={{ __html: INTRO_BOOT_SCRIPT }} />
+        <DocumentBoot />
       </head>
       <body className="font-sans antialiased touch-manipulation">
-        {/* The filters ink graphics share (line boil, watercolour bleed). */}
-        <InkDefs />
-        <TooltipProvider>
-          <AppShell>{children}</AppShell>
-          <AppToaster />
-          <NotifyProvider />
-        </TooltipProvider>
-        <ServiceWorker />
-        <ThemeRestore />
+        <DocumentBody>{children}</DocumentBody>
       </body>
     </html>
   );

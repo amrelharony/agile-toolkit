@@ -5,7 +5,11 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DocumentBoot } from "@/components/layout/document-boot";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme/boot-script";
 import {
   INTRO_ATTR,
   INTRO_BOOT_SCRIPT,
@@ -356,11 +360,10 @@ describe("ending an intro", () => {
 describe("where it runs", () => {
   it("is inlined in <head> by the root layout, after the theme", () => {
     const layout = readFileSync(path.join(process.cwd(), "src/app/layout.tsx"), "utf8");
-    const theme = layout.indexOf("__html: THEME_BOOT_SCRIPT");
-    const intro = layout.indexOf("__html: INTRO_BOOT_SCRIPT");
-    expect(theme).toBeGreaterThan(-1);
-    expect(intro).toBeGreaterThan(theme);
-    expect(intro).toBeLessThan(layout.indexOf("</head>"));
+    expect(layout).toMatch(/<head>\s*<DocumentBoot \/>\s*<\/head>/);
+    expect(renderToStaticMarkup(createElement(DocumentBoot))).toBe(
+      `<script>${THEME_BOOT_SCRIPT}</script><script>${INTRO_BOOT_SCRIPT}</script>`
+    );
   });
 
   it("is plain enough to parse on its own", () => {
