@@ -4,6 +4,7 @@ import { useId, useMemo, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { useHydrated } from "@/hooks/use-hydrated";
 import type { ToolDefinition } from "@/lib/constants/tools";
 import { isShelved } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
@@ -33,6 +34,7 @@ function ResultLink({ tool }: { tool: ToolDefinition }) {
  */
 export function HomeSearch() {
   const [query, setQuery] = useState("");
+  const hydrated = useHydrated(); // Text typed before hydration would be lost.
   const id = useId();
   const { showAll } = useToolVisibility();
   const trimmed = query.trim();
@@ -53,6 +55,7 @@ export function HomeSearch() {
         id={id}
         type="search"
         value={query}
+        disabled={!hydrated}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Search tools — try “retro”, “estimate” or “prioritise”"
         className="pl-9"

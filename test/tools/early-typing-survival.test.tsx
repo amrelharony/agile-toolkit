@@ -5,10 +5,11 @@
  * stays, in the same field.
  *
  * Standup's entry form (shared with Async Standup), the Prioritizer's add
- * form, and one tool from each other area of early-typing-*.test.tsx are
- * disabled in the server HTML. OKRs, Retro and Story Mapper wait for the
- * saved workspace and open their forms on a click, so their server HTML has
- * no field to type into at all; they are here as the guard for that.
+ * form, one tool from each other area of early-typing-*.test.tsx and the
+ * home page's tool search are disabled in the server HTML. OKRs, Retro and
+ * Story Mapper wait for the saved workspace and open their forms on a click,
+ * so their server HTML has no field to type into at all; they are here as
+ * the guard for that.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, type ComponentType, type ReactNode } from "react";
@@ -78,6 +79,7 @@ import PlanningPokerPage from "@/app/(tools)/planning-poker/page";
 import OkrsPage from "@/app/(tools)/okrs/page";
 import RetroPage from "@/app/(tools)/retro/page";
 import StoryMapperPage from "@/app/(tools)/story-mapper/page";
+import { HomeSearch } from "@/components/home/home-search";
 
 /** The first field that takes text, or the one whose name has `label` in it. */
 function textField(c: HTMLElement, label?: string) {
@@ -97,6 +99,7 @@ const IN_SERVER_HTML: [string, ComponentType, string | undefined][] = [
   ["Incident Commander", IncidentCommanderPage, undefined],
   ["Kudos", KudosPage, undefined],
   ["Planning Poker", PlanningPokerPage, "Session name"],
+  ["the home page's tool search", HomeSearch, "Search tools"],
 ];
 
 /** [tool, its page, the button that opens its form]. */
