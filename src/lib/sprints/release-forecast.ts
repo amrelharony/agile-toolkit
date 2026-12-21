@@ -28,6 +28,17 @@ import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
 export const ITERATIONS = 10_000;
 /** A run still short of the scope after this many sprints counts as never finishing. */
 export const MAX_SPRINTS = 500;
+
+/*
+ * What a forecast takes, for the page's fields (release-planner/validate)
+ * and tool.release_planner.forecast's schema alike, so an agent can ask for
+ * every forecast the page shows and none it refuses. The sample's minimum
+ * is MIN_SAMPLE.forecast (lib/analytics/min-sample) on both.
+ */
+/** Days per sprint: whole days, 1 to 90. */
+export const SPRINT_LENGTH_DAYS = { min: 1, max: 90 } as const;
+/** The expected scope change, in percent: −90 (a cut) to +300. */
+export const SCOPE_CHANGE_PCT = { min: -90, max: 300 } as const;
 const SEED = 0x5eed;
 
 export interface SimulationOptions {
@@ -55,6 +66,34 @@ function rankAt(sorted: ArrayLike<number>, p: number): number {
 }
 
 const usable = (samples: readonly number[]) => samples.filter((v) => Number.isFinite(v) && v >= 0);
+
+/**
+ * What still counts as scope left over in a run: more than a billionth of
+ * the scope. Decimal points don't add up exactly in floating point (101
+ * minus ten draws of 10.1 leaves 1e-14), and a residue like that used to
+ * count as one more sprint in every run that landed on the scope. The
+ * rounding error of 500 sprints' draws stays far below this margin, and a
+ * real remainder (a tenth of a point, say) far above it.
+ */
+const leftOver = (scope: number) => scope * 1e-9;
+
+/**
+ * The scope a forecast runs on: the points after the expected change (a
+ * percent of them, negative for a cut), to a tenth of a point, as the
+ * backlog and slice totals are counted. At least 0.1, so a scope never
+ * rounds away; null without one (0 or less, or not a number). The page and
+ * tool.release_planner.forecast both use it, so they forecast the same
+ * number: the page used to round to a whole point and the action to a
+ * tenth, a sprint apart on some scopes.
+ */
+export function effectiveScope(
+  points: number | null,
+  changePct: number | null | undefined
+): number | null {
+  if (points === null || !Number.isFinite(points) || points <= 0) return null;
+  const pct = changePct != null && Number.isFinite(changePct) ? changePct : 0;
+  return Math.max(0.1, Math.round(points * (1 + pct / 100) * 10) / 10);
+}
 
 export interface SprintForecast {
   scope: number;
@@ -88,6 +127,7 @@ export function simulateRelease(
   const runs = new Float64Array(iterations);
   let unfinished = 0;
   const neverDone = draws.every((d) => d === 0);
+  const margin = leftOver(scope);
   for (let i = 0; i < iterations; i++) {
     if (neverDone) {
       runs[i] = Number.POSITIVE_INFINITY;
@@ -96,11 +136,11 @@ export function simulateRelease(
     }
     let left = scope;
     let sprints = 0;
-    while (left > 0 && sprints < maxSprints) {
+    while (left > margin && sprints < maxSprints) {
       left -= draws[Math.floor(rng() * draws.length)];
       sprints++;
     }
-    if (left > 0) {
+    if (left > margin) {
       runs[i] = Number.POSITIVE_INFINITY;
       unfinished++;
     } else {

@@ -2,8 +2,7 @@
 
 import { useId, useMemo, type Ref } from "react";
 import dynamic from "next/dynamic";
-import Link from "@/components/motion/transition-link";
-import { ArrowRight, BarChart3, Calendar, Target, TrendingUp } from "lucide-react";
+import { BarChart3, Calendar, Target, TrendingUp } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { StatCard } from "@/components/shared/stat-card";
@@ -16,7 +15,6 @@ import { fmt, plural } from "@/lib/charts/chart-text";
 import { simulationHistogramText } from "./chart-text";
 import { formatDay, ITERATIONS, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
 import { bootstrapCrossCheck, recentShift } from "./advanced";
-import { releaseNextStep } from "./next-step";
 import { sampleText } from "./describe";
 import type { ConfidenceRow, ReleasePlan, TargetAnswer } from "./plan";
 import { releaseVerdict } from "./verdict";
@@ -121,7 +119,6 @@ export function ForecastView({
 }) {
   const titleId = useId();
   const verdict = releaseVerdict(plan);
-  const step = releaseNextStep(plan);
   const f = plan.forecast;
   const showForecast = plan.blocked === null && f !== null;
   const targetSprints = plan.target && plan.target.sprints >= 1 ? plan.target.sprints : null;
@@ -308,28 +305,6 @@ export function ForecastView({
             )}
           </div>
         </AdvancedAnalysis>
-
-        {step && (
-          <aside
-            aria-labelledby={`${titleId}-next`}
-            className="flex flex-col gap-3 rounded-lg border border-accent/30 bg-accent/5 p-4 sm:flex-row sm:items-center"
-          >
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold uppercase tracking-wide text-accent">Next step</p>
-              <h3 id={`${titleId}-next`} className="mt-0.5 text-sm font-semibold text-text">
-                {step.label}
-              </h3>
-              {step.detail && <p className="mt-0.5 text-sm text-sub">{step.detail}</p>}
-            </div>
-            <Link
-              href={step.href}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 self-start rounded-md border border-accent/40 bg-card px-3 text-sm font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:self-center"
-            >
-              Go<span className="sr-only">: {step.label}</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </aside>
-        )}
       </div>
     </SectionCard>
   );

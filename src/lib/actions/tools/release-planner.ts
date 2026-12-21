@@ -9,8 +9,10 @@
  * (lib/sprints/release-forecast): sprints that delivered 0 are drawn like
  * any other, percentiles use the nearest-rank rule, and a run that never
  * finishes ranks last instead of being dropped — so an agent and the page
- * give the same numbers. No mcpHandler: it runs identically server- and
- * client-side.
+ * give the same numbers. It takes what the page takes, too: the same
+ * scope after the change (effectiveScope), at least MIN_SAMPLE.forecast
+ * velocities, and the page's sprint lengths and scope changes. No
+ * mcpHandler: it runs identically server- and client-side.
  *
  * throughput_forecast is the page's "count items" mode
  * (lib/sprints/throughput-forecast): items finished per week, typed or read
@@ -22,12 +24,16 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { serverGetEntity, serverListEntities } from "../server-store";
 import {
+  SCOPE_CHANGE_PCT,
+  SPRINT_LENGTH_DAYS,
   chanceWithin,
   deliverableIn,
+  effectiveScope,
   finishDate,
   simulateRelease,
   sprintsUntil,
 } from "@/lib/sprints/release-forecast";
+import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import {
   DEFAULT_WINDOW,
   FEATURE_ITEMS_MAX,
@@ -52,19 +58,25 @@ const ForecastParams = z.object({
   backlogPoints: z.number().min(0).describe("Remaining scope in story points."),
   velocities: z
     .array(z.number().min(0))
-    .min(1)
+    .min(
+      MIN_SAMPLE.forecast,
+      `Pass at least ${MIN_SAMPLE.forecast} past sprints: the page doesn't forecast from fewer.`
+    )
     .describe(
-      "Completed points of past sprints, e.g. the last 6–8. Sprints that delivered 0 count: they are real history."
+      `Completed points of past sprints, at least ${MIN_SAMPLE.forecast} (as on the page), e.g. the last 6–8. Sprints that delivered 0 count: they are real history.`
     ),
   scopeChangePct: z
     .number()
-    .min(-90)
-    .max(500)
+    .min(SCOPE_CHANGE_PCT.min)
+    .max(SCOPE_CHANGE_PCT.max)
     .optional()
-    .describe("Expected scope change, as a percent of the backlog (default 0; negative to cut)."),
+    .describe(
+      `Expected scope change, as a percent of the backlog, ${SCOPE_CHANGE_PCT.min} to ${SCOPE_CHANGE_PCT.max} as on the page (default 0; negative to cut).`
+    ),
   scopeBufferPct: z
     .number()
     .min(0)
+    .max(SCOPE_CHANGE_PCT.max)
     .optional()
     .describe("Older name for scopeChangePct; used when scopeChangePct is absent."),
   iterations: z
@@ -78,10 +90,12 @@ const ForecastParams = z.object({
   sprintLengthDays: z
     .number()
     .int()
-    .min(1)
-    .max(60)
+    .min(SPRINT_LENGTH_DAYS.min)
+    .max(SPRINT_LENGTH_DAYS.max)
     .optional()
-    .describe("Calendar days per sprint."),
+    .describe(
+      `Calendar days per sprint, ${SPRINT_LENGTH_DAYS.min} to ${SPRINT_LENGTH_DAYS.max} as on the page.`
+    ),
   targetDate: IsoDay.optional().describe(
     "Answer 'by this date?': the chance of finishing and the scope deliverable by then."
   ),
@@ -91,7 +105,8 @@ type ForecastInput = z.infer<typeof ForecastParams>;
 
 export function releaseForecast(params: ForecastInput) {
   const change = params.scopeChangePct ?? params.scopeBufferPct ?? 0;
-  const effectiveBacklog = Math.round(params.backlogPoints * (1 + change / 100) * 10) / 10;
+  // The page's scope after the change, to the tenth it forecasts; 0 when nothing is left.
+  const effectiveBacklog = effectiveScope(params.backlogPoints, change) ?? 0;
   const velocities = params.velocities.filter((v) => Number.isFinite(v) && v >= 0);
   const avgVelocity =
     velocities.length > 0
@@ -127,7 +142,10 @@ export function releaseForecast(params: ForecastInput) {
     target = {
       date: targetDate,
       sprints: n,
-      chance: forecast ? Math.round(chanceWithin(forecast, n) * 1000) / 1000 : 0,
+      // Nothing left is done by any date, as the 0 sprints and the start-day finish say.
+      // Else the page's share of runs, unrounded: rounded to 0.001 first, a
+      // 0.9148 the page shows as 91% read 92%.
+      chance: done ? 1 : forecast ? chanceWithin(forecast, n) : 0,
       deliverable: deliverableIn(velocities, n, options),
     };
   }
@@ -154,7 +172,7 @@ registry.register({
   name: "forecast",
   category: "read",
   description:
-    "Monte-Carlo release forecast, the same as the Release Planner page: how many sprints a backlog needs at the team's past velocities (0-point sprints count). Returns {effectiveBacklog, avgVelocity, sampleSize, sprints: {p50, p75, p85, p95} (null when that many runs never finish), unfinishedRuns, minSprints, maxSprints, finishDates: {p50, p85, p95} (with startDate + sprintLengthDays), target: {date, sprints, chance (0–1), deliverable: {p50, p85} points} (with targetDate)}. Pure — no persistence.",
+    "Monte-Carlo release forecast, the same as the Release Planner page: how many sprints a backlog needs at the team's past velocities (at least 4, as on the page; 0-point sprints count). Returns {effectiveBacklog (after the scope change, to a tenth of a point), avgVelocity, sampleSize, sprints: {p50, p75, p85, p95} (null when that many runs never finish), unfinishedRuns, minSprints, maxSprints, finishDates: {p50, p85, p95} (with startDate + sprintLengthDays), target: {date, sprints, chance (0–1), deliverable: {p50, p85} points} (with targetDate)}. Pure — no persistence.",
   paramsSchema: ForecastParams,
   handler: async (params) => releaseForecast(params),
 });
