@@ -162,7 +162,7 @@ const pageParams = z.object({
     .string()
     .optional()
     .describe(
-      "A shift on call at the page's time; omit to credit the shift the page would (the newest start on call then)."
+      "A shift on call at the page's time; omit to credit the shift the page preselects (the newest start on call then)."
     ),
   severity: z.enum(["sev1", "sev2", "sev3", "sev4"]),
   ts: z.string().max(40).optional(),
@@ -177,7 +177,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Log a page. severity is sev1..sev4; ts defaults to now (ISO, or YYYY-MM-DD). As on the page, a page goes to a shift on call at its time: from the shift's start date to the end of its end date, on the user's clock in the app. Over MCP, a ts with an offset or Z counts on the date written in it (2026-05-07T18:00:00-08:00 is May 7), so send the user's offset; any other ts, and now, are read on the server's clock (UTC on a typical deploy). Omit shiftId to credit the shift the page's Log page would (the newest start on call then; on equal starts, the one added first); with overlapping shifts, name the one that took the page. Returns {logged:true, id, shiftId, person}, else {logged:false, reason}: 'unknown_shift' (no shift has that id), 'not_on_call' (the shift wasn't on call then; onCall lists {shiftId, person} of those that were), 'no_shift_on_call' (shiftId omitted and none was), 'bad_time' (ts isn't a date).",
+    "Log a page. severity is sev1..sev4; ts defaults to now (ISO, or YYYY-MM-DD). As on the page, a page goes to a shift on call at its time: from the shift's start date to the end of its end date, on the user's clock in the app. Over MCP, a ts with an offset or Z counts on the date written in it (2026-05-07T18:00:00-08:00 is May 7), so send the user's offset; any other ts, and now, are read on the server's clock (UTC on a typical deploy). Omit shiftId to credit the shift the page's Log page preselects (the newest start on call then; on equal starts, the one added first); with overlapping shifts the page asks who took the page, so name the one that took it. Returns {logged:true, id, shiftId, person}, else {logged:false, reason}: 'unknown_shift' (no shift has that id), 'not_on_call' (the shift wasn't on call then; onCall lists {shiftId, person} of those that were), 'no_shift_on_call' (shiftId omitted and none was), 'bad_time' (ts isn't a date).",
   paramsSchema: pageParams,
   handler: async (params) => {
     const r = applyLogPage(browserDoc(), params, "user");
@@ -287,7 +287,7 @@ type Clock = "user" | "server";
 
 /**
  * The page's rule (lib/oncall/shifts): a page is credited to a shift on call
- * at its time, the named one or, without a name, the one Log page credits.
+ * at its time, the named one or, without a name, the one Log page preselects.
  */
 function applyLogPage(
   doc: OncallRoster | null,

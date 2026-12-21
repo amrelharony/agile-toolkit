@@ -10,8 +10,8 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
+import { QuarterPicker } from "@/components/shared/quarter-picker";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Slider } from "@/components/ui/slider";
@@ -19,16 +19,18 @@ import { Plus, Trash2, ArrowUp, ArrowDown, Minus } from "lucide-react";
 import { generateSpacePrompts } from "@/lib/ai-prompts/space-pulse";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPACE_ACTIONS } from "@/lib/history/event-actions";
-import { toast } from "@/lib/utils/toast";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, SpaceScore } from "@/lib/stores/workspace-types";
 import {
-  QUARTER_FORMAT_WARNING,
   canonicalQuarter,
-  isQuarterFormatted,
+  isDatedPulse,
+  pulseTimeline,
+  pulsesForQuarter,
+  quarterError,
   withSpaceScore,
 } from "@/lib/space-pulse/score";
+import { ReplacePulseDialog, type PendingReplace } from "./replace-pulse-dialog";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
@@ -76,6 +78,9 @@ const DIMENSIONS: { key: SpaceDimensionKey; label: string }[] = [
   { key: "efficiency", label: "Efficiency" },
 ];
 
+/** How many years back the quarter picker reaches (as the DORA Scorecard's does). */
+const YEARS_BACK = 6;
+
 function defaultQuarter(): string {
   const d = new Date();
   const q = Math.floor(d.getMonth() / 3) + 1;
@@ -107,6 +112,10 @@ function makeDraft(): DraftState {
 export function SpacePulseClient() {
   const [state, setState] = useSpacePulse();
   const [draft, setDraft] = useState<DraftState>(makeDraft);
+  // Why the last Add pulse was refused; cleared when the quarter changes.
+  const [quarterProblem, setQuarterProblem] = useState<string | null>(null);
+  // A pulse for a quarter that already has one, waiting for Replace pulse.
+  const [pending, setPending] = useState<PendingReplace | null>(null);
   const { log } = useHistoryLogger("space-pulse");
 
   const addScore = () => {
@@ -117,10 +126,14 @@ export function SpacePulseClient() {
     // per-quarter rule live in lib/space-pulse/score, which the agent's
     // add_score uses too.
     const quarter = canonicalQuarter(draft.quarter);
-    if (!quarter) return;
-    if (!isQuarterFormatted(quarter)) {
-      // Anything else slips through, but we warn the user at write-time.
-      toast.warning(QUARTER_FORMAT_WARNING);
+    // Only YYYY-Q1..Q4 from 1900 to 2200 is saved (audit E10/T054):
+    // "2026-Q5" used to be kept with a warning toast and, sorting after
+    // 2026-Q4, became the latest pulse. The picker offers only real
+    // quarters; this is its backstop.
+    const problem = quarterError(quarter);
+    if (problem) {
+      setQuarterProblem(problem);
+      return;
     }
     const score: SpaceScore = {
       id: crypto.randomUUID(),
@@ -132,23 +145,23 @@ export function SpacePulseClient() {
       efficiency: draft.efficiency,
       description: draft.description.trim() || undefined,
     };
+    // A quarter that already has a pulse asks first, showing the logged and
+    // the new values (audit E10/T054: the replacement used to commit at
+    // once, with a toast after the fact).
+    const logged = pulsesForQuarter(state.scores, quarter);
+    if (logged.length > 0) {
+      setPending({ score, logged });
+      return;
+    }
+    saveScore(score);
+  };
+
+  const saveScore = (score: SpaceScore) => {
     // De-dup: replace an existing entry for the same quarter so users don't
     // end up with two pulses for 2026-Q1 (the radar would silently show the
     // last-added one and the trend chip would compare against itself).
     // A quarter an older write left with two pulses gets the new one only.
-    let replaced = 0;
-    setState((s) => {
-      const next = withSpaceScore(s.scores, score);
-      replaced = next.replaced.length;
-      return { scores: next.scores };
-    });
-    if (replaced > 0) {
-      toast.warning(
-        replaced === 1
-          ? `Replaced existing entry for ${quarter}`
-          : `Replaced ${replaced} existing entries for ${quarter}`
-      );
-    }
+    setState((s) => ({ scores: withSpaceScore(s.scores, score).scores }));
     log(SPACE_ACTIONS.SCORE_LOGGED, {
       scoreId: score.id,
       quarter: score.quarter,
@@ -160,6 +173,7 @@ export function SpacePulseClient() {
       description: score.description,
     });
     setDraft(makeDraft());
+    setQuarterProblem(null);
   };
 
   const removeScore = (id: string) => {
@@ -172,12 +186,15 @@ export function SpacePulseClient() {
     });
   };
 
-  const sorted = useMemo(
-    () => [...state.scores].sort((a, b) => a.quarter.localeCompare(b.quarter)),
-    [state.scores]
-  );
-  const latest = sorted[sorted.length - 1];
-  const prior = sorted.length >= 2 ? sorted[sorted.length - 2] : undefined;
+  // Latest and prior come from the pulses whose quarter is YYYY-Qn (audit
+  // E10/T054): an older write's "2026-Q5" sorted after 2026-Q4 as text and
+  // drove the cards and the radar. Such a pulse stays in the table, flagged,
+  // and in the exports.
+  const { dated, undated } = useMemo(() => pulseTimeline(state.scores), [state.scores]);
+  const latest = dated[dated.length - 1];
+  const prior = dated.length >= 2 ? dated[dated.length - 2] : undefined;
+  // Quarters already holding a pulse, tagged "logged" in the picker.
+  const logged = useMemo(() => new Set(dated.map((s) => canonicalQuarter(s.quarter))), [dated]);
 
   const radarData = useMemo(() => {
     if (!latest) {
@@ -210,9 +227,9 @@ export function SpacePulseClient() {
   const promptConfig = useMemo(
     () => ({
       toolName: "SPACE Pulse",
-      prompts: generateSpacePrompts({ scores: sorted }, workspace),
+      prompts: generateSpacePrompts({ scores: dated }, workspace),
     }),
-    [sorted, workspace]
+    [dated, workspace]
   );
 
   return (
@@ -236,7 +253,7 @@ export function SpacePulseClient() {
               "Efficiency",
               "Description",
             ],
-            rows: sorted.map((s) => [
+            rows: [...dated, ...undated].map((s) => [
               s.quarter,
               s.satisfaction,
               s.performance,
@@ -272,18 +289,21 @@ export function SpacePulseClient() {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         <SectionCard title="Log a quarterly pulse" icon={Plus} titleSize="lg">
           <div className="space-y-4">
-            <div>
-              <Label htmlFor="space-quarter" className="text-xs text-sub">
-                Quarter
-              </Label>
-              <Input
-                id="space-quarter"
-                value={draft.quarter}
-                onChange={(e) => setDraft((d) => ({ ...d, quarter: e.target.value }))}
-                placeholder="2026-Q1"
-                className="bg-surface border-border"
-              />
-            </div>
+            <QuarterPicker
+              label="Quarter"
+              format="dash"
+              value={draft.quarter}
+              onChange={(quarter) => {
+                setDraft((d) => ({ ...d, quarter }));
+                setQuarterProblem(null);
+              }}
+              yearsBack={YEARS_BACK}
+              also={Array.from(logged)}
+              marked={logged}
+              markLabel="logged"
+              error={quarterProblem}
+              required
+            />
             {DIMENSIONS.map((dim) => (
               <div key={dim.key} className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -330,8 +350,15 @@ export function SpacePulseClient() {
         </ChartCard>
       </div>
 
-      {sorted.length > 0 && (
+      {state.scores.length > 0 && (
         <SectionCard title="Pulses" titleSize="lg" className="mt-6">
+          {undated.length > 0 && (
+            <p className="mb-3 text-xs text-sub">
+              {undated.length === 1
+                ? "1 pulse has a quarter that isn't YYYY-Q1 to Q4 with a year from 1900 to 2200, so the cards and the radar leave it out. Remove it and log the pulse again under its quarter."
+                : `${undated.length} pulses have a quarter that isn't YYYY-Q1 to Q4 with a year from 1900 to 2200, so the cards and the radar leave them out. Remove them and log each pulse again under its quarter.`}
+            </p>
+          )}
           <div className="table-wrap-responsive -mx-4 px-4">
             <table className="w-full text-xs min-w-full md:min-w-[640px]">
               <thead>
@@ -347,9 +374,17 @@ export function SpacePulseClient() {
                 </tr>
               </thead>
               <tbody>
-                {[...sorted].reverse().map((s) => (
+                {/* The flagged pulses first, then the newest quarter first. */}
+                {[...undated, ...[...dated].reverse()].map((s) => (
                   <tr key={s.id} className="border-b border-border">
-                    <td className="py-2 pr-3 font-data text-text">{s.quarter}</td>
+                    <td className="py-2 pr-3 font-data text-text">
+                      {s.quarter}
+                      {!isDatedPulse(s) && (
+                        <span className="block font-sans text-xs text-warning">
+                          Not a quarter: not charted
+                        </span>
+                      )}
+                    </td>
                     {DIMENSIONS.map((d) => (
                       <td key={d.key} className="py-2 pr-3 font-data">
                         {s[d.key]}
@@ -378,6 +413,16 @@ export function SpacePulseClient() {
           </div>
         </SectionCard>
       )}
+
+      <ReplacePulseDialog
+        pending={pending}
+        dimensions={DIMENSIONS}
+        onCancel={() => setPending(null)}
+        onConfirm={() => {
+          if (pending) saveScore(pending.score);
+          setPending(null);
+        }}
+      />
     </ToolPageWrapper>
   );
 }

@@ -77,3 +77,36 @@ describe("On-call burnout heatmap", () => {
     expect(screen.getByText(/colored by pages per 7 days on call/)).toBeInTheDocument();
   });
 });
+
+/**
+ * "Top-paged person" named the first person in the roster when nobody had
+ * been paged yet (audit T060: "Indigo / 0 pages"). It shows a dash until
+ * someone has a page.
+ */
+describe("On-call top-paged person", () => {
+  // The label's span, its row, then the card body holding label, value and hint.
+  const card = () => screen.getByText("Top-paged person").parentElement!.parentElement!;
+
+  it("is a dash while nobody has been paged", () => {
+    useWorkspaceStore.setState({
+      oncallRosters: [
+        {
+          id: "oncallRoster:current",
+          shifts: [
+            { id: "i", person: "Indigo", startDate: "2026-10-19", endDate: "2026-10-19" },
+            { id: "y", person: "Yellow", startDate: "2026-10-19", endDate: "2026-10-19" },
+          ],
+          pages: [],
+        },
+      ],
+    });
+    render(<OncallRosterClient />);
+    expect(card()).toHaveTextContent("Top-paged person—no pages logged");
+    expect(card()).not.toHaveTextContent(/Indigo|Yellow/);
+  });
+
+  it("names the person with the most pages once someone is paged", () => {
+    render(<OncallRosterClient />);
+    expect(card()).toHaveTextContent("Top-paged personana4 pages");
+  });
+});

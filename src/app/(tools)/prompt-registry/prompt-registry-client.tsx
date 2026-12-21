@@ -34,7 +34,11 @@ import { PROMPT_REGISTRY_ACTIONS } from "@/lib/history/event-actions";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { toast } from "@/lib/utils/toast";
 import { themed, tint } from "@/lib/utils/theme-color";
-import { nameVersionClash, nameVersionClashMessage } from "@/lib/prompt-registry/versions";
+import {
+  nameVersionClash,
+  nameVersionClashMessage,
+  nameVersionCopies,
+} from "@/lib/prompt-registry/versions";
 
 // Lazy-load the run panel so prompt-registry stays out of the BYOK adapter
 // chunk for users who never use the Test feature.
@@ -177,6 +181,11 @@ export function PromptRegistryClient() {
     log(PROMPT_REGISTRY_ACTIONS.PROMPT_REMOVED, { id });
   }
 
+  // Versions sharing a name@version (audit E18/T087): saved before Save
+  // draft refused that, or saved offline on two devices and then synced.
+  // Kept, flagged, and their controls named apart.
+  const copies = useMemo(() => nameVersionCopies(list), [list]);
+
   const inProd = list.filter((p) => p.status === "production");
   const drafts = list.filter((p) => p.status === "draft" || p.status === "review");
 
@@ -207,15 +216,30 @@ export function PromptRegistryClient() {
     [list, workspace]
   );
 
+  // Id joins a row to the JSON export and tells two copies of one
+  // name@version apart; the change note says why the version exists (audit
+  // E18/T087: neither was in the CSV).
   const csvData = {
-    headers: ["Name", "Version", "Status", "Eval", "Author", "Published", "Body"],
+    headers: [
+      "Id",
+      "Name",
+      "Version",
+      "Status",
+      "Eval",
+      "Author",
+      "Published",
+      "Change note",
+      "Body",
+    ],
     rows: list.map((p) => [
+      p.id,
       p.name,
       p.version,
       p.status,
       p.evalScore ?? "",
       p.author ?? "",
       p.publishedAt ?? "",
+      p.changeNote ?? "",
       p.body.slice(0, 200),
     ]),
   };
@@ -306,6 +330,13 @@ export function PromptRegistryClient() {
               A prompt has one version in production. Publishing a version moves the one it replaces
               to deprecated.
             </p>
+            {copies.size > 0 && (
+              <p className="mb-2 text-xs text-warning">
+                {copies.size} versions share their name@version with another. They are marked as
+                copies below and nothing was removed: keep one of each and remove the rest, or save
+                a body again under a new version.
+              </p>
+            )}
             <ul className="space-y-2">
               {[...list]
                 .sort(
@@ -318,13 +349,24 @@ export function PromptRegistryClient() {
                   // readable rather than rendering broken CSS like `#undefined20`.
                   const statusColor = STATUS_COLORS[p.status] ?? STATUS_COLORS.draft;
                   const isTesting = testingId === p.id;
+                  // A copy's controls say which copy they act on, so two
+                  // cards' Status/Publish/Remove aren't named alike.
+                  const copy = copies.get(p.id);
+                  const label = copy
+                    ? `${p.name}@${p.version}, copy ${copy.copy} of ${copy.of}`
+                    : `${p.name}@${p.version}`;
                   return (
                     <li key={p.id} className="border border-border bg-surface-deep rounded p-3">
                       <div className="flex items-center justify-between gap-2 mb-1 flex-wrap">
-                        <span className="flex items-center gap-2 min-w-0">
+                        <span className="flex items-center gap-2 min-w-0 flex-wrap">
                           <span className="font-mono text-sm text-text">
                             {p.name}@{p.version}
                           </span>
+                          {copy && (
+                            <span className="text-xs px-1.5 py-0.5 rounded border border-warning/40 bg-warning/10 text-warning">
+                              copy {copy.copy} of {copy.of}
+                            </span>
+                          )}
                           <span
                             className="text-xs uppercase px-1.5 py-0.5 rounded font-bold"
                             style={{
@@ -375,7 +417,7 @@ export function PromptRegistryClient() {
                           >
                             <SelectTrigger
                               className="h-7 text-xs w-32"
-                              aria-label={`Status for ${p.name}@${p.version}`}
+                              aria-label={`Status for ${label}`}
                             >
                               <SelectValue />
                             </SelectTrigger>
@@ -391,7 +433,7 @@ export function PromptRegistryClient() {
                             <button
                               onClick={() => publish(p)}
                               className="text-success hover:text-success min-touch-coarse inline-flex items-center justify-center"
-                              aria-label={`Publish ${p.name}@${p.version}`}
+                              aria-label={`Publish ${label}`}
                             >
                               <CheckCircle2 className="w-4 h-4" />
                             </button>
@@ -399,7 +441,7 @@ export function PromptRegistryClient() {
                           <button
                             onClick={() => remove(p.id)}
                             className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
-                            aria-label={`Remove ${p.name}@${p.version}`}
+                            aria-label={`Remove ${label}`}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

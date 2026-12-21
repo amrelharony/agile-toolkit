@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Field } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -44,7 +45,7 @@ import { mannKendall } from "@/lib/analytics/trend-test";
 import { cusum } from "@/lib/analytics/changepoint";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
 // Which shift a page is credited to: shared with the agent's log_page.
-import { activeShiftAt, parseLocalDate } from "@/lib/oncall/shifts";
+import { parseLocalDate, rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shifts";
 
 // Recharts loads with the paging chart, not the page.
 const PagingFrequencyChart = dynamic(() => import("./charts").then((m) => m.PagingFrequencyChart), {
@@ -189,6 +190,34 @@ interface ShiftDraft {
 interface PageDraft {
   severity: Severity;
   description: string;
+  /**
+   * The shift picked to take the page when more than one is on call;
+   * unset (or no longer on call) means the preselected one, the newest
+   * start (on equal starts, the one added first).
+   */
+  shiftId?: string;
+}
+
+const RECIPIENT_SELECT_CLASS =
+  "flex h-11 w-full min-w-0 rounded-md border border-border bg-surface px-3 text-base text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring pointer-fine:md:h-9 pointer-fine:md:text-sm";
+
+/** "Ana (2026-05-01 → 2026-05-07)": a shift as Log a page names it. */
+function shiftLabel(s: OncallShift): string {
+  return `${s.person} (${s.startDate} → ${s.endDate})`;
+}
+
+/**
+ * Why Log a page preselects the first of `onCall` (2+ shifts, ranked by
+ * rankedOnCall). "These shifts started the same day" only when every one
+ * did: with an older shift still on call, only the newest ones tie.
+ */
+function recipientHint(onCall: readonly OncallShift[]): string {
+  const tied = onCall.filter((s) => s.startDate === onCall[0].startDate).length;
+  if (tied === 1)
+    return "The newest shift is preselected, as a hand-over goes to the incoming shift. Pick who took this page.";
+  if (tied === onCall.length)
+    return "These shifts started the same day; the one added first is preselected. Pick who took this page.";
+  return `The ${tied} newest shifts started the same day; the one of them added first is preselected. Pick who took this page.`;
 }
 
 function emptyShiftDraft(): ShiftDraft {
@@ -317,12 +346,22 @@ export function OncallRosterClient() {
     });
   };
 
+  // The shifts on call now, the one a page is credited to by default first
+  // (the newest start; on equal starts, the one added first). With more than
+  // one, Log a page asks who took the page (audit E19/T060: it always went
+  // to the first, so a second responder could never be credited).
+  const onCall = useMemo(
+    () => rankedOnCall(shiftsOnCallAt(state.shifts, now)),
+    [state.shifts, now]
+  );
+  const active = onCall[0] ?? null;
+  const recipient = onCall.find((s) => s.id === pageDraft.shiftId) ?? active;
+
   const logPage = () => {
-    const active = activeShiftAt(state.shifts, now);
-    if (!active) return;
+    if (!recipient) return;
     const page: Page = {
       id: crypto.randomUUID(),
-      shiftId: active.id,
+      shiftId: recipient.id,
       ts: new Date(now).toISOString(),
       severity: pageDraft.severity,
       description: pageDraft.description.trim() || undefined,
@@ -330,8 +369,8 @@ export function OncallRosterClient() {
     setState((s) => ({ ...s, pages: [...s.pages, page] }));
     log(ONCALL_ACTIONS.PAGE_LOGGED, {
       pageId: page.id,
-      shiftId: active.id,
-      person: active.person,
+      shiftId: recipient.id,
+      person: recipient.person,
       severity: page.severity,
       description: page.description,
     });
@@ -342,8 +381,6 @@ export function OncallRosterClient() {
     setState((s) => ({ ...s, pages: s.pages.filter((p) => p.id !== id) }));
     log(ONCALL_ACTIONS.PAGE_REMOVED, { pageId: id });
   };
-
-  const active = useMemo(() => activeShiftAt(state.shifts, now), [state.shifts, now]);
 
   const sortedShifts = useMemo(
     () => [...state.shifts].sort((a, b) => a.startDate.localeCompare(b.startDate)),
@@ -396,7 +433,10 @@ export function OncallRosterClient() {
       .sort((a, b) => b.totalPages - a.totalPages);
   }, [state.shifts, pageCountByShift, now]);
 
-  const topPagedPerson = personStats[0]?.person ?? null;
+  // Nobody is top-paged until someone has been paged (audit T060: with every
+  // count at 0, the first person in the roster was named).
+  const topPagedPerson =
+    personStats[0] && personStats[0].totalPages > 0 ? personStats[0].person : null;
 
   // ── Tier-2: weekly paging trend + CUSUM changepoints ──────────────
   // Bucket pages into the most recent 26 calendar weeks: 25 full weeks
@@ -577,7 +617,7 @@ export function OncallRosterClient() {
           icon={Flame}
           label="Top-paged person"
           value={topPagedPerson ?? "—"}
-          hint={personStats[0] ? `${personStats[0].totalPages} pages` : "no pages logged"}
+          hint={topPagedPerson ? `${personStats[0].totalPages} pages` : "no pages logged"}
         />
       </KpiGrid>
 
@@ -712,11 +752,30 @@ export function OncallRosterClient() {
             </p>
           ) : (
             <div className="space-y-3">
-              <p className="text-xs text-sub">
-                Page will be assigned to{" "}
-                <span className="text-accent font-data">{active.person}</span> ({active.startDate} →{" "}
-                {active.endDate}).
-              </p>
+              {onCall.length === 1 ? (
+                <p className="text-xs text-sub">
+                  Page will be assigned to{" "}
+                  <span className="text-accent font-data">{active.person}</span> ({active.startDate}{" "}
+                  → {active.endDate}).
+                </p>
+              ) : (
+                <Field label="Assign the page to" hint={recipientHint(onCall)} required>
+                  {(props) => (
+                    <select
+                      {...props}
+                      className={RECIPIENT_SELECT_CLASS}
+                      value={recipient?.id ?? ""}
+                      onChange={(e) => setPageDraft((d) => ({ ...d, shiftId: e.target.value }))}
+                    >
+                      {onCall.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {shiftLabel(s)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+              )}
               <div>
                 <Label htmlFor="oc-page-sev" className="text-xs text-sub">
                   Severity

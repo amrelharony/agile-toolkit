@@ -287,8 +287,8 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Collect each person's 1–5 rating for the five dimensions, then agree on or average them into one team score. Performance means outcomes like quality and impact; Activity means volume, like commits and reviews.",
-      "Enter the Quarter as YYYY-Q1 to Q4 (for example 2026-Q1), set the sliders and add a Description of the quarter.",
-      "Click Add pulse. Logging the same quarter again replaces the earlier entry.",
+      "Pick the Quarter (one that already has a pulse says logged), set the sliders and add a Description of the quarter.",
+      "Click Add pulse. For a quarter that already has a pulse, it shows the logged and new scores and asks before replacing it.",
       "Each card shows the score with an arrow against the prior quarter, and the Radar shows the latest shape.",
       "Pick the lowest or fastest-falling dimension and agree one investment for next quarter.",
     ],

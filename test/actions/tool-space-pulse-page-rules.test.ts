@@ -1,12 +1,14 @@
 /**
  * tool.space_pulse.add_score files a score the way the page's Add pulse does
- * (lib/space-pulse/score), on both transports: the quarter trimmed and
- * upper-cased, one pulse per quarter (a second one replaces the first), and
- * a quarter outside YYYY-Q1..Q4 saved with the page's warning. The agent used
- * to store "2026-q1" as typed next to "2026-Q1", so one quarter had two
- * pulses (audit: agent and MCP actions skip the UI's rules). Docs that old
- * add_score wrote still hold such pulses: a new score for the quarter
- * replaces all of them, once.
+ * (lib/space-pulse/score), on both transports: only a YYYY-Q1..Q4 quarter,
+ * trimmed and upper-cased, and one pulse per quarter (a second one replaces
+ * the first). The agent used to store "2026-q1" as typed next to "2026-Q1",
+ * so one quarter had two pulses (audit: agent and MCP actions skip the UI's
+ * rules), and kept "2026-Q5" with a warning, which then sorted as the latest
+ * pulse (audit E10/T054), as a well-formed "9999-Q4" still did until the
+ * year was held to 1900-2200, the quarters lib/roadmap/quarters reads. Docs
+ * that old add_score wrote still hold such pulses: a new score for the
+ * quarter replaces all of them, once.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,7 +30,11 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { QUARTER_FORMAT_WARNING } from "@/lib/space-pulse/score";
+import {
+  QUARTER_FORMAT_MESSAGE,
+  QUARTER_YEAR_MESSAGE,
+  quarterError,
+} from "@/lib/space-pulse/score";
 
 import "@/lib/actions/tools/space-pulse";
 
@@ -43,7 +49,6 @@ const add = (params: Record<string, unknown>, path: Path) => {
     id: string;
     quarter: string;
     replaced: string[];
-    warning?: string;
   }>;
 };
 
@@ -115,14 +120,51 @@ describe.each<Path>(["handler", "mcpHandler"])("tool.space_pulse.add_score (%s)"
     ]);
   });
 
-  it("keeps a quarter outside YYYY-Q1..Q4 with the page's warning", async () => {
-    const r = await add({ quarter: "2026-q5", ...ones }, path);
-    expect(r.quarter).toBe("2026-Q5");
-    expect(r.warning).toBe(QUARTER_FORMAT_WARNING);
-    expect(scores(path).map((s) => s.quarter)).toEqual(["2026-Q5"]);
+  it("refuses a quarter outside YYYY-Q1..Q4 and saves nothing", async () => {
+    await add({ quarter: "2026-Q1", ...ones }, path);
+    for (const quarter of ["2026-q5", "2026-Q0", "Q1 2026", "2026 Q1", "2026-Q1x", "26-Q1"]) {
+      expect(() => add({ quarter, ...fives }, path), quarter).toThrow(QUARTER_FORMAT_MESSAGE);
+    }
+    expect(scores(path)).toEqual([expect.objectContaining({ quarter: "2026-Q1", ...ones })]);
   });
 
   it("refuses a blank quarter", () => {
     expect(() => add({ quarter: "   ", ...ones }, path)).toThrow();
+  });
+
+  // "9999-Q4" sorted after every real quarter and, as the latest pulse,
+  // drove the cards and the radar for good: E10's symptom, well formed.
+  it("refuses a YYYY-Qn quarter outside 1900 to 2200 and saves nothing", async () => {
+    await add({ quarter: "2026-Q1", ...ones }, path);
+    for (const quarter of ["9999-Q4", "0000-Q1", "1899-Q4", "2201-q1"]) {
+      expect(() => add({ quarter, ...fives }, path), quarter).toThrow(QUARTER_YEAR_MESSAGE);
+    }
+    expect(scores(path)).toEqual([expect.objectContaining({ quarter: "2026-Q1", ...ones })]);
+
+    // A malformed quarter gets the format message only.
+    let refused = "";
+    try {
+      void add({ quarter: "2026-Q5", ...fives }, path);
+    } catch (e) {
+      refused = (e as Error).message;
+    }
+    expect(refused).toContain(QUARTER_FORMAT_MESSAGE);
+    expect(refused).not.toContain(QUARTER_YEAR_MESSAGE);
+
+    // The ends of the range save.
+    const first = await add({ quarter: "1900-q1", ...ones }, path);
+    const last = await add({ quarter: "2200-Q4", ...ones }, path);
+    expect([first.quarter, last.quarter]).toEqual(["1900-Q1", "2200-Q4"]);
+  });
+});
+
+describe("the page's quarter backstop (quarterError)", () => {
+  it("refuses what add_score refuses, with the same messages", () => {
+    expect(quarterError("")).toBe("Pick a quarter.");
+    expect(quarterError("2026-Q5")).toBe(QUARTER_FORMAT_MESSAGE);
+    expect(quarterError("9999-Q4")).toBe(QUARTER_YEAR_MESSAGE);
+    expect(quarterError("1899-q4")).toBe(QUARTER_YEAR_MESSAGE);
+    expect(quarterError(" 2026-q3 ")).toBeNull();
+    expect(quarterError("2200-Q4")).toBeNull();
   });
 });
