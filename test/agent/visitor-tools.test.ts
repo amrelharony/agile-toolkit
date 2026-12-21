@@ -12,7 +12,8 @@
  *  - for a plain question, only the open page's reads (nothing off a tool
  *    page), so Amr can still read the board a question turns out to be about;
  *  - nothing at all while the browser has a visitor live room open, in this
- *    tab or another, the history's tools included.
+ *    tab or another, the history's tools included;
+ *  - each description already cut as the visitor route cuts it.
  */
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -163,6 +164,20 @@ describe("buildVisitorTurnTools on the real registry", () => {
     expect(offered).toContain("tool_retro_add_card");
     expect(offered).toContain("tool_retro_list_state");
     expect(offered).toContain("workspace_retro_board_list");
+  });
+
+  it("sends each description already cut as the visitor route cuts it, so a long one adds nothing to the body", () => {
+    const text = "how many cards are on the board?";
+    const tools = buildVisitorTurnTools(text, [user(text, "latest")], "retro");
+    const { toolDescriptionChars } = VISITOR_LIMITS;
+    const whole = registry.get("tool.retro.list_state")?.description ?? "";
+    expect(whole.length).toBeGreaterThan(toolDescriptionChars);
+    const listState = tools.find((t) => t.function.name === "tool_retro_list_state");
+    expect(listState?.function.description).toBe(whole.slice(0, toolDescriptionChars));
+    for (const t of tools) {
+      const action = registry.resolve(t.function.name);
+      expect(t.function.description).toBe(action?.description.slice(0, toolDescriptionChars));
+    }
   });
 
   it("falls back to the page's actions when the words rank nothing", () => {
