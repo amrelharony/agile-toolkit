@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
-import { sprintStatus } from "@/lib/sprints/metrics";
+import { sprintStatus, velocity } from "@/lib/sprints/metrics";
 import {
   averageVelocity,
   completedSprints,
@@ -11,6 +11,8 @@ import {
   suggestedCompletedPoints,
   toolStatusLines,
 } from "@/lib/sprints/hub-view";
+import { planRelease } from "@/app/(tools)/release-planner/plan";
+import { sprintSample } from "@/app/(tools)/release-planner/velocity-source";
 
 /**
  * The cockpit's (and formerly the Sprint Metrics hub's) wording, without
@@ -94,11 +96,79 @@ describe("averages", () => {
     expect(averageVelocity([])).toEqual({ average: null, count: 0 });
   });
 
-  it("feed the Velocity and Release Planner cards", () => {
-    const lines = toolStatusLines(sprintStatus(sprint(), undefined), { average: 24, count: 3 });
+  it("feed the Velocity card", () => {
+    const lines = toolStatusLines(sprintStatus(sprint(), undefined), { average: 24, count: 3 }, []);
     expect(lines.velocity).toBe("Average 24 points over 3 sprints");
-    expect(lines["release-planner"]).toBe("Ready to forecast from your last 3 sprints");
     expect(lines.burndown).toBe("Not logged yet");
+  });
+});
+
+describe("the Release Planner card", () => {
+  // Review note on the Release Planner branch: the line came from the
+  // 3-sprint average, so it said "Ready to forecast from your last 2
+  // sprints" while the planner still asked for MIN_SAMPLE.forecast (4), and
+  // "your last 3 sprints" when the planner sampled all six.
+  const closed = (n: number): Sprint[] =>
+    Array.from({ length: n }, (_, i) =>
+      sprint({
+        id: `c${i}`,
+        name: `Sprint ${i + 1}`,
+        startDate: `2026-0${i + 1}-01`,
+        endDate: `2026-0${i + 1}-14`,
+        status: "completed",
+        // A sprint that delivered 0 is history on both sides.
+        pointsCompleted: i === 0 ? 0 : 20,
+      })
+    );
+  const others = [
+    // Closed without its points: neither side counts it.
+    sprint({ id: "np", status: "completed", startDate: "2026-09-01", endDate: "2026-09-14" }),
+    sprint({ id: "open", status: "active" }),
+  ];
+  const plannerForecasts = (sprints: Sprint[]): boolean => {
+    const sample = sprintSample(sprints);
+    const plan = planRelease(
+      {
+        scope: { source: "typed", points: 100, items: 0, unestimated: 0 },
+        scopeChangePct: null,
+        velocitySource: "sprints",
+        sample: { points: sample.points, labels: sample.sprintIds },
+        headline: velocity(sprints),
+        lengthDays: 14,
+        lengthFrom: "user",
+        start: { date: "2026-10-01", from: "user" },
+        targetDate: "",
+        targetFrom: null,
+      },
+      { iterations: 200 }
+    );
+    return plan.blocked === null;
+  };
+  const line = (sprints: Sprint[]) =>
+    toolStatusLines(
+      sprintStatus(sprint(), undefined),
+      averageVelocity(completedSprints(sprints)),
+      sprints
+    )["release-planner"];
+
+  it("says ready only when the planner forecasts, from the sprints it samples", () => {
+    const expected = [
+      "Close 4 sprints with their points to forecast",
+      "Close 3 more sprints with their points to forecast",
+      "Close 2 more sprints with their points to forecast",
+      "Close 1 more sprint with its points to forecast",
+      "Ready to forecast from 4 completed sprints",
+      "Ready to forecast from 5 completed sprints",
+      "Ready to forecast from 6 completed sprints",
+    ];
+    const cases = expected.map((_, n) => [...closed(n), ...others]);
+    expect(cases.map((s) => line(s).startsWith("Ready"))).toEqual(cases.map(plannerForecasts));
+    expect(cases.map(line)).toEqual(expected);
+  });
+
+  it("counts the same from the completed sprints alone", () => {
+    const sprints = [...closed(6), ...others];
+    expect(line(completedSprints(sprints))).toBe(line(sprints));
   });
 });
 
@@ -110,7 +180,9 @@ describe("the rating", () => {
     expect(
       hubTiles(sprint(), status, { average: null, count: 0 }).find((t) => t.id === "rating")
     ).toMatchObject({ value: "7", hint: "From Sprint Comparison" });
-    expect(toolStatusLines(status, { average: null, count: 0 })["sprint-compare"]).toBe("Rated 7");
+    expect(toolStatusLines(status, { average: null, count: 0 }, [])["sprint-compare"]).toBe(
+      "Rated 7"
+    );
   });
 
   it("shows Sprint Comparison's computed average when given, and nothing for null", () => {
@@ -123,7 +195,7 @@ describe("the rating", () => {
       )
     ).toBeUndefined();
     expect(
-      toolStatusLines(status, { average: null, count: 0 }, { rating: null })["sprint-compare"]
+      toolStatusLines(status, { average: null, count: 0 }, [], { rating: null })["sprint-compare"]
     ).toBe("Not rated yet");
   });
 });

@@ -8,6 +8,7 @@
 import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
 // Not from workspace-store: loading the store starts the sync registry.
 import { selectCompletedSprints } from "@/lib/stores/sprint-selectors";
+import { MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
 import {
   DEFAULT_VELOCITY_WINDOW,
   gapLabel,
@@ -329,10 +330,32 @@ export type SprintToolId =
   | "sprint-compare"
   | "release-planner";
 
-/** One status line per sprint tool card. */
+/**
+ * The Release Planner card's line. The planner samples every finished
+ * sprint with its completed points (its `sprintSample`: the shared
+ * `velocity` with no window), not the latest three the averages use, and
+ * forecasts from MIN_SAMPLE.forecast of them; below that it asks for more.
+ */
+function releasePlannerLine(sprints: readonly Sprint[]): string {
+  const sampled = velocity(sprints, { window: Number.POSITIVE_INFINITY }).count;
+  const more = needMore(sampled, "forecast");
+  if (more === 0) return `Ready to forecast from ${sampled} completed sprints`;
+  if (sampled === 0) return `Close ${MIN_SAMPLE.forecast} sprints with their points to forecast`;
+  return more === 1
+    ? "Close 1 more sprint with its points to forecast"
+    : `Close ${more} more sprints with their points to forecast`;
+}
+
+/**
+ * One status line per sprint tool card. `sprints` are the team's sprints
+ * (all of them, or only the completed ones): the Release Planner's line
+ * counts what that page samples. The Sprint Metrics hub stopped showing
+ * these lines when it became the trend view; the cards still take them.
+ */
 export function toolStatusLines(
   status: SprintStatus,
   teamAverage: AverageVelocity,
+  sprints: readonly Sprint[],
   opts: RatingOption = {}
 ): Record<SprintToolId, string> {
   const logged = status.lastDay !== null && status.done !== null;
@@ -352,12 +375,7 @@ export function toolStatusLines(
             teamAverage.count === 1 ? "1 sprint" : `${teamAverage.count} sprints`
           }`,
     "sprint-compare": rating === null ? "Not rated yet" : `Rated ${fmt(rating)}`,
-    "release-planner":
-      teamAverage.average === null
-        ? "Close a sprint to forecast from velocity"
-        : `Ready to forecast from your last ${
-            teamAverage.count === 1 ? "sprint" : `${teamAverage.count} sprints`
-          }`,
+    "release-planner": releasePlannerLine(sprints),
   };
 }
 
