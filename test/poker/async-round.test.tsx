@@ -407,11 +407,21 @@ describe("accepting an estimate after Reveal", () => {
     });
   });
 
-  /** A revealed round whose one story came from the queue, both replies on `card`. */
-  function queuedRound(storyId: string, title: string, card: string, deck = FIB) {
+  /**
+   * A revealed round whose one story came from the queue, both replies on
+   * `card`. Its scale is Fibonacci for the default deck and T-Shirt for any
+   * other, unless `scaleType` says (a custom deck needs "custom").
+   */
+  function queuedRound(
+    storyId: string,
+    title: string,
+    card: string,
+    deck = FIB,
+    scaleType = deck === FIB ? "fibonacci" : "tshirt"
+  ) {
     return round({
       status: "revealed",
-      scaleType: deck === FIB ? "fibonacci" : "tshirt",
+      scaleType,
       deck: [...deck],
       stories: [{ id: storyId, title }],
       replies: [
@@ -471,12 +481,18 @@ describe("accepting an estimate after Reveal", () => {
     const q = pokerQueueRoute.send(storyQueueSource({ id: "st-refund", title: "Refund" }));
     const [taken] = takeQueuedStoriesById([q]);
     useWorkspaceStore.setState({
-      pokerAsyncRounds: [queuedRound(taken.id, "Refund", "½", ["½", "1", "2", "3", "?"])],
+      pokerAsyncRounds: [queuedRound(taken.id, "Refund", "½", ["½", "1", "2", "3", "?"], "custom")],
     });
     render(<AsyncRoundsPanel hostName="Priya" />);
+    expect(article().textContent).toContain("Custom deck");
     fireEvent.click(within(article()).getByRole("button", { name: "Accept ½" }));
 
     expect(ws().stories[0].points).toBeUndefined();
+    expect(
+      ws()
+        .pokerEstimationLogs?.find((d) => d.id === POKER_LOG_ID)
+        ?.estimates?.find((e) => e.storyTitle === "Refund")
+    ).toMatchObject({ finalEstimate: "½", scaleType: "custom" });
     expect(article().textContent).toContain(
       "Agreed ½ for “Refund”, which still needs points. A story's points take a plain number, like 3 or 0.5."
     );
