@@ -1213,6 +1213,43 @@ describe("P2.5 product metrics", () => {
     expect(overMcp.readings.map((r) => [r.id, r.origin])).toEqual(expected);
   });
 
+  // T145 final review: an agent that follows "Send it back as read" and
+  // changes a reading's value sends its source back with it, and the page
+  // and the export then credited that source with the agent's number.
+  it("type a held reading whose day or value changed even sent back with the source it holds", async () => {
+    const held = {
+      ...metric("metric_sent", {
+        readings: [
+          { id: "r1", date: "2026-10-01", value: 9, origin: "nps-90d" },
+          { id: "r2", date: "2026-10-08", value: 10, origin: "nps-90d" },
+          { id: "r3", date: "2026-10-15", value: 11, origin: "nps-90d" },
+          { id: "r4", date: "2026-10-22", value: 12, origin: "typed" },
+        ],
+      }),
+      createdAt: NOW,
+      updatedAt: NOW,
+    };
+    const patch = {
+      readings: [
+        { id: "r1", date: "2026-10-01", value: 9, origin: "nps-90d", note: "kept" },
+        { id: "r2", date: "2026-10-08", value: 35, origin: "nps-90d" },
+        { id: "r3", date: "2026-10-16", value: 11, origin: "nps-90d" },
+        { id: "r4", date: "2026-10-22", value: 13, origin: "typed" },
+      ],
+    };
+    const expected = [
+      ["r1", "nps-90d"],
+      ["r2", "typed"],
+      ["r3", "typed"],
+      ["r4", "typed"],
+    ];
+    const row = (await update(T, "productMetrics", held, patch)) as unknown as ProductMetric;
+    expect(row.readings.map((r) => [r.id, r.origin])).toEqual(expected);
+    expect(row.readings.find((r) => r.id === "r2")?.value).toBe(35);
+    const overMcp = (await updateOverMcp(T, held, patch)) as unknown as ProductMetric;
+    expect(overMcp.readings.map((r) => [r.id, r.origin])).toEqual(expected);
+  });
+
   it("keep readings oldest first, one per day, the later one winning", async () => {
     const { id } = (await create(
       T,

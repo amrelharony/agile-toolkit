@@ -5769,7 +5769,7 @@ const ProductMetricSchema = z.object({
           .enum(["typed", ...METRIC_SOURCE_IDS])
           .optional()
           .describe(
-            "Where it came from: typed (by a person or an agent), or the toolkit source it was read from. Send it back as read. Without one, a reading the row holds, sent back on the same day with the same value, keeps its stored origin; a new reading, or one whose day or value changed, is stored as typed. A reading saved before origins were kept has none."
+            "Where it came from: typed (by a person or an agent), or the toolkit source it was read from. Send it back as read, or leave it out: a reading the row holds keeps its stored origin while its day and value stay the same, and one whose day or value you change is stored as typed. A new reading without one is stored as typed. A reading saved before origins were kept has none."
           ),
       })
     )
@@ -5784,21 +5784,24 @@ const ProductMetricSchema = z.object({
 type MetricReadingRow = ProductMetric["readings"][number];
 
 /**
- * A written reading's origin. One that gives an origin keeps it. One that
- * gives none and is a reading the row holds, sent back on the same day
- * with the same value, keeps the stored origin (none for a reading saved
- * before origins were kept). Any other with none (new to the row, or its
- * day or value changed) is typed: an agent wrote it.
+ * A written reading's origin. A reading new to the row keeps the origin it
+ * gives, and with none is typed: an agent wrote it. A reading the row holds,
+ * sent back on the same day with the same value, keeps the origin it gives,
+ * and with none the stored one (none for a reading saved before origins were
+ * kept). One whose day or value changed is typed when it gives none or gives
+ * back the origin it holds: the schema asks for that back as read, so it
+ * says nothing about the new number. Another origin it gives is kept.
  */
 function readingWithOrigin(
   reading: MetricReadingRow,
   held: MetricReadingRow | undefined
 ): MetricReadingRow {
-  if (reading.origin) return reading;
-  if (held && held.date === reading.date && held.value === reading.value) {
-    return held.origin ? { ...reading, origin: held.origin } : reading;
+  const typed = { ...reading, origin: "typed" as const };
+  if (!held) return reading.origin ? reading : typed;
+  if (held.date === reading.date && held.value === reading.value) {
+    return reading.origin || !held.origin ? reading : { ...reading, origin: held.origin };
   }
-  return { ...reading, origin: "typed" };
+  return reading.origin && reading.origin !== held.origin ? reading : typed;
 }
 
 /**
