@@ -12,7 +12,7 @@ import { StorageHealthBanner } from "@/components/data/storage-health-banner";
 import { Sidebar } from "./sidebar";
 import { Header } from "./header";
 import { ShellDialogs } from "./shell-dialogs";
-import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { hydrateWorkspace } from "@/lib/stores/workspace-store";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { dismissUndoToasts } from "@/lib/utils/undoable";
 import { installSignalBridge } from "@/lib/signals/signal-bridge";
@@ -139,11 +139,14 @@ function FullAppShell({ children }: { children: React.ReactNode }) {
     dismissUndoToasts();
   }, [pathname]);
 
-  // Workspace store uses skipHydration; rehydrate ONCE at the app shell level
-  // rather than per-tool. Multiple tools mounting all at once previously each
-  // re-read localStorage and triggered re-renders.
+  // Workspace store uses skipHydration and loads when its module does. The
+  // shell mounts again when a page change crosses from a bare route (sign-in,
+  // join, guest), so it only loads a workspace that hasn't loaded yet: a
+  // second read would put the saved copy over work the browser couldn't save.
   useEffect(() => {
-    useWorkspaceStore.persist.rehydrate();
+    void hydrateWorkspace().catch(() => {
+      /* corrupt persisted blob — keep defaults */
+    });
     // BYOK LLM store also uses skipHydration — its custom storage adapter
     // (sessionStorage vs localStorage) only works post-mount on the client.
     void Promise.resolve(useLlmStore.persist.rehydrate()).catch(() => {

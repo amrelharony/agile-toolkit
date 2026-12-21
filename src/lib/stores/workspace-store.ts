@@ -190,6 +190,7 @@ import { emptyWorkspace, weightedMatrixRemoval } from "./workspace-types";
 import { parseKudos } from "@/lib/kudos/parse";
 import { rowsUnlinkedFrom } from "@/lib/prioritization/binding";
 import { readAsyncRounds } from "@/lib/estimation/async-read";
+import { useStorageHealth } from "@/lib/stores/storage-health";
 
 interface WorkspaceActions {
   setTeamName: (name: string) => void;
@@ -2452,10 +2453,26 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
   )
 );
 
+/**
+ * Load the saved workspace into the store, for a page that needs it before
+ * its first paint — once. A store that has already loaded it is left as it
+ * is: when the browser has stopped saving (storage full, see
+ * storage-health.ts), the store holds work its saved copy doesn't, and
+ * reading that copy again would put it over the work (persist merges the
+ * stored state over the current one). Other tabs' saves arrive through the
+ * `storage` listener below.
+ */
+export function hydrateWorkspace(): Promise<void> {
+  const { persist } = useWorkspaceStore;
+  return Promise.resolve(persist.hasHydrated() ? undefined : persist.rehydrate());
+}
+
 // Kick off rehydration as soon as the module is loaded on the client. Without
 // this, tools that read the workspace but don't mount InsightsEngine (e.g.
 // burndown / velocity / capacity-planner) would render against an empty
-// default workspace until something else triggers rehydrate.
+// default workspace until something else triggers rehydrate. Pages that
+// need it loaded first wait on `hydrateWorkspace()`, which never reads the
+// saved copy a second time.
 //
 // Consumers that need to render against the hydrated state on first paint
 // should gate on `useWorkspaceStore.persist.hasHydrated()` to avoid a
@@ -2497,6 +2514,11 @@ if (typeof window !== "undefined") {
   // module re-execution. After N dev reloads a single cross-tab write
   // fired N rehydrates. Guard with a module-scoped global flag (using
   // window so it survives module replacement, unlike a top-level let).
+  //
+  // A tab whose browser has stopped saving stops following the others:
+  // its work since then exists only in its memory, which the banner
+  // promises to keep until the page closes, and another tab's save would
+  // replace it. The banner asks for a backup and a reload.
   type WindowWithFlag = Window & { __agileToolkitStorageListener?: boolean };
   const w = window as WindowWithFlag;
   if (!w.__agileToolkitStorageListener) {
@@ -2508,6 +2530,7 @@ if (typeof window !== "undefined") {
       if (rehydrateTimer !== null) clearTimeout(rehydrateTimer);
       rehydrateTimer = setTimeout(() => {
         rehydrateTimer = null;
+        if (useStorageHealth.getState().writeFailed) return;
         void Promise.resolve(useWorkspaceStore.persist.rehydrate()).catch(() => {});
       }, 250);
     });
