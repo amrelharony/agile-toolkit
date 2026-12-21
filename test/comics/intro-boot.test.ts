@@ -276,6 +276,18 @@ describe("ending an intro", () => {
     expect(root.hasAttribute(INTRO_ATTR)).toBe(false);
   });
 
+  it.each(["click", "keydown"])(
+    "handles an early %s before hydration can block bubbling",
+    (type) => {
+      const { overlay, skip } = mountOverlay("book");
+      expect(boot("/comics")).toBe("book");
+      overlay.addEventListener(type, (event) => event.stopPropagation(), true);
+      if (type === "click") skip.click();
+      else skip.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(root.hasAttribute(INTRO_ATTR)).toBe(false);
+    }
+  );
+
   it("ends on Escape", () => {
     mountOverlay("book");
     boot("/comics");
