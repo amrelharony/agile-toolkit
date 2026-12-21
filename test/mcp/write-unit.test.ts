@@ -221,6 +221,30 @@ const ACTIONS: Record<string, Handler> = {
     await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...d2!, items: [...d2!.items, "mine"] });
     return { ok: true };
   },
+  // A row, then a blob patch whose save of that row fails and is caught, then another row.
+  catch_flush: async (_p, ctx) => {
+    runs += 1;
+    const d1 = await serverGetEntity<Doc>(ctx.userId, KIND, "d1");
+    meanwhile(runs);
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, { ...d1!, items: [...d1!.items, "mine"] });
+    let caught = "";
+    try {
+      await serverPatchWorkspaceBlob(ctx.userId, { teamName: `Team ${runs}` });
+    } catch (e) {
+      caught = (e as Error).message;
+    }
+    await serverUpsertEntity<Doc>(ctx.userId, KIND, { id: "d3", items: [`run ${runs}`] });
+    return { caught };
+  },
+  // Two new docs, with ids of this run.
+  create_two: async (_p, ctx) => {
+    runs += 1;
+    await serverBulkUpsertEntities<Doc>(ctx.userId, KIND, [
+      { id: `n${runs}a`, items: ["mine"] },
+      { id: `n${runs}b`, items: ["mine"] },
+    ]);
+    return { ok: true };
+  },
 };
 
 beforeAll(() => {
@@ -475,6 +499,45 @@ describe("blob patches and versioned updates write at once", () => {
     expect(items("d1")).toEqual(["seed", "mine"]);
     expect(items("d2")).toEqual(["seed", "theirs"]);
     expect(userStateWrites()).toHaveLength(1);
+  });
+
+  it("a handler that catches the failed save of its rows still runs again; nothing of that run is saved", async () => {
+    put("d1", ["seed"]);
+    meanwhile = (run) => {
+      if (run === 1) theirs("d1", "theirs");
+    };
+    const res = await call("__wu.catch_flush");
+    // Run 1 caught the conflict and returned; the unit kept it, so the call ran again.
+    expect(res).toEqual({ isError: false, body: { caught: "" } });
+    expect(runs).toBe(2);
+    expect(items("d1")).toEqual(["seed", "theirs", "mine"]);
+    expect(items("d3")).toEqual(["run 2"]);
+    expect(fakeDb.statements.filter((s) => writesTo(s, "d3"))).toHaveLength(1);
+    expect(userStateWrites()).toHaveLength(1);
+    expect(fakeDb.blob(U, WORKSPACE_SCALARS_STORE_KEY)?.payload).toEqual({ teamName: "Team 2" });
+  });
+});
+
+describe("a save that fails on a new row", () => {
+  it("someone else made one of several new rows first: none of them is saved, and the error names the kind", async () => {
+    fakeDb.beforeStatement = (s) => {
+      if (s.verb !== "insert" || s.table !== "user_entities") return;
+      // Between the save's read and its insert, someone makes the second row.
+      put(String(s.rows![1].entity_id), ["theirs"]);
+    };
+    const res = await call("__wu.create_two");
+    expect(res).toEqual({
+      isError: true,
+      body: {
+        error:
+          "Nothing was saved: workspace:wuDoc (a new row) changed while this call was running, 4 times. Call it again.",
+      },
+    });
+    expect(runs).toBe(4);
+    for (let run = 1; run <= 4; run++) {
+      expect(fakeDb.entity(U, KIND, `n${run}a`)).toBeUndefined();
+      expect(items(`n${run}b`)).toEqual(["theirs"]);
+    }
   });
 });
 

@@ -13,9 +13,10 @@
  *   order, limit, maybeSingle, insert, update and upsert, each optionally
  *   followed by select;
  * - each statement first waits a macrotask, so two calls in flight
- *   interleave, then runs `beforeStatement` (which may hold it, or write
- *   something itself as another device would), then runs. `statements`
- *   records them all.
+ *   interleave, then runs `beforeStatement` (which may hold it, write
+ *   something itself as another device would, or return `{ error }` to make
+ *   it fail as the database would, writing nothing), then runs.
+ *   `statements` records them all.
  *
  * Use it with
  *   vi.mock("@supabase/supabase-js", async () => {
@@ -48,13 +49,16 @@ const PRIMARY_KEYS: Record<string, string[]> = {
   user_state: ["user_id", "store_key"],
 };
 
+/** What `beforeStatement` returns to make a statement fail instead of running. */
+export type Failure = { error: Record<string, unknown> };
+
 const copy = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
 
 export class FakeSyncTables {
   private readonly tables = new Map<string, Map<string, Row>>();
   private stamp = 0;
   readonly statements: Statement[] = [];
-  beforeStatement: ((s: Statement) => void | Promise<void>) | null = null;
+  beforeStatement: ((s: Statement) => void | Failure | Promise<void | Failure>) | null = null;
 
   reset(): void {
     this.tables.clear();
@@ -293,7 +297,8 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
       ...(this.limitTo !== null ? { limit: this.limitTo } : {}),
     };
     this.db.statements.push(s);
-    if (this.db.beforeStatement) await this.db.beforeStatement(s);
+    const failure = this.db.beforeStatement ? await this.db.beforeStatement(s) : undefined;
+    if (failure) return { data: null, error: failure.error };
     return this.db.execute(s, this.single);
   }
 }

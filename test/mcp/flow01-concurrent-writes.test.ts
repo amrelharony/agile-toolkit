@@ -289,3 +289,65 @@ describe("FLOW-01: the generic workspace CRUD", () => {
     });
   });
 });
+
+describe("FLOW-01: a save that fails for another reason than a changed row", () => {
+  // A database error as supabase-js hands it over: a plain object, not an Error.
+  const DB_ERROR = {
+    code: "XX000",
+    message: "could not extend file",
+    details: "No space left on device.",
+    hint: "Check free disk space.",
+  };
+  // send_quote writes the tree, then the log (kind order); the log's write fails.
+  const failLogWrite = (alsoMeanwhile: () => void = () => {}) => {
+    let failed = false;
+    fakeDb.beforeStatement = (s) => {
+      if (failed || s.verb !== "update" || !writesTo(s, UI_ID)) return;
+      failed = true;
+      alsoMeanwhile();
+      return { error: DB_ERROR };
+    };
+  };
+  const treeWrites = () =>
+    fakeDb.statements
+      .filter((s) => writesTo(s, OPPORTUNITY_TREE_ID))
+      .map((s) => (s.values!.payload as OpportunityTree).nodes.map((n) => n.text));
+
+  it("puts back the row it wrote, and the client gets a plain error, not the database's", async () => {
+    seedInterviews();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    failLogWrite();
+    const res = await send("q1");
+    expect(res).toEqual({ isError: true, body: { error: "internal tool error" } });
+    // The tree was written, then put back as it was.
+    expect(treeWrites()).toEqual([["Delay"], []]);
+    expect(interviewState()).toMatchObject({ titles: [], q1: null });
+    expect(logged).toHaveBeenCalledWith(
+      "[mcp/tools-call] tool.user_interviews.send_quote_to_opportunity threw a non-Error:",
+      DB_ERROR
+    );
+    logged.mockRestore();
+  });
+
+  it("when the row it wrote can't be put back, says what was saved and what wasn't", async () => {
+    seedInterviews();
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    // Someone writes over the tree this call just saved, then the log's write fails.
+    failLogWrite(() =>
+      fakeDb.write("user_entities", { user_id: U, kind: KIND_OT, entity_id: OPPORTUNITY_TREE_ID })
+    );
+    const res = await send("q1");
+    expect(res).toEqual({
+      isError: true,
+      body: {
+        error: `Only part of this call was saved: ${KIND_OT}/${OPPORTUNITY_TREE_ID} was saved; ${KIND_UI}/${UI_ID} was not, because saving the rest failed. Read them before calling it again.`,
+      },
+    });
+    expect(interviewState()).toMatchObject({ titles: ["Delay"], q1: null });
+    expect(logged).toHaveBeenCalledWith(
+      "[server-store] a write unit's commit failed after part of it was saved:",
+      DB_ERROR
+    );
+    logged.mockRestore();
+  });
+});
