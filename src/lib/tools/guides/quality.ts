@@ -54,7 +54,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Under Define an SLO, enter a Name and an SLI description, e.g. “Successful HTTP 2xx responses to /checkout”.",
-      "Set the Target (%) and Window (days), then click Add SLO. The budget is the window's minutes × (100% − target).",
+      "Set the Target (%) and Window (days), then click Add SLO. Budget under them shows the minutes they allow: the window's minutes × (100% − target). Use 99.9% over 30 days sets both to a common pair.",
       "Whenever the SLI misses its target, use Log a burn event: pick the SLO, the Date and the Error minutes, then click Log burn.",
       "Check the SLO snapshot for Budget, minutes consumed and % Remaining in the rolling window.",
       "Agree in advance what happens when a budget is at risk or burned, such as pausing risky releases until it recovers.",
@@ -79,6 +79,7 @@ export const GUIDES: ToolGuide[] = [
           { value: "Healthy", meaning: "50% or more of the budget left" },
           { value: "At risk", meaning: "less than 50% left" },
           { value: "Budget burned", meaning: "nothing left" },
+          { value: "No error budget", meaning: "a 100% target allows no errors" },
         ],
       },
     ],
