@@ -771,6 +771,8 @@ export function burnStatus(burn: BurnSeries, sprint: Sprint): BurnStatus {
       numbers.projectedFinishDay = at;
       numbers.willFinishOnTime = at <= length;
     } else {
+      // Rounded up to a tenth, so "on time" is judged as on the unrounded
+      // crossing: one just past the last working day is late.
       const finish = projectFinish(trendPoints(burn, sprint, "remaining"));
       if (finish !== null) {
         numbers.projectedFinishDay = dayForWorkingDay(sprint, finish, cal);
