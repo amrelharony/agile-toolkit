@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -253,52 +254,55 @@ export function HitlQualityClient() {
         </SectionCard>
 
         <SectionCard title="Log review" icon={Plus}>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Feature"
-              aria-label="Feature"
-              value={feature}
-              onChange={(e) => setFeature(e.target.value)}
-            />
-            <Input
-              placeholder="Reviewer"
-              aria-label="Reviewer"
-              value={reviewer}
-              onChange={(e) => setReviewer(e.target.value)}
-            />
-            <select
-              aria-label="Reviewer rating, 1 to 5"
-              className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
-              value={rating}
-              onChange={(e) => setRating(parseInt(e.target.value, 10) as HitlReview["rating"])}
-            >
-              {[1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n}>
-                  Rating {n}/5
-                </option>
-              ))}
-            </select>
-            <label className="flex items-center gap-2 text-sm sm:col-span-3">
-              <input
-                type="checkbox"
-                checked={agreed}
-                onChange={(e) => setAgreed(e.target.checked)}
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <Input
+                placeholder="Feature"
+                aria-label="Feature"
+                value={feature}
+                onChange={(e) => setFeature(e.target.value)}
               />
-              <span>Reviewer agreed with the model output</span>
-            </label>
-          </div>
-          <Textarea
-            placeholder="Reason / notes (optional)"
-            aria-label="Reason or notes (optional)"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            className="mt-2"
-            rows={2}
-          />
-          <Button onClick={add} className="mt-3 gap-1">
-            <Plus className="w-4 h-4" />
-            Log
-          </Button>
+              <Input
+                placeholder="Reviewer"
+                aria-label="Reviewer"
+                value={reviewer}
+                onChange={(e) => setReviewer(e.target.value)}
+              />
+              <select
+                aria-label="Reviewer rating, 1 to 5"
+                className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                value={rating}
+                onChange={(e) => setRating(parseInt(e.target.value, 10) as HitlReview["rating"])}
+              >
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n} value={n}>
+                    Rating {n}/5
+                  </option>
+                ))}
+              </select>
+              <label className="flex items-center gap-2 text-sm sm:col-span-3">
+                <input
+                  type="checkbox"
+                  checked={agreed}
+                  onChange={(e) => setAgreed(e.target.checked)}
+                />
+                <span>Reviewer agreed with the model output</span>
+              </label>
+            </div>
+            <Textarea
+              placeholder="Reason / notes (optional)"
+              aria-label="Reason or notes (optional)"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="mt-2"
+              rows={2}
+            />
+            <Button onClick={add} className="mt-3 gap-1">
+              <Plus className="w-4 h-4" />
+              Log
+            </Button>
+          </ReadyFieldset>
         </SectionCard>
 
         {trendData.length > 1 && (

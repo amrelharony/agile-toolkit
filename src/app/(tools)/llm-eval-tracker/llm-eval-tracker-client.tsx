@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -407,39 +408,42 @@ export function LLMEvalTrackerClient() {
 
         {/* Add new eval */}
         <SectionCard title="Log eval run" icon={Plus}>
-          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
-            <Input
-              placeholder="Model (e.g. gpt-5)"
-              aria-label="Model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-            />
-            <Input
-              placeholder="Dataset (e.g. faithfulness-v2)"
-              aria-label="Dataset"
-              value={dataset}
-              onChange={(e) => setDataset(e.target.value)}
-            />
-            <Input
-              placeholder="Prompt version (optional)"
-              aria-label="Prompt version (optional)"
-              value={promptVersion}
-              onChange={(e) => setPromptVersion(e.target.value)}
-            />
-            <Input
-              type="number"
-              step="0.001"
-              min="0"
-              max="1"
-              placeholder="Score 0–1"
-              aria-label="Score 0–1"
-              value={score}
-              onChange={(e) => setScore(e.target.value)}
-            />
-            <Button onClick={addEval} className="gap-1">
-              <Plus className="w-4 h-4" /> Log
-            </Button>
-          </div>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+              <Input
+                placeholder="Model (e.g. gpt-5)"
+                aria-label="Model"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+              />
+              <Input
+                placeholder="Dataset (e.g. faithfulness-v2)"
+                aria-label="Dataset"
+                value={dataset}
+                onChange={(e) => setDataset(e.target.value)}
+              />
+              <Input
+                placeholder="Prompt version (optional)"
+                aria-label="Prompt version (optional)"
+                value={promptVersion}
+                onChange={(e) => setPromptVersion(e.target.value)}
+              />
+              <Input
+                type="number"
+                step="0.001"
+                min="0"
+                max="1"
+                placeholder="Score 0–1"
+                aria-label="Score 0–1"
+                value={score}
+                onChange={(e) => setScore(e.target.value)}
+              />
+              <Button onClick={addEval} className="gap-1">
+                <Plus className="w-4 h-4" /> Log
+              </Button>
+            </div>
+          </ReadyFieldset>
         </SectionCard>
 
         {/* Chart */}

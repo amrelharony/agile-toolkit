@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -382,91 +383,94 @@ export function ModelComparisonClient() {
         </SectionCard>
 
         <SectionCard title="Add model" icon={Plus}>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
-            <Input
-              placeholder="Model name"
-              aria-label="Model name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <Input
-              placeholder="Vendor"
-              aria-label="Vendor"
-              value={vendor}
-              onChange={(e) => setVendor(e.target.value)}
-            />
-            <Input
-              type="number"
-              step="0.001"
-              placeholder="Input $/1k tok"
-              aria-label="Input cost ($ per 1k tokens)"
-              value={inputCost}
-              onChange={(e) => setInputCost(e.target.value)}
-            />
-            <Input
-              type="number"
-              step="0.001"
-              placeholder="Output $/1k tok"
-              aria-label="Output cost ($ per 1k tokens)"
-              value={outputCost}
-              onChange={(e) => setOutputCost(e.target.value)}
-            />
-            <Input
-              type="number"
-              placeholder="Context window"
-              aria-label="Context window (tokens)"
-              value={contextWin}
-              onChange={(e) => setContextWin(e.target.value)}
-            />
-            <Input
-              type="number"
-              placeholder="Latency p50 ms"
-              aria-label="Latency p50 (ms)"
-              value={latencyP50}
-              onChange={(e) => setLatencyP50(e.target.value)}
-            />
-            <Input
-              type="number"
-              placeholder="Latency p95 ms"
-              aria-label="Latency p95 (ms)"
-              value={latencyP95}
-              onChange={(e) => setLatencyP95(e.target.value)}
-            />
-            <Input
-              type="number"
-              step="0.001"
-              placeholder="Eval score 0-1"
-              aria-label="Eval score (0-1)"
-              value={evalScore}
-              onChange={(e) => setEvalScore(e.target.value)}
-            />
-            <Select value={status} onValueChange={(v) => setStatus(v as ModelEntry["status"])}>
-              <SelectTrigger aria-label="Status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {s}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          {existing && (
-            <p id={replaceNoteId} role="status" className="mt-2 text-xs text-warning">
-              {existing.name} is already in the table. Adding it again replaces that row with these
-              values; you can undo.
-            </p>
-          )}
-          <Button
-            onClick={add}
-            className="mt-3 gap-1"
-            aria-describedby={existing ? replaceNoteId : undefined}
-          >
-            <Plus className="w-4 h-4" />
-            {existing ? "Replace model" : "Add model"}
-          </Button>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
+              <Input
+                placeholder="Model name"
+                aria-label="Model name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <Input
+                placeholder="Vendor"
+                aria-label="Vendor"
+                value={vendor}
+                onChange={(e) => setVendor(e.target.value)}
+              />
+              <Input
+                type="number"
+                step="0.001"
+                placeholder="Input $/1k tok"
+                aria-label="Input cost ($ per 1k tokens)"
+                value={inputCost}
+                onChange={(e) => setInputCost(e.target.value)}
+              />
+              <Input
+                type="number"
+                step="0.001"
+                placeholder="Output $/1k tok"
+                aria-label="Output cost ($ per 1k tokens)"
+                value={outputCost}
+                onChange={(e) => setOutputCost(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="Context window"
+                aria-label="Context window (tokens)"
+                value={contextWin}
+                onChange={(e) => setContextWin(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="Latency p50 ms"
+                aria-label="Latency p50 (ms)"
+                value={latencyP50}
+                onChange={(e) => setLatencyP50(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="Latency p95 ms"
+                aria-label="Latency p95 (ms)"
+                value={latencyP95}
+                onChange={(e) => setLatencyP95(e.target.value)}
+              />
+              <Input
+                type="number"
+                step="0.001"
+                placeholder="Eval score 0-1"
+                aria-label="Eval score (0-1)"
+                value={evalScore}
+                onChange={(e) => setEvalScore(e.target.value)}
+              />
+              <Select value={status} onValueChange={(v) => setStatus(v as ModelEntry["status"])}>
+                <SelectTrigger aria-label="Status">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUSES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {existing && (
+              <p id={replaceNoteId} role="status" className="mt-2 text-xs text-warning">
+                {existing.name} is already in the table. Adding it again replaces that row with
+                these values; you can undo.
+              </p>
+            )}
+            <Button
+              onClick={add}
+              className="mt-3 gap-1"
+              aria-describedby={existing ? replaceNoteId : undefined}
+            >
+              <Plus className="w-4 h-4" />
+              {existing ? "Replace model" : "Add model"}
+            </Button>
+          </ReadyFieldset>
         </SectionCard>
 
         {list.length > 0 && (

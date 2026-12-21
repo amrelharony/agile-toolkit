@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -351,76 +352,81 @@ export function RlhfLogClient() {
         </SectionCard>
 
         <SectionCard title="Log pairwise comparison" icon={Plus}>
-          <Textarea
-            placeholder="Prompt"
-            aria-label="Prompt"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            className="font-mono text-xs"
-            rows={2}
-          />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
             <Textarea
-              placeholder="Response A"
-              aria-label="Response A"
-              value={a}
-              onChange={(e) => setA(e.target.value)}
-              rows={4}
+              placeholder="Prompt"
+              aria-label="Prompt"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              className="font-mono text-xs"
+              rows={2}
             />
-            <Textarea
-              placeholder="Response B"
-              aria-label="Response B"
-              value={b}
-              onChange={(e) => setB(e.target.value)}
-              rows={4}
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
-            <Select value={winner} onValueChange={(v) => setWinner(v as RlhfPair["winner"])}>
-              <SelectTrigger aria-label="Winner">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="A">A wins</SelectItem>
-                <SelectItem value="B">B wins</SelectItem>
-                <SelectItem value="tie">Tie</SelectItem>
-              </SelectContent>
-            </Select>
-            <Input
-              placeholder="Reviewer (optional)"
-              aria-label="Reviewer (optional)"
-              value={reviewer}
-              onChange={(e) => setReviewer(e.target.value)}
-            />
-            <Input
-              placeholder="Reason (optional)"
-              aria-label="Reason (optional)"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-            />
-          </div>
-          <div className="mt-3 flex items-center justify-between flex-wrap gap-2">
-            <label className="text-xs text-sub flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={redact}
-                onChange={(e) => setRedact(e.target.checked)}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+              <Textarea
+                placeholder="Response A"
+                aria-label="Response A"
+                value={a}
+                onChange={(e) => setA(e.target.value)}
+                rows={4}
               />
-              Redact emails / API keys / phone numbers before saving + exporting
-            </label>
-            {pendingPii && redact && (
-              <span className="text-xs text-warning">PII detected — will be redacted on save.</span>
-            )}
-            {pendingPii && !redact && (
-              <span className="text-xs text-danger">
-                PII detected in this entry — will be stored and exported as-is.
-              </span>
-            )}
-          </div>
-          <Button onClick={add} className="mt-2 gap-1">
-            <Plus className="w-4 h-4" />
-            Log pair
-          </Button>
+              <Textarea
+                placeholder="Response B"
+                aria-label="Response B"
+                value={b}
+                onChange={(e) => setB(e.target.value)}
+                rows={4}
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
+              <Select value={winner} onValueChange={(v) => setWinner(v as RlhfPair["winner"])}>
+                <SelectTrigger aria-label="Winner">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="A">A wins</SelectItem>
+                  <SelectItem value="B">B wins</SelectItem>
+                  <SelectItem value="tie">Tie</SelectItem>
+                </SelectContent>
+              </Select>
+              <Input
+                placeholder="Reviewer (optional)"
+                aria-label="Reviewer (optional)"
+                value={reviewer}
+                onChange={(e) => setReviewer(e.target.value)}
+              />
+              <Input
+                placeholder="Reason (optional)"
+                aria-label="Reason (optional)"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+            </div>
+            <div className="mt-3 flex items-center justify-between flex-wrap gap-2">
+              <label className="text-xs text-sub flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={redact}
+                  onChange={(e) => setRedact(e.target.checked)}
+                />
+                Redact emails / API keys / phone numbers before saving + exporting
+              </label>
+              {pendingPii && redact && (
+                <span className="text-xs text-warning">
+                  PII detected — will be redacted on save.
+                </span>
+              )}
+              {pendingPii && !redact && (
+                <span className="text-xs text-danger">
+                  PII detected in this entry — will be stored and exported as-is.
+                </span>
+              )}
+            </div>
+            <Button onClick={add} className="mt-2 gap-1">
+              <Plus className="w-4 h-4" />
+              Log pair
+            </Button>
+          </ReadyFieldset>
         </SectionCard>
 
         {list.length > 0 && (

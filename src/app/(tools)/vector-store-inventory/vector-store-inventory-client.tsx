@@ -7,6 +7,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -125,50 +126,53 @@ export function VectorStoreInventoryClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="Add collection" icon={Plus}>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Collection name"
-              aria-label="Collection name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <Input
-              placeholder="Embedding model"
-              aria-label="Embedding model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-            />
-            <Input
-              type="number"
-              placeholder="Dimension"
-              aria-label="Dimension"
-              value={dim}
-              onChange={(e) => setDim(e.target.value)}
-            />
-            <Input
-              type="number"
-              placeholder="Doc count"
-              aria-label="Doc count"
-              value={docs}
-              onChange={(e) => setDocs(e.target.value)}
-            />
-            <Input
-              placeholder="Refresh cadence"
-              aria-label="Refresh cadence"
-              value={refresh}
-              onChange={(e) => setRefresh(e.target.value)}
-            />
-            <Input
-              placeholder="Owner"
-              aria-label="Owner"
-              value={owner}
-              onChange={(e) => setOwner(e.target.value)}
-            />
-          </div>
-          <Button onClick={add} aria-label="Add collection" className="mt-3 gap-1">
-            <Plus className="w-4 h-4" />
-            Add
-          </Button>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <Input
+                placeholder="Collection name"
+                aria-label="Collection name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+              <Input
+                placeholder="Embedding model"
+                aria-label="Embedding model"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="Dimension"
+                aria-label="Dimension"
+                value={dim}
+                onChange={(e) => setDim(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="Doc count"
+                aria-label="Doc count"
+                value={docs}
+                onChange={(e) => setDocs(e.target.value)}
+              />
+              <Input
+                placeholder="Refresh cadence"
+                aria-label="Refresh cadence"
+                value={refresh}
+                onChange={(e) => setRefresh(e.target.value)}
+              />
+              <Input
+                placeholder="Owner"
+                aria-label="Owner"
+                value={owner}
+                onChange={(e) => setOwner(e.target.value)}
+              />
+            </div>
+            <Button onClick={add} aria-label="Add collection" className="mt-3 gap-1">
+              <Plus className="w-4 h-4" />
+              Add
+            </Button>
+          </ReadyFieldset>
         </SectionCard>
 
         {list.length > 0 && (

@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -381,73 +382,79 @@ export function TokenCostTrackerClient() {
         </div>
 
         <SectionCard title="Log spend" icon={Plus}>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Feature"
-              aria-label="Feature"
-              value={feature}
-              onChange={(e) => setFeature(e.target.value)}
-            />
-            <Input
-              placeholder="Model"
-              aria-label="Model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-            />
-            <Input
-              type="date"
-              aria-label="Date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-            <Input
-              type="number"
-              placeholder="Input tokens"
-              aria-label="Input tokens"
-              value={inputTokens}
-              onChange={(e) => setInputTokens(e.target.value)}
-            />
-            <Input
-              type="number"
-              placeholder="Output tokens"
-              aria-label="Output tokens"
-              value={outputTokens}
-              onChange={(e) => setOutputTokens(e.target.value)}
-            />
-            <Input
-              type="number"
-              step="0.01"
-              placeholder={
-                previewCost !== null ? `Cost USD (auto ≈ $${previewCost.toFixed(4)})` : "Cost USD"
-              }
-              aria-label="Cost USD"
-              value={costUsd}
-              onChange={(e) => setCostUsd(e.target.value)}
-              aria-describedby={logError ? logErrorId : undefined}
-            />
-          </div>
-          {previewCost !== null && (
-            <p className="mt-2 text-xs text-sub">
-              Price-table match: leave Cost blank to auto-fill with ${previewCost.toFixed(4)}. Type
-              a value to override (e.g. for custom-priced model variants).
-            </p>
-          )}
-          {logError && (
-            <p id={logErrorId} role="alert" className="mt-2 text-xs text-danger">
-              {logError}
-            </p>
-          )}
-          <Button onClick={add} className="mt-3 gap-1">
-            <Plus className="w-4 h-4" />
-            Log
-          </Button>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              <Input
+                placeholder="Feature"
+                aria-label="Feature"
+                value={feature}
+                onChange={(e) => setFeature(e.target.value)}
+              />
+              <Input
+                placeholder="Model"
+                aria-label="Model"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+              />
+              <Input
+                type="date"
+                aria-label="Date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="Input tokens"
+                aria-label="Input tokens"
+                value={inputTokens}
+                onChange={(e) => setInputTokens(e.target.value)}
+              />
+              <Input
+                type="number"
+                placeholder="Output tokens"
+                aria-label="Output tokens"
+                value={outputTokens}
+                onChange={(e) => setOutputTokens(e.target.value)}
+              />
+              <Input
+                type="number"
+                step="0.01"
+                placeholder={
+                  previewCost !== null ? `Cost USD (auto ≈ $${previewCost.toFixed(4)})` : "Cost USD"
+                }
+                aria-label="Cost USD"
+                value={costUsd}
+                onChange={(e) => setCostUsd(e.target.value)}
+                aria-describedby={logError ? logErrorId : undefined}
+              />
+            </div>
+            {previewCost !== null && (
+              <p className="mt-2 text-xs text-sub">
+                Price-table match: leave Cost blank to auto-fill with ${previewCost.toFixed(4)}.
+                Type a value to override (e.g. for custom-priced model variants).
+              </p>
+            )}
+            {logError && (
+              <p id={logErrorId} role="alert" className="mt-2 text-xs text-danger">
+                {logError}
+              </p>
+            )}
+            <Button onClick={add} className="mt-3 gap-1">
+              <Plus className="w-4 h-4" />
+              Log
+            </Button>
+          </ReadyFieldset>
         </SectionCard>
 
         <SectionCard title="Monthly budget">
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-sub">USD/month</span>
-            <BudgetInput value={cfg.monthlyBudgetUsd} onCommit={cfg.setBudget} />
-          </div>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="flex items-center gap-3">
+              <span className="text-sm text-sub">USD/month</span>
+              <BudgetInput value={cfg.monthlyBudgetUsd} onCommit={cfg.setBudget} />
+            </div>
+          </ReadyFieldset>
         </SectionCard>
 
         {dailyData.length > 0 && (

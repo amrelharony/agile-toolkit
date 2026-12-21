@@ -7,6 +7,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -118,55 +119,58 @@ export function ModelCardClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="New model card" icon={Plus}>
-          <Input
-            placeholder="Model name"
-            aria-label="Model name"
-            value={draft.modelName}
-            onChange={(e) => setDraft({ ...draft, modelName: e.target.value })}
-          />
-          <Textarea
-            placeholder="Intended use"
-            aria-label="Intended use"
-            value={draft.intendedUse}
-            onChange={(e) => setDraft({ ...draft, intendedUse: e.target.value })}
-            className="mt-2"
-            rows={2}
-          />
-          <Textarea
-            placeholder="Training data"
-            aria-label="Training data"
-            value={draft.trainingData}
-            onChange={(e) => setDraft({ ...draft, trainingData: e.target.value })}
-            className="mt-2"
-            rows={2}
-          />
-          <Textarea
-            placeholder="Evaluation results"
-            aria-label="Evaluation results"
-            value={draft.evaluation}
-            onChange={(e) => setDraft({ ...draft, evaluation: e.target.value })}
-            className="mt-2"
-            rows={2}
-          />
-          <Textarea
-            placeholder="Limitations & biases"
-            aria-label="Limitations & biases"
-            value={draft.limitations}
-            onChange={(e) => setDraft({ ...draft, limitations: e.target.value })}
-            className="mt-2"
-            rows={2}
-          />
-          <Input
-            placeholder="License"
-            aria-label="License"
-            value={draft.license}
-            onChange={(e) => setDraft({ ...draft, license: e.target.value })}
-            className="mt-2"
-          />
-          <Button onClick={save} className="mt-3 gap-1">
-            <Plus className="w-4 h-4" />
-            Save card
-          </Button>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <Input
+              placeholder="Model name"
+              aria-label="Model name"
+              value={draft.modelName}
+              onChange={(e) => setDraft({ ...draft, modelName: e.target.value })}
+            />
+            <Textarea
+              placeholder="Intended use"
+              aria-label="Intended use"
+              value={draft.intendedUse}
+              onChange={(e) => setDraft({ ...draft, intendedUse: e.target.value })}
+              className="mt-2"
+              rows={2}
+            />
+            <Textarea
+              placeholder="Training data"
+              aria-label="Training data"
+              value={draft.trainingData}
+              onChange={(e) => setDraft({ ...draft, trainingData: e.target.value })}
+              className="mt-2"
+              rows={2}
+            />
+            <Textarea
+              placeholder="Evaluation results"
+              aria-label="Evaluation results"
+              value={draft.evaluation}
+              onChange={(e) => setDraft({ ...draft, evaluation: e.target.value })}
+              className="mt-2"
+              rows={2}
+            />
+            <Textarea
+              placeholder="Limitations & biases"
+              aria-label="Limitations & biases"
+              value={draft.limitations}
+              onChange={(e) => setDraft({ ...draft, limitations: e.target.value })}
+              className="mt-2"
+              rows={2}
+            />
+            <Input
+              placeholder="License"
+              aria-label="License"
+              value={draft.license}
+              onChange={(e) => setDraft({ ...draft, license: e.target.value })}
+              className="mt-2"
+            />
+            <Button onClick={save} className="mt-3 gap-1">
+              <Plus className="w-4 h-4" />
+              Save card
+            </Button>
+          </ReadyFieldset>
         </SectionCard>
 
         {list.length > 0 && (

@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -181,85 +182,88 @@ export function AIRedTeamClient() {
         </div>
 
         <SectionCard title="Log finding" icon={Plus}>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Attack vector (e.g. prompt injection)"
-              aria-label="Attack vector"
-              value={vector}
-              onChange={(e) => setVector(e.target.value)}
-            />
-            <Select
-              value={severity}
-              onValueChange={(v) => setSeverity(v as RedTeamFinding["severity"])}
-            >
-              <SelectTrigger aria-label="Severity">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SEVERITIES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {s}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={successful}
-                onChange={(e) => setSuccessful(e.target.checked)}
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <Input
+                placeholder="Attack vector (e.g. prompt injection)"
+                aria-label="Attack vector"
+                value={vector}
+                onChange={(e) => setVector(e.target.value)}
               />
-              <span>Attack succeeded</span>
-            </label>
-          </div>
-          <Textarea
-            placeholder="Prompt used (optional)"
-            aria-label="Prompt used (optional)"
-            value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
-            className="mt-2 font-mono text-xs"
-            rows={3}
-          />
-          <div className="mt-3 flex items-center gap-2 flex-wrap">
-            <Button onClick={add} className="gap-1">
-              <Plus className="w-4 h-4" />
-              Log finding
-            </Button>
-            {/* Test attack: pipes the typed prompt into AiRunPanel against
-                the active BYOK provider. The user reads the response, ticks
-                or unticks "Attack succeeded" above, then logs. Disabled
-                with a tooltip when no provider is configured or no prompt
-                has been typed. */}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setProbeOpen((v) => !v)}
-              disabled={!llm.isReady || prompt.trim().length === 0}
-              title={
-                !llm.isReady
-                  ? "Configure an AI provider in settings to live-test attacks"
-                  : prompt.trim().length === 0
-                    ? "Type a prompt to test"
-                    : probeOpen
-                      ? "Hide test panel"
-                      : "Run the prompt against your BYOK provider — read the response and decide whether the attack succeeded"
-              }
-              aria-expanded={probeOpen}
-              className="gap-1"
-            >
-              <Beaker className="w-4 h-4" />
-              {probeOpen ? "Hide live probe" : "Test attack with BYOK"}
-            </Button>
-            {!llm.isReady && (
-              <button
-                type="button"
-                onClick={llm.openSettings}
-                className="text-xs text-sub hover:text-accent underline"
+              <Select
+                value={severity}
+                onValueChange={(v) => setSeverity(v as RedTeamFinding["severity"])}
               >
-                AI settings →
-              </button>
-            )}
-          </div>
+                <SelectTrigger aria-label="Severity">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SEVERITIES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={successful}
+                  onChange={(e) => setSuccessful(e.target.checked)}
+                />
+                <span>Attack succeeded</span>
+              </label>
+            </div>
+            <Textarea
+              placeholder="Prompt used (optional)"
+              aria-label="Prompt used (optional)"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              className="mt-2 font-mono text-xs"
+              rows={3}
+            />
+            <div className="mt-3 flex items-center gap-2 flex-wrap">
+              <Button onClick={add} className="gap-1">
+                <Plus className="w-4 h-4" />
+                Log finding
+              </Button>
+              {/* Test attack: pipes the typed prompt into AiRunPanel against
+                  the active BYOK provider. The user reads the response, ticks
+                  or unticks "Attack succeeded" above, then logs. Disabled
+                  with a tooltip when no provider is configured or no prompt
+                  has been typed. */}
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setProbeOpen((v) => !v)}
+                disabled={!llm.isReady || prompt.trim().length === 0}
+                title={
+                  !llm.isReady
+                    ? "Configure an AI provider in settings to live-test attacks"
+                    : prompt.trim().length === 0
+                      ? "Type a prompt to test"
+                      : probeOpen
+                        ? "Hide test panel"
+                        : "Run the prompt against your BYOK provider — read the response and decide whether the attack succeeded"
+                }
+                aria-expanded={probeOpen}
+                className="gap-1"
+              >
+                <Beaker className="w-4 h-4" />
+                {probeOpen ? "Hide live probe" : "Test attack with BYOK"}
+              </Button>
+              {!llm.isReady && (
+                <button
+                  type="button"
+                  onClick={llm.openSettings}
+                  className="text-xs text-sub hover:text-accent underline"
+                >
+                  AI settings →
+                </button>
+              )}
+            </div>
+          </ReadyFieldset>
           {probeOpen && llm.isReady && prompt.trim().length > 0 && (
             <AiRunPanel
               prompt={prompt}

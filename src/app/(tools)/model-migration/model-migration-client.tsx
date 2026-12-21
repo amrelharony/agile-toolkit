@@ -10,6 +10,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BlurInput } from "@/components/shared/blur-fields";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, ModelMigration, ModelMigrationStep } from "@/lib/stores/workspace-types";
 import { generateModelMigrationPrompts } from "@/lib/ai-prompts/model-migration";
@@ -163,35 +164,38 @@ export function ModelMigrationClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="Migration overview" icon={Repeat}>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            {/* BUG-RD3-model-migration-1: blur-commit so typing in any of
-                these four fields doesn't write the entire migration
-                state to localStorage per keystroke. */}
-            <BlurInput
-              placeholder="From model"
-              aria-label="From model"
-              value={fromModel}
-              onCommit={setFromModel}
-            />
-            <BlurInput
-              placeholder="To model"
-              aria-label="To model"
-              value={toModel}
-              onCommit={setToModel}
-            />
-            <BlurInput
-              placeholder="Eval delta % (e.g. +2.1)"
-              aria-label="Eval delta %"
-              value={evalDeltaPct}
-              onCommit={setEvalDelta}
-            />
-            <BlurInput
-              placeholder="Cost delta % (e.g. -18)"
-              aria-label="Cost delta %"
-              value={costDeltaPct}
-              onCommit={setCostDelta}
-            />
-          </div>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {/* BUG-RD3-model-migration-1: blur-commit so typing in any of
+                  these four fields doesn't write the entire migration
+                  state to localStorage per keystroke. */}
+              <BlurInput
+                placeholder="From model"
+                aria-label="From model"
+                value={fromModel}
+                onCommit={setFromModel}
+              />
+              <BlurInput
+                placeholder="To model"
+                aria-label="To model"
+                value={toModel}
+                onCommit={setToModel}
+              />
+              <BlurInput
+                placeholder="Eval delta % (e.g. +2.1)"
+                aria-label="Eval delta %"
+                value={evalDeltaPct}
+                onCommit={setEvalDelta}
+              />
+              <BlurInput
+                placeholder="Cost delta % (e.g. -18)"
+                aria-label="Cost delta %"
+                value={costDeltaPct}
+                onCommit={setCostDelta}
+              />
+            </div>
+          </ReadyFieldset>
           <div className="mt-3 w-full bg-surface-deep h-2 rounded overflow-hidden">
             <div className="h-2 bg-success" style={{ width: `${pct}%` }} />
           </div>
@@ -247,35 +251,38 @@ export function ModelMigrationClient() {
               </li>
             ))}
           </ul>
-          <div className="flex gap-2 mt-3">
-            <Input
-              placeholder="Add step…"
-              aria-label="New step"
-              value={newStep}
-              onChange={(e) => setNewStep(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && newStep.trim()) {
-                  addStepFn(newStep.trim());
-                  log(MODEL_MIGRATION_ACTIONS.STEP_ADDED, { text: newStep.trim() });
-                  setNewStep("");
-                }
-              }}
-            />
-            <Button
-              onClick={() => {
-                if (newStep.trim()) {
-                  addStepFn(newStep.trim());
-                  log(MODEL_MIGRATION_ACTIONS.STEP_ADDED, { text: newStep.trim() });
-                  setNewStep("");
-                }
-              }}
-              aria-label="Add step"
-              className="gap-1"
-            >
-              <Plus className="w-4 h-4" />
-              Add
-            </Button>
-          </div>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="flex gap-2 mt-3">
+              <Input
+                placeholder="Add step…"
+                aria-label="New step"
+                value={newStep}
+                onChange={(e) => setNewStep(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && newStep.trim()) {
+                    addStepFn(newStep.trim());
+                    log(MODEL_MIGRATION_ACTIONS.STEP_ADDED, { text: newStep.trim() });
+                    setNewStep("");
+                  }
+                }}
+              />
+              <Button
+                onClick={() => {
+                  if (newStep.trim()) {
+                    addStepFn(newStep.trim());
+                    log(MODEL_MIGRATION_ACTIONS.STEP_ADDED, { text: newStep.trim() });
+                    setNewStep("");
+                  }
+                }}
+                aria-label="Add step"
+                className="gap-1"
+              >
+                <Plus className="w-4 h-4" />
+                Add
+              </Button>
+            </div>
+          </ReadyFieldset>
         </SectionCard>
       </div>
     </ToolPageWrapper>
