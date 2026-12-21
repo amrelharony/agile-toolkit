@@ -602,12 +602,14 @@ export function RelativeSizingClient() {
 
   /* ── Rendering ─────────────────────────────────────────────────────── */
 
+  const hasExample = state.boards.some((b) => isExampleId(b.id));
   const wrapper = (children: ReactNode) => (
     <ToolPageWrapper
       toolId="relative-sizing"
       title="Relative Sizing"
       description="Size many stories at once: sort them into buckets in silence, on one screen or every phone, then discuss the outliers."
       category="Sprint Planning & Estimation"
+      nextStep={{ preview: ready && hasExample }}
     >
       {children}
     </ToolPageWrapper>
@@ -615,7 +617,6 @@ export function RelativeSizingClient() {
 
   if (!ready) return wrapper(<WorkspaceLoading>Loading the boards…</WorkspaceLoading>);
 
-  const hasExample = state.boards.some((b) => isExampleId(b.id));
   const newForm = (source: BoardSource) => (
     <SectionCard title="Start a board" icon={Columns3}>
       <NewBoardForm

@@ -317,6 +317,7 @@ export function TeamMixerClient() {
       title="Team Mixer"
       description="Random groups and pairs, balanced by role or skill, with keep-apart rules and fresh company every round."
       category="Workshops & Facilitation"
+      nextStep={{ preview: hasExampleRows(state) }}
     >
       {!ready ? (
         <p role="status" className="text-sm text-sub">

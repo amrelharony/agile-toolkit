@@ -441,6 +441,7 @@ export function IceBreakerClient() {
       title="Ice Breaker Generator"
       description="Find a warm-up that fits your team: filter by people, time, energy and category, skip what you used recently, then run it on the docked timer."
       category="Ceremonies"
+      nextStep={{ preview: hasExampleItems(used) }}
     >
       <OnSearchParams onChange={onSearch} />
       <div className="space-y-8">
