@@ -3,6 +3,7 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
@@ -93,34 +94,37 @@ export function CriteriaList({
         </ol>
       )}
 
-      <ItemForm
-        form={form}
-        submitLabel="Add criterion"
-        submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-        className="border-t border-border pt-4"
-      >
-        <Field label="New criterion" error={form.errors.label} required>
-          {(props) => (
-            <Input
-              {...props}
-              value={form.draft.label}
-              onChange={(e) => form.update({ label: e.target.value })}
-              placeholder="e.g. Test data identified"
-            />
-          )}
-        </Field>
-        <Field label="Description" hint="Optional: what counts as passing.">
-          {(props) => (
-            <Textarea
-              {...props}
-              rows={2}
-              value={form.draft.description}
-              onChange={(e) => form.update({ description: e.target.value })}
-              className="resize-none text-sm"
-            />
-          )}
-        </Field>
-      </ItemForm>
+      {/* Disabled until hydration: text typed earlier would be lost. */}
+      <ReadyFieldset>
+        <ItemForm
+          form={form}
+          submitLabel="Add criterion"
+          submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+          className="border-t border-border pt-4"
+        >
+          <Field label="New criterion" error={form.errors.label} required>
+            {(props) => (
+              <Input
+                {...props}
+                value={form.draft.label}
+                onChange={(e) => form.update({ label: e.target.value })}
+                placeholder="e.g. Test data identified"
+              />
+            )}
+          </Field>
+          <Field label="Description" hint="Optional: what counts as passing.">
+            {(props) => (
+              <Textarea
+                {...props}
+                rows={2}
+                value={form.draft.description}
+                onChange={(e) => form.update({ description: e.target.value })}
+                className="resize-none text-sm"
+              />
+            )}
+          </Field>
+        </ItemForm>
+      </ReadyFieldset>
     </div>
   );
 }

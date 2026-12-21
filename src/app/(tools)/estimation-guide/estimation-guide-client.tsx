@@ -7,6 +7,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ResetButton } from "@/components/shared/reset-button";
 import {
   ExampleNotice,
@@ -579,81 +580,84 @@ export function EstimationGuideClient() {
       )}
 
       {/* Cards Grid */}
-      <div
-        ref={gridRef}
-        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
-      >
-        {activeScale.values.map((val) => {
-          const key = String(val);
-          const pinned = pinnedOf(val);
-          const pinnedIdsHere = pinnedIds(maps.referenceStoryIds, activeScale.name, val);
-          const suggestions = suggestReferenceStories(stories, val, pinnedIdsHere);
-          return (
-            <Card
-              key={key}
-              className="bg-card border-border hover:border-accent-cyan/30 transition-colors duration-200"
-            >
-              <CardContent className="p-5 space-y-3">
-                {/* Value */}
-                <div className="text-center">
-                  <span className="text-4xl font-data font-bold text-accent">{val}</span>
-                </div>
+      {/* Disabled until hydration: text typed earlier would be lost. */}
+      <ReadyFieldset>
+        <div
+          ref={gridRef}
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+        >
+          {activeScale.values.map((val) => {
+            const key = String(val);
+            const pinned = pinnedOf(val);
+            const pinnedIdsHere = pinnedIds(maps.referenceStoryIds, activeScale.name, val);
+            const suggestions = suggestReferenceStories(stories, val, pinnedIdsHere);
+            return (
+              <Card
+                key={key}
+                className="bg-card border-border hover:border-accent-cyan/30 transition-colors duration-200"
+              >
+                <CardContent className="p-5 space-y-3">
+                  {/* Value */}
+                  <div className="text-center">
+                    <span className="text-4xl font-data font-bold text-accent">{val}</span>
+                  </div>
 
-                {/* Description */}
-                <div className="space-y-1">
-                  <label
-                    htmlFor={`${uid}-${key}-description`}
-                    className="text-xs font-medium text-sub uppercase tracking-wider"
-                  >
-                    Description
-                  </label>
-                  <Textarea
-                    id={`${uid}-${key}-description`}
-                    value={descriptionOf(val)}
-                    onChange={(e) =>
-                      handleDescriptionChange(entryKey(activeScale.name, val), e.target.value)
-                    }
-                    placeholder="Describe what this estimate means..."
-                    rows={3}
-                    className="resize-none border-border bg-bg text-text placeholder:text-sub text-sm focus-visible:ring-accent-cyan/50"
-                  />
-                </div>
+                  {/* Description */}
+                  <div className="space-y-1">
+                    <label
+                      htmlFor={`${uid}-${key}-description`}
+                      className="text-xs font-medium text-sub uppercase tracking-wider"
+                    >
+                      Description
+                    </label>
+                    <Textarea
+                      id={`${uid}-${key}-description`}
+                      value={descriptionOf(val)}
+                      onChange={(e) =>
+                        handleDescriptionChange(entryKey(activeScale.name, val), e.target.value)
+                      }
+                      placeholder="Describe what this estimate means..."
+                      rows={3}
+                      className="resize-none border-border bg-bg text-text placeholder:text-sub text-sm focus-visible:ring-accent-cyan/50"
+                    />
+                  </div>
 
-                {/* Example */}
-                <div className="space-y-1">
-                  <label
-                    htmlFor={`${uid}-${key}-example`}
-                    className="text-xs font-medium text-sub uppercase tracking-wider"
-                  >
-                    Example
-                  </label>
-                  <Textarea
-                    id={`${uid}-${key}-example`}
-                    value={exampleOf(val)}
-                    onChange={(e) =>
-                      handleExampleChange(entryKey(activeScale.name, val), e.target.value)
-                    }
-                    placeholder="Add a team-specific example..."
-                    rows={2}
-                    className="resize-none border-border bg-bg text-text placeholder:text-sub text-sm focus-visible:ring-accent-cyan/50"
-                  />
-                </div>
+                  {/* Example */}
+                  <div className="space-y-1">
+                    <label
+                      htmlFor={`${uid}-${key}-example`}
+                      className="text-xs font-medium text-sub uppercase tracking-wider"
+                    >
+                      Example
+                    </label>
+                    <Textarea
+                      id={`${uid}-${key}-example`}
+                      value={exampleOf(val)}
+                      onChange={(e) =>
+                        handleExampleChange(entryKey(activeScale.name, val), e.target.value)
+                      }
+                      placeholder="Add a team-specific example..."
+                      rows={2}
+                      className="resize-none border-border bg-bg text-text placeholder:text-sub text-sm focus-visible:ring-accent-cyan/50"
+                    />
+                  </div>
 
-                {(numericScale || pinned.length > 0) && (
-                  <ReferenceStoriesField
-                    value={key}
-                    pinned={pinned}
-                    suggestions={suggestions}
-                    full={pinned.length >= MAX_REFERENCE_STORIES}
-                    onPin={(story) => pin(val, story)}
-                    onUnpin={(story) => unpin(val, story)}
-                  />
-                )}
-              </CardContent>
-            </Card>
-          );
-        })}
-      </div>
+                  {(numericScale || pinned.length > 0) && (
+                    <ReferenceStoriesField
+                      value={key}
+                      pinned={pinned}
+                      suggestions={suggestions}
+                      full={pinned.length >= MAX_REFERENCE_STORIES}
+                      onPin={(story) => pin(val, story)}
+                      onUnpin={(story) => unpin(val, story)}
+                    />
+                  )}
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      </ReadyFieldset>
 
       {(queued > 0 || unsized > 0) && (
         <aside

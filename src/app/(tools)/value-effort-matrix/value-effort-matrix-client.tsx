@@ -34,6 +34,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ResetButton } from "@/components/shared/reset-button";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
@@ -288,34 +289,38 @@ export function ValueEffortMatrixClient() {
         {hasExampleItems(rows) && <ExampleNotice onClear={actions.clearExample} />}
 
         <SectionCard title="Add item" icon={Plus}>
-          <ItemForm
-            form={form}
-            submitLabel="Add"
-            submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-            footer={<ImportFromBacklog link={backlog} onRoutedToEdit={focusEditor} />}
-          >
-            <Field label={VE_CONFIG.titleLabel} error={form.errors.title} required>
-              {(props) => (
-                <Input
-                  {...props}
-                  value={form.draft.title}
-                  onChange={(e) => form.update({ title: e.target.value })}
-                  placeholder={VE_CONFIG.titlePlaceholder}
-                />
-              )}
-            </Field>
-            <MethodInputs
-              method={VALUE_EFFORT}
-              draft={form.draft}
-              update={form.update}
-              errors={form.errors}
-              custom={customValues(held)}
-              className="xl:grid-cols-2"
-            />
-            <p className="text-xs text-sub">
-              Give both a value and an effort, or leave both empty and place it on the matrix later.
-            </p>
-          </ItemForm>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <ItemForm
+              form={form}
+              submitLabel="Add"
+              submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+              footer={<ImportFromBacklog link={backlog} onRoutedToEdit={focusEditor} />}
+            >
+              <Field label={VE_CONFIG.titleLabel} error={form.errors.title} required>
+                {(props) => (
+                  <Input
+                    {...props}
+                    value={form.draft.title}
+                    onChange={(e) => form.update({ title: e.target.value })}
+                    placeholder={VE_CONFIG.titlePlaceholder}
+                  />
+                )}
+              </Field>
+              <MethodInputs
+                method={VALUE_EFFORT}
+                draft={form.draft}
+                update={form.update}
+                errors={form.errors}
+                custom={customValues(held)}
+                className="xl:grid-cols-2"
+              />
+              <p className="text-xs text-sub">
+                Give both a value and an effort, or leave both empty and place it on the matrix
+                later.
+              </p>
+            </ItemForm>
+          </ReadyFieldset>
         </SectionCard>
 
         {ranked.length === 0 ? (

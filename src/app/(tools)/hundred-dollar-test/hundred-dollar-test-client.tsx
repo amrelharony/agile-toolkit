@@ -10,6 +10,7 @@ import { ActionRow } from "@/components/shared/action-row";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ResetButton } from "@/components/shared/reset-button";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { VoteRoundPanel } from "@/components/collab/vote-room";
@@ -368,15 +369,18 @@ export function HundredDollarTestClient() {
             each band of the $100, never anyone&apos;s split or who answered. Averages show from 3
             answers; who backed what and the spread from 5.
           </p>
-          <DayField
-            label="Round held on"
-            value={roundDay}
-            max={today}
-            problem={(d) => roundDayProblem(d, today)}
-            onChange={setRoundDay}
-            hint={roundDay !== today ? "Backdated" : "Paper rounds can be backdated."}
-            disabled={preview}
-          />
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <DayField
+              label="Round held on"
+              value={roundDay}
+              max={today}
+              problem={(d) => roundDayProblem(d, today)}
+              onChange={setRoundDay}
+              hint={roundDay !== today ? "Backdated" : "Paper rounds can be backdated."}
+              disabled={preview}
+            />
+          </ReadyFieldset>
           <VoteRoundPanel
             tool="hundred-dollar-test"
             toolName="$100 Test"
