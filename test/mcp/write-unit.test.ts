@@ -362,6 +362,27 @@ describe("a row changed between the read and the save", () => {
   });
 });
 
+describe("ids an .in() list can't carry", () => {
+  it.each(['note "a, b"', "C:\\temp (1)", '"quoted"'])(
+    "a row with id %s is saved like any other",
+    async (id) => {
+      put(id, ["seed"]);
+      const res = await call("__wu.append", { id, item: "mine" });
+      expect(res).toEqual({ isError: false, body: { items: ["seed", "mine"] } });
+      expect(runs).toBe(1);
+      expect(items(id)).toEqual(["seed", "mine"]);
+    }
+  );
+
+  it("other ids are still read together, in one list", async () => {
+    put("d1", ["seed"]);
+    put("d2", ["seed"]);
+    expect(await call("__wu.both", { item: "A" })).toEqual({ isError: false, body: { ok: true } });
+    const inLists = fakeDb.statements.filter((s) => s.filters.some((f) => f.op === "in"));
+    expect(inLists.map((s) => s.filters.find((f) => f.op === "in")!.value)).toEqual([["d1", "d2"]]);
+  });
+});
+
 describe("two reads of one row in a call", () => {
   it("that saw it at different versions make a write to it run again, whichever answer came first", async () => {
     put("d1", ["seed"]);

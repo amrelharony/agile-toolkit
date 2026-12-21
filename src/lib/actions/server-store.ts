@@ -164,7 +164,10 @@ function withPending<T>(unit: WriteUnit, userId: string, kind: string, rows: Ent
   return out;
 }
 
-/** The rows these writes will replace, as they are now (one read per kind and 100 ids). */
+/**
+ * The rows these writes will replace, as they are now: one read per kind and
+ * 100 ids, and one per id an `.in()` list can't carry (UNLISTABLE_ID).
+ */
 async function rowsNow(
   c: SupabaseClient,
   writes: readonly PendingWrite[]
@@ -180,21 +183,35 @@ async function rowsNow(
   for (const group of Array.from(groups.values())) {
     const { userId, kind } = group[0];
     const found = new Map<string, EntityRow>();
-    for (let i = 0; i < group.length; i += 100) {
-      const ids = group.slice(i, i + 100).map((w) => w.id);
-      const { data, error } = await c
+    const rows = () =>
+      c
         .from("user_entities")
         .select("entity_id, payload, deleted, updated_at")
         .eq("user_id", userId)
-        .eq("kind", kind)
-        .in("entity_id", ids);
+        .eq("kind", kind);
+    const listable = group.filter((w) => !UNLISTABLE_ID.test(w.id)).map((w) => w.id);
+    for (let i = 0; i < listable.length; i += 100) {
+      const { data, error } = await rows().in("entity_id", listable.slice(i, i + 100));
       if (error) throw error;
       for (const row of (data ?? []) as unknown as EntityRow[]) found.set(row.entity_id, row);
+    }
+    for (const w of group.filter((w) => UNLISTABLE_ID.test(w.id))) {
+      const { data, error } = await rows().eq("entity_id", w.id).maybeSingle();
+      if (error) throw error;
+      if (data) found.set(w.id, data as unknown as EntityRow);
     }
     for (const w of group) out.set(w, found.get(w.id) ?? null);
   }
   return out;
 }
+
+/**
+ * Ids an `.in()` list can't carry: postgrest-js quotes a value with a comma
+ * or parenthesis in it but escapes nothing, so PostgREST reads a quote or
+ * backslash in an id as part of the list's syntax and matches another id
+ * (or none). rowsNow reads such rows one by one, with `.eq`.
+ */
+const UNLISTABLE_ID = /["\\]/;
 
 type Planned = { w: PendingWrite; before: EntityRow | null };
 type Done = Planned & { after: string };

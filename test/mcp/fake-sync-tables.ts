@@ -11,7 +11,8 @@
  *   inserts none of its rows, as one INSERT statement does;
  * - it supports what server-store sends: select (columns), eq, gt, in,
  *   order, limit, maybeSingle, insert, update and upsert, each optionally
- *   followed by select;
+ *   followed by select. An `in` list matches what PostgREST would read from
+ *   it as postgrest-js sends it (inListAsRead);
  * - each statement first waits a macrotask, so two calls in flight
  *   interleave, then runs `beforeStatement` (which may hold it, write
  *   something itself as another device would, or return `{ error }` to make
@@ -52,6 +53,41 @@ const PRIMARY_KEYS: Record<string, string[]> = {
 
 /** What `beforeStatement` returns to make a statement fail instead of running. */
 export type Failure = { error: Record<string, unknown> };
+
+/**
+ * The values PostgREST reads from `.in(col, values)` as postgrest-js
+ * (2.101) sends it: `in.(a,b)`, with a value quoted ("…") when it has a
+ * comma or a parenthesis in it, and nothing escaped. PostgREST reads a
+ * value that starts with a quote up to the next quote, a backslash taking
+ * the character after it as it is; so a value with a quote or a backslash
+ * in it can come out as something else, and match nothing.
+ */
+export function inListAsRead(values: readonly unknown[]): string[] {
+  const sent = Array.from(new Set(values))
+    .map((v) => (typeof v === "string" && /[,()]/.test(v) ? `"${v}"` : `${v}`))
+    .join(",");
+  const out: string[] = [];
+  let i = 0;
+  while (i <= sent.length) {
+    let end: number;
+    if (sent[i] === '"') {
+      let value = "";
+      let j = i + 1;
+      for (; j < sent.length && sent[j] !== '"'; j++) {
+        if (sent[j] === "\\") j++;
+        value += sent[j] ?? "";
+      }
+      out.push(value);
+      end = sent.indexOf(",", j);
+    } else {
+      end = sent.indexOf(",", i);
+      out.push(sent.slice(i, end === -1 ? undefined : end));
+    }
+    if (end === -1) break;
+    i = end + 1;
+  }
+  return out;
+}
 
 const copy = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
 
@@ -250,7 +286,7 @@ class Query implements PromiseLike<{ data: unknown; error: unknown }> {
     return this;
   }
   in(col: string, values: unknown[]) {
-    this.filters.push({ op: "in", col, value: [...values] });
+    this.filters.push({ op: "in", col, value: inListAsRead(values) });
     return this;
   }
   order(col: string) {
