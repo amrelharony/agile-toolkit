@@ -294,7 +294,12 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
   );
 
   return (
-    <ToolPageWrapper toolId={page.toolId} title={page.title} description={page.description}>
+    <ToolPageWrapper
+      toolId={page.toolId}
+      title={page.title}
+      description={page.description}
+      nextStep={{ preview: hasExampleItems(records) }}
+    >
       <OnSearchParams onChange={openFromUrl} />
       {!hydrated ? (
         <p

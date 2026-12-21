@@ -674,6 +674,7 @@ export function ProductMetricsClient() {
       toolId="product-metrics"
       title="Product Metrics"
       description="A North Star and its inputs, HEART goals and an AARRR funnel."
+      nextStep={{ preview: hasExample }}
     >
       {content}
     </ToolPageWrapper>

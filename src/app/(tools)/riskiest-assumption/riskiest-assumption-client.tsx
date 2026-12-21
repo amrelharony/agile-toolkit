@@ -395,6 +395,7 @@ export function RiskiestAssumptionClient() {
       title="Riskiest Assumption Canvas"
       description="List the assumptions behind your bet, rate each on risk and evidence, and test the riskiest, least-proven one first."
       category="Workshops & Facilitation"
+      nextStep={{ preview: hasExampleItems(list) }}
     >
       <div ref={exportRef} className="space-y-6">
         {hasExampleItems(list) && <ExampleNotice onClear={clearExample} />}

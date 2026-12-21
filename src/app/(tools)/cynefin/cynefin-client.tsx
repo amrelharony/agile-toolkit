@@ -220,6 +220,7 @@ export function CynefinClient() {
       toolId="cynefin"
       title="Cynefin Decision Picker"
       description="Snowden's framework: answer a few questions to see which domain a problem is in (Clear, Complicated, Complex, Chaotic or Confused), confirm it, and act the way that domain needs."
+      nextStep={{ preview: hasExampleItems(items) }}
     >
       {!hydrated ? (
         <p

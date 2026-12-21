@@ -27,6 +27,14 @@ export interface ExampleCase {
   load?: RegExp;
   /** Before the page opens: what the person picked last time, say. */
   before?: () => void;
+  /** The tab the example button sits on, opened first. */
+  tab?: string;
+  /**
+   * The example shows as the page opens (a first visit's starter, or an
+   * older build's saved example): the card starts on the person's own data,
+   * and Clear example makes it plain.
+   */
+  shownAtStart?: boolean;
 }
 
 const card = () => screen.getByRole("complementary", { name: PROBE_STEP });
@@ -36,19 +44,28 @@ const card = () => screen.getByRole("complementary", { name: PROBE_STEP });
  * while the example shows it says its step is for their own data; once
  * the example is cleared it is plain again.
  */
-export async function expectCardFollowsExample({ page, load, before }: ExampleCase): Promise<void> {
+export async function expectCardFollowsExample({
+  page,
+  load,
+  before,
+  tab,
+  shownAtStart,
+}: ExampleCase): Promise<void> {
   before?.();
   render(
     <TooltipProvider>
       <LiveAnnouncerProvider>{page()}</LiveAnnouncerProvider>
     </TooltipProvider>
   );
-  expect(await screen.findByRole("complementary", { name: PROBE_STEP })).toHaveTextContent(
-    /^Next stepProbe step/
-  );
+  await screen.findByRole("complementary", { name: PROBE_STEP });
 
-  const [show] = await screen.findAllByRole("button", { name: load ?? /^Load an example/ });
-  fireEvent.click(show);
+  if (!shownAtStart) {
+    expect(card()).toHaveTextContent(/^Next stepProbe step/);
+    // Radix tabs switch on the mouse going down.
+    if (tab) fireEvent.mouseDown(screen.getByRole("tab", { name: tab }), { button: 0 });
+    const [show] = await screen.findAllByRole("button", { name: load ?? /^Load an example/ });
+    fireEvent.click(show);
+  }
   await waitFor(() => expect(card()).toHaveTextContent(/^Next step for your own dataProbe step/));
   expect(card()).toHaveTextContent("This step reads what you've saved, not the example.");
 

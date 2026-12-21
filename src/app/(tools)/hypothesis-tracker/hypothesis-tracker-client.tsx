@@ -492,6 +492,7 @@ export function HypothesisTrackerClient() {
       title="Hypothesis Tracker"
       description="Frame product bets as testable hypotheses, set a numeric target, and see which held up."
       category="Product Discovery"
+      nextStep={{ preview: hasExampleItems(list) }}
     >
       <OnSearchParams onChange={(search) => setPendingMetric(readMetricParam(search))} />
       <div ref={exportRef} className="space-y-6">

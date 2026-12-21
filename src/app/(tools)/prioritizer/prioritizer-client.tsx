@@ -232,6 +232,7 @@ export function PrioritizerClient() {
       title="Backlog Prioritizer"
       description="Your shared backlog: score it with MoSCoW, WSJF, RICE and Value vs Effort here (ICE, Kano and Cost of Delay in their tools), compare every method side by side, and decide the order Sprint Planning imports in."
       category="Sprint Planning & Estimation"
+      nextStep={{ preview: hasExample }}
     >
       <OnSearchParams onChange={openFromUrl} />
       <div ref={exportRef} className="space-y-6">

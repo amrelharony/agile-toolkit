@@ -283,6 +283,7 @@ export function ValueEffortMatrixClient() {
       toolId="value-effort-matrix"
       title="Value vs Effort Matrix"
       description={VE_CONFIG.description}
+      nextStep={{ preview: hasExampleItems(rows) }}
     >
       <div ref={exportRef} className="space-y-4">
         {hasExampleItems(rows) && <ExampleNotice onClear={actions.clearExample} />}

@@ -319,6 +319,7 @@ export function UserInterviewsClient() {
       title="User Interview Log"
       description="Capture quotes, tag themes, and see which themes most participants raise across interviews."
       category="Product Discovery"
+      nextStep={{ preview: hasExampleItems(interviews) }}
     >
       <div className="space-y-6">
         {hasExampleItems(interviews) && <ExampleNotice onClear={clearExample} />}
