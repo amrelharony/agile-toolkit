@@ -1,4 +1,42 @@
 /* Author navigation shared by the portfolio, book series, toolkit and community. */
+/* Landscape phones can have only 200px above Chrome's bottom toolbar. */
+@media (min-width: 500px) and (max-height: 420px) {
+  [data-amr-network] dialog.ae-flyout[open] {
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  [data-amr-network] dialog.ae-flyout[open] nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    padding-block: 3px;
+  }
+  [data-amr-network] dialog.ae-flyout[open] nav a {
+    padding: 6px 10px;
+    gap: 9px;
+    min-height: 48px;
+  }
+  [data-amr-network] dialog.ae-flyout[open] nav b {
+    font-size: 15px;
+  }
+  [data-amr-network] dialog.ae-flyout[open] nav small {
+    display: none;
+  }
+  [data-amr-network] dialog.ae-flyout[open] .ae-row {
+    height: 48px;
+  }
+}
+/* Keep the page still under the modal, including when the browser bars collapse. */
+html:has(dialog.ae-flyout[open]),
+html:has(dialog.ae-flyout[open]) body {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+[data-amr-network] dialog.ae-flyout::backdrop {
+  touch-action: none;
+}
+[data-amr-network] dialog.ae-flyout[open] {
+  overscroll-behavior: contain;
+  padding-bottom: max(14px, env(safe-area-inset-bottom));
+}
 /* Keep site links available before hydration and on slow or script-free visits. */
 [data-amr-network] .ae-quick {
   display: none;
