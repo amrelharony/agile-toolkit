@@ -32,7 +32,7 @@ export const nextDynamic = { default: dynamic };
  */
 export async function settleDynamic(): Promise<boolean> {
   if (asked.size === 0) return false;
-  const slots = [...asked];
+  const slots = Array.from(asked);
   asked.clear();
   await Promise.all(
     slots.map(async (slot) => {

@@ -205,7 +205,8 @@ export async function pageServerHtml(route: string): Promise<string> {
   // An episode number for a dynamic route.
   const props: PageProps = { params: { n: "1" }, searchParams: PAGE_QUERY[route] ?? {} };
   // An async server page is awaited for its element; any other is a component.
-  const body = Page.constructor.name === "AsyncFunction" ? await Page(props) : <Page {...props} />;
+  const Sync = Page as ComponentType<PageProps>;
+  const body = Page.constructor.name === "AsyncFunction" ? await Page(props) : <Sync {...props} />;
   const ui = page(() => <>{body}</>);
   let html = renderToString(ui());
   for (let round = 0; round < 5 && (await settleDynamic()); round++) html = renderToString(ui());
