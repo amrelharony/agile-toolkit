@@ -18,7 +18,13 @@ import { generateBurndownPrompts } from "@/lib/ai-prompts/burndown";
 import { BURNDOWN_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger, type HistoryLogger } from "@/lib/history/use-history-logger";
 import { useToolSonification } from "@/lib/sonification/use-sonification";
-import { burnSeries, burnStatus, offDayRanges, type BurnSeries } from "@/lib/sprints/burn";
+import {
+  burnSeries,
+  burnStatus,
+  forecastNote,
+  offDayRanges,
+  type BurnSeries,
+} from "@/lib/sprints/burn";
 import { fmt } from "@/lib/sprints/hub-view";
 import { dayDate } from "@/lib/sprints/series";
 import type { Sprint, SprintDay } from "@/lib/stores/workspace-types";
@@ -502,6 +508,8 @@ function BurndownSprint({
 
   /* -- Render -------------------------------------------------------------- */
 
+  // Which forecast the finish tile is, and what it assumes about the scope.
+  const forecast = forecastNote(burn, status, "finish");
   return (
     <div className="space-y-6">
       <p data-burn-verdict aria-live="polite" className="text-sm font-medium text-text">
@@ -513,7 +521,14 @@ function BurndownSprint({
 
       <SourceBar burn={burn} sprint={sprint} onChoose={chooseSource} />
 
-      <BurnTiles tiles={burndownTiles(sprint, burn, status)} />
+      <div className="space-y-2">
+        <BurnTiles tiles={burndownTiles(sprint, burn, status)} />
+        {forecast && (
+          <p data-burn-forecast className="max-w-prose text-xs text-sub">
+            How the finish is projected: {forecast}
+          </p>
+        )}
+      </div>
 
       <ChartCard
         title="Burndown chart"

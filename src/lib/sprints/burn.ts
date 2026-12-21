@@ -894,6 +894,47 @@ function scopeVerdict(burn: BurnSeries, sprint: Sprint, s: StatusNumbers): strin
   )}; ${churnLine(burn)}${meet}.`;
 }
 
+/**
+ * How a chart's projection is made and what it assumes about the scope, in
+ * plain words, for the page (under the tiles) and the Markdown, after "How
+ * the finish is projected:" or "How the done day is projected:". Null when
+ * the chart shows no projection (no trend yet, can't tell, or the work is
+ * already done).
+ *
+ * The two charts read the same days but project different lines, so once
+ * the scope has moved they name different days (audit V3 T014, J06):
+ * Burndown (`"finish"`) carries on the trend of the points left to 0, and
+ * the scope's moves so far are in that trend; Burnup (`"meet"`) carries on
+ * the trend of the points done until it meets today's scope, held as it
+ * is. With the scope unchanged the two agree, so only a sprint whose scope
+ * moved is told the other chart's day can differ.
+ */
+export function forecastNote(
+  burn: BurnSeries,
+  status: BurnStatus,
+  kind: "finish" | "meet"
+): string | null {
+  if (status.cantTell || burn.done === null || burn.remaining === null) return null;
+  const projected =
+    kind === "finish"
+      ? status.projectedFinishDay !== null && burn.remaining > 0
+      : status.projectedMeetDay !== null && burn.done < burn.scopeNow;
+  if (!projected) return null;
+  const each = burn.onWorkingDays ? "each working day" : "each day";
+  const moved = burn.scopeAdded > 0 || burn.scopeRemoved > 0;
+  const today = points(burn.scopeNow);
+  if (kind === "finish") {
+    return `a straight line fitted to the points left on ${each} so far, carried on to 0. Any scope added or removed is part of that line, so it assumes the scope keeps moving as it has so far.${
+      moved ? ` Burnup holds the scope at today's ${today} instead, so its day can differ.` : ""
+    }`;
+  }
+  return `a straight line fitted to the points done on ${each} so far, carried on until it meets today's scope of ${today}. It assumes no more scope is added or removed.${
+    moved
+      ? " Burndown counts the scope's moves so far in its line instead, so its day can differ."
+      : ""
+  }`;
+}
+
 /* ── Charts and agents ────────────────────────────────────────────────── */
 
 /**

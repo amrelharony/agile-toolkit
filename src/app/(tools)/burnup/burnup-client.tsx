@@ -29,6 +29,7 @@ import {
   burnSeries,
   burnStatus,
   churnLine,
+  forecastNote,
   offDayRanges,
   type BurnSeries,
 } from "@/lib/sprints/burn";
@@ -507,6 +508,8 @@ function BurnupSprint({
   /* -- Render -------------------------------------------------------------- */
 
   const churn = churnLine(burn);
+  // Which forecast the done-day tile is, and what it assumes about the scope.
+  const forecast = forecastNote(burn, status, "meet");
   return (
     <div className="space-y-6">
       <p data-burn-verdict aria-live="polite" className="text-sm font-medium text-text">
@@ -518,7 +521,14 @@ function BurnupSprint({
 
       <SourceBar burn={burn} sprint={sprint} onChoose={chooseSource} />
 
-      <BurnTiles tiles={burnupTiles(sprint, burn, status)} />
+      <div className="space-y-2">
+        <BurnTiles tiles={burnupTiles(sprint, burn, status)} />
+        {forecast && (
+          <p data-burn-forecast className="max-w-prose text-xs text-sub">
+            How the done day is projected: {forecast}
+          </p>
+        )}
+      </div>
 
       <ChartCard
         title="Burnup chart"
