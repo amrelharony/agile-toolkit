@@ -109,9 +109,10 @@ function raisesKeyboard(el: HTMLElement): boolean {
 /**
  * Focus on the first of `candidates` that is still on the page and takes it,
  * if the close left focus on <body> (nothing else took it). True when one
- * took focus.
+ * took focus. Exported for a surface that isn't a dialog (the Activity panel's
+ * popover).
  */
-function returnFocusTo(candidates: readonly HTMLElement[]): boolean {
+export function returnFocusTo(candidates: readonly HTMLElement[]): boolean {
   const held = document.activeElement;
   if (held && held !== document.body) return false;
   for (const el of candidates) {

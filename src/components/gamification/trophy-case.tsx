@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Trophy, Lock, Crown, Flag, Users, Activity, SlidersHorizontal, X } from "lucide-react";
+import { whatOpensActivity } from "@/components/notify/activity-panel";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
 import {
@@ -92,25 +93,13 @@ export const PRESTIGE_CONFIRM = {
 } as const;
 
 /**
- * Where focus goes when the trophy case closes and what opened it has gone.
- * The account menu's Trophies item hands focus to the menu's trigger itself
- * (the shared dialog does that for every menu item). The Activity panel's
- * Trophies button closes that panel as the case opens, so focus goes to what
- * opens Activity: the header's XP bar or level chip, whichever this screen
- * shows, or else the account menu, which is all a phone shows and all that is
- * left with the XP bar turned off.
- */
-function whatOpensActivity(): HTMLElement[] {
-  return [
-    ...Array.from(document.querySelectorAll<HTMLElement>("[data-activity-trigger]")),
-    ...Array.from(document.querySelectorAll<HTMLElement>("[data-account-menu-trigger]")),
-  ];
-}
-
-/**
  * The trophy case's frame: a full-height sheet on phones (below `sm`), the
  * centred dialog on larger screens. Both are modal Radix dialogs with the
- * same title and description, and both hand focus back as they close.
+ * same title and description, and both hand focus back as they close. The
+ * account menu's Trophies item hands focus to the menu's button itself (the
+ * shared dialog does that for an item of a menu that opens from a button).
+ * The Activity panel's Trophies button closes that panel as the case opens,
+ * so focus goes to what opens Activity (`whatOpensActivity`).
  */
 function TrophyFrame({
   open,
