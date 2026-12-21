@@ -13,8 +13,8 @@
 import { z } from "zod";
 import { BOARD_LANE_ID_RE, HANDOFF_ROUTE_IDS, TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 
-// Mirrors the hand-off link schema of ./index.ts (workspace-types HandoffLink),
-// less its `sent` and `seen` notes: only story-map cards' backlog links carry them.
+// Mirrors the hand-off link schema of ./index.ts: workspace-types HandoffLink
+// less its `sent` and `seen` notes, which only story-map cards' links carry.
 const HandoffLinkSchema = z.object({
   route: z.enum(HANDOFF_ROUTE_IDS),
   targetId: z.string(),
