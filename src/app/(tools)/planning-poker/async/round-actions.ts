@@ -49,7 +49,8 @@ export type AcceptResult =
  * The host agreed `value` for one of the round's stories. A story from the
  * queue (its id is a queue item's stamped sessionStoryId) has the estimate
  * written back to where it came from, as a live session does (`reason` says
- * why not, when it wasn't: a size that isn't points, or a source gone). A
+ * why not, when it wasn't: a size that isn't points, a source gone, or a
+ * tool Poker doesn't write to). A
  * typed story is saved to the backlog with its points (`agreeTypedStory`),
  * with Undo. Either way the round keeps the agreed card.
  */

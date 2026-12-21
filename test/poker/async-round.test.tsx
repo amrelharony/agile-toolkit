@@ -457,6 +457,26 @@ describe("accepting an estimate after Reveal", () => {
     );
   });
 
+  it("says a story queued from a tool Poker can't write to wasn't saved there", () => {
+    // An agent can queue from any tool; the Kanban card may still be there.
+    const q = pokerQueueRoute.send({
+      title: "Export CSV",
+      sourceRef: { tool: "kanban", id: "k1" },
+    });
+    const [taken] = takeQueuedStoriesById([q]);
+    useWorkspaceStore.setState({
+      pokerAsyncRounds: [queuedRound(taken.id, "Export CSV", "5")],
+    });
+    render(<AsyncRoundsPanel hostName="Priya" />);
+    fireEvent.click(within(article()).getByRole("button", { name: "Accept 5" }));
+
+    expect(queue()).toEqual([]);
+    expect(article().textContent).toContain(
+      "Agreed 5 for “Export CSV”. Planning Poker saves estimates only to story-map cards and stories, so nothing was saved where it came from."
+    );
+    expect(article().textContent).not.toContain("gone");
+  });
+
   it("saves a typed story to the backlog with its points, with Undo", () => {
     const r = round({
       status: "revealed",

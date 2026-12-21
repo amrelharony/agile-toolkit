@@ -414,19 +414,22 @@ export function PlanningPokerClient() {
     } else if (item && reason) {
       // Not written back, though the story has left the queue: say why. A
       // T-shirt size or word card can't be a story's points; a card or story
-      // deleted meanwhile has nowhere to take it.
+      // deleted meanwhile has nowhere to take it; a story an agent queued
+      // from another tool may still be there, but Poker can't write to it.
       const name = `“${shortName(item.title)}”`;
-      const notPoints = reason === "not-points";
-      toast.warning(
-        notPoints
-          ? `Agreed ${value}: ${name} still needs points`
-          : `Agreed ${value}, but ${name} is gone`,
-        {
-          description: notPoints
-            ? "Only a number can become a story's points."
-            : "Nothing was saved where it came from.",
-        }
-      );
+      const [message, description] =
+        reason === "not-points"
+          ? [
+              `Agreed ${value}: ${name} still needs points`,
+              "Only a number can become a story's points.",
+            ]
+          : reason === "source-gone"
+            ? [`Agreed ${value}, but ${name} is gone`, "Nothing was saved where it came from."]
+            : [
+                `Agreed ${value} for ${name}`,
+                "Planning Poker saves estimates only to story-map cards and stories, so nothing was saved where it came from.",
+              ];
+      toast.warning(message, { description });
     }
     // A story a round without a meeting sent here ("Talk about it live")
     // is agreed on that round too, as its own Accept would: a queue story's

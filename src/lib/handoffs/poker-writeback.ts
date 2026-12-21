@@ -103,10 +103,12 @@ function stampQueued(items: readonly PokerQueueItem[]): QueuedSessionStory[] {
 /**
  * Why an accepted estimate didn't land where its story came from:
  * "not-points" (a workspace story takes only a number as its points, so a
- * T-shirt size or word card is only logged), or "source-gone" (the card or
- * story was deleted, or isn't one this page can write).
+ * T-shirt size or word card is only logged), "source-gone" (the card or
+ * story was deleted), or "other-tool" (it came from a tool Planning Poker
+ * doesn't write estimates to: only a story-map card or a workspace story
+ * takes one; an agent can queue from any tool).
  */
-export type WriteBackMiss = "not-points" | "source-gone";
+export type WriteBackMiss = "not-points" | "source-gone" | "other-tool";
 
 /** Set `estimate` on a story-map card. False when the card is gone. */
 function setStoryMapEstimate(cardId: string, estimate: string): boolean {
@@ -198,7 +200,7 @@ export function writeBackPokerEstimate({
         : "source-gone"
       : item.sourceRef.tool === "story"
         ? setStoryPoints(item.sourceRef.id, estimate)
-        : "source-gone";
+        : "other-tool";
 
   const logged: PokerEstimate = {
     id: item.id,

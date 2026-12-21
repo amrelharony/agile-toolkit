@@ -222,6 +222,26 @@ describe("Planning Poker lobby queue", () => {
     ]);
   });
 
+  it("says an item queued from a tool Poker can't write to wasn't saved there, not that it's gone", () => {
+    // An agent can queue from any tool; the Kanban card may still be there.
+    pokerQueueRoute.send({ title: "Export CSV", sourceRef: { tool: "kanban", id: "k1" } });
+    render(<PlanningPokerClient />);
+    fireEvent.click(screen.getByRole("button", { name: "Start with the queue" }));
+
+    voteRevealAccept("5");
+    expect(queue()).toEqual([]);
+    expect(h.success).toEqual([]);
+    expect(h.warning).toEqual([
+      {
+        message: "Agreed 5 for “Export CSV”",
+        opts: {
+          description:
+            "Planning Poker saves estimates only to story-map cards and stories, so nothing was saved where it came from.",
+        },
+      },
+    ]);
+  });
+
   it("says nothing was saved when the card was deleted before Accept", () => {
     queueCard("c1", "Search products");
     render(<PlanningPokerClient />);

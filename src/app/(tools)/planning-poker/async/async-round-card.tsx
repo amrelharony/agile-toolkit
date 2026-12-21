@@ -69,8 +69,9 @@ type Log = (action: string, payload?: Record<string, unknown>) => void;
 
 /**
  * The status line after Accept. A queue story's estimate goes back where it
- * came from; when it can't (a size isn't points, or the card or story is
- * gone), the line says so, since the story has left the queue all the same.
+ * came from; when it can't (a size isn't points, the card or story is gone,
+ * or it came from a tool Poker doesn't write to), the line says so, since
+ * the story has left the queue all the same.
  */
 function acceptedLine(done: AcceptResult, value: string, storyTitle: string): string {
   if (done.via === "queue") {
@@ -81,6 +82,9 @@ function acceptedLine(done: AcceptResult, value: string, storyTitle: string): st
     }
     if (done.reason === "source-gone") {
       return `Agreed ${value} for “${name}”, but it's gone, so nothing was saved where it came from.`;
+    }
+    if (done.reason === "other-tool") {
+      return `Agreed ${value} for “${name}”. Planning Poker saves estimates only to story-map cards and stories, so nothing was saved where it came from.`;
     }
   }
   return `Agreed ${value} for “${shortTitle(storyTitle)}”.`;
