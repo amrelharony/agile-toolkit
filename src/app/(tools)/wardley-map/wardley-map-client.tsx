@@ -28,6 +28,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { focusFirstInvalid, parseNumber } from "@/lib/utils/form";
 import { isMetric, metricProblem } from "@/lib/metrics/validate";
+import { labelSpots } from "./labels";
 
 interface Component {
   id: string;
@@ -361,6 +362,23 @@ export function WardleyMapClient() {
 
   const componentById = (id: string) => state.components.find((c) => c.id === id);
 
+  // Where each name is drawn: components at the same spot get their names
+  // stacked a line apart instead of printed over each other (T075). Their
+  // dots and stored coordinates don't move.
+  const labels = useMemo(
+    () =>
+      labelSpots(
+        state.components.map((c) => ({
+          id: c.id,
+          name: c.name,
+          cx: toX(c.evolution),
+          cy: toY(c.visibility),
+        })),
+        SVG_H
+      ),
+    [state.components]
+  );
+
   return (
     <ToolPageWrapper
       toolId="wardley-map"
@@ -549,6 +567,7 @@ export function WardleyMapClient() {
               {state.components.map((c) => {
                 const cx = toX(c.evolution);
                 const cy = toY(c.visibility);
+                const label = labels.get(c.id) ?? { x: cx + 8, y: cy + 3 };
                 return (
                   <g key={c.id}>
                     <circle
@@ -559,7 +578,7 @@ export function WardleyMapClient() {
                       stroke="var(--bg)"
                       strokeWidth={2}
                     />
-                    <text x={cx + 8} y={cy + 3} fontSize={10} fill="var(--text)">
+                    <text x={label.x} y={label.y} fontSize={10} fill="var(--text)">
                       {c.name}
                     </text>
                   </g>
