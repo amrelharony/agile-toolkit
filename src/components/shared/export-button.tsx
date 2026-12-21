@@ -93,6 +93,9 @@ export function ExportButton({
   // Controlled so the alignment is worked out in the same update that opens
   // the menu; the first frame already sits on the right side.
   const handleOpenChange = (next: boolean) => {
+    // Export PNG loads its library on first use (lib/utils/export): fetch it
+    // as the menu opens, so the click doesn't wait for it.
+    if (next && targetRef) void import("html-to-image").catch(() => undefined);
     if (next && !align && triggerRef.current) {
       setAutoAlign(menuAlignFor(triggerRef.current.getBoundingClientRect(), window.innerWidth));
     }
