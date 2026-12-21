@@ -37,7 +37,8 @@ function readPreference(): ThemePreference {
   }
   if (local === "hc") return local;
   try {
-    const shared = document.cookie.match(/(?:^|;\s*)amr_theme=(dark|light)(?:;|$)/)?.[1];
+    const shared = document.cookie.match(/(?:^|;\s*)amr_theme=(dark|light|auto)(?:;|$)/)?.[1];
+    if (shared === "auto") return "system";
     if (shared === "dark" || shared === "light") return shared;
   } catch {
     /* cookies blocked */

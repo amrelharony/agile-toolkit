@@ -1,12 +1,13 @@
 "use client";
 
-import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowUpRight, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import type { ToolDefinition } from "@/lib/constants/tools";
 import { isShelved } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
+import { useVisibleArea } from "@/lib/layout/use-visible-area";
 import { searchToolGroups } from "@/lib/search/tool-search";
 
 function ResultLink({
@@ -66,6 +67,22 @@ export function HomeSearch() {
 
   const { showAll } = useToolVisibility();
   const trimmed = query.trim();
+  const area = useVisibleArea(!!trimmed);
+  const compact = !!trimmed && !!area && area.height < 460;
+  useEffect(() => {
+    const input = field.current;
+    if (!compact || !input || document.activeElement !== input) return;
+    // Only on opening the results or resizing the keyboard. Never fight a
+    // deliberate scroll, or move the page for each letter.
+    const viewport = window.visualViewport;
+    if (!viewport || viewport.scale !== 1) return;
+    const bounds = input.getBoundingClientRect();
+    const above = bounds.top - viewport.offsetTop - 64;
+    const needed = bounds.bottom + 136 - viewport.offsetTop - viewport.height;
+    if (needed > 0 && above > 0)
+      window.scrollBy({ top: Math.min(above, needed), behavior: "instant" });
+  }, [compact, area?.height]);
+
   const { main, shelved } = useMemo(
     () => searchToolGroups(trimmed, 6, showAll),
     [trimmed, showAll]
@@ -99,7 +116,12 @@ export function HomeSearch() {
   }
 
   return (
-    <div className="toolkit-search relative w-full" role="search" aria-label="Find a tool">
+    <div
+      data-compact={compact || undefined}
+      className="toolkit-search relative w-full"
+      role="search"
+      aria-label="Find a tool"
+    >
       <label htmlFor={id} className="sr-only">
         Search tools
       </label>

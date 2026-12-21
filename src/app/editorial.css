@@ -290,3 +290,45 @@ html.hc[data-theme="hc"] [data-amr-network] {
     display: none;
   }
 }
+
+/* Keep all six mobile targets at full width. Trim the gaps before the label. */
+@media (max-width: 440px) {
+  [data-chrome="header"],
+  [data-header-actions] {
+    gap: 0;
+  }
+  [data-chrome="header"] [aria-current="page"] {
+    font-size: 0.8rem;
+  }
+  [data-chrome="header"] [data-phone-title] {
+    font-size: 0;
+  }
+  [data-chrome="header"] [data-phone-title]::before {
+    content: attr(data-phone-title);
+    font-size: 0.8rem;
+  }
+}
+@media (max-width: 353px) {
+  [data-chrome="header"] nav[aria-label="breadcrumb"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+}
+/* The keyboard can leave just 300 px of the page in view. */
+.toolkit-search[data-compact] [role="region"] {
+  max-height: 10rem;
+  overflow-y: auto;
+  scroll-padding-block: 4px;
+}
+.toolkit-search[data-compact] [data-tool-result] {
+  min-height: 44px;
+}
+.toolkit-search[data-compact] [data-tool-result] .line-clamp-2 {
+  display: none;
+}
+.toolkit-search[data-compact] [role="region"] > p:first-child {
+  padding-block: 0.125rem;
+}

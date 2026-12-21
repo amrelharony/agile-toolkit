@@ -97,6 +97,18 @@ function crumbFor(tool: ToolDefinition): string {
   return section && section.id !== "vip" ? section.label : tool.category;
 }
 
+/** Keep the full accessible name while the small phone button row uses a short label. */
+const PHONE_TITLES: Record<string, string> = {
+  burndown: "Burndown",
+  burnup: "Burnup",
+  book: "Book",
+  comics: "Comics",
+  "health-dashboard": "Team",
+  "planning-poker": "Poker",
+  retro: "Retro",
+  sprint: "Sprint",
+};
+
 /** The title for a non-tool address, or undefined when it has none. */
 function pageTitleFor(pathname: string | null): string | undefined {
   if (!pathname) return undefined;
@@ -263,7 +275,11 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
                 </BreadcrumbItem>
                 <BreadcrumbSeparator className="text-sub hidden lg:block" />
                 <BreadcrumbItem className="min-w-0">
-                  <BreadcrumbPage className="text-text font-medium truncate max-w-[50vw] sm:max-w-[16rem] lg:max-w-[20rem]">
+                  <BreadcrumbPage
+                    aria-label={tool.name}
+                    data-phone-title={PHONE_TITLES[tool.id]}
+                    className="text-text font-medium truncate max-w-[50vw] sm:max-w-[16rem] lg:max-w-[20rem]"
+                  >
                     {tool.name}
                   </BreadcrumbPage>
                 </BreadcrumbItem>
