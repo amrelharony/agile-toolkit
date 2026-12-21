@@ -1,6 +1,17 @@
 "use client";
 
-import { useEffect } from "react";
+import { Suspense, useEffect, useRef } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+
+/** Whether this page runs the worker: production, a browser with workers, not switched off. */
+function workerWanted() {
+  return (
+    process.env.NODE_ENV === "production" &&
+    process.env.NEXT_PUBLIC_DISABLE_SW !== "1" &&
+    typeof navigator !== "undefined" &&
+    "serviceWorker" in navigator
+  );
+}
 
 /**
  * Registers /sw.js (offline support for visited pages) in production.
@@ -30,5 +41,55 @@ export function ServiceWorker() {
     else window.addEventListener("load", register, { once: true });
   }, []);
 
+  // Its own boundary: useSearchParams on a static page renders up to the
+  // nearest Suspense in the browser, and this one holds only SavePages.
+  return (
+    <Suspense fallback={null}>
+      <SavePages />
+    </Suspense>
+  );
+}
+
+/**
+ * Names pages the worker never saw, once it is active, with the site's static
+ * files the page has loaded; the worker saves each one it has no copy of, or
+ * only a week-old one (public/sw.js, "Pages this worker never saw"). Those
+ * are the page loaded before any worker controlled it (the first visit, as
+ * the worker is registered after load; a reload that skips it), and every
+ * page reached by an in-app link, which arrives as an RSC fetch rather than
+ * a page load. A
+ * page the worker controlled as it loaded was saved then. The query counts
+ * because stories are /comics?ep=N.
+ */
+function SavePages() {
+  const pathname = usePathname() ?? "";
+  const query = useSearchParams()?.toString() ?? "";
+  const firstPage = useRef(true);
+
+  useEffect(() => {
+    const first = firstPage.current;
+    firstPage.current = false;
+    if (!workerWanted()) return;
+    if (first && navigator.serviceWorker.controller) return;
+    const url = window.location.href;
+    void navigator.serviceWorker.ready
+      .then((registration) => {
+        registration.active?.postMessage({ type: "save-page", url, files: loadedFiles() });
+      })
+      .catch(() => {});
+  }, [pathname, query]);
+
   return null;
+}
+
+/** The site's own static files this page has loaded, as the browser lists them. */
+function loadedFiles(): string[] {
+  if (typeof performance === "undefined" || typeof performance.getEntriesByType !== "function") {
+    return [];
+  }
+  const prefix = `${window.location.origin}/_next/static/`;
+  return performance
+    .getEntriesByType("resource")
+    .map((entry) => entry.name)
+    .filter((name) => name.startsWith(prefix));
 }

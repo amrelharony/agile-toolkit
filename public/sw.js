@@ -8,6 +8,10 @@
  *    per week (see "Static files by week" below), so old deploys' files go.
  *  - Page navigations: network first; on failure, the last copy of that
  *    same page; failing that, a small offline page.
+ *  - A page the app names in a message (the first one opened, and those
+ *    reached by in-app links): fetched and saved with its files if no copy
+ *    of it is, or its copy is a week old (see "Pages this worker never saw"
+ *    below).
  *  - Everything else (API, auth, Supabase, AI providers, RSC fetches, the
  *    mascot sheet) is left to the network and the browser's HTTP cache.
  *
@@ -31,6 +35,11 @@ const PAGE_CACHE = `at-pages-${VERSION}`;
  */
 const PAGE_TIMES = `at-page-times-${VERSION}`;
 const MAX_PAGES = 60;
+/**
+ * Pages the app named whose answer couldn't be saved, with when it came
+ * (see "Pages this worker never saw").
+ */
+const UNSAVED_PAGES = `at-unsaved-pages-${VERSION}`;
 
 /*
  * Static files by week. Every deploy brings new file names, and a cache that
@@ -69,7 +78,11 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       for (const key of await caches.keys()) {
-        const ours = key === PAGE_CACHE || key === PAGE_TIMES || staticWeekOf(key) !== null;
+        const ours =
+          key === PAGE_CACHE ||
+          key === PAGE_TIMES ||
+          key === UNSAVED_PAGES ||
+          staticWeekOf(key) !== null;
         if (key.startsWith("at-") && !ours) {
           await caches.delete(key);
         }
@@ -176,7 +189,7 @@ function inBackground(event, work) {
   event.waitUntil(work().catch(() => {}));
 }
 
-const OFFLINE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline | Agile Toolkit</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7f1e6;color:#1d1a18;font:16px/1.5 system-ui,sans-serif;padding:24px}main{max-width:28rem;background:#fffcf5;border:2px solid #2b2622;border-radius:9px 7px 10px 6px/7px 10px 6px 9px;box-shadow:3px 3px 0 0 #1d1a18;padding:24px}a{color:#873a16}</style></head><body><main><h1>You're offline</h1><p>This page hasn't been opened on this device yet, so it isn't available offline. Tools you've used before still work. Your data is saved in this browser.</p><p><a href="/">Go to the home page</a></p></main></body></html>`;
+const OFFLINE_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline | Agile Toolkit</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f7f1e6;color:#1d1a18;font:16px/1.5 system-ui,sans-serif;padding:24px}main{max-width:28rem;background:#fffcf5;border:2px solid #2b2622;border-radius:9px 7px 10px 6px/7px 10px 6px 9px;box-shadow:3px 3px 0 0 #1d1a18;padding:24px}a{color:#873a16}</style></head><body><main><h1>You're offline</h1><p>This page isn't saved on this device, so it can't open until you're back online. Other pages you've opened here may still work offline. Your data is saved in this browser.</p><p><a href="/">Go to the home page</a></p></main></body></html>`;
 
 /** lib/comics/entry's EP_PATTERN: 1-99999, with a leading zero allowed on 1-9. */
 const EP_PATTERN = /^(?:0?[1-9]|[1-9]\d{1,4})$/;
@@ -198,20 +211,48 @@ function pageKey(request) {
   return { key: key.href, ignoreSearch: false };
 }
 
+/**
+ * This page's saved copy, if there is one. Only this page's own copy: serving
+ * another page's HTML under this URL would hydrate the wrong route. Then this
+ * exact address, as the worker before pageKey saved pages.
+ */
+async function savedCopy(request) {
+  const { key, ignoreSearch } = pageKey(request);
+  const cache = await caches.open(PAGE_CACHE);
+  return (await cache.match(key, { ignoreSearch })) || (await cache.match(request));
+}
+
+/** Stores a page's copy under its key, with the time it was saved. */
+async function storePage(key, copy, savedAt) {
+  const cache = await caches.open(PAGE_CACHE);
+  const times = await caches.open(PAGE_TIMES);
+  // Whichever copy the cache holds, its time must be in the record, or
+  // the week holding its files could go while it stays. So this time
+  // joins the earlier copy's before this copy is stored, and replaces it
+  // only after. A write that fails or never finishes leaves the earlier
+  // copy with its own time, or at worst keeps a week the page no longer
+  // needs until its next save.
+  const earlier = (await cache.match(key)) ? await timesOf(times, key) : [];
+  await times.put(key, new Response([...earlier, savedAt].join(" ")));
+  try {
+    await cache.put(key, copy);
+  } catch (error) {
+    await (earlier.length ? times.put(key, new Response(earlier.join(" "))) : times.delete(key));
+    throw error;
+  }
+  await times.put(key, new Response(String(savedAt))).catch(() => {});
+  await trimPages();
+}
+
 async function handleNavigation(event) {
   const { request } = event;
-  const { key, ignoreSearch } = pageKey(request);
   let response;
   try {
     response = await fetch(request);
   } catch {
-    // Only this page's own copy: serving another page's HTML under this URL
-    // would hydrate the wrong route.
-    // Then this exact address, as the worker before pageKey saved pages.
     let cached;
     try {
-      const cache = await caches.open(PAGE_CACHE);
-      cached = (await cache.match(key, { ignoreSearch })) || (await cache.match(request));
+      cached = await savedCopy(request);
     } catch {
       // A cache that can't be read has no copy to give.
     }
@@ -231,34 +272,132 @@ async function handleNavigation(event) {
     // by week".
     const savedAt = Date.now();
     const copy = response.clone();
-    inBackground(event, async () => {
-      const cache = await caches.open(PAGE_CACHE);
-      const times = await caches.open(PAGE_TIMES);
-      // Whichever copy the cache holds, its time must be in the record, or
-      // the week holding its files could go while it stays. So this time
-      // joins the earlier copy's before this copy is stored, and replaces it
-      // only after. A write that fails or never finishes leaves the earlier
-      // copy with its own time, or at worst keeps a week the page no longer
-      // needs until its next save.
-      const earlier = (await cache.match(key)) ? await timesOf(times, key) : [];
-      await times.put(key, new Response([...earlier, savedAt].join(" ")));
-      try {
-        await cache.put(key, copy);
-      } catch (error) {
-        await (earlier.length
-          ? times.put(key, new Response(earlier.join(" ")))
-          : times.delete(key));
-        throw error;
-      }
-      await times.put(key, new Response(String(savedAt))).catch(() => {});
-      await trimPages();
-    });
+    inBackground(event, () => storePage(pageKey(request).key, copy, savedAt));
   }
   return response;
 }
 
-async function handleStatic(event) {
-  const { request } = event;
+/*
+ * Pages this worker never saw. The app registers it once the first page has
+ * loaded, so that page's HTML and first files arrive before any worker does,
+ * and nothing saves them. A page reached by an in-app link arrives as an RSC
+ * fetch, which isn't a page load, so it isn't saved either (see the fetch
+ * listener). Once this worker is active, the app names each such page in a
+ * message (components/pwa/service-worker.tsx), with the site's static files
+ * the page has loaded. A page with no saved copy, or whose copy was saved
+ * REFETCH_MS ago or more, is then fetched and saved as a page load saves
+ * it: its HTML and time first, then its files, into this week's cache or
+ * later, where the weekly trim keeps them for it. Its files are the ones
+ * its HTML refers to (a tab open since an earlier deploy loaded that
+ * deploy's files, and the HTML fetched now is this deploy's), then the ones
+ * the page loaded (fonts its styles asked for, say). They usually come from
+ * the browser's HTTP cache, not the network.
+ *
+ * A page load saves its page again each time; a page reached only by links
+ * is saved again this way. The fresh copy takes the place of the one
+ * offline gives (outside the comics a page has one copy whatever its
+ * query), so that copy stays near the live deploy, and its save time moves
+ * on, so the weekly trim can drop the week of its first save.
+ *
+ * An answer that can't be saved (a page rendered for each visit, which Next
+ * sends with no-store; a redirect to sign in; an error) is remembered for
+ * REFETCH_MS, and the page isn't fetched again by name until then, so each
+ * visit by link doesn't cost the server a second render. A try that never
+ * reached the server isn't remembered. The latest MAX_PAGES such pages are
+ * kept, each under its page's key without the query (outside the comics,
+ * the query is only page state).
+ */
+const MAX_NAMED_FILES = 500;
+const REFETCH_MS = WEEK_MS;
+
+self.addEventListener("message", (event) => {
+  const { data } = event;
+  if (!data || data.type !== "save-page" || typeof data.url !== "string") return;
+  inBackground(event, () => keepPage(event, data.url, data.files));
+});
+
+async function keepPage(event, url, files) {
+  const page = new URL(url);
+  page.hash = "";
+  if (page.origin !== self.location.origin || NEVER_CACHE.test(page.pathname)) return;
+  const request = new Request(page.href);
+  const saved = await savedKey(request);
+  if (saved && recent(Math.max(...(await timesOf(await caches.open(PAGE_TIMES), saved))))) {
+    return;
+  }
+  const unsaved = await caches.open(UNSAVED_PAGES);
+  const tried = await unsaved.match(unsavedKey(request));
+  if (tried && recent(Number(await tried.text()))) return;
+  // A redirect answers for another page, so it isn't followed, as a page
+  // load doesn't follow one through here either; cacheable turns it away.
+  const response = await fetch(request, { redirect: "manual" });
+  if (!cacheable(response)) {
+    await unsaved.put(unsavedKey(request), new Response(String(Date.now())));
+    const keys = await unsaved.keys();
+    for (const old of keys.slice(0, Math.max(0, keys.length - MAX_PAGES))) {
+      await unsaved.delete(old);
+    }
+    return;
+  }
+  const html = response.clone();
+  const { key, ignoreSearch } = pageKey(request);
+  await storePage(ignoreSearch && saved ? saved : key, response, Date.now());
+  const named = [...filesIn(await html.text()), ...(Array.isArray(files) ? files : [])];
+  for (const file of namedFiles(named)) {
+    // As if the page asked for it now. One that can't be had isn't saved.
+    await handleStatic(event, new Request(file)).catch(() => {});
+  }
+}
+
+/** The key of the copy savedCopy gives for this page, if there is one. */
+async function savedKey(request) {
+  const { key, ignoreSearch } = pageKey(request);
+  const cache = await caches.open(PAGE_CACHE);
+  return (await cache.keys(key, { ignoreSearch }))[0] || (await cache.keys(request))[0];
+}
+
+/** Whether this time, by this device's clock, is less than REFETCH_MS ago. */
+function recent(time) {
+  const now = Date.now();
+  return time <= now && now - time < REFETCH_MS;
+}
+
+/** What a page whose answer couldn't be saved is remembered under. */
+function unsavedKey(request) {
+  const { key, ignoreSearch } = pageKey(request);
+  if (!ignoreSearch) return key;
+  const url = new URL(request.url);
+  url.search = "";
+  return url.href;
+}
+
+/**
+ * The site's static files a page's HTML refers to: its scripts, styles and
+ * preloaded fonts, by address. A route group's parentheses are part of one.
+ */
+function filesIn(html) {
+  const paths = html.match(/\/_next\/static\/[^"'\s<>\\]+/g) || [];
+  return paths.map((path) => new URL(path.replace(/&amp;/g, "&"), self.location.origin).href);
+}
+
+/** The site's own static files in a list of addresses. */
+function namedFiles(files) {
+  const found = new Set();
+  for (const file of Array.isArray(files) ? files : []) {
+    if (found.size >= MAX_NAMED_FILES) break;
+    try {
+      const url = new URL(file);
+      if (url.origin === self.location.origin && url.pathname.startsWith("/_next/static/")) {
+        found.add(url.href);
+      }
+    } catch {
+      // Not an address.
+    }
+  }
+  return found;
+}
+
+async function handleStatic(event, request = event.request) {
   const week = Math.floor(Date.now() / WEEK_MS);
   await startWeek(event, week);
   let cache = null;
@@ -297,7 +436,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   // Full page loads only. App Router client navigations fetch RSC payloads
-  // (not "navigate" requests) and fall back to a full load when offline.
+  // (not "navigate" requests) and fall back to a full load when offline;
+  // the app names those pages in a message ("Pages this worker never saw").
   if (request.mode === "navigate") {
     event.respondWith(handleNavigation(event));
   }
