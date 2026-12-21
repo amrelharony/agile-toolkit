@@ -35,7 +35,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Users, AlertTriangle } from "lucide-react";
-import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { hydrateWorkspace, useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { ZoomControls } from "@/app/(tools)/canvas/components/zoom-controls";
@@ -148,7 +148,9 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
   useEffect(() => {
     // Rehydrate persisted stores (workspace + canvas UI). On a fresh
     // guest tab these are no-ops, but we still need to trigger them
-    // once because both opt out of automatic hydration.
+    // once because both opt out of automatic hydration. Once: this runs
+    // again when the guest's name changes, and a second read of the
+    // workspace would put its saved copy over the board in memory.
     //
     // Capture the original persist storage BEFORE rehydrate so the
     // cleanup can put it back. We swap to a no-op storage immediately
@@ -168,7 +170,7 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
       removeItem: () => {},
     };
 
-    void Promise.resolve(useWorkspaceStore.persist.rehydrate())
+    void hydrateWorkspace()
       .catch(() => {})
       .finally(() => {
         useWorkspaceStore.persist.setOptions({ storage: noopStorage });
