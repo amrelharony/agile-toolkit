@@ -14,6 +14,7 @@ import {
   type GuideSearchSection,
 } from "@/lib/scrum-guide/search";
 import { readReadingPlace, setShowNotes, useGuideReading } from "./reading-store";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 
 /** The switch's label. */
 export const SHOW_NOTES_LABEL = "Show the toolkit's notes";
@@ -77,21 +78,24 @@ export function ReaderTools({ readerRef }: { readerRef: RefObject<HTMLElement | 
         className="min-w-0 space-y-1.5"
       >
         <Label htmlFor={fieldId}>Find in the Guide</Label>
-        <div className="flex min-w-0 flex-wrap gap-2">
-          <Input
-            id={fieldId}
-            type="search"
-            value={query}
-            maxLength={GUIDE_QUERY_MAX}
-            placeholder="e.g. Sprint Goal"
-            onChange={(e) => setQuery(e.target.value)}
-            className="min-w-0 flex-[1_1_12rem]"
-          />
-          <Button type="submit" variant="outline" className="gap-1.5">
-            <Search aria-hidden="true" />
-            Find
-          </Button>
-        </div>
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="flex min-w-0 flex-wrap gap-2">
+            <Input
+              id={fieldId}
+              type="search"
+              value={query}
+              maxLength={GUIDE_QUERY_MAX}
+              placeholder="e.g. Sprint Goal"
+              onChange={(e) => setQuery(e.target.value)}
+              className="min-w-0 flex-[1_1_12rem]"
+            />
+            <Button type="submit" variant="outline" className="gap-1.5">
+              <Search aria-hidden="true" />
+              Find
+            </Button>
+          </div>
+        </ReadyFieldset>
       </form>
 
       {/* Always there, so a new answer is announced once. */}

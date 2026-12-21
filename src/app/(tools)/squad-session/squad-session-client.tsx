@@ -11,6 +11,7 @@ import { ActionRow } from "@/components/shared/action-row";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { SectionCard } from "@/components/shared/section-card";
 import {
   ExampleNotice,
@@ -369,28 +370,31 @@ export function SquadSessionClient({
                 ) : null
               }
             >
-              <ItemForm form={form} submitLabel="Add action">
-                <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
-                  <Field label="What will the team do?" error={form.errors.title} required>
-                    {(control) => (
-                      <Input
-                        {...control}
-                        value={form.draft.title}
-                        onChange={(e) => form.update({ title: e.target.value })}
-                      />
-                    )}
-                  </Field>
-                  <Field label="Who owns it?" error={form.errors.owner}>
-                    {(control) => (
-                      <Input
-                        {...control}
-                        value={form.draft.owner}
-                        onChange={(e) => form.update({ owner: e.target.value })}
-                      />
-                    )}
-                  </Field>
-                </div>
-              </ItemForm>
+              {/* Disabled until hydration: text typed earlier would be lost. */}
+              <ReadyFieldset>
+                <ItemForm form={form} submitLabel="Add action">
+                  <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
+                    <Field label="What will the team do?" error={form.errors.title} required>
+                      {(control) => (
+                        <Input
+                          {...control}
+                          value={form.draft.title}
+                          onChange={(e) => form.update({ title: e.target.value })}
+                        />
+                      )}
+                    </Field>
+                    <Field label="Who owns it?" error={form.errors.owner}>
+                      {(control) => (
+                        <Input
+                          {...control}
+                          value={form.draft.owner}
+                          onChange={(e) => form.update({ owner: e.target.value })}
+                        />
+                      )}
+                    </Field>
+                  </div>
+                </ItemForm>
+              </ReadyFieldset>
 
               {actions.length === 0 ? (
                 <p className="mt-4 text-sm text-sub">

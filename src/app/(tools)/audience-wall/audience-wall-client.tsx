@@ -22,6 +22,7 @@ import { SectionCard } from "@/components/shared/section-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { Button } from "@/components/ui/button";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { generateAudienceWallPrompts } from "@/lib/ai-prompts/audience-wall";
 import {
   WALL_KINDS,
@@ -57,6 +58,9 @@ export function AudienceWallClient() {
   const [ready, setReady] = useState(false);
   const [kind, setKind] = useState<WallKind>("answers");
   const [live, setLive] = useState(false);
+  // The kind is picked in the server HTML too: a pick made before hydration
+  // would be undone by the next render, so the choice waits for React.
+  const hydrated = useHydrated();
   const [byHand, setByHand] = useState(false);
   // The kind the live room opened with: a save after it closed still uses it.
   const liveKindRef = useRef<WallKind | null>(null);
@@ -127,7 +131,7 @@ export function AudienceWallClient() {
 
       <div className="space-y-6">
         <SectionCard title="Run a wall" icon={MessagesSquare} contentClassName="space-y-4">
-          <fieldset className="min-w-0 space-y-2" disabled={live}>
+          <fieldset className="min-w-0 space-y-2" disabled={live || !hydrated}>
             <legend className="text-sm font-medium text-text">Kind of wall</legend>
             {live && (
               <p className="text-xs text-sub">

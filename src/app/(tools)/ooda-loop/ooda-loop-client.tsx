@@ -7,6 +7,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -158,18 +159,21 @@ export function OodaLoopClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="Start new cycle" icon={Plus}>
-          <div className="flex gap-2">
-            <Input
-              placeholder="Topic / situation"
-              aria-label="Topic / situation"
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-            />
-            <Button onClick={start} className="gap-1">
-              <Plus className="w-4 h-4" />
-              Start
-            </Button>
-          </div>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="flex gap-2">
+              <Input
+                placeholder="Topic / situation"
+                aria-label="Topic / situation"
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+              />
+              <Button onClick={start} className="gap-1">
+                <Plus className="w-4 h-4" />
+                Start
+              </Button>
+            </div>
+          </ReadyFieldset>
         </SectionCard>
 
         {list.length > 0 && (

@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { SectionCard } from "@/components/shared/section-card";
 import {
   LIMITS,
@@ -53,31 +54,34 @@ export function TimerSetup(props: TimerSetupProps) {
   const chimeId = useId();
   return (
     <SectionCard title="Start a timer" icon={SlidersHorizontal} titleSize="sm">
-      <div className="flex flex-col gap-4">
-        <ToggleGroup<TimerKind>
-          label="Timer"
-          options={(["pomodoro", "break", "crazy-8s"] as const).map((k) => ({
-            value: k,
-            label: TIMER_TITLE[k],
-          }))}
-          value={kind}
-          onValueChange={setKind}
-        />
-        {kind === "pomodoro" && <PomodoroForm {...props} />}
-        {kind === "break" && <BreakForm {...props} />}
-        {kind === "crazy-8s" && <Crazy8sForm {...props} />}
-        {props.blocked && (
-          <p className="text-sm text-warning" role="status">
-            {props.blocked}
-          </p>
-        )}
-        <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
-          <Label htmlFor={chimeId} className="text-sm text-text">
-            Chime when time is up
-          </Label>
-          <Switch id={chimeId} checked={props.chime} onCheckedChange={props.onChime} />
+      {/* Disabled until hydration: text typed earlier would be lost. */}
+      <ReadyFieldset>
+        <div className="flex flex-col gap-4">
+          <ToggleGroup<TimerKind>
+            label="Timer"
+            options={(["pomodoro", "break", "crazy-8s"] as const).map((k) => ({
+              value: k,
+              label: TIMER_TITLE[k],
+            }))}
+            value={kind}
+            onValueChange={setKind}
+          />
+          {kind === "pomodoro" && <PomodoroForm {...props} />}
+          {kind === "break" && <BreakForm {...props} />}
+          {kind === "crazy-8s" && <Crazy8sForm {...props} />}
+          {props.blocked && (
+            <p className="text-sm text-warning" role="status">
+              {props.blocked}
+            </p>
+          )}
+          <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+            <Label htmlFor={chimeId} className="text-sm text-text">
+              Chime when time is up
+            </Label>
+            <Switch id={chimeId} checked={props.chime} onCheckedChange={props.onChime} />
+          </div>
         </div>
-      </div>
+      </ReadyFieldset>
     </SectionCard>
   );
 }
