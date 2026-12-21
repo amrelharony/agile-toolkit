@@ -51,7 +51,14 @@
     logo +
     "<span>Amr Elharony</span></a>";
   const dark = () => root.dataset.amrTheme === "dark";
-  // Store only an explicit colour choice for the author's own domains.
+  // Keep explicit device mode distinguishable from a first visit. Otherwise
+  // returning to another site would restore its older local light/dark choice.
+  function sharedMode() {
+    try {
+      return document.cookie.match(/(?:^|;\s*)amr_theme=(dark|light|auto)(?:;|$)/)?.[1];
+    } catch {}
+  }
+  let currentMode = sharedMode();
   function remember(theme) {
     if (
       !["light", "dark", "auto"].includes(theme) ||
@@ -62,25 +69,21 @@
       document.cookie =
         "amr_theme=" +
         theme +
-        "; Max-Age=" +
-        (theme === "auto" ? 0 : 31536000) +
-        "; Domain=amrelharony.com; Path=/; SameSite=Lax; Secure";
+        "; Max-Age=31536000; Domain=amrelharony.com; Path=/; SameSite=Lax; Secure";
+      currentMode = sharedMode();
     } catch {}
   }
-  // A reader may return to an already open tab after choosing on another site.
+  // Compare preferences, not colours. Switching from dark to device mode while
+  // the OS is dark must still enable the next sunrise's automatic light mode.
   function syncPreference() {
     if (document.hidden) return;
-    let theme;
-    try {
-      theme = document.cookie.match(/(?:^|;\s*)amr_theme=(dark|light)(?:;|$)/)?.[1];
-    } catch {}
-    if (theme && theme !== root.dataset.amrTheme) {
-      window.dispatchEvent(new CustomEvent("amr:theme", { detail: { theme } }));
-    }
+    const theme = sharedMode();
+    if (!theme || theme === currentMode) return;
+    currentMode = theme;
+    window.dispatchEvent(new CustomEvent("amr:theme", { detail: { theme, shared: true } }));
   }
-  window.addEventListener("pageshow", (e) => {
-    if (e.persisted) syncPreference();
-  });
+  window.addEventListener("pageshow", syncPreference);
+  window.addEventListener("focus", syncPreference);
   document.addEventListener("visibilitychange", syncPreference);
   function paint(button) {
     const next = dark() ? "light" : "dark";

@@ -16,6 +16,7 @@ export function ThemeRestore() {
       // A returning tab can receive a change from another site. Keep this
       // toolkit’s accessibility setting, and don't reissue the shared cookie.
       if (getThemePreference() === "hc") return;
+      if (value === "auto") setThemePreference("system", false);
       if (value === "light" || value === "dark") setThemePreference(value, false);
     };
     window.addEventListener("amr:theme", select);

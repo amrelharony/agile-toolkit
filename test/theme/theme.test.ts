@@ -143,6 +143,27 @@ describe("theme", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
 
+  it("honours shared auto over a stale fixed theme on boot and on return", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("light"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    localStorage.setItem("ae-theme", "dark");
+    document.cookie = "amr_theme=auto; Path=/";
+    // eslint-disable-next-line no-new-func
+    new Function(THEME_BOOT_SCRIPT)();
+    expect(getThemePreference()).toBe("system");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    render(createElement(ThemeRestore));
+    applyTheme("dark");
+    window.dispatchEvent(new CustomEvent("amr:theme", { detail: { theme: "auto", shared: true } }));
+    expect(localStorage.getItem("ae-theme")).toBe("system");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    localStorage.setItem("ae-theme", "hc");
+    expect(getThemePreference()).toBe("hc");
+  });
+
   it("does not reset high contrast after a change on another site", () => {
     localStorage.setItem("ae-theme", "hc");
     render(createElement(ThemeRestore));

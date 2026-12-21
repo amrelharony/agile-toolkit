@@ -25,7 +25,7 @@ export const THEME_COLORS: Record<AppliedTheme, string> = {
 export const THEME_BOOT_SCRIPT = `(function(){
   var p;
   try{p=localStorage.getItem("${THEME_STORAGE_KEY}")}catch(e){}
-  try{var shared=document.cookie.match(/(?:^|;\\s*)amr_theme=(dark|light)(?:;|$)/);if(shared&&p!=="hc")p=shared[1]}catch(e){}
+  try{var shared=document.cookie.match(/(?:^|;\\s*)amr_theme=(dark|light|auto)(?:;|$)/);if(shared&&p!=="hc")p=shared[1]}catch(e){}
   var t=p==="dark"||p==="light"||p==="hc"?p:window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";
   var r=document.documentElement;
   r.classList.remove("dark","light","hc");
