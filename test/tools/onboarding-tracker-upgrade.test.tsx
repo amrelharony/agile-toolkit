@@ -315,6 +315,38 @@ describe("KPIs and the ramp", () => {
     expect(dayLabel(0)).toBe("Day 0");
     expect(dayLabel(null)).toBe("No start date");
   });
+
+  it("counts a joiner who hasn't started as upcoming: not active, on track or in the averages", () => {
+    // A milestone ticked ahead of the start would read as reached on day 0.
+    const ana = person("Ana", -31, [{ marks: "first-pr", completedAt: ago(-20) }, {}]);
+    const ben = person("Ben", 2, [{ targetDays: 30 }]);
+    expect(onboardingStats([ana, ben], TODAY)).toMatchObject({
+      active: 1,
+      finished: 0,
+      upcoming: 1,
+      overdue: 0,
+      atRisk: 0,
+    });
+    expect(onboardingStats([ana], TODAY).firstPr.n).toBe(0);
+    expect(onboardingVerdict([ana], TODAY)).toBe("Ana starts later: no milestone is due yet.");
+    expect(onboardingVerdict([ana, ben], TODAY)).toBe("Ben is on track. Ana starts later.");
+    const md = onboardingToMarkdown([ana], TODAY);
+    expect(md).toContain("- Active: 0 (1 not started yet)");
+    expect(md).toContain(`starts ${ago(-31)} · starts in 31 days`);
+    expect(md).not.toContain(`started ${ago(-31)}`);
+    expect(onboardingToMarkdown([person("Cleo", -1, [])], TODAY)).toContain("starts in 1 day\n");
+  });
+
+  it("shows a future start as Starts on the card and out of Active onboardees", () => {
+    seed([person("Ana", -31, [{}]), person("Ben", 2, [{ targetDays: 30 }])]);
+    renderPage();
+    expect(card("Active onboardees")).toMatch(/^Active onboardees1/);
+    expect(card("Active onboardees")).toContain("1 not started yet");
+    expect(
+      screen.getByText(new RegExp(`^Starts ${ago(-31)} · Starts in 31 days`))
+    ).toBeInTheDocument();
+    expect(screen.getByText("Ben is on track. Ana starts later.")).toBeInTheDocument();
+  });
 });
 
 describe("forms", () => {

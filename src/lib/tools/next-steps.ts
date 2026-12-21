@@ -158,6 +158,7 @@ import {
   MUST_BUDGET_SHARE,
   moscowEffort,
   mustBudget,
+  settledOver,
 } from "@/lib/prioritization/methods/moscow";
 import { consensusMethods, rankMethodRows } from "@/lib/prioritization/rank";
 import { eisRows, taskView } from "@/app/(tools)/eisenhower/model";
@@ -2736,11 +2737,13 @@ const RULES: Record<string, NextStepRule<object>> = {
       });
       const budget = mustBudget(entries);
       const steps: NextStep[] = [];
-      if (budget.over && budget.share !== null) {
+      // Only when sizing the rest can't bring it under: an unsized Should or
+      // Could would add to the planned effort, never to the Musts'.
+      if (settledOver(budget) && budget.share !== null) {
         steps.push({
           id: "moscow-over-budget",
           label: "Order the Musts with WSJF",
-          detail: `Musts take ${Math.round(budget.share * 100)}% of the planned effort, over the limit of about ${Math.round(MUST_BUDGET_SHARE * 100)}%. Score them with WSJF to see which can drop to Should.`,
+          detail: `Musts take ${budget.bound === "lower" ? "at least " : ""}${Math.round(budget.share * 100)}% of the planned effort, over the limit of about ${Math.round(MUST_BUDGET_SHARE * 100)}%. Score them with WSJF to see which can drop to Should.`,
           href: "/wsjf",
         });
       }
@@ -3972,9 +3975,35 @@ const RULES: Record<string, NextStepRule<object>> = {
       const hypotheses = hypothesesOf(trackers);
       const { ranked, unrated } = rankAssumptions(assumptions, hypotheses);
       const steps: NextStep[] = [];
-      // The riskiest one with no hypothesis on it (a riskier one may be under test).
-      const next = ranked.find((r) => linkedTest(r.assumption.sentTo, hypotheses).state === "none");
-      if (next) {
+      // The riskiest one with no test running (a riskier one may be under
+      // test): no hypothesis on it, or one only drafted, as the page counts it.
+      const next = ranked
+        .map((r) => ({ ...r, test: linkedTest(r.assumption.sentTo, hypotheses) }))
+        .find(
+          (r) =>
+            r.test.state === "none" || (r.test.state === "testing" && r.test.status === "drafted")
+        );
+      const test = next?.test;
+      const draft =
+        test?.state === "testing" ? hypotheses.find((h) => h.id === test.hypothesisId) : undefined;
+      if (next && draft) {
+        const a = next.assumption;
+        const missing = missingFields(draft);
+        steps.push({
+          id: "riskiest-assumption-plan",
+          label: `Plan the test of ${quote(clip(a.statement), "the untitled assumption")}`,
+          detail: `It scores ${next.score} (risk ${ratingOf(a.riskLevel)}, evidence ${ratingOf(a.evidenceLevel)}), ${
+            next.rank === 1
+              ? "the riskiest on the canvas"
+              : "the riskiest whose test hasn't started"
+          }, and its hypothesis is only drafted: ${
+            missing.length > 0
+              ? `give it ${missingText(missing)}, then set it running`
+              : "set it running"
+          } in the Hypothesis Tracker.`,
+          href: "/hypothesis-tracker",
+        });
+      } else if (next) {
         const a = next.assumption;
         steps.push({
           id: "riskiest-assumption-test",

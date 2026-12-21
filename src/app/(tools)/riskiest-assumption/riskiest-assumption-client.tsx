@@ -440,7 +440,11 @@ export function RiskiestAssumptionClient() {
                 variant="compact"
                 label="Untested + risky"
                 value={view.untestedRisky}
-                hint="risk 4 or 5, no test yet"
+                hint={
+                  view.awaitingPlan > 0
+                    ? `risk 4 or 5, no test yet; ${view.awaitingPlan} awaiting a test plan`
+                    : "risk 4 or 5, no test yet"
+                }
                 tone={view.untestedRisky > 0 ? "danger" : "default"}
               />
               <StatCard

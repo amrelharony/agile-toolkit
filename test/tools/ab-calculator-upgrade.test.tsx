@@ -285,6 +285,33 @@ describe("read the result", () => {
 /* ── Save ────────────────────────────────────────────────────────────── */
 
 describe("saving a test", () => {
+  it("marks another page's example metrics and hypotheses as examples in the pickers", () => {
+    const metric = (id: string, name: string): ProductMetric => ({
+      id,
+      name,
+      direction: "increase",
+      readings: [],
+      createdAt: "2026-10-01T09:00:00.000Z",
+      updatedAt: "2026-10-01T09:00:00.000Z",
+    });
+    seed(
+      [],
+      [hyp("h1", { believe: "ours" }), hyp("example-h2", { believe: "theirs" })],
+      [metric("m1", "Sign-ups"), metric("example-pm-paying", "Teams that pay")]
+    );
+    renderPage();
+    const options = (label: string) =>
+      within(screen.getByLabelText(label))
+        .getAllByRole("option")
+        .map((o) => o.textContent);
+    expect(options("Product metric (optional)")).toEqual([
+      "None",
+      "Sign-ups",
+      "Teams that pay (example)",
+    ]);
+    expect(options("Hypothesis it tests (optional)")).toEqual(["None", "ours", "theirs (example)"]);
+  });
+
   it("saves nothing until it has a name and a plan, then saves it with its counts", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Save test" }));

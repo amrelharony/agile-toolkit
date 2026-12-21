@@ -149,29 +149,58 @@ export interface MoscowBudget {
   plannedEffort: number;
   /** mustEffort ÷ plannedEffort, once MUST_BUDGET_MIN_SIZED items are sized; else null. */
   share: number | null;
-  /** The Musts take more than MUST_BUDGET_SHARE of the planned effort. */
+  /**
+   * The sized Musts take more than MUST_BUDGET_SHARE of the sized planned
+   * effort. Settled only while `bound` is final or lower (settledOver).
+   */
   over: boolean;
   /** How much Must effort sits above the limit (0 when within it). */
   excess: number;
   /** Planned items (Must, Should, Could) with an effort, and without one. */
   sized: number;
   unsized: number;
+  /** Of the unsized, the Musts: the share leaves them out. */
+  unsizedMusts: number;
+  /** How far the share holds while planned items have no effort (MustBudgetBound). */
+  bound: MustBudgetBound;
 }
+
+/**
+ * What sizing the rest can do to the share. final: nothing; every planned
+ * item is sized, or the share already sits where the unsized ones would
+ * push it (0% with no Must effort and only Shoulds or Coulds unsized, 100%
+ * with only Musts unsized and all the sized effort theirs). lower: only
+ * Musts lack an effort, so sizing them can only raise it (a floor). upper:
+ * only Shoulds or Coulds do, so it can only fall (a ceiling). provisional:
+ * both do, so it could go either way.
+ */
+export type MustBudgetBound = "final" | "lower" | "upper" | "provisional";
+
+/** Over the limit whatever the unsized items turn out to be: the share is final or a floor. */
+export const settledOver = (b: Pick<MoscowBudget, "over" | "bound">): boolean =>
+  b.over && (b.bound === "final" || b.bound === "lower");
+
+/** Inside the limit whatever the unsized items turn out to be: the share is final or a ceiling. */
+export const settledInside = (b: Pick<MoscowBudget, "share" | "over" | "bound">): boolean =>
+  b.share !== null && !b.over && (b.bound === "final" || b.bound === "upper");
 
 /**
  * The Must budget: Musts should take at most about 60% of the effort of
  * what's planned (Must + Should + Could; Won't is out of the plan). Below
- * three sized items the share is null: too few to say.
+ * three sized items the share is null: too few to say. The share counts
+ * sized items only, so `bound` says which way the unsized ones can move it.
  */
 export function mustBudget(entries: readonly MoscowBudgetEntry[]): MoscowBudget {
   let mustEffort = 0;
   let plannedEffort = 0;
   let sized = 0;
   let unsized = 0;
+  let unsizedMusts = 0;
   for (const e of entries) {
     if (!e.bucket || e.bucket === "wont") continue;
     if (e.effort === null || !Number.isFinite(e.effort) || e.effort < 0) {
       unsized += 1;
+      if (e.bucket === "must") unsizedMusts += 1;
       continue;
     }
     sized += 1;
@@ -181,6 +210,11 @@ export function mustBudget(entries: readonly MoscowBudgetEntry[]): MoscowBudget 
   const share =
     sized >= MUST_BUDGET_MIN_SIZED && plannedEffort > 0 ? mustEffort / plannedEffort : null;
   const excess = share === null ? 0 : Math.max(0, mustEffort - MUST_BUDGET_SHARE * plannedEffort);
+  const others = unsized - unsizedMusts;
+  // A ceiling at 0% or a floor at 100% can't move: the share is final.
+  const pinned =
+    (unsizedMusts === 0 && mustEffort === 0) ||
+    (others === 0 && plannedEffort > 0 && mustEffort === plannedEffort);
   return {
     mustEffort,
     plannedEffort,
@@ -189,6 +223,15 @@ export function mustBudget(entries: readonly MoscowBudgetEntry[]): MoscowBudget 
     excess,
     sized,
     unsized,
+    unsizedMusts,
+    bound:
+      unsized === 0 || pinned
+        ? "final"
+        : others === 0
+          ? "lower"
+          : unsizedMusts === 0
+            ? "upper"
+            : "provisional",
   };
 }
 
