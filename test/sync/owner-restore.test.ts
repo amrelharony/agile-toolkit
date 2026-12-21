@@ -951,6 +951,23 @@ describe("when the owner's restore can't go through", () => {
     page.syncEngine.stop();
   });
 
+  it("leaves the account's workspace as it is when the file's copy can't be read", async () => {
+    const { cloud, page } = await oldPage();
+    // parseBackup left the workspace out and named it unreadable (audit DATA-02).
+    const keys = { [TOOL]: JSON.stringify(["whole note"]) };
+    expect(await page.restoreBackupToAccount(keys, { unreadable: [WS_KEY] })).toEqual({
+      ok: true,
+    });
+    expect(cloud.liveStories()).toEqual(["Cloud s1"]);
+    expect((cloud.userState.get(SCALARS_KEY)?.payload as { teamName: string }).teamName).toBe(
+      "Cloud team"
+    );
+    // The rest of the file is restored as from any whole file.
+    expect(stored(RESTORED_LIST)).toEqual([TOOL]);
+    page.syncEngine.resume();
+    page.syncEngine.stop();
+  });
+
   const ONCE = {
     [WS_KEY]: persistedWorkspace("Backup team", [{ id: "s1", title: "Backup s1", status: "todo" }]),
   };
@@ -1297,9 +1314,10 @@ describe("after a whole restore, the reload keeps what another device changed be
   describe("when this browser couldn't take all of it", () => {
     const PEER_FIRST = ["Backup revived", "Backup s2", "Backup s3", "Peer after restore"];
 
-    it("after the workspace was written: stores the record all the same, and keeps an edit another device made before the reload", async () => {
+    it("after the workspace was written: puts it back, stores the record all the same, and keeps an edit another device made before the reload", async () => {
       const { cloud, page } = await restoredWhole({ write: "afterWorkspace" });
-      expect(storedTitles()).toEqual(["Backup revived", ...BACKUP_THREE]);
+      // A write that fails part way puts every key back as it was (audit DATA-03).
+      expect(storedTitles()).toEqual(["Cloud only", "Cloud s1", "Cloud s2", "Cloud s3"]);
       const hash = (title: string) => page.hashEntityJson(JSON.stringify(story("s1", title)));
       expect(baselineHashes("s1")).toEqual([hash("Backup s1"), hash("Cloud s1")]);
       cloud.putEntity("s1", story("s1", "Peer after restore"));

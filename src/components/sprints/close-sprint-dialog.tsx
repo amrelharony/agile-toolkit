@@ -18,7 +18,7 @@ import { useItemForm } from "@/components/shared/item-form";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Sprint, SprintSeries, Story } from "@/lib/stores/workspace-types";
 import { lastBackupText } from "@/lib/data/backup-meta";
-import { downloadBackup } from "@/lib/data/download-backup";
+import { downloadBackup, downloadedText } from "@/lib/data/download-backup";
 import { useLastBackupAt } from "@/lib/data/use-last-backup";
 import { useFlash } from "@/hooks/use-flash";
 import { unansweredGoal } from "@/app/(tools)/sprint-goal/doc";
@@ -286,7 +286,7 @@ function ClosedStep({
             onClick={() => {
               const { items, partial } = downloadBackup();
               // A partial file says so in its own warning.
-              if (!partial) flash(`Backup downloaded: ${items} items saved.`);
+              if (!partial) flash(downloadedText(items));
             }}
           >
             {downloaded ? <Check aria-hidden="true" /> : <Download aria-hidden="true" />}

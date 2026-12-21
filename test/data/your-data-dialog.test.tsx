@@ -185,7 +185,7 @@ describe("YourDataDialog: restoring a backup", () => {
     h.auth = OWNER;
     const confirm = await pickBackup();
     expect(confirm).toHaveTextContent(
-      "will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. A tool first used after the backup keeps its data. The page reloads afterwards."
+      "will replace what's here now and the same data in your account. Workspace items added since the backup are deleted, and ones deleted since come back. A tool first used after the backup keeps its data. This page reloads afterwards, and so does every other tab with the toolkit open: finish anything you're typing there first."
     );
   });
 
@@ -193,7 +193,7 @@ describe("YourDataDialog: restoring a backup", () => {
     h.auth = OWNER;
     const confirm = await pickBackup(PARTIAL);
     expect(confirm).toHaveTextContent(
-      "holds only part of your data (1 item). That item will replace what's here now and in your account, and everything else stays as it is. The page reloads afterwards."
+      "holds only part of your data (1 item). That item will replace what's here now and in your account, and everything else stays as it is. This page reloads afterwards, and so does every other tab with the toolkit open: finish anything you're typing there first."
     );
     expect(confirm).not.toHaveTextContent("Workspace items added since the backup are deleted");
   });
@@ -202,7 +202,7 @@ describe("YourDataDialog: restoring a backup", () => {
     h.auth = null;
     const confirm = await pickBackup(PARTIAL);
     expect(confirm).toHaveTextContent(
-      "holds only part of your data (1 item). That item will replace what's here now, and everything else stays as it is. The page reloads afterwards."
+      "holds only part of your data (1 item). That item will replace what's here now, and everything else stays as it is. This page reloads afterwards, and so does every other tab with the toolkit open: finish anything you're typing there first."
     );
   });
 
@@ -438,12 +438,93 @@ describe("YourDataDialog: restoring a backup", () => {
     h.auth = null;
     const confirm = await pickBackup();
     expect(confirm).toHaveTextContent(
-      "(1 item) will replace what's here now. The page reloads afterwards."
+      "(1 item) will replace what's here now. This page reloads afterwards, and so does every other tab with the toolkit open: finish anything you're typing there first."
     );
     fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
     expect(h.toAccount).not.toHaveBeenCalled();
     expect(storedTeam()).toBe("Backup team");
     expect(h.announced).toHaveBeenCalledTimes(1);
     expect(h.remember).not.toHaveBeenCalled();
+  });
+
+  /** A file whose workspace is damaged inside (audit DATA-02), with an API key in it too. */
+  const DAMAGED = JSON.stringify({
+    ...JSON.parse(BACKUP),
+    keys: {
+      [WS]: "incomplete {",
+      "agile-toolkit:retro": '{"state":{},"version":0}',
+      "agile-toolkit:llm": "{}",
+    },
+  });
+
+  it("names what the file holds but can't be read, and keeps this browser's copy of it", async () => {
+    h.auth = null;
+    const confirm = await pickBackup(DAMAGED);
+    expect(confirm).toHaveTextContent(
+      "1 item in the file can't be read, so this browser keeps its own: Workspace."
+    );
+    expect(confirm).toHaveTextContent(
+      "1 other entry is left out: a restore never brings back what each browser keeps for itself, such as AI keys, or another site's data."
+    );
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    expect(storedTeam()).toBe("Current team");
+    expect(localStorage.getItem("agile-toolkit:retro")).toBe('{"state":{},"version":0}');
+  });
+
+  it("for the owner, leaves what can't be read as the account has it too", async () => {
+    h.auth = OWNER;
+    h.toAccount.mockReturnValue(new Promise(() => {}));
+    const confirm = await pickBackup(DAMAGED);
+    expect(confirm).toHaveTextContent(
+      "1 item in the file can't be read, so this browser and your account keep their own: Workspace."
+    );
+    // The workspace stays as it is, so the summary doesn't say its items come and go.
+    expect(confirm).toHaveTextContent(
+      "will replace what's here now and the same data in your account. A tool first used after the backup keeps its data."
+    );
+    expect(confirm).not.toHaveTextContent("Workspace items added since the backup are deleted");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+    expect(h.toAccount).toHaveBeenCalledWith(
+      { "agile-toolkit:retro": '{"state":{},"version":0}' },
+      { partial: false, unreadable: [WS] }
+    );
+  });
+
+  it("for a visitor, says so and changes nothing when this browser can't fit the backup", async () => {
+    h.auth = null;
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const confirm = await pickBackup();
+    const real = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string
+    ) {
+      // The backup's workspace doesn't fit; putting the old one back does.
+      if (value.includes("Backup team")) {
+        throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+      }
+      return real.call(this, key, value);
+    });
+    fireEvent.click(within(confirm).getByRole("button", { name: "Restore backup" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This browser couldn't save the backup, perhaps because its storage is full, so nothing was changed. Free up space, then restore the file again."
+    );
+    expect(storedTeam()).toBe("Current team");
+    expect(h.announced).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog", { name: "Replace this browser's data?" })).toBeNull();
+  });
+
+  it("calls a backup without a readable date undated, not one 'from never'", async () => {
+    h.auth = null;
+    for (const createdAt of [undefined, "", "not a date"]) {
+      const confirm = await pickBackup(JSON.stringify({ ...JSON.parse(BACKUP), createdAt }));
+      expect(confirm).toHaveTextContent(
+        "This undated backup (1 item) will replace what's here now."
+      );
+      expect(confirm).not.toHaveTextContent("never");
+      view.unmount();
+    }
   });
 });

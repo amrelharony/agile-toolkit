@@ -5,10 +5,12 @@ import {
   isBackupKey,
   parseBackup,
   restoreBackup,
+  RestoreWriteError,
   serializeBackup,
 } from "@/lib/data/backup";
 import { INTRO_KINDS, introMarkKey } from "@/lib/comics/intro";
 import { COUNTED_KEY, READING_KEY, RETIRED_KEY } from "@/lib/comics/reading";
+import { LAST_BACKUP_KEY, LAST_RESTORE_KEY, readLastBackupAt } from "@/lib/data/backup-meta";
 import {
   VISITOR_AI_CONSENT_KEY,
   VISITOR_AI_CONSENT_VERSION,
@@ -18,6 +20,7 @@ import { __resetMindForTests, feel, getMind } from "@/lib/agent/mascot/mind";
 import { MOTION_ASKED_KEY } from "@/lib/agent/mascot/store";
 import { VOICE_CONSENT_KEY, VOICE_CONSENT_VERSION } from "@/lib/agent/mascot/voice-consent";
 import { LIVE_ROOM_KEY_PREFIX } from "@/lib/realtime/live-visitor-room";
+import { SELECTED_SPRINT_KEY } from "@/lib/sprints/use-selected-sprint";
 import { entityBaselineKey } from "@/lib/sync/entity-baseline";
 import { LEGACY_APP_KEYS } from "@/lib/utils/clear-local-data";
 
@@ -63,7 +66,7 @@ describe("toolkit backup", () => {
         format: "agile-toolkit-backup",
         version: 1,
         createdAt: "",
-        keys: { [mark]: "2026-11-01" },
+        keys: { [mark]: "2026-11-01", "agile-toolkit:retro": "{}" },
       })
     );
     if (!parsed.ok) throw new Error(parsed.error);
@@ -160,7 +163,7 @@ describe("toolkit backup", () => {
           format: "agile-toolkit-backup",
           version: 1,
           createdAt: "",
-          keys: { [VOICE_CONSENT_KEY]: VOICE_CONSENT_VERSION },
+          keys: { [VOICE_CONSENT_KEY]: VOICE_CONSENT_VERSION, "agile-toolkit:retro": "{}" },
         })
       );
       if (!parsed.ok) throw new Error(parsed.error);
@@ -445,6 +448,21 @@ describe("toolkit backup", () => {
     ).toBe(false);
   });
 
+  it("says a file is from a newer toolkit only when its format number is higher", () => {
+    const error = (version: unknown) => {
+      const parsed = parseBackup(
+        JSON.stringify({ format: "agile-toolkit-backup", version, keys: {} })
+      );
+      return parsed.ok ? null : parsed.error;
+    };
+    expect(error(99)).toBe("This backup is from a newer version of the toolkit (format 99).");
+    expect(error(0)).toBe("This backup's format (0) isn't one the toolkit can read.");
+    expect(error("1")).toBe("This backup's format (1) isn't one the toolkit can read.");
+    expect(error(1.5)).toBe("This backup's format (1.5) isn't one the toolkit can read.");
+    expect(error(undefined)).toBe("This backup is damaged: it doesn't say which format it is in.");
+    expect(error(null)).toBe("This backup is damaged: it doesn't say which format it is in.");
+  });
+
   it("drops foreign keys, secrets and prototype-polluting payloads", () => {
     const text = JSON.stringify({
       format: "agile-toolkit-backup",
@@ -467,5 +485,311 @@ describe("toolkit backup", () => {
     expect(backupFilename(new Date(2026, 9, 16, 23, 30))).toBe(
       "agile-toolkit-backup-2026-10-16.json"
     );
+  });
+});
+
+/**
+ * A file that is JSON outside but damaged inside (audit DATA-02): a store's
+ * value that isn't JSON, or isn't text at all. parseBackup used to keep the
+ * first as it was, so the store failed to load it and started empty, and
+ * dropped the second without a word, so the restore then deleted this
+ * browser's copy of that store. A file whose every entry was dropped still
+ * offered to restore, and emptied the browser.
+ */
+describe("a backup whose data is damaged inside", () => {
+  const WS = "agile-toolkit:workspace";
+  const RETRO = "agile-toolkit:retro";
+  const current = '{"state":{"teamName":"Current"},"version":1}';
+  const file = (keys: Record<string, unknown>) =>
+    JSON.stringify({ format: "agile-toolkit-backup", version: 1, createdAt: "", keys });
+
+  beforeEach(() => {
+    localStorage.setItem(WS, current);
+    localStorage.setItem(RETRO, '{"r":"old"}');
+  });
+
+  it("names a store whose value isn't JSON, and the restore keeps this browser's copy of it", () => {
+    const parsed = parseBackup(file({ [WS]: "incomplete {", [RETRO]: '{"r":"new"}' }));
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.skipped).toEqual([{ key: WS, reason: "unreadable" }]);
+    expect(parsed.backup.unreadable).toEqual([WS]);
+    expect(Object.keys(parsed.backup.keys)).toEqual([RETRO]);
+
+    expect(restoreBackup(parsed.backup, localStorage)).toEqual({ written: 1, removed: 0 });
+    expect(localStorage.getItem(WS)).toBe(current);
+    expect(localStorage.getItem(RETRO)).toBe('{"r":"new"}');
+  });
+
+  it("names a store written as an object instead of text, and keeps this browser's copy", () => {
+    const parsed = parseBackup(
+      file({ [WS]: { version: 1, state: { teamName: "Incoming" } }, [RETRO]: "{}" })
+    );
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.skipped).toEqual([{ key: WS, reason: "unreadable" }]);
+    restoreBackup(parsed.backup, localStorage);
+    expect(localStorage.getItem(WS)).toBe(current);
+  });
+
+  it("keeps the values the toolkit stores as plain text, and a legacy key's copy, as they are", () => {
+    // backup.ts names these keys as literals. If one changes, this fails.
+    expect(SELECTED_SPRINT_KEY).toBe("agile-toolkit:sprint-metrics:selected");
+    const text = {
+      "ae-theme": "dark",
+      [SELECTED_SPRINT_KEY]: "sprint-7",
+      "agile-toolkit:amr-panel-size": "large",
+      // What a migration couldn't read, kept as it was (lib/data/migrate-legacy-key).
+      "agile-toolkit:raci:migrated": "not json {",
+      "agile-toolkit:raci:migrated:1700000000000": "also not json",
+    };
+    const parsed = parseBackup(file(text));
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.skipped).toEqual([]);
+    expect(parsed.backup.unreadable).toBeUndefined();
+    expect(parsed.backup.keys).toEqual(text);
+  });
+
+  it("records what it leaves out that isn't the toolkit's to restore", () => {
+    const parsed = parseBackup(
+      file({ "agile-toolkit:llm": '{"apiKey":"x"}', "evil:key": "x", [RETRO]: "{}" })
+    );
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.skipped).toEqual([
+      { key: "agile-toolkit:llm", reason: "not-restored" },
+      { key: "evil:key", reason: "not-restored" },
+    ]);
+  });
+
+  it("refuses a file whose every entry is damaged, before anything changes", () => {
+    const parsed = parseBackup(file({ [WS]: { version: 1, state: {} }, [RETRO]: 42 }));
+    expect(parsed).toEqual({
+      ok: false,
+      error: "This backup is damaged: none of its data can be read.",
+    });
+    expect(localStorage.getItem(WS)).toBe(current);
+  });
+
+  it("refuses a file that holds only what a restore never brings back", () => {
+    expect(parseBackup(file({ "agile-toolkit:llm": "{}", "evil:key": "x" }))).toEqual({
+      ok: false,
+      error: "This file holds no toolkit data to restore.",
+    });
+  });
+
+  it("still takes a file with no entries at all, which empties this browser (control)", () => {
+    const parsed = parseBackup(file({}));
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(parsed.skipped).toEqual([]);
+    restoreBackup(parsed.backup, localStorage);
+    expect(localStorage.getItem(WS)).toBeNull();
+  });
+});
+
+/**
+ * A restore that doesn't fit (audit DATA-03). It removed and wrote key by
+ * key with nothing to fall back on, so a write that failed part way (storage
+ * full) left this browser half old, half new, and the open page, never
+ * reloaded, then saved its old state over part of it. Now every key it
+ * touched goes back as it was, and it says so.
+ */
+describe("a restore whose write fails part way", () => {
+  const WS = "agile-toolkit:workspace";
+  const THEME = "ae-theme";
+  const RETRO = "agile-toolkit:retro";
+  const NEW = "agile-toolkit:new";
+  const OLD: Record<string, string> = {
+    [WS]: '{"state":{"teamName":"Current"},"version":1}',
+    [THEME]: "light",
+    [RETRO]: '{"r":"old"}',
+  };
+  const NEXT: Record<string, string> = {
+    [NEW]: '{"n":1}',
+    [RETRO]: '{"r":"new"}',
+    [WS]: '{"state":{"teamName":"Incoming"},"version":1}',
+  };
+  const file = (keys: Record<string, string>) =>
+    JSON.stringify({ format: "agile-toolkit-backup", version: 1, createdAt: "", keys });
+  const held = () => {
+    const out: Record<string, string> = {};
+    for (const key of [WS, THEME, RETRO, NEW]) {
+      const value = localStorage.getItem(key);
+      if (value !== null) out[key] = value;
+    }
+    return out;
+  };
+
+  /** Make the `n`th write from now on fail, or every one from it on. */
+  function failWrite(n: number, { andAfter = false } = {}) {
+    const real = Storage.prototype.setItem;
+    let count = 0;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string
+    ) {
+      count++;
+      if (count === n || (andAfter && count > n)) {
+        throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+      }
+      return real.call(this, key, value);
+    });
+  }
+
+  beforeEach(() => {
+    for (const [key, value] of Object.entries(OLD)) localStorage.setItem(key, value);
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  // Write 4 is the time of the restore, which the backup reminder counts from.
+  it.each([1, 2, 3, 4])("puts everything back as it was when write %i fails", (n) => {
+    const parsed = parseBackup(file(NEXT));
+    if (!parsed.ok) throw new Error(parsed.error);
+    failWrite(n);
+    let thrown: unknown;
+    try {
+      restoreBackup(parsed.backup, localStorage);
+    } catch (err) {
+      thrown = err;
+    }
+    vi.restoreAllMocks();
+    expect(thrown).toBeInstanceOf(RestoreWriteError);
+    expect((thrown as RestoreWriteError).intact).toBe(true);
+    expect((thrown as RestoreWriteError).cause).toMatchObject({ name: "QuotaExceededError" });
+    expect(held()).toEqual(OLD);
+    expect(localStorage.getItem(LAST_RESTORE_KEY)).toBeNull();
+  });
+
+  it("says so when not everything could go back", () => {
+    const parsed = parseBackup(file(NEXT));
+    if (!parsed.ok) throw new Error(parsed.error);
+    failWrite(2, { andAfter: true });
+    let thrown: unknown;
+    try {
+      restoreBackup(parsed.backup, localStorage);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(RestoreWriteError);
+    expect((thrown as RestoreWriteError).intact).toBe(false);
+  });
+
+  it("puts everything back when the browser's real storage fills up", () => {
+    const pad = (n: number) => "x".repeat(n);
+    localStorage.clear();
+    // The Activity inbox is never in a backup, and a restore leaves it alone.
+    localStorage.setItem("agile-toolkit:activity", JSON.stringify({ rows: pad(2_200_000) }));
+    localStorage.setItem(WS, JSON.stringify({ state: { notes: pad(200_000) }, version: 1 }));
+    localStorage.setItem(RETRO, '{"r":"old"}');
+    const all = () => {
+      const out: Record<string, string | null> = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i)!;
+        out[key] = localStorage.getItem(key);
+      }
+      return out;
+    };
+    const before = all();
+    const parsed = parseBackup(
+      file({
+        "agile-toolkit:canvas": JSON.stringify({ state: { boards: pad(1_000_000) }, version: 0 }),
+        [RETRO]: '{"r":"new"}',
+        [WS]: JSON.stringify({ state: { notes: pad(2_000_000) }, version: 1 }),
+      })
+    );
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(() => restoreBackup(parsed.backup, localStorage)).toThrow(RestoreWriteError);
+    expect(all()).toEqual(before);
+  });
+
+  it("a restore that fits still writes everything (control)", () => {
+    const parsed = parseBackup(file(NEXT));
+    if (!parsed.ok) throw new Error(parsed.error);
+    expect(restoreBackup(parsed.backup, localStorage)).toEqual({ written: 3, removed: 1 });
+    expect(held()).toEqual(NEXT);
+  });
+});
+
+/**
+ * "Last backup" says how new the data here is. It is set by a download and
+ * isn't in any file, so a restore left it as it was: after restoring a
+ * November file over work downloaded today, it still said "today" for data
+ * that was never in today's file (audit V3 validation, missed defects).
+ */
+describe("'Last backup' after a restore", () => {
+  const RETRO = "agile-toolkit:retro";
+  const TODAY = "2026-12-16T09:00:00.000Z";
+  const NOVEMBER = "2026-11-01T12:00:00.000Z";
+  /** When each restore here runs. */
+  const NOW = "2026-12-21T12:00:00.000Z";
+  const restore = (fields: Record<string, unknown>) => {
+    const parsed = parseBackup(
+      JSON.stringify({
+        format: "agile-toolkit-backup",
+        version: 1,
+        keys: { [RETRO]: "{}" },
+        ...fields,
+      })
+    );
+    if (!parsed.ok) throw new Error(parsed.error);
+    restoreBackup(parsed.backup, localStorage, new Date(NOW));
+  };
+
+  beforeEach(() => localStorage.setItem(LAST_BACKUP_KEY, TODAY));
+
+  it("takes the restored file's date, older or newer", () => {
+    restore({ createdAt: NOVEMBER });
+    expect(readLastBackupAt()).toBe(NOVEMBER);
+    restore({ createdAt: "2026-12-20T08:00:00.000Z" });
+    expect(readLastBackupAt()).toBe("2026-12-20T08:00:00.000Z");
+  });
+
+  /**
+   * The file's date isn't this browser's clock: a hand-edited file, or one
+   * made where the clock ran ahead, said "Last backup: today" until 2099 and
+   * kept the backup reminder quiet until then.
+   */
+  it("never takes a date later than the restore: a file dated in the future counts as made now", () => {
+    restore({ createdAt: "2099-01-01T00:00:00.000Z" });
+    expect(readLastBackupAt()).toBe(NOW);
+  });
+
+  it("forgets it when the file's date can't be read", () => {
+    restore({ createdAt: "" });
+    expect(readLastBackupAt()).toBeNull();
+  });
+
+  it("takes the earlier date when the file changed only part of the data", () => {
+    restore({ createdAt: NOVEMBER, partial: true });
+    expect(readLastBackupAt()).toBe(NOVEMBER);
+    // The rest is still only as new as the last download.
+    localStorage.setItem(LAST_BACKUP_KEY, TODAY);
+    restore({ createdAt: "2026-12-20T08:00:00.000Z", partial: true });
+    expect(readLastBackupAt()).toBe(TODAY);
+    // A key the file can't read stays as it was here: the same.
+    restore({
+      createdAt: "2026-12-20T08:00:00.000Z",
+      keys: { [RETRO]: "{}", "agile-toolkit:workspace": "incomplete {" },
+    });
+    expect(readLastBackupAt()).toBe(TODAY);
+    // Nothing here was backed up: still none.
+    localStorage.removeItem(LAST_BACKUP_KEY);
+    restore({ createdAt: NOVEMBER, partial: true });
+    expect(readLastBackupAt()).toBeNull();
+  });
+
+  it("stays as it was when the restore doesn't fit", () => {
+    const real = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string
+    ) {
+      if (key === RETRO)
+        throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+      return real.call(this, key, value);
+    });
+    expect(() => restore({ createdAt: NOVEMBER })).toThrow(RestoreWriteError);
+    vi.restoreAllMocks();
+    expect(readLastBackupAt()).toBe(TODAY);
   });
 });
