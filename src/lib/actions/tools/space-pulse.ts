@@ -9,7 +9,9 @@
  * Backing CRUD : workspace.space_pulse.* (auto-generated). Singleton: one
  *                SpacePulse document (scores[]) under a fixed id.
  *
- *   1. list_state — scores + latest + per-dimension averages + overall.
+ *   1. list_state — scores + latest (the newest quarter, as the page's cards
+ *                   and radar read it) + how many pulses the page flags +
+ *                   per-dimension averages + overall.
  *   2. add_score  — record a quarterly SPACE score (each dimension 1..5),
  *                   filed as the page files it (lib/space-pulse/score): only
  *                   a YYYY-Q1..Q4 quarter, canonicalised, one pulse per
@@ -30,6 +32,7 @@ import {
   QUARTER_YEAR_MESSAGE,
   canonicalQuarter,
   isPulseQuarter,
+  pulseTimeline,
   withSpaceScore,
 } from "@/lib/space-pulse/score";
 
@@ -65,10 +68,15 @@ function summarize(doc: SpacePulse | null) {
   const overall = scores.length
     ? round2(DIMS.reduce((a, d) => a + averages[d], 0) / DIMS.length)
     : 0;
+  // Latest as the page's cards and radar read it (audit E10/T054): the
+  // newest quarter placed in time, not the pulse stored last, which can be a
+  // flagged "2026-Q5" or an older quarter logged after a newer one.
+  const { dated, undated } = pulseTimeline(scores);
   return {
     exists: doc !== null,
     total: scores.length,
-    latest: scores.length ? scores[scores.length - 1] : null,
+    undated: undated.length,
+    latest: dated[dated.length - 1] ?? null,
     averages: { ...averages, overall },
     scores,
   };
@@ -81,7 +89,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the SPACE pulse. Returns {exists, total, latest (| null), averages: {satisfaction, performance, activity, communication, efficiency, overall} (1..5), scores}.",
+    "Summarise the SPACE pulse. Returns {exists, total, undated, latest (| null), averages: {satisfaction, performance, activity, communication, efficiency, overall} (1..5), scores}. latest is the pulse with the newest quarter, as the page's cards and radar read it, not the one stored last; null when no pulse has a YYYY-Q1..Q4 quarter from 1900 to 2200. undated counts the pulses whose quarter isn't one (an older write's \"2026-Q5\"), which the page flags and leaves out of its cards and radar. total, averages and scores (in stored order) cover every stored pulse.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {
