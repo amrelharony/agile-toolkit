@@ -1,5 +1,5 @@
 import type { Sprint } from "@/lib/stores/workspace-types";
-import { churnLine, type BurnSeries, type BurnStatus } from "@/lib/sprints/burn";
+import { churnLine, forecastNote, type BurnSeries, type BurnStatus } from "@/lib/sprints/burn";
 import { fmt } from "@/lib/sprints/hub-view";
 import { dayAndDate, mdCell, mdDate, mdIsoDate, sourceLine } from "../burndown/markdown";
 
@@ -53,6 +53,9 @@ export function burnupMarkdown(
             }`
     }`
   );
+  // Which forecast that is, and what it assumes about the scope (Burndown's differs).
+  const how = forecastNote(burn, status, "meet");
+  if (how) lines.push(`**How the done day is projected:** ${how}`);
 
   const moves = burn.days.filter((d) => d.added > 0 || d.removed > 0);
   if (moves.length > 0) {

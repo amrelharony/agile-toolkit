@@ -241,9 +241,20 @@ function offOf(date: string | null, calendar: WorkingCalendar | undefined): Burn
 /** A stretch of days a story was in the sprint: from `join` up to, not including, `left`. */
 interface Stay {
   join: number;
+  /** When on its day it joined (ms), or null: no move, or one with no time of day. */
+  joinAt: number | null;
   /** null: still in it at the end (or now). */
   left: number | null;
+  /** When on its day it left (ms), or null as for `joinAt`. */
+  leftAt: number | null;
   points: number;
+}
+
+/** The moment of a stamp, or null for a plain "YYYY-MM-DD" (no time of day to order it by). */
+function momentOf(at: string): number | null {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(at)) return null;
+  const t = Date.parse(at);
+  return Number.isFinite(t) ? t : null;
 }
 
 /** The story's sprint moves that can be read (a hand edit or an older client may store others). */
@@ -276,7 +287,7 @@ function staysOf(
 ): { stays: Stay[]; knownJoin: boolean } {
   const stays: Stay[] = [];
   const closed = sprint.status === "completed";
-  let open: { join: number } | null = null;
+  let open: { join: number; joinAt: number | null } | null = null;
   let knownJoin = false;
   for (const c of sprintMoves(story)) {
     const date = localDay(c.at);
@@ -285,15 +296,29 @@ function staysOf(
     if (c.from === sprint.id) {
       const left = c.carriedOver || (day > length && closed) ? null : clampDay(day, length);
       const pts = typeof c.points === "number" && Number.isFinite(c.points) ? c.points : null;
-      stays.push({ join: open ? open.join : 0, left, points: pts ?? storyPoints(story) });
+      stays.push({
+        join: open ? open.join : 0,
+        joinAt: open ? open.joinAt : null,
+        left,
+        leftAt: left === null ? null : momentOf(c.at),
+        points: pts ?? storyPoints(story),
+      });
       if (open) knownJoin = true;
       open = null;
     }
-    if (c.sprintId === sprint.id && !open) open = { join: clampDay(day, length) };
+    if (c.sprintId === sprint.id && !open) {
+      open = { join: clampDay(day, length), joinAt: momentOf(c.at) };
+    }
   }
   if (story.sprintId === sprint.id) {
     if (open) knownJoin = true;
-    stays.push({ join: open ? open.join : 0, left: null, points: storyPoints(story) });
+    stays.push({
+      join: open ? open.join : 0,
+      joinAt: open ? open.joinAt : null,
+      left: null,
+      leftAt: null,
+      points: storyPoints(story),
+    });
   }
   return { stays, knownJoin };
 }
@@ -337,6 +362,20 @@ function stayOn(stays: readonly Stay[], day: number): Stay | null {
   return null;
 }
 
+/**
+ * The stay that was in the sprint at moment `t` of day `day`. A move that
+ * day with no time of day reads as at its end, as `stayOn` reads it.
+ */
+function stayAt(stays: readonly Stay[], day: number, t: number): Stay | null {
+  for (const s of stays) {
+    const joined = s.join < day || (s.join === day && (s.joinAt === null || s.joinAt <= t));
+    const gone =
+      s.left !== null && (s.left < day || (s.left === day && (s.leftAt === null || s.leftAt <= t)));
+    if (joined && !gone) return s;
+  }
+  return null;
+}
+
 interface BoardDays {
   scope: number[];
   done: number[];
@@ -366,11 +405,43 @@ function workBeganOn(
 }
 
 /**
+ * The moment on day `began` (its date `date`) the work began: the earliest
+ * time a story in the sprint at the end of that day was both in it and past
+ * To do. Null when none was (the work hasn't begun yet) or no move that day
+ * has a time of day to say when.
+ */
+function workBeganAt(
+  members: readonly Member[],
+  began: number,
+  date: string | null,
+  stageAt: (item: FlowItem, day: number) => string | null
+): number | null {
+  if (date === null) return null;
+  let first = Infinity;
+  for (const m of members) {
+    const stay = stayOn(m.stays, began);
+    if (!stay || queued(stageAt(m.item, began))) continue;
+    // When it joined, if that day; -Infinity if it was in the sprint before.
+    const joined = stay.join < began ? -Infinity : stay.joinAt;
+    // When it first moved past To do that day; -Infinity if it already was.
+    const today = m.item.moves.filter((mv) => localDay(mv.at) === date);
+    const step = today.find((mv) => !queued(mv.to));
+    const started =
+      !step || (today[0].from !== undefined && !queued(today[0].from))
+        ? -Infinity
+        : momentOf(step.at);
+    if (joined === null || started === null) continue;
+    first = Math.min(first, Math.max(joined, started));
+  }
+  return Number.isFinite(first) ? first : null;
+}
+
+/**
  * The board's scope and done points for days 0 … `last`. `pastEnd`: today
  * is after the last day, so the last day counts what is done now (a story
  * done after the end still counts on it). The days before the work began
- * (`workBeganOn`) read the scope as it stood that day, so planning isn't
- * scope added.
+ * (`workBeganOn`) read the scope as it stood when it began (`workBeganAt`),
+ * so planning isn't scope added, and what joins later that day is.
  */
 function boardDays(
   sprint: Sprint,
@@ -394,13 +465,24 @@ function boardDays(
     return date === null ? null : stageOn(item, date);
   };
   const began = n > 0 ? workBeganOn(members, last, stageAt) : 0;
-  // The day whose membership a day reads: the plan as it stood once the work began.
-  const inScopeOn = (day: number) => Math.max(day, began);
+  // The moment that day it began (not on a past-the-end day read as the board now).
+  const beganAt =
+    n > 0 && !(pastEnd && began === length)
+      ? workBeganAt(members, began, dayDate(sprint, began), stageAt)
+      : null;
+  // The membership a day reads: the days before the work began, the plan as
+  // it stood when it began, so a story that joins or leaves later that day
+  // is scope added or removed on it (audit V3 J07); without that moment, as
+  // it stood at the end of that day.
+  const stayFor = (stays: readonly Stay[], day: number) =>
+    day < began && beganAt !== null
+      ? stayAt(stays, began, beganAt)
+      : stayOn(stays, Math.max(day, began));
   for (const { item, stays } of members) {
     let counted = false;
     for (let day = 0; day < n; day++) {
-      const stay = stayOn(stays, inScopeOn(day));
-      const before = day > 0 ? stayOn(stays, inScopeOn(day - 1)) : null;
+      const stay = stayFor(stays, day);
+      const before = day > 0 ? stayFor(stays, day - 1) : null;
       if (day > 0 && stay && !before) out.added[day] += stay.points;
       if (day > 0 && !stay && before) out.removed[day] += before.points;
       if (!stay) continue;
@@ -771,6 +853,8 @@ export function burnStatus(burn: BurnSeries, sprint: Sprint): BurnStatus {
       numbers.projectedFinishDay = at;
       numbers.willFinishOnTime = at <= length;
     } else {
+      // Rounded up to a tenth, so "on time" is judged as on the unrounded
+      // crossing: one just past the last working day is late.
       const finish = projectFinish(trendPoints(burn, sprint, "remaining"));
       if (finish !== null) {
         numbers.projectedFinishDay = dayForWorkingDay(sprint, finish, cal);
@@ -890,6 +974,47 @@ function scopeVerdict(burn: BurnSeries, sprint: Sprint, s: StatusNumbers): strin
   return `${lead}: ${fmt(done)} of ${points(burn.scopeNow)} done${pct}${notCounting(
     burn.unpointedOpen
   )}; ${churnLine(burn)}${meet}.`;
+}
+
+/**
+ * How a chart's projection is made and what it assumes about the scope, in
+ * plain words, for the page (under the tiles) and the Markdown, after "How
+ * the finish is projected:" or "How the done day is projected:". Null when
+ * the chart shows no projection (no trend yet, can't tell, or the work is
+ * already done).
+ *
+ * The two charts read the same days but project different lines, so once
+ * the scope has moved they name different days (audit V3 T014, J06):
+ * Burndown (`"finish"`) carries on the trend of the points left to 0, and
+ * the scope's moves so far are in that trend; Burnup (`"meet"`) carries on
+ * the trend of the points done until it meets today's scope, held as it
+ * is. With the scope unchanged the two agree, so only a sprint whose scope
+ * moved is told the other chart's day can differ.
+ */
+export function forecastNote(
+  burn: BurnSeries,
+  status: BurnStatus,
+  kind: "finish" | "meet"
+): string | null {
+  if (status.cantTell || burn.done === null || burn.remaining === null) return null;
+  const projected =
+    kind === "finish"
+      ? status.projectedFinishDay !== null && burn.remaining > 0
+      : status.projectedMeetDay !== null && burn.done < burn.scopeNow;
+  if (!projected) return null;
+  const each = burn.onWorkingDays ? "each working day" : "each day";
+  const moved = burn.scopeAdded > 0 || burn.scopeRemoved > 0;
+  const today = points(burn.scopeNow);
+  if (kind === "finish") {
+    return `a straight line fitted to the points left on ${each} so far, carried on to 0. Any scope added or removed is part of that line, so it assumes the scope keeps moving as it has so far.${
+      moved ? ` Burnup holds the scope at today's ${today} instead, so its day can differ.` : ""
+    }`;
+  }
+  return `a straight line fitted to the points done on ${each} so far, carried on until it meets today's scope of ${today}. It assumes no more scope is added or removed.${
+    moved
+      ? " Burndown counts the scope's moves so far in its line instead, so its day can differ."
+      : ""
+  }`;
 }
 
 /* ── Charts and agents ────────────────────────────────────────────────── */

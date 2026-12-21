@@ -33,8 +33,9 @@ describe("tool.burnup.compute", () => {
     expect(r.percentComplete).toBe(90);
     expect(r.scopeCreep).toBe(0);
     expect(r.completedPerDay).toBe(15);
-    // completed line: y = 15x → meets 50 at x ≈ 3.33
-    expect(r.forecastDoneDay).toBeCloseTo(3.33, 1);
+    // completed line: y = 15x → meets 50 at x = 3.33…, rounded up to a
+    // tenth (never before the line gets there).
+    expect(r.forecastDoneDay).toBe(3.4);
   });
 
   it("surfaces scope creep", async () => {
