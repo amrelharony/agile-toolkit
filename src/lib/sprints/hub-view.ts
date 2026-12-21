@@ -1,8 +1,11 @@
 /**
- * What the Sprint Metrics hub and the Sprint Cockpit show for one sprint, as plain text: the
- * header's day line, the tiles, each tool card's status line and the
- * data-quality nudges. Pure, so the page and the Markdown export say the
- * same thing and tests can check the wording without rendering.
+ * One sprint's wording as plain text: the day line (the Sprint Metrics hub,
+ * the Sprint Cockpit and the sprint board), the tiles (the cockpit) and the
+ * data-quality nudges (the hub). Each sprint tool card's status line is
+ * kept here too: the cards still take one, but no page passes it today (the
+ * hub stopped when it became the trend view). Pure, so the pages and their
+ * Markdown exports say the same thing and tests can check the wording
+ * without rendering.
  */
 
 import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
