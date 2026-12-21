@@ -323,6 +323,68 @@ describe("an OKR share link's copy", () => {
     ]);
     expect(JSON.stringify(viaLink(okrShareState([growing])))).not.toMatch(/2026-10-01|Acme|Dana/);
   });
+
+  it("carries no scored check-in for a trend the verdict doesn't read", () => {
+    // Every score in each objective is on one day, so its verdict has no
+    // reading before: "confidence 6/10", which each key result's own
+    // confidence gives the copy. A scored check-in that is neither the last
+    // one nor where the quarter closed is on no page, and stays here.
+    const during: Okr = {
+      id: "o3",
+      objective: "Cut support load",
+      quarter: "2026 Q4",
+      keyResults: [
+        kr("Docs deflection", [
+          ci("2026-10-03", 30, 6, "Docs team on leave"),
+          ci("2026-10-20", 45),
+        ]),
+        kr("First reply", [ci("2026-10-03", 12, 8)]),
+        // Typed, kept over an unscored check-in: its score counts on every day.
+        kr("CSAT", [ci("2026-10-12", 70)], { confidence: 4 }),
+      ],
+    };
+    const ended: Okr = {
+      id: "o4",
+      objective: "Ship the mobile app",
+      quarter: "2026 Q1",
+      keyResults: [
+        kr("Installs", [
+          ci("2026-03-31", 40),
+          ci("2026-04-10", 60, 6, "Store feature ends in May"),
+          ci("2026-04-15", 80),
+        ]),
+        kr("Rating", [ci("2026-03-20", 30)]),
+      ],
+    };
+    const cases: [Okr, Date, RegExp][] = [
+      [during, new Date(2026, 10, 3), /; confidence 6\/10\.$/],
+      [ended, new Date(2026, 3, 16), /; confidence 6\/10 \(1 of 2 key results scored\)\.$/],
+    ];
+    for (const [o, now, confidence] of cases) {
+      expect(okrVerdict(o, now)).toMatch(confidence);
+      const [copy] = copyOf([o]);
+      expect(okrVerdict(copy, now)).toBe(okrVerdict(o, now));
+      expect(okrMarkdown([copy], now)).toBe(okrMarkdown([o], now));
+    }
+    // 3 Oct's scored check-in on Docs deflection and 10 Apr's on Installs
+    // stay here; a last check-in that is scored keeps its confidence, the
+    // key result's.
+    expect(sent(during)).toEqual([
+      [{ date: "2026-10-20", value: 45 }],
+      [{ date: "2026-10-03", value: 12, confidence: 8 }],
+      [{ date: "2026-10-12", value: 70 }],
+    ]);
+    expect(sent(ended)).toEqual([
+      [
+        { date: "2026-03-31", value: 40 },
+        { date: "2026-04-15", value: 80 },
+      ],
+      [{ date: "2026-03-20", value: 30 }],
+    ]);
+    expect(JSON.stringify(viaLink(okrShareState([during, ended])))).not.toMatch(
+      /2026-04-10|on leave|Store feature/
+    );
+  });
 });
 
 describe("a story map's share link", () => {

@@ -146,19 +146,23 @@ function latestWhere(kr: KeyResult, keep: (c: KeyResultCheckIn) => boolean) {
  * - its latest check-in by `quarterEnd`, its quarter's last day: where an
  *   ended quarter closed (progressTrend as of that day), which a check-in
  *   dated later doesn't move;
- * - its latest scored check-in, and its latest scored by `before`, the day
- *   of the verdict's reading before (confidenceTrend's last day but one),
- *   with their confidence: so the copy's trend has the same last two days
- *   and the same mean on the earlier one ("down from 8 since 3 Oct").
- * A confidence none of these reads is left out.
+ * - when the verdict reads a trend (`before` isn't null), its latest scored
+ *   check-in, and its latest scored by `before`, the day of the verdict's
+ *   reading before (confidenceTrend's last day but one), with their
+ *   confidence: so the copy's trend has the same last two days and the
+ *   same mean on the earlier one ("down from 8 since 3 Oct").
+ * With no reading before, the verdict gives only the confidence now, which
+ * the key result's own confidence carries, so no check-in goes for its
+ * score; the latest scored one keeps its confidence (the key result's)
+ * when it goes as one of the others. A confidence none of these reads is
+ * left out.
  */
 function sharedCheckIns(kr: KeyResult, quarterEnd: string | null, before: string | null) {
   const scored = (c: KeyResultCheckIn) => isConfidence(c.confidence);
-  const trendReads = [
-    latestWhere(kr, scored),
-    before === null ? null : latestWhere(kr, (c) => scored(c) && c.date <= before),
-  ];
-  const withConfidence = new Set(trendReads);
+  const latestScored = latestWhere(kr, scored);
+  const trendReads =
+    before === null ? [] : [latestScored, latestWhere(kr, (c) => scored(c) && c.date <= before)];
+  const withConfidence = new Set([latestScored, ...trendReads]);
   const kept = new Set([
     lastCheckIn(kr),
     quarterEnd === null ? null : latestWhere(kr, (c) => c.date <= quarterEnd),
@@ -181,8 +185,9 @@ function sharedCheckIns(kr: KeyResult, quarterEnd: string | null, before: string
  * only what it shows: the objective, quarter, owner and description, and
  * each key result's title, start, target, unit, direction, value now and
  * confidence, with the check-ins the Markdown's last check-in day and
- * verdict read (sharedCheckIns: day, value and, where the trend reads it,
- * confidence; no note), so the copy's Markdown reads as this one does. A
+ * verdict read (sharedCheckIns: day, value and, on the scored ones the
+ * verdict's trend or the key result's confidence reads, confidence; no
+ * note), so the copy's Markdown reads as this one does. A
  * key result's description and its other check-ins stay in this browser;
  * ids are left out, as the import makes new ones. Links made before carry
  * whole objectives, or one check-in per key result, and readOkrs still
