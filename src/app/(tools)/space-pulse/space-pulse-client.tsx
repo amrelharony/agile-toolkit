@@ -10,7 +10,6 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
-import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -263,62 +262,59 @@ export function SpacePulseClient() {
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <SectionCard title="Log a quarterly pulse" icon={Plus} titleSize="lg">
-          {/* Disabled until hydration: text typed earlier would be lost. */}
-          <ReadyFieldset>
-            <div className="space-y-4">
-              <div>
-                <Label htmlFor="space-quarter" className="text-xs text-sub">
-                  Quarter
-                </Label>
-                <Input
-                  id="space-quarter"
-                  value={draft.quarter}
-                  onChange={(e) => setDraft((d) => ({ ...d, quarter: e.target.value }))}
-                  placeholder="2026-Q1"
-                  className="bg-surface border-border"
-                />
-              </div>
-              {DIMENSIONS.map((dim) => (
-                <div key={dim.key} className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-text">{dim.label}</span>
-                    <span className="text-xs font-data text-accent">{draft[dim.key]} / 5</span>
-                  </div>
-                  <Slider
-                    min={1}
-                    max={5}
-                    step={1}
-                    value={[draft[dim.key]]}
-                    onValueChange={([v]) => setDraft((d) => ({ ...d, [dim.key]: v }))}
-                    aria-label={dim.label}
-                    thumbProps={{ "aria-valuetext": `${draft[dim.key]} of 5` }}
-                    className="w-full"
-                  />
-                </div>
-              ))}
-              <div>
-                <Label htmlFor="space-desc" className="text-xs text-sub">
-                  Description (optional)
-                </Label>
-                <Textarea
-                  id="space-desc"
-                  value={draft.description}
-                  onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-                  placeholder="Context about the survey period..."
-                  rows={3}
-                  className="bg-surface border-border resize-none text-xs"
-                />
-              </div>
-              <Button
-                onClick={addScore}
-                className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                Add pulse
-              </Button>
+        <SectionCard title="Log a quarterly pulse" icon={Plus} titleSize="lg" gateUntilHydrated>
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="space-quarter" className="text-xs text-sub">
+                Quarter
+              </Label>
+              <Input
+                id="space-quarter"
+                value={draft.quarter}
+                onChange={(e) => setDraft((d) => ({ ...d, quarter: e.target.value }))}
+                placeholder="2026-Q1"
+                className="bg-surface border-border"
+              />
             </div>
-          </ReadyFieldset>
+            {DIMENSIONS.map((dim) => (
+              <div key={dim.key} className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-text">{dim.label}</span>
+                  <span className="text-xs font-data text-accent">{draft[dim.key]} / 5</span>
+                </div>
+                <Slider
+                  min={1}
+                  max={5}
+                  step={1}
+                  value={[draft[dim.key]]}
+                  onValueChange={([v]) => setDraft((d) => ({ ...d, [dim.key]: v }))}
+                  aria-label={dim.label}
+                  thumbProps={{ "aria-valuetext": `${draft[dim.key]} of 5` }}
+                  className="w-full"
+                />
+              </div>
+            ))}
+            <div>
+              <Label htmlFor="space-desc" className="text-xs text-sub">
+                Description (optional)
+              </Label>
+              <Textarea
+                id="space-desc"
+                value={draft.description}
+                onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+                placeholder="Context about the survey period..."
+                rows={3}
+                className="bg-surface border-border resize-none text-xs"
+              />
+            </div>
+            <Button
+              onClick={addScore}
+              className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Add pulse
+            </Button>
+          </div>
         </SectionCard>
 
         <ChartCard title={latest ? `Radar — ${latest.quarter}` : "Radar"} height={360}>

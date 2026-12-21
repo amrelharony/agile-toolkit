@@ -2,6 +2,7 @@
 
 import type { LucideIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { cn } from "@/lib/utils";
 
 interface SectionCardProps {
@@ -36,6 +37,14 @@ interface SectionCardProps {
    * for cases where the child needs to control its own padding.
    */
   bareContent?: boolean;
+  /**
+   * For a card that is a form: its body sits in a ReadyFieldset, so no field
+   * in it takes typing before React has hydrated the page (text typed then
+   * would be wiped by the first render after it). The fieldset goes round
+   * the body, so `contentClassName` still lays out the children, and it adds
+   * no spacing of its own.
+   */
+  gateUntilHydrated?: boolean;
   /**
    * Title size token. Defaults to "base" matching the codebase
    * dominant pattern (`text-base font-display text-text`).
@@ -81,11 +90,17 @@ export function SectionCard({
   headerClassName,
   contentClassName,
   bareContent = false,
+  gateUntilHydrated = false,
   titleSize = "base",
   children,
 }: SectionCardProps) {
   const titleSizeClass =
     titleSize === "sm" ? "text-sm" : titleSize === "lg" ? "text-lg" : "text-base";
+  const body = bareContent ? (
+    children
+  ) : (
+    <CardContent className={contentClassName}>{children}</CardContent>
+  );
 
   return (
     <Card className={className}>
@@ -139,7 +154,7 @@ export function SectionCard({
           )}
         </div>
       </CardHeader>
-      {bareContent ? children : <CardContent className={contentClassName}>{children}</CardContent>}
+      {gateUntilHydrated ? <ReadyFieldset>{body}</ReadyFieldset> : body}
     </Card>
   );
 }

@@ -13,7 +13,6 @@ import { ChartCard } from "@/components/shared/chart-card";
 import { CalloutAlert } from "@/components/shared/callout-alert";
 import { Button } from "@/components/ui/button";
 import { BlurInput } from "@/components/shared/blur-fields";
-import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Layers, ChevronRight, Save, RotateCcw } from "lucide-react";
@@ -346,50 +345,47 @@ export function PlatformMaturityClient() {
       </CalloutAlert>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <SectionCard title="Dimension scores" icon={Layers} titleSize="lg">
-          {/* Disabled until hydration: text typed earlier would be lost. */}
-          <ReadyFieldset>
-            <div className="space-y-5">
-              {DIMENSIONS.map((d) => {
-                const score = Math.min(5, Math.max(1, state.dimensions[d.id] ?? 1));
-                const meaning = levelMeaning(d, score);
-                return (
-                  <div key={d.id} className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-medium text-text">{d.label}</span>
-                      <span className="text-xs font-data text-accent">{score} / 5</span>
-                    </div>
-                    <Slider
-                      min={1}
-                      max={5}
-                      step={1}
-                      value={[score]}
-                      onValueChange={(vals) => setScore(d.id, vals[0] ?? 1)}
-                      className="w-full"
-                      aria-label={`${d.label} maturity score`}
-                      thumbProps={{ "aria-valuetext": `${score} of 5: ${meaning}` }}
-                    />
-                    <p className="text-xs text-sub leading-relaxed" data-testid={`level-${d.id}`}>
-                      <span className="font-medium text-text">Level {score}:</span> {meaning}
-                    </p>
-                    <div>
-                      <Label htmlFor={`platform-note-${d.id}`} className="text-xs text-sub sr-only">
-                        {d.label} description
-                      </Label>
-                      {/* BUG-T6-platform-maturity-1: commit-on-blur. */}
-                      <BlurInput
-                        id={`platform-note-${d.id}`}
-                        value={state.notes[d.id] ?? ""}
-                        onCommit={(v) => setNote(d.id, v)}
-                        placeholder="Brief description / evidence (optional)"
-                        className="bg-surface border-border text-xs"
-                      />
-                    </div>
+        <SectionCard title="Dimension scores" icon={Layers} titleSize="lg" gateUntilHydrated>
+          <div className="space-y-5">
+            {DIMENSIONS.map((d) => {
+              const score = Math.min(5, Math.max(1, state.dimensions[d.id] ?? 1));
+              const meaning = levelMeaning(d, score);
+              return (
+                <div key={d.id} className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-medium text-text">{d.label}</span>
+                    <span className="text-xs font-data text-accent">{score} / 5</span>
                   </div>
-                );
-              })}
-            </div>
-          </ReadyFieldset>
+                  <Slider
+                    min={1}
+                    max={5}
+                    step={1}
+                    value={[score]}
+                    onValueChange={(vals) => setScore(d.id, vals[0] ?? 1)}
+                    className="w-full"
+                    aria-label={`${d.label} maturity score`}
+                    thumbProps={{ "aria-valuetext": `${score} of 5: ${meaning}` }}
+                  />
+                  <p className="text-xs text-sub leading-relaxed" data-testid={`level-${d.id}`}>
+                    <span className="font-medium text-text">Level {score}:</span> {meaning}
+                  </p>
+                  <div>
+                    <Label htmlFor={`platform-note-${d.id}`} className="text-xs text-sub sr-only">
+                      {d.label} description
+                    </Label>
+                    {/* BUG-T6-platform-maturity-1: commit-on-blur. */}
+                    <BlurInput
+                      id={`platform-note-${d.id}`}
+                      value={state.notes[d.id] ?? ""}
+                      onCommit={(v) => setNote(d.id, v)}
+                      placeholder="Brief description / evidence (optional)"
+                      className="bg-surface border-border text-xs"
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </SectionCard>
 
         <ChartCard title="Maturity radar" height={360}>

@@ -10,7 +10,6 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
-import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -260,76 +259,73 @@ export function DevexSurveyClient() {
       </KpiGrid>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <SectionCard title="Log a response" icon={Plus} titleSize="lg">
-          {/* Disabled until hydration: text typed earlier would be lost. */}
-          <ReadyFieldset>
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <Label htmlFor="devex-respondent" className="text-xs text-sub">
-                    Respondent (optional)
-                  </Label>
-                  <Input
-                    id="devex-respondent"
-                    value={draft.respondent}
-                    onChange={(e) => setDraft((d) => ({ ...d, respondent: e.target.value }))}
-                    placeholder="anon"
-                    className="bg-surface border-border"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="devex-date" className="text-xs text-sub">
-                    Date
-                  </Label>
-                  <Input
-                    id="devex-date"
-                    type="date"
-                    value={draft.date}
-                    onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))}
-                    className="bg-surface border-border"
-                  />
-                </div>
-              </div>
-              <SliderRow
-                label="Flow state"
-                hint="1 = constantly interrupted, 5 = uninterrupted deep work"
-                value={draft.flowState}
-                onChange={(v) => setDraft((d) => ({ ...d, flowState: v }))}
-              />
-              <SliderRow
-                label="Feedback loops"
-                hint="1 = slow / stale, 5 = fast and trusted"
-                value={draft.feedbackLoops}
-                onChange={(v) => setDraft((d) => ({ ...d, feedbackLoops: v }))}
-              />
-              <SliderRow
-                label="Cognitive load"
-                hint="1 = low (good), 5 = overwhelming (bad)"
-                value={draft.cognitiveLoad}
-                onChange={(v) => setDraft((d) => ({ ...d, cognitiveLoad: v }))}
-              />
+        <SectionCard title="Log a response" icon={Plus} titleSize="lg" gateUntilHydrated>
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <Label htmlFor="devex-comments" className="text-xs text-sub">
-                  Comments (optional)
+                <Label htmlFor="devex-respondent" className="text-xs text-sub">
+                  Respondent (optional)
                 </Label>
-                <Textarea
-                  id="devex-comments"
-                  value={draft.comments}
-                  onChange={(e) => setDraft((d) => ({ ...d, comments: e.target.value }))}
-                  placeholder="What's blocking you? What's working well?"
-                  rows={3}
-                  className="bg-surface border-border resize-none text-xs"
+                <Input
+                  id="devex-respondent"
+                  value={draft.respondent}
+                  onChange={(e) => setDraft((d) => ({ ...d, respondent: e.target.value }))}
+                  placeholder="anon"
+                  className="bg-surface border-border"
                 />
               </div>
-              <Button
-                onClick={addResponse}
-                className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                Submit response
-              </Button>
+              <div>
+                <Label htmlFor="devex-date" className="text-xs text-sub">
+                  Date
+                </Label>
+                <Input
+                  id="devex-date"
+                  type="date"
+                  value={draft.date}
+                  onChange={(e) => setDraft((d) => ({ ...d, date: e.target.value }))}
+                  className="bg-surface border-border"
+                />
+              </div>
             </div>
-          </ReadyFieldset>
+            <SliderRow
+              label="Flow state"
+              hint="1 = constantly interrupted, 5 = uninterrupted deep work"
+              value={draft.flowState}
+              onChange={(v) => setDraft((d) => ({ ...d, flowState: v }))}
+            />
+            <SliderRow
+              label="Feedback loops"
+              hint="1 = slow / stale, 5 = fast and trusted"
+              value={draft.feedbackLoops}
+              onChange={(v) => setDraft((d) => ({ ...d, feedbackLoops: v }))}
+            />
+            <SliderRow
+              label="Cognitive load"
+              hint="1 = low (good), 5 = overwhelming (bad)"
+              value={draft.cognitiveLoad}
+              onChange={(v) => setDraft((d) => ({ ...d, cognitiveLoad: v }))}
+            />
+            <div>
+              <Label htmlFor="devex-comments" className="text-xs text-sub">
+                Comments (optional)
+              </Label>
+              <Textarea
+                id="devex-comments"
+                value={draft.comments}
+                onChange={(e) => setDraft((d) => ({ ...d, comments: e.target.value }))}
+                placeholder="What's blocking you? What's working well?"
+                rows={3}
+                className="bg-surface border-border resize-none text-xs"
+              />
+            </div>
+            <Button
+              onClick={addResponse}
+              className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Submit response
+            </Button>
+          </div>
         </SectionCard>
 
         <ChartCard title="Score distribution" height={320}>

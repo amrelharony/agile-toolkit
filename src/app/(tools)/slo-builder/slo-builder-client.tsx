@@ -9,7 +9,6 @@ import { ActionRow } from "@/components/shared/action-row";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { CalloutAlert } from "@/components/shared/callout-alert";
-import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { SmartInput } from "@/components/shared/smart-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -507,103 +506,100 @@ export function SloBuilderClient() {
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <SectionCard title="Define an SLO" icon={Plus} titleSize="lg">
-          {/* Disabled until hydration: text typed earlier would be lost. */}
-          <ReadyFieldset>
-            <div className="space-y-3">
-              <div>
-                <Label htmlFor="slo-name" className="text-xs text-sub">
-                  Name
-                </Label>
-                <Input
-                  id="slo-name"
-                  value={sloDraft.name}
-                  onChange={(e) => setSloDraft((d) => ({ ...d, name: e.target.value }))}
-                  placeholder="checkout-availability"
-                  className="bg-surface border-border"
-                />
-              </div>
-              <div>
-                <Label htmlFor="slo-sli" className="text-xs text-sub">
-                  SLI description
-                </Label>
-                <Input
-                  id="slo-sli"
-                  value={sloDraft.sliDescription}
-                  onChange={(e) => setSloDraft((d) => ({ ...d, sliDescription: e.target.value }))}
-                  placeholder="Successful HTTP 2xx responses to /checkout"
-                  className="bg-surface border-border"
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <NumericField
-                  id="slo-target"
-                  label="Target (%)"
-                  value={sloDraft.targetPct}
-                  onChange={(v) => setSloDraft((d) => ({ ...d, targetPct: v }))}
-                  placeholder="99.9"
-                />
-                <NumericField
-                  id="slo-window"
-                  label="Window (days)"
-                  value={sloDraft.windowDays}
-                  onChange={(v) => setSloDraft((d) => ({ ...d, windowDays: v }))}
-                  placeholder="30"
-                />
-              </div>
-              {/* Suggested error budget chip — translates the predicted budget
-                  (in minutes) into the matching target%/window-days pair.
-                  Window is fixed at 30 days here because the default predictor
-                  returns ~43min for 99.9 % over 30d; we derive target% from the
-                  budget to keep the trio internally consistent. */}
-              <SmartInput<number>
-                predicted={budgetPrediction}
-                onAccept={(budgetMinutes) => {
-                  // BUG-T8-slo-builder-1: honour the user's typed
-                  // windowDays. The previous hard-coded `30` silently
-                  // overwrote what the user had typed (e.g., a 7-day
-                  // window) and back-derived targetPct against the wrong
-                  // denominator. Fall back to 30 only when the field is
-                  // blank/invalid.
-                  const typedWindow = parseInt(sloDraft.windowDays, 10);
-                  const windowDays =
-                    Number.isFinite(typedWindow) && typedWindow > 0 ? typedWindow : 30;
-                  const totalMinutes = windowDays * 24 * 60;
-                  const targetPct =
-                    totalMinutes > 0 ? (1 - budgetMinutes / totalMinutes) * 100 : 99.9;
-                  setSloDraft((d) => ({
-                    ...d,
-                    // Round to one decimal so 99.9 stays 99.9, not 99.90046…
-                    targetPct: (Math.round(targetPct * 10) / 10).toString(),
-                    windowDays: windowDays.toString(),
-                  }));
-                }}
-                render={({ chip }) => <div>{chip}</div>}
+        <SectionCard title="Define an SLO" icon={Plus} titleSize="lg" gateUntilHydrated>
+          <div className="space-y-3">
+            <div>
+              <Label htmlFor="slo-name" className="text-xs text-sub">
+                Name
+              </Label>
+              <Input
+                id="slo-name"
+                value={sloDraft.name}
+                onChange={(e) => setSloDraft((d) => ({ ...d, name: e.target.value }))}
+                placeholder="checkout-availability"
+                className="bg-surface border-border"
               />
-              <div>
-                <Label htmlFor="slo-desc" className="text-xs text-sub">
-                  Description (optional)
-                </Label>
-                <Textarea
-                  id="slo-desc"
-                  value={sloDraft.description}
-                  onChange={(e) => setSloDraft((d) => ({ ...d, description: e.target.value }))}
-                  placeholder="Why this SLO matters / who owns it..."
-                  rows={2}
-                  className="bg-surface border-border resize-none text-xs"
-                />
-              </div>
-              <FormErrors id="slo-errors" errors={sloErrors} />
-              <Button
-                onClick={addSlo}
-                aria-describedby={sloErrors.length > 0 ? "slo-errors" : undefined}
-                className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-                Add SLO
-              </Button>
             </div>
-          </ReadyFieldset>
+            <div>
+              <Label htmlFor="slo-sli" className="text-xs text-sub">
+                SLI description
+              </Label>
+              <Input
+                id="slo-sli"
+                value={sloDraft.sliDescription}
+                onChange={(e) => setSloDraft((d) => ({ ...d, sliDescription: e.target.value }))}
+                placeholder="Successful HTTP 2xx responses to /checkout"
+                className="bg-surface border-border"
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <NumericField
+                id="slo-target"
+                label="Target (%)"
+                value={sloDraft.targetPct}
+                onChange={(v) => setSloDraft((d) => ({ ...d, targetPct: v }))}
+                placeholder="99.9"
+              />
+              <NumericField
+                id="slo-window"
+                label="Window (days)"
+                value={sloDraft.windowDays}
+                onChange={(v) => setSloDraft((d) => ({ ...d, windowDays: v }))}
+                placeholder="30"
+              />
+            </div>
+            {/* Suggested error budget chip — translates the predicted budget
+                (in minutes) into the matching target%/window-days pair.
+                Window is fixed at 30 days here because the default predictor
+                returns ~43min for 99.9 % over 30d; we derive target% from the
+                budget to keep the trio internally consistent. */}
+            <SmartInput<number>
+              predicted={budgetPrediction}
+              onAccept={(budgetMinutes) => {
+                // BUG-T8-slo-builder-1: honour the user's typed
+                // windowDays. The previous hard-coded `30` silently
+                // overwrote what the user had typed (e.g., a 7-day
+                // window) and back-derived targetPct against the wrong
+                // denominator. Fall back to 30 only when the field is
+                // blank/invalid.
+                const typedWindow = parseInt(sloDraft.windowDays, 10);
+                const windowDays =
+                  Number.isFinite(typedWindow) && typedWindow > 0 ? typedWindow : 30;
+                const totalMinutes = windowDays * 24 * 60;
+                const targetPct =
+                  totalMinutes > 0 ? (1 - budgetMinutes / totalMinutes) * 100 : 99.9;
+                setSloDraft((d) => ({
+                  ...d,
+                  // Round to one decimal so 99.9 stays 99.9, not 99.90046…
+                  targetPct: (Math.round(targetPct * 10) / 10).toString(),
+                  windowDays: windowDays.toString(),
+                }));
+              }}
+              render={({ chip }) => <div>{chip}</div>}
+            />
+            <div>
+              <Label htmlFor="slo-desc" className="text-xs text-sub">
+                Description (optional)
+              </Label>
+              <Textarea
+                id="slo-desc"
+                value={sloDraft.description}
+                onChange={(e) => setSloDraft((d) => ({ ...d, description: e.target.value }))}
+                placeholder="Why this SLO matters / who owns it..."
+                rows={2}
+                className="bg-surface border-border resize-none text-xs"
+              />
+            </div>
+            <FormErrors id="slo-errors" errors={sloErrors} />
+            <Button
+              onClick={addSlo}
+              aria-describedby={sloErrors.length > 0 ? "slo-errors" : undefined}
+              className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Add SLO
+            </Button>
+          </div>
         </SectionCard>
 
         <SectionCard title="Log a burn event" icon={AlertTriangle} titleSize="lg">

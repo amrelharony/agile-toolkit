@@ -16,7 +16,6 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
-import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -224,49 +223,46 @@ export function PromptRegistryClient() {
           />
         </div>
 
-        <SectionCard title="Draft new prompt version" icon={Plus}>
-          {/* Disabled until hydration: text typed earlier would be lost. */}
-          <ReadyFieldset>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <Input
-                placeholder="Prompt name"
-                aria-label="Prompt name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-              />
-              <Input
-                placeholder="Version (e.g. 1.4.0)"
-                aria-label="Version"
-                value={version}
-                onChange={(e) => setVersion(e.target.value)}
-              />
-              <Input
-                placeholder="Author (optional)"
-                aria-label="Author (optional)"
-                value={author}
-                onChange={(e) => setAuthor(e.target.value)}
-              />
-            </div>
-            <Textarea
-              placeholder="Prompt body"
-              aria-label="Prompt body"
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              className="mt-2 font-mono text-xs"
-              rows={6}
+        <SectionCard title="Draft new prompt version" icon={Plus} gateUntilHydrated>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <Input
+              placeholder="Prompt name"
+              aria-label="Prompt name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
             />
             <Input
-              placeholder="Change note (what changed vs previous?)"
-              aria-label="Change note"
-              value={changeNote}
-              onChange={(e) => setChangeNote(e.target.value)}
-              className="mt-2"
+              placeholder="Version (e.g. 1.4.0)"
+              aria-label="Version"
+              value={version}
+              onChange={(e) => setVersion(e.target.value)}
             />
-            <Button onClick={add} className="mt-3 gap-1">
-              <Plus className="w-4 h-4" />
-              Save draft
-            </Button>
-          </ReadyFieldset>
+            <Input
+              placeholder="Author (optional)"
+              aria-label="Author (optional)"
+              value={author}
+              onChange={(e) => setAuthor(e.target.value)}
+            />
+          </div>
+          <Textarea
+            placeholder="Prompt body"
+            aria-label="Prompt body"
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            className="mt-2 font-mono text-xs"
+            rows={6}
+          />
+          <Input
+            placeholder="Change note (what changed vs previous?)"
+            aria-label="Change note"
+            value={changeNote}
+            onChange={(e) => setChangeNote(e.target.value)}
+            className="mt-2"
+          />
+          <Button onClick={add} className="mt-3 gap-1">
+            <Plus className="w-4 h-4" />
+            Save draft
+          </Button>
         </SectionCard>
 
         {list.length > 0 && (
