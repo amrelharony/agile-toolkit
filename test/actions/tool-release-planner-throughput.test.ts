@@ -68,6 +68,24 @@ describe("tool.release_planner.throughput_forecast", () => {
     expect(r.cutLine?.rows.map((x) => x.cumulative)).toEqual([10, 30]);
   });
 
+  it("gives the same items one P85 date and one commitment (CALC-02)", async () => {
+    // 16 items in the 20 weeks to the target: an 85.35% chance, on the commit line.
+    const r = await run({
+      weeklyThroughput: [0, 1, 1, 1, 1, 1, 1],
+      items: 16,
+      startDate: "2026-01-05",
+      targetDate: "2026-05-25",
+      features: [{ name: "Release", items: 16 }],
+    });
+    const row = r.cutLine!.rows[0];
+    expect(row.weeks).toEqual(r.when!.weeks);
+    expect(row.p85Date).toBe(r.when!.dates.p85);
+    expect(row.inByTarget).toBe(r.howMany!.p85 >= 16);
+    expect(r.cutLine!.above).toBe(r.howMany!.p85 >= 16 ? 1 : 0);
+    // The chance is rounded down, so "0.85 or more" makes the same call.
+    expect(r.when!.chance! >= 0.85).toBe(row.inByTarget);
+  });
+
   it("reads the Sprint board's complete weeks when nothing is typed", async () => {
     useWorkspaceStore.setState({
       stories: [

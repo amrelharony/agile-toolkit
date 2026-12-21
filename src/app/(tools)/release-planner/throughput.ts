@@ -331,7 +331,12 @@ export function sampleLine(sample: ThroughputSample): string {
   }`;
 }
 
-const pct = (chance: number) => `${Math.round(chance * 100)}%`;
+/**
+ * The item forecast's chance as a whole percent, rounded down as the chance
+ * itself is: "85%" only when the P85 date is on or before the target.
+ * Counted in thousandths first, so float error never turns 0.29 into 28%.
+ */
+export const chanceText = (chance: number) => `${Math.floor(Math.round(chance * 1000) / 10)}%`;
 
 /** The one sentence over the item forecast. */
 export function itemsVerdict(plan: ItemsPlan): string {
@@ -349,7 +354,7 @@ export function itemsVerdict(plan: ItemsPlan): string {
       : `${plural(when.items, "item")} aren't done within ten years in 15% of runs or more`;
     const chance =
       when.chance !== null && plan.target
-        ? `; the chance by ${formatDay(plan.target)} is ${pct(when.chance)}`
+        ? `; the chance by ${formatDay(plan.target)} is ${chanceText(when.chance)}`
         : "";
     return `${lead}${chance}.`;
   }
@@ -416,7 +421,7 @@ export function itemsMarkdown(plan: ItemsPlan, now: Date = new Date()): string {
       ""
     );
     if (w.chance !== null && plan.target) {
-      lines.push(`Chance of finishing by ${formatDay(plan.target)}: ${pct(w.chance)}.`, "");
+      lines.push(`Chance of finishing by ${formatDay(plan.target)}: ${chanceText(w.chance)}.`, "");
     }
   }
   if (f.howMany) {
