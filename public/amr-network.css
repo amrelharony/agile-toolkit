@@ -1,4 +1,58 @@
 /* Author navigation shared by the portfolio, book series, toolkit and community. */
+/* Keep site links available before hydration and on slow or script-free visits. */
+[data-amr-network] .ae-quick {
+  display: none;
+  position: relative;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+[data-amr-network] .ae-quick summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  min-height: 44px;
+  font:
+    600 14px/1.4 system-ui,
+    sans-serif;
+  list-style: none;
+  color: var(--ae-ink);
+}
+[data-amr-network] .ae-quick summary::-webkit-details-marker {
+  display: none;
+}
+[data-amr-network] .ae-quick nav {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1000;
+  width: min(240px, 86vw);
+  padding: 6px;
+  border: 1px solid var(--ae-rule);
+  border-radius: 12px;
+  background: var(--ae-panel);
+  box-shadow: 0 10px 24px #142c3524;
+  max-height: 65vh;
+  overflow: auto;
+}
+[data-amr-network] .ae-quick nav a {
+  width: 100%;
+  justify-content: flex-start;
+  padding: 0 12px;
+  border-radius: 8px;
+}
+[data-amr-network] .ae-quick nav a:is(:hover, [aria-current]) {
+  color: var(--ae-accent);
+  background: var(--ae-tint);
+}
+@media (max-width: 940px) {
+  [data-amr-network] .ae-quick {
+    display: block;
+  }
+}
 [data-amr-network] {
   --ae-paper: #faf9f5;
   --ae-panel: #fff;

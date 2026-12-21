@@ -92,7 +92,14 @@
   }
   function mount(host) {
     const current = host.dataset.amrNetwork;
-    if (host.querySelector(".ae-bar") || !sites.some((s) => s[0] === current)) return;
+    if (host.querySelector(".ae-bar:not(.ae-start)") || !sites.some((s) => s[0] === current))
+      return;
+    // Don't replace a menu during a slow connection while the user is choosing.
+    const quick = host.querySelector(".ae-quick");
+    if (quick?.open) {
+      quick.addEventListener("toggle", () => mount(host), { once: true });
+      return;
+    }
     const links = (full) =>
       sites
         .map(([site, name, description, url, path]) => {

@@ -218,7 +218,81 @@ function FullAppShell({ children }: { children: React.ReactNode }) {
                                   data-amr-network="agile"
                                   data-amr-no-toggle=""
                                   suppressHydrationWarning
-                                />
+                                >
+                                  <div className="ae-bar ae-start">
+                                    <a
+                                      className="ae-brand"
+                                      href="https://amrelharony.com/"
+                                      aria-label="Amr Elharony home"
+                                    >
+                                      <svg
+                                        className="ae-sign"
+                                        width="36"
+                                        height="36"
+                                        viewBox="0 0 36 36"
+                                        fill="none"
+                                        aria-hidden="true"
+                                      >
+                                        <path
+                                          fill="currentColor"
+                                          d="M2 6c6.4-.5 10.1.3 14.6 3.3v22C12 28.8 8.2 28 2 28.7z"
+                                        />
+                                        <path
+                                          fill="var(--ae-accent)"
+                                          d="M19.4 9.3C24 6.3 28 5.5 34 6v22.7c-6.1-.7-10 .1-14.6 2.6z"
+                                        />
+                                        <path
+                                          d="M25.5 4.5 30 3v13l-2.3-1.6-2.2 2.8z"
+                                          fill="var(--ae-gold)"
+                                        />
+                                      </svg>
+                                      <span>Amr Elharony</span>
+                                    </a>
+                                    <nav className="ae-links" aria-label="Amr Elharony sites">
+                                      <a href="https://amrelharony.com/">Portfolio</a>
+                                      <a href="https://bilingualexecutive.amrelharony.com/">
+                                        Book series
+                                      </a>
+                                      <a href="https://agile.amrelharony.com/" aria-current="true">
+                                        Agile Toolkit
+                                      </a>
+                                      <a href="https://fintechbilinguals.amrelharony.com/">
+                                        Fintech Bilinguals
+                                      </a>
+                                    </nav>
+                                    <details className="ae-quick">
+                                      <summary>
+                                        <svg
+                                          width="19"
+                                          height="19"
+                                          viewBox="0 0 24 24"
+                                          fill="none"
+                                          stroke="currentColor"
+                                          strokeWidth="1.8"
+                                          aria-hidden="true"
+                                        >
+                                          <path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3 12h18M12 3c-5 4-5 14 0 18 5-4 5-14 0-18" />
+                                        </svg>
+                                        Sites
+                                      </summary>
+                                      <nav aria-label="Amr Elharony sites">
+                                        <a href="https://amrelharony.com/">Portfolio</a>
+                                        <a href="https://bilingualexecutive.amrelharony.com/">
+                                          Book series
+                                        </a>
+                                        <a
+                                          href="https://agile.amrelharony.com/"
+                                          aria-current="true"
+                                        >
+                                          Agile Toolkit
+                                        </a>
+                                        <a href="https://fintechbilinguals.amrelharony.com/">
+                                          Fintech Bilinguals
+                                        </a>
+                                      </nav>
+                                    </details>
+                                  </div>
+                                </div>
                                 {/* Side safe areas: the right one at every width (md
                                     covers every landscape iPhone, notch and all); the
                                     left one only below md, where no rail sits there
