@@ -477,6 +477,7 @@ export function HealthCheckClient() {
       title="Squad Health Check"
       description="Rate each dimension green, yellow or red, by hand or by anonymous vote, and watch the trend from check to check."
       category="Team Health & Maturity"
+      nextStep={{ preview }}
     >
       {(preview || legacyExamples) && (
         <div>

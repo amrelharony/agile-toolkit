@@ -422,6 +422,7 @@ export function HiringKitClient() {
       toolId="hiring-kit"
       title="Hiring Kit"
       description="Structured interviews: competencies, questions, scorecards and a debrief."
+      nextStep={{ preview: example }}
     >
       <OnSearchParams onChange={fromUrl} />
       {!hydrated ? (

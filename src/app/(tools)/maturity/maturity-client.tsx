@@ -5,6 +5,10 @@ import { useMemo, useRef, useState } from "react";
 import { Award, ClipboardList, History, Trash2, TrendingUp } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import {
+  useNextStepPreview,
+  type NextStepPreviewProps,
+} from "@/components/tool-frame/next-step-preview";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
@@ -117,14 +121,17 @@ const linksFor = (boards: readonly RetroBoard[] | undefined, key: string): Hando
   }));
 
 export function MaturityClient() {
+  // The tool holds its example; the next step says it reads your own data while it shows.
+  const [preview, setPreview] = useState(false);
   return (
     <ToolPageWrapper
       toolId={TOOL_ID}
       title="Agile Maturity Assessment"
       description="Score your team across 8 Agile dimensions, save each assessment with its day, and follow the trend and the next steps to your target level."
       category="Team Health & Maturity"
+      nextStep={{ preview }}
     >
-      <MaturityTool />
+      <MaturityTool onPreviewChange={setPreview} />
     </ToolPageWrapper>
   );
 }
@@ -136,7 +143,7 @@ export function MaturityClient() {
  * no level at all. The example lives in this page's memory only and never
  * touches the team's level.
  */
-export function MaturityTool() {
+export function MaturityTool({ onPreviewChange }: NextStepPreviewProps = {}) {
   const hydrated = useWorkspaceHydrated();
   const stored = useWorkspaceStore((s) =>
     (s.maturityAssessments ?? []).find((d) => d.id === MATURITY_ID)
@@ -148,6 +155,7 @@ export function MaturityTool() {
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<MaturityExample | null>(null);
   const preview = example !== null;
+  useNextStepPreview(preview, onPreviewChange);
   useMaturityLevelSync(stored, hydrated);
 
   const doc = useMemo(() => example?.doc ?? normalizeMaturity(stored), [example, stored]);

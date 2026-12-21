@@ -283,6 +283,7 @@ export function OnboardingTrackerClient() {
       title="Onboarding Speed Tracker"
       description="Track milestones, time-to-first-PR, and time-to-productivity for each new hire's ramp."
       category="Team Health & Maturity"
+      nextStep={{ preview }}
     >
       <ActionRow>
         <AiPromptGenerator config={promptConfig} />

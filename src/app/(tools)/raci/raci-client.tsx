@@ -399,6 +399,7 @@ export function RACIClient() {
       title="RACI Matrix Builder"
       description="Who is Responsible, Accountable, Consulted or Informed for each activity, with the team's people as columns and checks on where the load piles up."
       category="Team Health & Maturity"
+      nextStep={{ preview }}
     >
       {body}
     </ToolPageWrapper>

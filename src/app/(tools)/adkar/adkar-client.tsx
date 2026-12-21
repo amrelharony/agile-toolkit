@@ -5,6 +5,10 @@ import dynamic from "next/dynamic";
 import { CheckCircle2, Clock, Flag, Plus, RotateCcw, Sparkles, TrendingUp } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import {
+  useNextStepPreview,
+  type NextStepPreviewProps,
+} from "@/components/tool-frame/next-step-preview";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -181,14 +185,17 @@ function undoMove(i: AdkarInitiative, entry: AdkarStageEntry, from: AdkarElement
 }
 
 export function AdkarClient() {
+  // The tool holds its example; the next step says it reads your own data while it shows.
+  const [preview, setPreview] = useState(false);
   return (
     <ToolPageWrapper
       toolId={TOOL_ID}
       title="ADKAR Change Tracker"
       description="Move each change initiative through Awareness → Desire → Knowledge → Ability → Reinforcement, and score the groups it affects to find where adoption is stuck."
       category="Outcomes & Pulse"
+      nextStep={{ preview }}
     >
-      <AdkarTool />
+      <AdkarTool onPreviewChange={setPreview} />
     </ToolPageWrapper>
   );
 }
@@ -200,7 +207,7 @@ export function AdkarClient() {
  * in the workspace (adkarDocs), moved once from the old blob; the example
  * lives in this page's memory only.
  */
-export function AdkarTool() {
+export function AdkarTool({ onPreviewChange }: NextStepPreviewProps = {}) {
   const hydrated = useWorkspaceHydrated();
   const stored = useWorkspaceStore((s) => (s.adkarDocs ?? []).find((d) => d.id === ADKAR_DOC_ID));
   const moving = useLegacyAdkarMove(stored);
@@ -210,6 +217,7 @@ export function AdkarTool() {
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<AdkarExample | null>(null);
   const preview = example !== null;
+  useNextStepPreview(preview, onPreviewChange);
   const doc = useMemo(
     () => normalizeAdkarDoc(example?.doc ?? stored, today),
     [example, stored, today]

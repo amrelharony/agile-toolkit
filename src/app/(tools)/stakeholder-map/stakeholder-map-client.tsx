@@ -265,6 +265,7 @@ export function StakeholderMapClient() {
       title="Stakeholder Map"
       description="Map stakeholders by Interest × Authority, compare how they feel with how you need them to, and keep up the contact."
       category="Outcomes & Pulse"
+      nextStep={{ preview }}
     >
       <ActionRow>
         <AiPromptGenerator config={promptConfig} />

@@ -391,6 +391,7 @@ export function MoodTrackerClient() {
       title={title}
       description={description}
       category="Outcomes & Pulse"
+      nextStep={{ preview }}
     >
       {preview && (
         <div>

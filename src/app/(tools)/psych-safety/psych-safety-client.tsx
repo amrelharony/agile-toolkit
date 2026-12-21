@@ -324,6 +324,7 @@ export function PsychSafetyClient() {
       title={title}
       description={description}
       category="Team Health & Maturity"
+      nextStep={{ preview }}
     >
       {preview && (
         <div>
