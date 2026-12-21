@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
 import { StatCard } from "@/components/shared/stat-card";
@@ -572,82 +573,93 @@ export function WardleyMapClient() {
         <Card className="bg-surface border-border">
           <CardContent ref={addFormRef} className="p-4 space-y-2">
             <div className="text-sm font-semibold text-text">Add component</div>
-            <Input
-              value={draft.name}
-              onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-              onKeyDown={(e) => e.key === "Enter" && addComponent()}
-              placeholder="Component name"
-              className="bg-bg border-border"
-              aria-label="Component name"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label
-                  htmlFor="wardley-evolution"
-                  className="text-xs uppercase tracking-wider text-sub"
-                >
-                  Evolution (0-1)
-                </label>
-                <Input
-                  id="wardley-evolution"
-                  type="number"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={draft.evolution}
-                  onChange={(e) => setDraft((d) => ({ ...d, evolution: e.target.value }))}
-                  className="bg-bg border-border font-data"
-                  aria-invalid={errors.evolution ? true : undefined}
-                  aria-describedby={errors.evolution ? `${errorId}-evolution` : undefined}
-                />
-                {errors.evolution && (
-                  <p id={`${errorId}-evolution`} className="mt-1 text-xs text-danger" role="alert">
-                    {errors.evolution}
-                  </p>
-                )}
+            {/* Disabled until hydration: values typed earlier would be lost. */}
+            <ReadyFieldset className="space-y-2">
+              <Input
+                value={draft.name}
+                onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                onKeyDown={(e) => e.key === "Enter" && addComponent()}
+                placeholder="Component name"
+                className="bg-bg border-border"
+                aria-label="Component name"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label
+                    htmlFor="wardley-evolution"
+                    className="text-xs uppercase tracking-wider text-sub"
+                  >
+                    Evolution (0-1)
+                  </label>
+                  <Input
+                    id="wardley-evolution"
+                    type="number"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={draft.evolution}
+                    onChange={(e) => setDraft((d) => ({ ...d, evolution: e.target.value }))}
+                    className="bg-bg border-border font-data"
+                    aria-invalid={errors.evolution ? true : undefined}
+                    aria-describedby={errors.evolution ? `${errorId}-evolution` : undefined}
+                  />
+                  {errors.evolution && (
+                    <p
+                      id={`${errorId}-evolution`}
+                      className="mt-1 text-xs text-danger"
+                      role="alert"
+                    >
+                      {errors.evolution}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <label
+                    htmlFor="wardley-visibility"
+                    className="text-xs uppercase tracking-wider text-sub"
+                  >
+                    Visibility (0-1)
+                  </label>
+                  <Input
+                    id="wardley-visibility"
+                    type="number"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={draft.visibility}
+                    onChange={(e) => setDraft((d) => ({ ...d, visibility: e.target.value }))}
+                    className="bg-bg border-border font-data"
+                    aria-invalid={errors.visibility ? true : undefined}
+                    aria-describedby={errors.visibility ? `${errorId}-visibility` : undefined}
+                  />
+                  {errors.visibility && (
+                    <p
+                      id={`${errorId}-visibility`}
+                      className="mt-1 text-xs text-danger"
+                      role="alert"
+                    >
+                      {errors.visibility}
+                    </p>
+                  )}
+                </div>
               </div>
-              <div>
-                <label
-                  htmlFor="wardley-visibility"
-                  className="text-xs uppercase tracking-wider text-sub"
-                >
-                  Visibility (0-1)
-                </label>
-                <Input
-                  id="wardley-visibility"
-                  type="number"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={draft.visibility}
-                  onChange={(e) => setDraft((d) => ({ ...d, visibility: e.target.value }))}
-                  className="bg-bg border-border font-data"
-                  aria-invalid={errors.visibility ? true : undefined}
-                  aria-describedby={errors.visibility ? `${errorId}-visibility` : undefined}
-                />
-                {errors.visibility && (
-                  <p id={`${errorId}-visibility`} className="mt-1 text-xs text-danger" role="alert">
-                    {errors.visibility}
-                  </p>
-                )}
-              </div>
-            </div>
-            <Textarea
-              value={draft.description}
-              onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-              placeholder="Description (optional)..."
-              rows={2}
-              className="bg-bg border-border resize-none text-xs"
-              aria-label="Description"
-            />
-            <Button
-              onClick={addComponent}
-              disabled={!draft.name.trim()}
-              className="gap-2 bg-accent text-bg hover:bg-accent/90 disabled:opacity-50 w-full"
-            >
-              <Plus className="w-4 h-4" />
-              Add component
-            </Button>
+              <Textarea
+                value={draft.description}
+                onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+                placeholder="Description (optional)..."
+                rows={2}
+                className="bg-bg border-border resize-none text-xs"
+                aria-label="Description"
+              />
+              <Button
+                onClick={addComponent}
+                disabled={!draft.name.trim()}
+                className="gap-2 bg-accent text-bg hover:bg-accent/90 disabled:opacity-50 w-full"
+              >
+                <Plus className="w-4 h-4" />
+                Add component
+              </Button>
+            </ReadyFieldset>
           </CardContent>
         </Card>
       </div>
