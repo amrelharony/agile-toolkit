@@ -222,8 +222,12 @@ async function savedCopy(request) {
   return (await cache.match(key, { ignoreSearch })) || (await cache.match(request));
 }
 
-/** Stores a page's copy under its key, with the time it was saved. */
-async function storePage(key, copy, savedAt) {
+/**
+ * Stores a page's copy under its key, with the time it was saved. Outside the
+ * comics, the page's copies saved before it under other queries then go.
+ */
+async function storePage(request, copy, savedAt) {
+  const { key, ignoreSearch } = pageKey(request);
   const cache = await caches.open(PAGE_CACHE);
   const times = await caches.open(PAGE_TIMES);
   // Whichever copy the cache holds, its time must be in the record, or
@@ -241,7 +245,28 @@ async function storePage(key, copy, savedAt) {
     throw error;
   }
   await times.put(key, new Response(String(savedAt))).catch(() => {});
+  // Before the trim, so a dropped copy never pushes out another page.
+  if (ignoreSearch) await dropEarlierCopies(cache, times, key, savedAt).catch(() => {});
   await trimPages();
+}
+
+/**
+ * Outside the comics a page's HTML is the same whatever its query, but a page
+ * load saves it under its whole address, so a tool opened by two share links
+ * has two copies. Offline gives the first one the cache lists, and a copy
+ * saved again moves to the end of that list, so the older copy would be the
+ * one given, and its time would keep its week of files. So once a copy is
+ * stored, the page's copies saved before it go, with their times. One with a
+ * time no earlier than this copy's (saved meanwhile, or under a clock set
+ * back) stays.
+ */
+async function dropEarlierCopies(cache, times, key, savedAt) {
+  for (const copy of await cache.keys(key, { ignoreSearch: true })) {
+    if (Math.max(...(await timesOf(times, copy))) < savedAt) {
+      await cache.delete(copy);
+      await times.delete(copy);
+    }
+  }
 }
 
 async function handleNavigation(event) {
@@ -272,7 +297,7 @@ async function handleNavigation(event) {
     // by week".
     const savedAt = Date.now();
     const copy = response.clone();
-    inBackground(event, () => storePage(pageKey(request).key, copy, savedAt));
+    inBackground(event, () => storePage(request, copy, savedAt));
   }
   return response;
 }
@@ -294,10 +319,10 @@ async function handleNavigation(event) {
  * the browser's HTTP cache, not the network.
  *
  * A page load saves its page again each time; a page reached only by links
- * is saved again this way. The fresh copy takes the place of the one
- * offline gives (outside the comics a page has one copy whatever its
- * query), so that copy stays near the live deploy, and its save time moves
- * on, so the weekly trim can drop the week of its first save.
+ * is saved again this way. The fresh copy is then the one offline gives
+ * (storePage drops the page's earlier copies), so that copy stays near the
+ * live deploy, and its save time moves on, so the weekly trim can drop the
+ * week of its first save.
  *
  * An answer that can't be saved (a page rendered for each visit, which Next
  * sends with no-store; a redirect to sign in; an error) is remembered for
@@ -340,8 +365,7 @@ async function keepPage(event, url, files) {
     return;
   }
   const html = response.clone();
-  const { key, ignoreSearch } = pageKey(request);
-  await storePage(ignoreSearch && saved ? saved : key, response, Date.now());
+  await storePage(request, response, Date.now());
   const named = [...filesIn(await html.text()), ...(Array.isArray(files) ? files : [])];
   for (const file of namedFiles(named)) {
     // As if the page asked for it now. One that can't be had isn't saved.

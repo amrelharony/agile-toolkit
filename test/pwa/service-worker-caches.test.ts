@@ -93,6 +93,17 @@ function loadWorker() {
   /** Pages and files, and the worker's own records of when pages were saved. */
   type Entry = FakeResponse | Response;
   const stores = new Map<string, Map<string, Entry>>();
+  /** The saved addresses a key matches, oldest first, as Cache Storage lists them. */
+  const matching = (
+    entries: Map<string, Entry>,
+    key: FakeRequest | string,
+    options?: { ignoreSearch?: boolean }
+  ) => {
+    const wanted = urlOf(key);
+    return Array.from(entries.keys()).filter((saved) =>
+      options?.ignoreSearch ? withoutQuery(saved) === withoutQuery(wanted) : saved === wanted
+    );
+  };
   const cacheFor = (name: string, entries: Map<string, Entry>) => ({
     put: async (key: FakeRequest | string, value: Entry) => {
       await step("put", name);
@@ -102,16 +113,12 @@ function loadWorker() {
     // Like the real Cache, each match is a fresh copy whose body can be read.
     match: async (key: FakeRequest | string, options?: { ignoreSearch?: boolean }) => {
       await step("match", name);
-      const wanted = urlOf(key);
-      if (!options?.ignoreSearch) return entries.get(wanted)?.clone();
-      const url = Array.from(entries.keys()).find(
-        (saved) => withoutQuery(saved) === withoutQuery(wanted)
-      );
+      const [url] = matching(entries, key, options);
       return url === undefined ? undefined : entries.get(url)?.clone();
     },
-    keys: async () => {
+    keys: async (key?: FakeRequest | string, options?: { ignoreSearch?: boolean }) => {
       await step("keys", name);
-      return Array.from(entries.keys());
+      return key === undefined ? Array.from(entries.keys()) : matching(entries, key, options);
     },
     delete: async (key: FakeRequest | string) => entries.delete(urlOf(key)),
   });
@@ -569,5 +576,36 @@ describe("the service worker keeps static files only while they're needed", () =
     expect(await nameOf(worker.offline("/retro").answer)).toBe("fresh /retro");
     expect(await offlineFile(worker, "framework.js")).toBe(`fresh ${chunk("framework.js")}`);
     expect(await offlineFile(worker, "before-weeks.js")).toBe(`saved ${chunk("before-weeks.js")}`);
+  });
+});
+
+describe("the service worker keeps one copy of a page saved under other queries", () => {
+  it("keeps the earlier copy when the new one can't be stored", async () => {
+    const worker = loadWorker();
+    await worker.online("/rare-tool?s=a").done();
+    worker.later(1);
+    worker.faults.set(`put ${PAGES}`, "reject");
+    await worker.online("/rare-tool?s=b").done();
+    worker.faults.delete(`put ${PAGES}`);
+
+    expect(worker.saved(PAGES)).toEqual([`${ORIGIN}/rare-tool?s=a`]);
+    expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("fresh /rare-tool?s=a");
+  });
+
+  it("keeps a copy saved while an earlier load's copy was still being stored", async () => {
+    const worker = loadWorker();
+    const store = gate();
+    worker.faults.set(`put ${PAGES}`, store.shut);
+    const first = worker.online("/rare-tool?s=a");
+    await flush();
+    worker.faults.delete(`put ${PAGES}`);
+    // Meanwhile another tab loads the page with another query, and saves it later by the clock.
+    worker.later(1);
+    await worker.online("/rare-tool?s=b").done();
+    store.open();
+    await first.done();
+
+    expect(worker.saved(PAGES)).toEqual([`${ORIGIN}/rare-tool?s=b`, `${ORIGIN}/rare-tool?s=a`]);
+    expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("fresh /rare-tool?s=b");
   });
 });
