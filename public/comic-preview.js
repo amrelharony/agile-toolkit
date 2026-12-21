@@ -87,10 +87,29 @@
             linear-gradient(118deg,transparent 11%,#fff2 34%,transparent 46%);
         }
         .finish.reverse { transform:rotateY(180deg) translateZ(.0224em) scaleX(-1) }
+        /* Show each sheet only after its entire image is ready. The two
+           temporary panels rotate with the book on a slow connection. */
+        .model img:not(.ready) { opacity:0 }
+        .stub { background:linear-gradient(140deg,#fffaf0,#f2e6c9); color:#102f35 }
+        .stub::before {
+          content:"Agile at Work"; position:absolute; inset:0; display:grid; place-items:center;
+          font:italic bold .095em Georgia,serif; letter-spacing:-.04em;
+        }
+        .stub.back::before { content:"Amr Elharony"; font-size:.074em }
+        .stub::after { content:""; position:absolute; inset:58% 38% 40%; background:#eab334 }
+        .spine.stub { background:#13181f }
+        .spine.stub::before, .spine.stub::after { display:none }
+        .model .stub[hidden] { display:none }
         .hint { position:absolute; bottom:10px; inset-inline:6px; font-size:13px; color:var(--muted); text-align:center; pointer-events:none }
         .zoomed .hint { display:none }
         footer { border-top:1px solid var(--line) }
-        [role=alert] { position:absolute; background:var(--paper); padding:14px; border-radius:12px; text-align:center }
+        .notice {
+          position:absolute; inset-inline:0; bottom:8%; margin:auto; width:fit-content;
+          background:var(--paper); padding:7px 14px; border:1px solid var(--line);
+          font-size:14px; border-radius:12px; text-align:center; box-shadow:0 2px 12px #07171b22;
+        }
+        #retry { color:var(--accent); text-decoration:underline }
+        #retry[hidden] { display:none }
         @media (max-width:620px), (max-height:520px) {
           dialog { width:100vw; height:100vh; height:100dvh; border-radius:0; padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
           header,footer { padding:12px 16px }
@@ -131,14 +150,17 @@
             <div class="shadow"></div>
             <div class="model">
               <div class="pages"></div><div class="top"></div><div class="bottom"></div>
+              <div aria-hidden="true" class="cover stub"></div>
+              <img class="cover" src="${front}" fetchpriority="high" alt="Amr and the team at the office in Cairo">
+              <div aria-hidden="true" class="spine stub"></div>
               <img class="spine" src="${spine}" alt="Spine of Agile at Work by Amr Elharony">
+              <div aria-hidden="true" class="cover back stub"></div>
               <img class="cover back" src="${back}" alt="Back cover with the story overview and author biography">
-              <img class="cover" src="${front}" alt="Amr and the team at the office in Cairo">
               <div class="finish reverse"></div><div class="finish"></div>
             </div>
           </div>
           <div class="hint" id="instructions">Drag to rotate · Zoom in to move around</div>
-          <div role="alert" hidden>Cover unavailable. Check your connection and reopen the preview.</div>
+          <div class="notice"><span role="status">Loading cover…</span> <button type="button" id="retry" hidden>Retry</button></div>
         </div>
         <footer>
           <div class="group" role="group" aria-label="Book views">
@@ -228,6 +250,7 @@
       return Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
     }
     stage.onpointerdown = (event) => {
+      if (event.target.closest(".notice")) return;
       if (event.button !== 0 || pointers.size >= 2) return;
       stage.setPointerCapture(event.pointerId);
       pointers.set(event.pointerId, event);
@@ -290,11 +313,36 @@
       event.preventDefault();
       event.stopPropagation();
     };
-    for (const img of model.querySelectorAll("img")) {
+    const panels = [...model.querySelectorAll("img")];
+    const notice = find(".notice");
+    const status = find("[role=status]");
+    const retry = find("#retry");
+    function updateLoading() {
+      const failed = panels.some((img) => img.classList.contains("failed"));
+      notice.hidden = panels.every((img) => img.classList.contains("ready"));
+      retry.hidden = !failed;
+      status.textContent = failed ? "Some artwork didn’t load." : "Loading cover…";
+    }
+    for (const img of panels) {
+      img.onload = () => {
+        img.previousElementSibling.hidden = true;
+        img.classList.add("ready");
+        updateLoading();
+      };
       img.onerror = () => {
-        find("[role=alert]").hidden = false;
+        img.classList.add("failed");
+        updateLoading();
       };
     }
+    retry.onclick = () => {
+      stage.focus({ preventScroll: true });
+      for (const img of panels) {
+        if (!img.classList.contains("failed")) continue;
+        img.classList.remove("failed");
+        img.src = img.src;
+      }
+      updateLoading();
+    };
     const html = document.documentElement;
     dialog.classList.toggle("dark", html.dataset.amrTheme === "dark");
     const overflow = html.style.overflow;
