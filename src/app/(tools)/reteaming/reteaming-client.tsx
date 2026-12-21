@@ -263,6 +263,7 @@ export function ReteamingClient() {
       toolId="reteaming"
       title="Reteaming"
       description="A team change planned: who moves, a checklist and how the teams settle."
+      nextStep={{ preview: example }}
     >
       <OnSearchParams onChange={openFromUrl} />
       {!hydrated ? (

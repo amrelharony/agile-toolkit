@@ -633,6 +633,7 @@ export function LiberatingStructuresClient() {
       title="Liberating Structures & Workshops"
       description="Liberating Structures and four other workshop formats. Filter by people, purpose, Scrum event, timing and source, open a card for the question to ask and its steps, and run them on the step timer, then capture what the room says."
       category="Workshops & Facilitation"
+      nextStep={{ preview: hasExampleItems(favorites.filter(Boolean)) || hasExampleItems(heads) }}
     >
       <OnSearchParams onChange={openFromUrl} />
       <ActionRow>

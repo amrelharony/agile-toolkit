@@ -674,7 +674,12 @@ export function TeamTopologiesClient() {
   };
 
   return (
-    <ToolPageWrapper toolId="team-topologies" title={TITLE} description={DESCRIPTION}>
+    <ToolPageWrapper
+      toolId="team-topologies"
+      title={TITLE}
+      description={DESCRIPTION}
+      nextStep={{ preview: example }}
+    >
       <OnSearchParams onChange={onQuery} />
 
       <ActionRow>

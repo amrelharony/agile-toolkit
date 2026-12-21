@@ -274,6 +274,7 @@ export function SmNotebookClient() {
       title="Scrum Master Notebook"
       description="Your own notes on the team, with patterns over the weeks."
       category="Coaching & 1:1 Frameworks"
+      nextStep={{ preview: hasExampleItems(notes) }}
     >
       <div className="space-y-6">
         {hasExampleItems(notes) && <ExampleNotice onClear={clearExample} />}

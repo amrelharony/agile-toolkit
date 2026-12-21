@@ -651,6 +651,7 @@ export function TrainingPlannerClient() {
       toolId="training-planner"
       title="Training Planner"
       description="Plan training in the 4Cs: connect, learn the idea, practise it, wrap up, each part timed and run on a step timer."
+      nextStep={{ preview: hasExampleItems(plans) }}
     >
       <OnSearchParams onChange={onQuery} />
       {!hydrated ? (

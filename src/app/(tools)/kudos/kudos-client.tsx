@@ -743,6 +743,7 @@ export function KudosClient() {
           : "Thank a colleague with an Agile at Work kudos card, and send it as a link or an image. Nothing is saved unless you keep a copy on this device."
       }
       category="Outcomes & Pulse"
+      nextStep={{ preview }}
     >
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-2 text-xs">
