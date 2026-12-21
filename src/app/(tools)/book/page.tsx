@@ -16,12 +16,13 @@ import { BOOK, BOOK_PATH, bookJsonLd } from "@/lib/book/book";
 import { BOOK_EPISODES } from "@/lib/comics/book-episodes";
 import { COMICS_ROUTE } from "@/lib/comics/entry";
 import { SITE_URL, jsonLdScript } from "@/lib/comics/rights";
+import { AGILE_SERIES_URL, COMMUNITY_URL, SITE_OWNER } from "@/lib/site/owner";
 import { comicMetadata } from "../comics/comic-metadata";
 import { bookArt } from "@/lib/ink/drawings/pages/book";
 
 export const metadata: Metadata = comicMetadata({
-  title: `${BOOK.title} — the book`,
-  description: BOOK.blurb[0],
+  title: `${BOOK.title}, ${BOOK.volume} by ${BOOK.author}`,
+  description: `Explore ${BOOK.author}’s 26 comic stories about teamwork in a Cairo office. Browse the contents of ${BOOK.title}, ${BOOK.volume}, and meet the characters.`,
   canonical: BOOK_PATH,
   image: `${SITE_URL}${BOOK_SHARE_URL}`,
 });
@@ -77,6 +78,12 @@ export default function BookPage() {
               Have the book? Scan the QR code inside it to open the tools for its readers.
             </p>
             <p className="text-sm text-sub">ISBN {BOOK.isbn}</p>
+            <a
+              href={AGILE_SERIES_URL}
+              className="inline-flex min-h-11 items-center text-sm font-medium text-text underline underline-offset-4"
+            >
+              Explore both volumes of Agile at Work
+            </a>
           </div>
         </Card>
 
@@ -109,8 +116,20 @@ export default function BookPage() {
           </h2>
           <Card>
             <CardContent className="space-y-1 p-4 sm:p-6">
-              <p className="font-semibold text-text">{BOOK.author}</p>
+              <a
+                href={SITE_OWNER.url}
+                rel="author"
+                className="inline-flex min-h-11 items-center font-semibold text-text underline underline-offset-4"
+              >
+                {BOOK.author}
+              </a>
               <p className="text-sub">{BOOK.authorBio}</p>
+              <a
+                href={COMMUNITY_URL}
+                className="inline-flex min-h-11 items-center text-sm font-medium text-text underline underline-offset-4"
+              >
+                Read Fintech Bilinguals
+              </a>
             </CardContent>
           </Card>
         </section>

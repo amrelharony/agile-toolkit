@@ -11,9 +11,20 @@ const SITE_URL = "https://agile.amrelharony.com";
 
 /** The site's owner, as the sidebar and the site's metadata name the owner. */
 export const SITE_OWNER = {
-  name: "Amr El Harony",
+  name: "Amr Elharony",
   url: "https://amrelharony.com",
 } as const;
+
+/** Use the portfolio's public identity for the toolkit, book and comic credits. */
+export const SITE_PERSON = {
+  "@type": "Person",
+  "@id": `${SITE_OWNER.url}/#person`,
+  name: SITE_OWNER.name,
+  url: `${SITE_OWNER.url}/`,
+} as const;
+
+export const AGILE_SERIES_URL = `${SITE_OWNER.url}/books#agile-at-work`;
+export const COMMUNITY_URL = "https://blog.amrelharony.com/";
 
 /**
  * The one public contact address: privacy questions, removal requests,

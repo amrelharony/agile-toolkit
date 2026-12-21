@@ -5,6 +5,7 @@
  */
 
 import { COPYRIGHT_NOTICE, SITE_URL } from "@/lib/comics/rights";
+import { AGILE_SERIES_URL, SITE_PERSON } from "@/lib/site/owner";
 import { COVER_SIZE, COVER_URL } from "./art";
 
 export const BOOK_PATH = "/book";
@@ -14,7 +15,7 @@ export const BOOK = {
   /** Under the title on the front cover. */
   subtitle: "26 Stories About Working Better Together",
   volume: "Volume 1",
-  author: "Amr Elharony",
+  author: SITE_PERSON.name,
   /** The back cover's headline. */
   tagline: "Every team has its characters.",
   /** The back cover's two paragraphs. */
@@ -33,18 +34,27 @@ export const BOOK_ISBN_DIGITS = BOOK.isbn.replace(/-/g, "");
 
 /** schema.org Book for /book: what the cover says, and the front cover itself. */
 export function bookJsonLd(): Record<string, unknown> {
-  const author = { "@type": "Person", name: BOOK.author };
+  const url = `${SITE_URL}${BOOK_PATH}`;
   return {
     "@context": "https://schema.org",
     "@type": "Book",
+    "@id": `${url}#book`,
     name: BOOK.title,
     alternativeHeadline: BOOK.subtitle,
     description: BOOK.blurb.join(" "),
-    url: `${SITE_URL}${BOOK_PATH}`,
+    url,
+    position: 1,
+    isPartOf: {
+      "@type": "BookSeries",
+      "@id": AGILE_SERIES_URL,
+      url: AGILE_SERIES_URL,
+      name: BOOK.title,
+      author: SITE_PERSON,
+    },
     isbn: BOOK_ISBN_DIGITS,
     inLanguage: "en",
-    author,
-    copyrightHolder: author,
+    author: SITE_PERSON,
+    copyrightHolder: SITE_PERSON,
     copyrightNotice: COPYRIGHT_NOTICE,
     image: {
       "@type": "ImageObject",

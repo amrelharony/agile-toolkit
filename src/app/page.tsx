@@ -1,6 +1,8 @@
 import { ComicBanner } from "@/components/home/comic-banner";
 import { HomePage } from "@/components/home/home-page";
 import { listReleasedWeekly } from "@/lib/comics/store";
+import { jsonLdScript, SITE_URL } from "@/lib/comics/rights";
+import { SITE_PERSON } from "@/lib/site/owner";
 import { SECTION_ART } from "@/lib/ink/drawings/sections";
 import type { StorySummary } from "@/lib/comics/types";
 
@@ -26,6 +28,25 @@ async function latestStory(): Promise<StorySummary | null> {
  */
 export default async function Home() {
   return (
-    <HomePage comicBanner={<ComicBanner latest={await latestStory()} />} sectionArt={SECTION_ART} />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: jsonLdScript({
+            "@context": "https://schema.org",
+            "@type": "WebSite",
+            "@id": `${SITE_URL}/#website`,
+            url: `${SITE_URL}/`,
+            name: "Agile Toolkit",
+            author: SITE_PERSON,
+            inLanguage: "en",
+          }),
+        }}
+      />
+      <HomePage
+        comicBanner={<ComicBanner latest={await latestStory()} />}
+        sectionArt={SECTION_ART}
+      />
+    </>
   );
 }

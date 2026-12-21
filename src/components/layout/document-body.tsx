@@ -1,0 +1,30 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { InkDefs } from "@/components/ink/ink-defs";
+import { ServiceWorker } from "@/components/pwa/service-worker";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { NotifyProvider } from "@/lib/notify/provider";
+import { AppShell } from "./app-shell";
+import { AppToaster } from "./app-toaster";
+import { ThemeRestore } from "./theme-restore";
+
+/**
+ * One client entry for the shared UI. A separate entry per provider made
+ * Next serialize the layout's chunk list six times in every route payload.
+ * Server-rendered pages still pass through unchanged as children.
+ */
+export function DocumentBody({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <InkDefs />
+      <TooltipProvider>
+        <AppShell>{children}</AppShell>
+        <AppToaster />
+        <NotifyProvider />
+      </TooltipProvider>
+      <ServiceWorker />
+      <ThemeRestore />
+    </>
+  );
+}
