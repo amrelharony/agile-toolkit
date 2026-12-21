@@ -204,8 +204,9 @@ function rankedActionIds(text: string): string[] {
 /**
  * One action as an OpenAI function tool, as the visitor route keeps it: the
  * description is cut here with the server's own cut (cutToolDescription), so
- * the model sees the same tool as when the whole description was sent, and a
- * long description no longer counts against the route's body cap. The
+ * the model sees the same tool as when the whole description was sent, and the
+ * part of a long description past the cut no longer counts against the
+ * route's body cap. The
  * route's 48 KiB limit on all the tools together stays on the server: which
  * tools it may leave out depends on what the history calls.
  */

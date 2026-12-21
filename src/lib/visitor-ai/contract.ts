@@ -47,9 +47,10 @@ export const VISITOR_LIMITS = {
 /**
  * A tool's description as the model sees it: its first
  * VISITOR_LIMITS.toolDescriptionChars characters. The browser cuts with it
- * before sending (lib/agent/visitor-tools.ts), so a long description never
- * counts against the route's body cap, and the server cuts with it again on
- * whatever arrives (lib/visitor-ai/request.ts), so both cut the same way.
+ * before sending (lib/agent/visitor-tools.ts), so the part of a long
+ * description past the cut never counts against the route's body cap, and the
+ * server cuts with it again on whatever arrives (lib/visitor-ai/request.ts),
+ * so both cut the same way.
  */
 export function cutToolDescription(description: string): string {
   return description.slice(0, VISITOR_LIMITS.toolDescriptionChars);

@@ -166,7 +166,7 @@ describe("buildVisitorTurnTools on the real registry", () => {
     expect(offered).toContain("workspace_retro_board_list");
   });
 
-  it("sends each description already cut as the visitor route cuts it, so a long one adds nothing to the body", () => {
+  it("sends each description already cut as the visitor route cuts it, so a long one adds no more than the cut to the body", () => {
     const text = "how many cards are on the board?";
     const tools = buildVisitorTurnTools(text, [user(text, "latest")], "retro");
     const { toolDescriptionChars } = VISITOR_LIMITS;
