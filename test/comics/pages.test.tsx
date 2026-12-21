@@ -1066,6 +1066,17 @@ describe("the story reader", () => {
     expect(script!.innerHTML).not.toContain("1536.webp");
   });
 
+  it("keeps draft edit dates out of the public ComicStory metadata", async () => {
+    const releaseAt = "2026-12-20T07:00:00+00:00";
+    h.story = { ...STORY, releaseAt, updatedAt: "2026-11-10T20:02:19.512958+00:00" };
+    render(await ComicStoryPage(params(30)));
+    const script = document.querySelector('script[type="application/ld+json"]');
+    expect(JSON.parse(script!.innerHTML)).toMatchObject({
+      datePublished: releaseAt,
+      dateModified: releaseAt,
+    });
+  });
+
   it("describes the story in structured data by its field note's first sentence", async () => {
     h.story = { ...EDITION, lesson: "Name one owner.  The rest of the note stays on the page." };
     render(await ComicStoryPage(params(31)));
