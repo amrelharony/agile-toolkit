@@ -135,10 +135,12 @@ describe("structured data", () => {
       .map(([file]) => file)
       .sort();
 
-  it("stays on the comic's stories and the book: no tool page carries any", () => {
+  it("allows only the homepage, book, gallery and comic stories, never individual tools", () => {
     expect(filesWith(/application\/ld\+json/)).toEqual([
       "src/app/(tools)/book/page.tsx",
       "src/app/(tools)/comics/ep/[n]/page.tsx",
+      "src/app/(tools)/comics/page.tsx",
+      "src/app/page.tsx",
     ]);
   });
 

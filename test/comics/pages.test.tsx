@@ -1452,6 +1452,27 @@ describe("the gallery", () => {
     ];
   });
 
+  it("credits Amr and links only released weekly stories at their public addresses", async () => {
+    render(await ComicsPage());
+    const script = document.querySelector('script[type="application/ld+json"]');
+    const collection = JSON.parse(script!.textContent!);
+    const url = "https://agile.amrelharony.com/comics";
+    expect(collection).toMatchObject({
+      "@type": "CollectionPage",
+      "@id": `${url}#collection`,
+      url,
+      author: { "@id": "https://amrelharony.com/#person", name: "Amr Elharony" },
+      isPartOf: { "@id": "https://agile.amrelharony.com/#website" },
+    });
+    expect(collection.hasPart).toEqual(
+      h.summaries.map(({ ep, title }) => ({
+        "@type": "ComicStory",
+        name: title,
+        url: `${url}?ep=${ep}`,
+      }))
+    );
+  });
+
   it("leads with this week's story and lists the rest newest first", async () => {
     render(await ComicsPage());
     expect(screen.getByRole("heading", { level: 2, name: "Newest story" })).toBeTruthy();
