@@ -410,7 +410,7 @@ export const GUIDES: ToolGuide[] = [
       "Under New control, enter the Control ID (e.g. CC6.1 or A.9.4.2), Framework, Title, Owner and Initial status, then click Add control.",
       "Add evidence links to each control: policies, tickets, screenshots, logs or runbooks that show it working.",
       "Move the status from Not Started through In Progress to Implemented, then to Verified once someone has checked the evidence.",
-      "Use the Compliance dashboard for progress per framework, and Open gaps for what's left.",
+      "Use the Compliance dashboard for progress per framework, and Open gaps for what's left. Verified with evidence counts the Verified controls that have evidence attached.",
       "Review monthly: refresh stale evidence and follow up with owners of open gaps.",
     ],
     tips: [

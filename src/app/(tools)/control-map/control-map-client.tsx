@@ -86,11 +86,23 @@ const STATUS_OPTIONS: { value: Status; label: string }[] = [
   { value: "verified", label: "Verified" },
 ];
 
-/** One line under a done control. Verified has passed audit; Implemented is waiting for it. */
-const STATUS_NOTE: Partial<Record<Status, string>> = {
-  implemented: "Implemented & ready for audit review.",
-  verified: "Verified: audited, evidence checked.",
-};
+/**
+ * One line under a done control. Implemented is waiting for audit; Verified
+ * has passed it. The status menu sets Verified on its own, so a Verified
+ * control says "evidence checked" only when it has evidence attached, and
+ * says plainly that it has none otherwise.
+ */
+function statusNote(
+  c: Pick<Control, "status" | "evidenceLinks">
+): { text: string; className: string } | null {
+  if (c.status === "implemented") {
+    return { text: "Implemented & ready for audit review.", className: "text-success" };
+  }
+  if (c.status !== "verified") return null;
+  return c.evidenceLinks.length > 0
+    ? { text: "Verified: audited, evidence checked.", className: "text-success" }
+    : { text: "Marked verified, no evidence attached.", className: "text-warning" };
+}
 
 /* ── Local draft hook ───────────────────────────────────────────────────── */
 
@@ -206,6 +218,8 @@ function ControlRow({
     });
     logUpdate(c.id, ["evidenceLinks"]);
   };
+
+  const note = statusNote(c);
 
   return (
     <Card className="bg-surface border-border">
@@ -324,9 +338,7 @@ function ControlRow({
             </Button>
           </div>
         </div>
-        {STATUS_NOTE[c.status] && (
-          <div className="text-xs text-success">{STATUS_NOTE[c.status]}</div>
-        )}
+        {note && <div className={`text-xs ${note.className}`}>{note.text}</div>}
       </CardContent>
     </Card>
   );
@@ -403,6 +415,15 @@ export function ControlMapClient() {
     [state.controls]
   );
   const pctVerified = totalControls === 0 ? 0 : (verifiedCount / totalControls) * 100;
+  // Verified is a menu pick, not a check: this counts the Verified controls
+  // that also have evidence attached, so a bare Verified shows on the
+  // "Verified with evidence" tile. Open gaps still counts only Not started
+  // and In progress.
+  const verifiedWithEvidence = useMemo(
+    () =>
+      state.controls.filter((c) => c.status === "verified" && c.evidenceLinks.length > 0).length,
+    [state.controls]
+  );
 
   const evidenceCount = useMemo(
     () => state.controls.reduce((acc, c) => acc + c.evidenceLinks.length, 0),
@@ -514,7 +535,7 @@ export function ControlMapClient() {
         />
       </ActionRow>
 
-      <KpiGrid cols={4}>
+      <KpiGrid cols={5}>
         <StatCard
           variant="compact"
           icon={ShieldCheck}
@@ -527,6 +548,13 @@ export function ControlMapClient() {
           label="% verified"
           value={`${pctVerified.toFixed(0)}%`}
           tone={pctVerified >= 80 ? "success" : pctVerified >= 50 ? "warning" : "default"}
+        />
+        <StatCard
+          variant="compact"
+          label="Verified with evidence"
+          value={verifiedWithEvidence}
+          hint={`of ${verifiedCount} verified`}
+          tone={verifiedWithEvidence < verifiedCount ? "warning" : "default"}
         />
         <StatCard
           variant="compact"

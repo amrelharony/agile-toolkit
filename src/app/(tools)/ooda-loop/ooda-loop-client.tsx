@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Activity, Plus, Trash2, CheckCircle2 } from "lucide-react";
+import { Activity, Plus, Trash2, CheckCircle2, RotateCcw } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -16,6 +16,7 @@ import { generateOodaPrompts } from "@/lib/ai-prompts/ooda-loop";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { OODA_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
+import { formatDate } from "@/lib/utils/formatters";
 
 /**
  * Per-stage textarea with a local string draft so typing doesn't fire
@@ -99,8 +100,19 @@ export function OodaLoopClient() {
     log(OODA_ACTIONS.STAGE_UPDATED, { id: c.id, field });
   }
 
+  /** The cycle as stored now, not as this render's closure saw it. */
+  const storedCycle = (c: OODACycle) =>
+    (useWorkspaceStore.getState().oodaCycles ?? []).find((x) => x.id === c.id) ?? c;
+
+  /** The tick and Reopen share one id per cycle (one shows at a time), so focus can stay put. */
+  const closeButtonId = (c: OODACycle) => `${uid}-${c.id}-close`;
+  const refocus = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.focus());
+
+  // Completing a cycle with blank stages stays allowed (an abandoned
+  // cycle is closed this way, as the agent's complete_cycle documents),
+  // so the card says it's completed in words and Reopen takes it back.
   function complete(c: OODACycle) {
-    const next: OODACycle = { ...c, completedAt: new Date().toISOString() };
+    const next: OODACycle = { ...storedCycle(c), completedAt: new Date().toISOString() };
     upsert(next);
     log(OODA_ACTIONS.CYCLE_COMPLETED, { topic: c.topic });
     emitSignal({
@@ -109,6 +121,18 @@ export function OodaLoopClient() {
       toolId: "ooda-loop",
       payload: next,
     });
+    refocus(closeButtonId(c));
+  }
+
+  /** Back to active: completedAt goes, the stage texts stay. */
+  function reopen(c: OODACycle) {
+    const current = storedCycle(c);
+    if (!current.completedAt) return;
+    const { completedAt: _completedAt, ...rest } = current;
+    void _completedAt;
+    upsert(rest);
+    log(OODA_ACTIONS.CYCLE_REOPENED, { id: c.id, topic: c.topic });
+    refocus(closeButtonId(c));
   }
 
   const workspace = useWorkspaceStore(
@@ -202,8 +226,27 @@ export function OodaLoopClient() {
                         <span className="text-xs text-sub font-mono">
                           {(c.startedAt ?? "").slice(0, 16).replace("T", " ")}
                         </span>
-                        {!c.completedAt && (
+                        {c.completedAt ? (
+                          <>
+                            <span className="rounded border border-success/40 px-1.5 py-0.5 text-xs font-medium text-success">
+                              Completed {formatDate(c.completedAt)}
+                            </span>
+                            <Button
+                              id={closeButtonId(c)}
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => reopen(c)}
+                              aria-label={`Reopen cycle: ${c.topic}`}
+                              className="min-touch-coarse h-7 gap-1 px-2 text-xs text-sub hover:text-text"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                              Reopen
+                            </Button>
+                          </>
+                        ) : (
                           <button
+                            id={closeButtonId(c)}
                             type="button"
                             onClick={() => complete(c)}
                             aria-label={`Mark cycle complete: ${c.topic}`}
