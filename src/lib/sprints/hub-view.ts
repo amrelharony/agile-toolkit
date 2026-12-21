@@ -338,11 +338,18 @@ export type SprintToolId =
  * sprint with its completed points (its `sprintSample`: the shared
  * `velocity` with no window), not the latest three the averages use, and
  * forecasts from MIN_SAMPLE.forecast of them; below that it asks for more.
+ * When every sampled sprint delivered 0 it shows no forecast at all
+ * ("no-progress"), so the line doesn't say ready then. Blocks that hang on
+ * the release's scope (none set, beyond the cap) can't be known here.
  */
 function releasePlannerLine(sprints: readonly Sprint[]): string {
-  const sampled = velocity(sprints, { window: Number.POSITIVE_INFINITY }).count;
+  const sample = velocity(sprints, { window: Number.POSITIVE_INFINITY });
+  const sampled = sample.count;
   const more = needMore(sampled, "forecast");
-  if (more === 0) return `Ready to forecast from ${sampled} completed sprints`;
+  if (more === 0)
+    return sample.points.every((p) => p === 0)
+      ? `All ${sampled} completed sprints delivered 0 points: nothing to forecast from yet`
+      : `Ready to forecast from ${sampled} completed sprints`;
   if (sampled === 0) return `Close ${MIN_SAMPLE.forecast} sprints with their points to forecast`;
   return more === 1
     ? "Close 1 more sprint with its points to forecast"

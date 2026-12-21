@@ -166,6 +166,22 @@ describe("the Release Planner card", () => {
     expect(cases.map(line)).toEqual(expected);
   });
 
+  it("says there's nothing to forecast from while every sprint it samples delivered 0", () => {
+    // Fix-up round 1 note: with 4 or more sampled sprints that all
+    // delivered 0, the line said "Ready to forecast" while the planner
+    // blocks with "no-progress" and shows no forecast rows.
+    const zeros = (n: number): Sprint[] => closed(n).map((s) => ({ ...s, pointsCompleted: 0 }));
+    const oneDelivered = zeros(5).map((s, i) => (i === 4 ? { ...s, pointsCompleted: 20 } : s));
+    const cases = [zeros(3), zeros(4), zeros(5), oneDelivered].map((s) => [...s, ...others]);
+    expect(cases.map((s) => line(s).startsWith("Ready"))).toEqual(cases.map(plannerForecasts));
+    expect(cases.map(line)).toEqual([
+      "Close 1 more sprint with its points to forecast",
+      "All 4 completed sprints delivered 0 points: nothing to forecast from yet",
+      "All 5 completed sprints delivered 0 points: nothing to forecast from yet",
+      "Ready to forecast from 5 completed sprints",
+    ]);
+  });
+
   it("counts the same from the completed sprints alone", () => {
     const sprints = [...closed(6), ...others];
     expect(line(completedSprints(sprints))).toBe(line(sprints));
