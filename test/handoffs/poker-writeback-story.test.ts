@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Story } from "@/lib/stores/workspace-types";
-import { takeQueuedStories, writeBackPokerEstimate } from "@/lib/handoffs/poker-writeback";
+import {
+  POINTS_HINT,
+  takeQueuedStories,
+  writeBackPokerEstimate,
+} from "@/lib/handoffs/poker-writeback";
 import {
   POKER_LOG_ID,
   STORY_QUEUE_TOOL,
@@ -56,9 +60,44 @@ describe("poker write-back to stories", () => {
     expect(result.written).toBe(false);
     // The page tells the host the story still needs points: it has left the queue.
     expect(result.reason).toBe("not-points");
+    // It had none, so it keeps none: the page says it still needs some.
+    expect(result.keptPoints).toBeUndefined();
     expect(ws().stories[0].points).toBeUndefined();
     expect(log()?.estimates[0]?.finalEstimate).toBe("M");
     expect(log()?.queue ?? []).toHaveLength(0);
+  });
+
+  it("says a story that already has points keeps them, when the value isn't points", () => {
+    // Sized while it waited in the queue (a round without a meeting can run
+    // for weeks), or queued by an agent: a size agreed now leaves its points
+    // as they are, and the page says so rather than that it needs some.
+    const sessionStoryId = queueAndTake();
+    useWorkspaceStore.setState({ stories: [{ ...ws().stories[0], points: 5 }] });
+    const result = writeBackPokerEstimate({ sessionStoryId, value: "M", scaleType: "tshirt" });
+    expect(result).toMatchObject({ written: false, reason: "not-points", keptPoints: 5 });
+    expect(ws().stories[0].points).toBe(5);
+    expect(log()?.estimates[0]?.finalEstimate).toBe("M");
+  });
+
+  it("takes a plain number like 0.5 as points, not a ½ card: the page's hint says which", () => {
+    // A custom deck can hold "½". It isn't written, and the page says points
+    // take a plain number, like 3 or 0.5: a "0.5" card is written.
+    const half = queueAndTake();
+    expect(
+      writeBackPokerEstimate({ sessionStoryId: half, value: "½", scaleType: "custom" })
+    ).toMatchObject({ written: false, reason: "not-points" });
+    expect(ws().stories[0].points).toBeUndefined();
+    expect(POINTS_HINT).toBe("A story's points take a plain number, like 3 or 0.5.");
+    for (const [value, points] of [
+      ["0.5", 0.5],
+      ["3", 3],
+    ] as const) {
+      const sessionStoryId = queueAndTake();
+      expect(writeBackPokerEstimate({ sessionStoryId, value, scaleType: "custom" }).written).toBe(
+        true
+      );
+      expect(ws().stories[0].points).toBe(points);
+    }
   });
 
   it("writes nothing when the story is gone, but still logs the estimate and clears the queue", () => {

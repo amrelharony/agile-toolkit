@@ -407,11 +407,21 @@ describe("accepting an estimate after Reveal", () => {
     });
   });
 
-  /** A revealed round whose one story came from the queue, both replies on `card`. */
-  function queuedRound(storyId: string, title: string, card: string, deck = FIB) {
+  /**
+   * A revealed round whose one story came from the queue, both replies on
+   * `card`. Its scale is Fibonacci for the default deck and T-Shirt for any
+   * other, unless `scaleType` says (a custom deck needs "custom").
+   */
+  function queuedRound(
+    storyId: string,
+    title: string,
+    card: string,
+    deck = FIB,
+    scaleType = deck === FIB ? "fibonacci" : "tshirt"
+  ) {
     return round({
       status: "revealed",
-      scaleType: deck === FIB ? "fibonacci" : "tshirt",
+      scaleType,
       deck: [...deck],
       stories: [{ id: storyId, title }],
       replies: [
@@ -437,8 +447,56 @@ describe("accepting an estimate after Reveal", () => {
     expect(ws().stories[0].points).toBeUndefined();
     expect(queue()).toEqual([]);
     expect(article().textContent).toContain(
-      "Agreed M for “Refund”, which still needs points: only a number can become them."
+      "Agreed M for “Refund”, which still needs points. A story's points take a plain number, like 3 or 0.5."
     );
+  });
+
+  it("says a size agreed for a queued story that already has points keeps them", () => {
+    useWorkspaceStore.setState({
+      stories: [{ id: "st-refund", title: "Refund", status: "todo", sprintId: "sp1" }],
+    });
+    const q = pokerQueueRoute.send(storyQueueSource({ id: "st-refund", title: "Refund" }));
+    const [taken] = takeQueuedStoriesById([q]);
+    const TSHIRT = ["XS", "S", "M", "L", "XL", "XXL", "?"];
+    // Sized elsewhere while the round ran.
+    useWorkspaceStore.setState({
+      stories: [{ ...ws().stories[0], points: 5 }],
+      pokerAsyncRounds: [queuedRound(taken.id, "Refund", "M", TSHIRT)],
+    });
+    render(<AsyncRoundsPanel hostName="Priya" />);
+    fireEvent.click(within(article()).getByRole("button", { name: "Accept M" }));
+
+    expect(ws().stories[0].points).toBe(5);
+    expect(queue()).toEqual([]);
+    expect(article().textContent).toContain(
+      "Agreed M for “Refund”, which keeps its 5 points. A story's points take a plain number, like 3 or 0.5."
+    );
+    expect(article().textContent).not.toContain("still needs points");
+  });
+
+  it("says how to write a ½ card from a custom deck as points, not that only a number can be", () => {
+    useWorkspaceStore.setState({
+      stories: [{ id: "st-refund", title: "Refund", status: "todo", sprintId: "sp1" }],
+    });
+    const q = pokerQueueRoute.send(storyQueueSource({ id: "st-refund", title: "Refund" }));
+    const [taken] = takeQueuedStoriesById([q]);
+    useWorkspaceStore.setState({
+      pokerAsyncRounds: [queuedRound(taken.id, "Refund", "½", ["½", "1", "2", "3", "?"], "custom")],
+    });
+    render(<AsyncRoundsPanel hostName="Priya" />);
+    expect(article().textContent).toContain("Custom deck");
+    fireEvent.click(within(article()).getByRole("button", { name: "Accept ½" }));
+
+    expect(ws().stories[0].points).toBeUndefined();
+    expect(
+      ws()
+        .pokerEstimationLogs?.find((d) => d.id === POKER_LOG_ID)
+        ?.estimates?.find((e) => e.storyTitle === "Refund")
+    ).toMatchObject({ finalEstimate: "½", scaleType: "custom" });
+    expect(article().textContent).toContain(
+      "Agreed ½ for “Refund”, which still needs points. A story's points take a plain number, like 3 or 0.5."
+    );
+    expect(article().textContent).not.toContain("only a number");
   });
 
   it("says nothing was saved for a queued card deleted before Accept", () => {

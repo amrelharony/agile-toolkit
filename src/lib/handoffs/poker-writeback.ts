@@ -102,13 +102,36 @@ function stampQueued(items: readonly PokerQueueItem[]): QueuedSessionStory[] {
 
 /**
  * Why an accepted estimate didn't land where its story came from:
- * "not-points" (a workspace story takes only a number as its points, so a
- * T-shirt size or word card is only logged), "source-gone" (the card or
- * story was deleted), or "other-tool" (it came from a tool Planning Poker
+ * "not-points" (a workspace story's points take a plain number, like 3 or
+ * 0.5, so a T-shirt size, a word card or a "½" is only logged),
+ * "source-gone" (the card or story was deleted), or "other-tool" (it came
+ * from a tool Planning Poker
  * doesn't write estimates to: only a story-map card or a workspace story
  * takes one; an agent can queue from any tool).
  */
 export type WriteBackMiss = "not-points" | "source-gone" | "other-tool";
+
+/**
+ * A miss, and for "not-points" the points the story already had and keeps
+ * (sized while it waited in the queue, or queued by an agent), so the page
+ * says it keeps them rather than that it still needs some.
+ */
+interface Missed {
+  reason: WriteBackMiss;
+  keptPoints?: number;
+}
+
+/**
+ * What the page adds when a value isn't points. `Number()` reads the value,
+ * so "3" and "0.5" are points but "½", "M", "?" and "∞" aren't: "½" is a
+ * number to a person, hence the example of how to write it.
+ */
+export const POINTS_HINT = "A story's points take a plain number, like 3 or 0.5.";
+
+/** The points a story kept, as the page names them: "1 point", "5 points". */
+export function keptPointsLabel(points: number): string {
+  return `${points} ${points === 1 ? "point" : "points"}`;
+}
 
 /** Set `estimate` on a story-map card. False when the card is gone. */
 function setStoryMapEstimate(cardId: string, estimate: string): boolean {
@@ -139,15 +162,21 @@ function setStoryMapEstimate(cardId: string, estimate: string): boolean {
 
 /**
  * Set `points` on a workspace story (Sprint Planning queues these). Only a
- * numeric estimate can become points; a T-shirt size is logged but not
- * written. Why not, when it isn't: the story is gone, or the value isn't a
- * number.
+ * plain number (`POINTS_HINT`) can become points; a T-shirt size or "½" is
+ * logged but not written. Why not, when it isn't: the story is gone, or the
+ * value isn't a plain number (with the points the story had, if any, which
+ * it keeps).
  */
-function setStoryPoints(storyId: string, estimate: string): WriteBackMiss | undefined {
+function setStoryPoints(storyId: string, estimate: string): Missed | undefined {
   const story = useWorkspaceStore.getState().stories.find((st) => st.id === storyId);
-  if (!story) return "source-gone";
+  if (!story) return { reason: "source-gone" };
   const n = Number(estimate);
-  if (!Number.isFinite(n) || n < 0) return "not-points";
+  if (!Number.isFinite(n) || n < 0) {
+    const had = story.points;
+    return typeof had === "number" && Number.isFinite(had)
+      ? { reason: "not-points", keptPoints: had }
+      : { reason: "not-points" };
+  }
   useWorkspaceStore.getState().upsertStory({ ...story, points: n });
   return undefined;
 }
@@ -171,6 +200,11 @@ export interface WriteBackResult {
    * the queue.
    */
   reason?: WriteBackMiss;
+  /**
+   * With "not-points": the points the workspace story already had, which it
+   * keeps. Absent when it has none (it still needs some).
+   */
+  keptPoints?: number;
 }
 
 /**
@@ -193,14 +227,14 @@ export function writeBackPokerEstimate({
   const item = currentPokerLog()?.queue?.find((q) => q.sessionStoryId === sessionStoryId);
   if (!item) return none;
 
-  const missed: WriteBackMiss | undefined =
+  const missed: Missed | undefined =
     item.sourceRef.tool === "story-mapper"
       ? setStoryMapEstimate(item.sourceRef.id, estimate)
         ? undefined
-        : "source-gone"
+        : { reason: "source-gone" }
       : item.sourceRef.tool === "story"
         ? setStoryPoints(item.sourceRef.id, estimate)
-        : "other-tool";
+        : { reason: "other-tool" };
 
   const logged: PokerEstimate = {
     id: item.id,
@@ -218,5 +252,5 @@ export function writeBackPokerEstimate({
     estimates: [...(doc.estimates ?? []).filter((e) => e.id !== item.id), logged],
     queue: (doc.queue ?? []).filter((q) => q.id !== item.id),
   }));
-  return missed ? { item, written: false, reason: missed } : { item, written: true };
+  return missed ? { item, written: false, ...missed } : { item, written: true };
 }

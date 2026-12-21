@@ -42,7 +42,13 @@ export function addReplyToRound(
 }
 
 export type AcceptResult =
-  | { via: "queue"; written: boolean; title: string; reason?: WriteBackMiss }
+  | {
+      via: "queue";
+      written: boolean;
+      title: string;
+      reason?: WriteBackMiss;
+      keptPoints?: number;
+    }
   | { via: "backlog"; created: boolean };
 
 /**
@@ -50,7 +56,8 @@ export type AcceptResult =
  * queue (its id is a queue item's stamped sessionStoryId) has the estimate
  * written back to where it came from, as a live session does (`reason` says
  * why not, when it wasn't: a size that isn't points, a source gone, or a
- * tool Poker doesn't write to). A
+ * tool Poker doesn't write to; `keptPoints`, the points a story given a
+ * size already had and keeps). A
  * typed story is saved to the backlog with its points (`agreeTypedStory`),
  * with Undo. Either way the round keeps the agreed card.
  */
@@ -64,7 +71,7 @@ export function acceptAsyncEstimate(
   if (!round || round.status === "closed") return null;
   const queued = (currentPokerLog()?.queue ?? []).some((q) => q.sessionStoryId === story.id);
   if (queued) {
-    const { item, written, reason } = writeBackPokerEstimate({
+    const { item, written, reason, keptPoints } = writeBackPokerEstimate({
       sessionStoryId: story.id,
       value,
       scaleType: round.scaleType,
@@ -76,6 +83,7 @@ export function acceptAsyncEstimate(
       written,
       title: item?.title ?? story.title,
       ...(reason ? { reason } : {}),
+      ...(keptPoints !== undefined ? { keptPoints } : {}),
     };
   }
   return { via: "backlog", ...agreeTypedStory(roundId, story, value) };

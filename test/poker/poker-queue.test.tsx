@@ -217,7 +217,30 @@ describe("Planning Poker lobby queue", () => {
     expect(h.warning).toEqual([
       {
         message: "Agreed M: “Refund” still needs points",
-        opts: { description: "Only a number can become a story's points." },
+        opts: { description: "A story's points take a plain number, like 3 or 0.5." },
+      },
+    ]);
+  });
+
+  it("says a size accepted for a story that already has points keeps them, not that it needs some", () => {
+    useWorkspaceStore.setState({
+      stories: [{ id: "st-refund", title: "Refund", status: "todo", sprintId: "sp1" }],
+    });
+    pokerQueueRoute.send(storyQueueSource({ id: "st-refund", title: "Refund" }));
+    render(<PlanningPokerClient />);
+    fireEvent.click(screen.getByRole("button", { name: "T-Shirt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start with the queue" }));
+    // Sized elsewhere while it waited in the queue.
+    act(() => useWorkspaceStore.setState({ stories: [{ ...ws().stories[0], points: 1 }] }));
+
+    voteRevealAccept("M");
+    expect(ws().stories[0].points).toBe(1);
+    expect(queue()).toEqual([]);
+    expect(h.success).toEqual([]);
+    expect(h.warning).toEqual([
+      {
+        message: "Agreed M: “Refund” keeps its 1 point",
+        opts: { description: "A story's points take a plain number, like 3 or 0.5." },
       },
     ]);
   });

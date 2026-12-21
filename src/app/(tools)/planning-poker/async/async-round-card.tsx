@@ -29,6 +29,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PokerAsyncRound } from "@/lib/stores/workspace-types";
 import { PLANNING_POKER_ACTIONS } from "@/lib/history/event-actions";
+import { POINTS_HINT, keptPointsLabel } from "@/lib/handoffs/poker-writeback";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import type { ConsensusLevel } from "@/lib/estimation/consensus";
@@ -71,14 +72,19 @@ type Log = (action: string, payload?: Record<string, unknown>) => void;
  * The status line after Accept. A queue story's estimate goes back where it
  * came from; when it can't (a size isn't points, the card or story is gone,
  * or it came from a tool Poker doesn't write to), the line says so, since
- * the story has left the queue all the same.
+ * the story has left the queue all the same. A story given a size keeps the
+ * points it already has, if any.
  */
 function acceptedLine(done: AcceptResult, value: string, storyTitle: string): string {
   if (done.via === "queue") {
     const name = shortTitle(done.title);
     if (done.written) return `Saved ${value} on “${name}” where it came from.`;
     if (done.reason === "not-points") {
-      return `Agreed ${value} for “${name}”, which still needs points: only a number can become them.`;
+      const points =
+        done.keptPoints === undefined
+          ? "still needs points"
+          : `keeps its ${keptPointsLabel(done.keptPoints)}`;
+      return `Agreed ${value} for “${name}”, which ${points}. ${POINTS_HINT}`;
     }
     if (done.reason === "source-gone") {
       return `Agreed ${value} for “${name}”, but it's gone, so nothing was saved where it came from.`;

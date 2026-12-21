@@ -17,6 +17,8 @@ import { withRefinedPutBack } from "@/lib/sprints/story-status";
 import { toast } from "@/lib/utils/toast";
 import { POKER_LOG_ID, STORY_QUEUE_TOOL } from "@/lib/handoffs/targets/poker-queue";
 import {
+  POINTS_HINT,
+  keptPointsLabel,
   pendingQueueItems,
   takeQueuedStories,
   writeBackPokerEstimate,
@@ -396,7 +398,7 @@ export function PlanningPokerClient() {
   // any other story is ignored.
   const handleEstimateAccepted = (storyId: string, value: string, votes: string[]) => {
     if (!session) return;
-    const { item, written, reason } = writeBackPokerEstimate({
+    const { item, written, reason, keptPoints } = writeBackPokerEstimate({
       sessionStoryId: storyId,
       value,
       scaleType: session.scaleType,
@@ -413,15 +415,19 @@ export function PlanningPokerClient() {
       });
     } else if (item && reason) {
       // Not written back, though the story has left the queue: say why. A
-      // T-shirt size or word card can't be a story's points; a card or story
-      // deleted meanwhile has nowhere to take it; a story an agent queued
-      // from another tool may still be there, but Poker can't write to it.
+      // T-shirt size or word card can't be a story's points (a story sized
+      // meanwhile keeps the points it has; one with none still needs some);
+      // a card or story deleted meanwhile has nowhere to take it; a story an
+      // agent queued from another tool may still be there, but Poker can't
+      // write to it.
       const name = `“${shortName(item.title)}”`;
       const [message, description] =
         reason === "not-points"
           ? [
-              `Agreed ${value}: ${name} still needs points`,
-              "Only a number can become a story's points.",
+              keptPoints === undefined
+                ? `Agreed ${value}: ${name} still needs points`
+                : `Agreed ${value}: ${name} keeps its ${keptPointsLabel(keptPoints)}`,
+              POINTS_HINT,
             ]
           : reason === "source-gone"
             ? [`Agreed ${value}, but ${name} is gone`, "Nothing was saved where it came from."]
