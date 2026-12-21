@@ -994,6 +994,12 @@ describe("the story reader", () => {
     const script = document.querySelector('script[type="application/ld+json"]');
     const data = JSON.parse(script!.innerHTML);
     expect(data["@type"]).toBe("ComicStory");
+    expect(data["@id"]).toBe("https://agile.amrelharony.com/comics?ep=30#story");
+    expect(data.isPartOf["@id"]).toBe("https://agile.amrelharony.com/comics#collection");
+    expect(screen.getByRole("link", { name: "Agile at Work, Volume 1" })).toHaveAttribute(
+      "href",
+      "/book"
+    );
     expect(data.author["@id"]).toBe("https://amrelharony.com/#person");
     expect(data.url).toBe("https://agile.amrelharony.com/comics?ep=30");
     expect(data.image).toHaveLength(2);
@@ -1467,6 +1473,7 @@ describe("the gallery", () => {
     expect(collection.hasPart).toEqual(
       h.summaries.map(({ ep, title }) => ({
         "@type": "ComicStory",
+        "@id": `${url}?ep=${ep}#story`,
         name: title,
         url: `${url}?ep=${ep}`,
       }))
@@ -1659,6 +1666,10 @@ describe("the gallery", () => {
       expect(cardTitles()).toEqual(Array.from({ length: 24 }, (_, i) => `Story ${55 - i}`));
       const more = screen.getByRole("button", { name: "Show more stories" });
       expect(more).toHaveAccessibleDescription("5 more");
+      const links = document.querySelectorAll("details a[href^='/comics?ep=']");
+      expect(Array.from(links, (link) => link.getAttribute("href"))).toEqual(
+        [31, 30, 29, 28, 27].map((ep) => "/comics?ep=" + ep)
+      );
 
       fireEvent.click(more);
       const titles = cardTitles();

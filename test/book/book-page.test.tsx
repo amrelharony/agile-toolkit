@@ -44,7 +44,9 @@ describe("/book", () => {
     expect(screen.getByRole("heading", { name: "Every team has its characters." })).toBeTruthy();
     for (const paragraph of BOOK.blurb) expect(screen.getByText(paragraph)).toBeTruthy();
     expect(screen.getByText(BOOK.authorBio)).toBeTruthy();
-    expect(screen.getByText("ISBN 978-977-95-9064-6")).toBeTruthy();
+    expect(
+      screen.getByText("Print ISBN 978-977-95-9064-6 · Kindle ISBN 9789779590653")
+    ).toBeTruthy();
   });
 
   it("shows the front cover first, at the size the screen needs", () => {
@@ -98,7 +100,7 @@ describe("/book", () => {
     );
     expect(screen.getByRole("link", { name: "Read Fintech Bilinguals" })).toHaveAttribute(
       "href",
-      "https://blog.amrelharony.com/"
+      "https://fintechbilinguals.amrelharony.com/"
     );
     expect(metadata.title).toBe("Agile at Work, Volume 1 by Amr Elharony");
   });
@@ -127,7 +129,20 @@ describe("/book", () => {
       author: { "@type": "Person", "@id": "https://amrelharony.com/#person", name: "Amr Elharony" },
       image: { contentUrl: `https://agile.amrelharony.com${COVER_URL}` },
     });
-    expect(data.workExample).not.toHaveProperty("isbn");
+    expect(data.workExample.isbn).toBe("9789779590653");
+    expect(data.isPartOf.hasPart[1]).toMatchObject({
+      "@id": "https://amrelharony.com/books#agile-volume-2",
+      alternativeHeadline: "Who Invited AI to the Standup?",
+      position: 2,
+    });
+    expect(screen.getByRole("link", { name: /Explore Volume 2/ })).toHaveAttribute(
+      "href",
+      data.isPartOf.hasPart[1].url
+    );
+    expect(screen.getByRole("link", { name: /Amr’s talks/ })).toHaveAttribute(
+      "href",
+      "https://amrelharony.com/speaking#sessions"
+    );
   });
 
   it("has its own address, share image and no-AI tag", () => {

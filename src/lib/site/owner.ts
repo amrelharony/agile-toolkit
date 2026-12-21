@@ -24,7 +24,11 @@ export const SITE_PERSON = {
 } as const;
 
 export const AGILE_SERIES_URL = `${SITE_OWNER.url}/books#agile-at-work`;
-export const COMMUNITY_URL = "https://blog.amrelharony.com/";
+export const AGILE_VOLUME_TWO_URL = `${SITE_OWNER.url}/books#agile-volume-2`;
+export const COMMUNITY_URL = "https://fintechbilinguals.amrelharony.com/";
+export const PODCAST_URL = `${COMMUNITY_URL}#podcast`;
+export const SPEAKING_URL = `${SITE_OWNER.url}/speaking#sessions`;
+export const BANKING_BOOKS_URL = "https://bilingualexecutive.amrelharony.com/";
 
 /**
  * The one public contact address: privacy questions, removal requests,

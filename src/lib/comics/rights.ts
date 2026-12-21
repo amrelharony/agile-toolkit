@@ -5,7 +5,7 @@
 
 import { SITE_PERSON } from "@/lib/site/owner";
 import { storyDescription } from "./describe";
-import { comicHref } from "./entry";
+import { COMICS_ROUTE, comicHref } from "./entry";
 import { panelImageUrl } from "./images";
 import type { Story } from "./types";
 
@@ -29,6 +29,14 @@ export function storyJsonLd(story: Story): Record<string, unknown> {
   return {
     "@context": "https://schema.org",
     "@type": "ComicStory",
+    "@id": `${SITE_URL}${comicHref(story.ep)}#story`,
+    isPartOf: {
+      "@type": "CollectionPage",
+      "@id": `${SITE_URL}${COMICS_ROUTE}#collection`,
+      name: "Agile at Work",
+      url: `${SITE_URL}${COMICS_ROUTE}`,
+    },
+    inLanguage: "en",
     name: story.title,
     ...(description ? { description } : {}),
     url: `${SITE_URL}${comicHref(story.ep)}`,
