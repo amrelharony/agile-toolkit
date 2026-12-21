@@ -257,8 +257,11 @@ async function storePage(request, copy, savedAt) {
  * saved again moves to the end of that list, so the older copy would be the
  * one given, and its time would keep its week of files. So once a copy is
  * stored, the page's copies saved before it under other queries go, with
- * their times. One with a time no earlier than this copy's (saved meanwhile,
- * or under a clock set back) stays.
+ * their times. So does one whose time is later than now: only a clock that
+ * ran ahead saved it then, and it would stay the copy offline gives, and
+ * the one a link finds too old to trust, until the clock caught up. A copy
+ * saved between this copy's time and now, by a save that ran beside this
+ * one, stays.
  *
  * The copy at this copy's own address always stays. Cache.put already
  * replaced the one before it, so it is this copy, or another save's of the
@@ -270,7 +273,8 @@ async function dropEarlierCopies(cache, times, request, savedAt) {
   const address = (url) => url.split("#")[0];
   for (const copy of await cache.keys(request, { ignoreSearch: true })) {
     if (address(copy.url) === address(request.url)) continue;
-    if (Math.max(...(await timesOf(times, copy))) < savedAt) {
+    const latest = Math.max(...(await timesOf(times, copy)));
+    if (latest < savedAt || latest > Date.now()) {
       await cache.delete(copy);
       await times.delete(copy);
     }

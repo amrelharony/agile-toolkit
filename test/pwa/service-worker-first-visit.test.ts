@@ -581,6 +581,29 @@ describe("a page saved under more than one query", () => {
     expect(worker.savedPages()).toEqual([at("/rice-scoring")]);
   });
 
+  it("gives offline a link's fresh copy, not one saved while the device's clock was ahead", async () => {
+    const worker = loadWorker();
+    await worker.start();
+    serve(worker, 1);
+    // A share link is opened while the device's clock runs a month ahead...
+    worker.later(30);
+    await worker.load("/rice-scoring?s=a", ["rice-1.js"]);
+    // ...then the clock is put right, and a deploy later an in-app link opens the tool, three times.
+    worker.later(-30);
+    serve(worker, 2);
+
+    expect(
+      await pagesFetched(worker, async () => {
+        for (let visit = 1; visit <= 3; visit++) {
+          await worker.tell(savePage("/rice-scoring", ["rice-2.js"]));
+        }
+      })
+    ).toEqual(["/rice-scoring"]);
+    expect(await worker.offline("/rice-scoring")).toBe("rice-scoring, deploy 2");
+    expect(await worker.offline("/rice-scoring?s=a")).toBe("rice-scoring, deploy 2");
+    expect(worker.savedPages()).toEqual([at("/rice-scoring")]);
+  });
+
   it("lets the week of an earlier copy's files go once a later copy is saved", async () => {
     const worker = loadWorker();
     await worker.start();
