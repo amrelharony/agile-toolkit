@@ -58,8 +58,18 @@ export function nameOf(f: Element): string {
   return `${f.tagName.toLowerCase()} ${name.trim()}`.trim();
 }
 
-/** Disabled itself, or by a disabled fieldset around it. */
-const isDisabled = (f: Element) => f.matches(":disabled, fieldset[disabled] *");
+/**
+ * Disabled itself, or by a disabled fieldset around it. jsdom's :disabled
+ * follows the fieldset rule whole, the first-legend exception included.
+ */
+const isDisabled = (f: Element) => f.matches(":disabled");
+
+/** The names of the fields in `c` that take typing now. */
+export function enabledFields(c: HTMLElement): string[] {
+  return entryFields(c)
+    .filter((f) => !isDisabled(f))
+    .map(nameOf);
+}
 
 const mounted: { root: Root | null; container: HTMLElement }[] = [];
 
