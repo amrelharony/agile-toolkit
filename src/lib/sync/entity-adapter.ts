@@ -72,12 +72,25 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
   private storedBaseline: Map<string, EntityBaselineRow> | null = null;
   /** Tombstones we still need to push. */
   private pendingDeletes = new Set<string>();
+  /** DATA-07: tombstones this tab has pushed, id -> the server's updated_at
+   *  for it, until the entity is pushed live again. A pull leaves a local
+   *  copy alone when the only thing against it is this tab's own tombstone:
+   *  the copy was brought back after the push (an Undo clicked after the
+   *  deletion was sent) and is uploaded again. */
+  private tombstonedHere = new Map<string, string>();
   /** Per-id last-known-server timestamp for LWW on realtime receipt. */
   private remoteUpdatedAt = new Map<string, string>();
   /** Snapshot of which ids existed locally at the time of the last
    *  markDirty. Captured eagerly so a pull that races a local delete
-   *  doesn't lose the deletion intent. (BUG-S7) */
-  private lastSeenLiveIds = new Set<string>();
+   *  doesn't lose the deletion intent. (BUG-S7)
+   *
+   *  DATA-07: it is also taken at registration (the store has loaded its
+   *  cache by then), after every pull and after every realtime row this tab
+   *  applies. It used to be taken only by a local change or a push, so the
+   *  first delete after a page load found it empty and queued no tombstone;
+   *  a pull inside the push debounce then dropped the id from `lastPushed`,
+   *  nothing was sent, and the next pull brought the entity back. */
+  private lastSeenLiveIds: Set<string>;
 
   private dirty = false;
   private suppressLocalChange = false;
@@ -93,6 +106,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     this.getEntities = opts.getEntities;
     this.setEntities = opts.setEntities;
     this.pushIntervalMs = opts.pushIntervalMs ?? 1000;
+    this.lastSeenLiveIds = new Set(opts.getEntities().map((e) => e.id));
   }
 
   get kind(): string {
@@ -120,6 +134,13 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     this.lastSeenLiveIds.forEach((prev) => {
       if (!liveNow.has(prev)) this.pendingDeletes.add(prev);
     });
+    // DATA-07: an id that is live again (Undo inside the debounce) is no
+    // longer being deleted. BUG-S11 cancelled it only when the push ran, so
+    // a pull before that still applied the deletion (BUG-S8's filter), took
+    // the restored entity away again and let the push send its tombstone.
+    this.pendingDeletes.forEach((id) => {
+      if (liveNow.has(id)) this.pendingDeletes.delete(id);
+    });
     this.lastSeenLiveIds = liveNow;
     syncEngine.scheduleFlush(this.id);
   }
@@ -137,6 +158,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
   resetSyncState(): void {
     this.lastPushed.clear();
     this.pendingDeletes.clear();
+    this.tombstonedHere.clear();
     this.remoteUpdatedAt.clear();
     this.lastSeenLiveIds = new Set();
     this.dirty = false;
@@ -231,7 +253,8 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
     }
     // Build a merged view: take the live local entities (so unflushed
     // local writes survive) overlaid with any remote rows that are newer.
-    const localById = new Map(this.getEntities().map((e) => [e.id, e]));
+    const local = this.getEntities();
+    const localById = new Map(local.map((e) => [e.id, e]));
     const merged = new Map<string, T>(localById);
     // Remember each live remote row's serialisation — the lastPushed rebuild
     // below must be seeded from what the SERVER holds, not from the merged
@@ -243,6 +266,20 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
         remoteJsonById.set(row.entity_id, JSON.stringify(row.payload));
       }
       if (row.deleted) {
+        // DATA-07: this tab's own tombstone, for an entity it holds again
+        // (an Undo clicked after the deletion was sent). The push removed the
+        // id from lastPushed, so the check below took the tombstone for
+        // someone else's and removed the restored copy for good. Keep it; the
+        // lastPushed rebuild below re-arms the push that uploads it. A later
+        // tombstone (another device's) is still honoured.
+        const ownAt = this.tombstonedHere.get(row.entity_id);
+        if (
+          ownAt !== undefined &&
+          localById.has(row.entity_id) &&
+          compareIso(row.updated_at, ownAt) <= 0
+        ) {
+          continue;
+        }
         // Honour remote deletion only if our local copy isn't newer
         // (we tracked local writes via lastPushed.updatedAt).
         const lastPushed = this.lastPushed.get(row.entity_id);
@@ -293,6 +330,9 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
           // pushed (which will then advance lastPushed).
           continue;
         }
+        // DATA-11: the server holds this very copy, perhaps with its keys in
+        // jsonb's order. Keep the local object, so nothing is written for it.
+        if (sameEntityJson(remoteJsonById.get(row.entity_id), localJson)) continue;
       }
       merged.set(row.entity_id, row.payload as T);
     }
@@ -306,7 +346,20 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
         merged.delete(id);
       });
     }
-    this.applyRemote(Array.from(merged.values()));
+    // DATA-11: write only when the merge changed something. Every focus, tab
+    // return and realtime reconnect pulls every collection (about 150), and
+    // each pull used to write its slice back even when nothing differed:
+    // a store notification, and a serialisation of the whole persisted
+    // workspace into localStorage, per collection. `merged` starts as the
+    // local objects, in their order, so an unchanged view is the same
+    // objects in the same order.
+    const next = Array.from(merged.values());
+    if (next.length !== local.length || next.some((e, i) => e !== local[i])) {
+      this.applyRemote(next);
+    }
+    // DATA-07: what this tab now holds is the view a later delete is told
+    // apart from (see lastSeenLiveIds).
+    this.lastSeenLiveIds = new Set(merged.keys());
     // After a successful pull, rebuild lastPushed against the merged view
     // so the next push diff is accurate.
     //
@@ -468,6 +521,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
               updatedAt: row.updated_at,
             });
             this.remoteUpdatedAt.set(row.entity_id, row.updated_at);
+            this.tombstonedHere.delete(row.entity_id);
           }
         }
       }
@@ -492,6 +546,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
           this.lastPushed.delete(row.entity_id);
           this.storedBaseline?.delete(row.entity_id);
           this.remoteUpdatedAt.set(row.entity_id, row.updated_at);
+          this.tombstonedHere.set(row.entity_id, row.updated_at);
         }
         // BUG-S12 (cont.): only remove the ids this batch actually sent — a
         // markDirty during the RPC awaits may have queued NEW deletions that
@@ -533,6 +588,7 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       if (current.some((e) => e.id === entityId)) {
         this.applyRemote(current.filter((e) => e.id !== entityId));
       }
+      this.lastSeenLiveIds.delete(entityId);
       this.lastPushed.delete(entityId);
       this.storedBaseline?.delete(entityId);
       this.remoteUpdatedAt.delete(entityId);
@@ -573,10 +629,14 @@ class EntitySyncAdapter<T extends { id: string }> implements SyncAdapter {
       }
     }
     this.applyRemote(next);
+    // DATA-07: an entity another device created here is one a later delete
+    // must be caught for, like any other (see lastSeenLiveIds).
     if (row.deleted) {
+      this.lastSeenLiveIds.delete(entityId);
       this.lastPushed.delete(entityId);
       this.storedBaseline?.delete(entityId);
     } else {
+      this.lastSeenLiveIds.add(entityId);
       this.lastPushed.set(entityId, { json: JSON.stringify(row.payload), updatedAt });
     }
     // DATA-05: the applied row is what the server holds now. Without this,
