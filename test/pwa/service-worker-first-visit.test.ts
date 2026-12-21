@@ -541,6 +541,8 @@ describe("a page saved under more than one query", () => {
     await worker.load("/rice-scoring?s=b", ["rice-1.js"]);
     await worker.load("/retro", []);
     await worker.load("/comics?ep=5", []);
+    // Each comic is a page of its own, so a later episode leaves the earlier one.
+    worker.later(1);
     await worker.load("/comics?ep=6", []);
     // A deploy later, the first share link is opened again.
     worker.later(1);
