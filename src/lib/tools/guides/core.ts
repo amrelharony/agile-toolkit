@@ -135,7 +135,7 @@ export const CORE_GUIDES: ToolGuide[] = [
     steps: [
       "Pick the sprint under Goal for. One goal per sprint.",
       "Business Objective: write the outcome you want for users or the business, not a list of tasks.",
-      "Sprint Goal: write the one sentence. The SMART badges show whether it reads as Specific, Measurable, Achievable, Relevant and Time-bound.",
+      "Sprint Goal: write the one sentence. The badges check it is Specific, Measurable, Concise (20–300 characters) and Time-bound, with an objective linked. Whether it's achievable and relevant is the team's call.",
       "Acceptance Criteria: click Add criterion for each thing you'll check at the review, and tick the ones that serve the goal.",
       "Key Results: link the OKRs this sprint moves forward, or set them up in the OKR Tracker first.",
       "Check the Preview, then plan the sprint around the goal in Sprint Planning.",

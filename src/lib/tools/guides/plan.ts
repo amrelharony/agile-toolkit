@@ -18,7 +18,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Pick the sprint, or click New sprint. With no sprint yet, click Create the sprint, or See an example plan, which saves nothing.",
-      "Under 1. Capacity and commitment, read Team capacity (from the Capacity Planner), Recent velocity and the forecast. Leave Commit to blank for the suggested points, or type your own.",
+      "Under 1. Capacity and commitment, read Team capacity (from the Capacity Planner), Recent velocity and the forecast. Leave Capacity target blank for the suggestion, or type your own.",
       "Under 2. Sprint goal, write one sentence the team can say yes or no to at the review, or word it in the Sprint Goal Builder.",
       "Under 3. Stories, settle anything Left over from a closed sprint: Carry over moves the unfinished stories in, Back to the backlog returns them.",
       "From the last retro lists its open actions and the open impediments. Add to this sprint makes one a story, with Undo; a retro action closes when its story is done.",
@@ -26,12 +26,12 @@ export const GUIDES: ToolGuide[] = [
       "Import from Jira (CSV) adds a Jira Cloud CSV export's issues to the backlog, after a preview. Importing it again updates points only.",
       "Type points in a story's row, or click Estimate N in Planning Poker to queue the unsized ones. Details holds a story's acceptance criteria, notes, ticket key and link.",
       "The bin on a row deletes the story, with Undo. In a running sprint a story can only leave the sprint. Done stories stay, and so does one a started sprint counted.",
-      "Under 4. Commit, read the warnings, then click Start the sprint (Update the commitment once it runs). The Sprint Cockpit opens on it.",
+      "Under 4. Commit, read the warnings, then click Commit N points and start; N is the stories' points. The Sprint Cockpit opens on it.",
     ],
     tips: [
       "Commit to the goal, not the list: a sprint with every story done but the goal missed is not a success.",
       "The suggestion scales velocity by the share of a normal sprint the team has, so holidays and days off lower it.",
-      "A warning shows when the stories are more than 10% over the points you commit to, or some aren't sized or refined.",
+      "A warning shows when the stories are more than 10% over the capacity target, or some aren't sized or refined.",
     ],
     timebox: "Up to two hours for a two-week sprint, less with a refined backlog.",
   },
