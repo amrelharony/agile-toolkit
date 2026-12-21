@@ -650,4 +650,20 @@ describe("the service worker keeps one copy of a page saved under other queries"
       expect(await nameOf(worker.offline("/rare-tool").answer)).toBe(`fresh ${first}`);
     }
   );
+
+  it("drops the earlier copy before trimming to 60, so no other page goes in its place", async () => {
+    const worker = loadWorker();
+    await worker.online("/page-0").done();
+    await worker.online("/rare-tool?s=a").done();
+    for (let i = 1; i <= 58; i++) await worker.online(`/page-${i}`).done();
+    expect(worker.saved(PAGES)).toHaveLength(60);
+    worker.later(1);
+    await worker.online("/rare-tool?s=b").done();
+
+    const pages = worker.saved(PAGES);
+    expect(pages).toHaveLength(60);
+    expect(pages).toContain(`${ORIGIN}/page-0`);
+    expect(pages).not.toContain(`${ORIGIN}/rare-tool?s=a`);
+    expect(pages).toContain(`${ORIGIN}/rare-tool?s=b`);
+  });
 });
