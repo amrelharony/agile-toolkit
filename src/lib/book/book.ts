@@ -5,10 +5,12 @@
  */
 
 import { COPYRIGHT_NOTICE, SITE_URL } from "@/lib/comics/rights";
-import { AGILE_SERIES_URL, SITE_PERSON } from "@/lib/site/owner";
+import { AGILE_SERIES_URL, AGILE_VOLUME_TWO_URL, SITE_PERSON } from "@/lib/site/owner";
 import { COVER_SIZE, COVER_URL } from "./art";
 
 export const BOOK_PATH = "/book";
+export const KINDLE_ISBN = "9789779590653";
+export const KINDLE_URL = "https://www.amazon.com/dp/B0HWR9FNDK";
 
 export const BOOK = {
   title: "Agile at Work",
@@ -50,8 +52,30 @@ export function bookJsonLd(): Record<string, unknown> {
       url: AGILE_SERIES_URL,
       name: BOOK.title,
       author: SITE_PERSON,
+      hasPart: [
+        { "@id": `${url}#book` },
+        {
+          "@type": "Book",
+          "@id": AGILE_VOLUME_TWO_URL,
+          url: AGILE_VOLUME_TWO_URL,
+          name: BOOK.title,
+          alternativeHeadline: "Who Invited AI to the Standup?",
+          position: 2,
+          author: SITE_PERSON,
+        },
+      ],
     },
     isbn: BOOK_ISBN_DIGITS,
+    // The Kindle edition has its own listing. Keep the print and digital ISBNs separate.
+    workExample: {
+      "@type": "Book",
+      name: BOOK.title,
+      author: SITE_PERSON,
+      bookEdition: "Kindle",
+      isbn: KINDLE_ISBN,
+      bookFormat: "https://schema.org/EBook",
+      url: KINDLE_URL,
+    },
     inLanguage: "en",
     author: SITE_PERSON,
     copyrightHolder: SITE_PERSON,

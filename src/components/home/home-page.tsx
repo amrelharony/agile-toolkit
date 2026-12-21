@@ -15,7 +15,14 @@ import { ToolSections } from "@/components/home/tool-sections";
 import { LoadingSprints } from "@/components/sprints/start";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { PRIVACY_PATH, PRIVACY_TITLE } from "@/lib/site/owner";
+import {
+  BANKING_BOOKS_URL,
+  PODCAST_URL,
+  PRIVACY_PATH,
+  PRIVACY_TITLE,
+  SITE_PERSON,
+  SPEAKING_URL,
+} from "@/lib/site/owner";
 import { cn } from "@/lib/utils";
 
 // Both need this browser's workspace, so neither is in the server HTML: the
@@ -63,8 +70,15 @@ export function HomePage({
             Agile <em>Toolkit</em>
           </h1>
           <p className="toolkit-lead">
-            {toolCount} interactive tools for Scrum masters and agile teams. Plan a sprint, estimate
-            together or run a retrospective.
+            {toolCount} interactive tools for Scrum masters and agile teams by{" "}
+            <a
+              href={SITE_PERSON.url}
+              rel="author"
+              className="text-text underline underline-offset-4"
+            >
+              {SITE_PERSON.name}
+            </a>
+            . Plan a sprint, estimate together or run a retrospective.
           </p>
         </div>
         <InkArt
@@ -151,6 +165,49 @@ export function HomePage({
             sit on the shelf, off the home page and the sidebar.
           </p>
         )}
+      </section>
+      <section
+        aria-labelledby="toolkit-author"
+        className="max-w-3xl space-y-3 border-t border-border pt-6"
+      >
+        <h2 id="toolkit-author" className="font-display text-xl font-semibold text-text">
+          Behind Agile Toolkit
+        </h2>
+        <p className="text-sub">
+          I’m Amr Elharony, a Scrum Master in Cairo. I write{" "}
+          <Link href="/book" className="text-text underline underline-offset-4">
+            Agile at Work
+          </Link>{" "}
+          about the conversations teams find hard to have. For your next retrospective, pick a{" "}
+          <Link href="/comics" className="text-text underline underline-offset-4">
+            workplace comic
+          </Link>
+          , ask where your team has seen the same problem and record one change on the{" "}
+          <Link href="/retro" className="text-text underline underline-offset-4">
+            Retro Board
+          </Link>
+          .
+        </p>
+        <div className="flex flex-wrap gap-x-5 text-sm font-medium text-accent">
+          <a
+            className="inline-flex min-h-11 items-center underline underline-offset-4"
+            href={BANKING_BOOKS_URL}
+          >
+            Books on banking and AI
+          </a>
+          <a
+            className="inline-flex min-h-11 items-center underline underline-offset-4"
+            href={PODCAST_URL}
+          >
+            Fintech Bilinguals podcast
+          </a>
+          <a
+            className="inline-flex min-h-11 items-center underline underline-offset-4"
+            href={SPEAKING_URL}
+          >
+            Amr’s panels and talks
+          </a>
+        </div>
       </section>
     </div>
   );

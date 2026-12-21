@@ -90,6 +90,7 @@ export function llmsTxt(): string {
     `> Free tools for Scrum Masters and agile teams, by ${SITE_OWNER.name}. Plan sprints, run the Daily Scrum and retrospectives, estimate work and review delivery charts and team health in your browser.`,
     "",
     `Site: ${SITE_URL}`,
+    `Creator: ${SITE_OWNER.name} (${SITE_OWNER.url}/)`,
     "",
     "## Limits",
     "",
