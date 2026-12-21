@@ -441,6 +441,29 @@ describe("accepting an estimate after Reveal", () => {
     );
   });
 
+  it("says a size agreed for a queued story that already has points keeps them", () => {
+    useWorkspaceStore.setState({
+      stories: [{ id: "st-refund", title: "Refund", status: "todo", sprintId: "sp1" }],
+    });
+    const q = pokerQueueRoute.send(storyQueueSource({ id: "st-refund", title: "Refund" }));
+    const [taken] = takeQueuedStoriesById([q]);
+    const TSHIRT = ["XS", "S", "M", "L", "XL", "XXL", "?"];
+    // Sized elsewhere while the round ran.
+    useWorkspaceStore.setState({
+      stories: [{ ...ws().stories[0], points: 5 }],
+      pokerAsyncRounds: [queuedRound(taken.id, "Refund", "M", TSHIRT)],
+    });
+    render(<AsyncRoundsPanel hostName="Priya" />);
+    fireEvent.click(within(article()).getByRole("button", { name: "Accept M" }));
+
+    expect(ws().stories[0].points).toBe(5);
+    expect(queue()).toEqual([]);
+    expect(article().textContent).toContain(
+      "Agreed M for “Refund”, which keeps its 5 points: only a number can become them."
+    );
+    expect(article().textContent).not.toContain("still needs points");
+  });
+
   it("says nothing was saved for a queued card deleted before Accept", () => {
     const q = queueCard("c1", "Search products");
     const [taken] = takeQueuedStoriesById([q]);
