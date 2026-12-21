@@ -54,6 +54,10 @@ describe("/book", () => {
     expect(cover.getAttribute("srcset")).toContain(`${COVER_SMALL_URL} 540w`);
     expect(cover).toHaveAttribute("fetchpriority", "high");
     expect(cover).not.toHaveAttribute("loading", "lazy");
+    expect(screen.getByRole("link", { name: "View full cover" })).toHaveAttribute(
+      "href",
+      COVER_URL
+    );
   });
 
   it("lists all 26 episodes with the page each starts on, and links to none", () => {

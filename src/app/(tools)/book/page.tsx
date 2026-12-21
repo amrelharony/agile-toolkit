@@ -19,6 +19,7 @@ import { SITE_URL, jsonLdScript } from "@/lib/comics/rights";
 import { AGILE_SERIES_URL, COMMUNITY_URL, SITE_OWNER } from "@/lib/site/owner";
 import { comicMetadata } from "../comics/comic-metadata";
 import { bookArt } from "@/lib/ink/drawings/pages/book";
+import { BookPreview } from "./book-preview";
 
 export const metadata: Metadata = comicMetadata({
   title: `${BOOK.title}, ${BOOK.volume} by ${BOOK.author}`,
@@ -46,19 +47,24 @@ export default function BookPage() {
       />
       <div className="toolkit-book space-y-6">
         <Card className="grid overflow-hidden md:grid-cols-[minmax(0,22rem)_1fr]">
-          {/* Plain <img>: the cover is already sized, at two widths. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={COVER_URL}
-            srcSet={`${COVER_SMALL_URL} ${COVER_SMALL_SIZE}w, ${COVER_URL} ${COVER_SIZE}w`}
-            sizes="(min-width: 768px) 22rem, 100vw"
-            width={COVER_SIZE}
-            height={COVER_SIZE}
-            alt="The front cover: Amr at work in a Cairo office with three of his colleagues"
-            fetchPriority="high"
-            decoding="async"
-            className="h-auto w-full bg-surface"
-          />
+          <div className="min-w-0">
+            {/* Plain <img>: the cover is already sized, at two widths. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={COVER_URL}
+              srcSet={`${COVER_SMALL_URL} ${COVER_SMALL_SIZE}w, ${COVER_URL} ${COVER_SIZE}w`}
+              sizes="(min-width: 768px) 22rem, 100vw"
+              width={COVER_SIZE}
+              height={COVER_SIZE}
+              alt="The front cover: Amr at work in a Cairo office with three of his colleagues"
+              fetchPriority="high"
+              decoding="async"
+              className="h-auto w-full bg-surface"
+            />
+            <div className="flex justify-center px-4 pt-4 md:pb-4">
+              <BookPreview />
+            </div>
+          </div>
           <div className="space-y-3 p-4 sm:p-6">
             <Eyebrow>{BOOK.volume}</Eyebrow>
             <h2 className="font-display text-xl font-semibold text-text">{BOOK.tagline}</h2>
