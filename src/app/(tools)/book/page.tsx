@@ -45,7 +45,7 @@ export default function BookPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdScript(bookJsonLd()) }}
       />
-      <div className="space-y-6">
+      <div className="toolkit-book space-y-6">
         <Card className="grid overflow-hidden md:grid-cols-[minmax(0,22rem)_1fr]">
           {/* Plain <img>: the cover is already sized, at two widths. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -63,17 +63,25 @@ export default function BookPage() {
           <div className="space-y-3 p-4 sm:p-6">
             <Eyebrow>{BOOK.volume}</Eyebrow>
             <h2 className="font-display text-xl font-semibold text-text">{BOOK.tagline}</h2>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <Button asChild>
+                <Link href={COMICS_ROUTE}>
+                  Read the comics
+                  <ArrowRight aria-hidden="true" />
+                </Link>
+              </Button>
+              <a
+                className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline underline-offset-4"
+                href="#contents-heading"
+              >
+                Contents
+              </a>
+            </div>
             {BOOK.blurb.map((paragraph) => (
               <p key={paragraph} className="text-sub">
                 {paragraph}
               </p>
             ))}
-            <Button asChild variant="toolkit">
-              <Link href={COMICS_ROUTE}>
-                Read the comics
-                <ArrowRight aria-hidden="true" />
-              </Link>
-            </Button>
             <p className="text-sm text-sub">
               Have the book? Scan the QR code inside it to open the tools for its readers.
             </p>
@@ -88,7 +96,11 @@ export default function BookPage() {
         </Card>
 
         <section aria-labelledby="contents-heading" className="space-y-3">
-          <h2 id="contents-heading" className="font-display text-lg font-semibold text-text">
+          <h2
+            id="contents-heading"
+            tabIndex={-1}
+            className="scroll-mt-20 font-display text-lg font-semibold text-text"
+          >
             Inside the book
           </h2>
           <Card>

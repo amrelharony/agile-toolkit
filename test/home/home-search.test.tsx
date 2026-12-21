@@ -80,3 +80,33 @@ describe("HomeSearch, a tool named outright", () => {
     expect(links[0]).not.toHaveAccessibleName(/More tools/);
   });
 });
+
+// Enter on the field opens the first listed tool, and the count line counts
+// what is listed: both must follow the tool named outright, even when it
+// comes off the "More tools" shelf to the top of the list.
+describe("HomeSearch, Enter and the count with a tool named outright", () => {
+  it("opens a shelved tool named outright on Enter", () => {
+    render(<HomeSearch />);
+    search("SPACE Pulse");
+    const opened: string[] = [];
+    const record = (e: MouseEvent) => {
+      const link = (e.target as HTMLElement).closest("a");
+      if (link) opened.push(link.getAttribute("href") ?? "");
+      e.preventDefault();
+    };
+    document.addEventListener("click", record, true);
+    try {
+      fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter" });
+    } finally {
+      document.removeEventListener("click", record, true);
+    }
+    expect(opened).toEqual([getToolById("space-pulse")!.path]);
+  });
+
+  it.each(["SPACE Pulse", "space pulse survey"])("counts every tool listed for %j", (query) => {
+    render(<HomeSearch />);
+    const region = search(query);
+    const line = within(region).getByText(/^\d+ match(es)? shown/);
+    expect(Number(/^\d+/.exec(line.textContent ?? "")![0])).toBe(toolLinks(region).length);
+  });
+});

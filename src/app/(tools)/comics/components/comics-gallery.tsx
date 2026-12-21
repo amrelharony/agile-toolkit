@@ -199,7 +199,7 @@ function BookIndex({ episodes }: { episodes: readonly IndexEpisode[] }) {
                 <Link
                   href={comicHref(e.ep)}
                   prefetch={false}
-                  className="block h-full overflow-hidden rounded-lg border-2 border-border bg-card hover:border-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  className="block h-full overflow-hidden rounded-xl border border-[var(--rule)] bg-card hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   <BookCover cover={e.cover} />
                   <span className="flex items-start gap-2 p-2 text-sm sm:p-3">
@@ -389,7 +389,7 @@ export function ComicsGallery({
       description="Workplace comics by Amr Elharony"
     >
       <VisitRecorder path="/comics" />
-      <div className="space-y-6">
+      <div className="toolkit-gallery space-y-6">
         {latest ? (
           <ThisWeek story={latest} />
         ) : (

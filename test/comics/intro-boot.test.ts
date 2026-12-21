@@ -372,7 +372,11 @@ describe("ending an intro", () => {
 describe("where it runs", () => {
   it("is inlined in <head> by the root layout, after the theme", () => {
     const layout = readFileSync(path.join(process.cwd(), "src/app/layout.tsx"), "utf8");
-    expect(layout).toMatch(/<head>\s*<DocumentBoot \/>\s*<\/head>/);
+    // The shared stylesheet follows the blocking boot scripts. Keep the
+    // theme and intro first so both are ready before any stylesheet paints.
+    const head = layout.match(/<head>([\s\S]*?)<\/head>/)?.[1];
+    expect(head).toMatch(/^\s*<DocumentBoot\s*\/>/);
+    expect(layout.match(/<DocumentBoot\s*\/>/g)).toHaveLength(1);
     expect(renderToStaticMarkup(createElement(DocumentBoot))).toBe(
       `<script>${THEME_BOOT_SCRIPT}</script><script>${INTRO_BOOT_SCRIPT}</script>`
     );
