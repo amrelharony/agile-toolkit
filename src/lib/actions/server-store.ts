@@ -591,7 +591,11 @@ export async function serverDeleteEntity(userId: string, kind: string, id: strin
   if (error) throw error;
 }
 
-/** Upsert many entities in one network round-trip. */
+/**
+ * Upsert many entities: outside an MCP write unit in one network
+ * round-trip; inside one they are kept like any write and saved when the
+ * handler returns, one row at a time (see commitPending).
+ */
 export async function serverBulkUpsertEntities<T extends { id: string }>(
   userId: string,
   kind: string,
