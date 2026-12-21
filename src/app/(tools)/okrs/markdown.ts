@@ -146,22 +146,28 @@ function latestWhere(kr: KeyResult, keep: (c: KeyResultCheckIn) => boolean) {
  * - its latest check-in by `quarterEnd`, its quarter's last day: where an
  *   ended quarter closed (progressTrend as of that day), which a check-in
  *   dated later doesn't move;
- * - when the verdict reads a trend (`before` isn't null), its latest scored
- *   check-in, and its latest scored by `before`, the day of the verdict's
- *   reading before (confidenceTrend's last day but one), with their
- *   confidence: so the copy's trend has the same last two days and the
- *   same mean on the earlier one ("down from 8 since 3 Oct").
- * With no reading before, the verdict gives only the confidence now, which
- * the key result's own confidence carries, so no check-in goes for its
- * score; the latest scored one keeps its confidence (the key result's)
- * when it goes as one of the others. A confidence none of these reads is
- * left out.
+ * - when the verdict reads a trend (`before` isn't null, the day of its
+ *   reading before: confidenceTrend's last day but one) and the key
+ *   result was scored on or after that day, its latest scored check-in and
+ *   its latest scored by `before`, with their confidence: so the copy's
+ *   trend has the same last two days and the same mean on the earlier one
+ *   ("down from 8 since 3 Oct").
+ * A key result last scored before `before` already had the score it has
+ * now on that day, and still has it on the last: its own confidence, which
+ * the link carries, gives the copy both (confidenceTrend counts a score
+ * with no dated check-in on every day), so no check-in goes for its trend.
+ * Nor does any when the verdict has no reading before: it gives only the
+ * confidence now. The latest scored check-in keeps its confidence (the key
+ * result's) when it goes as one of the others. A confidence none of these
+ * reads is left out.
  */
 function sharedCheckIns(kr: KeyResult, quarterEnd: string | null, before: string | null) {
   const scored = (c: KeyResultCheckIn) => isConfidence(c.confidence);
   const latestScored = latestWhere(kr, scored);
   const trendReads =
-    before === null ? [] : [latestScored, latestWhere(kr, (c) => scored(c) && c.date <= before)];
+    before === null || latestScored === null || latestScored.date < before
+      ? []
+      : [latestScored, latestWhere(kr, (c) => scored(c) && c.date <= before)];
   const withConfidence = new Set([latestScored, ...trendReads]);
   const kept = new Set([
     lastCheckIn(kr),

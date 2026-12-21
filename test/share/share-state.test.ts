@@ -385,6 +385,78 @@ describe("an OKR share link's copy", () => {
       /2026-04-10|on leave|Store feature/
     );
   });
+
+  it("carries no scored check-in for a key result whose score hasn't moved since the reading before", () => {
+    // Each verdict reads a trend, but one key result was last scored before
+    // the reading before: it had its score now on that day too, which its
+    // own confidence gives the copy. Its scored check-in is on no page.
+    const NOW = new Date(2026, 10, 3); // 3 Nov 2026
+    const flat: Okr = {
+      id: "o5",
+      objective: "Cut churn",
+      quarter: "2026 Q4",
+      keyResults: [
+        kr("Activation", [ci("2026-10-01", 10, 5, "Pilot only"), ci("2026-10-20", 30)]),
+        kr("Retention", [ci("2026-10-05", 20, 6), ci("2026-10-15", 25, 8)]),
+      ],
+    };
+    const still: Okr = {
+      id: "o6",
+      objective: "Grow repeat orders",
+      quarter: "2026 Q4",
+      keyResults: [
+        kr("Moving", [ci("2026-10-10", 20, 5), ci("2026-10-20", 30, 7)]),
+        kr("Still", [ci("2026-10-03", 42, 8), ci("2026-10-28", 55)]),
+      ],
+    };
+    // 2026 Q3 ended on 30 Sep: Still's 20 Sep check-in is where it closed,
+    // so it goes, with its confidence (the key result's), as that.
+    const ended: Okr = {
+      id: "o7",
+      objective: "Ship the mobile app",
+      quarter: "2026 Q3",
+      keyResults: [
+        kr("Moving", [ci("2026-09-25", 20, 5), ci("2026-10-15", 30, 7)]),
+        kr("Still", [ci("2026-09-02", 10, 6), ci("2026-09-20", 42, 8), ci("2026-10-10", 55)]),
+      ],
+    };
+    const cases: [Okr, RegExp][] = [
+      [flat, /; confidence 6\.5\/10, up from 5\.5 since 5 Oct\.$/],
+      [still, /; confidence 7\.5\/10, up from 6\.5 since 10 Oct\.$/],
+      [ended, /; confidence 7\.5\/10, up from 6\.5 since 25 Sep\.$/],
+    ];
+    for (const [o, confidence] of cases) {
+      expect(okrVerdict(o, NOW)).toMatch(confidence);
+      const [copy] = copyOf([o]);
+      expect(okrVerdict(copy, NOW)).toBe(okrVerdict(o, NOW));
+      expect(okrMarkdown([copy], NOW)).toBe(okrMarkdown([o], NOW));
+    }
+    expect(sent(flat)).toEqual([
+      [{ date: "2026-10-20", value: 30 }],
+      [
+        { date: "2026-10-05", value: 20, confidence: 6 },
+        { date: "2026-10-15", value: 25, confidence: 8 },
+      ],
+    ]);
+    expect(sent(still)[1]).toEqual([{ date: "2026-10-28", value: 55 }]);
+    expect(sent(ended)[1]).toEqual([
+      { date: "2026-09-20", value: 42, confidence: 8 },
+      { date: "2026-10-10", value: 55 },
+    ]);
+    expect(JSON.stringify(viaLink(okrShareState([flat, still, ended])))).not.toMatch(
+      /2026-10-01|2026-10-03|2026-09-02|Pilot only/
+    );
+    // A link made before, which carried Activation's 1 Oct check-in, still
+    // imports, and its copy reads the same.
+    const [madeBefore] = viaLink(okrShareState([flat])) as {
+      keyResults: { checkIns: unknown[] }[];
+    }[];
+    madeBefore.keyResults[0].checkIns.unshift({ date: "2026-10-01", value: 10, confidence: 5 });
+    const [old] = readOkrs([madeBefore])!;
+    expect(old.keyResults[0].checkIns?.map((c) => c.date)).toEqual(["2026-10-01", "2026-10-20"]);
+    expect(okrVerdict(old, NOW)).toBe(okrVerdict(flat, NOW));
+    expect(okrMarkdown([old], NOW)).toBe(okrMarkdown([flat], NOW));
+  });
 });
 
 describe("a story map's share link", () => {
