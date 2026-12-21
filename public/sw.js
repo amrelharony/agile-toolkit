@@ -222,11 +222,38 @@ async function savedCopy(request) {
   return (await cache.match(key, { ignoreSearch })) || (await cache.match(request));
 }
 
+/** Each page's saves still being stored, by pageOf (see storePage). */
+const pageSaves = new Map();
+
 /**
- * Stores a page's copy under its key, with the time it was saved. Outside the
- * comics, the page's copies saved before it under other queries then go.
+ * Stores a page's copy under its key, with the time it was saved, once the
+ * page's saves that began before this one are done. Outside the comics, the
+ * page's copies saved before it under other queries then go.
+ *
+ * A page's saves are stored one at a time, in the order they began. Two tabs
+ * loading one tool, or a link naming a page while its load is still storing
+ * it, start saves that overlap. Stored side by side, an earlier save's copy
+ * could land over a later one's, or between a later one's copy and its drop
+ * of earlier copies, leaving the older copy, or with a third save no copy at
+ * all. In order, the latest copy is the one left. A save whose HTML is slow
+ * to arrive holds back only its own page's later saves, never a response or
+ * another page's save; one that never finishes holds them until the browser
+ * stops the worker, which drops them.
  */
 async function storePage(request, copy, savedAt) {
+  const page = pageOf(request);
+  const save = (pageSaves.get(page) || Promise.resolve()).then(() =>
+    storeCopy(request, copy, savedAt)
+  );
+  const done = save.catch(() => {});
+  pageSaves.set(page, done);
+  done.then(() => {
+    if (pageSaves.get(page) === done) pageSaves.delete(page);
+  });
+  return save;
+}
+
+async function storeCopy(request, copy, savedAt) {
   const { key, ignoreSearch } = pageKey(request);
   const cache = await caches.open(PAGE_CACHE);
   const times = await caches.open(PAGE_TIMES);
@@ -260,14 +287,14 @@ async function storePage(request, copy, savedAt) {
  * their times. So does one whose time is later than now: only a clock that
  * ran ahead saved it then, and it would stay the copy offline gives, and
  * the one a link finds too old to trust, until the clock caught up. A copy
- * saved between this copy's time and now, by a save that ran beside this
- * one, stays.
+ * saved between this copy's time and now stays: this worker stores a page's
+ * saves one at a time, so only another worker's save (the one this worker
+ * replaced, finishing its last saves) can have stored it meanwhile.
  *
  * The copy at this copy's own address always stays. Cache.put already
- * replaced the one before it, so it is this copy, or another save's of the
- * same address: one that started earlier can store its copy and its time
- * after this one's, and is still the page's only copy. The caches tell
- * addresses apart without their fragments, so this does too.
+ * replaced the one before it, so it is this copy, or one such other worker's
+ * save stored over it since. The caches tell addresses apart without their
+ * fragments, so this does too.
  */
 async function dropEarlierCopies(cache, times, request, savedAt) {
   const address = (url) => url.split("#")[0];
@@ -304,7 +331,8 @@ async function handleNavigation(event) {
   if (cacheable(response)) {
     // The time and the copy are taken now, as the HTML starts to arrive and
     // before the page asks for its files: those land in this time's week or a
-    // later one, never an earlier one, however long the HTML takes to store.
+    // later one, never an earlier one, however long the HTML takes to store
+    // or waits for the page's earlier saves.
     // A later week isn't always kept: see "Known limit" under "Static files
     // by week".
     const savedAt = Date.now();
@@ -363,13 +391,13 @@ async function keepPage(event, url, files) {
     return;
   }
   const unsaved = await caches.open(UNSAVED_PAGES);
-  const tried = await unsaved.match(unsavedKey(request));
+  const tried = await unsaved.match(pageOf(request));
   if (tried && recent(Number(await tried.text()))) return;
   // A redirect answers for another page, so it isn't followed, as a page
   // load doesn't follow one through here either; cacheable turns it away.
   const response = await fetch(request, { redirect: "manual" });
   if (!cacheable(response)) {
-    await unsaved.put(unsavedKey(request), new Response(String(Date.now())));
+    await unsaved.put(pageOf(request), new Response(String(Date.now())));
     const keys = await unsaved.keys();
     for (const old of keys.slice(0, Math.max(0, keys.length - MAX_PAGES))) {
       await unsaved.delete(old);
@@ -398,12 +426,17 @@ function recent(time) {
   return time <= now && now - time < REFETCH_MS;
 }
 
-/** What a page whose answer couldn't be saved is remembered under. */
-function unsavedKey(request) {
+/**
+ * Which page a request is for: a comic's key, or elsewhere its address
+ * without the query or fragment. A page whose answer couldn't be saved is
+ * remembered under it, and a page's saves are stored one at a time by it.
+ */
+function pageOf(request) {
   const { key, ignoreSearch } = pageKey(request);
   if (!ignoreSearch) return key;
   const url = new URL(request.url);
   url.search = "";
+  url.hash = "";
   return url.href;
 }
 

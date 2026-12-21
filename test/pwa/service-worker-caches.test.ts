@@ -603,20 +603,25 @@ describe("the service worker keeps one copy of a page saved under other queries"
     expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("fresh /rare-tool?s=a");
   });
 
-  it("keeps a copy saved while an earlier load's copy was still being stored", async () => {
+  it("stores a later load's copy after an earlier load's, which then goes", async () => {
     const worker = loadWorker();
     const store = gate();
     worker.faults.set(`put ${PAGES}`, store.shut);
     const first = worker.online("/rare-tool?s=a");
     await flush();
     worker.faults.delete(`put ${PAGES}`);
-    // Meanwhile another tab loads the page with another query, and saves it later by the clock.
+    // Meanwhile another tab loads the page with another query, later by the clock.
     worker.later(1);
-    await worker.online("/rare-tool?s=b").done();
+    const second = worker.online("/rare-tool?s=b");
+    // It gets its page at once, but its copy waits for the earlier load's.
+    expect(await nameOf(second.answer)).toBe("fresh /rare-tool?s=b");
+    await flush();
+    expect(worker.saved(PAGES)).toEqual([]);
     store.open();
-    await first.done();
+    await Promise.all([first.done(), second.done()]);
 
-    expect(worker.saved(PAGES)).toEqual([`${ORIGIN}/rare-tool?s=b`, `${ORIGIN}/rare-tool?s=a`]);
+    expect(worker.saved(PAGES)).toEqual([`${ORIGIN}/rare-tool?s=b`]);
+    expect(worker.saved(TIMES)).toEqual([`${ORIGIN}/rare-tool?s=b`]);
     expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("fresh /rare-tool?s=b");
   });
 
@@ -624,7 +629,7 @@ describe("the service worker keeps one copy of a page saved under other queries"
     ["the same address", "/rare-tool?s=a", "/rare-tool?s=a"],
     ["the same address with another fragment", "/rare-tool?s=a#one", "/rare-tool?s=a#two"],
   ])(
-    "keeps the page's copy when an earlier save of %s lands after a later one",
+    "keeps the later copy when an earlier save of %s is still being stored",
     async (_, first, second) => {
       const worker = loadWorker();
       const store = gate();
@@ -632,24 +637,67 @@ describe("the service worker keeps one copy of a page saved under other queries"
       const earlier = worker.online(first);
       await flush();
       worker.faults.delete(`put ${PAGES}`);
-      // Meanwhile another tab loads the page at that address and stores its
-      // copy, but looks for earlier copies only once the first tab's copy and
-      // time have landed over it.
-      const look = gate();
-      worker.faults.set(`keys ${PAGES}`, look.shut);
+      // Meanwhile another tab loads the page at that address, from a newer deploy.
       worker.later(0.001);
+      worker.network.mockImplementationOnce(async () => response(`new ${second}`));
       const again = worker.online(second);
       await flush();
       store.open();
-      await flush();
-      worker.faults.delete(`keys ${PAGES}`);
-      look.open();
       await Promise.all([earlier.done(), again.done()]);
 
-      expect(worker.saved(PAGES)).toEqual([`${ORIGIN}${first}`]);
-      expect(await nameOf(worker.offline("/rare-tool").answer)).toBe(`fresh ${first}`);
+      expect(worker.saved(PAGES)).toEqual([`${ORIGIN}${second}`]);
+      expect(await nameOf(worker.offline("/rare-tool").answer)).toBe(`new ${second}`);
     }
   );
+
+  it("keeps the latest copy when three loads of the page overlap, two of them at one address", async () => {
+    const worker = loadWorker();
+    // The first load's copy is slow to store...
+    const firstStore = gate();
+    worker.faults.set(`put ${PAGES}`, firstStore.shut);
+    const first = worker.online("/rare-tool?s=a");
+    await flush();
+    worker.faults.delete(`put ${PAGES}`);
+    // ...and so is a second tab's, under another query...
+    worker.later(0.001);
+    const secondStore = gate();
+    worker.faults.set(`put ${PAGES}`, secondStore.shut);
+    const second = worker.online("/rare-tool?s=b");
+    await flush();
+    worker.faults.delete(`put ${PAGES}`);
+    // ...while the first address is loaded again from a newer deploy, and
+    // that load is slow to look for earlier copies.
+    worker.later(0.001);
+    const look = gate();
+    worker.faults.set(`keys ${PAGES}`, look.shut);
+    worker.network.mockImplementationOnce(async () => response("new /rare-tool?s=a"));
+    const third = worker.online("/rare-tool?s=a");
+    await flush();
+    worker.faults.delete(`keys ${PAGES}`);
+    firstStore.open();
+    await flush();
+    secondStore.open();
+    await flush();
+    look.open();
+    await Promise.all([first.done(), second.done(), third.done()]);
+
+    expect(worker.saved(PAGES)).toEqual([`${ORIGIN}/rare-tool?s=a`]);
+    expect(worker.saved(TIMES)).toEqual([`${ORIGIN}/rare-tool?s=a`]);
+    // Not the offline page's "This page isn't saved on this device".
+    expect(await nameOf(worker.offline("/rare-tool").answer)).toBe("new /rare-tool?s=a");
+  });
+
+  it("stores another page's copy while one page's copy is still being stored", async () => {
+    const worker = loadWorker();
+    worker.faults.set(`put ${PAGES}`, "hang");
+    const stalled = worker.online("/rare-tool");
+    await flush();
+    worker.faults.delete(`put ${PAGES}`);
+    await worker.online("/retro").done();
+
+    expect(worker.saved(PAGES)).toEqual([`${ORIGIN}/retro`]);
+    expect(await settled(stalled.done())).toBe(false);
+  });
 
   it("drops the earlier copy before trimming to 60, so no other page goes in its place", async () => {
     const worker = loadWorker();
