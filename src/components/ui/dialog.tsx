@@ -33,11 +33,12 @@ interface ReturningContentProps extends React.ComponentPropsWithoutRef<
   typeof DialogPrimitive.Content
 > {
   /**
-   * Where focus goes on closing when what opened the dialog has left the page
-   * and wasn't a menu item (those hand focus to their menu's trigger): say a
-   * button in a panel that closed as this dialog opened. Tried in order; the
-   * first that takes focus wins, so one hidden at this screen size is passed
-   * over.
+   * Where focus goes on closing when no opener takes it back: what opened the
+   * dialog has left the page (say a button in a panel that closed as this
+   * dialog opened; an item of a menu that opens from a button hands focus to
+   * that button first), nothing held focus as it opened, or the opener is a
+   * text field on a touch screen. Tried in order; the first that takes focus
+   * wins, so one hidden at this screen size is passed over.
    */
   fallbackFocus?: () => readonly HTMLElement[];
 }
@@ -133,9 +134,11 @@ export function returnFocusTo(candidates: readonly HTMLElement[]): boolean {
  * which would raise the keyboard. This holds for a box with an autoFocus child
  * too (ConfirmDialog's Cancel), as the opener is taken when the box first
  * renders, before that child takes focus. An opener that has left the page by
- * the close can't take focus back: for a menu item its menu's trigger takes
- * it; for anything else (a button in a panel that closed as this box opened) the
- * caller names a place with `fallbackFocus`, or focus stays on <body>.
+ * the close can't take focus back: for an item of a menu that opens from a
+ * button (a dropdown or its submenus, which Radix labels by that button; not a
+ * context menu) the button takes it; otherwise (a button in a panel that
+ * closed as this box opened) the caller names a place with `fallbackFocus`, or
+ * focus stays on <body>.
  */
 const ReturningContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
