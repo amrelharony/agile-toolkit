@@ -994,6 +994,7 @@ describe("the story reader", () => {
     const script = document.querySelector('script[type="application/ld+json"]');
     const data = JSON.parse(script!.innerHTML);
     expect(data["@type"]).toBe("ComicStory");
+    expect(data.author["@id"]).toBe("https://amrelharony.com/#person");
     expect(data.url).toBe("https://agile.amrelharony.com/comics?ep=30");
     expect(data.image).toHaveLength(2);
     expect(data.image[0]).toMatchObject({
