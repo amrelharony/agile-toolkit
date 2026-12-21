@@ -128,6 +128,7 @@ npm run dev
 - **Forgetting `mcpHandler`.** A write action without it silently no-ops for MCP callers (the server-side Zustand singleton is empty). The smoke test catches this.
 - **Schema collisions after dot→underscore munging.** `tool.foo_bar.create` and `tool_foo.bar.create` collide in Anthropic-format names. The registry throws at register time; pick a non-colliding id.
 - **Hitting Zustand from `mcpHandler`.** It compiles, runs in CI, and silently fails in production for MCP callers. Always use `server-store.ts` helpers.
+- **Side effects outside `server-store.ts` in `mcpHandler`.** Over MCP a handler can run more than once: its row writes are kept until it returns, and when another write changed a row it read, nothing is saved and it runs again (see [MCP-AGENTS.md §6](MCP-AGENTS.md#calls-that-write-at-the-same-time)). Write only through `server-store.ts`, and don't rely on a row write being in the database before the handler returns.
 - **Touching the workspace store / signal bus.** S0-only territory — open an infra-ask issue.
 - **Importing Recharts directly.** Use the lazy `<Chart>` shell to keep route bundles light.
 
