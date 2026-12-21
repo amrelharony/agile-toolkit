@@ -31,6 +31,11 @@ interface CommandDialogProps extends DialogProps {
   description?: string;
   /** Pass-through to cmdk, e.g. `shouldFilter={false}` for custom ranking. */
   commandProps?: React.ComponentPropsWithoutRef<typeof CommandPrimitive>;
+  /**
+   * Where focus goes as it closes. Left alone, back to what held it when it
+   * opened (DialogContent); prevent the default to leave it where it is.
+   */
+  onCloseAutoFocus?: React.ComponentPropsWithoutRef<typeof DialogContent>["onCloseAutoFocus"];
 }
 
 const CommandDialog = ({
@@ -38,6 +43,7 @@ const CommandDialog = ({
   title = "Command menu",
   description,
   commandProps,
+  onCloseAutoFocus,
   ...props
 }: CommandDialogProps) => {
   // Uncontrolled palettes (no `open` prop) listen for as long as they're
@@ -67,6 +73,7 @@ const CommandDialog = ({
             : undefined
         }
         {...(description ? {} : { "aria-describedby": undefined })}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         {description && <DialogDescription className="sr-only">{description}</DialogDescription>}

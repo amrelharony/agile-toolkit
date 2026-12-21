@@ -52,13 +52,87 @@ interface DialogContentProps extends React.ComponentPropsWithoutRef<
   container?: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Portal>["container"];
 }
 
+/** What holds focus as a dialog opens: an element on the page, never <body>. */
+function heldFocus(): HTMLElement | null {
+  if (typeof document === "undefined") return null;
+  const el = document.activeElement;
+  return el instanceof HTMLElement && el !== document.body ? el : null;
+}
+
+/** Input types that raise no keyboard when they take focus. */
+const KEYLESS_INPUTS = /^(?:button|checkbox|color|file|image|radio|range|reset|submit)$/;
+
+/** A field that would raise a touch screen's keyboard by taking focus. */
+function raisesKeyboard(el: HTMLElement): boolean {
+  if (window.matchMedia?.("(pointer: coarse)").matches !== true) return false;
+  if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
+  return el.tagName === "INPUT" && !KEYLESS_INPUTS.test((el as HTMLInputElement).type);
+}
+
+/**
+ * Focus back on what held it when the dialog opened, if the close left it on
+ * <body> (nothing else took it) and that element is still on the page. True
+ * when it took focus.
+ */
+function returnFocusTo(opener: HTMLElement | null): boolean {
+  const held = document.activeElement;
+  if (held && held !== document.body) return false;
+  if (!opener?.isConnected || raisesKeyboard(opener)) return false;
+  opener.focus({ preventScroll: true });
+  return document.activeElement === opener;
+}
+
+/**
+ * Radix's dialog box, which on closing puts focus back where it was when it
+ * opened. Radix itself only returns focus to a Dialog.Trigger, and most
+ * dialogs here open from state (a shortcut, the header, a menu, another
+ * panel), so focus fell to <body> and the next Tab started again at "Skip to
+ * content". A caller's own onCloseAutoFocus goes first: one that places
+ * focus, or prevents the default, keeps the say. On a touch screen a text
+ * field isn't refocused, which would raise the keyboard. This holds for a box
+ * with an autoFocus child too (ConfirmDialog's Cancel), as the opener is taken
+ * when the box first renders, before that child takes focus.
+ */
+const ReturningContent = React.forwardRef<
+  React.ElementRef<typeof DialogPrimitive.Content>,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
+>(({ onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+  // Taken at the first render, while focus is still on the opener. React
+  // focuses an autoFocus child as it commits the box, before Radix's open
+  // autofocus, which then doesn't fire at all. The box mounts afresh on each
+  // open, and React's development double mount keeps this state.
+  const [opener] = React.useState(heldFocus);
+  // Radix's open autofocus, for when nothing held focus at the first render.
+  // Not cleared on close, as the development double mount closes the first
+  // mount after the second one has opened.
+  const lateOpener = React.useRef<HTMLElement | null>(null);
+  return (
+    <DialogPrimitive.Content
+      ref={ref}
+      {...props}
+      onOpenAutoFocus={(e) => {
+        // Radix fires this before it moves focus in.
+        lateOpener.current = heldFocus();
+        onOpenAutoFocus?.(e);
+      }}
+      onCloseAutoFocus={(e) => {
+        onCloseAutoFocus?.(e);
+        if (!e.defaultPrevented && returnFocusTo(opener ?? lateOpener.current)) {
+          e.preventDefault();
+        }
+      }}
+    />
+  );
+});
+ReturningContent.displayName = "ReturningContent";
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   DialogContentProps
 >(({ className, bodyClassName, closeClassName, container, children, ...props }, ref) => (
   <DialogPortal container={container}>
     <DialogOverlay />
-    <DialogPrimitive.Content
+    <ReturningContent
       ref={ref}
       className={cn(
         // Mobile-first: keep the dialog inside the safe area with side gutters
@@ -111,7 +185,7 @@ const DialogContent = React.forwardRef<
         <X className="h-4 w-4 opacity-70 transition-opacity group-hover/close:opacity-100" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
+    </ReturningContent>
   </DialogPortal>
 ));
 DialogContent.displayName = DialogPrimitive.Content.displayName;

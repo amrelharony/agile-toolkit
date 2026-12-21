@@ -216,7 +216,7 @@ import {
 import { LazyVisitorBody, prefetchVisitorBody } from "./lazy-visitor-body";
 import { AMR_PANEL_TITLE_ID, PanelHeader, shortcutLabel } from "./panel-header";
 import { FigureFailed, LAUNCHER_LABEL, PanelFailed, PanelLoading } from "./panel-parts";
-import { AMR_PANEL_ID } from "./panel-ids";
+import { AMR_PANEL_ID, AMR_VISITOR_PURPOSE } from "./panel-ids";
 import { PANEL_SUBTITLE, PanelChrome, PanelIconButton } from "./panel-chrome";
 import { AmrPanelContext, type AmrPanelContextValue } from "./panel-context";
 import { Narration } from "@/components/agent/comic/comic-parts";
@@ -334,6 +334,14 @@ function glideFrom(el: HTMLElement | null, from: DOMRect | null): void {
  */
 export const MOVE_HINT = "Arrow keys move him";
 const MOVE_HINT_ID = "amr-move-hint";
+
+/**
+ * What his panel is for, for anyone but the owner, before how to move him in
+ * his button's description: his name says who, this says what. The header's
+ * "?" opens the same panel and says the same ("Ask Amr: find a tool or get help").
+ */
+export const VISITOR_PURPOSE_HINT = `${AMR_VISITOR_PURPOSE[0].toUpperCase()}${AMR_VISITOR_PURPOSE.slice(1)}.`;
+const PURPOSE_HINT_ID = "amr-purpose-hint";
 
 /**
  * What a move by Move Amr or an arrow key announces: narration, never an Amr
@@ -1564,6 +1572,8 @@ export function MascotAssistant({
   const { isOwner, settled, unverified, visitor } = useOwnerState();
   // Amr's AI for visitors: a confirmed visitor only, and only in a build that has it on.
   const visitorAi = visitor && visitorAiEnabled();
+  // Anyone but the owner opens his panel on the tool finder, and his button says so.
+  const forVisitor = settled && !isOwner;
   // Everyone but the owner opens the panel on the visitor body, and the owner
   // on the chat: each fetches its own ahead, and only once auth has settled
   // (isOwner reads false until then), so a visitor never asks for the owner's.
@@ -2508,6 +2518,11 @@ export function MascotAssistant({
       <span id={MOVE_HINT_ID} hidden>
         {MOVE_HINT}
       </span>
+      {forVisitor && (
+        <span id={PURPOSE_HINT_ID} hidden>
+          {VISITOR_PURPOSE_HINT}
+        </span>
+      )}
 
       {/* Floating mascot — click to toggle the chat. Never unmounted: on a
           phone he stays on the page while its fields have the keyboard. */}
@@ -2530,8 +2545,8 @@ export function MascotAssistant({
         aria-expanded={open}
         aria-controls={open ? AMR_PANEL_ID : undefined}
         aria-keyshortcuts="Control+J Meta+J"
-        aria-describedby={MOVE_HINT_ID}
-        title="Ask Amr · drag him, or use the arrow keys, to move him"
+        aria-describedby={forVisitor ? `${PURPOSE_HINT_ID} ${MOVE_HINT_ID}` : MOVE_HINT_ID}
+        title={`${forVisitor ? `${LAUNCHER_LABEL}: ${AMR_VISITOR_PURPOSE}` : LAUNCHER_LABEL} · drag him, or use the arrow keys, to move him`}
         // Until his figure is in, and while it can't load: the launcher plate.
         data-launcher={showFigure ? undefined : ""}
         // Docked in the phone's sheet (usePanelViewport places him).
