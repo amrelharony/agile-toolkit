@@ -487,6 +487,12 @@ const HandoffLinkSchema = z.object({
   route: z.enum(HANDOFF_ROUTE_IDS),
   targetId: z.string(),
   at: z.string(),
+});
+// A story-map card's link adds the HandoffLink's `sent` and `seen` notes:
+// only its backlog links carry them (story-mapper/backlog.ts). They stay off
+// the shared schema, which some 30 create schemas use, because a visitor's
+// browser sends each tool's schema whole and the route caps the body.
+const StoryMapCardLinkSchema = HandoffLinkSchema.extend({
   sent: z
     .object({ title: z.string(), points: z.number().optional() })
     .optional()
@@ -3986,7 +3992,7 @@ const StoryMapSchema = z.object({
             description: z.string(),
             color: z.string(),
             estimate: z.string().optional(),
-            sentTo: z.array(HandoffLinkSchema).optional(),
+            sentTo: z.array(StoryMapCardLinkSchema).optional(),
           })
         )
       ),
