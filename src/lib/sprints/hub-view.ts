@@ -1,13 +1,17 @@
 /**
- * What the Sprint Metrics hub and the Sprint Cockpit show for one sprint, as plain text: the
- * header's day line, the tiles, each tool card's status line and the
- * data-quality nudges. Pure, so the page and the Markdown export say the
- * same thing and tests can check the wording without rendering.
+ * One sprint's wording as plain text: the day line (the Sprint Metrics hub,
+ * the Sprint Cockpit and the sprint board), the tiles (the cockpit) and the
+ * data-quality nudges (the hub). Each sprint tool card's status line is
+ * kept here too: the cards still take one, but no page passes it today (the
+ * hub stopped when it became the trend view). Pure, so the pages and their
+ * Markdown exports say the same thing and tests can check the wording
+ * without rendering.
  */
 
 import type { Sprint, SprintSeries } from "@/lib/stores/workspace-types";
 // Not from workspace-store: loading the store starts the sync registry.
 import { selectCompletedSprints } from "@/lib/stores/sprint-selectors";
+import { MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
 import {
   DEFAULT_VELOCITY_WINDOW,
   gapLabel,
@@ -329,10 +333,39 @@ export type SprintToolId =
   | "sprint-compare"
   | "release-planner";
 
-/** One status line per sprint tool card. */
+/**
+ * The Release Planner card's line. The planner samples every finished
+ * sprint with its completed points (its `sprintSample`: the shared
+ * `velocity` with no window), not the latest three the averages use, and
+ * forecasts from MIN_SAMPLE.forecast of them; below that it asks for more.
+ * When every sampled sprint delivered 0 it shows no forecast at all
+ * ("no-progress"), so the line doesn't say ready then. Blocks that hang on
+ * the release's scope (none set, beyond the cap) can't be known here.
+ */
+function releasePlannerLine(sprints: readonly Sprint[]): string {
+  const sample = velocity(sprints, { window: Number.POSITIVE_INFINITY });
+  const sampled = sample.count;
+  const more = needMore(sampled, "forecast");
+  if (more === 0)
+    return sample.points.every((p) => p === 0)
+      ? `All ${sampled} completed sprints delivered 0 points: nothing to forecast from yet`
+      : `Ready to forecast from ${sampled} completed sprints`;
+  if (sampled === 0) return `Close ${MIN_SAMPLE.forecast} sprints with their points to forecast`;
+  return more === 1
+    ? "Close 1 more sprint with its points to forecast"
+    : `Close ${more} more sprints with their points to forecast`;
+}
+
+/**
+ * One status line per sprint tool card. `sprints` are the team's sprints
+ * (all of them, or only the completed ones): the Release Planner's line
+ * counts what that page samples. The Sprint Metrics hub stopped showing
+ * these lines when it became the trend view; the cards still take them.
+ */
 export function toolStatusLines(
   status: SprintStatus,
   teamAverage: AverageVelocity,
+  sprints: readonly Sprint[],
   opts: RatingOption = {}
 ): Record<SprintToolId, string> {
   const logged = status.lastDay !== null && status.done !== null;
@@ -352,12 +385,7 @@ export function toolStatusLines(
             teamAverage.count === 1 ? "1 sprint" : `${teamAverage.count} sprints`
           }`,
     "sprint-compare": rating === null ? "Not rated yet" : `Rated ${fmt(rating)}`,
-    "release-planner":
-      teamAverage.average === null
-        ? "Close a sprint to forecast from velocity"
-        : `Ready to forecast from your last ${
-            teamAverage.count === 1 ? "sprint" : `${teamAverage.count} sprints`
-          }`,
+    "release-planner": releasePlannerLine(sprints),
   };
 }
 
