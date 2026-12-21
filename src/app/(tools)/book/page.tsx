@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/motion/transition-link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,7 +12,7 @@ import {
   COVER_SMALL_URL,
   COVER_URL,
 } from "@/lib/book/art";
-import { BOOK, BOOK_PATH, bookJsonLd } from "@/lib/book/book";
+import { BOOK, BOOK_PATH, KINDLE_URL, bookJsonLd } from "@/lib/book/book";
 import { BOOK_EPISODES } from "@/lib/comics/book-episodes";
 import { COMICS_ROUTE } from "@/lib/comics/entry";
 import { SITE_URL, jsonLdScript } from "@/lib/comics/rights";
@@ -61,8 +61,14 @@ export default function BookPage() {
               decoding="async"
               className="h-auto w-full bg-surface"
             />
-            <div className="flex justify-center px-4 pt-4 md:pb-4">
+            <div className="grid gap-3 px-4 pt-4 md:pb-4">
               <BookPreview />
+              <Button asChild className="min-h-11 whitespace-normal text-center md-fine:h-auto">
+                <a href={KINDLE_URL}>
+                  View on Amazon · Kindle
+                  <ArrowUpRight aria-hidden="true" />
+                </a>
+              </Button>
             </div>
           </div>
           <div className="space-y-3 p-4 sm:p-6">
@@ -88,7 +94,7 @@ export default function BookPage() {
               </p>
             ))}
             <p className="text-sm text-sub">
-              Have the book? Scan the QR code inside it to open the tools for its readers.
+              Have the print edition? Scan the QR code inside it to open the tools for its readers.
             </p>
             <p className="text-sm text-sub">ISBN {BOOK.isbn}</p>
             <a

@@ -79,6 +79,14 @@ describe("/book", () => {
     );
   });
 
+  it("labels the Amazon listing as the Kindle edition", () => {
+    render(<BookPage />);
+    expect(screen.getByRole("link", { name: "View on Amazon · Kindle" })).toHaveAttribute(
+      "href",
+      "https://www.amazon.com/dp/B0HWR9FNDK"
+    );
+  });
+
   it("links the series guide, author and community without confusing the weekly comics with volume two", () => {
     render(<BookPage />);
     expect(
@@ -110,9 +118,16 @@ describe("/book", () => {
       name: "Agile at Work",
       isbn: "9789779590646",
       url: "https://agile.amrelharony.com/book",
+      workExample: {
+        "@type": "Book",
+        bookFormat: "https://schema.org/EBook",
+        bookEdition: "Kindle",
+        url: "https://www.amazon.com/dp/B0HWR9FNDK",
+      },
       author: { "@type": "Person", "@id": "https://amrelharony.com/#person", name: "Amr Elharony" },
       image: { contentUrl: `https://agile.amrelharony.com${COVER_URL}` },
     });
+    expect(data.workExample).not.toHaveProperty("isbn");
   });
 
   it("has its own address, share image and no-AI tag", () => {

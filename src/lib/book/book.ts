@@ -9,6 +9,7 @@ import { AGILE_SERIES_URL, SITE_PERSON } from "@/lib/site/owner";
 import { COVER_SIZE, COVER_URL } from "./art";
 
 export const BOOK_PATH = "/book";
+export const KINDLE_URL = "https://www.amazon.com/dp/B0HWR9FNDK";
 
 export const BOOK = {
   title: "Agile at Work",
@@ -52,6 +53,15 @@ export function bookJsonLd(): Record<string, unknown> {
       author: SITE_PERSON,
     },
     isbn: BOOK_ISBN_DIGITS,
+    // The Kindle edition has its own listing. The ISBN belongs to the print edition.
+    workExample: {
+      "@type": "Book",
+      name: BOOK.title,
+      author: SITE_PERSON,
+      bookEdition: "Kindle",
+      bookFormat: "https://schema.org/EBook",
+      url: KINDLE_URL,
+    },
     inLanguage: "en",
     author: SITE_PERSON,
     copyrightHolder: SITE_PERSON,
