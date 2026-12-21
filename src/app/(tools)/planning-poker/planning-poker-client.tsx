@@ -17,6 +17,7 @@ import { withRefinedPutBack } from "@/lib/sprints/story-status";
 import { toast } from "@/lib/utils/toast";
 import { POKER_LOG_ID, STORY_QUEUE_TOOL } from "@/lib/handoffs/targets/poker-queue";
 import {
+  POINTS_HINT,
   keptPointsLabel,
   pendingQueueItems,
   takeQueuedStories,
@@ -426,7 +427,7 @@ export function PlanningPokerClient() {
               keptPoints === undefined
                 ? `Agreed ${value}: ${name} still needs points`
                 : `Agreed ${value}: ${name} keeps its ${keptPointsLabel(keptPoints)}`,
-              "Only a number can become a story's points.",
+              POINTS_HINT,
             ]
           : reason === "source-gone"
             ? [`Agreed ${value}, but ${name} is gone`, "Nothing was saved where it came from."]

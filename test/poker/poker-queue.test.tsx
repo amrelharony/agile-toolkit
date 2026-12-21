@@ -217,7 +217,7 @@ describe("Planning Poker lobby queue", () => {
     expect(h.warning).toEqual([
       {
         message: "Agreed M: “Refund” still needs points",
-        opts: { description: "Only a number can become a story's points." },
+        opts: { description: "A story's points take a plain number, like 3 or 0.5." },
       },
     ]);
   });
@@ -240,7 +240,7 @@ describe("Planning Poker lobby queue", () => {
     expect(h.warning).toEqual([
       {
         message: "Agreed M: “Refund” keeps its 1 point",
-        opts: { description: "Only a number can become a story's points." },
+        opts: { description: "A story's points take a plain number, like 3 or 0.5." },
       },
     ]);
   });

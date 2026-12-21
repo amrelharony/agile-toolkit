@@ -29,7 +29,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PokerAsyncRound } from "@/lib/stores/workspace-types";
 import { PLANNING_POKER_ACTIONS } from "@/lib/history/event-actions";
-import { keptPointsLabel } from "@/lib/handoffs/poker-writeback";
+import { POINTS_HINT, keptPointsLabel } from "@/lib/handoffs/poker-writeback";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import type { ConsensusLevel } from "@/lib/estimation/consensus";
@@ -84,7 +84,7 @@ function acceptedLine(done: AcceptResult, value: string, storyTitle: string): st
         done.keptPoints === undefined
           ? "still needs points"
           : `keeps its ${keptPointsLabel(done.keptPoints)}`;
-      return `Agreed ${value} for “${name}”, which ${points}: only a number can become them.`;
+      return `Agreed ${value} for “${name}”, which ${points}. ${POINTS_HINT}`;
     }
     if (done.reason === "source-gone") {
       return `Agreed ${value} for “${name}”, but it's gone, so nothing was saved where it came from.`;
