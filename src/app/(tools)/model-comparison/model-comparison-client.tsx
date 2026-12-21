@@ -29,6 +29,7 @@ import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
 import { PROVIDER_META, findModel } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
 import { undoable } from "@/lib/utils/undoable";
+import { toast } from "@/lib/utils/toast";
 import { focusFirstInvalid, hasErrors, parseNumber } from "@/lib/utils/form";
 import {
   MODEL_METRIC_FIELDS,
@@ -38,6 +39,13 @@ import {
   type ModelMetricField,
   type ModelMetricProblems,
 } from "@/lib/metrics/model-entry";
+import {
+  changedSince,
+  replacementRow,
+  rowToReplace,
+  undoReplacementRow,
+  type ModelFormFields,
+} from "./replace";
 
 // Lazy-load the run panel so the OpenAI/Anthropic/Gemini/GLM adapter chunks
 // stay out of the eager bundle for users who never touch Live Compare.
@@ -202,31 +210,61 @@ export function ModelComparisonClient() {
       return;
     }
     if (!name.trim() || !vendor.trim()) return;
-    const trimmedName = name.trim();
-    // Match by name (the existing dedup signal) so re-entering an existing
-    // model genuinely triggers `model.upgraded` AND replaces the prior row.
-    // BUG-RD3-model-comparison-1: the previous code minted a fresh UUID
-    // unconditionally, so `upsert(item)` always appended — leaving two
-    // rows with the same name in the catalog every time a user "edited"
-    // a model by re-entering it. Reuse `prior.id` when one exists.
-    // The replace used to be silent; the form now warns while the name
-    // matches (see `existing` below) and the replace can be undone.
-    const prior = list.find((m) => m.name === trimmedName);
-    const item: ModelEntry = {
-      id: prior?.id ?? crypto.randomUUID(),
-      name: trimmedName,
+    const fields: ModelFormFields = {
+      name: name.trim(),
       vendor: vendor.trim(),
       ...metrics,
       status,
     };
+    // Re-entering a model (same name and vendor) replaces its row, so
+    // re-entering it genuinely triggers `model.upgraded`.
+    // BUG-RD3-model-comparison-1: the previous code minted a fresh UUID
+    // unconditionally, so `upsert(item)` always appended — leaving two
+    // rows with the same name in the catalog every time a user "edited"
+    // a model by re-entering it. The form warns while the row matches (see
+    // `existing` below), and the replace can be undone.
+    // FLOW-08: the replace keeps what the form doesn't hold (an agent's
+    // notes), and neither it nor its Undo overwrites a change it didn't see.
+    const prior = rowToReplace(list, fields.name, fields.vendor);
+    const item: ModelEntry = prior
+      ? replacementRow(prior, fields)
+      : { id: crypto.randomUUID(), ...fields };
     if (prior) {
+      const stored = () =>
+        (useWorkspaceStore.getState().models ?? []).find((m) => m.id === prior.id);
+      const now = stored();
+      if (changedSince(prior, now)) {
+        // The row moved on after this render (an agent, another device):
+        // upsertModel would refuse the write, or bring back a row that was
+        // removed. What was typed stays.
+        toast.error(`Couldn't replace ${prior.name}`, {
+          description: now
+            ? "It changed while you were typing. Check the table, then replace it again."
+            : "It was removed while you were typing. Check the table, then add it again.",
+        });
+        return;
+      }
+      let wrote: ModelEntry | undefined;
       undoable({
         label: `Replaced ${prior.name}`,
         description: "Its row now holds the values you just entered.",
-        apply: () => upsert(item),
-        // Without `version` the store takes this as a plain write; with the
-        // old version it would drop it as stale (upsertModel's guard).
-        revert: () => upsert({ ...prior, version: undefined }),
+        apply: () => {
+          upsert(item);
+          wrote = stored();
+        },
+        revert: () => {
+          const now = stored();
+          const back = wrote ? undoReplacementRow(prior, wrote, now) : null;
+          if (!back) {
+            toast.error(`Couldn't put back ${prior.name}`, {
+              description: now
+                ? "It changed after the replace, so it keeps the newer values."
+                : "It was removed after the replace.",
+            });
+            return;
+          }
+          upsert(back);
+        },
       });
     } else {
       upsert(item);
@@ -251,8 +289,8 @@ export function ModelComparisonClient() {
     setAttempt(0);
   }
 
-  // The model the typed name would replace, if any.
-  const existing = name.trim() ? list.find((m) => m.name === name.trim()) : undefined;
+  // The model the typed name and vendor would replace, if any.
+  const existing = rowToReplace(list, name, vendor);
   const replaceNoteId = useId();
 
   function remove(id: string) {
