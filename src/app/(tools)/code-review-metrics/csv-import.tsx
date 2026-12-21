@@ -14,6 +14,7 @@ import {
   type ReviewCsvResult,
 } from "@/lib/quality/review";
 import type { PrSample } from "@/lib/stores/workspace-types";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 
 /** At most this many row errors are listed; the rest are counted. */
 const ERRORS_SHOWN = 20;
@@ -53,80 +54,83 @@ export function CsvImport({
 
   const skipped = checked ? checked.errors.length + checked.duplicates.length + checked.notRead : 0;
 
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-sub">
-        Columns, with a header row in any order or without one in this order:{" "}
-        <code>
-          prNumber, author, openedAt, mergedAt, reviewerCount, commentCount, linesChanged,
-          description, firstReviewAt
-        </code>
-        . Times as <code>2026-05-09T14:30</code>; one with a zone (<code>…Z</code>) is read in your
-        time zone. Comma, tab or semicolon separated; up to {REVIEW_IMPORT_MAX} rows.
-      </p>
-      <Field label="CSV rows" hideLabel>
-        {(props) => (
-          <Textarea
-            {...props}
-            ref={textRef}
-            aria-describedby={
-              [props["aria-describedby"], checked ? resultId : undefined]
-                .filter(Boolean)
-                .join(" ") || undefined
-            }
-            rows={4}
-            value={text}
-            onChange={(e) => {
-              setText(e.target.value);
-              setChecked(null);
-            }}
-            placeholder="#1234,alice,2026-05-01T09:00,2026-05-01T17:30,2,14,120,Refactor auth"
-            className="font-data text-xs"
-          />
-        )}
-      </Field>
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={check} disabled={!text.trim()}>
-          <ListChecks aria-hidden="true" />
-          Check rows
-        </Button>
-        {checked && checked.samples.length > 0 && (
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => {
-              onImport(checked.samples, skipped);
-              setText("");
-              setChecked(null);
-              // This button goes once the rows are in: back to the box for the next paste.
-              textRef.current?.focus();
-            }}
-          >
-            <FileUp aria-hidden="true" />
-            Import {plural(checked.samples.length, "pull request")}
+    <ReadyFieldset>
+      <div className="space-y-3">
+        <p className="text-xs text-sub">
+          Columns, with a header row in any order or without one in this order:{" "}
+          <code>
+            prNumber, author, openedAt, mergedAt, reviewerCount, commentCount, linesChanged,
+            description, firstReviewAt
+          </code>
+          . Times as <code>2026-05-09T14:30</code>; one with a zone (<code>…Z</code>) is read in
+          your time zone. Comma, tab or semicolon separated; up to {REVIEW_IMPORT_MAX} rows.
+        </p>
+        <Field label="CSV rows" hideLabel>
+          {(props) => (
+            <Textarea
+              {...props}
+              ref={textRef}
+              aria-describedby={
+                [props["aria-describedby"], checked ? resultId : undefined]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
+              rows={4}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                setChecked(null);
+              }}
+              placeholder="#1234,alice,2026-05-01T09:00,2026-05-01T17:30,2,14,120,Refactor auth"
+              className="font-data text-xs"
+            />
+          )}
+        </Field>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={check} disabled={!text.trim()}>
+            <ListChecks aria-hidden="true" />
+            Check rows
           </Button>
-        )}
-      </div>
-      {checked && (
-        <div id={resultId} className="space-y-1 text-xs">
-          <p className="text-text">{checkSummary(checked)}</p>
-          {checked.errors.length > 0 && (
-            <ul className="space-y-0.5 text-danger" aria-label="Rows that can't be imported">
-              {checked.errors.slice(0, ERRORS_SHOWN).map((e) => (
-                <li key={`${e.row}:${e.message}`}>
-                  Row {e.row}: {e.message}
-                </li>
-              ))}
-              {checked.errors.length > ERRORS_SHOWN && (
-                <li>
-                  …and {plural(checked.errors.length - ERRORS_SHOWN, "more row")} with errors.
-                </li>
-              )}
-            </ul>
+          {checked && checked.samples.length > 0 && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                onImport(checked.samples, skipped);
+                setText("");
+                setChecked(null);
+                // This button goes once the rows are in: back to the box for the next paste.
+                textRef.current?.focus();
+              }}
+            >
+              <FileUp aria-hidden="true" />
+              Import {plural(checked.samples.length, "pull request")}
+            </Button>
           )}
         </div>
-      )}
-    </div>
+        {checked && (
+          <div id={resultId} className="space-y-1 text-xs">
+            <p className="text-text">{checkSummary(checked)}</p>
+            {checked.errors.length > 0 && (
+              <ul className="space-y-0.5 text-danger" aria-label="Rows that can't be imported">
+                {checked.errors.slice(0, ERRORS_SHOWN).map((e) => (
+                  <li key={`${e.row}:${e.message}`}>
+                    Row {e.row}: {e.message}
+                  </li>
+                ))}
+                {checked.errors.length > ERRORS_SHOWN && (
+                  <li>
+                    …and {plural(checked.errors.length - ERRORS_SHOWN, "more row")} with errors.
+                  </li>
+                )}
+              </ul>
+            )}
+          </div>
+        )}
+      </div>
+    </ReadyFieldset>
   );
 }
 

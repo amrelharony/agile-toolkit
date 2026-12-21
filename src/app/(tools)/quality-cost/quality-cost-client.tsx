@@ -18,6 +18,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { QuarterPicker } from "@/components/shared/quarter-picker";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
@@ -731,38 +732,41 @@ function RateField({
     onCommit(Math.round(n * 100) / 100);
   };
 
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <Field
-      label="Blended hourly rate (optional)"
-      hint="What an hour of the team's time costs. Needed for “Hours × rate”."
-      error={error ?? undefined}
-      className="sm:max-w-xs"
-    >
-      {(props) => (
-        <div className="relative">
-          <span
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-sub"
-            aria-hidden="true"
-          >
-            $
-          </span>
-          <Input
-            {...props}
-            inputMode="decimal"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                commit();
-              }
-            }}
-            className="pl-6 font-data"
-          />
-        </div>
-      )}
-    </Field>
+    <ReadyFieldset>
+      <Field
+        label="Blended hourly rate (optional)"
+        hint="What an hour of the team's time costs. Needed for “Hours × rate”."
+        error={error ?? undefined}
+        className="sm:max-w-xs"
+      >
+        {(props) => (
+          <div className="relative">
+            <span
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-sub"
+              aria-hidden="true"
+            >
+              $
+            </span>
+            <Input
+              {...props}
+              inputMode="decimal"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={commit}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  commit();
+                }
+              }}
+              className="pl-6 font-data"
+            />
+          </div>
+        )}
+      </Field>
+    </ReadyFieldset>
   );
 }
 

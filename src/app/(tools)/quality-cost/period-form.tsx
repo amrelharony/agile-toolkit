@@ -3,6 +3,7 @@
 import { Save } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { QuarterPicker } from "@/components/shared/quarter-picker";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -216,119 +217,122 @@ export function PeriodForm({
     value: string | boolean
   ) => update({ [key]: { ...draft[key], [c]: value } } as Partial<PeriodDraft>);
 
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel={editing ? `Save ${editing.period}` : "Save quarter"}
-      submitIcon={<Save aria-hidden="true" />}
-      onCancel={onCancel}
-    >
-      <QuarterPicker
-        label="Quarter"
-        format="dash"
-        value={draft.period}
-        onChange={(period) => update({ period })}
-        now={now}
-        also={periods.map((p) => p.period)}
-        marked={logged}
-        latest={currentQuarter(now)}
-        yearsBack={YEARS_BACK}
-        currentLabel="in progress"
-        error={errors.period}
-        required
-        className="sm:max-w-xs"
-      />
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {COST_CATEGORIES.map((c) => {
-          const label = COST_CATEGORY_LABEL[c];
-          const byHours = draft.byHours[c];
-          const h = parseNumber(draft.hours[c]);
-          const kept = keptHoursCost(draft, c, editing);
-          const worked =
-            byHours && h !== undefined && hourlyRate !== undefined
-              ? hoursTimesRate(h, hourlyRate)
-              : null;
-          const hoursHint =
-            kept !== undefined
-              ? `= ${money(kept)}, as saved for these hours`
-              : worked !== null
-                ? `= ${money(worked)} at ${money(hourlyRate as number)} an hour`
-                : HINT[c];
-          return (
-            <div key={c} className="flex min-w-0 flex-col gap-1.5" data-category={c}>
-              {byHours ? (
-                <Field
-                  label={`${label} hours`}
-                  hint={hoursHint}
-                  error={
-                    errors[`hours-${c}`] ??
-                    (h !== undefined && hourlyRate === undefined && kept === undefined
-                      ? "Enter the hourly rate first."
-                      : undefined)
-                  }
-                >
-                  {(props) => (
-                    <Input
-                      {...props}
-                      inputMode="decimal"
-                      value={draft.hours[c]}
-                      onChange={(e) => setCategory("hours", c, e.target.value)}
-                      className="font-data"
-                    />
-                  )}
-                </Field>
-              ) : (
-                <Field label={label} hint={HINT[c]} error={errors[c]}>
-                  {(props) => (
-                    <div className="relative">
-                      <span
-                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-sub"
-                        aria-hidden="true"
-                      >
-                        $
-                      </span>
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel={editing ? `Save ${editing.period}` : "Save quarter"}
+        submitIcon={<Save aria-hidden="true" />}
+        onCancel={onCancel}
+      >
+        <QuarterPicker
+          label="Quarter"
+          format="dash"
+          value={draft.period}
+          onChange={(period) => update({ period })}
+          now={now}
+          also={periods.map((p) => p.period)}
+          marked={logged}
+          latest={currentQuarter(now)}
+          yearsBack={YEARS_BACK}
+          currentLabel="in progress"
+          error={errors.period}
+          required
+          className="sm:max-w-xs"
+        />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {COST_CATEGORIES.map((c) => {
+            const label = COST_CATEGORY_LABEL[c];
+            const byHours = draft.byHours[c];
+            const h = parseNumber(draft.hours[c]);
+            const kept = keptHoursCost(draft, c, editing);
+            const worked =
+              byHours && h !== undefined && hourlyRate !== undefined
+                ? hoursTimesRate(h, hourlyRate)
+                : null;
+            const hoursHint =
+              kept !== undefined
+                ? `= ${money(kept)}, as saved for these hours`
+                : worked !== null
+                  ? `= ${money(worked)} at ${money(hourlyRate as number)} an hour`
+                  : HINT[c];
+            return (
+              <div key={c} className="flex min-w-0 flex-col gap-1.5" data-category={c}>
+                {byHours ? (
+                  <Field
+                    label={`${label} hours`}
+                    hint={hoursHint}
+                    error={
+                      errors[`hours-${c}`] ??
+                      (h !== undefined && hourlyRate === undefined && kept === undefined
+                        ? "Enter the hourly rate first."
+                        : undefined)
+                    }
+                  >
+                    {(props) => (
                       <Input
                         {...props}
                         inputMode="decimal"
-                        value={draft.amounts[c]}
-                        onChange={(e) => setCategory("amounts", c, e.target.value)}
-                        className="pl-6 font-data"
+                        value={draft.hours[c]}
+                        onChange={(e) => setCategory("hours", c, e.target.value)}
+                        className="font-data"
                       />
-                    </div>
-                  )}
-                </Field>
-              )}
-              {/* Named for what it does next, so no aria-pressed: "pressed"
-                  beside a name that flips would read the wrong way round.
-                  Each name holds the visible text, so it can be said to
-                  speech input as it reads. */}
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="self-start"
-                aria-label={
-                  byHours ? `Enter an amount for ${label}` : `Work out ${label} as hours × rate`
-                }
-                onClick={() => setCategory("byHours", c, !byHours)}
-              >
-                {byHours ? "Enter an amount" : "Hours × rate"}
-              </Button>
-            </div>
-          );
-        })}
-      </div>
-      <Field label="Note (optional)" hint="Scope, sources of the estimates" error={errors.note}>
-        {(props) => (
-          <Textarea
-            {...props}
-            rows={2}
-            value={draft.note}
-            onChange={(e) => update({ note: e.target.value })}
-            className="text-sm"
-          />
-        )}
-      </Field>
-    </ItemForm>
+                    )}
+                  </Field>
+                ) : (
+                  <Field label={label} hint={HINT[c]} error={errors[c]}>
+                    {(props) => (
+                      <div className="relative">
+                        <span
+                          className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-sub"
+                          aria-hidden="true"
+                        >
+                          $
+                        </span>
+                        <Input
+                          {...props}
+                          inputMode="decimal"
+                          value={draft.amounts[c]}
+                          onChange={(e) => setCategory("amounts", c, e.target.value)}
+                          className="pl-6 font-data"
+                        />
+                      </div>
+                    )}
+                  </Field>
+                )}
+                {/* Named for what it does next, so no aria-pressed: "pressed"
+                    beside a name that flips would read the wrong way round.
+                    Each name holds the visible text, so it can be said to
+                    speech input as it reads. */}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="self-start"
+                  aria-label={
+                    byHours ? `Enter an amount for ${label}` : `Work out ${label} as hours × rate`
+                  }
+                  onClick={() => setCategory("byHours", c, !byHours)}
+                >
+                  {byHours ? "Enter an amount" : "Hours × rate"}
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+        <Field label="Note (optional)" hint="Scope, sources of the estimates" error={errors.note}>
+          {(props) => (
+            <Textarea
+              {...props}
+              rows={2}
+              value={draft.note}
+              onChange={(e) => update({ note: e.target.value })}
+              className="text-sm"
+            />
+          )}
+        </Field>
+      </ItemForm>
+    </ReadyFieldset>
   );
 }

@@ -9,6 +9,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -510,95 +511,98 @@ export function ThreatModelClient() {
       </KpiGrid>
 
       <SectionCard title="New threat" icon={Shield} className="mb-6 bg-surface border-border">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="threat-service" className="text-xs text-sub">
-              Service
-            </Label>
-            <Input
-              id="threat-service"
-              value={service}
-              onChange={(e) => setService(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addThreat()}
-              placeholder="auth-api, billing-svc..."
-              className="bg-bg border-border"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="threat-category" className="text-xs text-sub">
-              STRIDE category
-            </Label>
-            <Select value={category} onValueChange={(v) => setCategory(v as Stride)}>
-              <SelectTrigger id="threat-category" className="bg-bg border-border">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {STRIDE_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <span className="text-xs font-medium leading-none text-sub">
-              Severity{" "}
-              <span className="font-data text-text">
-                {severity}
-                <span
-                  className="ml-2 inline-block w-2 h-2 rounded-full align-middle"
-                  style={{ background: SEVERITY_COLOR[severity] }}
-                  aria-hidden="true"
-                />
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="threat-service" className="text-xs text-sub">
+                Service
+              </Label>
+              <Input
+                id="threat-service"
+                value={service}
+                onChange={(e) => setService(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addThreat()}
+                placeholder="auth-api, billing-svc..."
+                className="bg-bg border-border"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="threat-category" className="text-xs text-sub">
+                STRIDE category
+              </Label>
+              <Select value={category} onValueChange={(v) => setCategory(v as Stride)}>
+                <SelectTrigger id="threat-category" className="bg-bg border-border">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STRIDE_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <span className="text-xs font-medium leading-none text-sub">
+                Severity{" "}
+                <span className="font-data text-text">
+                  {severity}
+                  <span
+                    className="ml-2 inline-block w-2 h-2 rounded-full align-middle"
+                    style={{ background: SEVERITY_COLOR[severity] }}
+                    aria-hidden="true"
+                  />
+                </span>
               </span>
-            </span>
-            <Slider
-              value={[severity]}
-              onValueChange={(v) => setSeverity(v[0] ?? 3)}
-              min={1}
-              max={5}
-              step={1}
-              aria-label="Severity"
-              thumbProps={{ "aria-valuetext": `${severity} of 5` }}
-            />
+              <Slider
+                value={[severity]}
+                onValueChange={(v) => setSeverity(v[0] ?? 3)}
+                min={1}
+                max={5}
+                step={1}
+                aria-label="Severity"
+                thumbProps={{ "aria-valuetext": `${severity} of 5` }}
+              />
+            </div>
+            <div className="flex items-end">
+              <Button
+                onClick={addThreat}
+                className="gap-2 w-full bg-accent text-bg hover:bg-accent/90"
+              >
+                <Plus className="w-4 h-4" />
+                Add threat
+              </Button>
+            </div>
+            <div className="sm:col-span-2 lg:col-span-2 space-y-1">
+              <Label htmlFor="threat-mitigation" className="text-xs text-sub">
+                Mitigation (optional)
+              </Label>
+              <Textarea
+                id="threat-mitigation"
+                rows={2}
+                value={mitigation}
+                onChange={(e) => setMitigation(e.target.value)}
+                placeholder="Planned or applied control..."
+                className="bg-bg border-border text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-2 space-y-1">
+              <Label htmlFor="threat-description" className="text-xs text-sub">
+                Description (optional)
+              </Label>
+              <Textarea
+                id="threat-description"
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Threat scenario, attack path, blast radius..."
+                className="bg-bg border-border text-sm"
+              />
+            </div>
           </div>
-          <div className="flex items-end">
-            <Button
-              onClick={addThreat}
-              className="gap-2 w-full bg-accent text-bg hover:bg-accent/90"
-            >
-              <Plus className="w-4 h-4" />
-              Add threat
-            </Button>
-          </div>
-          <div className="sm:col-span-2 lg:col-span-2 space-y-1">
-            <Label htmlFor="threat-mitigation" className="text-xs text-sub">
-              Mitigation (optional)
-            </Label>
-            <Textarea
-              id="threat-mitigation"
-              rows={2}
-              value={mitigation}
-              onChange={(e) => setMitigation(e.target.value)}
-              placeholder="Planned or applied control..."
-              className="bg-bg border-border text-sm"
-            />
-          </div>
-          <div className="sm:col-span-2 lg:col-span-2 space-y-1">
-            <Label htmlFor="threat-description" className="text-xs text-sub">
-              Description (optional)
-            </Label>
-            <Textarea
-              id="threat-description"
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Threat scenario, attack path, blast radius..."
-              className="bg-bg border-border text-sm"
-            />
-          </div>
-        </div>
+        </ReadyFieldset>
       </SectionCard>
 
       {services.length > 0 && (

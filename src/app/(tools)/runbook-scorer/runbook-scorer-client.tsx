@@ -9,6 +9,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -331,56 +332,59 @@ export function RunbookScorerClient() {
       )}
 
       <SectionCard title="Add a runbook" icon={Plus} titleSize="lg" className="mb-6">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="sm:col-span-2">
-            <Label htmlFor="rb-name" className="text-xs text-sub">
-              Name
-            </Label>
-            <Input
-              id="rb-name"
-              value={draft.name}
-              onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") addRunbook();
-              }}
-              placeholder="e.g. Checkout 5xx triage"
-              className="bg-surface border-border"
-            />
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <Label htmlFor="rb-name" className="text-xs text-sub">
+                Name
+              </Label>
+              <Input
+                id="rb-name"
+                value={draft.name}
+                onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") addRunbook();
+                }}
+                placeholder="e.g. Checkout 5xx triage"
+                className="bg-surface border-border"
+              />
+            </div>
+            <div>
+              <Label htmlFor="rb-owner" className="text-xs text-sub">
+                Owner
+              </Label>
+              <Input
+                id="rb-owner"
+                value={draft.owner}
+                onChange={(e) => setDraft((d) => ({ ...d, owner: e.target.value }))}
+                placeholder="optional"
+                className="bg-surface border-border"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <Label htmlFor="rb-desc" className="text-xs text-sub">
+                Description (optional)
+              </Label>
+              <Textarea
+                id="rb-desc"
+                value={draft.description}
+                onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+                placeholder="Notes about scope, owners, last drill…"
+                rows={2}
+                className="bg-surface border-border resize-none text-xs"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <Button
+                onClick={addRunbook}
+                className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full sm:w-auto"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" /> Add runbook
+              </Button>
+            </div>
           </div>
-          <div>
-            <Label htmlFor="rb-owner" className="text-xs text-sub">
-              Owner
-            </Label>
-            <Input
-              id="rb-owner"
-              value={draft.owner}
-              onChange={(e) => setDraft((d) => ({ ...d, owner: e.target.value }))}
-              placeholder="optional"
-              className="bg-surface border-border"
-            />
-          </div>
-          <div className="sm:col-span-3">
-            <Label htmlFor="rb-desc" className="text-xs text-sub">
-              Description (optional)
-            </Label>
-            <Textarea
-              id="rb-desc"
-              value={draft.description}
-              onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-              placeholder="Notes about scope, owners, last drill…"
-              rows={2}
-              className="bg-surface border-border resize-none text-xs"
-            />
-          </div>
-          <div className="sm:col-span-3">
-            <Button
-              onClick={addRunbook}
-              className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full sm:w-auto"
-            >
-              <Plus className="w-4 h-4" aria-hidden="true" /> Add runbook
-            </Button>
-          </div>
-        </div>
+        </ReadyFieldset>
       </SectionCard>
 
       {state.runbooks.length === 0 ? (

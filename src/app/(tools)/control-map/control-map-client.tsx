@@ -9,6 +9,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -568,101 +569,104 @@ export function ControlMapClient() {
       )}
 
       <SectionCard title="New control" icon={ShieldCheck} className="mb-6 bg-surface border-border">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="cm-control-id" className="text-xs text-sub">
-              Control ID
-            </Label>
-            <Input
-              id="cm-control-id"
-              value={controlId}
-              onChange={(e) => setControlId(e.target.value)}
-              placeholder="CC6.1, A.9.4.2..."
-              className="bg-bg border-border font-data"
-            />
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="cm-control-id" className="text-xs text-sub">
+                Control ID
+              </Label>
+              <Input
+                id="cm-control-id"
+                value={controlId}
+                onChange={(e) => setControlId(e.target.value)}
+                placeholder="CC6.1, A.9.4.2..."
+                className="bg-bg border-border font-data"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="cm-framework" className="text-xs text-sub">
+                Framework
+              </Label>
+              <Select value={framework} onValueChange={(v) => setFramework(v as Framework)}>
+                <SelectTrigger id="cm-framework" className="bg-bg border-border">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FRAMEWORK_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="cm-title" className="text-xs text-sub">
+                Title
+              </Label>
+              <Input
+                id="cm-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Logical access removal on termination"
+                className="bg-bg border-border"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="cm-owner" className="text-xs text-sub">
+                Owner (optional)
+              </Label>
+              <Input
+                id="cm-owner"
+                value={owner}
+                onChange={(e) => setOwner(e.target.value)}
+                placeholder="Security team, IT-ops..."
+                className="bg-bg border-border"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="cm-status" className="text-xs text-sub">
+                Initial status
+              </Label>
+              <Select value={status} onValueChange={(v) => setStatus(v as Status)}>
+                <SelectTrigger id="cm-status" className="bg-bg border-border capitalize">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="cm-description" className="text-xs text-sub">
+                Description (optional)
+              </Label>
+              <Textarea
+                id="cm-description"
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="What the control does, who it protects..."
+                className="bg-bg border-border text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
+              <Button
+                onClick={addControl}
+                disabled={!controlId.trim() || !title.trim()}
+                className="gap-2 bg-accent text-bg hover:bg-accent/90 disabled:opacity-40"
+              >
+                <Plus className="w-4 h-4" />
+                Add control
+              </Button>
+            </div>
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="cm-framework" className="text-xs text-sub">
-              Framework
-            </Label>
-            <Select value={framework} onValueChange={(v) => setFramework(v as Framework)}>
-              <SelectTrigger id="cm-framework" className="bg-bg border-border">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {FRAMEWORK_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1 sm:col-span-2">
-            <Label htmlFor="cm-title" className="text-xs text-sub">
-              Title
-            </Label>
-            <Input
-              id="cm-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Logical access removal on termination"
-              className="bg-bg border-border"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="cm-owner" className="text-xs text-sub">
-              Owner (optional)
-            </Label>
-            <Input
-              id="cm-owner"
-              value={owner}
-              onChange={(e) => setOwner(e.target.value)}
-              placeholder="Security team, IT-ops..."
-              className="bg-bg border-border"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="cm-status" className="text-xs text-sub">
-              Initial status
-            </Label>
-            <Select value={status} onValueChange={(v) => setStatus(v as Status)}>
-              <SelectTrigger id="cm-status" className="bg-bg border-border capitalize">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {STATUS_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1 sm:col-span-2">
-            <Label htmlFor="cm-description" className="text-xs text-sub">
-              Description (optional)
-            </Label>
-            <Textarea
-              id="cm-description"
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="What the control does, who it protects..."
-              className="bg-bg border-border text-sm"
-            />
-          </div>
-          <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
-            <Button
-              onClick={addControl}
-              disabled={!controlId.trim() || !title.trim()}
-              className="gap-2 bg-accent text-bg hover:bg-accent/90 disabled:opacity-40"
-            >
-              <Plus className="w-4 h-4" />
-              Add control
-            </Button>
-          </div>
-        </div>
+        </ReadyFieldset>
       </SectionCard>
 
       <div className="space-y-2">
