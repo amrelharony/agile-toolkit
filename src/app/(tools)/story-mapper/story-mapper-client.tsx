@@ -74,7 +74,7 @@ import {
   CalendarRange,
 } from "lucide-react";
 import { buildExampleSlices, buildExampleSteps } from "./example";
-import { toMarkdown } from "./markdown";
+import { toMarkdown, toShareState } from "./markdown";
 import { CardEditor, sameCardValues, withCardValues, type CardValues } from "./card-editor";
 import { DEFAULT_CARD_COLOR, cardColor } from "./card-colors";
 import { InlineAdd } from "./inline-add";
@@ -1363,6 +1363,8 @@ export function StoryMapperClient() {
   };
 
   const markdown = useMemo(() => toMarkdown({ steps, slices }), [steps, slices]);
+  // The share link's copy holds what its Markdown shows.
+  const shareState = useMemo(() => toShareState({ steps, slices }), [steps, slices]);
   const verdict = useMemo(() => storyMapVerdict({ steps, slices }), [steps, slices]);
 
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
@@ -1566,7 +1568,7 @@ export function StoryMapperClient() {
                 clipboardText={clipboardText}
                 jsonData={jsonData}
                 markdown={markdown}
-                shareState={{ steps, slices }}
+                shareState={shareState}
               />
               <Button
                 variant="danger-ghost"

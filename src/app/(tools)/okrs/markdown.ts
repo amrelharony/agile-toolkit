@@ -120,3 +120,50 @@ export function toMarkdown(
   }
   return `${lines.join("\n")}\n`;
 }
+
+/**
+ * What the share link carries beside the Markdown, for "Copy into my
+ * browser" (lib/share/snapshot-import's readOkrs): the objectives the
+ * Markdown is made from (the quarter picked, not every quarter), each with
+ * only what it shows: the objective, quarter, owner and description, and
+ * each key result's title, start, target, unit, direction, value now and
+ * confidence, with its last check-in (day, value and confidence, no note) so
+ * the copy keeps the day the Markdown names. A key result's description and
+ * its earlier check-ins stay in this browser; ids are left out, as the
+ * import makes new ones. Links made before carry whole objectives, and
+ * readOkrs still takes them.
+ */
+export function toShareState(okrs: readonly Okr[]) {
+  return okrs.map((o) => ({
+    objective: o.objective,
+    quarter: o.quarter,
+    ...(o.owner ? { owner: o.owner } : {}),
+    ...(o.description ? { description: o.description } : {}),
+    keyResults: o.keyResults.map((kr) => {
+      const last = lastCheckIn(kr);
+      const base = krBaseline(kr);
+      return {
+        title: kr.title,
+        target: kr.target,
+        current: kr.current,
+        ...(kr.unit !== undefined ? { unit: kr.unit } : {}),
+        ...(isConfidence(kr.confidence) ? { confidence: kr.confidence } : {}),
+        ...(base !== null ? { baseline: base } : {}),
+        ...(kr.direction === "increase" || kr.direction === "decrease"
+          ? { direction: kr.direction }
+          : {}),
+        ...(last
+          ? {
+              checkIns: [
+                {
+                  date: last.date,
+                  value: last.value,
+                  ...(isConfidence(last.confidence) ? { confidence: last.confidence } : {}),
+                },
+              ],
+            }
+          : {}),
+      };
+    }),
+  }));
+}

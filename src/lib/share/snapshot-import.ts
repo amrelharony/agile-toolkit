@@ -4,11 +4,16 @@
  * "Copy into my browser" for snapshot links.
  *
  * A snapshot always carries the tool's Markdown (what the /s page shows) and,
- * for the tools below, the structured state it was made from. Importing
- * never overwrites the visitor's own work: a retro arrives as a past retro,
- * scored items and objectives are added alongside theirs with new ids, and
- * a story map (one document per browser) replaces theirs only after they
- * confirm, with Undo.
+ * for the tools below, the structured state it was made from. Retro, OKRs
+ * and Story Mapper trim that state to what their Markdown shows, plus the
+ * ids and colours a copy keeps (retro/helpers buildShareState, okrs/markdown
+ * and story-mapper/markdown toShareState), so a link carries nothing written
+ * in the tool that the person opening it can't read there. Links made before
+ * carried whole records; the readers below take only the fields they know,
+ * so those links still open and import. Importing never overwrites the
+ * visitor's own work: a retro arrives as a past retro, scored items and
+ * objectives are added alongside theirs with new ids, and a story map (one
+ * document per browser) replaces theirs only after they confirm, with Undo.
  *
  * The state comes from a link anyone could have crafted, so each importer
  * validates the shape strictly and copies only known fields.
