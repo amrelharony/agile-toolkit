@@ -75,16 +75,38 @@ describe("/book", () => {
     );
   });
 
+  it("links the series guide, author and community without confusing the weekly comics with volume two", () => {
+    render(<BookPage />);
+    expect(
+      screen.getByRole("link", { name: "Explore both volumes of Agile at Work" })
+    ).toHaveAttribute("href", "https://amrelharony.com/books#agile-at-work");
+    expect(screen.getByRole("link", { name: "Amr Elharony" })).toHaveAttribute(
+      "href",
+      "https://amrelharony.com"
+    );
+    expect(screen.getByRole("link", { name: "Read Fintech Bilinguals" })).toHaveAttribute(
+      "href",
+      "https://blog.amrelharony.com/"
+    );
+    expect(metadata.title).toBe("Agile at Work, Volume 1 by Amr Elharony");
+  });
+
   it("describes the book for search engines", () => {
     const { container } = render(<BookPage />);
     const script = container.querySelector('script[type="application/ld+json"]')!;
     const data = JSON.parse(script.textContent!);
     expect(data).toMatchObject({
       "@type": "Book",
+      "@id": "https://agile.amrelharony.com/book#book",
+      position: 1,
+      isPartOf: {
+        "@type": "BookSeries",
+        "@id": "https://amrelharony.com/books#agile-at-work",
+      },
       name: "Agile at Work",
       isbn: "9789779590646",
       url: "https://agile.amrelharony.com/book",
-      author: { "@type": "Person", name: "Amr Elharony" },
+      author: { "@type": "Person", "@id": "https://amrelharony.com/#person", name: "Amr Elharony" },
       image: { contentUrl: `https://agile.amrelharony.com${COVER_URL}` },
     });
   });

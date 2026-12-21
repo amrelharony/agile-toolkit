@@ -537,7 +537,7 @@ describe("accessibility, in three lines", () => {
       expect(test).toContain(theme);
     expect(test).toContain("4.5");
     expect(accessibilityLines()[0].text).toContain(
-      "a contrast of at least 4.5 to 1 on the surfaces they sit on, in all three themes: Comic, Night and High contrast."
+      "a contrast of at least 4.5 to 1 on the surfaces they sit on, in all three themes: Light, Dark and High contrast."
     );
   });
 
@@ -602,8 +602,8 @@ describe("for your security team", () => {
     }
   });
 
-  // The page names three cases. Every file that can set a cookie belongs to one.
-  it("is right that a cookie is set in three cases only", () => {
+  // The app has three cases, plus the shared site navigation colour preference.
+  it("accounts for all cookie setters, including the shared navigation", () => {
     const CASES: Record<string, "owner" | "book" | "squad"> = {
       "src/app/vip/[key]/route.ts": "book",
       "src/lib/vip/hint.ts": "book",
@@ -620,8 +620,15 @@ describe("for your security team", () => {
       .sort();
     expect(setters).toEqual(Object.keys(CASES).sort());
     expect(new Set(Object.values(CASES))).toEqual(new Set(["owner", "book", "squad"]));
+    const navigation = read("public/amr-network.js");
+    expect(navigation.match(/document\.cookie\s*=/g)).toHaveLength(1);
+    expect(navigation).toContain("amr_theme=");
+    expect(navigation).toContain("31536000");
     expect(securityChecks()[0].text).toContain(
-      "three cases only: the owner signing in, the link printed in the book, and a squad invite code"
+      "owner sign-in, the link printed in the book and squad invites"
+    );
+    expect(securityChecks()[0].text).toContain(
+      "Choosing Light or Dark also saves a colour preference across Amr’s sites for one year"
     );
   });
 

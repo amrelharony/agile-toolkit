@@ -994,6 +994,7 @@ describe("the story reader", () => {
     const script = document.querySelector('script[type="application/ld+json"]');
     const data = JSON.parse(script!.innerHTML);
     expect(data["@type"]).toBe("ComicStory");
+    expect(data.author["@id"]).toBe("https://amrelharony.com/#person");
     expect(data.url).toBe("https://agile.amrelharony.com/comics?ep=30");
     expect(data.image).toHaveLength(2);
     expect(data.image[0]).toMatchObject({
@@ -1449,6 +1450,27 @@ describe("the gallery", () => {
       summary(29, "Handover story", { themes: ["T08"], castNames: ["Dina"] }),
       summary(28, "Forecast story", { themes: ["T03"], castNames: ["Amr", "Dina"] }),
     ];
+  });
+
+  it("credits Amr and links only released weekly stories at their public addresses", async () => {
+    render(await ComicsPage());
+    const script = document.querySelector('script[type="application/ld+json"]');
+    const collection = JSON.parse(script!.textContent!);
+    const url = "https://agile.amrelharony.com/comics";
+    expect(collection).toMatchObject({
+      "@type": "CollectionPage",
+      "@id": `${url}#collection`,
+      url,
+      author: { "@id": "https://amrelharony.com/#person", name: "Amr Elharony" },
+      isPartOf: { "@id": "https://agile.amrelharony.com/#website" },
+    });
+    expect(collection.hasPart).toEqual(
+      h.summaries.map(({ ep, title }) => ({
+        "@type": "ComicStory",
+        name: title,
+        url: `${url}?ep=${ep}`,
+      }))
+    );
   });
 
   it("leads with this week's story and lists the rest newest first", async () => {

@@ -16,12 +16,13 @@ import { BOOK, BOOK_PATH, bookJsonLd } from "@/lib/book/book";
 import { BOOK_EPISODES } from "@/lib/comics/book-episodes";
 import { COMICS_ROUTE } from "@/lib/comics/entry";
 import { SITE_URL, jsonLdScript } from "@/lib/comics/rights";
+import { AGILE_SERIES_URL, COMMUNITY_URL, SITE_OWNER } from "@/lib/site/owner";
 import { comicMetadata } from "../comics/comic-metadata";
 import { bookArt } from "@/lib/ink/drawings/pages/book";
 
 export const metadata: Metadata = comicMetadata({
-  title: `${BOOK.title} — the book`,
-  description: BOOK.blurb[0],
+  title: `${BOOK.title}, ${BOOK.volume} by ${BOOK.author}`,
+  description: `Explore ${BOOK.author}’s 26 comic stories about teamwork in a Cairo office. Browse the contents of ${BOOK.title}, ${BOOK.volume}, and meet the characters.`,
   canonical: BOOK_PATH,
   image: `${SITE_URL}${BOOK_SHARE_URL}`,
 });
@@ -43,7 +44,7 @@ export default function BookPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdScript(bookJsonLd()) }}
       />
-      <div className="space-y-6">
+      <div className="toolkit-book space-y-6">
         <Card className="grid overflow-hidden md:grid-cols-[minmax(0,22rem)_1fr]">
           {/* Plain <img>: the cover is already sized, at two widths. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -61,26 +62,44 @@ export default function BookPage() {
           <div className="space-y-3 p-4 sm:p-6">
             <Eyebrow>{BOOK.volume}</Eyebrow>
             <h2 className="font-display text-xl font-semibold text-text">{BOOK.tagline}</h2>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <Button asChild>
+                <Link href={COMICS_ROUTE}>
+                  Read the comics
+                  <ArrowRight aria-hidden="true" />
+                </Link>
+              </Button>
+              <a
+                className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline underline-offset-4"
+                href="#contents-heading"
+              >
+                Contents
+              </a>
+            </div>
             {BOOK.blurb.map((paragraph) => (
               <p key={paragraph} className="text-sub">
                 {paragraph}
               </p>
             ))}
-            <Button asChild variant="toolkit">
-              <Link href={COMICS_ROUTE}>
-                Read the comics
-                <ArrowRight aria-hidden="true" />
-              </Link>
-            </Button>
             <p className="text-sm text-sub">
               Have the book? Scan the QR code inside it to open the tools for its readers.
             </p>
             <p className="text-sm text-sub">ISBN {BOOK.isbn}</p>
+            <a
+              href={AGILE_SERIES_URL}
+              className="inline-flex min-h-11 items-center text-sm font-medium text-text underline underline-offset-4"
+            >
+              Explore both volumes of Agile at Work
+            </a>
           </div>
         </Card>
 
         <section aria-labelledby="contents-heading" className="space-y-3">
-          <h2 id="contents-heading" className="font-display text-lg font-semibold text-text">
+          <h2
+            id="contents-heading"
+            tabIndex={-1}
+            className="scroll-mt-20 font-display text-lg font-semibold text-text"
+          >
             Inside the book
           </h2>
           <Card>
@@ -108,8 +127,20 @@ export default function BookPage() {
           </h2>
           <Card>
             <CardContent className="space-y-1 p-4 sm:p-6">
-              <p className="font-semibold text-text">{BOOK.author}</p>
+              <a
+                href={SITE_OWNER.url}
+                rel="author"
+                className="inline-flex min-h-11 items-center font-semibold text-text underline underline-offset-4"
+              >
+                {BOOK.author}
+              </a>
               <p className="text-sub">{BOOK.authorBio}</p>
+              <a
+                href={COMMUNITY_URL}
+                className="inline-flex min-h-11 items-center text-sm font-medium text-text underline underline-offset-4"
+              >
+                Read Fintech Bilinguals
+              </a>
             </CardContent>
           </Card>
         </section>
