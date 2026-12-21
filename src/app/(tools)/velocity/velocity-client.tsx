@@ -434,6 +434,7 @@ export function VelocityClient() {
       title={TITLE}
       description={DESCRIPTION}
       category="Metrics & Dashboards"
+      nextStep={{ preview }}
     >
       {children}
       {newSprintDialog}

@@ -314,6 +314,7 @@ export function KanbanClient() {
       title="Kanban Board"
       description="Run the sprint on a board of its stories, or keep a WIP-limited flow board with cycle time, throughput and a Definition of Workflow."
       category="Flow & Delivery"
+      nextStep={{ preview: (view !== "flow" && exampleStore !== null) || workflow.example }}
     >
       <ActionRow
         left={

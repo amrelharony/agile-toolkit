@@ -433,6 +433,7 @@ export function ReleasePlannerClient() {
       title="Release Planner"
       description="Forecast a release from the backlog or a story-map slice and the team's real velocity: the date to commit to, and the chance of hitting the one stakeholders ask about."
       category="Sprint Planning & Estimation"
+      nextStep={{ preview: isExampleId(config.example) }}
     >
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-2">

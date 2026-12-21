@@ -216,6 +216,7 @@ export function WalkingSkeletonClient() {
       toolId="walking-skeleton"
       title="Walking Skeleton Builder"
       description="Define the smallest end-to-end implementation that proves the architecture works (Cockburn). Walk one happy path through every layer."
+      nextStep={{ preview: hasExample }}
     >
       <div ref={exportRef} className="space-y-4">
         {hasExample && <ExampleNotice onClear={clearExample} />}

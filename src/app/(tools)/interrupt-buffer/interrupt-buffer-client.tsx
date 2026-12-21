@@ -215,6 +215,7 @@ export function InterruptBufferClient() {
       title="Interrupt Buffer"
       description="Keep a buffer for unplanned work, log interrupts as they land, and know when to call the emergency procedure."
       category="Flow & Delivery"
+      nextStep={{ preview: example !== null }}
     >
       {content}
     </ToolPageWrapper>

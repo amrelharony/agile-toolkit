@@ -480,6 +480,7 @@ export function EstimationGuideClient() {
       title="Estimation Reference Guide"
       description="Interactive story point reference chart with team-specific calibration. Edit descriptions and add examples to build a shared estimation language."
       category="Sprint Planning & Estimation"
+      nextStep={{ preview: exampleShown }}
     >
       {/* Toolbar */}
       <div className="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-3 mb-6">

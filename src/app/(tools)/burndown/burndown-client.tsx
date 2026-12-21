@@ -613,6 +613,8 @@ function BurndownSprint({
 
 export function BurndownClient() {
   const { log } = useHistoryLogger("burndown");
+  // The shell holds the example; the next step says it reads your own data while it shows.
+  const [preview, setPreview] = useState(false);
 
   return (
     <ToolPageWrapper
@@ -620,6 +622,7 @@ export function BurndownClient() {
       title="Burndown Generator"
       description="Track sprint progress with ideal vs. actual remaining points, today marker, and scope change annotations."
       category="Metrics & Dashboards"
+      nextStep={{ preview }}
     >
       <SprintToolShell
         tool="burndown"
@@ -662,6 +665,7 @@ export function BurndownClient() {
         onSettingsChanged={(sprintId, change) =>
           log(BURNDOWN_ACTIONS.CONFIG_UPDATED, { sprintId, ...change })
         }
+        onPreviewChange={setPreview}
       >
         {(ctx) => <BurndownSprint key={ctx.sprint.id} {...ctx} log={log} />}
       </SprintToolShell>

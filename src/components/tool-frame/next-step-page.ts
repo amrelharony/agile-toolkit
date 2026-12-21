@@ -11,8 +11,11 @@
  */
 export interface NextStepPage {
   /**
-   * An example the page keeps in its own state is on screen. No rule ever
-   * sees it, so the card says its step is for the person's own data.
+   * An example the page keeps in its own state (or in the tool's own store,
+   * or partly in workspace rows its rule leaves out) is on screen. No rule
+   * ever sees it, so the card says its step is for the person's own data.
+   * A tool that holds its example below the wrapper tells the page through
+   * `useNextStepPreview` (next-step-preview).
    */
   preview?: boolean;
   /**
