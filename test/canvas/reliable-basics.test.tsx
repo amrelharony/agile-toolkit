@@ -6,7 +6,7 @@
  * could only zoom.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 import { lineFixture, shapeFixture, stickyFixture } from "./object-fixtures";
 
@@ -25,6 +25,7 @@ import { straightened, withLineEnd } from "@/app/(tools)/canvas/lib/line-ends";
 import { contentRects, selectionFrame } from "@/app/(tools)/canvas/lib/selection-box";
 import { createWheelReader, useWheelMode, wheelDevice } from "@/app/(tools)/canvas/lib/wheel-input";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useUndoAvailability } from "@/app/(tools)/canvas/use-undo-stack";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
@@ -143,6 +144,46 @@ describe("the mouse's other buttons on an object", () => {
     fireEvent(board(), pointerAt("pointerup", "mouse", 200, 200, { button: 2 }));
     expect(useWorkspaceStore.getState().whiteboardObjects).toHaveLength(1);
     expect(state().tool).toBe("rect");
+  });
+});
+
+describe("Esc while something is being moved", () => {
+  const canUndo = () => renderHook(() => useUndoAvailability(BOARD)).result.current.canUndo;
+
+  it("puts a dragged object back, with nothing to undo", () => {
+    renderBoard([a, b]);
+    fireEvent(el("a"), pointerAt("pointerdown", "mouse", 550, 450));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 600, 500));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 650, 520));
+    expect(find("a")).not.toMatchObject({ x: 500, y: 400 });
+    fireEvent.keyDown(board(), { key: "Escape" });
+    fireEvent(board(), pointerAt("pointermove", "mouse", 700, 560));
+    fireEvent(board(), pointerAt("pointerup", "mouse", 700, 560));
+    expect(find("a")).toMatchObject({ x: 500, y: 400 });
+    expect(state().selection).toEqual(["a"]);
+    expect(canUndo()).toBe(false);
+  });
+
+  it("takes an Alt-drag's copy away", () => {
+    renderBoard([a, b]);
+    fireEvent(el("a"), pointerAt("pointerdown", "mouse", 550, 450, { altKey: true }));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 600, 500, { altKey: true }));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 650, 520, { altKey: true }));
+    expect(useWorkspaceStore.getState().whiteboardObjects).toHaveLength(3);
+    fireEvent.keyDown(board(), { key: "Escape" });
+    fireEvent(board(), pointerAt("pointerup", "mouse", 650, 520));
+    expect(useWorkspaceStore.getState().whiteboardObjects).toHaveLength(2);
+    expect(find("a")).toMatchObject({ x: 500, y: 400 });
+  });
+
+  it("puts a line's end back", () => {
+    renderBoard([line], ["line"]);
+    const end = screen.getByRole("button", { name: "End of the line" });
+    fireEvent(end, pointerAt("pointerdown", "mouse", 500, 300));
+    fireEvent(board(), pointerAt("pointermove", "mouse", 540, 360));
+    expect(find("line")).not.toMatchObject({ w: 200, h: 0 });
+    fireEvent.keyDown(board(), { key: "Escape" });
+    expect(find("line")).toMatchObject({ x: 300, y: 300, w: 200, h: 0 });
   });
 });
 

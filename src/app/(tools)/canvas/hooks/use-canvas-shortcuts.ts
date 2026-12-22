@@ -988,15 +988,23 @@ export function useCanvasShortcuts(params: {
           useCanvasStore.getState().setReconnecting(null);
           return;
         }
+        // A drag, a resize or a turn goes back to where it began, its undo
+        // step with it. An Alt-drag's copies go: undone, as they were made
+        // by the step.
         if (drag) {
+          const copied = drag.copies === "made";
+          if (!copied) drag.step?.revert();
           setDrag(null);
+          if (copied) undo();
           return;
         }
         if (resize) {
+          resize.step?.revert();
           setResize(null);
           return;
         }
         if (rotation) {
+          rotation.step?.revert();
           setRotation(null);
           return;
         }
