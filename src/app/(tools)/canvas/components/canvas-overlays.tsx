@@ -462,7 +462,7 @@ export function EmptyCanvasHint(props: { objectCount: number }) {
     >
       <span className="pointer-coarse:hidden">
         Hold <kbd className="px-1 bg-surface/70 border border-border rounded text-xs">Space</kbd> +
-        drag to pan · scroll to zoom
+        drag to pan · wheel or pinch to zoom
       </span>
       <span className="hidden pointer-coarse:inline">{TOUCH_NAV_HINT}</span>
     </div>

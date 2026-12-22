@@ -257,6 +257,10 @@ export function useCanvasTouchGestures(params: {
     {
       onPinch: ({ origin, offset: [scale], event, first, memo }) => {
         if (presentationRef.current !== null) return memo;
+        // Ctrl+wheel, and a trackpad's pinch in Chrome and Firefox, which
+        // comes as one: the wheel's (use-pan-zoom-controls). Both used to
+        // act on it, at different speeds.
+        if (event?.type === "wheel") return memo;
         const touch = isTouchPinch(event);
         if (palmGesture(memo, touch)) return touch ? PALM_GESTURE : memo;
         const pt = (event as PointerEvent)?.pointerType;
@@ -284,11 +288,10 @@ export function useCanvasTouchGestures(params: {
           throttledSetCamera.flush?.();
           start = { camera: getCameraRef.current?.() ?? cameraRef.current, focal };
         }
-        // Only fingers pan. @use-gesture also reports Ctrl+wheel and
-        // trackpad pinches (wheel / Safari gesture events, no
-        // pointerType) with the cursor as the origin: those keep zooming
-        // about the cursor where it is now, as before, so a cursor that
-        // drifts mid-zoom doesn't drag the board along with it.
+        // Only fingers pan. @use-gesture also reports Safari's trackpad
+        // pinches (its gesture events, no pointerType) with the cursor as
+        // the origin: those keep zooming about the cursor where it is now,
+        // so a cursor that drifts mid-zoom doesn't drag the board along.
         if (isTouchPinch(event)) {
           throttledSetCamera(pinchCamera(start, focal, scale));
         } else {

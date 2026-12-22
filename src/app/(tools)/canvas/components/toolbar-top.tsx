@@ -22,6 +22,9 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -45,13 +48,14 @@ import {
   useScrollEdges,
 } from "../hooks/use-scroll-edges";
 import { BOARD_Z } from "../lib/layers";
+import { WHEEL_MODES, useWheelMode, type WheelMode } from "../lib/wheel-input";
 import { useBoardPortal } from "./board-portal-host";
 import { DeleteBoardDialog } from "./delete-board-dialog";
 import { VoiceTrigger } from "./voice-input-button";
 
 /**
  * The board toolbar on wider screens: the board picker and its Board menu
- * (Rename, New, Delete, and for its facilitators the session timer and
+ * (Rename, New, Delete, what scrolling does, and for its facilitators the session timer and
  * the dot vote), then
  * the view toggles, the session timer's Timer (its facilitators') and the
  * mic. A compact board has its top bar instead (board-top-bar), so this
@@ -77,6 +81,8 @@ export function ToolbarTop({
   const setShowMiniMap = useCanvasStore((s) => s.setShowMiniMap);
   const snapToObjects = useCanvasStore((s) => s.snapToObjects);
   const setSnapToObjects = useCanvasStore((s) => s.setSnapToObjects);
+  const wheelMode = useWheelMode((s) => s.mode);
+  const setWheelMode = useWheelMode((s) => s.setMode);
   const snapToGridEnabled = useCanvasStore((s) => s.snapToGrid);
   const setSnapToGridEnabled = useCanvasStore((s) => s.setSnapToGrid);
   const portal = useBoardPortal();
@@ -244,6 +250,24 @@ export function ToolbarTop({
                 <Trash2 aria-hidden="true" />
                 Delete board…
               </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs font-normal text-sub">
+                Scrolling
+              </DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={wheelMode}
+                onValueChange={(mode) => setWheelMode(mode as WheelMode)}
+              >
+                {WHEEL_MODES.map(({ mode, label }) => (
+                  <DropdownMenuRadioItem
+                    key={mode}
+                    value={mode}
+                    className="cursor-pointer text-text"
+                  >
+                    {label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
               {/* The board's session timer, dot vote and private writing: its facilitators'. */}
               {facilitator && (
                 <>

@@ -81,7 +81,8 @@ function moreRows(): ShortcutRow[] {
     { label: "Edit the selected object's text", keys: ["Enter"] },
     { label: "A card's details", keys: [shortcutLabel("Mod+e")] },
     { label: "Bookmark a frame", keys: [shortcutLabel("Mod+Shift+b")] },
-    { label: "Pan", keys: ["Space + drag", "Middle button drag"] },
+    { label: "Pan", keys: ["Space + drag", "Middle button drag", "Two fingers on a trackpad"] },
+    { label: "Zoom", keys: ["Mouse wheel", "Pinch", shortcutLabel("Mod+scroll")] },
     { label: "Lasso select", keys: [`${altKeyName()} + drag`] },
     // A frame dragged takes what it holds along (Canvas round 2, PR 10).
     { label: "Move a frame without its contents", keys: [`${altKeyName()} + drag its name tab`] },

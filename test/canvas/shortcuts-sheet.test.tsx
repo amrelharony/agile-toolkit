@@ -66,7 +66,7 @@ describe("shortcutSections", () => {
   it("filters by words or keys, dropping a section left empty", () => {
     const sections = shortcutSections();
     const zoom = filterShortcuts(sections, "zoom");
-    expect(zoom.map((s) => s.title)).toEqual(["View"]);
+    expect(zoom.map((s) => s.title)).toEqual(["View", "Mouse and more"]);
     expect(filterShortcuts(sections, "shift+2").flatMap((s) => s.rows.map((r) => r.label))).toEqual(
       ["Zoom to selection"]
     );

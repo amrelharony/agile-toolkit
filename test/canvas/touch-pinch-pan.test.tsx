@@ -110,13 +110,13 @@ describe("useCanvasTouchGestures: two-finger pan", () => {
     expect(throttledSetCamera).toHaveBeenLastCalledWith({ x: 50, y: 50, zoom: 2 });
   });
 
-  it("keeps Ctrl+wheel and trackpad zoom about the cursor, without panning", () => {
+  it("keeps Safari's trackpad zoom about the cursor, without panning", () => {
     const throttledSetCamera = vi.fn();
     render(
       <GestureHarness camera={{ x: 0, y: 0, zoom: 1 }} throttledSetCamera={throttledSetCamera} />
     );
     const onPinch = gesture.handlers!.onPinch;
-    const wheel = new WheelEvent("wheel", { ctrlKey: true });
+    const wheel = new Event("gesturechange");
     // Client (110, 120) is board (100, 100); the cursor then drifts 60 px.
     const memo = onPinch({ origin: [110, 120], offset: [1, 0], event: wheel, first: true });
     vi.mocked(panBy).mockClear();
@@ -127,6 +127,14 @@ describe("useCanvasTouchGestures: two-finger pan", () => {
     // And it still zooms about where the cursor is now.
     onPinch({ origin: [170, 120], offset: [2, 0], event: wheel, first: false, memo });
     expect(throttledSetCamera).toHaveBeenLastCalledWith({ x: 80, y: 50, zoom: 2 });
+  });
+
+  it("leaves a Ctrl+wheel to the wheel's own zoom", () => {
+    const throttledSetCamera = vi.fn();
+    render(<GestureHarness throttledSetCamera={throttledSetCamera} />);
+    const event = new WheelEvent("wheel", { ctrlKey: true });
+    gesture.handlers!.onPinch({ origin: [110, 120], offset: [2, 0], event, first: true });
+    expect(throttledSetCamera).not.toHaveBeenCalled();
   });
 
   it("leaves mouse and pen pinches alone", () => {

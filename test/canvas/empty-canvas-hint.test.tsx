@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react";
 
 /**
  * The empty-board hint (mobile audit #67) said "Hold Space + drag to pan ·
- * scroll to zoom" on touch screens too, and sat centred under the zoom
+ * wheel or pinch to zoom" on touch screens too, and sat centred under the zoom
  * bar, whose translucent fill garbled both. On touch it now gives the
  * touch gestures and sits above the zoom controls, which move bottom-left
  * there (ZOOM_CONTROLS_TOUCH_LEFT). A mouse keeps the old hint and place.
@@ -26,7 +26,7 @@ describe("EmptyCanvasHint", () => {
     const kbd = screen.getByText("Space");
     const desktop = kbd.parentElement!;
     expect(desktop).toHaveClass("pointer-coarse:hidden");
-    expect(desktop.textContent).toBe("Hold Space + drag to pan · scroll to zoom");
+    expect(desktop.textContent).toBe("Hold Space + drag to pan · wheel or pinch to zoom");
     const hint = desktop.parentElement!;
     expect(hint).toHaveClass(
       "absolute",
