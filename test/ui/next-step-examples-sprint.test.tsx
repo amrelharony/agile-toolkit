@@ -117,7 +117,6 @@ import { ProductGoalClient } from "@/app/(tools)/product-goal/product-goal-clien
 import { InterruptBufferClient } from "@/app/(tools)/interrupt-buffer/interrupt-buffer-client";
 import { RetroActionsClient } from "@/app/(tools)/retro-actions/retro-actions-client";
 import { RefinementClient } from "@/app/(tools)/refinement/refinement-client";
-import { ReleasePlannerClient } from "@/app/(tools)/release-planner/release-planner-client";
 import { EstimationGuideClient } from "@/app/(tools)/estimation-guide/estimation-guide-client";
 import { WalkingSkeletonClient } from "@/app/(tools)/walking-skeleton/walking-skeleton-client";
 
@@ -175,7 +174,8 @@ const CASES: ExampleCase[] = [
   },
   // In the tool's own store.
   { tool: "Refinement", page: () => <RefinementClient /> },
-  { tool: "Release Planner", page: () => <ReleasePlannerClient /> },
+  // Not Release Planner: its card's step is the forecast's own (./next-step),
+  // read from the example on screen, so it is no step for "your own data".
   { tool: "Estimation Guide", page: () => <EstimationGuideClient /> },
   { tool: "Walking Skeleton", page: () => <WalkingSkeletonClient /> },
 ];
