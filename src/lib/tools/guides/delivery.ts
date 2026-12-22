@@ -69,16 +69,14 @@ export const GUIDES: ToolGuide[] = [
       "Pick what counts with the Include chips, then read the sentence at the top: your SLE and how many items in progress are older than it.",
       "Read the tiles: Average from 3 finished items; Median (50th %ile), 85th percentile and Spread (std dev) from 5.",
       "In Analysis, Histogram shows the spread and By completion date plots each finish. On the SLE tab, set Stated at and Target (days) to see how many made it, or click Use the workflow's SLE to copy Kanban's.",
-      "Check Ageing work in progress: items in progress or in review, oldest first, tinted once older than the 85th percentile. On a Blocked one, Send to… then Impediment raises it.",
+      "Check Ageing work in progress: items in progress or in review, oldest first, tinted once older than the 85th percentile. Pace in this stage warns earlier: Behind means 85% had moved on by this age. On a Blocked one, Send to… then Impediment raises it.",
       "Time in each status gives each status's Median, P85 and Share, and a bar per item. Flow efficiency is the share spent in active statuses; mark the rest under Statuses where work waits (Review and Done start marked).",
-      "Export gives Markdown, CSV or JSON.",
     ],
     tips: [
       "Days count the start and the finish, so a same-day item took 1 day.",
       "Commit using the 85th percentile; the average hides the slow items.",
       "A card dropped straight into Done has no start, so no cycle time.",
       "Advanced analysis adds confidence ranges from 5 items, change points from 8 and a weekly trend from 6 weeks with a finish.",
-      "Clear typed items asks first and offers Undo.",
       "Time in each status is elapsed time between moves, so a same-day item adds up to under a day. A move back to Backlog, To do or Ready restarts the cycle; typed and older items are left out.",
     ],
     scales: [
