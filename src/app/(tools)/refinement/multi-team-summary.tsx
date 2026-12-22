@@ -83,10 +83,11 @@ export function MultiTeamSummaryCard({
    */
   onAccept: (items: readonly TeamSuggestion[], source: AiSource) => AcceptedSuggestions;
   getLinks: (storyId: string) => readonly HandoffLink[] | undefined;
+  /** False when the link couldn't be written (lib/handoffs/send takes the send back). */
   onLinksChange: (
     storyId: string,
     update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]
-  ) => void;
+  ) => unknown;
   canLink: (storyId: string) => boolean;
   onEnd: () => void;
   /** Open a story in the walk. */
