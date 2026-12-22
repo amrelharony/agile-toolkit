@@ -18,8 +18,14 @@ export const TOP_BAR_AVATARS = 3;
 const CONTROL =
   "inline-flex h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-sub hover:text-text hover:bg-surface-deep";
 
-/** Who else is here: 32 px avatars and "+N", a count below 22rem. */
-function PresenceStack({ peers, onOpen }: { peers: readonly BoardPeer[]; onOpen: () => void }) {
+/** Who else is here: 32 px avatars and "+N", a count in a bar row below 22rem. */
+export function PresenceStack({
+  peers,
+  onOpen,
+}: {
+  peers: readonly BoardPeer[];
+  onOpen: () => void;
+}) {
   const shown = peers.slice(0, TOP_BAR_AVATARS);
   const more = peers.length - shown.length;
   return (
@@ -131,7 +137,7 @@ export function BoardTopBar({
         {voice && voice.supported && !readOnly && (
           <VoiceTrigger voice={voice} className="h-11 w-11 rounded-lg" />
         )}
-        {/* Editors only, as the board toolbar's AI is: what it makes
+        {/* Editors only, as the session card's AI is: what it makes
           can't be added to a read-only board. */}
         {!readOnly && (
           <button

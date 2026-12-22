@@ -485,7 +485,7 @@ describe("a new note's empty first edit", () => {
       return render(
         <BoardPortalHost>
           <WhiteboardCanvas boardId={BOARD} />
-          <ZoomControls />
+          <ZoomControls undoRedo />
           <UndoProbe />
         </BoardPortalHost>
       );

@@ -181,7 +181,12 @@ interface CanvasUiState {
   tool: CanvasTool;
   selection: string[];
   showGrid: boolean;
-  showMiniMap: boolean;
+  /**
+   * The mini-map, off until it's turned on (View menu). Not the old
+   * `showMiniMap`, which was on by default and so is saved as true in every
+   * browser and synced board view.
+   */
+  miniMapOn: boolean;
   showAIPanel: boolean;
   /**
    * The style each creating tool gives what it makes, the last picked
@@ -280,7 +285,7 @@ interface CanvasUiState {
   setPenColor: (color: string) => void;
   setPenWidth: (width: number) => void;
   setShowGrid: (v: boolean) => void;
-  setShowMiniMap: (v: boolean) => void;
+  setMiniMapOn: (v: boolean) => void;
   setShowAIPanel: (v: boolean) => void;
   // Interaction state mutators
   setDrag: (d: DragState | null) => void;
@@ -314,7 +319,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       tool: "select",
       selection: [],
       showGrid: true,
-      showMiniMap: true,
+      miniMapOn: false,
       showAIPanel: false,
       toolStyles: DEFAULT_TOOL_STYLES,
       stickyColor: DEFAULT_TOOL_STYLES.sticky.color,
@@ -365,7 +370,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       setPenColor: (c) => get().rememberStyle("pen", { color: c }),
       setPenWidth: (w) => get().rememberStyle("pen", { width: w }),
       setShowGrid: (v) => set({ showGrid: v }),
-      setShowMiniMap: (v) => set({ showMiniMap: v }),
+      setMiniMapOn: (v) => set({ miniMapOn: v }),
       setShowAIPanel: (v) => set({ showAIPanel: v }),
       setDrag: (d) => set({ drag: d }),
       setResize: (r) => set({ resize: r }),
@@ -462,7 +467,7 @@ export const useCanvasStore = create<CanvasUiState>()(
         camera: s.camera,
         tool: lastingTool(s.tool),
         showGrid: s.showGrid,
-        showMiniMap: s.showMiniMap,
+        miniMapOn: s.miniMapOn,
         showAIPanel: s.showAIPanel,
         toolStyles: selectToolStyles(s),
         stickyColor: s.stickyColor,
@@ -542,7 +547,7 @@ export function applyCanvasSnapshot(next: unknown): void {
     camera: v.camera ?? s.camera,
     tool: isCompactBoardViewport() || !v.tool || isSweepTool(v.tool) ? s.tool : v.tool,
     showGrid: v.showGrid ?? s.showGrid,
-    showMiniMap: v.showMiniMap ?? s.showMiniMap,
+    miniMapOn: v.miniMapOn ?? s.miniMapOn,
     showAIPanel: v.showAIPanel ?? s.showAIPanel,
     snapToGrid: v.snapToGrid ?? s.snapToGrid,
     snapToObjects: v.snapToObjects ?? s.snapToObjects,
@@ -571,7 +576,7 @@ export function canvasSnapshot() {
     camera: s.camera,
     tool: isSweepTool(s.tool) ? syncedTool : s.tool,
     showGrid: s.showGrid,
-    showMiniMap: s.showMiniMap,
+    miniMapOn: s.miniMapOn,
     showAIPanel: s.showAIPanel,
     // Both shapes: an older client on another device reads only the
     // single fields (and has no Pen settings, which it leaves alone).
@@ -597,7 +602,7 @@ export function canvasPrefsChanged(curr: CanvasUiState, prev: CanvasUiState): bo
     curr.camera !== prev.camera ||
     (curr.tool !== prev.tool && !isSweepTool(curr.tool)) ||
     curr.showGrid !== prev.showGrid ||
-    curr.showMiniMap !== prev.showMiniMap ||
+    curr.miniMapOn !== prev.miniMapOn ||
     curr.showAIPanel !== prev.showAIPanel ||
     curr.toolStyles !== prev.toolStyles ||
     curr.stickyColor !== prev.stickyColor ||

@@ -44,7 +44,7 @@ vi.mock("@/app/(tools)/canvas/components/whiteboard-canvas", () => ({
   WhiteboardCanvas: () => <div data-testid="whiteboard" />,
 }));
 vi.mock("@/app/(tools)/canvas/components/toolbar-left", () => ({ ToolbarLeft: () => null }));
-vi.mock("@/app/(tools)/canvas/components/toolbar-top", () => ({ ToolbarTop: () => null }));
+vi.mock("@/app/(tools)/canvas/components/board-bar", () => ({ BoardBar: () => null }));
 vi.mock("@/app/(tools)/canvas/components/zoom-controls", () => ({ ZoomControls: () => null }));
 vi.mock("@/app/(tools)/canvas/components/template-gallery", () => ({
   TemplateGallery: () => null,

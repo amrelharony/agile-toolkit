@@ -424,7 +424,7 @@ function Control({
  * board for everyone on it, guests included: a clock, the time left and
  * what it times ("4:32 · Silent writing"), in tabular figures so the line
  * doesn't jiggle as it counts. Rendered in the board (WhiteboardCanvas),
- * under the stage's top chrome as measured (the board toolbar and its
+ * under the stage's top chrome as measured (the top bars and its
  * tag row; a compact board's top bar, under Amr's band when he's docked
  * at the top; nothing on the guest board, where it steps under the
  * presence chips instead if it would cross them), well clear of the

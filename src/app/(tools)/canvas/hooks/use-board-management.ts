@@ -22,13 +22,13 @@ export interface BoardManagement {
   renameBoard: (name: string) => void;
   /**
    * Deletes the open board, at once, and opens the next one. Asking
-   * first is the caller's job (the board toolbar arms its button).
+   * first is the caller's job (DeleteBoardDialog).
    */
   deleteBoard: () => void;
 }
 
 /**
- * Switch, create, rename and delete boards. The board toolbar's picker,
+ * Switch, create, rename and delete boards. The board card's menu,
  * a compact board's top bar, its Boards sheet and its Board menu all use
  * this, so each logs and signals a change the same way.
  */

@@ -105,7 +105,6 @@ describe("board layers", () => {
       zoomControls: "z-10",
       bottomRow: "z-10",
       topBar: "z-20",
-      roleBadge: "z-20",
       findBar: "z-30",
       diagramPicker: 60,
       modal: "z-modal",

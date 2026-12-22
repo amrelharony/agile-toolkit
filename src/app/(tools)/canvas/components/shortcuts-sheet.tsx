@@ -1,9 +1,8 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useState, type RefObject } from "react";
+import { useMemo, useState } from "react";
 import { Keyboard, Search } from "lucide-react";
 import { altKeyName, canvasShortcutKeys, shortcutLabel } from "@/lib/whiteboard/keyboard";
-import { useMascotStore } from "@/lib/agent/mascot/store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { TOOL_GROUPS } from "../lib/tool-catalog";
 import { CanvasSheet } from "./canvas-sheet";
@@ -152,21 +151,10 @@ export function filterShortcuts(
  * The board's keyboard shortcuts ("?", the Board menu with a mouse): a
  * searchable list made from the keymap and the tool catalog, so it can't
  * name a key the board doesn't have. A CanvasSheet: on wider screens the
- * side panel, on the side away from Amr (below the site's header); on a
- * compact board, a sheet clear of him.
- *
- * On the left it stands just inside the board's own edge (`viewportRef`),
- * measured as it opens and as the window changes: pinned to the window's
- * edge, the site's sidebar (over the board's sheets) hid its left side.
+ * side panel; on a compact board, a sheet clear of Amr.
  */
-export function ShortcutsSheet({
-  viewportRef,
-}: {
-  viewportRef?: RefObject<HTMLElement | null>;
-} = {}) {
+export function ShortcutsSheet() {
   const open = useBoardChromeStore((s) => s.sheet === "shortcuts");
-  const amrRight = useMascotStore((s) => s.corner === "topRight" || s.corner === "bottomRight");
-  const boardLeft = useBoardLeft(open && amrRight, viewportRef);
   const [query, setQuery] = useState("");
   const sections = useMemo(() => (open ? shortcutSections() : []), [open]);
   const shown = filterShortcuts(sections, query);
@@ -188,17 +176,7 @@ export function ShortcutsSheet({
       label="Keyboard shortcuts"
       closeLabel="Close keyboard shortcuts"
       escapeAnywhere
-      // Opposite Amr's corner, so he stays in view and in reach.
-      panelClassName={
-        amrRight
-          ? "left-3 right-auto w-[min(22rem,calc(100vw-1.5rem))]"
-          : "w-[min(22rem,calc(100vw-1.5rem))]"
-      }
-      panelStyle={
-        amrRight && boardLeft !== null
-          ? { left: boardLeft, width: `min(22rem, calc(100vw - ${boardLeft}px - 0.75rem))` }
-          : undefined
-      }
+      panelClassName="w-[min(22rem,calc(100vw-1.5rem))]"
       bodyClassName="space-y-4 p-3"
       data-testid="shortcuts-sheet"
     >
@@ -247,25 +225,4 @@ export function ShortcutsSheet({
       ))}
     </CanvasSheet>
   );
-}
-
-/**
- * Where a panel on the board's left stands, in viewport px: 12 px inside
- * the board's edge, or the window's if the board starts at it. Null
- * while `on` is false or with no board to measure.
- */
-function useBoardLeft(on: boolean, viewportRef?: RefObject<HTMLElement | null>): number | null {
-  const [left, setLeft] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const el = viewportRef?.current;
-    if (!on || !el) {
-      setLeft(null);
-      return;
-    }
-    const measure = () => setLeft(Math.max(0, Math.round(el.getBoundingClientRect().left)) + 12);
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [on, viewportRef]);
-  return left;
 }

@@ -141,7 +141,7 @@ export function CanvasTouchTips({
       role="note"
       aria-label="Touch tips"
       data-canvas-export-ignore="true"
-      // 7.5rem starts below the board toolbar and the tag filter row
+      // 7.5rem starts below the top bars and the tag filter row
       // (shown on tagged boards), so neither covers the card or its
       // dismiss button. On touch that row starts at 68-72 px and is up
       // to 46 px tall (its 44 px clear-filter button), so it ends by

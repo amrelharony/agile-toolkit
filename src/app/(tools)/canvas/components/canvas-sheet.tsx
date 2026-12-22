@@ -276,9 +276,9 @@ const PLACEMENT_CLASS: Record<CanvasSheetPlacement, string> = {
   left: "rounded-r-xl border-r border-y border-border pl-safe motion-safe:animate-in motion-safe:slide-in-from-left",
   right:
     "rounded-l-xl border-l border-y border-border pr-safe motion-safe:animate-in motion-safe:slide-in-from-right",
-  // The drawers' box on wider screens, as before.
+  // On wider screens, down the right between the top bars and the bottom one.
   panel:
-    "right-3 top-20 bottom-3 w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-border pr-safe pb-safe motion-safe:animate-in motion-safe:fade-in-0",
+    "right-3 top-[calc(var(--header-h,3.5rem)+4.5rem)] bottom-[4.25rem] pointer-coarse:top-[calc(var(--header-h,3.5rem)+5rem)] pointer-coarse:bottom-[4.75rem] w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-border pr-safe pb-safe motion-safe:animate-in motion-safe:fade-in-0",
 };
 
 const SWIPE: Record<Exclude<CanvasSheetPlacement, "panel">, "down" | "left" | "right"> = {

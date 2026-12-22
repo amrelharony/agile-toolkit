@@ -214,14 +214,15 @@ describe("the drawers in the board's portal host", () => {
 });
 
 describe("the drawers on a wider screen", () => {
-  it("keep the right-hand panel: the thread and Activity, and the AI clear of Amr's strip", () => {
+  it("keep the right-hand panel, between the board's top bars and the bottom one", () => {
     useCanvasStore.setState({ showAIPanel: true });
     render(<WhiteboardCanvas boardId={BOARD} />);
     const ai = aiSheet()!;
     expect(ai).toHaveAttribute("data-sheet-placement", "panel");
     expect(ai).toHaveClass(
-      "top-[calc(5rem+var(--amr-band-top,0px))]",
-      "bottom-[calc(0.75rem+var(--amr-band-bottom,0px))]"
+      "right-3",
+      "top-[calc(var(--header-h,3.5rem)+4.5rem)]",
+      "bottom-[4.25rem]"
     );
     act(() => chrome().openCommentThread("t1"));
     expect(commentSheet()).toHaveAttribute("data-sheet-placement", "panel");

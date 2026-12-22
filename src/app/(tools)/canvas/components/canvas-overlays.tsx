@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
+import type { CSSProperties } from "react";
 import { Eye, EyeOff, Star, StarOff } from "lucide-react";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import {
@@ -56,53 +56,12 @@ const STAR_STYLE: CSSProperties = {
   textShadow: "0 0 2px #0b0f17",
 };
 
-const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
-
-/**
- * The room the presence cluster takes from the stage's right edge, plus a
- * gap, in px: set on the stage (`.board-stage`) while the cluster shows,
- * for the board toolbar (toolbar-top) to keep clear of. Unset otherwise.
- * The board's own stacking context (`isolate` on the viewport) keeps the
- * cluster under the stage's toolbar, so the toolbar has to make the room.
- */
-export const PRESENCE_ROOM_VAR = "--board-presence-room";
-export const PRESENCE_ROOM_GAP_PX = 8;
-
 /**
  * Marks the presence cluster, for the session timer's pill
  * (session-timer-pill), which steps under it where the two would share
  * the board's top row: the guest board's, which has no toolbar above.
  */
 export const PRESENCE_CLUSTER_ATTR = "data-presence-cluster";
-
-function usePresenceRoom(ref: RefObject<HTMLDivElement | null>, shown: boolean) {
-  useIsomorphicLayoutEffect(() => {
-    const el = ref.current;
-    const stage = el?.closest<HTMLElement>(".board-stage");
-    if (!el || !stage) return;
-    const measure = () => {
-      const r = el.getBoundingClientRect();
-      // Hidden by CSS (no box): nothing to keep clear of.
-      if (r.width === 0 && r.height === 0) {
-        stage.style.removeProperty(PRESENCE_ROOM_VAR);
-        return;
-      }
-      const room = stage.getBoundingClientRect().right - r.left + PRESENCE_ROOM_GAP_PX;
-      stage.style.setProperty(PRESENCE_ROOM_VAR, `${Math.max(0, Math.round(room))}px`);
-    };
-    measure();
-    // A peer joining or leaving, or Following, changes its width.
-    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
-    ro?.observe(el);
-    ro?.observe(stage);
-    window.addEventListener("resize", measure);
-    return () => {
-      ro?.disconnect();
-      window.removeEventListener("resize", measure);
-      stage.style.removeProperty(PRESENCE_ROOM_VAR);
-    };
-  }, [ref, shown]);
-}
 
 /**
  * Top-right cluster of peer chips + Bring-all + Spotlight buttons.
@@ -118,13 +77,8 @@ function usePresenceRoom(ref: RefObject<HTMLDivElement | null>, shown: boolean) 
  * so they fit-to-rect on receipt. Spotlight broadcasts the current
  * selection bbox (or full viewport if nothing's selected) and
  * triggers an 8s dimmed-surround flash on every peer's screen.
- *
- * `hideOnCompact`: the page has its own presence controls on a compact
- * board (the /canvas top bar and its People sheet), so the chips hide
- * there from the first paint. The guest board leaves it off.
  */
 export function PresenceChips(props: {
-  hideOnCompact?: boolean;
   members: readonly PeerMember[];
   selfId: string;
   followUserId: string | null;
@@ -137,7 +91,6 @@ export function PresenceChips(props: {
   logActivity: (kind: string, summary: string) => void;
 }) {
   const {
-    hideOnCompact = false,
     members,
     selfId,
     followUserId,
@@ -150,8 +103,6 @@ export function PresenceChips(props: {
     logActivity,
   } = props;
 
-  const clusterRef = useRef<HTMLDivElement>(null);
-  usePresenceRoom(clusterRef, members.length > 0);
   const owner = useIsBoardOwner();
   const ownerId = useBoardOwnerId();
   const facilitators = useFacilitatorIds();
@@ -161,8 +112,7 @@ export function PresenceChips(props: {
 
   return (
     <div
-      ref={clusterRef}
-      className={`absolute top-3 right-3 ${BOARD_Z.presenceChips} flex items-center gap-1 ${hideOnCompact ? "compact-board:hidden" : ""}`}
+      className={`absolute top-3 right-3 ${BOARD_Z.presenceChips} flex items-center gap-1`}
       data-canvas-export-ignore="true"
       {...{ [PRESENCE_CLUSTER_ATTR]: "" }}
       // Tab goes chip to chip, not round the board's objects.
@@ -370,8 +320,8 @@ export const BOARD_BOTTOM_NOTE_VAR = "--board-bottom-note";
  * board toolbar's place: the board viewport is its own stacking context
  * now (lib/layers.ts), so the toolbar, out on the stage, would paint over
  * it. On a touch screen it takes the empty-board hint's place, above the
- * zoom controls on the left (EMPTY_HINT_TOUCH_PLACE), and wraps rather
- * than run off the board.
+ * bottom bar (EMPTY_HINT_TOUCH_PLACE), and wraps rather than run off the
+ * board.
  */
 export const CONNECTOR_BANNER_PLACE =
   "bottom-[calc(0.75rem+var(--board-bottom-note,0px))] left-1/2 -translate-x-1/2 pointer-coarse:bottom-[4.75rem] pointer-coarse:left-[4.5rem] pointer-coarse:right-3 pointer-coarse:translate-x-0";
@@ -420,11 +370,8 @@ export function ConnectorBanner(props: {
 export const TOUCH_NAV_HINT = "Drag to pan · pinch to zoom · long-press for more";
 
 /**
- * Where the hint sits on a touch screen: just above the zoom controls,
- * which move to the bottom-left there (ZOOM_CONTROLS_TOUCH_LEFT), and
- * left-aligned with them so it clears the tool rail and Amr's corner.
- * The touch row (Undo / Redo, Focus board) sits beside the zoom bar
- * (12 + 54 = 66 px), so the hint starts at 76 px. A compact board (every
+ * Where the hint sits on a touch screen: above the bottom bar (12 + 54 =
+ * 66 px), and right of the tool rail. A compact board (every
  * board under `sm`) places it over its own bottom row instead.
  */
 export const EMPTY_HINT_TOUCH_PLACE =
@@ -457,7 +404,7 @@ export function EmptyCanvasHint(props: { objectCount: number }) {
   if (props.objectCount !== 0) return null;
   return (
     <div
-      className={`absolute bottom-3 left-1/2 -translate-x-1/2 pointer-events-none text-xs text-sub font-mono text-center ${EMPTY_HINT_TOUCH_PLACE} ${EMPTY_HINT_COMPACT}`}
+      className={`absolute bottom-[calc(0.75rem+var(--board-bottom-note,0px))] left-1/2 -translate-x-1/2 pointer-events-none text-xs text-sub font-mono text-center ${EMPTY_HINT_TOUCH_PLACE} ${EMPTY_HINT_COMPACT}`}
       data-canvas-export-ignore="true"
     >
       <span className="pointer-coarse:hidden">

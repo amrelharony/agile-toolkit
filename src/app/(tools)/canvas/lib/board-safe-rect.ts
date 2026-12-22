@@ -5,16 +5,16 @@ import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 
 /**
  * The part of the board nothing covers: the viewport less the chrome that
- * floats over its edges (a compact board's top bar and bottom row, and the
- * tool rail while it shows there), Amr standing over its corner, and the
- * on-screen keyboard. Everything that brings a place into view (Fit, the
+ * floats over its edges (its top bars, the tool rail and the bottom bar;
+ * a compact board's top bar and bottom row), Amr standing over a compact
+ * board's corner, and the on-screen keyboard. Everything that brings a place into view (Fit, the
  * double-tap fit, a Find jump, the frames and comments lists, Follow,
  * Bring all here, the edge auto-pan) fits or pans against it, so what it
  * shows never lands under a bar or under Amr.
  *
- * Only a compact board counts its chrome: there the board is the page and
- * its bars float over it. On wider screens the page layout keeps the
- * desktop's fits as they were (the whole viewport), less a keyboard.
+ * The board is the whole page at every width, its bars over it. Amr stands
+ * over a compact one only: on a wider one he's a button on the bottom bar
+ * until his chat is open, and that doesn't move the board.
  */
 
 /** Marks chrome over the board, with the edge it hugs (use-stage-chrome-insets). */
@@ -157,9 +157,9 @@ function pannedTop(vv: VisualViewport | null): number | null {
 
 /**
  * The chrome's insets into the board viewport `viewport`, read from the
- * page now: on a compact board its chrome (BOARD_CHROME_ATTR) and Amr, on
- * any board the keyboard, and the top of the page while iOS has panned it
- * out of sight above the keyboard.
+ * page now: its chrome (BOARD_CHROME_ATTR), on a compact board Amr, the
+ * keyboard, and the top of the page while iOS has panned it out of sight
+ * above the keyboard.
  */
 export function readBoardInsets(
   viewport: HTMLElement,
@@ -167,13 +167,11 @@ export function readBoardInsets(
 ): BoardInsets {
   const box = viewport.getBoundingClientRect();
   const chrome: ChromePiece[] = [];
-  if (compact) {
-    document.querySelectorAll(SAFE_RECT_CHROME).forEach((el) => {
-      chrome.push({ box: el.getBoundingClientRect(), edge: edgeOf(el) });
-    });
-    const amr = amrPiece(box);
-    if (amr) chrome.push(amr);
-  }
+  document.querySelectorAll(SAFE_RECT_CHROME).forEach((el) => {
+    chrome.push({ box: el.getBoundingClientRect(), edge: edgeOf(el) });
+  });
+  const amr = compact ? amrPiece(box) : null;
+  if (amr) chrome.push(amr);
   const vv = typeof window === "undefined" ? null : window.visualViewport;
   const layoutH = document.documentElement.clientHeight || window.innerHeight;
   const kb = keyboardHeight(layoutH, vv);

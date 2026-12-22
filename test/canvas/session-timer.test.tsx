@@ -28,6 +28,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { boardActions, openMenu, pickRow } from "./board-bars-harness";
 import { useRef } from "react";
 import { stubBoardLayout } from "./touch-harness";
 import { stickyFixture, timerFixture } from "./object-fixtures";
@@ -103,7 +104,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { FORCE_COMPACT_STORAGE_KEY } from "@/lib/layout/breakpoints";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
-import { ToolbarTop } from "@/app/(tools)/canvas/components/toolbar-top";
+import { SessionBar } from "@/app/(tools)/canvas/components/session-bar";
 import { BoardContextMenu } from "@/app/(tools)/canvas/components/board-context-menu";
 import { PresenceChips } from "@/app/(tools)/canvas/components/canvas-overlays";
 import {
@@ -1136,43 +1137,28 @@ describe("at 1440 x 900, with a mouse", () => {
     expect(useBoardChromeStore.getState().sheet).toBeNull();
   });
 
-  it("the board toolbar's Timer and its Board menu open it, for a facilitator only", async () => {
+  it("the Session menu opens it, for a facilitator only", async () => {
     asOwner();
-    render(<ToolbarTop />);
-    const button = screen.getByRole("button", { name: "Session timer" });
-    expect(button).toHaveAttribute("aria-haspopup", "dialog");
-    fireEvent.click(button);
-    expect(useBoardChromeStore.getState().sheet).toBe("sessionTimer");
-    expect(button).toHaveAttribute("aria-expanded", "true");
-    act(() => useBoardChromeStore.getState().closeSheet());
-    fireEvent.pointerDown(screen.getByRole("button", { name: "Board" }), {
-      button: 0,
-      pointerType: "mouse",
-    });
-    act(() => {
-      fireEvent.click(screen.getByRole("menuitem", { name: "Session timer…" }));
-    });
-    // Once the menu has gone (its close is a timeout).
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 30));
-    });
+    render(<SessionBar mode="editor" share={boardActions().share} />);
+    openMenu("Session");
+    await pickRow("Session timer…");
     expect(useBoardChromeStore.getState().sheet).toBe("sessionTimer");
     cleanup();
     closeBoardSession(BOARD);
     asGuest();
-    render(<ToolbarTop />);
-    expect(screen.queryByRole("button", { name: "Session timer" })).toBeNull();
+    render(<SessionBar mode="editor" share={boardActions().share} />);
+    expect(screen.queryByRole("button", { name: "Session" })).toBeNull();
   });
 
-  it("the Board menu's Session timer… leaves focus in its panel, not on the menu's button", async () => {
+  it("the Session menu's Session timer… leaves focus in its panel, not on the menu's button", async () => {
     asOwner();
     render(
       <BoardPortalHost>
-        <ToolbarTop />
+        <SessionBar mode="editor" share={boardActions().share} />
         <SessionTimerSheet boardId={BOARD} />
       </BoardPortalHost>
     );
-    const menuButton = screen.getByRole("button", { name: "Board" });
+    const menuButton = screen.getByRole("button", { name: "Session" });
     act(() => menuButton.focus());
     fireEvent.keyDown(menuButton, { key: "Enter" });
     const item = await screen.findByRole("menuitem", { name: "Session timer…" });

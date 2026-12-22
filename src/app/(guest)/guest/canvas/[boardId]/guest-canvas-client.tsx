@@ -282,6 +282,7 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
           {!presenting && (
             <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
               <ZoomControls
+                undoRedo
                 onFit={onFit}
                 viewportSize={viewportSize}
                 commenter={role === "commenter"}

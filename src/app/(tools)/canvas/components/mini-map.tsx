@@ -18,34 +18,13 @@ const MINIMAP_H = 140;
 const MINIMAP_BORDER = 1;
 
 /**
- * Where the mini-map sits on a touch screen (the zoom stack it clears is
- * in zoom-controls.tsx).
- *
- * - On touch the zoom stack (Undo / Redo, Focus board, the zoom bar) sits
- *   bottom-left. Its top is 4rem + 2px up from the board's bottom, and
- *   from sm up its right end is 26.875rem + 6px in from the left, or
- *   32rem + 6px where Focus board shows its name (zoom-controls'
- *   FOCUS_BOARD_NAME: on a board 33.25rem wide or more). On a board
- *   narrower than 33.25rem + 206px (738 px) the map's corner would come
- *   down 10 px over that end. There the map rises 1rem + 2px, to 0.5rem
- *   above the stack. A margin's percentage is of the board's width, so
- *   the clamp is a step: the whole rise under 738 px, none from there up,
- *   where the map already clears the stack and stays where it was.
- * - The board toolbar (top-3) is the same 4rem + 2px tall, and a short
- *   landscape board has little room between the two. On touch the map is
- *   never taller than the board less both of them and a 0.5rem gap from
- *   each (9rem + 4px), and it keeps its shape as it shrinks
- *   (MINI_MAP_TOUCH_SIZE). So it never reaches the toolbar: at 640x360
- *   the board is 286 px tall inside, and the map 138 px, 8 px under it.
- *
- * With a mouse it stays right-3 bottom-14 at 200x140.
+ * Above the bottom-right bar, which ends 58 px up with a mouse and 66 px on
+ * touch; and no taller than a short board leaves between that and the top
+ * bars, keeping its own 10:7 shape as it shrinks (MINI_MAP_SIZE).
  */
-export const MINI_MAP_TOUCH_PLACE =
-  "pointer-coarse:mb-[clamp(0px,calc((33.25rem+206px-100%)*99),calc(1rem+2px))] pointer-coarse:h-[min(140px,calc(100%-9rem-4px))]";
-
-/** On touch the map fills MINI_MAP_TOUCH_PLACE's height at its own 10:7 shape. */
-export const MINI_MAP_TOUCH_SIZE =
-  "pointer-coarse:h-full pointer-coarse:w-auto pointer-coarse:aspect-[10/7]";
+export const MINI_MAP_PLACE =
+  "right-3 bottom-[4.125rem] h-[min(140px,calc(100%-8.75rem))] pointer-coarse:bottom-[4.625rem] pointer-coarse:h-[min(140px,calc(100%-9.75rem))]";
+export const MINI_MAP_SIZE = "h-full w-auto aspect-[10/7]";
 
 /**
  * Bottom-right minimap. Renders every object's bbox as a tiny rect plus
@@ -62,12 +41,6 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
   // frame or two without anyone noticing.
   const deferredObjects = useDeferredValue(objects);
   const { worldBbox, scale } = useMemo(() => {
-    if (deferredObjects.length === 0) {
-      return {
-        worldBbox: { x: 0, y: 0, w: MINIMAP_W * 4, h: MINIMAP_H * 4 },
-        scale: 0.25,
-      };
-    }
     let minX = Infinity,
       minY = Infinity,
       maxX = -Infinity,
@@ -119,8 +92,8 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
   const panTo = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!onPan) return;
     const rect = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
-    // A short touch board draws the map smaller (MINI_MAP_TOUCH_SIZE):
-    // bring the press back to its 200x140 units. With a mouse this is 1.
+    // A short board draws the map smaller (MINI_MAP_SIZE):
+    // bring the press back to its 200x140 units.
     const k = rect.width > 0 ? MINIMAP_W / rect.width : 1;
     const mx = (e.clientX - rect.left) * k;
     const my = (e.clientY - rect.top) * k;
@@ -151,16 +124,16 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
     <div
       // A compact board has no mini-map: its bottom row (the dock and the
       // utility pill) has the board's bottom corners.
-      className={`absolute right-3 bottom-14 ${BOARD_Z.miniMap} select-none hidden sm:block compact-board:!hidden ${MINI_MAP_TOUCH_PLACE}`}
+      className={`absolute ${MINI_MAP_PLACE} ${BOARD_Z.miniMap} select-none compact-board:!hidden`}
       data-canvas-export-ignore="true"
     >
       <svg
         width={MINIMAP_W}
         height={MINIMAP_H}
-        // The drawing area inside the border, so with a mouse one unit is
-        // still one pixel; on touch the drawing scales with the map.
+        // The drawing area inside the border: at full size one unit is one
+        // pixel; on a short board the drawing scales with the map.
         viewBox={`0 0 ${MINIMAP_W - 2 * MINIMAP_BORDER} ${MINIMAP_H - 2 * MINIMAP_BORDER}`}
-        className={MINI_MAP_TOUCH_SIZE}
+        className={MINI_MAP_SIZE}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}

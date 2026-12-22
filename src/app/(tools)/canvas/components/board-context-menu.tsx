@@ -239,7 +239,7 @@ interface BoardContextMenuProps {
   /**
    * Opens the board's session timer (session-timer-sheet): a row for it,
    * before the keyboard shortcuts, for the board's facilitators. A guest
-   * co-facilitator has no board toolbar or Board menu: this is their way
+   * co-facilitator has no board card or Board menu: this is their way
    * to start one.
    */
   onSessionTimer?: () => void;

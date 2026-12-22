@@ -36,18 +36,16 @@ export const BOARD_Z = {
   emptyCard: "z-[5]",
   /** The tool rail (ToolbarLeft). */
   toolRail: "z-10",
-  /** The board toolbar (ToolbarTop). */
+  /** The bars over a wider board's top edge (board-bar, session-bar). */
   boardToolbar: "z-10",
-  /** The tag filter row under the board toolbar. */
+  /** The tag filter row under the top bars. */
   tagFilter: "z-10",
-  /** Zoom, Undo / Redo and full-screen bars. */
+  /** The bottom-right bar: View, zoom, Help and Amr. */
   zoomControls: "z-10",
   /** A compact board's bottom row: the thumb dock and the utility pill. */
   bottomRow: "z-10",
   /** A compact board's top bar (board-top-bar), over the rail and its tips. */
   topBar: "z-20",
-  /** "Read-only view" / "Commenter view" badge. */
-  roleBadge: "z-20",
   /** The Find bar. */
   findBar: "z-30",
   /** The Diagrams shape menu beside the tool rail (inside the rail's own layer). */
@@ -58,7 +56,7 @@ export const BOARD_Z = {
   guestChrome: "z-overlay",
 
   // ── Inside the board viewport (its own stacking context; 1-20) ──
-  /** The touch tips under the board toolbar. */
+  /** The touch tips under the top bars. */
   touchTips: "z-[1]",
   /** The mini-map. */
   miniMap: "z-[2]",

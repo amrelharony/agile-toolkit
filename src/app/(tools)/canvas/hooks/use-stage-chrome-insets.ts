@@ -5,12 +5,12 @@ import { useEffect, useState, type RefObject } from "react";
 /**
  * Marks the stage's chrome that the board's floating bars (the property
  * bar, the align bar) keep clear of, with the edge it hugs: "top" for the
- * board toolbar, the tag row, the voice corner and the role badge, "left"
- * for the tool rail. The board viewport is its own stacking context
- * (lib/layers.ts), so chrome out on the stage paints over anything inside
- * it: a bar placed under the toolbar couldn't be seen or used. "bottom"
- * and "right" mark chrome only the board's safe rect counts
- * (lib/board-safe-rect): a compact board's bottom row and status slot.
+ * bars over the board's top edge and the tag row, "left" for the tool
+ * rail. The board viewport is its own stacking context (lib/layers.ts), so
+ * chrome out on the stage paints over anything inside it: a bar placed
+ * under it couldn't be seen or used. "bottom" and "right" mark chrome only
+ * the board's safe rect counts (lib/board-safe-rect): the bottom bars and
+ * the status slot.
  */
 export const BOARD_CHROME_ATTR = "data-board-chrome";
 

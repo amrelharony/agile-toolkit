@@ -9,8 +9,8 @@
  *
  * Two parts, so the trigger can sit where each layout wants it while
  * what an open mic shows stays mounted in one place:
- *  - VoiceTrigger, the mic button: in the board toolbar's view group on
- *    wider screens, in the top bar on a compact board. One per layout.
+ *  - VoiceTrigger, the mic button: in the session's card on wider
+ *    screens, in the top bar on a compact board. One per layout.
  *  - VoiceStatus, rendered once by the page: the live region, the
  *    Listening pill and the error notice.
  */

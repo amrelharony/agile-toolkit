@@ -219,9 +219,9 @@ describe("readBoardInsets", () => {
     expect(readBoardInsets(viewport, true)).toEqual({ top: 52, right: 0, bottom: 120, left: 0 });
   });
 
-  it("keeps the desktop's whole-viewport fits on wider screens", () => {
+  it("counts the chrome alone on a wider one, where Amr is a button on its bar", () => {
     const viewport = setup();
-    expect(readBoardInsets(viewport, false)).toEqual(NO_INSETS);
+    expect(readBoardInsets(viewport, false)).toEqual({ ...NO_INSETS, top: 52 });
   });
 
   describe("with an on-screen keyboard up", () => {
@@ -245,7 +245,7 @@ describe("readBoardInsets", () => {
       clientHeight(720);
       // A 320 px keyboard: the visible part ends at 400.
       vv(400, 0);
-      expect(readBoardInsets(viewport, false)).toEqual({ ...NO_INSETS, bottom: 320 });
+      expect(readBoardInsets(viewport, false)).toEqual({ ...NO_INSETS, top: 52, bottom: 320 });
       expect(readBoardInsets(viewport, true).bottom).toBe(320);
     });
 
@@ -261,7 +261,7 @@ describe("readBoardInsets", () => {
       const viewport = setup();
       clientHeight(720);
       vv(300, 100, 2);
-      expect(readBoardInsets(viewport, false)).toEqual(NO_INSETS);
+      expect(readBoardInsets(viewport, false)).toEqual({ ...NO_INSETS, top: 52 });
     });
   });
 });

@@ -335,13 +335,12 @@ describe("measureChromeInsets", () => {
     expect(BOARD_CHROME_ATTR).toBe("data-board-chrome");
     const src = (file: string) =>
       readFileSync(join(process.cwd(), "src/app/(tools)/canvas", file), "utf8");
-    expect(src("components/toolbar-top.tsx")).toContain('data-board-chrome="top"');
+    expect(src("components/board-bar.tsx")).toContain('data-board-chrome="top"');
+    expect(src("components/session-bar.tsx")).toContain('data-board-chrome="top"');
     expect(src("components/tag-filter-row.tsx")).toContain('data-board-chrome="top"');
     expect(src("components/toolbar-left.tsx")).toContain('data-board-chrome="left"');
-    // The read-only badge on /canvas (the mic sits in the bars now).
-    expect(src("canvas-client.tsx").match(/data-board-chrome="top"/g)).toHaveLength(1);
-    // A compact board's top bar, and its bottom row (the zoom controls and
-    // the status slot), which only the safe rect counts.
+    // A compact board's top bar; and the bottom bars and the status slot,
+    // which only the safe rect counts.
     expect(src("components/board-top-bar.tsx")).toContain('data-board-chrome="top"');
     expect(src("components/zoom-controls.tsx")).toContain('data-board-chrome="bottom"');
     expect(src("components/board-status-slot.tsx")).toContain('data-board-chrome="bottom"');

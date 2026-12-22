@@ -18,7 +18,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { contentRects } from "../lib/selection-box";
 import { useCanvasStore } from "../use-canvas-store";
-import type { BoardExportFormat } from "../components/export-menu";
+import type { BoardExportFormat } from "../lib/export-formats";
 
 /**
  * Exports the open board in one of the Export menu's formats.

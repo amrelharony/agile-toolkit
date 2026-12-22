@@ -12,6 +12,7 @@ import type { ActionItem } from "./ai-selection-actions";
 import type { MindMapTreeNode } from "./ai-mind-map-section";
 import type { BoardInsight } from "@/lib/analytics/board-insights";
 import { MiniMap } from "./mini-map";
+import type { ToolPromptConfig } from "@/lib/ai-prompts/types";
 import { AIInsightsPanel } from "./ai-insights-panel";
 import { CommentDrawer } from "./comment-drawer";
 import { CardDetailModal } from "./card-detail-modal";
@@ -60,6 +61,8 @@ export function CanvasModals(props: {
   showAIPanel: boolean;
   /** Move focus into the AI panel as it opens (false when it opens by itself). */
   aiAutoFocus?: boolean;
+  /** The board's AI prompts, for the panel's foot. */
+  aiPrompts?: ToolPromptConfig;
   clusters: readonly ClusterResult[];
   insights: readonly BoardInsight[];
   setSelection: (ids: string[]) => void;
@@ -93,6 +96,7 @@ export function CanvasModals(props: {
     selection,
     showAIPanel,
     aiAutoFocus,
+    aiPrompts,
     clusters,
     insights,
     setSelection,
@@ -142,6 +146,7 @@ export function CanvasModals(props: {
 
       {showAIPanel && (
         <AIInsightsPanel
+          prompts={aiPrompts}
           boardId={boardId}
           selection={selection}
           clusters={clusters}

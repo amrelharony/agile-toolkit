@@ -27,7 +27,7 @@ vi.mock("@/app/(tools)/canvas/hooks/use-canvas-shortcuts", async (importOriginal
 }));
 
 import { BoardMenuSheet } from "@/app/(tools)/canvas/components/board-menu-sheet";
-import { BOARD_EXPORT_FORMATS } from "@/app/(tools)/canvas/components/export-menu";
+import { BOARD_EXPORT_FORMATS } from "@/app/(tools)/canvas/lib/export-formats";
 import type { BoardAction, BoardActionId } from "@/app/(tools)/canvas/hooks/use-board-actions";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";

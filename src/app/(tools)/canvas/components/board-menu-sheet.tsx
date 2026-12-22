@@ -44,7 +44,7 @@ import { openDotVoteSheet } from "../hooks/use-dot-vote";
 import { openPrivateWritingSheet } from "../hooks/use-private-writing";
 import { useBoardViewApi, useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import type { BoardAction, BoardActionId } from "../hooks/use-board-actions";
-import { BOARD_EXPORT_FORMATS, type BoardExportFormat } from "./export-menu";
+import { BOARD_EXPORT_FORMATS, type BoardExportFormat } from "../lib/export-formats";
 import { useBoardTags } from "./tag-filter-row";
 import { CanvasSheet } from "./canvas-sheet";
 import { DeleteBoardDialog, focusBoard } from "./delete-board-dialog";
@@ -135,7 +135,7 @@ export interface BoardMenuSheetProps {
   open: boolean;
   onClose: () => void;
   mode: "editor" | "commenter" | "viewer";
-  /** The board's actions (useBoardActions): one list with the action bar. */
+  /** The board's actions (useBoardActions): one list with the board's bars. */
   actions: Record<BoardActionId, BoardAction>;
   onExport: (format: BoardExportFormat) => void;
   objects: readonly WhiteboardObject[];
@@ -148,7 +148,7 @@ export interface BoardMenuSheetProps {
 
 /**
  * A compact board's Board menu (the top bar's "..."): everything the page
- * layout spreads over the action bar, the board toolbar, the tag row and
+ * layout spreads over the board's bars, the tag row and
  * the page around the board, in one sheet of 44 px rows.
  *
  *  - Board: Rename, New, Delete (asks first), Templates, Import, Export,

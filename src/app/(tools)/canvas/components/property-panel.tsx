@@ -92,7 +92,7 @@ interface PropertyPanelProps {
   /** Primary pointer is touch: the bar's touch-size buttons make it
    * taller, so it sits higher above the selection (see anchorScreenY). */
   isCoarse?: boolean;
-  /** How far the stage's chrome (board toolbar, tag row, tool rail) reaches
+  /** How far the stage's chrome (top bars, tag row, tool rail) reaches
    * into the board: the bar keeps out of it, as the chrome paints over the
    * board (useStageChromeInsets). */
   chromeInsets?: ChromeInsets;
@@ -185,7 +185,7 @@ export function useElementWidth(): [(el: HTMLElement | null) => void, number] {
 
 /**
  * Project a world rect to the screen-anchor point for the panel. It keeps
- * 8 px under the stage's top chrome (`topInset`: the board toolbar and the
+ * 8 px under the stage's top chrome (`topInset`: the top bars and the
  * tag row reach that far into the board, and paint over it).
  */
 export function anchorScreenY(

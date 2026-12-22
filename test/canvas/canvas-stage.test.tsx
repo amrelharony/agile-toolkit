@@ -6,14 +6,14 @@ import type { ReactNode } from "react";
 import type { AuthContextValue } from "@/lib/auth/types";
 
 /**
- * The /canvas stage on phones (mobile audit #23, #68).
+ * The /canvas stage: the board is the whole page under the site's header,
+ * at every width, with its bars over it.
  *
- * - #23: the stage's 440 / 520 px floor beat its 100dvh height on short
- *   screens, so a landscape phone got a board taller than the screen with
- *   its zoom controls below the fold. The floor now gives way to a cap at
- *   the visible height, and touch screens get a full-screen board toggle.
- * - #68: the empty-board card took every tap in the middle of the board,
- *   so an armed Sticky tool placed nothing there. Only its buttons do now.
+ * - The board's height follows the visible screen (mobile audit #23), and
+ *   the page is held still under it.
+ * - The empty-board card took every tap in the middle of the board
+ *   (mobile audit #68), so an armed Sticky tool placed nothing there. Only
+ *   its buttons do now.
  */
 
 const h = vi.hoisted(() => ({
@@ -51,24 +51,11 @@ vi.mock("@/app/(tools)/canvas/components/whiteboard-canvas", () => ({
   WhiteboardCanvas: () => <div data-testid="whiteboard" />,
 }));
 vi.mock("@/app/(tools)/canvas/components/toolbar-left", () => ({ ToolbarLeft: () => null }));
-vi.mock("@/app/(tools)/canvas/components/toolbar-top", () => ({
-  // Its Present button, where focus comes back to after the slides.
-  ToolbarTop: () => (
-    <button type="button" aria-label="Enter presentation mode">
-      Present
-    </button>
-  ),
-}));
 vi.mock("@/app/(tools)/canvas/components/zoom-controls", () => ({
-  // Stands in for the touch row's toggle (tested in canvas-zoom-controls).
+  // The bar itself is tested in canvas-zoom-controls.
   ZoomControls: (props: Record<string, unknown>) => {
     h.zoomProps.push(props);
-    const fill = props.fillScreen as { on: boolean; toggle: () => void } | undefined;
-    return fill ? (
-      <button type="button" aria-pressed={fill.on} onClick={fill.toggle}>
-        Focus board
-      </button>
-    ) : null;
+    return <div data-testid="zoom-controls" />;
   },
 }));
 vi.mock("@/app/(tools)/canvas/components/template-gallery", () => ({
@@ -102,11 +89,7 @@ import {
   BoardPortalHost,
 } from "@/app/(tools)/canvas/components/board-portal-host";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
-import {
-  BOARD_FILL_H,
-  BOARD_MAX_H,
-  BOARD_VH,
-} from "@/app/(tools)/canvas/hooks/use-board-fill-screen";
+import { BOARD_FILL_H, BOARD_VH } from "@/app/(tools)/canvas/hooks/use-board-fill-screen";
 import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
 import { useMascotStore } from "@/lib/agent/mascot/store";
 import { amrReserve } from "@/app/(tools)/canvas/lib/amr-reserve";
@@ -131,76 +114,49 @@ async function findStage() {
   return board.parentElement as HTMLElement;
 }
 
-describe("CanvasClient stage height", () => {
-  it("never outgrows the visible screen", async () => {
+describe("CanvasClient stage", () => {
+  it("fills the screen under the header, from the first paint", async () => {
     render(<CanvasClient />);
     const stage = await findStage();
-    expect(stage).toHaveClass(
-      "board-stage",
-      "h-[calc(100dvh-220px)]",
-      // The old floors, now capped at the visible height.
-      "min-h-[min(440px,var(--board-max-h))]",
-      "sm:min-h-[min(520px,var(--board-max-h))]",
-      "max-h-[var(--board-max-h)]"
-    );
-    expect(stage).not.toHaveClass("min-h-[440px]");
-    expect(stage).not.toHaveClass("sm:min-h-[520px]");
-    expect(stage.style.getPropertyValue("--board-max-h")).toBe(BOARD_MAX_H);
-    // The cap is the dynamic viewport less the sticky header and the
-    // space phones keep for Amr (or the home-indicator safe area).
-    expect(BOARD_MAX_H).toMatch(/^calc\(var\(--board-vh\) - var\(--header-h\)/);
-    expect(BOARD_MAX_H).toContain("var(--amr-band-top, 0px)");
-    expect(BOARD_MAX_H).toContain("var(--amr-band-bottom, env(safe-area-inset-bottom, 0px))");
+    expect(stage).toHaveClass("board-stage", "h-[var(--board-fill-h)]", "w-full");
+    expect(stage.style.getPropertyValue("--board-fill-h")).toBe(BOARD_FILL_H);
+    // The dynamic viewport less the header (and Amr's top band on a phone).
+    expect(BOARD_FILL_H).toMatch(/^calc\(var\(--board-vh\) - var\(--header-h\)/);
+    expect(BOARD_FILL_H).toContain("var(--amr-band-top, 0px)");
+    expect(BOARD_FILL_H).toContain("env(safe-area-inset-bottom, 0px)");
+    // Nothing caps it or floors it, and nothing stands around it.
+    expect(stage.className).not.toMatch(/(^|\s)(min|max)-h-/);
+    expect(stage.previousElementSibling).toBeNull();
   });
 
   it("keeps its height in browsers that don't know 100dvh", async () => {
-    // 100dvh written straight into --board-max-h would be found invalid
-    // only at computed-value time there, which resets min- and max-height
-    // and collapses the board (its content is all absolutely positioned).
+    // 100dvh written straight into --board-fill-h would be found invalid
+    // only at computed-value time there, which resets the height and
+    // collapses the board (its content is all absolutely positioned).
     render(<CanvasClient />);
     const stage = await findStage();
     expect(BOARD_VH).toBe("[--board-vh:100vh] supports-[height:100dvh]:[--board-vh:100dvh]");
     expect(stage).toHaveClass("[--board-vh:100vh]", "supports-[height:100dvh]:[--board-vh:100dvh]");
-    for (const height of [BOARD_MAX_H, BOARD_FILL_H]) {
-      expect(height).toContain("var(--board-vh)");
-      expect(height).not.toContain("100dvh");
-    }
-    // Full screen keeps the fallback (it's on the stage, not STAGE_HEIGHT).
-    fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
-    expect(stage).toHaveClass("[--board-vh:100vh]", "supports-[height:100dvh]:[--board-vh:100dvh]");
+    expect(BOARD_FILL_H).not.toContain("100dvh");
   });
 
-  it("fills the screen on request, and gives the page back", async () => {
-    render(<CanvasClient />);
-    const stage = await findStage();
-    const toggle = screen.getByRole("button", { name: "Focus board" });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
-
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
-    expect(stage).toHaveAttribute("data-fill-screen", "true");
-    expect(stage.style.height).toBe(BOARD_FILL_H);
-    expect(BOARD_FILL_H).toMatch(/^calc\(var\(--board-vh\) - var\(--header-h\)/);
-    // The capped height classes step aside (min-h would clamp it).
-    expect(stage).not.toHaveClass("h-[calc(100dvh-220px)]");
-    expect(stage).not.toHaveClass("max-h-[var(--board-max-h)]");
-    // Its top goes up under the header and the page holds still.
+  it("holds the page still under it, and gives it back when the board goes", async () => {
+    const root = document.documentElement;
+    root.style.overflow = "clip";
+    const { unmount } = render(<CanvasClient />);
+    await findStage();
     expect(window.scrollTo).toHaveBeenCalled();
-    expect(document.documentElement.style.overflow).toBe("hidden");
-    // Same box: the board isn't remounted (a dictation would abort).
-    expect(screen.getByTestId("whiteboard").parentElement).toBe(stage);
-
-    fireEvent.click(toggle);
-    expect(stage).not.toHaveAttribute("data-fill-screen");
-    expect(stage.style.height).toBe("");
-    expect(stage).toHaveClass("h-[calc(100dvh-220px)]", "max-h-[var(--board-max-h)]");
-    expect(document.documentElement.style.overflow).toBe("");
+    expect(root.style.overflow).toBe("hidden");
+    expect(root.style.overscrollBehavior).toBe("none");
+    unmount();
+    // What the page had before, not a blank.
+    expect(root.style.overflow).toBe("clip");
+    expect(root.style.overscrollBehavior).toBe("");
   });
 
-  it("re-aligns the full-screen board when the phone rotates", async () => {
+  it("re-aligns when the window changes size or a tablet turns", async () => {
     render(<CanvasClient />);
     await findStage();
-    fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
     const calls = vi.mocked(window.scrollTo).mock.calls.length;
     act(() => {
       window.dispatchEvent(new Event("resize"));
@@ -229,14 +185,12 @@ describe("CanvasClient stage height", () => {
       .mockImplementation(function (this: HTMLElement) {
         if (this.dataset.cssLength === "--header-h") return rect(0, 56);
         if (this.dataset.cssLength) return rect(0, 0);
-        if (this.hasAttribute("data-fill-screen")) return rect(300, 500);
+        if (this.classList.contains("h-[var(--board-fill-h)]")) return rect(300, 500);
         return rect(0, 0);
       });
     try {
       render(<CanvasClient />);
       await findStage();
-      vi.mocked(window.scrollTo).mockClear();
-      fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
       expect(window.scrollTo).toHaveBeenCalledWith({ top: 244, behavior: "instant" });
       // The probes leave nothing behind.
       expect(document.querySelector("[data-css-length]")).toBeNull();
@@ -245,53 +199,37 @@ describe("CanvasClient stage height", () => {
     }
   });
 
-  it("ends full screen when the pointer stops being touch, so the page isn't stuck", async () => {
-    // The switch renders only under (pointer: coarse). A 2-in-1 leaving
-    // tablet mode would hide it with the page still locked.
-    const listeners = new Set<(e: MediaQueryListEvent) => void>();
-    const coarse = {
-      matches: true,
-      media: "(pointer: coarse)",
-      addEventListener: (_: string, fn: (e: MediaQueryListEvent) => void) => listeners.add(fn),
-      removeEventListener: (_: string, fn: (e: MediaQueryListEvent) => void) =>
-        listeners.delete(fn),
-    };
-    const realMatchMedia = window.matchMedia;
-    const spy = vi
-      .spyOn(window, "matchMedia")
-      .mockImplementation((query: string) =>
-        query === "(pointer: coarse)"
-          ? (coarse as unknown as MediaQueryList)
-          : realMatchMedia(query)
-      );
-    try {
-      render(<CanvasClient />);
-      const stage = await findStage();
-      fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
-      expect(stage).toHaveAttribute("data-fill-screen", "true");
-      expect(listeners.size).toBe(1);
-
-      // Still touch: nothing changes.
-      act(() => listeners.forEach((fn) => fn({ matches: true } as MediaQueryListEvent)));
-      expect(stage).toHaveAttribute("data-fill-screen", "true");
-
-      act(() => listeners.forEach((fn) => fn({ matches: false } as MediaQueryListEvent)));
-      expect(stage).not.toHaveAttribute("data-fill-screen");
-      expect(stage).toHaveClass("max-h-[var(--board-max-h)]");
-      expect(document.documentElement.style.overflow).toBe("");
-      // Off again: it stops listening.
-      expect(listeners.size).toBe(0);
-    } finally {
-      spy.mockRestore();
-    }
+  it("has the board's card and the session's over its top, hidden on a compact board", async () => {
+    render(<CanvasClient />);
+    const stage = await findStage();
+    const card = within(stage).getByRole("group", { name: "Board" });
+    const row = card.parentElement!;
+    expect(row).toContainElement(within(stage).getByRole("group", { name: "Session" }));
+    // One row, a width container: their words go where it's narrow. `!`: a
+    // width variant can't bring it back on a landscape phone.
+    expect(row).toHaveClass("absolute", "@container", "compact-board:!hidden");
+    // Presses between the two reach the board.
+    expect(row).toHaveClass("pointer-events-none");
+    expect(card).toHaveClass("pointer-events-auto");
   });
 
-  it("gives the page's own ZoomControls the full-screen switch", async () => {
+  it("gives the bottom-right bar its Fit, and View, Help and Amr", async () => {
     render(<CanvasClient />);
     await findStage();
     const last = h.zoomProps.at(-1)!;
     expect(typeof last.onFit).toBe("function");
-    expect(last.fillScreen).toMatchObject({ on: false, toggle: expect.any(Function) });
+    expect(last.start).toBeTruthy();
+    expect(last.end).toBeTruthy();
+    // Undo and Redo are on the board's card for everyone.
+    expect(last.undoRedo).toBeUndefined();
+  });
+
+  it("has the lines at the bottom centre stand over the bar where it's near them", async () => {
+    render(<CanvasClient />);
+    const stage = await findStage();
+    expect(stage.className).toMatch(
+      /max-width:1340px\)_and_\(pointer:fine\)\]:\[--board-bottom-note:3\.375rem\]/
+    );
   });
 });
 
@@ -329,36 +267,12 @@ describe("CanvasClient empty-board card", () => {
     );
   });
 
-  it("keeps clear of the board toolbar and the zoom controls on touch", async () => {
+  it("keeps clear of the bars over the board on touch", async () => {
     render(<CanvasClient />);
     const card = await findCard();
-    expect(card.parentElement).toHaveClass(
-      "pointer-coarse:pt-[4.5rem]",
-      "pointer-coarse:pb-[6.25rem]"
-    );
+    expect(card.parentElement).toHaveClass("px-[4.75rem]", "pt-[4.5rem]", "pb-[5.5rem]");
     // Its decorative icon goes on touch, to fit a landscape board.
     expect(card.querySelector("svg")).toHaveClass("pointer-coarse:hidden");
-  });
-
-  it("keeps clear of the mini-map on a short touch board", async () => {
-    // From sm up the mini-map (right-3 bottom-14, 200 px wide) shows, and
-    // on a landscape phone it reaches up beside the card; it covered the
-    // end of the sentence at 812x375. There the card centres between the
-    // tool rail and the map. A mouse, and taller boards, keep it centred.
-    render(<CanvasClient />);
-    const card = await findCard();
-    const wrapper = card.parentElement!;
-    expect(wrapper).toHaveClass(
-      "sm:pointer-coarse:[@media(max-height:600px)]:pl-[4.5rem]",
-      "sm:pointer-coarse:[@media(max-height:600px)]:pr-[13.5rem]"
-    );
-    const unscoped = Array.from(wrapper.classList).filter(
-      (c) =>
-        /(^|:)!?p[lrx]-/.test(c) &&
-        !c.startsWith("sm:pointer-coarse:[@media(max-height:600px)]:") &&
-        !c.startsWith("compact-board:")
-    );
-    expect(unscoped).toEqual([]);
   });
 
   it("centres between a compact board's top bar and its bottom row", async () => {
@@ -386,9 +300,6 @@ describe("CanvasClient text fields on touch", () => {
   it("floors the board's fields at 16 px on touch", async () => {
     render(<CanvasClient />);
     const stage = await findStage();
-    expect(stage).toHaveClass(FLOOR);
-    // Full screen keeps it.
-    fireEvent.click(screen.getByRole("button", { name: "Focus board" }));
     expect(stage).toHaveClass(FLOOR);
   });
 
@@ -433,10 +344,12 @@ describe("CanvasClient's board surfaces and presenting", () => {
     render(<CanvasClient />);
     await findStage();
     // The zoom controls (their stand-in) and the empty-board card.
-    expect(screen.queryByRole("button", { name: "Focus board" })).toBeNull();
+    expect(screen.queryByTestId("zoom-controls")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Board" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Start your board" })).toBeNull();
     act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
-    expect(screen.getByRole("button", { name: "Focus board" })).toBeInTheDocument();
+    expect(screen.getByTestId("zoom-controls")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Board" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Start your board" })).toBeInTheDocument();
   });
 
@@ -454,16 +367,14 @@ describe("CanvasClient's board surfaces and presenting", () => {
   it("gives focus back to the Present button when the slides end", async () => {
     render(<CanvasClient />);
     await findStage();
-    const present = screen.getByRole("button", { name: "Enter presentation mode" });
+    const present = screen.getByRole("button", { name: "Present" });
     present.focus();
     // The toolbar goes with the slides, and focus with it.
     act(() => useCanvasStore.setState({ presentationFrameIndex: 0 }));
     expect(present).not.toBeInTheDocument();
     expect(document.activeElement).toBe(document.body);
     act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Enter presentation mode" })
-    );
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Present" }));
   });
 
   it("leaves focus where it is after the slides when it has a place", async () => {
@@ -845,19 +756,10 @@ describe("CanvasClient on a compact board", () => {
     document.documentElement.removeAttribute(BOARD_COMPACT_ATTR);
   });
 
-  it("is the whole screen under the header from the first paint", async () => {
+  it("keeps room for Amr at his corner", async () => {
     render(<CanvasClient />);
     const stage = await findStage();
-    // Before hydration knows, CSS does: the fill height, square, no edge.
-    expect(stage).toHaveClass(
-      "compact-board:!h-[var(--board-fill-h)]",
-      "compact-board:!min-h-0",
-      "compact-board:!max-h-none",
-      "compact-board:rounded-none",
-      "compact-board:border-0"
-    );
-    expect(stage.style.getPropertyValue("--board-fill-h")).toBe(BOARD_FILL_H);
-    // The room the bottom row keeps for Amr at his corner (lib/amr-reserve).
+    // The room the bottom row keeps for him (lib/amr-reserve).
     const corner = useMascotStore.getState().corner;
     expect(stage.style.getPropertyValue("--board-amr-reserve")).toBe(
       amrReserve({
@@ -923,50 +825,17 @@ describe("CanvasClient on a compact board", () => {
     expect(stage).toHaveAttribute("data-amr-corner", corner);
   });
 
-  it("fills the screen and holds the page still with no switch", async () => {
-    render(<CanvasClient />);
-    const stage = await findStage();
-    expect(stage).toHaveAttribute("data-fill-screen", "true");
-    expect(stage.style.height).toBe(BOARD_FILL_H);
-    const root = document.documentElement;
-    expect(root.style.overflow).toBe("hidden");
-    expect(root.style.overscrollBehavior).toBe("none");
-    // The app's sidebar steps aside (globals.css).
-    expect(root).toHaveAttribute(BOARD_COMPACT_ATTR);
-    // It isn't the visitor's choice: the switch reads off.
-    expect(h.zoomProps.at(-1)!.fillScreen).toMatchObject({ on: true, chosen: false });
-  });
-
-  it("stays full screen when the pointer stops being touch", async () => {
-    // A narrow mouse window is compact too: the board stays the page.
-    render(<CanvasClient />);
-    const stage = await findStage();
-    fire(coarse, false);
-    expect(stage).toHaveAttribute("data-fill-screen", "true");
-    expect(document.documentElement.style.overflow).toBe("hidden");
-  });
-
-  it("gives the page back when the board stops being compact", async () => {
-    render(<CanvasClient />);
-    const stage = await findStage();
-    fire(compact, false);
-    expect(stage).not.toHaveAttribute("data-fill-screen");
-    const root = document.documentElement;
-    expect(root.style.overflow).toBe("");
-    expect(root.style.overscrollBehavior).toBe("");
-    expect(root).not.toHaveAttribute(BOARD_COMPACT_ATTR);
-  });
-
-  it("gives the page back when the board goes", async () => {
-    const root = document.documentElement;
-    root.style.overflow = "clip";
+  it("has the app's sidebar step aside only while it is compact", async () => {
     const { unmount } = render(<CanvasClient />);
     await findStage();
-    expect(root.style.overflow).toBe("hidden");
+    const root = document.documentElement;
+    // globals.css hides the sidebar by it.
+    expect(root).toHaveAttribute(BOARD_COMPACT_ATTR);
+    fire(compact, false);
+    expect(root).not.toHaveAttribute(BOARD_COMPACT_ATTR);
+    fire(compact, true);
+    expect(root).toHaveAttribute(BOARD_COMPACT_ATTR);
     unmount();
-    // What the page had before, not a blank.
-    expect(root.style.overflow).toBe("clip");
-    expect(root.style.overscrollBehavior).toBe("");
     expect(root).not.toHaveAttribute(BOARD_COMPACT_ATTR);
   });
 
@@ -986,14 +855,6 @@ describe("CanvasClient on a compact board", () => {
       /@media \(min-width: 768px\) \{\s*html\[data-board-compact\] \[data-chrome="sidebar"\] \{\s*display: none !important;/
     );
     expect(BOARD_COMPACT_ATTR).toBe("data-board-compact");
-  });
-
-  it("leaves the action bar to the Board menu, hidden from the first paint", async () => {
-    render(<CanvasClient />);
-    const stage = await findStage();
-    const bar = stage.previousElementSibling as HTMLElement;
-    expect(bar).toHaveClass("@container", "compact-board:hidden");
-    expect(within(bar).getAllByRole("button").length).toBeGreaterThan(0);
   });
 
   it("gives the bottom row to the board's edit bar while an object's text is edited", async () => {

@@ -47,7 +47,7 @@ interface AlignToolbarProps {
   onDistribute: (op: DistributeOp) => void;
   /** Tidy up: the selection as a grid in reading order. Left out, no button. */
   onTidyUp?: () => void;
-  /** How far the stage's chrome (board toolbar, tag row, tool rail)
+  /** How far the stage's chrome (top bars, tag row, tool rail)
    * reaches into the board, px: the bar stays under it and right of the
    * rail, as the chrome paints over the board (useStageChromeInsets). */
   chromeInsets?: ChromeInsets;

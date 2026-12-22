@@ -20,6 +20,7 @@ import type { MindMapTreeNode } from "./ai-mind-map-section";
 import { useCanvasUndoStack, type CanvasUndoEffect, type UndoOutcome } from "../use-undo-stack";
 import { selectToolStyles, useCanvasStore, type ResizeHandle } from "../use-canvas-store";
 import { canvasAuthor, useCanvasAuthorSource } from "../lib/canvas-author";
+import type { ToolPromptConfig } from "@/lib/ai-prompts/types";
 import { personName, usePublishBoardPeople } from "../lib/board-people";
 import { makeCard, makeMindMapNode, makeSticky, nextInBatch } from "../lib/create-object";
 import { Marquee } from "./marquee";
@@ -273,10 +274,12 @@ interface WhiteboardCanvasProps {
   /** The page's dictation (the /canvas page owns it): the status slot
    * shows an open mic on a compact board, with Stop. */
   voice?: VoiceInput;
-  /** The page has its own presence controls on a compact board (the
-   * /canvas top bar and People sheet): the presence chips hide there.
-   * The guest board, with no top bar, keeps them. */
-  compactPresence?: boolean;
+  /** The page shows who's here itself (the /canvas bars and People
+   * sheet), so the board shows no presence chips. The guest board, with
+   * no such bar, keeps them. */
+  pagePresence?: boolean;
+  /** The board's AI prompts, offered in the AI panel (the /canvas page's). */
+  aiPrompts?: ToolPromptConfig;
   /**
    * The board's owner, by room id: the board session's anchor (an
    * invite's owner on the guest board). Left out on /canvas, where this
@@ -308,7 +311,8 @@ export function WhiteboardCanvas({
   presenceColor,
   isGuest = false,
   voice,
-  compactPresence = false,
+  pagePresence = false,
+  aiPrompts,
   ownerId,
 }: WhiteboardCanvasProps) {
   // Viewport DOM ref + cached DOMRect + size live in their own hook so
@@ -444,7 +448,7 @@ export function WhiteboardCanvas({
   const { open: showAIPanel, close: closeAIPanel, toggle: toggleAIPanel } = useAiPanel();
   useAiPanelSync();
   const aiAutoFocus = useBoardChromeStore((s) => s.sheetFocus);
-  const showMiniMap = useCanvasStore((s) => s.showMiniMap);
+  const showMiniMap = useCanvasStore((s) => s.miniMapOn);
   const editingObjectId = useCanvasStore((s) => s.editingObjectId);
   const setEditingId = useCanvasStore((s) => s.setEditingObjectId);
   // Every way into editing the board hands out goes through here: on a
@@ -916,7 +920,7 @@ export function WhiteboardCanvas({
     onlySelected?.type === "line" || onlySelected?.type === "arrow" ? onlySelected : null;
   const boxSelected =
     !lineSelected && selection.some((id) => objectsById.get(id)?.type !== "connector");
-  // The stage's chrome (board toolbar, tag row, tool rail) paints over the
+  // The stage's chrome (top bars, tag row, tool rail) paints over the
   // board, so the selection's bars and the cursor-chat field keep out of
   // its reach: measured while they're up.
   const chromeInsets = useStageChromeInsets(
@@ -3458,7 +3462,7 @@ export function WhiteboardCanvas({
         />
       )}
       {/* "?" and the board menus' Keyboard shortcuts (every role). */}
-      <ShortcutsSheet viewportRef={viewportRef} />
+      <ShortcutsSheet />
       <HoldRing at={holdAt} />
       {editBarShown ? (
         <EditAccessoryBar
@@ -3549,19 +3553,20 @@ export function WhiteboardCanvas({
         onOpen={openSessionTimer}
       />
 
-      <PresenceChips
-        hideOnCompact={compactPresence}
-        members={members}
-        selfId={self.id}
-        followUserId={followUserId}
-        setFollowUserId={setFollowUserId}
-        camera={camera}
-        size={size}
-        broadcastFocus={broadcastFocus}
-        selectionBbox={selectionBbox}
-        selection={selection}
-        logActivity={logActivity}
-      />
+      {!pagePresence && (
+        <PresenceChips
+          members={members}
+          selfId={self.id}
+          followUserId={followUserId}
+          setFollowUserId={setFollowUserId}
+          camera={camera}
+          size={size}
+          broadcastFocus={broadcastFocus}
+          selectionBbox={selectionBbox}
+          selection={selection}
+          logActivity={logActivity}
+        />
+      )}
 
       {shownSpotlight && <SpotlightCutout rect={shownSpotlight} camera={camera} size={size} />}
 
@@ -3589,6 +3594,7 @@ export function WhiteboardCanvas({
         // the board's side, not something to show over the slides.
         showAIPanel={showAIPanel && presentationFrameIndex === null}
         aiAutoFocus={aiAutoFocus}
+        aiPrompts={aiPrompts}
         clusters={clusters}
         insights={insights}
         setSelection={setSelection}
