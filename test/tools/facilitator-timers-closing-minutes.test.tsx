@@ -51,6 +51,26 @@ describe("keeping the last minutes for the parking lot", () => {
     expect(total(own)).toBe(50);
   });
 
+  it("puts the Parking lot before Ask Amr's next steps, but after a review's What's next", () => {
+    const ending = (last: string) =>
+      withClosing(
+        [
+          { label: "Check-in", minutes: 5, hint: "" },
+          { label: "Options", minutes: 30, hint: "" },
+          { label: last, minutes: 10, hint: "" },
+        ],
+        50
+      ).map((s) => s.label);
+    expect(ending("Agree next steps")).toEqual([
+      "Check-in",
+      "Options",
+      "Parking lot",
+      "Agree next steps",
+    ]);
+    expect(ending("Next step")).toEqual(["Check-in", "Options", "Parking lot", "Next step"]);
+    expect(ending("What's next")).toEqual(["Check-in", "Options", "What's next", "Parking lot"]);
+  });
+
   it("offers the switch and suggests the closing segment", () => {
     const onAccept = vi.fn(() => 1);
     render(
