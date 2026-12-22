@@ -468,7 +468,11 @@ describe("the page", () => {
     seed(matrix(["a", "b"], ["x", "y"], { x: { a: ["A"], b: ["R"] } }));
     renderPage();
     expect(screen.queryByText("Checks: all clear")).toBeNull();
-    expect(screen.getByText("Checks: 1 activity not assigned yet")).toBeInTheDocument();
+    const title = screen.getByText("Checks: 1 activity not assigned yet");
+    // Not the all-clear tick while rows are blank (T030 review).
+    expect(title.parentElement?.querySelector("svg")?.getAttribute("class")).toMatch(
+      /lucide-circle-dashed/
+    );
     expect(screen.getByText("Not assigned yet: Act y.")).toBeInTheDocument();
   });
 
