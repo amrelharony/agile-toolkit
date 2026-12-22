@@ -365,3 +365,29 @@ describe("a current or older workspace (control)", () => {
     expect(useNewerCopy.getState().found).toBeNull();
   });
 });
+
+describe("listeners when the module loads again (dev hot reload)", () => {
+  it("hands a key's listeners to the module loaded last, so they don't pile up", async () => {
+    const HMR_KEY = "test:hot-reload";
+    const storage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+    vi.useFakeTimers();
+    try {
+      vi.resetModules();
+      const first = await import("@/lib/stores/newer-copy");
+      first.keepNewerCopy(storage, { key: HMR_KEY, version: 1 });
+      vi.resetModules();
+      const second = await import("@/lib/stores/newer-copy");
+      second.keepNewerCopy(storage, { key: HMR_KEY, version: 1 });
+
+      const raw = saved(2, { teamName: "Peer" });
+      window.dispatchEvent(new StorageEvent("storage", { key: HMR_KEY, newValue: raw }));
+      expect(first.useNewerCopy.getState().found).toBeNull();
+      expect(second.useNewerCopy.getState().found?.version).toBe(2);
+      window.dispatchEvent(new Event("pagehide"));
+      expect(localStorage.getItem(`${HMR_KEY}:newer-copy`)).toBe(raw);
+    } finally {
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
+  });
+});

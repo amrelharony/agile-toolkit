@@ -226,6 +226,9 @@ export function discardNewerCopy(key: string): () => void {
   };
 }
 
+/** Each key's listeners, by key, to take off when the module loads again. */
+type WindowWithNewerCopy = Window & { __agileToolkitNewerCopyOff?: Record<string, () => void> };
+
 /** Wrap `storage` (persisting `key` at `version`) so a newer copy is kept aside, never lost. */
 export function keepNewerCopy<S>(
   storage: PersistStorage<S> | undefined,
@@ -235,6 +238,11 @@ export function keepNewerCopy<S>(
   const isNewer = (v: number | undefined): v is number => typeof v === "number" && v > version;
 
   if (typeof window !== "undefined") {
+    // Loaded again (a dev hot reload), the module takes this key's listeners
+    // over from the one before, which keeps aside what it still held, so
+    // they don't pile up, each acting on its own state.
+    const off = ((window as WindowWithNewerCopy).__agileToolkitNewerCopyOff ??= {});
+    off[key]?.();
     offerKeptCopy(key);
 
     // Another tab's save reaches this tab as a `storage` event, and the store
@@ -252,7 +260,7 @@ export function keepNewerCopy<S>(
       waiting.delete(key);
       keepAside(key, seen.raw, seen.version);
     };
-    window.addEventListener("storage", (e) => {
+    const onStorage = (e: StorageEvent) => {
       if (e.key !== key || e.newValue === null) return;
       const v = versionAtEnd(e.newValue);
       if (!isNewer(v) || discarded.has(e.newValue)) return;
@@ -261,8 +269,14 @@ export function keepNewerCopy<S>(
       announce(key, v, useNewerCopy.getState().found?.keptAside ?? true);
       if (timer !== null) clearTimeout(timer);
       timer = setTimeout(keepWaiting, KEEP_ASIDE_AFTER_MS);
-    });
+    };
+    window.addEventListener("storage", onStorage);
     window.addEventListener("pagehide", keepWaiting);
+    off[key] = () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pagehide", keepWaiting);
+      keepWaiting();
+    };
   }
 
   // The store loads the copy in use at start, and again 250 ms after another
