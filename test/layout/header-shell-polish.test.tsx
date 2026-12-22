@@ -96,8 +96,16 @@ describe("--header-h", () => {
   const css = readFileSync(path.join(ROOT, "src/app/globals.css"), "utf8");
 
   it("is the 56 px row plus the top safe area, so Amr's top corner clears the taller bar", () => {
-    const decls = Array.from(css.matchAll(/--header-h:\s*([^;]+);/g), (m) => m[1].trim());
-    expect(decls).toEqual(["calc(3.5rem + env(safe-area-inset-top, 0px))"]);
+    const decls = Array.from(css.matchAll(/([^{}]*)\{[^{}]*--header-h:\s*([^;]+);/g), (m) => ({
+      where: m[1],
+      height: m[2].trim(),
+    }));
+    // None at all while the canvas presents: its slides fill the window.
+    const [page, presenting, ...others] = decls;
+    expect(page.height).toBe("calc(3.5rem + env(safe-area-inset-top, 0px))");
+    expect(presenting.height).toBe("0px");
+    expect(presenting.where).toContain("html[data-board-presenting]");
+    expect(others).toEqual([]);
   });
 });
 
