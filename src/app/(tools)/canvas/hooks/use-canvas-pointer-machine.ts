@@ -27,6 +27,7 @@ import { layoutMindMap, isMindMapDescendant } from "@/lib/whiteboard/mind-map-la
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
+import { isShapeObject, shapeKindOf } from "@/lib/whiteboard/shape-kinds";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { setStoryStatus } from "@/lib/sprints/store";
 import { isStoryStatus } from "@/lib/sprints/story-status";
@@ -74,7 +75,7 @@ import { resizedTextHeights } from "../lib/text-height";
 import {
   CARD_DEFAULT,
   FRAME_DEFAULT,
-  isDragCreateTool,
+  dragCreates,
   makeConnector,
   makeDragDraft,
   makeFreehandDraft,
@@ -83,6 +84,7 @@ import {
 } from "../lib/create-object";
 import { lineEndAt, straightened, withLineEnd } from "../lib/line-ends";
 import { contentRects } from "../lib/selection-box";
+import { shapeSize } from "../lib/more-shapes";
 import { startCommentThread } from "../lib/comment-drafts";
 import { beginTouchEdit } from "./use-edit-on-touch";
 import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
@@ -1210,8 +1212,9 @@ export function useCanvasPointerMachine(params: {
       // kanban/timer/voting are deliberately NOT drag-to-create because
       // they're composite widgets whose proportions only make sense at
       // known sizes.
-      if (isDragCreateTool(tool)) {
-        const draft = makeDragDraft(create(), tool, world, styles);
+      const draws = dragCreates(tool, useCanvasStore.getState().pickedDiagramShape);
+      if (draws) {
+        const draft = makeDragDraft(create(), draws, world, styles);
         drawingPointerRef.current = e.pointerType;
         createStartRef.current = {
           x: world.x,
@@ -2414,7 +2417,10 @@ export function useCanvasPointerMachine(params: {
           if (trivial) {
             const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
               sticky: { w: STICKY_DEFAULT.w, h: STICKY_DEFAULT.h },
-              rect: { w: SHAPE_DEFAULT.w, h: SHAPE_DEFAULT.h },
+              rect: shapeSize(
+                isShapeObject(drawing) ? shapeKindOf(drawing) : "rect",
+                SHAPE_DEFAULT
+              ),
               ellipse: { w: SHAPE_DEFAULT.w, h: SHAPE_DEFAULT.h },
               diamond: { w: SHAPE_DEFAULT.w, h: SHAPE_DEFAULT.h },
               triangle: { w: SHAPE_DEFAULT.w, h: SHAPE_DEFAULT.h },

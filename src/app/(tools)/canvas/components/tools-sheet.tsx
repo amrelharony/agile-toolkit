@@ -9,7 +9,8 @@ import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import { DIAGRAM_TOOL, PEN_KIT, TOOL_GROUPS, isPenKitTool, toolDef } from "../lib/tool-catalog";
 import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
 import { CanvasSheet } from "./canvas-sheet";
-import { DIAGRAM_SHAPE_KINDS } from "./objects/diagram-shape";
+import { MORE_SHAPES } from "../lib/more-shapes";
+import { MoreShapeIcon } from "./diagram-shape-picker";
 import { ImagePickerInput } from "./image-picker-input";
 import {
   HIGHLIGHTER_COLORS,
@@ -47,8 +48,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
 /**
  * A compact board's Tools sheet, opened from the thumb dock's Tools slot:
  * every tool as a labelled 44 px tile, in the tool catalog's groups (so it
- * names them as the desktop rail does), the diagram shapes in place of the
- * rail's picker, "Keep tool selected", the Pen's colour and width, the
+ * names them as the desktop rail does), More shapes in place of the rail's
+ * picker, "Keep tool selected", the Pen's colour and width, the
  * Sticky's colour, and a photo or image from the device (the Board menu's
  * picker, ImagePickerInput). A pick arms the tool and closes the sheet;
  * the dock and the status slot ("Rectangle on · Done") say what's armed.
@@ -103,22 +104,21 @@ export function ToolsSheet() {
         </Group>
       ))}
       <Group title={DIAGRAM_TOOL.label}>
-        {Object.entries(DIAGRAM_SHAPE_KINDS).map(([kind, def]) => {
-          const Icon = def.icon;
-          const on = tool === DIAGRAM_TOOL.id && pickedDiagramShape === kind;
+        {MORE_SHAPES.flatMap((g) => g.items).map((shape) => {
+          const on = tool === DIAGRAM_TOOL.id && pickedDiagramShape === shape.pick;
           return (
             <button
-              key={kind}
+              key={shape.pick}
               type="button"
               aria-pressed={on}
               onClick={() => {
-                setPickedDiagramShape(kind);
+                setPickedDiagramShape(shape.pick);
                 pick(DIAGRAM_TOOL.id);
               }}
               className={cn(TILE, on && TILE_ON)}
             >
-              <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-              <span className={TILE_NAME}>{def.label}</span>
+              <MoreShapeIcon shape={shape} className="h-5 w-5 shrink-0" />
+              <span className={TILE_NAME}>{shape.label}</span>
             </button>
           );
         })}

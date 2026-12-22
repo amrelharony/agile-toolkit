@@ -2070,6 +2070,14 @@ export interface WhiteboardSticky extends WhiteboardObjectBase {
 
 export interface WhiteboardShape extends WhiteboardObjectBase {
   type: "rect" | "ellipse" | "diamond" | "triangle";
+  /**
+   * What a rectangle is drawn as instead ("star", "document": see
+   * lib/whiteboard/shape-kinds). A client from before it draws the
+   * rectangle.
+   */
+  variant?: string;
+  /** How opaque it is, words and all, 0.1 to 1 (unset: 1). */
+  opacity?: number;
   fill?: string;
   stroke?: string;
   strokeWidth?: number;
@@ -2144,6 +2152,8 @@ export interface WhiteboardImage extends WhiteboardObjectBase {
   src: string;
   alt?: string;
   fit?: "cover" | "contain";
+  /** How opaque it is, 0.1 to 1 (unset: 1). */
+  opacity?: number;
 }
 
 export interface WhiteboardFrame extends WhiteboardObjectBase {

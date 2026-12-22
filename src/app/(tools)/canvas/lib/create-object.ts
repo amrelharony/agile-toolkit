@@ -26,8 +26,10 @@ import {
   type ObjectAuthor,
 } from "@/lib/whiteboard/object-author";
 import type { CanvasTool } from "../use-canvas-store";
+import { isShapeVariant, shapeKindFields, type ShapeKindId } from "@/lib/whiteboard/shape-kinds";
 import { DIAGRAM_SHAPE_DEFAULT, DIAGRAM_SHAPE_KINDS } from "../components/objects/diagram-shape";
 import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
+import { plainShapeOf, shapeSize } from "./more-shapes";
 import {
   DEFAULT_TOOL_STYLES,
   HIGHLIGHTER_OPACITY,
@@ -129,13 +131,14 @@ export type ShapeKind = WhiteboardShape["type"];
 /** A rectangle, ellipse, diamond or triangle in `style`. */
 export function makeShape(
   ctx: CreateContext,
-  kind: ShapeKind,
+  kind: ShapeKindId,
   rect: Rect,
   style: ShapeStyle = DEFAULT_TOOL_STYLES.shape
 ): WhiteboardShape {
   return {
     ...objectBase(ctx),
-    type: kind,
+    type: shapeKindFields(kind).type,
+    ...(isShapeVariant(kind) ? { variant: kind } : {}),
     ...rect,
     stroke: style.stroke,
     strokeWidth: style.strokeWidth,
@@ -474,8 +477,20 @@ export function makeForTool(
     case "voting":
     case "table":
       return makeWidget(ctx, tool, at);
-    case "diagramShape":
+    case "diagramShape": {
+      // More shapes' tool: a plain shape (a star) in the shapes' style, or
+      // a diagram shape.
+      const plain = plainShapeOf(opts.diagramKind);
+      if (plain) {
+        return makeShape(
+          ctx,
+          plain,
+          centredRect(at, shapeSize(plain, SHAPE_DEFAULT)),
+          styles.shape
+        );
+      }
       return makeWidget(ctx, "diagramShape", at, { diagramKind: opts.diagramKind });
+    }
     case "mindMap":
       return makeMindMapNode(ctx, {
         x: at.x - MIND_MAP_NODE_DEFAULT.w / 2,
@@ -488,6 +503,18 @@ export function makeForTool(
 
 /** The tools whose drag draws the object's box (a click gives the default size). */
 export type DragCreateTool = "sticky" | ShapeKind | "text" | "frame" | "card";
+
+/**
+ * What a drag with `tool` draws, or null for a tool whose drag draws no
+ * box: the tool's own object, or the plain shape More shapes has picked.
+ */
+export function dragCreates(
+  tool: CanvasTool,
+  pick: string | undefined
+): DragCreateTool | ShapeKindId | null {
+  if (isDragCreateTool(tool)) return tool;
+  return tool === "diagramShape" ? plainShapeOf(pick) : null;
+}
 
 export function isDragCreateTool(tool: CanvasTool): tool is DragCreateTool {
   return (
@@ -508,7 +535,7 @@ export function isDragCreateTool(tool: CanvasTool): tool is DragCreateTool {
  */
 export function makeDragDraft(
   ctx: CreateContext,
-  tool: DragCreateTool,
+  tool: DragCreateTool | ShapeKindId,
   at: Vec2,
   styles: ToolStyles = DEFAULT_TOOL_STYLES
 ): WhiteboardObject {

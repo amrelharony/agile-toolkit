@@ -443,6 +443,7 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
       }
       if (!optStr(r.alt, MAX_TITLE_LEN)) return false;
       if (r.fit !== undefined && r.fit !== "cover" && r.fit !== "contain") return false;
+      if (!optNum(r.opacity, 0.1, 1)) return false;
       if (r.type === "embed") {
         // Embed kind must be a known value (used to route iframe normalisation).
         if (
@@ -460,12 +461,17 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
       // The colour its new stickies take: inline style, so the whitelist.
       if (!optColor(r.stickyColor)) return false;
       break;
-    case "line":
-    case "arrow":
     case "rect":
     case "ellipse":
     case "diamond":
     case "triangle":
+      // A variant this version doesn't know draws as its rectangle, so any
+      // short word will do.
+      if (!optStr(r.variant, 32)) return false;
+      if (!optNum(r.opacity, 0.1, 1)) return false;
+      break;
+    case "line":
+    case "arrow":
       // All optional style fields validated above.
       break;
     case "table":

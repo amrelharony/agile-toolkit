@@ -22,6 +22,7 @@ import type {
 import { boundingBoxOfFlatPoints, boundingBoxOfPoints } from "@/lib/geometry/bbox";
 import { routeConnector, arrowheadPoints } from "@/lib/geometry/path-routing";
 import { flatPointsToPath } from "@/lib/whiteboard/freehand";
+import { isShapeObject, isShapeVariant, opacityOf, shapePath } from "@/lib/whiteboard/shape-kinds";
 
 /**
  * Escape a user-controlled string for safe interpolation into HTML markup
@@ -399,6 +400,18 @@ function svgForObject(
   offY: number,
   byId: Map<string, WhiteboardObject>
 ): string {
+  const svg = opaqueSvgForObject(o, offX, offY, byId);
+  const opacity = isShapeObject(o) || o.type === "image" ? opacityOf(o) : 1;
+  return svg && opacity < 1 ? `<g opacity="${opacity}">${svg}</g>` : svg;
+}
+
+/** An object's SVG before its opacity (a shape's or an image's) goes round it. */
+function opaqueSvgForObject(
+  o: WhiteboardObject,
+  offX: number,
+  offY: number,
+  byId: Map<string, WhiteboardObject>
+): string {
   const x = o.x + offX;
   const y = o.y + offY;
   // SECURITY: every value that lands in an SVG attribute below could be
@@ -425,6 +438,9 @@ function svgForObject(
   <div xmlns="http://www.w3.org/1999/xhtml" style="font:14px sans-serif;color:${safeStyleColor(o.textColor, "#0b0f17")};padding:10px;box-sizing:border-box;white-space:pre-wrap;word-wrap:break-word;">${escapeXml(o.content)}</div>
 </foreignObject></g>`;
     case "rect":
+      if (isShapeVariant(o.variant)) {
+        return `<path d="${shapePath(o.variant, x, y, o.w, o.h)}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? "#475569")}" stroke-width="${o.strokeWidth ?? 1}" />`;
+      }
       return `<rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? "#475569")}" stroke-width="${o.strokeWidth ?? 1}" />`;
     case "ellipse":
       return `<ellipse cx="${x + o.w / 2}" cy="${y + o.h / 2}" rx="${o.w / 2}" ry="${o.h / 2}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? "#475569")}" stroke-width="${o.strokeWidth ?? 1}" />`;

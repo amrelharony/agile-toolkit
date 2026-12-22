@@ -16,6 +16,7 @@ import type {
   WhiteboardTimer,
   WhiteboardVoting,
   WhiteboardKanbanFrame,
+  WhiteboardImage,
 } from "@/lib/stores/workspace-types";
 import { isSprintBoard } from "../../lib/live-board-ids";
 import { TOUCH, useBarLayout, useInBarPopover } from "./primitives";
@@ -212,6 +213,7 @@ export interface SelectionGroups {
   votings: WhiteboardVoting[];
   /** Plain kanbans only (not Sprint boards). */
   kanbans: WhiteboardKanbanFrame[];
+  images: WhiteboardImage[];
 }
 
 export function groupSelection(selection: readonly WhiteboardObject[]): SelectionGroups {
@@ -236,6 +238,7 @@ export function groupSelection(selection: readonly WhiteboardObject[]): Selectio
     kanbans: selection.filter(
       (o): o is WhiteboardKanbanFrame => o.type === "kanban" && !isSprintBoard(o)
     ),
+    images: selection.filter((o): o is WhiteboardImage => o.type === "image"),
   };
 }
 

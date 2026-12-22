@@ -10,6 +10,13 @@ import React from "react";
 import type { WhiteboardShape } from "@/lib/stores/workspace-types";
 import { InlineEditor, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
+import {
+  isShapeVariant,
+  opacityOf,
+  shapeKindOf,
+  shapePath,
+  shapeTextInset,
+} from "@/lib/whiteboard/shape-kinds";
 
 /** A shape's text with no colour of its own (contentColor): light grey, for the dark board. */
 export const SHAPE_TEXT_DEFAULT = "#e5e7eb";
@@ -39,8 +46,22 @@ export function ShapeObject({
   const ink = o.contentColor || SHAPE_TEXT_DEFAULT;
   const strokeWidth = o.strokeWidth ?? 1.5;
   const strokeDasharray = o.dashed ? "6 4" : undefined;
+  const kind = shapeKindOf(o);
+  // Where its words go: the whole box, but inside a star's or a bubble's outline.
+  const inset = shapeTextInset(kind, o.w, o.h);
   let shape: React.ReactNode = null;
-  if (o.type === "rect") {
+  if (isShapeVariant(kind)) {
+    shape = (
+      <path
+        d={shapePath(kind, strokeWidth / 2, strokeWidth / 2, o.w - strokeWidth, o.h - strokeWidth)}
+        fill={fill}
+        stroke={stroke}
+        strokeWidth={strokeWidth}
+        strokeDasharray={strokeDasharray}
+        strokeLinejoin="round"
+      />
+    );
+  } else if (o.type === "rect") {
     shape = (
       <rect
         x={strokeWidth / 2}
@@ -95,6 +116,7 @@ export function ShapeObject({
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       data-canvas-object-kind={o.type}
+      data-shape-variant={isShapeVariant(kind) ? kind : undefined}
       data-canvas-object-id={o.id}
       onPointerDown={editing ? undefined : handle}
       onDoubleClick={dblClick}
@@ -106,7 +128,8 @@ export function ShapeObject({
         width: o.w,
         height: o.h,
         cursor: editing ? "text" : o.locked ? "default" : "move",
-        opacity: o.locked ? 0.85 : 1,
+        // Full while its words are typed, so they can be read.
+        opacity: (editing ? 1 : opacityOf(o)) * (o.locked ? 0.85 : 1),
         ...selectionStyle,
         zIndex: o.z,
       }}
@@ -129,22 +152,24 @@ export function ShapeObject({
       {(() => {
         const shapeFontSize = Math.max(16, Math.min(64, Math.floor(Math.min(o.w, o.h) / 7)));
         return editing ? (
-          <InlineEditor
-            initialText={o.content ?? ""}
-            onCommit={commitEdit}
-            label="Shape text"
-            multiline
-            color={ink}
-            fontSize={shapeFontSize}
-            align="center"
-            padding={8}
-          />
+          <div style={{ position: "absolute", ...inset }}>
+            <InlineEditor
+              initialText={o.content ?? ""}
+              onCommit={commitEdit}
+              label="Shape text"
+              multiline
+              color={ink}
+              fontSize={shapeFontSize}
+              align="center"
+              padding={8}
+            />
+          </div>
         ) : (
           o.content && (
             <div
               style={{
                 position: "absolute",
-                inset: 0,
+                ...inset,
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",

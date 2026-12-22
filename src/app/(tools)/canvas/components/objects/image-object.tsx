@@ -10,6 +10,7 @@ import React from "react";
 import type { WhiteboardImage } from "@/lib/stores/workspace-types";
 import { safeImageSrc } from "../../lib/object-render-utils";
 import { LockBadge } from "./object-render-primitives";
+import { opacityOf } from "@/lib/whiteboard/shape-kinds";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
 export function ImageObject({
@@ -45,7 +46,7 @@ export function ImageObject({
         height: o.h,
         cursor: o.locked ? "default" : "move",
         zIndex: o.z,
-        opacity: o.locked ? 0.85 : 1,
+        opacity: opacityOf(o) * (o.locked ? 0.85 : 1),
         ...selectionStyle,
       }}
     >

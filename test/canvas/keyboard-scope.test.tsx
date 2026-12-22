@@ -677,7 +677,7 @@ describe("board focus for mouse users", () => {
     // fireEvent returns false when the handler called preventDefault().
     expect(fireEvent.mouseDown(sticky)).toBe(false);
     // The popover trigger still takes focus normally.
-    expect(fireEvent.mouseDown(screen.getByRole("button", { name: "Diagram shapes" }))).toBe(true);
+    expect(fireEvent.mouseDown(screen.getByRole("button", { name: "More shapes" }))).toBe(true);
   });
 
   it("keeps letter shortcuts working after a tool is picked with the mouse", () => {

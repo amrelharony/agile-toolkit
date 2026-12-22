@@ -3,6 +3,7 @@
 import { memo, type ReactElement } from "react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { templateBounds } from "@/lib/whiteboard/templates";
+import { isShapeVariant, shapePath } from "@/lib/whiteboard/shape-kinds";
 import { cn } from "@/lib/utils";
 
 /**
@@ -100,6 +101,9 @@ function drawObject(o: WhiteboardObject, i: number): ReactElement | null {
             {...paint}
           />
         );
+      }
+      if (isShapeVariant(o.variant) && o.type === "rect") {
+        return <path key={key} d={shapePath(o.variant, o.x, o.y, o.w, o.h)} {...paint} />;
       }
       if (o.type === "rect")
         return <rect key={key} x={o.x} y={o.y} width={o.w} height={o.h} {...paint} />;

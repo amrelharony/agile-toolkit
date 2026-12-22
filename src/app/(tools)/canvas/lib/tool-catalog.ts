@@ -156,10 +156,11 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
 ];
 
 /**
- * The diagram shapes. Picking it opens the shape picker, which arms the
- * tool with the chosen kind, so it sits apart from the groups.
+ * More shapes: the plain ones with no tool of their own and the diagram
+ * shapes (lib/more-shapes). Picking it opens the shape picker, which arms
+ * the tool with the chosen one, so it sits apart from the groups.
  */
-export const DIAGRAM_TOOL: ToolDef = tool("diagramShape", "Diagram shapes", Boxes);
+export const DIAGRAM_TOOL: ToolDef = tool("diagramShape", "More shapes", Boxes);
 
 /**
  * The Pen's kit: the Pen, the Highlighter, the Eraser and the Laser. A
@@ -173,7 +174,7 @@ export function isPenKitTool(id: CanvasTool): boolean {
   return PEN_KIT.includes(id);
 }
 
-/** Every tool: the grouped ones in order, then the diagram shapes. */
+/** Every tool: the grouped ones in order, then More shapes. */
 export const TOOL_CATALOG: readonly ToolDef[] = [
   ...TOOL_GROUPS.flatMap((g) => g.tools),
   DIAGRAM_TOOL,

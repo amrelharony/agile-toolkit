@@ -54,7 +54,7 @@ const FLYOUT_FROM = 3;
 /**
  * The lock in the corner of a kept tool's button (a double-click on the
  * rail, or Q), on whichever button shows the armed tool: its own, its
- * group's flyout, or Diagram shapes. Its name says so too (KEPT_NAME).
+ * group's flyout, or More shapes. Its name says so too (KEPT_NAME).
  */
 function KeptLock() {
   return (
@@ -331,14 +331,14 @@ export function ToolbarLeft() {
   const coarse = useMediaQuery("(pointer: coarse)");
   const DiagramIcon = DIAGRAM_TOOL.icon;
   const diagramKept = kept && tool === DIAGRAM_TOOL.id;
-  // Diagram picker — anchored on the Diagrams button. We capture the
+  // The shape picker — anchored on the More shapes button. We capture the
   // button's bounding rect on open so the popover renders next to it
   // (rather than at a fixed viewport position).
   const [pickerAnchor, setPickerAnchor] = useState<DOMRect | null>(null);
   const diagramBtnRef = useRef<HTMLButtonElement | null>(null);
   // The picker takes focus when it opens (it is portalled to the end of
   // <body>, far from this button in Tab order). When it closes with focus
-  // inside (Escape, or a shape picked), focus comes back to the Diagrams
+  // inside (Escape, or a shape picked), focus comes back to its
   // button; a press elsewhere moves focus on by itself.
   const pickerHostRef = useRef<HTMLDivElement | null>(null);
   const closePicker = useCallback(() => {
@@ -401,7 +401,7 @@ export function ToolbarLeft() {
             ))}
         </div>
       ))}
-      {/* Diagram shape picker — separate from the regular tool grid
+      {/* The More shapes picker — separate from the regular tool grid
           because clicking it opens a popover rather than directly
           setting the tool. The popover then picks a shape kind and
           sets the tool to "diagramShape" with that kind primed in
@@ -436,7 +436,8 @@ export function ToolbarLeft() {
           would offset a fixed picker from the button's viewport rect. */}
       {pickerAnchor &&
         createPortal(
-          <div ref={pickerHostRef} className="contents">
+          // The board's theme, as its other menus have (BoardPortalHost).
+          <div ref={pickerHostRef} className="board-stage contents">
             <DiagramShapePicker anchorRect={pickerAnchor} onClose={closePicker} />
           </div>,
           document.body

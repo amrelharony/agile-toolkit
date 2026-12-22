@@ -142,17 +142,17 @@ describe("a kept tool's lock", () => {
     expect(shapes.querySelector('[data-testid="rail-lock"]')).toBeNull();
   });
 
-  it("shows on Diagram shapes while a diagram shape is kept", () => {
+  it("shows on More shapes while a diagram shape is kept", () => {
     useBoardChromeStore.setState({ keepToolLocked: true });
     useCanvasStore.setState({ tool: "diagramShape" });
     render(<ToolbarLeft />);
-    const diagrams = tool("Diagram shapes (kept selected)");
+    const diagrams = tool("More shapes (kept selected)");
     expect(diagrams).toHaveAttribute("aria-pressed", "true");
     expect(diagrams.querySelector('[data-testid="rail-lock"]')).not.toBeNull();
     // A lock shows once: on the armed tool's button, nowhere else.
     expect(within(rail()).getAllByTestId("rail-lock")).toHaveLength(1);
     act(() => useCanvasStore.setState({ tool: "rect" }));
-    expect(tool("Diagram shapes").querySelector('[data-testid="rail-lock"]')).toBeNull();
+    expect(tool("More shapes").querySelector('[data-testid="rail-lock"]')).toBeNull();
     expect(tool("Rectangle (kept selected)")).toBeInTheDocument();
   });
 });

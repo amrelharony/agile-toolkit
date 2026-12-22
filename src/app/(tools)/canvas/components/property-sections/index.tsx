@@ -14,7 +14,9 @@
  *
  * What's editable per type:
  *   sticky    → color (pastels), textColor ("A"), fontSize (Auto/S–XL), fontFamily
- *   shape     → fill, stroke (None too), strokeWidth, dashed, contentColor ("A")
+ *   shape     → which shape, fill, stroke (None too), strokeWidth, dashed,
+ *               opacity, contentColor ("A")
+ *   image     → opacity
  *   text      → color, fontSize (S–XL), fontWeight, align, fontFamily
  *   line/arrow→ stroke, strokeWidth, dashed
  *   connector → stroke, strokeWidth, dashed, routing, arrowStart, arrowEnd
@@ -66,8 +68,10 @@ import {
   ConnectorSection,
   DashedToggle,
   FrameFillSection,
+  OpacitySection,
   ShapeFillSection,
   ShapeInkSection,
+  ShapeKindSection,
   StrokeColorSection,
   StrokeWidthSection,
 } from "./paint-sections";
@@ -168,6 +172,13 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     render: (p) => <StickyColorSection {...p} />,
   },
   {
+    id: "shapeKind",
+    group: "shapeKind",
+    title: () => "Shape",
+    when: (s) => s.shapes.length > 0,
+    render: (p) => <ShapeKindSection {...p} />,
+  },
+  {
     id: "fill",
     group: "fill",
     title: () => "Fill",
@@ -194,6 +205,13 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     title: () => "Line style",
     when: (s) => s.lines.length + s.connectors.length + s.shapes.length > 0,
     render: (p) => <DashedToggle {...p} />,
+  },
+  {
+    id: "opacity",
+    group: "strokeStyle",
+    title: () => "Opacity",
+    when: (s) => s.shapes.length + s.images.length > 0,
+    render: (p) => <OpacitySection {...p} />,
   },
   {
     id: "connector",
@@ -342,7 +360,7 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
  */
 export const BAR_BUDGET = {
   sticky: 6,
-  shape: 20,
+  shape: 13,
   text: 17,
   line: 9,
   connector: 14,
@@ -413,7 +431,7 @@ export function planSections(
     editable && lockedCount > 0 ? selection.filter((o) => !isLocked(o)) : selection
   );
   const usableSel = mode === "edit" && lockedCount > 0 ? groupSelection(selection) : sel;
-  const compact = layout === "bar" && editable && sel.stickies.length > 0;
+  const compact = layout === "bar" && editable && (sel.stickies.length > 0 || only(sel, "image"));
   const ctx: SectionContext = { layout, mode, compact, onOpenCardDetail, onAddKanbanCard };
   const shown = PROPERTY_SECTIONS.filter((d) =>
     d.usableWhenLocked && mode === "edit"

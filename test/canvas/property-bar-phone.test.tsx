@@ -162,8 +162,9 @@ describe("PropertyPanel touch sizes", () => {
 
   it("gives every colour swatch a 44 px touch target around a small dot", () => {
     renderWith([shapeFixture()]);
+    // The fill's and the stroke's swatches are each in a chip's popover.
+    fireEvent.click(screen.getByRole("button", { name: /^Fill: / }));
     expectTouchSwatches(screen.getByRole("group", { name: "Fill" }));
-    // The stroke's swatches are in its ring chip's popover.
     fireEvent.click(screen.getByRole("button", { name: "Stroke: Grey" }));
     expectTouchSwatches(screen.getByRole("group", { name: "Stroke" }));
   });
@@ -227,6 +228,7 @@ describe("PropertyPanel colour swatches", () => {
 
   it("names each colour rather than reading out its hex", () => {
     renderWith([shapeFixture("rect", { fill: "#f59e0b" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Fill: Amber" }));
     const fill = screen.getByRole("group", { name: "Fill" });
     // #f59e0b is Amber: Yellow is the sticky's pastel.
     expect(within(fill).getByRole("button", { name: "Fill Amber" })).toBeInTheDocument();
@@ -238,6 +240,7 @@ describe("PropertyPanel colour swatches", () => {
 
   it("presses the selection's colour, with a check mark high contrast keeps", () => {
     renderWith([shapeFixture("rect", { fill: "#f59e0b", stroke: "#94a3b8" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Fill: Amber" }));
     const fill = screen.getByRole("group", { name: "Fill" });
     const amber = within(fill).getByRole("button", { name: "Fill Amber" });
     expect(amber).toHaveAttribute("aria-pressed", "true");
@@ -256,6 +259,7 @@ describe("PropertyPanel colour swatches", () => {
 
   it("presses None for a shape with no fill, and nothing for a mixed selection", () => {
     const { unmount } = renderWith([shapeFixture("rect", { fill: undefined })]);
+    fireEvent.click(screen.getByRole("button", { name: "Fill: None" }));
     expect(screen.getByRole("button", { name: "Fill None" })).toHaveAttribute(
       "aria-pressed",
       "true"
@@ -265,6 +269,7 @@ describe("PropertyPanel colour swatches", () => {
       shapeFixture("rect", { fill: "#f59e0b" }),
       shapeFixture("ellipse", { fill: "#f87171" }),
     ]);
+    fireEvent.click(screen.getByRole("button", { name: "Fill: Mixed" }));
     const fill = screen.getByRole("group", { name: "Fill" });
     for (const b of within(fill).getAllByRole("button")) {
       expect(b).toHaveAttribute("aria-pressed", "false");

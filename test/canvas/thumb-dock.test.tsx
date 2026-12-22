@@ -43,7 +43,6 @@ import { useBoardBottomRow } from "@/app/(tools)/canvas/hooks/use-board-bottom-r
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { PEN_DEFAULTS, useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { PEN_KIT_GRID, PEN_WIDTHS, TILE_GRID } from "@/app/(tools)/canvas/components/tools-sheet";
-import { DIAGRAM_SHAPE_KINDS } from "@/app/(tools)/canvas/components/objects/diagram-shape";
 import type { AmrCorner } from "@/components/agent/mascot/amr-geometry";
 
 const phone = (width: number, height: number, corner: AmrCorner = "bottomRight") => ({
@@ -505,11 +504,10 @@ describe("ThumbDock", () => {
     expect(keep).toHaveAttribute("aria-checked", "false");
     fireEvent.click(keep);
     expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
-    const diagrams = within(sheet).getByRole("region", { name: "Diagram shapes" });
-    const first = within(diagrams).getAllByRole("button")[0];
-    fireEvent.click(first);
+    const diagrams = within(sheet).getByRole("region", { name: "More shapes" });
+    fireEvent.click(within(diagrams).getByRole("button", { name: "Database" }));
     expect(useCanvasStore.getState().tool).toBe("diagramShape");
-    expect(useCanvasStore.getState().pickedDiagramShape).toBe(Object.keys(DIAGRAM_SHAPE_KINDS)[0]);
+    expect(useCanvasStore.getState().pickedDiagramShape).toBe("database");
   });
 
   it("puts a photo or image on the board through the Board menu's picker", () => {

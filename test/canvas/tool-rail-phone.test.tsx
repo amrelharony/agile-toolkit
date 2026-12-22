@@ -165,8 +165,8 @@ describe("ToolbarLeft scroll cue", () => {
 
   it("opens the diagram picker outside the rail, so the fade can't clip it", () => {
     render(<ToolbarLeft />);
-    fireEvent.click(screen.getByRole("button", { name: "Diagram shapes" }));
-    const picker = screen.getByRole("menu", { name: "Diagram shape picker" });
+    fireEvent.click(screen.getByRole("button", { name: "More shapes" }));
+    const picker = screen.getByRole("dialog", { name: "More shapes" });
     expect(rail().contains(picker)).toBe(false);
     expect(picker.parentElement?.parentElement).toBe(document.body);
   });
@@ -179,7 +179,7 @@ describe("ToolbarLeft diagram picker focus", () => {
   });
 
   const openPicker = () => {
-    const trigger = screen.getByRole("button", { name: "Diagram shapes" });
+    const trigger = screen.getByRole("button", { name: "More shapes" });
     trigger.focus();
     fireEvent.click(trigger);
     return trigger;
@@ -190,15 +190,15 @@ describe("ToolbarLeft diagram picker focus", () => {
     useCanvasStore.setState({ pickedDiagramShape: kind });
     render(<ToolbarLeft />);
     openPicker();
-    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: def.label }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: def.label }));
   });
 
   it("falls back to the first shape when the picked one isn't listed", () => {
     useCanvasStore.setState({ pickedDiagramShape: "" });
     render(<ToolbarLeft />);
     openPicker();
-    const items = within(screen.getByRole("menu", { name: "Diagram shape picker" })).getAllByRole(
-      "menuitem"
+    const items = within(screen.getByRole("dialog", { name: "More shapes" })).getAllByRole(
+      "button"
     );
     expect(document.activeElement).toBe(items[0]);
   });
@@ -209,7 +209,7 @@ describe("ToolbarLeft diagram picker focus", () => {
     // From the focused shape, as a real key press starts: the picker
     // listens on document, ahead of the board's window-level Escape.
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
-    expect(screen.queryByRole("menu", { name: "Diagram shape picker" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "More shapes" })).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 
@@ -217,7 +217,7 @@ describe("ToolbarLeft diagram picker focus", () => {
     render(<ToolbarLeft />);
     const trigger = openPicker();
     fireEvent.click(document.activeElement as HTMLElement);
-    expect(screen.queryByRole("menu", { name: "Diagram shape picker" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "More shapes" })).toBeNull();
     expect(useCanvasStore.getState().tool).toBe("diagramShape");
     expect(document.activeElement).toBe(trigger);
   });
@@ -234,7 +234,7 @@ describe("ToolbarLeft diagram picker focus", () => {
     // The press lands while the menu has focus; the browser then moves
     // focus to what was pressed (jsdom doesn't, so do it by hand).
     fireEvent.pointerDown(elsewhere);
-    expect(screen.queryByRole("menu", { name: "Diagram shape picker" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "More shapes" })).toBeNull();
     expect(document.activeElement).toBe(trigger);
     elsewhere.focus();
     expect(document.activeElement).toBe(elsewhere);
@@ -256,7 +256,7 @@ describe("diagram picker placement", () => {
     const rect = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")
       .mockImplementation(function (this: HTMLElement) {
-        const menu = this.getAttribute("role") === "menu";
+        const menu = this.getAttribute("role") === "dialog";
         return {
           top: menu ? 0 : 560,
           bottom: menu ? 310 : 600,
@@ -272,8 +272,8 @@ describe("diagram picker placement", () => {
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 640 });
     try {
       render(<ToolbarLeft />);
-      fireEvent.click(screen.getByRole("button", { name: "Diagram shapes" }));
-      const picker = screen.getByRole("menu", { name: "Diagram shape picker" });
+      fireEvent.click(screen.getByRole("button", { name: "More shapes" }));
+      const picker = screen.getByRole("dialog", { name: "More shapes" });
       expect(picker.style.top).toBe(`${640 - 310 - 8}px`);
       expect(picker.style.left).toBe(`${58 + 8}px`);
     } finally {

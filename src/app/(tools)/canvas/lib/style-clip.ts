@@ -4,7 +4,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
  * Copy style / Paste style (Cmd+Alt+C / Cmd+Alt+V, the object menu): one
  * object's look, put on others as one undo step. Within a kind every
  * style field goes across (a sticky's colour, text colour, size and font;
- * a shape's fill, outline and text colour). Across kinds only what means
+ * a shape's fill, outline, text colour and opacity). Across kinds only what means
  * the same on both: a stroke's colour, width and dash, and a text's size
  * and font. A sticky's colour is its paper, a text's is its ink, so one
  * never lands on the other. A highlight's see-through ink (`opacity`) is a
@@ -21,13 +21,15 @@ export const STYLE_COPIED_NOTE = "Style copied";
 
 type ObjectType = WhiteboardObject["type"];
 
+const SHAPE_FIELDS = ["fill", "stroke", "strokeWidth", "dashed", "contentColor", "opacity"];
+
 /** What each kind's style is made of. */
 const STYLE_FIELDS: Partial<Record<ObjectType, readonly string[]>> = {
   sticky: ["color", "textColor", "fontSize", "fontFamily"],
-  rect: ["fill", "stroke", "strokeWidth", "dashed", "contentColor"],
-  ellipse: ["fill", "stroke", "strokeWidth", "dashed", "contentColor"],
-  diamond: ["fill", "stroke", "strokeWidth", "dashed", "contentColor"],
-  triangle: ["fill", "stroke", "strokeWidth", "dashed", "contentColor"],
+  rect: SHAPE_FIELDS,
+  ellipse: SHAPE_FIELDS,
+  diamond: SHAPE_FIELDS,
+  triangle: SHAPE_FIELDS,
   text: ["color", "fontSize", "fontFamily", "fontWeight", "align"],
   line: ["stroke", "strokeWidth", "dashed"],
   arrow: ["stroke", "strokeWidth", "dashed"],
