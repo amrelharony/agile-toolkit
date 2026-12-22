@@ -13,6 +13,7 @@ import { useState, type Ref } from "react";
 import dynamic from "next/dynamic";
 import { CheckCircle2, LayoutGrid, RotateCcw } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cheer } from "@/lib/celebrate/cheer";
@@ -20,6 +21,7 @@ import { OPEN_SPACE_ACTIONS } from "@/lib/history/event-actions";
 import {
   dayLabel,
   quoted,
+  quotedList,
   readSessions,
   sessionsText,
   unplacedSessions,
@@ -82,7 +84,10 @@ export function EventView({
   /** Bumped on each save, so the form starts again from the event as saved (new lanes keep their ids). */
   const [setupKey, setSetupKey] = useState(0);
   const closed = e.status === "closed";
-  const waiting = unplacedSessions(e).length;
+  const unplaced = unplacedSessions(e);
+  const waiting = unplaced.length;
+  /** Close the event asks first while sessions are still waiting for a place. */
+  const [asking, setAsking] = useState(false);
 
   const close = () => {
     const w = handle.write((ev) => withStatus(ev, "closed", nowIso()));
@@ -133,11 +138,27 @@ export function EventView({
               Reopen
             </Button>
           ) : (
-            <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={close}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={() => (waiting > 0 ? setAsking(true) : close())}
+            >
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
               Close the event
             </Button>
           )}
+          <AlertDialog
+            open={asking}
+            onOpenChange={setAsking}
+            title="Close the event?"
+            description={`${sessionsText(waiting)} ${waiting === 1 ? "isn't" : "aren't"} on the agenda yet: ${quotedList(
+              unplaced.map((s) => s.text)
+            )}. Closing leaves ${waiting === 1 ? "it" : "them"} unplaced; Reopen to place ${waiting === 1 ? "it" : "them"} later.`}
+            confirmLabel="Close the event"
+            onConfirm={close}
+          />
         </div>
       </div>
 
