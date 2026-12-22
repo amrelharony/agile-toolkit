@@ -384,6 +384,25 @@ export const bugWords = (
 ): string =>
   [bug.title, bug.steps, bug.expected, bug.actual, bug.environment].filter(Boolean).join("\n");
 
+/**
+ * Why a placed bug sits in its cell: the rule's reason when the quick checks
+ * and its words put it there, or that the team placed it by hand and where
+ * the rules would. Null for a bug not placed.
+ */
+export function placedWhy(
+  bug: Pick<
+    BugReport,
+    "title" | "steps" | "expected" | "actual" | "environment" | "severity" | "priority" | "checks"
+  >
+): string | null {
+  if (!bug.severity || !bug.priority) return null;
+  const checks = bug.checks ?? {};
+  const guess = severityByRules(bugWords(bug), checks);
+  const priority = priorityFor(guess.severity, checks);
+  if (guess.severity === bug.severity && priority === bug.priority) return guess.reason;
+  return `Placed by hand: the quick checks and its words suggest ${SEVERITY_LABEL[guess.severity]} × ${PRIORITY_LABEL[priority]}.`;
+}
+
 /* ── The grid's advice ───────────────────────────────────────────────── */
 
 /** One line of advice per cell, in our own words. */
