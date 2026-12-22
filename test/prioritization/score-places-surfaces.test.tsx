@@ -4,9 +4,9 @@ import type { ReactNode } from "react";
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
 
 /**
- * Audit V3 R05, the surfaces the first fix missed: the Prioritizer's RICE
- * and WSJF tabs and the bars of the RICE, Cost of Delay and WSJF charts
- * still rounded to the method's own places, so 0.6265625 and 0.628125 read
+ * Audit V3 R05, the surfaces the first fix missed: the Prioritizer's RICE,
+ * WSJF and All methods tabs and the bars of the RICE, Cost of Delay and
+ * WSJF charts still rounded to the method's own places, so 0.6265625 and 0.628125 read
  * "0.6" twice. They now show the ranking's extra places too.
  */
 
@@ -37,6 +37,7 @@ vi.stubGlobal(
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { RICETab } from "@/app/(tools)/prioritizer/components/rice-tab";
 import { WSJFTab } from "@/app/(tools)/prioritizer/components/wsjf-tab";
+import { ScoresTab } from "@/app/(tools)/prioritizer/components/scores-tab";
 import { RICE_TOOL } from "@/app/(tools)/rice-scoring/rice-scoring-client";
 import { COD_TOOL } from "@/app/(tools)/cost-of-delay/cost-of-delay-client";
 import { WSJF_TOOL } from "@/app/(tools)/wsjf/wsjf-client";
@@ -101,6 +102,20 @@ describe("R05: the Prioritizer tabs read different scores differently", () => {
     tab(<WSJFTab items={items} />);
     expect(screen.getAllByText("1.154").length).toBeGreaterThan(0);
     expect(screen.getAllByText("1.150").length).toBeGreaterThan(0);
+    expect(screen.queryByText("1.15")).toBeNull();
+  });
+
+  it("All methods tab: each method's column reads its own ranking's places", () => {
+    const items: BacklogItem[] = [
+      { id: "a", name: "Alpha", ...RICE_FIELDS(401), ...WSJF_A },
+      { id: "b", name: "Bravo", ...RICE_FIELDS(402), ...WSJF_B },
+    ];
+    tab(<ScoresTab items={items} rows={[]} />);
+    expect(screen.getAllByText("0.628").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("0.627").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("1.154").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("1.150").length).toBeGreaterThan(0);
+    expect(screen.queryByText("0.6")).toBeNull();
     expect(screen.queryByText("1.15")).toBeNull();
   });
 });

@@ -49,8 +49,12 @@ export const HUB_METHODS: readonly MethodId[] = HUB_METHOD_IDS;
 /** The short label of a method ("WSJF", "Value/Effort"). */
 export const methodLabel = (id: MethodId): string => method(id).label;
 
-/** One method's result as a short phrase: the score, bucket or quadrant, or its "not yet". */
-export function methodText(id: MethodId, s: MethodScore): string {
+/**
+ * One method's result as a short phrase: the score, bucket or quadrant, or
+ * its "not yet". A score shows `extra` places beyond the method's own, the
+ * ranking's extraPlaces, so different scores in one ranking never read the same.
+ */
+export function methodText(id: MethodId, s: MethodScore, extra = 0): string {
   switch (id) {
     case "moscow":
       return isMoscowBucket(s.bucket) ? MOSCOW_LABEL[s.bucket] : UNSCORED_TEXT.moscow;
@@ -65,11 +69,11 @@ export function methodText(id: MethodId, s: MethodScore): string {
     case "cost-of-delay": {
       if (s.score === null) return NOT_SCORED;
       const lane = toChoice(COD_URGENCIES, s.bucket);
-      const cd3 = `CD3 ${method(id).format(s.score)}`;
+      const cd3 = `CD3 ${method(id).format(s.score, extra)}`;
       return lane ? `${cd3}, ${COD_URGENCY_LABEL[lane]}` : cd3;
     }
     default:
-      return s.score === null ? UNSCORED_TEXT[id] : method(id).format(s.score);
+      return s.score === null ? UNSCORED_TEXT[id] : method(id).format(s.score, extra);
   }
 }
 
