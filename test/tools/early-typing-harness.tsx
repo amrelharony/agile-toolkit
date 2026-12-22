@@ -16,7 +16,7 @@ import { expect, vi } from "vitest";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { authDouble } from "./early-typing-auth";
+import { authDouble, guestDouble } from "./early-typing-auth";
 import { settleDynamic } from "./early-typing-dynamic";
 
 /** A tool as the app shell hosts it. */
@@ -167,17 +167,16 @@ export function unmountAll() {
 
 // ── The whole-app census ─────────────────────────────────────────────────
 
-/** Every page under src/app/(tools) and src/app/(meta), as its route folder. */
+/** Every page under src/app, as its folder there ("." for the home page). */
 export function appPages(): string[] {
   const routes: string[] = [];
   const walk = (dir: string) => {
     for (const entry of readdirSync(`src/app/${dir}`, { withFileTypes: true })) {
-      if (entry.isDirectory()) walk(`${dir}/${entry.name}`);
+      if (entry.isDirectory()) walk(dir === "." ? entry.name : `${dir}/${entry.name}`);
       else if (entry.name === "page.tsx") routes.push(dir);
     }
   };
-  walk("(tools)");
-  walk("(meta)");
+  walk(".");
   return routes.sort();
 }
 
@@ -188,7 +187,7 @@ export function appPagesPart(part: number, parts: number): string[] {
   return all.slice((part - 1) * size, part * size);
 }
 
-type PageProps = { params: { n: string }; searchParams: Record<string, string> };
+type PageProps = { params: Record<string, string>; searchParams: Record<string, string> };
 type PageComponent = (props: PageProps) => ReactNode | Promise<ReactNode>;
 
 /** The query a page gets in the census where its form needs one; any other gets none. */
@@ -197,13 +196,39 @@ const PAGE_QUERY: Record<string, Record<string, string>> = {
   "(tools)/squad-session": { ep: "1" },
 };
 
+/**
+ * A value for each dynamic segment, one that every page with that segment
+ * takes (a page refuses a bad one with notFound(), which fails its case).
+ */
+const SEGMENT_VALUE: Record<string, string> = {
+  n: "1", // a comic episode
+  tool: "planning-poker", // a tool with visitor rooms, and one a guest can be invited to
+  code: "ABCDEFGHJKMN", // a well-formed visitor room code
+  entityId: "entity-1",
+  boardId: "board-1",
+  roomCode: "ROOM42",
+};
+
+/** The params Next gives a page: a value for each `[segment]` of its route. */
+function paramsOf(route: string): Record<string, string> {
+  const params: Record<string, string> = {};
+  for (const [, name] of Array.from(route.matchAll(/\[(\w+)\]/g))) {
+    const value = SEGMENT_VALUE[name];
+    if (value === undefined) throw new Error(`${route}: give [${name}] a value in SEGMENT_VALUE`);
+    params[name] = value;
+  }
+  return params;
+}
+
+/** The pages for someone with no guest session yet; every other guest page wants one. */
+const NO_GUEST_SESSION = new Set(["(guest)/guest/join"]);
+
 /** A page's server HTML, with its dynamic imports rendered as Next renders them. */
 export async function pageServerHtml(route: string): Promise<string> {
-  const Page = (
-    (await import(/* @vite-ignore */ `@/app/${route}/page`)) as { default: PageComponent }
-  ).default;
-  // An episode number for a dynamic route.
-  const props: PageProps = { params: { n: "1" }, searchParams: PAGE_QUERY[route] ?? {} };
+  const file = route === "." ? "@/app/page" : `@/app/${route}/page`;
+  const Page = ((await import(/* @vite-ignore */ file)) as { default: PageComponent }).default;
+  guestDouble.signIn(!NO_GUEST_SESSION.has(route));
+  const props: PageProps = { params: paramsOf(route), searchParams: PAGE_QUERY[route] ?? {} };
   // An async server page is awaited for its element; any other is a component.
   const Sync = Page as ComponentType<PageProps>;
   const body = Page.constructor.name === "AsyncFunction" ? await Page(props) : <Sync {...props} />;
@@ -226,6 +251,9 @@ const ALLOWED: Record<string, (field: Element) => boolean> = {
     f.options.length <= 1,
   // Its forms are gated on their own branch; drop this entry when it lands.
   "(tools)/wardley-map": () => true,
+  // The folder picker takes no typing: it opens the system's folder dialog,
+  // and no render clears a file input (React never writes its value).
+  "settings/comics/import": (f) => f instanceof HTMLInputElement && f.type === "file",
 };
 
 /** The fields of a page's server HTML that take typing, less the allowed ones. */
