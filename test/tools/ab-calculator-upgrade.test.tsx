@@ -250,6 +250,19 @@ describe("read the result", () => {
     type("B conversions", "20000");
     expect(screen.getByText("Can't be more than B's visitors.")).toBeInTheDocument();
   });
+
+  it("asks to fix typed counts that don't check out, not to type them (T144)", () => {
+    renderPage();
+    const missing = /Type both versions.? visitors and conversions/;
+    expect(screen.getByText(missing)).toBeInTheDocument();
+    countsOf("1000", "1001", "1000", "120");
+    expect(screen.getByText("Can't be more than A's visitors.")).toBeInTheDocument();
+    expect(screen.queryByText(missing)).toBeNull();
+    expect(screen.getByText("Fix the counts marked above to read the result.")).toBeInTheDocument();
+    // One left blank still asks for it.
+    type("B conversions", "");
+    expect(screen.getByText(missing)).toBeInTheDocument();
+  });
 });
 
 /* ── Save ────────────────────────────────────────────────────────────── */
