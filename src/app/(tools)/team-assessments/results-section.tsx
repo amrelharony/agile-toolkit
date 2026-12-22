@@ -10,7 +10,8 @@
  * Every write patches the stored row (so a field another chain adds later
  * survives), checks the row still fits, and offers Undo under its own toast
  * id. Nothing here touches a live room: the run panel holds its own check.
- * While presenting, the summary stays closed behind "Show the summary".
+ * While presenting, the summary stays closed behind "Show the summary", and
+ * the round's details form and Delete round are not shown.
  */
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
@@ -419,7 +420,10 @@ export function ResultsSection({
         </section>
       )}
 
-      <RoundEditor key={shown.id} round={shown} today={today} log={log} onDelete={remove} />
+      {/* Editing and Delete round stay off the shared screen. */}
+      {!presenting && (
+        <RoundEditor key={shown.id} round={shown} today={today} log={log} onDelete={remove} />
+      )}
 
       <section aria-label="Over time" className="min-w-0 space-y-2">
         <h3 className="text-sm font-semibold text-text">Over time</h3>
