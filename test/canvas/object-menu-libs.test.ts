@@ -217,11 +217,13 @@ describe("object-link", () => {
     }
   });
 
-  it("is an embed's page or a link card's description", () => {
+  it("is an embed's page, a link card's description or a note's link", () => {
     expect(objectLink(embedFixture({ src: "https://video.test/v" }))).toBe("https://video.test/v");
     expect(objectLink(cardFixture({ description: "https://x.test/s" }))).toBe("https://x.test/s");
     expect(objectLink(cardFixture({ description: "Plain words" }))).toBeNull();
-    expect(objectLink(stickyFixture({ content: "https://x.test" }))).toBeNull();
+    // A note that is one, or has one in it (test/canvas/text-format).
+    expect(objectLink(stickyFixture({ content: "https://x.test" }))).toBe("https://x.test/");
+    expect(objectLink(stickyFixture({ content: "Plain words" }))).toBeNull();
   });
 
   it("opens in a new tab that can't reach back, and never a script", () => {

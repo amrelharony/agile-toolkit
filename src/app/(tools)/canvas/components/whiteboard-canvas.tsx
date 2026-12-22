@@ -212,6 +212,7 @@ import {
 } from "../lib/canvas-handoffs";
 import { KeyboardProxy } from "./keyboard-proxy";
 import { EditAccessoryBar } from "./edit-accessory-bar";
+import { FormatBar } from "./format-bar";
 import { useTypeAfterPlacing } from "../hooks/use-type-after-placing";
 import { useDropEmptyThreads } from "../hooks/use-drop-empty-threads";
 import { startCommentThread } from "../lib/comment-drafts";
@@ -2881,6 +2882,14 @@ export function WhiteboardCanvas({
   // outside does: the editor loses focus, and every editor commits then.
   const editBarShown =
     compactBoard && editingObjectId !== null && !readOnly && presentationFrameIndex === null;
+  const typedIn = editingObjectId ? objectsById.get(editingObjectId) : undefined;
+  const formatting =
+    !compactBoard &&
+    !readOnly &&
+    presentationFrameIndex === null &&
+    (typedIn?.type === "sticky" || typedIn?.type === "text")
+      ? typedIn
+      : null;
   const finishEdit = useCallback(() => {
     const active = document.activeElement;
     if (active instanceof HTMLElement && isTextEntryTarget(active)) active.blur();
@@ -3581,6 +3590,19 @@ export function WhiteboardCanvas({
             keepOnCompact={readOnly}
           />
         )}
+
+      {/* While a sticky's or a text's words are typed in: their
+          formatting (a compact board has the edit bar instead). */}
+      {formatting && (
+        <FormatBar
+          viewportRef={viewportRef}
+          object={formatting}
+          camera={camera}
+          size={size}
+          isCoarse={inputClass.isCoarse}
+          chromeInsets={chromeInsets}
+        />
+      )}
 
       {/* The selection's menu: a finger's hold, a mouse's right-click, or
           Shift+F10 (every role, a viewer's rows changing nothing); on a

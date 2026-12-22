@@ -16,7 +16,10 @@ import React, { memo, useEffect, useId, useRef, useState } from "react";
 import { Lock, StickyNote } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../../lib/touch-text";
+import { cn } from "@/lib/utils";
+import { modKeyName } from "@/lib/whiteboard/keyboard";
 import { cleanRichHtml } from "../../lib/rich-html";
+import { isMacContextClick } from "../../lib/secondary-click";
 
 /**
  * Render a rich-text content string for read-only display. Sanitizes
@@ -42,14 +45,38 @@ export const RichContent = memo(function RichContent({
   const clean = cleanRichHtml(html);
   if (!clean) return null;
   return (
+    // The links' own presses: the keyboard's way to one is the menu's Open
+    // link (lib/object-link).
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
-      className={className}
+      className={cn("wb-rich", className)}
       style={style}
+      onPointerDown={linkPress}
+      onPointerOver={linkHint}
       // eslint-disable-next-line react/no-danger
       dangerouslySetInnerHTML={{ __html: clean }}
     />
   );
 });
+
+const linkAt = (e: React.PointerEvent) =>
+  e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
+
+/**
+ * Ctrl+click (⌘ on a Mac) opens a link in a note. A plain press selects or
+ * drags the note, as anywhere else on it, and never opens anything.
+ */
+function linkPress(e: React.PointerEvent) {
+  if (e.button !== 0 || !(e.metaKey || e.ctrlKey) || isMacContextClick(e)) return;
+  // Kept from the board, which would capture the pointer and its click.
+  if (linkAt(e)) e.stopPropagation();
+}
+
+/** Says so, over the link. */
+function linkHint(e: React.PointerEvent) {
+  const link = linkAt(e);
+  if (link && !link.title) link.title = `${modKeyName()}+click to open ${link.href}`;
+}
 
 /**
  * Inline textarea overlay used by sticky / text / shape edit modes. Auto-

@@ -791,9 +791,9 @@ describe("the edit bar", () => {
     act(() => (document.activeElement as HTMLElement).blur());
     select("s1");
     tap(objectEl("s1"), 150, 150);
-    // A sticky's: Next, B and I from the start, on once its rich editor is up.
+    // A sticky's: Next, B, I and List from the start, on once its rich editor is up.
     expect(names()).toEqual(EDIT_BAR_KEYS.sticky);
-    expect(names()).toEqual(["Done", "Next", "Bold", "Italic", "Style"]);
+    expect(names()).toEqual(["Done", "Next", "Bold", "Italic", "List", "Style"]);
     await waitFor(() =>
       expect(within(editBar()).getByRole("button", { name: "Bold" })).toBeEnabled()
     );
@@ -1305,10 +1305,11 @@ describe("the edit bar", () => {
         const beside = (width - 8 - reserve) / 16;
         for (const set of SETS) {
           expect(editBarWidthRem(EDIT_BAR_KEYS[set], true)).toBeLessThanOrEqual(open);
-          // Icons only beside him, on one row from 375; at 360 a mind
-          // map's or a table's five wrap onto a second row (flex-wrap),
-          // never out of sight.
-          if (width >= 375 || EDIT_BAR_KEYS[set].length < 5) {
+          // Icons only beside him, on one row from 375; at 360 five keys,
+          // and a sticky's six anywhere, wrap onto a second row
+          // (flex-wrap), never out of sight.
+          const keys = EDIT_BAR_KEYS[set].length;
+          if (keys < 5 || (keys === 5 && width >= 375)) {
             expect(editBarWidthRem(EDIT_BAR_KEYS[set], false)).toBeLessThanOrEqual(beside);
           }
         }

@@ -204,6 +204,8 @@ export function fitText(box: FitBox, fonts = fontsEpoch): FitResult {
   el.style.width = `${Math.max(0, box.w - box.padding * 2)}px`;
   el.style.fontFamily = box.fontFamily;
   el.style.lineHeight = String(box.lineHeight);
+  // Lists and the rest take the room they do on the note.
+  el.className = "wb-rich";
   if (isRichHtml(box.content)) el.innerHTML = cleanRichHtml(box.content);
   else el.textContent = box.content;
   // Half a pixel's grace for rounding: the note's padding takes it.

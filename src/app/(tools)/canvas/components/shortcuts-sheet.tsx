@@ -2,7 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { Keyboard, Search } from "lucide-react";
-import { altKeyName, canvasShortcutKeys, shortcutLabel } from "@/lib/whiteboard/keyboard";
+import {
+  altKeyName,
+  canvasShortcutKeys,
+  modKeyName,
+  shortcutLabel,
+} from "@/lib/whiteboard/keyboard";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { TOOL_GROUPS } from "../lib/tool-catalog";
 import { CanvasSheet } from "./canvas-sheet";
@@ -80,6 +85,8 @@ function moreRows(): ShortcutRow[] {
     { label: "Edit the selected object's text", keys: ["Enter"] },
     { label: "Add a connected shape beside the selected one", keys: [shortcutLabel("Mod+←↑→↓")] },
     { label: "Next connected shape, while typing in one", keys: ["Tab", "Shift+Tab"] },
+    { label: "Link the selected words, while typing", keys: [shortcutLabel("Mod+k")] },
+    { label: "Open a link in a note", keys: [`${modKeyName()}+click`] },
     { label: "A card's details", keys: [shortcutLabel("Mod+e")] },
     { label: "Bookmark a frame", keys: [shortcutLabel("Mod+Shift+b")] },
     { label: "Pan", keys: ["Space + drag", "Middle button drag", "Two fingers on a trackpad"] },

@@ -11,6 +11,7 @@ import {
   CornerLeftUp,
   GitBranchPlus,
   Italic,
+  List,
   ListPlus,
   Palette,
   SquarePlus,
@@ -51,15 +52,15 @@ export function editBarMaxLift(boardHeight: number, topInset: number, barHeight:
 /**
  * The bar's keys for what's being edited, in order: Done first, then the
  * keys a touch keyboard lacks for it (a mind-map node's, a table cell's,
- * rich text's bold and italic, a sticky's Next before them), then Style.
+ * rich text's bold, italic and bullets, a sticky's Next before them), then Style.
  * Text with no bold or italic (a shape's, a title) has neither key: two
  * that could never be used took room the others need.
  */
 export type EditBarKeySet = "plain" | "rich" | "sticky" | "mindMap" | "table";
 export const EDIT_BAR_KEYS: Readonly<Record<EditBarKeySet, readonly string[]>> = {
   plain: ["Done", "Style"],
-  rich: ["Done", "Bold", "Italic", "Style"],
-  sticky: ["Done", "Next", "Bold", "Italic", "Style"],
+  rich: ["Done", "Bold", "Italic", "List", "Style"],
+  sticky: ["Done", "Next", "Bold", "Italic", "List", "Style"],
   mindMap: ["Done", "Child", "Sibling", "Promote", "Style"],
   table: ["Done", "Prev cell", "Next cell", "Add row", "Style"],
 };
@@ -106,8 +107,8 @@ export function editBarWidthRem(keys: readonly string[], named: boolean): number
 export const EDIT_BAR_NAMES_FROM: Readonly<Record<EditBarKeySet, { name: string; wide: string }>> =
   {
     plain: { name: "hidden @[6.25rem]:block", wide: "" },
-    rich: { name: "hidden @[12rem]:block", wide: "" },
-    sticky: { name: "hidden @[14.875rem]:block", wide: "" },
+    rich: { name: "hidden @[14.875rem]:block", wide: "" },
+    sticky: { name: "hidden @[17.75rem]:block", wide: "" },
     mindMap: { name: "hidden @[15.875rem]:block", wide: "@[15.875rem]:w-[3.75rem]" },
     table: { name: "hidden @[17.875rem]:block", wide: "@[17.875rem]:w-[3.75rem]" },
   };
@@ -135,7 +136,7 @@ export function amrUnderKeyboard(
  * never out past the board's top bar (editBarMaxLift), clear of Amr as the row is (or the full width while he's under the
  * keyboard). A touch keyboard has no Shift+Return, no Tab and no Esc:
  * [Done] finishes the edit and [Style] opens the selection's style peek;
- * between them, rich text has [B] [I] (bold and italic), a sticky [Next]
+ * between them, rich text has [B] [I] [List] (bold, italic, bullets), a sticky [Next]
  * before them (its Tab: a new sticky below, typed into at once), a mind-map node
  * [Child] [Sibling] [Promote] (Sibling and Promote off where its tree
  * can't take them, as in More: a root has no siblings, and neither it
@@ -372,6 +373,15 @@ export function EditAccessoryBar({
                 pressed={!!rich && marks.italic}
                 disabled={!rich}
                 onPress={() => rich?.toggle("italic")}
+              />
+              <BarButton
+                label="List"
+                icon={List}
+                fit={fit}
+                title="Bulleted list"
+                pressed={!!rich && marks.list === "bullet"}
+                disabled={!rich}
+                onPress={() => rich?.list("bullet")}
               />
             </>
           )
