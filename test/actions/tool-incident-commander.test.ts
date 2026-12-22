@@ -136,3 +136,36 @@ describe("tool.incident_commander — lifecycle", () => {
     expect(r.total).toBe(0);
   });
 });
+
+describe("tool.incident_commander: recovery", () => {
+  const ctx = { userId: "u", source: "agent" as const, squadProfileIds: [] as string[] };
+  const run = (id: string, params: Record<string, unknown> = {}) =>
+    registry.get(`tool.incident_commander.${id}`)!.handler(params as never, ctx);
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+
+  beforeEach(() => useWorkspaceStore.setState({ incidentCommanders: [] }));
+
+  it("takes when it started, and ends recovery at mitigated", async () => {
+    const { id } = (await run("open_incident", {
+      title: "Checkout down",
+      severity: "sev1",
+      startedAt: ago(90),
+    })) as { id: string };
+    await run("set_status", { incidentId: id, status: "mitigated" });
+    const list = (await run("list_state")) as {
+      recovery: { recovered: number; median: number | null };
+      incidents: { openedAt: string; mitigatedAt?: string }[];
+    };
+    expect(list.recovery).toMatchObject({ incidents: 1, recovered: 1, median: null });
+    const [i] = list.incidents;
+    const minutes = (Date.parse(i.mitigatedAt!) - Date.parse(i.openedAt)) / 60_000;
+    expect(minutes).toBeCloseTo(90, 0);
+  });
+
+  it("refuses a start still to come, and saves nothing", async () => {
+    expect(
+      await run("open_incident", { title: "X", severity: "sev3", startedAt: ago(-60) })
+    ).toEqual({ opened: false, reason: "bad_start" });
+    expect(useWorkspaceStore.getState().incidentCommanders).toEqual([]);
+  });
+});

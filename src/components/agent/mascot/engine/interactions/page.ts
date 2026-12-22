@@ -162,11 +162,33 @@ export function installPageSenses(hooks: PageHooks): () => void {
       if (isField(el) && hooks.allow("listening", 20_000)) hooks.act("attentive");
       return;
     }
-    if (el.matches('input[type="range"], input[type="checkbox"], input[type="radio"], select')) {
+    if (el.matches('input[type="checkbox"], input[type="radio"], select')) {
+      if (hooks.allow("weigh", 25_000)) hooks.act("weigh");
+      return;
+    }
+    if (el.matches('input[type="range"]')) {
       if (hooks.allow("consider", 25_000)) hooks.act("consider");
       return;
     }
     if (!isField(el)) return;
+    // Only the kind of edit matters. Never inspect text or clipboard data.
+    const edit = (e as InputEvent).inputType;
+    const response =
+      edit === "historyUndo"
+        ? "rethink"
+        : edit === "insertFromPaste" || edit === "historyRedo"
+          ? "reread"
+          : el.matches('input[type="search"], [role="searchbox"]')
+            ? "scan"
+            : null;
+    if (response) {
+      if (hooks.allow(response, 30_000)) {
+        cancel(watchTimer);
+        watchOff();
+        hooks.act(response);
+      }
+      return;
+    }
     if (hooks.isPhone()) {
       if (hooks.allow("attentive", 25_000)) hooks.act("attentive");
       return;
@@ -187,6 +209,17 @@ export function installPageSenses(hooks: PageHooks): () => void {
     }
   };
 
+  const onToggle = (e: Event) => {
+    const el = e.target;
+    if (hooks.reducedMotion || !(el instanceof HTMLDetailsElement) || !el.open || inPanel(el))
+      return;
+    // A deliberate expansion of a tool category or explanation.
+    if (
+      el.querySelector(":scope > summary") === document.activeElement &&
+      hooks.allow("unfold", 30_000)
+    )
+      hooks.act("unfold");
+  };
   const onCopy = () => {
     if (hooks.allow("thumbsUp", 30_000)) hooks.act("thumbsUp");
   };
@@ -244,6 +277,7 @@ export function installPageSenses(hooks: PageHooks): () => void {
   const root = document.documentElement;
   window.addEventListener("scroll", onScroll, { passive: true });
   document.addEventListener("input", onInput, true);
+  document.addEventListener("toggle", onToggle, true);
   document.addEventListener("invalid", onInvalid, true);
   document.addEventListener("focusout", onFocusOut);
   document.addEventListener("copy", onCopy);
@@ -257,6 +291,7 @@ export function installPageSenses(hooks: PageHooks): () => void {
   return () => {
     window.removeEventListener("scroll", onScroll);
     document.removeEventListener("input", onInput, true);
+    document.removeEventListener("toggle", onToggle, true);
     document.removeEventListener("invalid", onInvalid, true);
     document.removeEventListener("focusout", onFocusOut);
     document.removeEventListener("copy", onCopy);

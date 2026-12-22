@@ -19,6 +19,7 @@
 import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { readDevexSurvey, type DevexRound } from "@/lib/devex/rounds";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { DevexSurvey, DevexResponse } from "@/lib/stores/workspace-types";
 
@@ -42,6 +43,15 @@ function summarize(doc: DevexSurvey | null) {
   const responses = doc?.responses ?? [];
   const avg = (sel: (r: DevexResponse) => number) =>
     responses.length ? round2(responses.reduce((a, r) => a + sel(r), 0) / responses.length) : 0;
+  const reading = readDevexSurvey(responses);
+  const round = (r: DevexRound) => ({
+    ...r,
+    averages: {
+      flowState: round2(r.averages.flowState),
+      feedbackLoops: round2(r.averages.feedbackLoops),
+      cognitiveLoad: round2(r.averages.cognitiveLoad),
+    },
+  });
   return {
     exists: doc !== null,
     total: responses.length,
@@ -51,6 +61,10 @@ function summarize(doc: DevexSurvey | null) {
       // Higher cognitiveLoad = worse, so a high average flags a problem.
       cognitiveLoad: avg((r) => r.cognitiveLoad),
     },
+    rounds: reading?.rounds.length ?? 0,
+    latestRound: reading && round(reading.latest),
+    previousRound: reading?.previous ? round(reading.previous) : null,
+    changes: reading?.changes ?? null,
     responses,
   };
 }
@@ -62,7 +76,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the DevEx survey. Returns {exists, total, averages: {flowState, feedbackLoops, cognitiveLoad} (1..5; cognitiveLoad higher = worse), responses}.",
+    "Summarise the DevEx survey. Returns {exists, total, averages: {flowState, feedbackLoops, cognitiveLoad} (1..5 over every response ever; cognitiveLoad higher = worse), rounds, latestRound and previousRound {from, to, answers, averages} | null (what to report: the survey is asked again each month or quarter), changes: {flowState, feedbackLoops, cognitiveLoad: {by, reading: better|worse|unclear}} | null (unclear = can be chance, or under 5 answers in a round), responses}.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {

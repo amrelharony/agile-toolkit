@@ -1,10 +1,15 @@
 /**
  * The statistics behind "Advanced analysis": XmR control limits, Western
- * Electric rules and CUSUM change points on the WIP series, and a
- * Mann-Kendall trend test. Each runs only from its sample floor
- * (lib/analytics/min-sample): below MIN_SAMPLE.changePoint points the
- * limits collapse toward the centre line or swing on one outlier and flag
- * every point, and below MIN_SAMPLE.trend a trend test is noise.
+ * Electric rules and CUSUM change points on WIP, and a Mann-Kendall trend
+ * test. Each runs only from its sample floor (lib/analytics/min-sample).
+ *
+ * They read one WIP count a week, not one a day. All four assume readings
+ * that don't depend on each other, and today's WIP is mostly yesterday's: a
+ * steady simulated board (1.5 items in a day, six days each) read daily for
+ * 60 days showed a "trend" 53% of the time and an out-of-control point every
+ * time. Read weekly: 8% and 10%.
+ * On the assumption: Collaud Coen et al. 2020, section 2.1,
+ * https://amt.copernicus.org/articles/13/6945/2020/
  */
 
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation-list";
@@ -12,9 +17,12 @@ import { xmrLimits, westernElectricRules } from "@/lib/analytics/control-chart";
 import { cusum } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { enoughData } from "@/lib/analytics/min-sample";
+import { weeklyReadings } from "@/lib/flow/weekly-readings";
 import type { WipLimits, WipSeriesPoint, WipSignal } from "./types";
 
 export interface WipAnalysis {
+  /** The weekly counts everything below is read from. */
+  readings: WipSeriesPoint[];
   /** Null below MIN_SAMPLE.changePoint points. */
   limits: WipLimits | null;
   signals: WipSignal[];
@@ -23,7 +31,9 @@ export interface WipAnalysis {
   trend: { trend: "up" | "down" | "none"; significant: boolean; pValue: number } | null;
 }
 
-export function analyseWip(series: readonly WipSeriesPoint[]): WipAnalysis {
+/** `daily` is oldest first; the indexes in the result are into `readings`. */
+export function analyseWip(daily: readonly WipSeriesPoint[]): WipAnalysis {
+  const series = weeklyReadings(daily);
   const values = series.map((p) => p.value);
   // WIP is a count: the lower limit is clamped at 0.
   const limits = enoughData(values.length, "changePoint") ? xmrLimits(values, true) : null;
@@ -47,6 +57,7 @@ export function analyseWip(series: readonly WipSeriesPoint[]): WipAnalysis {
     : [];
   const mk = enoughData(values.length, "trend") ? mannKendall(values) : null;
   return {
+    readings: series,
     limits,
     signals,
     shifts,

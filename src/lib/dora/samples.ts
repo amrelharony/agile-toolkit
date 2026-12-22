@@ -103,10 +103,13 @@ export function loggedQuarters(samples: readonly DoraSample[], exceptId?: string
   return out;
 }
 
-/** A sample's four numbers, any of which may be missing or wrong (a draft, an agent's patch). */
-export type DoraNumbers = Partial<Record<DoraMetric, number>>;
+/**
+ * A sample's four numbers, any of which may be missing or wrong (a draft, an
+ * agent's patch); null is a metric not measured, which is valid.
+ */
+export type DoraNumbers = Partial<Record<DoraMetric | "reworkRate", number | null>>;
 
-export type DoraField = DoraMetric | "quarter" | "description";
+export type DoraField = DoraMetric | "reworkRate" | "quarter" | "description";
 
 /**
  * Why a quarter can't take a new sample, or null when it can: it must be a
@@ -134,20 +137,65 @@ const NEEDS: Record<DoraMetric, string> = {
   mttrHours: "Enter the time to restore in hours, 0 or more.",
 };
 
+/** Why a change failure rate can't go with 0 deploys: there is no deploy to fail. */
+export const NO_DEPLOYS_RATE =
+  "With 0 deploys there is no change failure rate: it is not measured (null).";
+
 /**
  * Why each of the four numbers can't be saved: missing, not a number,
  * negative, or (change failure) over 100%. A rate is never clamped: 140%
- * is an error to fix, not a silent 100%.
+ * is an error to fix, not a silent 100%. Null is a metric not measured
+ * this quarter, which is saved as null (no band, a gap in the trend). A
+ * change failure rate needs a deploy to fail: beside 0 deploys a week it
+ * must be null, never a 0% that would band Elite.
  */
-export function numberErrors(values: DoraNumbers): Partial<Record<DoraMetric, string>> {
-  const errors: Partial<Record<DoraMetric, string>> = {};
+export function numberErrors(
+  values: DoraNumbers
+): Partial<Record<DoraMetric | "reworkRate", string>> {
+  const errors: Partial<Record<DoraMetric | "reworkRate", string>> = {};
+  const rework = values.reworkRate;
+  // Optional: DORA added it after the scorecard's first samples were saved.
+  if (rework !== undefined && rework !== null) {
+    if (!Number.isFinite(rework) || rework < 0 || rework > 1) {
+      errors.reworkRate = "Use a rate from 0% to 100%.";
+    } else if (values.deployFreqPerWeek === 0) {
+      errors.reworkRate = "With 0 deploys there is no rework rate: leave it out.";
+    }
+  }
   for (const m of DORA_METRICS) {
     const v = values[m];
+    if (v === null) continue;
     if (typeof v !== "number" || !Number.isFinite(v) || v < 0) errors[m] = NEEDS[m];
     else if (m === "changeFailRate" && v > 1) errors[m] = "Use a rate from 0% to 100%.";
   }
+  if (
+    values.deployFreqPerWeek === 0 &&
+    typeof values.changeFailRate === "number" &&
+    !errors.changeFailRate
+  ) {
+    errors.changeFailRate = NO_DEPLOYS_RATE;
+  }
   return errors;
 }
+
+/**
+ * A sample's deployment rework rate (0..1), or null when it wasn't
+ * recorded. It is shown beside the four and never banded: the scorecard's
+ * bands come from the 2023 report, which didn't measure it.
+ * https://dora.dev/guides/dora-metrics/
+ */
+export const reworkRateOf = (s: Pick<DoraSample, "reworkRate" | "deployFreqPerWeek">) =>
+  typeof s.reworkRate === "number" &&
+  s.reworkRate >= 0 &&
+  s.reworkRate <= 1 &&
+  s.deployFreqPerWeek !== 0
+    ? s.reworkRate
+    : null;
+
+/** Its name everywhere, and its value as the scorecard shows it. */
+export const REWORK_LABEL = "Deployment rework rate";
+export const reworkText = (rate: number | null): string =>
+  rate === null ? "—" : `${Math.round(rate * 1000) / 10}%`;
 
 /** How a sample falls short of its whole quarter (see `sampleCoverage`). */
 export type SampleCoverage = "running" | "early";
@@ -170,10 +218,30 @@ export function sampleCoverage(
   return saved !== null && saved <= bounds.end ? "early" : null;
 }
 
-/** Each metric's band for a sample. */
-export function sampleBands(s: Pick<DoraSample, DoraMetric>): Record<DoraMetric, DoraBand | null> {
+/**
+ * A sample's `metric` as the scorecard reads it: the stored number, or null
+ * when it wasn't measured (stored as null, or missing or not a number in an
+ * older or hand-edited row). A change failure rate beside 0 deploys a week
+ * is null too: with no deploy there is no rate, whatever an older sample
+ * holds (the old form made one be typed, and 0% banded Elite). The page,
+ * its exports, the AI prompt and tool.dora_scorecard all read a sample's
+ * numbers through this.
+ */
+export function measuredValue(
+  s: Partial<Pick<DoraSample, DoraMetric>>,
+  metric: DoraMetric
+): number | null {
+  const v = s[metric];
+  if (metric === "changeFailRate" && s.deployFreqPerWeek === 0) return null;
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+}
+
+/** Each metric's band for a sample: null for one not measured. */
+export function sampleBands(
+  s: Partial<Pick<DoraSample, DoraMetric>>
+): Record<DoraMetric, DoraBand | null> {
   const out = {} as Record<DoraMetric, DoraBand | null>;
-  for (const m of DORA_METRICS) out[m] = doraBand(m, s[m]);
+  for (const m of DORA_METRICS) out[m] = doraBand(m, measuredValue(s, m));
   return out;
 }
 
@@ -198,17 +266,24 @@ export function weakestMetrics(s: Pick<DoraSample, DoraMetric>): {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** The rework rate over the quarters that recorded it; null when none did. */
+function averageRework(samples: readonly DoraSample[]): number | null {
+  const xs = samples.map(reworkRateOf).filter((v): v is number => v !== null);
+  return xs.length ? round2(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
+}
+
 /**
  * The scorecard as tool.dora_scorecard.list_state reports it: the samples
- * by quarter, the latest quarter's sample and bands, the averages (null
- * with no samples), and whose bands they are.
+ * by quarter, the latest quarter's sample and bands, the averages (over the
+ * quarters that measured each metric; null with none), and whose bands
+ * they are.
  */
 export function scorecardSummary(doc: DoraScorecard | null | undefined) {
   const all = usableSamples(doc, { includeExamples: true });
   const samples = sortSamples(all.filter((s) => !isExampleSample(s)));
   const latest = latestSample(samples);
   const avg = (m: DoraMetric) => {
-    const xs = samples.map((s) => s[m]).filter((v) => typeof v === "number" && Number.isFinite(v));
+    const xs = samples.map((s) => measuredValue(s, m)).filter((v): v is number => v !== null);
     return xs.length ? round2(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
   };
   return {
@@ -220,6 +295,7 @@ export function scorecardSummary(doc: DoraScorecard | null | undefined) {
       leadTimeHours: avg("leadTimeHours"),
       changeFailRate: avg("changeFailRate"),
       mttrHours: avg("mttrHours"),
+      reworkRate: averageRework(samples),
     },
     bands: latest ? sampleBands(latest) : null,
     bandsSource: {

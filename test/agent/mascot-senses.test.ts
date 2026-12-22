@@ -19,9 +19,7 @@ import {
   type PageHooks,
 } from "@/components/agent/mascot/engine/interactions/page";
 import {
-  LEAN_MAX,
   REST_MS,
-  SKID_MAX,
   createBump,
   createFreeFall,
   createPose,
@@ -31,12 +29,10 @@ import {
   createTwist,
   feelsPhone,
   installMotionSenses,
-  leanFor,
   restingFrame,
   screenAngleFor,
   screenPitch,
   screenTilt,
-  skidFor,
 } from "@/components/agent/mascot/engine/interactions/sensors";
 import { tiltLook } from "@/components/agent/mascot/engine/sprite-poses";
 import { canStroll } from "@/components/agent/mascot/engine/senses";
@@ -164,10 +160,11 @@ describe("the idle ladder", () => {
     expect(plays).toBe(2);
   });
 
-  it("still strolls when there's no scene to play", () => {
+  it("taps a heel without moving the button when there's no scene to play", () => {
     const h = ladderHarness(14, { canStroll: () => true, play: () => false });
     h.run(YAWN_MS - 1000);
-    expect(h.acts).toContain("stroll");
+    expect(h.acts).toContain("heelTapLeft");
+    expect(h.acts).not.toContain("stroll");
   });
 
   it("stays awake while someone's engaged with him", () => {
@@ -355,6 +352,40 @@ describe("page moments", () => {
       expect(holds.size).toBe(0);
       expect(acts).toEqual(["attentive", "consider", "concerned"]);
     });
+
+    it.each([false, true])(
+      "recognises the edit without inspecting text, reduced motion %s",
+      (reducedMotion) => {
+        install({ reducedMotion });
+        const field = document.createElement("input");
+        document.body.appendChild(field);
+        for (const [type, inputType] of [
+          ["search", "insertText"],
+          ["text", "insertFromPaste"],
+          ["text", "historyUndo"],
+          ["text", "historyRedo"],
+          ["password", "insertFromPaste"],
+          ["radio", ""],
+        ]) {
+          field.type = type;
+          field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType }));
+        }
+        field.remove();
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        details.appendChild(summary);
+        document.body.appendChild(details);
+        details.open = true;
+        details.dispatchEvent(new Event("toggle"));
+        summary.focus();
+        details.dispatchEvent(new Event("toggle"));
+        details.remove();
+        expect(holds.size).toBe(0);
+        expect(acts).toEqual(
+          reducedMotion ? [] : ["scan", "reread", "rethink", "reread", "weigh", "unfold"]
+        );
+      }
+    );
 
     it("plays peekaboo when the pointer leaves the window and comes back", () => {
       install();
@@ -547,22 +578,6 @@ describe("the phone's pose, all the time", () => {
     expect(Math.abs(p.roll)).toBeLessThan(1);
   });
 
-  it("leans against the tilt, part of the way, up to ten degrees", () => {
-    expect(leanFor(0)).toBe(0);
-    expect(leanFor(10)).toBe(-5);
-    expect(leanFor(-10)).toBe(5);
-    expect(leanFor(60)).toBe(-LEAN_MAX);
-    expect(leanFor(-60)).toBe(LEAN_MAX);
-  });
-
-  it("skids toward the low side once the tilt is past eight degrees", () => {
-    expect(skidFor(5)).toBe(0);
-    expect(skidFor(-8)).toBe(0);
-    expect(skidFor(19)).toBeCloseTo(SKID_MAX / 2, 5);
-    expect(skidFor(45)).toBe(SKID_MAX);
-    expect(skidFor(-45)).toBe(-SKID_MAX);
-  });
-
   it("looks where the phone tips, and at the visitor near level", () => {
     expect(tiltLook(2, 2)).toBeNull();
     expect(tiltLook(20, 0)).toBe(4); // right side down: right
@@ -652,6 +667,45 @@ describe("the phone's pose, at moments", () => {
         })
       );
     };
+
+    const rate = (alpha = 0, beta = 0, gamma = 0) => {
+      for (let i = 0; i < 24; i++) {
+        t += 22;
+        window.dispatchEvent(
+          Object.assign(new Event("devicemotion"), { rotationRate: { alpha, beta, gamma } })
+        );
+      }
+    };
+
+    it.each([
+      [94, 0, 0, "gyro-turn-left"],
+      [-94, 0, 0, "gyro-turn-right"],
+      [0, 0, -94, "gyro-sweep-left"],
+      [0, 0, 94, "gyro-sweep-right"],
+      [0, 94, 0, "gyro-pitch-forward"],
+      [0, -94, 0, "gyro-pitch-back"],
+      [220, 0, 0, "gyro-twist"],
+    ] as const)("uses angular velocity %s %s %s to play %s once", (a, b, g, name) => {
+      rate(a, b, g);
+      rate(a, b, g);
+      expect(acts).toEqual([name]);
+      expect(holds.size).toBe(0);
+    });
+
+    it("ignores jitter and scrolling, then releases motion on opt-out", () => {
+      rate(1, 1, 2);
+      window.dispatchEvent(new Event("scroll"));
+      rate(95);
+      expect(acts).toEqual([]);
+      t += 1100;
+      rate(95);
+      expect(acts).toEqual(["gyro-turn-left"]);
+      dispose();
+      t += 3000;
+      rate(-95);
+      expect(acts).toEqual(["gyro-turn-left"]);
+      expect(frame).toEqual(restingFrame());
+    });
 
     it("keeps the pose for the sprite, without a held pose for a small tilt", () => {
       expect(frame.live).toBe(false);

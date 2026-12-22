@@ -127,8 +127,250 @@ function step(side: "Left" | "Right") {
   );
 }
 
+// Second contact gets a different beat, never a faster or louder one.
+function listenCloser(side: "Left" | "Right") {
+  const ear: BaseRef = side === "Left" ? "base:6:4" : "base:6:1";
+  return clip(
+    `listenCloser${side}`,
+    "waiting",
+    [s("base:6:3", 210), s(ear, 560), s("base:6:2", 170), s(ear, 270), s("base:6:5", 150)],
+    { still: ear }
+  );
+}
+
+function heelTap(side: "Left" | "Right") {
+  const dir = side === "Left" ? "l" : "r";
+  const pass: FrameRef = `stroll.${dir}-2`;
+  const heel: FrameRef = `stroll.${dir}-3`;
+  return clip(
+    `heelTap${side}`,
+    "waiting",
+    [
+      s(side === "Left" ? "base:10:1" : "base:9:7", 230),
+      s("stroll.turn", 135),
+      s(pass, 155),
+      s(heel, 260),
+      s(pass, 170),
+      s("stroll.turn", 140),
+      s("base:6:2", 165),
+      s("base:6:5", 145),
+    ],
+    { still: heel }
+  );
+}
+
+function pat(side: "Left" | "Right") {
+  const head: FrameRef = side === "Left" ? "touch.pat-l" : "touch.pat-r";
+  return clip(
+    `pat${side}`,
+    "review",
+    [
+      s(side === "Left" ? "base:6:4" : "base:6:1", 180),
+      s(head, 675),
+      s("base:0:4", 110),
+      s("base:0:1", 235),
+    ],
+    { still: head }
+  );
+}
+
+// The glance leads the hand and the weight transfer. Both shoe contacts stay
+// on the registered baseline, with no walking speed or movement of the target.
+function turn(side: "left" | "right") {
+  const left = side === "left";
+  const foot = left ? "l" : "r";
+  return clip(
+    `gyro-turn-${side}`,
+    "waiting",
+    [
+      s(left ? "base:10:2" : "base:9:6", 150),
+      s("stroll.turn", 115),
+      s(`stroll.${foot}-2`, 135),
+      s(`stroll.${foot}-3`, 220),
+      s(`stroll.${foot}-2`, 135),
+      s("lifted.recover", 245),
+      s("stroll.turn", 150),
+      s("base:6:5", 190),
+    ],
+    { still: "stroll.turn" }
+  );
+}
+
+function sweep(side: "left" | "right") {
+  const left = side === "left";
+  const hand = left ? "point.l" : "point.r";
+  return clip(
+    `gyro-sweep-${side}`,
+    "waiting",
+    [
+      s(left ? "base:10:3" : "base:9:5", 145),
+      s(left ? "base:10:4" : "base:9:4", 190),
+      s(hand, 355),
+      s(left ? "point.ul" : "point.ur", 235),
+      s(left ? "base:10:5" : "base:9:3", 175),
+      s("base:0:4", 90),
+      s("base:0:1", 190),
+    ],
+    { still: hand }
+  );
+}
+
 /** The reactions drawn for the interactive pet. The rest play live-sheet rows. */
 export const ACT_CLIPS = {
+  "gyro-turn-left": turn("left"),
+  "gyro-turn-right": turn("right"),
+  "gyro-sweep-left": sweep("left"),
+  "gyro-sweep-right": sweep("right"),
+  "gyro-pitch-forward": clip(
+    "gyro-pitch-forward",
+    "review",
+    [
+      s("base:6:2", 135),
+      s("base:10:0", 205),
+      s("lifted.tidy", 235),
+      s("social.bow", 340),
+      s("base:8:2", 175),
+      s("base:6:3", 210),
+      s("base:6:5", 140),
+    ],
+    { still: "social.bow" }
+  ),
+  "gyro-pitch-back": clip(
+    "gyro-pitch-back",
+    "waiting",
+    [
+      s("base:6:3", 150),
+      s("base:10:7", 145),
+      s("base:9:0", 225),
+      s("point.u", 360),
+      s("base:9:0", 175),
+      s("base:0:4", 90),
+      s("base:0:1", 205),
+    ],
+    { still: "point.u" }
+  ),
+  "gyro-twist": clip(
+    "gyro-twist",
+    "waiting",
+    [
+      s("face.surprised", 165),
+      s("lifted.recover", 175),
+      s("lifted.land", 255),
+      s("lifted.recover", 205),
+      s("balance.steady", 340),
+      s("face.happy", 190),
+      s("base:0:1", 165),
+    ],
+    { still: "balance.steady" }
+  ),
+  // The asymmetric lid is registered to base:0:0 by MascotInk.
+  wink: clip(
+    "wink",
+    "idle",
+    [
+      s("base:6:3", 210),
+      s("base:0:1", 120),
+      s("base:0:0", 305),
+      s("base:0:1", 315),
+      s("base:6:5", 165),
+    ],
+    { still: "base:0:1" }
+  ),
+  hairTidy: clip(
+    "hairTidy",
+    "waiting",
+    [
+      s("base:5:0", 140),
+      s("base:5:1", 230),
+      s("base:5:2", 180),
+      s("base:5:3", 225),
+      s("base:5:4", 310),
+      s("base:5:7", 240),
+    ],
+    { still: "base:5:3" }
+  ),
+  fingersWave: clip(
+    "fingersWave",
+    "waving",
+    [
+      s("base:3:0", 165),
+      s("base:3:1", 225),
+      s("base:3:2", 195),
+      s("base:3:1", 175),
+      s("base:3:2", 190),
+      s("base:3:3", 190),
+      s("base:0:1", 195),
+    ],
+    { still: "base:3:2" }
+  ),
+  listenCloserLeft: listenCloser("Left"),
+  listenCloserRight: listenCloser("Right"),
+  heelTapLeft: heelTap("Left"),
+  heelTapRight: heelTap("Right"),
+  scan: clip(
+    "scan",
+    "waiting",
+    [
+      s("base:10:4", 230),
+      s("base:10:2", 160),
+      s("base:10:0", 150),
+      s("base:9:6", 220),
+      s("base:6:3", 250),
+      s("base:6:5", 170),
+    ],
+    { still: "base:10:2" }
+  ),
+  reread: clip(
+    "reread",
+    "waiting",
+    [
+      s("base:10:2", 250),
+      s("base:9:6", 240),
+      s("base:0:4", 105),
+      s("base:10:1", 230),
+      s("base:6:2", 215),
+      s("base:6:5", 175),
+    ],
+    { still: "base:6:2" }
+  ),
+  rethink: clip(
+    "rethink",
+    "waiting",
+    [
+      s("base:6:3", 185),
+      s("base:7:0", 205),
+      s("base:7:2", 360),
+      s("base:7:4", 110),
+      s("base:7:5", 210),
+      s("base:6:5", 190),
+    ],
+    { still: "base:7:2" }
+  ),
+  weigh: clip(
+    "weigh",
+    "waiting",
+    [
+      s("base:8:0", 120),
+      s("base:8:1", 245),
+      s("base:8:2", 195),
+      s("base:8:3", 445),
+      s("base:8:5", 175),
+      s("base:8:0", 160),
+    ],
+    { still: "base:8:3" }
+  ),
+  unfold: clip(
+    "unfold",
+    "review",
+    [
+      s("base:10:3", 190),
+      s("base:8:2", 220),
+      s("base:8:1", 460),
+      s("base:8:2", 210),
+      s("base:8:0", 160),
+    ],
+    { still: "base:8:1" }
+  ),
   eyeContact: clip(
     "eyeContact",
     "idle",
@@ -169,10 +411,26 @@ export const ACT_CLIPS = {
     ...times(5, s("touch.tickle-l", 150), s("touch.tickle-r", 150)),
     s("touch.giggle", 520),
   ]),
-  patLeft: clip("patLeft", "review", [s("touch.pat-l", 1200)]),
-  patRight: clip("patRight", "review", [s("touch.pat-r", 1200)]),
-  bashful: clip("bashful", "waiting", [s("touch.bashful", 1700)]),
-  highFive: clip("highFive", "waving", [s("social.hi5", 280), s("social.hi5-after", 760)]),
+  patLeft: pat("Left"),
+  patRight: pat("Right"),
+  bashful: clip(
+    "bashful",
+    "waiting",
+    [
+      s("base:10:1", 240),
+      s("touch.bashful", 825),
+      s("base:0:4", 110),
+      s("base:6:2", 220),
+      s("base:6:5", 305),
+    ],
+    { still: "touch.bashful" }
+  ),
+  highFive: clip(
+    "highFive",
+    "waving",
+    [s("social.hi5", 280), s("social.hi5-after", 425), s("base:3:3", 175), s("base:0:1", 160)],
+    { still: "social.hi5" }
+  ),
   land: clip("land", "jumping", [
     s("lifted.land", 170),
     s("lifted.recover", 280),
@@ -202,7 +460,12 @@ export const ACT_CLIPS = {
     s("dizzy.shake-off", 650),
   ]),
   steady: clip("steady", "idle", [s("balance.steady", 1000)]),
-  yes: clip("yes", "jumping", [s("page.yes", 1200)]),
+  yes: clip(
+    "yes",
+    "jumping",
+    [s("base:6:2", 165), s("page.yes", 605), s("base:3:3", 170), s("base:6:5", 260)],
+    { still: "page.yes" }
+  ),
   clap: clip(
     "clap",
     "jumping",
@@ -225,7 +488,12 @@ export const ACT_CLIPS = {
   pointDownLeft: clip("pointDownLeft", "waving", [s("point.dl", 1900)]),
   pointDownRight: clip("pointDownRight", "waving", [s("point.dr", 1900)]),
   cheer: clip("cheer", "review", [s("social.you", 1500)]),
-  bow: clip("bow", "waving", [s("social.bow", 1400)]),
+  bow: clip(
+    "bow",
+    "waving",
+    [s("base:6:2", 210), s("social.bow", 760), s("base:6:2", 180), s("base:6:5", 250)],
+    { still: "social.bow" }
+  ),
   peekFound: clip("peekFound", "waving", [s("social.peek-found", 1000)]),
   yawn: clip("yawn", "waiting", [s("rest.yawn", 1500)]),
   stretch: clip("stretch", "waiting", [s("rest.yawn", 800), s("rest.stretch", 1500)]),

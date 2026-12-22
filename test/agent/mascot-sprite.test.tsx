@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render } from "@testing-library/react";
+import { SCENES, sceneReaction } from "@/components/agent/mascot/engine/scenes";
+import { ACT_CLIPS } from "@/components/agent/mascot/engine/clips";
 import MascotSprite, { auraFilter } from "@/components/agent/mascot/mascot-sprite";
 import styles from "@/components/agent/mascot/mascot-assistant.module.css";
 import { FX_FADE_MS } from "@/components/agent/mascot/mascot-fx";
@@ -284,7 +286,7 @@ describe("<MascotSprite />", () => {
     expect(useMascotStore.getState().reactionQueue).toEqual([]);
   });
 
-  it("leans against the phone's tilt, from his feet, and looks where it tips", () => {
+  it("looks where the phone tips without rotating the launcher", () => {
     // A touch screen that would send its tilt without asking.
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("pointer: coarse"),
@@ -317,8 +319,7 @@ describe("<MascotSprite />", () => {
         vi.advanceTimersByTime(34);
       }
     });
-    // Right side down: he leans left to stay upright, about half the tilt.
-    expect(lean.style.transform).toMatch(/^rotate\(-[3-6]\./);
+    expect(lean.style.transform).toBe("");
     expect(shotOf(container)).toBe("look-4");
     expect(
       container.querySelector<HTMLElement>("[data-amr-shot]")!.style.getPropertyValue("--amr-roll")
@@ -438,9 +439,9 @@ describe("<MascotSprite /> with the packs", () => {
   const clipLayer = (c: HTMLElement) => c.querySelector<HTMLElement>("[data-amr-clip]")!;
 
   /** Mount, load the sheet, let the idle prefetch ask for the core packs and load them. */
-  function mountLoaded() {
+  function mountLoaded(moveRef?: { current: HTMLElement }) {
     const images = stubImage();
-    const utils = render(<MascotSprite />);
+    const utils = render(<MascotSprite moveRef={moveRef} />);
     act(() => images[0].onload?.());
     act(() => {
       vi.advanceTimersByTime(400);
@@ -449,6 +450,94 @@ describe("<MascotSprite /> with the packs", () => {
     act(() => packs.forEach((img) => img.onload?.()));
     return { ...utils, images };
   }
+
+  it("does not roll or slide the launcher on tilt across reactions, fallback poses or scenes", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("pointer: coarse"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    vi.stubGlobal("DeviceOrientationEvent", class {});
+    const button = { current: document.createElement("button") };
+    const { container, images } = mountLoaded(button);
+    const anchor = container.querySelector<HTMLElement>("[data-amr-lean]")!;
+    const swing = anchor.firstElementChild as HTMLElement;
+    const body = swing.firstElementChild as HTMLElement;
+    const tilt = (gamma: number) => {
+      window.dispatchEvent(Object.assign(new Event("deviceorientation"), { beta: 0, gamma }));
+      vi.advanceTimersByTime(46);
+    };
+    const fixed = (name: string) => {
+      expect(button.current.style.translate, name).toBe("");
+      expect(anchor.style.transform, name).toBe("");
+      expect(swing.style.transform, name).toBe("");
+      expect(body.style.transform, name).not.toMatch(/rotate|translate/);
+    };
+    let next = images.length;
+    act(() => {
+      useMascotStore.getState().setFeelPhone(true);
+      tilt(0);
+      tilt(24);
+    });
+    fixed("idle");
+    const actions: MascotReaction[] = [
+      "spin",
+      "wiggle",
+      "wave",
+      "nod",
+      "confused",
+      ...(Object.keys(ACT_CLIPS) as MascotReaction[]),
+      ...Object.keys(SCENES).map(sceneReaction),
+    ];
+    for (const action of actions) {
+      if (action === "stroll") continue;
+      act(() => {
+        useMascotStore.getState().playNow(action);
+        tilt(-21);
+      });
+      fixed(action);
+      act(() => {
+        for (; next < images.length; next++) images[next].onload?.();
+        tilt(22);
+      });
+      fixed(action);
+    }
+  }, 30000);
+
+  it("plays the illustrated sweep only after opting in, yielding to scrolling", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("pointer: coarse"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    vi.stubGlobal("DeviceMotionEvent", class {});
+    const { container, images } = mountLoaded();
+    const sweep = () => {
+      for (let i = 0; i < 25; i++) {
+        window.dispatchEvent(
+          Object.assign(new Event("devicemotion"), {
+            rotationRate: { alpha: 0, beta: 0, gamma: -90 },
+          })
+        );
+        vi.advanceTimersByTime(22);
+      }
+    };
+    act(sweep);
+    expect(container.querySelector("[data-amr-gyro]")).toBeNull();
+    const first = images.length;
+    act(() => useMascotStore.getState().setFeelPhone(true));
+    act(() => images.slice(first).forEach((i) => i.onload?.()));
+    act(sweep);
+    expect(shotOf(container)).toBe("clip:gyro-sweep-left");
+    expect(container.querySelector('[data-amr-gyro="sweep-left"]')).not.toBeNull();
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+      vi.advanceTimersByTime(85);
+    });
+    expect(container.querySelector("[data-amr-gyro]")).toBeNull();
+  });
 
   it("fetches the core packs once the page is idle", () => {
     const { images } = mountLoaded();
@@ -498,6 +587,68 @@ describe("<MascotSprite /> with the packs", () => {
     act(() => useMascotStore.getState().setTalking(true));
     expect(shotOf(container)).not.toMatch(/^running/);
   });
+
+  it.each(["cosy", "rain", "snow", "wind"])(
+    "keeps the %s scene's shoes stationary as the head follows tilt",
+    (pack) => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query.includes("pointer: coarse"),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      vi.stubGlobal("DeviceOrientationEvent", class {});
+      const { container, images } = mountLoaded();
+      const canvas = container.querySelector<HTMLCanvasElement>("canvas")!;
+      const matrices: number[][] = [];
+      const context = {
+        canvas,
+        resetTransform() {},
+        clearRect() {},
+        drawImage() {},
+        setTransform(...m: number[]) {
+          matrices.push(m);
+        },
+      };
+      Object.defineProperty(canvas, "getContext", { value: () => context });
+      act(() => useMascotStore.getState().setFeelPhone(true));
+      act(() => useMascotStore.getState().playNow(`scene:${pack}`));
+      const art = images.find((img) => img.src.includes("amr-" + pack + "."))!;
+      Object.assign(art, { naturalWidth: 1536 });
+      act(() => art.onload?.());
+      const tilt = (angle: number) => {
+        act(() => {
+          for (let i = 0; i < 10; i++) {
+            window.dispatchEvent(
+              Object.assign(new Event("deviceorientation"), { beta: 0, gamma: angle })
+            );
+            vi.advanceTimersByTime(35);
+          }
+        });
+      };
+      tilt(0);
+      expect(canvas.dataset.amrWeather).toBe(pack);
+      const floor = matrices.at(-1);
+      const count = matrices.length;
+      matrices.length = 0;
+      tilt(22);
+      expect(matrices.length).toBeGreaterThan(0);
+      expect(count).toBeGreaterThan(0);
+      expect(matrices.at(-1)).toEqual(floor);
+      expect(matrices.some((m) => m[1] < -0.1)).toBe(true);
+      expect(container.querySelector<HTMLElement>("[data-amr-lean]")!.style.transform).toBe("");
+      matrices.length = 0;
+      tilt(-22);
+      expect(matrices.some((m) => m[1] > 0.1)).toBe(true);
+      expect(matrices.at(-1)).toEqual(floor);
+      act(() => {
+        useMascotStore.getState().setFeelPhone(false);
+        vi.advanceTimersByTime(100);
+      });
+      expect(canvas.dataset.amrWeather).toBeUndefined();
+      expect(canvas.hidden).toBe(true);
+    }
+  );
 
   it("sets the air around him for a weather scene, behind him, and clears it after", () => {
     const { container, images } = mountLoaded();
