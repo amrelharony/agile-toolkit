@@ -20,7 +20,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { newerCopyText, useNewerCopy } from "@/lib/stores/newer-copy";
+import { discardNewerCopy, newerCopyText, useNewerCopy } from "@/lib/stores/newer-copy";
 import { collectBackup, parseBackup, restoreBackup, serializeBackup } from "@/lib/data/backup";
 
 const KEY = "agile-toolkit:workspace";
@@ -217,6 +217,131 @@ describe("a newer tab that keeps saving (DATA-09)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("writes the kept copy once for saves 400 ms apart, though the store loads each at 250 ms", async () => {
+    vi.useFakeTimers();
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    try {
+      let last = "";
+      for (let i = 1; i <= 5; i++) {
+        last = await peerSaves(2, `Peer, slower ${i}`);
+        await vi.advanceTimersByTimeAsync(300); // past the store's own load of it
+        expect(localStorage.getItem(SIDE), `after save ${i}`).toBeNull();
+      }
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(setItem.mock.calls.filter(([k]) => k === SIDE)).toHaveLength(1);
+      expect(localStorage.getItem(SIDE)).toBe(last);
+    } finally {
+      setItem.mockRestore();
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets a Discard made before the store's own load of the save stick", async () => {
+    vi.useFakeTimers();
+    try {
+      await peerSaves(2, "Peer, discarded"); // 100 ms: the store loads it at 250
+      expect(useNewerCopy.getState().found?.version).toBe(2);
+      discardNewerCopy(KEY);
+      window.dispatchEvent(new Event("pagehide"));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(localStorage.getItem(SIDE)).toBeNull();
+      expect(useNewerCopy.getState().found).toBeNull();
+    } finally {
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("Discard and its Undo (DATA-09)", () => {
+  /** The newer tab saves: its copy lands in storage, and this tab hears of it. */
+  const peerSaves = (raw: string) => {
+    localStorage.setItem(KEY, raw);
+    window.dispatchEvent(new StorageEvent("storage", { key: KEY, newValue: raw }));
+  };
+  /** A copy an earlier load kept aside, offered on this one. */
+  const keptEarlier = (raw: string, version: number) => {
+    localStorage.setItem(SIDE, raw);
+    useNewerCopy.setState({ found: { key: KEY, version, keptAside: true, earlier: true } });
+  };
+
+  it("Undo puts the copy back as it was, byte for byte, when nothing was kept since", () => {
+    const odd = '{"state":{"teamName":"Odd \\u00e9","n":1.50},  "version":2}';
+    keptEarlier(odd, 2);
+    const undo = discardNewerCopy(KEY);
+    expect(localStorage.getItem(SIDE)).toBeNull();
+    expect(useNewerCopy.getState().found).toBeNull();
+    undo();
+    expect(localStorage.getItem(SIDE)).toBe(odd);
+    expect(useNewerCopy.getState().found).toEqual({
+      key: KEY,
+      version: 2,
+      keptAside: true,
+      earlier: true,
+    });
+  });
+
+  it("Undo leaves a newer version's copy kept since, and the notice about it", async () => {
+    vi.useFakeTimers();
+    try {
+      keptEarlier(saved(2, { teamName: "Two" }), 2);
+      const undo = discardNewerCopy(KEY);
+      const v3 = saved(3, { teamName: "Three" });
+      peerSaves(v3); // the newer tab, still open, saves within the toast's 8 s
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(localStorage.getItem(SIDE)).toBe(v3);
+      undo();
+      expect(localStorage.getItem(SIDE)).toBe(v3);
+      expect(useNewerCopy.getState().found?.version).toBe(3);
+    } finally {
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
+  });
+
+  it("Undo leaves a later save of the same version kept since", async () => {
+    vi.useFakeTimers();
+    try {
+      keptEarlier(saved(2, { teamName: "Early" }), 2);
+      const undo = discardNewerCopy(KEY);
+      const later = saved(2, { teamName: "Later" });
+      peerSaves(later);
+      await vi.advanceTimersByTimeAsync(1_000);
+      undo();
+      expect(localStorage.getItem(SIDE)).toBe(later);
+    } finally {
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
+  });
+
+  it("Undo with no room left holds the copy in memory, and says so", () => {
+    const v2 = saved(2, { teamName: "Two", notes: "n".repeat(5_000) });
+    keptEarlier(v2, 2);
+    const undo = discardNewerCopy(KEY);
+    localStorage.setItem("agile-toolkit:filler", "x".repeat(2_355_000));
+    undo();
+    expect(localStorage.getItem(SIDE)).toBeNull();
+    expect(newerCopyText(KEY)).toBe(v2);
+    expect(useNewerCopy.getState().found?.keptAside).toBe(false);
+  });
+
+  it("offers the higher kept copy while a lower version's save waits for its pause", async () => {
+    vi.useFakeTimers();
+    try {
+      const v3 = saved(3, { teamName: "Three" });
+      localStorage.setItem(SIDE, v3);
+      peerSaves(saved(2, { teamName: "Two" }));
+      expect(newerCopyText(KEY)).toBe(v3);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(localStorage.getItem(SIDE)).toBe(v3);
+    } finally {
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("a current or older workspace (control)", () => {
@@ -238,5 +363,31 @@ describe("a current or older workspace (control)", () => {
     expect(disk()?.version).toBe(1);
     expect(disk()?.state.teamName).toBe("Renamed");
     expect(useNewerCopy.getState().found).toBeNull();
+  });
+});
+
+describe("listeners when the module loads again (dev hot reload)", () => {
+  it("hands a key's listeners to the module loaded last, so they don't pile up", async () => {
+    const HMR_KEY = "test:hot-reload";
+    const storage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
+    vi.useFakeTimers();
+    try {
+      vi.resetModules();
+      const first = await import("@/lib/stores/newer-copy");
+      first.keepNewerCopy(storage, { key: HMR_KEY, version: 1 });
+      vi.resetModules();
+      const second = await import("@/lib/stores/newer-copy");
+      second.keepNewerCopy(storage, { key: HMR_KEY, version: 1 });
+
+      const raw = saved(2, { teamName: "Peer" });
+      window.dispatchEvent(new StorageEvent("storage", { key: HMR_KEY, newValue: raw }));
+      expect(first.useNewerCopy.getState().found).toBeNull();
+      expect(second.useNewerCopy.getState().found?.version).toBe(2);
+      window.dispatchEvent(new Event("pagehide"));
+      expect(localStorage.getItem(`${HMR_KEY}:newer-copy`)).toBe(raw);
+    } finally {
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
   });
 });
