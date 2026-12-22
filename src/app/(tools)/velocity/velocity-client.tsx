@@ -285,13 +285,11 @@ export function VelocityClient() {
     const fc = forecast;
     if (fc && data.length > 0) {
       const last = data[data.length - 1];
-      // Bridge the band from the last finished sprint so it starts where
-      // history ends. Lower bound 0 rather than collapsing onto the value:
-      // with connectNulls Recharts can draw a stray fill triangle otherwise.
+      // The line and the band both start at the last finished sprint's points.
       data[data.length - 1] = {
         ...last,
         forecast: last.completed ?? undefined,
-        band80Lower: 0,
+        band80Lower: last.completed ?? undefined,
         band80Upper: last.completed ?? undefined,
       };
       const r1 = (v: number) => Math.round(Math.max(0, v) * 10) / 10;

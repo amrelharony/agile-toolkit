@@ -109,7 +109,7 @@ export const GUIDES: ToolGuide[] = [
       "Open Advanced analysis: WIP control chart and trend for the trend from 6 weekly counts, and control limits and change points from 8. Export gives the daily counts as Markdown or CSV.",
     ],
     tips: [
-      "Throughput and lead time appear from 3 days or snapshots; the WIP trend needs 6 and the control chart 8.",
+      "Throughput and lead time appear from 3 days or snapshots; the WIP trend needs 6 weeks and the control chart 8, because one day's WIP is mostly the day before's.",
       "On a board, the WIP limit is In progress and Review together, set on the Kanban board. Over the limit, the page says to finish something before pulling more in.",
       "In typed snapshots the first column is waiting work, the last is done and the ones between are work in progress, so keep at least three.",
       "Clear snapshots asks first and offers Undo. The snapshots and the WIP limit go; your columns stay.",

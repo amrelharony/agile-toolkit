@@ -60,7 +60,7 @@ export function SizeCheckCard({ stories }: { stories: readonly Story[] }) {
                   <th scope="col" className="py-1.5 pr-3 font-medium">
                     Typical days
                   </th>
-                  <th scope="col" className="w-1/2 py-1.5 font-medium">
+                  <th scope="col" className="py-1.5 font-medium sm:w-1/2">
                     Shortest to longest
                   </th>
                 </tr>
@@ -105,7 +105,7 @@ function Span({ size, longest }: { size: SizeRow; longest: number }) {
       </span>
       <span
         aria-hidden="true"
-        className="relative mr-1.5 h-2 min-w-0 flex-1 rounded-full bg-surface-deep"
+        className="relative mr-1.5 hidden h-2 min-w-0 flex-1 rounded-full bg-surface-deep sm:block"
       >
         <span
           className="absolute inset-y-0 min-w-1 rounded-full bg-accent/40"

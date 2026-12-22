@@ -26,6 +26,16 @@ export function BurnAdvanced({ burn, pick }: { burn: BurnSeries; pick: BurnPick 
   const analysis = useMemo(() => burnAnalysis(burn, pick), [burn, pick]);
   const text = useMemo(() => forecastText(analysis, pick), [analysis, pick]);
   const offDays = useMemo(() => offDayRanges(burn), [burn]);
+  // The samples skip days off, but the shading needs those days on the axis:
+  // each comes in without a value, and the lines run on through it.
+  const chartRows = useMemo(() => {
+    const byDay = new Map(analysis.rows.map((r) => [r.day, r]));
+    return analysis.rows.length === 0
+      ? []
+      : burn.days.map(
+          (d) => byDay.get(d.day) ?? { day: d.day, actual: null, forecast: null, band: null }
+        );
+  }, [analysis.rows, burn.days]);
   const n = analysis.samples.length;
   const name = pick === "remaining" ? "Points left" : "Points done";
   // The board fills its days in itself: there is nothing to log, only days to wait for.
@@ -42,7 +52,7 @@ export function BurnAdvanced({ burn, pick }: { burn: BurnSeries; pick: BurnPick 
             table={text.table}
           >
             <ForecastChart
-              data={analysis.rows}
+              data={chartRows}
               name={name}
               offDays={offDays}
               todayDay={burn.todayDay}
