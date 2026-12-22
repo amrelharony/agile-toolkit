@@ -106,7 +106,9 @@ export function AIRedTeamClient() {
   }
 
   const open = list.filter((x) => !x.resolvedAt);
-  // Guard divide-by-zero — empty list would otherwise render "NaN%"
+  // No rate until something is logged: an empty log used to read 0%, as if
+  // every attack had failed (T095); it shows a dash, and list_state's
+  // successRate is null.
   // BUG-RD3-ai-red-team-1: clarify the metric. Including resolved
   // findings in the denominator AND numerator means "Success rate"
   // reads as a HISTORICAL success rate (over all attempts ever), which
@@ -116,7 +118,7 @@ export function AIRedTeamClient() {
   // label so the KPI reads as that rather than implying current state.
   const succRate =
     list.length === 0
-      ? 0
+      ? null
       : Math.round((list.filter((x) => x.successful).length / list.length) * 100);
 
   const workspace = useWorkspaceStore(
@@ -170,8 +172,8 @@ export function AIRedTeamClient() {
           <KPI label="Open" value={String(open.length)} tone={open.length > 0 ? "danger" : "ok"} />
           <KPI
             label="Historical attack success"
-            value={`${succRate}%`}
-            tone={succRate > 30 ? "danger" : "default"}
+            value={succRate === null ? "—" : `${succRate}%`}
+            tone={succRate !== null && succRate > 30 ? "danger" : "default"}
           />
           <KPI
             label="Critical open"
