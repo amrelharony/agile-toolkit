@@ -384,6 +384,14 @@ export function MaturityTool() {
       </div>
 
       <p className="text-sm font-medium text-text">{verdict}</p>
+      {summary && (
+        // The percentage's mapping from levels, so it isn't read as a share
+        // of dimensions at target (maturityPct).
+        <p className="text-xs text-sub">
+          Overall maturity is how far the average level sits from 1 to 5: all 1s is 0%, all 3s 50%,
+          all 5s 100%. The latest averages {summary.averageLevel}, so {summary.percentage}%.
+        </p>
+      )}
 
       {nothingYet && !preview && (
         <EmptyState icon={ClipboardList} action={<LoadExampleButton onLoad={loadExample} />}>
