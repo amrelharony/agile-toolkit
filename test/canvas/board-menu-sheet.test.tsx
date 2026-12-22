@@ -206,32 +206,32 @@ describe("BoardMenuSheet", () => {
     expect(within(view).queryByRole("button", { name: "Mini-map" })).toBeNull();
   });
 
-  it("says which comment each Resolve closes", () => {
-    const now = new Date().toISOString();
-    const thread = (id: string, text: string) => ({
-      id,
-      boardId: A,
-      x: 0,
-      y: 0,
-      comments: [{ id: `${id}-c`, author: "Sam", text, createdAt: now }],
-    });
-    const comments = [thread("t1", "Move the demo"), thread("t2", "Check the budget")];
+  it("opens the board's frames and comments, saying how many are open", () => {
+    const thread = (id: string, resolved: boolean) => ({ id, boardId: A, x: 0, y: 0, resolved });
+    const onClose = vi.fn();
     render(
       <BoardMenuSheet
         open
-        onClose={vi.fn()}
+        onClose={onClose}
         mode="commenter"
         actions={actionsFor()}
         onExport={vi.fn()}
         objects={[]}
-        comments={comments as never}
+        comments={[thread("t1", false), thread("t2", true)] as never}
         insights={[]}
         toolId="canvas"
         toolName="Canvas"
       />
     );
-    expect(screen.getByRole("button", { name: "Resolve: Move the demo" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Resolve: Check the budget" })).toBeInTheDocument();
+    for (const [row, id] of [
+      ["Frames…", "frames"],
+      ["Comments (1)…", "commentList"],
+    ]) {
+      fireEvent.click(screen.getByRole("button", { name: row }));
+      expect(useBoardChromeStore.getState().sheet).toBe(id);
+      act(() => useBoardChromeStore.getState().closeSheet());
+    }
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   it.each(["viewer", "commenter"] as const)(

@@ -6,6 +6,8 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardCommentThread } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { wbId } from "@/lib/whiteboard/clipboard";
+import { setThreadResolved } from "../lib/comment-list";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { readCommentDraft, writeCommentDraft } from "../lib/comment-drafts";
 import { useCanvasAuthor } from "../lib/canvas-author";
 import { CanvasSheet } from "./canvas-sheet";
@@ -75,6 +77,7 @@ export function commentTime(iso: string, now: Date = new Date()): string {
 export function CommentDrawer({ thread, onClose }: Props) {
   const upsert = useWorkspaceStore((s) => s.upsertWhiteboardCommentThread);
   const remove = useWorkspaceStore((s) => s.removeWhiteboardCommentThread);
+  const openSheet = useBoardChromeStore((s) => s.openSheet);
   const teamMembers = useWorkspaceStore((s) => s.teamMembers);
   // Cache member id+name for the @mention resolver — the component
   // doesn't need the full TeamMember object.
@@ -207,14 +210,7 @@ export function CommentDrawer({ thread, onClose }: Props) {
     writeCommentDraft(thread.id, "");
   };
 
-  const toggleResolved = () => {
-    // R5: same LWW read-live pattern as sendReply — avoid clobbering
-    // peer-added comments that landed between mount and now.
-    const live =
-      useWorkspaceStore.getState().whiteboardCommentThreads?.find((t) => t.id === thread.id) ??
-      thread;
-    upsert({ ...live, resolved: !live.resolved });
-  };
+  const toggleResolved = () => setThreadResolved(thread, !thread.resolved);
 
   const deleteThread = () => {
     // Two-step delete: first click arms the confirm state and changes
@@ -257,6 +253,17 @@ export function CommentDrawer({ thread, onClose }: Props) {
       }
       label={`Comment thread${thread.resolved ? " (resolved)" : ""}`}
       closeLabel="Close thread"
+      headerExtra={
+        !isNew && (
+          <button
+            type="button"
+            onClick={() => openSheet("commentList")}
+            className="min-touch-coarse rounded px-2 py-1 text-xs text-sub hover:bg-surface-deep hover:text-text"
+          >
+            All comments
+          </button>
+        )
+      }
       // Escape closes it from anywhere but a text field, as it always did
       // (the reply field keeps its own: the drawer stays open), and the
       // board keeps its selection (CanvasSheet).

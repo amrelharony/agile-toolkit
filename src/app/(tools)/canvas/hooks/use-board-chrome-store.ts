@@ -1,10 +1,11 @@
 "use client";
 
 import { create } from "zustand";
+import type { CommentFilter } from "../lib/comment-list";
 
 /**
  * The board's sheets and panels, one open at a time: the AI insights, a
- * comment thread, a card's details, Activity, the Frames list, and the Share, Import and
+ * comment thread, a card's details, Activity, the Frames and Comments lists, and the Share, Import and
  * Templates dialogs; many stickies at once (many-stickies-dialog); and a compact board's own sheets, opened from its
  * top bar: its Boards, the People on it and its Board menu, from its
  * thumb dock: Tools, the Pen's colour and width and the Sticky's colour, and from its selection
@@ -23,6 +24,7 @@ export type BoardSheetId =
   | "cardDetail"
   | "activity"
   | "frames"
+  | "commentList"
   | "share"
   | "import"
   | "templates"
@@ -74,6 +76,8 @@ export type BoardSheetId =
  *    setting one opens its sheet, and closing the sheet clears it.
  *    `sheetFocus` is false when the sheet opened without the user asking
  *    (the AI panel coming back on load), so it leaves focus where it is.
+ *  - `commentFilter` — which of the Comments panel's lists is showing: the
+ *    board shows resolved threads' pins only while it's the resolved one.
  *  - `findOpen` — the Find bar, open or not. Beside the one sheet rather
  *    than in its slot: opening Find closes nothing, and a sheet opening
  *    (a comment pin found with it) leaves the search as it was.
@@ -97,6 +101,7 @@ interface BoardChromeState {
   sheetFocus: boolean;
   commentThreadId: string | null;
   cardDetailId: string | null;
+  commentFilter: CommentFilter;
   findOpen: boolean;
   frameAloneId: string | null;
   voteSetupId: string | null;
@@ -113,6 +118,7 @@ interface BoardChromeState {
   openCommentThread: (threadId: string | null) => void;
   /** Open a card's details, or close them with null. */
   openCardDetail: (cardId: string | null) => void;
+  setCommentFilter: (filter: CommentFilter) => void;
   setFindOpen: (open: boolean) => void;
   setFrameAloneId: (id: string | null) => void;
   setVoteSetupId: (id: string | null) => void;
@@ -132,6 +138,7 @@ export const useBoardChromeStore = create<BoardChromeState>()((set, get) => ({
   keepProportions: null,
   boardPointer: null,
   ...NO_SHEET,
+  commentFilter: "open",
   findOpen: false,
   frameAloneId: null,
   voteSetupId: null,
@@ -172,6 +179,7 @@ export const useBoardChromeStore = create<BoardChromeState>()((set, get) => ({
     }
     set({ sheet: "cardDetail", sheetFocus: true, cardDetailId: cardId, commentThreadId: null });
   },
+  setCommentFilter: (commentFilter) => set({ commentFilter }),
   setFindOpen: (open) => {
     if (get().findOpen !== open) set({ findOpen: open });
   },

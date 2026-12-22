@@ -24,7 +24,6 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { BoardInsight } from "@/lib/analytics/board-insights";
 import { FavoriteButton } from "@/components/tool-frame/favorite-button";
@@ -43,7 +42,7 @@ import {
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { openDotVoteSheet } from "../hooks/use-dot-vote";
 import { openPrivateWritingSheet } from "../hooks/use-private-writing";
-import { useBoardViewApi, useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
+import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import type { BoardAction, BoardActionId } from "../hooks/use-board-actions";
 import { BOARD_EXPORT_FORMATS, type BoardExportFormat } from "../lib/export-formats";
 import { useBoardTags } from "./tag-filter-row";
@@ -126,12 +125,6 @@ function Disclosure({
   );
 }
 
-/** A comment's first words, for its row in the list. */
-function threadPreview(t: WhiteboardCommentThread): string {
-  const text = t.comments[0]?.text?.trim() ?? "";
-  return text.length > 0 ? text : "Empty thread";
-}
-
 export interface BoardMenuSheetProps {
   open: boolean;
   onClose: () => void;
@@ -158,8 +151,8 @@ export interface BoardMenuSheetProps {
  *    sheet, dot-vote-sheet, private-writing-sheet), and (the owner's alone,
  *    the board session's setting) Show who wrote stickies.
  *  - View: snapping, the grid, Fit, Find, the keyboard shortcuts (with a
- *    mouse or trackpad), Present frames, the frames and
- *    comments lists (a pick fits it into the board's safe rect). No
+ *    mouse or trackpad), Present frames, and
+ *    the Frames and Comments panels (frames-panel, comments-panel). No
  *    mini-map: it doesn't show on a compact board, where the dock and the
  *    utility pill have the board's bottom corners.
  *  - Filter by tag: the tag row's chips.
@@ -183,7 +176,6 @@ export function BoardMenuSheet({
 }: BoardMenuSheetProps) {
   const editor = mode === "editor";
   const { board, createBoard, renameBoard, deleteBoard } = useBoardManagement();
-  const view = useBoardViewApi();
   const edit = useOpenCanvasActions();
   const snapToGrid = useCanvasStore((s) => s.snapToGrid);
   const setSnapToGrid = useCanvasStore((s) => s.setSnapToGrid);
@@ -192,8 +184,6 @@ export function BoardMenuSheet({
   const showGrid = useCanvasStore((s) => s.showGrid);
   const setShowGrid = useCanvasStore((s) => s.setShowGrid);
   const setPresentationFrameIndex = useCanvasStore((s) => s.setPresentationFrameIndex);
-  const openCommentThread = useBoardChromeStore((s) => s.openCommentThread);
-  const upsertThread = useWorkspaceStore((s) => s.upsertWhiteboardCommentThread);
   const { tags, tagFilter, toggleTagFilter, setTagFilter } = useBoardTags(objects);
   const boardOwner = useIsBoardOwner();
   const facilitator = useIsFacilitator();
@@ -207,7 +197,7 @@ export function BoardMenuSheet({
   const finePointer = useMediaQuery("(pointer: fine)");
 
   const frames = objects.filter((o) => o.type === "frame").length;
-  const threads = comments.filter((t) => !t.resolved);
+  const threads = comments.filter((t) => !t.resolved).length;
 
   /** Runs `fn` with the sheet closed, so what it opens or shows is in view. */
   const then = (fn: () => void) => () => {
@@ -406,42 +396,11 @@ export function BoardMenuSheet({
             label={frames > 0 ? `Frames (${frames})…` : "Frames…"}
             onClick={then(() => useBoardChromeStore.getState().openSheet("frames"))}
           />
-          {threads.length > 0 && (
-            <Disclosure icon={MessageCircle} label={`Comments (${threads.length})`}>
-              {threads.map((t) => (
-                <div key={t.id} className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    className={cn(ROW, "flex-1")}
-                    onClick={then(() => {
-                      // The pin with room around it, in the safe rect.
-                      view?.fitRect({ x: t.x - 160, y: t.y - 120, w: 320, h: 240 }, 0);
-                      openCommentThread(t.id);
-                    })}
-                  >
-                    <span className="min-w-0 flex-1 truncate">{threadPreview(t)}</span>
-                  </button>
-                  {mode !== "viewer" && (
-                    <button
-                      type="button"
-                      // Which thread: a list of bare "Resolve"s can't be told apart.
-                      aria-label={`Resolve: ${threadPreview(t)}`}
-                      onClick={() => {
-                        const live =
-                          useWorkspaceStore
-                            .getState()
-                            .whiteboardCommentThreads?.find((x) => x.id === t.id) ?? t;
-                        upsertThread({ ...live, resolved: true });
-                      }}
-                      className="inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 text-xs text-sub hover:bg-surface-deep hover:text-text"
-                    >
-                      Resolve
-                    </button>
-                  )}
-                </div>
-              ))}
-            </Disclosure>
-          )}
+          <Row
+            icon={MessageCircle}
+            label={threads > 0 ? `Comments (${threads})…` : "Comments…"}
+            onClick={then(() => useBoardChromeStore.getState().openSheet("commentList"))}
+          />
         </Section>
 
         {tags.length > 0 && (

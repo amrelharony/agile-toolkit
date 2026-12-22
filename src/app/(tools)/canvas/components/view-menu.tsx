@@ -1,6 +1,6 @@
 "use client";
 
-import { Frame, SlidersHorizontal } from "lucide-react";
+import { Frame, MessageCircle, SlidersHorizontal } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -23,7 +23,7 @@ const stay = (e: Event) => e.preventDefault();
 
 /**
  * View, at the start of the bottom-right bar: how the board looks and
- * behaves for whoever is looking. The board's lists (its frames), snapping, the mini-map, who wrote the
+ * behaves for whoever is looking. The board's lists (its frames, its comments), snapping, the mini-map, who wrote the
  * stickies (the board owner's: everyone sees it), and what scrolling does.
  */
 export function ViewMenu({ editor }: { editor: boolean }) {
@@ -47,7 +47,7 @@ export function ViewMenu({ editor }: { editor: boolean }) {
         <button
           ref={buttonRef}
           type="button"
-          title="Frames, snapping, minimap and scrolling"
+          title="Frames, comments, snapping, minimap and scrolling"
           className={`${BAR_BUTTON} px-2.5`}
         >
           <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
@@ -64,6 +64,9 @@ export function ViewMenu({ editor }: { editor: boolean }) {
       >
         <MenuRow icon={Frame} onSelect={after(() => openSheet("frames"))}>
           Frames…
+        </MenuRow>
+        <MenuRow icon={MessageCircle} onSelect={after(() => openSheet("commentList"))}>
+          Comments…
         </MenuRow>
         <DropdownMenuSeparator />
         {editor && (

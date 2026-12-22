@@ -41,6 +41,7 @@ import { ImportModal } from "./components/import-modal";
 import { FindBar } from "./components/find-bar";
 import { ShareModal } from "./components/share-modal";
 import { ActivityStream } from "./components/activity-stream";
+import { CommentsPanel } from "./components/comments-panel";
 import { TagFilterRow } from "./components/tag-filter-row";
 import { VoiceStatus } from "./components/voice-input-button";
 import { BoardTopBar } from "./components/board-top-bar";
@@ -902,6 +903,14 @@ export function CanvasClient() {
           )}
           {sheet === "frames" && activeBoardId && (
             <FramesPanel objects={objects} onClose={() => closeSheet("frames")} />
+          )}
+          {sheet === "commentList" && activeBoardId && (
+            <CommentsPanel
+              threads={comments}
+              objects={objects}
+              canComment={mode !== "viewer"}
+              onClose={() => closeSheet("commentList")}
+            />
           )}
           {/* A compact board's own sheets, from its top bar, and a wider one's Help panels and People. */}
           {sheet === "boards" && <BoardsSheet open onClose={() => closeSheet("boards")} />}

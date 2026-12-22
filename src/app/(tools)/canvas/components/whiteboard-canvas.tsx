@@ -14,6 +14,7 @@ import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { STICKY_DEFAULT } from "../constants";
 import { makeActivityId } from "../lib/whiteboard-utils";
+import { pinnedThreads } from "../lib/comment-list";
 import { orderedFrames as framesInOrder } from "@/lib/whiteboard/frame-order";
 import {
   hiddenTopics,
@@ -968,6 +969,13 @@ export function WhiteboardCanvas({
 
   // The order Present walks the frames in, the Frames panel's.
   const orderedFrames = useMemo(() => framesInOrder(objects), [objects]);
+  const resolvedPins = useBoardChromeStore(
+    (s) => s.sheet === "commentList" && s.commentFilter === "resolved"
+  );
+  const pins = useMemo(
+    () => pinnedThreads(commentThreads, activeCommentThreadId, resolvedPins),
+    [commentThreads, activeCommentThreadId, resolvedPins]
+  );
 
   usePresentationMode({
     presentationFrameIndex,
@@ -3762,7 +3770,7 @@ export function WhiteboardCanvas({
           to each overlay. */}
       {showAIPanel && clusters.length > 0 && <ClusterOverlay clusters={clusters} camera={camera} />}
       <CommentPins
-        threads={presentationFrameIndex === null ? commentThreads : NO_THREADS}
+        threads={presentationFrameIndex === null ? pins : NO_THREADS}
         objectsById={objectsById}
         camera={camera}
         activeThreadId={activeCommentThreadId}
