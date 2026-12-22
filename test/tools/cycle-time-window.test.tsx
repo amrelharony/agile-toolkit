@@ -216,6 +216,47 @@ describe("one P85 everywhere", () => {
   });
 });
 
+describe("the pace of work in progress", () => {
+  it("is read from the same period as the P85, on the page and by the agent", async () => {
+    const started = at(4);
+    useWorkspaceStore.setState({
+      kanbanBoards: [],
+      stories: [
+        ...[2, 2, 3, 3, 3].map((took, i) => story(`new${i}`, took, 5 + i)),
+        ...[20, 22, 24, 26, 28].map((took, i) => story(`old${i}`, took, 100 + i * 10)),
+        {
+          id: "wip",
+          title: "wip",
+          status: "in_progress",
+          startedAt: started,
+          statusHistory: [{ status: "in_progress", from: "todo", at: started }],
+        },
+      ],
+    });
+    type Paces = {
+      ageing: { stagePace: { band: string; exit: { items: number; p85: number } } | null }[];
+    };
+    const paceOf = async (params?: Record<string, unknown>) =>
+      (await agent<Paces>("tool.cycle_time.list_state", params)).ageing[0].stagePace;
+
+    renderPage();
+    // Day 5, when this quarter's work had moved on by day 3.
+    expect(markdown()).toContain(
+      "| 5 days | Yes | Behind: 85% had left In progress by day 3 | No, already past it |"
+    );
+    expect(await paceOf()).toMatchObject({ band: "behind", exit: { items: 5, p85: 3 } });
+
+    pick("all");
+    expect(markdown()).toContain(
+      "| 5 days | No | Slower than half: 50% had left In progress by day 3 | 4 of 5 that got this old did |"
+    );
+    expect(await paceOf({ allTime: true })).toMatchObject({
+      band: "slow",
+      exit: { items: 10, p85: 26 },
+    });
+  });
+});
+
 describe("trendNeedsLongerPeriod", () => {
   it("is for a period too short, or one that leaves enough weeks out", () => {
     // 36 days always touch six ISO weeks; 35 can touch five.

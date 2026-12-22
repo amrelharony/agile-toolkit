@@ -163,7 +163,7 @@ function kpi(
 
 /**
  * A series' direction by the shared Mann-Kendall test, once MIN_SAMPLE.trend
- * points exist: "same" while it confirms none (it can from 10 points).
+ * points exist: "same" while it confirms none.
  */
 function seriesTrend(series: readonly number[]): KpiTrend | undefined {
   if (!enoughData(series.length, "trend")) return undefined;
@@ -176,8 +176,8 @@ const noCompletedNumber = (s: Sprint) =>
 
 function predictabilityKpi(sprints: readonly Sprint[], settings: HealthSettings): HealthKpi {
   const p = predictability(sprints, { window: settings.windows.sprintWindow });
-  // The trend reads every pointed sprint: cut to the window (6 by default),
-  // the shared test, which confirms a trend from 10 points, never could.
+  // The trend reads every pointed sprint, not only the window: more sprints
+  // show a slower change.
   const history = predictability(sprints, { window: Number.POSITIVE_INFINITY }).sprints.map(
     (s) => s.pct
   );

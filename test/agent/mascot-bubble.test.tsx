@@ -9,7 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { MascotBubble } from "@/components/agent/mascot/mascot-bubble";
 import {
-  MOTION_INVITE_ID,
+  MotionInvite,
+  allowMotion,
   inviteMotion,
   shouldInviteMotion,
 } from "@/components/agent/mascot/motion-invite";
@@ -561,14 +562,12 @@ describe("his offer to feel the phone", () => {
   it("is made once, on a phone that needs asking", () => {
     askingPhone();
     expect(shouldInviteMotion()).toBe(true);
-    expect(inviteMotion()).toBe(true);
-    expect(useBubbleStore.getState().current).toMatchObject({
-      id: MOTION_INVITE_ID,
-      text: MOTION_INVITE.text,
-    });
+    const panel = render(<MotionInvite onAllow={() => void allowMotion()} pending={false} />);
+    expect(screen.getByRole("group", { name: MOTION_INVITE.text })).toBeInTheDocument();
+    expect(useBubbleStore.getState().current).toBeNull();
     expect(ask).not.toHaveBeenCalled(); // only a tap may raise the browser's prompt
     // Left alone or answered, he doesn't ask again: not now, not on another visit.
-    useBubbleStore.getState().dismiss();
+    panel.unmount();
     expect(inviteMotion()).toBe(false);
     useMascotStore.getState().reset();
     useMascotStore.getState().hydrateAppearance();
@@ -686,12 +685,11 @@ describe("his offer to feel the phone", () => {
     });
   });
 
-  it("isn't made where motion needs no asking, on a desktop, or under reduced motion", () => {
-    // No prompt to raise: he feels the phone from the start.
+  it("asks on Android too, skips desktop and respects reduced motion", () => {
     stubMedia((q) => q.includes("pointer: coarse"));
     vi.stubGlobal("DeviceOrientationEvent", class {});
     useMascotStore.getState().setReady(true);
-    expect(shouldInviteMotion()).toBe(false);
+    expect(shouldInviteMotion()).toBe(true);
 
     askingPhone();
     stubMedia(() => false); // a mouse
@@ -707,8 +705,7 @@ describe("his offer to feel the phone", () => {
 
   it("raises the browser's prompt on Allow and keeps the answer", async () => {
     askingPhone("granted");
-    render(<MascotBubble />);
-    act(() => void inviteMotion());
+    render(<MotionInvite onAllow={() => void allowMotion()} pending={false} />);
     fireEvent.click(screen.getByRole("button", { name: MOTION_INVITE.allow }));
     expect(ask).toHaveBeenCalledTimes(1);
     expect(bubble()).toBeNull();
@@ -717,7 +714,7 @@ describe("his offer to feel the phone", () => {
       await Promise.resolve();
     });
     expect(useMascotStore.getState().feelPhone).toBe(true);
-    expect(useMascotStore.getState().reactionQueue).toEqual(["startle"]);
+    expect(useMascotStore.getState().reactionQueue).toEqual(["thumbsUp"]);
     expect(JSON.parse(localStorage.getItem("mascot_appearance")!)).toEqual({
       auraColor: null,
       feelPhone: true,
@@ -725,10 +722,9 @@ describe("his offer to feel the phone", () => {
     expect(localStorage.getItem(MOTION_ASKED_KEY)).not.toBeNull();
   });
 
-  it("takes No thanks for an answer", () => {
+  it("takes Not now for an answer", () => {
     askingPhone();
-    render(<MascotBubble />);
-    act(() => void inviteMotion());
+    render(<MotionInvite onAllow={() => void allowMotion()} pending={false} />);
     fireEvent.click(screen.getByRole("button", { name: MOTION_INVITE.decline }));
     expect(ask).not.toHaveBeenCalled();
     expect(useMascotStore.getState().feelPhone).toBe(false);
@@ -737,8 +733,7 @@ describe("his offer to feel the phone", () => {
 
   it("keeps a refusal at the browser's prompt as a no", async () => {
     askingPhone("denied");
-    render(<MascotBubble />);
-    act(() => void inviteMotion());
+    render(<MotionInvite onAllow={() => void allowMotion()} pending={false} />);
     fireEvent.click(screen.getByRole("button", { name: MOTION_INVITE.allow }));
     await act(async () => {
       await Promise.resolve();

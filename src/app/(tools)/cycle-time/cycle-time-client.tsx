@@ -44,6 +44,7 @@ import { SLE_TARGET_DAYS, workflowSle } from "./workflow-sle";
 import {
   PERCENTILE_KEYS,
   SOURCE_LABEL,
+  ageingPaces,
   ageingRows,
   boardRows,
   boardStages,
@@ -197,6 +198,16 @@ export function CycleTimeClient() {
       boardStages(boardStories, boardCards, sources, waiting, { includeExamples: preview, range }),
     [boardStories, boardCards, sources, waiting, preview, range]
   );
+  // The person's own target when they set one, else the SLE at the percentile picked.
+  const goalDays = sleTargetDays ?? (stats.distributionQuoted ? sleDays(rows, targetPct) : null);
+  const paces = useMemo(
+    () =>
+      ageingPaces(ageing, rows, goalDays, boardStories, boardCards, sources, {
+        includeExamples: preview,
+        range,
+      }),
+    [ageing, rows, goalDays, boardStories, boardCards, sources, preview, range]
+  );
   const typedShown = rows.filter((r) => r.source === "typed").length;
   const showStages = rows.length > typedShown || stages.approximate > 0;
   const sle = { pct: targetPct, days: sleDays(rows, targetPct) };
@@ -222,6 +233,8 @@ export function CycleTimeClient() {
     ageing,
     sle,
     read,
+    goalDays,
+    paces,
     ...(showStages ? { stages } : {}),
   });
   // From every source and period, not the ones picked: switching the only
@@ -506,7 +519,10 @@ export function CycleTimeClient() {
                     items: rows,
                     summary: stats.summary,
                     percentiles: stats.percentiles,
-                    ageing,
+                    ageing: ageing.map((a) => ({
+                      ...a,
+                      pace: paces.get(`${a.kind}:${a.id}`) ?? null,
+                    })),
                     timeInStatus: {
                       stages: stages.stages,
                       flowEfficiency: stages.efficiency,
@@ -780,7 +796,13 @@ export function CycleTimeClient() {
                         period === "all" ? "" : ` in ${lastDaysText(period)}`
                       }.`}
                 </p>
-                <AgeingTable items={ageing} sleDays={p85} preview={preview} />
+                <AgeingTable
+                  items={ageing}
+                  sleDays={p85}
+                  goalDays={goalDays}
+                  paces={paces}
+                  preview={preview}
+                />
               </SectionCard>
             )}
 

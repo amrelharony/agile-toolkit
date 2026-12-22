@@ -25,11 +25,11 @@ export const LINES_AT: Record<CelebrationLevel, readonly LineKind[]> = {
   lively: ["ask", "help", "welcome", "streak", "stretch"],
 };
 
-/** His offer to feel the phone, where the browser asks before it sends motion. */
+/** One offer in his panel on a phone with motion sensors. */
 export const MOTION_INVITE = {
-  text: "Tilt your phone, I'll feel it",
-  allow: "Allow",
-  decline: "No thanks",
+  text: "Let Amr lean with your phone?",
+  allow: "Allow tilt",
+  decline: "Not now",
 } as const;
 
 /** To someone back after a day or more away. */

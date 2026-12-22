@@ -21,12 +21,15 @@ import {
   cycleWindow,
   finishedItems,
   inDayRange,
+  itemPaces,
   stageBreakdown,
+  stageExits,
   storyItems,
   weekOf,
   type AgeingItem,
   type CycleSummary,
   type DayRange,
+  type ItemPace,
   type StageBreakdown,
 } from "@/lib/flow";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
@@ -242,6 +245,31 @@ export function boardStages(
     ...(sources.has("card") ? cardItems(cards, opts) : []),
   ];
   return stageBreakdown(items, { waiting, ...opts.range });
+}
+
+/**
+ * Each ageing item's pace (lib/flow/pace): its odds of still making
+ * `sleDays`, from the finished rows shown, and how it compares with
+ * finished work in its stage, from the boards picked and the items
+ * finished in `range`.
+ */
+export function ageingPaces(
+  ageing: readonly AgeingItem[],
+  rows: readonly CycleRow[],
+  sleDays: number | null,
+  stories: readonly Story[],
+  cards: readonly KanbanCard[],
+  sources: ReadonlySet<CycleSource>,
+  opts: { includeExamples?: boolean; range?: DayRange } = {}
+): Map<string, ItemPace> {
+  const exits = stageExits(
+    [
+      ...(sources.has("story") ? storyItems(stories, opts) : []),
+      ...(sources.has("card") ? cardItems(cards, opts) : []),
+    ],
+    opts.range
+  );
+  return itemPaces(ageing, { finishedDays: rows.map((r) => r.days), sleDays, exits });
 }
 
 export function round(v: number, d = 1) {

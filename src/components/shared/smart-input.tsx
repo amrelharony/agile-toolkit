@@ -92,9 +92,9 @@ export function SmartInput<T extends string | number>({
         <span className="whitespace-nowrap">
           {conf === "low" ? "Suggested:" : conf === "medium" ? "Predicted:" : "Predicted:"} {ghost}
         </span>
-        {conf !== "low" && <span className="whitespace-nowrap text-xs opacity-70">Tab</span>}
+        {conf !== "low" && <span className="whitespace-nowrap text-xs">Tab</span>}
         {"source" in predicted && predicted.source && (
-          <span className="hidden whitespace-nowrap text-xs opacity-60 sm:inline">
+          <span className="hidden whitespace-nowrap text-xs sm:inline">
             · {sourceWords(predicted.source)}
           </span>
         )}

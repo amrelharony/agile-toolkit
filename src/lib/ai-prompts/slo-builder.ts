@@ -8,6 +8,10 @@ interface SloRow {
   errorBudgetMinutes: number;
   consumedMinutes: number;
   remainingPct: number; // 0-100
+  /** The last 7 days' burn rate in words, e.g. "2.3×". */
+  burnRate?: string;
+  /** What the budget does next at that pace, in a sentence. */
+  outlook?: string | null;
   sliDescription: string;
   description?: string;
 }
@@ -19,9 +23,7 @@ interface SloRow {
  *   1. Posture — how is the budget doing right now?
  *   2. Target review — are the SLO targets right for the team's reality?
  */
-export function generateSloPrompts(data: {
-  slos: SloRow[];
-}): PromptDefinition[] {
+export function generateSloPrompts(data: { slos: SloRow[] }): PromptDefinition[] {
   if (data.slos.length === 0) return [];
   const sloTable = formatTable(
     [
@@ -31,6 +33,8 @@ export function generateSloPrompts(data: {
       "Budget (min)",
       "Consumed",
       "Remaining",
+      "Burn rate (7 d)",
+      "Outlook",
       "Description",
     ],
     data.slos.map((s) => [
@@ -40,6 +44,8 @@ export function generateSloPrompts(data: {
       s.errorBudgetMinutes.toFixed(1),
       s.consumedMinutes.toFixed(1),
       `${s.remainingPct.toFixed(1)}%`,
+      s.burnRate ?? "—",
+      s.outlook ?? "—",
       (s.description ?? "—").slice(0, 80),
     ])
   );
@@ -63,10 +69,7 @@ export function generateSloPrompts(data: {
       description:
         "Critique each SLO target — is it achievable, meaningful, and tied to user experience?",
       prompt:
-        buildPreamble(
-          "SLO & Error Budget Builder",
-          `Targets cover ${data.slos.length} SLI(s).`
-        ) +
+        buildPreamble("SLO & Error Budget Builder", `Targets cover ${data.slos.length} SLI(s).`) +
         `## SLOs\n\n${sloTable}\n\n## Questions\n\n1. Critique each SLO target — too tight (constant alerts), too loose (gives false comfort), or just right?\n2. Are the SLI descriptions tied to a user-perceivable outcome, or are they vanity uptime numbers?\n3. Suggest a small revision for any SLO whose target/window combination feels misaligned with the team's actual operational tempo.`,
     },
   ];

@@ -1,5 +1,12 @@
 import { NO_VALUE, fmt, plural } from "@/lib/charts/chart-text";
-import { lastDaysText, type AgeingItem, type StageBreakdown } from "@/lib/flow";
+import {
+  lastDaysText,
+  paceText,
+  type AgeingItem,
+  type ItemPace,
+  type StageBreakdown,
+} from "@/lib/flow";
+import { chanceText } from "./pace-text";
 import type { CycleRow, CycleSource } from "./types";
 import { PERCENTILE_KEYS, SOURCE_LABEL, type CycleStats } from "./helpers";
 import { cycleTimeVerdict, type PeriodRead } from "./verdict";
@@ -30,10 +37,13 @@ export function cycleTimeToMarkdown(input: {
   sle: { pct: number; days: number | null };
   /** The period the figures read; left out, every finished item. */
   read?: PeriodRead;
+  /** Each ageing item's pace by `kind:id`, and the days it is read against. */
+  paces?: ReadonlyMap<string, ItemPace>;
+  goalDays?: number | null;
   /** Time in each status for the stories and cards shown (lib/flow stageBreakdown). */
   stages?: StageBreakdown;
 }): string {
-  const { today, rows, sources, stats, ageing, sle, stages } = input;
+  const { today, rows, sources, stats, ageing, sle, stages, paces, goalDays } = input;
   const read: PeriodRead = input.read ?? { period: "all", earlier: 0 };
   const s = stats.summary;
   const lines = [
@@ -77,13 +87,23 @@ export function cycleTimeToMarkdown(input: {
       "",
       `## Work in progress (${ageing.length})`,
       "",
-      "| Item | Stage | Owner | Age | Over the P85 |",
-      "|---|---|---|---:|---|",
+      `| Item | Stage | Owner | Age | Over the P85 |${
+        paces
+          ? ` Pace in this stage | Finish within ${goalDays ? `${goalDays} days` : "the target"}? |`
+          : ""
+      }`,
+      `|---|---|---|---:|---|${paces ? "---|---|" : ""}`,
       ...ageing.map(
         (a) =>
           `| ${md(a.title)}${a.blocked ? " (blocked)" : ""} | ${STAGE_LABEL[a.stage] ?? a.stage} | ${
             md(a.owner) || NO_VALUE
-          } | ${a.ageDays} days | ${a.overP85 === null ? NO_VALUE : a.overP85 ? "Yes" : "No"} |`
+          } | ${a.ageDays} days | ${a.overP85 === null ? NO_VALUE : a.overP85 ? "Yes" : "No"} |${
+            paces
+              ? ` ${paceText(paces.get(`${a.kind}:${a.id}`)?.stage ?? null) ?? NO_VALUE} | ${
+                  goalDays ? chanceText(paces.get(`${a.kind}:${a.id}`)) : NO_VALUE
+                } |`
+              : ""
+          }`
       )
     );
   }
