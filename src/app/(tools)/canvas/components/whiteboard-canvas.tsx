@@ -14,6 +14,7 @@ import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { STICKY_DEFAULT } from "../constants";
 import { makeActivityId } from "../lib/whiteboard-utils";
+import { orderedFrames as framesInOrder } from "@/lib/whiteboard/frame-order";
 import {
   hiddenTopics,
   layoutMindMap,
@@ -962,21 +963,8 @@ export function WhiteboardCanvas({
       chatComposerScreen !== null
   );
 
-  // Frames sorted by their position (top-to-bottom, left-to-right) so
-  // presentation order is predictable on a complex board. Memoised
-  // so the order stays stable across non-frame changes.
-  const orderedFrames = useMemo(() => {
-    return objects
-      .filter((o): o is WhiteboardObject & { type: "frame" } => o.type === "frame")
-      .slice()
-      .sort((a, b) => {
-        // Primary: row buckets at 100 px. Secondary: x.
-        const ra = Math.floor(a.y / 100);
-        const rb = Math.floor(b.y / 100);
-        if (ra !== rb) return ra - rb;
-        return a.x - b.x;
-      });
-  }, [objects]);
+  // The order Present walks the frames in, the Frames panel's.
+  const orderedFrames = useMemo(() => framesInOrder(objects), [objects]);
 
   usePresentationMode({
     presentationFrameIndex,
@@ -3715,7 +3703,7 @@ export function WhiteboardCanvas({
       {/* Presentation mode overlay. */}
       {presentationFrameIndex !== null && (
         <PresentationMode
-          frames={orderedFrames as readonly Extract<WhiteboardObject, { type: "frame" }>[]}
+          frames={orderedFrames}
           index={presentationFrameIndex}
           onPrev={() => setPresentationFrameIndex(Math.max(0, presentationFrameIndex - 1))}
           onNext={() =>

@@ -2170,6 +2170,9 @@ export interface WhiteboardFrame extends WhiteboardObjectBase {
    * frames have none, and its stickies keep the tool's colour.
    */
   stickyColor?: string;
+  /** Its place among the board's frames, from 0, once they've been put in
+   * an order (lib/whiteboard/frame-order); reading order without. */
+  order?: number;
 }
 
 export interface WhiteboardEmbed extends WhiteboardObjectBase {
