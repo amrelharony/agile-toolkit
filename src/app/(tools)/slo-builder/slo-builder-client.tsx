@@ -9,7 +9,6 @@ import { ActionRow } from "@/components/shared/action-row";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { CalloutAlert } from "@/components/shared/callout-alert";
-import { SmartInput } from "@/components/shared/smart-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,7 +29,6 @@ import {
   forecastBayesianHolt,
   bayesianForecastConfidence,
 } from "@/lib/analytics/forecasting-bayesian";
-import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { generateSloPrompts } from "@/lib/ai-prompts/slo-builder";
 import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -78,6 +76,8 @@ interface SloDraft {
   windowDays: string;
   description: string;
 }
+/** The two fields the budget line reads. */
+type BudgetField = "targetPct" | "windowDays";
 function makeSloDraft(): SloDraft {
   return {
     name: "",
@@ -110,15 +110,27 @@ function sloDraftErrors(d: SloDraft): string[] {
   const errors: string[] = [];
   if (!d.name.trim()) errors.push("Name is required.");
   if (!d.sliDescription.trim()) errors.push("SLI description is required.");
-  const target = Number(d.targetPct);
-  if (!d.targetPct.trim() || !Number.isFinite(target) || target < 0 || target > 100) {
+  if (draftTargetPct(d) === null) {
     errors.push("Target must be a percentage from 0 to 100, e.g. 99.9.");
   }
-  const windowDays = Number(d.windowDays);
-  if (!d.windowDays.trim() || !Number.isFinite(windowDays) || windowDays < 1) {
+  if (draftWindowDays(d) === null) {
     errors.push("Window must be at least 1 day.");
   }
   return errors;
+}
+
+/** The draft's target as a percentage from 0 to 100, or null while it isn't one. */
+function draftTargetPct(d: SloDraft): number | null {
+  const target = Number(d.targetPct);
+  return d.targetPct.trim() && Number.isFinite(target) && target >= 0 && target <= 100
+    ? target
+    : null;
+}
+
+/** The draft's window in days (1 or more), or null while it isn't one. */
+function draftWindowDays(d: SloDraft): number | null {
+  const windowDays = Number(d.windowDays);
+  return d.windowDays.trim() && Number.isFinite(windowDays) && windowDays >= 1 ? windowDays : null;
 }
 
 /**
@@ -142,7 +154,7 @@ function burnDraftErrors(d: BurnDraft): string[] {
  * Window-minutes × (1 - target). Example: 99.9 % over 30 days =>
  * 30 × 24 × 60 × 0.001 = 43.2 minutes/month.
  */
-function budgetMinutes(slo: SloDefinition): number {
+function budgetMinutes(slo: Pick<SloDefinition, "target" | "windowDays">): number {
   // Defensive against bad inputs that could sneak in via JSON import or
   // a future UI bug: negative window days, NaN target, target >1 or <0.
   // Any of those used to produce nonsensical budgets (negative budget,
@@ -153,6 +165,45 @@ function budgetMinutes(slo: SloDefinition): number {
   const allowable = 1 - target;
   return Math.max(0, windowMinutes * allowable);
 }
+
+/**
+ * The usual starting pair, offered as a preset that sets both fields, so
+ * what the button names is what the form then holds. It replaced a
+ * "Predicted: 43" chip from a constant predictor that kept the typed window
+ * and back-derived the target from 43 minutes: 99.6 % on a 7-day window,
+ * 100 % (no budget at all) on 60 days or more, 99.9 % over a typed 99.99.
+ */
+const SLO_PRESET = { targetPct: "99.9", windowDays: "30" } as const;
+
+/** Minutes to one decimal, as the snapshot shows a budget; a budget too
+ * small for that still reads as more than nothing. */
+function minutesWords(min: number): string {
+  return min > 0 && min < 0.05 ? "under 0.1" : min.toFixed(1);
+}
+
+/**
+ * What the draft's target and window allow, as "Add SLO" would save them
+ * (whole days): "Budget: 4.3 min over 30 days". Empty while either field
+ * isn't valid yet.
+ */
+function draftBudgetWords(d: SloDraft): { text: string; none: boolean } {
+  const targetPct = draftTargetPct(d);
+  const windowDays = draftWindowDays(d);
+  if (targetPct === null || windowDays === null) return { text: "", none: false };
+  const days = Math.floor(windowDays);
+  const minutes = budgetMinutes({ target: targetPct / 100, windowDays: days });
+  const text = `Budget: ${minutesWords(minutes)} min over ${days} ${days === 1 ? "day" : "days"}`;
+  return minutes === 0
+    ? { text: `${text}. A 100% target allows no errors at all.`, none: true }
+    : { text, none: false };
+}
+
+const PRESET_LABEL = `Use ${SLO_PRESET.targetPct}% over ${SLO_PRESET.windowDays} days (${minutesWords(
+  budgetMinutes({
+    target: Number(SLO_PRESET.targetPct) / 100,
+    windowDays: Number(SLO_PRESET.windowDays),
+  })
+)} min)`;
 
 /**
  * Parse a YYYY-MM-DD string as midnight in the user's *local* timezone.
@@ -205,6 +256,18 @@ function consumedMinutes(slo: SloDefinition, burns: SloBurn[]): number {
 export function SloBuilderClient() {
   const [state, setState] = useSloBuilder();
   const [sloDraft, setSloDraft] = useState<SloDraft>(makeSloDraft);
+  // Target and Window commit on blur. Until then this holds the text typed
+  // in them, so the budget line follows each keystroke instead of showing
+  // the last committed pair next to a field that says otherwise.
+  const [typing, setTyping] = useState<Partial<Pick<SloDraft, BudgetField>>>({});
+  const commitBudgetField = (field: BudgetField, v: string) => {
+    setSloDraft((d) => ({ ...d, [field]: v }));
+    setTyping((t) => {
+      const rest = { ...t };
+      delete rest[field];
+      return rest;
+    });
+  };
   const [burnDraft, setBurnDraft] = useState<BurnDraft>(() => makeBurnDraft(""));
   // Validation shows after the first failed submit, then tracks the draft
   // live so each message clears as soon as its field is fixed.
@@ -305,13 +368,17 @@ export function SloBuilderClient() {
         const budget = budgetMinutes(slo);
         const consumed = consumedMinutes(slo, state.burns);
         const remainingPct = budget === 0 ? 0 : Math.max(0, ((budget - consumed) / budget) * 100);
+        // A zero budget (a 100% target) has no room for errors: one error
+        // minute burns it, and before that it isn't "Healthy" either.
+        const zeroBudget = budget === 0;
         return {
           slo,
           budget,
           consumed,
           remainingPct,
-          atRisk: remainingPct < 50 && remainingPct > 0,
-          burned: remainingPct === 0 && budget > 0,
+          atRisk: !zeroBudget && remainingPct < 50 && remainingPct > 0,
+          burned: zeroBudget ? consumed > 0 : remainingPct === 0,
+          noBudget: zeroBudget && consumed <= 0,
         };
       }),
     [state.slos, state.burns]
@@ -429,10 +496,7 @@ export function SloBuilderClient() {
     };
   }, [state.slos, state.burns]);
 
-  // ── Smart-default predictor for the suggested error budget ──────────────
-  // Predictor returns a target budget (minutes) for a 99.9% / 30d SLO.
-  // Accepting fills both target % and window days that produce that budget.
-  const budgetPrediction = usePredictedDefault<number>("slo-builder", "errorBudgetMinutes", 0);
+  const budgetPreview = draftBudgetWords({ ...sloDraft, ...typing });
 
   const promptConfig = useMemo(
     () => ({
@@ -453,7 +517,7 @@ export function SloBuilderClient() {
     [sloRows]
   );
 
-  const atRiskSlos = sloRows.filter((r) => r.atRisk || r.burned);
+  const atRiskSlos = sloRows.filter((r) => r.atRisk || r.burned || r.noBudget);
 
   return (
     <ToolPageWrapper
@@ -496,10 +560,12 @@ export function SloBuilderClient() {
         <CalloutAlert tone="danger" className="mb-4">
           <strong>Error budget alert:</strong>{" "}
           {atRiskSlos
-            .map(({ slo, remainingPct, burned }) =>
+            .map(({ slo, remainingPct, burned, noBudget }) =>
               burned
                 ? `${slo.name} (BURNED)`
-                : `${slo.name} (${remainingPct.toFixed(0)}% remaining)`
+                : noBudget
+                  ? `${slo.name} (no error budget)`
+                  : `${slo.name} (${remainingPct.toFixed(0)}% remaining)`
             )
             .join(", ")}
         </CalloutAlert>
@@ -537,46 +603,45 @@ export function SloBuilderClient() {
                 id="slo-target"
                 label="Target (%)"
                 value={sloDraft.targetPct}
-                onChange={(v) => setSloDraft((d) => ({ ...d, targetPct: v }))}
+                onChange={(v) => commitBudgetField("targetPct", v)}
+                onTyping={(v) => setTyping((t) => ({ ...t, targetPct: v }))}
                 placeholder="99.9"
               />
               <NumericField
                 id="slo-window"
                 label="Window (days)"
                 value={sloDraft.windowDays}
-                onChange={(v) => setSloDraft((d) => ({ ...d, windowDays: v }))}
+                onChange={(v) => commitBudgetField("windowDays", v)}
+                onTyping={(v) => setTyping((t) => ({ ...t, windowDays: v }))}
                 placeholder="30"
               />
             </div>
-            {/* Suggested error budget chip — translates the predicted budget
-                (in minutes) into the matching target%/window-days pair.
-                Window is fixed at 30 days here because the default predictor
-                returns ~43min for 99.9 % over 30d; we derive target% from the
-                budget to keep the trio internally consistent. */}
-            <SmartInput<number>
-              predicted={budgetPrediction}
-              onAccept={(budgetMinutes) => {
-                // BUG-T8-slo-builder-1: honour the user's typed
-                // windowDays. The previous hard-coded `30` silently
-                // overwrote what the user had typed (e.g., a 7-day
-                // window) and back-derived targetPct against the wrong
-                // denominator. Fall back to 30 only when the field is
-                // blank/invalid.
-                const typedWindow = parseInt(sloDraft.windowDays, 10);
-                const windowDays =
-                  Number.isFinite(typedWindow) && typedWindow > 0 ? typedWindow : 30;
-                const totalMinutes = windowDays * 24 * 60;
-                const targetPct =
-                  totalMinutes > 0 ? (1 - budgetMinutes / totalMinutes) * 100 : 99.9;
-                setSloDraft((d) => ({
-                  ...d,
-                  // Round to one decimal so 99.9 stays 99.9, not 99.90046…
-                  targetPct: (Math.round(targetPct * 10) / 10).toString(),
-                  windowDays: windowDays.toString(),
-                }));
-              }}
-              render={({ chip }) => <div>{chip}</div>}
-            />
+            {/* The budget the two fields allow, live, and a preset that sets
+                both of them to the usual pair. */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p
+                id="slo-budget-preview"
+                aria-live="polite"
+                className={`text-xs ${budgetPreview.none ? "text-warning" : "text-sub"}`}
+              >
+                {budgetPreview.text}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setSloDraft((d) => ({
+                    ...d,
+                    targetPct: SLO_PRESET.targetPct,
+                    windowDays: SLO_PRESET.windowDays,
+                  }))
+                }
+                className="max-w-full whitespace-normal"
+              >
+                {PRESET_LABEL}
+              </Button>
+            </div>
             <div>
               <Label htmlFor="slo-desc" className="text-xs text-sub">
                 Description (optional)
@@ -665,10 +730,10 @@ export function SloBuilderClient() {
       {sloRows.length > 0 && (
         <SectionCard title="SLO snapshot" icon={Target} titleSize="lg" className="mt-6">
           <div className="space-y-3">
-            {sloRows.map(({ slo, budget, consumed, remainingPct, atRisk, burned }) => {
+            {sloRows.map(({ slo, budget, consumed, remainingPct, atRisk, burned, noBudget }) => {
               const tone: "danger" | "warning" | "default" = burned
                 ? "danger"
-                : atRisk
+                : atRisk || noBudget
                   ? "warning"
                   : "default";
               const cardCls =
@@ -714,13 +779,23 @@ export function SloBuilderClient() {
                       <div className="text-sub uppercase tracking-wider">Remaining</div>
                       <div
                         className={`font-data ${
-                          burned ? "text-danger" : atRisk ? "text-warning" : "text-success"
+                          tone === "danger"
+                            ? "text-danger"
+                            : tone === "warning"
+                              ? "text-warning"
+                              : "text-success"
                         }`}
                       >
                         {remainingPct.toFixed(1)}%
                       </div>
                       <div className="text-sub">
-                        {burned ? "Budget burned" : atRisk ? "At risk" : "Healthy"}
+                        {burned
+                          ? "Budget burned"
+                          : noBudget
+                            ? "No error budget"
+                            : atRisk
+                              ? "At risk"
+                              : "Healthy"}
                       </div>
                     </div>
                   </div>
@@ -728,7 +803,11 @@ export function SloBuilderClient() {
                   <div className="mt-3 h-1.5 rounded-full bg-bg overflow-hidden">
                     <div
                       className={`h-full ${
-                        burned ? "bg-danger" : atRisk ? "bg-warning" : "bg-success"
+                        tone === "danger"
+                          ? "bg-danger"
+                          : tone === "warning"
+                            ? "bg-warning"
+                            : "bg-success"
                       }`}
                       style={{ width: `${Math.max(0, Math.min(100, 100 - remainingPct))}%` }}
                       aria-hidden="true"
@@ -807,19 +886,23 @@ function FormErrors({ id, errors }: { id: string; errors: string[] }) {
 
 /**
  * String-draft numeric field (commit on blur / Enter). Keeps the cursor
- * stable while users type — no mid-edit clamp.
+ * stable while users type — no mid-edit clamp. `onTyping` hears each
+ * keystroke's text before it commits, for a readout that must match the
+ * field as it is typed.
  */
 function NumericField({
   id,
   label,
   value,
   onChange,
+  onTyping,
   placeholder,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (v: string) => void;
+  onTyping?: (v: string) => void;
   placeholder?: string;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -846,7 +929,10 @@ function NumericField({
         type="text"
         inputMode="decimal"
         value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          onTyping?.(e.target.value);
+        }}
         onBlur={() => {
           lastCommittedRef.current = draft;
           onChange(draft);

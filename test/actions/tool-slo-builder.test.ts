@@ -78,6 +78,34 @@ describe("tool.slo_builder.add_slo + record_burn + list_state", () => {
     expect(r.perSlo[0].budgetBurnedPct).toBe(0.23); // 100/432
   });
 
+  it("a zero budget (target 1) reads all burned once a minute is logged, as the page says", async () => {
+    // It read 0, i.e. nothing burned, while the page read "Budget burned".
+    const list = async () =>
+      (
+        (await registry.get("tool.slo_builder.list_state")!.handler({}, ctx())) as {
+          perSlo: { budgetMinutes: number; burnedMinutes: number; budgetBurnedPct: number }[];
+        }
+      ).perSlo[0];
+    const added = (await registry
+      .get("tool.slo_builder.add_slo")!
+      .handler({ name: "ledger", sliDescription: "2xx", target: 1, windowDays: 30 }, ctx())) as {
+      id: string;
+    };
+    expect(await list()).toMatchObject({ budgetMinutes: 0, burnedMinutes: 0, budgetBurnedPct: 0 });
+
+    await registry
+      .get("tool.slo_builder.record_burn")!
+      .handler({ sloId: added.id, errorMinutes: 0.5 }, ctx());
+    expect(await list()).toMatchObject({
+      budgetMinutes: 0,
+      burnedMinutes: 0.5,
+      budgetBurnedPct: 1,
+    });
+    expect(registry.get("tool.slo_builder.list_state")?.description).toMatch(
+      /zero budget \(target 1\) it is 1 once any minute is burned/
+    );
+  });
+
   it("refuses a burn against an unknown SLO", async () => {
     await registry
       .get("tool.slo_builder.add_slo")!
