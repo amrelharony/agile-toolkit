@@ -24,12 +24,26 @@ export interface NewPolarityInput {
   deeperFear?: string;
 }
 
-/** What the input still lacks, in the page's words ("a left pole label"). */
+/**
+ * Whether both poles carry one label, trimmed and in any case. A polarity
+ * is a tension between two things: one label twice makes two cards that
+ * read as one (audit V3 T118).
+ */
+export function samePoleLabels(input: Partial<NewPolarityInput>): boolean {
+  const left = input.leftPole?.trim().toLocaleLowerCase();
+  return !!left && left === input.rightPole?.trim().toLocaleLowerCase();
+}
+
+/**
+ * What the input still lacks, in the page's words ("a left pole label"),
+ * including a right label that differs from the left.
+ */
 export function missingPolarityFields(input: Partial<NewPolarityInput>): string[] {
   return [
     ...(input.title?.trim() ? [] : ["a polarity title"]),
     ...(input.leftPole?.trim() ? [] : ["a left pole label"]),
     ...(input.rightPole?.trim() ? [] : ["a right pole label"]),
+    ...(samePoleLabels(input) ? ["a right pole label that differs from the left one"] : []),
   ];
 }
 

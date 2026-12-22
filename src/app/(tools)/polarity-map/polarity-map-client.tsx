@@ -22,6 +22,7 @@ import {
   missingPolarityFields,
   newPolarityWithPoles,
   newPole,
+  samePoleLabels,
   type PoleSide,
 } from "@/lib/polarity/model";
 
@@ -272,7 +273,10 @@ export function PolarityMapClient() {
                 aria-label="Right pole label"
                 value={rightLabel}
                 onChange={(e) => setRightLabel(e.target.value)}
-                {...flag(!rightLabel.trim())}
+                {...flag(
+                  !rightLabel.trim() ||
+                    samePoleLabels({ leftPole: leftLabel, rightPole: rightLabel })
+                )}
               />
             </div>
             <Input
