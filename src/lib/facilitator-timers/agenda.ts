@@ -103,11 +103,15 @@ export function fallbackAgenda({
  */
 export const CLOSING_MINUTES = 5;
 
+/** A segment that ends the meeting: the parked points go just before it. */
+const CLOSING_SEGMENT = /\b(close|closing|check[- ]?out|wrap[- ]?up|wrap)\b/i;
+
 /**
  * The segments fitted to all but the last `closeMinutes` of `totalMinutes`,
- * then a Parking lot segment for those. Only when the rest keeps at least as
- * long (10 minutes or more for the 5): a shorter meeting keeps every minute
- * for its own segments.
+ * with a Parking lot segment for those: at the end, or just before a last
+ * segment that closes the meeting (a retro's Close, a check-out). Only when
+ * the rest keeps at least as long (10 minutes or more for the 5): a shorter
+ * meeting keeps every minute for its own segments.
  */
 export function withClosing(
   segments: readonly AgendaSegmentDraft[],
@@ -116,12 +120,14 @@ export function withClosing(
 ): AgendaSegmentDraft[] {
   const rest = totalMinutes - closeMinutes;
   if (closeMinutes <= 0 || rest < closeMinutes) return fitToTotal(segments, totalMinutes);
-  return [
-    ...fitToTotal(segments, rest),
-    {
-      label: "Parking lot",
-      minutes: closeMinutes,
-      hint: "Go through the parked points: discuss each one, send it on or drop it.",
-    },
-  ];
+  const fitted = fitToTotal(segments, rest);
+  const parking: AgendaSegmentDraft = {
+    label: "Parking lot",
+    minutes: closeMinutes,
+    hint: "Go through the parked points: discuss each one, send it on or drop it.",
+  };
+  const last = fitted[fitted.length - 1];
+  return last && fitted.length > 1 && CLOSING_SEGMENT.test(last.label)
+    ? [...fitted.slice(0, -1), parking, last]
+    : [...fitted, parking];
 }

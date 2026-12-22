@@ -26,11 +26,29 @@ const total = (segments: { minutes: number }[]) => segments.reduce((s, x) => s +
 describe("keeping the last minutes for the parking lot", () => {
   it("plans the rest and ends on a 5-minute Parking lot", () => {
     expect(CLOSING_MINUTES).toBe(5);
-    const rest = fallbackAgenda({ goal: "Our sprint retrospective", minutes: 55 }).segments;
+    const rest = fallbackAgenda({ goal: "Sprint review demo", minutes: 55 }).segments;
     const out = withClosing(rest, 60);
     expect(out.slice(0, -1)).toEqual(rest);
     expect(out[out.length - 1]).toMatchObject({ label: "Parking lot", minutes: 5 });
     expect(total(out)).toBe(60);
+  });
+
+  it("puts the Parking lot before a closing segment, not after it", () => {
+    const retro = withClosing(
+      fallbackAgenda({ goal: "Our sprint retrospective", minutes: 55 }).segments,
+      60
+    );
+    expect(retro.slice(-2).map((s) => s.label)).toEqual(["Parking lot", "Close"]);
+    expect(total(retro)).toBe(60);
+    const own = withClosing(
+      [
+        { label: "Topics", minutes: 40, hint: "" },
+        { label: "Check-out", minutes: 5, hint: "" },
+      ],
+      50
+    );
+    expect(own.map((s) => s.label)).toEqual(["Topics", "Parking lot", "Check-out"]);
+    expect(total(own)).toBe(50);
   });
 
   it("offers the switch and suggests the closing segment", () => {
@@ -67,7 +85,11 @@ describe("keeping the last minutes for the parking lot", () => {
     expect(screen.getByRole("button", { name: "Add: Parking lot · 5 min" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /^Add all/ }));
     const added = (onAccept.mock.calls[0] as unknown as [{ label: string; minutes: number }[]])[0];
-    expect(added[added.length - 1]).toMatchObject({ label: "Parking lot", minutes: 5 });
+    // The retro still ends on its Close, with the parked points just before it.
+    expect(added.slice(-2)).toMatchObject([
+      { label: "Parking lot", minutes: 5 },
+      { label: "Close" },
+    ]);
     expect(total(added)).toBe(60);
   });
 });
