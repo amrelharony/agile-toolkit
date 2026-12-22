@@ -13,6 +13,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * saving goes on as before. With no room for it, it is held in memory for
  * its download, and saving still goes on. A current or older copy loads and
  * saves as before, with nothing kept aside.
+ *
+ * A newer tab saves on every change: its saves are kept aside once after a
+ * pause (the last of them), and a notice closed here stays closed for them;
+ * only a copy from a still newer version opens it again.
  */
 
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -71,14 +75,40 @@ describe("a workspace saved by a newer version (DATA-09)", () => {
   it("keeps another tab's newer save aside before an edit here writes over it", async () => {
     localStorage.setItem(KEY, saved(1, { teamName: "Here" }));
     await hydrate();
-    const newValue = saved(2, { teamName: "PeerNewer", stories: [] });
-    localStorage.setItem(KEY, newValue);
-    window.dispatchEvent(new StorageEvent("storage", { key: KEY, newValue }));
-    // An edit before this tab loads the other tab's save (a 250 ms debounce).
-    useWorkspaceStore.setState({ teamName: "Typed meanwhile" });
-    expect(disk()?.state.teamName).toBe("Typed meanwhile");
-    expect(localStorage.getItem(SIDE)).toBe(newValue);
-    expect(useNewerCopy.getState().found?.version).toBe(2);
+    vi.useFakeTimers();
+    try {
+      const newValue = saved(2, { teamName: "PeerNewer", stories: [] });
+      localStorage.setItem(KEY, newValue);
+      window.dispatchEvent(new StorageEvent("storage", { key: KEY, newValue }));
+      // An edit before this tab loads the other tab's save (a 250 ms debounce).
+      useWorkspaceStore.setState({ teamName: "Typed meanwhile" });
+      expect(disk()?.state.teamName).toBe("Typed meanwhile");
+      // Said at once, and offered from the event until it is kept aside.
+      expect(useNewerCopy.getState().found?.version).toBe(2);
+      expect(newerCopyText(KEY)).toBe(newValue);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(localStorage.getItem(SIDE)).toBe(newValue);
+    } finally {
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps another tab's newer save aside when the page goes away before the pause ends", async () => {
+    localStorage.setItem(KEY, saved(1, { teamName: "Here" }));
+    await hydrate();
+    vi.useFakeTimers();
+    try {
+      const newValue = saved(2, { teamName: "PeerNewer", stories: [] });
+      localStorage.setItem(KEY, newValue);
+      window.dispatchEvent(new StorageEvent("storage", { key: KEY, newValue }));
+      useWorkspaceStore.setState({ teamName: "Typed meanwhile" });
+      window.dispatchEvent(new Event("pagehide"));
+      expect(localStorage.getItem(SIDE)).toBe(newValue);
+    } finally {
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
   });
 
   it("keeps a restored newer workspace aside; backups leave the kept copy out, and restores leave it", async () => {
@@ -136,6 +166,56 @@ describe("a workspace saved by a newer version (DATA-09)", () => {
     expect(useNewerCopy.getState().found?.keptAside).toBe(false);
     expect(newerCopyText(KEY)).toBe(newer);
     expect(disk()?.version).toBe(1);
+  });
+});
+
+describe("a newer tab that keeps saving (DATA-09)", () => {
+  /** The newer tab saves: its copy lands in storage, and this tab hears of it. */
+  const peerSaves = async (version: number, teamName: string) => {
+    const raw = saved(version, { teamName, stories: [] });
+    localStorage.setItem(KEY, raw);
+    window.dispatchEvent(new StorageEvent("storage", { key: KEY, newValue: raw }));
+    await vi.advanceTimersByTimeAsync(100);
+    return raw;
+  };
+
+  it("leaves a closed notice closed through the same version's saves, and opens it for a newer one", async () => {
+    vi.useFakeTimers();
+    try {
+      await peerSaves(2, "Peer");
+      expect(useNewerCopy.getState().found?.version).toBe(2);
+      useNewerCopy.getState().dismiss();
+
+      await peerSaves(2, "Peer, typing");
+      await vi.advanceTimersByTimeAsync(1_000); // this tab loads it, and it is kept aside
+      await peerSaves(2, "Peer, typing on");
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(useNewerCopy.getState().dismissed).toBe(true);
+
+      await peerSaves(3, "Peer, newer still");
+      expect(useNewerCopy.getState().dismissed).toBe(false);
+      expect(useNewerCopy.getState().found?.version).toBe(3);
+    } finally {
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
+  });
+
+  it("writes the kept copy once for a burst of saves, the last of them", async () => {
+    vi.useFakeTimers();
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    try {
+      let last = "";
+      for (let i = 1; i <= 5; i++) last = await peerSaves(2, `Peer ${i}`);
+      expect(newerCopyText(KEY)).toBe(last);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(setItem.mock.calls.filter(([k]) => k === SIDE)).toHaveLength(1);
+      expect(localStorage.getItem(SIDE)).toBe(last);
+    } finally {
+      setItem.mockRestore();
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
   });
 });
 

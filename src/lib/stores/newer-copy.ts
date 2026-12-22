@@ -15,7 +15,10 @@ import { STORAGE_NEAR_SHARE, STORAGE_QUOTA_BYTES, siteStorageBytes } from "./sto
  * save included). Saving then goes on as before: the copy in use is this
  * build's, so the cache and the sync baseline never part. A copy from a
  * still newer version than the one kept aside is never replaced by an older
- * one.
+ * one. A newer tab saves on every change, so its saves are kept aside after
+ * a pause, the last of them, not once each, and a notice closed on this load
+ * stays closed for them; only a copy from a still newer version opens it
+ * again.
  *
  * The side copy is kept only when the site stays below the share of the
  * quota imports keep to (lib/stores/storage-room), so it can't stop the
@@ -55,6 +58,12 @@ export const useNewerCopy = create<NewerCopy>((set) => ({
 /** Newer copies that couldn't be kept aside, by key: what the download offers until a reload. */
 const held = new Map<string, string>();
 
+/** How long another tab's newer saves must pause before the last of them is kept aside. */
+const KEEP_ASIDE_AFTER_MS = 750;
+
+/** Another tab's newer save, heard and not yet kept aside (that waits for a pause), by key. */
+const waiting = new Map<string, { raw: string; version: number }>();
+
 /** The version that ends a copy as zustand writes it (`{"state":…,"version":2}`). */
 function versionAtEnd(raw: string | null): number | undefined {
   const m = raw ? /"version":(\d+)\}\s*$/.exec(raw.slice(-40)) : null;
@@ -69,16 +78,33 @@ function localStorageOrNull(): Storage | null {
   }
 }
 
+/**
+ * Say there is a newer copy. A notice closed on this load stays closed for a
+ * copy no newer than the one it spoke of (the newer tab saving again), and
+ * opens again for a copy from a still newer version.
+ */
+function announce(key: string, version: number, keptAside: boolean): void {
+  useNewerCopy.setState((s) => {
+    const was = s.found?.version;
+    return {
+      found: { key, version: Math.max(version, was ?? version), keptAside, earlier: false },
+      dismissed: was !== undefined && was >= version ? s.dismissed : false,
+    };
+  });
+}
+
 function keepAside(key: string, raw: string, version: number): void {
   const storage = localStorageOrNull();
   const sideKey = newerCopyKey(key);
   let keptAside = false;
+  let offered = version;
   try {
     if (storage) {
       const kept = storage.getItem(sideKey);
       const keptVersion = versionAtEnd(kept);
       if (kept === raw || (keptVersion !== undefined && keptVersion > version)) {
         keptAside = true;
+        offered = Math.max(version, keptVersion ?? version);
       } else if (
         siteStorageBytes(storage, { key: sideKey, value: raw }) <=
         STORAGE_QUOTA_BYTES * STORAGE_NEAR_SHARE
@@ -92,7 +118,7 @@ function keepAside(key: string, raw: string, version: number): void {
   }
   if (keptAside) held.delete(key);
   else held.set(key, raw);
-  useNewerCopy.setState({ found: { key, version, keptAside, earlier: false }, dismissed: false });
+  announce(key, offered, keptAside);
 }
 
 /** A copy an earlier load kept aside: offered on this load too, until it's discarded. */
@@ -110,11 +136,12 @@ function offerKeptCopy(key: string): void {
 }
 
 /**
- * The newer copy of `key` as it was saved: held in memory when it couldn't
- * be kept aside, else the side key's. Null when there is none.
+ * The newer copy of `key` as it was saved: another tab's save still waiting
+ * to be kept aside, or the one held in memory when it couldn't be, else the
+ * side key's. Null when there is none.
  */
 export function newerCopyText(key: string): string | null {
-  const inMemory = held.get(key);
+  const inMemory = waiting.get(key)?.raw ?? held.get(key);
   if (inMemory !== undefined) return inMemory;
   try {
     return localStorageOrNull()?.getItem(newerCopyKey(key)) ?? null;
@@ -137,6 +164,7 @@ export function discardNewerCopy(key: string): () => void {
     /* blocked: there was nothing kept to remove */
   }
   held.delete(key);
+  waiting.delete(key);
   useNewerCopy.setState({ found: null, dismissed: false });
   return () => {
     if (text === null || !found) return;
@@ -167,13 +195,30 @@ export function keepNewerCopy<S>(
 
     // Another tab's save reaches this tab as a `storage` event, and the store
     // loads it only after a short debounce: a change made in between would
-    // write over a newer copy before this page read it. So it is kept aside
-    // from the event itself.
+    // write over a newer copy before this page read it. So the copy is taken
+    // from the event itself, and said at once. A newer tab saves on every
+    // change, so it is kept aside after a pause, the last (newest) of them,
+    // or as the page goes away, if that is first.
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const keepWaiting = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      const seen = waiting.get(key);
+      if (!seen) return;
+      waiting.delete(key);
+      keepAside(key, seen.raw, seen.version);
+    };
     window.addEventListener("storage", (e) => {
       if (e.key !== key || e.newValue === null) return;
       const v = versionAtEnd(e.newValue);
-      if (isNewer(v)) keepAside(key, e.newValue, v);
+      if (!isNewer(v)) return;
+      const before = waiting.get(key);
+      if (!before || v >= before.version) waiting.set(key, { raw: e.newValue, version: v });
+      announce(key, v, useNewerCopy.getState().found?.keptAside ?? true);
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(keepWaiting, KEEP_ASIDE_AFTER_MS);
     });
+    window.addEventListener("pagehide", keepWaiting);
   }
 
   const note = (value: StorageValue<S> | null) => {
