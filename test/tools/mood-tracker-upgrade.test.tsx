@@ -328,6 +328,16 @@ describe("the verdict and the export", () => {
 /* ── The page ───────────────────────────────────────────────────────── */
 
 describe("the page", () => {
+  // T051: three or more answers on one face tell the room what each person picked.
+  it("warns the facilitator that a pulse where everyone picks the same face shows each answer", () => {
+    renderPage();
+    expect(
+      screen.getByText(
+        "If everyone picks the same face, the totals show what each person chose: keep that in mind before you share them."
+      )
+    ).toBeInTheDocument();
+  });
+
   it("shows a dash, not 0.00, with nothing to average, and offers the example", () => {
     renderPage();
     expect(average()).toHaveTextContent("—");
