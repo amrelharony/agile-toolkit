@@ -1001,6 +1001,38 @@ describe("delegation", () => {
     expect(screen.queryByText(/Sent to the Working Agreement/)).toBeNull();
   });
 
+  // T160: the earlier round's split stays on the row once a later round comes in.
+  it("shows the round before under the last round", async () => {
+    useWorkspaceStore.setState({
+      delegationBoards: [
+        board("dlg_a", [
+          area("a1", "Training budget", {
+            level: 4,
+            agreedAt: AT,
+            lastRound: {
+              at: "2026-12-01T10:00:00.000Z",
+              source: "room",
+              responses: 3,
+              counts: [0, 0, 0, 3, 0, 0, 0],
+            },
+            previousRound: {
+              at: AT,
+              source: "facilitator",
+              responses: 4,
+              counts: [2, 0, 0, 0, 0, 0, 2],
+            },
+          }),
+        ]),
+      ],
+    });
+    await renderPage();
+    expect(
+      await screen.findByText(
+        "Round before, 16 Nov 2026: 4 answered, picks from 1 to 7 (2 picked 1, 2 picked 7)"
+      )
+    ).toBeInTheDocument();
+  });
+
   it("lists only areas not agreed since their round under Talk about this first", async () => {
     await renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));

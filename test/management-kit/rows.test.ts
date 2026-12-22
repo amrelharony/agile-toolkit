@@ -73,6 +73,25 @@ describe("readDelegationBoards", () => {
     expect(read.areas[0].history).toEqual([{ at: AT, level: 2 }]);
   });
 
+  it("keeps the round before beside a last round, and drops it without one (T160)", () => {
+    const before = {
+      at: AT,
+      source: "facilitator" as const,
+      responses: 4,
+      counts: [2, 0, 0, 0, 0, 0, 2],
+    };
+    const [read] = readDelegationBoards([board([{ ...area, previousRound: before }])]);
+    expect(read.areas[0].previousRound).toEqual(before);
+    const { lastRound: _drop, ...noRound } = area;
+    void _drop;
+    const [alone] = readDelegationBoards([board([{ ...noRound, previousRound: before }])]);
+    expect(alone.areas[0]).not.toHaveProperty("previousRound");
+    const [bad] = readDelegationBoards([
+      board([{ ...area, previousRound: { ...before, counts: [1, 2] } }]),
+    ]);
+    expect(bad.areas[0]).not.toHaveProperty("previousRound");
+  });
+
   it("keeps the newest past levels, drops areas it can't use and caps the list", () => {
     const history = Array.from({ length: MANAGEMENT_KIT_MAX.areaHistory + 3 }, (_, i) => ({
       at: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
