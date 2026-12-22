@@ -874,6 +874,27 @@ describe("async mode", () => {
     expect(within(card("Bo")).getByText("Async")).toBeInTheDocument();
   });
 
+  // T077: with no roster the Not yet tile read 0, as if everyone had posted.
+  it("shows no Not yet count without a team, and counts once there is one", () => {
+    useWorkspaceStore.setState({ teamMembers: [] });
+    const view = renderStandup("async");
+    const notYetTile = () => screen.getByText(/^Not yet/).parentElement!;
+    expect(notYetTile()).toHaveTextContent(/^—Not yet: add your team$/);
+    expect(
+      screen.getByText("1 update posted today; 1 open blocker, raised today.")
+    ).toBeInTheDocument();
+    view.unmount();
+
+    useWorkspaceStore.setState({
+      teamMembers: [
+        { id: "m2", name: "Bo" },
+        { id: "m4", name: "Jade" },
+      ],
+    });
+    renderStandup("async");
+    expect(notYetTile()).toHaveTextContent(/^1Not yet$/);
+  });
+
   it("posts an async entry for someone from the list", () => {
     renderStandup("async");
     fireEvent.click(screen.getByRole("button", { name: "Post for Cy" }));

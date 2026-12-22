@@ -48,7 +48,7 @@ const DigestSummary = dynamic(() => import("./digest-summary").then((m) => m.Dig
   ssr: false,
 });
 
-function Stat({ value, label, tone }: { value: number; label: string; tone: string }) {
+function Stat({ value, label, tone }: { value: number | string; label: string; tone: string }) {
   return (
     <div className="rounded-lg border border-border bg-surface p-3 text-center">
       <p className={cn("text-fluid-h3 font-data font-bold", tone)}>{value}</p>
@@ -93,6 +93,7 @@ export function TodayView({
   entries,
   today,
   notYet,
+  hasRoster,
   editingId,
   actions,
   onLoadExample,
@@ -105,6 +106,8 @@ export function TodayView({
   entries: readonly StandupEntry[];
   today: string;
   notYet: readonly string[];
+  /** The team has a roster: without one nobody is expected, so Not yet has no count. */
+  hasRoster: boolean;
   editingId: string | null;
   actions: EntryCardActions;
   onLoadExample: () => void;
@@ -134,7 +137,12 @@ export function TodayView({
     <div className="space-y-4">
       <div className="grid grid-cols-3 gap-3">
         <Stat value={postedCount} label="Posted" tone="text-accent" />
-        <Stat value={notYet.length} label="Not yet" tone="text-warning" />
+        {hasRoster ? (
+          <Stat value={notYet.length} label="Not yet" tone="text-warning" />
+        ) : (
+          // A 0 here read as everyone in; with no team, nobody is counted.
+          <Stat value="—" label="Not yet: add your team" tone="text-sub" />
+        )}
         <Stat value={openCount} label="Open blockers" tone="text-danger" />
       </div>
 
