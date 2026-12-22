@@ -613,6 +613,13 @@ export function WhiteboardCanvas({
       useBoardChromeStore.getState().setFrameAloneId(null);
     }
   }, [frameAloneId, selection]);
+  // A new vote asks its kind only while it's what's selected.
+  const voteSetupId = useBoardChromeStore((s) => s.voteSetupId);
+  useEffect(() => {
+    if (voteSetupId && !(selection.length === 1 && selection[0] === voteSetupId)) {
+      useBoardChromeStore.getState().setVoteSetupId(null);
+    }
+  }, [voteSetupId, selection]);
 
   // Tool-switch cleanup: ending the gesture-in-progress when the user
   // presses a tool shortcut (e.g. 'N' for sticky) while a marquee or

@@ -348,6 +348,7 @@ export function makeTimer(
 export const VOTE_DEFAULT = { w: 280, h: 180 } as const;
 export const VOTE_DEFAULT_QUESTION = "How would you estimate this?";
 export const VOTE_DEFAULT_OPTIONS: readonly string[] = ["1", "2", "3", "5", "8", "13", "?", "☕"];
+export const VOTE_T_SHIRT_OPTIONS: readonly string[] = ["XS", "S", "M", "L", "XL"];
 
 /** A vote centred on `at`, nobody's choice in yet and hidden until revealed. */
 export function makeVote(

@@ -11,6 +11,7 @@ import { withKanbanColumn } from "../lib/kanban-columns";
 import { settledNew } from "../lib/kanban-layout";
 import { placedNew } from "../lib/frame-membership";
 import type { UndoToken } from "../use-undo-stack";
+import { useBoardChromeStore } from "./use-board-chrome-store";
 
 /**
  * Click-to-create factory: spawns a tool-appropriate object at the
@@ -127,6 +128,8 @@ export function useAddObjectAt(params: {
           // kept tool leaves what it made unselected.
           setSelection([obj.id]);
           markPlaced?.(obj.id);
+          // It asks what kind of vote it is (objects/voting-object).
+          if (obj.type === "voting") useBoardChromeStore.getState().setVoteSetupId(obj.id);
         }
       }
     },

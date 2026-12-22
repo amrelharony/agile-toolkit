@@ -59,6 +59,15 @@ import {
   timerAdd,
   timerLength,
 } from "../../lib/timer-clock";
+import { VOTE_DEFAULT_OPTIONS, VOTE_T_SHIRT_OPTIONS } from "../../lib/create-object";
+import {
+  VOTE_KINDS,
+  voteKind,
+  voteKindOf,
+  voteKindPatch,
+  voteOptionsPatch,
+  type VoteKind,
+} from "../../lib/vote-kinds";
 import { newRoundPatch, parseVoteOptions, sameOptions } from "../../lib/vote-stats";
 import { useNewRoundTooSoon } from "../../hooks/use-new-round-guard";
 import {
@@ -289,13 +298,13 @@ const VOTING_PRESETS: { name: string; hint: string; label: string; options: stri
     name: "Fibonacci scale",
     hint: "Fibonacci: 1, 2, 3, 5, 8, 13, ?, ☕",
     label: "Fib",
-    options: ["1", "2", "3", "5", "8", "13", "?", "☕"],
+    options: [...VOTE_DEFAULT_OPTIONS],
   },
   {
     name: "T-shirt sizes",
     hint: "T-shirt: XS, S, M, L, XL",
     label: "T-shirt",
-    options: ["XS", "S", "M", "L", "XL"],
+    options: [...VOTE_T_SHIRT_OPTIONS],
   },
 ];
 
@@ -349,10 +358,12 @@ export function VoteRoundSection({ sel, onPatch }: SectionProps) {
 }
 
 /**
- * A vote's scale: a preset (the one it has shows picked) or its own
- * options typed as a comma list. Either starts the next round, with no
- * votes; the board offers an Undo when that clears any. On the bar, one
- * chip naming the scale opens them; the phone's sheet shows them as rows.
+ * What a vote is (an estimate, a yes or no, a pick from a list:
+ * lib/vote-kinds) and its options: a scale's preset (the one it has shows
+ * picked) or its own as a comma list, a list's one a line. Any of them
+ * starts the next round, with no votes; the board offers an Undo when that
+ * clears any. On the bar, one chip naming it opens them; the phone's sheet
+ * shows them as rows.
  */
 export function VotingSection({ sel, onPatch }: SectionProps) {
   const { votings } = sel;
@@ -366,33 +377,59 @@ export function VotingSection({ sel, onPatch }: SectionProps) {
   const preset = options && VOTING_PRESETS.find((p) => sameOptions(p.options, options));
   const setOptions = (next: readonly string[]) => {
     const entries = votings.flatMap((v) =>
-      sameOptions(v.options ?? [], next)
-        ? []
-        : [{ id: v.id, patch: newRoundPatch(v, { options: [...next] }) }]
+      sameOptions(v.options ?? [], next) ? [] : [{ id: v.id, patch: voteOptionsPatch(v, next) }]
     );
     if (entries.length > 0) onPatch(entries);
     setOpen(false);
   };
+  const kinds = new Set(votings.map((v) => voteKindOf(v.options ?? [])));
+  const kind = kinds.size === 1 ? Array.from(kinds)[0] : null;
   const body = (
     <>
-      <PresetRow label="Voting scale">
-        {VOTING_PRESETS.map((p) => (
-          <ToggleButton
-            key={p.name}
-            label={p.name}
-            title={p.hint}
-            pressed={preset === p}
-            onClick={() => setOptions(p.options)}
-          >
-            {p.label}
-          </ToggleButton>
-        ))}
-      </PresetRow>
-      <VoteOptionsField options={options} onOptions={setOptions} escaped={escaped} />
+      <Segmented
+        label="Kind of vote"
+        options={VOTE_KIND_OPTIONS}
+        value={kind}
+        onChange={(to) => {
+          const entries = votings.flatMap((v) => {
+            const patch = voteKindPatch(v, to);
+            return patch ? [{ id: v.id, patch }] : [];
+          });
+          if (entries.length > 0) onPatch(entries);
+        }}
+      />
+      {(kind === "estimate" || kind === null) && (
+        <PresetRow label="Voting scale">
+          {VOTING_PRESETS.map((p) => (
+            <ToggleButton
+              key={p.name}
+              label={p.name}
+              title={p.hint}
+              pressed={preset === p}
+              onClick={() => setOptions(p.options)}
+            >
+              {p.label}
+            </ToggleButton>
+          ))}
+        </PresetRow>
+      )}
+      {kind === "choice" && options !== null ? (
+        <VoteLinesField options={options} onOptions={setOptions} escaped={escaped} />
+      ) : kind === "yesNo" ? null : (
+        <VoteOptionsField options={options} onOptions={setOptions} escaped={escaped} />
+      )}
     </>
   );
   if (sheet) return body;
-  const name = options === null ? "Mixed" : preset ? preset.label : "Custom";
+  const scale = kind === null || kind === "estimate";
+  const name = !scale
+    ? voteKind(kind).label
+    : options === null
+      ? "Mixed"
+      : preset
+        ? preset.label
+        : "Custom";
+  const what = scale ? "Voting scale" : "Vote";
   return (
     <BarPopover
       label="Voting scale"
@@ -409,11 +446,8 @@ export function VotingSection({ sel, onPatch }: SectionProps) {
       trigger={
         // Named by what it shows ("Fib"), so a voice command finds it; the
         // preset's full name in its title.
-        <ChipButton
-          label={`Voting scale: ${name}`}
-          title={`Voting scale: ${preset ? preset.name : name}`}
-        >
-          <span className="font-mono">{name}</span>
+        <ChipButton label={`${what}: ${name}`} title={`${what}: ${preset ? preset.name : name}`}>
+          <span className={scale ? "font-mono" : undefined}>{name}</span>
         </ChipButton>
       }
     >
@@ -479,6 +513,61 @@ function VoteOptionsField({
     />
   );
 }
+
+/**
+ * A pick-one's options, one a line, as they may have commas in them. Set
+ * as the field is left, or with Ctrl/Cmd+Enter; Escape, or nothing in it,
+ * puts back what the vote has.
+ */
+function VoteLinesField({
+  options,
+  onOptions,
+  escaped,
+}: {
+  options: readonly string[];
+  onOptions: (options: readonly string[]) => void;
+  escaped?: MutableRefObject<boolean>;
+}) {
+  const shown = options.join("\n");
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => setDraft(shown), [shown]);
+  const commit = () => {
+    if (escaped?.current) {
+      escaped.current = false;
+      setDraft(shown);
+      return;
+    }
+    const next = parseVoteOptions(draft, "line");
+    if (next.length === 0 || sameOptions(next, options)) setDraft(shown);
+    else onOptions(next);
+  };
+  return (
+    <label className="flex w-full flex-col gap-1 text-xs text-sub">
+      Options, one a line
+      <textarea
+        aria-label="Vote options, one a line"
+        rows={Math.min(8, Math.max(3, options.length + 1))}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            commit();
+          } else if (e.key === "Escape") setDraft(shown);
+        }}
+        onBlur={commit}
+        className="w-full resize-y rounded border border-border bg-surface-deep px-2 py-1.5 text-sm text-text focus:border-accent focus:outline-none"
+      />
+    </label>
+  );
+}
+
+const VOTE_KIND_OPTIONS: readonly SegmentedOption<VoteKind>[] = VOTE_KINDS.map((k) => ({
+  value: k.id,
+  label: k.label,
+  name: k.label,
+  title: k.hint,
+}));
 
 /** Kanban column-count presets (Phase 26). */
 const KANBAN_PRESETS: { count: number; hint: string; columns: string[]; labels: string[] }[] = [

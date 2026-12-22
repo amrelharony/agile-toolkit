@@ -1026,12 +1026,12 @@ describe("votes and timers", () => {
     expect(state().selection).toEqual([]);
   });
 
-  it("has 44 px buttons to a finger, its 32 px minimum in a class a coarse pointer's can win over", () => {
+  it("has 44 px buttons to a finger, its 36 px minimum in a class a coarse pointer's can win over", () => {
     renderBoard();
     const option = screen.getByRole("button", { name: "Vote 3" });
-    expect(option).toHaveClass("min-touch-coarse", "min-w-8");
+    expect(option).toHaveClass("min-touch-coarse", "min-w-9");
     expect(option.style.minWidth).toBe("");
-    expect(option.style.height).toBe("32px");
+    expect(option.style.height).toBe("36px");
     // A round runs Reveal, then New round (PR 11): no Hide or Reset now.
     for (const name of ["Vote 3", "Reveal votes", "Start timer", "Reset timer"]) {
       const button = screen.getByRole("button", { name });

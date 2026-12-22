@@ -80,6 +80,8 @@ export type BoardSheetId =
  *    whose next drag leaves what it holds where it is (a finger's Alt-
  *    drag), once. The status slot says so with a Cancel; the drag that
  *    moves it uses it up, and so does the frame leaving the selection.
+ *  - `voteSetupId` — the vote just placed here, which asks what kind it
+ *    is (objects/voting-object) until one is picked or it's left.
  *  - `dockColumn` — the compact board's dock stands as a column down its
  *    side (use-board-bottom-row: the board is wider than it is tall).
  *    Sheets then open as side sheets beside it, whatever the screen's
@@ -96,6 +98,7 @@ interface BoardChromeState {
   cardDetailId: string | null;
   findOpen: boolean;
   frameAloneId: string | null;
+  voteSetupId: string | null;
   dockColumn: boolean;
   setSelectMore: (v: boolean) => void;
   setKeepToolLocked: (v: boolean) => void;
@@ -111,6 +114,7 @@ interface BoardChromeState {
   openCardDetail: (cardId: string | null) => void;
   setFindOpen: (open: boolean) => void;
   setFrameAloneId: (id: string | null) => void;
+  setVoteSetupId: (id: string | null) => void;
   setDockColumn: (column: boolean) => void;
 }
 
@@ -129,6 +133,7 @@ export const useBoardChromeStore = create<BoardChromeState>()((set, get) => ({
   ...NO_SHEET,
   findOpen: false,
   frameAloneId: null,
+  voteSetupId: null,
   dockColumn: false,
   setSelectMore: (v) => set({ selectMore: v }),
   setKeepToolLocked: (v) => set({ keepToolLocked: v }),
@@ -168,6 +173,9 @@ export const useBoardChromeStore = create<BoardChromeState>()((set, get) => ({
   },
   setFindOpen: (open) => {
     if (get().findOpen !== open) set({ findOpen: open });
+  },
+  setVoteSetupId: (id) => {
+    if (get().voteSetupId !== id) set({ voteSetupId: id });
   },
   setFrameAloneId: (id) => {
     if (get().frameAloneId !== id) set({ frameAloneId: id });
