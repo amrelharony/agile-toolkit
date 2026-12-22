@@ -14,6 +14,22 @@ export function contentRects(objects: readonly (Rect & { type?: string })[]): Re
   return objects.filter((o) => o.type !== "connector").map(normalizedRect);
 }
 
+const NOT_SPACED: ReadonlySet<WhiteboardObject["type"]> = new Set<WhiteboardObject["type"]>([
+  "connector",
+  "line",
+  "arrow",
+  "freehand",
+  "frame",
+]);
+
+/**
+ * The boxes a drag is spaced out with: not the lines between them, ink, or
+ * the frame round them.
+ */
+export function spacedRects(objects: readonly WhiteboardObject[]): Rect[] {
+  return objects.filter((o) => !NOT_SPACED.has(o.type)).map(normalizedRect);
+}
+
 /**
  * The box the selection's outline, handles and bars go by: what the
  * selected objects themselves take, or, for connectors alone, what they

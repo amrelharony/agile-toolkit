@@ -9,7 +9,12 @@ import {
   type MutableRefObject,
 } from "react";
 import { panBy } from "@/lib/whiteboard/canvas-transform";
-import { boundingBoxOfFlatPoints, pointInRect, rectFromCorners } from "@/lib/geometry/bbox";
+import {
+  boundingBoxOfFlatPoints,
+  pointInRect,
+  rectFromCorners,
+  type Rect,
+} from "@/lib/geometry/bbox";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
 import { inkOnLight } from "@/lib/whiteboard/paper-ink";
 import type { Camera, Vec2 } from "@/lib/geometry/bbox";
@@ -105,7 +110,8 @@ import {
 } from "../lib/create-object";
 import { shapeSize } from "../lib/more-shapes";
 import { lineEndAt, straightened, withLineEnd } from "../lib/line-ends";
-import { contentRects } from "../lib/selection-box";
+import { contentRects, spacedRects } from "../lib/selection-box";
+import { snapToSpacing } from "@/lib/whiteboard/spacing";
 import { clickedTextBox } from "../lib/text-width";
 import { startCommentThread } from "../lib/comment-drafts";
 import { beginTouchEdit } from "./use-edit-on-touch";
@@ -153,6 +159,9 @@ function connectorPressStands(cp: ConnectorPress): boolean {
     s.pendingConnectorFromId === (cp.dragging ? cp.fromId : cp.before)
   );
 }
+
+/** The widest gap a drag is evenly spaced by, on screen. */
+const SPACING_MAX_PX = 400;
 
 /** Ctrl or Cmd held: a line's end goes where it's put and sticks to nothing. */
 const letsGo = (e: { ctrlKey: boolean; metaKey: boolean }) => e.ctrlKey || e.metaKey;
@@ -495,6 +504,8 @@ export function useCanvasPointerMachine(params: {
   const drawingPointerRef = useRef<string | null>(null);
   // Snap candidate index built at drag-start.
   const dragSnapIndexRef = useRef<SpatialIndex | null>(null);
+  // What the drag is spaced out with, gathered on its first move.
+  const spacedRef = useRef<{ drag: DragState["initialRects"]; rects: Rect[] } | null>(null);
   // Lasso fast-path: per-pointer-move append into a ref (no re-render),
   // rAF coalesces visual update + hit-test to ≤60 Hz.
   const lassoPointsRef = useRef<number[] | null>(null);
@@ -1425,8 +1436,24 @@ export function useCanvasPointerMachine(params: {
           others,
           zoomAdjustedTol
         );
-        dx += snappedRect.x - proposedUnion.x;
-        dy += snappedRect.y - proposedUnion.y;
+        // Then evenly spaced with its neighbours, where no edge holds it.
+        if (spacedRef.current?.drag !== drag.initialRects) {
+          spacedRef.current = {
+            drag: drag.initialRects,
+            rects: spacedRects(objects.filter((o) => !drag.initialRects[o.id])),
+          };
+        }
+        const spaced = snapToSpacing(snappedRect, spacedRef.current.rects, {
+          tol: zoomAdjustedTol,
+          maxGap: SPACING_MAX_PX / (camera.zoom || 1),
+          held: {
+            x: guides.some((g) => g.orientation === "vertical"),
+            y: guides.some((g) => g.orientation === "horizontal"),
+          },
+        });
+        guides.push(...spaced.guides);
+        dx += spaced.rect.x - proposedUnion.x;
+        dy += spaced.rect.y - proposedUnion.y;
         if (guides.length > 0 || (dragGuidesRef.current?.length ?? 0) > 0) setDragGuides(guides);
       } else if ((dragGuidesRef.current?.length ?? 0) > 0) {
         setDragGuides([]);
