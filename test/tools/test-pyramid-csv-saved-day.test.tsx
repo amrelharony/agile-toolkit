@@ -10,7 +10,8 @@ import type { TestPyramid } from "@/lib/stores/workspace-types";
 /**
  * Audit V3 E11: the CSV holds the current counts only (the snapshots are
  * in the JSON and the Markdown), and didn't say when they were saved. It
- * now has a "Counts last saved" column.
+ * now has a "Last saved" column, the page's words: Save minutes stamps
+ * the day too, so "Counts last saved" could name a day the counts weren't.
  */
 
 type Csv = { headers: string[]; rows: (string | number)[][] };
@@ -50,7 +51,7 @@ beforeEach(() => {
 });
 
 describe("Test Pyramid: the CSV says when its counts were saved (E11)", () => {
-  it("adds a Counts last saved column to each layer's row", () => {
+  it("adds a Last saved column to each layer's row", () => {
     seed({
       id: TEST_PYRAMID_ID,
       unit: 80,
@@ -61,7 +62,8 @@ describe("Test Pyramid: the CSV says when its counts were saved (E11)", () => {
     });
     renderPage();
     const csv = exported.last!.csvData!;
-    const col = csv.headers.indexOf("Counts last saved");
+    expect(csv.headers).not.toContain("Counts last saved");
+    const col = csv.headers.indexOf("Last saved");
     expect(col).toBeGreaterThan(-1);
     expect(csv.rows).toHaveLength(3);
     expect(csv.rows.map((r) => r[col])).toEqual(["2026-12-10", "2026-12-10", "2026-12-10"]);
@@ -71,6 +73,6 @@ describe("Test Pyramid: the CSV says when its counts were saved (E11)", () => {
     seed({ id: TEST_PYRAMID_ID, unit: 80, integration: 15, e2e: 5 });
     renderPage();
     const csv = exported.last!.csvData!;
-    expect(csv.rows.map((r) => r[csv.headers.indexOf("Counts last saved")])).toEqual(["", "", ""]);
+    expect(csv.rows.map((r) => r[csv.headers.indexOf("Last saved")])).toEqual(["", "", ""]);
   });
 });

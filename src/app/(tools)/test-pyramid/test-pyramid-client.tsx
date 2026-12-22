@@ -327,15 +327,9 @@ export function TestPyramidClient() {
 
   const csvData = {
     // The current counts only (the snapshots are in the JSON and the
-    // Markdown), so each row says when they were saved.
-    headers: [
-      "Layer",
-      "Tests",
-      "Share of tests (%)",
-      "Relative run cost",
-      "Minutes",
-      "Counts last saved",
-    ],
+    // Markdown), so each row says when the pyramid was last saved, as
+    // the page does: Save minutes stamps the day too.
+    headers: ["Layer", "Tests", "Share of tests (%)", "Relative run cost", "Minutes", "Last saved"],
     rows: doc
       ? TEST_LAYERS.map((l) => [
           TEST_LAYER_LABEL[l],
