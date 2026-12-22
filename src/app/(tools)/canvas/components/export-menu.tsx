@@ -17,6 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { preloadImageExport } from "@/lib/whiteboard/export";
 
 export type BoardExportFormat = "png" | "svg" | "jpg" | "pdf" | "csv" | "pptx" | "json";
 
@@ -55,7 +56,11 @@ export const BOARD_EXPORT_FORMATS: readonly BoardExportOption[] = [
  */
 export function ExportMenu({ onExport }: { onExport: (format: BoardExportFormat) => void }) {
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (open) preloadImageExport();
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"

@@ -33,6 +33,7 @@ vi.mock("@/lib/whiteboard/export", () => ({
   exportPdf: vi.fn(),
   exportCsv: vi.fn(),
   exportPptx: vi.fn(),
+  preloadImageExport: vi.fn(),
 }));
 vi.mock("@/app/(tools)/canvas/components/whiteboard-canvas", () => ({
   WhiteboardCanvas: () => <div data-testid="whiteboard" />,
@@ -57,7 +58,7 @@ vi.mock("@/app/(tools)/canvas/components/voice-input-button", () => ({
 
 import { CanvasClient } from "@/app/(tools)/canvas/canvas-client";
 import { BOARD_EXPORT_FORMATS, ExportMenu } from "@/app/(tools)/canvas/components/export-menu";
-import { exportJson, exportSvg } from "@/lib/whiteboard/export";
+import { exportJson, exportSvg, preloadImageExport } from "@/lib/whiteboard/export";
 import { defaultCanvasShortcuts, makeShortcutHandler } from "@/lib/whiteboard/keyboard";
 
 beforeAll(() => {
@@ -70,6 +71,7 @@ afterEach(() => {
   cleanup();
   vi.mocked(exportSvg).mockClear();
   vi.mocked(exportJson).mockClear();
+  vi.mocked(preloadImageExport).mockClear();
 });
 
 /** A press as Radix reads it (a click alone doesn't open its menus). */
@@ -102,6 +104,16 @@ describe("ExportMenu", () => {
       "pptx",
       "json",
     ]);
+  });
+
+  it("starts fetching the image library as it opens, not before", () => {
+    // "PDF (print)" opens its window after the capture: a library still
+    // downloading then would give a popup blocker a late window to refuse.
+    render(<ExportMenu onExport={() => {}} />);
+    expect(preloadImageExport).not.toHaveBeenCalled();
+    press(trigger());
+    expect(menu()).not.toBeNull();
+    expect(preloadImageExport).toHaveBeenCalledTimes(1);
   });
 
   it("exports the picked format and closes, focus back on the button", async () => {

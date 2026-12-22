@@ -24,6 +24,16 @@ import { routeConnector, arrowheadPoints } from "@/lib/geometry/path-routing";
 import { flatPointsToPath } from "@/lib/whiteboard/freehand";
 
 /**
+ * Starts fetching the image library as an Export menu opens, so a format's
+ * click doesn't wait for it: "PDF (print)" opens its window only after the
+ * capture, and a popup blocker refuses a window opened long after the click.
+ * A library that can't load fails the export itself, not this.
+ */
+export function preloadImageExport(): void {
+  void import("html-to-image").catch(() => undefined);
+}
+
+/**
  * Escape a user-controlled string for safe interpolation into HTML markup
  * (NOT XML/SVG — see `escapeXml` for that). Maps the five HTML-significant
  * characters to entity references. Used by `exportPdf` and `exportPptx`

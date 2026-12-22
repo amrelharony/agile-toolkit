@@ -19,6 +19,12 @@ vi.mock("@/components/history/tool-history-drawer", () => ({ ToolHistoryDrawer: 
 vi.mock("@/app/(tools)/canvas/components/board-about", () => ({
   BoardAbout: () => <p>About the canvas</p>,
 }));
+// Opening Export starts fetching the image library (lib/whiteboard/export).
+const preload = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/whiteboard/export", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/whiteboard/export")>()),
+  preloadImageExport: preload,
+}));
 const edit = vi.hoisted(() => ({ importImages: vi.fn() }));
 vi.mock("@/app/(tools)/canvas/hooks/use-canvas-shortcuts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/(tools)/canvas/hooks/use-canvas-shortcuts")>()),
@@ -147,6 +153,17 @@ describe("BoardMenuSheet", () => {
       window.matchMedia = realMatchMedia;
       useBoardChromeStore.setState({ sheet: null });
     }
+  });
+
+  it("starts fetching the image library as Export opens, like the desktop menu", async () => {
+    preload.mockClear();
+    sheet("editor");
+    expect(preload).not.toHaveBeenCalled();
+    const summary = screen
+      .getAllByText("Export", { selector: "summary span" })[0]
+      .closest("summary");
+    fireEvent.click(summary!);
+    await waitFor(() => expect(preload).toHaveBeenCalledTimes(1));
   });
 
   it("offers exactly the desktop Export menu's formats", () => {
