@@ -123,13 +123,17 @@ export function weeklyMinutes(a: Pick<MeetingAudit, "attendees" | "minutes" | "c
   return people * minutes * perWeek;
 }
 
-/** How often, as the cost multiplies it: a daily meeting meets on the 5 working days. */
+/**
+ * How often, as the cost multiplies it: a daily meeting meets on the 5
+ * working days; a monthly or quarterly one is spread over the year's 52
+ * weeks, so the working adds up to the total a week beside it.
+ */
 const CADENCE_TIMES: Readonly<Record<MeetingCadence, string>> = {
   daily: "5 days a week",
   weekly: "1 a week",
   fortnightly: "1 every two weeks",
-  monthly: "12 a year",
-  quarterly: "4 a year",
+  monthly: "12 a year ÷ 52 weeks",
+  quarterly: "4 a year ÷ 52 weeks",
 };
 
 /** The cost's working: "8 people × 15 min × 5 days a week". */

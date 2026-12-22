@@ -94,10 +94,10 @@ describe("Meeting Audit: a dropped meeting and the working week", () => {
       "7 people × 120 min × 1 every two weeks"
     );
     expect(costWorking({ cadence: "monthly", minutes: 60, attendees: 13 })).toBe(
-      "13 people × 60 min × 12 a year"
+      "13 people × 60 min × 12 a year ÷ 52 weeks"
     );
     expect(costWorking({ cadence: "quarterly", minutes: 240, attendees: 13 })).toBe(
-      "13 people × 240 min × 4 a year"
+      "13 people × 240 min × 4 a year ÷ 52 weeks"
     );
   });
 
