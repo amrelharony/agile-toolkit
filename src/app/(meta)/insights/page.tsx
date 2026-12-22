@@ -13,6 +13,7 @@ import { tools as ALL_TOOLS } from "@/lib/constants/tools";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { generateHistoryInsightPrompts } from "@/lib/ai-prompts/history-insights";
 import { useAuth } from "@/lib/auth/auth-provider";
+import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { cn } from "@/lib/utils";
 import { lightbulbArt } from "@/lib/ink/drawings/pages/lightbulb";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -37,17 +38,18 @@ function generateDayKeys(daysBack: number): string[] {
 }
 
 export default function InsightsPage() {
-  const { profile, status } = useAuth();
+  const { profile } = useAuth();
+  const { isOwner, visitor } = useOwnerState();
   const { events } = useHistory({ limit: 5000 });
   // A signed-in owner's history syncs from every browser on the account
-  // (HistorySyncProvider); a visitor's stays in this one. Said once the
-  // session is known, as the empty state does.
-  const where =
-    status === "authenticated"
-      ? " on your account, from every browser you've signed in on"
-      : status === "loading"
-        ? ""
-        : " in this browser";
+  // (HistorySyncProvider); a visitor's stays in this one. While auth is
+  // loading, or an owner's session awaits its re-check (and may already
+  // hold events from other browsers), it names neither.
+  const where = isOwner
+    ? " on your account, from every browser you've signed in on"
+    : visitor
+      ? " in this browser"
+      : "";
 
   const stats = useMemo(() => {
     const total = events.length;
@@ -145,7 +147,7 @@ export default function InsightsPage() {
       </div>
 
       {events.length === 0 ? (
-        <EmptyState visitor={status !== "authenticated" && status !== "loading"} />
+        <EmptyState visitor={visitor} />
       ) : (
         <>
           {/* KPI cards.

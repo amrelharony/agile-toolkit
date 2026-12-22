@@ -10,19 +10,25 @@ import type { HistoryEvent } from "@/lib/history/types";
  */
 
 const history = vi.hoisted(() => ({ events: [] as unknown[] }));
-const auth = vi.hoisted(() => ({ status: "unauthenticated" }));
+const auth = vi.hoisted(() => ({
+  status: "anonymous",
+  user: null as { id: string } | null,
+  error: null as string | null,
+}));
 vi.mock("@/lib/history/use-history", () => ({
   useHistory: () => ({ events: history.events }),
 }));
-vi.mock("@/lib/auth/auth-provider", () => ({
-  useAuth: () => ({ profile: null, status: auth.status }),
-}));
+vi.mock("@/lib/auth/auth-provider", () => {
+  const read = () => ({ profile: null, status: auth.status, user: auth.user, error: auth.error });
+  return { useAuth: read, useAuthOptional: read };
+});
 vi.mock("@/components/shared/ai-prompt-generator", () => ({
   AiPromptGenerator: () => null,
 }));
 
 import InsightsPage from "@/app/(meta)/insights/page";
 import { generateHistoryInsightPrompts } from "@/lib/ai-prompts/history-insights";
+import { OWNER_UNVERIFIED } from "@/lib/auth/owner-check";
 import { todayLocalISO } from "@/lib/utils/formatters";
 
 const zone = process.env.TZ;
@@ -37,7 +43,9 @@ beforeAll(() => {
 
 beforeEach(() => {
   history.events = [];
-  auth.status = "unauthenticated";
+  auth.status = "anonymous";
+  auth.user = null;
+  auth.error = null;
 });
 
 afterEach(() => {
@@ -56,10 +64,14 @@ const event = (occurredAt: string): HistoryEvent =>
     payload: {},
   }) as unknown as HistoryEvent;
 
+const NEITHER =
+  "What you've done across the tools, counted by day in your time zone. It counts actions, not performance.";
+
 describe("My activity", () => {
   // S13 review: a signed-in owner's history is pulled from every browser on the account.
   it("tells a signed-in owner it counts their account's actions from every browser", () => {
     auth.status = "authenticated";
+    auth.user = { id: "owner-1" };
     history.events = [event(new Date().toISOString())];
     render(<InsightsPage />);
     expect(
@@ -69,6 +81,28 @@ describe("My activity", () => {
     ).toBeInTheDocument();
   });
 
+  // S13 re-check: an owner awaiting the owner re-check may hold events synced
+  // from other browsers, so "in this browser" would be wrong; so would the account.
+  it("names neither this browser nor the account while the owner check is unanswered", () => {
+    auth.status = "error";
+    auth.error = OWNER_UNVERIFIED;
+    history.events = [event(new Date().toISOString())];
+    render(<InsightsPage />);
+    expect(screen.getByText(NEITHER)).toBeInTheDocument();
+    cleanup();
+    // Nor does the empty state call it this browser's only.
+    history.events = [];
+    render(<InsightsPage />);
+    expect(screen.queryByText(/saved in this browser only/)).toBeNull();
+  });
+
+  it("names neither while the session is loading", () => {
+    auth.status = "loading";
+    history.events = [event(new Date().toISOString())];
+    render(<InsightsPage />);
+    expect(screen.getByText(NEITHER)).toBeInTheDocument();
+  });
+
   it("says it counts this browser's actions, not performance", () => {
     history.events = [event(new Date().toISOString())];
     render(<InsightsPage />);
@@ -76,6 +110,12 @@ describe("My activity", () => {
       screen.getByText(
         "What you've done across the tools in this browser, counted by day in your time zone. It counts actions, not performance."
       )
+    ).toBeInTheDocument();
+    cleanup();
+    history.events = [];
+    render(<InsightsPage />);
+    expect(
+      screen.getByText("Your history and insights are saved in this browser only.")
     ).toBeInTheDocument();
   });
 
