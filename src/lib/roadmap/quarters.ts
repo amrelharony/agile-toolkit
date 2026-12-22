@@ -23,11 +23,12 @@ const MAX_YEARS_BACK = 20;
  * The quarter's index, or 0 when it isn't a "YYYY Qn" (or "YYYY-Qn") between
  * 1900 and 2200. The year may also follow the quarter, "Qn YYYY": the OKR
  * intent wrote that form before Phase 8, and people type it. The year-first
- * reading wins when a string holds both.
+ * reading wins when a string holds both. A year or quarter with more digits
+ * ("2026 Q14", "12026 Q3") is refused, not read as the part that fits.
  */
 export function quarterIndex(q: string | null | undefined): number {
   if (typeof q !== "string") return 0;
-  const yearFirst = q.match(/(\d{4})[\s-]*Q([1-4])/i);
+  const yearFirst = q.match(/(?<!\d)(\d{4})[\s-]*Q([1-4])(?!\d)/i);
   const quarterFirst = yearFirst ? null : q.match(/Q([1-4])[\s-]*(\d{4})(?!\d)/i);
   const year = yearFirst ? yearFirst[1] : quarterFirst?.[2];
   const quarter = yearFirst ? yearFirst[2] : quarterFirst?.[1];
@@ -52,8 +53,8 @@ export function dashQuarter(index: number): string {
 
 /**
  * Whether `q` is exactly a dash quarter ("2026-Q3") with a year from 1900 to
- * 2200. Stricter than `quarterIndex`, which also reads "2026-Q10" as Q1: a
- * store that sorts its quarters as text needs the exact form.
+ * 2200. Stricter than `quarterIndex`, which also finds a quarter inside other
+ * text ("FY2026-Q3"): a store that sorts its quarters as text needs the exact form.
  */
 export function isDashQuarter(q: unknown): q is string {
   return typeof q === "string" && /^\d{4}-Q[1-4]$/.test(q) && quarterIndex(q) !== 0;
