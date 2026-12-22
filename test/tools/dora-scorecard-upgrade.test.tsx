@@ -697,9 +697,9 @@ describe("verdict and export", () => {
       }));
     expect(analyseDora(rows(5))).toMatchObject({ trends: null, control: null, shifts: null });
     const six = analyseDora(rows(6));
-    // The shared test confirms a trend from 10 points only; below, it says which way it leans.
+    // Six quarters that only rose: 2 orders in 720.
     expect(six.trends?.[0].text).toMatch(
-      /^Deploy frequency: no confirmed trend \(p = .*\), leaning up; the test confirms a trend from 10 quarters\.$/
+      /^Deploy frequency: rising \(p = 0\.003\).*the better direction\.$/
     );
     expect(six.trends?.[2].text).toMatch(
       /^Change failure rate: no confirmed trend \(p = 1\.000\)\.$/
