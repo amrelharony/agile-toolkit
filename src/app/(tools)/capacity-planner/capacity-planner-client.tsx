@@ -58,6 +58,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import {
   CAPACITY_PLAN_ID,
+  appliedDaysOff,
   capacityPlanIdFor,
   effectiveHours,
   planCapacity,
@@ -626,6 +627,8 @@ function PlanEditor({
     [summary]
   );
   const hoursOf = (m: CapacityMember) => hoursById.get(m.id) ?? 0;
+  // The days off the hours take: none past the end of a sprint shortened under them.
+  const daysOffOf = (m: CapacityMember) => appliedDaysOff(m, config);
   const fullMemberHours = effectiveHours({ availability: 100, daysOff: 0 }, config);
   // A sprint's commitment is the one Sprint Planning records on the sprint.
   const committed = sprint ? committedPoints(sprint) : null;
@@ -640,7 +643,7 @@ function PlanEditor({
         m.role || "(no role)",
         m.description ?? "",
         m.availability,
-        m.daysOff,
+        appliedDaysOff(m, counted.config),
         hoursById.get(m.id) ?? 0,
       ]),
     }),
@@ -656,7 +659,7 @@ function PlanEditor({
         role: m.role || "(no role)",
         description: m.description,
         availability: m.availability,
-        daysOff: m.daysOff,
+        daysOff: appliedDaysOff(m, counted.config),
         effectiveHours: hoursById.get(m.id) ?? 0,
       })),
       totalCapacityHours: summary.totalHours,
@@ -670,10 +673,10 @@ function PlanEditor({
         sprint ? `Sprint Capacity Planner — ${sprint.name}` : "Sprint Capacity Planner",
         `Sprint: ${config.sprintDays} days | Ceremony: ${config.ceremonyOverhead}% | Focus: ${config.focusFactor} | Hours/day: ${config.hoursPerDay}`,
         "",
-        ...counted.members.map(
-          (m) =>
-            `${m.name || "(unnamed)"} (${m.role || "N/A"}) - ${m.availability}% avail, ${m.daysOff} days off => ${hoursById.get(m.id) ?? 0}h`
-        ),
+        ...counted.members.map((m) => {
+          const off = appliedDaysOff(m, counted.config);
+          return `${m.name || "(unnamed)"} (${m.role || "N/A"}) - ${m.availability}% avail, ${fmt(off)} ${off === 1 ? "day" : "days"} off => ${hoursById.get(m.id) ?? 0}h`;
+        }),
         "",
         `Total Capacity: ${summary.totalHours} hours`,
       ].join("\n"),
@@ -695,8 +698,12 @@ function PlanEditor({
   );
 
   const promptConfig = useMemo(
-    () => ({ toolName: "Capacity Planner", prompts: generateCapacityPrompts({ members, config }) }),
-    [members, config]
+    // The counted plan, as the cards and exports read it.
+    () => ({
+      toolName: "Capacity Planner",
+      prompts: generateCapacityPrompts({ members: counted.members, config: counted.config }),
+    }),
+    [counted]
   );
 
   // Team Members and the per-person breakdown: after the settings, or first
@@ -789,6 +796,7 @@ function PlanEditor({
               .filter((m) => m.name)
               .map((m) => {
                 const hours = hoursOf(m);
+                const off = daysOffOf(m);
                 // Share of what a fully available person with no days off gets.
                 const pct = fullMemberHours > 0 ? (hours / fullMemberHours) * 100 : 0;
                 return (
@@ -824,7 +832,7 @@ function PlanEditor({
                       <div className="mt-1.5 flex items-center justify-between text-xs text-sub">
                         <span>{m.availability}% avail</span>
                         <span>
-                          {m.daysOff} day{m.daysOff !== 1 ? "s" : ""} off
+                          {fmt(off)} day{off !== 1 ? "s" : ""} off
                         </span>
                       </div>
                     </CardContent>
@@ -869,7 +877,7 @@ function PlanEditor({
           <SummaryCard
             label="Total Days Off"
             value={fmt(summary.totalDaysOff)}
-            unit="days"
+            unit={summary.totalDaysOff === 1 ? "day" : "days"}
             icon={Clock}
           />
         </div>

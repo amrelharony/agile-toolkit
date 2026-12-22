@@ -84,7 +84,7 @@ export function sprintDayLine(sprint: Sprint, today: string): string {
 }
 
 /** "5 Oct – 15 Oct 2026", or null when the dates can't be placed. */
-export function sprintDates(sprint: Sprint): string | null {
+export function sprintDates(sprint: Pick<Sprint, "startDate" | "endDate">): string | null {
   if (hasSyntheticDates(sprint)) return null;
   const parse = (iso: string) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);

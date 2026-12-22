@@ -756,8 +756,9 @@ describe("Sprint Planning page", () => {
     expect(story("b2")?.sprintId).toBeUndefined();
     const [label, opts] = toastSpy.mock.calls.at(-1)!;
     expect(label).toBe("1 story added to Sprint 2");
+    // The team checks readiness (Pay with a saved card was refined): say which aren't (T007).
     expect(opts.description).toBe(
-      "5 points, highest priority first. Too big for the points left: “Apple Pay” (13). Not estimated: “Fraud checks”."
+      "5 points, highest priority first. Not refined yet: “Remove a saved card”. Too big for the points left: “Apple Pay” (13). Not estimated: “Fraud checks”."
     );
   });
 

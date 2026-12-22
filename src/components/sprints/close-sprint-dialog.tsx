@@ -427,7 +427,7 @@ export function CloseSprintDialog({
   };
 
   const carryError = form.errors.carry;
-  const createdDates = created ? sprintDates({ ...created, id: "" }) : null;
+  const createdDates = created ? sprintDates(created) : null;
   const options: { value: CarryOverTarget; label: string; detail: string }[] = [
     next
       ? {

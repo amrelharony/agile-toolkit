@@ -54,6 +54,7 @@ import {
   churnPoints,
   followThroughText,
   normalizeWindow,
+  pointsASprint,
   retroFollowThrough,
   sayDoChartText,
   sayDoPoints,
@@ -481,7 +482,7 @@ export function SprintMetricsClient() {
                 <dd className="text-text">
                   {summary.carryOver.meanPoints === null
                     ? "Not enough sprints say yet"
-                    : `${summary.carryOver.meanPoints} points a sprint`}
+                    : pointsASprint(summary.carryOver.meanPoints)}
                 </dd>
               </div>
               <div>

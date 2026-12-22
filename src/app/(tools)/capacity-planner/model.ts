@@ -29,6 +29,7 @@ import type {
   Sprint,
 } from "@/lib/stores/workspace-types";
 import {
+  appliedDaysOff,
   capacityPlanIdFor,
   normalHours,
   planCapacity,
@@ -367,7 +368,7 @@ export function hoursBreakdown(plan: Pick<CapacityPlan, "members" | "config">): 
   let away = 0;
   let events = 0;
   for (const m of plan.members) {
-    const offDays = Math.min(Math.max(m.daysOff, 0), Math.max(sprintDays, 0));
+    const offDays = appliedDaysOff(m, plan.config);
     const inDays = Math.max(sprintDays - offDays, 0);
     const here = inDays * hoursPerDay * (m.availability / 100);
     daysOff += offDays;
