@@ -88,7 +88,7 @@ import type { SweepGesture } from "../lib/sweep-gesture";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
-/** A finger's or a pen's press on an object with the Connector tool. */
+/** A press on an object with the Connector tool. */
 type ConnectorPress = {
   pointerId: number;
   pointerType: string;
@@ -1117,6 +1117,10 @@ export function useCanvasPointerMachine(params: {
         return;
       }
 
+      // The right button opens the board's menu as it's let go: it draws
+      // and places nothing.
+      if (e.button === 2 || isMacContextClick(e)) return;
+
       const world = clientToWorld(e.clientX, e.clientY);
 
       // ─── The Eraser and the Laser: a sweep over what's under them ────
@@ -1560,7 +1564,7 @@ export function useCanvasPointerMachine(params: {
       const prev = lastPointerRef.current;
       lastPointerRef.current = { x: e.clientX, y: e.clientY };
 
-      // ─── A connector pulled out by a finger or a pen ─────────────────
+      // ─── A connector pulled out ──────────────────────────────────────
       const cp = connectorPressRef.current;
       if (cp && e.pointerId === cp.pointerId) {
         // Cancelled (Esc, Cancel, another tool): the band goes, and the
@@ -1947,9 +1951,8 @@ export function useCanvasPointerMachine(params: {
         }
         return;
       }
-      // A finger's or a pen's press on an object with the Connector tool
-      // lifting. Pulled out, the connector ends on the object it's let go
-      // on; let go on nothing (or its source), the source stays picked
+      // A press on an object with the Connector tool lifting. Pulled out,
+      // the connector ends on the object it's let go on; let go on nothing (or its source), the source stays picked
       // for a tap on the target. A tap picks the source, or with a source
       // picked connects the two (the same object again drops it).
       const cp = connectorPressRef.current;

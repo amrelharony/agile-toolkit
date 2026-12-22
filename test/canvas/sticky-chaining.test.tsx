@@ -863,8 +863,13 @@ describe("a stray text box, then a paste or a connector", () => {
     renderBoard();
     const stray = strayText();
     act(() => state().setTool("connector"));
-    fireEvent(objectEl("s1"), pointerAt("pointerdown", "mouse", 160, 150));
-    fireEvent(objectEl("r1"), pointerAt("pointerdown", "mouse", 540, 430));
+    for (const [id, x, y] of [
+      ["s1", 160, 150],
+      ["r1", 540, 430],
+    ] as const) {
+      fireEvent(objectEl(id), pointerAt("pointerdown", "mouse", x, y));
+      fireEvent(board(), pointerAt("pointerup", "mouse", x, y));
+    }
     expect(find(stray.id)).toBeUndefined();
     const [made] = added();
     expect(made).toMatchObject({ type: "connector", fromId: "s1", toId: "r1" });

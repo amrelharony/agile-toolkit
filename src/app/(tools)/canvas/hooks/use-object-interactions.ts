@@ -16,12 +16,7 @@ import {
   type ResizeState,
   type RotationState,
 } from "../use-canvas-store";
-import {
-  drawsOverObjects,
-  isSweepTool,
-  placesOnBoard,
-  resetToolAfterUse,
-} from "../lib/tool-catalog";
+import { drawsOverObjects, isSweepTool, placesOnBoard } from "../lib/tool-catalog";
 import { frameCarry, frameMembers, isHoldingFrame, withFrameId } from "../lib/frame-membership";
 import { createGestureStep } from "../lib/gesture-step";
 import {
@@ -63,7 +58,7 @@ import {
 } from "@/lib/whiteboard/private-writing";
 import { privateFields } from "@/lib/whiteboard/object-author";
 import { isBlankText } from "../lib/fresh-edits";
-import { makeConnector, makeSticky } from "../lib/create-object";
+import { makeSticky } from "../lib/create-object";
 import { nextStickyRect } from "../lib/next-sticky";
 import { lockedHintOnce, passPressToBoard, pressPassesLocked } from "../lib/locked-background";
 import { isMacContextClick } from "../lib/secondary-click";
@@ -182,13 +177,10 @@ export function useObjectInteractions(params: {
   upsertMany: (objs: WhiteboardObject[]) => void;
   // Selection + tool
   tool: CanvasTool;
-  setTool: (t: CanvasTool) => void;
   selection: readonly string[];
   setSelection: (ids: string[]) => void;
   toggleSelection: (id: string, additive?: boolean) => void;
   // Ephemeral state
-  pendingConnectorFromId: string | null;
-  setPendingConnectorFromId: (id: string | null) => void;
   setDrag: (d: DragState | null) => void;
   setMarquee: (m: null) => void;
   setResize: (r: ResizeState | null) => void;
@@ -213,11 +205,10 @@ export function useObjectInteractions(params: {
   /** The pointer machine's touch press on the board (see above). */
   onBoardPress?: (e: React.PointerEvent, tap?: BoardTap) => void;
   /**
-   * The pointer machine's press with the Connector tool, for a finger or
-   * a pen: a tap picks, a drag pulls a connector out. A mouse's two
-   * clicks are made here, as before.
+   * The pointer machine's press with the Connector tool: a tap (or a
+   * click) picks, a drag pulls a connector out.
    */
-  onConnectorPress?: (e: React.PointerEvent, id: string) => void;
+  onConnectorPress: (e: React.PointerEvent, id: string) => void;
 }) {
   const {
     boardId,
@@ -226,12 +217,9 @@ export function useObjectInteractions(params: {
     upsert,
     upsertMany,
     tool,
-    setTool,
     selection,
     setSelection,
     toggleSelection,
-    pendingConnectorFromId,
-    setPendingConnectorFromId,
     setDrag,
     setMarquee,
     setResize,
@@ -345,6 +333,11 @@ export function useObjectInteractions(params: {
         passPressToBoard(e.nativeEvent);
         return;
       }
+      // The middle button pans over an object too, as on bare board.
+      if (e.button === 1) {
+        passPressToBoard(e.nativeEvent);
+        return;
+      }
       e.stopPropagation();
       if (isPinchFinger(e, multiTouchRef)) return;
       if (palmTook(e, onBoardPress)) return;
@@ -366,48 +359,16 @@ export function useObjectInteractions(params: {
         return;
       }
 
-      // Connector tool — two-click flow.
+      const rightButton = e.button === 2 || isMacContextClick(e);
+      // Connector tool — two clicks, or a drag from one to the other.
       if (tool === "connector") {
         const target = objectsById.get(id);
         // Acceptable connector endpoints (lib/connector-pick).
         if (!isConnectable(target)) return;
-        // A finger or a pen taps or drags (the pointer machine's press).
-        if ((e.pointerType === "touch" || e.pointerType === "pen") && onConnectorPress) {
-          onConnectorPress(e, id);
-          return;
-        }
-        if (!pendingConnectorFromId) {
-          setPendingConnectorFromId(id);
-          return;
-        }
-        if (pendingConnectorFromId === id) {
-          setPendingConnectorFromId(null);
-          return;
-        }
-        // Re-check that the pending source still exists — the user could
-        // have deleted it while it was pending (Delete works even while
-        // the connector tool is active). Without this we'd persist a
-        // connector with a dangling fromId that the renderer silently
-        // skips, leaving a phantom row in the workspace store.
-        if (!objectsById.has(pendingConnectorFromId)) {
-          setPendingConnectorFromId(null);
-          return;
-        }
-        const connector = makeConnector(
-          { boardId, z: claimNextZ(topZRef), author: canvasAuthor() },
-          { fromId: pendingConnectorFromId, toId: id }
-        );
-        const newId = connector.id;
-        // Its own undo step, as a line's or a Pen stroke's.
-        pushSnapshot();
-        upsert(connector);
-        log(CANVAS_ACTIONS.OBJECT_ADDED, { id: newId, type: "connector" });
-        setPendingConnectorFromId(null);
-        // An armed Connector (touch and pen) leaves the new one unselected:
-        // the next press picks the next source, not this connector's box.
-        if (resetToolAfterUse(setTool, { tool, pointerType: e.pointerType })) {
-          setSelection([newId]);
-        }
+        // A tap picks the source or joins the two; a drag joins what it
+        // starts on and ends on (the pointer machine's press). The right
+        // button picks nothing.
+        if (!rightButton) onConnectorPress(e, id);
         return;
       }
 
@@ -480,6 +441,10 @@ export function useObjectInteractions(params: {
         }
       }
       if (nextSelection !== selection) setSelection(nextSelection);
+      // The right button only selects, for the menu it opens as it's let
+      // go. A drag here would hold the pointer to the board, and the menu
+      // would open for the board instead of this object.
+      if (rightButton) return;
       // Start a drag (only with select tool and a non-empty selection).
       if (tool !== "select" || nextSelection.length === 0) return;
       const world = clientToWorld(e.clientX, e.clientY);
@@ -577,20 +542,13 @@ export function useObjectInteractions(params: {
       clientToWorld,
       objectsById,
       setDrag,
-      pendingConnectorFromId,
-      setPendingConnectorFromId,
-      upsert,
-      boardId,
       objects,
-      log,
-      setTool,
       pushSnapshot,
       discardSnapshot,
       upsertMany,
       readOnly,
       viewportRef,
       dragSnapIndexRef,
-      topZRef,
       multiTouchRef,
     ]
   );

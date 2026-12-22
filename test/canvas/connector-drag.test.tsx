@@ -354,14 +354,33 @@ describe("tap, then tap", () => {
   it("a mouse keeps its two clicks, and goes back to Select with the new one selected", () => {
     renderBoard({ tool: "connector" });
     press(objectEl("a"), "mouse", 150, 150);
-    expect(state().pendingConnectorFromId).toBe("a");
     lift("mouse", 150, 150);
+    expect(state().pendingConnectorFromId).toBe("a");
     press(objectEl("b"), "mouse", 450, 150);
     lift("mouse", 450, 150);
     const [made] = connectors();
     expect(made).toMatchObject({ fromId: "a", toId: "b" });
     expect(state().tool).toBe("select");
     expect(state().selection).toEqual([made.id]);
+  });
+
+  it("a mouse's drag from one to the other connects them too", () => {
+    renderBoard({ tool: "connector" });
+    press(objectEl("a"), "mouse", 150, 150);
+    move("mouse", 300, 160);
+    expect(rubberBand()).not.toBeNull();
+    move("mouse", 450, 150);
+    lift("mouse", 450, 150);
+    const [made] = connectors();
+    expect(made).toMatchObject({ fromId: "a", toId: "b" });
+    expect(state()).toMatchObject({ tool: "select", selection: [made.id] });
+  });
+
+  it("the right button picks nothing", () => {
+    renderBoard({ tool: "connector" });
+    fireEvent(objectEl("a"), pointerAt("pointerdown", "mouse", 150, 150, { button: 2 }));
+    lift("mouse", 150, 150);
+    expect(state().pendingConnectorFromId).toBeNull();
   });
 });
 
