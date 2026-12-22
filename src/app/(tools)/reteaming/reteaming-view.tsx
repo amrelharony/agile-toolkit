@@ -17,6 +17,7 @@ import Link from "@/components/motion/transition-link";
 import { CalendarCheck, Map as MapIcon, Pencil, Trash2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { SectionCard } from "@/components/shared/section-card";
+import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { cheer } from "@/lib/celebrate/cheer";
@@ -28,6 +29,7 @@ import { movesBetween } from "@/lib/org/moves";
 import { orgTeamProblems, readOrgTeams, teamByName, withPeopleMoved } from "@/lib/org/teams";
 import {
   EXAMPLE_ON_MAP,
+  NOT_IN_TEAMS,
   RETEAMING_TOOL,
   STATUS_LABELS,
   checkInDay,
@@ -149,6 +151,11 @@ export function ReteamingView({
           : moves.length === 0
             ? "Nobody moves in this change."
             : null;
+
+  /** Apply asks first, listing every move, so the map changes only once they're read. */
+  const [confirming, setConfirming] = useState(false);
+  const none = NOT_IN_TEAMS.toLowerCase();
+  const moveLines = moves.map((m) => `${m.person}: ${m.from ?? none} → ${m.to ?? none}`);
 
   const apply = () => {
     if (applyReason) return;
@@ -337,7 +344,9 @@ export function ReteamingView({
                   className="min-touch-coarse gap-1"
                   disabled={applyReason !== null}
                   aria-describedby={applyReason ? `${r.id}-apply-why` : undefined}
-                  onClick={apply}
+                  onClick={() => {
+                    if (!applyReason) setConfirming(true);
+                  }}
                 >
                   <MapIcon className="h-4 w-4" aria-hidden="true" />
                   Apply to the team map
@@ -346,6 +355,14 @@ export function ReteamingView({
                   {applyReason ??
                     `Moves ${plural(moves.length, "person", "people")} between the teams in Team Types, adding any team the map doesn't have.`}
                 </p>
+                <AlertDialog
+                  open={confirming}
+                  onOpenChange={setConfirming}
+                  title="Apply to the team map?"
+                  description={`${moveLines.join("; ")}. Undo puts every team back.`}
+                  confirmLabel="Apply to the team map"
+                  onConfirm={apply}
+                />
               </>
             )}
           </section>
