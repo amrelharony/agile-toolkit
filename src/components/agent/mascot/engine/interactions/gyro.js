@@ -85,8 +85,8 @@ function createGyro() {
     arc += (speed * dt) / 1000;
     peak = Math.max(peak, magnitude);
     count++;
-    const quick = axis === "z" && peak >= 145;
-    if (count < 4 || now - started < 50 || peak < 34 || Math.abs(arc) < (quick ? 24 : 17))
+    const quick = axis === "z" && peak >= 195;
+    if (count < 4 || now - started < 50 || peak < 85 || Math.abs(arc) < (quick ? 55 : 43))
       return null;
     const right = arc > 0;
     const gesture = quick

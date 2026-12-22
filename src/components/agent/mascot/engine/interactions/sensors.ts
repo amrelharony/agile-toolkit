@@ -610,7 +610,6 @@ export function installMotionSenses(hooks: MotionHooks): () => void {
       t < blockUntil ||
       t - lastJolt < 1300 ||
       t - lastTurn < 650 ||
-      t - lastGyro < 2600 ||
       document.hidden ||
       hooks.gyroBusy?.()
     ) {
@@ -628,7 +627,7 @@ export function installMotionSenses(hooks: MotionHooks): () => void {
       const vector = (hooks.frame.gyro ??= { x: 0, y: 0, z: 0, at: 0 });
       Object.assign(vector, gyro.vector, { at: t });
     }
-    if (motion) {
+    if (motion && t - lastGyro >= 2600) {
       lastGyro = t;
       hooks.playNow(`gyro-${motion}` as GyroReaction);
     }

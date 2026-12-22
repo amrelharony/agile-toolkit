@@ -688,7 +688,7 @@ describe("the phone's pose, at moments", () => {
     };
 
     const rate = (alpha = 0, beta = 0, gamma = 0) => {
-      for (let i = 0; i < 13; i++) {
+      for (let i = 0; i < 24; i++) {
         t += 22;
         window.dispatchEvent(
           Object.assign(new Event("devicemotion"), { rotationRate: { alpha, beta, gamma } })
@@ -703,7 +703,7 @@ describe("the phone's pose, at moments", () => {
       [0, 0, 94, "gyro-sweep-right"],
       [0, 94, 0, "gyro-pitch-forward"],
       [0, -94, 0, "gyro-pitch-back"],
-      [190, 0, 0, "gyro-twist"],
+      [220, 0, 0, "gyro-twist"],
     ] as const)("uses angular velocity %s %s %s to play %s once", (a, b, g, name) => {
       rate(a, b, g);
       rate(a, b, g);

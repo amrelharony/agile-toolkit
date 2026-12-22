@@ -460,7 +460,7 @@ describe("<MascotSprite /> with the packs", () => {
     vi.stubGlobal("DeviceMotionEvent", class {});
     const { container, images } = mountLoaded();
     const sweep = () => {
-      for (let i = 0; i < 13; i++) {
+      for (let i = 0; i < 25; i++) {
         window.dispatchEvent(
           Object.assign(new Event("devicemotion"), {
             rotationRate: { alpha: 0, beta: 0, gamma: -90 },

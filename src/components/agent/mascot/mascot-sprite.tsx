@@ -40,6 +40,7 @@ import { themed } from "@/lib/utils/theme-color";
 import { useAgentStore } from "@/lib/agent/store";
 import { useMascotStore, type MascotReaction } from "@/lib/agent/mascot/store";
 import { useSonificationStore } from "@/lib/stores/sonification-store";
+import { createBalance, paintBalance } from "./engine/balance";
 import { MASCOT_SPRITE_URL } from "./mascot-asset";
 import { FRAMES, PACK_CELL, PACK_COLUMNS, type FrameId, type PackId } from "./mascot-packs";
 import { createMascotDrone } from "./engine/audio/mascot-drone";
@@ -174,6 +175,7 @@ export default function MascotSprite({
   const swingRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
+  const rigRef = useRef<HTMLCanvasElement>(null);
   // The effect runs once, so it reads the latest props via a ref.
   const latestRef = useRef({ onLoadError, width, height, src, moveRef });
   latestRef.current = { onLoadError, width, height, src, moveRef };
@@ -199,6 +201,15 @@ export default function MascotSprite({
     let disposed = false;
     let raf = 0;
     let reaction: MascotReaction | null = null;
+    const pose = createBalance();
+    const rig = rigRef.current;
+    let visible = false;
+    const setRig = (active: boolean) => {
+      if (visible === active || !rig) return;
+      visible = active;
+      rig.hidden = !active;
+      bodyRef.current?.toggleAttribute("data-amr-balance", active);
+    };
     let reactionTimer: ReturnType<typeof setTimeout> | undefined;
     // A reaction's clip waiting for its pack: once it shows, it gets its whole length.
     let reactionClipShown = false;
@@ -603,6 +614,24 @@ export default function MascotSprite({
           ? motion.gyro
           : null;
       const roll = tilted ? motion.roll : 0;
+      const available =
+        store.feelPhone === true &&
+        !reducedMotion &&
+        !document.hidden &&
+        !isOpen &&
+        !talking &&
+        !reaction &&
+        !drag &&
+        !store.holds.some((h) => h !== "tipLeft" && h !== "tipRight" && h !== "whoa");
+      if (!available || !motion.gyro) pose.reset();
+      const strength = pose.tick(available ? lead : null, dt);
+      if (available && rig && sheet.naturalWidth === 1536 && strength > (visible ? 0.045 : 0.105)) {
+        const context = rig.getContext("2d");
+        if (context) {
+          paintBalance(context, sheet, pose, now);
+          setRig(true);
+        }
+      } else setRig(false);
       lean.target = drag ? 0 : leanFor(roll + (lead ? lead.z * 4 : 0));
       springAdvance(lean, dt);
       const leaning = Math.abs(lean.value) < 0.05 ? "" : `rotate(${lean.value.toFixed(2)}deg)`;
@@ -734,6 +763,7 @@ export default function MascotSprite({
       gestureTracker.dispose();
       unsub();
       drone.dispose();
+      setRig(false);
       loader.dispose();
       skidPx = 0;
       movedX = 0;
@@ -799,6 +829,7 @@ export default function MascotSprite({
         >
           <div ref={bodyRef} className={styles.body}>
             <div className={cn(styles.sheet, animClass(shot, take))} style={sheetStyle} />
+            <canvas ref={rigRef} hidden width={384} height={416} className={styles.rig} />
             <div
               ref={clipRef}
               className={styles.clip}

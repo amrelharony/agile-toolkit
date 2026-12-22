@@ -41,6 +41,19 @@
   transform-origin: 50% 100%;
 }
 
+.rig {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.body[data-amr-balance] > .sheet,
+.body[data-amr-balance] > .clip {
+  visibility: hidden;
+}
+
 .sheet {
   background-repeat: no-repeat;
 }
