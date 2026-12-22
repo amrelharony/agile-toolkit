@@ -20,6 +20,7 @@ import { VE_LABEL, isValueEffortQuadrant } from "@/lib/prioritization/methods/va
 import { KANO_CATEGORY_LABEL, KANO_CATEGORIES } from "@/lib/prioritization/methods/kano";
 import { COD_URGENCIES, COD_URGENCY_LABEL } from "@/lib/prioritization/methods/cost-of-delay";
 import { toChoice } from "@/lib/prioritization/methods/fields";
+import { extraPlaces } from "@/lib/prioritization/rank";
 
 export const NOT_SCORED = "Not scored";
 
@@ -75,6 +76,27 @@ export function methodText(id: MethodId, s: MethodScore, extra = 0): string {
     default:
       return s.score === null ? UNSCORED_TEXT[id] : method(id).format(s.score, extra);
   }
+}
+
+/**
+ * The places beyond its own each hub method's scores read with across a
+ * backlog (`results`: each item's evaluateItem), worked out over the items
+ * the method scores, so two different scores in one method never read the
+ * same. The All methods tab, the Markdown, the CSV and the AI prompt pass
+ * it to methodText, so they all read the same digits.
+ */
+export function methodPlaces(
+  results: readonly Readonly<Record<MethodId, MethodScore>>[]
+): Map<MethodId, number> {
+  return new Map(
+    HUB_METHODS.map((id) => {
+      const scores = results.flatMap((all) => {
+        const s = all[id];
+        return s.sortKey === null || s.score === null ? [] : [s.score];
+      });
+      return [id, extraPlaces(method(id), scores)] as const;
+    })
+  );
 }
 
 /** True when the method has scored the item (a bucket, quadrant or number). */

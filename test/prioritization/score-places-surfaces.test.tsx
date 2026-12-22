@@ -5,9 +5,10 @@ import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-typ
 
 /**
  * Audit V3 R05, the surfaces the first fix missed: the Prioritizer's RICE,
- * WSJF and All methods tabs and the bars of the RICE, Cost of Delay and
- * WSJF charts still rounded to the method's own places, so 0.6265625 and 0.628125 read
- * "0.6" twice. They now show the ranking's extra places too.
+ * WSJF and All methods tabs, its Markdown, CSV and AI prompt, and the bars
+ * of the RICE, Cost of Delay and WSJF charts still rounded to the method's
+ * own places, so 0.6265625 and 0.628125 read "0.6" twice. They now show
+ * the ranking's extra places too.
  */
 
 // The chart's bars as the page hands them to Recharts.
@@ -21,7 +22,16 @@ vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
-vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
+// What the page hands its export.
+const exported = vi.hoisted(() => ({
+  csv: undefined as { rows: (string | number)[][] } | undefined,
+}));
+vi.mock("@/components/shared/export-button", () => ({
+  ExportButton: ({ csvData }: { csvData?: { rows: (string | number)[][] } }) => {
+    exported.csv = csvData;
+    return null;
+  },
+}));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: () => {} }),
 }));
@@ -38,6 +48,11 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { RICETab } from "@/app/(tools)/prioritizer/components/rice-tab";
 import { WSJFTab } from "@/app/(tools)/prioritizer/components/wsjf-tab";
 import { ScoresTab } from "@/app/(tools)/prioritizer/components/scores-tab";
+import { PrioritizerClient } from "@/app/(tools)/prioritizer/prioritizer-client";
+import { toMarkdown as hubMarkdown } from "@/app/(tools)/prioritizer/markdown";
+import { analyseOrder } from "@/app/(tools)/prioritizer/verdict";
+import { generatePrioritizerPrompts } from "@/lib/ai-prompts/prioritizer";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { RICE_TOOL } from "@/app/(tools)/rice-scoring/rice-scoring-client";
 import { COD_TOOL } from "@/app/(tools)/cost-of-delay/cost-of-delay-client";
 import { WSJF_TOOL } from "@/app/(tools)/wsjf/wsjf-client";
@@ -117,6 +132,37 @@ describe("R05: the Prioritizer tabs read different scores differently", () => {
     expect(screen.getAllByText("1.150").length).toBeGreaterThan(0);
     expect(screen.queryByText("0.6")).toBeNull();
     expect(screen.queryByText("1.15")).toBeNull();
+  });
+});
+
+describe("R05: the hub's Markdown, CSV and AI prompt read each method's places", () => {
+  // Alpha is ordered, Bravo not yet: one ranking per method across both tables.
+  const items: BacklogItem[] = [
+    { id: "a", name: "Alpha", rank: 1, ...RICE_FIELDS(401), ...WSJF_A },
+    { id: "b", name: "Bravo", ...RICE_FIELDS(402), ...WSJF_B },
+  ];
+
+  it("Markdown", () => {
+    const md = hubMarkdown({ items, rows: [], analysis: analyseOrder(items, []), verdict: "v" });
+    expect(md).toMatch(/\| 1 \| Alpha \|[^\n]*\| 1\.150 \| 0\.627 \|/);
+    expect(md).toMatch(/\| Bravo \|[^\n]*\| 1\.154 \| 0\.628 \|/);
+  });
+
+  it("CSV", () => {
+    useWorkspaceStore.setState({ backlogItems: items, prioritizations: [] });
+    tab(<PrioritizerClient />);
+    // Order, Name, Description, then MoSCoW, WSJF, RICE and the rest.
+    expect(exported.csv!.rows.map((r) => [r[1], r[4], r[5]])).toEqual([
+      ["Alpha", "1.150", "0.627"],
+      ["Bravo", "1.154", "0.628"],
+    ]);
+  });
+
+  it("AI prompt", () => {
+    const prompt = generatePrioritizerPrompts({ items, rows: [] })
+      .map((p) => p.prompt)
+      .join("\n");
+    for (const score of ["1.150", "1.154", "0.627", "0.628"]) expect(prompt).toContain(score);
   });
 });
 
