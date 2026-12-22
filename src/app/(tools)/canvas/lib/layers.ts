@@ -98,8 +98,6 @@ export const BOARD_Z = {
   sessionTimer: 9,
   /** Snap guides while dragging. */
   alignGuides: 10,
-  /** The align and distribute bar. */
-  alignToolbar: 10,
   /** The property bar over a selection. */
   propertyPanel: 10,
   /** The selection's outline. */
@@ -189,7 +187,6 @@ export const IN_VIEWPORT_LAYERS = [
   "authorTag",
   "sessionTimer",
   "alignGuides",
-  "alignToolbar",
   "propertyPanel",
   "selectionOutline",
   "marquee",

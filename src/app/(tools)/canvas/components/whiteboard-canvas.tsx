@@ -36,7 +36,6 @@ import { personName, usePublishBoardPeople } from "../lib/board-people";
 import { makeCard, makeMindMapNode, makeSticky, nextInBatch } from "../lib/create-object";
 import { Marquee } from "./marquee";
 import { SelectionHandles } from "./selection-handles";
-import { AlignToolbar } from "./align-toolbar";
 import { PropertyPanel, propertyBarSpan } from "./property-panel";
 import { PresentationMode } from "./presentation-mode";
 import { extractImageFiles } from "@/lib/whiteboard/image-import";
@@ -2057,6 +2056,10 @@ export function WhiteboardCanvas({
     onUndoable: offerUndo,
     readOnly,
   });
+  const alignActions = useMemo(
+    () => ({ onAlign, onDistribute, onTidyUp }),
+    [onAlign, onDistribute, onTidyUp]
+  );
   sortByVotesRef.current = sortByVotes;
   // A frame's rows: Tidy contents, Select contents, New sticky colour and
   // Delete with contents (hooks/use-frame-actions).
@@ -3565,47 +3568,9 @@ export function WhiteboardCanvas({
         />
       )}
 
-      {/* Floating align toolbar — an editor's, visible only when 2+
-          objects are selected, the select tool is active, and no
-          in-flight gesture would compete with it. It keeps clear of the
-          property bar (shown unless an object is being edited). */}
-      {!readOnly &&
-        selectionBbox &&
-        tool === "select" &&
-        selection.length >= 2 &&
-        !editChromeAside &&
-        !drag &&
-        !resize &&
-        !marquee && (
-          <AlignToolbar
-            selectionBbox={selectionBbox}
-            camera={camera}
-            canDistribute={selection.length >= 3}
-            onAlign={onAlign}
-            onDistribute={onDistribute}
-            onTidyUp={onTidyUp}
-            chromeInsets={chromeInsets}
-            viewportHeight={size.h}
-            viewportWidth={size.w}
-            isCoarse={inputClass.isCoarse}
-            propertyBar={
-              editingObjectId
-                ? null
-                : propertyBarSpan(
-                    selectionBbox,
-                    camera,
-                    size.h,
-                    inputClass.isCoarse,
-                    chromeInsets.top
-                  )
-            }
-          />
-        )}
-
       {/* Property panel — visible whenever any object is selected and
-          no in-flight gesture. Anchored ABOVE the selection bbox;
-          AlignToolbar anchors BELOW so they don't overlap on multi-
-          select. */}
+          no in-flight gesture. Anchored above the selection. With two
+          objects or more an editor's has Align too (align-menu). */}
       {selectionBbox &&
         tool === "select" &&
         selection.length >= 1 &&
@@ -3633,6 +3598,7 @@ export function WhiteboardCanvas({
             liveIds={selectedLiveIds}
             onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
             onReconnect={readOnly ? undefined : reconnectSelected}
+            align={readOnly ? undefined : alignActions}
             isCoarse={inputClass.isCoarse}
             chromeInsets={chromeInsets}
             keepOnCompact={readOnly}

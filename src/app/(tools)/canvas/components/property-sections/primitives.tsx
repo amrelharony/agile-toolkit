@@ -288,6 +288,8 @@ interface BarPopoverProps {
   initialFocus?: (root: HTMLElement | null) => HTMLElement | null;
   /** Runs as Escape closes it, before focus goes back (so before a field in it blurs). */
   onEscape?: () => void;
+  /** Which side of the button it opens on, where there's room. */
+  side?: "top" | "bottom";
   className?: string;
   "data-testid"?: string;
   children: ReactNode;
@@ -309,6 +311,7 @@ export function BarPopover({
   onOpenChange,
   initialFocus = pickedOrFirst,
   onEscape,
+  side = "bottom",
   className,
   "data-testid": testId,
   children,
@@ -329,7 +332,7 @@ export function BarPopover({
       <PopoverContent
         ref={contentRef}
         container={host}
-        side="bottom"
+        side={side}
         align="center"
         sideOffset={6}
         collisionPadding={8}

@@ -8,8 +8,8 @@
  * sheet's Paste), the paster's, selected, one undo step with an Undo
  * toast. A spreadsheet's copy becomes a table.
  *
- * Tidy up: the align bar's button (an editor's: a viewer's board has no
- * align bar), one undo step; the edit API has it too.
+ * Tidy up: in the property bar's Align menu (an editor's: a viewer's bar has
+ * no Align), one undo step; the edit API has it too.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -258,13 +258,14 @@ describe("Tidy up", () => {
     stickyFixture({ id: "c", boardId: BOARD, x: 40, y: 30, w: 200, h: 160 }),
   ];
 
-  it("is on the align bar, and tidies the selection as one undo step", () => {
+  it("is in the bar's Align menu, and tidies the selection as one undo step", () => {
     useWorkspaceStore.setState({ whiteboardObjects: pile() });
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useCanvasStore.getState().setSelection(["a", "b", "c"]));
-    const bar = screen.getByRole("toolbar", { name: "Align and distribute" });
+    fireEvent.click(screen.getByRole("button", { name: "Align" }));
     fireEvent.click(screen.getByRole("button", { name: "Tidy up" }));
-    expect(bar).toBeInTheDocument();
+    // It does it all, so the menu closes.
+    expect(screen.queryByRole("dialog", { name: "Align" })).toBeNull();
     const at = (id: string) => objects().find((o) => o.id === id)!;
     expect([at("a").x, at("a").y]).toEqual([10, 5]);
     expect([at("b").x, at("b").y]).toEqual([226, 5]);
@@ -285,11 +286,11 @@ describe("Tidy up", () => {
     expect(objects().find((o) => o.id === "c")).toMatchObject({ x: 10, y: 181 });
   });
 
-  it("isn't offered on a viewer's board, where there's no align bar", () => {
+  it("isn't offered on a viewer's board, whose bar has no Align", () => {
     useWorkspaceStore.setState({ whiteboardObjects: pile() });
     render(<WhiteboardCanvas boardId={BOARD} readOnly />);
     act(() => useCanvasStore.getState().setSelection(["a", "b", "c"]));
-    expect(screen.queryByRole("toolbar", { name: "Align and distribute" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Align" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Tidy up" })).toBeNull();
   });
 });

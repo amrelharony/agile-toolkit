@@ -214,7 +214,7 @@ export interface BoardEditApi
    * one undo step. Returns the grid's box, or null when there was no line.
    */
   addStickies: (text: string) => Rect | null;
-  /** Tidy up the selection (the align bar's and the More sheet's). */
+  /** Tidy up the selection (the Align menu's and the More sheet's). */
   tidyUp: () => void;
   group: () => void;
   ungroup: () => void;

@@ -128,7 +128,6 @@ describe("board layers", () => {
       authorTag: 9,
       sessionTimer: 9,
       alignGuides: 10,
-      alignToolbar: 10,
       propertyPanel: 10,
       selectionOutline: 11,
       marquee: 12,

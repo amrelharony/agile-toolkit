@@ -4,7 +4,7 @@ import { useEffect, useState, type RefObject } from "react";
 
 /**
  * Marks the stage's chrome that the board's floating bars (the property
- * bar, the align bar) keep clear of, with the edge it hugs: "top" for the
+ * bar, the format bar) keep clear of, with the edge it hugs: "top" for the
  * bars over the board's top edge and the tag row, "left" for the tool
  * rail. The board viewport is its own stacking context (lib/layers.ts), so
  * chrome out on the stage paints over anything inside it: a bar placed

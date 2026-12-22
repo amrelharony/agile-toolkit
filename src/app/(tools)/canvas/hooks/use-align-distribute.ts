@@ -212,10 +212,10 @@ function alignUnits(
 }
 
 /**
- * Align, distribute and Tidy up, for the floating align toolbar and a
+ * Align, distribute and Tidy up, for the property bar's Align menu and a
  * compact board's More sheet (the board's edit API has Tidy up too).
  *
- * Locked objects are filtered out — the toolbar still works on the
+ * Locked objects are filtered out — they still work on the
  * remaining selection, matching Miro's behaviour. Each one version-bumps
  * every object it moves so realtime peers see the change, and snapshots
  * only when something moves (so the undo stack doesn't fill with no-op

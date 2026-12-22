@@ -679,7 +679,8 @@ function LockNotice({
  * separator between) or the sheet (titled rows, wrapping 44 px controls).
  * On a sticky's compact bar, Font and Tags go into the ⋯ menu, with the
  * selection's actions (`actions`); `extraGroups` (the bar's own: Reconnect,
- * the random pick) go before it.
+ * the random pick) go before it. `leadGroups` (Align) start the bar, so a
+ * mixed selection's long bar never scrolls them out of view.
  */
 export function PropertySections({
   selection,
@@ -692,6 +693,7 @@ export function PropertySections({
   lockedIds,
   liveIds,
   actions,
+  leadGroups = [],
   extraGroups = [],
 }: {
   selection: readonly WhiteboardObject[];
@@ -706,6 +708,7 @@ export function PropertySections({
   liveIds?: ReadonlySet<string>;
   /** The board's handlers: the ⋯ menu's actions and Unlock. Left out in read-only views. */
   actions?: CanvasObjectActions;
+  leadGroups?: readonly BarGroup[];
   extraGroups?: readonly BarGroup[];
 }) {
   const plan = planSections(selection, {
@@ -750,7 +753,7 @@ export function PropertySections({
     );
   }
 
-  const groups: BarGroup[] = [];
+  const groups: BarGroup[] = [...leadGroups];
   if (notice) groups.push({ id: "locked", node: notice });
   for (const d of plan.bar) {
     const last = groups[groups.length - 1];

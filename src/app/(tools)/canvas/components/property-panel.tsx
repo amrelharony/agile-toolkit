@@ -50,6 +50,7 @@ import {
   type CardEdit,
   type PropertyBarMode,
 } from "./property-sections";
+import { AlignMenu, type AlignActions } from "./align-menu";
 import { useCanvasStore } from "../use-canvas-store";
 import { useStylePatch } from "../hooks/use-style-patch";
 
@@ -92,6 +93,9 @@ interface PropertyPanelProps {
    * then. The touch menus have it too; this is the mouse's and the
    * keyboard's way, and a tablet's with a pen. */
   onReconnect?: (end: "from" | "to") => void;
+  /** Align, space out and tidy up, for two objects or more (align-menu);
+   * an editor's. */
+  align?: AlignActions;
   /** Primary pointer is touch: the bar's touch-size buttons make it
    * taller, so it sits higher above the selection (see anchorScreenY). */
   isCoarse?: boolean;
@@ -250,7 +254,7 @@ function clearOf(
 
 /**
  * The band the bar takes, px from the board's top (where anchorScreenY
- * puts it, and its height): the align bar keeps out of it.
+ * puts it, and its height): the board's edge dots keep out of it.
  */
 export function propertyBarSpan(
   bbox: Rect,
@@ -280,6 +284,7 @@ function PropertyPanelImpl({
   liveIds,
   onPickRandomSticky,
   onReconnect,
+  align,
   isCoarse = false,
   chromeInsets = NO_CHROME_INSETS,
   avoid,
@@ -309,7 +314,17 @@ function PropertyPanelImpl({
   // nothing, which a finger (with no right-click) reaches only here.
   const viewActions = mode === "readOnly" ? objectActions : undefined;
   const sectionsShown = planHasContent(plan);
-  if (!sectionsShown && !onReconnect && !onPickRandomSticky && !touchActions && !viewActions) {
+  // A connector follows its ends, so it is nothing to line up.
+  const alignable = align ? selection.filter((o) => o.type !== "connector").length : 0;
+  const aligns = alignable >= 2 && !plan.allLocked;
+  if (
+    !sectionsShown &&
+    !aligns &&
+    !onReconnect &&
+    !onPickRandomSticky &&
+    !touchActions &&
+    !viewActions
+  ) {
     return null;
   }
 
@@ -333,6 +348,10 @@ function PropertyPanelImpl({
     avoid
   );
 
+  const leadGroups: BarGroup[] = [];
+  if (align && aligns) {
+    leadGroups.push({ id: "align", node: <AlignMenu {...align} canDistribute={alignable >= 3} /> });
+  }
   // The bar's own groups, before a sticky's ⋯.
   const extraGroups: BarGroup[] = [];
   if (onReconnect) {
@@ -425,6 +444,7 @@ function PropertyPanelImpl({
         lockedIds={lockedIds}
         liveIds={liveIds}
         actions={mode === "edit" ? objectActions : undefined}
+        leadGroups={leadGroups}
         extraGroups={extraGroups}
       />
     </BarFrame>

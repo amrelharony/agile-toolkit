@@ -1,14 +1,6 @@
 "use client";
 
 import {
-  AlignCenterHorizontal,
-  AlignCenterVertical,
-  AlignEndHorizontal,
-  AlignEndVertical,
-  AlignHorizontalDistributeCenter,
-  AlignStartHorizontal,
-  AlignStartVertical,
-  AlignVerticalDistributeCenter,
   ArrowLeftToLine,
   ArrowRightToLine,
   BetweenHorizontalEnd,
@@ -58,6 +50,7 @@ import {
 } from "../hooks/use-selection-actions";
 import { isHoldingFrame } from "../lib/frame-membership";
 import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
+import { ALIGN_CHOICES, DISTRIBUTE_CHOICES } from "../lib/align-ops";
 import { isSendable } from "../lib/canvas-handoffs";
 import { newRoundPatch } from "../lib/vote-stats";
 import { useNewRoundTooSoon } from "../hooks/use-new-round-guard";
@@ -67,20 +60,6 @@ import { useTableEdit } from "../hooks/use-table-edit";
 import { CanvasSheet } from "./canvas-sheet";
 import { Section } from "./section";
 import { PeekSwatch, TILE, TILE_NAME, TILE_ON } from "./tools-sheet";
-
-const ALIGN_TILES: readonly { op: AlignOp; label: string; icon: LucideIcon }[] = [
-  { op: "align-left", label: "Align left", icon: AlignStartVertical },
-  { op: "align-center-x", label: "Align centre", icon: AlignCenterVertical },
-  { op: "align-right", label: "Align right", icon: AlignEndVertical },
-  { op: "align-top", label: "Align top", icon: AlignStartHorizontal },
-  { op: "align-center-y", label: "Align middle", icon: AlignCenterHorizontal },
-  { op: "align-bottom", label: "Align bottom", icon: AlignEndHorizontal },
-];
-
-const DISTRIBUTE_TILES: readonly { op: DistributeOp; label: string; icon: LucideIcon }[] = [
-  { op: "distribute-h", label: "Space across", icon: AlignHorizontalDistributeCenter },
-  { op: "distribute-v", label: "Space down", icon: AlignVerticalDistributeCenter },
-];
 
 function Tile({
   label,
@@ -303,7 +282,7 @@ function SwitchRow({
  * proportions and Select more; a random sticky's pick, Send to… (for
  * stickies and cards) and the AI insights where they are offered. Each
  * tile runs the board's own handler (the
- * edit API, the align bar's) and closes the sheet; the switches, and the
+ * edit API, the Align menu's) and closes the sheet; the switches, and the
  * table's tiles (taken one after another), leave it open.
  */
 export function MoreSheet({
@@ -481,16 +460,16 @@ export function MoreSheet({
           )}
           {selection.length >= 2 && (
             <Section title="Align">
-              {ALIGN_TILES.map((t) => (
+              {ALIGN_CHOICES.map((t) => (
                 <Tile key={t.op} label={t.label} icon={t.icon} onClick={run(() => onAlign(t.op))} />
               ))}
-              {/* A grid in reading order, a group as one: the align bar's. */}
+              {/* A grid in reading order, a group as one: the Align menu's. */}
               <Tile label="Tidy up" icon={Grid2x2Check} onClick={run(edit.tidyUp)} />
             </Section>
           )}
           {selection.length >= 3 && (
             <Section title="Distribute">
-              {DISTRIBUTE_TILES.map((t) => (
+              {DISTRIBUTE_CHOICES.map((t) => (
                 <Tile
                   key={t.op}
                   label={t.label}

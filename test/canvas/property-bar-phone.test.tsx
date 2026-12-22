@@ -1,16 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { frameFixture, shapeFixture, stickyFixture, textFixture } from "./object-fixtures";
-import { stubBoardLayout } from "./touch-harness";
-
-// For the whole board (WhiteboardCanvas), in the align bar's touch case.
-vi.mock("@/lib/auth/auth-provider", () => ({
-  useAuthOptional: () => ({ status: "anonymous", user: null }),
-}));
-vi.mock("@/lib/utils/toast", () => ({
-  toast: Object.assign(vi.fn(), { info: vi.fn(), error: vi.fn(), dismiss: vi.fn() }),
-}));
-vi.mock("@use-gesture/react", () => ({ useGesture: () => {} }));
 
 /**
  * The selection property bar on phones (mobile audit #21, #24). It was
@@ -30,19 +20,9 @@ import {
   BOARD_PORTAL_HOST_ATTR,
   BoardPortalHost,
 } from "@/app/(tools)/canvas/components/board-portal-host";
-import {
-  ALIGN_BAR_H,
-  ALIGN_BAR_H_COARSE,
-  AlignToolbar,
-  SELECTION_GAP_COARSE,
-  alignBarTop,
-} from "@/app/(tools)/canvas/components/align-toolbar";
 import { anchorScreenY, propertyBarSpan } from "@/app/(tools)/canvas/components/property-panel";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 import { HANDLE_REACH_COARSE } from "@/app/(tools)/canvas/lib/handle-subset";
-import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
-import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
-import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 describe("clampBarCenterX", () => {
   const STAGE = 336; // the 360 px phone's stage
@@ -340,153 +320,23 @@ describe("PropertyPanel Tags popover", () => {
   });
 });
 
-describe("the align bar", () => {
+describe("the bar beside a finger's handles", () => {
   const camera = { x: 0, y: 0, zoom: 1 };
-  const renderBar = (isCoarse = false) =>
-    render(
-      <AlignToolbar
-        selectionBbox={{ x: 100, y: 100, w: 300, h: 100 }}
-        camera={camera}
-        canDistribute
-        onAlign={vi.fn()}
-        onDistribute={vi.fn()}
-        viewportHeight={600}
-        viewportWidth={800}
-        isCoarse={isCoarse}
-      />
-    );
 
-  it("has 44 px buttons on touch, its desktop size kept", () => {
-    renderBar(true);
-    const buttons = screen.getAllByRole("button");
-    expect(buttons).toHaveLength(8);
-    for (const b of buttons) expect(b).toHaveClass("min-touch-coarse", "w-7", "h-7");
-  });
-
-  it("flips above the selection when there's no room below it", () => {
-    // 380-560 px down on a 600 px board: under it, a 38 px bar would end at 610.
-    const low = { x: 300, y: 380, w: 300, h: 180 };
-    const top = alignBarTop(low, camera, 600);
-    expect(top).toBe(380 - 12 - ALIGN_BAR_H);
-    // Room below: under it, as before.
-    expect(alignBarTop({ ...low, y: 100 }, camera, 600)).toBe(292);
-  });
-
-  it("goes over the property bar when that one is above the selection too", () => {
-    const low = { x: 300, y: 380, w: 300, h: 180 };
-    const property = propertyBarSpan(low, camera, 600, false, 0);
-    expect(property.bottom).toBeLessThanOrEqual(380);
-    const top = alignBarTop(low, camera, 600, 0, property);
-    expect(top).toBe(property.top - 8 - ALIGN_BAR_H);
-    expect(top + ALIGN_BAR_H).toBeLessThanOrEqual(property.top);
-  });
-
-  it("counts its touch height, flipping sooner", () => {
-    // Under it from 452: a 38 px bar ends at 490, inside a 505 px board
-    // less 8 px; a 54 px one would end at 506.
-    const sel = { x: 300, y: 340, w: 300, h: 100 };
-    expect(alignBarTop(sel, camera, 505, 0, null, false)).toBe(452);
-    expect(alignBarTop(sel, camera, 505, 0, null, true)).toBe(
-      340 - SELECTION_GAP_COARSE.above - ALIGN_BAR_H_COARSE
-    );
-  });
-
-  it("keeps both bars clear of a finger's handle targets, which are over them", () => {
+  it("keeps clear of their targets, which are over it", () => {
     const sel = { x: 300, y: 200, w: 300, h: 100 };
-    // The property bar ends 4 px over the rotation knob's 44 px target,
-    // 36 px over the selection.
+    // It ends 4 px over the rotation knob's 44 px target, 36 px over the
+    // selection.
     const property = propertyBarSpan(sel, camera, 600, true, 0);
     expect(property.bottom).toBe(200 - HANDLE_REACH_COARSE.above - 4);
-    // The align bar starts 4 px past the bottom handles' 22 px reach.
-    expect(alignBarTop(sel, camera, 600, 0, property, true)).toBe(
-      300 + HANDLE_REACH_COARSE.below + 4
-    );
-    // With no room over it, the property bar goes under, past them too.
+    // With no room over it, it goes under, past the bottom handles too.
     expect(anchorScreenY({ ...sel, y: 50 }, camera, 600, true)).toEqual({
       top: 150 + HANDLE_REACH_COARSE.below + 4,
       below: true,
     });
-    // A mouse's handles reach no further than before.
-    // The property bar now keeps clear of the rotation knob too (70 px over the top).
+    // A mouse's: clear of the rotation knob over the selection.
     expect(propertyBarSpan(sel, camera, 600, false, 0)).toEqual({ top: 130, bottom: 164 });
-    expect(alignBarTop(sel, camera, 600, 0, null, false)).toBe(312);
     expect(anchorScreenY({ ...sel, y: 50 }, camera, 600, false)).toEqual({ top: 158, below: true });
-  });
-
-  it("stays under a selection that fills the board, with no room either side", () => {
-    const tall = { x: 300, y: 20, w: 300, h: 560 };
-    expect(alignBarTop(tall, camera, 600)).toBe(592);
-  });
-});
-
-describe("the board's align bar on a touch screen", () => {
-  // A tablet: a coarse pointer, not a compact board.
-  const realMatchMedia = window.matchMedia;
-  let restoreLayout: () => void;
-  const BOARD = "board-align";
-  // Two objects whose bottom is 65 px over the 600 px board's: under them
-  // a 38 px bar fits, a 54 px one doesn't.
-  const a = stickyFixture({ id: "a", boardId: BOARD, x: 100, y: 435, w: 150, h: 100 });
-  const b = shapeFixture("rect", { id: "b", boardId: BOARD, x: 400, y: 435, w: 100, h: 100 });
-  const bbox = { x: 100, y: 435, w: 400, h: 100 };
-  const camera = { x: 0, y: 0, zoom: 1 };
-
-  function stubPointer(coarse: boolean) {
-    window.matchMedia = ((query: string) => ({
-      matches: coarse && query === "(pointer: coarse)",
-      media: query,
-      onchange: null,
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      addListener: () => {},
-      removeListener: () => {},
-      dispatchEvent: () => false,
-    })) as unknown as typeof window.matchMedia;
-  }
-
-  beforeEach(() => {
-    restoreLayout = stubBoardLayout();
-    useWorkspaceStore.setState({ whiteboardObjects: [a, b] });
-    useCanvasStore.setState({
-      activeBoardId: BOARD,
-      selection: [],
-      tool: "select",
-      editingObjectId: null,
-      camera,
-      drag: null,
-      resize: null,
-      rotation: null,
-      marquee: null,
-      drawing: null,
-      presentationFrameIndex: null,
-    });
-  });
-  afterEach(() => {
-    cleanup();
-    window.matchMedia = realMatchMedia;
-    restoreLayout();
-    act(() => useCanvasStore.setState({ selection: [] }));
-  });
-
-  const barTop = () =>
-    parseFloat(screen.getByRole("toolbar", { name: "Align and distribute" }).style.top);
-
-  it("is told the pointer is coarse, so its 54 px bar flips above the selection in time", () => {
-    stubPointer(true);
-    render(<WhiteboardCanvas boardId={BOARD} />);
-    act(() => useCanvasStore.getState().setSelection(["a", "b"]));
-    const property = propertyBarSpan(bbox, camera, 600, true, 0);
-    expect(barTop()).toBe(alignBarTop(bbox, camera, 600, 0, property, true));
-    // Above the selection (and the property bar over it), not under it.
-    expect(barTop() + ALIGN_BAR_H_COARSE).toBeLessThanOrEqual(property.top);
-  });
-
-  it("stays under the selection with a mouse, where its 38 px bar fits", () => {
-    stubPointer(false);
-    render(<WhiteboardCanvas boardId={BOARD} />);
-    act(() => useCanvasStore.getState().setSelection(["a", "b"]));
-    expect(barTop()).toBe(547);
-    expect(barTop() + ALIGN_BAR_H).toBeLessThanOrEqual(600 - BAR_EDGE_MARGIN);
   });
 });
 
@@ -522,24 +372,5 @@ describe("on a compact board", () => {
     const bar = screen.getByRole("toolbar", { name: "Object properties" });
     expect(bar).toHaveClass("flex");
     expect(bar).not.toHaveClass("compact-board:!hidden");
-  });
-
-  it("hides the align bar: the More sheet has its actions", () => {
-    render(
-      <AlignToolbar
-        selectionBbox={{ x: 100, y: 100, w: 300, h: 100 }}
-        camera={{ x: 0, y: 0, zoom: 1 }}
-        canDistribute
-        onAlign={vi.fn()}
-        onDistribute={vi.fn()}
-        viewportHeight={600}
-        viewportWidth={800}
-        isCoarse
-      />
-    );
-    expect(screen.getByRole("toolbar", { name: "Align and distribute" })).toHaveClass(
-      "flex",
-      "compact-board:!hidden"
-    );
   });
 });
