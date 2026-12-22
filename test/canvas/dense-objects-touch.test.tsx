@@ -1213,12 +1213,13 @@ describe("a mind map's collapse toggle", () => {
     }
   );
 
-  it("leaves a mouse its corner handle, and a finger's is back once the toggle goes", () => {
+  it("has the corner to itself, and the handle there is back once the toggle goes", () => {
     reset([root, child]);
     renderBoard();
     select("m1");
-    // A mouse's 8 px squares: all eight on a node 120 px long.
-    expect(handleIds()).toContain("ne");
+    // A mouse's 8 px square there would take the click on the toggle's middle.
+    expect(handleIds()).toHaveLength(7);
+    expect(handleIds()).not.toContain("ne");
     cleanup();
 
     stubCoarse();

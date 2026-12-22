@@ -18,6 +18,7 @@ import type {
   WhiteboardKanbanFrame,
   WhiteboardImage,
   WhiteboardTable,
+  WhiteboardMindMapNode,
 } from "@/lib/stores/workspace-types";
 import { isSprintBoard } from "../../lib/live-board-ids";
 import { TOUCH, useBarLayout, useInBarPopover } from "./primitives";
@@ -216,6 +217,7 @@ export interface SelectionGroups {
   kanbans: WhiteboardKanbanFrame[];
   images: WhiteboardImage[];
   tables: WhiteboardTable[];
+  topics: WhiteboardMindMapNode[];
 }
 
 export function groupSelection(selection: readonly WhiteboardObject[]): SelectionGroups {
@@ -242,6 +244,7 @@ export function groupSelection(selection: readonly WhiteboardObject[]): Selectio
     ),
     images: selection.filter((o): o is WhiteboardImage => o.type === "image"),
     tables: selection.filter((o): o is WhiteboardTable => o.type === "table"),
+    topics: selection.filter((o): o is WhiteboardMindMapNode => o.type === "mindMapNode"),
   };
 }
 

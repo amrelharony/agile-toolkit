@@ -26,6 +26,7 @@
  *   timer / kanban → presets
  *   voting    → Reveal / New round, scale (presets or a comma list)
  *   table     → row, column and cell colour, at the cell last pressed
+ *   mind map  → a topic's colour (its branch's too), and the way the map grows
  *   embed     → (no style)
  * Tags are common to everything but embeds.
  *
@@ -101,6 +102,7 @@ import {
   VoteRoundSection,
   VotingSection,
 } from "./widget-sections";
+import { MapLayoutSection, TopicColorSection } from "./mind-map-sections";
 import { TableCellColorSection, TableColumnSection, TableRowSection } from "./table-sections";
 import { TagsEditor, TagsMenuRow, TagsPopover } from "./tags-editor";
 
@@ -382,6 +384,20 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     title: () => "Cell colour",
     when: oneTable,
     render: (p) => <TableCellColorSection {...p} />,
+  },
+  {
+    id: "topicColor",
+    group: "topicColor",
+    title: () => "Topic colour",
+    when: (s) => only(s, "mindMapNode"),
+    render: (p) => <TopicColorSection {...p} />,
+  },
+  {
+    id: "mapLayout",
+    group: "mapLayout",
+    title: () => "Map layout",
+    when: (s) => only(s, "mindMapNode") && new Set(s.topics.map((t) => t.mindMapId)).size === 1,
+    render: (p) => <MapLayoutSection {...p} />,
   },
   {
     id: "embed",

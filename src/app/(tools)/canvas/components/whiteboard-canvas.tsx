@@ -14,7 +14,13 @@ import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { STICKY_DEFAULT } from "../constants";
 import { makeActivityId } from "../lib/whiteboard-utils";
-import { layoutMindMap, MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
+import {
+  hiddenTopics,
+  layoutMindMap,
+  mindMapFamily,
+  MIND_MAP_NODE_DEFAULT,
+  nextBranchColor,
+} from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import type { MindMapTreeNode } from "./ai-mind-map-section";
 import { useCanvasUndoStack, type CanvasUndoEffect, type UndoOutcome } from "../use-undo-stack";
@@ -93,6 +99,7 @@ import type { NextStickyDir } from "../lib/next-sticky";
 import { ConnectionDots } from "./connection-dots";
 import { ConnectorDropMenu } from "./connector-drop-menu";
 import { QUICK_ADD_MIN_ZOOM, StickyQuickAdd } from "./sticky-quick-add";
+import { topicAdds } from "../lib/mind-map-edit";
 import { TableEdgeAdd } from "./table-edge-add";
 import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
@@ -236,6 +243,16 @@ const DOUBLE_CLICK_SLOP_PX = 6;
 
 /** No corner a finger's handles give way to (useHandleSubset's avoid). */
 const NO_HANDLES: readonly ResizeHandle[] = [];
+/** A topic's collapse toggle is on its top-right corner: a mouse's handle there gives way to it. */
+const TOGGLE_CORNER: { avoid: readonly ResizeHandle[]; over: readonly ResizeHandle[] } = {
+  avoid: ["ne"],
+  over: ["ne"],
+};
+
+/** Nothing the property bar has to clear. */
+const NO_RECTS: readonly Rect[] = [];
+/** About half a topic's property bar, px on screen: how far across it reaches. */
+const BAR_HALF_WIDTH = 150;
 
 /** The side of the object each of its + buttons is on. */
 const QUICK_ADD_SIDE: Record<NextStickyDir, Side> = {
@@ -811,7 +828,11 @@ export function WhiteboardCanvas({
    * object array reduces the work to one sort per actual mutation. Tab's
    * order is this one too (useTabNavigation).
    */
-  const sortedObjects = useMemo(() => objects.slice().sort((a, b) => a.z - b.z), [objects]);
+  // What's drawn, and what Tab goes through: not what a collapsed topic hides.
+  const sortedObjects = useMemo(() => {
+    const hidden = hiddenTopics(objects).ids;
+    return objects.filter((o) => !hidden.has(o.id)).sort((a, b) => a.z - b.z);
+  }, [objects]);
   // The selected objects still on the board, for the property bar, the
   // status slot's count and a compact board's Style and More sheets. The
   // selection can keep ids whose objects went (Cmd+Z doesn't touch it, a
@@ -1641,7 +1662,12 @@ export function WhiteboardCanvas({
         const node = makeMindMapNode(
           { ...nextInBatch(ctx, created.length), id: parentId === undefined ? rootId : undefined },
           { x: 0, y: 0 },
-          { text: n.label, parentNodeId: parentId, mindMapId: rootId }
+          {
+            text: n.label,
+            parentNodeId: parentId,
+            mindMapId: rootId,
+            color: parentId === rootId ? nextBranchColor(created, rootId) : undefined,
+          }
         );
         created.push(node);
         for (const child of n.children) dfs(child, node.id);
@@ -2376,24 +2402,39 @@ export function WhiteboardCanvas({
   // Mind-map Tab/Enter/Shift+Tab routing — wired through every
   // mind-map node's inline editor. Owns layout + selection +
   // edit-mode transitions for the new child/sibling.
-  const onMindMapStructural = useMindMapStructural({
+  const mindMap = useMindMapStructural({
     boardId,
-    objects,
-    objectsById,
+    readOnly,
+    topZRef,
+    viewportRef,
+    size,
+    compactBoard,
     upsertMany,
+    removeMany,
     setSelection,
     setEditingObjectId,
+    setCamera,
     pushSnapshot,
-    topZRef,
-    readOnly,
+    logActivity,
   });
+  const onMindMapStructural = mindMap.structural;
 
   // The rest of what each object on the board is handed, like
   // useObjectInteractions' own: one identity each for the board's life
   // (hooks/use-stable-callbacks). These close over the objects too, so a
   // drag frame used to make them anew and every object drew again.
   const worldCallbacks = useStableCallbacks({
-    commitObjectEdit,
+    // A topic's words can change its height, which its map makes room for.
+    commitObjectEdit: (id: string, text: string) => {
+      if (objectsById.get(id)?.type === "mindMapNode") mindMap.commitText(id, text);
+      else commitObjectEdit(id, text);
+    },
+    // Folding a topic closes its map up round it.
+    onObjectMutate: (id: string, patch: Partial<WhiteboardObject>) => {
+      if (objectsById.get(id)?.type === "mindMapNode" && "collapsed" in patch) {
+        mindMap.setCollapsed(id, !!patch.collapsed);
+      } else onObjectMutate(id, patch);
+    },
     onKanbanAddCard: readOnly ? undefined : onKanbanAddCard,
     onMindMapStructural,
     onStickyNext: readOnly ? undefined : onStickyNext,
@@ -2822,14 +2863,14 @@ export function WhiteboardCanvas({
   // toggle (top right, while it shows), a comment pin (bottom right) and a
   // timer's buttons (bottom middle, with their hit areas).
   const selectedHasToggle = useMemo(() => {
-    if (!inputClass.isCoarse || selection.length !== 1) return false;
+    if (selection.length !== 1) return false;
     const id = selection[0];
     return (
       objectsById.get(id)?.type === "mindMapNode" &&
       editingObjectId !== id &&
       objects.some((o) => o.type === "mindMapNode" && o.parentNodeId === id)
     );
-  }, [inputClass.isCoarse, selection, objectsById, editingObjectId, objects]);
+  }, [selection, objectsById, editingObjectId, objects]);
   // Presenting on a touch screen, a selection's editing chrome (its
   // handles and knob, the align and property bars) steps aside: a finger's
   // drag there is a swipe and its handles do nothing, while their targets
@@ -2843,7 +2884,9 @@ export function WhiteboardCanvas({
     over: readonly ResizeHandle[];
   }>(() => {
     const none = { avoid: NO_HANDLES, over: NO_HANDLES };
-    if (!inputClass.isCoarse || selection.length !== 1 || !selectionBbox) return none;
+    if (selection.length !== 1 || !selectionBbox) return none;
+    // A mouse's handles are small: only the toggle sits right under one.
+    if (!inputClass.isCoarse) return selectedHasToggle ? TOGGLE_CORNER : none;
     const one = objectsById.get(selection[0]);
     if (!one) return none;
     // The controls, on screen, with their hit areas (controls) and as drawn
@@ -2911,8 +2954,45 @@ export function WhiteboardCanvas({
   const quickAddFrom = useMemo(() => {
     if (readOnly || selection.length !== 1 || editingObjectId !== null || selectMore) return null;
     const one = objectsById.get(selection[0]);
-    return isFlowBox(one) && !one.locked ? one : null;
+    const adds = isFlowBox(one) || one?.type === "mindMapNode";
+    return adds && !one.locked ? one : null;
   }, [readOnly, selection, editingObjectId, selectMore, objectsById]);
+  // What each + of a topic adds, by the side it's on.
+  const topicPluses = useMemo(
+    () =>
+      quickAddFrom?.type === "mindMapNode"
+        ? topicAdds(
+            quickAddFrom,
+            new Map(mindMapFamily(objects, quickAddFrom.mindMapId).map((n) => [n.id, n])),
+            inputClass.isCoarse
+          )
+        : null,
+    [quickAddFrom, objects, inputClass.isCoarse]
+  );
+  const topicPlusNames = useMemo(
+    () =>
+      topicPluses
+        ? {
+            right: topicPluses.right?.label,
+            below: topicPluses.below?.label,
+            left: topicPluses.left?.label,
+          }
+        : undefined,
+    [topicPluses]
+  );
+  // Topics stand closer together than the property bar is tall: it goes up
+  // past the ones over a selected topic, rather than cover them.
+  const barAvoid = useMemo(() => {
+    const one = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
+    if (one?.type !== "mindMapNode") return NO_RECTS;
+    const reach = BAR_HALF_WIDTH / camera.zoom;
+    const middle = one.x + one.w / 2;
+    const hidden = hiddenTopics(objects).ids;
+    return mindMapFamily(objects, one.mindMapId).filter(
+      (n) =>
+        n.id !== one.id && !hidden.has(n.id) && n.x < middle + reach && n.x + n.w > middle - reach
+    );
+  }, [selection, objectsById, objects, camera.zoom]);
   const showQuickAdd =
     quickAddFrom !== null &&
     selectionBbox !== null &&
@@ -2928,9 +3008,12 @@ export function WhiteboardCanvas({
     (dir: NextStickyDir) => {
       if (!quickAddFrom) return;
       if (quickAddFrom.type === "sticky") chainSticky(quickAddFrom.id, dir);
-      else connected.next(quickAddFrom.id, QUICK_ADD_SIDE[dir]);
+      else if (quickAddFrom.type === "mindMapNode") {
+        const add = topicPluses?.[dir];
+        if (add) mindMap.structural(quickAddFrom.id, add.kind, quickAddFrom.text, add.side);
+      } else connected.next(quickAddFrom.id, QUICK_ADD_SIDE[dir]);
     },
-    [quickAddFrom, chainSticky, connected]
+    [quickAddFrom, chainSticky, connected, mindMap, topicPluses]
   );
   const onQuickAddPull = useCallback(
     (e: React.PointerEvent, dir: NextStickyDir, onTap: () => void) => {
@@ -3257,7 +3340,7 @@ export function WhiteboardCanvas({
         onObjectPointerDown={onObjectPointerDown}
         onObjectDoubleClick={onObjectDoubleClick}
         onCommitObjectEdit={worldCallbacks.commitObjectEdit}
-        onObjectMutate={onObjectMutate}
+        onObjectMutate={worldCallbacks.onObjectMutate}
         onObjectUse={onWidgetUse}
         onKanbanAddCard={worldCallbacks.onKanbanAddCard}
         onMindMapStructural={worldCallbacks.onMindMapStructural}
@@ -3331,12 +3414,14 @@ export function WhiteboardCanvas({
                   camera,
                   size.h,
                   inputClass.isCoarse,
-                  chromeInsets.top
+                  chromeInsets.top,
+                  barAvoid
                 )
           }
           adds={quickAddFrom?.type === "sticky" ? "sticky" : "connected shape"}
+          names={topicPlusNames}
           onAdd={onQuickAdd}
-          onPull={inputClass.isCoarse ? undefined : onQuickAddPull}
+          onPull={inputClass.isCoarse || topicPluses ? undefined : onQuickAddPull}
         />
       )}
       {showEdgeAdd && edgeAddTo && (
@@ -3434,6 +3519,7 @@ export function WhiteboardCanvas({
             onOpenCardDetail={setCardDetailId}
             onAddKanbanCard={readOnly ? undefined : onKanbanAddCard}
             cardEdit={readOnly ? undefined : cardEdit}
+            avoid={barAvoid}
             // A viewer's ⋯ has the rows that change nothing (Copy, Zoom to
             // selection, Open link): a finger's only way to them.
             objectActions={menuActions}

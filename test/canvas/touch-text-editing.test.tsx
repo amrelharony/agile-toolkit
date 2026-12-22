@@ -423,6 +423,12 @@ describe("the keyboard proxy", () => {
       expect(find(editing)).toMatchObject({ parentNodeId: "m1" });
       expectProxyFirst(seen, editing);
 
+      // Each new topic says something: a blank one adds nothing.
+      const write = (value: string) =>
+        fireEvent.change(screen.getByRole("textbox", { name: "Mind-map node text" }), {
+          target: { value },
+        });
+      write("Second");
       seen = focusedDuring(() =>
         tapButton(within(editBar()).getByRole("button", { name: "Child" }))
       );
@@ -431,6 +437,7 @@ describe("the keyboard proxy", () => {
       expectProxyFirst(seen, child);
       const parent = editing;
 
+      write("Under it");
       seen = focusedDuring(() =>
         tapButton(within(editBar()).getByRole("button", { name: "Sibling" }))
       );

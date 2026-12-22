@@ -2,7 +2,8 @@
 
 import { memo, useMemo, type CSSProperties, type ReactNode } from "react";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardMindMapNode, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { branchColors, hiddenTopics } from "@/lib/whiteboard/mind-map-layout";
 import type { ClockChange } from "../lib/widget-use";
 import { ConnectorLayer } from "./connector-layer";
 import { ObjectRenderer } from "./object-renderer";
@@ -256,6 +257,21 @@ export function CanvasWorldLayer(props: {
     }
     return out;
   }, [objects]);
+  // Each topic's branch colour, and how many a collapsed one hides, handed
+  // out one by one in the same way.
+  const topicColors = useMemo(
+    () => branchColors(objects.filter((o): o is WhiteboardMindMapNode => o.type === "mindMapNode")),
+    [objects]
+  );
+  const folded = hiddenTopics(objects).counts;
+  const topicProps = (o: WhiteboardObject) =>
+    o.type === "mindMapNode"
+      ? {
+          hasChildren: mindMapParents.has(o.id),
+          branchColor: topicColors.get(o.id),
+          foldedCount: folded.get(o.id),
+        }
+      : undefined;
 
   // What each frame holds, for its tab's count, and the frames a drag is
   // taking objects into: each frame is handed its own number and boolean,
@@ -368,7 +384,7 @@ export function CanvasWorldLayer(props: {
                 stickyNextNeedsText={stickyNextNeedsText}
                 onTextMeasured={onTextMeasured}
                 lowDetail={brief(o)}
-                hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
+                {...topicProps(o)}
                 {...frameProps(o)}
                 {...strokeProps(o)}
                 {...dotProps(o)}
@@ -395,7 +411,7 @@ export function CanvasWorldLayer(props: {
                 stickyNextNeedsText={stickyNextNeedsText}
                 onTextMeasured={onTextMeasured}
                 lowDetail={brief(o)}
-                hasChildren={o.type === "mindMapNode" && mindMapParents.has(o.id)}
+                {...topicProps(o)}
                 {...frameProps(o)}
                 {...strokeProps(o)}
                 {...dotProps(o)}

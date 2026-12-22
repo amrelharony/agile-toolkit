@@ -2287,9 +2287,13 @@ export interface WhiteboardMindMapNode extends WhiteboardObjectBase {
   mindMapId: string;
   /** When true, hide descendants. */
   collapsed?: boolean;
-  /** Optional accent colour for the node border + edge stroke.
-   * Defaults to the canvas accent. */
+  /** Its colour, for its border and the line to it, and for everything
+   * under it with none of its own (lib/whiteboard/mind-map-layout). */
   color?: string;
+  /** A root's: the way its map grows. Right when left out. */
+  layout?: "right" | "left" | "both" | "down";
+  /** A first-level topic's, in a map that grows both ways: right when left out. */
+  side?: "left" | "right";
 }
 
 /**

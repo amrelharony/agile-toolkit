@@ -282,7 +282,9 @@ function definedOnly<T extends object>(o: T): Partial<T> {
 export function makeMindMapNode(
   ctx: CreateContext,
   at: Vec2,
-  opts: { text?: string; parentNodeId?: string; mindMapId?: string } = {}
+  opts: Partial<
+    Pick<WhiteboardMindMapNode, "text" | "parentNodeId" | "mindMapId" | "side" | "color">
+  > = {}
 ): WhiteboardMindMapNode {
   const base = objectBase(ctx);
   return {
@@ -294,6 +296,8 @@ export function makeMindMapNode(
     h: MIND_MAP_NODE_DEFAULT.h,
     text: opts.text ?? "",
     ...(opts.parentNodeId ? { parentNodeId: opts.parentNodeId } : {}),
+    ...(opts.side ? { side: opts.side } : {}),
+    ...(opts.color ? { color: opts.color } : {}),
     // A root's map is named by the root's own id, stable if it's re-parented.
     mindMapId: opts.mindMapId ?? base.id,
   };

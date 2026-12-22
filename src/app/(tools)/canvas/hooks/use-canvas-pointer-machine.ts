@@ -9,7 +9,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { panBy } from "@/lib/whiteboard/canvas-transform";
-import { boundingBoxOfFlatPoints, rectFromCorners } from "@/lib/geometry/bbox";
+import { boundingBoxOfFlatPoints, pointInRect, rectFromCorners } from "@/lib/geometry/bbox";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
 import type { Camera, Vec2 } from "@/lib/geometry/bbox";
 import {
@@ -24,7 +24,7 @@ import {
   type AlignmentGuide,
 } from "@/lib/whiteboard/snap";
 import { fire } from "@/lib/haptics/engine";
-import { layoutMindMap, isMindMapDescendant } from "@/lib/whiteboard/mind-map-layout";
+import { hiddenTopics, mindMapFamily } from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
 import { isShapeObject, shapeKindOf } from "@/lib/whiteboard/shape-kinds";
@@ -68,6 +68,7 @@ import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/wor
 import { drawsOverObjects, resetToolAfterUse, toolStaysArmed } from "../lib/tool-catalog";
 import { objectIdOf } from "../lib/board-hit-test";
 import { isPassedPress, lassoTakes, marqueeTakes } from "../lib/locked-background";
+import { moveTopic, switchSide } from "../lib/mind-map-edit";
 import { advanceGesture } from "../lib/gesture-step";
 import { COPY_SLOP_PX, makeDragCopies } from "../lib/drag-copies";
 import { DRAG_SLOP_PX, dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
@@ -1891,7 +1892,9 @@ export function useCanvasPointerMachine(params: {
               });
               if (cur.length >= 6) {
                 const hit: string[] = [];
+                const hidden = hiddenTopics(objects).ids;
                 for (const o of objects) {
+                  if (hidden.has(o.id)) continue;
                   // A locked object only when the lasso goes all round it
                   // (lib/locked-background); normalizedRect inside.
                   if (lassoTakes(o, cur, objectsById)) hit.push(o.id);
@@ -1916,7 +1919,9 @@ export function useCanvasPointerMachine(params: {
           });
           const hit: string[] = [];
           const rect = rectFromCorners(marquee.startWorld, world);
+          const hidden = hiddenTopics(objects).ids;
           for (const o of objects) {
+            if (hidden.has(o.id)) continue;
             // A locked object only when the marquee holds all of it
             // (lib/locked-background). normalizedRect inside: an up-left
             // line has negative w/h, which made aabbIntersect treat it as
@@ -2405,84 +2410,34 @@ export function useCanvasPointerMachine(params: {
             sayBoardNote(liveNote);
           }
 
-          // ─── Mind-map drag-to-reparent ─────────────────────────────
-          // If the user dragged a mind-map node and dropped it on top
-          // of another mind-map node in the same map, reparent the
-          // dragged node and re-layout. Cycle guard prevents dropping
-          // a node onto one of its own descendants (which would create
-          // an infinite tree).
-          //
-          // The drag-end centre point (current obj position + half
-          // size) is the "drop point". We find a candidate target
-          // mind-map node whose AABB contains the drop point and whose
-          // mindMapId matches the dragged node. The dragged node's
-          // own AABB is excluded so a small move-in-place doesn't
-          // self-reparent.
+          // ─── A topic dropped ───────────────────────────────────────
+          // On another topic of its map, it hangs from that one, and the
+          // map tidies up. Elsewhere it stays where it was let go; in a
+          // map that grows both ways, one of the root's own dropped past
+          // the root changes sides. Its branch came along (the drag's
+          // start), and only the topic dragged, not what it carried, is
+          // looked at. Its middle is the drop point; the topmost topic
+          // under it takes it, never one of its own branch.
           if (!readOnly) {
             const mindMapUpdates = new Map<string, WhiteboardMindMapNode>();
+            const moved = new Set(ids);
+            const now = new Date().toISOString();
             for (const id of ids) {
               const dragged = objectsById.get(id);
-              if (!dragged || dragged.type !== "mindMapNode") continue;
-              const cx = dragged.x + dragged.w / 2;
-              const cy = dragged.y + dragged.h / 2;
-              // Candidate: any other mindMapNode in the same map
-              // whose AABB contains the drop point. Pick the
-              // top-most (highest z) when multiple match.
-              const candidate = objects
-                .filter(
-                  (o): o is WhiteboardMindMapNode =>
-                    o.type === "mindMapNode" &&
-                    o.id !== id &&
-                    o.mindMapId === dragged.mindMapId &&
-                    cx >= o.x &&
-                    cx <= o.x + o.w &&
-                    cy >= o.y &&
-                    cy <= o.y + o.h
-                )
-                .sort((a, b) => b.z - a.z)[0];
-              if (!candidate) continue;
-              // Already this node's parent? Nothing to do.
-              if (dragged.parentNodeId === candidate.id) continue;
-              // Cycle guard — refuse to drop a node onto one of its
-              // own descendants.
-              const family = objects.filter(
-                (o): o is WhiteboardMindMapNode =>
-                  o.type === "mindMapNode" && o.mindMapId === dragged.mindMapId
+              if (dragged?.type !== "mindMapNode" || !dragged.parentNodeId) continue;
+              if (moved.has(dragged.parentNodeId)) continue;
+              const at = { x: dragged.x + dragged.w / 2, y: dragged.y + dragged.h / 2 };
+              const hidden = hiddenTopics(objects).ids;
+              const family = mindMapFamily(objects, dragged.mindMapId).map(
+                (n) => mindMapUpdates.get(n.id) ?? n
               );
-              if (isMindMapDescendant(id, candidate.id, family)) continue;
-
-              // Apply the reparent and re-layout the whole family.
-              const reparented: WhiteboardMindMapNode = {
-                ...dragged,
-                parentNodeId: candidate.id,
-                version: dragged.version + 1,
-                updatedAt: new Date().toISOString(),
-              };
-              const familyMap = new Map<string, WhiteboardMindMapNode>();
-              for (const n of family) familyMap.set(n.id, n);
-              familyMap.set(id, reparented);
-              const familyArr = Array.from(familyMap.values());
-              const rootNode = familyArr.find((n) => !n.parentNodeId);
-              const rootAnchor = rootNode ? { x: rootNode.x, y: rootNode.y } : null;
-              const positions = layoutMindMap(familyArr, rootAnchor);
-              const now2 = new Date().toISOString();
-              for (const fam of familyArr) {
-                const pos = positions.get(fam.id);
-                if (!pos) continue;
-                const moved = pos.x !== fam.x || pos.y !== fam.y;
-                const isStructural = fam.id === id;
-                if (!moved && !isStructural) continue;
-                mindMapUpdates.set(fam.id, {
-                  ...fam,
-                  x: pos.x,
-                  y: pos.y,
-                  version: fam.version + (isStructural ? 0 : 1),
-                  updatedAt: now2,
-                });
-              }
-              // Make sure the reparented node lands even if it didn't
-              // visually move (rare — usually layout re-positions it).
-              if (!mindMapUpdates.has(id)) mindMapUpdates.set(id, reparented);
+              const under = family
+                .filter((o) => !moved.has(o.id) && !hidden.has(o.id) && pointInRect(at, o))
+                .sort((a, b) => b.z - a.z)[0];
+              const saved = under
+                ? moveTopic(family, id, under.id, now)
+                : switchSide(family, id, now);
+              for (const n of saved ?? []) mindMapUpdates.set(n.id, n);
             }
             if (mindMapUpdates.size > 0) {
               drag.step?.start();
@@ -2514,12 +2469,14 @@ export function useCanvasPointerMachine(params: {
         if ((dragGuidesRef.current?.length ?? 0) > 0) setDragGuides([]);
         // A press that never dragged was a tap: a second tap on the only
         // selected object edits it (a selected table, the cell under it),
-        // and in Select more a tap on a selected one takes it out.
+        // a click on one of several picks it alone, and in Select more a
+        // tap on a selected one takes it out.
         if (tap && !drag.step?.started && e.type !== "pointercancel") {
           if (tap.edit) {
             if (tap.at) useCanvasStore.getState().setEditPoint({ id: tap.edit, ...tap.at });
             setEditingObjectId(tap.edit);
           }
+          if (tap.only) setSelection(tap.only);
           if (tap.remove) {
             const out = new Set(tap.remove);
             setSelection(useCanvasStore.getState().selection.filter((id) => !out.has(id)));

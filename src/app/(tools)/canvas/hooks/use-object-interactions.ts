@@ -3,6 +3,7 @@
 import { useCallback, useRef, type RefObject, type MutableRefObject } from "react";
 import { buildSpatialIndex, type SpatialIndex } from "@/lib/whiteboard/snap";
 import { claimNextZ } from "@/lib/whiteboard/z-order";
+import { withBranches } from "@/lib/whiteboard/mind-map-layout";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { normalizedRect } from "@/lib/geometry/bbox";
@@ -427,6 +428,11 @@ export function useObjectInteractions(params: {
         } else {
           nextSelection = [...selection, ...own.filter((x) => !selection.includes(x))];
         }
+      } else if (selection.includes(id) && selection.length > (groupMembers?.length ?? 1)) {
+        // One of several selected: a drag takes them all, and a click
+        // that goes nowhere picks this one (or its group) alone.
+        nextSelection = [...selection];
+        if (!rightButton) tap = { only: groupMembers ?? [id] };
       } else if (groupMembers && groupMembers.length > 1) {
         nextSelection = groupMembers;
       } else if (!selection.includes(id)) {
@@ -511,6 +517,11 @@ export function useObjectInteractions(params: {
         for (const c of kanbanCarry(objectsById.get(sid), objects)) {
           initialRects[c.id] ??= { x: c.x, y: c.y, w: c.w, h: c.h };
         }
+      }
+      // A topic takes its branch along, what's folded away with it.
+      for (const id of withBranches(Object.keys(initialRects), objects)) {
+        const o = objectsById.get(id);
+        if (o) initialRects[id] ??= { x: o.x, y: o.y, w: o.w, h: o.h };
       }
       // Snapshot BEFORE the drag starts mutating the store. The
       // pointer-move handler updates positions on every frame, so by

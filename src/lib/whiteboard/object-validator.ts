@@ -551,6 +551,8 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
         if (r.parentNodeId === r.id) return false;
       }
       if (r.collapsed !== undefined && typeof r.collapsed !== "boolean") return false;
+      // One this version doesn't know lays out to the right, so any name passes.
+      if (!optStr(r.layout, 32) || !optStr(r.side, 32)) return false;
       // `color` was validated above by the shared optColor pass.
       break;
     case "diagramShape":

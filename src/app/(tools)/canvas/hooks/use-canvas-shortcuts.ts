@@ -25,6 +25,7 @@ import {
 } from "@/lib/whiteboard/clipboard";
 import { pastedLines, readPastedText, type PastedText } from "@/lib/whiteboard/paste-text";
 import { claimZRange } from "@/lib/whiteboard/z-order";
+import { withBranches } from "@/lib/whiteboard/mind-map-layout";
 import { isDialogOpen } from "@/lib/notify/dialog-open";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
@@ -750,7 +751,8 @@ export function useCanvasShortcuts(params: {
       deleteSelected: guardMut(() => {
         if (selection.length === 0) return;
         // Locked objects are the board's background: Delete passes them by.
-        const { locked, rest } = splitUserLocked(selection, byIdNow());
+        const { locked, rest: picked } = splitUserLocked(selection, byIdNow());
+        const rest = withBranches(picked, objectsRef.current ?? []);
         if (locked.length > 0) sayBoardNote(keptLockedNote(locked.length));
         // A live board goes with its cards; a card of a board that stays
         // can't go (the board would rebuild it), so say where to change it.
@@ -791,13 +793,14 @@ export function useCanvasShortcuts(params: {
       // A live card copied without its board pastes as a plain card.
       copy: () => {
         const all = objectsRef.current ?? [];
-        const picked = copyable(selection);
+        const picked = copyable(withBranches(selection, all));
         const sel = all.filter((o) => picked.has(o.id));
         if (sel.length > 0) void copyObjects(withoutLiveChildren(sel, all));
       },
       cut: guardMut(() => {
         const all = objectsRef.current ?? [];
-        const { locked, rest } = splitUserLocked(selection, byIdNow());
+        const { locked, rest: picked } = splitUserLocked(selection, byIdNow());
+        const rest = withBranches(picked, all);
         if (locked.length > 0) sayBoardNote(keptLockedNote(locked.length));
         const shown = copyable(rest);
         const { ids, kept, keptFrom } = liveDeletion(
@@ -842,7 +845,7 @@ export function useCanvasShortcuts(params: {
       },
       duplicate: guardMut(() => {
         const all = objectsRef.current ?? [];
-        const picked = copyable(selection);
+        const picked = copyable(withBranches(selection, all));
         const sel = withoutLiveChildren(
           all.filter((o) => picked.has(o.id)),
           all

@@ -82,7 +82,8 @@ const WHERE: Record<NextStickyDir, string> = {
  * The + buttons of one selected sticky or shape (quickAddButtons): each
  * places the next one that way, with the same look, and opens it for its
  * text, as Tab in its editor does; a shape's next is joined to it by a
- * connector. With a mouse (`onPull`), a + pulled away instead of clicked
+ * connector, and a topic's is under it or after it (`names`). With a
+ * mouse (`onPull`), a + pulled away instead of clicked
  * pulls a connector out of that side. Out of the Tab order, as the
  * resize handles are: the keyboard's way is Enter, then Tab. WhiteboardCanvas
  * shows them only for one unlocked sticky, the Select tool on, nothing
@@ -94,6 +95,7 @@ function StickyQuickAddImpl({
   knobUnder,
   barBelow,
   adds = "sticky",
+  names,
   onAdd,
   onPull,
 }: {
@@ -104,21 +106,27 @@ function StickyQuickAddImpl({
   barBelow?: { top: number; bottom: number } | null;
   /** What a click adds, for the buttons' names. */
   adds?: string;
+  /** Each button's own name, for an object whose sides add different things: only these show. */
+  names?: Partial<Record<NextStickyDir, string>>;
   onAdd: (dir: NextStickyDir) => void;
   /** A mouse's press on one, which the board takes: it runs `onTap` for a click. */
   onPull?: (e: ReactPointerEvent, dir: NextStickyDir, onTap: () => void) => void;
 }) {
   // A press the board took: its own click, if one still comes, adds nothing.
   const taken = useRef(false);
+  const nameOf = (dir: NextStickyDir) => names?.[dir] ?? `Add ${adds} ${WHERE[dir]}`;
+  const buttons = quickAddButtons(box, { coarse, knobUnder, barBelow }).filter(
+    (b) => !names || names[b.dir] !== undefined
+  );
   return (
     <>
-      {quickAddButtons(box, { coarse, knobUnder, barBelow }).map((b) => (
+      {buttons.map((b) => (
         <button
           key={b.dir}
           type="button"
           tabIndex={-1}
-          aria-label={`Add ${adds} ${WHERE[b.dir]}`}
-          title={`Add ${adds} ${WHERE[b.dir]}${onPull ? ", or drag to connect" : ""}`}
+          aria-label={nameOf(b.dir)}
+          title={`${nameOf(b.dir)}${onPull ? ", or drag to connect" : ""}`}
           data-quick-add={b.dir}
           data-canvas-export-ignore="true"
           // The board's own press (a marquee, clearing the selection) stays out of it.

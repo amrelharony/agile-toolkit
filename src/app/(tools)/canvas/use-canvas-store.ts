@@ -108,10 +108,10 @@ export interface DragState {
   /** When the drag starts (past the press's slop) and its undo step. */
   step?: GestureStep;
   /** What the press does if it ends as a tap, without ever dragging (the
-   * touch model): edit the object tapped again, or drop objects from the
-   * selection in Select more. `at`: where a tap that edits a table landed
+   * touch model): edit the object tapped again, drop objects from the
+   * selection in Select more, or pick `only` one of several. `at`: where a tap that edits a table landed
    * (world coords), so the cell under it opens (editPoint). */
-  tap?: { edit?: string; at?: Vec2; remove?: string[] };
+  tap?: { edit?: string; at?: Vec2; remove?: string[]; only?: string[] };
   /**
    * The z a dragged object takes as the drag starts moving, when it
    * changes: a frame goes under what it carries (lib/frame-membership),

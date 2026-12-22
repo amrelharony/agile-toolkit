@@ -245,6 +245,35 @@ export function useFitText(box: FitBox, enabled = true): FitResult {
   );
 }
 
+/**
+ * How tall `text` stands, wrapped to `width`: what a box that grows with
+ * its words needs. 0 without a page to measure in.
+ */
+export function textHeight(
+  text: string,
+  style: {
+    width: number;
+    fontSize: number;
+    fontWeight: number;
+    fontFamily: string;
+    lineHeight: number;
+  }
+): number {
+  const el = measuringBox();
+  if (!el) return 0;
+  el.style.width = `${Math.max(0, style.width)}px`;
+  el.style.fontFamily = style.fontFamily;
+  el.style.fontSize = `${style.fontSize}px`;
+  el.style.fontWeight = String(style.fontWeight);
+  el.style.lineHeight = String(style.lineHeight);
+  el.textContent = text;
+  const height = el.scrollHeight;
+  el.textContent = "";
+  // The notes measured here set no weight of their own.
+  el.style.fontWeight = "";
+  return height;
+}
+
 // ── Stickies ────────────────────────────────────────────────────────────
 
 type StickyText = {

@@ -85,6 +85,9 @@ interface ObjectRendererProps {
    * list per node, and handed as a boolean, not the shared Set, so the
    * memo holds while the board around it changes. */
   hasChildren?: boolean;
+  /** A topic's branch's colour, and how many topics it hides while collapsed. */
+  branchColor?: string;
+  foldedCount?: number;
   /** The next one from a sticky's or a shape's editor (Tab, Shift+Tab, Mod+Enter, Next). */
   onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
   /** Whether a sticky has no next while it's blank (a new one). */
@@ -142,6 +145,8 @@ function ObjectRendererImpl({
   readOnly = false,
   onMindMapStructural,
   hasChildren = false,
+  branchColor,
+  foldedCount,
   onStickyNext,
   stickyNextNeedsText,
   onTextMeasured,
@@ -320,7 +325,11 @@ function ObjectRendererImpl({
           onPointerDown={handle}
           onDoubleClick={() => onDoubleClick?.(o.id)}
           onCommitEdit={(text) => onCommitEdit?.(o.id, text)}
-          onMutate={(patch) => onMutate?.(o.id, patch as Partial<WhiteboardObject>)}
+          branchColor={branchColor}
+          foldedCount={foldedCount}
+          onMutate={
+            readOnly ? undefined : (patch) => onMutate?.(o.id, patch as Partial<WhiteboardObject>)
+          }
           onStructuralAction={
             onMindMapStructural
               ? (action, text) => onMindMapStructural(o.id, action, text)
