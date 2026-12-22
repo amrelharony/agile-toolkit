@@ -16,12 +16,14 @@ import { objectText } from "./search";
 import type {
   Whiteboard,
   WhiteboardObject,
+  WhiteboardText,
   WhiteboardCommentThread,
 } from "@/lib/stores/workspace-types";
 import { boundingBoxOfFlatPoints, boundingBoxOfPoints, type Rect } from "@/lib/geometry/bbox";
 import { pdfOfImages, type PdfPage } from "@/lib/whiteboard/pdf-file";
 import { routeConnector, arrowheadPoints } from "@/lib/geometry/path-routing";
 import { flatPointsToPath } from "@/lib/whiteboard/freehand";
+import { plainLines } from "@/lib/whiteboard/plain-lines";
 import { LIGHT_PAPER, onPaper, type BoardPaper } from "@/lib/whiteboard/paper-ink";
 import { isShapeObject, isShapeVariant, opacityOf, shapePath } from "@/lib/whiteboard/shape-kinds";
 
@@ -478,7 +480,7 @@ function opaqueSvgForObject(
       // legacy data that pre-dates the validator.
       return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.color)}" rx="6" />
 <foreignObject x="${x}" y="${y}" width="${o.w}" height="${o.h}">
-  <div xmlns="http://www.w3.org/1999/xhtml" style="font:14px sans-serif;color:${safeStyleColor(o.textColor, "#0b0f17")};padding:10px;box-sizing:border-box;white-space:pre-wrap;word-wrap:break-word;">${escapeXml(o.content)}</div>
+  <div xmlns="http://www.w3.org/1999/xhtml" style="font:14px sans-serif;color:${safeStyleColor(o.textColor, "#0b0f17")};padding:10px;box-sizing:border-box;white-space:pre-wrap;word-wrap:break-word;">${escapeXml(plainLines(o.content).join("\n"))}</div>
 </foreignObject></g>`;
     case "rect":
       if (isShapeVariant(o.variant)) {
@@ -531,7 +533,7 @@ function opaqueSvgForObject(
       return s;
     }
     case "text":
-      return `<text x="${x}" y="${y + o.fontSize}" font-size="${o.fontSize}" fill="${escapeAttr(o.color)}" font-weight="${o.fontWeight ?? 400}" text-anchor="${o.align === "center" ? "middle" : o.align === "right" ? "end" : "start"}">${escapeXml(o.content)}</text>`;
+      return textSvg(o, x, y);
     case "freehand": {
       // Translate the freehand points by the offset. `points` is always
       // stride-2; the optional parallel `pressures` array, when present
@@ -635,6 +637,46 @@ ${chipText ? `<text x="${x + 10}" y="${y + o.h - 10}" font-size="10" fill="${c.s
     default:
       return "";
   }
+}
+
+/** A letter's usual width, in ems: enough to say where a line would wrap. */
+const LETTER_EM = 0.52;
+
+/**
+ * A text box as SVG text, a line each: SVG wraps nothing itself. A line too
+ * long for the box is broken at a space, about where the board breaks it,
+ * unless the box is no taller than its lines (then none of them wrapped).
+ */
+function textSvg(o: WhiteboardText, x: number, y: number): string {
+  const lineHeight = o.fontSize * 1.5;
+  const lines = plainLines(o.content);
+  const wraps = Math.round(o.h / lineHeight) > lines.length;
+  const most = Math.max(1, Math.floor(o.w / (o.fontSize * LETTER_EM)));
+  const drawn = wraps ? lines.flatMap((line) => wrapLine(line, most)) : lines;
+  const [at, anchor] =
+    o.align === "center"
+      ? [x + o.w / 2, "middle"]
+      : o.align === "right"
+        ? [x + o.w, "end"]
+        : [x, "start"];
+  const spans = drawn
+    .map(
+      (line, i) =>
+        `<tspan x="${at}" y="${y + o.fontSize + i * lineHeight}">${escapeXml(line)}</tspan>`
+    )
+    .join("");
+  return `<text font-size="${o.fontSize}" fill="${escapeAttr(o.color)}" font-weight="${o.fontWeight ?? 400}" text-anchor="${anchor}" xml:space="preserve">${spans}</text>`;
+}
+
+/** `line` in pieces of at most `most` letters, broken at spaces (a longer word stays whole). */
+function wrapLine(line: string, most: number): string[] {
+  const out = [""];
+  for (const word of line.split(" ")) {
+    const last = out[out.length - 1];
+    if (last && last.length + 1 + word.length > most) out.push(word);
+    else out[out.length - 1] = last ? `${last} ${word}` : word;
+  }
+  return out;
 }
 
 function unitVec(dx: number, dy: number): { x: number; y: number } {
