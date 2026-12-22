@@ -93,10 +93,22 @@ export function runLegacyImpedimentMigration(
   });
 }
 
-/** A toast for the move, or null when it added nothing the user would miss. */
+/**
+ * A toast for the move, or null when it did nothing the user would miss.
+ * Rows that couldn't be read are named too, even when nothing else moved:
+ * they are left only in the `:migrated` backup.
+ */
 export function impedimentMigrationSummary(report: ImpedimentMoveReport | null): string | null {
-  if (!report || report.added === 0) return null;
-  return report.added === 1
-    ? "Moved 1 impediment saved in this browser into your workspace."
-    : `Moved ${report.added} impediments saved in this browser into your workspace.`;
+  if (!report || (report.added === 0 && report.skipped === 0)) return null;
+  const { added, skipped } = report;
+  const lost = (who: string) =>
+    `${who} couldn't be read, so ${skipped === 1 ? "it wasn't" : "they weren't"} moved; a copy is kept in this browser.`;
+  if (added === 0) {
+    return lost(`${skipped} ${skipped === 1 ? "impediment" : "impediments"} saved in this browser`);
+  }
+  const moved =
+    added === 1
+      ? "Moved 1 impediment saved in this browser into your workspace."
+      : `Moved ${added} impediments saved in this browser into your workspace.`;
+  return skipped > 0 ? `${moved} ${lost(`${skipped} more`)}` : moved;
 }

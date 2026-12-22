@@ -10,7 +10,12 @@ import { render, waitFor } from "@testing-library/react";
  */
 
 const toastSpy = vi.hoisted(() =>
-  Object.assign(vi.fn(), { dismiss: vi.fn(), error: vi.fn(), success: vi.fn() })
+  Object.assign(vi.fn(), {
+    dismiss: vi.fn(),
+    error: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+  })
 );
 const migrationMode = vi.hoisted(() => ({ value: "local" as string }));
 vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
@@ -52,6 +57,7 @@ beforeEach(() => {
   useWorkspaceStore.getState().resetWorkspace();
   window.localStorage.clear();
   toastSpy.success.mockClear();
+  toastSpy.warning.mockClear();
   migrationMode.value = "local";
 });
 
@@ -74,7 +80,7 @@ describe("LegacyToolMigrations: the old RACI store", () => {
     );
   });
 
-  it("never writes over a workspace matrix, and stays quiet", async () => {
+  it("never writes over a workspace matrix, and says the old one is kept", async () => {
     const existing: RaciMatrix = {
       id: RACI_ID,
       roles: [{ id: "r1", name: "Ana" }],
@@ -90,6 +96,10 @@ describe("LegacyToolMigrations: the old RACI store", () => {
     await waitFor(() => expect(window.localStorage.getItem(RACI_LEGACY_KEY)).toBe(null));
     expect(stored()).toEqual(existing);
     expect(toastSpy.success).not.toHaveBeenCalled();
+    // Audit V3 DATA-10: the old matrix used to stay behind without a word.
+    expect(toastSpy.warning).toHaveBeenCalledWith(
+      "The RACI matrix saved in this browser wasn't moved: your workspace already has one. A copy is kept in this browser."
+    );
   });
 
   it("waits until it is safe to write", async () => {
