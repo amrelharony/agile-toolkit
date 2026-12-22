@@ -217,6 +217,18 @@ export function metricProgress(
   return krProgress({ current: latest.value, target, baseline, direction: m.direction });
 }
 
+/**
+ * Where progress is measured from, as metricProgress reads it: the
+ * metric's baseline, else its first reading; null with no reading.
+ */
+export function metricBaseline(
+  m: Pick<ProductMetric, "readings" | "baseline">
+): { value: number; from: "baseline" | "first-reading" } | null {
+  if (finite(m.baseline)) return { value: m.baseline, from: "baseline" };
+  const first = sortedReadings(m)[0];
+  return first ? { value: first.value, from: "first-reading" } : null;
+}
+
 /** "42%", or "not measured". */
 export function progressText(p: number | null): string {
   return p === null ? "not measured" : `${Math.round(p * 100)}%`;

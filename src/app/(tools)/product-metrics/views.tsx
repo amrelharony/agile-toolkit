@@ -21,6 +21,7 @@ import { testFixHref } from "@/lib/product-metrics/next-steps";
 import {
   AARRR_LABEL,
   AARRR_MEANING,
+  FUNNEL_BASE,
   HEART_LABEL,
   HEART_MEANING,
   NORTH_STAR_CHECKS,
@@ -28,6 +29,7 @@ import {
   isEbmExample,
   latestReading,
   latestText,
+  metricBaseline,
   metricChange,
   metricChips,
   metricProgress,
@@ -70,9 +72,18 @@ export function Sparkline({ metric, className }: { metric: ProductMetric; classN
   );
 }
 
-/** Progress as a bar with its words; "not measured" has no bar. */
+/**
+ * Progress as a bar with its words, and where it is measured from ("from
+ * 42 teams (the first reading)"); "not measured" has no bar.
+ */
 export function ProgressLine({ metric }: { metric: ProductMetric }) {
   const p = metricProgress(metric);
+  const base = metricBaseline(metric);
+  const from = base
+    ? `, from ${formatMetric(base.value, metric.unit)} (${
+        base.from === "baseline" ? "the baseline" : "the first reading"
+      })`
+    : "";
   return (
     <div className="flex min-w-0 items-center gap-2 text-xs text-sub">
       {p !== null && (
@@ -84,7 +95,9 @@ export function ProgressLine({ metric }: { metric: ProductMetric }) {
         </span>
       )}
       <span>
-        {p === null ? "Progress: not measured" : `${progressText(p)} of the way to the target`}
+        {p === null
+          ? "Progress: not measured"
+          : `${progressText(p)} of the way to the target${from}`}
       </span>
     </div>
   );
@@ -415,6 +428,19 @@ export function FunnelPanel({
   periodForm: React.ReactNode;
 }) {
   const leak = funnel.leakiest ? funnel.stages.find((s) => s.stage === funnel.leakiest) : undefined;
+  // The two steps the leak is weighed on: "35% of Acquisition", against
+  // the other of Activation and Retention when it has a share.
+  const shareOf = (s: FunnelView["stages"][number]) =>
+    `${pctText(s.ofBefore)} of ${AARRR_LABEL[FUNNEL_BASE[s.stage] ?? s.stage]}`;
+  const other = leak
+    ? funnel.stages.find(
+        (s) =>
+          (s.stage === "activation" || s.stage === "retention") &&
+          s.stage !== leak.stage &&
+          s.ofBefore !== null
+      )
+    : undefined;
+  const otherText = other ? `; ${AARRR_LABEL[other.stage]} is at ${shareOf(other)}` : "";
   const acquired = funnel.stages[0]?.count ?? null;
   const table = {
     columns: ["Stage", "Count", "Of the stage before", "Of everyone acquired"],
@@ -450,7 +476,7 @@ export function FunnelPanel({
           summary={`Period of ${funnel.date}. ${
             funnel.nested
               ? leak
-                ? `${AARRR_LABEL[leak.stage]} is the leakiest stage, at ${pctText(leak.ofBefore)} of the stage before.`
+                ? `${AARRR_LABEL[leak.stage]} is the leakiest stage, at ${shareOf(leak)}${otherText}.`
                 : "Add counts for Activation and Retention to find the leakiest stage."
               : "These counts don't nest: check the period's numbers."
           }`}
@@ -510,8 +536,9 @@ export function FunnelPanel({
         <p className="flex flex-wrap items-center gap-2 text-sm text-text">
           <span>
             Leakiest stage: <span className="font-medium">{AARRR_LABEL[leak.stage]}</span>, at{" "}
-            {pctText(leak.ofBefore)} of the stage before
-            {leak.change !== null ? ` (${pointsText(leak.change)} since the period before)` : ""}.
+            {shareOf(leak)}
+            {leak.change !== null ? ` (${pointsText(leak.change)} since the period before)` : ""}
+            {otherText}.
           </span>
           <Link href={testFixHref(leak.metric.id)} className="text-accent hover:underline">
             Test a fix
