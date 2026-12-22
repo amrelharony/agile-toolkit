@@ -359,7 +359,7 @@ describe("surveyVerdict and the small-sample warning", () => {
     const rs = [...three, ...many("csat", "2026-10-11", 3, 2)];
     const { points } = periodSeries(rs, "month", { through: TODAY });
     expect(thinPeriodWarning(points[points.length - 1])).toBe(
-      "Oct 2026: only 3 NPS responses: one changed answer can move NPS by up to 67 points; only 3 CSAT responses: one changed answer moves it by 33 percentage points. Read it with care until 10 are in."
+      "Oct 2026: only 3 NPS responses: one changed answer can move NPS by up to 67 points; only 3 CSAT responses: one changed answer can move it by up to 33 percentage points. Read it with care until 10 are in."
     );
   });
 });

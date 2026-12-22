@@ -141,7 +141,7 @@ export function generateNpsCsatPrompts(data: NpsCsatData): PromptDefinition[] {
           trend.table.columns,
           periodRows.slice(-MAX_PERIODS).map((r) => r.map(String))
         )}${periodsMore}\n\n${trend.summary}`;
-  const periodsBlock = `## By ${by}\n\nA period with fewer than ${MIN_SAMPLE.surveyPeriod} responses of a kind is marked: one changed answer can move NPS by up to 200 ÷ n points and CSAT by 100 ÷ n percentage points.\n\n${periodTable}${
+  const periodsBlock = `## By ${by}\n\nA period with fewer than ${MIN_SAMPLE.surveyPeriod} responses of a kind is marked: one changed answer can move NPS by up to 200 ÷ n points and CSAT by up to 100 ÷ n percentage points.\n\n${periodTable}${
     notes.length > 0 ? `\n\n${notes.join(" ")}` : ""
   }`;
 

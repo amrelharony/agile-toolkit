@@ -162,8 +162,9 @@ export function enoughForPeriod(n: number): boolean {
 /**
  * How many points one answer moves a score read from `n` responses:
  * round(100 / n), quoted in the small-sample warning for CSAT, in
- * percentage points ("only 6 CSAT responses: one changed answer moves it by
- * 17 percentage points"). NPS quotes npsAnswerSwing. Null with none.
+ * percentage points ("only 6 CSAT responses: one changed answer can move it
+ * by up to 17 percentage points"; 4 to 5 moves it 0). NPS quotes
+ * npsAnswerSwing. Null with none.
  */
 export function answerSwing(n: number): number | null {
   return n > 0 ? Math.round(100 / n) : null;

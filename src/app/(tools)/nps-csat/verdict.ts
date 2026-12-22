@@ -95,7 +95,7 @@ export function thinPeriodWarning(p: PeriodPoint | undefined): string | null {
   }
   if (p.csat.n > 0 && !enoughForPeriod(p.csat.n)) {
     parts.push(
-      `only ${p.csat.n === 1 ? "1 CSAT response" : `${p.csat.n} CSAT responses`}: one changed answer moves it by ${answerSwing(p.csat.n)} percentage points`
+      `only ${p.csat.n === 1 ? "1 CSAT response" : `${p.csat.n} CSAT responses`}: one changed answer can move it by up to ${answerSwing(p.csat.n)} percentage points`
     );
   }
   if (parts.length === 0) return null;

@@ -567,8 +567,8 @@ function NpsCsatTracker() {
                   </ChartFigure>
                   <p className="mt-2 text-xs text-sub">
                     A hollow dot is a {by} with fewer than {MIN_SAMPLE.surveyPeriod} responses of
-                    its kind: one changed answer can move NPS by up to 200 ÷ n points and CSAT by
-                    100 ÷ n percentage points.
+                    its kind: one changed answer can move NPS by up to 200 ÷ n points and CSAT by up
+                    to 100 ÷ n percentage points.
                   </p>
                 </>
               ) : (

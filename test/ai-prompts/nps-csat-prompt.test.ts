@@ -57,7 +57,7 @@ describe("generateNpsCsatPrompts", () => {
     expect(trend).toContain("| Sep 2026 | +20 | 10 | — | 0 |");
     expect(trend).toContain("| Oct 2026 | -20 | 5 (below 10) | 67% | 6 (below 10) |");
     expect(trend).toContain(
-      "one changed answer can move NPS by up to 200 ÷ n points and CSAT by 100 ÷ n percentage points"
+      "one changed answer can move NPS by up to 200 ÷ n points and CSAT by up to 100 ÷ n percentage points"
     );
   });
 
