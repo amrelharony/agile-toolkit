@@ -12,7 +12,7 @@
  * every team it touched. Example changes are never applied or sent.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { CalendarCheck, Map as MapIcon, Pencil, Trash2 } from "lucide-react";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
@@ -154,6 +154,9 @@ export function ReteamingView({
 
   /** Apply asks first, listing every move, so the map changes only once they're read. */
   const [confirming, setConfirming] = useState(false);
+  /** Where the ask gives focus back: Apply, or its section once applied. */
+  const applyRef = useRef<HTMLButtonElement>(null);
+  const mapRef = useRef<HTMLElement>(null);
   const none = NOT_IN_TEAMS.toLowerCase();
   const moveLines = moves.map((m) => `${m.person}: ${m.from ?? none} → ${m.to ?? none}`);
 
@@ -328,7 +331,12 @@ export function ReteamingView({
 
       <SectionCard title="After the change" icon={CalendarCheck}>
         <div className="space-y-4">
-          <section aria-labelledby={`${r.id}-map`} className="space-y-1.5">
+          <section
+            ref={mapRef}
+            tabIndex={-1}
+            aria-labelledby={`${r.id}-map`}
+            className="space-y-1.5 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             <h3 id={`${r.id}-map`} className="text-sm font-medium text-text">
               Apply to the team map
             </h3>
@@ -339,6 +347,7 @@ export function ReteamingView({
             ) : (
               <>
                 <Button
+                  ref={applyRef}
                   type="button"
                   size="sm"
                   className="min-touch-coarse gap-1"
@@ -355,16 +364,18 @@ export function ReteamingView({
                   {applyReason ??
                     `Moves ${plural(moves.length, "person", "people")} between the teams in Team Types, adding any team the map doesn't have.`}
                 </p>
-                <AlertDialog
-                  open={confirming}
-                  onOpenChange={setConfirming}
-                  title="Apply to the team map?"
-                  description={`${moveLines.join("; ")}. Undo puts every team back.`}
-                  confirmLabel="Apply to the team map"
-                  onConfirm={apply}
-                />
               </>
             )}
+            {/* Outside the branch, so it stays to give focus back once applied. */}
+            <AlertDialog
+              open={confirming}
+              onOpenChange={setConfirming}
+              title="Apply to the team map?"
+              description={`${moveLines.join("; ")}. Undo puts every team back.`}
+              confirmLabel="Apply to the team map"
+              onConfirm={apply}
+              returnFocus={() => applyRef.current ?? mapRef.current}
+            />
           </section>
 
           <section aria-labelledby={`${r.id}-decision`} className="space-y-1.5">

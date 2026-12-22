@@ -547,6 +547,10 @@ describe("the status, the map and the decision", () => {
     // It asks first, listing the moves (T164).
     const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    // Apply is gone once applied: focus lands on its section, not the page (review).
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: "Apply to the team map" })).toHaveFocus()
+    );
     const teams = ws().orgTeams ?? [];
     expect(teams.map((t) => [t.name, t.members])).toEqual([
       ["Payments", ["Sam"]],
@@ -588,6 +592,10 @@ describe("the status, the map and the decision", () => {
     expect(ws().orgTeams).toEqual(teams);
     expect(byId("reteam_1").appliedAt).toBeUndefined();
     expect(actions(RETEAMING_ACTIONS.MAP_APPLIED)).toEqual([]);
+    // Focus goes back to Apply, not to the page (review).
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Apply to the team map" })).toHaveFocus()
+    );
   });
 
   it("can't apply while Team Types' example is on the map, and says why", () => {
