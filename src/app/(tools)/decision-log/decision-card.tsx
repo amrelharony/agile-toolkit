@@ -34,6 +34,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import {
   decide,
+  decisionAdvice,
   decisionIssues,
   decisionLabel,
   isDecided,
@@ -351,6 +352,7 @@ export function DecisionCard({
   const spec = TEMPLATES[template];
   const label = decisionLabel(d);
   const issues = decisionIssues(d, today);
+  const advice = decisionAdvice(d);
   const example = isExampleId(d.id);
   const replaced = supersededRecords(all, d.id);
   const candidates = replacementsFor(all, d);
@@ -606,6 +608,12 @@ export function DecisionCard({
                   onChange={(names) => setRole(r.role, names, `Changed ${r.label}`)}
                 />
               ))}
+            {/* Advice, not a thing to fix: it blocks nothing. */}
+            {advice.map((a) => (
+              <p key={a.kind} className="text-xs text-sub">
+                {a.message}
+              </p>
+            ))}
           </section>
 
           <section aria-label="Outcome" className="space-y-3">
