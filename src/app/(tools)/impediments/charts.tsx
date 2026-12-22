@@ -59,7 +59,7 @@ export function WeeklyImpedimentsChart({ data }: { data: WeeklyPoint[] }) {
         <Line
           type="monotone"
           dataKey="open"
-          name="Open at week end"
+          name="Unresolved at week end"
           stroke={colors.cyan}
           strokeWidth={2}
           dot={{ r: 3, fill: colors.cyan }}

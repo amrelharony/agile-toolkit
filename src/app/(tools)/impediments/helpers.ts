@@ -209,7 +209,8 @@ export function buildWeeklyImpedimentSeries(
 /** The weekly chart's one-sentence summary and its rows as a table. */
 export function weeklyChartText(points: readonly WeekPoint[]): ChartText {
   const table = {
-    columns: ["Week of", "Raised", "Open at week end"],
+    // Unresolved: open or escalated, so not the Open tile's count.
+    columns: ["Week of", "Raised", "Unresolved at week end"],
     rows: points.map((p) => [dayLabel(p.start, true), p.raised, p.open]),
   };
   if (points.length === 0) return { summary: "No impediments raised yet.", table };
@@ -226,7 +227,9 @@ export function weeklyChartText(points: readonly WeekPoint[]): ChartText {
       ? `; the most in one week was ${busiest.raised}, the week of ${dayLabel(busiest.start)}`
       : "";
   return {
-    summary: `${span}${peak}. ${current.open} ${current.open === 1 ? "is" : "are"} still open.`,
+    summary: `${span}${peak}. ${current.open} ${
+      current.open === 1 ? "is" : "are"
+    } still unresolved (open or escalated).`,
     table,
   };
 }
