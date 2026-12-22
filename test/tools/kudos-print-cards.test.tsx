@@ -375,7 +375,7 @@ describe("a visitor's kudos", () => {
 
   it("goes as a link and an image, keeping nothing", async () => {
     renderPage();
-    expect(screen.getByRole("checkbox", { name: "Keep a copy on this device" })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Keep a copy in this browser" })).not.toBeChecked();
     write();
     fireEvent.click(screen.getByRole("button", { name: /send kudos/i }));
     expect(
@@ -391,13 +391,13 @@ describe("a visitor's kudos", () => {
     expect(screen.getByRole("button", { name: "Download image" })).toBeInTheDocument();
   });
 
-  it("keeps a copy on this device only when asked, with no names in the history", async () => {
+  it("keeps a copy in this browser only when asked, with no names in the history", async () => {
     renderPage();
     write();
-    fireEvent.click(screen.getByRole("checkbox", { name: "Keep a copy on this device" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Keep a copy in this browser" }));
     fireEvent.click(screen.getByRole("button", { name: /send kudos/i }));
     await waitFor(() => expect(ws().kudos).toHaveLength(1));
-    expect(await screen.findByText(/A copy is kept on this device/)).toBeInTheDocument();
+    expect(await screen.findByText(/A copy is kept in this browser/)).toBeInTheDocument();
     expect(h.log).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(h.log.mock.calls[0])).not.toContain("Sara");
   });
