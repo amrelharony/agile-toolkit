@@ -712,6 +712,24 @@ describe("verdicts", () => {
       "1 improvement under way, 60% of the way to target."
     );
   });
+
+  // T147 review: with one of two improvements measured, "on average" read as both.
+  it("names how many have a number when some don't", () => {
+    const at = (id: string, pct: number) =>
+      improvement({
+        id,
+        current: { text: "", value: 0 },
+        target: { text: "", value: 100 },
+        readings: [{ id: `r-${id}`, date: TODAY, value: pct }],
+      });
+    const blank = improvement({ id: "improve_c" });
+    expect(improveVerdict([at("improve_a", 60), blank], ctx)).toBe(
+      "2 improvements under way; the 1 with a number is 60% of the way to target."
+    );
+    expect(improveVerdict([at("improve_a", 60), at("improve_b", 55), blank], ctx)).toBe(
+      "3 improvements under way; the 2 with numbers are 58% of the way to target on average (each counts the same, whatever its target)."
+    );
+  });
 });
 
 describe("row size", () => {
