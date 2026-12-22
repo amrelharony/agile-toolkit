@@ -83,7 +83,8 @@ function moreRows(): ShortcutRow[] {
     { label: "Bookmark a frame", keys: [shortcutLabel("Mod+Shift+b")] },
     { label: "Pan", keys: ["Space + drag", "Middle button drag", "Two fingers on a trackpad"] },
     { label: "Zoom", keys: ["Mouse wheel", "Pinch", shortcutLabel("Mod+scroll")] },
-    { label: "Lasso select", keys: [`${altKeyName()} + drag`] },
+    { label: "Lasso select", keys: [`${altKeyName()} + drag the board`] },
+    { label: "Drag a copy", keys: [`${altKeyName()} + drag an object`] },
     // A frame dragged takes what it holds along (Canvas round 2, PR 10).
     { label: "Move a frame without its contents", keys: [`${altKeyName()} + drag its name tab`] },
     { label: "Add to the selection, or select a locked object", keys: ["Shift + click"] },

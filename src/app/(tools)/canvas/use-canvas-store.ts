@@ -118,6 +118,11 @@ export interface DragState {
    * so all of it shows over the frame wherever it lands.
    */
   zAtStart?: Record<string, number>;
+  /**
+   * An Alt-drag, of copies (lib/drag-copies): "asked" until its first move
+   * makes them, then "made", when `initialRects` is the copies'.
+   */
+  copies?: "asked" | "made";
 }
 
 export interface ResizeState {

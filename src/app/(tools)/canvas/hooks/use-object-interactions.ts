@@ -19,6 +19,7 @@ import {
 import { drawsOverObjects, isSweepTool, placesOnBoard } from "../lib/tool-catalog";
 import { frameCarry, frameMembers, isHoldingFrame, withFrameId } from "../lib/frame-membership";
 import { createGestureStep } from "../lib/gesture-step";
+import { canDragCopies } from "../lib/drag-copies";
 import {
   isLiveContainer,
   isSprintBoard,
@@ -530,6 +531,13 @@ export function useObjectInteractions(params: {
         initialRects,
         step,
         ...(tap ? { tap } : {}),
+        // Alt drags copies of what it can, but for a finger, which has no Alt.
+        ...(e.altKey &&
+        !touch &&
+        !additive &&
+        canDragCopies(dragIds, objectsById, canvasAuthor()?.id)
+          ? { copies: "asked" as const }
+          : {}),
         ...(Object.keys(zAtStart).length > 0 ? { zAtStart } : {}),
       });
       viewportRef.current?.setPointerCapture(e.pointerId);

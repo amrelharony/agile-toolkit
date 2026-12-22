@@ -13,6 +13,7 @@ import { boundingBoxOfFlatPoints, rectFromCorners } from "@/lib/geometry/bbox";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
 import type { Camera, Vec2 } from "@/lib/geometry/bbox";
 import {
+  buildSpatialIndex,
   snapToGrid as snapToGridFn,
   snapToObjects as snapToObjectsFn,
   snapAngle,
@@ -26,8 +27,8 @@ import { fire } from "@/lib/haptics/engine";
 import { layoutMindMap, isMindMapDescendant } from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
-import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { isShapeObject, shapeKindOf } from "@/lib/whiteboard/shape-kinds";
+import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { setStoryStatus } from "@/lib/sprints/store";
 import { isStoryStatus } from "@/lib/sprints/story-status";
@@ -55,6 +56,7 @@ import { drawsOverObjects, resetToolAfterUse, toolStaysArmed } from "../lib/tool
 import { objectIdOf } from "../lib/board-hit-test";
 import { isPassedPress, lassoTakes, marqueeTakes } from "../lib/locked-background";
 import { advanceGesture } from "../lib/gesture-step";
+import { COPY_SLOP_PX, makeDragCopies } from "../lib/drag-copies";
 import { DRAG_SLOP_PX, dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
 import { useBoardChromeStore } from "./use-board-chrome-store";
 import { isTouchOrPen, keepsProportions } from "../lib/resize-proportions";
@@ -82,9 +84,9 @@ import {
   makeHighlighterDraft,
   makeLine,
 } from "../lib/create-object";
+import { shapeSize } from "../lib/more-shapes";
 import { lineEndAt, straightened, withLineEnd } from "../lib/line-ends";
 import { contentRects } from "../lib/selection-box";
-import { shapeSize } from "../lib/more-shapes";
 import { startCommentThread } from "../lib/comment-drafts";
 import { beginTouchEdit } from "./use-edit-on-touch";
 import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
@@ -1379,6 +1381,40 @@ export function useCanvasPointerMachine(params: {
     ]
   );
 
+  /**
+   * An Alt-drag's first move: its copies, made over their originals and
+   * selected, take the drag over (lib/drag-copies). The originals stay,
+   * and become things to snap to. Null when there's nothing to copy.
+   */
+  const startCopies = useCallback(
+    (asked: DragState): { drag: DragState; byId: Map<string, WhiteboardObject> } | null => {
+      const made = makeDragCopies({
+        ids: Object.keys(asked.initialRects),
+        selection,
+        objects,
+        boardId,
+        author: canvasAuthor(),
+        claimZ: (count) => claimZRange(topZRef, count),
+      });
+      const dragged = made.filter((o) => o.type !== "connector" || made.length === 1);
+      if (dragged.length === 0) return null;
+      upsertMany(made);
+      setSelection(made.map((o) => o.id));
+      const next: DragState = {
+        ...asked,
+        copies: "made",
+        zAtStart: undefined,
+        initialRects: Object.fromEntries(
+          dragged.map((o) => [o.id, { x: o.x, y: o.y, w: o.w, h: o.h }])
+        ),
+      };
+      setDrag(next);
+      dragSnapIndexRef.current = buildSpatialIndex(contentRects(objects));
+      return { drag: next, byId: new Map(made.map((o) => [o.id, o])) };
+    },
+    [selection, objects, boardId, topZRef, upsertMany, setSelection, setDrag, dragSnapIndexRef]
+  );
+
   /** Scales the selection's union from its handle to `world`. */
   const applyResize = useCallback(
     (
@@ -1836,9 +1872,20 @@ export function useCanvasPointerMachine(params: {
 
       // ─── Drag in progress ────────────────────────────────────────────
       if (drag) {
+        // An Alt-click's jitter makes no copy.
+        if (
+          drag.copies === "asked" &&
+          !pastDragSlop(
+            (world.x - drag.startWorld.x) * camera.zoom,
+            (world.y - drag.startWorld.y) * camera.zoom,
+            COPY_SLOP_PX
+          )
+        )
+          return;
         if (!advanceGesture(drag.step, e.clientX, e.clientY)) return;
         const gridFlip = e.metaKey || e.ctrlKey;
-        applyDrag(drag, world, gridFlip, objectsById);
+        const copied = drag.copies === "asked" ? startCopies(drag) : null;
+        applyDrag(copied?.drag ?? drag, world, gridFlip, copied?.byId ?? objectsById);
         trackEdgePan(e, gridFlip);
         return;
       }
@@ -1920,6 +1967,7 @@ export function useCanvasPointerMachine(params: {
       upsertMany,
       clientToWorld,
       applyDrag,
+      startCopies,
       applyResize,
       trackEdgePan,
       publish,
@@ -1967,9 +2015,10 @@ export function useCanvasPointerMachine(params: {
         return;
       }
       // A press on an object with the Connector tool lifting. Pulled out,
-      // the connector ends on the object it's let go on; let go on nothing (or its source), the source stays picked
-      // for a tap on the target. A tap picks the source, or with a source
-      // picked connects the two (the same object again drops it).
+      // the connector ends on the object it's let go on; let go on nothing
+      // (or its source), the source stays picked for a tap on the target.
+      // A tap picks the source, or with a source picked connects the two
+      // (the same object again drops it).
       const cp = connectorPressRef.current;
       if (cp && e.pointerId === cp.pointerId) {
         connectorPressRef.current = null;
@@ -2080,8 +2129,17 @@ export function useCanvasPointerMachine(params: {
           // The drag's step recorded its snapshot when it started moving
           // — calling pushSnapshot here would capture the post-drag state
           // and undo would be a no-op.
-          if (movedAny) log(CANVAS_ACTIONS.OBJECTS_MOVED, { count: ids.length, ids });
-          if (movedAny) {
+          const copied = drag.copies === "made";
+          if (copied) {
+            log(CANVAS_ACTIONS.OBJECTS_PASTED, { count: ids.length, action: "duplicate" });
+            logActivity(
+              "added",
+              ids.length === 1
+                ? `Copied ${objectsById.get(ids[0])?.type ?? "object"}`
+                : `Copied ${ids.length} objects`
+            );
+          } else if (movedAny) {
+            log(CANVAS_ACTIONS.OBJECTS_MOVED, { count: ids.length, ids });
             logActivity(
               "moved",
               ids.length === 1
