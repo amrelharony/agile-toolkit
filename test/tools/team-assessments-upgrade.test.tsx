@@ -661,6 +661,19 @@ describe("Team Assessments: results", () => {
     expect(await screen.findByRole("button", { name: "Delete round" })).toBeInTheDocument();
   });
 
+  it("keeps an unsaved edit to the round through presenting", async () => {
+    seed(five("asmt_c", "2026-10-01", mid));
+    renderPage();
+    const name = await screen.findByRole("textbox", { name: "This round's name" }, LOADED);
+    fireEvent.change(name, { target: { value: "October, after the offsite" } });
+    act(() => usePresentation.setState({ presenting: true }));
+    expect(screen.queryByRole("region", { name: "This round" })).toBeNull();
+    act(() => usePresentation.setState({ presenting: false }));
+    expect(screen.getByRole("textbox", { name: "This round's name" })).toHaveValue(
+      "October, after the offsite"
+    );
+  });
+
   it("has no summary when nothing in the round scores", async () => {
     seed(five("asmt_c", "2026-10-01", mid, { counts: {} }));
     renderPage();

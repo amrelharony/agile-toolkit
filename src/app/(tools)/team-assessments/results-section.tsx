@@ -420,10 +420,16 @@ export function ResultsSection({
         </section>
       )}
 
-      {/* Editing and Delete round stay off the shared screen. */}
-      {!presenting && (
-        <RoundEditor key={shown.id} round={shown} today={today} log={log} onDelete={remove} />
-      )}
+      {/* Editing and Delete round stay off the shared screen; hidden, not
+          unmounted, so an edit not yet saved is still there afterwards. */}
+      <RoundEditor
+        key={shown.id}
+        round={shown}
+        today={today}
+        log={log}
+        onDelete={remove}
+        hidden={presenting}
+      />
 
       <section aria-label="Over time" className="min-w-0 space-y-2">
         <h3 className="text-sm font-semibold text-text">Over time</h3>
@@ -443,11 +449,14 @@ function RoundEditor({
   today,
   log,
   onDelete,
+  hidden,
 }: {
   round: AssessmentRound;
   today: string;
   log: Log;
   onDelete: () => void;
+  /** Off the shared screen while presenting, keeping what was typed. */
+  hidden?: boolean;
 }) {
   const [name, setName] = useState(round.name);
   const [date, setDate] = useState(round.date);
@@ -513,7 +522,7 @@ function RoundEditor({
   };
 
   return (
-    <section aria-label="This round" className="min-w-0 space-y-3">
+    <section aria-label="This round" hidden={hidden} className="min-w-0 space-y-3">
       <h3 className="text-sm font-semibold text-text">This round</h3>
       <div className="flex min-w-0 flex-wrap items-end gap-4">
         <Field
