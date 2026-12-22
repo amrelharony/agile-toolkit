@@ -326,7 +326,16 @@ export function TestPyramidClient() {
   );
 
   const csvData = {
-    headers: ["Layer", "Tests", "Share of tests (%)", "Relative run cost", "Minutes"],
+    // The current counts only (the snapshots are in the JSON and the
+    // Markdown), so each row says when they were saved.
+    headers: [
+      "Layer",
+      "Tests",
+      "Share of tests (%)",
+      "Relative run cost",
+      "Minutes",
+      "Counts last saved",
+    ],
     rows: doc
       ? TEST_LAYERS.map((l) => [
           TEST_LAYER_LABEL[l],
@@ -334,6 +343,7 @@ export function TestPyramidClient() {
           countPct ? countPct[l] : "",
           runCost(doc)?.byLayer[l] ?? "",
           typeof doc.runtime?.[l] === "number" ? (doc.runtime[l] as number) : "",
+          doc.updatedOn ?? "",
         ])
       : [],
   };
