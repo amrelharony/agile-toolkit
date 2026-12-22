@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 /**
  * The desktop tool rail's Sticky and its lock (Canvas round 2, PR 2). The
@@ -27,20 +27,6 @@ afterEach(() => {
   useCanvasStore.setState({ tool: "select" });
   useBoardChromeStore.setState({ keepToolLocked: false });
 });
-
-/** A touch screen's rail (a tablet's): (pointer: coarse) matches, nothing else does. */
-const touchScreen = () =>
-  vi.spyOn(window, "matchMedia").mockImplementation(
-    (query: string) =>
-      ({
-        matches: query.includes("pointer: coarse"),
-        media: query,
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        addListener: () => {},
-        removeListener: () => {},
-      }) as unknown as MediaQueryList
-  );
 
 describe("the rail's Sticky", () => {
   const dot = () => tool(/^Sticky/).querySelector('[data-testid="rail-sticky-dot"]') as HTMLElement;
@@ -79,17 +65,29 @@ describe("the rail's Sticky", () => {
 describe("a double-click on a rail tool", () => {
   it("arms it and keeps it on, with a lock on it", () => {
     render(<ToolbarLeft />);
-    const rect = tool("Rectangle");
-    fireEvent.click(rect, { detail: 1 });
-    expect(rect).toHaveAttribute("title", "Rectangle (R)");
-    fireEvent.click(rect, { detail: 2 });
-    expect(useCanvasStore.getState().tool).toBe("rect");
+    const card = tool("Card");
+    fireEvent.click(card, { detail: 1 });
+    expect(card).toHaveAttribute("title", "Card (K)");
+    fireEvent.click(card, { detail: 2 });
+    expect(useCanvasStore.getState().tool).toBe("card");
     expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
-    expect(tool("Rectangle (kept selected)")).toBe(rect);
-    expect(rect.querySelector('[data-testid="rail-lock"]')).not.toBeNull();
+    expect(tool("Card (kept selected)")).toBe(card);
+    expect(card.querySelector('[data-testid="rail-lock"]')).not.toBeNull();
     // The tooltip still names its key, and says how to let go: a tool kept
     // by a habitual double-click shouldn't leave a mouse wondering.
-    expect(rect).toHaveAttribute("title", "Rectangle (R) · kept selected until Select, V or Esc");
+    expect(card).toHaveAttribute("title", "Card (K) · kept selected until Select, V or Esc");
+  });
+
+  it("on a group's button keeps the tool it wears, and closes the group", async () => {
+    render(<ToolbarLeft />);
+    const shapes = tool("Shapes: Rectangle");
+    fireEvent.click(shapes, { detail: 1 });
+    expect(screen.getByRole("toolbar", { name: "Shapes" })).toBeInTheDocument();
+    fireEvent.click(shapes, { detail: 2 });
+    expect(useCanvasStore.getState().tool).toBe("rect");
+    expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Shapes" })).toBeNull());
+    expect(tool("Shapes: Rectangle (kept selected)")).toBe(shapes);
   });
 
   it("on the Sticky keeps it, rather than opening its colours", () => {
@@ -103,7 +101,7 @@ describe("a double-click on a rail tool", () => {
 
   it("is let go of by the rail's Select, back on Select", () => {
     render(<ToolbarLeft />);
-    fireEvent.click(tool("Ellipse"), { detail: 2 });
+    fireEvent.click(tool("Frame"), { detail: 2 });
     expect(useBoardChromeStore.getState().keepToolLocked).toBe(true);
     fireEvent.click(tool("Select"), { detail: 1 });
     expect(useBoardChromeStore.getState().keepToolLocked).toBe(false);
@@ -120,8 +118,7 @@ describe("a double-click on a rail tool", () => {
 });
 
 describe("a kept tool's lock", () => {
-  it("shows on a touch screen's flyout, whichever of its group is armed", () => {
-    touchScreen();
+  it("shows on a group's button, whichever of its tools is armed", () => {
     useBoardChromeStore.setState({ keepToolLocked: true });
     useCanvasStore.setState({ tool: "rect" });
     render(<ToolbarLeft />);
@@ -132,7 +129,7 @@ describe("a kept tool's lock", () => {
       "title",
       "Shapes: Rectangle · kept selected until Select, V or Esc"
     );
-    // Only the flyout with the armed tool: the others keep their names.
+    // Only the group with the armed tool: the others keep their names.
     const lines = rail().querySelector<HTMLElement>('[data-tool-flyout="lines"]')!;
     expect(lines.querySelector('[data-testid="rail-lock"]')).toBeNull();
     expect(lines.getAttribute("aria-label")).not.toContain("kept");
@@ -142,17 +139,16 @@ describe("a kept tool's lock", () => {
     expect(shapes.querySelector('[data-testid="rail-lock"]')).toBeNull();
   });
 
-  it("shows on More shapes while a diagram shape is kept", () => {
+  it("shows on Shapes while one of More shapes is kept", () => {
     useBoardChromeStore.setState({ keepToolLocked: true });
     useCanvasStore.setState({ tool: "diagramShape" });
     render(<ToolbarLeft />);
-    const diagrams = tool("More shapes (kept selected)");
-    expect(diagrams).toHaveAttribute("aria-pressed", "true");
-    expect(diagrams.querySelector('[data-testid="rail-lock"]')).not.toBeNull();
+    const shapes = tool(/^Shapes: .* \(kept selected\)$/);
+    expect(shapes.querySelector('[data-testid="rail-lock"]')).not.toBeNull();
     // A lock shows once: on the armed tool's button, nowhere else.
     expect(within(rail()).getAllByTestId("rail-lock")).toHaveLength(1);
-    act(() => useCanvasStore.setState({ tool: "rect" }));
-    expect(tool("More shapes").querySelector('[data-testid="rail-lock"]')).toBeNull();
-    expect(tool("Rectangle (kept selected)")).toBeInTheDocument();
+    act(() => useCanvasStore.setState({ tool: "sticky" }));
+    expect(shapes.querySelector('[data-testid="rail-lock"]')).toBeNull();
+    expect(tool("Sticky (kept selected)")).toBeInTheDocument();
   });
 });

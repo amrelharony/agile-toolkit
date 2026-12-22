@@ -123,17 +123,13 @@ describe("the tool catalog", () => {
     expect(shown.sort()).toEqual(bound.sort());
   });
 
-  it("is what the tool rail draws, in order", () => {
+  it("is what the tool rail draws its buttons from (tool-rail-phone has them all)", () => {
     render(<ToolbarLeft />);
-    const buttons = within(screen.getByRole("toolbar", { name: "Canvas tools" })).getAllByRole(
-      "button"
-    );
-    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(
-      TOOL_CATALOG.map((t) => t.label)
-    );
-    const sticky = screen.getByRole("button", { name: "Sticky" });
-    expect(sticky).toHaveAttribute("title", "Sticky (N)");
-    expect(screen.getByRole("button", { name: "Triangle" })).toHaveAttribute("title", "Triangle");
+    const rail = within(screen.getByRole("toolbar", { name: "Canvas tools" }));
+    for (const t of TOOL_CATALOG.filter((d) => ["sticky", "card", "frame"].includes(d.id))) {
+      const button = rail.getByRole("button", { name: t.label });
+      expect(button).toHaveAttribute("title", `${t.label} (${t.shortcut})`);
+    }
   });
 });
 

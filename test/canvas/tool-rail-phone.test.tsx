@@ -1,25 +1,25 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { setScroll } from "./scroll-metrics";
 
 /**
- * The canvas tool rail on phones (mobile audit #19, #71). The board
- * toolbar shared its top-left corner and covered Select; now, on /canvas,
- * the rail starts under that toolbar below `sm`. The 22-tool rail scrolls
- * with no visible cue; now the end that still hides tools fades on touch.
- * Its diagram picker is portalled out of the rail, so it takes focus when
- * it opens and stays on screen next to a low Diagrams button.
+ * The tool rail down the board's left side: twelve buttons in five
+ * sections (lib/tool-rail), tools of one kind sharing a button that opens
+ * them beside it. Where a board is too short for it, it scrolls and the
+ * end that still hides tools fades on touch. Its More shapes picker is
+ * portalled out of the rail, so it takes focus when it opens and stays on
+ * screen next to a low button.
  *
  * A phone's board is compact and has no rail (its thumb dock holds the
- * tools). A tablet keeps it, with 44 px buttons on touch and its bigger
- * groups folded into flyouts beside it (mobile-first Canvas PR 8).
+ * tools); a tablet's buttons are 44 px.
  */
 
 import { ToolbarLeft } from "@/app/(tools)/canvas/components/toolbar-left";
 import { clampMenuTop } from "@/app/(tools)/canvas/components/diagram-shape-picker";
 import { DIAGRAM_SHAPE_KINDS } from "@/app/(tools)/canvas/components/objects/diagram-shape";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
-import { TOOL_CATALOG, TOOL_GROUPS } from "@/app/(tools)/canvas/lib/tool-catalog";
+import { TOOL_CATALOG } from "@/app/(tools)/canvas/lib/tool-catalog";
+import { RAIL } from "@/app/(tools)/canvas/lib/tool-rail";
 import {
   BOARD_PORTAL_HOST_ATTR,
   BoardPortalHost,
@@ -34,89 +34,86 @@ import {
 const rail = () => screen.getByRole("toolbar", { name: "Canvas tools" });
 const fade = (el: HTMLElement) => el.style.getPropertyValue("--scroll-fade");
 
+const names = () =>
+  within(rail())
+    .getAllByRole("button")
+    .map((b) => b.getAttribute("aria-label"));
+/** A mouse's click (the keyboard's has no detail). */
+const click = (el: Element) => fireEvent.click(el, { detail: 1 });
+
 describe("ToolbarLeft position", () => {
-  it("sits top-left, as tall as the board allows, beside the board toolbar", () => {
+  it("stands down the left, centred between the top bars and the board's foot", () => {
     render(<ToolbarLeft />);
-    expect(rail()).toHaveClass("left-3", "top-3", "max-h-[calc(100%-1.5rem)]");
-  });
-
-  it("has no placement of its own below sm, where the board is compact", () => {
-    render(<ToolbarLeft />);
-    // A board under sm is compact: no rail there (compact-board:!hidden).
-    expect(rail().className).not.toMatch(/(^|\s)sm:|4\.25rem|(^|\s)(left|top|bottom)-2(\s|$)/);
-    expect(rail()).toHaveClass("compact-board:!hidden");
-  });
-});
-
-describe("ToolbarLeft on a tablet", () => {
-  const realMatchMedia = window.matchMedia;
-  /** A touch screen: `(pointer: coarse)` matches. */
-  const coarse = () => {
-    window.matchMedia = ((query: string) =>
-      query === "(pointer: coarse)"
-        ? ({
-            matches: true,
-            media: query,
-            addEventListener: () => {},
-            removeEventListener: () => {},
-          } as unknown as MediaQueryList)
-        : realMatchMedia(query)) as typeof window.matchMedia;
-  };
-  afterEach(() => {
-    window.matchMedia = realMatchMedia;
-    act(() => useCanvasStore.setState({ tool: "select" }));
-  });
-
-  it("sizes its buttons by pointer: 36 px with a mouse, 44 px on touch, at any width", () => {
-    render(<ToolbarLeft />);
-    for (const b of within(rail()).getAllByRole("button")) {
-      expect(b).toHaveClass("w-9", "h-9", "pointer-coarse:w-11", "pointer-coarse:h-11");
-      // No width breakpoint resizes them (a narrow window with a mouse
-      // keeps the dense rail).
-      expect(b.className).not.toMatch(/(sm|md):[wh]-/);
-    }
+    // Under the bars, which end at 58 px with a mouse and 66 px on touch.
+    expect(rail()).toHaveClass(
+      "left-3",
+      "top-[4.25rem]",
+      "pointer-coarse:top-[4.75rem]",
+      "bottom-3",
+      "my-auto",
+      "h-max",
+      "max-h-[calc(100%-5rem)]"
+    );
   });
 
   it("isn't on a compact board, whose dock holds the tools", () => {
     render(<ToolbarLeft />);
+    expect(rail().className).not.toMatch(/(^|\s)sm:/);
     expect(rail()).toHaveClass("compact-board:!hidden");
-    // Its top is beside the board toolbar, with nothing for a compact board.
-    expect(rail().className).not.toMatch(/compact-board:!top-/);
+  });
+});
+
+describe("ToolbarLeft's twelve buttons", () => {
+  afterEach(() => {
+    act(() => useCanvasStore.setState({ tool: "select" }));
   });
 
-  it("keeps every tool on the rail with a mouse", () => {
+  it("has the tools used all the time, and the rest by kind", () => {
     render(<ToolbarLeft />);
-    expect(rail().querySelector("[data-tool-flyout]")).toBeNull();
-    const labels = within(rail())
-      .getAllByRole("button")
-      .map((b) => b.getAttribute("aria-label"));
-    for (const t of TOOL_CATALOG) expect(labels).toContain(t.label);
+    expect(names()).toEqual([
+      "Select",
+      "Pan",
+      "Sticky",
+      "Card",
+      "Text",
+      "Shapes: Rectangle",
+      "Lines: Arrow",
+      "Pen: Pen",
+      "Image",
+      "Frame",
+      "Widgets",
+      "Comment",
+    ]);
   });
 
-  it("folds a group of three or more into a flyout on touch, opened beside the rail", () => {
-    coarse();
+  it("leaves no tool out, and has none twice", () => {
+    const onRail = RAIL.flat().flatMap((slot) =>
+      slot.kind === "tool" ? [slot.id] : slot.kind === "group" ? slot.tools.map((t) => t.id) : []
+    );
+    expect([...onRail].sort()).toEqual(TOOL_CATALOG.map((t) => t.id).sort());
+  });
+
+  it("sizes its buttons by pointer: 44 px on touch, at any width", () => {
+    render(<ToolbarLeft />);
+    for (const b of within(rail()).getAllByRole("button")) {
+      expect(b).toHaveClass("pointer-coarse:w-11", "pointer-coarse:h-11");
+      // No width breakpoint resizes them (a narrow window with a mouse
+      // keeps the dense rail).
+      expect(b.className).not.toMatch(/(sm|md):[wh]-/);
+    }
+  });
+
+  it("arms a group's usual tool on a click, and opens the rest beside the rail", () => {
     render(
       <BoardPortalHost>
         <ToolbarLeft />
       </BoardPortalHost>
     );
-    const folded = TOOL_GROUPS.filter((g) => g.tools.length >= 3);
-    const flat = TOOL_GROUPS.filter((g) => g.tools.length < 3);
-    expect(folded.length).toBeGreaterThan(0);
-    expect(rail().querySelectorAll("[data-tool-flyout]")).toHaveLength(folded.length);
-    for (const g of flat) {
-      for (const t of g.tools)
-        expect(within(rail()).getByRole("button", { name: t.label })).toBeTruthy();
-    }
-
-    const group = folded[0];
-    const [first, second] = group.tools;
-    const trigger = within(rail()).getByRole("button", { name: `${group.label}: ${first.label}` });
-    expect(trigger).toHaveClass("pointer-coarse:w-11");
-    fireEvent.click(trigger);
-    const flyout = screen.getByRole("toolbar", { name: group.label });
+    click(within(rail()).getByRole("button", { name: "Shapes: Rectangle" }));
+    expect(useCanvasStore.getState().tool).toBe("rect");
+    const flyout = screen.getByRole("toolbar", { name: "Shapes" });
     // Radix's popover is a dialog: named for the group, not a bare "dialog".
-    expect(screen.getByRole("dialog", { name: group.label })).toContainElement(flyout);
+    expect(screen.getByRole("dialog", { name: "Shapes" })).toContainElement(flyout);
     // In the board's portal host, over its sheets, a roving toolbar.
     expect(document.querySelector(`[${BOARD_PORTAL_HOST_ATTR}]`)).toContainElement(flyout);
     expect(rail().contains(flyout)).toBe(false);
@@ -124,21 +121,70 @@ describe("ToolbarLeft on a tablet", () => {
     expect((flyout.closest("[style*='z-index']") as HTMLElement).style.zIndex).toBe(
       String(BOARD_Z.chromeMenu)
     );
+    // Each with its name and its key.
+    expect(
+      within(flyout)
+        .getAllByRole("button")
+        .map((b) => b.textContent)
+    ).toEqual(["RectangleR", "EllipseO", "DiamondD", "Triangle", "More shapes…"]);
+
+    // A pick arms it, closes the flyout, and the button wears it from then.
+    click(within(flyout).getByRole("button", { name: "Diamond" }));
+    expect(useCanvasStore.getState().tool).toBe("diamond");
+    expect(screen.queryByRole("toolbar", { name: "Shapes" })).toBeNull();
+    expect(within(rail()).getByRole("button", { name: "Shapes: Diamond" })).toHaveClass(
+      "text-accent"
+    );
+    act(() => useCanvasStore.getState().setTool("select"));
+    click(within(rail()).getByRole("button", { name: "Shapes: Diamond" }));
+    expect(useCanvasStore.getState().tool).toBe("diamond");
+  });
+
+  it("only opens the widgets, which are too unlike for one to stand for all", () => {
+    render(<ToolbarLeft />);
+    click(within(rail()).getByRole("button", { name: "Widgets" }));
+    expect(useCanvasStore.getState().tool).toBe("select");
+    const flyout = screen.getByRole("toolbar", { name: "Widgets" });
     expect(
       within(flyout)
         .getAllByRole("button")
         .map((b) => b.getAttribute("aria-label"))
-    ).toEqual(group.tools.map((t) => t.label));
+    ).toEqual(["Kanban", "Table", "Mind map", "Timer", "Vote"]);
+    click(within(flyout).getByRole("button", { name: "Table" }));
+    expect(useCanvasStore.getState().tool).toBe("table");
+    expect(names()).toContain("Widgets: Table");
+    act(() => useCanvasStore.getState().setTool("select"));
+    expect(names()).toContain("Widgets");
+  });
 
-    // A pick arms it, closes the flyout, and the button shows it.
-    fireEvent.click(within(flyout).getByRole("button", { name: second.label }));
-    expect(useCanvasStore.getState().tool).toBe(second.id);
-    expect(screen.queryByRole("toolbar", { name: group.label })).toBeNull();
-    expect(
-      within(rail()).getByRole("button", { name: `${group.label}: ${second.label}` })
-    ).toHaveClass("text-accent");
+  it("wears a tool turned on with its key", () => {
+    render(<ToolbarLeft />);
+    act(() => useCanvasStore.getState().setTool("connector"));
+    expect(within(rail()).getByRole("button", { name: "Lines: Connector" })).toHaveClass(
+      "text-accent"
+    );
+  });
+
+  it("moves the keyboard into the flyout, and back to its button on Escape", async () => {
+    render(<ToolbarLeft />);
+    const button = within(rail()).getByRole("button", { name: "Pen: Pen" });
+    act(() => button.focus());
+    fireEvent.click(button, { detail: 0 });
+    const flyout = screen.getByRole("toolbar", { name: "Pen" });
+    expect(flyout.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("toolbar", { name: "Pen" })).toBeNull());
+    await waitFor(() => expect(button).toHaveFocus());
   });
 });
+
+/** Opens Shapes, then its More shapes…; returns the Shapes button, the picker's anchor. */
+function openMoreShapes(): HTMLElement {
+  const button = within(rail()).getByRole("button", { name: /^Shapes/ });
+  click(button);
+  click(screen.getByRole("button", { name: "More shapes…" }));
+  return button;
+}
 
 describe("ToolbarLeft scroll cue", () => {
   it("fades the end that still hides tools, on touch only", () => {
@@ -147,7 +193,7 @@ describe("ToolbarLeft scroll cue", () => {
     expect(el).toHaveClass(...COARSE_SCROLL_FADE.split(" "));
     expect(fade(el)).toBe("none");
 
-    // 21 tools in a 420 px rail: more below.
+    // A rail taller than its board: more below.
     setScroll(el, { scrollTop: 0, clientHeight: 420, scrollHeight: 958 });
     fireEvent.scroll(el);
     expect(fade(el)).toBe(scrollFadeMask("y", { before: false, after: true }));
@@ -165,7 +211,7 @@ describe("ToolbarLeft scroll cue", () => {
 
   it("opens the diagram picker outside the rail, so the fade can't clip it", () => {
     render(<ToolbarLeft />);
-    fireEvent.click(screen.getByRole("button", { name: "More shapes" }));
+    openMoreShapes();
     const picker = screen.getByRole("dialog", { name: "More shapes" });
     expect(rail().contains(picker)).toBe(false);
     expect(picker.parentElement?.parentElement).toBe(document.body);
@@ -178,12 +224,7 @@ describe("ToolbarLeft diagram picker focus", () => {
     useCanvasStore.setState({ pickedDiagramShape: initialPick, tool: "select" });
   });
 
-  const openPicker = () => {
-    const trigger = screen.getByRole("button", { name: "More shapes" });
-    trigger.focus();
-    fireEvent.click(trigger);
-    return trigger;
-  };
+  const openPicker = openMoreShapes;
 
   it("moves focus onto the picked shape when it opens (it sits at the end of <body>)", () => {
     const [kind, def] = Object.entries(DIAGRAM_SHAPE_KINDS)[1];
@@ -203,7 +244,7 @@ describe("ToolbarLeft diagram picker focus", () => {
     expect(document.activeElement).toBe(items[0]);
   });
 
-  it("gives focus back to the Diagrams button on Escape", () => {
+  it("gives focus back to the Shapes button on Escape", () => {
     render(<ToolbarLeft />);
     const trigger = openPicker();
     // From the focused shape, as a real key press starts: the picker
@@ -213,7 +254,7 @@ describe("ToolbarLeft diagram picker focus", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
-  it("gives focus back to the Diagrams button after a shape is picked", () => {
+  it("gives focus back to the Shapes button after a shape is picked", () => {
     render(<ToolbarLeft />);
     const trigger = openPicker();
     fireEvent.click(document.activeElement as HTMLElement);
@@ -242,7 +283,7 @@ describe("ToolbarLeft diagram picker focus", () => {
 });
 
 describe("diagram picker placement", () => {
-  it("moves up to stay on screen when the Diagrams button is near the bottom", () => {
+  it("moves up to stay on screen when its button is near the bottom", () => {
     // 360x640: a 310 px menu beside a button at y=560 would end at 870.
     expect(clampMenuTop(560, 310, 640)).toBe(640 - 310 - 8);
     // Room below: level with the button.
@@ -272,7 +313,7 @@ describe("diagram picker placement", () => {
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 640 });
     try {
       render(<ToolbarLeft />);
-      fireEvent.click(screen.getByRole("button", { name: "More shapes" }));
+      openMoreShapes();
       const picker = screen.getByRole("dialog", { name: "More shapes" });
       expect(picker.style.top).toBe(`${640 - 310 - 8}px`);
       expect(picker.style.left).toBe(`${58 + 8}px`);
