@@ -1,0 +1,48 @@
+.ink,
+.lid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.lid {
+  visibility: hidden;
+  background-size: 800% 1100%;
+  background-position: 57.142857% 0;
+  clip-path: ellipse(4.3% 2.6% at 44% 26.5%);
+}
+
+:global([data-amr-clip][data-amr-frame="base:0:0"]) + .lid {
+  visibility: visible;
+}
+
+.mark {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: draw 560ms ease-out both;
+}
+
+@keyframes draw {
+  0% {
+    opacity: 0;
+    transform: scale(0.68);
+  }
+  18%,
+  68% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ink,
+  .lid {
+    display: none;
+  }
+}

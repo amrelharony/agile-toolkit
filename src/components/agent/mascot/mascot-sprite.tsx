@@ -75,6 +75,7 @@ import { clipMs } from "./engine/clips";
 import { createTalker } from "./engine/talk";
 import { sceneFx, type SceneFx } from "./engine/scene-fx";
 import { FX_FADE_MS, MascotFx } from "./mascot-fx";
+import { MascotInk } from "./mascot-ink";
 import styles from "./mascot-assistant.module.css";
 
 interface MascotSpriteProps {
@@ -782,6 +783,9 @@ export default function MascotSprite({
               data-amr-clip
               style={{ width, visibility: isClip ? undefined : "hidden" }}
             />
+            {isClip && shot.clip && !shot.still && !reducedMotion && (
+              <MascotInk key={take} clip={shot.clip} src={src} />
+            )}
           </div>
         </div>
       </div>

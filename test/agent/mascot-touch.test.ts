@@ -97,6 +97,39 @@ describe("touching without tapping", () => {
   });
 
   it.each([
+    [112, HEAD, "patLeft", "hairTidy"],
+    [130, 121, "eyeContact", "wink"],
+    [115, 121, "listenLeft", "listenCloserLeft"],
+    [145, 121, "listenRight", "listenCloserRight"],
+    [110, 170, "highFive", "fingersWave"],
+    [130, TUMMY, "highFive", "bashful"],
+    [120, 192, "stepLeft", "heelTapLeft"],
+    [141, 214, "stepRight", "heelTapRight"],
+  ] as const)("pairs repeated holds at %i %i without stealing taps", (x, y, first, reply) => {
+    const point = at(x, y, "touch");
+    for (let i = 0; i < 3; i++) {
+      touch.down(point);
+      vi.advanceTimersByTime(LONG_PRESS_MS + 1000);
+      expect(touch.up()).toBe(true);
+      expect(holds.size).toBe(0);
+      t += 2000;
+    }
+    expect(played).toEqual([first, reply, first]);
+    touch.down(point);
+    expect(touch.up()).toBe(false);
+  });
+
+  it("resets a repeated press after a pause or a change of side", () => {
+    for (const x of [115, 145, 145]) {
+      touch.down(at(x, 121, "touch"));
+      vi.advanceTimersByTime(LONG_PRESS_MS);
+      touch.up();
+      t += x === 145 ? 10_000 : 1500;
+    }
+    expect(played).toEqual(["listenLeft", "listenRight", "listenRight"]);
+  });
+
+  it.each([
     [130, 121, "eyeContact"],
     [115, 121, "listenLeft"],
     [145, 121, "listenRight"],

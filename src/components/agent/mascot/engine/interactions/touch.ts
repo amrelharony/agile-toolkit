@@ -29,6 +29,7 @@ export interface TouchPoint {
 
 export const LONG_PRESS_MS = 500;
 const PRESS_SLOP = 8;
+const FOLLOW_UP_MS = 8000;
 export const DWELL_MS = 650;
 const DWELL_SLOP = 6;
 const BASHFUL_COOLDOWN_MS = 20_000;
@@ -73,6 +74,10 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
   let pressAt: { x: number; y: number } | null = null;
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
   let held: Zone | null = null;
+  let lastRelease = -Infinity;
+  let lastGesture: MascotReaction | null = null;
+  let gesture: MascotReaction | null = null;
+  let offering = false;
 
   let dwellAt: { x: number; y: number } | null = null;
   let dwellTimer: ReturnType<typeof setTimeout> | undefined;
@@ -88,7 +93,8 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
     pressAt = null;
   };
   const stopHold = () => {
-    const highFive = held === "hand" || held === "body";
+    const highFive = offering;
+    offering = false;
     held = null;
     if (highFive) hooks.hold("highFive", false);
     return highFive;
@@ -110,8 +116,23 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
       // Only a palm waits for the matching release. Other gestures play
       // once as the hold registers, even if the finger stays much longer.
       held = zoneAt(p);
-      if (held === "hand" || held === "body") hooks.hold("highFive", true);
-      else hooks.playNow(gestureAt(held, p.x < p.box.left + p.box.width / 2 ? "left" : "right"));
+      const left = p.x < p.box.left + p.box.width / 2;
+      gesture = gestureAt(held, left ? "left" : "right");
+      if (gesture === lastGesture && now() - lastRelease <= FOLLOW_UP_MS) {
+        const followUp: Record<Zone, MascotReaction> = {
+          eyes: "wink",
+          head: "hairTidy",
+          ear: left ? "listenCloserLeft" : "listenCloserRight",
+          legs: left ? "heelTapLeft" : "heelTapRight",
+          hand: "fingersWave",
+          body: "bashful",
+        };
+        hooks.playNow(followUp[held]);
+        gesture = null; // The third hold starts a fresh pair.
+      } else if (held === "hand" || held === "body") {
+        offering = true;
+        hooks.hold("highFive", true);
+      } else hooks.playNow(gesture);
       hooks.sound();
     }, LONG_PRESS_MS);
   }
@@ -171,12 +192,18 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
 
   function up(): boolean {
     stopPress();
-    if (!held) return false;
+    if (!held) {
+      lastGesture = null;
+      return false;
+    }
+    lastGesture = gesture;
+    lastRelease = now();
     if (stopHold()) hooks.playNow("highFive");
     return true;
   }
 
   function dragStart(): void {
+    lastGesture = null;
     stopPress();
     stopHold();
     stopDwell();

@@ -356,6 +356,40 @@ describe("page moments", () => {
       expect(acts).toEqual(["attentive", "consider", "concerned"]);
     });
 
+    it.each([false, true])(
+      "recognises the edit without inspecting text, reduced motion %s",
+      (reducedMotion) => {
+        install({ reducedMotion });
+        const field = document.createElement("input");
+        document.body.appendChild(field);
+        for (const [type, inputType] of [
+          ["search", "insertText"],
+          ["text", "insertFromPaste"],
+          ["text", "historyUndo"],
+          ["text", "historyRedo"],
+          ["password", "insertFromPaste"],
+          ["radio", ""],
+        ]) {
+          field.type = type;
+          field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType }));
+        }
+        field.remove();
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        details.appendChild(summary);
+        document.body.appendChild(details);
+        details.open = true;
+        details.dispatchEvent(new Event("toggle"));
+        summary.focus();
+        details.dispatchEvent(new Event("toggle"));
+        details.remove();
+        expect(holds.size).toBe(0);
+        expect(acts).toEqual(
+          reducedMotion ? [] : ["scan", "reread", "rethink", "reread", "weigh", "unfold"]
+        );
+      }
+    );
+
     it("plays peekaboo when the pointer leaves the window and comes back", () => {
       install();
       const root = document.documentElement;
