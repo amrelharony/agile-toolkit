@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Check, Image as ImageIcon, Lock } from "lucide-react";
+import { Check, Image as ImageIcon, Lock, Rows3 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import {
@@ -34,6 +34,7 @@ import { useBoardPortal } from "./board-portal-host";
 import { DiagramShapePicker, MoreShapeIcon } from "./diagram-shape-picker";
 import { ImagePickerInput } from "./image-picker-input";
 import { STICKY_COLORS, colorName, onColor } from "./property-sections/shared";
+import { StickyShapePicker } from "./sticky-options";
 
 /**
  * A rail button: 40 x 38 px with a mouse, 44 px on a touch screen (a
@@ -257,7 +258,7 @@ function RailImage() {
  * after each use (as Q does: lib/tool-catalog's keepTool), shown by
  * a lock in its corner until Esc, V or Select lets go. The Sticky shows
  * the colour it places as a dot, and a click on it while it's armed opens
- * its six colours beside the rail (StickyColors).
+ * its options beside the rail (StickyColors).
  */
 function RailTool({
   def,
@@ -276,11 +277,11 @@ function RailTool({
   const sticky = def.id === "sticky";
   const named = def.shortcut ? `${def.label} (${def.shortcut})` : def.label;
   // The tooltip says what a click does now: a kept tool, how to let go;
-  // the armed Sticky, that a click opens its colours.
+  // the armed Sticky, that a click opens its options.
   const title = locked
     ? keptToolTitle(named)
     : sticky && active
-      ? `${named} · click again for its colours`
+      ? `${named} · click again for colours, sizes, many at once`
       : named;
   const stickyColor = useCanvasStore((s) => s.stickyColor);
   const [colorsOpen, setColorsOpen] = useState(false);
@@ -338,8 +339,9 @@ function RailTool({
 }
 
 /**
- * The armed Sticky's six colours, beside the rail: a pick is the colour
- * of every sticky after (lib/tool-styles), and closes them.
+ * The armed Sticky's options, beside the rail: its six colours (a pick is
+ * the colour of every sticky after, lib/tool-styles, and closes them), the
+ * size a click gives it, and many of them at once (many-stickies-dialog).
  */
 function StickyColors({
   open,
@@ -355,6 +357,8 @@ function StickyColors({
   const host = useBoardPortal();
   const stickyColor = useCanvasStore((s) => s.stickyColor);
   const setStickyColor = useCanvasStore((s) => s.setStickyColor);
+  const openSheet = useBoardChromeStore((s) => s.openSheet);
+  const canAdd = !!useOpenCanvasActions();
   const pressedOutside = useRef(false);
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -364,7 +368,7 @@ function StickyColors({
         side="right"
         align="start"
         sideOffset={8}
-        aria-label="Sticky colour"
+        aria-label="Sticky options"
         className="w-auto p-1"
         style={{ zIndex: BOARD_Z.chromeMenu }}
         data-canvas-export-ignore="true"
@@ -416,6 +420,24 @@ function StickyColors({
               </button>
             );
           })}
+        </div>
+        <div className="mt-1 border-t border-border pt-1">
+          <StickyShapePicker />
+          {canAdd && (
+            <button
+              type="button"
+              onClick={() => {
+                // The dialog takes the focus; the Sticky doesn't get it back.
+                pressedOutside.current = true;
+                onOpenChange(false);
+                openSheet("manyStickies");
+              }}
+              className={cn(FLYOUT_ROW, RAIL_OFF, "mt-1")}
+            >
+              <Rows3 className={cn(RAIL_ICON, "shrink-0")} aria-hidden="true" />
+              Many at once…
+            </button>
+          )}
         </div>
       </PopoverContent>
     </Popover>

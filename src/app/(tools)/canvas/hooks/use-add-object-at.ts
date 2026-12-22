@@ -111,8 +111,10 @@ export function useAddObjectAt(params: {
         // Revert to select so we don't keep spawning more.
         const oneShot = kind !== undefined || resetToolAfterUse(setTool, { tool });
         // Auto-enter edit mode for text-bearing objects so the user
-        // can type immediately after creation (Miro/Figma convention).
+        // can type immediately after creation (Miro/Figma convention). A
+        // table opens in its first cell.
         if (
+          obj.type === "table" ||
           obj.type === "sticky" ||
           obj.type === "text" ||
           obj.type === "card" ||

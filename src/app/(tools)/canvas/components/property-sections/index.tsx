@@ -25,6 +25,7 @@
  *   card      → accent, details
  *   timer / kanban → presets
  *   voting    → Reveal / New round, scale (presets or a comma list)
+ *   table     → row, column and cell colour, at the cell last pressed
  *   embed     → (no style)
  * Tags are common to everything but embeds.
  *
@@ -100,6 +101,7 @@ import {
   VoteRoundSection,
   VotingSection,
 } from "./widget-sections";
+import { TableCellColorSection, TableColumnSection, TableRowSection } from "./table-sections";
 import { TagsEditor, TagsMenuRow, TagsPopover } from "./tags-editor";
 
 export type { CardEdit } from "./card-sections";
@@ -172,6 +174,8 @@ const stroked = (s: SelectionGroups) =>
 const hasText = (s: SelectionGroups) => s.stickies.length + s.texts.length > 0;
 const only = (s: SelectionGroups, type: WhiteboardObject["type"]) =>
   s.types.size === 1 && s.types.has(type);
+
+const oneTable = (s: SelectionGroups) => s.tables.length === 1 && s.all.length === 1;
 
 /** Every section, in the bar's order. */
 export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
@@ -358,6 +362,28 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     render: (p) => <KanbanSection {...p} onAddCard={p.ctx.onAddKanbanCard} />,
   },
   {
+    // One table's: each works on the cell last pressed in it.
+    id: "tableRow",
+    group: "table",
+    title: () => "Rows",
+    when: oneTable,
+    render: (p) => <TableRowSection {...p} />,
+  },
+  {
+    id: "tableColumn",
+    group: "table",
+    title: () => "Columns",
+    when: oneTable,
+    render: (p) => <TableColumnSection {...p} />,
+  },
+  {
+    id: "tableColor",
+    group: "table",
+    title: () => "Cell colour",
+    when: oneTable,
+    render: (p) => <TableCellColorSection {...p} />,
+  },
+  {
     id: "embed",
     group: "embed",
     title: () => "Embed",
@@ -410,6 +436,7 @@ export const BAR_BUDGET = {
   timer: 8,
   voting: 6,
   kanban: 6,
+  table: 9,
   embed: 2,
   image: 3,
 } as const;

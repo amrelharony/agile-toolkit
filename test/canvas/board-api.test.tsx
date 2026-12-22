@@ -130,6 +130,7 @@ describe("the board's edit API", () => {
         "tidyUp",
         // The object menu's and the More sheet's own rows (canvas round 2 PR 7).
         "forwardOne",
+        "addStickies",
         "backOne",
         "copyStyle",
         "pasteStyle",

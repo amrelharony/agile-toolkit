@@ -374,14 +374,19 @@ describe("a table under a finger", () => {
     expect(find("s")).toMatchObject({ x: 430, y: 110 });
   });
 
-  it("leaves a mouse as it was: its press on a cell is the cell's", () => {
+  it("a mouse's press on a cell selects the table, and moves it, as on any object", () => {
     renderBoard();
     press(cellEl(1, 1), 250, 220, "mouse");
     lift(board(), 250, 220, "mouse");
-    expect(state().selection).toEqual([]);
-    expect(objectEl("t").style.touchAction).toBe("none");
-    // The column-width stepper's column, all the same.
+    expect(state().selection).toEqual(["t"]);
+    expect(state().editingObjectId).toBeNull();
+    // The bar's Row, Column and Cell colour, and the width stepper, work on it.
     expect(state().tableCell).toEqual({ id: "t", row: 1, col: 1 });
+    press(cellEl(1, 1), 250, 220, "mouse");
+    move(280, 230, "mouse");
+    lift(board(), 280, 230, "mouse");
+    expect(findTable()).toMatchObject({ x: 130, y: 110 });
+    expect(state().editingObjectId).toBeNull();
   });
 });
 
@@ -809,45 +814,35 @@ describe("the More sheet's Table group", () => {
     expect(within(group()).getByRole("button", { name: "Make column 1 wider" })).toBeDisabled();
   });
 
-  it("leaves a mouse the table's own buttons, their patches as they were", () => {
+  it("leaves a mouse the + strips at the table's edges, which a finger doesn't get", () => {
     reset([{ ...table, columnFractions: [0.6, 0.6] }]);
     const { edit } = renderBoard();
     select("t");
-    const own = (name: string) => within(objectEl("t")).getByRole("button", { name });
-    // A header and one row: no button to take that row away.
-    expect(within(objectEl("t")).queryByRole("button", { name: "Remove last row" })).toBeNull();
-    fireEvent.click(own("Add column"));
+    fireEvent.click(screen.getByRole("button", { name: "Add column" }));
     expect(findTable().rows).toEqual([
       ["A", "B", ""],
       ["1", "2", ""],
     ]);
-    // Stored widths that drifted from 1 shared out from their sum.
+    // Stored widths that drifted from 1 shared out from their sum, and the
+    // table as much wider, so the columns there keep theirs.
     expect(findTable().columnFractions).toEqual([
       expect.closeTo(1 / 3),
       expect.closeTo(1 / 3),
       expect.closeTo(1 / 3),
     ]);
-    fireEvent.click(own("Add row"));
+    expect(findTable().w).toBeCloseTo(table.w * 1.5);
+    fireEvent.click(screen.getByRole("button", { name: "Add row" }));
     expect(findTable().rows).toHaveLength(3);
+    expect(findTable().h).toBeCloseTo(table.h * 1.5);
     act(() => edit().undo());
     act(() => edit().undo());
-    expect(findTable()).toMatchObject({ rows: table.rows, columnFractions: [0.6, 0.6] });
-  });
+    expect(findTable()).toMatchObject({ rows: table.rows, w: table.w, h: table.h });
+    cleanup();
 
-  it("stands in for the table's edge buttons, which a coarse pointer doesn't draw", () => {
+    stubCoarse();
     renderBoard();
     select("t");
-    const own = (name: string) => within(objectEl("t")).getByRole("button", { name });
-    // The bottom edge's row buttons and the right edge's column ones: a
-    // finger's s and e handle targets sit over them.
-    const rows = own("Add row").parentElement!;
-    const cols = own("Add column").parentElement!;
-    expect(rows).not.toBe(cols);
-    for (const edge of [rows, cols]) {
-      expect(edge).toHaveClass("flex", "pointer-coarse:hidden");
-      // Laid out by the class, so a coarse pointer's display: none wins.
-      expect(edge.style.display).toBe("");
-    }
+    expect(document.querySelector("[data-table-add]")).toBeNull();
   });
 
   it("isn't there for anything but one table", () => {
@@ -943,8 +938,10 @@ describe("a table's rows, columns and widths in a tablet's hold menu", () => {
 describe("lib/table-edit", () => {
   const t = (extra: Partial<WhiteboardTable> = {}) => tableFixture(extra);
 
-  it("builds the patches the table's own buttons always did", () => {
+  it("builds a row's and a column's patches, the table's box with them", () => {
+    const { w, h } = t();
     expect(addTableRow(t())).toEqual({
+      h: h * 1.5,
       rows: [
         ["A", "B"],
         ["1", "2"],
@@ -952,7 +949,7 @@ describe("lib/table-edit", () => {
       ],
     });
     expect(removeTableRow(t())).toBeNull();
-    expect(removeTableRow(t({ headerRow: false }))).toEqual({ rows: [["A", "B"]] });
+    expect(removeTableRow(t({ headerRow: false }))).toEqual({ rows: [["A", "B"]], h: h / 2 });
     // Stored widths that drifted from 1 are shared out from their sum.
     const added = addTableColumn(t({ columnFractions: [0.6, 0.6] })) as WhiteboardTable;
     expect(added.columnFractions).toEqual([
@@ -961,7 +958,7 @@ describe("lib/table-edit", () => {
       expect.closeTo(1 / 3),
     ]);
     const removed = removeTableColumn(t({ columnFractions: [0.25, 0.75] })) as WhiteboardTable;
-    expect(removed).toEqual({ rows: [["A"], ["1"]], columnFractions: [1] });
+    expect(removed).toEqual({ rows: [["A"], ["1"]], columnFractions: [1], w: w * 0.25 });
   });
 
   it("steps a column by its step, the others giving or taking in proportion, never under the narrowest", () => {

@@ -46,7 +46,10 @@ describe("the rail's Sticky", () => {
     expect(tool("Sticky")).toHaveAttribute("aria-haspopup", "dialog");
     expect(tool("Sticky")).toHaveAttribute("aria-expanded", "false");
     // Its tooltip says a click now opens them.
-    expect(tool("Sticky")).toHaveAttribute("title", "Sticky (N) · click again for its colours");
+    expect(tool("Sticky")).toHaveAttribute(
+      "title",
+      "Sticky (N) · click again for colours, sizes, many at once"
+    );
     fireEvent.click(tool("Sticky"), { detail: 1 });
     expect(tool("Sticky")).toHaveAttribute("aria-expanded", "true");
     const colours = screen.getByRole("toolbar", { name: "Sticky colour" });

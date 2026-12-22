@@ -512,6 +512,18 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
         }
       }
       if (r.headerRow !== undefined && typeof r.headerRow !== "boolean") return false;
+      // Not held to the text's shape: a client that doesn't know the
+      // colours adds rows and columns without them.
+      if (r.cellColors !== undefined) {
+        if (!Array.isArray(r.cellColors) || r.cellColors.length > 500) return false;
+        for (const row of r.cellColors as unknown[]) {
+          if (!Array.isArray(row) || row.length > 50) return false;
+          for (const c of row as unknown[]) {
+            if (typeof c !== "string" || c.length > MAX_COLOR_LEN) return false;
+            if (c.length > 0 && !SAFE_CSS_COLOR_RE.test(c.trim())) return false;
+          }
+        }
+      }
       if (r.borderColor !== undefined) {
         if (typeof r.borderColor !== "string" || r.borderColor.length > MAX_COLOR_LEN) return false;
         if (r.borderColor.length > 0 && !SAFE_CSS_COLOR_RE.test(r.borderColor.trim())) return false;

@@ -10,12 +10,13 @@ import { useCanvasStore } from "../use-canvas-store";
  * hovering the board, else the middle of the part of the view nothing
  * covers (`getSafeRect`, lib/board-safe-rect), clear of a compact board's
  * bars and Amr. A finger hovers nothing, so a touch press forgets the
- * point; so does leaving the board.
+ * point; so does leaving the board. `middle` skips the pointer: for what a
+ * dialog adds, its button far from where the objects should go.
  */
 export function usePastePoint(
   viewportRef: RefObject<HTMLElement | null>,
   getSafeRect: () => Rect
-): () => Vec2 | null {
+): (middle?: boolean) => Vec2 | null {
   const hover = useRef<{ x: number; y: number } | null>(null);
   const safeRef = useRef(getSafeRect);
   useLayoutEffect(() => {
@@ -41,23 +42,26 @@ export function usePastePoint(
     };
   }, [viewportRef]);
 
-  return useCallback(() => {
-    const el = viewportRef.current;
-    if (!el) return null;
-    const { camera } = useCanvasStore.getState();
-    const z = camera.zoom > 0 && Number.isFinite(camera.zoom) ? camera.zoom : 1;
-    const box = el.getBoundingClientRect();
-    const at = hover.current;
-    if (
-      at &&
-      at.x >= box.left &&
-      at.x <= box.left + box.width &&
-      at.y >= box.top &&
-      at.y <= box.top + box.height
-    ) {
-      return { x: camera.x + (at.x - box.left) / z, y: camera.y + (at.y - box.top) / z };
-    }
-    const safe = safeRef.current();
-    return { x: camera.x + (safe.x + safe.w / 2) / z, y: camera.y + (safe.y + safe.h / 2) / z };
-  }, [viewportRef]);
+  return useCallback(
+    (middle = false) => {
+      const el = viewportRef.current;
+      if (!el) return null;
+      const { camera } = useCanvasStore.getState();
+      const z = camera.zoom > 0 && Number.isFinite(camera.zoom) ? camera.zoom : 1;
+      const box = el.getBoundingClientRect();
+      const at = middle ? null : hover.current;
+      if (
+        at &&
+        at.x >= box.left &&
+        at.x <= box.left + box.width &&
+        at.y >= box.top &&
+        at.y <= box.top + box.height
+      ) {
+        return { x: camera.x + (at.x - box.left) / z, y: camera.y + (at.y - box.top) / z };
+      }
+      const safe = safeRef.current();
+      return { x: camera.x + (safe.x + safe.w / 2) / z, y: camera.y + (safe.y + safe.h / 2) / z };
+    },
+    [viewportRef]
+  );
 }

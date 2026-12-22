@@ -1,6 +1,6 @@
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { MAX_COLOR_LEN, SAFE_CSS_COLOR_RE } from "@/lib/whiteboard/object-validator";
-import { TEXT_DEFAULT_FONT_SIZE } from "../constants";
+import { STICKY_SHAPES, TEXT_DEFAULT_FONT_SIZE, type StickyShape } from "../constants";
 
 /**
  * The style each creating tool gives what it makes: the last one picked
@@ -11,7 +11,7 @@ import { TEXT_DEFAULT_FONT_SIZE } from "../constants";
  * persisted and synced across devices; lib/create-object reads them.
  *
  * What each kind remembers:
- *   sticky → colour, size (none = Auto), font
+ *   sticky → colour, size (none = Auto), font, and its box (`shape`)
  *   shape  → fill (null = none), stroke, stroke width, dashed
  *   text   → colour, size
  *   line   → stroke, stroke width, dashed (lines and arrows)
@@ -27,6 +27,16 @@ export interface StickyStyle {
   fontSize?: number;
   /** Unset: the default sans. */
   fontFamily?: string;
+  /** A click's box (STICKY_SHAPES). Unset: the standard one. */
+  shape?: Exclude<StickyShape, "standard">;
+}
+
+/** The box a click (or a pasted line) gives a sticky in `style`. */
+export function stickySize(style: Pick<StickyStyle, "shape"> | undefined): {
+  w: number;
+  h: number;
+} {
+  return STICKY_SHAPES[style?.shape ?? "standard"];
 }
 
 export interface ShapeStyle {
@@ -234,6 +244,10 @@ export function mergeStyle<K extends StyleKind>(
           delete s.fontFamily;
         } else if (isFontFamily(p.fontFamily)) s.fontFamily = p.fontFamily;
       }
+      if (has("shape")) {
+        if (p.shape === "square" || p.shape === "wide") s.shape = p.shape;
+        else delete s.shape;
+      }
       return s as ToolStyles[K];
     }
     case "shape": {
@@ -294,10 +308,10 @@ export function readToolStyles(
     const r = raw as Record<string, unknown>;
     for (const kind of KINDS) {
       let saved = r[kind];
-      // A whole saved style: a sticky's size or font left out of it (JSON
-      // drops an unset one) is Auto, or the default font, not "as before".
+      // A whole saved style: a sticky's size, font or box left out of it
+      // (JSON drops an unset one) is Auto, or the default, not "as before".
       if (kind === "sticky" && saved && typeof saved === "object") {
-        saved = { fontSize: undefined, fontFamily: undefined, ...saved };
+        saved = { fontSize: undefined, fontFamily: undefined, shape: undefined, ...saved };
       }
       (out as unknown as Record<StyleKind, unknown>)[kind] = mergeStyle(kind, out[kind], saved);
     }

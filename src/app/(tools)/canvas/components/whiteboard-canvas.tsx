@@ -93,6 +93,7 @@ import type { NextStickyDir } from "../lib/next-sticky";
 import { ConnectionDots } from "./connection-dots";
 import { ConnectorDropMenu } from "./connector-drop-menu";
 import { QUICK_ADD_MIN_ZOOM, StickyQuickAdd } from "./sticky-quick-add";
+import { TableEdgeAdd } from "./table-edge-add";
 import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
 import { useHandleSubset } from "../hooks/use-handle-subset";
@@ -104,7 +105,7 @@ import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
 import { LaserLayer } from "./laser-layer";
 import { useEraser } from "../hooks/use-eraser";
 import { useLaserPointer, useLaserStore, usePeerLasers } from "../hooks/use-laser";
-import { drawsOverObjects, isSweepTool } from "../lib/tool-catalog";
+import { drawsOverObjects, isSweepTool, resetToolAfterUse } from "../lib/tool-catalog";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
@@ -149,7 +150,7 @@ import {
   titleTabBox,
   titleTabOf,
 } from "../lib/board-hit-test";
-import { tableFractions } from "../lib/table-edit";
+import { addTableColumn, addTableRow, tableFractions } from "../lib/table-edit";
 import { liveContainerOf } from "../lib/live-board-ids";
 import {
   KANBAN_HEADER_PX,
@@ -187,6 +188,7 @@ import { isHiddenFrom } from "@/lib/whiteboard/private-writing";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 import { SendToDialog } from "./send-to-dialog";
+import { ManyStickiesDialog } from "./many-stickies-dialog";
 import { useCanvasSentLinks } from "../hooks/use-canvas-sent-links";
 import {
   isSendable,
@@ -2930,6 +2932,44 @@ export function WhiteboardCanvas({
     [quickAddFrom, onDotPress]
   );
 
+  // One selected table's + strips (components/table-edge-add), a mouse's,
+  // under the same terms.
+  const edgeAddTo = useMemo(() => {
+    if (readOnly || inputClass.isCoarse || selection.length !== 1 || editingObjectId !== null) {
+      return null;
+    }
+    const one = objectsById.get(selection[0]);
+    return one?.type === "table" && !one.locked && !one.rotation ? one : null;
+  }, [readOnly, inputClass.isCoarse, selection, editingObjectId, objectsById]);
+  const showEdgeAdd =
+    edgeAddTo !== null &&
+    tool === "select" &&
+    !editChromeAside &&
+    presentationFrameIndex === null &&
+    camera.zoom >= QUICK_ADD_MIN_ZOOM &&
+    !drag &&
+    !resize &&
+    !rotation &&
+    !marquee;
+  const edgeAddToRef = useRef(edgeAddTo);
+  edgeAddToRef.current = edgeAddTo;
+  const onTableEdgeAdd = useCallback(
+    (add: "row" | "column") => {
+      const t = edgeAddToRef.current;
+      if (!t) return;
+      onPatchStyles([{ id: t.id, patch: add === "row" ? addTableRow(t) : addTableColumn(t) }]);
+      // The new row's or column's first cell is the one the bar works on.
+      useCanvasStore.getState().setTableCell({
+        id: t.id,
+        row: add === "row" ? t.rows.length : 0,
+        col: add === "row" ? 0 : (t.rows[0]?.length ?? 0),
+      });
+    },
+    [onPatchStyles]
+  );
+  const addRowAtEdge = useCallback(() => onTableEdgeAdd("row"), [onTableEdgeAdd]);
+  const addColumnAtEdge = useCallback(() => onTableEdgeAdd("column"), [onTableEdgeAdd]);
+
   // The dots beside the object under the mouse (components/connection-dots):
   // with Select, for what a connector usually joins, but for what's
   // selected (its handles and + buttons are there); with the Connector
@@ -2975,6 +3015,21 @@ export function WhiteboardCanvas({
   );
 
   // The board menu's rows, at the point the finger was held.
+  const manyOpen = useBoardChromeStore((s) => s.sheet === "manyStickies");
+  // A list's stickies, all of them in view: a long one is zoomed out to.
+  const addManyStickies = useCallback(
+    (text: string) => {
+      const box = objectActions.addStickies(text);
+      if (!box) return false;
+      if (useCanvasStore.getState().tool === "sticky")
+        resetToolAfterUse(setTool, { tool: "sticky" });
+      const { zoom } = useCanvasStore.getState().camera;
+      const safe = getSafeRect();
+      if (box.w * zoom > safe.w || box.h * zoom > safe.h) boardView.fitRect(box, 0.05, zoom);
+      return true;
+    },
+    [objectActions, setTool, getSafeRect, boardView]
+  );
   const boardMenuActions = useMemo<BoardMenuActions>(() => {
     const at = boardMenu;
     const world = at?.world ?? { x: 0, y: 0 };
@@ -3277,6 +3332,18 @@ export function WhiteboardCanvas({
           onPull={inputClass.isCoarse ? undefined : onQuickAddPull}
         />
       )}
+      {showEdgeAdd && edgeAddTo && (
+        <TableEdgeAdd
+          box={screenBox(edgeAddTo, camera)}
+          barBelow={
+            compactBoard
+              ? null
+              : propertyBarSpan(edgeAddTo, camera, size.h, inputClass.isCoarse, chromeInsets.top)
+          }
+          onAddRow={addRowAtEdge}
+          onAddColumn={addColumnAtEdge}
+        />
+      )}
       {dotsOn && (
         <ConnectionDots
           viewportRef={viewportRef}
@@ -3435,6 +3502,14 @@ export function WhiteboardCanvas({
           initialRoute={sendTo.route}
           onClose={() => useBoardChromeStore.getState().closeSheet("sendTo")}
           onSent={(route, n) => logActivity("sent", sendActivityLabel(route, n))}
+        />
+      )}
+
+      {/* Many stickies at once, a line each (the Sticky's options). */}
+      {!readOnly && manyOpen && (
+        <ManyStickiesDialog
+          onAdd={addManyStickies}
+          onClose={() => useBoardChromeStore.getState().closeSheet("manyStickies")}
         />
       )}
 

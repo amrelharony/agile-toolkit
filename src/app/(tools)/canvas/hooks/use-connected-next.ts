@@ -9,8 +9,9 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
 import { isShapeObject, shapeKindOf, type ShapeKindId } from "@/lib/whiteboard/shape-kinds";
 import { claimZRange } from "@/lib/whiteboard/z-order";
-import { SHAPE_DEFAULT, STICKY_DEFAULT } from "../constants";
+import { SHAPE_DEFAULT } from "../constants";
 import { selectToolStyles, useCanvasStore } from "../use-canvas-store";
+import { stickySize } from "../lib/tool-styles";
 import type { UndoToken } from "../use-undo-stack";
 import { readBoardSafeRect } from "../lib/board-safe-rect";
 import { canvasAuthor } from "../lib/canvas-author";
@@ -201,7 +202,7 @@ export function useConnectedNext(params: {
       const styles = selectToolStyles(useCanvasStore.getState());
       if (kind === "sticky") {
         return add(src, ends, (ctx) =>
-          makeSticky(ctx, drop(STICKY_DEFAULT), { style: styles.sticky })
+          makeSticky(ctx, drop(stickySize(styles.sticky)), { style: styles.sticky })
         );
       }
       const shape = kind === "same" ? "rect" : kind;

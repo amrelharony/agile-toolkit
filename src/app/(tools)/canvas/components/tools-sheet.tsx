@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
-import { Check, ImagePlus, Palette } from "lucide-react";
+import { Check, ImagePlus, Palette, Rows3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
@@ -12,6 +12,7 @@ import { CanvasSheet } from "./canvas-sheet";
 import { MORE_SHAPES } from "../lib/more-shapes";
 import { MoreShapeIcon } from "./diagram-shape-picker";
 import { ImagePickerInput } from "./image-picker-input";
+import { StickyShapePicker } from "./sticky-options";
 import {
   HIGHLIGHTER_COLORS,
   HIGHLIGHTER_WIDTHS,
@@ -260,12 +261,13 @@ export function PeekSwatch({
 /**
  * The Sticky's peek: a tap on the dock's Sticky while it's armed, or the
  * Tools sheet's "Sticky colour" (which arms it). Its six colours, kept as the Sticky's own (lib/tool-styles) for every sticky
- * after, and Keep tool selected (the Tools sheet's), for a run of them.
+ * after, its size, many of them at once (many-stickies-dialog), and Keep tool selected (the Tools sheet's), for a run of them.
  * The board stays in use under it, so a colour picked, the next tap
  * places one.
  */
 export function StickyPeekSheet() {
   const open = useBoardChromeStore((s) => s.sheet === "sticky");
+  const openSheet = useBoardChromeStore((s) => s.openSheet);
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
   const stickyColor = useCanvasStore((s) => s.stickyColor);
   const setStickyColor = useCanvasStore((s) => s.setStickyColor);
@@ -293,6 +295,15 @@ export function StickyPeekSheet() {
           />
         ))}
       </div>
+      <StickyShapePicker touch className="mt-2" />
+      <button
+        type="button"
+        onClick={() => openSheet("manyStickies")}
+        className="mt-2 flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm text-text hover:bg-surface-deep"
+      >
+        <Rows3 className="h-5 w-5 shrink-0 text-sub" aria-hidden="true" />
+        Many at once…
+      </button>
       <div className="mt-2">
         <KeepToolSwitch />
       </div>

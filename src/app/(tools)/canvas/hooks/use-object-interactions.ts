@@ -437,7 +437,9 @@ export function useObjectInteractions(params: {
         // as a double-click does (not a group's member, nor locked); on a
         // table, the cell it lands on (the edit point TableObject reads),
         // unless one of its cells is edited already (TableObject moves it).
-        if (touch && selection.length === 1 && target && !target.groupId && !target.locked) {
+        // A mouse's second click edits a table's cell too, as in a sheet.
+        const press = touch || (target?.type === "table" && !rightButton && !e.altKey);
+        if (press && selection.length === 1 && target && !target.groupId && !target.locked) {
           if (isTextBearing(target)) tap = { edit: id };
           else if (target.type === "table" && useCanvasStore.getState().editingObjectId !== id) {
             tap = { edit: id, at: clientToWorld(e.clientX, e.clientY) };

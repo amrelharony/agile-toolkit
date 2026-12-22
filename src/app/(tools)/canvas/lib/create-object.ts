@@ -28,11 +28,12 @@ import {
 import type { CanvasTool } from "../use-canvas-store";
 import { isShapeVariant, shapeKindFields, type ShapeKindId } from "@/lib/whiteboard/shape-kinds";
 import { DIAGRAM_SHAPE_DEFAULT, DIAGRAM_SHAPE_KINDS } from "../components/objects/diagram-shape";
-import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
+import { SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import { plainShapeOf, shapeSize } from "./more-shapes";
 import {
   DEFAULT_TOOL_STYLES,
   HIGHLIGHTER_OPACITY,
+  stickySize,
   type HighlighterStyle,
   type LineStyle,
   type PenStyle,
@@ -454,7 +455,7 @@ export function makeForTool(
 ): WhiteboardObject | null {
   switch (tool) {
     case "sticky":
-      return makeSticky(ctx, centredRect(at, STICKY_DEFAULT), { style: styles.sticky });
+      return makeSticky(ctx, centredRect(at, stickySize(styles.sticky)), { style: styles.sticky });
     case "rect":
     case "ellipse":
     case "diamond":

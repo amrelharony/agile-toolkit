@@ -63,7 +63,7 @@ import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { countObjects } from "./use-canvas-shortcuts";
 import { sayBoardNote } from "../lib/board-note";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
+import { SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { drawsOverObjects, resetToolAfterUse, toolStaysArmed } from "../lib/tool-catalog";
 import { objectIdOf } from "../lib/board-hit-test";
@@ -102,7 +102,7 @@ import { lineEndAt, straightened, withLineEnd } from "../lib/line-ends";
 import { contentRects } from "../lib/selection-box";
 import { startCommentThread } from "../lib/comment-drafts";
 import { beginTouchEdit } from "./use-edit-on-touch";
-import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
+import { DEFAULT_TOOL_STYLES, stickySize } from "../lib/tool-styles";
 import type { SweepGesture } from "../lib/sweep-gesture";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
@@ -2600,7 +2600,7 @@ export function useCanvasPointerMachine(params: {
           let committed: WhiteboardObject = drawing;
           if (trivial) {
             const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
-              sticky: { w: STICKY_DEFAULT.w, h: STICKY_DEFAULT.h },
+              sticky: stickySize(selectToolStyles(useCanvasStore.getState()).sticky),
               rect: shapeSize(
                 isShapeObject(drawing) ? shapeKindOf(drawing) : "rect",
                 SHAPE_DEFAULT

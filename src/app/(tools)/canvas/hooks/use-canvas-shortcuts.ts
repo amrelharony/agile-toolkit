@@ -23,13 +23,13 @@ import {
   readClipboardImages,
   wbId,
 } from "@/lib/whiteboard/clipboard";
-import { readPastedText } from "@/lib/whiteboard/paste-text";
+import { pastedLines, readPastedText, type PastedText } from "@/lib/whiteboard/paste-text";
 import { claimZRange } from "@/lib/whiteboard/z-order";
 import { isDialogOpen } from "@/lib/notify/dialog-open";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
+import { rectUnion, type Camera, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { fitRectsInto } from "../lib/board-safe-rect";
 import { canvasAuthor } from "../lib/canvas-author";
@@ -195,6 +195,12 @@ export interface BoardEditApi
    * the edits' paste point (the pointer, or the middle of the view).
    */
   paste: (at?: Vec2) => void;
+  /**
+   * A sticky for each line of `text` (many-stickies-dialog), whatever the
+   * text would paste as, in a grid in the middle of the view, selected, as
+   * one undo step. Returns the grid's box, or null when there was no line.
+   */
+  addStickies: (text: string) => Rect | null;
   /** Tidy up the selection (the align bar's and the More sheet's). */
   tidyUp: () => void;
   group: () => void;
@@ -228,6 +234,7 @@ type BoardHandlers = Omit<
   "setTool" | "zoomIn" | "zoomOut" | "resetZoom" | "fitToContent"
 > & {
   pasteAt: (at: Vec2) => void;
+  addStickies: (text: string) => Rect | null;
   /** Cmd+V's paste: text stays off the board while a modal dialog is open. */
   pasteFromKeys: () => void;
   forwardOne: () => void;
@@ -460,7 +467,7 @@ export function useCanvasShortcuts(params: {
    * sheet's Paste): the pointer over the board, or the middle of the view.
    * Read at paste time; without it, nothing is made of text.
    */
-  pastePoint?: () => Vec2 | null;
+  pastePoint?: (middle?: boolean) => Vec2 | null;
   /** Fits a rect into view (BoardViewApi.fitRect): Zoom to selection. */
   fitRect?: (rect: Rect, padding?: number, maxZoom?: number) => void;
   /** ?: opens the keyboard shortcuts panel. */
@@ -656,18 +663,18 @@ export function useCanvasShortcuts(params: {
     // table, or a link's embed or card (lib/paste-objects), at `pasteAt`
     // or the paste point, the paster's, as one undo step with an Undo.
     // False when the text makes nothing (blank, or nowhere to put it).
-    const pasteText = (text: string, pasteAt?: Vec2): boolean => {
-      const paste = readPastedText(text);
+    const pasteText = (text: string, pasteAt?: Vec2): boolean =>
+      placeText(readPastedText(text), pasteAt ?? pastePointRef.current?.() ?? null) !== null;
+    const placeText = (paste: PastedText, at: Vec2 | null): WhiteboardObject[] | null => {
       const count = pastedCount(paste);
-      const at = pasteAt ?? pastePointRef.current?.() ?? null;
-      if (count === 0 || !at) return false;
+      if (count === 0 || !at) return null;
       const made = objectsFromPaste(
         paste,
         at,
         { boardId, z: claimZRange(topZRef, count), author: canvasAuthor() },
         selectToolStyles(useCanvasStore.getState()).sticky
       );
-      if (!made) return false;
+      if (!made) return null;
       // In the frame each lands in, a sticky in its colour (lib/frame-membership).
       const board = objectsRef.current ?? [];
       const placed = made.objects.map((o) => placedNew(o, board));
@@ -680,7 +687,7 @@ export function useCanvasShortcuts(params: {
       logActivity("added", made.summary);
       setSelection(placed.map((o) => o.id));
       onUndoable?.(made.label, token ?? null);
-      return true;
+      return placed;
     };
 
     // Paste: offset from the copied objects, or centred on `pasteAt`.
@@ -822,6 +829,17 @@ export function useCanvasShortcuts(params: {
       // board's objects still pastes, as it always has.
       pasteFromKeys: guardMut(() => pasteFrom(undefined, isDialogOpen())),
       pasteAt: guardMut((at: Vec2) => pasteFrom(at)),
+      addStickies: (text) => {
+        if (readOnly) return null;
+        const placed = placeText(
+          { kind: "lines", ...pastedLines(text) },
+          pastePointRef.current?.(true) ?? null
+        );
+        if (!placed) return null;
+        return placed
+          .map(({ x, y, w, h }): Rect => ({ x, y, w, h }))
+          .reduce((all, r) => rectUnion(all, r));
+      },
       duplicate: guardMut(() => {
         const all = objectsRef.current ?? [];
         const picked = copyable(selection);
@@ -1059,6 +1077,7 @@ export function useCanvasShortcuts(params: {
       selectAll: () => handlersRef.current.selectAll(),
       cut: () => handlersRef.current.cut(),
       paste: (at) => (at ? handlersRef.current.pasteAt(at) : handlersRef.current.paste()),
+      addStickies: (text) => handlersRef.current.addStickies(text),
       group: () => handlersRef.current.groupSelection(),
       ungroup: () => handlersRef.current.ungroupSelection(),
       cancel: () => handlersRef.current.cancel(),

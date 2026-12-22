@@ -2231,7 +2231,7 @@ export interface WhiteboardTimer extends WhiteboardObjectBase {
  *
  * Cell content is plain text (no Tiptap per cell — would compound
  * the React tree depth). Rendered as <table>; cells are
- * double-click-to-edit, Tab/Enter navigate between cells. Column
+ * click-to-edit once the table is selected, Tab/Enter navigate between cells. Column
  * widths are proportional fractions of the object's width — if
  * unset, evenly distributed across columns. The first row is treated
  * as a header (rendered <th>) when `headerRow !== false`.
@@ -2253,6 +2253,10 @@ export interface WhiteboardTable extends WhiteboardObjectBase {
   /** Optional border colour; defaults to the canvas's standard
    * border colour. */
   borderColor?: string;
+  /** Cells' background colours as `cellColors[rowIndex][colIndex]`, ""
+   * for none. Read cell by cell (lib/table-edit's cellColor), never by its
+   * shape: a client that doesn't know it adds rows without it. */
+  cellColors?: string[][];
 }
 
 /**
