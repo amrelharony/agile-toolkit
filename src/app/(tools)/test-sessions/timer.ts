@@ -2,7 +2,13 @@
 
 import type { TestSession } from "@/lib/stores/workspace-types";
 import { sessionEndsAt } from "@/lib/test-sessions/model";
-import { claimDock, countdown, useDockTimer, type DockedTimer } from "@/lib/timer/dock-timer";
+import {
+  claimDock,
+  countdown,
+  timerRemaining,
+  useDockTimer,
+  type DockedTimer,
+} from "@/lib/timer/dock-timer";
 
 /**
  * A running session's clock, on the app's docked timer, so it keeps counting
@@ -15,7 +21,9 @@ import { claimDock, countdown, useDockTimer, type DockedTimer } from "@/lib/time
  * the timer's href, and a pathname never has one. The open session is found
  * from its running status, not from the URL.
  *
- * Another page's timer is never replaced: the page says who holds it.
+ * Another page's timer is never replaced: the page says who holds it. One
+ * that has run out holds the dock for nothing, so the page offers to close
+ * it and start in one click.
  */
 
 /** The page that owns a test session's docked timer. */
@@ -66,6 +74,26 @@ export function stopSessionTimer(): void {
   if (dock.timer?.href === TEST_SESSIONS_HREF) dock.stop();
 }
 
-/** "The Standup timer is running: stop it first." */
-export const dockBusyText = (holder: DockedTimer) =>
-  `The ${holder.label} timer is running: stop it first.`;
+/** Whether a docked timer has reached zero. */
+export const hasRunOut = (holder: DockedTimer, now: number = Date.now()) =>
+  timerRemaining(holder, now) === 0;
+
+/** "The Standup timer is running: stop it first.", or paused, or run out. */
+export const dockBusyText = (holder: DockedTimer, now: number = Date.now()) =>
+  hasRunOut(holder, now)
+    ? `The ${holder.label} timer has run out: close it to start this one.`
+    : holder.endsAt === null
+      ? `The ${holder.label} timer is paused: stop it first.`
+      : `The ${holder.label} timer is running: stop it first.`;
+
+/**
+ * Close another page's docked timer that has run out; one still counting
+ * (or paused) is left alone. True when it was closed.
+ */
+export function closeRunOutDock(now: number = Date.now()): boolean {
+  const dock = useDockTimer.getState();
+  const t = dock.timer;
+  if (!t || t.href === TEST_SESSIONS_HREF || !hasRunOut(t, now)) return false;
+  dock.stop();
+  return true;
+}
