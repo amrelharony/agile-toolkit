@@ -1138,9 +1138,14 @@ describe("quarters and samples, as reviewed", () => {
     ).toBeNull();
     // An older sample without a stamp: can't tell, so nothing is claimed.
     expect(sampleCoverage({ quarter: LAST_Q }, TODAY)).toBeNull();
-    expect(newSample(s("x", LAST_Q), "n", undefined, "2026-01-01T00:00:00Z").updatedAt).toBe(
-      "2026-01-01T00:00:00Z"
-    );
+    expect(
+      newSample(
+        { ...s("x", LAST_Q), reworkRate: undefined },
+        "n",
+        undefined,
+        "2026-01-01T00:00:00Z"
+      ).updatedAt
+    ).toBe("2026-01-01T00:00:00Z");
   });
 
   it("puts back on Undo only what doesn't take a quarter logged since", () => {

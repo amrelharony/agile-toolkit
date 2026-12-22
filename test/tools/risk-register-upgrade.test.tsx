@@ -395,8 +395,7 @@ describe("the numbers behind the page", () => {
   it("looks for a shift in the risks raised, not in the ones still open", () => {
     // Two raised a week throughout; the open count climbs because few are closed.
     const steady = Array.from({ length: 20 }, (_, i) => ({
-      week: `w${i}`,
-      label: `W${i}`,
+      period: `w${i}`,
       from: "",
       to: "",
       raised: 2 + (i % 2),
