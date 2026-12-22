@@ -8,7 +8,7 @@ function* orders(values: number[]): Generator<number[]> {
     return;
   }
   for (let i = 0; i < values.length; i++) {
-    for (const rest of orders([...values.slice(0, i), ...values.slice(i + 1)])) {
+    for (const rest of Array.from(orders([...values.slice(0, i), ...values.slice(i + 1)]))) {
       yield [values[i], ...rest];
     }
   }
