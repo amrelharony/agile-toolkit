@@ -51,6 +51,7 @@ import type {
   TestSessionNote,
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
+import type { DockedTimer } from "@/lib/timer/dock-timer";
 import { undoable } from "@/lib/utils/undoable";
 import {
   NOTE_KIND_LABEL,
@@ -83,7 +84,9 @@ import {
 } from "./store";
 import {
   claimSessionTimer,
+  closeRunOutDock,
   dockBusyText,
+  hasRunOut,
   secondsLeft,
   startSessionTimer,
   stopSessionTimer,
@@ -102,6 +105,13 @@ const TESTABLE: ReadonlySet<Story["status"]> = new Set<Story["status"]>([
 const nowIso = () => new Date().toISOString();
 const short = (t: string, max = 40) => (t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t);
 
+/** Why Start (or Restart) can't claim the dock, and the run-out timer the card can close. */
+const dockProblem = (id: string, holder: DockedTimer) => ({
+  id,
+  text: dockBusyText(holder),
+  ...(hasRunOut(holder) ? { runOut: holder.label } : {}),
+});
+
 export function TestSessionsClient() {
   const hydrated = useWorkspaceHydrated();
   const raw = useWorkspaceStore((s) => s.testSessions);
@@ -111,7 +121,10 @@ export function TestSessionsClient() {
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
   const [today] = useState(() => todayIso());
-  const [problem, setProblem] = useState<{ id: string; text: string } | null>(null);
+  // runOut: the label of another page's timer that has run out, which the card offers to close.
+  const [problem, setProblem] = useState<{ id: string; text: string; runOut?: string } | null>(
+    null
+  );
   const [focusId, setFocusId] = useState<string | null>(null);
   const planRef = useRef<HTMLInputElement>(null);
   const headings = useRef(new Map<string, HTMLHeadingElement>());
@@ -217,7 +230,7 @@ export function TestSessionsClient() {
     }
     const claimed = startSessionTimer(session);
     if (!claimed.ok) {
-      setProblem({ id: session.id, text: dockBusyText(claimed.holder) });
+      setProblem(dockProblem(session.id, claimed.holder));
       return;
     }
     setProblem(null);
@@ -229,14 +242,16 @@ export function TestSessionsClient() {
     focusSession(session.id);
   };
 
-  const restart = (session: TestSession) => {
+  /** Put the session's timer back in the dock; false when another page holds it. */
+  const restart = (session: TestSession): boolean => {
     const claimed = claimSessionTimer(session, secondsLeft(session));
     if (!claimed.ok) {
-      setProblem({ id: session.id, text: dockBusyText(claimed.holder) });
-      return;
+      setProblem(dockProblem(session.id, claimed.holder));
+      return false;
     }
     setProblem(null);
     announce("The timer is back on.");
+    return true;
   };
 
   const end = (session: TestSession) => {
@@ -375,9 +390,21 @@ export function TestSessionsClient() {
     headings.current.get(session.id)?.focus();
   };
 
+  /**
+   * Close another page's timer that has run out, then start (or restart) as
+   * asked. Its button goes either way, so focus goes to the session, as
+   * Start does.
+   */
+  const closeRunOut = (session: TestSession) => {
+    closeRunOutDock();
+    if (session.status !== "running") return start(session);
+    if (restart(session)) focusSession(session.id);
+  };
+
   const actions: SessionActions = {
     start,
     restart,
+    closeRunOut,
     end,
     addNote,
     debrief,
@@ -415,6 +442,7 @@ export function TestSessionsClient() {
       bugs={bugs}
       actions={actions}
       startProblem={problem?.id === s.id ? problem.text : null}
+      runOutTimer={problem?.id === s.id ? (problem.runOut ?? null) : null}
       highlighted={focusId === s.id}
       headingRef={(el) => {
         if (el) headings.current.set(s.id, el);

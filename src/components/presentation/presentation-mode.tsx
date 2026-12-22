@@ -22,6 +22,9 @@ const SoundboardDock = dynamic(() => import("./soundboard-dock").then((m) => m.S
  * stay quiet (gamification provider). The docked timer and the mascot stay.
  * Escape, leaving fullscreen, or the "Exit" button ends it.
  *
+ * Present hides its own button (it sits in the tool's data-chrome toolbar),
+ * so focus moves to Exit and, when presenting ends, back to Present.
+ *
  * Below `sm` the Exit button is a 44 px icon (its name stays for screen
  * readers). Below `sm` and on any touch screen, where the button is 44 px
  * tall, a strip above the page keeps it off the tool's title.
@@ -47,10 +50,21 @@ export function stopPresenting(): void {
   }
 }
 
+/** The Present button that started presenting: focus goes back to it after. */
+let presentedFrom: HTMLElement | null = null;
+
 /** The "Present" button in a tool's header. */
 export function PresentButton() {
   return (
-    <Button type="button" variant="outline" size="sm" onClick={startPresenting}>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      onClick={(e) => {
+        presentedFrom = e.currentTarget;
+        startPresenting();
+      }}
+    >
       <MonitorPlay aria-hidden="true" />
       Present
     </Button>
@@ -68,6 +82,24 @@ export function PresentationController() {
     else delete root.dataset.presenting;
     return () => {
       delete root.dataset.presenting;
+    };
+  }, [presenting]);
+
+  // Present hides itself: focus moves to Exit, and back to Present once
+  // presenting ends (by Exit, Escape or leaving fullscreen), unless the user
+  // has put it somewhere else since. Other ways in (a timer's own present
+  // button, a room's big screen) keep their own focus.
+  useEffect(() => {
+    if (!presenting) return;
+    const from = presentedFrom;
+    if (!from) return;
+    exitRef.current?.focus();
+    return () => {
+      // Still presenting: the effect is only running again, not ending.
+      if (usePresentation.getState().presenting) return;
+      presentedFrom = null;
+      const at = document.activeElement;
+      if (from.isConnected && (!at || at === document.body)) from.focus();
     };
   }, [presenting]);
 

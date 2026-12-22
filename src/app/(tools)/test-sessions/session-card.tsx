@@ -45,6 +45,8 @@ import { SessionClock } from "./session-clock";
 export interface SessionActions {
   start: (s: TestSession) => void;
   restart: (s: TestSession) => void;
+  /** Close another page's docked timer that has run out, then start (or restart). */
+  closeRunOut: (s: TestSession) => void;
   end: (s: TestSession) => void;
   addNote: (s: TestSession, kind: TestNoteKind, text: string) => void;
   debrief: (s: TestSession, values: DebriefValues) => void;
@@ -282,6 +284,7 @@ export function SessionCard({
   bugs,
   actions,
   startProblem,
+  runOutTimer,
   highlighted,
   headingRef,
 }: {
@@ -291,6 +294,8 @@ export function SessionCard({
   actions: SessionActions;
   /** Why Start can't go (another session is running, the dock is busy), shown inline. */
   startProblem?: string | null;
+  /** The label of another page's timer that has run out and holds the dock: offered to close. */
+  runOutTimer?: string | null;
   highlighted?: boolean;
   headingRef?: (el: HTMLHeadingElement | null) => void;
 }) {
@@ -384,6 +389,16 @@ export function SessionCard({
               {startProblem}
             </p>
           )}
+          {runOutTimer && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => actions.closeRunOut(session)}
+            >
+              Close the {runOutTimer} timer and start
+            </Button>
+          )}
         </div>
       )}
 
@@ -396,6 +411,16 @@ export function SessionCard({
             onRestart={() => actions.restart(session)}
             onEnd={() => actions.end(session)}
           />
+          {runOutTimer && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => actions.closeRunOut(session)}
+            >
+              Close the {runOutTimer} timer and restart
+            </Button>
+          )}
           <NoteCapture session={session} onAdd={actions.addNote} />
         </div>
       )}
