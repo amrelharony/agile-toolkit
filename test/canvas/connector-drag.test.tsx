@@ -435,7 +435,7 @@ describe("a finger on a connector's band", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     // A screen with room above or below a finger at 150 for the object
     // menu's rows, not for those and Reconnect's two.
-    const screenH = vi.spyOn(window, "innerHeight", "get").mockReturnValue(700);
+    const screenH = vi.spyOn(window, "innerHeight", "get").mockReturnValue(720);
     try {
       renderBoard();
       press(band(), "touch", 300, 150);
@@ -446,8 +446,8 @@ describe("a finger on a connector's band", () => {
       expect(screen.queryByRole("menu", { name: "Board actions" })).toBeNull();
       // On the side with room for its Reconnect rows, though the hold
       // selected it as the menu opened.
-      expect(objectMenuSide(150, 700)).toBe("top");
-      expect(objectMenuSide(150, 700, CONNECTOR_MENU_HEIGHT)).toBe("right");
+      expect(objectMenuSide(150, 720)).toBe("top");
+      expect(objectMenuSide(150, 720, CONNECTOR_MENU_HEIGHT)).toBe("right");
       expect(menu).toHaveAttribute("data-side", "right");
     } finally {
       screenH.mockRestore();
@@ -664,10 +664,10 @@ describe("Reconnect start / end", () => {
     act(() => dispatchCanvasLongPress(board(), 150, 150));
     const menu = screen.getByRole("menu", { name: "Object actions" });
     expect(within(menu).queryByRole("menuitem", { name: /Reconnect/ })).toBeNull();
-    // Room for the menu below a finger at 150 on a 700 px screen, not
+    // Room for the menu below a finger at 150 on a 720 px screen, not
     // with Reconnect's two rows as well.
-    expect(objectMenuSide(150, 700)).toBe("top");
-    expect(objectMenuSide(150, 700, CONNECTOR_MENU_HEIGHT)).toBe("right");
+    expect(objectMenuSide(150, 720)).toBe("top");
+    expect(objectMenuSide(150, 720, CONNECTOR_MENU_HEIGHT)).toBe("right");
   });
 
   it("is in the More sheet only for a connector, and off while it's locked", () => {

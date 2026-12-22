@@ -216,12 +216,12 @@ const rowLabel = (el: Element) =>
 
 describe("objectMenuSide", () => {
   it("opens above the finger when the whole menu fits above or below it", () => {
-    // Ten 44 px rows (the object menu's list) and their separators.
-    expect(TOUCH_MENU_HEIGHT).toBe(493);
+    // Eleven 44 px rows (the object menu's list) and their separators.
+    expect(TOUCH_MENU_HEIGHT).toBe(546);
     // A portrait tablet: room above (or below, where Radix flips it).
     expect(objectMenuSide(600, 1024)).toBe("top");
     expect(objectMenuSide(120, 915)).toBe("top");
-    expect(objectMenuSide(520, 1024)).toBe("top");
+    expect(objectMenuSide(570, 1024)).toBe("top");
   });
 
   it("opens beside the finger on a short screen, so Delete isn't scrolled away", () => {
