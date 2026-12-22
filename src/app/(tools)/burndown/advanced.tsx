@@ -6,7 +6,7 @@ import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { offDayRanges, type BurnSeries } from "@/lib/sprints/burn";
-import { burnAnalysis, forecastText, type BurnPick } from "./analysis";
+import { burnAnalysis, forecastText, paceSentence, type BurnPick } from "./analysis";
 
 // Recharts loads with the chart, and only once the section is opened and has data.
 const ForecastChart = dynamic(() => import("./charts").then((m) => m.ForecastChart), {
@@ -17,22 +17,13 @@ const ForecastChart = dynamic(() => import("./charts").then((m) => m.ForecastCha
 const WORKING_DAYS = ["working day", "working days"] as const;
 
 /**
- * Holt's forecast, CUSUM's pace shifts and (Burnup) the Mann-Kendall trend
- * test, closed by default: the verdict, the tiles and the chart above are
- * the headline. Each fits the working-day samples of the burn shown, and
- * says how many more days it needs until it has its minimum sample.
+ * Where the pace so far leads, with an 80% range, and the pace of the first
+ * half against the second, closed by default: the verdict, the tiles and the
+ * chart above are the headline. Each reads the working-day samples of the
+ * burn shown, and says how many more days it needs until it has enough.
  */
-export function BurnAdvanced({
-  burn,
-  pick,
-  trend = false,
-}: {
-  burn: BurnSeries;
-  pick: BurnPick;
-  /** Run the Mann-Kendall trend test too (Burnup). */
-  trend?: boolean;
-}) {
-  const analysis = useMemo(() => burnAnalysis(burn, pick, { trend }), [burn, pick, trend]);
+export function BurnAdvanced({ burn, pick }: { burn: BurnSeries; pick: BurnPick }) {
+  const analysis = useMemo(() => burnAnalysis(burn, pick), [burn, pick]);
   const text = useMemo(() => forecastText(analysis, pick), [analysis, pick]);
   const offDays = useMemo(() => offDayRanges(burn), [burn]);
   const n = analysis.samples.length;
@@ -41,7 +32,7 @@ export function BurnAdvanced({
   const action = burn.source === "stories" ? "Wait for" : "Log";
 
   return (
-    <AdvancedAnalysis summary="Advanced analysis: forecast and pace shifts">
+    <AdvancedAnalysis summary="Advanced analysis: forecast and pace">
       <section className="space-y-2">
         <h3 className="text-sm font-semibold text-text">Forecast</h3>
         {analysis.forecastReady ? (
@@ -53,7 +44,6 @@ export function BurnAdvanced({
             <ForecastChart
               data={analysis.rows}
               name={name}
-              shifts={analysis.shifts}
               offDays={offDays}
               todayDay={burn.todayDay}
             />
@@ -69,47 +59,19 @@ export function BurnAdvanced({
         )}
       </section>
       <section className="space-y-2">
-        <h3 className="text-sm font-semibold text-text">Pace shifts</h3>
-        {analysis.shiftsReady ? (
-          <p className="text-sm text-text">
-            {analysis.shifts.length === 0
-              ? `CUSUM sees no lasting shift in the pace over ${n} working days.`
-              : `CUSUM sees the pace shift around ${analysis.shifts
-                  .map((s) => `day ${s.day} (${s.direction === "up" ? "up" : "down"})`)
-                  .join(", ")}.`}
-          </p>
+        <h3 className="text-sm font-semibold text-text">Pace so far</h3>
+        {analysis.halves ? (
+          <p className="text-sm text-text">{paceSentence(analysis.halves, pick)}</p>
         ) : (
           <NotEnoughData
             have={n}
-            need="changePoint"
+            need="trend"
             unit={WORKING_DAYS}
             action={action}
-            what="pace shifts"
+            what="how the pace is changing"
           />
         )}
       </section>
-      {trend && (
-        <section className="space-y-2">
-          <h3 className="text-sm font-semibold text-text">Trend test</h3>
-          {analysis.trend ? (
-            <p className="text-sm text-text">
-              {analysis.trend.significant
-                ? `Mann-Kendall: the points done trend ${
-                    analysis.trend.trend === "up" ? "up" : "down"
-                  } (p = ${analysis.trend.pValue.toFixed(2)}).`
-                : `Mann-Kendall: no significant trend (p = ${analysis.trend.pValue.toFixed(2)}).`}
-            </p>
-          ) : (
-            <NotEnoughData
-              have={n}
-              need="trend"
-              unit={WORKING_DAYS}
-              action={action}
-              what="a trend test"
-            />
-          )}
-        </section>
-      )}
     </AdvancedAnalysis>
   );
 }

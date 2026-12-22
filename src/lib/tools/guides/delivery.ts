@@ -50,7 +50,7 @@ export const GUIDES: ToolGuide[] = [
       "Scope added and Scope removed are counted apart, so 8 points in and 5 out don't hide as a net 3.",
       "Completed is a running total, not the points finished that day. A note under it warns when it falls or passes the scope.",
       "A blank Scope carries the last one forward, starting from the Planned points. A dimmed Completed number was logged in Burndown: type over it to use your own.",
-      "Advanced analysis adds a forecast from 4 working days, a trend test from 6 and pace shifts from 8.",
+      "Advanced analysis adds a forecast from 4 working days and the pace of each half from 6.",
       "Only need the work left? Use the Burndown Generator.",
     ],
   },
@@ -106,7 +106,7 @@ export const GUIDES: ToolGuide[] = [
       "The tiles show Work in progress against the limit, Throughput (items finished a day) and Lead time (Little's Law), average WIP ÷ throughput. On a board, its Measured line gives the real cycle time once 3 items have finished.",
       "For a board the toolkit can't read, choose Typed snapshots. Under Add a snapshot, pick the Date (backdating is fine), type a count for every column and click Add snapshot. Done is a running total.",
       "Edit dates, counts and notes in the Snapshots table, or delete a snapshot with Undo. Under Status columns, rename, add (it goes before Done) or remove a column, also with Undo. Set a limit under WIP limit (optional).",
-      "Open Advanced analysis: WIP control chart and trend for control limits and change points. Export gives the daily counts as Markdown or CSV.",
+      "Open Advanced analysis: WIP control chart and trend for the trend from 6 weekly counts, and control limits and change points from 8. Export gives the daily counts as Markdown or CSV.",
     ],
     tips: [
       "Throughput and lead time appear from 3 days or snapshots; the WIP trend needs 6 and the control chart 8.",
