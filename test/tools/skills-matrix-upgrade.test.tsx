@@ -635,6 +635,35 @@ describe("the page", () => {
     ]);
   });
 
+  // T031: the Ratings missing count had no way to the cells it counts.
+  it("goes from the Ratings missing count to the first unrated cell", async () => {
+    seed(doc({ grid: { k8s: { member_ana: 3, member_bo: 2, member_chen: 1 } } }));
+    renderPage();
+    expect(screen.getByText("Ratings missing").parentElement?.parentElement).toHaveTextContent(
+      /^Ratings missing3/
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Go to the first unrated cell" }));
+    expect(
+      screen.getByRole("button", { name: "Payments · Ana: Not rated. Change rating" })
+    ).toHaveFocus();
+    await pick("Payments", "Ana", "1 Beginner");
+    fireEvent.click(screen.getByRole("button", { name: "Go to the first unrated cell" }));
+    expect(
+      screen.getByRole("button", { name: "Payments · Bo: Not rated. Change rating" })
+    ).toHaveFocus();
+  });
+
+  it("offers no way to unrated cells when every cell is rated", () => {
+    seed(
+      doc({
+        skills: [{ id: "k8s", name: "Kubernetes" }],
+        grid: { k8s: { member_ana: 3, member_bo: 2, member_chen: 1 } },
+      })
+    );
+    renderPage();
+    expect(screen.queryByRole("button", { name: "Go to the first unrated cell" })).toBeNull();
+  });
+
   it("shows a skill nobody is rated in as not rated yet, out of the gaps", () => {
     seed(doc({ grid: { k8s: { member_ana: 3, member_bo: 2 } } }));
     renderPage();
