@@ -11,6 +11,7 @@ import type { MetricReading, ProductMetric } from "@/lib/stores/workspace-types"
 import {
   EMPTY_METRIC_DRAFT,
   READINGS_MAX,
+  changeText,
   emptyFunnelDraft,
   funnelView,
   heartView,
@@ -18,6 +19,7 @@ import {
   isMetricsExample,
   isStale,
   latestReading,
+  latestText,
   metricChange,
   metricProgress,
   metricRuleErrors,
@@ -114,6 +116,24 @@ describe("readings", () => {
       metricChange(metric({ readings: [r("2026-11-01", 4), r("2026-11-08", 4)] }))?.better
     ).toBe(null);
     expect(metricChange(metric({ readings: [r("2026-11-01", 4)] }))).toBeNull();
+  });
+
+  it("reads a change under a hundredth as a change, and still tidies float noise (CALC-09)", () => {
+    const two = (a: number, b: number, over: Partial<ProductMetric> = {}) =>
+      metric({ readings: [r("2026-11-01", a), r("2026-11-08", b)], ...over });
+    // A rate kept as a fraction, or a percent of a percent.
+    expect(metricChange(two(0.001, 0.004, { unit: "%" }))).toEqual({ delta: 0.003, better: true });
+    expect(changeText(two(0.001, 0.004, { unit: "%" }))).toBe("up 0.003%");
+    expect(latestText(two(0.001, 0.004, { unit: "%" }))).toBe("0.004%");
+    expect(changeText(two(0.023, 0.027))).toBe("up 0.004");
+    expect(metricChange(two(0.012, 0.009, { direction: "decrease" }))).toEqual({
+      delta: -0.003,
+      better: true,
+    });
+    // 0.3 − 0.1 is 0.19999999999999998 in floating point, and 2.7 − 2.3 0.40000000000000036.
+    expect(metricChange(two(0.1, 0.3))?.delta).toBe(0.2);
+    expect(changeText(two(2.3, 2.7, { unit: "%" }))).toBe("up 0.4%");
+    expect(changeText(two(0.3, 0.3))).toBe("no change");
   });
 
   it("is stale with no reading in 30 days", () => {

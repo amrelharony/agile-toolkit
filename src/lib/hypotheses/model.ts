@@ -164,7 +164,13 @@ export function suggestVerdict(h: Pick<Hypothesis, "target" | "actual">): Verdic
 
 /** A number with its unit: "14%", "40 sign-ups", "3.5". */
 export function formatMetric(value: number, unit?: string): string {
-  const rounded = Math.round(value * 100) / 100;
+  // Two decimals; a value they would round to 0 keeps two significant
+  // figures instead ("0.004"), so a small rate or change never reads as 0.
+  const twoDecimals = Math.round(value * 100) / 100;
+  const rounded =
+    twoDecimals === 0 && value !== 0 && Number.isFinite(value)
+      ? Number(value.toPrecision(2))
+      : twoDecimals;
   const n = String(rounded);
   const u = (unit ?? "").trim();
   if (!u) return n;

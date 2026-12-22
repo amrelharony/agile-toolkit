@@ -156,7 +156,15 @@ export function readingOn(m: Pick<ProductMetric, "readings">, date: string): Met
   return sortedReadings(m).find((r) => r.date === date) ?? null;
 }
 
-const tidy = (n: number) => Math.round(n * 100) / 100;
+/**
+ * `latest − before` without floating-point noise (0.3 − 0.1 reads 0.2),
+ * but never rounded away: a rate kept as a fraction moves by thousandths.
+ */
+function difference(latest: number, before: number): number {
+  const d = latest - before;
+  const scale = Math.max(Math.abs(latest), Math.abs(before));
+  return Math.abs(d) <= scale * 1e-12 ? 0 : Number(d.toPrecision(12));
+}
 
 export interface MetricChange {
   /** latest − the reading before. */
@@ -172,7 +180,7 @@ export function metricChange(
   const latest = latestReading(m);
   const before = previousReading(m);
   if (!latest || !before) return null;
-  const delta = tidy(latest.value - before.value);
+  const delta = difference(latest.value, before.value);
   const better = delta === 0 ? null : m.direction === "decrease" ? delta < 0 : delta > 0;
   return { delta, better };
 }
