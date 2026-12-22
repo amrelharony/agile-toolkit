@@ -39,6 +39,15 @@ function generateDayKeys(daysBack: number): string[] {
 export default function InsightsPage() {
   const { profile, status } = useAuth();
   const { events } = useHistory({ limit: 5000 });
+  // A signed-in owner's history syncs from every browser on the account
+  // (HistorySyncProvider); a visitor's stays in this one. Said once the
+  // session is known, as the empty state does.
+  const where =
+    status === "authenticated"
+      ? " on your account, from every browser you've signed in on"
+      : status === "loading"
+        ? ""
+        : " in this browser";
 
   const stats = useMemo(() => {
     const total = events.length;
@@ -127,8 +136,8 @@ export default function InsightsPage() {
               {greeting} activity
             </h1>
             <p className="text-fluid-body text-sub mt-1">
-              What you&apos;ve done across the tools in this browser, counted by day in your time
-              zone. It counts actions, not performance.
+              What you&apos;ve done across the tools{where}, counted by day in your time zone. It
+              counts actions, not performance.
             </p>
           </div>
         </div>
