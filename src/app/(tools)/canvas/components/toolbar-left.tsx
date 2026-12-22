@@ -33,6 +33,7 @@ import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardPortal } from "./board-portal-host";
 import { DiagramShapePicker, MoreShapeIcon } from "./diagram-shape-picker";
 import { ImagePickerInput } from "./image-picker-input";
+import { PenBar } from "./pen-bar";
 import { STICKY_COLORS, colorName, onColor } from "./property-sections/shared";
 import { StickyShapePicker } from "./sticky-options";
 
@@ -479,62 +480,65 @@ export function ToolbarLeft() {
   const fadeMask = scrollFadeMask("y", useScrollEdges(railRef, "y"));
 
   return (
-    <div
-      ref={railRef}
-      // Between the top bars and the board's foot, centred in what's there
-      // (auto margins), and no taller: a very short window scrolls it,
-      // inside itself (overscroll-contain), never on to the board.
-      className={cn(
-        // pointer-events-auto: the guest board wraps the rail in a
-        // full-size box that lets presses through to the board.
-        "pointer-events-auto absolute left-3 top-[4.25rem] bottom-3 my-auto h-max max-h-[calc(100%-5rem)] flex flex-col gap-px bg-surface/95 border border-border rounded-lg p-1 shadow-lg backdrop-blur-sm overflow-y-auto overscroll-contain [scrollbar-width:thin] pointer-coarse:top-[4.75rem] pointer-coarse:max-h-[calc(100%-5.5rem)] compact-board:!hidden",
-        BOARD_Z.toolRail,
-        COARSE_SCROLL_FADE
-      )}
-      // Faded ends (touch only) while there is more to scroll that way.
-      style={scrollFadeStyle(fadeMask)}
-      role="toolbar"
-      aria-label="Canvas tools"
-      aria-orientation="vertical"
-      // PNG export filters out anything carrying this attribute so the
-      // exported image shows the board, not the toolbar overlay.
-      data-canvas-export-ignore="true"
-      // The property bar keeps right of it (use-stage-chrome-insets).
-      data-board-chrome="left"
-    >
-      {RAIL.map((section, i) => (
-        <div key={section[0].id} className="contents">
-          {i > 0 && <div aria-hidden="true" className="h-px shrink-0 bg-border mx-1.5 my-1" />}
-          {section.map((slot) =>
-            slot.kind === "tool" ? (
-              <RailTool key={slot.id} def={slot.tool} tool={tool} setTool={setTool} kept={kept} />
-            ) : slot.kind === "group" ? (
-              <ToolFlyout
-                key={slot.id}
-                group={slot}
-                tool={tool}
-                setTool={setTool}
-                kept={kept}
-                onMoreShapes={openPicker}
-              />
-            ) : (
-              <RailImage key={slot.id} />
-            )
-          )}
-        </div>
-      ))}
-      {/* Portalled to <body>: the picker is position:fixed beside the
+    <>
+      <div
+        ref={railRef}
+        // Between the top bars and the board's foot, centred in what's there
+        // (auto margins), and no taller: a very short window scrolls it,
+        // inside itself (overscroll-contain), never on to the board.
+        className={cn(
+          // pointer-events-auto: the guest board wraps the rail in a
+          // full-size box that lets presses through to the board.
+          "pointer-events-auto absolute left-3 top-[4.25rem] bottom-3 my-auto h-max max-h-[calc(100%-5rem)] flex flex-col gap-px bg-surface/95 border border-border rounded-lg p-1 shadow-lg backdrop-blur-sm overflow-y-auto overscroll-contain [scrollbar-width:thin] pointer-coarse:top-[4.75rem] pointer-coarse:max-h-[calc(100%-5.5rem)] compact-board:!hidden",
+          BOARD_Z.toolRail,
+          COARSE_SCROLL_FADE
+        )}
+        // Faded ends (touch only) while there is more to scroll that way.
+        style={scrollFadeStyle(fadeMask)}
+        role="toolbar"
+        aria-label="Canvas tools"
+        aria-orientation="vertical"
+        // PNG export filters out anything carrying this attribute so the
+        // exported image shows the board, not the toolbar overlay.
+        data-canvas-export-ignore="true"
+        // The property bar keeps right of it (use-stage-chrome-insets).
+        data-board-chrome="left"
+      >
+        {RAIL.map((section, i) => (
+          <div key={section[0].id} className="contents">
+            {i > 0 && <div aria-hidden="true" className="h-px shrink-0 bg-border mx-1.5 my-1" />}
+            {section.map((slot) =>
+              slot.kind === "tool" ? (
+                <RailTool key={slot.id} def={slot.tool} tool={tool} setTool={setTool} kept={kept} />
+              ) : slot.kind === "group" ? (
+                <ToolFlyout
+                  key={slot.id}
+                  group={slot}
+                  tool={tool}
+                  setTool={setTool}
+                  kept={kept}
+                  onMoreShapes={openPicker}
+                />
+              ) : (
+                <RailImage key={slot.id} />
+              )
+            )}
+          </div>
+        ))}
+        {/* Portalled to <body>: the picker is position:fixed beside the
           rail, and inside the rail it would be cut off by the rail's
           scroll box, its touch fade mask and its backdrop-filter (which
           makes the rail the containing block for fixed children). */}
-      {picker &&
-        createPortal(
-          // The board's theme, as its other menus have (BoardPortalHost).
-          <div ref={pickerHostRef} className="board-stage contents">
-            <DiagramShapePicker anchorRect={picker.rect} onClose={closePicker} />
-          </div>,
-          document.body
-        )}
-    </div>
+        {picker &&
+          createPortal(
+            // The board's theme, as its other menus have (BoardPortalHost).
+            <div ref={pickerHostRef} className="board-stage contents">
+              <DiagramShapePicker anchorRect={picker.rect} onClose={closePicker} />
+            </div>,
+            document.body
+          )}
+      </div>
+      <PenBar />
+    </>
   );
 }
