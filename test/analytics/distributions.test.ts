@@ -7,7 +7,14 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { chiSquareSf1, normalCdf, normalQuantile, normalSf } from "@/lib/analytics/distributions";
+import {
+  chiSquareSf1,
+  normalCdf,
+  normalQuantile,
+  normalSf,
+  studentTCdf,
+  studentTQuantile,
+} from "@/lib/analytics/distributions";
 
 describe("normalQuantile", () => {
   it.each([
@@ -76,5 +83,23 @@ describe("chiSquareSf1", () => {
     expect(chiSquareSf1(0)).toBe(1);
     expect(chiSquareSf1(-2)).toBe(1);
     expect(chiSquareSf1(25)).toBeCloseTo(5.733031437583878e-7, 15);
+  });
+});
+
+describe("Student's t", () => {
+  it("matches the printed tables", () => {
+    for (const [p, df, t] of [
+      [0.95, 1, 6.3138],
+      [0.95, 2, 2.92],
+      [0.95, 10, 1.8125],
+      [0.975, 5, 2.5706],
+      [0.99, 4, 3.7469],
+      [0.995, 30, 2.75],
+    ]) {
+      expect(studentTQuantile(p, df)).toBeCloseTo(t, 3);
+      expect(studentTCdf(t, df)).toBeCloseTo(p, 4);
+      expect(studentTCdf(-t, df)).toBeCloseTo(1 - p, 4);
+    }
+    expect(studentTCdf(0, 7)).toBeCloseTo(0.5, 10);
   });
 });
