@@ -85,7 +85,7 @@ describe("mascot hit area", () => {
     // Until the figure is in, the lettered launcher plate: its focus is the
     // plate's own --ring outline (globals.css), and nothing about it is round.
     const launcher = screen.getByRole("button", { name: "Ask Amr" });
-    expect(launcher).toHaveClass("comic-name-plate", styles.bob);
+    expect(launcher).toHaveClass("comic-name-plate");
     expect(launcher).toHaveAttribute("data-launcher");
     expect(launcher).not.toHaveClass(styles.figure);
     for (const c of launcher.className.split(/\s+/)) {
@@ -99,7 +99,7 @@ describe("mascot hit area", () => {
 
     const button = screen.getByRole("button", { name: "Ask Amr" });
     // The module draws the outline on the hit span (test/design/comic-chat-css.test.ts).
-    expect(button).toHaveClass(styles.figure, styles.bob);
+    expect(button).toHaveClass(styles.figure);
     // The plate gives way to him: same button, no plate left on it.
     expect(button).toBe(launcher);
     expect(button).not.toHaveClass("comic-name-plate");

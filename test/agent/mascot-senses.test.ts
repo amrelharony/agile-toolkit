@@ -33,6 +33,7 @@ import {
   installMotionSenses,
   leanFor,
   restingFrame,
+  screenAngleFor,
   screenPitch,
   screenTilt,
   skidFor,
@@ -319,7 +320,7 @@ describe("page moments", () => {
       wrap.remove();
     });
 
-    it("watches typing on the page, not in his own panel or on a phone", () => {
+    it("watches typing on a desktop page and offers a brief nod inside the panel", () => {
       install();
       const field = document.createElement("input");
       document.body.appendChild(field);
@@ -335,9 +336,59 @@ describe("page moments", () => {
       document.body.appendChild(panel);
       inside.dispatchEvent(new Event("input", { bubbles: true }));
       expect(holds.has("watching")).toBe(false);
+      expect(acts).toEqual(["attentive"]);
       field.remove();
       panel.remove();
     });
+
+    it("recognises a phone edit, a discrete choice and a validation issue without reading values", () => {
+      install({ isPhone: () => true });
+      const field = document.createElement("input");
+      document.body.appendChild(field);
+      for (const type of ["text", "password", "range", "file"]) {
+        field.type = type;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      field.type = "text";
+      field.dispatchEvent(new Event("invalid"));
+      field.remove();
+      expect(holds.size).toBe(0);
+      expect(acts).toEqual(["attentive", "consider", "concerned"]);
+    });
+
+    it.each([false, true])(
+      "recognises the edit without inspecting text, reduced motion %s",
+      (reducedMotion) => {
+        install({ reducedMotion });
+        const field = document.createElement("input");
+        document.body.appendChild(field);
+        for (const [type, inputType] of [
+          ["search", "insertText"],
+          ["text", "insertFromPaste"],
+          ["text", "historyUndo"],
+          ["text", "historyRedo"],
+          ["password", "insertFromPaste"],
+          ["radio", ""],
+        ]) {
+          field.type = type;
+          field.dispatchEvent(new InputEvent("input", { bubbles: true, inputType }));
+        }
+        field.remove();
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        details.appendChild(summary);
+        document.body.appendChild(details);
+        details.open = true;
+        details.dispatchEvent(new Event("toggle"));
+        summary.focus();
+        details.dispatchEvent(new Event("toggle"));
+        details.remove();
+        expect(holds.size).toBe(0);
+        expect(acts).toEqual(
+          reducedMotion ? [] : ["scan", "reread", "rethink", "reread", "weigh", "unfold"]
+        );
+      }
+    );
 
     it("plays peekaboo when the pointer leaves the window and comes back", () => {
       install();
@@ -493,15 +544,22 @@ describe("feeling the phone", () => {
     expect(holds.size).toBe(0);
   });
 
-  it("follows the visitor's choice, and asks first where the browser does", () => {
+  it("waits for an explicit choice even without a native browser prompt", () => {
     expect(feelsPhone(true)).toBe(true);
     expect(feelsPhone(false)).toBe(false);
     // jsdom has no permission prompt, like Android.
-    expect(feelsPhone(null)).toBe(true);
+    expect(feelsPhone(null)).toBe(false);
   });
 });
 
 describe("the phone's pose, all the time", () => {
+  it("uses the phone's axis when WebKit reports a conflicting screen angle", () => {
+    expect(screenAngleFor({ type: "portrait-primary", angle: 90 }, 0)).toBe(0);
+    expect(screenAngleFor({ type: "landscape-primary", angle: 0 }, 90)).toBe(90);
+    expect(screenAngleFor({ type: "landscape-secondary", angle: 0 }, -90)).toBe(-90);
+    expect(screenAngleFor({ type: "portrait-primary", angle: 0 }, 90)).toBe(0);
+    expect(screenAngleFor({ type: "landscape-primary", angle: 0 })).toBe(0);
+  });
   it("reads how far the screen leans back", () => {
     expect(screenPitch(90, 0)).toBeCloseTo(0, 5); // held upright
     expect(screenPitch(45, 0)).toBeCloseTo(45, 5);
@@ -628,6 +686,45 @@ describe("the phone's pose, at moments", () => {
         })
       );
     };
+
+    const rate = (alpha = 0, beta = 0, gamma = 0) => {
+      for (let i = 0; i < 24; i++) {
+        t += 22;
+        window.dispatchEvent(
+          Object.assign(new Event("devicemotion"), { rotationRate: { alpha, beta, gamma } })
+        );
+      }
+    };
+
+    it.each([
+      [94, 0, 0, "gyro-turn-left"],
+      [-94, 0, 0, "gyro-turn-right"],
+      [0, 0, -94, "gyro-sweep-left"],
+      [0, 0, 94, "gyro-sweep-right"],
+      [0, 94, 0, "gyro-pitch-forward"],
+      [0, -94, 0, "gyro-pitch-back"],
+      [220, 0, 0, "gyro-twist"],
+    ] as const)("uses angular velocity %s %s %s to play %s once", (a, b, g, name) => {
+      rate(a, b, g);
+      rate(a, b, g);
+      expect(acts).toEqual([name]);
+      expect(holds.size).toBe(0);
+    });
+
+    it("ignores jitter and scrolling, then releases motion on opt-out", () => {
+      rate(1, 1, 2);
+      window.dispatchEvent(new Event("scroll"));
+      rate(95);
+      expect(acts).toEqual([]);
+      t += 1100;
+      rate(95);
+      expect(acts).toEqual(["gyro-turn-left"]);
+      dispose();
+      t += 3000;
+      rate(-95);
+      expect(acts).toEqual(["gyro-turn-left"]);
+      expect(frame).toEqual(restingFrame());
+    });
 
     it("keeps the pose for the sprite, without a held pose for a small tilt", () => {
       expect(frame.live).toBe(false);

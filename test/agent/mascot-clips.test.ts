@@ -76,6 +76,37 @@ describe("the clips", () => {
     expect(clipFrameAt(ACT_CLIPS.poke, 99_999).f).toBe("touch.giggle");
   });
 
+  it.each([
+    "gyro-turn-left",
+    "gyro-turn-right",
+    "gyro-sweep-left",
+    "gyro-sweep-right",
+    "gyro-pitch-forward",
+    "gyro-pitch-back",
+    "gyro-twist",
+    "wink",
+    "hairTidy",
+    "fingersWave",
+    "listenCloserLeft",
+    "listenCloserRight",
+    "heelTapLeft",
+    "heelTapRight",
+    "scan",
+    "reread",
+    "rethink",
+    "weigh",
+    "unfold",
+  ] as const)("%s stays in place and has a reduced-motion still", (reaction) => {
+    const c = ACT_CLIPS[reaction];
+    expect(c.steps.every((pose) => !pose.vx)).toBe(true);
+    expect(c.steps.length).toBeGreaterThanOrEqual(5);
+    expect(clipMs(c)).toBeLessThan(1600);
+    expect(chooseShot({ ...LOADED, reaction, reducedMotion: true })).toMatchObject({
+      still: true,
+      clip: c,
+    });
+  });
+
   it("loops a hold for as long as it lasts", () => {
     const doze = HOLD_CLIPS.dozing;
     expect(clipFrameAt(doze, 0).f).toBe("rest.doze-a");
