@@ -321,11 +321,12 @@ function ResultsTable({ run }: { run: RunOf<"penny"> }) {
   const table: ChartTable = {
     caption: "Seconds, by batch size",
     columns: [
+      // As the export heads them: simulated, and yours where you played it.
       "Batch size",
-      "First coins out",
-      "All done",
+      "First coins out, simulated",
+      "All done, simulated",
       "Waiting, all stations",
-      ...(real ? ["Yours: first out", "Yours: all done"] : []),
+      ...(real ? ["First coins out, yours", "All done, yours"] : []),
     ],
     rows: results.map((r) => [
       r.batch,
