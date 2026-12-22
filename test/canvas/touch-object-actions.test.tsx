@@ -121,7 +121,7 @@ describe("useCanvasShortcuts object actions", () => {
     expect(readOnly.removeMany).not.toHaveBeenCalled();
     ro.unmount();
 
-    const dragging = shortcutParams({ drag: { startWorld: { x: 0, y: 0 } } });
+    const dragging = shortcutParams({ drag: { startWorld: { x: 0, y: 0 }, initialRects: {} } });
     const dr = renderHook(() => useCanvasShortcuts(dragging));
     act(() => dr.result.current.undo());
     expect(dragging.undo).not.toHaveBeenCalled();

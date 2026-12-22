@@ -42,7 +42,14 @@ import {
   toolDef,
   toggleToolLock as toggleKeptTool,
 } from "../lib/tool-catalog";
-import { selectToolStyles, useCanvasStore, type CanvasTool } from "../use-canvas-store";
+import {
+  selectToolStyles,
+  useCanvasStore,
+  type CanvasTool,
+  type DragState,
+  type ResizeState,
+  type RotationState,
+} from "../use-canvas-store";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import type { KeyboardZoomActions } from "./use-pan-zoom-controls";
 import { mindMapActionChangesTree, type MindMapAction } from "./use-mind-map-structural";
@@ -425,9 +432,9 @@ export function useCanvasShortcuts(params: {
   wetInkApiRef: MutableRefObject<{ reset(): void } | null>;
   // Ephemeral interaction state (closure values — drive when the
   // handler should suppress / cancel itself)
-  drag: unknown;
-  resize: unknown;
-  rotation: unknown;
+  drag: DragState | null;
+  resize: ResizeState | null;
+  rotation: RotationState | null;
   marquee: MarqueeStateLike;
   drawing: unknown;
   pendingConnectorFromId: string | null;
