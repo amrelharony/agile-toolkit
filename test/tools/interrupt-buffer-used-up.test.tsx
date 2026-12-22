@@ -8,7 +8,10 @@ import type { InterruptItem, Sprint } from "@/lib/stores/workspace-types";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { interruptBufferStatus } from "@/lib/sprints/interrupts";
 import { registry } from "@/lib/actions/registry";
+import { sprintRisk, type SprintRiskFacts } from "@/lib/sprints/risk";
+import { interruptBufferSteps } from "@/lib/tools/next-steps-phase42";
 import "@/lib/actions/tools/interrupt-buffer";
+import "@/lib/actions/tools/sprint";
 
 /**
  * Audit V3 T125: at exactly 6 of 6 points the gauge said Used up, but the
@@ -102,5 +105,68 @@ describe("Interrupt Buffer: used up to the last point", () => {
       emergencyProcedure: { id: string }[] | null;
     };
     expect(state.emergencyProcedure?.[0].id).toBe("stop");
+  });
+});
+
+describe("Interrupt Buffer: used up, in the cockpit and the next steps", () => {
+  const facts = (interrupts: SprintRiskFacts["interrupts"]): SprintRiskFacts => ({
+    sprint: { name: "Sprint 14", status: "active" },
+    burn: {
+      phase: "running",
+      todayDay: 4,
+      lengthDays: 10,
+      source: "stories",
+      done: 12,
+      remaining: 18,
+      scopeNow: 30,
+      initialScope: 30,
+      scopeAdded: 0,
+      scopeRemoved: 0,
+      unpointedOpen: 0,
+    },
+    status: { gap: 0, projectedFinishDay: 9.5, willFinishOnTime: true, cantTell: false },
+    blockedStories: 0,
+    impediments: { open: 0, severe: 0, critical: 0, escalated: 0, overdue: 0 },
+    interrupts,
+  });
+
+  it("puts the goal at risk with the Emergency Procedure at 6 of 6, and only watches at 5", () => {
+    const spent = sprintRisk(facts(interruptBufferStatus(SPRINT, items([5, 1]))));
+    expect(spent.reasons[0]).toMatchObject({
+      id: "interrupts",
+      level: "at_risk",
+      tryThis: "Run the Emergency Procedure: stop, tell the Product Owner and re-plan the sprint.",
+    });
+    const nearly = sprintRisk(facts(interruptBufferStatus(SPRINT, items([5]))));
+    expect(nearly.reasons[0]).toMatchObject({ id: "interrupts", level: "watch" });
+    expect(nearly.reasons[0].tryThis).toMatch(/^Hold new requests/);
+  });
+
+  it("sends the team to re-plan with the Product Owner at 6 of 6", () => {
+    const steps = interruptBufferSteps({ sprints: [SPRINT], items: items([5, 1]) });
+    expect(steps[0]).toMatchObject({
+      id: "interrupt-buffer-over",
+      label: "Re-plan with the Product Owner in the cockpit",
+    });
+    expect(interruptBufferSteps({ sprints: [SPRINT], items: items([5]) })).toEqual([]);
+  });
+
+  it("says the same in the agent's sprint risk", async () => {
+    useWorkspaceStore.setState({
+      sprints: [SPRINT],
+      sprintSeries: [],
+      stories: [],
+      impediments: [],
+      interruptItems: items([5, 1]),
+      ceremonyCadences: [],
+    });
+    const r = (await registry
+      .get("tool.sprint.risk")!
+      .handler({ today: "2026-11-05" }, { userId: "u", source: "agent", squadProfileIds: [] })) as {
+      reasons: { id: string; level: string; tryThis: string }[];
+      facts: { interrupts: { state: string; spent: boolean } | null };
+    };
+    expect(r.reasons.find((x) => x.id === "interrupts")).toMatchObject({ level: "at_risk" });
+    expect(r.facts.interrupts).toMatchObject({ state: "watch", spent: true });
   });
 });
