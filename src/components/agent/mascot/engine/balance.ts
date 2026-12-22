@@ -1,5 +1,5 @@
-// All joint locations are in review cell 3, the open-palmed pose. Keep
-// the original clothing, hands, smile and silhouette. No extra image load.
+// Body joints use review cell 3, the open-palmed pose. Original portraits
+// come from the idle row of the same sheet. No extra image load.
 type Axis = { x: number; y: number; z: number };
 const zero = (): Axis => ({ x: 0, y: 0, z: 0 });
 const clamp = (v: number) => Math.max(-1, Math.min(1, v));
@@ -171,43 +171,16 @@ export function paintBalance(
     ]);
     part(66, 81, 56, 50);
   });
-  c.translate(turn * 1.65, head.y * 2.3);
-  pivot(94, 82, 5 + turn * 8 + head.z * 6);
-  c.translate(94, 80);
-  c.transform(1, 0, -head.x * 0.057, 1 - Math.abs(head.y) * 0.035, 0, 0);
-  c.translate(-94, -80);
-  layer(() => {
-    mask([59, 18, 123, 18, 123, 75, 104, 79, 96, 83, 84, 82, 75, 77, 59, 74]);
-    part(59, 18, 64, 67);
-  });
-  const gx = clamp(eyes.x + eyes.z * 0.57),
-    gy = eyes.y;
-  const blink = Math.min(1, Math.abs((now % 3170) - 1130) / 82);
-  for (const side of [-1, 1])
-    layer(() => {
-      c.translate(side < 0 ? 83.4 : 101, side < 0 ? 55.4 : 53.3);
-      c.rotate(-0.12);
-      // Retain the photographed brow and the soft shadow of the socket.
-      const raised = Math.max(0, -gy) * 0.8 + Math.max(0, gx * side) * 0.56;
-      line(`M-4 ${-2.55 - raised} q3.6 ${-1.25 + gy * 0.5} 8 -.1`, "rgba(63,32,18,.54)", 1.15);
-      const aperture = blink * (1.43 - gy * 0.16);
-      oval(0, 0, 4.1, 1.85, "rgba(191,116,75,.58)");
-      oval(0, 0, 3.75, aperture, "#e0c5ae");
-      layer(() => {
-        c.clip();
-        oval(gx * 1.35, gy * 0.88, 2.14, 2.08, "#352016");
-        oval(gx * 1.35 - 0.55, gy * 0.88 - 0.5, 0.46, 0.46, "#ffebd5");
-      });
-      line(`M-3.95 .25 Q0 ${-aperture * 1.94} 3.85 -.2`, "#48261b", 0.89);
-    });
-  // Open the smile into the pitch, keeping the dimples in place.
-  c.translate(93, 70);
-  const grin = clamp(-head.y + 0.36 * Math.abs(head.x));
-  c.scale(1, 1 + 0.21 * grin);
-  c.translate(-93, -70);
-  c.beginPath();
-  c.ellipse(93, 70.5, 11, 5.8, -0.12, 0, Math.PI * 2);
-  c.clip();
-  part(81, 64, 24, 14);
+  // Keep the original portrait intact, right down to the shadows around
+  // the eyes. Anticipate a turn with a small movement of the whole face.
+  const glance = clamp(eyes.x + eyes.z * 0.45);
+  c.translate(turn * 1.25 + glance * 0.68, head.y * 1.7 + eyes.y * 0.66);
+  pivot(94, 82, turn * 7 + head.z * 5 + glance * 1.15);
+  // The idle sheet already has an open smile and a natural blink.
+  // Position the brighter smile two pixels lower so the chin stays put.
+  const smile = -eyes.y > 0.55;
+  const column = Math.abs((now % 3470) - 1130) < 57 ? 4 : smile ? 2 : 0;
+  mask([59, 18, 123, 18, 123, 74, 112, 74, 103, 81, 97, 83, 90, 83, 83, 81, 75, 74, 59, 74]);
+  c.drawImage(sheet, column * 192 + 59, column === 2 ? 16 : 18, 64, 67, 59, 18, 64, 67);
   c.restore();
 }
