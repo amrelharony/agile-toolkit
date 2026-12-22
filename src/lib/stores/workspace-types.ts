@@ -984,14 +984,20 @@ export interface DoraDerivedFrom {
   incidents: number;
 }
 
+/**
+ * One quarter of the DORA Scorecard. A metric is null when it was not
+ * measured that quarter (no incident to time, no deploy to fail): it has no
+ * band and leaves a gap in the trend, never a 0. Samples saved before this
+ * hold four numbers.
+ */
 export interface DoraSample {
   id: string;
   quarter: string;
-  deployFreqPerWeek: number;
-  leadTimeHours: number;
+  deployFreqPerWeek: number | null;
+  leadTimeHours: number | null;
   /** 0..1 fractional change-failure rate. */
-  changeFailRate: number;
-  mttrHours: number;
+  changeFailRate: number | null;
+  mttrHours: number | null;
   description?: string;
   /** Typed by hand (absent reads as manual), or derived from the toolkit's data. */
   source?: "manual" | "derived";

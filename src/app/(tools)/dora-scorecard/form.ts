@@ -26,11 +26,19 @@ import {
   type DoraNumbers,
 } from "@/lib/dora/samples";
 import { editedSource, keptProvenance, type DoraDerivation } from "@/lib/dora/derive";
-import { DORA_METRICS, type DoraMetric } from "@/lib/dora/bands";
+import { DORA_METRICS, NOT_MEASURED, type DoraMetric } from "@/lib/dora/bands";
+
+/**
+ * A number field ticked "Not measured" holds this in place of a number: it
+ * saves as null, and it travels with the field (into a row's editor, past
+ * a Fill that couldn't work the metric out) as a typed number does.
+ */
+export const NOT_MEASURED_FIELD = NOT_MEASURED;
 
 export interface DoraDraft {
   /** "2026-Q3", or "" when none is picked. */
   quarter: string;
+  /** Each number field: what was typed, or NOT_MEASURED_FIELD. */
   deployFreqPerWeek: string;
   leadTimeHours: string;
   /** Typed as a percentage (0–100); stored as a 0–1 rate. */
@@ -41,13 +49,14 @@ export interface DoraDraft {
 
 export type DoraDraftField = keyof DoraDraft;
 
+/** Each metric's value; null when it wasn't measured this quarter. */
 export interface DoraValues {
   quarter: string;
-  deployFreqPerWeek: number;
-  leadTimeHours: number;
+  deployFreqPerWeek: number | null;
+  leadTimeHours: number | null;
   /** 0..1. */
-  changeFailRate: number;
-  mttrHours: number;
+  changeFailRate: number | null;
+  mttrHours: number | null;
   description?: string;
 }
 
@@ -85,10 +94,15 @@ export function emptyDraft(quarter: string): DoraDraft {
   };
 }
 
+/** A stored number in its field: null (not measured) ticks the box. */
+const storedField = (n: number | null | undefined, digits = 4): string =>
+  n === null ? NOT_MEASURED_FIELD : shown(n, digits);
+
 /**
  * The editor's draft for a stored sample. A quarter in another form
  * ("2026 Q3") shows as its dash form; one that can't be read starts unset,
- * so saving asks for a quarter instead of keeping a broken one.
+ * so saving asks for a quarter instead of keeping a broken one. A metric
+ * saved as not measured starts ticked.
  */
 export function draftFrom(s: DoraSample): DoraDraft {
   const q = isDashQuarter(s.quarter)
@@ -98,21 +112,22 @@ export function draftFrom(s: DoraSample): DoraDraft {
       : "";
   return {
     quarter: q,
-    deployFreqPerWeek: shown(s.deployFreqPerWeek),
-    leadTimeHours: shown(s.leadTimeHours),
-    changeFailRatePct: shown(
-      typeof s.changeFailRate === "number" ? s.changeFailRate * 100 : null,
+    deployFreqPerWeek: storedField(s.deployFreqPerWeek),
+    leadTimeHours: storedField(s.leadTimeHours),
+    changeFailRatePct: storedField(
+      typeof s.changeFailRate === "number" ? s.changeFailRate * 100 : s.changeFailRate,
       2
     ),
-    mttrHours: shown(s.mttrHours),
+    mttrHours: storedField(s.mttrHours),
     description: s.description ?? "",
   };
 }
 
 /**
  * The draft with what a derivation found: each metric it could work out
- * replaces the typed one; a metric it couldn't keeps what was typed, so
- * "Fill from your data" never blanks a number the user already entered.
+ * replaces the typed one (or its Not measured tick); a metric it couldn't
+ * keeps what was typed or ticked, so "Fill from your data" never blanks a
+ * number the user already entered.
  */
 export function draftWithDerivation(d: DoraDraft, x: DoraDerivation): DoraDraft {
   return {
@@ -142,7 +157,8 @@ const NUMBER_FIELDS = [
 /**
  * What was typed into a draft, for carrying it to another form (the log
  * form's "Edit 2026-Q3" opens that row's editor with these numbers in it,
- * instead of dropping them): the filled numbers and the note.
+ * instead of dropping them): the filled numbers, the Not measured ticks
+ * and the note.
  */
 export function typedOverrides(d: DoraDraft): Partial<DoraDraft> {
   const out: Partial<DoraDraft> = {};
@@ -175,11 +191,30 @@ export function savedProvenance(x: DoraDerivation, v: DoraValues): DoraDerivedFr
   return keptProvenance(x.derivedFrom, (m) => filled[m] !== null && filled[m] === v[m]);
 }
 
+/** Whether a number field is ticked "Not measured". */
+export const isNotMeasured = (raw: string) => raw === NOT_MEASURED_FIELD;
+
+/** A number field as saved: null when ticked Not measured, undefined when blank. */
+const fieldValue = (raw: string): number | null | undefined =>
+  isNotMeasured(raw) ? null : typed(raw);
+
+/** What a blank field asks for: a number, or the Not measured tick. */
+const BLANK: Record<DoraMetric, string> = {
+  deployFreqPerWeek: "Enter the deploys a week (0 or more), or tick Not measured.",
+  leadTimeHours: "Enter the lead time in hours (0 or more), or tick Not measured.",
+  changeFailRate: "Enter the change failure rate as a percentage (0 to 100), or tick Not measured.",
+  mttrHours: "Enter the time to restore in hours (0 or more), or tick Not measured.",
+};
+
 /**
  * Check a draft. Blanks are errors, never a silent 0 (a blank lead time
- * used to band as Elite); a percentage over 100 is an error, not a clamp.
- * The quarter must be a started "YYYY-Qn" with no other sample
- * (`editingId` is the sample being edited, which may keep its own).
+ * used to band as Elite): a metric with nothing to measure (no incident to
+ * time) is ticked Not measured and saved as null, never typed as 0. With 0
+ * deploys the change failure rate must be Not measured, and anything else
+ * in its field (a blank too) asks for the tick. A percentage over
+ * 100 is an error, not a clamp. The quarter must be a
+ * started "YYYY-Qn" with no other sample (`editingId` is the sample being
+ * edited, which may keep its own).
  */
 export function validateDoraDraft(
   d: DoraDraft,
@@ -189,39 +224,55 @@ export function validateDoraDraft(
     editingId,
   }: { samples: readonly DoraSample[]; today: string; editingId?: string }
 ): Validation<DoraValues, DoraDraftField> {
-  const pct = typed(d.changeFailRatePct);
+  const pct = fieldValue(d.changeFailRatePct);
   const numbers: DoraNumbers = {
-    deployFreqPerWeek: typed(d.deployFreqPerWeek),
-    leadTimeHours: typed(d.leadTimeHours),
-    changeFailRate: pct === undefined ? undefined : pct / 100,
-    mttrHours: typed(d.mttrHours),
+    deployFreqPerWeek: fieldValue(d.deployFreqPerWeek),
+    leadTimeHours: fieldValue(d.leadTimeHours),
+    changeFailRate: typeof pct === "number" ? pct / 100 : pct,
+    mttrHours: fieldValue(d.mttrHours),
   };
   const errors: FormErrors<DoraDraftField> = {};
   const q = quarterError(d.quarter, samples, today, editingId);
   if (q) errors.quarter = q;
   const n = numberErrors(numbers);
-  if (n.deployFreqPerWeek) errors.deployFreqPerWeek = n.deployFreqPerWeek;
-  if (n.leadTimeHours) errors.leadTimeHours = n.leadTimeHours;
-  if (n.changeFailRate) {
-    errors.changeFailRatePct =
-      n.changeFailRate === "Use a rate from 0% to 100%."
-        ? "Use a percentage from 0 to 100."
-        : "Enter the change failure rate as a percentage, 0 to 100.";
+  const blank = (m: DoraMetric) => numbers[m] === undefined;
+  if (n.deployFreqPerWeek) {
+    errors.deployFreqPerWeek = blank("deployFreqPerWeek")
+      ? BLANK.deployFreqPerWeek
+      : n.deployFreqPerWeek;
   }
-  if (n.mttrHours) errors.mttrHours = n.mttrHours;
+  if (n.leadTimeHours) {
+    errors.leadTimeHours = blank("leadTimeHours") ? BLANK.leadTimeHours : n.leadTimeHours;
+  }
+  if (n.changeFailRate) {
+    // With 0 deploys only the tick will do (lib/dora/samples NO_DEPLOYS_RATE),
+    // so a blank or a bad rate asks for it straight away, not for a
+    // percentage it would then refuse.
+    errors.changeFailRatePct =
+      numbers.deployFreqPerWeek === 0
+        ? "With 0 deploys there is no rate to measure: tick Not measured."
+        : blank("changeFailRate")
+          ? BLANK.changeFailRate
+          : n.changeFailRate === "Use a rate from 0% to 100%."
+            ? "Use a percentage from 0 to 100."
+            : "Enter the change failure rate as a percentage, 0 to 100.";
+  }
+  if (n.mttrHours) errors.mttrHours = blank("mttrHours") ? BLANK.mttrHours : n.mttrHours;
   const description = d.description.trim();
   if (description.length > DORA_DESCRIPTION_MAX) {
     errors.description = `Keep it under ${DORA_DESCRIPTION_MAX} characters.`;
   }
   if (Object.keys(errors).length > 0) return { ok: false, errors };
+  // Past numberErrors, each is a number or null (not measured).
+  const value = (m: DoraMetric) => numbers[m] as number | null;
   return {
     ok: true,
     values: {
       quarter: d.quarter,
-      deployFreqPerWeek: numbers.deployFreqPerWeek as number,
-      leadTimeHours: numbers.leadTimeHours as number,
-      changeFailRate: numbers.changeFailRate as number,
-      mttrHours: numbers.mttrHours as number,
+      deployFreqPerWeek: value("deployFreqPerWeek"),
+      leadTimeHours: value("leadTimeHours"),
+      changeFailRate: value("changeFailRate"),
+      mttrHours: value("mttrHours"),
       ...(description ? { description } : {}),
     },
   };

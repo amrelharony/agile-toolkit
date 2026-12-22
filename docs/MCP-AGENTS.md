@@ -461,14 +461,16 @@ The scorecard is one document, `doraScorecard:current`, with one sample per quar
 | Medium | monthly or more | ≤ 30 days | ≤ 15%          | ≤ 1 week |
 | Low    | slower or worse |           |                |          |
 
+A metric is `null` when it was not measured that quarter (the page's Not measured box): no incident to time, say. It has no band, leaves a gap in the trend, and the verdict and exports call it not measured, never 0. Samples saved before this hold four numbers.
+
 - `list_state` (read) returns:
   - the samples, oldest quarter first;
   - `latest`: the latest quarter, not the last one added;
-  - `averages`: null when there are no samples;
-  - `bands` and `weakest` for the latest sample, and the `verdict`;
+  - `averages`: each over the quarters that measured it; null when none did;
+  - `bands` and `weakest` for the latest sample (a band is null for a metric not measured), and the `verdict`;
   - `bandsSource {report, publisher, year, note, citation, cut}` and `bandTable`.
-- `add_sample` (write) takes `{quarter, deployFreqPerWeek, leadTimeHours, changeFailRate (0..1), mttrHours, description?, source?, derivedFrom?}`. It refuses a malformed quarter (schema), a quarter that hasn't started (`reason: "not_started"`) and a duplicate (`reason: "duplicate"` with the existing `id`; edit it instead).
-- `update_sample` (write) takes `{id, patch}`. The patch is checked as the page checks it, and `updatedAt` is stamped. Returns `{updated, sample}` or `{updated: false, reason: "not_found" | "invalid", errors}`.
+- `add_sample` (write) takes `{quarter, deployFreqPerWeek, leadTimeHours, changeFailRate (0..1), mttrHours, description?, source?, derivedFrom?}`; each metric is a number or `null` (not measured). It refuses a malformed quarter (schema), a quarter that hasn't started (`reason: "not_started"`), a duplicate (`reason: "duplicate"` with the existing `id`; edit it instead) and numbers the page refuses (`reason: "invalid"`, `errors`): with `deployFreqPerWeek` 0, `changeFailRate` must be `null`, as there is no deploy to fail. A rate stored beside 0 deploys before this reads as not measured.
+- `update_sample` (write) takes `{id, patch}`; a metric patched to `null` is not measured. The sample as patched is checked as the page checks it, and `updatedAt` is stamped. With `deployFreqPerWeek` 0 the rate must be `null`, so a patch to a sample stored with 0 deploys and a rate (saved before Not measured), or one setting deploys to 0, must also send `changeFailRate: null`; otherwise it is refused (`reason: "invalid"`, `errors.changeFailRate`), even when it only changes the description. Returns `{updated, sample}` or `{updated: false, reason: "not_found" | "invalid", errors}`.
 - `remove_sample` (write) takes `{id}` and returns the removed sample so it can be added back.
 - `derive_sample` (read) takes `{quarter}` and works the quarter out from the data without writing anything:
   - deploy frequency: Release Readiness ships per week;
@@ -476,7 +478,7 @@ The scorecard is one document, `doraScorecard:current`, with one sample per quar
   - lead time: the median hours from the start of work to the release that shipped it (by `Release.storyIds`, else the first ship on or after done; start to done when no releases are tracked). It needs 3 items;
   - time to restore: the mean of Incident Commander incidents resolved in the quarter.
 
-  A metric the data can't give comes back null, with the reason in `missing`. Save the result with `add_sample` (`source: "derived"`, `derivedFrom`).
+  A metric the data can't give comes back null, with the reason in `missing`. That null means not worked out, not "not measured": the page's Fill leaves the field for the person, so ask them for the number (no release out in the quarter can be 0 deploys a week, its `changeFailRate` then `null`), and send `null` to `add_sample` only for a metric that really wasn't measured that quarter (no incident to restore). Save the result with `add_sample` (`source: "derived"`, `derivedFrom`).
 
 #### Release Readiness (`tool.release_readiness.*`)
 

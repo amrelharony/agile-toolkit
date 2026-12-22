@@ -23,7 +23,7 @@ import {
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { cycleSummary } from "@/lib/flow";
 import { boardRows } from "@/app/(tools)/cycle-time/helpers";
-import { DORA_DOC_ID, latestSample, usableSamples } from "@/lib/dora/samples";
+import { DORA_DOC_ID, latestSample, measuredValue, usableSamples } from "@/lib/dora/samples";
 import { quarterBounds } from "@/lib/roadmap/quarters";
 import { realResponses, summarizeNps } from "@/lib/nps/score";
 import { recentResponses } from "@/app/(tools)/nps-csat/tags";
@@ -106,9 +106,11 @@ export function doraDeploys(data: SourceData, today: string): SourceReading | nu
 
 export function doraChangeFail(data: SourceData, today: string): SourceReading | null {
   const s = doraSample(data, today);
-  if (!s || !finite(s.sample.changeFailRate)) return null;
+  // As the scorecard reads it: none when not measured, or beside 0 deploys.
+  const rate = s ? measuredValue(s.sample, "changeFailRate") : null;
+  if (!s || rate === null) return null;
   return {
-    value: one(s.sample.changeFailRate * 100),
+    value: one(rate * 100),
     date: s.date,
     basis: `the DORA Scorecard's ${s.sample.quarter} sample`,
   };

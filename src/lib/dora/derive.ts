@@ -46,6 +46,7 @@ import { localDay } from "@/lib/sprints/series";
 import { MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
 import { isDashQuarter, quarterBounds } from "@/lib/roadmap/quarters";
 import { DORA_METRICS, type DoraMetric } from "./bands";
+import { measuredValue } from "./samples";
 
 /** MUST match IC_ID in incident-commander/constants.ts. */
 export const INCIDENT_DOC_ID = "incidentCommander:current";
@@ -376,21 +377,33 @@ export function provenanceText(from: DoraDerivedFrom): string {
   return `From ${listText(parts)}.`;
 }
 
+const sentence = (metrics: readonly DoraMetric[], tail: string) => {
+  const words = listText(metrics.map((m) => METRIC_WORDS[m]));
+  return `${words[0].toUpperCase()}${words.slice(1)} ${tail}.`;
+};
+
 /**
  * Where a saved sample's numbers came from, for its row and the export:
- * "Typed", or what the data gave and which numbers were typed ("From 4
- * releases. Lead time and time to restore typed.").
+ * "Typed", or what the data gave and which numbers were typed or not
+ * measured ("From 4 releases. Lead time typed. Time to restore not
+ * measured.").
  */
-export function sampleSourceText(s: Pick<DoraSample, "source" | "derivedFrom">): string {
+export function sampleSourceText(
+  s: Pick<DoraSample, "source" | "derivedFrom"> & Partial<Pick<DoraSample, DoraMetric>>
+): string {
   const origin = sampleOrigin(s);
   if (origin === "typed") return "Typed";
   if (!s.derivedFrom) return "From the data";
   const fromData = derivedMetrics(s.derivedFrom);
-  const typed = DORA_METRICS.filter((m) => !fromData.includes(m)).map((m) => METRIC_WORDS[m]);
-  const text = provenanceText(s.derivedFrom);
-  if (typed.length === 0) return text;
-  const words = listText(typed);
-  return `${text} ${words[0].toUpperCase()}${words.slice(1)} typed.`;
+  const rest = DORA_METRICS.filter((m) => !fromData.includes(m));
+  // Only a value given and not measured says so (a caller may pass the origin alone).
+  const unmeasured = rest.filter((m) => s[m] !== undefined && measuredValue(s, m) === null);
+  const typed = rest.filter((m) => !unmeasured.includes(m));
+  return [
+    provenanceText(s.derivedFrom),
+    ...(typed.length > 0 ? [sentence(typed, "typed")] : []),
+    ...(unmeasured.length > 0 ? [sentence(unmeasured, "not measured")] : []),
+  ].join(" ");
 }
 
 /** How the lead time was measured, in a sentence. */

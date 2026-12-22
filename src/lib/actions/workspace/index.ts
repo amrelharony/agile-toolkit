@@ -1938,10 +1938,11 @@ defineCrudActions<CodeReviewLog>({
 const DoraSampleSchema = z.object({
   id: z.string(),
   quarter: z.string(),
-  deployFreqPerWeek: z.number(),
-  leadTimeHours: z.number(),
-  changeFailRate: z.number(),
-  mttrHours: z.number(),
+  // null: not measured that quarter (no band, a gap in the trend).
+  deployFreqPerWeek: z.number().nullable(),
+  leadTimeHours: z.number().nullable(),
+  changeFailRate: z.number().nullable(),
+  mttrHours: z.number().nullable(),
   description: z.string().optional(),
   source: z.enum(["manual", "derived"]).optional(),
   derivedFrom: z
