@@ -53,7 +53,7 @@ export function FlagSurvivalChart({ data }: { data: readonly SurvivalCurvePoint[
   );
 }
 
-/** Live flags by age band. */
+/** Flags not retired (on or off), by age band. */
 export function FlagAgeChart({ data }: { data: readonly AgeBucket[] }) {
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -73,11 +73,11 @@ export function FlagAgeChart({ data }: { data: readonly AgeBucket[] }) {
         />
         <Tooltip
           contentStyle={chartTheme.tooltipStyle}
-          formatter={(v) => [String(v), "Live flags"]}
+          formatter={(v) => [String(v), "Flags not retired"]}
         />
         <Bar
           dataKey="count"
-          name="Live flags"
+          name="Flags not retired"
           fill={chartTheme.colors.cyan}
           radius={[4, 4, 0, 0]}
         />

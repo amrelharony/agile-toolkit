@@ -10,7 +10,8 @@
  *
  *   1. list_state          — incidents + status/severity tallies + avg MTTR.
  *   2. open_incident       — open an incident (status active, opens timeline).
- *   3. set_status          — active/mitigated/resolved (resolve stamps time).
+ *   3. set_status          — active/mitigated/resolved (resolve stamps time; a
+ *                            change adds a timeline note, as the page does).
  *   4. assign_role         — set/clear commander or scribe.
  *   5. add_timeline_entry  — append a timeline note.
  *   6. remove_incident     — delete an incident by id.
@@ -28,6 +29,7 @@ import type {
   Incident,
   IncidentTimelineEntry,
 } from "@/lib/stores/workspace-types";
+import { statusEntryText } from "@/app/(tools)/incident-commander/helpers";
 
 const KIND_IC = "workspace:incidentCommander";
 // MUST match IC_ID in incident-commander-client.tsx.
@@ -151,7 +153,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Set an incident's status. Moving to 'resolved' stamps resolvedAt (now) if unset. Returns {updated: false} when the id is unknown.",
+    "Set an incident's status. A change appends a timeline note ('Status set to mitigated.', author 'agent'), as the page's buttons do. Moving to 'resolved' stamps resolvedAt (now) if unset. Returns {updated: false} when the id is unknown.",
   paramsSchema: statusParams,
   handler: async (params) => {
     const next = applyStatus(browserDoc(), params);
@@ -279,6 +281,16 @@ function applyStatus(
       if (i.id !== params.incidentId) return i;
       const patch: Partial<Incident> = { status: params.status };
       if (params.status === "resolved" && !i.resolvedAt) patch.resolvedAt = nowISO();
+      // A change goes on the timeline, as the page's Mark buttons put it.
+      if (i.status !== params.status) {
+        const entry: IncidentTimelineEntry = {
+          id: crypto.randomUUID(),
+          ts: nowISO(),
+          author: "agent",
+          text: statusEntryText(params.status),
+        };
+        patch.timeline = [...i.timeline, entry];
+      }
       return { ...i, ...patch };
     }),
   };

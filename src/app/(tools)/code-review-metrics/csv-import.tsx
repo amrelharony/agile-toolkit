@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { FileUp, ListChecks } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { Button } from "@/components/ui/button";
@@ -26,30 +26,41 @@ const ERRORS_SHOWN = 20;
  * zone-suffixed times are read in this browser's time zone. Rows with
  * errors are listed by line, inline, and never imported. The page checks
  * the PR numbers against the log once more on import (onImport), for a PR
- * logged between the check and the import.
+ * logged between the check and the import. The check also says what the
+ * ready rows' working hours will count (describeReady), and the page shows
+ * that under the box while the check stands (onChecked).
  */
 export function CsvImport({
   existing,
   newId,
   onImport,
+  describeReady,
+  onChecked,
 }: {
   existing: readonly PrSample[];
   /** Ids for the imported rows (example ids while the example is open). */
   newId: () => string;
   onImport: (samples: PrSample[], skipped: number) => void;
+  /** What the ready rows' times will count, said with the check. */
+  describeReady?: (ready: readonly PrSample[]) => string | null;
+  /** The rows a check found ready; null once the box changes or they are imported. */
+  onChecked?: (ready: readonly PrSample[] | null) => void;
 }) {
   const [text, setText] = useState("");
   const [checked, setChecked] = useState<ReviewCsvResult | null>(null);
   const resultId = useId();
   const textRef = useRef<HTMLTextAreaElement>(null);
   const announce = useAnnounce();
+  useEffect(() => onChecked?.(checked ? checked.samples : null), [checked, onChecked]);
 
   const check = () => {
     const result = parseReviewCsv(text, { existing, now: nowWallClock(), localize: true, newId });
     setChecked(result);
     // The result appears with its text in one render, which a live region
-    // there would miss: the page's announcer reads the sentence out.
-    announce(checkSummary(result));
+    // there would miss: the page's announcer reads the sentence out, and
+    // what the ready rows' working hours count.
+    const basis = describeReady?.(result.samples);
+    announce(basis ? `${checkSummary(result)} ${basis}` : checkSummary(result));
   };
 
   const skipped = checked ? checked.errors.length + checked.duplicates.length + checked.notRead : 0;

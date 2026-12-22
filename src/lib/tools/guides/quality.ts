@@ -330,7 +330,7 @@ export const GUIDES: ToolGuide[] = [
       "Figures saved before quarters appear under Figures from before quarters: pick the quarter they cover and press Save as a period, or Discard them.",
     ],
     tips: [
-      "A failure share above 30% is flagged. Mature teams often run about 70/30 conformance to non-conformance.",
+      "A failure share above 30% is flagged. That line is a common rule of thumb, not a measured benchmark: your own quarters are the evidence.",
       "An External / internal ratio above 1 means more defects reach customers than you catch. Look at detection first.",
     ],
   },

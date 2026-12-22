@@ -501,7 +501,7 @@ export function ThreatModelClient() {
           value={(bySeverity[4] ?? 0) + (bySeverity[5] ?? 0)}
           tone={(bySeverity[4] ?? 0) + (bySeverity[5] ?? 0) > 0 ? "danger" : "default"}
         />
-        <StatCard variant="compact" label="Services covered" value={services.length} />
+        <StatCard variant="compact" label="Services with threats" value={services.length} />
         <StatCard
           variant="compact"
           label="Mitigation rate"
@@ -664,6 +664,10 @@ export function ThreatModelClient() {
               </tbody>
             </table>
           </div>
+          <p className="mt-2 text-xs text-sub">
+            A dash means no threat is logged in that category yet, not that it was reviewed and
+            found clean.
+          </p>
         </SectionCard>
       )}
 

@@ -85,6 +85,22 @@ function daysSince(iso: string): number {
   return Math.max(0, Math.floor((today - opened) / (1000 * 60 * 60 * 24)));
 }
 
+/**
+ * Deciding an RFC nobody reviewed or commented on is allowed (a small call
+ * may need no review), but said: the warning, or null when someone has.
+ * It asks for the decision only when none is written yet.
+ */
+export function unreviewedDecisionWarning(rfc: {
+  title: string;
+  reviewers: readonly string[];
+  comments: readonly unknown[];
+  decision?: string;
+}): string | null {
+  if (rfc.reviewers.length > 0 || rfc.comments.length > 0) return null;
+  const said = `“${rfc.title}” is decided with no reviewers and no comments, so nobody else has weighed in.`;
+  return rfc.decision?.trim() ? said : `${said} Write the decision and why below.`;
+}
+
 export function RfcTrackerClient() {
   const [rfcs, setRfcs] = usePersisted<Rfc[]>("agile-toolkit:rfc-tracker", []);
   const { log } = useHistoryLogger("rfc-tracker");
@@ -169,6 +185,8 @@ export function RfcTrackerClient() {
       })
     );
     if (isFirstDecide) {
+      const warning = prev ? unreviewedDecisionWarning(prev) : null;
+      if (warning) toast.warning(warning);
       log(RFC_TRACKER_ACTIONS.RFC_DECIDED, { rfcId: id });
     } else {
       log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["status"] });

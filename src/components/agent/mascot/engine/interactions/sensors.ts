@@ -1,9 +1,8 @@
 /**
  * Amr feels the phone (docs/mascot/AMR-ART-BRIEF.md, Appendix A).
  *
- * All the time, gently: he leans against a tilt to stay upright, skids a little
- * toward the low side, looks where the phone tips, and the rain around him falls
- * the way gravity points. The sprite reads the phone's pose from one small
+ * Head and shoulder balance, gaze and weather follow the phone while the
+ * launcher stays put. The sprite reads the phone's pose from one small
  * object (MotionFrame) in its own tick, so a reading never touches the store.
  *
  * And at moments: tilt it far and he tips that way, past 35° he windmills, level
@@ -172,31 +171,6 @@ export function createPose() {
       return { roll, pitch };
     },
   };
-}
-
-/** He leans back by this share of the tilt, up to LEAN_MAX degrees. */
-const LEAN_GAIN = 0.5;
-export const LEAN_MAX = 10;
-
-/**
- * How far he leans to stay upright as the ground tips, in degrees clockwise on
- * screen: against the tilt, part of the way.
- */
-export function leanFor(roll: number): number {
-  return Math.max(-LEAN_MAX, Math.min(LEAN_MAX, -roll * LEAN_GAIN)) + 0;
-}
-
-/** He starts to skid at this tilt, and has slid all he will at SKID_FULL (degrees). */
-const SKID_FROM = 8;
-const SKID_FULL = 30;
-/** The furthest he skids, as a share of his box's width. */
-export const SKID_MAX = 0.045;
-
-/** How far he skids toward the low side, as a share of his box's width (right is +). */
-export function skidFor(roll: number): number {
-  const mag = Math.abs(roll);
-  if (mag <= SKID_FROM) return 0;
-  return Math.sign(roll) * Math.min(1, (mag - SKID_FROM) / (SKID_FULL - SKID_FROM)) * SKID_MAX;
 }
 
 const SPIKE = 14; // m/s², gravity left out
