@@ -103,15 +103,19 @@ export function fallbackAgenda({
  */
 export const CLOSING_MINUTES = 5;
 
-/** A segment that ends the meeting: the parked points go just before it. */
-const CLOSING_SEGMENT = /\b(close|closing|check[- ]?out|wrap[- ]?up|wrap)\b/i;
+/**
+ * A segment that ends the meeting: the parked points go just before it.
+ * Next steps too, as Ask Amr is told to close with them; a review's
+ * "What's next" isn't one, and keeps the Parking lot after it.
+ */
+const CLOSING_SEGMENT = /\b(close|closing|check[- ]?out|wrap[- ]?up|wrap|next steps?)\b/i;
 
 /**
  * The segments fitted to all but the last `closeMinutes` of `totalMinutes`,
  * with a Parking lot segment for those: at the end, or just before a last
- * segment that closes the meeting (a retro's Close, a check-out). Only when
- * the rest keeps at least as long (10 minutes or more for the 5): a shorter
- * meeting keeps every minute for its own segments.
+ * segment that closes the meeting (a retro's Close, a check-out, next
+ * steps). Only when the rest keeps at least as long (10 minutes or more for
+ * the 5): a shorter meeting keeps every minute for its own segments.
  */
 export function withClosing(
   segments: readonly AgendaSegmentDraft[],
