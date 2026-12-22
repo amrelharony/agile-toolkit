@@ -2974,7 +2974,9 @@ export function WhiteboardCanvas({
     if (one.type === "timer") {
       const buttons = screenBox(timerButtonsBox(one), camera);
       controls.push(pairTouchHitBox(buttons));
-      drawn.push(buttons);
+      // Their middle band: a handle may take the edge of a button drawn a
+      // few px tall, not where a finger aims.
+      drawn.push({ ...buttons, y: buttons.y + buttons.h / 4, h: buttons.h / 2 });
     }
     if (one.type === "sticky" && dotsShown?.has(one.id)) {
       const dots = screenBox(stickyDotBox(one), camera);

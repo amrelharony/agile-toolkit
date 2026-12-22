@@ -660,10 +660,11 @@ describe("a tiny selection's one corner on the board", () => {
     act(() => useCanvasStore.getState().setCamera({ x: 0, y: 0, zoom }));
     select("tm");
     expect(handleIds()).toEqual(["ne"]);
-    // Start's and Reset's middles: the label (11 px) and time (36 px) at
-    // line height 1.6 over the 22 px row, 4 px under them, all centred.
-    const rowMid = 500 + 50 + (11 * 1.6 + 2 + 36 * 1.6 + 4 + 22) / 2 - 11;
-    for (const x of [1000 + 57, 1000 + 83]) {
+    // Start's and Reset's middles: the label (13 px at line height 1.6) and
+    // the time (36 px at 1.1) over the 26 px row, 4 px under them, all
+    // centred.
+    const rowMid = 500 + 50 + (13 * 1.6 + 2 + 36 * 1.1 + 4 + 26) / 2 - 13;
+    for (const x of [1000 + 55, 1000 + 85]) {
       const [sx, sy] = [x * zoom, rowMid * zoom];
       for (const el of handleEls()) {
         const [left, top] = [px(el.style.left), px(el.style.top)];
