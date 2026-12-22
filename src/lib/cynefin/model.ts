@@ -25,6 +25,7 @@ import type {
 import { CYNEFIN_ANSWERS, CYNEFIN_QUESTION_IDS } from "@/lib/stores/workspace-types";
 import type { HandoffSource } from "@/lib/handoffs/types";
 import { believeLine, hypothesisLink, linkedTest } from "@/lib/hypotheses/model";
+import { listAnd } from "@/lib/charts/chart-text";
 
 export { CYNEFIN_ANSWERS, CYNEFIN_QUESTION_IDS };
 
@@ -157,8 +158,20 @@ export interface DomainSuggestion {
 }
 
 /**
+ * The other Yes answers a crisis outranks, as the Chaotic reason lists
+ * them: they still matter once things are stable.
+ */
+const CRISIS_ASIDE: readonly { id: CynefinQuestionId; text: string }[] = [
+  { id: "known", text: "there's a known best practice" },
+  { id: "analysable", text: "experts could work it out by analysis" },
+  { id: "emergent", text: "you'll only learn by trying" },
+  { id: "disagree", text: "the team disagrees on which domain it is" },
+];
+
+/**
  * The domain the answers suggest, and why. In order:
- *   - something is going wrong now → Chaotic (on its own: act first);
+ *   - something is going wrong now → Chaotic (on its own: act first; the
+ *     reason lists the other Yes answers, to reassess by once it's stable);
  *   - the team disagrees, or the answers contradict each other (a known
  *     best practice that only trying will reveal) → Confused;
  *   - a known best practice → Clear;
@@ -177,9 +190,15 @@ export function senseDomain(raw: unknown): DomainSuggestion {
     answered,
   });
   if (a.crisis === "yes") {
+    // The crisis comes first, but the other answers still count once it's stable.
+    const others = CRISIS_ASIDE.filter((s) => a[s.id] === "yes").map((s) => s.text);
     return at(
       "chaotic",
-      "Something is going wrong right now: act to stabilise it first, then make sense of it."
+      `Something is going wrong right now: act to stabilise it first, then make sense of it.${
+        others.length > 0
+          ? ` Once it's stable, reassess: your other answers say ${listAnd(others)}.`
+          : ""
+      }`
     );
   }
   if (answered < 2) {
