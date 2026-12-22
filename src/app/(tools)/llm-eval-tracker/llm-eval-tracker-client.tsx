@@ -13,7 +13,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { LLMEval, Workspace } from "@/lib/stores/workspace-types";
-import { detectRegressions } from "@/lib/analytics/eval-regression";
+import {
+  CONSTANT_RUNS_NOTE,
+  SERIES_BOUNDARY_NOTE,
+  detectRegressions,
+  modelChangeLabel,
+} from "@/lib/analytics/eval-regression";
 import { generateLLMEvalPrompts } from "@/lib/ai-prompts/llm-eval-tracker";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { LLM_EVAL_ACTIONS } from "@/lib/history/event-actions";
@@ -127,11 +132,13 @@ export function LLMEvalTrackerClient() {
   }
 
   // Group eval samples by `${prompt}|${dataset}` so detectRegressions works.
+  // The model rides along only to label a drop that crosses a model change.
   const regressionFindings = useMemo(() => {
     const samples = evals.map((e) => ({
       group: `${e.promptVersion ?? "default"}|${e.dataset}`,
       score: e.score,
       recordedAt: e.recordedAt,
+      model: e.model,
     }));
     return detectRegressions(samples, { minSamples: 3, recentWindow: 3, minConfidence: 0.7 });
   }, [evals]);
@@ -300,23 +307,34 @@ export function LLMEvalTrackerClient() {
         {regressionFindings.length > 0 && (
           <SectionCard title="Detected regressions" icon={TrendingDown} iconClassName="text-danger">
             <ul className="space-y-2 text-sm">
-              {regressionFindings.map((f) => (
-                <li
-                  key={f.group}
-                  className="flex items-center justify-between border border-danger/30 bg-danger/5 rounded p-2"
-                >
-                  <span className="text-text">
-                    <span className="font-mono text-xs text-sub">{f.group}</span>
-                    {" — "}
-                    {(f.baselineMean * 100).toFixed(1)}% → {(f.recentMean * 100).toFixed(1)}%
-                  </span>
-                  <span className="text-xs text-danger">
-                    Δ {(f.delta * 100).toFixed(1)} pts · t={f.tStat.toFixed(2)} ·{" "}
-                    {(f.confidence * 100).toFixed(0)}% conf
-                  </span>
-                </li>
-              ))}
+              {regressionFindings.map((f) => {
+                const modelChange = modelChangeLabel(f);
+                return (
+                  <li
+                    key={f.group}
+                    className="flex items-center justify-between border border-danger/30 bg-danger/5 rounded p-2"
+                  >
+                    <span className="text-text">
+                      <span className="font-mono text-xs text-sub">{f.group}</span>
+                      {modelChange && <span className="text-xs text-sub"> ({modelChange})</span>}
+                      {" — "}
+                      {(f.baselineMean * 100).toFixed(1)}% → {(f.recentMean * 100).toFixed(1)}%
+                    </span>
+                    <span className="text-xs text-danger">
+                      Δ {(f.delta * 100).toFixed(1)} pts ·{" "}
+                      {f.tStat === null || f.confidence === null
+                        ? CONSTANT_RUNS_NOTE
+                        : `t=${f.tStat.toFixed(2)} · ${(f.confidence * 100).toFixed(0)}% conf`}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
+            {/* Grouping without the model is the documented design (guide:
+                "log a new prompt version when you switch models"); say so
+                where the drop is read, so a model switch isn't mistaken for
+                a same-model slide. */}
+            <p className="mt-2 text-xs text-sub">{SERIES_BOUNDARY_NOTE}</p>
           </SectionCard>
         )}
 
