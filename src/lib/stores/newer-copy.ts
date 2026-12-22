@@ -64,6 +64,14 @@ const KEEP_ASIDE_AFTER_MS = 750;
 /** Another tab's newer save, heard and not yet kept aside (that waits for a pause), by key. */
 const waiting = new Map<string, { raw: string; version: number }>();
 
+/**
+ * Copies discarded on this page load, as saved: the store may still load the
+ * same save from the copy in use (its own reload after another tab's save
+ * comes 250 ms later), and that must not keep it aside again. Undo takes
+ * them back out.
+ */
+const discarded = new Set<string>();
+
 /** The version that ends a copy as zustand writes it (`{"state":…,"version":2}`). */
 function versionAtEnd(raw: string | null): number | undefined {
   const m = raw ? /"version":(\d+)\}\s*$/.exec(raw.slice(-40)) : null;
@@ -124,6 +132,7 @@ function writeAside(storage: Storage, key: string, raw: string): boolean {
 }
 
 function keepAside(key: string, raw: string, version: number): void {
+  if (discarded.has(raw)) return;
   const storage = localStorageOrNull();
   let keptAside = false;
   let offered = version;
@@ -187,6 +196,10 @@ export function discardNewerCopy(key: string): () => void {
   const text = newerCopyText(key);
   const found = useNewerCopy.getState().found;
   const storage = localStorageOrNull();
+  const copies = [waiting.get(key)?.raw, held.get(key), keptText(key)].filter(
+    (raw): raw is string => typeof raw === "string"
+  );
+  for (const raw of copies) discarded.add(raw);
   try {
     storage?.removeItem(newerCopyKey(key));
   } catch {
@@ -196,6 +209,7 @@ export function discardNewerCopy(key: string): () => void {
   waiting.delete(key);
   useNewerCopy.setState({ found: null, dismissed: false });
   return () => {
+    for (const raw of copies) discarded.delete(raw);
     if (text === null || !found) return;
     const kept = keptText(key);
     const keptVersion = versionAtEnd(kept);
@@ -241,7 +255,7 @@ export function keepNewerCopy<S>(
     window.addEventListener("storage", (e) => {
       if (e.key !== key || e.newValue === null) return;
       const v = versionAtEnd(e.newValue);
-      if (!isNewer(v)) return;
+      if (!isNewer(v) || discarded.has(e.newValue)) return;
       const before = waiting.get(key);
       if (!before || v >= before.version) waiting.set(key, { raw: e.newValue, version: v });
       announce(key, v, useNewerCopy.getState().found?.keptAside ?? true);
@@ -251,8 +265,18 @@ export function keepNewerCopy<S>(
     window.addEventListener("pagehide", keepWaiting);
   }
 
+  // The store loads the copy in use at start, and again 250 ms after another
+  // tab's save. A newer copy found at start is kept aside at once: this load
+  // writes over it next. One loaded while that tab's save waits for its
+  // pause joins the wait instead, so the pause (and a Discard) holds.
   const note = (value: StorageValue<S> | null) => {
-    if (value && isNewer(value.version)) keepAside(key, JSON.stringify(value), value.version);
+    if (value && isNewer(value.version)) {
+      const raw = JSON.stringify(value);
+      const seen = waiting.get(key);
+      if (discarded.has(raw)) return value;
+      if (!seen) keepAside(key, raw, value.version);
+      else if (value.version >= seen.version) waiting.set(key, { raw, version: value.version });
+    }
     return value;
   };
 

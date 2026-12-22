@@ -217,6 +217,42 @@ describe("a newer tab that keeps saving (DATA-09)", () => {
       vi.useRealTimers();
     }
   });
+
+  it("writes the kept copy once for saves 400 ms apart, though the store loads each at 250 ms", async () => {
+    vi.useFakeTimers();
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    try {
+      let last = "";
+      for (let i = 1; i <= 5; i++) {
+        last = await peerSaves(2, `Peer, slower ${i}`);
+        await vi.advanceTimersByTimeAsync(300); // past the store's own load of it
+        expect(localStorage.getItem(SIDE), `after save ${i}`).toBeNull();
+      }
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(setItem.mock.calls.filter(([k]) => k === SIDE)).toHaveLength(1);
+      expect(localStorage.getItem(SIDE)).toBe(last);
+    } finally {
+      setItem.mockRestore();
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets a Discard made before the store's own load of the save stick", async () => {
+    vi.useFakeTimers();
+    try {
+      await peerSaves(2, "Peer, discarded"); // 100 ms: the store loads it at 250
+      expect(useNewerCopy.getState().found?.version).toBe(2);
+      discardNewerCopy(KEY);
+      window.dispatchEvent(new Event("pagehide"));
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(localStorage.getItem(SIDE)).toBeNull();
+      expect(useNewerCopy.getState().found).toBeNull();
+    } finally {
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("Discard and its Undo (DATA-09)", () => {
