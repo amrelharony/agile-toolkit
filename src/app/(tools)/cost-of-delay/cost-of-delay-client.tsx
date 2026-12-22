@@ -51,7 +51,7 @@ function laneName(r: RankedRow): string {
 function chartText(top: readonly RankedRow[]): ChartText {
   const [first, second] = top;
   const name = (r: RankedRow) => `“${shortName(r.row.title)}”`;
-  const at = (r: RankedRow) => COST_OF_DELAY.format(r.result.score as number);
+  const at = (r: RankedRow) => COST_OF_DELAY.format(r.result.score as number, r.extraPlaces);
   return {
     summary: second
       ? `${name(first)} has the highest CD3 at ${at(first)}; ${name(second)} follows at ${at(second)}. The list orders by lane first, so an expedite or a fixed date can come before a higher CD3.`
@@ -154,13 +154,14 @@ export const COD_TOOL: MethodToolConfig = {
       ],
       rows: rows.map((r) => {
         const start = fixedDateStart(r, today);
+        const places = 2 + r.extraPlaces;
         return [
           laneName(r),
           r.row.title,
           r.values.perWeekUsd ?? "",
           r.values.durationWeeks ?? "",
           // A number, rounded as on screen: "4,000" would import as text.
-          r.result.score === null ? "" : Math.round(r.result.score * 100) / 100,
+          r.result.score === null ? "" : Math.round(r.result.score * 10 ** places) / 10 ** places,
           start?.fixedDate ?? "",
           start?.latestStart ?? "",
         ];

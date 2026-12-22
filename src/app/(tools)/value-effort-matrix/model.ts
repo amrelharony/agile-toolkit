@@ -112,7 +112,7 @@ export function positionText(at: { value: number | null; effort: number | null }
 
 /** Value ÷ effort for display ("2.67"), or null while it isn't placed. */
 export function ratioText(r: RankedRow): string | null {
-  return r.result.score === null ? null : VALUE_EFFORT.format(r.result.score);
+  return r.result.score === null ? null : VALUE_EFFORT.format(r.result.score, r.extraPlaces);
 }
 
 /**

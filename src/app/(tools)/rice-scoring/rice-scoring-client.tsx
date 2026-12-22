@@ -48,7 +48,7 @@ const csvNumber = (n: number, digits: number) => Math.round(n * 10 ** digits) / 
 function chartText(top: readonly RankedRow[]): ChartText {
   const [first, second] = top;
   const name = (r: RankedRow) => `“${shortName(r.row.title)}”`;
-  const at = (r: RankedRow) => RICE.format(r.result.score as number);
+  const at = (r: RankedRow) => RICE.format(r.result.score as number, r.extraPlaces);
   const summary = second
     ? `${name(first)} leads at RICE ${at(first)}; ${name(second)} follows at ${at(second)}.`
     : `${name(first)} scores RICE ${at(first)}.`;
@@ -126,7 +126,7 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
               {flagged.map((r) => (
                 <li key={r.row.id}>
                   <span className="text-text">{r.row.title}</span>: RICE{" "}
-                  {RICE.format(r.result.score as number)}
+                  {RICE.format(r.result.score as number, r.extraPlaces)}
                 </li>
               ))}
             </ul>
@@ -154,7 +154,7 @@ function csvRow(r: RankedRow): (string | number)[] {
     r.values.impact ?? "",
     r.values.confidence ?? "",
     r.values.effort ?? "",
-    r.result.score === null ? "" : csvNumber(r.result.score, 1),
+    r.result.score === null ? "" : csvNumber(r.result.score, 1 + r.extraPlaces),
   ];
 }
 

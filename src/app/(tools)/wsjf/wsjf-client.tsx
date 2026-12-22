@@ -47,7 +47,7 @@ const scoredRows = (rows: readonly RankedRow[]) => rows.filter((r) => r.result.s
 function chartText(top: readonly RankedRow[]): ChartText {
   const [first, second] = top;
   const name = (r: RankedRow) => `“${shortName(r.row.title)}”`;
-  const at = (r: RankedRow) => WSJF.format(r.result.score as number);
+  const at = (r: RankedRow) => WSJF.format(r.result.score as number, r.extraPlaces);
   return {
     summary: second
       ? `${name(first)} leads at WSJF ${at(first)}; ${name(second)} follows at ${at(second)}.`
@@ -283,7 +283,7 @@ export const WSJF_TOOL: MethodToolConfig = {
       r.values.timeCriticality ?? "",
       r.values.rrOe ?? "",
       r.values.jobSize ?? "",
-      r.result.score === null ? "" : WSJF.format(r.result.score),
+      r.result.score === null ? "" : WSJF.format(r.result.score, r.extraPlaces),
     ]),
   }),
   // The rows as they read: Fibonacci parts (custom marked), the job size floor's warning.

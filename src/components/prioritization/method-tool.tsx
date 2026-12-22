@@ -727,7 +727,7 @@ function MethodRow({
           ) : (
             <>
               <span className="sr-only">{m.label} </span>
-              {m.format(result.score)}
+              {m.format(result.score, ranked.extraPlaces)}
             </>
           )}
         </span>
@@ -764,7 +764,7 @@ export function defaultVerdict(m: PrioritizationMethod, rows: readonly RankedRow
     return rows.length === 0 ? "Nothing to rank yet." : `None of the ${rows.length} is scored yet.`;
   }
   const top = scored.filter((r) => r.rank === 1);
-  const score = m.format(top[0].result.score as number);
+  const score = m.format(top[0].result.score as number, top[0].extraPlaces);
   const names = top.map((r) => `“${shortName(r.row.title)}”`);
   const unscored = rows.length - scored.length;
   const rest = unscored > 0 ? ` ${unscored} not scored yet.` : "";
@@ -781,7 +781,7 @@ function defaultCsv(m: PrioritizationMethod, rows: readonly RankedRow[]) {
       r.rank ?? "",
       r.row.title,
       ...m.inputs.map((i) => r.values[i.key] ?? ""),
-      r.result.score === null ? "" : formatNumber(r.result.score, 2),
+      r.result.score === null ? "" : formatNumber(r.result.score, 2 + r.extraPlaces),
     ]),
   };
 }

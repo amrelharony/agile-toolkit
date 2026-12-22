@@ -42,7 +42,7 @@ export function toMarkdown(rows: readonly RankedRow[], now: Date = new Date()): 
         `| ${r.rank ?? "—"} | ${cell(r.row.title)} | ${field(r.values.businessValue)} | ${field(
           r.values.timeCriticality
         )} | ${field(r.values.rrOe)} | ${field(r.values.jobSize)} | ${
-          r.result.score === null ? "Not scored" : WSJF.format(r.result.score)
+          r.result.score === null ? "Not scored" : WSJF.format(r.result.score, r.extraPlaces)
         } |`
     ),
     "",

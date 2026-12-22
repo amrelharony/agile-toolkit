@@ -225,5 +225,5 @@ export const EISENHOWER: PrioritizationMethod = {
       extra: { urgentBecause: u.because, daysToDue: u.daysToDue },
     };
   },
-  format: (score) => formatNumber(score, 2),
+  format: (score, extra = 0) => formatNumber(score, 2 + extra),
 };

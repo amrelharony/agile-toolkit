@@ -35,7 +35,7 @@ export type SaveCell = (row: PrioritizationItem, key: WsjfKey, value: number | u
 
 /** How a feature stands after a pick, for the announcement and the line under its picker. */
 function standing(r: RankedRow): string {
-  if (r.result.score !== null) return `WSJF ${WSJF.format(r.result.score)}`;
+  if (r.result.score !== null) return `WSJF ${WSJF.format(r.result.score, r.extraPlaces)}`;
   const set = WSJF_KEYS.filter((k) => r.values[k] !== undefined).length;
   return `${set} of 4 parts set`;
 }
