@@ -72,7 +72,12 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { Polarity, PolarityPole } from "@/lib/stores/workspace-types";
-import { KIND_POLARITY, KIND_POLARITY_POLE, newPolarityWithPoles } from "@/lib/polarity/model";
+import {
+  KIND_POLARITY,
+  KIND_POLARITY_POLE,
+  newPolarityWithPoles,
+  samePoleLabels,
+} from "@/lib/polarity/model";
 
 const ws = () => useWorkspaceStore.getState();
 
@@ -141,7 +146,7 @@ function summarize(items: Polarity[]) {
 // draws a polarity only with both poles, so a title-only polarity (what
 // this verb used to write) never showed there. Returns the ids so the
 // agent can chain a follow-up (set_greater_purpose, etc.).
-const createParams = z.object({
+const createFields = z.object({
   title: z.string().trim().min(1).max(200),
   leftPole: z
     .string()
@@ -158,6 +163,12 @@ const createParams = z.object({
   greaterPurpose: z.string().max(500).optional(),
   deeperFear: z.string().max(500).optional(),
 });
+// The page's rule (lib/polarity/model): one label on both poles is refused.
+const createParams = createFields.refine((p) => !samePoleLabels(p), {
+  message:
+    "rightPole must differ from leftPole (compared trimmed, in any case): a polarity is a tension between two things.",
+  path: ["rightPole"],
+});
 
 registry.register({
   id: "tool.polarity_map.create_polarity",
@@ -165,7 +176,7 @@ registry.register({
   name: "create_polarity",
   category: "write",
   description:
-    "Create a new polarity (a chronic tension to be MANAGED, not solved — e.g. 'Autonomy ↔ Standardisation') the way the page's Create polarity does: the polarity plus its left and right poles. Required: title, leftPole and rightPole (the pole labels; blank is refused). Optional: greaterPurpose (the shared aspiration that sits ABOVE both poles) and deeperFear (the shared dread that sits BELOW both poles). Both poles start with no upsides or downsides; they are filled in on the page. Returns {id, poleIds: {left, right}}.",
+    "Create a new polarity (a chronic tension to be MANAGED, not solved — e.g. 'Autonomy ↔ Standardisation') the way the page's Create polarity does: the polarity plus its left and right poles. Required: title, leftPole and rightPole (the pole labels; blank is refused, and so is the same label on both). Optional: greaterPurpose (the shared aspiration that sits ABOVE both poles) and deeperFear (the shared dread that sits BELOW both poles). Both poles start with no upsides or downsides; they are filled in on the page. Returns {id, poleIds: {left, right}}.",
   paramsSchema: createParams,
   handler: async (params) => {
     const { polarity, poles } = newPolarityWithPoles(params, newPoleId, newPolarityId());
