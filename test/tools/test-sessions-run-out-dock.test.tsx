@@ -116,6 +116,23 @@ describe("Test Sessions: another page's timer that has run out", () => {
     expect(useWorkspaceStore.getState().testSessions?.[0].status).toBe("running");
   });
 
+  it("restarts a running session's timer in one click, and keeps focus on the session", async () => {
+    useWorkspaceStore.setState({
+      testSessions: [session({ status: "running", startedAt: new Date().toISOString() })],
+    });
+    act(() => runOutSixHats());
+    renderPage();
+    await waitFor(() => expect(card()).not.toBeNull());
+    fireEvent.click(within(card()).getByRole("button", { name: "Restart the timer" }));
+    const close = within(card()).getByRole("button", {
+      name: "Close the Six Hats timer and restart",
+    });
+    close.focus();
+    fireEvent.click(close);
+    expect(dock()?.href).toBe("/test-sessions");
+    await waitFor(() => expect(document.activeElement).toBe(within(card()).getByRole("heading")));
+  });
+
   it("offers no close for a timer that is still running", async () => {
     act(() =>
       useDockTimer

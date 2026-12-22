@@ -242,14 +242,16 @@ export function TestSessionsClient() {
     focusSession(session.id);
   };
 
-  const restart = (session: TestSession) => {
+  /** Put the session's timer back in the dock; false when another page holds it. */
+  const restart = (session: TestSession): boolean => {
     const claimed = claimSessionTimer(session, secondsLeft(session));
     if (!claimed.ok) {
       setProblem(dockProblem(session.id, claimed.holder));
-      return;
+      return false;
     }
     setProblem(null);
     announce("The timer is back on.");
+    return true;
   };
 
   const end = (session: TestSession) => {
@@ -388,11 +390,15 @@ export function TestSessionsClient() {
     headings.current.get(session.id)?.focus();
   };
 
-  /** Close another page's timer that has run out, then start (or restart) as asked. */
+  /**
+   * Close another page's timer that has run out, then start (or restart) as
+   * asked. Its button goes either way, so focus goes to the session, as
+   * Start does.
+   */
   const closeRunOut = (session: TestSession) => {
     closeRunOutDock();
-    if (session.status === "running") restart(session);
-    else start(session);
+    if (session.status !== "running") return start(session);
+    if (restart(session)) focusSession(session.id);
   };
 
   const actions: SessionActions = {
