@@ -24,7 +24,7 @@ const sOf = (x: number[]) => {
 const bruteP = (x: number[]) => {
   let far = 0;
   let all = 0;
-  for (const o of orders(x)) {
+  for (const o of Array.from(orders(x))) {
     all++;
     if (Math.abs(sOf(o)) >= Math.abs(sOf(x))) far++;
   }
@@ -68,7 +68,7 @@ describe("mannKendall on short series", () => {
     ]) {
       let alarms = 0;
       let all = 0;
-      for (const o of orders(values)) {
+      for (const o of Array.from(orders(values))) {
         all++;
         if (mannKendall(o).significant) alarms++;
       }

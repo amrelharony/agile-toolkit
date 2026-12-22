@@ -247,7 +247,7 @@ export const GUIDES: ToolGuide[] = [
       "Log each answer: set the Date, leave Respondent blank to keep it anonymous, move the sliders, add Comments and click Submit response.",
       "Read the averages. Higher is better for flow and feedback; lower is better for cognitive load.",
       "Use the Score distribution chart to see whether a low average comes from a few people or the whole team.",
-      "Read the comments, pick the weakest area and agree one fix before the next round. Averages cover every response logged, so export after each round to compare.",
+      "Read the comments, pick the weakest area and agree one fix before the next round. The averages show the latest round and what changed since the one before; ten days without an answer end a round.",
     ],
     scales: [
       {
