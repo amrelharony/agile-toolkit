@@ -29,6 +29,8 @@ export interface ExampleCase {
   before?: () => void;
   /** The tab the example button sits on, opened first. */
   tab?: string;
+  /** Opens the part of the page the example button sits on, when that isn't a tab. */
+  open?: () => void;
   /**
    * The example shows as the page opens (a first visit's starter, or an
    * older build's saved example): the card starts on the person's own data,
@@ -49,6 +51,7 @@ export async function expectCardFollowsExample({
   load,
   before,
   tab,
+  open,
   shownAtStart,
 }: ExampleCase): Promise<void> {
   before?.();
@@ -63,6 +66,7 @@ export async function expectCardFollowsExample({
     expect(card()).toHaveTextContent(/^Next stepProbe step/);
     // Radix tabs switch on the mouse going down.
     if (tab) fireEvent.mouseDown(screen.getByRole("tab", { name: tab }), { button: 0 });
+    open?.();
     const [show] = await screen.findAllByRole("button", { name: load ?? /^Load an example/ });
     fireEvent.click(show);
   }

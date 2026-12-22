@@ -41,6 +41,10 @@ import { ExportButton } from "@/components/shared/export-button";
 import { SectionCard } from "@/components/shared/section-card";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
 import { focusAfterClearingExample } from "@/components/tool-frame/after-clear-example";
+import {
+  useNextStepPreview,
+  type NextStepPreviewProps,
+} from "@/components/tool-frame/next-step-preview";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import {
@@ -111,7 +115,7 @@ const ws = () => useWorkspaceStore.getState();
 const nowIso = () => new Date().toISOString();
 const fresh = (id: string) => readProductGame((ws().productGames ?? []).find((g) => g.id === id));
 
-export interface ProductGamesProps {
+export interface ProductGamesProps extends NextStepPreviewProps {
   kind: ProductGameKind;
   /** The game open on this kind's tab, or null. */
   shownId: string | null;
@@ -136,6 +140,7 @@ export function ProductGames({
   ask,
   voteLive,
   crypto,
+  onPreviewChange,
 }: ProductGamesProps) {
   const hydrated = useWorkspaceHydrated();
   const stored = useWorkspaceStore((s) => s.productGames) ?? NONE;
@@ -301,6 +306,7 @@ export function ProductGames({
   };
 
   const example = games.some((g) => isExampleId(g.id));
+  useNextStepPreview(example, onPreviewChange);
   const shownHandle = shown ? handleFor(shown) : null;
   const Icon = ICON[kind];
 

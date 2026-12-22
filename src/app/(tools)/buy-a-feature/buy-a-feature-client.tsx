@@ -212,6 +212,8 @@ export function BuyAFeatureClient({
   // The product games' panel stays mounted (hidden) once opened, on the last game tab shown.
   const [gamesKind, setGamesKind] = useState<ProductGameKind | null>(null);
   const [shownGames, setShownGames] = useState<Partial<Record<ProductGameKind, string | null>>>({});
+  // Whether the open game tab shows its saved example, for the next-step card.
+  const [gamesExample, setGamesExample] = useState(false);
   const shownRef = useRef(shownGames);
   shownRef.current = shownGames;
   // Buy a feature's own vote room, and the games' collect room: one at a time.
@@ -659,7 +661,7 @@ export function BuyAFeatureClient({
       toolId="buy-a-feature"
       title="Buy-a-Feature Game"
       description="Players spend a limited budget of play money on priced features. The pool can't buy everything, so the trade-offs show what they value."
-      nextStep={{ preview }}
+      nextStep={{ preview: tab === "buy" ? preview : gamesExample }}
     >
       <OnSearchParams onChange={openFromUrl} />
       <div ref={switcherRef} className="mb-4 space-y-2">
@@ -706,6 +708,7 @@ export function BuyAFeatureClient({
             ask={ask}
             voteLive={voteLive}
             crypto={roomCrypto}
+            onPreviewChange={setGamesExample}
           />
         </div>
       )}

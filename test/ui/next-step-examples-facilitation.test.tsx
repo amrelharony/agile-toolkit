@@ -1,8 +1,15 @@
-import { beforeAll, beforeEach, describe, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
+import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import type { NextStepPage } from "@/components/tool-frame/next-step-page";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { expectCardFollowsExample, type ExampleCase } from "./next-step-examples.harness";
+import {
+  PROBE_STEP,
+  expectCardFollowsExample,
+  type ExampleCase,
+} from "./next-step-examples.harness";
 
 /**
  * Facilitation, voting and planning-game tools whose example never reaches
@@ -129,11 +136,30 @@ beforeEach(() => {
   useWorkspaceStore.setState(EMPTY_WORKSPACE, true);
 });
 
+/** Buy-a-Feature's Game switcher. */
+const pickGame = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+
 const CASES: ExampleCase[] = [
   // In the page's state.
   { tool: "Quick Vote", page: () => <QuickVoteClient /> },
   { tool: "$100 Test", page: () => <HundredDollarTestClient /> },
   { tool: "Buy-a-Feature", page: () => <BuyAFeatureClient /> },
+  // Saved to the workspace, as games the step leaves out.
+  {
+    tool: "Buy-a-Feature, its Feature tree",
+    page: () => <BuyAFeatureClient />,
+    open: () => pickGame("Feature tree"),
+  },
+  {
+    tool: "Buy-a-Feature, its Design the box",
+    page: () => <BuyAFeatureClient />,
+    open: () => pickGame("Design the box"),
+  },
+  {
+    tool: "Buy-a-Feature, its Future look-back",
+    page: () => <BuyAFeatureClient />,
+    open: () => pickGame("Future look-back"),
+  },
   { tool: "Planning Poker", page: () => <PlanningPokerClient /> },
   // In the tool's own store.
   { tool: "Audience Wall", page: () => <AudienceWallClient /> },
@@ -156,5 +182,44 @@ const CASES: ExampleCase[] = [
 describe("the next step beside a facilitation tool's example", () => {
   it.each(CASES)("$tool: for your own data while the example shows", async (c) => {
     await expectCardFollowsExample(c);
+  });
+});
+
+describe("Buy-a-Feature's next step across its game tabs", () => {
+  const card = () => screen.getByRole("complementary", { name: PROBE_STEP });
+  const renderPage = async () => {
+    render(
+      <TooltipProvider>
+        <LiveAnnouncerProvider>
+          <BuyAFeatureClient />
+        </LiveAnnouncerProvider>
+      </TooltipProvider>
+    );
+    await screen.findByRole("complementary", { name: PROBE_STEP });
+  };
+
+  it("goes plain on a game tab with no example, while Buy a feature's waits hidden", async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: /^Load an example/ }));
+    await waitFor(() => expect(card()).toHaveTextContent(/^Next step for your own data/));
+
+    pickGame("Feature tree");
+    await screen.findByRole("heading", { name: "Feature trees" });
+    await waitFor(() => expect(card()).toHaveTextContent(/^Next stepProbe step/));
+    expect(card()).not.toHaveTextContent(/not the example/);
+
+    pickGame("Buy a feature");
+    await waitFor(() => expect(card()).toHaveTextContent(/^Next step for your own data/));
+  });
+
+  it("keeps a game's example off Buy a feature's card", async () => {
+    await renderPage();
+    pickGame("Feature tree");
+    fireEvent.click(await screen.findByRole("button", { name: /^Load an example/ }));
+    await waitFor(() => expect(card()).toHaveTextContent(/^Next step for your own data/));
+
+    pickGame("Buy a feature");
+    await waitFor(() => expect(card()).toHaveTextContent(/^Next stepProbe step/));
+    expect(card()).not.toHaveTextContent(/not the example/);
   });
 });
