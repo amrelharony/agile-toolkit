@@ -11,6 +11,7 @@ import {
 import { panBy } from "@/lib/whiteboard/canvas-transform";
 import { boundingBoxOfFlatPoints, pointInRect, rectFromCorners } from "@/lib/geometry/bbox";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
+import { inkOnLight } from "@/lib/whiteboard/paper-ink";
 import type { Camera, Vec2 } from "@/lib/geometry/bbox";
 import {
   buildSpatialIndex,
@@ -82,6 +83,7 @@ import {
 } from "../lib/edge-auto-pan";
 import { fingerOnlyPans, ignoresTouch, inPalmWindow, notePenOnBoard } from "../lib/palm-rejection";
 import { appendStrokeSamples, samplePressure, strokeSamples } from "../lib/freehand-sampling";
+import { straightStroke } from "../lib/straight-stroke";
 import { nearestThinStroke } from "../lib/thin-stroke-hit";
 import { isStylusEraser } from "../lib/eraser";
 import { connectorTargetAt } from "../lib/connector-pick";
@@ -103,6 +105,8 @@ import { lineEndAt, straightened, withLineEnd } from "../lib/line-ends";
 import { contentRects } from "../lib/selection-box";
 import { startCommentThread } from "../lib/comment-drafts";
 import { beginTouchEdit } from "./use-edit-on-touch";
+import { useBoardPaper } from "./use-board-paper";
+import { useStraightenHold } from "./use-straighten-hold";
 import { DEFAULT_TOOL_STYLES, stickySize } from "../lib/tool-styles";
 import type { SweepGesture } from "../lib/sweep-gesture";
 
@@ -585,6 +589,9 @@ export function useCanvasPointerMachine(params: {
   const touchIdsRef = useRef<Set<number>>(new Set());
   const multiTouchRef = useRef(false);
   const touchStartSelectionRef = useRef<string[] | null>(null);
+
+  const paper = useBoardPaper();
+  const straightenHold = useStraightenHold(() => wetInkApiRef.current?.reset());
 
   const cancelForPinch = useCallback(() => {
     // Two touches while a pen is down, or just lifted, are the palm under
@@ -1231,11 +1238,13 @@ export function useCanvasPointerMachine(params: {
         // The Pen's colour and width as last picked (the Pen peek, or a
         // stroke restyled on the bar).
         const pen = styles.pen;
+        straightenHold.start(e.clientX, e.clientY);
         setDrawing(makeFreehandDraft(create(), world, pen, isStylus ? pressure : undefined));
         if (isStylus) {
           // Prime the low-latency wet-ink layer so the first segment
           // lands on the canvas as soon as the next pointermove fires.
-          wetInkApiRef.current?.begin({ color: pen.color, width: pen.width });
+          const color = paper === "light" ? inkOnLight(pen.color) : pen.color;
+          wetInkApiRef.current?.begin({ color, width: pen.width });
           wetInkApiRef.current?.push(world.x, world.y, pressure);
         }
         viewportRef.current?.setPointerCapture(e.pointerId);
@@ -1245,6 +1254,7 @@ export function useCanvasPointerMachine(params: {
         // A Pen stroke drawn see-through, as wide all along: no pressures,
         // and no wet ink (its opaque preview would show under the stroke).
         const style = styles.highlighter ?? DEFAULT_TOOL_STYLES.highlighter;
+        straightenHold.start(e.clientX, e.clientY);
         setDrawing(makeHighlighterDraft(create(), world, style));
         viewportRef.current?.setPointerCapture(e.pointerId);
         return;
@@ -1328,6 +1338,8 @@ export function useCanvasPointerMachine(params: {
       anyPenActiveRef,
       wetInkApiRef,
       onBoardPress,
+      paper,
+      straightenHold,
     ]
   );
 
@@ -1823,7 +1835,11 @@ export function useCanvasPointerMachine(params: {
           const dy = world.y - drawing.y;
           const to = e.shiftKey ? straightened(dx, dy) : { x: dx, y: dy };
           setDrawing({ ...drawing, w: to.x, h: to.y });
+        } else if (drawing.type === "freehand" && straightenHold.isStraight()) {
+          // Pulled straight: its end follows the pointer.
+          setDrawing(straightStroke(drawing, world));
         } else if (drawing.type === "freehand") {
+          straightenHold.move(e.clientX, e.clientY);
           // Every sample the move carries (a finger's and a pen's
           // coalesced ones), less a finger's wobble and a mouse's jitter
           // (lib/freehand-sampling).
@@ -1852,6 +1868,7 @@ export function useCanvasPointerMachine(params: {
               h: bbox.h,
             });
           }
+          if (e.shiftKey) straightenHold.straighten();
         }
         return;
       }
@@ -2014,6 +2031,7 @@ export function useCanvasPointerMachine(params: {
       cancelForPinch,
       endTouchPress,
       stopEdgePan,
+      straightenHold,
       readOnly,
       clearSelection,
       camera,
