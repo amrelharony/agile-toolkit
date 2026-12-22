@@ -536,8 +536,13 @@ describe("simulation", () => {
     expect(spread.p85).toBeLessThan(spread.p50);
     expect(deliverableIn([10], 0)).toBeNull();
     expect(deliverableIn([], 3)).toBeNull();
-    // A far-off date is capped, not a hang.
+    // A far-off date is capped, not a hang, and says so (Audit V3 CALC-07).
     expect(deliverableIn([1], 10_000, { iterations: 10 })).toEqual({
+      p50: MAX_SPRINTS,
+      p85: MAX_SPRINTS,
+      cappedAt: MAX_SPRINTS,
+    });
+    expect(deliverableIn([1], MAX_SPRINTS, { iterations: 10 })).toEqual({
       p50: MAX_SPRINTS,
       p85: MAX_SPRINTS,
     });
@@ -1158,6 +1163,36 @@ describe("the target date without a forecast", () => {
     );
     expect(none.target).toMatchObject({ sprints: 0, chance: null, deliverable: null });
     expect(toMarkdown(none)).toContain("- No full sprint fits between the start and this date.");
+  });
+
+  it("says when the date is past the sprints the forecast runs", () => {
+    // Audit V3 CALC-07: 521 sprints away, the runs stop at 500 and the
+    // scope was given as the date's.
+    const far = planRelease(
+      input({ scope: noScope, targetDate: "2047-01-04", targetFrom: "user" }),
+      { iterations: 20 }
+    );
+    expect(far.target).toMatchObject({
+      sprints: 521,
+      deliverable: { p50: 5000, p85: 5000, cappedAt: MAX_SPRINTS },
+    });
+    expect(toMarkdown(far)).toContain(
+      "- Scope the team can deliver: about 5000 points on a coin flip (P50), 5000 points to commit to (P85)\n- The forecast stops at 500 sprints: these answers are for the first 500 of the 521."
+    );
+    useReleasePlannerStore.setState({
+      config: {
+        ...EMPTY_CONFIG,
+        scopeSource: "typed",
+        velocityInput: "10, 10, 10, 10",
+        startDate: "2027-01-04",
+        targetDate: "2047-01-04",
+      },
+    });
+    renderPlanner();
+    const answer = screen.getByRole("group", { name: /By Jan 4, 2047/ });
+    expect(answer).toHaveTextContent(
+      "The forecast stops at 500 sprints: these answers are for the first 500 of the 521."
+    );
   });
 
   it("shows the scope to promise on the page without a scope", () => {

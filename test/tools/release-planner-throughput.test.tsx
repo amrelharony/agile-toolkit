@@ -297,6 +297,33 @@ describe("items left", () => {
     );
   });
 
+  it("says when the target is past the weeks the forecast runs", () => {
+    // Audit V3 CALC-07: the first 520 weeks' counts read as the target's.
+    useReleasePlannerStore.setState({
+      config: {
+        ...EMPTY_CONFIG,
+        mode: "items",
+        throughputSource: "typed",
+        throughputInput: "4, 4, 4, 4",
+        startDate: "2026-11-16",
+        targetDate: "2038-12-13",
+      },
+    });
+    renderPlanner();
+    expect(
+      screen.getByText(
+        "630 whole weeks from the start. The forecast stops at 520 weeks: these counts are for the first 520."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("items-verdict")).toHaveTextContent(
+      "The forecast stops at 520 weeks, before Dec 13, 2038: in those weeks the team finishes at least 2080 items in 85% of runs."
+    );
+    const md = screen.getByTestId("export-markdown").textContent ?? "";
+    expect(md).toContain("## How many items by Dec 13, 2038 (630 weeks)");
+    expect(md).toContain("The forecast stops at 520 weeks: these counts are for the first 520.");
+    expect(md).toContain("- Coin flip (P50): at least 2080 items in half the runs");
+  });
+
   it("names each percentile the same way in the cards, the feature rows and the export", () => {
     useReleasePlannerStore.setState({
       config: {

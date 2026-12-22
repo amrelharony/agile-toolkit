@@ -120,7 +120,7 @@ export function releaseForecast(params: ForecastInput) {
     date: string;
     sprints: number;
     chance: number;
-    deliverable: { p50: number; p85: number } | null;
+    deliverable: { p50: number; p85: number; cappedAt?: number } | null;
   } | null = null;
   if (datesKnown && targetDate) {
     const n = sprintsUntil(startDate as string, targetDate, length as number);
