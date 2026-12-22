@@ -502,6 +502,40 @@ describe("Markdown", () => {
       toMarkdown({ members: [member("a", "Ann")], config: config(), committed: "24" })
     ).toContain("**Points committed:** 24");
   });
+
+  it("reports the days off a sprint shorter than them actually takes", () => {
+    // Audit V3 T008: 2 days off in a 1-day sprint deduct 1 day, and every line says 1.
+    const md = toMarkdown(
+      { members: [member("a", "Ana", 50, 2)], config: config({ sprintDays: 1 }) },
+      new Date(2026, 9, 18)
+    );
+    expect(md).toContain("| Days off (1 day) | −8 |");
+    expect(md).toContain("| Ana | Developer | 50% | 1 | 0 |  |");
+  });
+});
+
+describe("days off in a sprint shorter than them", () => {
+  it("shows the days actually taken on the tile and the person's card", () => {
+    useWorkspaceStore.setState({
+      capacityPlans: [
+        {
+          id: S2_PLAN,
+          sprintId: "s2",
+          members: [member("a", "Ana", 50, 2), member("b", "Bo", 100, 0)],
+          config: config({ sprintDays: 1 }),
+        },
+      ],
+    });
+    render(<CapacityPlannerClient />);
+    const tile = screen.getByText("Total Days Off").closest("div.p-4") as HTMLElement;
+    expect(tile).toHaveTextContent(/^Total Days Off1day$/);
+    const card = screen.getByRole("progressbar", { name: "Ana: share of a full sprint" })
+      .parentElement as HTMLElement;
+    expect(card).toHaveTextContent("1 day off");
+    expect(screen.getByTestId("export-markdown").textContent).toContain(
+      "| Ana | Developer | 50% | 1 | 0 |  |"
+    );
+  });
 });
 
 /* ── The page ────────────────────────────────────────────────────────── */

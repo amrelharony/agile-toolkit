@@ -46,6 +46,18 @@ export function effectiveHours(member: CapacityMemberInput, config: CapacityConf
   );
 }
 
+/**
+ * The days off that fall in the sprint: what the hours take off. Days off
+ * past a sprint shortened under them don't count, so the card, tile and
+ * export say what the hours use, not the days typed.
+ */
+export function appliedDaysOff(
+  member: Pick<CapacityMember, "daysOff">,
+  config: Pick<CapacityConfig, "sprintDays">
+): number {
+  return Math.min(Math.max(member.daysOff, 0), Math.max(config.sprintDays, 0));
+}
+
 export interface CapacitySummary {
   perMember: { id: string; name: string; effectiveHours: number }[];
   totalHours: number;
@@ -67,7 +79,7 @@ export function planCapacity(plan: Pick<CapacityPlan, "members" | "config">): Ca
     plan.members.length > 0
       ? round1(plan.members.reduce((sum, m) => sum + m.availability, 0) / plan.members.length)
       : 0;
-  const totalDaysOff = plan.members.reduce((sum, m) => sum + m.daysOff, 0);
+  const totalDaysOff = plan.members.reduce((sum, m) => sum + appliedDaysOff(m, plan.config), 0);
   return { perMember, totalHours, avgAvailability, totalDaysOff };
 }
 
