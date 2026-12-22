@@ -54,10 +54,11 @@ export function latestCheckInDay(today: string, otherClock: boolean): string {
 }
 
 /**
- * Within this share of the quarter (5 points) progress counts as on pace:
- * a key result checked in a few days late shouldn't flip the verdict.
+ * Within this many points of the quarter's days gone, progress counts as
+ * on pace, and the verdict says so: a key result checked in a few days
+ * late shouldn't flip it.
  */
-const PACE_TOLERANCE = 0.05;
+const PACE_TOLERANCE_POINTS = 5;
 
 const clamp01 = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0);
 
@@ -543,12 +544,16 @@ function progressClause(okr: Okr, today: string): string {
   if (pace.phase === "before")
     return `${pct} of the way; ${quarter} starts ${shortDay(pace.start)}`;
   if (pace.phase === "after") return `${quarter} ended at ${pct} of the way`;
-  const gap = progress - pace.elapsedShare;
+  // The two whole percents the sentence shows, so the word agrees with them.
+  const gone = Math.round(pace.elapsedShare * 100);
+  const gap = Math.round(progress * 100) - gone;
   const word =
-    gap > PACE_TOLERANCE ? "ahead of pace" : gap < -PACE_TOLERANCE ? "behind pace" : "on pace";
-  return `${pct} of the way with ${pace.daysLeft} of ${plural(pace.totalDays, "day")} left (${Math.round(
-    pace.elapsedShare * 100
-  )}% of the quarter gone): ${word}`;
+    gap > PACE_TOLERANCE_POINTS
+      ? "ahead of pace"
+      : gap < -PACE_TOLERANCE_POINTS
+        ? "behind pace"
+        : `on pace (within ${PACE_TOLERANCE_POINTS} points)`;
+  return `${pct} of the way with ${pace.daysLeft} of ${plural(pace.totalDays, "day")} left (${gone}% of the quarter gone): ${word}`;
 }
 
 /**
@@ -590,5 +595,23 @@ export function okrVerdict(okr: Okr, now: Date = new Date()): string {
   if ((okr.keyResults ?? []).length === 0) {
     return "No key results yet: add one to measure this objective.";
   }
-  return `${progressClause(okr, todayLocalISO(now))}; ${confidenceClause(okr)}.`;
+  const today = todayLocalISO(now);
+  // Key results gone stale while the quarter runs sit between the two halves.
+  return `${progressClause(okr, today)}${staleClause(okr, today)}; ${confidenceClause(okr)}.`;
+}
+
+/**
+ * While the quarter runs: "; 2 key results without a check-in for 14+
+ * days", the key results the page flags (CHECK_IN_STALE_DAYS), or "". One
+ * never checked in isn't counted: it has no check-in to go stale.
+ */
+function staleClause(okr: Okr, today: string): string {
+  if (quarterPace(okr.quarter, today)?.phase !== "during") return "";
+  const stale = (okr.keyResults ?? []).filter((kr) => {
+    const days = daysSinceCheckIn(kr, today);
+    return days !== null && days >= CHECK_IN_STALE_DAYS;
+  }).length;
+  return stale > 0
+    ? `; ${plural(stale, "key result")} without a check-in for ${CHECK_IN_STALE_DAYS}+ days`
+    : "";
 }
