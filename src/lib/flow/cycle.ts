@@ -3,13 +3,19 @@
  * progress is. One day convention for every tool and agent action: whole
  * local calendar days with the start day and the finish day both counted,
  * so an item started and finished on the same day took 1 day, not a made-up
- * 0. The Flow board (lib/kanban/flow cycleStats), Cycle Time, the Health
- * Dashboard and DORA lead time all count this way, so they quote one P85.
+ * 0. The Flow board (lib/kanban/flow cycleStats), Cycle Time, the Team
+ * Dashboard and DORA lead time all count this way.
+ *
+ * One period too: how long work takes *now* is read from the items finished
+ * in the last CYCLE_WINDOW_DAYS days, or the days the team set on the Team
+ * Dashboard (lib/health-dashboard/settings cycleWindowDaysOf). A year of
+ * history gives another P85 than the last quarter, so the tools that quote
+ * the team's P85 take `cycleWindow` and say its days.
  */
 
 import { percentile } from "@/lib/sprints/metrics";
 import { localDay } from "@/lib/sprints/series";
-import { dayNumber } from "./days";
+import { addDays, dayNumber } from "./days";
 import { stageKind } from "./workflows";
 import type { FlowItem } from "./types";
 
@@ -27,6 +33,36 @@ export function cycleDays(
   const b = dayNumber(end);
   if (a === null || b === null || b < a) return null;
   return b - a + 1;
+}
+
+/** The days of finished work a team's current cycle time reads, unless it set its own. */
+export const CYCLE_WINDOW_DAYS = 90;
+
+/** Local days, both included; an end left out is open. */
+export interface DayRange {
+  from?: string;
+  to?: string;
+}
+
+/** The last `days` local days, `today` included. */
+export function cycleWindow(
+  today: string,
+  days: number = CYCLE_WINDOW_DAYS
+): { from: string; to: string } {
+  return { from: addDays(today, -(days - 1)) ?? today, to: today };
+}
+
+/** "the last 90 days", for the sentence that quotes a windowed number. */
+export const lastDaysText = (days: number): string =>
+  days === 1 ? "the last day" : `the last ${days} days`;
+
+/** Whether a stamp's local day falls in `range`; a missing day is in no range. */
+export function inDayRange(value: string | null | undefined, range: DayRange): boolean {
+  const day = dayNumber(value);
+  if (day === null) return false;
+  const from = range.from ? dayNumber(range.from) : null;
+  const to = range.to ? dayNumber(range.to) : null;
+  return (from === null || day >= from) && (to === null || day <= to);
 }
 
 /** A finished item with its cycle time. "typed" is Cycle Time's own typed item. */
@@ -49,18 +85,12 @@ export interface FinishedItem {
  * dropped straight into Done, has no cycle time rather than a made-up one;
  * it still counts as throughput (pass the FlowItems to ./throughput).
  */
-export function finishedItems(
-  items: readonly FlowItem[],
-  range: { from?: string; to?: string } = {}
-): FinishedItem[] {
-  const from = range.from ? dayNumber(range.from) : null;
-  const to = range.to ? dayNumber(range.to) : null;
+export function finishedItems(items: readonly FlowItem[], range: DayRange = {}): FinishedItem[] {
   const out: FinishedItem[] = [];
   for (const item of items) {
     const days = cycleDays(item.startedOn, item.doneOn);
     if (days === null || !item.startedOn || !item.doneOn) continue;
-    const done = dayNumber(item.doneOn) as number;
-    if ((from !== null && done < from) || (to !== null && done > to)) continue;
+    if (!inDayRange(item.doneOn, range)) continue;
     out.push({
       id: item.id,
       title: item.title,

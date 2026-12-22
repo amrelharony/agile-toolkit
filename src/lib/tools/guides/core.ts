@@ -356,6 +356,7 @@ export const CORE_GUIDES: ToolGuide[] = [
     ],
     tips: [
       "Ceremony overhead is time in the Scrum events; the focus factor is the share of what's left that goes to sprint work. A focus factor of 0.6–0.8 is typical.",
+      "The forecast scales your velocity by this sprint against what your last three finished sprints had, once each of them has its own plan. Until then it compares with the same people at the availability you typed and no days off, so enter a one-off absence as days off.",
       "Reset asks first and can be undone.",
     ],
   },

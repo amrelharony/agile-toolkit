@@ -7,7 +7,7 @@
 
 import type { KanbanCard, KanbanColumnId } from "@/lib/stores/workspace-types";
 import { DAY_MS, finishedCards, type CycleStats } from "@/lib/kanban/flow";
-import { cycleDays } from "@/lib/flow/cycle";
+import { cycleDays, lastDaysText } from "@/lib/flow/cycle";
 import {
   throughputByWeek,
   throughputLastWeek as flowThroughputLastWeek,
@@ -24,6 +24,7 @@ export {
   DAY_MS,
   KANBAN_HISTORY_CAP,
   WORKING,
+  boardWindowDays,
   cycleStats,
   cycleTimeDays,
   finishedCards,
@@ -201,7 +202,9 @@ export function flowBreaches(
 export function flowVerdict(
   cards: readonly KanbanCard[],
   wipLimits: Record<KanbanColumnId, number>,
-  stats: CycleStats
+  stats: CycleStats,
+  /** The days `stats` reads (lib/flow cycleWindow); left out, every card in Done. */
+  windowDays?: number
 ): string {
   if (cards.length === 0) return "No cards on the board yet.";
   const breach = flowBreaches(cards, wipLimits)[0];
@@ -218,8 +221,16 @@ export function flowVerdict(
       stats.p85 !== null && enoughData(stats.count, "distribution")
         ? `, and 85% finished within ${plural(Number(fmt(stats.p85)), "day")}`
         : "";
-    return `Cards take ${plural(Number(fmt(stats.average)), "day")} on average from start to done${p85}.`;
+    const took = `${plural(Number(fmt(stats.average)), "day")} on average from start to done${p85}.`;
+    return windowDays === undefined
+      ? `Cards take ${took}`
+      : `Cards finished in ${lastDaysText(windowDays)} took ${took}`;
   }
+  // Older cards may sit in Done: say how many of them count, so "finish 3 more" adds up.
+  const counted =
+    windowDays === undefined
+      ? ""
+      : ` and ${stats.count} finished with a start date in ${lastDaysText(windowDays)}`;
   const more = needMore(stats.count, "average");
-  return `${plural(active.length, "card")} in progress; finish ${more} more to see how long cards take.`;
+  return `${plural(active.length, "card")} in progress${counted}; finish ${more} more to see how long cards take.`;
 }

@@ -7,7 +7,7 @@
  *
  *   - ./items: stories and cards as FlowItems, the two workflows, stageOn, doneOn.
  *   - ./counts: items per stage per day (the CFD), WIP and done.
- *   - ./cycle: cycle days (same day = 1), finished items, summary stats, ageing WIP.
+ *   - ./cycle: cycle days (same day = 1), the window, finished items, summary stats, ageing WIP.
  *   - ./throughput: per day and per ISO week, Little's Law, recent moves, lead time.
  *   - ./stages: time in each stage over a finished item's cycle, and flow efficiency.
  */
@@ -27,12 +27,17 @@ export {
 } from "./items";
 export { dailyCounts, doneOf, wipOf, type DailyCounts, type FlowDay } from "./counts";
 export {
+  CYCLE_WINDOW_DAYS,
   ageingWip,
   cycleDays,
   cycleSummary,
+  cycleWindow,
   finishedItems,
+  inDayRange,
+  lastDaysText,
   type AgeingItem,
   type CycleSummary,
+  type DayRange,
   type FinishedItem,
 } from "./cycle";
 export {

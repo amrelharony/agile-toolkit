@@ -1,9 +1,9 @@
 /**
- * The Capacity Planner's model, pure: how long the sprint is in working
- * days, which plan a new sprint can start from, where the hours go, and the
- * checks on typed numbers. The totals themselves come from
- * lib/sprints/capacity (`planCapacity`), so Sprint Planning shows the same
- * hours to the tenth.
+ * The Capacity Planner's model, pure: which plan a new sprint can start
+ * from, where the hours go, the forecast in words, and the checks on typed
+ * numbers. The sprint's length is `sprintLength` in lib/sprints/cadence, and
+ * the totals come from lib/sprints/capacity (`planCapacity`), so Sprint
+ * Planning shows the same hours to the tenth.
  *
  * The hours model, in the order the deductions are made:
  *
@@ -30,18 +30,16 @@ import type {
 } from "@/lib/stores/workspace-types";
 import {
   capacityPlanIdFor,
-  normalHours,
+  countedPlan,
+  isBlankMember,
+  normalSprintText,
   planCapacity,
-  type PointsForecast,
+  pointsForecast,
+  type ForecastContext,
 } from "@/lib/sprints/capacity";
-import {
-  countWorkingDays,
-  isoDayNumber,
-  isoFromDayNumber,
-  weekdayOf,
-} from "@/lib/sprints/calendar";
-import { cadenceCalendar, type CeremonyCadence } from "@/lib/sprints/cadence";
-import { hasSyntheticDates, sprintsNewestFirst } from "@/lib/sprints/series";
+import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
+import type { SprintLength } from "@/lib/sprints/cadence";
+import { sprintsNewestFirst } from "@/lib/sprints/series";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import type { Validation } from "@/lib/utils/form";
 
@@ -83,68 +81,6 @@ export function isUntouchedConfig(config: CapacityConfig, sprintDays: number): b
 
 /* ── Sprint length ───────────────────────────────────────────────────── */
 
-export interface SprintLength {
-  /** Working days: the team's working weekdays, less team holidays. At least 1. */
-  workingDays: number;
-  /** Working weekdays before the holidays come off. */
-  weekdays: number;
-  /** Team holidays on a working weekday inside the sprint, "YYYY-MM-DD". */
-  holidays: string[];
-  /** From the sprint's own dates, or from the cadence's sprint length. */
-  source: "dates" | "cadence";
-  /** Calendar days from the first day to the last: the sprint's, or the cadence's. */
-  calendarDays: number;
-}
-
-/**
- * How many working days the sprint has. With real dates: the team's working
- * days (the cadence's working week and holidays, lib/sprints/calendar) from
- * the first day up to the last, which is the convention the burndown's
- * working-day axis uses (`sprintWorkingDays`): the last day is the review
- * and retro. Without real dates, the cadence's sprint length scaled to the
- * working week (a 14-day sprint on Monday to Friday is 10 days).
- */
-export function sprintLength(
-  sprint: Pick<Sprint, "startDate" | "endDate"> | undefined,
-  cadence: Pick<CeremonyCadence, "sprintLengthDays" | "workingDays" | "holidays">
-): SprintLength {
-  const calendar = cadenceCalendar(cadence);
-  if (sprint && !hasSyntheticDates(sprint)) {
-    const a = isoDayNumber(sprint.startDate) as number;
-    const b = isoDayNumber(sprint.endDate) as number;
-    if (b > a) {
-      const holidays = calendar.holidays.filter((h) => {
-        const n = isoDayNumber(h);
-        const weekday = weekdayOf(h);
-        return (
-          n !== null &&
-          n >= a &&
-          n < b &&
-          weekday !== null &&
-          calendar.workingDays.includes(weekday)
-        );
-      });
-      return {
-        workingDays: Math.max(1, countWorkingDays(a, b, calendar)),
-        weekdays: countWorkingDays(a, b, { ...calendar, holidays: [] }),
-        holidays,
-        source: "dates",
-        calendarDays: b - a,
-      };
-    }
-  }
-  const days = cadence.sprintLengthDays;
-  const perWeek = calendar.workingDays.length;
-  const working = Math.max(1, Math.round((days * perWeek) / 7));
-  return {
-    workingDays: working,
-    weekdays: working,
-    holidays: [],
-    source: "cadence",
-    calendarDays: days,
-  };
-}
-
 /** "Mon 12 Oct" for a "YYYY-MM-DD" date. */
 export function shortDay(iso: string): string {
   const n = isoDayNumber(iso);
@@ -175,24 +111,6 @@ export function sprintLengthText(length: SprintLength, sprintName?: string): str
 }
 
 /* ── Starting a sprint's plan ────────────────────────────────────────── */
-
-/** A member with nothing typed in: the blank row older plans started with. */
-export function isBlankMember(m: CapacityMember): boolean {
-  return !m.name.trim() && !m.role.trim() && !m.description?.trim();
-}
-
-/**
- * The plan with only the members who count: a blank row is nobody. Older
- * plans started with an unnamed row at 100%, which Sprint Planning counted
- * as a person with full hours while the planner said there was no team;
- * both tools now leave it out of the totals and the forecast. The same
- * object when there is nothing to leave out.
- */
-export function countedPlan<P extends Pick<CapacityPlan, "members" | "config">>(plan: P): P {
-  return plan.members.some(isBlankMember)
-    ? { ...plan, members: plan.members.filter((m) => !isBlankMember(m)) }
-    : plan;
-}
 
 /** Nobody but the example team ("Load an example"): no real people to plan a sprint with. */
 export function isExampleOnly(plan: Pick<CapacityPlan, "members">): boolean {
@@ -429,74 +347,38 @@ export function capacityVerdict(b: HoursBreakdown): string {
 /* ── Points forecast ─────────────────────────────────────────────────── */
 
 /**
- * The team's usual sprint in working days: the cadence's sprint length on
- * its working week, with no holidays. That is what "a normal sprint" means
- * in the forecast, since velocity was earned over sprints of that length.
- */
-export function usualSprintDays(
-  cadence: Pick<CeremonyCadence, "sprintLengthDays" | "workingDays" | "holidays">
-): number {
-  return sprintLength(undefined, cadence).workingDays;
-}
-
-/** A normal sprint's length: the team's usual days, else the plan's own length. */
-const normalDays = (config: Pick<CapacityConfig, "sprintDays">, usualDays?: number) =>
-  typeof usualDays === "number" && Number.isFinite(usualDays) && usualDays > 0
-    ? usualDays
-    : config.sprintDays;
-
-/**
- * How many points the plan's hours are worth: velocity scaled by the
- * plan's hours as a share of a normal sprint, everyone in for the team's
- * usual `usualDays` with no days off. It is `pointsForecast` from
- * lib/sprints/capacity with one difference: that measures "normal" with
- * the plan's own length, and a sprint's plan already has its team holidays
- * taken off that length, so a holiday (or a one-week sprint for a two-week
- * team) shrank both sides and still forecast full velocity. Without
- * `usualDays` it falls back to the plan's length, as `pointsForecast` does.
- * Same rounding: the share to two decimals, the points to whole points.
- */
-export function capacityForecast(
-  plan: Pick<CapacityPlan, "members" | "config"> | undefined,
-  velocity: number | null | undefined,
-  usualDays?: number
-): PointsForecast {
-  if (!plan) return { ratio: null, points: null };
-  const sprintDays = normalDays(plan.config, usualDays);
-  const normal = normalHours({ members: plan.members, config: { ...plan.config, sprintDays } });
-  const ratio = normal > 0 ? planCapacity(plan).totalHours / normal : null;
-  const points =
-    ratio !== null && typeof velocity === "number" && Number.isFinite(velocity) && velocity > 0
-      ? Math.round(velocity * ratio)
-      : null;
-  return { ratio: ratio === null ? null : Math.round(ratio * 100) / 100, points };
-}
-
-/**
- * "Capacity is 90% of a normal sprint (10 working days, everyone in, no
- * days off), so plan about 27 points (velocity 30 × 90%)." Blank rows
- * don't count (`countedPlan`).
+ * "Capacity is 90% of a normal sprint (10 working days, the same people at
+ * their usual availability, no days off), so plan about 27 points (velocity 30
+ * × 90%)." Once the sprints behind the velocity have capacity plans of their
+ * own: "Capacity is 90% of what your last 3 finished sprints had on average
+ * (45 of 50 person-days), so …" (lib/sprints/capacity pointsForecast).
  */
 export function forecastSentence(
   plan: Pick<CapacityPlan, "members" | "config">,
   velocity: number | null,
-  usualDays?: number
+  context: ForecastContext = {}
 ): string {
-  const counted = countedPlan(plan);
-  const { ratio, points } = capacityForecast(counted, velocity, usualDays);
-  if (ratio === null) {
-    return counted.members.length === 0
+  const { ratio, points, personDays, normal } = pointsForecast(plan, velocity, context);
+  if (ratio === null || !normal) {
+    return countedPlan(plan).members.length === 0
       ? "Add the team to see how many points this sprint can take."
       : "These settings leave no working hours: check the focus factor and the ceremony overhead.";
   }
-  const pct = `${Math.round(ratio * 100)}%`;
-  const days = normalDays(plan.config, usualDays);
-  const normal = `a normal sprint (${fmt(days)} working ${days === 1 ? "day" : "days"}, everyone in, no days off)`;
-  if (velocity === null) {
-    return `Capacity is ${pct} of ${normal}. Finish a sprint with points to turn that into a points forecast.`;
-  }
   if (ratio === 0) return "Nobody is available this sprint, so there is no room to plan.";
-  return `Capacity is ${pct} of ${normal}, so plan about ${points ?? 0} ${
+  const pct = `${Math.round(ratio * 100)}%`;
+  const detail =
+    normal.days === null
+      ? `${fmt(personDays ?? 0)} of ${fmt(normal.personDays)} person-days${
+          normal.lastDay ? ", counting the last day" : ""
+        }`
+      : `${fmt(normal.days)} working ${normal.days === 1 ? "day" : "days"}${
+          normal.lastDay ? " counting the last one" : ""
+        }, the same people at their usual availability, no days off`;
+  const share = `Capacity is ${pct} of ${normalSprintText(normal)} (${detail})`;
+  if (velocity === null) {
+    return `${share}. Finish a sprint with points to turn that into a points forecast.`;
+  }
+  return `${share}, so plan about ${points ?? 0} ${
     points === 1 ? "point" : "points"
   } (velocity ${fmt(velocity)} × ${pct}).`;
 }

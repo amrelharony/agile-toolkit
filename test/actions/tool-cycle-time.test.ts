@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
+  HEALTH_DASHBOARD_ID,
   KANBAN_BOARD_ID,
   type KanbanCard,
   type Sprint,
@@ -81,7 +82,9 @@ const at = (n: number) => new Date(`${day(n)}T12:00:00`).toISOString();
 
 type ListResult = {
   found: boolean;
+  range: { from: string | null; to: string };
   count: number;
+  earlier: number;
   average: number | null;
   median: number | null;
   p85: number | null;
@@ -133,7 +136,12 @@ const SPRINT: Sprint = {
 
 describe("tool.cycle_time.list_state", () => {
   beforeEach(() => {
-    useWorkspaceStore.setState({ stories: [], sprints: [], kanbanBoards: [] });
+    useWorkspaceStore.setState({
+      stories: [],
+      sprints: [],
+      kanbanBoards: [],
+      healthDashboards: [],
+    });
   });
 
   it("is a read action with a server handler", () => {
@@ -222,6 +230,32 @@ describe("tool.cycle_time.list_state", () => {
     expect((await list({ sinceDays: 10 })).items.map((i) => i.id)).toEqual(["k", "in"]);
     expect(await list({ sprintId: "nope" })).toEqual({ found: false, reason: "sprint_not_found" });
   });
+
+  it("reads the last 90 days unless asked otherwise, and says what it left out", async () => {
+    // Quick work this quarter, slow work before it.
+    const quick = [1, 2, 3, 4, 5].map((n) => doneStory(`q${n}`, n + 2, n));
+    const slow = [1, 2, 3, 4, 5].map((n) => doneStory(`s${n}`, 140 + n, 100 + n));
+    useWorkspaceStore.setState({ sprints: [SPRINT], stories: [...quick, ...slow] });
+    const now = await list();
+    expect(now).toMatchObject({ count: 5, earlier: 5, p85: 3 });
+    expect(now.range).toEqual({ from: day(89), to: TODAY });
+    const all = await list({ allTime: true });
+    expect(all).toMatchObject({ count: 10, earlier: 0, p85: 41 });
+    expect(all.range).toEqual({ from: null, to: TODAY });
+    // A sprint is read whole, however long ago it was; days asked for win over allTime.
+    expect(await list({ sprintId: "s-1" })).toMatchObject({ count: 10, earlier: 0 });
+    expect(await list({ sinceDays: 3, allTime: true })).toMatchObject({ count: 2, earlier: 8 });
+  });
+
+  it("follows the window the team set on the Team Dashboard", async () => {
+    useWorkspaceStore.setState({
+      stories: [doneStory("near", 6, 5), doneStory("far", 60, 50)],
+      healthDashboards: [{ id: HEALTH_DASHBOARD_ID, cycleWindowDays: 30 }],
+    });
+    const r = await list();
+    expect(r.items.map((i) => i.id)).toEqual(["near"]);
+    expect(r.range.from).toBe(day(29));
+  });
 });
 
 /* ── by_stage ───────────────────────────────────────────────────────── */
@@ -256,6 +290,8 @@ const byStage = (params: Record<string, unknown> = {}) =>
 /**
  * Noon on a day of July 2026, local time: fixed days in a month no time
  * zone changes its clocks in, so elapsed days are whole on any machine.
+ * They leave the default window as time passes, so these reads ask for
+ * `allTime`; the default window has its own tests, on days counted from today.
  */
 const jul = (d: number) => new Date(2026, 6, d, 12).toISOString();
 
@@ -279,7 +315,12 @@ const reviewed = (id: string, progress: number, review: number, done: number): S
 
 describe("tool.cycle_time.by_stage", () => {
   beforeEach(() => {
-    useWorkspaceStore.setState({ stories: [], sprints: [], kanbanBoards: [] });
+    useWorkspaceStore.setState({
+      stories: [],
+      sprints: [],
+      kanbanBoards: [],
+      healthDashboards: [],
+    });
   });
 
   it("is a read action with a server handler", () => {
@@ -292,7 +333,7 @@ describe("tool.cycle_time.by_stage", () => {
     useWorkspaceStore.setState({
       stories: [1, 2, 3, 4, 5].map((n) => reviewed(`s${n}`, n, 2, 20)),
     });
-    const r = await byStage();
+    const r = await byStage({ allTime: true });
     expect(r.count).toBe(5);
     const progress = r.stages.find((s) => s.stage === "in_progress")!;
     expect(r.stages.map((s) => s.stage)).toEqual(["in_progress", "review"]);
@@ -313,17 +354,17 @@ describe("tool.cycle_time.by_stage", () => {
     useWorkspaceStore.setState({
       stories: [1, 2, 3].map((n) => reviewed(`s${n}`, 2, 2, 20 + n)),
     });
-    const plain = await byStage();
+    const plain = await byStage({ allTime: true });
     expect(plain.waiting).toEqual(["review", "done"]);
     expect(plain.flowEfficiency).toMatchObject({ pct: 50, reason: "ok", waitingDays: 6 });
     expect(plain.stages.find((s) => s.stage === "review")!.waiting).toBe(true);
     expect(plain.items[0].efficiency).toBe(50);
     // Nothing marked waiting: all the time is active, so the two can't be told apart.
-    const none = await byStage({ waiting: [] });
+    const none = await byStage({ allTime: true, waiting: [] });
     expect(none.flowEfficiency).toMatchObject({ pct: null, reason: "one_kind" });
     // Below 3 items there's no efficiency to quote.
     useWorkspaceStore.setState({ stories: [reviewed("a", 2, 2, 20)] });
-    expect((await byStage()).flowEfficiency.reason).toBe("not_enough");
+    expect((await byStage({ allTime: true })).flowEfficiency.reason).toBe("not_enough");
   });
 
   it("reads the statuses the person marked on the page, in the browser", async () => {
@@ -336,11 +377,12 @@ describe("tool.cycle_time.by_stage", () => {
         CYCLE_TIME_STORE_KEY,
         JSON.stringify({ state: { waitingStages: ["lunch"] }, version: 1 })
       );
-      const r = await byStage();
+      const r = await byStage({ allTime: true });
       expect(r.waiting).toEqual([]);
       expect(r.flowEfficiency.reason).toBe("one_kind");
       // Statuses passed in win over the page's.
-      expect((await byStage({ waiting: ["review"] })).flowEfficiency.pct).toBe(50);
+      const passed = await byStage({ allTime: true, waiting: ["review"] });
+      expect(passed.flowEfficiency.pct).toBe(50);
       // A blob that can't be read counts as nothing saved: the default.
       window.localStorage.setItem(CYCLE_TIME_STORE_KEY, "{not json");
       expect((await byStage()).waiting).toEqual(["review", "done"]);
@@ -364,7 +406,7 @@ describe("tool.cycle_time.by_stage", () => {
         },
       ],
     });
-    const all = await byStage();
+    const all = await byStage({ allTime: true });
     expect(all.count).toBe(2);
     expect(all.approximate).toBe(1);
     expect((await byStage({ sprintId: "s-1" })).items.map((i) => i.id)).toEqual(["in"]);
@@ -374,6 +416,19 @@ describe("tool.cycle_time.by_stage", () => {
       found: false,
       reason: "sprint_not_found",
     });
+  });
+
+  it("reads the same period as list_state by default, and the whole of a sprint", async () => {
+    const recent = doneStory("recent", 5, 3);
+    const before = doneStory("before", 130, 120);
+    useWorkspaceStore.setState({ sprints: [SPRINT], stories: [recent, before] });
+    expect((await byStage()).items.map((i) => i.id)).toEqual(["recent"]);
+    expect((await byStage({ allTime: true })).count).toBe(2);
+    expect((await byStage({ sprintId: "s-1" })).count).toBe(2);
+    useWorkspaceStore.setState({
+      healthDashboards: [{ id: HEALTH_DASHBOARD_ID, cycleWindowDays: 150 }],
+    });
+    expect((await byStage()).count).toBe(2);
   });
 
   it("refuses a status it doesn't know", () => {

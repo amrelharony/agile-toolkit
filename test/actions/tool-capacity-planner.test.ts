@@ -168,6 +168,56 @@ describe("tool.capacity_planner per sprint", () => {
     });
   });
 
+  it("forecasts as the page does: the team's own availability, its usual sprint, past plans", async () => {
+    const list = registry.get("tool.capacity_planner.list_state")!;
+    const read = async () => list.handler({ sprintId: "s1" }, ctx());
+    const at80 = { ...member, availability: 80 };
+    const base = plan({ id: SPRINT_PLAN, sprintId: "s1", members: [at80] });
+    // Sprint 0 was two working weeks. Nine days (a holiday) for someone
+    // always at 80%: 90% of usual, not 72%.
+    useWorkspaceStore
+      .getState()
+      .upsertCapacityPlan({ ...base, config: { ...base.config, sprintDays: 9 } });
+    const usual = (await read()) as { totalEffectiveHours: number; normalHours: number };
+    expect(usual).toMatchObject({
+      normalFrom: "usual_sprint",
+      personDays: 7.2,
+      normalPersonDays: 8,
+      capacityRatio: 0.9,
+      suggestedPoints: 18,
+    });
+    expect(usual.totalEffectiveHours / usual.normalHours).toBeCloseTo(0.9, 2);
+    // Sprint 0 earned the 20 points with a plan of its own: two people for its 10 days.
+    useWorkspaceStore.getState().upsertCapacityPlan(
+      plan({
+        id: "capacity-planner:sprint:s0",
+        sprintId: "s0",
+        members: [at80, { ...at80, id: "m2", name: "Bob" }],
+      })
+    );
+    const past = (await read()) as { totalEffectiveHours: number; normalHours: number };
+    expect(past).toMatchObject({
+      normalFrom: "past_sprints",
+      personDays: 7.2,
+      normalPersonDays: 16,
+      countedDays: 9,
+      note: null,
+      capacityRatio: 0.45,
+      suggestedPoints: 9,
+    });
+    // At this plan's hours a day, so the two compare.
+    expect(past.totalEffectiveHours / past.normalHours).toBeCloseTo(0.45, 2);
+    // The general plan's length is no sprint's: the note says which was counted.
+    useWorkspaceStore
+      .getState()
+      .upsertCapacityPlan(plan({ members: [member], config: { ...base.config, sprintDays: 15 } }));
+    expect(await list.handler({}, ctx())).toMatchObject({
+      countedDays: 10,
+      config: { sprintDays: 15 },
+      note: "The plan has 15 working days, but your last finished sprint had 10, so the forecast counts 10.",
+    });
+  });
+
   it("adds members and patches config on the sprint's plan, creating it with its sprintId", async () => {
     await registry
       .get("tool.capacity_planner.add_member")!

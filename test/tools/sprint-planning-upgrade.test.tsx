@@ -343,9 +343,31 @@ describe("capacity forecast", () => {
       "s2"
     );
     holiday.config.sprintDays = 9;
-    expect(readCapacity([holiday], "s2", 30, 10)).toMatchObject({ ratio: 0.9, points: 27 });
+    expect(readCapacity([holiday], "s2", 30, { usualDays: 10 })).toMatchObject({
+      ratio: 0.9,
+      points: 27,
+    });
     // Measured with its own 9 days, the holiday dropped out.
     expect(readCapacity([holiday], "s2", 30)).toMatchObject({ ratio: 1, points: 30 });
+  });
+
+  it("measures against the sprints behind the velocity once each has a plan", () => {
+    const past = plan("capacity-planner:sprint:s1", [{ availability: 80, daysOff: 0 }], "s1");
+    const next = plan("capacity-planner:sprint:s2", [{ availability: 80, daysOff: 1 }], "s2");
+    const read = readCapacity([past, next], "s2", 30, { velocitySprintIds: ["s1"] });
+    expect(read).toMatchObject({ ratio: 0.9, points: 27, normal: { from: "past", sprints: 1 } });
+    expect(forecastText(read, 30)).toBe(
+      "Capacity is 90% of what your last finished sprint had (7.2 of 8 person-days), so plan about 27 points (velocity 30 × 90%)."
+    );
+    // Ann's 80% counts by itself here: nothing to explain.
+    expect(read.hint).toBeNull();
+    // A team that is always at 80% plans its whole velocity.
+    const steady = plan("capacity-planner:sprint:s2", [{ availability: 80, daysOff: 0 }], "s2");
+    expect(readCapacity([steady], "s2", 30, { usualDays: 10 })).toMatchObject({
+      ratio: 1,
+      points: 30,
+      hint: expect.stringMatching(/enter that as days off/),
+    });
   });
 
   it("counts a blank row as nobody", () => {
@@ -357,11 +379,14 @@ describe("capacity forecast", () => {
       availability: 100,
       daysOff: 0,
     };
-    const read = readCapacity([legacy], "s2", 30, 10);
+    const read = readCapacity([legacy], "s2", 30, { usualDays: 10 });
     expect(read).toMatchObject({ people: 0, hours: null, ratio: null, points: null });
     expect(forecastText(read, 30)).toMatch(/^The capacity plan has nobody in it yet/);
     legacy.members.push({ id: "m1", name: "Ann", role: "Dev", availability: 100, daysOff: 0 });
-    expect(readCapacity([legacy], "s2", 30, 10)).toMatchObject({ people: 1, hours: 57.6 });
+    expect(readCapacity([legacy], "s2", 30, { usualDays: 10 })).toMatchObject({
+      people: 1,
+      hours: 57.6,
+    });
   });
 });
 
@@ -470,6 +495,21 @@ describe("Markdown", () => {
     expect(md).toContain("**Goal:** Pay \\| fast");
     expect(md).toContain("**Team capacity:** 103.7 hours (90% of a normal sprint)");
     expect(md).toContain("**Suggested commitment:** about 27 points");
+    expect(
+      planToMarkdown({
+        sprint: S2,
+        stories: [],
+        capacityHours: 103.7,
+        targetPoints: null,
+        averageVelocity: 30,
+        capacityRatio: 0.9,
+        capacityNormal: { from: "past", personDays: 20, sprints: 3, days: null },
+        capacityDays: 18,
+      })
+      // A share of person-days, not of the hours: past plans can have had other settings.
+    ).toContain(
+      "**Team capacity:** 103.7 hours; 18 person-days, 90% of what your last 3 finished sprints had on average (20)"
+    );
     expect(md).toContain("| Story | Points | Status | Owner | Ready |");
     expect(md).toContain("| Pay with a saved card | 8 | todo |  | Ready |");
     expect(md).toContain("| Receipts | 2 | done |  |  |");
@@ -504,6 +544,22 @@ describe("Sprint Planning page", () => {
     expect(container.querySelector('[data-field="capacity-hours"]')?.textContent).toBe("103.7 h");
     expect(screen.getByText(/2 people, from Sprint 2's plan/)).toBeInTheDocument();
     expect(screen.getByLabelText("Commit to")).toHaveAttribute("placeholder", "27");
+  });
+
+  it("says what a lower availability does to the forecast, on the page and in the export", () => {
+    const { container } = renderPlanning();
+    const hint = () => container.querySelector('[data-field="forecast-hint"]')?.textContent;
+    // Everyone at 100%: nothing to explain.
+    expect(hint()).toBeUndefined();
+    act(() =>
+      useWorkspaceStore.setState({
+        capacityPlans: [
+          plan("capacity-planner:sprint:s2", [{ availability: 60, daysOff: 0 }], "s2"),
+        ],
+      })
+    );
+    expect(hint()).toMatch(/enter that as days off/);
+    expect(screen.getByTestId("export-markdown").textContent).toContain(hint());
   });
 
   it("carries the left-over stories over with their status, and Undo sends them back", () => {

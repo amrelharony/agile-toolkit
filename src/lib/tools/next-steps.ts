@@ -17,7 +17,12 @@
 import type { Sprint, Story, Workspace } from "@/lib/stores/workspace-types";
 import { isExampleId } from "@/lib/utils/example-id";
 import { edgeStatus, isOverdue, validEdges } from "@/lib/dependencies/edges";
-import { findCapacityPlan, pointsForecast } from "@/lib/sprints/capacity";
+import {
+  findCapacityPlan,
+  forecastContext,
+  normalSprintText,
+  pointsForecast,
+} from "@/lib/sprints/capacity";
 import { velocity } from "@/lib/sprints/metrics";
 import { carryOver } from "@/lib/sprints/progress";
 import { JIRA_SOURCE_TOOL } from "@/lib/jira/csv-export";
@@ -55,9 +60,19 @@ import { burnSeries, burnStatus, openUnpointed } from "@/lib/sprints/burn";
 import { predictability } from "@/lib/sprints/metrics";
 import { sprintTrends } from "@/lib/sprints/trends";
 import { hasSyntheticDates } from "@/lib/sprints/series";
-import { addDays, ageingWip, cardItems, cycleSummary, finishedItems, storyItems } from "@/lib/flow";
+import {
+  addDays,
+  ageingWip,
+  cardItems,
+  cycleSummary,
+  cycleWindow,
+  finishedItems,
+  lastDaysText,
+  storyItems,
+} from "@/lib/flow";
 import { bottleneck, orderedStages } from "@/lib/value-stream/summary";
 import { dashboardKpis } from "@/lib/health-dashboard/kpis";
+import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
 import { kpiReading } from "@/lib/health-dashboard/verdict";
 import { HEALTH_DASHBOARD_ID } from "@/lib/stores/workspace-types";
 import { DORA_DOC_ID } from "@/lib/dora/samples";
@@ -1104,19 +1119,25 @@ const RULES: Record<string, NextStepRule<object>> = {
   }),
 
   "cumulative-flow": rule({
-    select: (ws) => ({ stories: ws.stories, boards: ws.kanbanBoards }),
-    steps: ({ stories, boards }) => {
+    select: (ws) => ({
+      stories: ws.stories,
+      boards: ws.kanbanBoards,
+      dashboards: ws.healthDashboards,
+    }),
+    steps: ({ stories, boards, dashboards }) => {
       const board = (boards ?? []).find((b) => b.id === FLOW_BOARD_ID);
-      const finished = finishedItems([
-        ...storyItems(stories ?? []),
-        ...cardItems(board?.cards ?? []),
-      ]);
+      // Counted over the window Cycle Time opens on, so the spread is there on arrival.
+      const windowDays = cycleWindowDaysOf(dashboards);
+      const finished = finishedItems(
+        [...storyItems(stories ?? []), ...cardItems(board?.cards ?? [])],
+        cycleWindow(todayIso(), windowDays)
+      );
       return finished.length >= MIN_SAMPLE.distribution
         ? [
             {
               id: "cfd-cycle-time",
               label: "See how long items take to finish in Cycle Time",
-              detail: `${plural(finished.length, "item")} finished on the boards. Little's Law gives an average; Cycle Time gives the spread.`,
+              detail: `${plural(finished.length, "item")} finished on the boards in ${lastDaysText(windowDays)}. Little's Law gives an average; Cycle Time gives the spread.`,
               href: "/cycle-time",
             },
           ]
@@ -1125,18 +1146,24 @@ const RULES: Record<string, NextStepRule<object>> = {
   }),
 
   "cycle-time": rule({
-    select: (ws) => ({ stories: ws.stories, boards: ws.kanbanBoards }),
-    steps: ({ stories, boards }) => {
+    select: (ws) => ({
+      stories: ws.stories,
+      boards: ws.kanbanBoards,
+      dashboards: ws.healthDashboards,
+    }),
+    steps: ({ stories, boards, dashboards }) => {
       const board = (boards ?? []).find((b) => b.id === FLOW_BOARD_ID);
       const items = [...storyItems(stories ?? []), ...cardItems(board?.cards ?? [])];
-      const finished = finishedItems(items);
+      // The window the page opens on, so the P85 here is the one it shows.
+      const windowDays = cycleWindowDaysOf(dashboards);
+      const finished = finishedItems(items, cycleWindow(todayIso(), windowDays));
       if (finished.length < MIN_SAMPLE.distribution) {
         return [
           {
             id: "cycle-time-move-work",
             label: "Move work to Done on the board to see cycle times",
             // "On your boards": the page's example never counts, so say whose items these are.
-            detail: `On your boards, ${plural(finished.length, "item")} finished with a start date; a spread needs ${MIN_SAMPLE.distribution}.`,
+            detail: `On your boards, ${plural(finished.length, "item")} finished with a start date in ${lastDaysText(windowDays)}; a spread needs ${MIN_SAMPLE.distribution}.`,
             href: "/kanban",
           },
         ];
@@ -1148,7 +1175,7 @@ const RULES: Record<string, NextStepRule<object>> = {
             {
               id: "cycle-time-ageing",
               label: `Talk through the ${plural(old.length, "oldest item")} at the Daily Scrum`,
-              detail: `${old.length === 1 ? "It is" : "They are"} already older than 85% of finished work took (${p85} days).`,
+              detail: `${old.length === 1 ? "It is" : "They are"} already older than 85% of the work finished in ${lastDaysText(windowDays)} took (${p85} days).`,
               href: "/standup",
             },
           ]
@@ -1387,20 +1414,36 @@ const RULES: Record<string, NextStepRule<object>> = {
   }),
 
   "capacity-planner": rule({
-    select: (ws) => ({ sprints: ws.sprints, plans: ws.capacityPlans }),
-    steps: ({ sprints, plans }) => {
+    select: (ws) => ({
+      sprints: ws.sprints,
+      plans: ws.capacityPlans,
+      cadences: ws.ceremonyCadences,
+    }),
+    steps: ({ sprints, plans, cadences }) => {
       const sprint = focusSprint(sprints);
       if (!sprint) return [];
       const found = findCapacityPlan(plans, sprint.id);
       if (!found?.perSprint || real(found.plan.members).length === 0) return [];
-      const { ratio, points } = pointsForecast(found.plan, velocity(completed(sprints)).average);
+      // The page's own forecast: the same velocity, usual sprint and past plans.
+      const { average, sprintIds } = velocity(completed(sprints));
+      const { ratio, points, normal } = pointsForecast(
+        found.plan,
+        average,
+        forecastContext({
+          plans,
+          sprints,
+          sprintId: sprint.id,
+          cadence: normalizeCadence(selectCadenceDoc({ ceremonyCadences: cadences })),
+          velocitySprintIds: sprintIds,
+        })
+      );
       return [
         {
           id: "capacity-plan-sprint",
           label: "Plan the sprint with this capacity",
           detail:
             ratio !== null && points !== null
-              ? `Capacity is ${Math.round(ratio * 100)}% of a normal sprint, so plan about ${plural(points, "point")} in ${sprint.name}.`
+              ? `Capacity is ${Math.round(ratio * 100)}% of ${normalSprintText(normal)}, so plan about ${plural(points, "point")} in ${sprint.name}.`
               : `${sprint.name} has its own capacity plan. Use it to size the commitment.`,
           href: sprintHref("/sprint-planning", sprint.id),
         },
@@ -1762,8 +1805,9 @@ const RULES: Record<string, NextStepRule<object>> = {
       stories: ws.stories,
       boards: ws.kanbanBoards,
       dods: ws.definitionsOfDone,
+      dashboards: ws.healthDashboards,
     }),
-    steps: ({ sprints, stories, boards, dods }) => {
+    steps: ({ sprints, stories, boards, dods, dashboards }) => {
       const sprint = activeSprint(sprints);
       if (!sprint) {
         // No sprint running: the Flow board is the one in use.
@@ -1778,12 +1822,14 @@ const RULES: Record<string, NextStepRule<object>> = {
             href: "/impediments",
           });
         }
-        const finished = cycleStats(cards).count;
+        // Counted over the window Cycle Time opens on, so the spread is there on arrival.
+        const windowDays = cycleWindowDaysOf(dashboards);
+        const finished = cycleStats(cards, cycleWindow(todayIso(), windowDays)).count;
         if (finished >= MIN_SAMPLE.distribution) {
           steps.push({
             id: "kanban-cycle-time",
             label: "See how long cards take in Cycle Time",
-            detail: `${plural(finished, "finished card")} ${finished === 1 ? "has" : "have"} start and finish dates: enough for a cycle-time spread.`,
+            detail: `${plural(finished, "card")} with a start date finished in ${lastDaysText(windowDays)}: enough for a cycle-time spread.`,
             href: "/cycle-time",
           });
         }

@@ -27,7 +27,6 @@ import { HEALTH_DASHBOARD_ACTIONS } from "@/lib/history/event-actions";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HealthDashboardConfig } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { todayIso } from "@/lib/sprints/series";
 import { undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
 import {
@@ -41,6 +40,7 @@ import {
 } from "@/lib/health-dashboard/settings";
 import { dashboardKpis, overallHealth, type HealthKpi } from "@/lib/health-dashboard/kpis";
 import { healthVerdict } from "@/lib/health-dashboard/verdict";
+import { useToday } from "../health-check/use-today";
 import { FullInsightsPanel } from "./components/full-insights-panel";
 import { KpiCard } from "./components/kpi-card";
 import { TrafficCircle } from "./components/kpi-indicators";
@@ -100,7 +100,8 @@ export function HealthDashboardClient() {
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
   const signals = useCrossToolSignals();
-  const [today] = useState(() => todayIso());
+  // Follows the clock, as Cycle Time does, so both count work finished after midnight.
+  const today = useToday();
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<DashboardExample | null>(null);
   const preview = example !== null;

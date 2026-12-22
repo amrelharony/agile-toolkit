@@ -89,9 +89,17 @@ describe("averages", () => {
       sprint({ id: "open", status: "active" }),
     ]);
     expect(completed.map((s) => s.id)).toEqual(["a", "b", "c"]);
-    expect(averageVelocity(completed)).toEqual({ average: 24, count: 3 });
-    expect(averageVelocity(completed, "c")).toEqual({ average: 22, count: 2 });
-    expect(averageVelocity([])).toEqual({ average: null, count: 0 });
+    expect(averageVelocity(completed)).toEqual({
+      average: 24,
+      count: 3,
+      sprintIds: ["a", "b", "c"],
+    });
+    expect(averageVelocity(completed, "c")).toEqual({
+      average: 22,
+      count: 2,
+      sprintIds: ["a", "b"],
+    });
+    expect(averageVelocity([])).toEqual({ average: null, count: 0, sprintIds: [] });
   });
 
   it("feed the Velocity and Release Planner cards", () => {

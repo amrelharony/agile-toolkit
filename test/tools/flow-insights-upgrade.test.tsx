@@ -405,6 +405,14 @@ describe("the read", () => {
     );
   });
 
+  it("names the one period there is, not “the last 1 sprints”", async () => {
+    const stories = ["a", "b", "c", "d", "e"].map((id) => done(id, 3));
+    seed({ sprints: [sprint(3)], stories });
+    renderPage();
+    expect(await screen.findByText("Over the last sprint, this board only")).toBeInTheDocument();
+    expect(screen.getByText("Over the last sprint")).toBeInTheDocument();
+  });
+
   it("draws a bar per sprint, newest first, each saying its split", async () => {
     seed();
     renderPage();

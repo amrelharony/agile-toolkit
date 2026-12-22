@@ -398,6 +398,10 @@ function FlowInsightsBody() {
 
   const windows = board === "sprint" ? SPRINT_WINDOWS : WEEK_WINDOWS;
   const unitWord = board === "sprint" ? "sprints" : "weeks";
+  const overWindow =
+    x.periods.length === 1
+      ? `Over the last ${board === "sprint" ? "sprint" : "week"}`
+      : `Over the last ${x.periods.length} ${unitWord}`;
   const perPeriod = x.periods.length > 0 ? x.totals.finished / x.periods.length : null;
   const latestStability = [...x.stability.rows].reverse().find((r) => r.pct !== null);
 
@@ -462,12 +466,16 @@ function FlowInsightsBody() {
         <Tile
           term={`Finished per ${board === "sprint" ? "sprint" : "week"}`}
           value={perPeriod === null ? "—" : String(Math.round(perPeriod * 10) / 10)}
-          note={`Over the last ${x.periods.length} ${unitWord}`}
+          note={overWindow}
         />
         <Tile
           term="Cycle time P85"
           value={x.cycleP85 === null ? "—" : `${x.cycleP85} ${x.cycleP85 === 1 ? "day" : "days"}`}
-          note={x.cycleP85 === null ? `Shows from ${MIN_SAMPLE.distribution} finished` : undefined}
+          note={
+            x.cycleP85 === null
+              ? `Shows from ${MIN_SAMPLE.distribution} finished`
+              : `${overWindow}, this board only`
+          }
           href="/cycle-time"
           linkLabel="Cycle Time"
         />

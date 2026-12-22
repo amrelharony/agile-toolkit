@@ -9,7 +9,14 @@
  */
 
 import type { KanbanCard, KanbanColumnChange, KanbanColumnId } from "@/lib/stores/workspace-types";
-import { cycleDays, cycleSummary } from "@/lib/flow/cycle";
+import {
+  CYCLE_WINDOW_DAYS,
+  cycleDays,
+  cycleSummary,
+  inDayRange,
+  type DayRange,
+} from "@/lib/flow/cycle";
+import { isExampleId } from "@/lib/utils/example-id";
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -101,11 +108,31 @@ export interface CycleStats {
 export const finishedCards = (cards: readonly KanbanCard[]) =>
   cards.filter((c) => c.column === "done");
 
-/** The cycle time of the cards in Done, by lib/flow cycleSummary (Cycle Time's own numbers). */
-export function cycleStats(cards: readonly KanbanCard[]): CycleStats {
+/**
+ * The cycle time of the cards in Done, by lib/flow cycleSummary (Cycle Time's
+ * own numbers), optionally only those finished in `range`: pass the team's
+ * `cycleWindow` to quote the P85 Cycle Time and the Team Dashboard do.
+ */
+export function cycleStats(cards: readonly KanbanCard[], range: DayRange = {}): CycleStats {
   const days = finishedCards(cards)
+    .filter((c) => inDayRange(c.completedAt, range))
     .map(cycleTimeDays)
     .filter((d): d is number => d !== null);
   const { count, average, spread, p85 } = cycleSummary(days);
   return { count, average, spread, p85 };
+}
+
+/**
+ * The days the Flow board's cycle time reads: the team's window
+ * (`cycleWindowDaysOf`). The example board keeps at least the usual window,
+ * since a team's shorter one would empty the figures it is there to show;
+ * Cycle Time's example does the same.
+ */
+export function boardWindowDays(
+  cards: readonly Pick<KanbanCard, "id">[],
+  teamDays: number
+): number {
+  return cards.length > 0 && cards.every((c) => isExampleId(c.id))
+    ? Math.max(teamDays, CYCLE_WINDOW_DAYS)
+    : teamDays;
 }

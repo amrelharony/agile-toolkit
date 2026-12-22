@@ -155,7 +155,13 @@ beforeEach(() => {
   dismissUndoToasts();
   toastSpy.mockReset();
   logs.length = 0;
-  useWorkspaceStore.setState({ stories: [], sprints: [], kanbanBoards: [], impediments: [] });
+  useWorkspaceStore.setState({
+    stories: [],
+    sprints: [],
+    kanbanBoards: [],
+    impediments: [],
+    healthDashboards: [],
+  });
   useCycleTimeStore.setState({ items: [], targetPct: 85, sleTargetDays: null });
 });
 
@@ -513,7 +519,9 @@ describe("Cycle Time page", () => {
     expect(screen.getByText(/No finished work yet/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(
-      screen.getByText(/85% of items finish within 10 days \(16 finished\)/, { selector: "p" })
+      screen.getByText(/85% of items finish within 10 days \(16 finished in the last 90 days\)/, {
+        selector: "p",
+      })
     ).toBeInTheDocument();
     expect(useCycleTimeStore.getState().items).toEqual([]);
     expect(useWorkspaceStore.getState().kanbanBoards).toEqual([]);

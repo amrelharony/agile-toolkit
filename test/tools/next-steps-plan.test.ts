@@ -143,6 +143,25 @@ describe("capacity-planner", () => {
     ]);
   });
 
+  it("quotes the page's forecast: the past sprint's length, then its plan", () => {
+    const holiday = plan("capacity-planner:sprint:s2");
+    holiday.members[0].availability = 80;
+    holiday.config.sprintDays = 8;
+    const sprints = [sprint({ id: "s0", status: "completed", pointsCompleted: 24 }), sprint()];
+    const detail = (capacityPlans: CapacityPlan[]) =>
+      steps("capacity-planner", { sprints, capacityPlans })[0].detail;
+    // Always at 80%, one team holiday: 8 of the 9 days Monday-to-Friday dates
+    // give, so 9 of 10 with the last day.
+    expect(detail([holiday])).toBe(
+      "Capacity is 90% of a normal sprint, so plan about 22 points in Sprint 2."
+    );
+    // Its own plan says 10 days, at 100%: 7.2 of 10 person-days.
+    const past = { ...plan("capacity-planner:sprint:s0"), sprintId: "s0" };
+    expect(detail([holiday, past])).toBe(
+      "Capacity is 72% of what your last finished sprint had, so plan about 17 points in Sprint 2."
+    );
+  });
+
   it("stays quiet on the general plan alone", () => {
     expect(
       ids("capacity-planner", {

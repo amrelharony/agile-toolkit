@@ -23,9 +23,9 @@ import { isExampleId } from "@/lib/utils/example-id";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
+import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { sprintsNewestFirst } from "@/lib/sprints/series";
-import { usualSprintDays } from "@/app/(tools)/capacity-planner/model";
 import { PlanningBoard } from "./board";
 import { buildExample, type PlanningExample } from "./example";
 import { createExampleStore, exampleWriter, liveWriter } from "./writer";
@@ -73,8 +73,6 @@ export function SprintPlanning() {
     [allImpediments]
   );
   const [cadence] = useCeremonyCadence();
-  // "A normal sprint" for the capacity forecast: the team's usual length.
-  const usualDays = useMemo(() => usualSprintDays(cadence), [cadence]);
   const { log } = useHistoryLogger(TOOL_ID);
   const router = useRouter();
   const [creating, setCreating] = useState(false);
@@ -100,7 +98,6 @@ export function SprintPlanning() {
       <>
         <ExamplePlan
           example={example}
-          usualDays={usualDays}
           onExit={() => setExample(null)}
           onStart={() => setCreating(true)}
         />
@@ -149,7 +146,7 @@ export function SprintPlanning() {
           stories,
           backlogItems,
           capacityPlans,
-          usualDays,
+          cadence,
           retroBoards,
           impediments,
           kanbanBoards,
@@ -172,12 +169,10 @@ export function SprintPlanning() {
  */
 function ExamplePlan({
   example,
-  usualDays,
   onExit,
   onStart,
 }: {
   example: PlanningExample;
-  usualDays: number;
   onExit: () => void;
   onStart: () => void;
 }) {
@@ -204,7 +199,8 @@ function ExamplePlan({
           stories,
           backlogItems: NO_ITEMS,
           capacityPlans: example.capacityPlans,
-          usualDays,
+          // The example team's own two-week sprints, whatever the user's are.
+          cadence: DEFAULT_CADENCE,
           retroBoards,
           impediments: example.impediments,
         }}

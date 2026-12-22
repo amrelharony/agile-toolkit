@@ -18,6 +18,7 @@ import { BlurInput } from "@/components/shared/blur-fields";
 import { DataTable, type DataTableColumn } from "@/components/shared/data-table";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { useStableOrder } from "@/hooks/use-stable-order";
+import { inDayRange, type DayRange } from "@/lib/flow";
 import type { CycleSource, WorkItem } from "../types";
 import { SOURCE_LABEL, typedDays } from "../helpers";
 import { ITEM_NAME_MAX, editDateError } from "../form";
@@ -32,6 +33,8 @@ export interface ItemRow {
   days: number | null;
   /** The typed item, for editing; absent for a board item. */
   typed?: WorkItem;
+  /** Finished outside the period shown: still listed to edit, but in no figure. */
+  outside?: boolean;
 }
 
 /** A typed item's date, edited in place: committed on blur, refused with a message when wrong. */
@@ -125,6 +128,9 @@ function TitleCell({
       <Badge variant="outline" className="border-border text-xs text-sub">
         Typed
       </Badge>
+      {row.outside && (
+        <span className="text-xs text-sub">Finished outside this period, so not counted</span>
+      )}
     </span>
   );
 }
@@ -229,8 +235,12 @@ export function WorkItemsTable({
   );
 }
 
-/** The typed items as rows, each with its cycle time (null while a date is missing). */
-export function typedItemRows(items: readonly WorkItem[]): ItemRow[] {
+/**
+ * The typed items as rows, each with its cycle time (null while a date is
+ * missing). All of them, since this table is the only place to edit one:
+ * those finished outside `range` say so.
+ */
+export function typedItemRows(items: readonly WorkItem[], range: DayRange = {}): ItemRow[] {
   return items.map((i) => ({
     key: `typed:${i.id}`,
     source: "typed",
@@ -239,5 +249,6 @@ export function typedItemRows(items: readonly WorkItem[]): ItemRow[] {
     doneOn: i.endDate,
     days: typedDays(i),
     typed: i,
+    outside: typedDays(i) !== null && !inDayRange(i.endDate, range),
   }));
 }

@@ -66,7 +66,7 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Move work to Done on the Sprint or Flow board: each story or card with a start shows here. With nothing yet, click Load an example (not saved).",
       "For work tracked elsewhere, fill in Item, Started and Finished under Type an item and click Add item; edit or delete it in Finished items.",
-      "Pick what counts with the Include chips, then read the sentence at the top: your SLE and how many items in progress are older than it.",
+      "Pick what counts with Include and Finished in (from Team Dashboard's days), then read the top sentence: your SLE and how many items in progress are older.",
       "Read the tiles: Average from 3 finished items; Median (50th %ile), 85th percentile and Spread (std dev) from 5.",
       "In Analysis, Histogram shows the spread and By completion date plots each finish. On the SLE tab, set Stated at and Target (days) to see how many made it, or click Use the workflow's SLE to copy Kanban's.",
       "Check Ageing work in progress: items in progress or in review, oldest first, tinted once older than the 85th percentile. On a Blocked one, Send to… then Impediment raises it.",
@@ -78,7 +78,7 @@ export const GUIDES: ToolGuide[] = [
       "Commit using the 85th percentile; the average hides the slow items.",
       "A card dropped straight into Done has no start, so no cycle time.",
       "Advanced analysis adds confidence ranges from 5 items, change points from 8 and a weekly trend from 6 weeks with a finish.",
-      "Clear typed items asks first and offers Undo.",
+      "Clear typed items offers Undo.",
       "Time in each status is elapsed time between moves, so a same-day item adds up to under a day. A move back to Backlog, To do or Ready restarts the cycle; typed and older items are left out.",
     ],
     scales: [
@@ -174,7 +174,7 @@ export const GUIDES: ToolGuide[] = [
       "Predictability is the share of the latest pointed sprints (6 by default) that delivered 90–110% of their commitment. It needs 3. Unpointed sprints are left out, and the card says how many.",
       "Team health uses the latest saved health check, never the unsaved draft.",
       "A standup blocker already raised as an impediment counts under impediments, not twice.",
-      "Cycle time P85 needs 5 stories or cards with a start date finished in its window.",
+      "Cycle time P85 needs 5 stories or cards with a start date finished in its window. Cycle Time and Kanban start from it too, so new days change them as well.",
       "Use the limits to choose what to talk about, not to judge or rank teams.",
     ],
     scales: [

@@ -21,16 +21,23 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { generateCycleTimePrompts } from "@/lib/ai-prompts/cycle-time";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { fmt } from "@/lib/charts/chart-text";
-import { STAGE_LABEL, cleanStageIds, type StageId } from "@/lib/flow";
+import {
+  CYCLE_WINDOW_DAYS,
+  STAGE_LABEL,
+  cleanStageIds,
+  lastDaysText,
+  type StageId,
+} from "@/lib/flow";
+import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CYCLE_TIME_ACTIONS } from "@/lib/history/event-actions";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_BOARD_ID, type KanbanCard, type Story } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
-import { todayIso } from "@/lib/sprints/series";
 import { parseNumber } from "@/lib/utils/form";
 import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { cn } from "@/lib/utils";
+import { useToday } from "../health-check/use-today";
 import { useCycleTimeStore } from "./use-cycle-time-store";
 import { SLE_PERCENTILES, type CycleSource, type SlePercentile, type WorkItem } from "./types";
 import { SLE_TARGET_DAYS, workflowSle } from "./workflow-sle";
@@ -42,11 +49,17 @@ import {
   boardStages,
   cycleStats,
   histogram,
+  periodOptions,
+  periodRange,
   rowsFrom,
+  rowsIn,
   scatterPoints,
   sleDays,
+  trendNeedsLongerPeriod,
   typedRows,
+  weeklyMeans,
   withinTarget,
+  type CyclePeriod,
 } from "./helpers";
 import { analyseCycleTimes, trendSentence } from "./analysis";
 import { cycleTimeVerdict, daysOrDash } from "./verdict";
@@ -99,6 +112,8 @@ function onScreen(name: string, value: string): HTMLElement | undefined {
  * stories (Sprint board) and cards (Flow board) are read live from their
  * start and done times through lib/flow, with items typed by hand as the
  * fallback; every source counts days the same way (a same-day item is 1).
+ * The figures read one period, which starts as the team's cycle time window
+ * (the Team Dashboard's setting), so both pages quote the same P85.
  * The scatter runs by completion date, the ageing view flags work in
  * progress already older than the 85th percentile, Time in each status
  * reads the boards' recorded moves (with the flow efficiency once the
@@ -128,14 +143,19 @@ export function CycleTimeClient() {
   } = useCycleTimeStore();
   const { log } = useHistoryLogger(TOOL_ID);
   const announce = useAnnounce();
-  const [today] = useState(() => todayIso());
+  // Follows the clock: work finished after midnight counts on a page left open.
+  const today = useToday();
   const [sources, setSources] = useState<ReadonlySet<CycleSource>>(() => new Set(ALL_SOURCES));
+  const teamDays = useWorkspaceStore((s) => cycleWindowDaysOf(s.healthDashboards));
+  // The period picked on this visit; until then the page follows the team's window.
+  const [picked, setPicked] = useState<CyclePeriod | null>(null);
   // The example lives here only: nothing in it reaches the boards or the store.
   const [example, setExample] = useState<CycleTimeExample | null>(null);
   const preview = example !== null;
   const resetSnapshot = useRef<WorkItem[]>([]);
   const addRef = useRef<HTMLDivElement>(null);
   const pctId = useId();
+  const periodId = useId();
   const [targetDraft, setTargetDraft] = useState<string | null>(null);
   const [targetError, setTargetError] = useState<string | null>(null);
 
@@ -145,6 +165,11 @@ export function CycleTimeClient() {
   // The example marks its own waiting statuses; toggling them changes only its copy.
   const waiting = example?.waiting ?? waitingStages;
 
+  // The example has its own seven weeks: a team's shorter window mustn't cut it.
+  const defaultPeriod = preview ? CYCLE_WINDOW_DAYS : teamDays;
+  const period = picked ?? defaultPeriod;
+  const range = useMemo(() => periodRange(period, today), [period, today]);
+
   const allRows = useMemo(
     () => [
       ...boardRows(boardStories, boardCards, { includeExamples: preview }),
@@ -152,7 +177,14 @@ export function CycleTimeClient() {
     ],
     [boardStories, boardCards, typedItems, preview]
   );
-  const rows = useMemo(() => rowsFrom(allRows, sources), [allRows, sources]);
+  const periodRows = useMemo(() => rowsIn(allRows, range), [allRows, range]);
+  const rows = useMemo(() => rowsFrom(periodRows, sources), [periodRows, sources]);
+  // The same sources over all time: what a longer period would add.
+  const everRows = useMemo(() => rowsFrom(allRows, sources), [allRows, sources]);
+  const read = {
+    period,
+    earlier: everRows.filter((r) => range.from && r.doneOn < range.from).length,
+  };
   const stats = useMemo(() => cycleStats(rows), [rows]);
   const p85 = stats.distributionQuoted ? stats.summary.p85 : null;
   const allAgeing = useMemo(
@@ -161,14 +193,15 @@ export function CycleTimeClient() {
   );
   const ageing = useMemo(() => allAgeing.filter((a) => sources.has(a.kind)), [allAgeing, sources]);
   const stages = useMemo(
-    () => boardStages(boardStories, boardCards, sources, waiting, { includeExamples: preview }),
-    [boardStories, boardCards, sources, waiting, preview]
+    () =>
+      boardStages(boardStories, boardCards, sources, waiting, { includeExamples: preview, range }),
+    [boardStories, boardCards, sources, waiting, preview, range]
   );
   const typedShown = rows.filter((r) => r.source === "typed").length;
   const showStages = rows.length > typedShown || stages.approximate > 0;
   const sle = { pct: targetPct, days: sleDays(rows, targetPct) };
   const analysis = useMemo(() => analyseCycleTimes(rows), [rows]);
-  const verdict = cycleTimeVerdict(stats, ageing, sle);
+  const verdict = cycleTimeVerdict(stats, ageing, sle, read);
   const quoted = {
     median: stats.distributionQuoted ? stats.summary.median : null,
     p85,
@@ -176,10 +209,10 @@ export function CycleTimeClient() {
   };
   const tableRows: ItemRow[] = [
     ...rows.filter((r) => r.source !== "typed").map((r) => ({ key: `${r.source}:${r.id}`, ...r })),
-    ...(sources.has("typed") ? typedItemRows(typedItems) : []),
+    ...(sources.has("typed") ? typedItemRows(typedItems, range) : []),
   ];
   const counts = Object.fromEntries(
-    ALL_SOURCES.map((s) => [s, allRows.filter((r) => r.source === s).length])
+    ALL_SOURCES.map((s) => [s, periodRows.filter((r) => r.source === s).length])
   ) as Record<CycleSource, number>;
   const markdown = cycleTimeToMarkdown({
     today,
@@ -188,11 +221,19 @@ export function CycleTimeClient() {
     stats,
     ageing,
     sle,
+    read,
     ...(showStages ? { stages } : {}),
   });
-  // From every source, not the ones picked: switching the only source with
-  // data off mustn't swap the page for the first-run state, chips and all.
+  // From every source and period, not the ones picked: switching the only
+  // source with data off mustn't swap the page for the first-run state, chips
+  // and all, and nor must a quiet quarter.
   const empty = allRows.length === 0 && typedItems.length === 0 && allAgeing.length === 0;
+
+  // A period picked in the example is the example's, not the next page's.
+  const showExample = (next: CycleTimeExample | null) => {
+    setPicked(null);
+    setExample(next);
+  };
 
   /* ── Typed items: the store, or the example's copy while it shows ─── */
 
@@ -321,6 +362,7 @@ export function CycleTimeClient() {
     () => ({
       toolName: "Cycle Time Tracker",
       prompts: generateCycleTimePrompts({
+        period: period === "all" ? null : lastDaysText(period),
         items: rows.map((r) => ({
           name: r.title,
           startDate: r.startedOn,
@@ -328,16 +370,17 @@ export function CycleTimeClient() {
           cycleTimeDays: r.days,
           description: SOURCE_LABEL[r.source],
         })),
+        // Quoted from the same counts as the tiles above.
         stats: {
-          mean: stats.summary.average ?? 0,
-          median: stats.summary.median ?? 0,
-          p85: stats.summary.p85 ?? 0,
-          p95: stats.summary.p95 ?? 0,
-          stdDev: stats.summary.spread ?? 0,
+          mean: stats.averageQuoted ? stats.summary.average : null,
+          median: stats.distributionQuoted ? stats.summary.median : null,
+          p85: stats.distributionQuoted ? stats.summary.p85 : null,
+          p95: stats.distributionQuoted ? stats.summary.p95 : null,
+          stdDev: stats.distributionQuoted ? stats.summary.spread : null,
         },
       }),
     }),
-    [rows, stats]
+    [rows, stats, period]
   );
 
   if (!hydrated) {
@@ -363,7 +406,7 @@ export function CycleTimeClient() {
       <div className="space-y-6">
         {preview && (
           <div>
-            <ExampleNotice onClear={() => setExample(null)} />
+            <ExampleNotice onClear={() => showExample(null)} />
             <p className="-mt-2 text-xs text-sub">
               Example: seven weeks of a team&apos;s Flow board and two items typed by hand, with
               Review marked as a status where work waits. Nothing in it is saved, and your own
@@ -375,7 +418,7 @@ export function CycleTimeClient() {
         {empty ? (
           <EmptyState
             icon={Clock}
-            action={<LoadExampleButton onLoad={() => setExample(buildExample(today))} />}
+            action={<LoadExampleButton onLoad={() => showExample(buildExample(today))} />}
           >
             No finished work yet. Stories and cards that reach Done on the{" "}
             <Link href="/kanban" className="font-medium text-accent hover:underline">
@@ -389,7 +432,7 @@ export function CycleTimeClient() {
               {verdict}
             </p>
 
-            <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
               <div>
                 <p id={`${pctId}-sources`} className="mb-1 text-xs font-medium text-sub">
                   Include
@@ -422,7 +465,27 @@ export function CycleTimeClient() {
                   ))}
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div>
+                <label htmlFor={periodId} className="mb-1 block text-xs font-medium text-sub">
+                  Finished in
+                </label>
+                <select
+                  id={periodId}
+                  value={String(period)}
+                  aria-describedby={preview ? undefined : `${periodId}-note`}
+                  onChange={(e) =>
+                    setPicked(e.target.value === "all" ? "all" : Number(e.target.value))
+                  }
+                  className="flex h-9 rounded-md border border-input bg-background px-3 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+                >
+                  {periodOptions(defaultPeriod, period).map((p) => (
+                    <option key={p} value={String(p)}>
+                      {p === "all" ? "Any time" : `The last ${dayCount(p)}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
                 <AiPromptGenerator config={promptConfig} />
                 <ExportButton
                   filename="cycle-time"
@@ -439,6 +502,7 @@ export function CycleTimeClient() {
                     ]),
                   }}
                   jsonData={{
+                    period: { days: period === "all" ? null : period, ...range },
                     items: rows,
                     summary: stats.summary,
                     percentiles: stats.percentiles,
@@ -452,6 +516,26 @@ export function CycleTimeClient() {
                   }}
                 />
               </div>
+              {!preview && (
+                <p
+                  id={`${periodId}-note`}
+                  className="basis-full text-xs text-sub"
+                  data-field="period-note"
+                >
+                  {period === teamDays && `The same ${dayCount(teamDays)} as `}
+                  <Link
+                    href="/health-dashboard"
+                    className="font-medium text-accent hover:underline"
+                  >
+                    Team Dashboard
+                  </Link>
+                  {period !== teamDays
+                    ? ` reads ${lastDaysText(teamDays)}, so its figures can differ.`
+                    : typedShown > 0
+                      ? ", which leaves typed items out."
+                      : "."}
+                </p>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -692,7 +776,9 @@ export function CycleTimeClient() {
                 <p className="mb-3 text-xs text-sub">
                   {p85 !== null
                     ? `In progress or in review, oldest first. Tinted: older than the 85th percentile (${p85} days), so likely to miss it.`
-                    : `In progress or in review, oldest first. Ages are checked against the 85th percentile once ${MIN_SAMPLE.distribution} items have finished.`}
+                    : `In progress or in review, oldest first. Ages are checked against the 85th percentile once ${MIN_SAMPLE.distribution} items have finished${
+                        period === "all" ? "" : ` in ${lastDaysText(period)}`
+                      }.`}
                 </p>
                 <AgeingTable items={ageing} sleDays={p85} preview={preview} />
               </SectionCard>
@@ -751,6 +837,11 @@ export function CycleTimeClient() {
                   <h3 className="text-sm font-semibold text-text">Weekly trend</h3>
                   {analysis.trend ? (
                     <p className="text-sm text-text">{trendSentence(analysis.trend)}</p>
+                  ) : trendNeedsLongerPeriod(period, weeklyMeans(everRows).length) ? (
+                    <p className="text-sm text-sub" data-field="trend-needs">
+                      A trend test needs {MIN_SAMPLE.trend} weeks with a finish, and this period has{" "}
+                      {analysis.weeks}: pick a longer one.
+                    </p>
                   ) : (
                     <NotEnoughData
                       have={analysis.weeks}

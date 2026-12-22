@@ -32,9 +32,18 @@ import { carryOver } from "@/lib/sprints/progress";
 import { evaluateItemIn } from "@/lib/prioritization/methods";
 import { decidedOrder } from "@/lib/prioritization/rank";
 import { sprintsNewestFirst } from "@/lib/sprints/series";
-import { findCapacityPlan, planCapacity } from "@/lib/sprints/capacity";
+import {
+  countedPlan,
+  findCapacityPlan,
+  forecastHint,
+  normalSprintText,
+  planCapacity,
+  pointsForecast,
+  type ForecastContext,
+  type NormalSprint,
+} from "@/lib/sprints/capacity";
 import { hasExampleItems, isExampleId } from "@/components/tool-frame/example-data";
-import { capacityForecast, countedPlan, isExampleOnly } from "@/app/(tools)/capacity-planner/model";
+import { isExampleOnly } from "@/app/(tools)/capacity-planner/model";
 import { listAnd } from "@/lib/charts/chart-text";
 import { storyNotes } from "@/lib/stories/fields";
 import { parseNumber, type Validation } from "@/lib/utils/form";
@@ -281,10 +290,16 @@ export interface CapacityRead {
   /** Effective hours, or null when there is no plan with people in it. */
   hours: number | null;
   people: number;
-  /** This sprint's hours as a share of a normal sprint. */
+  /** This sprint's capacity as a share of a normal sprint. */
   ratio: number | null;
+  /** What `ratio` is a share of (lib/sprints/capacity); null without a ratio. */
+  normal: NormalSprint | null;
+  /** This sprint's person-days, which `ratio` compares with `normal`'s; null without a ratio. */
+  personDays: number | null;
   /** Velocity scaled by that share; null without both. */
   points: number | null;
+  /** What the forecast makes of the plan's length and availability, when that can be misread. */
+  hint: string | null;
   /** The plan still holds example members (Capacity Planner's "Load an example"). */
   example: boolean;
 }
@@ -293,9 +308,11 @@ export interface CapacityRead {
  * The capacity side of the plan: the sprint's capacity plan (or the general
  * one every team had before plans were per sprint) and the points it
  * suggests, recent velocity scaled by how much of a normal sprint the team
- * has (the Capacity Planner's `capacityForecast`, so both tools say the
- * same). A normal sprint is the team's usual `usualDays`, so a holiday or a
- * short sprint lowers the suggestion. The counting is the planner's too: a
+ * has (`pointsForecast` in lib/sprints/capacity, as the Capacity Planner
+ * reads it, so both tools say the same). A normal sprint is what the sprints
+ * behind the velocity had, when each has a capacity plan, else the same
+ * people over the team's usual sprint, so days off, a holiday, a short
+ * sprint or someone away lower the suggestion. The counting is the planner's too: a
  * blank row is nobody, and a plan holding only the example team ("Load an
  * example") doesn't plan a real sprint: a sprint's own is passed over for
  * the general plan, and an example-only general plan counts as none.
@@ -304,21 +321,26 @@ export function readCapacity(
   plans: readonly CapacityPlan[] | undefined,
   sprintId: string,
   velocity: number | null,
-  usualDays?: number
+  context: ForecastContext = {}
 ): CapacityRead {
   const usable = isExampleId(sprintId) ? plans : plans?.filter((p) => !isExampleOnly(p));
   const found = findCapacityPlan(usable, sprintId);
   const plan = found?.plan;
   const counted = plan ? countedPlan(plan) : undefined;
   const people = counted?.members.length ?? 0;
-  const forecast = capacityForecast(counted, velocity, usualDays);
+  // Which plan was read is known here: an example-only one was passed over.
+  const measured = { plans, ...context, general: found?.perSprint === false };
+  const forecast = pointsForecast(counted, velocity, measured);
   return {
     plan,
     perSprint: found?.perSprint ?? false,
     hours: counted && people > 0 ? planCapacity(counted).totalHours : null,
     people,
     ratio: forecast.ratio,
+    normal: forecast.normal,
+    personDays: forecast.personDays,
     points: forecast.points,
+    hint: forecastHint(counted, velocity, measured),
     example: hasExampleItems(plan?.members),
   };
 }
@@ -352,7 +374,13 @@ export function forecastText(read: CapacityRead, velocity: number | null): strin
   if (velocity === null) {
     return `Capacity is ${pct(read.ratio)} of a normal sprint, but no finished sprint has points yet, so there's no velocity to scale. Type the points to commit to.`;
   }
-  return `Capacity is ${pct(read.ratio)} of a normal sprint, so plan about ${pointsCount(
+  return `Capacity is ${pct(read.ratio)} of ${normalSprintText(read.normal)}${
+    read.normal?.from === "past"
+      ? ` (${fmt(read.personDays ?? 0)} of ${fmt(read.normal.personDays)} person-days${
+          read.normal.lastDay ? ", counting the last day" : ""
+        })`
+      : ""
+  }, so plan about ${pointsCount(
     read.points ?? 0
   )} (velocity ${fmt(velocity)} × ${pct(read.ratio)}).`;
 }

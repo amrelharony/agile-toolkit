@@ -22,14 +22,21 @@
  * days with the start and the finish both counted, so a same-day item took
  * 1 day. Percentiles are nearest rank (lib/sprints/metrics percentile).
  * The page's typed items stay on the device that typed them.
+ *
+ * list_state and by_stage read the period the page opens on: the team's
+ * cycle time window (the Team Dashboard's setting, 90 days unless changed),
+ * or the whole of a sprint when one is named.
  */
 
 import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities } from "../server-store";
+import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
 import {
+  HEALTH_DASHBOARD_ID,
   KANBAN_BOARD_ID,
+  type HealthDashboardConfig,
   type KanbanBoard,
   type Sprint,
   type Story,
@@ -41,10 +48,10 @@ import { todayIso } from "@/lib/sprints/series";
 import {
   DEFAULT_WAITING,
   STAGE_ORDER,
-  addDays,
   ageingWip,
   cardItems,
   cycleSummary,
+  cycleWindow,
   finishedItems,
   itemEfficiency,
   stageBreakdown,
@@ -57,6 +64,7 @@ import {
 const KIND_STORY = "workspace:story";
 const KIND_SPRINT = "workspace:sprint";
 const KIND_KANBAN = "workspace:kanbanBoard";
+const KIND_DASHBOARD = "workspace:healthDashboard";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const round1OrNull = (n: number | null) => (n === null ? null : round1(n));
@@ -110,6 +118,8 @@ interface BoardData {
   stories: Story[];
   sprints: Sprint[];
   board: KanbanBoard | null;
+  /** The team's cycle time window in days (the Team Dashboard's setting). */
+  windowDays: number;
 }
 
 const browserData = async (): Promise<BoardData> => {
@@ -118,16 +128,23 @@ const browserData = async (): Promise<BoardData> => {
     stories: s.stories ?? [],
     sprints: s.sprints ?? [],
     board: (s.kanbanBoards ?? []).find((b) => b.id === KANBAN_BOARD_ID) ?? null,
+    windowDays: cycleWindowDaysOf(s.healthDashboards),
   };
 };
 
 const serverData = async (userId: string): Promise<BoardData> => {
-  const [stories, sprints, board] = await Promise.all([
+  const [stories, sprints, board, dashboard] = await Promise.all([
     serverListEntities<Story>(userId, KIND_STORY),
     serverListEntities<Sprint>(userId, KIND_SPRINT),
     serverGetEntity<KanbanBoard>(userId, KIND_KANBAN, KANBAN_BOARD_ID),
+    serverGetEntity<HealthDashboardConfig>(userId, KIND_DASHBOARD, HEALTH_DASHBOARD_ID),
   ]);
-  return { stories, sprints, board: board ?? null };
+  return {
+    stories,
+    sprints,
+    board: board ?? null,
+    windowDays: cycleWindowDaysOf(dashboard ? [dashboard] : []),
+  };
 };
 
 const ListParams = z.object({
@@ -145,8 +162,24 @@ const ListParams = z.object({
     .min(1)
     .max(365)
     .optional()
-    .describe("Only items finished in the last N days, today included (default: all)."),
+    .describe(
+      "Only items finished in the last N days, today included. Default: the team's cycle time window, as the page opens (the Team Dashboard's setting, 90 days unless changed); with sprintId, every item of the sprint."
+    ),
+  allTime: z
+    .boolean()
+    .optional()
+    .describe("True for every finished item, whenever it finished. sinceDays wins over it."),
 });
+
+/** The days a read covers: the ones asked for, else a whole sprint, else the team's window. */
+function readRange(
+  { sinceDays, allTime, sprintId }: z.infer<typeof ListParams>,
+  windowDays: number,
+  today: string
+): { from?: string; to: string } {
+  if (sinceDays) return cycleWindow(today, sinceDays);
+  return allTime || sprintId ? { to: today } : cycleWindow(today, windowDays);
+}
 
 function listState(data: BoardData, params: z.infer<typeof ListParams>, today: string) {
   const source = params.source ?? "all";
@@ -157,10 +190,9 @@ function listState(data: BoardData, params: z.infer<typeof ListParams>, today: s
     source === "flow" ? [] : storyItems(data.stories, sprint ? { sprint } : {});
   const cards: FlowItem[] = source === "sprint" || sprint ? [] : cardItems(data.board?.cards ?? []);
   const items = [...stories, ...cards];
-  const from = params.sinceDays
-    ? (addDays(today, -(params.sinceDays - 1)) ?? undefined)
-    : undefined;
-  const finished = finishedItems(items, { from, to: today });
+  const range = readRange(params, data.windowDays, today);
+  const finished = finishedItems(items, range);
+  const earlier = range.from ? finishedItems(items, { to: today }).length - finished.length : 0;
   const summary = cycleSummary(finished.map((f) => f.days));
   const average = enoughData(summary.count, "average");
   const distribution = enoughData(summary.count, "distribution");
@@ -170,8 +202,9 @@ function listState(data: BoardData, params: z.infer<typeof ListParams>, today: s
     found: true as const,
     source,
     sprintId: sprint?.id ?? null,
-    range: { from: from ?? null, to: today },
+    range: { from: range.from ?? null, to: range.to },
     count: summary.count,
+    earlier,
     average: average ? round1OrNull(summary.average) : null,
     median: distribution ? summary.median : null,
     p85,
@@ -211,7 +244,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Cycle time as the page shows it, read live from the boards' start and done times: finished stories (Sprint board) and Flow-board cards in Done, in whole local days with the start and the finish both counted (a same-day item is 1). Params: source? 'sprint' | 'flow' | 'all' (default), sprintId? (that sprint's stories only), sinceDays? 1–365 (finished in the last N days). Returns {found: true, source, sprintId, range {from | null, to}, count, average (null below 3 items), median, p85, p95, spread (null below 5), sleDays (= p85: 85% finish within it), minForAverage, minForPercentiles, items: {id, title, source 'sprint' | 'flow', startedOn, doneOn, days}[] (the latest 50 finished, newest first), ageing: {id, title, source, stage 'in_progress' | 'review', startedOn, ageDays (the start day is 1), overP85 (null until p85 is quoted), blocked, owner?}[] (work in progress, oldest first)} or {found: false, reason: 'sprint_not_found'}. An item dropped straight into Done has no cycle time. The page's typed items stay on the device that typed them.",
+    "Cycle time as the page shows it, read live from the boards' start and done times: finished stories (Sprint board) and Flow-board cards in Done, in whole local days with the start and the finish both counted (a same-day item is 1). Params: source? 'sprint' | 'flow' | 'all' (default), sprintId? (that sprint's stories only), sinceDays? 1–365 (finished in the last N days; default: the period the page opens on, the Team Dashboard's cycle time window, 90 days unless the team changed it, or the whole sprint with sprintId), allTime? true for every finished item. Say the period with the number: another one gives another P85. Returns {found: true, source, sprintId, range {from | null, to}, count, earlier (items finished before the range, left out), average (null below 3 items), median, p85, p95, spread (null below 5), sleDays (= p85: 85% finish within it), minForAverage, minForPercentiles, items: {id, title, source 'sprint' | 'flow', startedOn, doneOn, days}[] (the latest 50 finished, newest first), ageing: {id, title, source, stage 'in_progress' | 'review', startedOn, ageDays (the start day is 1), overP85 (null until p85 is quoted), blocked, owner?}[] (work in progress, oldest first)} or {found: false, reason: 'sprint_not_found'}. An item dropped straight into Done has no cycle time. The page's typed items stay on the device that typed them.",
   paramsSchema: ListParams,
   handler: async (params) => listState(await browserData(), params, todayIso()),
   mcpHandler: async (params, ctx) => listState(await serverData(ctx.userId), params, todayIso()),
@@ -269,16 +302,14 @@ function byStage(
     ...(source === "flow" ? [] : storyItems(data.stories, sprint ? { sprint } : {})),
     ...(source === "sprint" || sprint ? [] : cardItems(data.board?.cards ?? [])),
   ];
-  const from = params.sinceDays
-    ? (addDays(today, -(params.sinceDays - 1)) ?? undefined)
-    : undefined;
-  const b = stageBreakdown(items, { waiting: params.waiting ?? defaultWaiting, from, to: today });
+  const range = readRange(params, data.windowDays, today);
+  const b = stageBreakdown(items, { waiting: params.waiting ?? defaultWaiting, ...range });
   const waiting = new Set<string>(b.waiting);
   return {
     found: true as const,
     source,
     sprintId: sprint?.id ?? null,
-    range: { from: from ?? null, to: today },
+    range: { from: range.from ?? null, to: range.to },
     count: b.items.length,
     approximate: b.approximate,
     waiting: b.waiting,
@@ -327,7 +358,7 @@ registry.register({
   name: "by_stage",
   category: "read",
   description:
-    "Cycle time by stage, as the Cycle Time page's Time in each status reads it: for finished stories (Sprint board) and Flow-board cards whose moves were recorded, the elapsed time spent in each status from the start of work to Done (days with a fraction, so a same-day item adds up to less than a day; cycleDays keeps the page's whole-day count). Params: source? 'sprint' | 'flow' | 'all' (default), sprintId? (that sprint's stories only), sinceDays? 1–365 (finished in the last N days), waiting? stage ids counted as waiting ('backlog' | 'todo' | 'ready' | 'in_progress' | 'review' | 'done'; default: in the browser the page's marking, else review and done; only in_progress, review and done hold time, since a move to backlog, todo or ready restarts the cycle). Returns {found: true, source, sprintId, range {from | null, to}, count (items read), approximate (finished items with no recorded moves, left out), waiting, totalDays, stages: {stage, label, items, median, p85 (days; null below 5 items), totalDays, share (% of all the time), waiting}[] in board order, flowEfficiency {pct (active time %; null unless reason 'ok'), activeDays, waitingDays, reason 'ok' | 'not_enough' (below 3 items) | 'one_kind' (all the time is in active statuses, or all in waiting ones: mark a waiting one)}, minForPercentiles, minForEfficiency, items: {id, title, source, startedOn, doneOn, cycleDays, elapsedDays, stages {stage, days}[], efficiency (% active, null with no time)}[] (the latest 50, newest first)} or {found: false, reason: 'sprint_not_found'}. Read-only.",
+    "Cycle time by stage, as the Cycle Time page's Time in each status reads it: for finished stories (Sprint board) and Flow-board cards whose moves were recorded, the elapsed time spent in each status from the start of work to Done (days with a fraction, so a same-day item adds up to less than a day; cycleDays keeps the page's whole-day count). Params: source? 'sprint' | 'flow' | 'all' (default), sprintId? (that sprint's stories only), sinceDays? 1–365 (finished in the last N days; default: the Team Dashboard's cycle time window, 90 days unless changed, or the whole sprint with sprintId), allTime? true for every finished item, waiting? stage ids counted as waiting ('backlog' | 'todo' | 'ready' | 'in_progress' | 'review' | 'done'; default: in the browser the page's marking, else review and done; only in_progress, review and done hold time, since a move to backlog, todo or ready restarts the cycle). Returns {found: true, source, sprintId, range {from | null, to}, count (items read), approximate (finished items with no recorded moves, left out), waiting, totalDays, stages: {stage, label, items, median, p85 (days; null below 5 items), totalDays, share (% of all the time), waiting}[] in board order, flowEfficiency {pct (active time %; null unless reason 'ok'), activeDays, waitingDays, reason 'ok' | 'not_enough' (below 3 items) | 'one_kind' (all the time is in active statuses, or all in waiting ones: mark a waiting one)}, minForPercentiles, minForEfficiency, items: {id, title, source, startedOn, doneOn, cycleDays, elapsedDays, stages {stage, days}[], efficiency (% active, null with no time)}[] (the latest 50, newest first)} or {found: false, reason: 'sprint_not_found'}. Read-only.",
   paramsSchema: ByStageParams,
   // In the browser, the statuses the person marked on the page, so Amr's answer is the page's.
   handler: async (params) =>

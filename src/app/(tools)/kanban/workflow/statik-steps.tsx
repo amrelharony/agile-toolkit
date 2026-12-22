@@ -26,9 +26,14 @@ import {
   BOARD_NAME,
 } from "@/lib/kanban/workflow";
 import { STATIK_CREDIT, STATIK_STEPS, statikProgress } from "@/lib/kanban/statik";
+import { boardWindowDays } from "@/lib/kanban/flow";
+import { lastDaysText } from "@/lib/flow/cycle";
 import type { FlowItem } from "@/lib/flow/types";
+import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { KANBAN_ACTIONS } from "@/lib/history/event-actions";
 import { cn } from "@/lib/utils";
+import { useToday } from "../../health-check/use-today";
 import { EMPTY_CADENCE, validateCadence, type CadenceDraft, type CadenceValues } from "./form";
 import { NoteField, SELECT_CLASS, TextField } from "./fields";
 import type { WorkflowController } from "./use-workflow";
@@ -164,7 +169,10 @@ export function StatikSteps({
 
 /** Step 3: what the board already delivers, read live (never typed). */
 function Delivered({ board, items }: { board: WorkflowBoard; items: readonly FlowItem[] }) {
-  const d = deliveryToday(items);
+  const teamDays = useWorkspaceStore((s) => cycleWindowDaysOf(s.healthDashboards));
+  const windowDays = boardWindowDays(items, teamDays);
+  const today = useToday();
+  const d = deliveryToday(items, today, windowDays);
   // The "From the …" line sits beside the list, not in it: a <dl> holds only dt/dd groups.
   return (
     <div className="space-y-2 rounded-lg border border-border bg-surface p-3 text-sm">
@@ -179,8 +187,8 @@ function Delivered({ board, items }: { board: WorkflowBoard; items: readonly Flo
           <dt className="text-xs text-sub">85% finish within</dt>
           <dd className="font-data text-text">
             {d.p85 === null
-              ? `Needs 5 finished items (${d.timed} so far)`
-              : `${d.p85} ${d.p85 === 1 ? "day" : "days"}`}
+              ? `Needs 5 finished with a start date in ${lastDaysText(windowDays)} (${d.timed} so far)`
+              : `${d.p85} ${d.p85 === 1 ? "day" : "days"} (${lastDaysText(windowDays)})`}
           </dd>
         </div>
         <div>

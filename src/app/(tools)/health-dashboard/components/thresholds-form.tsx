@@ -48,7 +48,7 @@ const WINDOW_LABEL: Record<HealthWindowKey, { label: string; hint: string }> = {
   },
   cycleWindowDays: {
     label: "Days of finished work for cycle time",
-    hint: `Stories and cards finished in this many days; default ${DEFAULT_WINDOWS.cycleWindowDays}.`,
+    hint: `Stories and cards finished in this many days; default ${DEFAULT_WINDOWS.cycleWindowDays}. Cycle Time and Kanban read the same days.`,
   },
 };
 

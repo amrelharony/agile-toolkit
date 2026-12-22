@@ -44,9 +44,7 @@ vi.mock("@/lib/sprints/use-ceremony-cadence", async () => {
 
 import { CapacityPlannerClient } from "@/app/(tools)/capacity-planner/capacity-planner-client";
 import {
-  capacityForecast,
   capacityVerdict,
-  countedPlan,
   validateMember,
   validateNumber,
   emptyPlan,
@@ -58,14 +56,18 @@ import {
   lastPlanFor,
   planAsIs,
   planFromSource,
-  sprintLength,
   sprintLengthText,
-  usualSprintDays,
 } from "@/app/(tools)/capacity-planner/model";
+import {
+  forecastHint,
+  capacityPlanIdFor,
+  countedPlan,
+  pointsForecast,
+} from "@/lib/sprints/capacity";
 import { nameChange } from "@/app/(tools)/capacity-planner/member-row";
 import { buildExampleMembers } from "@/app/(tools)/capacity-planner/example";
 import { toMarkdown } from "@/app/(tools)/capacity-planner/markdown";
-import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
+import { DEFAULT_CADENCE, sprintLength, usualSprintDays } from "@/lib/sprints/cadence";
 
 const GENERAL = "capacity-planner:current";
 const S2_PLAN = "capacity-planner:sprint:s2";
@@ -305,7 +307,7 @@ describe("points forecast and typed numbers", () => {
       config: config({ ceremonyOverhead: 10 }),
     };
     expect(forecastSentence(p, 30)).toBe(
-      "Capacity is 90% of a normal sprint (10 working days, everyone in, no days off), so plan about 27 points (velocity 30 × 90%)."
+      "Capacity is 90% of a normal sprint (10 working days, the same people at their usual availability, no days off), so plan about 27 points (velocity 30 × 90%)."
     );
     expect(forecastSentence(p, null)).toMatch(/^Capacity is 90% .*Finish a sprint with points/);
     expect(forecastSentence({ members: [], config: config() }, 30)).toBe(
@@ -372,24 +374,21 @@ describe("a normal sprint is the team's usual one", () => {
   });
 
   it("lowers the forecast for a holiday or a short sprint", () => {
+    const usual = { usualDays: 10 };
     // Sprint 2 with a team holiday: 9 of the usual 10 days.
-    expect(capacityForecast(two(9), 30, 10)).toEqual({ ratio: 0.9, points: 27 });
+    expect(pointsForecast(two(9), 30, usual)).toMatchObject({ ratio: 0.9, points: 27 });
     // Measured with its own length, the holiday vanished from the ratio.
-    expect(capacityForecast(two(9), 30)).toEqual({ ratio: 1, points: 30 });
+    expect(pointsForecast(two(9), 30)).toMatchObject({ ratio: 1, points: 30 });
     // A one-week sprint for a two-week team; a long one scales up.
-    expect(capacityForecast(two(5), 30, 10)).toEqual({ ratio: 0.5, points: 15 });
-    expect(capacityForecast(two(15), 30, 10)).toEqual({ ratio: 1.5, points: 45 });
+    expect(pointsForecast(two(5), 30, usual)).toMatchObject({ ratio: 0.5, points: 15 });
+    expect(pointsForecast(two(15), 30, usual)).toMatchObject({ ratio: 1.5, points: 45 });
     // No usable usual length falls back to the plan's own.
-    expect(capacityForecast(two(9), 30, 0)).toEqual({ ratio: 1, points: 30 });
-    expect(capacityForecast(two(9), 30, Number.NaN)).toEqual({ ratio: 1, points: 30 });
-    expect(capacityForecast(undefined, 30, 10)).toEqual({ ratio: null, points: null });
-    expect(capacityForecast({ members: [], config: config() }, 30, 10)).toEqual({
-      ratio: null,
-      points: null,
-    });
-    expect(capacityForecast(two(9), null, 10)).toEqual({ ratio: 0.9, points: null });
-    expect(forecastSentence(two(9), 30, 10)).toBe(
-      "Capacity is 90% of a normal sprint (10 working days, everyone in, no days off), so plan about 27 points (velocity 30 × 90%)."
+    for (const usualDays of [0, Number.NaN]) {
+      expect(pointsForecast(two(9), 30, { usualDays })).toMatchObject({ ratio: 1, points: 30 });
+    }
+    expect(pointsForecast(two(9), null, usual)).toMatchObject({ ratio: 0.9, points: null });
+    expect(forecastSentence(two(9), 30, usual)).toBe(
+      "Capacity is 90% of a normal sprint (10 working days, the same people at their usual availability, no days off), so plan about 27 points (velocity 30 × 90%)."
     );
   });
 
@@ -399,7 +398,7 @@ describe("a normal sprint is the team's usual one", () => {
     expect(countedPlan(withBlank).members.map((m) => m.id)).toEqual(["a"]);
     const noBlank = { members: [member("a", "Ann")], config: config() };
     expect(countedPlan(noBlank)).toBe(noBlank);
-    expect(forecastSentence({ members: [blank], config: config() }, 30, 10)).toBe(
+    expect(forecastSentence({ members: [blank], config: config() }, 30, { usualDays: 10 })).toBe(
       "Add the team to see how many points this sprint can take."
     );
     expect(isExampleOnly({ members: buildExampleMembers() })).toBe(true);
@@ -474,7 +473,7 @@ describe("Markdown", () => {
     expect(md).toMatch(/^# Sprint Capacity — 18 Oct 2026\n\n\*\*For:\*\* Sprint 2\n/);
     expect(md).toContain("**Total capacity:** 191.5 hours across 5 members");
     expect(md).toContain("days off take the most, 64 hours.");
-    expect(md).toContain("**Points forecast:** Capacity is 70% of a normal sprint");
+    expect(md).toContain("**Points forecast:** Capacity is 82% of a normal sprint");
     expect(md).toContain("| Full time (5 × 10 days × 8 h) | 400 |");
     expect(md).toContain("| Other interruptions (20% of what's left; focus factor 0.8) | −47.9 |");
     expect(md).toContain("| **Capacity** | **191.5** |");
@@ -488,7 +487,7 @@ describe("Markdown", () => {
         config: config({ sprintDays: 9, pointsCommitted: "99" }),
         sprintName: "Sprint 2",
         velocity: 30,
-        usualDays: 10,
+        forecast: { usualDays: 10 },
         committed: "",
       },
       new Date(2026, 9, 18)
@@ -738,7 +737,7 @@ describe("one plan per sprint", () => {
     });
     const { container } = render(<CapacityPlannerClient />);
     expect(container.querySelector('[data-field="forecast"]')?.textContent).toBe(
-      "Capacity is 90% of a normal sprint (10 working days, everyone in, no days off), so plan about 27 points (velocity 30 × 90%)."
+      "Capacity is 90% of a normal sprint (10 working days, the same people at their usual availability, no days off), so plan about 27 points (velocity 30 × 90%)."
     );
   });
 });
@@ -815,9 +814,13 @@ describe("the plan in view", () => {
     expect(
       screen.getByText(/applies to the hours left after the Scrum events/)
     ).toBeInTheDocument();
-    // 78.4 of a normal 108.8 hours is 72%; velocity 30 → 22 points.
+    // Ann and Bob, both at 80%, are off a day each: 14.4 of their usual 16
+    // person-days. Velocity 30 was earned at 80%, so that isn't taken off again.
     expect(container.querySelector('[data-field="forecast"]')?.textContent).toBe(
-      "Capacity is 72% of a normal sprint (10 working days, everyone in, no days off), so plan about 22 points (velocity 30 × 72%)."
+      "Capacity is 90% of a normal sprint (10 working days, the same people at their usual availability, no days off), so plan about 27 points (velocity 30 × 90%)."
+    );
+    expect(container.querySelector('[data-field="forecast-hint"]')?.textContent).toMatch(
+      /in less than usual this sprint, enter that as days off/
     );
     // The interruptions line names what it takes: 1 − the focus factor.
     expect(
@@ -828,6 +831,70 @@ describe("the plan in view", () => {
     expect(screen.getByRole("link", { name: /Plan Sprint 2 in Sprint Planning/ })).toHaveAttribute(
       "href",
       "/sprint-planning?sprint=s2"
+    );
+  });
+
+  it("forecasts from what the last sprint had, once it has a plan of its own", () => {
+    // Sprint 1 earned its 30 points with Ann at 80% and Bob in throughout.
+    useWorkspaceStore.setState({
+      capacityPlans: [
+        {
+          id: capacityPlanIdFor("s1"),
+          sprintId: "s1",
+          members: [member("m1", "Ann", 80), member("m2", "Bob")],
+          config: config(),
+        },
+        {
+          id: S2_PLAN,
+          sprintId: "s2",
+          members: [member("m1", "Ann", 40), member("m2", "Bob", 100, 1)],
+          config: config(),
+        },
+      ],
+    });
+    const { container } = render(<CapacityPlannerClient />);
+    const sentence =
+      "Capacity is 72% of what your last finished sprint had (13 of 18 person-days), so plan about 22 points (velocity 30 × 72%).";
+    expect(container.querySelector('[data-field="forecast"]')?.textContent).toBe(sentence);
+    expect(screen.getByTestId("export-markdown").textContent).toContain(sentence);
+    // Ann's lower availability counts by itself here, so there's nothing to explain.
+    expect(container.querySelector('[data-field="forecast-hint"]')).toBeNull();
+  });
+
+  it("keeps the velocity of a one-week team that never set a cadence", () => {
+    useWorkspaceStore.setState({
+      sprints: [
+        sprint("s1", "2026-09-28", "2026-10-05", { status: "completed", pointsCompleted: 30 }),
+        sprint("s2", "2026-10-05", "2026-10-12"),
+      ],
+      capacityPlans: [
+        {
+          id: S2_PLAN,
+          sprintId: "s2",
+          members: [member("m1", "Ann"), member("m2", "Bob", 80)],
+          config: config({ sprintDays: 5 }),
+        },
+      ],
+    });
+    const { container } = render(<CapacityPlannerClient />);
+    // The default cadence is two weeks: measured against it, this read 50% and 15 points.
+    expect(container.querySelector('[data-field="forecast"]')?.textContent).toBe(
+      "Capacity is 100% of a normal sprint (5 working days, the same people at their usual availability, no days off), so plan about 30 points (velocity 30 × 100%)."
+    );
+  });
+
+  it("explains availability only while it can be misread", () => {
+    const whole = { members: [member("a", "Ann")], config: config() };
+    expect(forecastHint(whole, 30)).toBeNull();
+    const part = { members: [member("a", "Ann", 60)], config: config() };
+    expect(forecastHint(part, 30)).toMatch(/usual one/);
+    // Without a velocity there's nothing it could already include.
+    expect(forecastHint(part, null)).toBeNull();
+    expect(forecastHint({ members: [], config: config() }, 30)).toBeNull();
+    // Someone at 0% is away, not usually at 0%, and lowers the points.
+    const away = { members: [member("a", "Ann"), member("b", "Bob", 0)], config: config() };
+    expect(forecastHint(away, 30)).toBe(
+      "Someone at 0% counts as away this sprint, which lowers the points."
     );
   });
 

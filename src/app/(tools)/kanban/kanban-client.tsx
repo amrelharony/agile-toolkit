@@ -16,12 +16,15 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
 import { SprintPicker } from "@/components/sprints/sprint-picker";
 import { generateKanbanPrompts } from "@/lib/ai-prompts/kanban";
+import { enoughData } from "@/lib/analytics/min-sample";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { DodCriterion, Story } from "@/lib/stores/workspace-types";
 import { useDefinitionOfDone } from "@/lib/dod/use-definition-of-done";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { SPRINT_PARAM, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { isExampleSprintId } from "@/lib/sprints/example";
+import { cycleWindow } from "@/lib/flow/cycle";
+import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
 import { usePersistedLocal } from "@/lib/utils/use-persisted";
 import { describedBoard } from "@/lib/kanban/workflow-view";
 import {
@@ -32,8 +35,15 @@ import {
   type BoardView,
 } from "./board-view";
 import { buildSprintExample } from "./example";
+import { useToday } from "../health-check/use-today";
 import { FlowBoard, useKanbanBoard } from "./flow-board";
-import { DEFAULT_WIP_LIMITS, cycleStats, cycleTimeDays, throughputLastWeek } from "./flow-view";
+import {
+  DEFAULT_WIP_LIMITS,
+  boardWindowDays,
+  cycleStats,
+  cycleTimeDays,
+  throughputLastWeek,
+} from "./flow-view";
 import { sprintBoardMarkdown, toMarkdown } from "./markdown";
 import { SprintBoard } from "./sprint-board";
 import { SPRINT_COLUMN_LABEL, daysInColumn, sprintColumnOf } from "./sprint-view";
@@ -224,20 +234,25 @@ export function KanbanClient() {
     };
   }, [view, board, sprintOnScreen, exampleStore, dod.items, definition]);
 
+  const teamDays = useWorkspaceStore((s) => cycleWindowDaysOf(s.healthDashboards));
+  // The board's own clock: past midnight its tiles and this prompt move on together.
+  const today = useToday();
   const promptConfig = useMemo(() => {
-    const stats = cycleStats(board.cards);
+    const windowDays = boardWindowDays(board.cards, teamDays);
+    const stats = cycleStats(board.cards, cycleWindow(today, windowDays));
     return {
       toolName: "Kanban Board",
       prompts: generateKanbanPrompts({
         cards: board.cards,
         wipLimits: board.wipLimits,
-        cycleAvg: stats.average ?? 0,
-        cycleP85: stats.p85 ?? 0,
+        cycleAvg: enoughData(stats.count, "average") ? stats.average : null,
+        cycleP85: enoughData(stats.count, "distribution") ? stats.p85 : null,
+        windowDays,
         throughputLast7: throughputLastWeek(board.cards, new Date()),
         workflow: describedBoard(definition) === "flow" ? definition : null,
       }),
     };
-  }, [board, definition]);
+  }, [board, definition, teamDays, today]);
 
   /* ── The board ───────────────────────────────────────────────────────── */
 
