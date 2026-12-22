@@ -9,7 +9,7 @@
  * scale reference). Reuses the shared `scales` + `defaultDescriptions`
  * constants so the agent and the UI speak the same vocabulary.
  *
- * check_sizes reads the team's finished stories as the page's "Do your sizes
+ * get_size_check reads the team's finished stories as the page's "Do your sizes
  * hold?" does (lib/estimation/size-check). It changes nothing.
  */
 
@@ -57,16 +57,16 @@ registry.register({
   },
 });
 
-// ──────── tool.estimation_guide.check_sizes ────────
+// ──────── tool.estimation_guide.get_size_check ────────
 function checkSizes(stories: readonly Story[]) {
   const check = sizeCheck(sizedTimes(stories));
   return { ...check, minStories: SIZE_CHECK_MIN, verdict: sizeVerdict(check) };
 }
 
 registry.register({
-  id: "tool.estimation_guide.check_sizes",
+  id: "tool.estimation_guide.get_size_check",
   toolId: "tool.estimation_guide",
-  name: "check_sizes",
+  name: "get_size_check",
   category: "read",
   description: `Whether the team's story points tell long stories from short ones, from its finished stories (the latest ${SIZE_CHECK_LIMIT} with points, a start and a finish; example rows left out). No params. Returns {n, sizes: {points, n, medianDays, minDays, maxDays}[] (calendar days from start to done, both included, waiting too), link: {biggerSlower (0-1: of pairs of stories with different points, the share where the bigger took longer; 0.5 is a coin toss), pValue, clear} | null (null below minStories stories or with one size), blurred: {smaller, bigger}[] (neighbouring sizes where the bigger is typically no slower), minStories, verdict: string | null}. Elapsed days, not effort: never use it to judge people or to turn points into days.`,
   paramsSchema: z.object({}),
