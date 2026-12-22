@@ -10,6 +10,8 @@ import { buildExample } from "@/app/(tools)/management-kit/example";
  * its leader and team labels (they may hold names).
  */
 
+const AT = "2026-11-20T09:00:00.000Z";
+
 describe("generateManagementKitPrompts", () => {
   const [board] = buildExample(new Date("2026-11-20T09:00:00.000Z")).delegationBoards;
   const prompts = generateManagementKitPrompts(board);
@@ -24,6 +26,30 @@ describe("generateManagementKitPrompts", () => {
       );
       expect(p.prompt).toContain("- How we spend the training budget: no level");
     }
+  });
+
+  // T160 review: the round before reads here too, as in the Markdown and list_state.
+  it("gives an area's round before beside its last round", () => {
+    const [first] = generateManagementKitPrompts({
+      note: "Who decides what",
+      areas: [
+        {
+          id: "a1",
+          text: "Training budget",
+          level: 4,
+          lastRound: { at: AT, source: "room", responses: 3, counts: [0, 0, 0, 3, 0, 0, 0] },
+          previousRound: {
+            at: AT,
+            source: "facilitator",
+            responses: 4,
+            counts: [2, 0, 0, 0, 0, 0, 2],
+          },
+        },
+      ],
+    });
+    expect(first.prompt).toContain(
+      "; last round: 3 answered, picks from 4 to 4; round before: 4 answered, picks from 1 to 7"
+    );
   });
 
   it("holds no board title, leader or team label", () => {

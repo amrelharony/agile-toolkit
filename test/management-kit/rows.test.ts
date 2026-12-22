@@ -238,6 +238,16 @@ describe("delegationBoardProblems", () => {
     ]) as unknown as DelegationBoard;
     expect(delegationBoardProblems(bad, undefined)).toHaveLength(4);
   });
+
+  // T160 review: the reader drops a round before with no last round, so it's refused, not lost.
+  it("refuses a round before without a last round", () => {
+    const { lastRound: _drop, ...noRound } = area;
+    void _drop;
+    const lone = board([{ ...noRound, previousRound: area.lastRound }]) as DelegationBoard;
+    expect(delegationBoardProblems(lone, undefined)).toEqual([
+      "“Which tools we use” has a round before but no last round. Add the last round, or leave the round before out.",
+    ]);
+  });
 });
 
 describe("teamValueSetProblems", () => {

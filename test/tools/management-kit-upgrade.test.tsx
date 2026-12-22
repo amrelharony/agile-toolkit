@@ -827,6 +827,43 @@ describe("delegation", () => {
     expect(stored("dlg_a")!.areas.every((a) => a.lastRound === undefined)).toBe(true);
   });
 
+  // T160 review: Undo of a round saved over two kept rounds brings both back.
+  it("puts the last round and the round before back with Undo", async () => {
+    const last = {
+      at: "2026-12-01T10:00:00.000Z",
+      source: "room" as const,
+      responses: 3,
+      counts: [0, 0, 0, 3, 0, 0, 0],
+    };
+    const before = {
+      at: AT,
+      source: "facilitator" as const,
+      responses: 4,
+      counts: [2, 0, 0, 0, 0, 0, 2],
+    };
+    useWorkspaceStore.setState({
+      delegationBoards: [
+        board("dlg_a", [
+          area("a1", "The release date", { lastRound: last, previousRound: before }),
+        ]),
+      ],
+    });
+    await renderPage();
+    const box = (q: RegExp, point: RegExp) =>
+      within(screen.getByRole("group", { name: q })).getByLabelText(point);
+    fireEvent.change(box(/The release date/, /^6 Inquire/), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Show totals" }));
+    await screen.findByRole("list", { name: "How the room picked each area" });
+    fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    const saved = stored("dlg_a")!.areas[0];
+    expect(saved.lastRound?.counts).toEqual([0, 0, 0, 0, 0, 3, 0]);
+    expect(saved.previousRound).toEqual(last);
+    undoLast();
+    const back = stored("dlg_a")!.areas[0];
+    expect(back.lastRound).toEqual(last);
+    expect(back.previousRound).toEqual(before);
+  });
+
   it("says how many areas wait for the next round when a batch is too long for one", async () => {
     const quotes = '"'.repeat(200);
     const areas = Array.from({ length: 32 }, (_, i) =>

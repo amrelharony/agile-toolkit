@@ -385,7 +385,12 @@ export function delegationBoardProblems(
     if (a.lastRound && (a.lastRound.counts.length !== 7 || !a.lastRound.counts.every(isCount))) {
       problems.push(`“${a.text}”'s last round needs seven whole counts, one for each level.`);
     }
-    if (
+    // The reader keeps a round before only beside a last round: refused, not dropped.
+    if (a.previousRound && !a.lastRound) {
+      problems.push(
+        `“${a.text}” has a round before but no last round. Add the last round, or leave the round before out.`
+      );
+    } else if (
       a.previousRound &&
       (a.previousRound.counts.length !== 7 || !a.previousRound.counts.every(isCount))
     ) {
