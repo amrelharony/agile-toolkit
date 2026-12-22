@@ -580,6 +580,8 @@ export interface LLMEval {
   dataset: string;
   /** 0..1 metric (accuracy / faithfulness / etc.) */
   score: number;
+  /** Test cases the score is the average of: what says how far it can be trusted. */
+  cases?: number;
   /** Optional secondary metric breakdown */
   metricBreakdown?: Record<string, number>;
   recordedAt: ISODateString;
