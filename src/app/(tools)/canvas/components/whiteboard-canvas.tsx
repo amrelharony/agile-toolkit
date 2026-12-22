@@ -158,6 +158,8 @@ import {
   kanbanCardSlot,
 } from "../lib/kanban-columns";
 import { overLimitNote } from "../lib/kanban-layout";
+import { columnChoices, patchCards } from "../lib/card-edit";
+import type { CardEdit } from "./property-sections";
 import { TIMER_STEP_SEC, timerAdd, timerPause, timerRemaining } from "../lib/timer-clock";
 import { askTextHeights } from "../lib/text-height";
 import { isUsePatch, type ClockChange } from "../lib/widget-use";
@@ -2128,6 +2130,16 @@ export function WhiteboardCanvas({
     [onObjectUse, offerUndo]
   );
 
+  // The property bar's card chips and the Style sheet's (lib/card-edit).
+  const cardEdit = useMemo<CardEdit>(
+    () => ({
+      patch: (cards, patch) =>
+        patchCards(cards, patch, { objects, objectsById, onPatch: patchStyles }),
+      columns: (card) => columnChoices(card, objects, objectsById),
+    }),
+    [objects, objectsById, patchStyles]
+  );
+
   // A plain kanban column's "+ Add card": a card under the column's last
   // (the kanban grows to hold it; a locked one has no room past its foot,
   // and says so), in the column (its status and frameId), with its title
@@ -3347,6 +3359,7 @@ export function WhiteboardCanvas({
             onPatch={patchStyles}
             onOpenCardDetail={setCardDetailId}
             onAddKanbanCard={readOnly ? undefined : onKanbanAddCard}
+            cardEdit={readOnly ? undefined : cardEdit}
             // A viewer's ⋯ has the rows that change nothing (Copy, Zoom to
             // selection, Open link): a finger's only way to them.
             objectActions={menuActions}
@@ -3391,6 +3404,7 @@ export function WhiteboardCanvas({
             onPatch={patchStyles}
             onOpenCardDetail={setCardDetailId}
             onAddKanbanCard={onKanbanAddCard}
+            cardEdit={cardEdit}
             lockedIds={selectedLockedIds}
             liveIds={selectedLiveIds}
             actions={objectActions}

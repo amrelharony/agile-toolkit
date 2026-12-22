@@ -47,6 +47,7 @@ import {
   planHasContent,
   planSections,
   type BarGroup,
+  type CardEdit,
   type PropertyBarMode,
 } from "./property-sections";
 import { useCanvasStore } from "../use-canvas-store";
@@ -70,6 +71,8 @@ interface PropertyPanelProps {
   onOpenCardDetail?: (cardId: string) => void;
   /** A plain kanban column's "+ Add card" (its Edit columns has one per column, for the keyboard). */
   onAddKanbanCard?: (kanbanId: string, col: number) => void;
+  /** Cards' assignee, due date, points and column (lib/card-edit). */
+  cardEdit?: CardEdit;
   /** The board's own handlers for the selection (Cmd+D, Delete, Cmd+L …):
    * a sticky's ⋯ menu and Unlock use them, and coarse pointers get Delete
    * as a 44 px button (a phone has no keyboard). In a read-only view, ⋯
@@ -232,6 +235,7 @@ function PropertyPanelImpl({
   onPatch,
   onOpenCardDetail,
   onAddKanbanCard,
+  cardEdit,
   objectActions,
   mode = "edit",
   lockedIds,
@@ -252,6 +256,7 @@ function PropertyPanelImpl({
     liveIds,
     onOpenCardDetail,
     onAddKanbanCard,
+    cardEdit,
   });
   // A sticky's ⋯ is in its strip; any other bar ends with one (not for a
   // selection that's all locked: its Unlock stands in), and with Delete as
@@ -375,6 +380,7 @@ function PropertyPanelImpl({
         onPatch={patchAndRemember}
         onOpenCardDetail={onOpenCardDetail}
         onAddKanbanCard={onAddKanbanCard}
+        cardEdit={cardEdit}
         mode={mode}
         lockedIds={lockedIds}
         liveIds={liveIds}

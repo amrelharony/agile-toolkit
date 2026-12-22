@@ -85,6 +85,14 @@ import {
 } from "./text-sections";
 import {
   CardAccentSection,
+  CardAssigneeSection,
+  CardColumnSection,
+  CardDueSection,
+  CardPointsSection,
+  sharedColumns,
+  type CardEdit,
+} from "./card-sections";
+import {
   CardDetailsSection,
   EmbedNote,
   KanbanSection,
@@ -94,6 +102,7 @@ import {
 } from "./widget-sections";
 import { TagsEditor, TagsMenuRow, TagsPopover } from "./tags-editor";
 
+export type { CardEdit } from "./card-sections";
 export { groupSelection, type PatchStyles, type SelectionGroups } from "./shared";
 export {
   BarOverflowMenu,
@@ -124,6 +133,8 @@ export interface SectionContext {
   onOpenCardDetail?: (cardId: string) => void;
   /** A plain kanban column's "+ Add card": Edit columns has one per column. */
   onAddKanbanCard?: (kanbanId: string, col: number) => void;
+  /** Cards' quick fields: their chips show only with it. */
+  cardEdit?: CardEdit;
 }
 
 export interface SectionRenderProps {
@@ -279,6 +290,35 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     render: (p) => <CardAccentSection {...p} />,
   },
   {
+    id: "cardColumn",
+    group: "cardFields",
+    title: () => "Column",
+    when: (s, ctx) =>
+      s.cards.length > 0 && !!ctx.cardEdit && sharedColumns(s.cards, ctx.cardEdit) !== null,
+    render: (p) => <CardColumnSection sel={p.sel} edit={p.ctx.cardEdit!} />,
+  },
+  {
+    id: "cardAssignee",
+    group: "cardFields",
+    title: () => "Assignee",
+    when: (s, ctx) => s.cards.length > 0 && !!ctx.cardEdit,
+    render: (p) => <CardAssigneeSection sel={p.sel} edit={p.ctx.cardEdit!} />,
+  },
+  {
+    id: "cardDue",
+    group: "cardFields",
+    title: () => "Due date",
+    when: (s, ctx) => s.cards.length > 0 && !!ctx.cardEdit,
+    render: (p) => <CardDueSection sel={p.sel} edit={p.ctx.cardEdit!} />,
+  },
+  {
+    id: "cardPoints",
+    group: "cardFields",
+    title: () => "Points",
+    when: (s, ctx) => s.cards.length > 0 && !!ctx.cardEdit,
+    render: (p) => <CardPointsSection sel={p.sel} edit={p.ctx.cardEdit!} />,
+  },
+  {
     id: "cardDetails",
     group: "cardDetails",
     title: () => "Card",
@@ -366,7 +406,7 @@ export const BAR_BUDGET = {
   connector: 14,
   freehand: 8,
   frame: 13,
-  card: 13,
+  card: 9,
   timer: 8,
   voting: 6,
   kanban: 6,
@@ -387,6 +427,7 @@ export interface SectionPlanOptions {
   liveIds?: ReadonlySet<string>;
   onOpenCardDetail?: (cardId: string) => void;
   onAddKanbanCard?: (kanbanId: string, col: number) => void;
+  cardEdit?: CardEdit;
 }
 
 export interface SectionPlan {
@@ -417,6 +458,7 @@ export function planSections(
     liveIds,
     onOpenCardDetail,
     onAddKanbanCard,
+    cardEdit,
   }: SectionPlanOptions = {}
 ): SectionPlan {
   const isLocked = (o: WhiteboardObject) => (lockedIds ? lockedIds.has(o.id) : !!o.locked);
@@ -432,7 +474,14 @@ export function planSections(
   );
   const usableSel = mode === "edit" && lockedCount > 0 ? groupSelection(selection) : sel;
   const compact = layout === "bar" && editable && (sel.stickies.length > 0 || only(sel, "image"));
-  const ctx: SectionContext = { layout, mode, compact, onOpenCardDetail, onAddKanbanCard };
+  const ctx: SectionContext = {
+    layout,
+    mode,
+    compact,
+    onOpenCardDetail,
+    onAddKanbanCard,
+    cardEdit,
+  };
   const shown = PROPERTY_SECTIONS.filter((d) =>
     d.usableWhenLocked && mode === "edit"
       ? d.when(usableSel, ctx)
@@ -568,6 +617,7 @@ export function PropertySections({
   onPatch,
   onOpenCardDetail,
   onAddKanbanCard,
+  cardEdit,
   layout = "bar",
   mode = "edit",
   lockedIds,
@@ -579,6 +629,7 @@ export function PropertySections({
   onPatch: PatchStyles;
   onOpenCardDetail?: (cardId: string) => void;
   onAddKanbanCard?: (kanbanId: string, col: number) => void;
+  cardEdit?: CardEdit;
   layout?: BarLayout;
   mode?: PropertyBarMode;
   lockedIds?: ReadonlySet<string>;
@@ -595,6 +646,7 @@ export function PropertySections({
     liveIds,
     onOpenCardDetail,
     onAddKanbanCard,
+    cardEdit,
   });
   const menuActions = useSelectionActions(actions ?? NO_SELECTION_ACTIONS, {
     allLocked: plan.allLocked,

@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Widget controls: a card's accent and its details button, a timer's
+ * Widget controls: a card's details button (its fields are in
+ * card-sections), a timer's
  * length and clock, voting scales, and a kanban's column presets and
  * columns, plus the note an embed gets in their place. Which of them a
  * selection gets is the registry's call (index.tsx); each draws only its
@@ -30,7 +31,6 @@ import {
   X,
 } from "lucide-react";
 import type {
-  WhiteboardCard,
   WhiteboardObject,
   WhiteboardTimer,
   WhiteboardVoting,
@@ -40,15 +40,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useAlarmPrefs } from "@/lib/celebrate/alarm-prefs";
 import { MAX_SHORT_LEN } from "@/lib/whiteboard/object-validator";
 import { cn } from "@/lib/utils";
-import {
-  PAINT_COLORS,
-  TOUCH,
-  PaletteRow,
-  patchAll,
-  sharedValue,
-  type PatchStyles,
-  type SectionProps,
-} from "./shared";
+import { TOUCH, patchAll, sharedValue, type PatchStyles, type SectionProps } from "./shared";
 import {
   BarPopover,
   ChipButton,
@@ -97,19 +89,6 @@ function PresetRow({ label, children }: { label: string; children: ReactNode }) 
     >
       {children}
     </div>
-  );
-}
-
-/** Card accent colour (Phase 26). */
-export function CardAccentSection({ sel, onPatch }: SectionProps) {
-  const { cards } = sel;
-  return (
-    <PaletteRow
-      label="Accent"
-      colors={PAINT_COLORS}
-      current={sharedValue(cards, (o) => o.color)}
-      onPick={(c) => patchAll(onPatch, cards, { color: c } as Partial<WhiteboardCard>)}
-    />
   );
 }
 

@@ -8,12 +8,14 @@
  * this card is a live projection of the corresponding `Story` in
  * the workspace store. The canvas's cross-tool-sync layer handles
  * the bidirectional update on title/description/assignee/etc.; we
- * just render and provide inline-edit for the title.
+ * just render and provide inline-edit for the title. The chips are set
+ * from the property bar while the card is selected (card-sections).
  */
 
 import { memo, useEffect, useRef } from "react";
 import { User, Calendar, Tag as TagIcon } from "lucide-react";
 import type { WhiteboardCard } from "@/lib/stores/workspace-types";
+import { dueLabel, isOverdue } from "../../lib/card-due";
 
 interface CardObjectProps {
   object: WhiteboardCard;
@@ -41,15 +43,8 @@ function CardObjectImpl({
   }, [editing]);
 
   const accentColor = o.color ?? "#00f0ff";
-  const formatDate = (d?: string) => {
-    if (!d) return null;
-    try {
-      const dt = new Date(d);
-      return dt.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    } catch {
-      return null;
-    }
-  };
+  const due = dueLabel(o.due);
+  const late = isOverdue(o);
 
   return (
     // Pointer surface only: keyboard users select objects with Tab and
@@ -177,7 +172,7 @@ function CardObjectImpl({
                 {o.assignee}
               </span>
             )}
-            {o.due && (
+            {due && (
               <span
                 style={{
                   display: "inline-flex",
@@ -185,11 +180,13 @@ function CardObjectImpl({
                   gap: 3,
                   padding: "2px 6px",
                   borderRadius: 10,
-                  background: "rgba(245,158,11,0.1)",
+                  background: late ? "rgba(248,113,113,0.2)" : "rgba(245,158,11,0.1)",
+                  ...(late ? { color: "#fca5a5", fontWeight: 700 } : null),
                 }}
+                title={late ? "Overdue" : undefined}
               >
                 <Calendar style={{ width: 9, height: 9 }} />
-                {formatDate(o.due)}
+                {due}
               </span>
             )}
             {typeof o.points === "number" && (
