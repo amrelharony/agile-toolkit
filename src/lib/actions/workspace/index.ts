@@ -1658,6 +1658,8 @@ const VulnSchema = z.object({
   slaTargetDays: z.number(),
   owner: z.string().optional(),
   description: z.string().optional(),
+  exploited: z.boolean().optional(),
+  exposed: z.boolean().optional(),
 });
 
 const VulnBurndownSchema = z.object({

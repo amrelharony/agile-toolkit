@@ -806,6 +806,10 @@ export interface Vulnerability {
   slaTargetDays: number;
   owner?: string;
   description?: string;
+  /** Known to be exploited in the wild, such as one on CISA's KEV list. */
+  exploited?: boolean;
+  /** The affected system can be reached from the internet. */
+  exposed?: boolean;
 }
 
 export interface VulnBurndown {

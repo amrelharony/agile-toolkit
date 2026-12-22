@@ -385,10 +385,10 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Under Log a vulnerability, enter the CVE (if any), Severity, SLA target (days), Owner and a description, then click Add vuln. The SLA fills in from the severity.",
-      "Log each vulnerability on the day you find it, because its age counts from the day it's added.",
+      "Set Found on to the day it was found: its age and deadline count from then. Tick Known to be exploited (CISA's KEV list names them) and Internet-facing where they apply, and the SLA shortens.",
       "Move each through Open, In Progress and Resolved. Use Accepted only for risks the team has formally chosen to live with.",
-      "Watch SLA breaches. The list puts breaching items first and shows each item's age against its SLA.",
-      "Check the Open vulns over time chart weekly. The line should trend down.",
+      "Watch SLA breaches. The list puts exploited items first, then breaching ones, and shows each item's age against its SLA.",
+      "Read the sentence at the top weekly: it compares what came in with what was fixed in the last 4 weeks. Half fixed within counts items still open, so ignoring old ones can't improve it.",
     ],
     tips: [
       "Prioritize by exposure as well as severity: an internet-facing High can matter more than an internal Critical.",
@@ -403,6 +403,7 @@ export const GUIDES: ToolGuide[] = [
           { value: "High", meaning: "within 30 days" },
           { value: "Medium", meaning: "within 60 days" },
           { value: "Low", meaning: "within 90 days" },
+          { value: "Exploited", meaning: "within 14 days, or 3 if internet-facing" },
         ],
       },
     ],
