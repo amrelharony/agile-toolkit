@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/motion/transition-link";
 import { ChevronDown } from "lucide-react";
 import { SECTIONS } from "@/lib/constants/sections";
 import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
@@ -135,7 +135,9 @@ function SectionGroup({
       ) : (
         // The links search engines read. A closed section hides them,
         // group-open:hidden the moment it opens, and the cards replace them,
-        // so the page looks as it did.
+        // so the page looks as it did. TransitionLink like every internal
+        // link (test/motion/link-coverage): it renders a plain <a href> on
+        // the server, and ToolCard already brings it to the page.
         <ul className="group-open:hidden">
           {section.tools.map((tool) => (
             <li key={tool.id}>
