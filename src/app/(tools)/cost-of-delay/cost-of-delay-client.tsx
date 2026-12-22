@@ -97,7 +97,8 @@ function CodPanels({ rows }: { rows: readonly RankedRow[] }) {
             <CostOfDelayChart
               data={top.map((r) => {
                 const t = r.row.title.length > 18 ? `${r.row.title.slice(0, 18)}…` : r.row.title;
-                return { title: t, cd3: Number((r.result.score as number).toFixed(2)) };
+                const cd3 = Number((r.result.score as number).toFixed(2 + r.extraPlaces));
+                return { title: t, cd3 };
               })}
             />
           </ChartFigure>

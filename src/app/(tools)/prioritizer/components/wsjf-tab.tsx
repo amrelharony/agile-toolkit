@@ -22,7 +22,7 @@ import {
   type MethodScore,
 } from "@/lib/prioritization/methods";
 import { FIBONACCI_STEPS } from "@/lib/prioritization/methods/fibonacci";
-import { rankByMethod } from "@/lib/prioritization/rank";
+import { extraPlaces, rankByMethod } from "@/lib/prioritization/rank";
 import type { PrioritizationItem } from "@/lib/stores/workspace-types";
 import type { BacklogItem } from "../types";
 import { itemName } from "../method-text";
@@ -64,6 +64,11 @@ export function WSJFTab({
   );
   const ranking = useMemo(() => rankByMethod(items, methodRows, "wsjf"), [items, methodRows]);
   const m = method("wsjf");
+  // The places the scores read with, so different scores never read the same.
+  const extra = extraPlaces(
+    m,
+    rows.flatMap((r) => (r.result.score === null ? [] : [r.result.score]))
+  );
   const box = useRef<HTMLDivElement>(null);
   useTableName(box, "The backlog by WSJF");
 
@@ -115,7 +120,7 @@ export function WSJFTab({
           <span className="text-xs text-sub">Not scored</span>
         ) : (
           <>
-            <ScoreBadge value={m.format(r.result.score)} />
+            <ScoreBadge value={m.format(r.result.score, extra)} />
             {r.result.warnings.length > 0 && (
               <span className="mt-1 block text-xs text-warning">{r.result.warnings.join(" ")}</span>
             )}

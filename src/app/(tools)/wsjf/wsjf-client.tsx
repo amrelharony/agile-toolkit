@@ -223,7 +223,7 @@ function WsjfPanels({ rows }: { rows: readonly RankedRow[] }) {
               const t = r.row.title.length > 16 ? `${r.row.title.slice(0, 16)}…` : r.row.title;
               return {
                 title: `#${r.rank} ${t}`,
-                score: Number((r.result.score as number).toFixed(2)),
+                score: Number((r.result.score as number).toFixed(2 + r.extraPlaces)),
               };
             })}
           />

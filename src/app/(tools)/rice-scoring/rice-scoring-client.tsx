@@ -87,7 +87,7 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
                 const t = r.row.title.length > 16 ? `${r.row.title.slice(0, 16)}…` : r.row.title;
                 return {
                   title: `#${r.rank} ${t}`,
-                  score: Number((r.result.score as number).toFixed(1)),
+                  score: Number((r.result.score as number).toFixed(1 + r.extraPlaces)),
                 };
               })}
             />
