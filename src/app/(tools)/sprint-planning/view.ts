@@ -271,6 +271,21 @@ export function skippedText(fill: Pick<FillPlan, "tooBig" | "unestimated">): str
   return parts.length > 0 ? parts.join(" ") : undefined;
 }
 
+/**
+ * "Not refined yet: “Story b” and “Story c”." Fill to capacity takes the
+ * backlog in its order, refined or not; for a team that checks readiness,
+ * the toast names the stories it added that aren't ready, so the plan isn't
+ * kept without knowing. Nothing when they all are, or the team doesn't check.
+ */
+export function notRefinedText(
+  selected: readonly Story[],
+  checkReadiness: boolean
+): string | undefined {
+  if (!checkReadiness) return undefined;
+  const notReady = selected.filter((s) => !isReady(s));
+  return notReady.length > 0 ? `Not refined yet: ${named(notReady, false)}.` : undefined;
+}
+
 /* ── Capacity forecast ───────────────────────────────────────────────── */
 
 export interface CapacityRead {

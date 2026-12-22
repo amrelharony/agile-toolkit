@@ -73,6 +73,7 @@ import {
   improvementsFor,
   isClosed,
   leftoverGroups,
+  notRefinedText,
   planFill,
   planLine,
   planWarnings,
@@ -662,7 +663,11 @@ export function PlanningBoard({
     const before = fill.selected.map(fresh);
     undoable({
       label: `${storiesCount(before.length)} added to ${sprint.name}`,
-      description: [`${fmt(fill.totalPoints)} points, ${backlogOrderText(fill.selected)}.`, skipped]
+      description: [
+        `${fmt(fill.totalPoints)} points, ${backlogOrderText(fill.selected)}.`,
+        notRefinedText(fill.selected, checkReadiness),
+        skipped,
+      ]
         .filter(Boolean)
         .join(" "),
       apply: () => {
