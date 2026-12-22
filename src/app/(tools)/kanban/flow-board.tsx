@@ -36,7 +36,7 @@ import {
   hasExampleItems,
   isExampleId,
 } from "@/components/tool-frame/example-data";
-import { forecastBayesianHolt } from "@/lib/analytics/forecasting-bayesian";
+import { nextValue } from "@/lib/analytics/next-value";
 import { xmrLimits } from "@/lib/analytics/control-chart";
 import { cusum } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
@@ -900,10 +900,7 @@ function FlowAdvanced({
 }) {
   const weeks = weekly.length;
   const forecast = useMemo(
-    // The Bayesian variant widens its bands on short histories rather than
-    // drawing the over-confident ones plain Holt gives.
-    () =>
-      enoughData(weeks, "forecast") ? forecastBayesianHolt(weekly, 1, { priorWeight: 2 }) : [],
+    () => (enoughData(weeks, "forecast") ? nextValue(weekly) : null),
     [weekly, weeks]
   );
   const trend = useMemo(
@@ -939,7 +936,7 @@ function FlowAdvanced({
       }.`,
     };
   }, [series, weekly, weeks]);
-  const next = forecast[0];
+  const next = forecast;
 
   return (
     <AdvancedAnalysis className="mb-4">
@@ -947,8 +944,9 @@ function FlowAdvanced({
         <h4 className="mb-1 text-sm font-medium text-text">Next week</h4>
         {next ? (
           <p className="text-sm text-sub">
-            About {Math.max(0, Math.round(next.yHat))} cards (80% range{" "}
-            {Math.max(0, Math.round(next.lower80))}–{Math.max(0, Math.round(next.upper80))}).
+            About {Math.max(0, Math.round(next.value))} cards (80% range{" "}
+            {Math.max(0, Math.round(next.low80 ?? next.value))}–
+            {Math.max(0, Math.round(next.high80 ?? next.value))}).
           </p>
         ) : (
           <NotEnoughData have={weeks} need="forecast" unit={["week", "weeks"]} what="a forecast" />

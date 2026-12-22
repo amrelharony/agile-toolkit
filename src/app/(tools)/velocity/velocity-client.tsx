@@ -29,7 +29,7 @@ import { VELOCITY_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
 import { enoughData, MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
 import { stdDev } from "@/lib/analytics/anomaly";
-import { forecastBayesianHolt } from "@/lib/analytics/forecasting-bayesian";
+import { nextValue } from "@/lib/analytics/next-value";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { DEFAULT_VELOCITY_WINDOW, fitLine } from "@/lib/sprints/metrics";
 import { fmt, points } from "@/lib/sprints/hub-view";
@@ -268,7 +268,7 @@ export function VelocityClient() {
   /* -- Advanced analysis: each method only from its minimum sample -------- */
 
   const forecast = useMemo(
-    () => (enoughData(n, "forecast") ? forecastBayesianHolt(completedSeries, 1) : []),
+    () => (enoughData(n, "forecast") ? nextValue(completedSeries) : null),
     [n, completedSeries]
   );
   const markers = useMemo(() => buildChangepointMarkers(finished), [finished]);
@@ -282,7 +282,7 @@ export function VelocityClient() {
       committed: r.committed,
       completed: r.completed,
     }));
-    const fc = forecast[0];
+    const fc = forecast;
     if (fc && data.length > 0) {
       const last = data[data.length - 1];
       // Bridge the band from the last finished sprint so it starts where
@@ -299,9 +299,9 @@ export function VelocityClient() {
         name: "Next",
         committed: 0,
         completed: null,
-        forecast: r1(fc.yHat),
-        band80Lower: r1(fc.lower80),
-        band80Upper: r1(fc.upper80),
+        forecast: r1(fc.value),
+        band80Lower: r1(fc.low80 ?? fc.value),
+        band80Upper: r1(fc.high80 ?? fc.value),
         forecastOnly: true,
       });
     }
@@ -658,7 +658,7 @@ export function VelocityClient() {
         {trendTest ? (
           <p className="text-sm text-text">
             {trendTest.significant
-              ? `Mann-Kendall: velocity is trending ${trendTest.trend} (p = ${trendTest.pValue.toFixed(2)}).`
+              ? `Mann-Kendall: velocity is trending ${trendTest.trend} (p = ${trendTest.pValue.toFixed(2)}). The forecast is an average of recent sprints, so expect the next one nearer its ${trendTest.trend === "up" ? "upper" : "lower"} end.`
               : `Mann-Kendall: no significant trend over ${plural(n, "finished sprint")} (p = ${trendTest.pValue.toFixed(2)}).`}
           </p>
         ) : (

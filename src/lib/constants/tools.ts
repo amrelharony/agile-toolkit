@@ -474,7 +474,7 @@ export const tools: ToolDefinition[] = [
     analyticsFeatures: ["monte-carlo"],
     analyticsTier: 1,
     predictedDefaults: [
-      { field: "pointsCommitted", description: "Bayesian forecast across completed sprints" },
+      { field: "pointsCommitted", description: "Average of the latest finished sprints" },
     ],
     crossToolSubscriptions: [
       {
@@ -633,7 +633,10 @@ export const tools: ToolDefinition[] = [
     analyticsFeatures: ["forecast", "anomaly"],
     analyticsTier: 1,
     predictedDefaults: [
-      { field: "nextSprintPlan", description: "Bayesian forecast over completed sprints" },
+      {
+        field: "nextSprintPlan",
+        description: "Average of the latest finished sprints, with an 80% range",
+      },
     ],
     crossToolSubscriptions: [
       {
