@@ -310,7 +310,11 @@ describe("the penny game", () => {
     ).toBeInTheDocument();
     // The figures say they're simulated, as the export does (T162 review).
     const figures = screen.getByRole("table", { name: "Seconds, by batch size" });
-    for (const name of ["First coins out, simulated", "All done, simulated"]) {
+    for (const name of [
+      "First coins out, simulated",
+      "All done, simulated",
+      "Waiting, all stations, simulated",
+    ]) {
       expect(within(figures).getByRole("columnheader", { name })).toBeInTheDocument();
     }
     expect(within(figures).queryByRole("columnheader", { name: "First coins out" })).toBeNull();

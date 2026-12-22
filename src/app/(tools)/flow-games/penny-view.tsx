@@ -48,7 +48,8 @@ export const STOPWATCH_RUNNING =
 /**
  * The penny game: its settings, the page's simulation (a timeline per
  * station, the figures, a chart and what changed), and a stopwatch for
- * playing each batch size with real coins, "Yours" beside "Simulated".
+ * playing each batch size with real coins: each figure says whether it's
+ * simulated or yours, as the export does.
  */
 export function PennyView({
   run,
@@ -325,7 +326,7 @@ function ResultsTable({ run }: { run: RunOf<"penny"> }) {
       "Batch size",
       "First coins out, simulated",
       "All done, simulated",
-      "Waiting, all stations",
+      "Waiting, all stations, simulated",
       ...(real ? ["First coins out, yours", "All done, yours"] : []),
     ],
     rows: results.map((r) => [
