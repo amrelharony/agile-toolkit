@@ -89,6 +89,7 @@ import {
   throughputChartText,
   throughputLastWeek,
   validateCard,
+  fullWeeks,
   weeklyThroughput,
   type CardDraft,
   type CardValues,
@@ -428,7 +429,9 @@ export function FlowBoard({
   const stats = useMemo(() => cycleStats(state.cards), [state.cards]);
   const throughput7 = useMemo(() => throughputLastWeek(state.cards, now), [state.cards, now]);
   const series = useMemo(() => weeklyThroughput(state.cards), [state.cards]);
-  const weekly = useMemo(() => series.map((p) => p.value), [series]);
+  // The full weeks before this one: what the forecast and the tests read.
+  const statWeeks = useMemo(() => fullWeeks(state.cards, now), [state.cards, now]);
+  const statCounts = useMemo(() => statWeeks.map((p) => p.value), [statWeeks]);
   const chartText = useMemo(() => throughputChartText(series), [series]);
   const verdict = flowVerdict(state.cards, state.wipLimits, stats);
   const violations = flowBreaches(state.cards, state.wipLimits);
@@ -512,7 +515,7 @@ export function FlowBoard({
         </SectionCard>
       )}
 
-      {series.length >= 2 && <FlowAdvanced series={series} weekly={weekly} />}
+      {series.length >= 2 && <FlowAdvanced series={statWeeks} weekly={statCounts} />}
 
       {violations.length > 0 && (
         <CalloutAlert tone="danger" className="mb-4">

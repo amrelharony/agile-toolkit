@@ -250,10 +250,19 @@ export function shiftSentence(points: readonly WeekPoint[]): string {
   return `${text.charAt(0).toUpperCase()}${text.slice(1)} (CUSUM).`;
 }
 
-export function analyseRisks(points: readonly WeekPoint[]): RiskAnalysis {
+/**
+ * `fullWeeks` is what the raised trend reads: the weeks before the one still
+ * running, whose few days so far would look like a fall.
+ */
+export function analyseRisks(
+  points: readonly WeekPoint[],
+  fullWeeks: readonly WeekPoint[] = points
+): RiskAnalysis {
   return {
     weeks: points.length,
-    trend: enoughData(points.length, "trend") ? trendSentence(points.map((p) => p.raised)) : null,
+    trend: enoughData(fullWeeks.length, "trend")
+      ? trendSentence(fullWeeks.map((p) => p.raised))
+      : null,
     forecast: enoughData(points.length, "forecast")
       ? forecastSentence(points.map((p) => p.open))
       : null,

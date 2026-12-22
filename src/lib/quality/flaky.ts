@@ -26,7 +26,7 @@
 
 import type { FlakyStatus, FlakyTest } from "@/lib/stores/workspace-types";
 import { isIsoDate, isoDayNumber } from "@/lib/sprints/calendar";
-import { bucketByPeriod, periodOf } from "@/lib/analytics/periods";
+import { bucketByPeriod, periodOf, periodRange } from "@/lib/analytics/periods";
 import { parseNumber, type FormErrors } from "@/lib/utils/form";
 
 /** The singleton document's id (the page and the agent's writes share it). */
@@ -220,6 +220,25 @@ export function weeklyNewFlakies(tests: readonly FlakyTest[]): { week: string; c
     week: b.period,
     count: b.items.length,
   }));
+}
+
+/**
+ * The same over the full weeks before `today`'s, quiet ones since the last
+ * flaky test included, for the trend test and control limits: the week still
+ * running would read as a fall, and a team that stopped getting new flaky
+ * tests as one that still does.
+ */
+export function fullWeeksNewFlakies(
+  tests: readonly FlakyTest[],
+  today: string
+): { week: string; count: number }[] {
+  const weeks = weeklyNewFlakies(tests);
+  const now = periodOf(today, "week");
+  if (weeks.length === 0 || now === null) return [];
+  const counts = new Map(weeks.map((w) => [w.week, w.count]));
+  return periodRange(weeks[0].week, now, "week")
+    .slice(0, -1)
+    .map((week) => ({ week, count: counts.get(week) ?? 0 }));
 }
 
 export interface FlakyOffender {
