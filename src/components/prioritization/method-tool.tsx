@@ -351,9 +351,9 @@ export interface MethodActions {
   /**
    * Save a row's edit: the row and its linked item, in one undoable. An
    * input left out keeps what the row shows; one present as undefined
-   * (withClears) is cleared.
+   * (withClears) is cleared. `label` names the linked item's Undo toast.
    */
-  save: (rowId: string, draft: MethodDraft) => void;
+  save: (rowId: string, draft: MethodDraft, opts?: { label?: string }) => void;
   /** Delete with Undo. */
   remove: (row: PrioritizationItem) => void;
   loadExample: () => void;
@@ -387,8 +387,8 @@ export function useMethodActions(config: MethodToolConfig): MethodActions {
       signal(row);
       return row;
     },
-    save(rowId, draft) {
-      const saved = saveMethodRow(rowId, inputsOf(draft), { title: draft.title });
+    save(rowId, draft, opts) {
+      const saved = saveMethodRow(rowId, inputsOf(draft), { title: draft.title, ...opts });
       if (!saved) return;
       log(config.history.ITEM_UPDATED, { id: rowId, score: saved.score ?? null });
       signal(saved);
@@ -728,7 +728,7 @@ function MethodRow({
           ) : (
             <>
               <span className="sr-only">{m.label} </span>
-              {m.format(result.score)}
+              {m.format(result.score, ranked.extraPlaces)}
             </>
           )}
         </span>
@@ -765,7 +765,7 @@ export function defaultVerdict(m: PrioritizationMethod, rows: readonly RankedRow
     return rows.length === 0 ? "Nothing to rank yet." : `None of the ${rows.length} is scored yet.`;
   }
   const top = scored.filter((r) => r.rank === 1);
-  const score = m.format(top[0].result.score as number);
+  const score = m.format(top[0].result.score as number, top[0].extraPlaces);
   const names = top.map((r) => `“${shortName(r.row.title)}”`);
   const unscored = rows.length - scored.length;
   const rest = unscored > 0 ? ` ${unscored} not scored yet.` : "";
@@ -782,7 +782,7 @@ function defaultCsv(m: PrioritizationMethod, rows: readonly RankedRow[]) {
       r.rank ?? "",
       r.row.title,
       ...m.inputs.map((i) => r.values[i.key] ?? ""),
-      r.result.score === null ? "" : formatNumber(r.result.score, 2),
+      r.result.score === null ? "" : formatNumber(r.result.score, 2 + r.extraPlaces),
     ]),
   };
 }

@@ -128,7 +128,7 @@ export const MOSCOW: PrioritizationMethod = {
     const priority = MOSCOW_PRIORITY[bucket];
     return { score: priority, bucket, sortKey: priority, missing: [], warnings: [] };
   },
-  format: (score) => formatNumber(score, 2),
+  format: (score, extra = 0) => formatNumber(score, 2 + extra),
   owns: ["moscow"],
   fromBacklog: (item: BacklogItem) => ({
     bucket: toChoice(MOSCOW_BUCKETS, readBacklogItem(item).moscow),

@@ -56,7 +56,7 @@ function laneName(r: RankedRow): string {
  */
 function chartText(byCd3: readonly RankedRow[], top: readonly RankedRow[]): ChartText {
   const name = (r: RankedRow) => `“${shortName(r.row.title)}”`;
-  const at = (r: RankedRow) => COST_OF_DELAY.format(r.result.score as number);
+  const at = (r: RankedRow) => COST_OF_DELAY.format(r.result.score as number, r.extraPlaces);
   const { lead, next } = leaders(byCd3, (a, b) => a.result.score === b.result.score);
   const shown = next && lead.length < top.length ? { name: name(next), at: at(next) } : null;
   const head = leadSentence(
@@ -107,7 +107,8 @@ function CodPanels({ rows }: { rows: readonly RankedRow[] }) {
             <CostOfDelayChart
               data={top.map((r) => {
                 const t = r.row.title.length > 18 ? `${r.row.title.slice(0, 18)}…` : r.row.title;
-                return { title: t, cd3: Number((r.result.score as number).toFixed(2)) };
+                const cd3 = Number((r.result.score as number).toFixed(2 + r.extraPlaces));
+                return { title: t, cd3 };
               })}
             />
           </ChartFigure>
@@ -164,13 +165,14 @@ export const COD_TOOL: MethodToolConfig = {
       ],
       rows: rows.map((r) => {
         const start = fixedDateStart(r, today);
+        const places = 2 + r.extraPlaces;
         return [
           laneName(r),
           r.row.title,
           r.values.perWeekUsd ?? "",
           r.values.durationWeeks ?? "",
           // A number, rounded as on screen: "4,000" would import as text.
-          r.result.score === null ? "" : Math.round(r.result.score * 100) / 100,
+          r.result.score === null ? "" : Math.round(r.result.score * 10 ** places) / 10 ** places,
           start?.fixedDate ?? "",
           start?.latestStart ?? "",
         ];

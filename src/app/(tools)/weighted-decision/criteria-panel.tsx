@@ -12,6 +12,7 @@ import type { FormErrors, Validation } from "@/lib/utils/form";
 import {
   CRITERION_NAME_MAX,
   MEANING_MAX,
+  sharePercents,
   weightError,
   type CriterionShare,
 } from "@/lib/weighted/model";
@@ -136,6 +137,8 @@ export function CriteriaPanel({
   });
   const { draft, update, errors } = form;
   const shareOf = (id: string) => shares.find((s) => s.id === id);
+  // Whole percents that add up to 100, as the exports show them.
+  const percents = sharePercents(shares);
   const boxRef = useRef<HTMLDivElement>(null);
   const deleteRefs = useRef(new Map<string, HTMLButtonElement>());
 
@@ -253,7 +256,7 @@ export function CriteriaPanel({
                     onSave={(weight) => onPatch(c, { weight }, `Weighted ${c.name} ${weight}`)}
                   />
                   <span className="flex h-9 items-center font-mono text-xs text-sub">
-                    {share?.active ? `${Math.round(share.share * 100)}%` : "not counted"}
+                    {share?.active ? `${percents.get(c.id) ?? 0}%` : "not counted"}
                   </span>
                   <IconButton
                     ref={(el) => {

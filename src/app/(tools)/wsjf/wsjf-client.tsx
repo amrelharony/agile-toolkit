@@ -51,7 +51,7 @@ const scoredRows = (rows: readonly RankedRow[]) => rows.filter((r) => r.result.s
  */
 function chartText(scored: readonly RankedRow[], top: readonly RankedRow[]): ChartText {
   const name = (r: RankedRow) => `“${shortName(r.row.title)}”`;
-  const at = (r: RankedRow) => WSJF.format(r.result.score as number);
+  const at = (r: RankedRow) => WSJF.format(r.result.score as number, r.extraPlaces);
   const { lead, next } = leaders(scored, sameRank);
   const shown = next && lead.length < top.length ? { name: name(next), at: at(next) } : null;
   return {
@@ -232,7 +232,7 @@ function WsjfPanels({ rows }: { rows: readonly RankedRow[] }) {
               const t = r.row.title.length > 16 ? `${r.row.title.slice(0, 16)}…` : r.row.title;
               return {
                 title: `#${r.rank} ${t}`,
-                score: Number((r.result.score as number).toFixed(2)),
+                score: Number((r.result.score as number).toFixed(2 + r.extraPlaces)),
               };
             })}
           />
@@ -292,7 +292,7 @@ export const WSJF_TOOL: MethodToolConfig = {
       r.values.timeCriticality ?? "",
       r.values.rrOe ?? "",
       r.values.jobSize ?? "",
-      r.result.score === null ? "" : WSJF.format(r.result.score),
+      r.result.score === null ? "" : WSJF.format(r.result.score, r.extraPlaces),
     ]),
   }),
   // The rows as they read: Fibonacci parts (custom marked), the job size floor's warning.

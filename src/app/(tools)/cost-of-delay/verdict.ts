@@ -7,7 +7,7 @@ import { listAnd, plural } from "@/lib/charts/chart-text";
 import { dayText, fixedDateStart, laneOf } from "./lanes";
 
 const quoted = (r: RankedRow) => `“${shortName(r.row.title)}”`;
-const cd3Of = (r: RankedRow) => COST_OF_DELAY.format(r.result.score as number);
+const cd3Of = (r: RankedRow) => COST_OF_DELAY.format(r.result.score as number, r.extraPlaces);
 
 /**
  * The answer over the lanes, in the order work should start: expedite
