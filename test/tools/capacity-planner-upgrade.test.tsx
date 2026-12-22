@@ -27,10 +27,17 @@ vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+// The prompts and the clipboard text ride on attributes, out of the page's text.
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => (
+    <div data-testid="ai-prompts" data-prompts={config.prompts.map((p) => p.prompt).join("\n")} />
+  ),
+}));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: ({ markdown }: { markdown?: string }) => (
-    <pre data-testid="export-markdown">{markdown}</pre>
+  ExportButton: ({ markdown, clipboardText }: { markdown?: string; clipboardText?: string }) => (
+    <pre data-testid="export-markdown" data-clipboard={clipboardText}>
+      {markdown}
+    </pre>
   ),
 }));
 vi.mock("@/lib/history/use-history-logger", () => ({
@@ -535,6 +542,13 @@ describe("days off in a sprint shorter than them", () => {
     expect(screen.getByTestId("export-markdown").textContent).toContain(
       "| Ana | Developer | 50% | 1 | 0 |  |"
     );
+    // The clipboard and the AI prompt say the same (review of T008).
+    expect(screen.getByTestId("export-markdown").getAttribute("data-clipboard")).toContain(
+      "Ana (Developer) - 50% avail, 1 day off => 0h"
+    );
+    const prompts = screen.getByTestId("ai-prompts").getAttribute("data-prompts") ?? "";
+    expect(prompts).toContain("| Ana | Developer | 50 | 1 | 0 |");
+    expect(prompts).not.toContain("-2.7");
   });
 });
 

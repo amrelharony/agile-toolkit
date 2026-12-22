@@ -647,10 +647,10 @@ function PlanEditor({
         sprint ? `Sprint Capacity Planner — ${sprint.name}` : "Sprint Capacity Planner",
         `Sprint: ${config.sprintDays} days | Ceremony: ${config.ceremonyOverhead}% | Focus: ${config.focusFactor} | Hours/day: ${config.hoursPerDay}`,
         "",
-        ...counted.members.map(
-          (m) =>
-            `${m.name || "(unnamed)"} (${m.role || "N/A"}) - ${m.availability}% avail, ${appliedDaysOff(m, counted.config)} days off => ${hoursById.get(m.id) ?? 0}h`
-        ),
+        ...counted.members.map((m) => {
+          const off = appliedDaysOff(m, counted.config);
+          return `${m.name || "(unnamed)"} (${m.role || "N/A"}) - ${m.availability}% avail, ${fmt(off)} ${off === 1 ? "day" : "days"} off => ${hoursById.get(m.id) ?? 0}h`;
+        }),
         "",
         `Total Capacity: ${summary.totalHours} hours`,
       ].join("\n"),
@@ -672,8 +672,12 @@ function PlanEditor({
   );
 
   const promptConfig = useMemo(
-    () => ({ toolName: "Capacity Planner", prompts: generateCapacityPrompts({ members, config }) }),
-    [members, config]
+    // The counted plan, as the cards and exports read it.
+    () => ({
+      toolName: "Capacity Planner",
+      prompts: generateCapacityPrompts({ members: counted.members, config: counted.config }),
+    }),
+    [counted]
   );
 
   // Team Members and the per-person breakdown: after the settings, or first

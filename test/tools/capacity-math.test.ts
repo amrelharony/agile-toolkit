@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { appliedDaysOff, effectiveHours, planCapacity } from "@/lib/sprints/capacity";
+import { generateCapacityPrompts } from "@/lib/ai-prompts/capacity-planner";
 
 const config = { sprintDays: 10, hoursPerDay: 8, focusFactor: 0.8, ceremonyOverhead: 15 };
 
@@ -37,5 +38,10 @@ describe("capacity maths", () => {
     expect(appliedDaysOff(plan.members[1], plan.config)).toBe(0.5);
     expect(planCapacity(plan).totalDaysOff).toBe(1.5);
     expect(planCapacity(plan).perMember[0].effectiveHours).toBe(0);
+    // The AI prompt reads the same days and hours, never negative ones.
+    const [prompt] = generateCapacityPrompts(plan);
+    expect(prompt.prompt).toContain("| Ana | Dev | 50 | 1 | 0 | — |");
+    expect(prompt.prompt).toContain("| Bo | QA | 100 | 0.5 | 2.7 | — |");
+    expect(prompt.prompt).toContain("Total Effective Hours: 2.7");
   });
 });
