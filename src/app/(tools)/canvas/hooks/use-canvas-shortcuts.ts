@@ -30,7 +30,8 @@ import { isDialogOpen } from "@/lib/notify/dialog-open";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
-import { rectUnion, type Camera, type Rect, type Vec2 } from "@/lib/geometry/bbox";
+import type { PastePoint } from "./use-paste-point";
+import { normalizedRect, rectUnion, type Camera, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { fitRectsInto } from "../lib/board-safe-rect";
 import { canvasAuthor } from "../lib/canvas-author";
@@ -472,7 +473,7 @@ export function useCanvasShortcuts(params: {
    * sheet's Paste): the pointer over the board, or the middle of the view.
    * Read at paste time; without it, nothing is made of text.
    */
-  pastePoint?: (middle?: boolean) => Vec2 | null;
+  pastePoint?: PastePoint;
   /** Fits a rect into view (BoardViewApi.fitRect): Zoom to selection. */
   fitRect?: (rect: Rect, padding?: number, maxZoom?: number) => void;
   /** ?: opens the keyboard shortcuts panel. */
@@ -695,7 +696,8 @@ export function useCanvasShortcuts(params: {
       return placed;
     };
 
-    // Paste: offset from the copied objects, or centred on `pasteAt`.
+    // Paste: centred on `pasteAt`, or where the board's paste point says
+    // (under the pointer, or offset from the copied objects).
     // `keepTextOff`: other text, and an image, make nothing (Cmd+V
     // behind a dialog). With no text that makes anything, an image on the
     // clipboard (a screenshot) lands as a drop does: Cmd+V is the keymap's,
@@ -705,7 +707,20 @@ export function useCanvasShortcuts(params: {
       void (async () => {
         // The copies are the paster's own (lib/canvas-author).
         const author = canvasAuthor();
-        const read = await readClipboard(boardId, pasteAt ? { pasteAt, author } : { author });
+        let read = await readClipboard(boardId, pasteAt ? { pasteAt, author } : { author });
+        // Cmd+V of the board's objects: where the pointer is, or in view.
+        if (read.kind === "objects" && !pasteAt) {
+          const box = read.objects.map((o): Rect => normalizedRect(o)).reduce(rectUnion);
+          const at = pastePointRef.current?.forCopies({
+            ...box,
+            x: box.x - PASTE_OFFSET,
+            y: box.y - PASTE_OFFSET,
+          });
+          if (at) {
+            pasteAt = at;
+            read = await readClipboard(boardId, { pasteAt, author });
+          }
+        }
         if (keepTextOff && read.kind !== "objects") return;
         if (read.kind === "text" && pasteText(read.text, pasteAt)) return;
         if (read.kind !== "objects") {
