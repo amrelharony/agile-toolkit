@@ -108,8 +108,8 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
 
   // ?id= on load, and again when a link on this page (a next step) sets it.
   // It's dropped once the record is open, so the same link works again.
-  // Every form is shown, as a "Supersedes" jump does: a chip pressed before
-  // the link would hide a record of another form, and the jump would wait.
+  // Every form is shown, as a "Supersedes" jump to another form does: a chip
+  // pressed before the link would hide a record of another form, and the jump would wait.
   const openFromUrl = useCallback((search: URLSearchParams) => {
     const id = readRecordParam(`?${search}`);
     if (!id) return;
@@ -186,7 +186,9 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
     });
 
   const jump = (id: string) => {
-    setFilter("all");
+    // A filter that shows the record stays: a "Supersedes" link between ADRs keeps ADRs on.
+    const target = records.find((d) => d.id === id);
+    if (!target || !matchesTemplate(target, filter)) setFilter("all");
     setOpen((s) => new Set(s).add(id));
     setJumpTo(id);
   };
@@ -328,8 +330,8 @@ export function DecisionLogClient({ template = "adr" }: { template?: DecisionTem
             <div>
               <ExampleNotice onClear={clearExample} />
               <p className="-mt-2 text-xs text-sub">
-                Example: a platform team&apos;s log, one record per form. Its numbers aren&apos;t
-                part of your log&apos;s sequence.
+                Example: a platform team&apos;s log, with a record in each form, and an ADR replaced
+                by a later one. Its numbers aren&apos;t part of your log&apos;s sequence.
               </p>
             </div>
           )}
