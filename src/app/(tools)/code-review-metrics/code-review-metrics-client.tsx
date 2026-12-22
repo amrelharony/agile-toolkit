@@ -60,6 +60,7 @@ import { SampleForm, type SampleDraftText } from "./sample-form";
 import {
   bandChartText,
   hoursText,
+  importBasisText,
   moreToSee,
   scatterText,
   stateText,
@@ -208,6 +209,8 @@ export function CodeReviewMetricsClient() {
   const formRef = useRef<HTMLDivElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+  // The rows a CSV check found ready, to say what their working hours count.
+  const [importReady, setImportReady] = useState<readonly PrSample[] | null>(null);
 
   const summary = useMemo(() => reviewSummary(samples, calendar, win), [samples, calendar, win]);
   const rows: Row[] = useMemo(
@@ -218,6 +221,9 @@ export function CodeReviewMetricsClient() {
   // The export works the summary out again from the log: only when it changes.
   const markdown = useMemo(() => reviewMarkdown(doc, calendar), [doc, calendar]);
   const basis = workingBasisLabel(calendar, workingWindow);
+  const describeReady = (ready: readonly PrSample[]) =>
+    importBasisText(ready, calendar, workingWindow);
+  const importBasis = importReady ? describeReady(importReady) : null;
   const h = summary.headline;
   const editing = samples.find((s) => s.id === editingId);
 
@@ -543,7 +549,10 @@ export function CodeReviewMetricsClient() {
             existing={samples}
             newId={newId}
             onImport={importRows}
+            describeReady={describeReady}
+            onChecked={setImportReady}
           />
+          {importBasis && <p className="text-xs text-sub">{importBasis}</p>}
         </SectionCard>
 
         <SectionCard title="Working hours" icon={Clock} contentClassName="space-y-3">
