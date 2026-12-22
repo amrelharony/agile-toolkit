@@ -36,6 +36,7 @@ import type { Story } from "@/lib/stores/workspace-types";
 import {
   demoCandidates,
   demoLength,
+  demoLengthText,
   demoMinutes,
   moveItem,
   shortName,
@@ -61,7 +62,7 @@ export function DemoScriptTab({ source }: { source: ReviewSource }) {
 
   const candidates = facts ? demoCandidates(facts.done, features) : [];
   const waiting = candidates.filter((c) => !c.inDemo).map((c) => c.story);
-  const { minutes, untimed } = demoLength(features);
+  const length = demoLength(features);
 
   // The example's edits stay in memory and out of the history.
   const record = (action: string, meta: Record<string, unknown>) => {
@@ -201,11 +202,7 @@ export function DemoScriptTab({ source }: { source: ReviewSource }) {
       <SectionCard
         title="Demo script"
         icon={Clock}
-        titleSuffix={
-          features.length > 0
-            ? `— ${fmt(minutes)} min${untimed > 0 ? ` · ${untimed} not timed` : ""}`
-            : undefined
-        }
+        titleSuffix={features.length > 0 ? `— ${demoLengthText(length, " · ")}` : undefined}
         contentClassName="space-y-4"
       >
         {features.length === 0 ? (
