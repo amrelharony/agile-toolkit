@@ -259,8 +259,13 @@ export function LiberatingStructuresClient() {
     logFilter({ people: value });
   };
 
-  /** Nothing matches: drop only the filter the verdict names, keep the rest. */
+  /**
+   * Nothing matches: drop only the filter the verdict names, keep the rest.
+   * The button goes with the empty state, so focus moves to the first card.
+   */
   const removeFilter = (key: RelaxableLsFilter) => {
+    const first = filterStructures(LS_CATALOG, { ...filters, [key]: null })[0];
+    if (first) returnTo(`title:${first.id}`);
     if (key === "people") {
       setPeopleText("");
       commitPeople("");

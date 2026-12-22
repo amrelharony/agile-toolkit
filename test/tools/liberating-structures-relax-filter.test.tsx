@@ -53,6 +53,12 @@ describe("Liberating Structures: nothing matches", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Remove the Timing filter" }));
     expect(shownNames()).toHaveLength(4);
+    // The button is gone with the empty state: focus goes to the first card, not the page.
+    expect(document.activeElement).toBe(
+      screen
+        .getAllByRole("button", { expanded: false })
+        .find((b) => b.textContent === shownNames()[0])
+    );
     // The headcount stays: only Timing went.
     expect(screen.getByLabelText(/People/)).toHaveValue("2");
     expect(
