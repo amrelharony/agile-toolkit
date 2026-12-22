@@ -45,7 +45,8 @@ const FULL_TEXT = `The draft holds up to ${DRAFT_MAX_SEGMENTS} segments. Remove 
 
 /**
  * Keep the meeting's last minutes for the parking lot: a suggestion plans
- * the rest and ends on a Parking lot segment (from 10 minutes).
+ * the rest and adds a Parking lot segment at the end, or just before a last
+ * segment that closes the meeting (from 10 minutes; see withClosing).
  */
 function ClosingSwitch({
   checked,
@@ -62,8 +63,8 @@ function ClosingSwitch({
           Keep the last {CLOSING_MINUTES} minutes for parked points
         </Label>
         <p id={`${id}-hint`} className="text-xs text-sub">
-          Suggestions end on a Parking lot segment, for meetings of {CLOSING_MINUTES * 2} minutes or
-          more.
+          Suggestions get a Parking lot segment at the end, or just before a closing segment, for
+          meetings of {CLOSING_MINUTES * 2} minutes or more.
         </p>
       </div>
       <Switch

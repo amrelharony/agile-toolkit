@@ -100,6 +100,10 @@ describe("keeping the last minutes for the parking lot", () => {
     });
     const keep = screen.getByRole("switch", { name: "Keep the last 5 minutes for parked points" });
     expect(keep).toHaveAttribute("aria-checked", "false");
+    // The hint says where withClosing puts it: not always last (a Close stays last).
+    expect(keep).toHaveAccessibleDescription(
+      "Suggestions get a Parking lot segment at the end, or just before a closing segment, for meetings of 10 minutes or more."
+    );
     fireEvent.click(keep);
     fireEvent.click(screen.getByRole("button", { name: "Suggest from a template" }));
     expect(screen.getByRole("button", { name: "Add: Parking lot · 5 min" })).toBeInTheDocument();
