@@ -16,8 +16,9 @@ import "@/lib/actions/tools/bug-triage";
 
 /**
  * Bug Triage (audit V3 T135): a placed bug says why it sits in its cell,
- * the rule that puts it there or that the team placed it by hand, in its
- * panel and in the agent's list.
+ * the rule that puts it there or, when it was placed elsewhere (by hand, by
+ * Ask Amr or the agent), where the rules suggest, in its panel and in the
+ * agent's list.
  */
 
 const bug = (over: Partial<BugReport> = {}): BugReport => ({
@@ -48,13 +49,13 @@ beforeEach(() => {
 });
 
 describe("Bug Triage: why a placed bug is where it is", () => {
-  it("names the rule, or says it was placed by hand", () => {
+  it("names the rule, or where the rules suggest when it was placed elsewhere", () => {
     expect(placedWhy(bug())).toBe("It loses, damages or leaks data.");
     expect(placedWhy(bug({ checks: undefined, severity: "minor", priority: "later" }))).toBe(
       "Nothing in it says it is worse than minor."
     );
     expect(placedWhy(bug({ checks: undefined }))).toBe(
-      "Placed by hand: the quick checks and its words suggest Minor × Later."
+      "The quick checks and its words suggest Minor × Later; it was placed here instead."
     );
     expect(placedWhy(bug({ status: "new", severity: undefined, priority: undefined }))).toBeNull();
   });

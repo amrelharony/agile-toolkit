@@ -386,8 +386,9 @@ export const bugWords = (
 
 /**
  * Why a placed bug sits in its cell: the rule's reason when the quick checks
- * and its words put it there, or that the team placed it by hand and where
- * the rules would. Null for a bug not placed.
+ * and its words put it there, else where they suggest, as it was placed
+ * elsewhere (by hand, by Ask Amr or by the agent: the row can't tell which).
+ * Null for a bug not placed.
  */
 export function placedWhy(
   bug: Pick<
@@ -400,7 +401,7 @@ export function placedWhy(
   const guess = severityByRules(bugWords(bug), checks);
   const priority = priorityFor(guess.severity, checks);
   if (guess.severity === bug.severity && priority === bug.priority) return guess.reason;
-  return `Placed by hand: the quick checks and its words suggest ${SEVERITY_LABEL[guess.severity]} × ${PRIORITY_LABEL[priority]}.`;
+  return `The quick checks and its words suggest ${SEVERITY_LABEL[guess.severity]} × ${PRIORITY_LABEL[priority]}; it was placed here instead.`;
 }
 
 /* ── The grid's advice ───────────────────────────────────────────────── */
