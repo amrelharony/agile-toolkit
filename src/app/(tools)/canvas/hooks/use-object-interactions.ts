@@ -39,6 +39,7 @@ import { kanbanCarry } from "../lib/kanban-layout";
 import { writeLiveCardEdit } from "../lib/live-card-writer";
 import { clockOf } from "../lib/timer-clock";
 import { TEXT_HEIGHT_STEP, askTextHeight, changesTextHeight } from "../lib/text-height";
+import { alignedX } from "../lib/text-width";
 import type { CanvasUndoEffect, ClockSet, UndoToken } from "../use-undo-stack";
 import { isInlineEditable } from "./use-contextual-shortcuts";
 import { useBoardChromeStore } from "./use-board-chrome-store";
@@ -947,15 +948,16 @@ export function useObjectInteractions(params: {
   // render that measured them is done: a bar's new size on ten boxes is
   // one write. No undo step: the change that moved their feet made one,
   // and its undo puts the old height back with the old text.
-  const measuredRef = useRef<Map<string, number> | null>(null);
+  // An auto box (lib/text-width) gives its width too.
+  const measuredRef = useRef<Map<string, { h: number; w?: number }> | null>(null);
   const onObjectMeasured = useCallback(
-    (id: string, h: number) => {
+    (id: string, h: number, w?: number) => {
       if (readOnly) return;
       if (measuredRef.current) {
-        measuredRef.current.set(id, h);
+        measuredRef.current.set(id, { h, w });
         return;
       }
-      const measured = new Map([[id, h]]);
+      const measured = new Map([[id, { h, w }]]);
       measuredRef.current = measured;
       queueMicrotask(() => {
         measuredRef.current = null;
@@ -964,8 +966,16 @@ export function useObjectInteractions(params: {
         for (const o of useWorkspaceStore.getState().whiteboardObjects ?? []) {
           const to = measured.get(o.id);
           if (to === undefined || o.type !== "text" || o.locked) continue;
-          if (Math.abs(o.h - to) < TEXT_HEIGHT_STEP) continue;
-          updates.push({ ...o, h: to, version: o.version + 1, updatedAt: now });
+          const w = o.autoWidth && to.w !== undefined ? to.w : o.w;
+          if (w === o.w && Math.abs(o.h - to.h) < TEXT_HEIGHT_STEP) continue;
+          updates.push({
+            ...o,
+            x: alignedX(o, w),
+            w,
+            h: to.h,
+            version: o.version + 1,
+            updatedAt: now,
+          });
         }
         if (updates.length > 0) upsertMany(updates);
       });

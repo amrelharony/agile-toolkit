@@ -92,8 +92,8 @@ interface ObjectRendererProps {
   onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
   /** Whether a sticky has no next while it's blank (a new one). */
   stickyNextNeedsText?: (id: string) => boolean;
-  /** Saves a text box's measured height as its `h` (lib/text-height). Text only. */
-  onTextMeasured?: (id: string, h: number) => void;
+  /** Saves a text box's measured height as its `h`, and an auto box's width as its `w` (lib/text-height, lib/text-width). Text only. */
+  onTextMeasured?: (id: string, h: number, w?: number) => void;
   /**
    * Zoomed out past 25%, its text too small to read: a sticky draws its
    * colour and first line only. A boolean, so a zoom draws a note again

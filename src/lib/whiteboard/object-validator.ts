@@ -285,6 +285,7 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
       break;
     case "text":
       // content was already validated above.
+      if (r.autoWidth !== undefined && typeof r.autoWidth !== "boolean") return false;
       break;
     case "timer":
       if (

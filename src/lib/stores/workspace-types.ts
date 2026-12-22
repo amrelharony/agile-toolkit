@@ -2122,6 +2122,11 @@ export interface WhiteboardText extends WhiteboardObjectBase {
   align?: "left" | "center" | "right";
   /** Optional font family override. Defaults to ui-sans-serif when unset. */
   fontFamily?: string;
+  /**
+   * As wide as its text, `w` holding the width it measured (the canvas's
+   * lib/text-width). Unset: `w` wide, its text wrapping in it.
+   */
+  autoWidth?: boolean;
 }
 
 export interface WhiteboardFreehand extends WhiteboardObjectBase {

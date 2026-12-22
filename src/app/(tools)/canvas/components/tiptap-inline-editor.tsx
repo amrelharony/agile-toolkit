@@ -101,9 +101,10 @@ export function TiptapInlineEditor({
   placeholder?: string;
   /**
    * A text box's: its box grows with the text as it's typed, instead of
-   * the text scrolling inside it until the edit ends.
+   * the text scrolling inside it until the edit ends. With a `maxWidth`,
+   * wider too, as far as that (lib/text-width).
    */
-  growsParent?: boolean;
+  growsParent?: boolean | { maxWidth: number };
 }) {
   // Track the most recent value so blur reads the latest text even
   // if a fresh keystroke arrives in the same tick as blur.
@@ -285,15 +286,18 @@ export function TiptapInlineEditor({
   );
   useEditSession(session);
 
-  // The text's height as drawn, followed as it's typed (growsParent).
+  // The text's size as drawn, followed as it's typed (growsParent).
   const contentRef = useRef<HTMLDivElement>(null);
-  const [contentH, setContentH] = useState(0);
+  const [content, setContent] = useState({ w: 0, h: 0 });
+  const maxWidth = typeof growsParent === "object" ? growsParent.maxWidth : undefined;
   useEffect(() => {
     const el = contentRef.current;
     if (!growsParent || !editor || !el || typeof ResizeObserver === "undefined") return;
     const pad = 2 * (padding ?? 10);
-    // offsetHeight is before the editor's own scale.
-    const read = () => setContentH(el.offsetHeight * s + pad);
+    // offsetHeight is before the editor's own scale. The caret after the
+    // last letter needs its pixel of the width.
+    const read = () =>
+      setContent({ w: el.offsetWidth * s + pad + 2, h: el.offsetHeight * s + pad });
     read();
     const observer = new ResizeObserver(read);
     observer.observe(el);
@@ -372,7 +376,9 @@ export function TiptapInlineEditor({
         fontSize: fit.fontSize,
         fontWeight: fontWeight ?? 400,
         textAlign: align ?? "left",
-        overflow: "auto",
+        // One that widens has nothing to scroll: a bar would flash up in the
+        // frame between a letter and the box's new width.
+        overflow: maxWidth === undefined ? "auto" : "visible",
         cursor: "text",
       }}
     >
@@ -394,15 +400,28 @@ export function TiptapInlineEditor({
           {shownPlaceholder}
         </span>
       )}
-      <EditorContent editor={editor} innerRef={contentRef} />
+      <EditorContent
+        editor={editor}
+        innerRef={contentRef}
+        style={
+          maxWidth === undefined ? undefined : { width: "max-content", maxWidth: maxWidth / s }
+        }
+      />
     </div>
   );
   if (!growsParent) return box;
   return (
     <>
-      {/* The editor lies over its parent; this takes the text's height in
-          it, so the parent (which has a least height) grows to hold it. */}
-      <div aria-hidden="true" style={{ height: contentH, pointerEvents: "none" }} />
+      {/* The editor lies over its parent; this takes the text's height (and
+          its width, where it widens) in it, so the parent grows to hold it. */}
+      <div
+        aria-hidden="true"
+        style={{
+          height: content.h,
+          ...(maxWidth === undefined ? {} : { width: content.w }),
+          pointerEvents: "none",
+        }}
+      />
       {box}
     </>
   );

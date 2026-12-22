@@ -64,7 +64,7 @@ import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { countObjects } from "./use-canvas-shortcuts";
 import { sayBoardNote } from "../lib/board-note";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
+import { SHAPE_DEFAULT } from "../constants";
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { drawsOverObjects, resetToolAfterUse, toolStaysArmed } from "../lib/tool-catalog";
 import { objectIdOf } from "../lib/board-hit-test";
@@ -103,6 +103,7 @@ import {
 import { shapeSize } from "../lib/more-shapes";
 import { lineEndAt, straightened, withLineEnd } from "../lib/line-ends";
 import { contentRects } from "../lib/selection-box";
+import { clickedTextBox } from "../lib/text-width";
 import { startCommentThread } from "../lib/comment-drafts";
 import { beginTouchEdit } from "./use-edit-on-touch";
 import { useBoardPaper } from "./use-board-paper";
@@ -1613,6 +1614,10 @@ export function useCanvasPointerMachine(params: {
           w: nw,
           h: nh,
           ...(nextPoints ? { points: nextPoints } : {}),
+          // A text box given a width wraps in it from now on.
+          ...(obj.type === "text" && obj.autoWidth && Math.abs(nw - ir.w) >= 1
+            ? { autoWidth: undefined }
+            : {}),
           version: obj.version + 1,
           updatedAt: now,
         } as WhiteboardObject);
@@ -2583,18 +2588,25 @@ export function useCanvasPointerMachine(params: {
               ellipse: { w: SHAPE_DEFAULT.w, h: SHAPE_DEFAULT.h },
               diamond: { w: SHAPE_DEFAULT.w, h: SHAPE_DEFAULT.h },
               triangle: { w: SHAPE_DEFAULT.w, h: SHAPE_DEFAULT.h },
-              text: { w: TEXT_DEFAULT.w, h: TEXT_DEFAULT.h },
               frame: FRAME_DEFAULT,
               card: CARD_DEFAULT,
             };
             const d = DEFAULT_SIZE[drawing.type] ?? { w: 160, h: 120 };
-            committed = {
-              ...drawing,
-              x: sx - d.w / 2,
-              y: sy - d.h / 2,
-              w: d.w,
-              h: d.h,
-            } as WhiteboardObject;
+            committed =
+              drawing.type === "text"
+                ? // As wide as what's typed, from the pointer.
+                  {
+                    ...drawing,
+                    ...clickedTextBox({ x: sx, y: sy }, drawing.fontSize),
+                    autoWidth: true,
+                  }
+                : ({
+                    ...drawing,
+                    x: sx - d.w / 2,
+                    y: sy - d.h / 2,
+                    w: d.w,
+                    h: d.h,
+                  } as WhiteboardObject);
           } else {
             const MIN_W = drawing.type === "frame" ? 120 : 40;
             const MIN_H = drawing.type === "frame" ? 80 : 30;

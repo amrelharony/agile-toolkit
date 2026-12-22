@@ -178,7 +178,7 @@ export function CanvasWorldLayer(props: {
   /** Where objects were sent ("→ Backlog"), by id (lib/canvas-handoffs). */
   sentBadges?: ReadonlyMap<string, string>;
   /** Saves a text box's measured height (ObjectRenderer's onTextMeasured). */
-  onTextMeasured?: (id: string, h: number) => void;
+  onTextMeasured?: (id: string, h: number, w?: number) => void;
   /**
    * Zoomed out past 25%: stickies whose text no longer reads on screen
    * draw their colour and first line (ObjectRenderer, lib/sticky-font).

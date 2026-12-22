@@ -29,7 +29,8 @@ import {
 import type { CanvasTool } from "../use-canvas-store";
 import { isShapeVariant, shapeKindFields, type ShapeKindId } from "@/lib/whiteboard/shape-kinds";
 import { DIAGRAM_SHAPE_DEFAULT, DIAGRAM_SHAPE_KINDS } from "../components/objects/diagram-shape";
-import { SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
+import { SHAPE_DEFAULT } from "../constants";
+import { clickedTextBox } from "./text-width";
 import { plainShapeOf, shapeSize } from "./more-shapes";
 import {
   DEFAULT_TOOL_STYLES,
@@ -153,7 +154,13 @@ export function makeShape(
 export function makeText(
   ctx: CreateContext,
   rect: Rect,
-  opts: { content?: string; style?: TextStyle; align?: WhiteboardText["align"] } = {}
+  opts: {
+    content?: string;
+    style?: TextStyle;
+    align?: WhiteboardText["align"];
+    /** As wide as its text (lib/text-width). */
+    autoWidth?: boolean;
+  } = {}
 ): WhiteboardText {
   const style = opts.style ?? DEFAULT_TOOL_STYLES.text;
   return {
@@ -164,6 +171,7 @@ export function makeText(
     fontSize: style.fontSize,
     color: style.color,
     align: opts.align ?? "left",
+    ...(opts.autoWidth ? { autoWidth: true } : {}),
   };
 }
 
@@ -448,7 +456,8 @@ export function makeWidget(
 }
 
 /**
- * What a click with `tool` places at `at`, centred there, in the tool's
+ * What a click with `tool` places at `at`, centred there (a text starts
+ * there), in the tool's
  * style: null for a tool that places nothing (Select, Pan, the drawing
  * tools, Comment, Connector). `diagramKind`: the diagram picker's choice.
  */
@@ -470,11 +479,11 @@ export function makeForTool(
     case "text":
       // Empty, its editor open: nothing to type over, and the faint "Text"
       // shows only while it's left blank (a new one left blank goes again).
-      return makeText(
-        ctx,
-        { x: at.x - TEXT_DEFAULT.w / 2, y: at.y, w: TEXT_DEFAULT.w, h: TEXT_DEFAULT.h },
-        { style: styles.text }
-      );
+      // Its caret at the pointer, the box widening as it's typed in.
+      return makeText(ctx, clickedTextBox(at, styles.text.fontSize), {
+        style: styles.text,
+        autoWidth: true,
+      });
     case "frame":
       return makeFrame(ctx, centredRect(at, FRAME_DEFAULT));
     case "card":
