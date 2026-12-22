@@ -188,12 +188,18 @@ export function sourcesText(r: SprintTrendRow): string {
   return carry === scope ? `Both ${carry}` : `Carry-over ${carry}; scope ${scope}`;
 }
 
+/** "1 point a sprint", "2.5 points a sprint": the carry-over's average. */
+export function pointsASprint(points: number): string {
+  const n = fmt(points);
+  return `${n} ${n === "1" ? "point" : "points"} a sprint`;
+}
+
 export function churnChartText(summary: SprintTrendSummary): ChartText {
   const { carryOver, churn } = summary;
   const parts: string[] = [];
   parts.push(
     carryOver.meanPoints !== null
-      ? `Carry-over averaged ${fmt(carryOver.meanPoints)} points a sprint over ${plural(carryOver.count, "sprint")}`
+      ? `Carry-over averaged ${pointsASprint(carryOver.meanPoints)} over ${plural(carryOver.count, "sprint")}`
       : `${plural(carryOver.count, "sprint")} say what they carried over`
   );
   parts.push(
