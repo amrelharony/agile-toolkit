@@ -998,6 +998,11 @@ export interface DoraSample {
   /** 0..1 fractional change-failure rate. */
   changeFailRate: number | null;
   mttrHours: number | null;
+  /**
+   * 0..1 share of deployments that were unplanned fixes for an incident,
+   * DORA's fifth metric. Absent on a sample that didn't record it.
+   */
+  reworkRate?: number | null;
   description?: string;
   /** Typed by hand (absent reads as manual), or derived from the toolkit's data. */
   source?: "manual" | "derived";

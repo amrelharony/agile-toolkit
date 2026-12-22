@@ -532,3 +532,23 @@ describe("tool.dora_scorecard — a null from derive_sample (audit E04, T053)", 
     expect(derive).toMatch(/send null to add_sample only for a metric really not measured/);
   });
 });
+
+describe("tool.dora_scorecard: deployment rework rate", () => {
+  beforeEach(() => useWorkspaceStore.setState({ doraScorecards: [] }));
+
+  it("is saved, averaged over the quarters that recorded it, and removed with null", async () => {
+    await run("tool.dora_scorecard.add_sample", sample("2026-Q1", 10));
+    const added = (await run(
+      "tool.dora_scorecard.add_sample",
+      sample("2026-Q2", 10, { reworkRate: 0.08 })
+    )) as { id: string };
+    const list = (await run("tool.dora_scorecard.list_state")) as {
+      averages: { reworkRate: number | null };
+      bands: Record<string, string>;
+    };
+    expect(list.averages.reworkRate).toBe(0.08);
+    expect(list.bands).not.toHaveProperty("reworkRate");
+    await run("tool.dora_scorecard.update_sample", { id: added.id, patch: { reworkRate: null } });
+    expect(samples().every((s) => !("reworkRate" in s))).toBe(true);
+  });
+});

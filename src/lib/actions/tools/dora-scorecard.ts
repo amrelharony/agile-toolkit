@@ -182,7 +182,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    'Summarise the DORA scorecard as the page shows it. A sample\'s metric is null when it was not measured that quarter (no band, a gap in the trend, never a 0); a change failure rate beside 0 deploys a week counts as not measured. Returns {exists, total, latest (the sample for the latest QUARTER, not the last added; null when none), averages: {deployFreqPerWeek, leadTimeHours, changeFailRate (0..1), mttrHours} (each over the quarters that measured it; null when none did), samples (oldest quarter first; example- rows left out), examplesLeftOut, bands (the latest sample\'s Elite|High|Medium|Low per metric, null for one not measured; null with no latest), weakest {metrics[], band}, verdict (the page\'s one sentence), bandsSource {report, publisher, year, note, citation, cut (where each band starts per metric: deploys a week, hours, a 0..1 rate)}, bandTable (per metric: [{band, range, cluster}] best first), partial ([{id, quarter, coverage: "running" (the quarter is still on: numbers so far) | "early" (last saved before its quarter ended)}]), origins ([{id, origin: "derived" | "partly" | "typed", fromData: the metrics worked out from the data}])}.',
+    'Summarise the DORA scorecard as the page shows it. A sample\'s metric is null when it was not measured that quarter (no band, a gap in the trend, never a 0); a change failure rate beside 0 deploys a week counts as not measured. Returns {exists, total, latest (the sample for the latest QUARTER, not the last added; null when none), averages: {deployFreqPerWeek, leadTimeHours, changeFailRate (0..1), mttrHours, reworkRate (0..1, never banded)} (each over the quarters that measured it; null when none did), samples (oldest quarter first; example- rows left out), examplesLeftOut, bands (the latest sample\'s Elite|High|Medium|Low per metric, null for one not measured; null with no latest), weakest {metrics[], band}, verdict (the page\'s one sentence), bandsSource {report, publisher, year, note, citation, cut (where each band starts per metric: deploys a week, hours, a 0..1 rate)}, bandTable (per metric: [{band, range, cluster}] best first), partial ([{id, quarter, coverage: "running" (the quarter is still on: numbers so far) | "early" (last saved before its quarter ended)}]), origins ([{id, origin: "derived" | "partly" | "typed", fromData: the metrics worked out from the data}])}.',
   paramsSchema: z.object({}),
   handler: async () => listState(await browserStore.getDoc()),
   mcpHandler: async (_params, ctx) => listState(await serverStore(ctx.userId).getDoc()),
@@ -229,6 +229,14 @@ const AddParams = z.object({
     .describe(
       "Hours to restore service after a failure; null when not measured (no incident in the quarter), never 0 for none."
     ),
+  reworkRate: z
+    .number()
+    .min(0)
+    .max(1)
+    .optional()
+    .describe(
+      "Deployment rework rate, 0..1: unplanned deployments made because of an incident, as a share of all. DORA's fifth metric; leave it out when not known."
+    ),
   description: z.string().max(DORA_DESCRIPTION_MAX).optional(),
   source: z
     .enum(["manual", "derived"])
@@ -241,8 +249,8 @@ const AddParams = z.object({
 
 type AddInput = z.infer<typeof AddParams>;
 
-/** The most of a sample's numbers its confirm card names: the quarter and all four. */
-const SAMPLE_FIELDS = 5;
+/** The most of a sample's numbers its confirm card names: the quarter and all five. */
+const SAMPLE_FIELDS = 6;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -260,6 +268,7 @@ function sampleConfirmDetail(numbers: {
   leadTimeHours?: number | null;
   changeFailRate?: number | null;
   mttrHours?: number | null;
+  reworkRate?: number | null;
   description?: string | null;
 }): string | null {
   const fields: DetailField[] = [];
@@ -279,6 +288,9 @@ function sampleConfirmDetail(numbers: {
   }
   if (mttrHours !== undefined) {
     fields.push(["Time to restore", words(mttrHours, (n) => countWords(round2(n), "hour"))]);
+  }
+  if (numbers.reworkRate !== undefined) {
+    fields.push(["Rework rate", words(numbers.reworkRate, percentWords)]);
   }
   const note = numbers.description?.trim();
   if (note) fields.push(["What changed", quotedWords(note)]);
@@ -319,6 +331,7 @@ async function addSample(store: DoraStore, params: AddInput) {
     leadTimeHours: params.leadTimeHours,
     changeFailRate: params.changeFailRate,
     mttrHours: params.mttrHours,
+    ...(params.reworkRate !== undefined ? { reworkRate: params.reworkRate } : {}),
     ...(description ? { description } : {}),
     source: derived ? "derived" : "manual",
     ...(derived && params.derivedFrom ? { derivedFrom: params.derivedFrom } : {}),
@@ -336,7 +349,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    'Log a quarter\'s DORA sample. quarter = "YYYY-Qn" (a quarter that has started); deployFreqPerWeek = deployments a week; leadTimeHours = commit → production; changeFailRate = 0..1; mttrHours = hours to restore; each metric null when not measured that quarter (e.g. mttrHours with no incident: null, not 0), as the page\'s Not measured box; with deployFreqPerWeek 0, changeFailRate must be null (no deploy, no rate); optional description, and source "derived" + derivedFrom when the numbers came from derive_sample (a count 0 for each number typed instead). One sample per quarter; stamps updatedAt (a quarter still running reads as partial). Creates the doc if absent. Returns {added: true, id}, or {added: false, reason: "duplicate", id (the existing sample: edit it with update_sample), message}, {added: false, reason: "not_started", message} or {added: false, reason: "invalid", errors: {field: message}}.',
+    'Log a quarter\'s DORA sample. quarter = "YYYY-Qn" (a quarter that has started); deployFreqPerWeek = deployments a week; leadTimeHours = commit → production; changeFailRate = 0..1; mttrHours = hours to restore; each metric null when not measured that quarter (e.g. mttrHours with no incident: null, not 0), as the page\'s Not measured box; with deployFreqPerWeek 0, changeFailRate must be null (no deploy, no rate); optional reworkRate (0..1, no band) and description, and source "derived" + derivedFrom when the numbers came from derive_sample (a count 0 for each number typed instead). One sample per quarter; stamps updatedAt (a quarter still running reads as partial). Creates the doc if absent. Returns {added: true, id}, or {added: false, reason: "duplicate", id (the existing sample: edit it with update_sample), message}, {added: false, reason: "not_started", message} or {added: false, reason: "invalid", errors: {field: message}}.',
   paramsSchema: AddParams,
   confirmDetail: sampleConfirmDetail,
   handler: async (params) => addSample(browserStore, params),
@@ -354,6 +367,7 @@ const UpdateParams = z.object({
       leadTimeHours: z.number().min(0).nullable().optional(),
       changeFailRate: z.number().min(0).max(1).nullable().optional(),
       mttrHours: z.number().min(0).nullable().optional(),
+      reworkRate: z.number().min(0).max(1).nullable().optional().describe("null removes it."),
       description: z
         .string()
         .max(DORA_DESCRIPTION_MAX)
@@ -415,6 +429,7 @@ async function updateSample(store: DoraStore, { id, patch }: UpdateInput) {
   delete next.source;
   delete next.derivedFrom;
   Object.assign(next, origin);
+  if (next.reworkRate === null) delete next.reworkRate;
   const errors: Record<string, string> = { ...numberErrors(next) };
   // A quarter left as stored isn't judged again (an old free-text one stays until changed).
   if (patch.quarter !== undefined) {
@@ -445,7 +460,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    'Edit a sample in place: {id, patch: {quarter? ("YYYY-Qn", started, not another sample\'s), deployFreqPerWeek?, leadTimeHours?, changeFailRate? (0..1), mttrHours? (each: null = not measured), description? (null clears), source? ("manual" | "derived"), derivedFrom? (from derive_sample, 0 for a number typed instead)}}, checked as the page checks it, on the sample as patched; stamps updatedAt. With deployFreqPerWeek 0 the rate must be null, so a patch to a sample stored with 0 deploys and a rate (saved before Not measured), or one setting deploys to 0, must also send changeFailRate: null, else it is refused (errors.changeFailRate), whatever else it changes. Without source/derivedFrom, a derived number that changes becomes typed (its count goes to 0; a new quarter makes them all typed; none left: source "manual"), as the editor on the page does. Returns {updated: true, sample}, {updated: false, reason: "not_found"} or {updated: false, reason: "invalid", errors: {field: message}}.',
+    'Edit a sample in place: {id, patch: {quarter? ("YYYY-Qn", started, not another sample\'s), deployFreqPerWeek?, leadTimeHours?, changeFailRate? (0..1), mttrHours? (each: null = not measured), reworkRate? (0..1; null clears), description? (null clears), source? ("manual" | "derived"), derivedFrom? (from derive_sample, 0 for a number typed instead)}}, checked as the page checks it, on the sample as patched; stamps updatedAt. With deployFreqPerWeek 0 the rate must be null, so a patch to a sample stored with 0 deploys and a rate (saved before Not measured), or one setting deploys to 0, must also send changeFailRate: null, else it is refused (errors.changeFailRate), whatever else it changes. Without source/derivedFrom, a derived number that changes becomes typed (its count goes to 0; a new quarter makes them all typed; none left: source "manual"), as the editor on the page does. Returns {updated: true, sample}, {updated: false, reason: "not_found"} or {updated: false, reason: "invalid", errors: {field: message}}.',
   paramsSchema: UpdateParams,
   confirmDetail: (params) => sampleConfirmDetail(params.patch),
   handler: async (params) => updateSample(browserStore, params),

@@ -1943,6 +1943,7 @@ const DoraSampleSchema = z.object({
   leadTimeHours: z.number().nullable(),
   changeFailRate: z.number().nullable(),
   mttrHours: z.number().nullable(),
+  reworkRate: z.number().nullable().optional(),
   description: z.string().optional(),
   source: z.enum(["manual", "derived"]).optional(),
   derivedFrom: z

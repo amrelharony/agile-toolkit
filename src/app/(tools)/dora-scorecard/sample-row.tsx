@@ -10,7 +10,15 @@ import type { RefFor } from "@/hooks/use-return-focus";
 import type { DoraDerivedFrom, DoraSample } from "@/lib/stores/workspace-types";
 import { DORA_METRICS, DORA_METRIC_LABEL, formatMetric, type DoraBand } from "@/lib/dora/bands";
 import { isDashQuarter } from "@/lib/roadmap/quarters";
-import { loggedQuarters, measuredValue, sampleBands, sampleCoverage } from "@/lib/dora/samples";
+import {
+  REWORK_LABEL,
+  loggedQuarters,
+  measuredValue,
+  reworkRateOf,
+  reworkText,
+  sampleBands,
+  sampleCoverage,
+} from "@/lib/dora/samples";
 import { sampleOrigin, sampleSourceText, type DoraDerivation } from "@/lib/dora/derive";
 import { localDay } from "@/lib/sprints/series";
 import { cn } from "@/lib/utils";
@@ -187,6 +195,7 @@ export function SampleRow({
   const origin = sampleOrigin(sample);
   const coverage = coverageText(sample, today);
   const bands = sampleBands(sample);
+  const rework = reworkRateOf(sample);
   return (
     <li className="rounded-lg border border-border bg-card p-3" aria-label={label}>
       {editing ? (
@@ -253,6 +262,12 @@ export function SampleRow({
                 </div>
               );
             })}
+            {rework !== null && (
+              <div className="min-w-0">
+                <dt className="text-xs text-sub">{REWORK_LABEL}</dt>
+                <dd className="font-data text-sm text-text">{reworkText(rework)}</dd>
+              </div>
+            )}
           </dl>
           {sample.description && (
             <p className="mt-2 whitespace-pre-wrap break-words text-xs text-sub">

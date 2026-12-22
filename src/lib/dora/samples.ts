@@ -107,9 +107,9 @@ export function loggedQuarters(samples: readonly DoraSample[], exceptId?: string
  * A sample's four numbers, any of which may be missing or wrong (a draft, an
  * agent's patch); null is a metric not measured, which is valid.
  */
-export type DoraNumbers = Partial<Record<DoraMetric, number | null>>;
+export type DoraNumbers = Partial<Record<DoraMetric | "reworkRate", number | null>>;
 
-export type DoraField = DoraMetric | "quarter" | "description";
+export type DoraField = DoraMetric | "reworkRate" | "quarter" | "description";
 
 /**
  * Why a quarter can't take a new sample, or null when it can: it must be a
@@ -149,8 +149,19 @@ export const NO_DEPLOYS_RATE =
  * change failure rate needs a deploy to fail: beside 0 deploys a week it
  * must be null, never a 0% that would band Elite.
  */
-export function numberErrors(values: DoraNumbers): Partial<Record<DoraMetric, string>> {
-  const errors: Partial<Record<DoraMetric, string>> = {};
+export function numberErrors(
+  values: DoraNumbers
+): Partial<Record<DoraMetric | "reworkRate", string>> {
+  const errors: Partial<Record<DoraMetric | "reworkRate", string>> = {};
+  const rework = values.reworkRate;
+  // Optional: DORA added it after the scorecard's first samples were saved.
+  if (rework !== undefined && rework !== null) {
+    if (!Number.isFinite(rework) || rework < 0 || rework > 1) {
+      errors.reworkRate = "Use a rate from 0% to 100%.";
+    } else if (values.deployFreqPerWeek === 0) {
+      errors.reworkRate = "With 0 deploys there is no rework rate: leave it out.";
+    }
+  }
   for (const m of DORA_METRICS) {
     const v = values[m];
     if (v === null) continue;
@@ -166,6 +177,25 @@ export function numberErrors(values: DoraNumbers): Partial<Record<DoraMetric, st
   }
   return errors;
 }
+
+/**
+ * A sample's deployment rework rate (0..1), or null when it wasn't
+ * recorded. It is shown beside the four and never banded: the scorecard's
+ * bands come from the 2023 report, which didn't measure it.
+ * https://dora.dev/guides/dora-metrics/
+ */
+export const reworkRateOf = (s: Pick<DoraSample, "reworkRate" | "deployFreqPerWeek">) =>
+  typeof s.reworkRate === "number" &&
+  s.reworkRate >= 0 &&
+  s.reworkRate <= 1 &&
+  s.deployFreqPerWeek !== 0
+    ? s.reworkRate
+    : null;
+
+/** Its name everywhere, and its value as the scorecard shows it. */
+export const REWORK_LABEL = "Deployment rework rate";
+export const reworkText = (rate: number | null): string =>
+  rate === null ? "—" : `${Math.round(rate * 1000) / 10}%`;
 
 /** How a sample falls short of its whole quarter (see `sampleCoverage`). */
 export type SampleCoverage = "running" | "early";
@@ -236,6 +266,12 @@ export function weakestMetrics(s: Pick<DoraSample, DoraMetric>): {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+/** The rework rate over the quarters that recorded it; null when none did. */
+function averageRework(samples: readonly DoraSample[]): number | null {
+  const xs = samples.map(reworkRateOf).filter((v): v is number => v !== null);
+  return xs.length ? round2(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
+}
+
 /**
  * The scorecard as tool.dora_scorecard.list_state reports it: the samples
  * by quarter, the latest quarter's sample and bands, the averages (over the
@@ -259,6 +295,7 @@ export function scorecardSummary(doc: DoraScorecard | null | undefined) {
       leadTimeHours: avg("leadTimeHours"),
       changeFailRate: avg("changeFailRate"),
       mttrHours: avg("mttrHours"),
+      reworkRate: averageRework(samples),
     },
     bands: latest ? sampleBands(latest) : null,
     bandsSource: {

@@ -267,13 +267,13 @@ export const GUIDES: ToolGuide[] = [
   {
     toolId: "dora-scorecard",
     summary:
-      "DORA's four key metrics measure software delivery: deploy frequency and lead time for speed, change failure rate and time to restore for stability. The scorecard keeps one sample per quarter, banded Elite, High, Medium or Low by the 2023 Accelerate State of DevOps Report.",
+      "DORA's metrics measure software delivery: deploy frequency and lead time for speed, change failure rate and time to restore for stability. The scorecard keeps one sample per quarter, banded Elite, High, Medium or Low by the 2023 Accelerate State of DevOps Report.",
     whenToUse: [
       "Quarterly engineering reviews, to see whether delivery is getting faster and safer.",
       "Before and after a big change, such as a new CI/CD pipeline, to check its effect.",
     ],
     steps: [
-      "Under Log a quarter, pick the Quarter: it starts on the latest finished quarter without a sample, and logged ones are marked. On an empty page, Load an example shows six quarters (not saved).",
+      "Under Log a quarter, pick the Quarter: it starts on the latest finished quarter without a sample, and logged ones are marked.",
       "Click Fill from your data to work the four numbers out from Release Readiness (deploys, rollbacks), the Sprint and Flow boards (lead time) and Incident Commander (time to restore). A metric it can't give stays empty, with why and a link.",
       "Check or type Deploys a week, Lead time (hours), Change failure rate (%) and Time to restore (hours), or tick Not measured (never 0 for none). Add what changed and click Save quarter.",
       "The sentence names the latest quarter's weakest metric; the tiles show each band, and How they're set gives the ranges. Trend across quarters charts each metric from two quarters.",
@@ -282,6 +282,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     tips: [
       "Read all four together: shipping faster while change failures climb isn't progress.",
+      "Rework rate is optional and has no band. DORA dropped bands in 2025: compare with your own past.",
       "Filled lead time runs from the start of work to the release that shipped it, the nearest the boards get to DORA's commit. It needs 3 items for a median.",
       "A quarter saved while it runs is marked In progress, then Partial quarter: edit it once it ends.",
       "Keep definitions the same every quarter. Advanced analysis adds trend tests from 6 quarters and control limits from 8.",

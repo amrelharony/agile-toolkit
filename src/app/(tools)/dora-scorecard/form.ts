@@ -44,6 +44,8 @@ export interface DoraDraft {
   /** Typed as a percentage (0–100); stored as a 0–1 rate. */
   changeFailRatePct: string;
   mttrHours: string;
+  /** Typed as a percentage; blank when not recorded (optional). */
+  reworkRatePct: string;
   description: string;
 }
 
@@ -57,6 +59,8 @@ export interface DoraValues {
   /** 0..1. */
   changeFailRate: number | null;
   mttrHours: number | null;
+  /** 0..1; absent when not recorded. */
+  reworkRate?: number;
   description?: string;
 }
 
@@ -90,6 +94,7 @@ export function emptyDraft(quarter: string): DoraDraft {
     leadTimeHours: "",
     changeFailRatePct: "",
     mttrHours: "",
+    reworkRatePct: "",
     description: "",
   };
 }
@@ -119,6 +124,7 @@ export function draftFrom(s: DoraSample): DoraDraft {
       2
     ),
     mttrHours: storedField(s.mttrHours),
+    reworkRatePct: shown(typeof s.reworkRate === "number" ? s.reworkRate * 100 : null, 2),
     description: s.description ?? "",
   };
 }
@@ -152,6 +158,7 @@ const NUMBER_FIELDS = [
   "leadTimeHours",
   "changeFailRatePct",
   "mttrHours",
+  "reworkRatePct",
 ] as const;
 
 /**
@@ -231,6 +238,8 @@ export function validateDoraDraft(
     changeFailRate: typeof pct === "number" ? pct / 100 : pct,
     mttrHours: fieldValue(d.mttrHours),
   };
+  const rework = typed(d.reworkRatePct);
+  if (rework !== undefined) numbers.reworkRate = rework / 100;
   const errors: FormErrors<DoraDraftField> = {};
   const q = quarterError(d.quarter, samples, today, editingId);
   if (q) errors.quarter = q;
@@ -257,6 +266,12 @@ export function validateDoraDraft(
             ? "Use a percentage from 0 to 100."
             : "Enter the change failure rate as a percentage, 0 to 100.";
   }
+  if (n.reworkRate) {
+    errors.reworkRatePct =
+      numbers.deployFreqPerWeek === 0
+        ? "With 0 deploys there is no rate: leave this blank."
+        : "Use a percentage from 0 to 100, or leave it blank.";
+  }
   if (n.mttrHours) errors.mttrHours = blank("mttrHours") ? BLANK.mttrHours : n.mttrHours;
   const description = d.description.trim();
   if (description.length > DORA_DESCRIPTION_MAX) {
@@ -273,6 +288,7 @@ export function validateDoraDraft(
       leadTimeHours: value("leadTimeHours"),
       changeFailRate: value("changeFailRate"),
       mttrHours: value("mttrHours"),
+      ...(typeof numbers.reworkRate === "number" ? { reworkRate: numbers.reworkRate } : {}),
       ...(description ? { description } : {}),
     },
   };
@@ -332,12 +348,14 @@ export function applyValues(
   const same =
     s.quarter === v.quarter &&
     DORA_METRICS.every((m) => s[m] === v[m]) &&
+    (s.reworkRate ?? null) === (v.reworkRate ?? null) &&
     (s.description ?? "") === (v.description ?? "") &&
     s.source === origin.source &&
     sameFrom(s.derivedFrom, origin.derivedFrom);
   if (same) return s;
-  const { description, source, derivedFrom, ...rest } = s;
+  const { description, source, derivedFrom, reworkRate, ...rest } = s;
   void description;
+  void reworkRate;
   void source;
   void derivedFrom;
   return { ...rest, ...v, ...origin, updatedAt };

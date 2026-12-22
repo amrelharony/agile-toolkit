@@ -1597,3 +1597,59 @@ describe("a quarter with no deploys", () => {
     expect(stored().find((x) => x.id === "q2")?.changeFailRate).toBeNull();
   });
 });
+
+/* ── The fifth metric ───────────────────────────────────────────────── */
+
+describe("deployment rework rate", () => {
+  const typedDraft = (patch: object = {}) => ({
+    ...emptyDraft(LAST_Q),
+    deployFreqPerWeek: "4",
+    leadTimeHours: "20",
+    changeFailRatePct: "10",
+    mttrHours: "2",
+    ...patch,
+  });
+  const check = (patch: object) =>
+    validateDoraDraft(typedDraft(patch), { samples: [], today: TODAY });
+
+  it("is optional, 0 to 100, and needs a deploy", () => {
+    const blank = check({});
+    expect(blank.ok && "reworkRate" in blank.values).toBe(false);
+    const eight = check({ reworkRatePct: "8" });
+    expect(eight.ok && eight.values.reworkRate).toBe(0.08);
+    for (const bad of ["101", "-1", "some"]) {
+      const r = check({ reworkRatePct: bad });
+      expect(!r.ok && r.errors.reworkRatePct, bad).toMatch(/^Use a percentage from 0 to 100/);
+    }
+    const none = check({
+      deployFreqPerWeek: "0",
+      changeFailRatePct: NOT_MEASURED_FIELD,
+      reworkRatePct: "5",
+    });
+    expect(!none.ok && none.errors.reworkRatePct).toMatch(/^With 0 deploys/);
+  });
+
+  it("is edited and cleared in place, and never changes the bands or the verdict", () => {
+    const before = s("r", LAST_Q);
+    const v = validateDoraDraft(
+      { ...draftFrom(before), reworkRatePct: "8" },
+      { samples: [], today: TODAY }
+    );
+    if (!v.ok) throw new Error("invalid");
+    const withRate = applyValues(before, v.values, "2026-12-22T10:00:00.000Z");
+    expect(withRate.reworkRate).toBe(0.08);
+    expect(draftFrom(withRate).reworkRatePct).toBe("8");
+    expect(sampleBands(withRate)).toEqual(sampleBands(before));
+    expect(doraVerdict([withRate])).toBe(doraVerdict([before]));
+    expect(toMarkdown([withRate])).toContain("| Deployment rework rate | 8% | no band |");
+    expect(toMarkdown([before])).not.toContain("Deployment rework rate");
+    const cleared = validateDoraDraft(
+      { ...draftFrom(withRate), reworkRatePct: "" },
+      { samples: [], today: TODAY }
+    );
+    if (!cleared.ok) throw new Error("invalid");
+    expect("reworkRate" in applyValues(withRate, cleared.values, "2026-12-22T11:00:00.000Z")).toBe(
+      false
+    );
+  });
+});
