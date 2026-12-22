@@ -430,20 +430,16 @@ export function StrokeWidthSection({ sel, onPatch }: SectionProps) {
     String(shapeIds.has(o.id) ? (o.strokeWidth ?? 1.5) : o.strokeWidth)
   );
   return (
-    <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="Stroke width">
-      {widths.map((w) => {
+    <Segmented
+      label="Stroke width"
+      options={widths.map((w) => {
         const line = highlights ? Math.round(w / 3) : w;
-        return (
-          <ToggleButton
-            key={w}
-            label={`Stroke width ${w}`}
-            title={`${w}px`}
-            pressed={current === String(w)}
-            onClick={() =>
-              patchAll(onPatch, targets, { strokeWidth: w } as Partial<WhiteboardObject>)
-            }
-          >
-            <div
+        return {
+          value: String(w),
+          name: `Stroke width ${w}`,
+          title: `${w}px`,
+          label: (
+            <span
               style={{
                 width: 14,
                 height: line,
@@ -451,10 +447,14 @@ export function StrokeWidthSection({ sel, onPatch }: SectionProps) {
                 borderRadius: line / 2,
               }}
             />
-          </ToggleButton>
-        );
+          ),
+        };
       })}
-    </div>
+      value={current}
+      onChange={(w) =>
+        patchAll(onPatch, targets, { strokeWidth: Number(w) } as Partial<WhiteboardObject>)
+      }
+    />
   );
 }
 
@@ -504,57 +504,60 @@ const ROUTING_OPTIONS: readonly SegmentedOption<ConnectorRouting>[] = [
   },
 ];
 
-/** Connector routing (one of three, as icons) and arrowheads. */
+/** A connector's routing: one of three, as icons. */
 export function ConnectorSection({ sel, onPatch }: SectionProps) {
   const { connectors } = sel;
+  return (
+    <Segmented
+      label="Routing"
+      options={ROUTING_OPTIONS}
+      value={sharedValue(connectors, (c) => c.routing) as ConnectorRouting | null}
+      onChange={(r) =>
+        // Another route starts unbent: a bend is a place on the one it had.
+        patchAll(onPatch, connectors, {
+          routing: r,
+          bend: undefined,
+        } as Partial<WhiteboardConnector>)
+      }
+    />
+  );
+}
+
+/**
+ * An arrowhead at either end of a line or a connector. A line with one at
+ * its end is an arrow: that is its type, so an older client draws it too.
+ */
+export function ArrowheadSection({ sel, onPatch }: SectionProps) {
+  const targets = [...sel.lines, ...sel.connectors];
   const sheet = useBarLayout() === "sheet";
-  const routing = sharedValue(connectors, (c) => c.routing) as ConnectorRouting | null;
+  const atEnd = (o: (typeof targets)[number]) =>
+    o.type === "connector" ? !!o.arrowEnd : o.type === "arrow";
+  // Each flips its own, so a mixed selection isn't all given the first's.
+  const flip = (patchOf: (o: (typeof targets)[number]) => object) =>
+    onPatch(targets.map((o) => ({ id: o.id, patch: patchOf(o) as Partial<WhiteboardObject> })));
   return (
     <div
       className={sheet ? "flex flex-wrap items-center gap-1" : "flex shrink-0 items-center gap-0.5"}
       role="group"
-      aria-label="Connector options"
+      aria-label="Arrowheads"
     >
-      <Segmented
-        label="Routing"
-        options={ROUTING_OPTIONS}
-        value={routing}
-        onChange={(r) =>
-          // Another route starts unbent: a bend is a place on the one it had.
-          patchAll(onPatch, connectors, {
-            routing: r,
-            bend: undefined,
-          } as Partial<WhiteboardConnector>)
-        }
-      />
       <ToggleButton
         label="Arrow at start"
         title="Arrow start"
-        pressed={connectors.every((c) => !!c.arrowStart)}
-        onClick={() =>
-          // Per-object toggle: each connector flips its OWN arrowStart so
-          // a mixed selection toggles each independently, rather than all
-          // taking the first one's inverse.
-          onPatch(
-            connectors.map((c) => ({
-              id: c.id,
-              patch: { arrowStart: !c.arrowStart } as Partial<WhiteboardObject>,
-            }))
-          )
-        }
+        pressed={targets.every((o) => !!o.arrowStart)}
+        onClick={() => flip((o) => ({ arrowStart: !o.arrowStart }))}
       >
         <MoveLeft className="w-3.5 h-3.5" aria-hidden="true" />
       </ToggleButton>
       <ToggleButton
         label="Arrow at end"
         title="Arrow end"
-        pressed={connectors.every((c) => !!c.arrowEnd)}
+        pressed={targets.every(atEnd)}
         onClick={() =>
-          onPatch(
-            connectors.map((c) => ({
-              id: c.id,
-              patch: { arrowEnd: !c.arrowEnd } as Partial<WhiteboardObject>,
-            }))
+          flip((o) =>
+            o.type === "connector"
+              ? { arrowEnd: !o.arrowEnd }
+              : { type: o.type === "arrow" ? "line" : "arrow" }
           )
         }
       >

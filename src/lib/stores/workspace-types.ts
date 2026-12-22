@@ -2089,10 +2089,15 @@ export interface WhiteboardShape extends WhiteboardObjectBase {
 }
 
 export interface WhiteboardLine extends WhiteboardObjectBase {
+  /** An arrow has a head at its end; a line, none. */
   type: "line" | "arrow";
+  /** A head at its start too. */
+  arrowStart?: boolean;
   stroke: string;
   strokeWidth: number;
   dashed?: boolean;
+  /** Words over the middle of it. */
+  label?: string;
 }
 
 export type ConnectorAnchor = "top" | "right" | "bottom" | "left" | "auto";

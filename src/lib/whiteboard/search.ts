@@ -125,7 +125,7 @@ export function objectText(o: WhiteboardObject): string | null {
         : `[Connector: ${o.fromId} → ${o.toId}]`;
     case "line":
     case "arrow":
-      return o.type === "arrow" ? "[Arrow]" : "[Line]";
+      return `[${o.type === "arrow" ? "Arrow" : "Line"}${o.label ? `: ${o.label}` : ""}]`;
     case "freehand":
       return `[Sketch · ${Math.round(o.points.length / 2)} points]`;
     case "image":

@@ -637,8 +637,11 @@ export function useObjectInteractions(params: {
         obj.type === "ellipse" ||
         obj.type === "diamond" ||
         obj.type === "triangle" ||
-        // Connectors: double-click anywhere on the path opens label edit.
+        // Connectors, lines and arrows: a double-click anywhere on one
+        // opens its label.
         obj.type === "connector" ||
+        obj.type === "line" ||
+        obj.type === "arrow" ||
         // Mind-map nodes: double-click opens the node's text editor.
         obj.type === "mindMapNode" ||
         // Diagram shapes: double-click edits the label.
@@ -794,6 +797,8 @@ export function useObjectInteractions(params: {
         card: "title",
         voting: "question",
         connector: "label",
+        line: "label",
+        arrow: "label",
         mindMapNode: "text",
         diagramShape: "label",
       };

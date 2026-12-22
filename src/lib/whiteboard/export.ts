@@ -500,12 +500,16 @@ function opaqueSvgForObject(
       const dash = o.dashed ? `stroke-dasharray="6 4"` : "";
       const stroke = escapeAttr(o.stroke);
       let s = `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${o.strokeWidth}" ${dash} />`;
+      const way = unitVec(x2 - x, y2 - y);
+      const size = Math.max(8, o.strokeWidth * 3);
       if (o.type === "arrow") {
-        const tangent = unitVec(x2 - x, y2 - y);
-        const pts = arrowheadPoints({ x: x2, y: y2 }, tangent, Math.max(8, o.strokeWidth * 3));
-        s += `<polygon points="${pts}" fill="${stroke}" />`;
+        s += `<polygon points="${arrowheadPoints({ x: x2, y: y2 }, way, size)}" fill="${stroke}" />`;
       }
-      return s;
+      if (o.arrowStart) {
+        const back = { x: -way.x, y: -way.y };
+        s += `<polygon points="${arrowheadPoints({ x, y }, back, size)}" fill="${stroke}" />`;
+      }
+      return s + lineLabelSvg(o.label, { x: (x + x2) / 2, y: (y + y2) / 2 }, stroke, c.ground);
     }
     case "connector": {
       const from = byId.get(o.fromId);

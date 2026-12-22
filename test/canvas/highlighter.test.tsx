@@ -162,16 +162,13 @@ describe("a highlighter stroke's bar", () => {
         />
       </BoardPortalHost>
     );
-    const widths = screen.getByRole("group", { name: "Stroke width" });
+    const widths = screen.getByRole("radiogroup", { name: "Stroke width" });
     const names = Array.from(widths.querySelectorAll("button")).map((b) =>
       b.getAttribute("aria-label")
     );
     expect(names).toEqual(HIGHLIGHTER_WIDTHS.map((w) => `Stroke width ${w}`));
-    expect(screen.getByRole("button", { name: "Stroke width 20" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Stroke width 32" }));
+    expect(screen.getByRole("radio", { name: "Stroke width 20" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Stroke width 32" }));
     expect(onPatch).toHaveBeenCalledWith([{ id: "hl", patch: { strokeWidth: 32 } }]);
     const bar = screen.getByRole("toolbar", { name: "Object properties" });
     const stops = bar.querySelectorAll('button:not([tabindex="-1"]), [tabindex="0"]');

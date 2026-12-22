@@ -591,14 +591,8 @@ describe("pressed states", () => {
 
   it("shows the stroke width and dashed", () => {
     renderBar([lineFixture("line", { strokeWidth: 4, dashed: true })]);
-    expect(screen.getByRole("button", { name: "Stroke width 4" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    expect(screen.getByRole("button", { name: "Stroke width 2" })).toHaveAttribute(
-      "aria-pressed",
-      "false"
-    );
+    expect(screen.getByRole("radio", { name: "Stroke width 4" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Stroke width 2" })).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Toggle dashed stroke" })).toHaveAttribute(
       "aria-pressed",
       "true"

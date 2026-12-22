@@ -8,6 +8,7 @@ import { aabbIntersect, rectCenter, type Rect } from "@/lib/geometry/bbox";
 import type { Side } from "../lib/next-shape";
 import { inkOnLight } from "@/lib/whiteboard/paper-ink";
 import { useBoardPaper } from "../hooks/use-board-paper";
+import { LineLabel } from "./line-label";
 import { THIN_HIT_WIDTH_CLASS, thinHitStyle } from "../lib/thin-stroke-hit";
 
 interface ConnectorLayerProps {
@@ -243,31 +244,16 @@ function ConnectorLayerImpl({
                 fill={stroke}
               />
             )}
-            {editingConnectorId === c.id ? (
-              <ConnectorLabelEditor
-                cx={path.middle.x}
-                cy={path.middle.y - 4}
-                initial={c.label ?? ""}
-                onCommit={(text) => onCommitConnectorLabel?.(c.id, text)}
-              />
-            ) : c.label ? (
-              <text
-                data-canvas-object-id={c.id}
-                x={path.middle.x}
-                y={path.middle.y - 4}
-                fontSize={12}
-                fill={stroke}
-                textAnchor="middle"
-                style={{
-                  paintOrder: "stroke",
-                  stroke: "var(--wb-ground, #0b0f17)",
-                  strokeWidth: 3,
-                }}
-                onDoubleClick={() => onConnectorDoubleClick?.(c.id)}
-              >
-                {c.label}
-              </text>
-            ) : null}
+            <LineLabel
+              id={c.id}
+              name="Connector"
+              at={path.middle}
+              label={c.label}
+              color={stroke}
+              editing={editingConnectorId === c.id}
+              onEdit={() => onConnectorDoubleClick?.(c.id)}
+              onCommit={(text) => onCommitConnectorLabel?.(c.id, text)}
+            />
           </g>
         );
       })}
@@ -291,94 +277,3 @@ function ConnectorLayerImpl({
 }
 
 export const ConnectorLayer = memo(ConnectorLayerImpl);
-
-/**
- * Inline-edit textbox for a connector label.
- *
- * Lives inside an SVG `<foreignObject>` so the HTML input scales with
- * the world transform (a connector label at zoom 2.0 looks twice the
- * normal size). Auto-focuses + selects on mount; commits on Enter /
- * blur, cancels on Esc.
- *
- * Sized at 140×24 world units so the box reads at typical zoom
- * without being overwhelming on highly-zoomed boards. The label
- * commits even when blank — empty string clears the label, matching
- * how stickies/text handle clearing.
- */
-function ConnectorLabelEditor({
-  cx,
-  cy,
-  initial,
-  onCommit,
-}: {
-  cx: number;
-  cy: number;
-  initial: string;
-  onCommit: (text: string) => void;
-}) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  // Focus + select-all on mount so the user can immediately overwrite
-  // the existing label. Matches the InlineEditor pattern used for
-  // stickies / text / shapes.
-  const handleRef = (el: HTMLInputElement | null) => {
-    inputRef.current = el;
-    if (el) {
-      el.focus();
-      el.select();
-    }
-  };
-  const commit = () => {
-    const text = inputRef.current?.value ?? "";
-    onCommit(text);
-  };
-  return (
-    <foreignObject
-      x={cx - 70}
-      y={cy - 12}
-      width={140}
-      height={24}
-      // Block pointer events from reaching the SVG hit path beneath —
-      // otherwise clicking inside the input deselects the connector.
-      style={{ overflow: "visible" }}
-    >
-      <input
-        ref={handleRef}
-        type="text"
-        aria-label="Connector label"
-        defaultValue={initial}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === "Enter") {
-            e.preventDefault();
-            commit();
-          } else if (e.key === "Escape") {
-            e.preventDefault();
-            // Esc cancels — commit the ORIGINAL value so the
-            // editingObjectId clears without mutating the label.
-            onCommit(initial);
-          }
-        }}
-        onBlur={commit}
-        onPointerDown={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => e.stopPropagation()}
-        maxLength={200}
-        // Inline styles because this lives inside SVG — Tailwind
-        // classes apply but the host is foreignObject and we want
-        // predictable rendering at any zoom level.
-        style={{
-          width: "100%",
-          height: "100%",
-          fontSize: 12,
-          textAlign: "center",
-          padding: "0 4px",
-          border: "1px solid var(--accent)",
-          borderRadius: 3,
-          background: "var(--wb-ground, #0b0f17)",
-          color: "var(--wb-ink, #e5e7eb)",
-          fontFamily: "ui-sans-serif, system-ui, sans-serif",
-          outline: "none",
-        }}
-      />
-    </foreignObject>
-  );
-}

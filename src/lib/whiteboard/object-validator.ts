@@ -486,7 +486,7 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
       break;
     case "line":
     case "arrow":
-      // All optional style fields validated above.
+      if (!optStr(r.label, MAX_TITLE_LEN)) return false;
       break;
     case "table":
       // `rows` is a 2D string grid; require rectangular shape (same

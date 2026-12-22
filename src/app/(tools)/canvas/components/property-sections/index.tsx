@@ -68,6 +68,7 @@ import {
   type BarMenuPopoverSlot,
 } from "./bar-menu";
 import {
+  ArrowheadSection,
   ConnectorSection,
   DashedToggle,
   FrameFillSection,
@@ -239,6 +240,13 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     title: () => "Connector",
     when: (s) => s.connectors.length > 0,
     render: (p) => <ConnectorSection {...p} />,
+  },
+  {
+    id: "arrowheads",
+    group: "connector",
+    title: () => "Arrowheads",
+    when: (s) => s.lines.length + s.connectors.length > 0,
+    render: (p) => <ArrowheadSection {...p} />,
   },
   {
     id: "textPreset",
@@ -454,16 +462,17 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
  * test holds each bar to it, so a new control takes another's place or
  * goes in a menu, and a number only goes down. A sticky's is the compact
  * bar: colour, size, custom size, text colour, the pick and ⋯. The stroke
- * is one ring chip for every stroked kind; the rest are what they are
- * today: one per swatch (the next rounds fold those into chips).
+ * is one ring chip for every stroked kind, its width one radiogroup; the
+ * rest are what they are today: one per swatch (the next rounds fold those
+ * into chips).
  */
 export const BAR_BUDGET = {
   sticky: 6,
-  shape: 13,
+  shape: 10,
   text: 10,
-  line: 9,
-  connector: 14,
-  freehand: 8,
+  line: 8,
+  connector: 11,
+  freehand: 5,
   frame: 13,
   card: 9,
   timer: 8,

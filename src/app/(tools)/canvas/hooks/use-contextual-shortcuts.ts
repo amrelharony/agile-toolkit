@@ -84,6 +84,8 @@ export function isInlineEditable(obj: WhiteboardObject): boolean {
     obj.type === "mindMapNode" ||
     obj.type === "diagramShape" ||
     obj.type === "connector" ||
+    obj.type === "line" ||
+    obj.type === "arrow" ||
     // Tables start editing their first cell (see TableObject).
     obj.type === "table"
   );

@@ -226,7 +226,16 @@ function ObjectRendererImpl({
 
     case "line":
     case "arrow":
-      return <LineObject object={o} selected={selected} onPointerDown={onPointerDown} />;
+      return (
+        <LineObject
+          object={o}
+          selected={selected}
+          editing={editing}
+          onPointerDown={onPointerDown}
+          onDoubleClick={onDoubleClick}
+          onCommitEdit={onCommitEdit}
+        />
+      );
 
     case "freehand":
       return (

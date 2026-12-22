@@ -1,22 +1,30 @@
 "use client";
 
 /**
- * Line / arrow object view. Extracted verbatim from object-renderer's
- * line/arrow case — renders into a bounding-box SVG, adding an arrowhead
- * polygon for arrows.
+ * Line / arrow object view: an SVG in the box between its two ends, with
+ * an arrowhead at either, and its label over the middle.
  */
 
 import React from "react";
 import type { WhiteboardLine } from "@/lib/stores/workspace-types";
 import { arrowheadPoints } from "../../lib/object-render-utils";
-import { THIN_BOX_CLASS, THIN_HIT_CLASS, thinHitStyle } from "../../lib/thin-stroke-hit";
+import {
+  THIN_BOX_CLASS,
+  THIN_HIT_CLASS,
+  thinHitOwnWidth,
+  thinHitStyle,
+} from "../../lib/thin-stroke-hit";
+import { LineLabel } from "../line-label";
 import { LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
 export function LineObject({
   object: o,
   selected,
+  editing = false,
   onPointerDown,
+  onDoubleClick,
+  onCommitEdit,
 }: ObjectViewBaseProps & { object: WhiteboardLine }) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   // World coords: (x, y) start; (x+w, y+h) end. We render into a
@@ -25,16 +33,25 @@ export function LineObject({
   const minY = Math.min(0, o.h);
   const w = Math.abs(o.w);
   const h = Math.abs(o.h);
-  const sx = -minX;
-  const sy = -minY;
-  const ex = sx + o.w;
-  const ey = sy + o.h;
+  const start = { x: -minX, y: -minY };
+  const end = { x: start.x + o.w, y: start.y + o.h };
+  const ends = { x1: start.x, y1: start.y, x2: end.x, y2: end.y };
+  const heads = [
+    o.type === "arrow" ? { at: end, way: { x: o.w, y: o.h } } : null,
+    o.arrowStart ? { at: start, way: { x: -o.w, y: -o.h } } : null,
+  ];
+  const size = Math.max(8, o.strokeWidth * 3);
+  const own = thinHitOwnWidth(o.strokeWidth);
   return (
+    // A mouse's double-click opens the label; the keyboard's way is Enter on
+    // the board (role="application").
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
       onPointerDown={handle}
+      onDoubleClick={() => onDoubleClick?.(o.id)}
       data-canvas-object-kind={o.type}
       data-canvas-object-id={o.id}
-      // A finger presses the line, not its box (lib/thin-stroke-hit).
+      // A press is on the line, not on its box (lib/thin-stroke-hit).
       className={THIN_BOX_CLASS}
       style={{
         position: "absolute",
@@ -54,10 +71,7 @@ export function LineObject({
         {selected && (
           <line
             data-line-selected=""
-            x1={sx}
-            y1={sy}
-            x2={ex}
-            y2={ey}
+            {...ends}
             stroke="var(--accent)"
             strokeOpacity={0.45}
             strokeWidth={o.strokeWidth + 8}
@@ -65,36 +79,35 @@ export function LineObject({
           />
         )}
         <line
-          x1={sx}
-          y1={sy}
-          x2={ex}
-          y2={ey}
+          {...ends}
           stroke={o.stroke}
           strokeWidth={o.strokeWidth}
           strokeDasharray={o.dashed ? "6 4" : undefined}
         />
         <line
           data-thin-hit=""
-          x1={sx}
-          y1={sy}
-          x2={ex}
-          y2={ey}
+          {...ends}
           stroke="transparent"
-          strokeWidth={o.strokeWidth}
+          strokeWidth={own}
           strokeLinecap="round"
           className={THIN_HIT_CLASS}
-          style={thinHitStyle(o.strokeWidth)}
+          style={thinHitStyle(own)}
         />
-        {o.type === "arrow" && (
-          <polygon
-            points={arrowheadPoints(
-              { x: ex, y: ey },
-              { x: o.w, y: o.h },
-              Math.max(8, o.strokeWidth * 3)
-            )}
-            fill={o.stroke}
-          />
+        {heads.map(
+          (head, i) =>
+            head && (
+              <polygon key={i} points={arrowheadPoints(head.at, head.way, size)} fill={o.stroke} />
+            )
         )}
+        <LineLabel
+          id={o.id}
+          name={o.type === "arrow" ? "Arrow" : "Line"}
+          at={{ x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 }}
+          label={o.label}
+          color={o.stroke}
+          editing={editing}
+          onCommit={(text) => onCommitEdit?.(o.id, text)}
+        />
       </svg>
       {o.locked && <LockBadge z={o.z} />}
     </div>
