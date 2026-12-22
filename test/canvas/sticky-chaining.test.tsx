@@ -49,11 +49,7 @@ import {
   nextStickyRect,
 } from "@/app/(tools)/canvas/lib/next-sticky";
 import { createFreshEdits, isBlankText } from "@/app/(tools)/canvas/lib/fresh-edits";
-import {
-  MIN_TEXT_CONTRAST,
-  contrastRatio,
-  parseHexColor,
-} from "@/app/(tools)/canvas/lib/color-contrast";
+import { MIN_TEXT_CONTRAST, contrastRatio, parseHexColor } from "@/lib/whiteboard/color-contrast";
 import { STICKY_COLORS } from "@/app/(tools)/canvas/components/property-sections/shared";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";

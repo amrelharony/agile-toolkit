@@ -146,9 +146,9 @@ export function KanbanObject({
           top: -22,
           left: 6,
           fontSize: 12,
-          color: "#60a5fa",
+          color: "var(--wb-blue, #60a5fa)",
           fontFamily: "ui-sans-serif, system-ui, sans-serif",
-          background: "#0b0f17",
+          background: "var(--wb-ground, #0b0f17)",
           padding: "1px 6px",
           borderRadius: 3,
           ...(editingName ? { minWidth: 140, minHeight: 20 } : null),
@@ -161,8 +161,8 @@ export function KanbanObject({
             onCommit={commitName}
             label="Kanban name"
             maxLength={MAX_TITLE_LEN}
-            background="#0b0f17"
-            color="#e5e7eb"
+            background="var(--wb-ground, #0b0f17)"
+            color="var(--wb-ink, #e5e7eb)"
             fontSize={12}
             padding={2}
           />
@@ -240,7 +240,7 @@ export function KanbanObject({
                 fontSize: 11,
                 lineHeight: "12px",
                 fontWeight: 600,
-                color: "#dbeafe",
+                color: "var(--wb-blue, #dbeafe)",
                 fontFamily: "ui-sans-serif, system-ui, sans-serif",
                 letterSpacing: 0.5,
                 ...(editingColumn === i ? null : { display: "flex", gap: 6 }),
@@ -252,8 +252,8 @@ export function KanbanObject({
                   onCommit={(text) => commitColumn(i, text)}
                   label="Column name"
                   maxLength={MAX_SHORT_LEN}
-                  background="#0b0f17"
-                  color="#e5e7eb"
+                  background="var(--wb-ground, #0b0f17)"
+                  color="var(--wb-ink, #e5e7eb)"
                   fontSize={12}
                   padding={4}
                 />
@@ -286,7 +286,7 @@ export function KanbanObject({
                       lineHeight: "14px",
                       fontVariantNumeric: "tabular-nums",
                       background: over ? "#fbbf24" : "rgba(96, 165, 250, 0.22)",
-                      color: over ? "#1f1300" : "#dbeafe",
+                      color: over ? "#1f1300" : "var(--wb-blue, #dbeafe)",
                     }}
                   >
                     {limit === null ? count : `${count}/${limit}`}
@@ -316,7 +316,7 @@ export function KanbanObject({
                   border: "1px dashed rgba(96, 165, 250, 0.5)",
                   borderRadius: 6,
                   background: "transparent",
-                  color: "#93c5fd",
+                  color: "var(--wb-blue, #93c5fd)",
                   fontSize: 12,
                   fontFamily: "ui-sans-serif, system-ui, sans-serif",
                   cursor: "pointer",

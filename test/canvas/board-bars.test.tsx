@@ -305,6 +305,7 @@ describe("View, Help and Amr", () => {
       "Snap to grid",
       "Snap to objects",
       "Minimap",
+      "Light board",
       "Show who wrote stickies",
     ]);
     const map = screen.getByRole("menuitemcheckbox", { name: "Minimap" });

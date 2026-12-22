@@ -34,7 +34,7 @@ import { STICKY_COLORS, colorName } from "@/app/(tools)/canvas/components/proper
 import { NO_SELECTION_ACTIONS } from "@/app/(tools)/canvas/hooks/use-selection-actions";
 import type { CanvasObjectActions } from "@/app/(tools)/canvas/hooks/use-canvas-shortcuts";
 import { stickyAutoFontSize } from "@/app/(tools)/canvas/lib/sticky-font";
-import { contrastRatio } from "@/app/(tools)/canvas/lib/color-contrast";
+import { contrastRatio } from "@/lib/whiteboard/color-contrast";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 
 afterEach(() => cleanup());

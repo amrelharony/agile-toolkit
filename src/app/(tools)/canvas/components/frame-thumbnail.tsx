@@ -3,6 +3,8 @@
 import { memo, useMemo, type ReactElement } from "react";
 import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { onPaper } from "@/lib/whiteboard/paper-ink";
+import { useBoardPaper } from "../hooks/use-board-paper";
 import { drawObject } from "./template-thumbnail";
 
 /**
@@ -19,13 +21,15 @@ export const FrameThumbnail = memo(function FrameThumbnail({
   members: readonly WhiteboardObject[];
   className?: string;
 }) {
+  const paper = useBoardPaper();
   const items = useMemo(
     () =>
-      [...members]
+      [...onPaper(frame.fill ? [frame, ...members] : members, paper)]
+        .filter((o) => o.id !== frame.id)
         .sort((a, b) => a.z - b.z)
         .map(drawObject)
         .filter((x): x is ReactElement => x !== null),
-    [members]
+    [frame, members, paper]
   );
   return (
     <span

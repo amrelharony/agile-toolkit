@@ -29,6 +29,7 @@ import type { MindMapTreeNode } from "./ai-mind-map-section";
 import { useCanvasUndoStack, type CanvasUndoEffect, type UndoOutcome } from "../use-undo-stack";
 import { selectToolStyles, useCanvasStore, type ResizeHandle } from "../use-canvas-store";
 import { canvasAuthor, useCanvasAuthorSource } from "../lib/canvas-author";
+import { useBoardPaperAttr } from "../hooks/use-board-paper";
 import type { ToolPromptConfig } from "@/lib/ai-prompts/types";
 import { personName, usePublishBoardPeople } from "../lib/board-people";
 import { makeCard, makeMindMapNode, makeSticky, nextInBatch } from "../lib/create-object";
@@ -744,6 +745,7 @@ export function WhiteboardCanvas({
   // keeps the device's placeholder id and no name, while the room (and
   // every patch) moves on to the signed-in identity.
   const identity = usePresenceIdentityOverride();
+  useBoardPaperAttr();
   useCanvasAuthorSource({ id: roomUserId, name: presenceName ?? identity?.name ?? "" });
   // Who's who in the room, by id: the undo's "1 kept: Sam changed it",
   // and the vote widget's voters (lib/board-people). A teammate's patches

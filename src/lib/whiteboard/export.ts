@@ -22,6 +22,7 @@ import { boundingBoxOfFlatPoints, boundingBoxOfPoints, type Rect } from "@/lib/g
 import { pdfOfImages, type PdfPage } from "@/lib/whiteboard/pdf-file";
 import { routeConnector, arrowheadPoints } from "@/lib/geometry/path-routing";
 import { flatPointsToPath } from "@/lib/whiteboard/freehand";
+import { LIGHT_PAPER, onPaper, type BoardPaper } from "@/lib/whiteboard/paper-ink";
 import { isShapeObject, isShapeVariant, opacityOf, shapePath } from "@/lib/whiteboard/shape-kinds";
 
 /**
@@ -59,8 +60,37 @@ function escapeHtml(s: string): string {
  */
 function bgColor(): string {
   if (typeof document === "undefined") return THEME_COLORS.dark;
+  if (paperNow() === "light") return LIGHT_PAPER;
   return document.documentElement.classList.contains("hc") ? THEME_COLORS.hc : THEME_COLORS.dark;
 }
+
+/** The paper the board shows on now (canvas/hooks/use-board-paper): an export has the same. */
+function paperNow(): BoardPaper {
+  if (typeof document === "undefined") return "dark";
+  return document.documentElement.getAttribute("data-board-paper") === "light" ? "light" : "dark";
+}
+
+/** The drawn SVG's own colours on each paper, as globals.css has them for the board. */
+const SVG_COLORS = {
+  dark: {
+    page: "#0b0f17",
+    ground: "#0b0f17",
+    card: "#1e293b",
+    line: "#475569",
+    ink: "#e5e7eb",
+    soft: "#94a3b8",
+    blue: "#60a5fa",
+  },
+  light: {
+    page: LIGHT_PAPER,
+    ground: "#ffffff",
+    card: "#ffffff",
+    line: "#7b8a90",
+    ink: "#17242a",
+    soft: "#52626a",
+    blue: "#1d4ed8",
+  },
+} as const;
 
 /** Which part of the board a picture takes, and how. */
 export interface CaptureOptions {
@@ -205,6 +235,7 @@ export function exportPptx(
   // produce an HTML wrapper that references it would be cross-origin.
   // Inline it here directly:
   const dataUrl = svgDataUrlOf(board, objects);
+  const colors = SVG_COLORS[paperNow()];
   const html = `<!doctype html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
       xmlns:w="urn:schemas-microsoft-com:office:word"
@@ -216,14 +247,14 @@ export function exportPptx(
   <meta name="Generator" content="agile-toolkit canvas" />
   <title>${escName}</title>
   <style>
-    body { margin: 0; background: #0b0f17; }
+    body { margin: 0; background: ${colors.page}; }
     img { max-width: 100%; display: block; margin: 0 auto; }
   </style>
 </head>
 <body>
-  <h1 style="font-family: ui-sans-serif, system-ui, sans-serif; color: #e5e7eb; padding: 20px;">${escName}</h1>
+  <h1 style="font-family: ui-sans-serif, system-ui, sans-serif; color: ${colors.ink}; padding: 20px;">${escName}</h1>
   <img src="${dataUrl}" alt="${escName}" />
-  <p style="font-family: ui-sans-serif, system-ui, sans-serif; color: #94a3b8; padding: 20px; font-size: 12px;">
+  <p style="font-family: ui-sans-serif, system-ui, sans-serif; color: ${colors.soft}; padding: 20px; font-size: 12px;">
     Open this file with PowerPoint or import via "Insert → Picture" to embed the canvas as a slide.
   </p>
 </body>
@@ -257,11 +288,12 @@ function svgDataUrlOf(
   const offY = -bbox.y + pad;
   const elems: string[] = [];
   const objectById = new Map(objects.map((o) => [o.id, o]));
-  const ordered = [...objects].sort((a, b) => a.z - b.z);
-  for (const o of ordered) elems.push(svgForObject(o, offX, offY, objectById));
+  const paper = paperNow();
+  const ordered = [...onPaper(objects, paper)].sort((a, b) => a.z - b.z);
+  for (const o of ordered) elems.push(svgForObject(o, offX, offY, objectById, paper));
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-<rect x="0" y="0" width="${W}" height="${H}" fill="#0b0f17"/>
+<rect x="0" y="0" width="${W}" height="${H}" fill="${SVG_COLORS[paper].page}"/>
 <title>${escapeXml(board.name)}</title>
 ${elems.join("\n")}
 </svg>`;
@@ -387,14 +419,15 @@ export function exportSvg(
   const objectById = new Map(objects.map((o) => [o.id, o]));
 
   // Render in z-order — back to front.
-  const ordered = [...objects].sort((a, b) => a.z - b.z);
+  const paper = paperNow();
+  const ordered = [...onPaper(objects, paper)].sort((a, b) => a.z - b.z);
   for (const o of ordered) {
-    elems.push(svgForObject(o, offX, offY, objectById));
+    elems.push(svgForObject(o, offX, offY, objectById, paper));
   }
 
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-<rect x="0" y="0" width="${W}" height="${H}" fill="#0b0f17"/>
+<rect x="0" y="0" width="${W}" height="${H}" fill="${SVG_COLORS[paper].page}"/>
 <title>${escapeXml(board.name)}</title>
 ${elems.join("\n")}
 </svg>`;
@@ -406,9 +439,10 @@ function svgForObject(
   o: WhiteboardObject,
   offX: number,
   offY: number,
-  byId: Map<string, WhiteboardObject>
+  byId: Map<string, WhiteboardObject>,
+  paper: BoardPaper
 ): string {
-  const svg = opaqueSvgForObject(o, offX, offY, byId);
+  const svg = opaqueSvgForObject(o, offX, offY, byId, SVG_COLORS[paper]);
   const opacity = isShapeObject(o) || o.type === "image" ? opacityOf(o) : 1;
   return svg && opacity < 1 ? `<g opacity="${opacity}">${svg}</g>` : svg;
 }
@@ -418,7 +452,8 @@ function opaqueSvgForObject(
   o: WhiteboardObject,
   offX: number,
   offY: number,
-  byId: Map<string, WhiteboardObject>
+  byId: Map<string, WhiteboardObject>,
+  c: (typeof SVG_COLORS)[BoardPaper]
 ): string {
   const x = o.x + offX;
   const y = o.y + offY;
@@ -447,15 +482,15 @@ function opaqueSvgForObject(
 </foreignObject></g>`;
     case "rect":
       if (isShapeVariant(o.variant)) {
-        return `<path d="${shapePath(o.variant, x, y, o.w, o.h)}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? "#475569")}" stroke-width="${o.strokeWidth ?? 1}" />`;
+        return `<path d="${shapePath(o.variant, x, y, o.w, o.h)}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? c.line)}" stroke-width="${o.strokeWidth ?? 1}" />`;
       }
-      return `<rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? "#475569")}" stroke-width="${o.strokeWidth ?? 1}" />`;
+      return `<rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? c.line)}" stroke-width="${o.strokeWidth ?? 1}" />`;
     case "ellipse":
-      return `<ellipse cx="${x + o.w / 2}" cy="${y + o.h / 2}" rx="${o.w / 2}" ry="${o.h / 2}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? "#475569")}" stroke-width="${o.strokeWidth ?? 1}" />`;
+      return `<ellipse cx="${x + o.w / 2}" cy="${y + o.h / 2}" rx="${o.w / 2}" ry="${o.h / 2}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? c.line)}" stroke-width="${o.strokeWidth ?? 1}" />`;
     case "diamond":
-      return `<polygon points="${x + o.w / 2},${y} ${x + o.w},${y + o.h / 2} ${x + o.w / 2},${y + o.h} ${x},${y + o.h / 2}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? "#475569")}" stroke-width="${o.strokeWidth ?? 1}" />`;
+      return `<polygon points="${x + o.w / 2},${y} ${x + o.w},${y + o.h / 2} ${x + o.w / 2},${y + o.h} ${x},${y + o.h / 2}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? c.line)}" stroke-width="${o.strokeWidth ?? 1}" />`;
     case "triangle":
-      return `<polygon points="${x + o.w / 2},${y} ${x + o.w},${y + o.h} ${x},${y + o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? "#475569")}" stroke-width="${o.strokeWidth ?? 1}" />`;
+      return `<polygon points="${x + o.w / 2},${y} ${x + o.w},${y + o.h} ${x},${y + o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? c.line)}" stroke-width="${o.strokeWidth ?? 1}" />`;
     case "line":
     case "arrow": {
       const x2 = x + o.w;
@@ -540,11 +575,11 @@ function opaqueSvgForObject(
       // outright — they have no legitimate use in our image src.
       return `<image x="${x}" y="${y}" width="${o.w}" height="${o.h}" href="${escapeAttr(sanitizeUrl(o.src))}" preserveAspectRatio="${o.fit === "cover" ? "xMidYMid slice" : "xMidYMid meet"}" />`;
     case "frame":
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="#475569" stroke-dasharray="4 4" rx="8" />
-<text x="${x + 12}" y="${y + 20}" font-size="14" fill="#94a3b8">${escapeXml(o.label)}</text></g>`;
+      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${c.line}" stroke-dasharray="4 4" rx="8" />
+<text x="${x + 12}" y="${y + 20}" font-size="14" fill="${c.soft}">${escapeXml(o.label)}</text></g>`;
     case "embed":
-      return `<rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="#1e293b" stroke="#475569" />
-<text x="${x + o.w / 2}" y="${y + o.h / 2}" font-size="12" fill="#94a3b8" text-anchor="middle">${escapeXml(o.kind)}: ${escapeXml((o.src ?? "").slice(0, 40))}</text>`;
+      return `<rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.card}" stroke="${c.line}" />
+<text x="${x + o.w / 2}" y="${y + o.h / 2}" font-size="12" fill="${c.soft}" text-anchor="middle">${escapeXml(o.kind)}: ${escapeXml((o.src ?? "").slice(0, 40))}</text>`;
     case "timer": {
       // Static snapshot of the timer's current remaining seconds. The
       // exported SVG won't tick — exports are point-in-time.
@@ -555,18 +590,18 @@ function opaqueSvgForObject(
       const m = Math.floor(remaining / 60);
       const s = Math.floor(remaining % 60);
       const label = `${m}:${s.toString().padStart(2, "0")}`;
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="#0b0f17" stroke="#475569" stroke-width="2" rx="10" />
-<text x="${x + o.w / 2}" y="${y + o.h / 2 + 6}" font-size="${Math.min(36, o.h * 0.45)}" fill="#e5e7eb" text-anchor="middle" font-family="ui-monospace, monospace" font-weight="700">${label}</text>
-${o.label ? `<text x="${x + o.w / 2}" y="${y + 14}" font-size="11" fill="#94a3b8" text-anchor="middle">${escapeXml(o.label)}</text>` : ""}</g>`;
+      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.ground}" stroke="${c.line}" stroke-width="2" rx="10" />
+<text x="${x + o.w / 2}" y="${y + o.h / 2 + 6}" font-size="${Math.min(36, o.h * 0.45)}" fill="${c.ink}" text-anchor="middle" font-family="ui-monospace, monospace" font-weight="700">${label}</text>
+${o.label ? `<text x="${x + o.w / 2}" y="${y + 14}" font-size="11" fill="${c.soft}" text-anchor="middle">${escapeXml(o.label)}</text>` : ""}</g>`;
     }
     case "voting": {
       // Render the question + option list. Tallies only shown if revealed.
       const total = Object.keys(o.votes).length;
       const optsText = o.options.slice(0, 8).join(" · ");
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="#0b0f17" stroke="#475569" stroke-width="2" rx="10" />
-<text x="${x + 10}" y="${y + 20}" font-size="13" fill="#f1f5f9" font-weight="600">${escapeXml((o.question || "Untitled vote").slice(0, 40))}</text>
-<text x="${x + 10}" y="${y + 40}" font-size="11" fill="#94a3b8">${escapeXml(optsText)}</text>
-<text x="${x + 10}" y="${y + o.h - 10}" font-size="10" fill="#94a3b8">${total} vote${total === 1 ? "" : "s"}${o.revealed ? "" : " (hidden)"}</text></g>`;
+      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.ground}" stroke="${c.line}" stroke-width="2" rx="10" />
+<text x="${x + 10}" y="${y + 20}" font-size="13" fill="${c.ink}" font-weight="600">${escapeXml((o.question || "Untitled vote").slice(0, 40))}</text>
+<text x="${x + 10}" y="${y + 40}" font-size="11" fill="${c.soft}">${escapeXml(optsText)}</text>
+<text x="${x + 10}" y="${y + o.h - 10}" font-size="10" fill="${c.soft}">${total} vote${total === 1 ? "" : "s"}${o.revealed ? "" : " (hidden)"}</text></g>`;
     }
     case "card": {
       // Static card snapshot: title + chips for assignee/due/points.
@@ -576,24 +611,24 @@ ${o.label ? `<text x="${x + o.w / 2}" y="${y + 14}" font-size="11" fill="#94a3b8
       if (typeof o.points === "number") chips.push(`${o.points}pt`);
       if (o.status) chips.push(o.status.replace("_", " "));
       const chipText = chips.join(" · ");
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="#1e293b" stroke="#475569" stroke-width="1" rx="6" />
+      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.card}" stroke="${c.line}" stroke-width="1" rx="6" />
 <rect x="${x}" y="${y}" width="4" height="${o.h}" fill="${cardColor}" />
-<text x="${x + 10}" y="${y + 18}" font-size="13" fill="#f1f5f9" font-weight="600">${escapeXml((o.title || "Card").slice(0, 50))}</text>
-${o.description ? `<text x="${x + 10}" y="${y + 36}" font-size="11" fill="#94a3b8">${escapeXml(o.description.slice(0, 60))}</text>` : ""}
-${chipText ? `<text x="${x + 10}" y="${y + o.h - 10}" font-size="10" fill="#94a3b8">${escapeXml(chipText)}</text>` : ""}</g>`;
+<text x="${x + 10}" y="${y + 18}" font-size="13" fill="${c.ink}" font-weight="600">${escapeXml((o.title || "Card").slice(0, 50))}</text>
+${o.description ? `<text x="${x + 10}" y="${y + 36}" font-size="11" fill="${c.soft}">${escapeXml(o.description.slice(0, 60))}</text>` : ""}
+${chipText ? `<text x="${x + 10}" y="${y + o.h - 10}" font-size="10" fill="${c.soft}">${escapeXml(chipText)}</text>` : ""}</g>`;
     }
     case "kanban": {
       // Render the frame outline + column dividers + headers.
       const cols = o.columns;
       const colWidth = o.w / cols.length;
       let segments = `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="rgba(96, 165, 250, 0.05)" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="6 4" rx="8" />
-<text x="${x + 12}" y="${y - 6}" font-size="14" fill="#60a5fa">▣ ${escapeXml(o.label)}</text>`;
+<text x="${x + 12}" y="${y - 6}" font-size="14" fill="${c.blue}">▣ ${escapeXml(o.label)}</text>`;
       for (let i = 0; i < cols.length; i++) {
         if (i > 0) {
           segments += `<line x1="${x + i * colWidth}" y1="${y}" x2="${x + i * colWidth}" y2="${y + o.h}" stroke="rgba(96, 165, 250, 0.3)" />`;
         }
         const label = (o.columnLabels?.[i] ?? cols[i]).replace(/_/g, " ").toUpperCase();
-        segments += `<text x="${x + i * colWidth + 8}" y="${y + 18}" font-size="10" fill="#60a5fa" letter-spacing="0.5">${escapeXml(label)}</text>`;
+        segments += `<text x="${x + i * colWidth + 8}" y="${y + 18}" font-size="10" fill="${c.blue}" letter-spacing="0.5">${escapeXml(label)}</text>`;
       }
       return segments + "</g>";
     }

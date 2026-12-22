@@ -54,6 +54,7 @@ export function TextColorSection({ sel, onPatch }: SectionProps) {
   return (
     <PaletteRow
       label="Color"
+      ink
       colors={PAINT_COLORS}
       current={sharedValue(texts, (o) => o.color)}
       onPick={(c) => patchAll(onPatch, texts, { color: c } as Partial<WhiteboardText>)}

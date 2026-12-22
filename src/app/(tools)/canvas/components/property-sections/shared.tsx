@@ -20,6 +20,8 @@ import type {
   WhiteboardTable,
   WhiteboardMindMapNode,
 } from "@/lib/stores/workspace-types";
+import { inkOnLight, type BoardPaper } from "@/lib/whiteboard/paper-ink";
+import { useBoardPaper } from "../../hooks/use-board-paper";
 import { isSprintBoard } from "../../lib/live-board-ids";
 import { TOUCH, useBarLayout, useInBarPopover } from "./primitives";
 
@@ -124,7 +126,7 @@ export const AUTO_STICKY_INK = "#0b0f17";
 /**
  * Text colours for a sticky, dark enough to read on every pastel (4.5:1 on
  * the palest, Coral) plus White for a note in a dark colour. The "A" offers
- * only those that read on every selected note (lib/color-contrast), so an
+ * only those that read on every selected note (lib/whiteboard/color-contrast), so an
  * ink can't make a note unreadable. Auto (AUTO_STICKY_INK) comes first.
  */
 export const STICKY_INKS = [
@@ -276,28 +278,57 @@ export function PaletteRow({
   label,
   colors,
   current = null,
+  ink = false,
   onPick,
 }: {
   label: string;
   colors: readonly string[];
+  /** Colours for what's written straight on the paper: each shows as this board draws it. */
+  ink?: boolean;
   /** The colour every target has now ("transparent" for none), or null. */
   current?: string | null;
   onPick: (c: string) => void;
 }) {
+  const paper = useBoardPaper();
   return (
     <SwatchGroup label={label}>
-      {colors.map((c) => (
+      {(ink ? inksOn(paper, colors) : colors.map(asItIs)).map(({ color, shown, name }) => (
         <Swatch
-          key={c}
-          label={`${label} ${colorName(c)}`}
-          title={`${label}: ${colorName(c)}`}
-          color={c}
-          pressed={current !== null && current.toLowerCase() === c.toLowerCase()}
-          onClick={() => onPick(c)}
+          key={color}
+          label={`${label} ${name}`}
+          title={`${label}: ${name}`}
+          color={shown}
+          pressed={current !== null && current.toLowerCase() === color.toLowerCase()}
+          onClick={() => onPick(color)}
         />
       ))}
     </SwatchGroup>
   );
+}
+
+/** A colour to pick: what's saved, how it shows, and its name. */
+export interface PaletteInk {
+  color: string;
+  shown: string;
+  name: string;
+}
+
+const asItIs = (color: string): PaletteInk => ({ color, shown: color, name: colorName(color) });
+
+/**
+ * A palette as ink on this person's paper (lib/whiteboard/paper-ink). On a
+ * light board the light grey is the black, so the black that would vanish on
+ * everyone else's dark board isn't offered beside it.
+ */
+export function inksOn(paper: BoardPaper, colors: readonly string[]): PaletteInk[] {
+  if (paper === "dark") return colors.map(asItIs);
+  return colors
+    .filter((c) => c !== "#0b0f17")
+    .map((color) => ({
+      color,
+      shown: inkOnLight(color),
+      name: color === "#e5e7eb" ? "Black" : colorName(color),
+    }));
 }
 
 /**

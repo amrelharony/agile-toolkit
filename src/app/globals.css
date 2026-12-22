@@ -167,6 +167,7 @@
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 @layer base {
+  html[data-board-paper="light"]:not(.hc) .board-stage,
   .light,
   [data-theme="light"] {
     color-scheme: light;
@@ -2312,6 +2313,41 @@ html:has([data-board-page]) #main-content {
     [data-amr-bubble-region] {
     display: none;
   }
+}
+
+/* A light board (canvas/hooks/use-board-paper): the light theme's colours, set
+   with the theme above, and what the objects drawn on it take in place of
+   the dark ones written in them as `var(--wb-…, dark)`. On a dark page the
+   tokens made of other tokens hold the page's colours, so they're made again. */
+html[data-board-paper="light"]:not(.hc) .board-stage {
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card-foreground: var(--text);
+  --popover: var(--bg2);
+  --popover-foreground: var(--text);
+  --secondary: var(--bg2);
+  --secondary-foreground: var(--text);
+  --muted: var(--bg2);
+  --muted-foreground: var(--sub);
+  --accent-foreground: var(--text);
+  --ring: var(--accent);
+  --shadow-1: 0 1px 2px rgb(var(--shadow-color) / 0.025);
+  --shadow-2: 0 2px 6px rgb(var(--shadow-color) / 0.035);
+  --shadow-3: 0 3px 12px rgb(var(--shadow-color) / 0.045);
+  --shadow-4: 0 6px 19px rgb(var(--shadow-color) / 0.08);
+  --shadow-6: 0 14px 48px rgb(var(--shadow-color) / 0.14);
+  --wb-ground: #ffffff;
+  --wb-card: #ffffff;
+  --wb-panel: #ffffff;
+  --wb-head: #e9eeed;
+  --wb-line: #7b8a90;
+  --wb-ink: #17242a;
+  --wb-soft: #52626a;
+  --wb-green: #166534;
+  --wb-red: #b91c1c;
+  --wb-amber: #854d0e;
+  --wb-violet: #6d28d9;
+  --wb-blue: #1d4ed8;
 }
 
 /* A board's frames presented (canvas/hooks/use-present-full-screen): the

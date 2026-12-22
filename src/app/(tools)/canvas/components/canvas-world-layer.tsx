@@ -4,6 +4,8 @@ import { memo, useMemo, type CSSProperties, type ReactNode } from "react";
 import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardMindMapNode, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { branchColors, hiddenTopics } from "@/lib/whiteboard/mind-map-layout";
+import { onLightPaper } from "@/lib/whiteboard/paper-ink";
+import { useBoardPaper } from "../hooks/use-board-paper";
 import type { ClockChange } from "../lib/widget-use";
 import { ConnectorLayer } from "./connector-layer";
 import { ObjectRenderer } from "./object-renderer";
@@ -227,6 +229,7 @@ export function CanvasWorldLayer(props: {
     dotVote = null,
     dotVoteKeys = null,
   } = props;
+  const paper = useBoardPaper();
 
   // Each sticky's low detail is its own boolean: a zoom draws a note again
   // only as its text, at the size it's drawn at (a long Auto note's fit
@@ -359,6 +362,7 @@ export function CanvasWorldLayer(props: {
           viewportWorld={viewportWorld}
         />
         {visibleObjects.map((o) => {
+          const drawn = paper === "light" ? onLightPaper(o, objects) : o;
           // Tag-filter dimming (Phase 26). When the user has at least
           // one tag in the filter set, any object that doesn't carry
           // one of those tags is rendered at 25% opacity. Pointer
@@ -370,7 +374,7 @@ export function CanvasWorldLayer(props: {
             return (
               <ObjectRenderer
                 key={o.id}
-                object={o}
+                object={drawn}
                 selected={selectionSet.has(o.id)}
                 editing={editingObjectId === o.id}
                 onPointerDown={onObjectPointerDown}
@@ -397,7 +401,7 @@ export function CanvasWorldLayer(props: {
           return (
             <div key={o.id} style={dimmed ? DIMMED_WRAPPER_STYLE : undefined}>
               <ObjectRenderer
-                object={o}
+                object={drawn}
                 selected={selectionSet.has(o.id)}
                 editing={editingObjectId === o.id}
                 onPointerDown={onObjectPointerDown}
@@ -446,7 +450,12 @@ export function CanvasWorldLayer(props: {
             get during drag. As this person's (`selfId`): a sticky drawn
             out in private writing is their own, not a teammate's. */}
         {drawing && (
-          <ObjectRenderer key="drawing-preview" object={drawing} selected={false} selfId={selfId} />
+          <ObjectRenderer
+            key="drawing-preview"
+            object={paper === "light" ? onLightPaper(drawing, objects) : drawing}
+            selected={false}
+            selfId={selfId}
+          />
         )}
       </div>
     </div>

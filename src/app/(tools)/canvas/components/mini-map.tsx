@@ -141,8 +141,8 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
         role="img"
         aria-label="Mini-map — click to pan the camera"
         style={{
-          background: "rgba(11, 15, 23, 0.92)",
-          border: `${MINIMAP_BORDER}px solid #2a2f3a`,
+          background: "var(--wb-panel, rgba(11, 15, 23, 0.92))",
+          border: `${MINIMAP_BORDER}px solid var(--wb-line, #2a2f3a)`,
           borderRadius: 6,
           backdropFilter: "blur(8px)",
           cursor: "pointer",

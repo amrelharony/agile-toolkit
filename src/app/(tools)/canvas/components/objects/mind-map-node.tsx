@@ -36,7 +36,7 @@ const TOGGLE_STYLE: CSSProperties = {
   width: TOGGLE_PX,
   height: TOGGLE_PX,
   borderRadius: "50%",
-  background: "rgba(11,15,23,0.95)",
+  background: "var(--wb-panel, rgba(11,15,23,0.95))",
   border: "1px solid var(--accent)",
   color: "var(--accent)",
   display: "flex",
@@ -109,8 +109,8 @@ export function MindMapNode({
   const bg = isRoot
     ? `color-mix(in srgb, ${object.color ?? "var(--accent)"} 12%, transparent)`
     : branchColor
-      ? `color-mix(in srgb, ${branchColor} 16%, #0f172a)`
-      : "rgba(15, 23, 42, 0.95)";
+      ? `color-mix(in srgb, ${branchColor} 16%, var(--wb-panel, #0f172a))`
+      : "var(--wb-panel, rgba(15, 23, 42, 0.95))";
   const folded = !!object.collapsed && hasChildren;
 
   return (
@@ -141,7 +141,7 @@ export function MindMapNode({
           : isRoot
             ? "0 2px 8px rgba(0,0,0,0.4)"
             : "0 1px 3px rgba(0,0,0,0.3)",
-        color: "#e5e7eb",
+        color: "var(--wb-ink, #e5e7eb)",
         // What lib/mind-map-edit measures a topic's height with.
         fontFamily: TOPIC_FONT,
         fontSize,

@@ -5,6 +5,7 @@ import { Check, ImagePlus, Palette, Rows3 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCanvasStore, type CanvasTool } from "../use-canvas-store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { useBoardPaper } from "../hooks/use-board-paper";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import { DIAGRAM_TOOL, PEN_KIT, TOOL_GROUPS, isPenKitTool, toolDef } from "../lib/tool-catalog";
 import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
@@ -17,6 +18,7 @@ import {
   HIGHLIGHTER_COLORS,
   HIGHLIGHTER_WIDTHS,
   PAINT_COLORS,
+  inksOn,
   STICKY_COLORS,
   colorName,
   onColor,
@@ -460,6 +462,7 @@ export function PenPeekSheet() {
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
   const tool = useCanvasStore((s) => s.tool);
   const setTool = useCanvasStore((s) => s.setTool);
+  const paper = useBoardPaper();
   const penColor = useCanvasStore((s) => s.penColor);
   const penWidth = useCanvasStore((s) => s.penWidth);
   const setPenColor = useCanvasStore((s) => s.setPenColor);
@@ -489,13 +492,13 @@ export function PenPeekSheet() {
       {mode === "freehand" && (
         <>
           <div role="group" aria-label="Pen colour" className="mt-2 flex flex-wrap gap-1">
-            {PAINT_COLORS.map((c) => (
+            {inksOn(paper, PAINT_COLORS).map(({ color, shown, name }) => (
               <PeekSwatch
-                key={c}
-                color={c}
-                label={`Pen colour ${colorName(c)}`}
-                on={penColor === c}
-                onPick={() => setPenColor(c)}
+                key={color}
+                color={shown}
+                label={`Pen colour ${name}`}
+                on={penColor === color}
+                onPick={() => setPenColor(color)}
               />
             ))}
           </div>

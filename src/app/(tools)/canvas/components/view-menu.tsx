@@ -33,6 +33,8 @@ export function ViewMenu({ editor }: { editor: boolean }) {
   const setSnapToObjects = useCanvasStore((s) => s.setSnapToObjects);
   const miniMapOn = useCanvasStore((s) => s.miniMapOn);
   const setMiniMapOn = useCanvasStore((s) => s.setMiniMapOn);
+  const lightBoard = useCanvasStore((s) => s.lightBoard);
+  const setLightBoard = useCanvasStore((s) => s.setLightBoard);
   const wheelMode = useWheelMode((s) => s.mode);
   const setWheelMode = useWheelMode((s) => s.setMode);
   const boardOwner = useIsBoardOwner();
@@ -96,6 +98,15 @@ export function ViewMenu({ editor }: { editor: boolean }) {
           className={row}
         >
           Minimap
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
+          checked={lightBoard}
+          onCheckedChange={(on) => setLightBoard(on === true)}
+          onSelect={stay}
+          title="Only how you see it: everyone picks their own"
+          className={row}
+        >
+          Light board
         </DropdownMenuCheckboxItem>
         {/* The board session's setting: the owner's alone. */}
         {editor && boardOwner && (

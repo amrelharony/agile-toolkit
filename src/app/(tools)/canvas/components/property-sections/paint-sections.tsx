@@ -36,13 +36,15 @@ import type {
   WhiteboardConnector,
   ConnectorRouting,
 } from "@/lib/stores/workspace-types";
-import { SHAPE_STROKE_DEFAULT, SHAPE_TEXT_DEFAULT } from "../objects/shape-object";
+import { inkOnLight, SHAPE_STROKE_DEFAULT, SHAPE_TEXT_DEFAULT } from "@/lib/whiteboard/paper-ink";
+import { useBoardPaper } from "../../hooks/use-board-paper";
 import { isHighlighterStroke } from "../../lib/tool-styles";
 import { ShapeIcon } from "../shape-icon";
 import {
   HIGHLIGHTER_COLORS,
   HIGHLIGHTER_WIDTHS,
   PAINT_COLORS,
+  inksOn,
   STROKE_WIDTHS,
   PaletteRow,
   Swatch,
@@ -255,6 +257,7 @@ export function StrokeColorSection({ sel, onPatch }: SectionProps) {
   const targets = stroked(sel);
   const [open, setOpen] = useState(false);
   const sheet = useBarLayout() === "sheet";
+  const paper = useBoardPaper();
   const onlyShapes = targets.length === sel.shapes.length;
   const colors = onlyShapes
     ? [...PAINT_COLORS, "transparent"]
@@ -266,9 +269,14 @@ export function StrokeColorSection({ sel, onPatch }: SectionProps) {
     if (c !== current) patchAll(onPatch, targets, { stroke: c } as Partial<WhiteboardObject>);
     setOpen(false);
   };
-  const row = <PaletteRow label="Stroke" colors={colors} current={current} onPick={pick} />;
+  const highlights = colors === HIGHLIGHTER_COLORS;
+  const row = (
+    <PaletteRow label="Stroke" ink={!highlights} colors={colors} current={current} onPick={pick} />
+  );
   if (sheet) return row;
-  const name = current === null ? "Mixed" : colorName(current);
+  const shown = (c: string) => (paper === "light" && !highlights ? inkOnLight(c) : c);
+  const name =
+    current === null ? "Mixed" : (inksOn(paper, [current])[0]?.name ?? colorName(current));
   return (
     <BarPopover
       label="Stroke"
@@ -281,7 +289,7 @@ export function StrokeColorSection({ sel, onPatch }: SectionProps) {
             aria-hidden="true"
             data-stroke-ring=""
             className="flex h-3.5 w-3.5 items-center justify-center rounded-full"
-            style={{ background: ringBackground(targets.map(drawnStroke)) }}
+            style={{ background: ringBackground(targets.map((o) => shown(drawnStroke(o)))) }}
           >
             {/* The hole that makes it a ring, in the bar's own colour. */}
             <span className="h-2 w-2 rounded-full bg-surface" />
@@ -296,7 +304,7 @@ export function StrokeColorSection({ sel, onPatch }: SectionProps) {
 
 /**
  * The colours a shape's text can take: Auto (no colour of its own: the
- * light grey that reads on the dark board), then white, black and the
+ * light grey that reads on the dark board, drawn dark on a light one), then white, black and the
  * paint colours, for text on a light or bright fill.
  */
 export const SHAPE_INKS = [
@@ -323,7 +331,7 @@ function ShapeInkSwatches({
     <SwatchGroup label={label}>
       <ToggleButton
         label={`${label} Auto`}
-        title="Auto: light grey, for the dark board"
+        title="Auto: light on a dark board, dark on a light one"
         pressed={current === "auto"}
         onClick={() => onPick(undefined)}
         className="rounded-full"

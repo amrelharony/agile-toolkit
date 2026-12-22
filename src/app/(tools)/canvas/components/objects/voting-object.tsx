@@ -148,8 +148,8 @@ function VotingObjectImpl({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)`,
         width: o.w,
         height: o.h,
-        background: "#0b0f17",
-        border: `2px solid ${selected ? "var(--accent)" : "#475569"}`,
+        background: "var(--wb-ground, #0b0f17)",
+        border: `2px solid ${selected ? "var(--accent)" : "var(--wb-line, #475569)"}`,
         borderRadius: 10,
         boxShadow: selected
           ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
@@ -162,7 +162,7 @@ function VotingObjectImpl({
         flexDirection: "column",
         padding: 10,
         boxSizing: "border-box",
-        color: "#e5e7eb",
+        color: "var(--wb-ink, #e5e7eb)",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
       }}
     >
@@ -191,7 +191,7 @@ function VotingObjectImpl({
               label="Vote question"
               maxLength={MAX_TITLE_LEN}
               background="transparent"
-              color="#e5e7eb"
+              color="var(--wb-ink, #e5e7eb)"
               fontSize={13}
               fontWeight={600}
               padding={0}
@@ -281,18 +281,18 @@ function VotingObjectImpl({
                       : { height: 36, justifyContent: "center" }),
                   padding: row ? "4px 10px" : "0 8px",
                   borderRadius: 6,
-                  border: isMine ? "2px solid var(--accent)" : "1px solid #475569",
+                  border: isMine ? "2px solid var(--accent)" : "1px solid var(--wb-line, #475569)",
                   // A list's result is how far its row fills; the rest of
                   // the kinds tint the top one.
                   background:
                     row && share > 0
-                      ? `linear-gradient(90deg, ${isTop ? TOP_TINT : "rgba(148, 163, 184, 0.28)"} ${share * 100}%, #1e293b ${share * 100}%)`
+                      ? `linear-gradient(90deg, ${isTop ? TOP_TINT : "rgba(148, 163, 184, 0.28)"} ${share * 100}%, var(--wb-card, #1e293b) ${share * 100}%)`
                       : isTop
                         ? TOP_TINT
                         : isMine
                           ? "color-mix(in srgb, var(--accent) 12%, transparent)"
-                          : "#1e293b",
-                  color: "#e5e7eb",
+                          : "var(--wb-card, #1e293b)",
+                  color: "var(--wb-ink, #e5e7eb)",
                   fontFamily:
                     kind === "estimate"
                       ? "ui-monospace, SFMono-Regular, monospace"
@@ -312,7 +312,7 @@ function VotingObjectImpl({
                   {opt}
                 </span>
                 {o.revealed && count > 0 && (
-                  <span style={{ fontSize: 12, color: "#cbd5e1", fontWeight: 600 }}>
+                  <span style={{ fontSize: 12, color: "var(--wb-soft, #cbd5e1)", fontWeight: 600 }}>
                     {row ? `${count} · ${Math.round(share * 100)}%` : `·${count}`}
                   </span>
                 )}
@@ -335,7 +335,7 @@ function VotingObjectImpl({
           gap: "2px 6px",
           fontSize: 12,
           lineHeight: "16px",
-          color: "#94a3b8",
+          color: "var(--wb-soft, #94a3b8)",
           marginTop: 4,
         }}
       >
@@ -393,13 +393,15 @@ function KindChooser({ onPick }: { onPick: (kind: VoteKind) => void }) {
             gap: 8,
             padding: "0 10px",
             borderRadius: 6,
-            color: "#e5e7eb",
+            color: "var(--wb-ink, #e5e7eb)",
             fontSize: 13,
             cursor: "pointer",
           }}
         >
           <span style={{ fontWeight: 600, whiteSpace: "nowrap" }}>{k.label}</span>
-          <span style={{ fontSize: 12, color: "#94a3b8", textAlign: "right" }}>{k.hint}</span>
+          <span style={{ fontSize: 12, color: "var(--wb-soft, #94a3b8)", textAlign: "right" }}>
+            {k.hint}
+          </span>
         </button>
       ))}
     </div>
@@ -477,7 +479,7 @@ const roundBtn: React.CSSProperties = {
   borderRadius: 4,
   border: "none",
   background: "rgba(148,163,184,0.15)",
-  color: "#cbd5e1",
+  color: "var(--wb-soft, #cbd5e1)",
   cursor: "pointer",
   display: "flex",
   alignItems: "center",
@@ -491,7 +493,7 @@ const consensusBadge: React.CSSProperties = {
   padding: "0 6px",
   borderRadius: 999,
   background: "rgba(52, 211, 153, 0.18)",
-  color: "#6ee7b7",
+  color: "var(--wb-green, #6ee7b7)",
   fontWeight: 700,
 };
 

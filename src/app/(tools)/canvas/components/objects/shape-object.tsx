@@ -17,11 +17,7 @@ import {
   shapePath,
   shapeTextInset,
 } from "@/lib/whiteboard/shape-kinds";
-
-/** A shape's text with no colour of its own (contentColor): light grey, for the dark board. */
-export const SHAPE_TEXT_DEFAULT = "#e5e7eb";
-/** A shape's outline with no colour of its own. */
-export const SHAPE_STROKE_DEFAULT = "#94a3b8";
+import { SHAPE_STROKE_DEFAULT, SHAPE_TEXT_DEFAULT } from "@/lib/whiteboard/paper-ink";
 
 export function ShapeObject({
   object: o,

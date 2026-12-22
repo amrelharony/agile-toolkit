@@ -71,7 +71,7 @@ export function FrameObject({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
         width: o.w,
         height: o.h,
-        border: "1px dashed #475569",
+        border: "1px dashed var(--wb-line, #475569)",
         borderRadius: 8,
         background: o.fill ?? "transparent",
         zIndex: o.z,
@@ -99,9 +99,9 @@ export function FrameObject({
           left: 6,
           fontSize: 14,
           fontWeight: 600,
-          color: "#cbd5e1",
+          color: "var(--wb-soft, #cbd5e1)",
           fontFamily: "ui-sans-serif, system-ui, sans-serif",
-          background: "#0b0f17",
+          background: "var(--wb-ground, #0b0f17)",
           padding: "2px 8px",
           borderRadius: 4,
           minWidth: 60,
@@ -120,7 +120,7 @@ export function FrameObject({
             onCommit={commitEdit}
             label="Frame name"
             background="transparent"
-            color="#e5e7eb"
+            color="var(--wb-ink, #e5e7eb)"
             fontSize={14}
             fontWeight={600}
             padding={0}

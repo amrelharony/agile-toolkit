@@ -165,8 +165,8 @@ function TimerObjectImpl({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
         width: o.w,
         height: o.h,
-        background: timesUp ? "rgba(239, 68, 68, 0.15)" : "#0b0f17",
-        border: `2px solid ${selected ? "var(--accent)" : timesUp ? "#f87171" : "#475569"}`,
+        background: timesUp ? "rgba(239, 68, 68, 0.15)" : "var(--wb-ground, #0b0f17)",
+        border: `2px solid ${selected ? "var(--accent)" : timesUp ? "#f87171" : "var(--wb-line, #475569)"}`,
         borderRadius: 10,
         boxShadow: selected
           ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
@@ -188,7 +188,7 @@ function TimerObjectImpl({
         <div
           style={{
             fontSize: LABEL_FONT_PX,
-            color: "#94a3b8",
+            color: "var(--wb-soft, #94a3b8)",
             fontFamily: "ui-sans-serif, system-ui, sans-serif",
             marginBottom: LABEL_GAP_PX,
             ...(editing
@@ -207,7 +207,7 @@ function TimerObjectImpl({
               label="Timer label"
               maxLength={MAX_TITLE_LEN}
               background="transparent"
-              color="#e5e7eb"
+              color="var(--wb-ink, #e5e7eb)"
               fontSize={LABEL_FONT_PX}
               align="center"
               padding={0}
@@ -221,7 +221,7 @@ function TimerObjectImpl({
         style={{
           fontSize: timeFontPx(o.h),
           fontFamily: "ui-monospace, SFMono-Regular, monospace",
-          color: timesUp ? "#fecaca" : "#e5e7eb",
+          color: timesUp ? "var(--wb-red, #fecaca)" : "var(--wb-ink, #e5e7eb)",
           fontVariantNumeric: "tabular-nums",
           fontWeight: 700,
           whiteSpace: "nowrap",
@@ -255,7 +255,7 @@ function TimerObjectImpl({
             className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
             aria-label="Add a minute"
             title="+1m"
-            style={{ ...btn, background: "rgba(239,68,68,0.2)", color: "#fecaca" }}
+            style={{ ...btn, background: "rgba(239,68,68,0.2)", color: "var(--wb-red, #fecaca)" }}
           >
             <AlarmClockPlus style={{ width: 12, height: 12 }} />
           </button>
@@ -266,7 +266,11 @@ function TimerObjectImpl({
             data-board-control
             className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
             aria-label="Pause timer"
-            style={{ ...btn, background: "rgba(245,158,11,0.15)", color: "#fcd34d" }}
+            style={{
+              ...btn,
+              background: "rgba(245,158,11,0.15)",
+              color: "var(--wb-amber, #fcd34d)",
+            }}
           >
             <Pause style={{ width: 12, height: 12 }} />
           </button>
@@ -277,7 +281,11 @@ function TimerObjectImpl({
             data-board-control
             className={WORLD_TOUCH_HIT_PAIR_FIRST_CLASS}
             aria-label="Start timer"
-            style={{ ...btn, background: "rgba(52,211,153,0.15)", color: "#6ee7b7" }}
+            style={{
+              ...btn,
+              background: "rgba(52,211,153,0.15)",
+              color: "var(--wb-green, #6ee7b7)",
+            }}
           >
             <Play style={{ width: 12, height: 12 }} />
           </button>
@@ -288,12 +296,12 @@ function TimerObjectImpl({
           data-board-control
           className={WORLD_TOUCH_HIT_PAIR_SECOND_CLASS}
           aria-label="Reset timer"
-          style={{ ...btn, background: "rgba(148,163,184,0.15)", color: "#cbd5e1" }}
+          style={{ ...btn, background: "rgba(148,163,184,0.15)", color: "var(--wb-soft, #cbd5e1)" }}
         >
           <RotateCcw style={{ width: 12, height: 12 }} />
         </button>
       </div>
-      <div style={{ position: "absolute", top: 4, left: 6, color: "#475569" }}>
+      <div style={{ position: "absolute", top: 4, left: 6, color: "var(--wb-line, #475569)" }}>
         <TimerIcon style={{ width: 10, height: 10 }} />
       </div>
     </div>

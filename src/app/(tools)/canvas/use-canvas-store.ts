@@ -187,6 +187,8 @@ interface CanvasUiState {
    * browser and synced board view.
    */
   miniMapOn: boolean;
+  /** The board on light paper instead of dark, for this person alone (hooks/use-board-paper). */
+  lightBoard: boolean;
   showAIPanel: boolean;
   /**
    * The style each creating tool gives what it makes, the last picked
@@ -286,6 +288,7 @@ interface CanvasUiState {
   setPenWidth: (width: number) => void;
   setShowGrid: (v: boolean) => void;
   setMiniMapOn: (v: boolean) => void;
+  setLightBoard: (v: boolean) => void;
   setShowAIPanel: (v: boolean) => void;
   // Interaction state mutators
   setDrag: (d: DragState | null) => void;
@@ -320,6 +323,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       selection: [],
       showGrid: true,
       miniMapOn: false,
+      lightBoard: false,
       showAIPanel: false,
       toolStyles: DEFAULT_TOOL_STYLES,
       stickyColor: DEFAULT_TOOL_STYLES.sticky.color,
@@ -371,6 +375,7 @@ export const useCanvasStore = create<CanvasUiState>()(
       setPenWidth: (w) => get().rememberStyle("pen", { width: w }),
       setShowGrid: (v) => set({ showGrid: v }),
       setMiniMapOn: (v) => set({ miniMapOn: v }),
+      setLightBoard: (v) => set({ lightBoard: v }),
       setShowAIPanel: (v) => set({ showAIPanel: v }),
       setDrag: (d) => set({ drag: d }),
       setResize: (r) => set({ resize: r }),
@@ -468,6 +473,7 @@ export const useCanvasStore = create<CanvasUiState>()(
         tool: lastingTool(s.tool),
         showGrid: s.showGrid,
         miniMapOn: s.miniMapOn,
+        lightBoard: s.lightBoard,
         showAIPanel: s.showAIPanel,
         toolStyles: selectToolStyles(s),
         stickyColor: s.stickyColor,
@@ -548,6 +554,7 @@ export function applyCanvasSnapshot(next: unknown): void {
     tool: isCompactBoardViewport() || !v.tool || isSweepTool(v.tool) ? s.tool : v.tool,
     showGrid: v.showGrid ?? s.showGrid,
     miniMapOn: v.miniMapOn ?? s.miniMapOn,
+    lightBoard: v.lightBoard ?? s.lightBoard,
     showAIPanel: v.showAIPanel ?? s.showAIPanel,
     snapToGrid: v.snapToGrid ?? s.snapToGrid,
     snapToObjects: v.snapToObjects ?? s.snapToObjects,
@@ -577,6 +584,7 @@ export function canvasSnapshot() {
     tool: isSweepTool(s.tool) ? syncedTool : s.tool,
     showGrid: s.showGrid,
     miniMapOn: s.miniMapOn,
+    lightBoard: s.lightBoard,
     showAIPanel: s.showAIPanel,
     // Both shapes: an older client on another device reads only the
     // single fields (and has no Pen settings, which it leaves alone).
@@ -603,6 +611,7 @@ export function canvasPrefsChanged(curr: CanvasUiState, prev: CanvasUiState): bo
     (curr.tool !== prev.tool && !isSweepTool(curr.tool)) ||
     curr.showGrid !== prev.showGrid ||
     curr.miniMapOn !== prev.miniMapOn ||
+    curr.lightBoard !== prev.lightBoard ||
     curr.showAIPanel !== prev.showAIPanel ||
     curr.toolStyles !== prev.toolStyles ||
     curr.stickyColor !== prev.stickyColor ||

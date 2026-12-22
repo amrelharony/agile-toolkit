@@ -6,6 +6,8 @@ import { routeConnector, arrowheadPoints, type RoutedPath } from "@/lib/geometry
 import { anchorMidpoint } from "@/lib/geometry/anchors";
 import { aabbIntersect, rectCenter, type Rect } from "@/lib/geometry/bbox";
 import type { Side } from "../lib/next-shape";
+import { inkOnLight } from "@/lib/whiteboard/paper-ink";
+import { useBoardPaper } from "../hooks/use-board-paper";
 import { THIN_HIT_WIDTH_CLASS, thinHitStyle } from "../lib/thin-stroke-hit";
 
 interface ConnectorLayerProps {
@@ -105,6 +107,7 @@ function ConnectorLayerImpl({
     return ids;
   }, [connectors]);
   void activeIdsKey;
+  const paper = useBoardPaper();
 
   const previewSource = preview ? byId.get(preview.fromId) : null;
   // From the side it was pulled out of, else from the middle.
@@ -178,7 +181,8 @@ function ConnectorLayerImpl({
         }
 
         const selected = selectedSet.has(c.id);
-        const stroke = selected ? "var(--accent)" : c.stroke;
+        const ink = paper === "light" ? inkOnLight(c.stroke) : c.stroke;
+        const stroke = selected ? "var(--accent)" : ink;
         const strokeWidth = selected ? c.strokeWidth + 1 : c.strokeWidth;
         const interactive = !!onConnectorPointerDown;
         return (
@@ -246,7 +250,11 @@ function ConnectorLayerImpl({
                 fontSize={12}
                 fill={stroke}
                 textAnchor="middle"
-                style={{ paintOrder: "stroke", stroke: "#0b0f17", strokeWidth: 3 }}
+                style={{
+                  paintOrder: "stroke",
+                  stroke: "var(--wb-ground, #0b0f17)",
+                  strokeWidth: 3,
+                }}
                 onDoubleClick={() => onConnectorDoubleClick?.(c.id)}
               >
                 {c.label}
@@ -357,8 +365,8 @@ function ConnectorLabelEditor({
           padding: "0 4px",
           border: "1px solid var(--accent)",
           borderRadius: 3,
-          background: "#0b0f17",
-          color: "#e5e7eb",
+          background: "var(--wb-ground, #0b0f17)",
+          color: "var(--wb-ink, #e5e7eb)",
           fontFamily: "ui-sans-serif, system-ui, sans-serif",
           outline: "none",
         }}

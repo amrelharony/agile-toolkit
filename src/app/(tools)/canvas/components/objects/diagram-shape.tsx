@@ -20,6 +20,8 @@ import {
   Mail,
   type LucideIcon,
 } from "lucide-react";
+import { inkOnLight } from "@/lib/whiteboard/paper-ink";
+import { useBoardPaper } from "../../hooks/use-board-paper";
 import type { WhiteboardDiagramShape, WhiteboardObject } from "@/lib/stores/workspace-types";
 
 /**
@@ -85,8 +87,10 @@ export function DiagramShape({
 }) {
   const def = DIAGRAM_SHAPE_KINDS[object.kind];
   const Icon = def?.icon;
-  const tint = object.stroke ?? def?.tint ?? "#94a3b8";
-  const fill = object.fill ?? "rgba(15, 23, 42, 0.85)";
+  const paper = useBoardPaper();
+  const own = object.stroke ?? def?.tint ?? "#94a3b8";
+  const tint = paper === "light" ? inkOnLight(own) : own;
+  const fill = object.fill ?? "var(--wb-panel, rgba(15, 23, 42, 0.85))";
   // Icon dimension scales with shape height; clamped so a very
   // small or very large shape still reads cleanly.
   const iconSize = Math.max(20, Math.min(48, Math.floor(object.h * 0.4)));
@@ -116,7 +120,7 @@ export function DiagramShape({
         boxShadow: selected
           ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
           : "0 1px 3px rgba(0,0,0,0.3)",
-        color: "#e5e7eb",
+        color: "var(--wb-ink, #e5e7eb)",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
         fontSize: 11,
         display: "flex",

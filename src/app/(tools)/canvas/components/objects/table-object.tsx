@@ -11,7 +11,7 @@ import { editorFontFit } from "../../lib/touch-text";
 import { DRAG_SLOP_PX, pastDragSlop } from "../../lib/gesture-constants";
 import { drawsOverObjects, isSweepTool } from "../../lib/tool-catalog";
 import { cellColor, tableFractions } from "../../lib/table-edit";
-import { contrastRatio } from "../../lib/color-contrast";
+import { contrastRatio } from "@/lib/whiteboard/color-contrast";
 
 /** The table's text on a coloured cell: dark on a light one, light on a dark one. */
 const DARK_INK = "#0b0f17";
@@ -405,13 +405,13 @@ export function TableObject({
         overflow: "auto",
         touchAction: rowsScroll ? "pan-x pan-y" : "none",
         ...(rowsScroll ? { overscrollBehavior: "contain" } : {}),
-        background: "rgba(15, 23, 42, 0.95)",
+        background: "var(--wb-panel, rgba(15, 23, 42, 0.95))",
         border: `${selected ? 2 : 1}px solid ${selected ? "var(--accent)" : borderColor}`,
         borderRadius: 4,
         boxShadow: selected
           ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
           : "0 1px 3px rgba(0,0,0,0.3)",
-        color: "#e5e7eb",
+        color: "var(--wb-ink, #e5e7eb)",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
         fontSize: TABLE_FONT_PX,
         cursor: object.locked ? "default" : "move",
@@ -607,7 +607,8 @@ function CellBase({
         verticalAlign: "top",
         textAlign: "left",
         fontWeight: headerStyle ? 600 : 400,
-        background: color ?? (headerStyle ? "rgba(30, 41, 59, 0.7)" : "transparent"),
+        background:
+          color ?? (headerStyle ? "var(--wb-head, rgba(30, 41, 59, 0.7))" : "transparent"),
         ...(color ? { color: readableInk(color) } : {}),
         ...(active && !isEditing
           ? { outline: `1px dashed ${color ? "currentColor" : "var(--accent)"}`, outlineOffset: -2 }

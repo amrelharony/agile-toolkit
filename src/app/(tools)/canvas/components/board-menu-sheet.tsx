@@ -15,6 +15,7 @@ import {
   Pencil,
   PlayCircle,
   Plus,
+  Sun,
   Tag,
   Timer,
   Trash2,
@@ -179,6 +180,8 @@ export function BoardMenuSheet({
   const { board, createBoard, duplicateBoard, renameBoard, deleteBoard } = useBoardManagement();
   const edit = useOpenCanvasActions();
   const snapToGrid = useCanvasStore((s) => s.snapToGrid);
+  const lightBoard = useCanvasStore((s) => s.lightBoard);
+  const setLightBoard = useCanvasStore((s) => s.setLightBoard);
   const setSnapToGrid = useCanvasStore((s) => s.setSnapToGrid);
   const snapToObjects = useCanvasStore((s) => s.snapToObjects);
   const setSnapToObjects = useCanvasStore((s) => s.setSnapToObjects);
@@ -376,6 +379,12 @@ export function BoardMenuSheet({
             label="Show grid"
             pressed={showGrid}
             onClick={() => setShowGrid(!showGrid)}
+          />
+          <Row
+            icon={Sun}
+            label="Light board"
+            pressed={lightBoard}
+            onClick={() => setLightBoard(!lightBoard)}
           />
           <Row
             icon={actions.fit.icon}
