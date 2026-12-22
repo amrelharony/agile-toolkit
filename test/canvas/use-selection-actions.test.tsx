@@ -250,6 +250,8 @@ describe("objectMenuGroups", () => {
       dotVote: false,
       // Each has a box a stamp goes on.
       stamps: true,
+      // Not one picture: no Crop.
+      crop: false,
     });
     expect(objectMenuFacts([a, { ...a, id: "a2" }], false).dotVote).toBe(true);
     expect(objectMenuFacts([b], false).canSend).toBe(false);

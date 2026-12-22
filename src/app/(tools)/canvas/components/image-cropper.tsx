@@ -398,7 +398,7 @@ function CropButton({
       className={cn(
         "h-7 shrink-0 rounded px-2.5 text-xs font-medium transition-colors disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:px-4 pointer-coarse:text-sm",
         main
-          ? "bg-accent/20 text-accent hover:bg-accent/30"
+          ? "bg-accent/20 text-accent hover:bg-accent/15"
           : "text-text/85 enabled:hover:bg-surface-deep enabled:hover:text-text"
       )}
     >

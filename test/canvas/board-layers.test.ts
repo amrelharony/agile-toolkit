@@ -134,6 +134,7 @@ describe("board layers", () => {
       holdRing: 12,
       rotationStem: 12,
       handles: 13,
+      imageCrop: 13,
       lassoFullNote: 13,
       statusSlot: 14,
       roleCard: 14,

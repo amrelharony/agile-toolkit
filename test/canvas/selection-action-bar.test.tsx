@@ -20,6 +20,7 @@ import {
 } from "@testing-library/react";
 import {
   cardFixture,
+  embedFixture,
   frameFixture,
   imageFixture,
   mindMapNodeFixture,
@@ -328,9 +329,18 @@ describe("the selection bar on a compact board", () => {
     expect(ids().length).toBe(before + 2);
   });
 
-  it("disables Edit for an object with no text, and opens the editor for one with text", () => {
+  it("crops a picture where Edit goes, disables Edit for an object with no text, and opens the editor for one with text", () => {
+    const video = embedFixture({ id: "e1", boardId: BOARD, x: 100, y: 700 });
+    useWorkspaceStore.setState((s) => ({
+      whiteboardObjects: [...(s.whiteboardObjects ?? []), video],
+    }));
     renderBoard();
     select("img");
+    expect(within(bar()).queryByRole("button", { name: "Edit" })).toBeNull();
+    fireEvent.click(within(bar()).getByRole("button", { name: "Crop" }));
+    expect(screen.getByRole("group", { name: /^Crop the picture/ })).toBeInTheDocument();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    select("e1");
     expect(within(bar()).getByRole("button", { name: "Edit" })).toBeDisabled();
     select("s1");
     fireEvent.click(within(bar()).getByRole("button", { name: "Edit" }));

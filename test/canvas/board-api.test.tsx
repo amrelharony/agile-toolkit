@@ -135,6 +135,7 @@ describe("the board's edit API", () => {
         "addStickies",
         "backOne",
         "copyStyle",
+        "crop",
         "pasteStyle",
         "zoomToSelection",
         "openLink",
