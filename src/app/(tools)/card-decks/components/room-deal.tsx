@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MonitorUp, WalletCards } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { DeckCard } from "@/lib/card-decks/model";
+import { dealSize, type DeckCard } from "@/lib/card-decks/model";
 import { CARDS_FRAME_KIND, cardsFrame } from "@/lib/realtime/show-room/frames/card-decks";
 import type { ShowRoom } from "@/lib/realtime/show-room/use-show-room";
 
@@ -27,12 +27,15 @@ export function RoomDeal({
   deckName,
   hand,
   handSize,
+  left,
   onDealForRoom,
 }: {
   room: Pick<ShowRoom, "show" | "status">;
   deckName: string;
   hand: readonly DeckCard[];
   handSize: number;
+  /** Cards still to deal this round: the last deal says what it will hold. */
+  left: number;
   /**
    * Deal `count` cards, calling `send` with them first: the deal goes on the
    * table only when `send` says the room took them.
@@ -41,6 +44,7 @@ export function RoomDeal({
 }) {
   const [status, setStatus] = useState<string | null>(null);
   const live = room.status === "live";
+  const dealing = dealSize(handSize, left);
 
   const send = (cards: readonly DeckCard[]): boolean => {
     const frame = cardsFrame(deckName, cards);
@@ -72,7 +76,7 @@ export function RoomDeal({
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="toolkit" onClick={deal} disabled={!live} className="gap-1.5">
           <WalletCards className="h-4 w-4" aria-hidden="true" />
-          {handSize === 1 ? "Deal a card for the room" : `Deal ${handSize} cards for the room`}
+          {dealing === 1 ? "Deal a card for the room" : `Deal ${dealing} cards for the room`}
         </Button>
         <Button
           type="button"

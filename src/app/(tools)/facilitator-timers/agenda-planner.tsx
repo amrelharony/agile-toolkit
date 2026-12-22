@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ArrowDown, ArrowUp, CalendarClock, Save, Trash2 } from "lucide-react";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import { ReadyFieldset } from "@/components/shared/ready-fieldset";
@@ -14,7 +16,11 @@ import { ResetButton } from "@/components/shared/reset-button";
 import { SectionCard } from "@/components/shared/section-card";
 import { agendaTask } from "@/lib/ai/tasks/facilitator-timers.lite";
 import type { AiSource } from "@/lib/ai/task-types";
-import { fitToTotal, type AgendaSegmentDraft } from "@/lib/facilitator-timers/agenda";
+import {
+  CLOSING_MINUTES,
+  withClosing,
+  type AgendaSegmentDraft,
+} from "@/lib/facilitator-timers/agenda";
 import {
   AGENDA_GOAL_MAX,
   DRAFT_MAX_SEGMENTS,
@@ -36,6 +42,39 @@ function usableMinutes(raw: string): number | null {
 }
 
 const FULL_TEXT = `The draft holds up to ${DRAFT_MAX_SEGMENTS} segments. Remove one to add more.`;
+
+/**
+ * Keep the meeting's last minutes for the parking lot: a suggestion plans
+ * the rest and ends on a Parking lot segment (from 10 minutes).
+ */
+function ClosingSwitch({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <Label htmlFor={id} className="text-sm text-text">
+          Keep the last {CLOSING_MINUTES} minutes for parked points
+        </Label>
+        <p id={`${id}-hint`} className="text-xs text-sub">
+          Suggestions end on a Parking lot segment, for meetings of {CLOSING_MINUTES * 2} minutes or
+          more.
+        </p>
+      </div>
+      <Switch
+        id={id}
+        checked={checked}
+        onCheckedChange={onChange}
+        aria-describedby={`${id}-hint`}
+      />
+    </div>
+  );
+}
 
 export interface SavedToTimer {
   id: string;
@@ -98,6 +137,12 @@ export function AgendaPlanner({
     round: number;
   } | null>(null);
   const request = validateAgendaRequest({ goal, minutes });
+  const [keepClosing, setKeepClosing] = useState(false);
+  // The minutes held back for the parking lot: only when the rest keeps as many.
+  const closing =
+    keepClosing && request.ok && request.values.minutes >= CLOSING_MINUTES * 2
+      ? CLOSING_MINUTES
+      : 0;
   // A field shows its error once something is typed in it; while blank,
   // the button says what it needs.
   const errors = request.ok ? {} : request.errors;
@@ -249,10 +294,11 @@ export function AgendaPlanner({
               />
             )}
           </Field>
+          <ClosingSwitch checked={keepClosing} onChange={setKeepClosing} />
           <div ref={askRef}>
             <AiButton
               task={agendaTask}
-              input={() => ({ goal: goal.trim(), minutes: Number(minutes) })}
+              input={() => ({ goal: goal.trim(), minutes: Number(minutes) - closing })}
               label="Ask Amr for an agenda"
               fallbackLabel="Suggest from a template"
               disabledReason={
@@ -267,7 +313,7 @@ export function AgendaPlanner({
                 onRequest(request.values.goal, request.values.minutes);
                 setSuggested((cur) => ({
                   title: data.title,
-                  items: fitToTotal(data.segments, request.values.minutes),
+                  items: withClosing(data.segments, request.values.minutes, closing),
                   source: meta.source,
                   round: (cur?.round ?? 0) + 1,
                 }));

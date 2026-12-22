@@ -621,6 +621,7 @@ export function CardDecksClient() {
               deckName={deck.name}
               hand={hand}
               handSize={handSize}
+              left={progress.left}
               onDealForRoom={deal}
             />
           )}
