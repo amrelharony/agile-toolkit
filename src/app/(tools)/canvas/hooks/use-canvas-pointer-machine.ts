@@ -43,7 +43,14 @@ import {
 } from "../use-canvas-store";
 import { liveDrop, type StoryMove } from "../lib/live-boards";
 import { columnIndexAt, kanbanAt, withKanbanColumn } from "../lib/kanban-columns";
-import { frameDropChange, placedNew, raiseOrder, withFrameId } from "../lib/frame-membership";
+import type { Side } from "../lib/next-shape";
+import {
+  frameDropChange,
+  isHoldingFrame,
+  placedNew,
+  raiseOrder,
+  withFrameId,
+} from "../lib/frame-membership";
 import { moveSprintStories } from "../lib/live-card-writer";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
@@ -94,7 +101,16 @@ import type { SweepGesture } from "../lib/sweep-gesture";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
-/** A press on an object with the Connector tool. */
+/** Where a connector pulled from a dot was let go on nothing. */
+export interface ConnectorDrop {
+  fromId: string;
+  side: Side;
+  world: Vec2;
+  clientX: number;
+  clientY: number;
+}
+
+/** A press on an object with the Connector tool, or on a dot beside one. */
 type ConnectorPress = {
   pointerId: number;
   pointerType: string;
@@ -103,6 +119,11 @@ type ConnectorPress = {
   clientX: number;
   clientY: number;
   dragging: boolean;
+  /**
+   * Pulled from a dot or a + beside the object, whatever the tool: the
+   * side it leaves from, and what a click there does.
+   */
+  dot?: { side: Side; onTap: () => void };
 };
 
 /**
@@ -113,7 +134,8 @@ type ConnectorPress = {
 function connectorPressStands(cp: ConnectorPress): boolean {
   const s = useCanvasStore.getState();
   return (
-    s.tool === "connector" && s.pendingConnectorFromId === (cp.dragging ? cp.fromId : cp.before)
+    (!!cp.dot || s.tool === "connector") &&
+    s.pendingConnectorFromId === (cp.dragging ? cp.fromId : cp.before)
   );
 }
 
@@ -283,7 +305,9 @@ export function useCanvasPointerMachine(params: {
   clientToWorld: (clientX: number, clientY: number) => { x: number; y: number };
   // Multiplayer + helpers
   publish: (patch: { cursor?: { x: number; y: number } }) => void;
-  setPreviewCursor: (c: { x: number; y: number } | null) => void;
+  setPreviewCursor: (c: { x: number; y: number; side?: Side } | null) => void;
+  /** A connector pulled from a dot, let go on nothing: what it could go to is asked there. */
+  onConnectorDrop?: (drop: ConnectorDrop) => void;
   setActiveCommentThreadId: (id: string | null) => void;
   addObjectAt: (worldX: number, worldY: number) => void;
   /** Drops the touch long-press and double-tap pending in
@@ -334,6 +358,8 @@ export function useCanvasPointerMachine(params: {
    * two), a drag pulls a connector from it to the object it is let go on.
    */
   onConnectorPress: (e: React.PointerEvent, id: string) => void;
+  /** A mouse's press on a connection dot or a + beside an object. */
+  onDotPress: (e: React.PointerEvent, id: string, side: Side, onTap: () => void) => void;
   /** use-canvas-touch-gestures' long-press (a finger's, or a pen's with
    * `pen`): true when the machine took it. */
   onTouchLongPress: (p: {
@@ -387,6 +413,7 @@ export function useCanvasPointerMachine(params: {
     clientToWorld,
     publish,
     setPreviewCursor,
+    onConnectorDrop,
     setActiveCommentThreadId,
     addObjectAt,
     cancelTouchPress,
@@ -844,21 +871,27 @@ export function useCanvasPointerMachine(params: {
    * can be deleted while picked).
    */
   const connect = useCallback(
-    (fromId: string, toId: string, pointerType: string) => {
+    (fromId: string, toId: string, pointerType: string, side?: Side) => {
       setPendingConnectorFromId(null);
       const live = useWorkspaceStore.getState().whiteboardObjects ?? [];
       if (!live.some((o) => o.id === fromId) || !live.some((o) => o.id === toId)) return;
-      const connector = makeConnector(
-        { boardId, z: claimNextZ(topZRef), author: canvasAuthor() },
-        { fromId, toId }
-      );
+      const connector = {
+        ...makeConnector(
+          { boardId, z: claimNextZ(topZRef), author: canvasAuthor() },
+          { fromId, toId }
+        ),
+        ...(side ? { fromAnchor: side } : {}),
+      };
       // Its own undo step, as a line's or a Pen stroke's.
       pushSnapshot();
       upsert(connector);
       log(CANVAS_ACTIONS.OBJECT_ADDED, { id: connector.id, type: "connector" });
       // An armed Connector (touch and pen) leaves the new one unselected:
       // the next press picks the next source, not this connector's box.
-      if (resetToolAfterUse(setTool, { tool: "connector", pointerType })) {
+      // One pulled from a dot changes no tool, and is selected.
+      if (side && useCanvasStore.getState().tool !== "connector") {
+        setSelection([connector.id]);
+      } else if (resetToolAfterUse(setTool, { tool: "connector", pointerType })) {
         setSelection([connector.id]);
       }
     },
@@ -876,6 +909,29 @@ export function useCanvasPointerMachine(params: {
         clientX: e.clientX,
         clientY: e.clientY,
         dragging: false,
+      };
+      viewportRef.current?.setPointerCapture?.(e.pointerId);
+    },
+    [viewportRef]
+  );
+
+  /**
+   * A mouse's press on a connection dot or a + of the object `id`
+   * (components/connection-dots, sticky-quick-add): past the slop it pulls
+   * a connector from that `side`; let go before that, it's a click
+   * (`onTap`).
+   */
+  const onDotPress = useCallback(
+    (e: React.PointerEvent, id: string, side: Side, onTap: () => void) => {
+      connectorPressRef.current = {
+        pointerId: e.pointerId,
+        pointerType: e.pointerType,
+        fromId: id,
+        before: useCanvasStore.getState().pendingConnectorFromId,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        dragging: false,
+        dot: { side, onTap },
       };
       viewportRef.current?.setPointerCapture?.(e.pointerId);
     },
@@ -1593,7 +1649,7 @@ export function useCanvasPointerMachine(params: {
       const byId = new Map(
         (useWorkspaceStore.getState().whiteboardObjects ?? []).map((o) => [o.id, o])
       );
-      if (pulling) setPreviewCursor(world);
+      if (pulling) setPreviewCursor({ ...world, side: cp.dot?.side });
       else if (s.drag) applyDrag(s.drag, world, at.gridFlip, byId);
       else if (s.resize) applyResize(s.resize, world, at.shiftKey, byId);
     },
@@ -1641,14 +1697,15 @@ export function useCanvasPointerMachine(params: {
             !pastDragSlop(
               e.clientX - cp.clientX,
               e.clientY - cp.clientY,
-              dragSlopPx(cp.pointerType)
+              // A dot's click has a mouse's jitter, not a drag, under 4 px.
+              cp.dot ? COPY_SLOP_PX : dragSlopPx(cp.pointerType)
             )
           )
             return;
           cp.dragging = true;
           setPendingConnectorFromId(cp.fromId);
         }
-        setPreviewCursor(clientToWorld(e.clientX, e.clientY));
+        setPreviewCursor({ ...clientToWorld(e.clientX, e.clientY), side: cp.dot?.side });
         trackEdgePan(e, false);
         return;
       }
@@ -2033,8 +2090,26 @@ export function useCanvasPointerMachine(params: {
           return;
         }
         if (cp.dragging) {
-          const target = connectorTargetAt(objects, clientToWorld(e.clientX, e.clientY));
-          if (target && target.id !== cp.fromId) connect(cp.fromId, target.id, cp.pointerType);
+          const world = clientToWorld(e.clientX, e.clientY);
+          const target = connectorTargetAt(objects, world);
+          // Over a frame's bare body, a dot's connector makes a box in it.
+          const bare = !target || (!!cp.dot && isHoldingFrame(target));
+          if (cp.dot && bare) {
+            setPendingConnectorFromId(null);
+            onConnectorDrop?.({
+              fromId: cp.fromId,
+              side: cp.dot.side,
+              world,
+              clientX: e.clientX,
+              clientY: e.clientY,
+            });
+          } else if (target && target.id !== cp.fromId) {
+            connect(cp.fromId, target.id, cp.pointerType, cp.dot?.side);
+          } else if (cp.dot) setPendingConnectorFromId(null);
+          return;
+        }
+        if (cp.dot) {
+          cp.dot.onTap();
           return;
         }
         const from = useCanvasStore.getState().pendingConnectorFromId;
@@ -2576,6 +2651,7 @@ export function useCanvasPointerMachine(params: {
       }
     },
     [
+      onConnectorDrop,
       cancelForPinch,
       stopEdgePan,
       endTouchPress,
@@ -2628,6 +2704,7 @@ export function useCanvasPointerMachine(params: {
     onCanvasPointerUp,
     onBoardPress,
     onConnectorPress,
+    onDotPress,
     onTouchLongPress,
     dragSnapIndexRef,
     lastPointerRef,

@@ -30,7 +30,12 @@ export function ShapeObject({
   onPointerDown,
   onDoubleClick,
   onCommitEdit,
-}: ObjectViewBaseProps & { object: WhiteboardShape }) {
+  onShapeNext,
+}: ObjectViewBaseProps & {
+  object: WhiteboardShape;
+  /** Tab in its editor: commits the text and opens a connected shape that way. */
+  onShapeNext?: (id: string, text: string, dir: "right" | "below") => boolean;
+}) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
   const dblClick = () => onDoubleClick?.(o.id);
   const commitEdit = (text: string) => onCommitEdit?.(o.id, text);
@@ -162,6 +167,9 @@ export function ShapeObject({
               fontSize={shapeFontSize}
               align="center"
               padding={8}
+              onCommitAndNext={
+                onShapeNext ? (text, dir) => onShapeNext(o.id, text, dir) : undefined
+              }
             />
           </div>
         ) : (

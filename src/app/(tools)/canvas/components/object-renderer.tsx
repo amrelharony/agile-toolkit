@@ -85,7 +85,7 @@ interface ObjectRendererProps {
    * list per node, and handed as a boolean, not the shared Set, so the
    * memo holds while the board around it changes. */
   hasChildren?: boolean;
-  /** A sticky's chain from its editor (Tab, Shift+Tab, Mod+Enter, Next). Stickies only. */
+  /** The next one from a sticky's or a shape's editor (Tab, Shift+Tab, Mod+Enter, Next). */
   onStickyNext?: (id: string, text: string, dir: "right" | "below") => boolean;
   /** Whether a sticky has no next while it's blank (a new one). */
   stickyNextNeedsText?: (id: string) => boolean;
@@ -187,6 +187,7 @@ function ObjectRendererImpl({
           onPointerDown={onPointerDown}
           onDoubleClick={onDoubleClick}
           onCommitEdit={onCommitEdit}
+          onShapeNext={readOnly ? undefined : onStickyNext}
         />
       );
 
@@ -301,6 +302,9 @@ function ObjectRendererImpl({
           onPointerDown={handle}
           onDoubleClick={() => onDoubleClick?.(o.id)}
           onCommitEdit={(text) => onCommitEdit?.(o.id, text)}
+          onShapeNext={
+            readOnly || !onStickyNext ? undefined : (text, dir) => onStickyNext(o.id, text, dir)
+          }
         />
       );
 

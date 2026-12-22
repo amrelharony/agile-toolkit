@@ -82,6 +82,15 @@ import { useObjectInteractions } from "../hooks/use-object-interactions";
 import { useStableCallbacks } from "../hooks/use-stable-callbacks";
 import { useFreshEdits } from "../hooks/use-fresh-edits";
 import { useStickyChain } from "../hooks/use-sticky-chain";
+import { useConnectedNext } from "../hooks/use-connected-next";
+import { isConnectable } from "../lib/connector-pick";
+import { isHoldingFrame } from "../lib/frame-membership";
+import { isBlankText } from "../lib/fresh-edits";
+import type { ConnectorDrop } from "../hooks/use-canvas-pointer-machine";
+import { isFlowBox, type Side } from "../lib/next-shape";
+import type { NextStickyDir } from "../lib/next-sticky";
+import { ConnectionDots } from "./connection-dots";
+import { ConnectorDropMenu } from "./connector-drop-menu";
 import { QUICK_ADD_MIN_ZOOM, StickyQuickAdd } from "./sticky-quick-add";
 import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
@@ -221,6 +230,16 @@ const DOUBLE_CLICK_SLOP_PX = 6;
 
 /** No corner a finger's handles give way to (useHandleSubset's avoid). */
 const NO_HANDLES: readonly ResizeHandle[] = [];
+
+/** The side of the object each of its + buttons is on. */
+const QUICK_ADD_SIDE: Record<NextStickyDir, Side> = {
+  right: "right",
+  below: "bottom",
+  left: "left",
+};
+
+/** The end of the band while what a dropped connector goes to is picked. */
+const connectorDropCursor = (drop: ConnectorDrop) => ({ ...drop.world, side: drop.side });
 
 /**
  * A finger's press with the tool armed now goes over what it's on, to draw,
@@ -560,6 +579,7 @@ export function WhiteboardCanvas({
       setChatComposerScreen(null);
       spaceHeldRef.current = false;
       setPreviewCursor(null);
+      setConnectorDrop(null);
       setCardDetailId(null);
       setActiveCommentThreadId(null);
       setBoardMenu(null);
@@ -743,7 +763,14 @@ export function WhiteboardCanvas({
   // — only the connector-layer component (and only when the preview
   // exists) needs the per-frame position, so we update state at 60 fps
   // via rAF and read it through a memoized preview prop.
-  const [previewCursor, setPreviewCursor] = useState<{ x: number; y: number } | null>(null);
+  const [previewCursor, setPreviewCursor] = useState<{
+    x: number;
+    y: number;
+    side?: Side;
+  } | null>(null);
+  // A connector pulled from a dot and let go on nothing: what it goes to
+  // is asked where it was let go (components/connector-drop-menu).
+  const [connectorDrop, setConnectorDrop] = useState<ConnectorDrop | null>(null);
   // Receive bring-everyone / spotlight broadcasts (Phase 27/29).
   // For "snap" we fit-to-rect the local camera; for "spotlight" the
   // hook returns the rect and we render <SpotlightCutout> below.
@@ -1263,7 +1290,14 @@ export function WhiteboardCanvas({
     return () => cancelAnimationFrame(raf);
   }, [editingObjectId, viewportRef]);
 
+  // Mod+arrow's connected shape, made by a hook further down.
+  const connectNextRef = useRef<((id: string, side: Side) => boolean) | null>(null);
+  const onConnectNext = useCallback(
+    (id: string, side: Side) => connectNextRef.current?.(id, side) ?? false,
+    []
+  );
   useArrowKeyNudge({
+    onConnectNext,
     selection,
     objectsById,
     upsertMany,
@@ -1783,6 +1817,7 @@ export function WhiteboardCanvas({
     onCanvasPointerUp,
     onBoardPress,
     onConnectorPress,
+    onDotPress,
     onTouchLongPress,
     dragSnapIndexRef,
     lastPointerRef,
@@ -1833,6 +1868,7 @@ export function WhiteboardCanvas({
     clientToWorld,
     publish,
     setPreviewCursor,
+    onConnectorDrop: setConnectorDrop,
     setActiveCommentThreadId,
     addObjectAt,
     cancelTouchPress,
@@ -2184,8 +2220,37 @@ export function WhiteboardCanvas({
     log,
     logActivity,
   });
+  // A flowchart's next box, joined to the one it comes from.
+  const connected = useConnectedNext({
+    boardId,
+    readOnly,
+    topZRef,
+    viewportRef,
+    size,
+    compactBoard,
+    commitEdit: commitObjectEdit,
+    upsertMany,
+    pushSnapshot,
+    setSelection,
+    setEditingObjectId,
+    setCamera,
+    log,
+    logActivity,
+  });
+  useEffect(() => {
+    connectNextRef.current = connected.next;
+  }, [connected]);
   const onStickyNext = useCallback(
     (id: string, text: string, dir: "right" | "below") => {
+      const from = (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
+      if (isFlowBox(from) && from.type !== "sticky") {
+        // The same for a shape: words first, so a held Tab leaves no trail.
+        if (isBlankText(text)) {
+          announceOnBoard("Type something first, then Tab for a connected shape");
+          return false;
+        }
+        return connected.next(id, dir === "below" ? "bottom" : "right", text);
+      }
       // A new sticky left blank has no next (no trail of empty notes as
       // Tab is held): its placeholder says to type first, and so does this.
       if (fresh.dropsCommit(id, text)) {
@@ -2194,7 +2259,7 @@ export function WhiteboardCanvas({
       }
       return chainSticky(id, dir, text);
     },
-    [chainSticky, fresh]
+    [chainSticky, fresh, connected]
   );
   const stickyNextNeedsText = useCallback((id: string) => fresh.has(id), [fresh]);
 
@@ -2811,17 +2876,17 @@ export function WhiteboardCanvas({
     over: handlesAvoid.over,
   });
 
-  // One selected sticky's + buttons (components/sticky-quick-add): an
-  // editor's, the Select tool on, the note unlocked and not being typed
+  // One selected sticky's or shape's + buttons (components/sticky-quick-add):
+  // an editor's, the Select tool on, it unlocked and not being typed
   // in, nothing being dragged, resized or rotated, the board at 50% or
   // closer, and not in Select more or while presenting.
-  const quickAddSticky = useMemo(() => {
+  const quickAddFrom = useMemo(() => {
     if (readOnly || selection.length !== 1 || editingObjectId !== null || selectMore) return null;
     const one = objectsById.get(selection[0]);
-    return one?.type === "sticky" && !one.locked ? one : null;
+    return isFlowBox(one) && !one.locked ? one : null;
   }, [readOnly, selection, editingObjectId, selectMore, objectsById]);
   const showQuickAdd =
-    quickAddSticky !== null &&
+    quickAddFrom !== null &&
     selectionBbox !== null &&
     tool === "select" &&
     !editChromeAside &&
@@ -2832,10 +2897,55 @@ export function WhiteboardCanvas({
     !rotation &&
     !marquee;
   const onQuickAdd = useCallback(
-    (dir: "right" | "below" | "left") => {
-      if (quickAddSticky) chainSticky(quickAddSticky.id, dir);
+    (dir: NextStickyDir) => {
+      if (!quickAddFrom) return;
+      if (quickAddFrom.type === "sticky") chainSticky(quickAddFrom.id, dir);
+      else connected.next(quickAddFrom.id, QUICK_ADD_SIDE[dir]);
     },
-    [quickAddSticky, chainSticky]
+    [quickAddFrom, chainSticky, connected]
+  );
+  const onQuickAddPull = useCallback(
+    (e: React.PointerEvent, dir: NextStickyDir, onTap: () => void) => {
+      if (quickAddFrom) onDotPress(e, quickAddFrom.id, QUICK_ADD_SIDE[dir], onTap);
+    },
+    [quickAddFrom, onDotPress]
+  );
+
+  // The dots beside the object under the mouse (components/connection-dots):
+  // with Select, for what a connector usually joins, but for what's
+  // selected (its handles and + buttons are there); with the Connector
+  // tool, for all it can.
+  const dotsOn =
+    !readOnly &&
+    !inputClass.isCoarse &&
+    (tool === "select" || tool === "connector") &&
+    presentationFrameIndex === null &&
+    camera.zoom >= QUICK_ADD_MIN_ZOOM &&
+    editingObjectId === null &&
+    connectorDrop === null &&
+    pendingConnectorFromId === null &&
+    !drag &&
+    !resize &&
+    !rotation &&
+    !marquee;
+  const canPullFrom = useCallback(
+    (o: WhiteboardObject) =>
+      tool === "connector"
+        ? isConnectable(o) && !isHoldingFrame(o)
+        : (isFlowBox(o) || o.type === "card" || o.type === "image") &&
+          !o.locked &&
+          !selection.includes(o.id),
+    [tool, selection]
+  );
+  // A click on a dot: with Select it picks the object, whose + buttons
+  // then show; with the Connector tool it's the source, as a click on it.
+  const onPullDot = useCallback(
+    (e: React.PointerEvent, id: string, side: Side) =>
+      onDotPress(e, id, side, () => {
+        if (useCanvasStore.getState().tool === "connector") setPendingConnectorFromId(id);
+        else setSelection([id]);
+      }),
+    [onDotPress, setPendingConnectorFromId, setSelection]
   );
 
   // The board menu's Unlock, for a hold on a locked object.
@@ -3048,8 +3158,9 @@ export function WhiteboardCanvas({
         visibleObjects={visibleObjects}
         selection={selection}
         selectionSet={selectionSet}
-        pendingConnectorFromId={pendingConnectorFromId}
-        previewCursor={previewCursor}
+        // The band stays while what it goes to is picked.
+        pendingConnectorFromId={connectorDrop?.fromId ?? pendingConnectorFromId}
+        previewCursor={connectorDrop ? connectorDropCursor(connectorDrop) : previewCursor}
         viewportWorld={viewportWorld}
         drawing={drawing}
         editingObjectId={editingObjectId}
@@ -3142,7 +3253,32 @@ export function WhiteboardCanvas({
                   chromeInsets.top
                 )
           }
+          adds={quickAddFrom?.type === "sticky" ? "sticky" : "connected shape"}
           onAdd={onQuickAdd}
+          onPull={inputClass.isCoarse ? undefined : onQuickAddPull}
+        />
+      )}
+      {dotsOn && (
+        <ConnectionDots
+          viewportRef={viewportRef}
+          camera={camera}
+          objectsById={objectsById}
+          canPull={canPullFrom}
+          onPull={onPullDot}
+        />
+      )}
+      {connectorDrop && (
+        <ConnectorDropMenu
+          source={objectsById.get(connectorDrop.fromId)}
+          at={connectorDrop}
+          onPick={(kind) => {
+            setConnectorDrop(null);
+            connected.place(connectorDrop.fromId, connectorDrop.side, connectorDrop.world, kind);
+          }}
+          onClose={() => {
+            setConnectorDrop(null);
+            viewportRef.current?.focus({ preventScroll: true });
+          }}
         />
       )}
 

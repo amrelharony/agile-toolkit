@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import {
   Database,
   Server,
@@ -71,6 +72,7 @@ export function DiagramShape({
   onPointerDown,
   onDoubleClick,
   onCommitEdit,
+  onShapeNext,
 }: {
   object: WhiteboardDiagramShape;
   selected: boolean;
@@ -78,6 +80,8 @@ export function DiagramShape({
   onPointerDown?: (e: React.PointerEvent) => void;
   onDoubleClick?: () => void;
   onCommitEdit?: (text: string) => void;
+  /** Tab in its label: commits it and opens a connected shape that way. */
+  onShapeNext?: (text: string, dir: "right" | "below") => boolean;
 }) {
   const def = DIAGRAM_SHAPE_KINDS[object.kind];
   const Icon = def?.icon;
@@ -141,7 +145,11 @@ export function DiagramShape({
         </span>
       )}
       {editing ? (
-        <ShapeLabelEditor initial={object.label} onCommit={(t) => onCommitEdit?.(t)} />
+        <ShapeLabelEditor
+          initial={object.label}
+          onCommit={(t) => onCommitEdit?.(t)}
+          onCommitAndNext={onShapeNext}
+        />
       ) : (
         <div
           style={{
@@ -167,10 +175,14 @@ export function DiagramShape({
 function ShapeLabelEditor({
   initial,
   onCommit,
+  onCommitAndNext,
 }: {
   initial: string;
   onCommit: (text: string) => void;
+  /** As InlineEditor's: Tab (Shift+Tab: below) goes on to a connected shape. */
+  onCommitAndNext?: (text: string, dir: "right" | "below") => boolean;
 }) {
+  const ended = useRef(false);
   return (
     <input
       type="text"
@@ -179,12 +191,18 @@ function ShapeLabelEditor({
       defaultValue={initial}
       maxLength={120}
       onFocus={(e) => e.target.select()}
-      onBlur={(e) => onCommit(e.currentTarget.value)}
+      onBlur={(e) => {
+        if (!ended.current) onCommit(e.currentTarget.value);
+      }}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Enter" || e.key === "Escape") {
           e.preventDefault();
           onCommit((e.currentTarget as HTMLInputElement).value);
+        } else if (e.key === "Tab" && onCommitAndNext && !(e.metaKey || e.ctrlKey || e.altKey)) {
+          e.preventDefault();
+          ended.current = true;
+          ended.current = onCommitAndNext(e.currentTarget.value, e.shiftKey ? "below" : "right");
         }
       }}
       onPointerDown={(e) => e.stopPropagation()}

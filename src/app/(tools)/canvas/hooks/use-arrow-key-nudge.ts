@@ -7,7 +7,15 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { sayBoardNote } from "../lib/board-note";
 import { isUserLocked, keptLockedNote, splitUserLocked } from "../lib/locked-background";
 import { frameCarry, frameMembers, isHoldingFrame } from "../lib/frame-membership";
+import type { Side } from "../lib/next-shape";
 import { useBoardChromeStore } from "./use-board-chrome-store";
+
+const SIDE_OF_KEY: Readonly<Record<string, Side | undefined>> = {
+  ArrowUp: "top",
+  ArrowRight: "right",
+  ArrowDown: "bottom",
+  ArrowLeft: "left",
+};
 
 /**
  * What the frames among `ids` (the selection, but for what's locked)
@@ -78,6 +86,12 @@ export function useArrowKeyNudge(params: {
   presentationFrameIndex: number | null;
   /** The focusable board element (role="application"). */
   viewportRef: RefObject<HTMLElement | null>;
+  /**
+   * Mod+arrow with one object selected: adds a connected one on that side
+   * of it (hooks/use-connected-next). False when it can't have one, and
+   * then the arrow moves it, as it always has.
+   */
+  onConnectNext?: (id: string, side: Side) => boolean;
 }) {
   const {
     selection,
@@ -87,6 +101,7 @@ export function useArrowKeyNudge(params: {
     readOnly,
     presentationFrameIndex,
     viewportRef,
+    onConnectNext,
   } = params;
   // Track gesture state via refs so the keydown handler stays stable.
   // `gesturePushedRef` flips on the first arrow-down of a gesture; the
@@ -150,6 +165,14 @@ export function useArrowKeyNudge(params: {
       // user is in presentation mode, arrow keys cycle frames instead
       // of nudging selection.
       if (presentationFrameIndex !== null) return;
+      const side = SIDE_OF_KEY[e.key];
+      if (side && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && selection.length === 1) {
+        // Held down, it doesn't run on: the first press opens an editor.
+        if (e.repeat || onConnectNext?.(selection[0], side)) {
+          e.preventDefault();
+          return;
+        }
+      }
       const step = e.shiftKey ? 10 : 1;
       let dx = 0,
         dy = 0;
@@ -207,5 +230,6 @@ export function useArrowKeyNudge(params: {
     readOnly,
     presentationFrameIndex,
     viewportRef,
+    onConnectNext,
   ]);
 }

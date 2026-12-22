@@ -9,7 +9,9 @@ import { ObjectRenderer } from "./object-renderer";
 import { MindMapEdges } from "./mind-map-edges";
 import { BOARD_ZOOM_VAR } from "../lib/thin-stroke-hit";
 import { stickyDrawnTextTooSmall } from "../lib/fit-text";
-import { dropTargets, frameCounts } from "../lib/frame-membership";
+import { connectorTargetAt } from "../lib/connector-pick";
+import { dropTargets, frameCounts, isHoldingFrame } from "../lib/frame-membership";
+import type { Side } from "../lib/next-shape";
 import type { DotVoteView } from "../hooks/use-dot-vote";
 import { DotVoteContext, type DotVoteKeys } from "./objects/sticky-dot-vote";
 
@@ -105,6 +107,37 @@ const SentBadge = memo(function SentBadge({
  *      rendered through the same renderer as committed objects so
  *      what-you-see-is-what-you-get during drag.
  */
+/** The ring round an object a connector being pulled leaves from, or would end on. */
+function ConnectorEndRing({
+  object: o,
+  zoom,
+  testId,
+}: {
+  object: WhiteboardObject;
+  zoom: number;
+  testId: string;
+}) {
+  return (
+    <div
+      data-testid={testId}
+      aria-hidden
+      className="pointer-events-none rounded-md"
+      style={{
+        position: "absolute",
+        left: 0,
+        top: 0,
+        width: Math.abs(o.w),
+        height: Math.abs(o.h),
+        transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
+        // As wide on screen at any zoom, just outside the object.
+        outline: `${3 / zoom}px solid var(--accent)`,
+        outlineOffset: 4 / zoom,
+        zIndex: o.z,
+      }}
+    />
+  );
+}
+
 export function CanvasWorldLayer(props: {
   camera: Camera;
   objects: readonly WhiteboardObject[];
@@ -112,7 +145,7 @@ export function CanvasWorldLayer(props: {
   selection: readonly string[];
   selectionSet: ReadonlySet<string>;
   pendingConnectorFromId: string | null;
-  previewCursor: { x: number; y: number } | null;
+  previewCursor: { x: number; y: number; side?: Side } | null;
   viewportWorld: Rect | null;
   drawing: WhiteboardObject | null;
   editingObjectId: string | null;
@@ -260,6 +293,13 @@ export function CanvasWorldLayer(props: {
   const connectorSource = pendingConnectorFromId
     ? objects.find((o) => o.id === pendingConnectorFromId)
     : undefined;
+  // What it would end on where the pointer is now, ringed too. Not a frame
+  // it's pulled across from a dot: let go there, it makes a box inside.
+  const under = connectorSource && previewCursor ? connectorTargetAt(objects, previewCursor) : null;
+  const connectorTarget =
+    under && under.id !== connectorSource?.id && !(previewCursor?.side && isHoldingFrame(under))
+      ? under
+      : null;
 
   return withKeys(
     <div
@@ -372,22 +412,17 @@ export function CanvasWorldLayer(props: {
             return label ? <SentBadge key={`sent:${o.id}`} object={o} label={label} /> : null;
           })}
         {connectorSource && (
-          <div
-            data-testid="connector-source-ring"
-            aria-hidden
-            className="pointer-events-none rounded-md"
-            style={{
-              position: "absolute",
-              left: 0,
-              top: 0,
-              width: Math.abs(connectorSource.w),
-              height: Math.abs(connectorSource.h),
-              transform: `translate3d(${connectorSource.x}px, ${connectorSource.y}px, 0)${connectorSource.rotation ? ` rotate(${connectorSource.rotation}deg)` : ""}`,
-              // As wide on screen at any zoom, just outside the object.
-              outline: `${3 / camera.zoom}px solid var(--accent)`,
-              outlineOffset: 4 / camera.zoom,
-              zIndex: connectorSource.z,
-            }}
+          <ConnectorEndRing
+            testId="connector-source-ring"
+            object={connectorSource}
+            zoom={camera.zoom}
+          />
+        )}
+        {connectorTarget && (
+          <ConnectorEndRing
+            testId="connector-target-ring"
+            object={connectorTarget}
+            zoom={camera.zoom}
           />
         )}
         {/* In-progress drawing preview — rendered through the same

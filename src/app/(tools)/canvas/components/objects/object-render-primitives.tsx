@@ -78,9 +78,16 @@ export function InlineEditor({
   align,
   padding,
   maxLength = 50_000,
+  onCommitAndNext,
 }: {
   initialText: string;
   onCommit: (text: string) => void;
+  /**
+   * A shape's: commits `text` and opens a connected shape that way (Tab to
+   * the right, Shift+Tab or Mod+Enter below). False when nothing happened
+   * (the editor stays as it is).
+   */
+  onCommitAndNext?: (text: string, dir: "right" | "below") => boolean;
   /** Accessible name — the overlay has no visible label. */
   label?: string;
   /** Text of several lines (a shape's), not a title: see above. */
@@ -98,6 +105,7 @@ export function InlineEditor({
   // Track the committed value via ref so blur can read the latest text
   // even if a fresh keystroke arrives in the same tick as blur.
   const valueRef = useRef(initialText);
+  const endedRef = useRef(false);
   const coarse = useMediaQuery("(pointer: coarse)");
   const fit = editorFontFit(fontSize ?? 14, coarse);
   // Drawn at `scale`, so the box, its padding and its outline are that
@@ -115,6 +123,11 @@ export function InlineEditor({
     <textarea
       ref={ref}
       aria-label={label}
+      aria-description={
+        onCommitAndNext && !coarse
+          ? "Tab adds a connected shape to the right, Shift+Tab one below. Esc finishes."
+          : undefined
+      }
       // A touch keyboard's Return key says what it does here.
       enterKeyHint={multiline && coarse ? "enter" : "done"}
       // R10: maxLength matches the validator cap so a 10MB paste can't
@@ -137,7 +150,9 @@ export function InlineEditor({
       onCompositionEnd={(e) => {
         valueRef.current = (e.target as HTMLTextAreaElement).value;
       }}
-      onBlur={() => onCommit(valueRef.current)}
+      onBlur={() => {
+        if (!endedRef.current) onCommit(valueRef.current);
+      }}
       onKeyDown={(e) => {
         // R8: skip Enter-commits during IME composition — Enter is
         // supposed to CONFIRM the composed candidate, not submit.
@@ -148,7 +163,23 @@ export function InlineEditor({
         // as Enter does in multi-line text on a touch screen.
         // Esc also commits — discarding what the user typed feels
         // hostile and there's no undo from inside the textarea.
-        if (e.key === "Enter" && !e.shiftKey && !returnAddsLine(multiline)) {
+        const mod = e.metaKey || e.ctrlKey;
+        const next =
+          e.altKey || !onCommitAndNext
+            ? null
+            : e.key === "Tab" && !mod
+              ? e.shiftKey
+                ? "below"
+                : "right"
+              : e.key === "Enter" && mod && !e.shiftKey
+                ? "below"
+                : null;
+        if (next) {
+          e.preventDefault();
+          // Its own blur, as the next one's editor takes focus, commits nothing more.
+          endedRef.current = true;
+          endedRef.current = onCommitAndNext?.(valueRef.current, next) ?? false;
+        } else if (e.key === "Enter" && !e.shiftKey && !returnAddsLine(multiline)) {
           e.preventDefault();
           onCommit(valueRef.current);
         } else if (e.key === "Escape") {

@@ -18,7 +18,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { Editor } from "@tiptap/react";
-import { shapeFixture, stickyFixture, frameFixture } from "./object-fixtures";
+import { shapeFixture, stickyFixture, frameFixture, textFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 
 vi.mock("@/lib/auth/auth-provider", () => ({
@@ -907,14 +907,15 @@ describe("the + buttons", () => {
 
   it("aren't there for a locked sticky, two objects, another kind, an edit, or below 50%", () => {
     const locked = { ...s1, id: "s2", y: 300, locked: true };
-    reset([s1, r1, locked]);
+    const words = textFixture({ id: "t1", boardId: BOARD, x: 700, y: 400, z: 4 });
+    reset([s1, r1, locked, words]);
     renderBoard();
     const none = () => expect(document.querySelectorAll("[data-quick-add]")).toHaveLength(0);
     act(() => state().setSelection(["s2"]));
     none();
     act(() => state().setSelection(["s1", "r1"]));
     none();
-    act(() => state().setSelection(["r1"]));
+    act(() => state().setSelection(["t1"]));
     none();
     act(() => state().setSelection(["s1"]));
     expect(document.querySelectorAll("[data-quick-add]")).toHaveLength(3);

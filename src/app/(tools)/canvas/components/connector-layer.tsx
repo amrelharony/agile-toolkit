@@ -3,7 +3,9 @@
 import { memo, useMemo, useRef } from "react";
 import type { WhiteboardObject, WhiteboardConnector } from "@/lib/stores/workspace-types";
 import { routeConnector, arrowheadPoints, type RoutedPath } from "@/lib/geometry/path-routing";
-import { aabbIntersect, type Rect } from "@/lib/geometry/bbox";
+import { anchorMidpoint } from "@/lib/geometry/anchors";
+import { aabbIntersect, rectCenter, type Rect } from "@/lib/geometry/bbox";
+import type { Side } from "../lib/next-shape";
 import { THIN_HIT_WIDTH_CLASS, thinHitStyle } from "../lib/thin-stroke-hit";
 
 interface ConnectorLayerProps {
@@ -11,7 +13,7 @@ interface ConnectorLayerProps {
   /** Active selection — selected connectors render thicker. */
   selectedIds: readonly string[];
   /** Optional pending-connector preview: from-object-id + cursor world point. */
-  preview?: { fromId: string; toWorld: { x: number; y: number } } | null;
+  preview?: { fromId: string; toWorld: { x: number; y: number; side?: Side } } | null;
   /** Called when the user clicks a connector path. Wires connector
    * selection. Without this the connector layer is purely cosmetic. */
   onConnectorPointerDown?: (id: string, e: React.PointerEvent) => void;
@@ -105,6 +107,13 @@ function ConnectorLayerImpl({
   void activeIdsKey;
 
   const previewSource = preview ? byId.get(preview.fromId) : null;
+  // From the side it was pulled out of, else from the middle.
+  const previewFrom =
+    preview && previewSource
+      ? preview.toWorld.side
+        ? anchorMidpoint(previewSource, preview.toWorld.side)
+        : rectCenter(previewSource)
+      : null;
 
   return (
     <svg
@@ -249,10 +258,10 @@ function ConnectorLayerImpl({
 
       {/* In-progress connector preview — dashed line from source object
           centre to the current pointer position. */}
-      {preview && previewSource && (
+      {preview && previewFrom && (
         <line
-          x1={previewSource.x + previewSource.w / 2}
-          y1={previewSource.y + previewSource.h / 2}
+          x1={previewFrom.x}
+          y1={previewFrom.y}
           x2={preview.toWorld.x}
           y2={preview.toWorld.y}
           stroke="var(--accent)"
