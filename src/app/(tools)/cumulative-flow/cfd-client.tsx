@@ -35,7 +35,15 @@ import { cn } from "@/lib/utils";
 import { DEFAULT_FLOW_RANGE, FLOW_RANGES, type FlowRangeDays } from "./constants";
 import { useCFDStore } from "./use-cfd-store";
 import type { CfdSource, DataEntry, StatusColumn, TypedSnapshotState } from "./types";
-import { autoSource, boardWipLimit, cfdMetrics, flowView, sprintView, typedView } from "./view";
+import {
+  autoSource,
+  boardWipLimit,
+  cfdMetrics,
+  flowView,
+  littlesLawWorking,
+  sprintView,
+  typedView,
+} from "./view";
 import { cfdVerdict, itemNoun } from "./verdict";
 import { analyseWip, trendSentence } from "./analysis";
 import { cfdToMarkdown } from "./markdown";
@@ -308,6 +316,14 @@ export function CFDClient() {
 
   const latest = metrics?.latest ?? null;
   const measured = metrics?.measured ?? null;
+  // Under the Little's Law tile: what the figure is made of, then the
+  // measured cycle time to check it by.
+  const leadLines = [
+    metrics?.littles ? littlesLawWorking(metrics.littles) : null,
+    measured && measured.average !== null && enoughData(measured.count, "average")
+      ? `Measured: ${fmt(measured.average)} days over ${measured.count} finished`
+      : null,
+  ].filter((line): line is string => line !== null);
   const overLimit = limit !== null && latest?.wip != null && latest.wip > limit;
 
   return (
@@ -457,11 +473,13 @@ export function CFDClient() {
                     value={metrics.littles ? `≈ ${fmt(metrics.littles.leadTimeDays)}` : "—"}
                     unit={metrics.littles ? "days" : undefined}
                     footer={
-                      measured && measured.average !== null && enoughData(measured.count, "average")
-                        ? `Measured: ${fmt(measured.average)} days over ${measured.count} finished`
-                        : view.source === "typed"
-                          ? "Average WIP ÷ throughput, a same-day item as 1 day"
-                          : undefined
+                      leadLines.length > 0
+                        ? leadLines.map((line) => (
+                            <span key={line} className="block">
+                              {line}
+                            </span>
+                          ))
+                        : undefined
                     }
                   />
                 </div>

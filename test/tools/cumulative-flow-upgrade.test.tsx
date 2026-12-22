@@ -63,6 +63,7 @@ import {
   boardWipLimit,
   cfdMetrics,
   flowView,
+  littlesLawWorking,
   sprintRange,
   sprintView,
   typedView,
@@ -314,6 +315,13 @@ describe("throughput and Little's Law", () => {
     expect(m.littles?.avgWip).toBe(3);
     // 3 ÷ 1, plus the day end-of-day WIP misses (a same-day item is 1 day).
     expect(m.littles?.leadTimeDays).toBe(4);
+    // Audit V3 T017: the figure shows what it is made of, the added day too.
+    const working =
+      "3 in progress on average ÷ 1 finished a day over 29 days, + 1 day: a same-day item counts as 1";
+    expect(littlesLawWorking(m.littles!)).toBe(working);
+    expect(cfdToMarkdown(v, m, { today: "2026-10-30", wipLimit: null })).toContain(
+      `- Lead time (Little's Law): ≈ 4 days (${working})`
+    );
   });
 
   it("reads Little's Law on the cycle-time day rule: same-day work is ≈ 1 day", async () => {
@@ -336,6 +344,11 @@ describe("throughput and Little's Law", () => {
     };
     expect(agent.littlesLawDays).toBe(1);
     expect(agent.measuredCycleTime.averageDays).toBe(1);
+    // The tile shows the working beside the measured cycle time.
+    renderPage();
+    const tile = screen.getByText("Lead time (Little's Law)").parentElement!;
+    expect(tile).toHaveTextContent(littlesLawWorking(m.littles!));
+    expect(tile).toHaveTextContent(/Measured: 1 days over 5 finished/);
   });
 
   it("quotes nothing below MIN_SAMPLE.average points, and no lead time without throughput", () => {

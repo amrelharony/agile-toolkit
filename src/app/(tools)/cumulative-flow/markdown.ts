@@ -1,6 +1,6 @@
 import { NO_VALUE, fmt } from "@/lib/charts/chart-text";
 import { enoughData } from "@/lib/analytics/min-sample";
-import type { CfdMetrics, CfdView } from "./view";
+import { littlesLawWorking, type CfdMetrics, type CfdView } from "./view";
 import { cfdVerdict } from "./verdict";
 
 /** A table cell: one line, pipes escaped. */
@@ -47,8 +47,8 @@ export function cfdToMarkdown(
     `- Throughput: ${
       metrics.throughputPerDay === null ? NO_VALUE : `${fmt(metrics.throughputPerDay, 2)} a day`
     }`,
-    `- Lead time (Little's Law, average WIP ÷ throughput): ${
-      law ? `≈ ${fmt(law.leadTimeDays)} days` : NO_VALUE
+    `- Lead time (Little's Law): ${
+      law ? `≈ ${fmt(law.leadTimeDays)} days (${littlesLawWorking(law)})` : NO_VALUE
     }`
   );
   if (metrics.measured && view.source !== "typed") {
