@@ -299,7 +299,7 @@ describe("View, Help and Amr", () => {
     act(() => useCanvasStore.getState().setSnapToGrid(false));
     render(<ViewMenu editor />);
     const menu = openMenu("View");
-    expect(rows(menu).slice(0, 6)).toEqual([
+    expect(rows(menu).slice(0, 7)).toEqual([
       "Frames…",
       "Comments…",
       "Snap to grid",
