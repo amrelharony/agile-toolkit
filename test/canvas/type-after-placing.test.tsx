@@ -3,10 +3,11 @@
  * and a mind map open for typing as they're placed, with a mouse as with a
  * finger; a shape (or a vote, a timer) is left selected, and the first
  * character typed opens it. Those letters used to be read as single-key
- * shortcuts and armed other tools.
+ * shortcuts and armed other tools. A new comment's field has focus, and a
+ * pin closed with nothing said goes.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { pointerAt, stubBoardLayout } from "./touch-harness";
 import { shapeFixture } from "./object-fixtures";
 
@@ -57,6 +58,7 @@ afterEach(() => {
 const board = () => screen.getByRole("application");
 const state = () => useCanvasStore.getState();
 const objects = () => useWorkspaceStore.getState().whiteboardObjects ?? [];
+const threads = () => useWorkspaceStore.getState().whiteboardCommentThreads ?? [];
 function place(tool: CanvasTool) {
   act(() => state().setTool(tool));
   fireEvent(board(), pointerAt("pointerdown", "mouse", 400, 300));
@@ -130,5 +132,41 @@ describe("typing after placing with a mouse", () => {
     }
     expect(key("d", { ctrlKey: true })).toBe(false);
     expect(key("c", { metaKey: true })).toBe(false);
+  });
+});
+
+describe("a new comment", () => {
+  const field = () => screen.getByRole("textbox", { name: "Comment" });
+
+  it("has its field focused, and is a Comment until something is said", async () => {
+    place("comment");
+    await waitFor(() => expect(field()).toHaveFocus());
+    fireEvent.change(field(), { target: { value: "Why this?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+    expect(threads()[0].comments.map((c) => c.text)).toEqual(["Why this?"]);
+    expect(screen.getByRole("textbox", { name: "Reply" })).toBeInTheDocument();
+    act(() => useBoardChromeStore.getState().openCommentThread(null));
+    expect(threads()).toHaveLength(1);
+  });
+
+  it("goes with its pin on Esc, or closed, with nothing said", () => {
+    place("comment");
+    fireEvent.keyDown(field(), { key: "Escape" });
+    expect(threads()).toHaveLength(0);
+    place("comment");
+    fireEvent.click(screen.getByRole("button", { name: "Close thread" }));
+    expect(threads()).toHaveLength(0);
+  });
+
+  it("stays with unsent text in it, and so does a teammate's empty pin", () => {
+    place("comment");
+    fireEvent.change(field(), { target: { value: "Half a thou" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close thread" }));
+    expect(threads()).toHaveLength(1);
+    const theirs = { id: "theirs", boardId: BOARD, x: 5, y: 5, comments: [] };
+    act(() => useWorkspaceStore.getState().upsertWhiteboardCommentThread(theirs));
+    act(() => useBoardChromeStore.getState().openCommentThread("theirs"));
+    act(() => useBoardChromeStore.getState().openCommentThread(null));
+    expect(threads().map((t) => t.id)).toContain("theirs");
   });
 });

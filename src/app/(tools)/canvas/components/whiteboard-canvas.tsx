@@ -185,6 +185,8 @@ import {
 import { KeyboardProxy } from "./keyboard-proxy";
 import { EditAccessoryBar } from "./edit-accessory-bar";
 import { useTypeAfterPlacing } from "../hooks/use-type-after-placing";
+import { useDropEmptyThreads } from "../hooks/use-drop-empty-threads";
+import { startCommentThread } from "../lib/comment-drafts";
 import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
 import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 import {
@@ -860,6 +862,7 @@ export function WhiteboardCanvas({
     () => (showAIPanel ? boardInsights(objects) : []),
     [objects, showAIPanel]
   );
+  useDropEmptyThreads();
   const typingInTextBox =
     editingObjectId !== null && objectsById.get(editingObjectId)?.type === "text";
   const activeCommentThread = useMemo(
@@ -2845,9 +2848,11 @@ export function WhiteboardCanvas({
       addText: () => addObjectAt(world.x, world.y, "text"),
       comment: () => {
         if (readOnly && !canComment) return;
-        const threadId = wbId("wbc");
-        upsertCommentThread({ id: threadId, boardId, x: world.x, y: world.y, comments: [] });
-        setActiveCommentThreadId(threadId);
+        const thread = startCommentThread(boardId, world);
+        // Its field focuses as it mounts: a finger's keyboard is raised now.
+        beginTouchEdit(thread.id);
+        upsertCommentThread(thread);
+        setActiveCommentThreadId(thread.id);
       },
       say: () => {
         if (!at) return;

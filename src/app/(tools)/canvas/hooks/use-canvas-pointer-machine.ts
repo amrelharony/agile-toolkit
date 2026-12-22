@@ -49,7 +49,7 @@ import { countObjects } from "./use-canvas-shortcuts";
 import { sayBoardNote } from "../lib/board-note";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { drawsOverObjects, resetToolAfterUse, toolStaysArmed } from "../lib/tool-catalog";
 import { objectIdOf } from "../lib/board-hit-test";
 import { isPassedPress, lassoTakes, marqueeTakes } from "../lib/locked-background";
@@ -81,7 +81,8 @@ import {
   makeHighlighterDraft,
   makeLine,
 } from "../lib/create-object";
-import { wbId } from "@/lib/whiteboard/clipboard";
+import { startCommentThread } from "../lib/comment-drafts";
+import { beginTouchEdit } from "./use-edit-on-touch";
 import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
 import type { SweepGesture } from "../lib/sweep-gesture";
 
@@ -244,13 +245,7 @@ export function useCanvasPointerMachine(params: {
   objectsById: ReadonlyMap<string, WhiteboardObject>;
   upsert: (obj: WhiteboardObject) => void;
   upsertMany: (objs: WhiteboardObject[]) => void;
-  upsertCommentThread: (t: {
-    id: string;
-    boardId: string;
-    x: number;
-    y: number;
-    comments: [];
-  }) => void;
+  upsertCommentThread: (thread: WhiteboardCommentThread) => void;
   // Refs from parent
   viewportRef: RefObject<HTMLDivElement | null>;
   viewportRectRef: RefObject<DOMRect | null>;
@@ -1007,9 +1002,11 @@ export function useCanvasPointerMachine(params: {
         if (e.pointerType === "touch") {
           if (onEmpty && canComment && tool === "comment") {
             const world = clientToWorld(e.clientX, e.clientY);
-            const threadId = wbId("wbc");
-            upsertCommentThread({ id: threadId, boardId, x: world.x, y: world.y, comments: [] });
-            setActiveCommentThreadId(threadId);
+            const thread = startCommentThread(boardId, world);
+            // Its field focuses as it mounts: a finger's keyboard is raised now.
+            beginTouchEdit(thread.id);
+            upsertCommentThread(thread);
+            setActiveCommentThreadId(thread.id);
             resetToolAfterUse(setTool, { tool, pointerType: e.pointerType });
           } else if (onEmpty) {
             onBoardPress(e);
@@ -1036,9 +1033,11 @@ export function useCanvasPointerMachine(params: {
             // mirrored/offset world point. Route through the shared
             // converter so this path can't drift again.
             const world = clientToWorld(e.clientX, e.clientY);
-            const threadId = wbId("wbc");
-            upsertCommentThread({ id: threadId, boardId, x: world.x, y: world.y, comments: [] });
-            setActiveCommentThreadId(threadId);
+            const thread = startCommentThread(boardId, world);
+            // Its field focuses as it mounts: a finger's keyboard is raised now.
+            beginTouchEdit(thread.id);
+            upsertCommentThread(thread);
+            setActiveCommentThreadId(thread.id);
           }
         }
         return;
@@ -1192,9 +1191,11 @@ export function useCanvasPointerMachine(params: {
 
       // ─── Comment tool — drop a new thread pin.
       if (tool === "comment") {
-        const threadId = wbId("wbc");
-        upsertCommentThread({ id: threadId, boardId, x: world.x, y: world.y, comments: [] });
-        setActiveCommentThreadId(threadId);
+        const thread = startCommentThread(boardId, world);
+        // Its field focuses as it mounts: a finger's keyboard is raised now.
+        beginTouchEdit(thread.id);
+        upsertCommentThread(thread);
+        setActiveCommentThreadId(thread.id);
         resetToolAfterUse(setTool, { tool, pointerType: e.pointerType });
         return;
       }

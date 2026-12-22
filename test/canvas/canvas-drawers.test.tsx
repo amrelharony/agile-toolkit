@@ -32,7 +32,13 @@ import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
 const BOARD = "board-1";
 const s1 = stickyFixture({ id: "s1", boardId: BOARD, x: 100, y: 100, w: 100, h: 100, z: 1 });
 const c1 = cardFixture({ id: "c1", boardId: BOARD, x: 300, y: 100, z: 2 });
-const thread = { id: "t1", boardId: BOARD, x: 50, y: 50, comments: [] };
+const thread = {
+  id: "t1",
+  boardId: BOARD,
+  x: 50,
+  y: 50,
+  comments: [{ id: "c1", author: "Sam", text: "Why?", at: "2026-01-01T09:00:00Z" }],
+};
 
 const realMatchMedia = window.matchMedia;
 function compactBoard() {
