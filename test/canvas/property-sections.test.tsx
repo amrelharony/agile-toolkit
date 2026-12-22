@@ -121,8 +121,8 @@ describe("separators", () => {
     ["a sticky", [stickyFixture()], 3],
     // shape | fill | stroke | width + dashed + opacity | A | tags
     ["a shape", [shapeFixture()], 5],
-    // colour | size | font | bold + align | tags
-    ["a text", [textFixture()], 4],
+    // look | colour | size | font | bold + align | tags
+    ["a text", [textFixture()], 5],
     // stroke | width + dashed | routing + arrows | tags
     ["a connector", [connectorFixture()], 3],
     // sticky colour | shape | fill | stroke | width + dashed + opacity | size | A | ⋯
@@ -375,7 +375,7 @@ describe("the text colour (A)", () => {
     expect(onPatch).toHaveBeenCalledWith([{ id: note.id, patch: { textColor: undefined } }]);
   });
 
-  it("wraps its swatches in the popover, where the bar's rows stay one line", () => {
+  it("wraps its swatches in the popover", () => {
     // On a touch screen with the bar (a tablet) each swatch is 44 px:
     // Auto and six inks are 320 px, wider than the popover's 302 px inside.
     renderBar([stickyFixture({ color: "#fde68a" })]);
@@ -393,11 +393,15 @@ describe("the text colour (A)", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Background: / }));
     expect(screen.getByRole("group", { name: "Background" })).toHaveClass("flex-wrap");
     cleanup();
-    // A text box's colours sit in the bar's strip, which scrolls instead.
-    renderBar([textFixture()]);
-    const fill = within(strip()).getByRole("group", { name: "Color" });
-    expect(fill).toHaveClass("shrink-0");
-    expect(fill).not.toHaveClass("flex-wrap");
+    // A text's colour too, named apart from a sticky's when both are selected.
+    renderBar([textFixture({ color: "#e5e7eb" })]);
+    expect(within(strip()).queryByRole("group", { name: "Color" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Text colour: / }));
+    expect(screen.getByRole("group", { name: "Color" })).toHaveClass("flex-wrap");
+    cleanup();
+    renderBar([textFixture(), stickyFixture()]);
+    expect(screen.getAllByRole("button", { name: /^Text colour: / })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /^Text box colour: / })).toBeInTheDocument();
   });
 
   it("shows an ink that no longer reads as a pressed Custom", () => {

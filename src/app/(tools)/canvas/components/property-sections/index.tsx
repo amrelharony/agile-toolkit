@@ -17,7 +17,8 @@
  *   shape     → which shape, fill, stroke (None too), strokeWidth, dashed,
  *               opacity, contentColor ("A")
  *   image     → opacity
- *   text      → color, fontSize (S–XL), fontWeight, align, fontFamily
+ *   text      → a heading or body look, color, fontSize (S–XL), fontWeight,
+ *               align, fontFamily, a width that fits its text
  *   line/arrow→ stroke, strokeWidth, dashed
  *   connector → stroke, strokeWidth, dashed, routing, arrowStart, arrowEnd
  *   freehand  → stroke, strokeWidth
@@ -84,6 +85,7 @@ import {
   FontMenuRows,
   SizeSection,
   TextColorSection,
+  TextPresetSection,
   TextStyleSection,
 } from "./text-sections";
 import {
@@ -237,6 +239,13 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     title: () => "Connector",
     when: (s) => s.connectors.length > 0,
     render: (p) => <ConnectorSection {...p} />,
+  },
+  {
+    id: "textPreset",
+    group: "textPreset",
+    title: () => "Heading or body",
+    when: (s) => only(s, "text"),
+    render: (p) => <TextPresetSection {...p} />,
   },
   {
     id: "textColor",
@@ -451,7 +460,7 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
 export const BAR_BUDGET = {
   sticky: 6,
   shape: 13,
-  text: 17,
+  text: 10,
   line: 9,
   connector: 14,
   freehand: 8,

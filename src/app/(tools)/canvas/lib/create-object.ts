@@ -169,6 +169,7 @@ export function makeText(
     ...rect,
     content: opts.content ?? "",
     fontSize: style.fontSize,
+    ...(style.fontWeight ? { fontWeight: style.fontWeight } : {}),
     color: style.color,
     align: opts.align ?? "left",
     ...(opts.autoWidth ? { autoWidth: true } : {}),

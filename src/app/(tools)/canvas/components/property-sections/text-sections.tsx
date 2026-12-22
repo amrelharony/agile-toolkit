@@ -1,14 +1,24 @@
 "use client";
 
 /**
- * Text controls: a text's colour, the text size of stickies and texts
+ * Text controls: a text's look by name (Title to Small print), its colour,
+ * the text size of stickies and texts
  * (Auto, S, M, L, XL and a custom size), font family, and a text's bold
  * and alignment. Which of them a selection gets is the registry's call
  * (index.tsx); each draws only its controls, never a divider.
  */
 
 import { useEffect, useRef, useState } from "react";
-import { ALargeSmall, AlignCenter, AlignLeft, AlignRight, Bold, Minus, Plus } from "lucide-react";
+import {
+  ALargeSmall,
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Bold,
+  Check,
+  Minus,
+  Plus,
+} from "lucide-react";
 import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -20,7 +30,9 @@ import type {
   WhiteboardSticky,
   WhiteboardText,
 } from "@/lib/stores/workspace-types";
+import { useBoardPaper } from "../../hooks/use-board-paper";
 import { stickyDrawnFontSize } from "../../lib/fit-text";
+import { TEXT_PRESETS, presetOf } from "../../lib/text-presets";
 import {
   FONT_FAMILIES,
   FONT_SIZE_MAX,
@@ -30,6 +42,7 @@ import {
   PaletteRow,
   clampFontSize,
   fontFamilyId,
+  inksOn,
   nextFontSize,
   patchAll,
   sharedValue,
@@ -48,17 +61,118 @@ import {
   type SegmentedOption,
 } from "./primitives";
 
-/** A text object's colour. */
+/** A text object's colour: an "A" in it that opens the palette (the phone's sheet lays it out). */
 export function TextColorSection({ sel, onPatch }: SectionProps) {
   const { texts } = sel;
-  return (
+  const [open, setOpen] = useState(false);
+  const sheet = useBarLayout() === "sheet";
+  const paper = useBoardPaper();
+  const current = sharedValue(texts, (o) => o.color);
+  const row = (
     <PaletteRow
       label="Color"
       ink
       colors={PAINT_COLORS}
-      current={sharedValue(texts, (o) => o.color)}
-      onPick={(c) => patchAll(onPatch, texts, { color: c } as Partial<WhiteboardText>)}
+      current={current}
+      onPick={(c) => {
+        if (c !== current) patchAll(onPatch, texts, { color: c } as Partial<WhiteboardText>);
+        setOpen(false);
+      }}
     />
+  );
+  if (sheet) return row;
+  // Beside a sticky's own text colour, this one says whose it is.
+  const name = sel.stickies.length > 0 ? "Text box colour" : "Text colour";
+  const ink = inksOn(paper, [current ?? texts[0]?.color ?? PAINT_COLORS[0]])[0];
+  return (
+    <BarPopover
+      label={name}
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <ChipButton label={`${name}: ${current === null ? "Mixed" : ink.name}`}>
+          <span aria-hidden="true" className="flex flex-col items-center gap-px">
+            <span className="font-serif text-sm font-bold leading-none">A</span>
+            <span className="h-1 w-4 rounded-sm" style={{ background: ink.shown }} />
+          </span>
+        </ChipButton>
+      }
+    >
+      {row}
+    </BarPopover>
+  );
+}
+
+const MENU_ROW =
+  "flex w-full items-center justify-between gap-6 rounded px-2 py-1.5 text-left text-text transition-colors hover:bg-surface-deep pointer-coarse:min-h-11";
+
+/**
+ * A text's look by name: Title, Heading, Subheading, Body or Small print,
+ * a size and a weight in one pick, each row set in its own look. Under
+ * them, whether the box is as wide as its text (lib/text-width).
+ */
+export function TextPresetSection({ sel, onPatch }: SectionProps) {
+  const { texts } = sel;
+  const [open, setOpen] = useState(false);
+  const current = sharedValue(texts, (t) => presetOf(t)?.id ?? "none");
+  const shown = TEXT_PRESETS.find((p) => p.id === current)?.name ?? "Text";
+  const fits = texts.every((t) => t.autoWidth);
+  return (
+    <BarPopover
+      label="Heading or body"
+      open={open}
+      onOpenChange={setOpen}
+      trigger={
+        <ChipButton label={`${shown}: heading or body`} title="Heading or body">
+          <span className="whitespace-nowrap">{shown}</span>
+        </ChipButton>
+      }
+      className="p-1"
+    >
+      <div role="group" aria-label="Look" className="flex flex-col">
+        {TEXT_PRESETS.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            aria-pressed={p.id === current}
+            onClick={() => {
+              patchAll(onPatch, texts, {
+                fontSize: p.fontSize,
+                fontWeight: p.fontWeight,
+              } as Partial<WhiteboardText>);
+              setOpen(false);
+            }}
+            className={MENU_ROW}
+          >
+            <span
+              style={{
+                fontSize: Math.min(24, Math.max(12, Math.round(p.fontSize * 0.7))),
+                fontWeight: p.fontWeight,
+                lineHeight: 1.3,
+              }}
+            >
+              {p.name}
+            </span>
+            {p.id === current && <Check className="h-4 w-4 text-accent" aria-hidden="true" />}
+          </button>
+        ))}
+      </div>
+      <div aria-hidden="true" className="mx-1 my-1 h-px bg-border" />
+      <button
+        type="button"
+        aria-pressed={fits}
+        title="Off: the text wraps in the width the box has"
+        onClick={() =>
+          patchAll(onPatch, texts, {
+            autoWidth: fits ? undefined : true,
+          } as Partial<WhiteboardText>)
+        }
+        className={cn(MENU_ROW, "text-sm")}
+      >
+        Width fits the text
+        {fits && <Check className="h-4 w-4 text-accent" aria-hidden="true" />}
+      </button>
+    </BarPopover>
   );
 }
 

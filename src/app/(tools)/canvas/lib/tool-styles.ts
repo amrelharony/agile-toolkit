@@ -50,6 +50,8 @@ export interface ShapeStyle {
 export interface TextStyle {
   color: string;
   fontSize: number;
+  /** Unset: regular. */
+  fontWeight?: number;
 }
 
 export interface LineStyle {
@@ -158,6 +160,7 @@ export function styleFromPatch<K extends StyleKind>(
     case "text":
       if (has("color")) out.color = p.color;
       if (has("fontSize")) out.fontSize = p.fontSize;
+      if (has("fontWeight")) out.fontWeight = p.fontWeight;
       break;
     case "line":
       if (has("stroke")) out.stroke = p.stroke;
@@ -265,6 +268,7 @@ export function mergeStyle<K extends StyleKind>(
       const s = { ...(cur as TextStyle) };
       if (isColor(p.color)) s.color = p.color;
       if (isWidth(p.fontSize)) s.fontSize = p.fontSize;
+      if (isWidth(p.fontWeight)) s.fontWeight = p.fontWeight;
       return s as ToolStyles[K];
     }
     case "line": {
