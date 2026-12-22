@@ -22,7 +22,7 @@
  *     the kudos to the parent to save and broadcast; "link" (a signed-out
  *     visitor) keeps it private: Send makes a link that holds the card and
  *     a card image, and the parent keeps a copy on the device only when
- *     "Keep a copy on this device" is ticked.
+ *     "Keep a copy in this browser" is ticked.
  *
  * The cards are the printed Agile at Work ones (lib/kudos/card-designs),
  * picked with CardPicker: a theme (the four habits, or Open), then one of
@@ -105,7 +105,7 @@ interface Props {
   /** Called when the user clicks Send AND all validations pass. The
    *  parent is responsible for upserting + broadcasting; the form
    *  only builds the Kudos shape. With "link" delivery, `keep` says
-   *  whether to keep a copy on this device. */
+   *  whether to keep a copy in this browser. */
   onSubmit: (kudos: Kudos, options: { keep: boolean }) => Promise<void> | void;
   /** Called when the user clicks Download. The parent invokes
    *  `exportPng` against the live-preview card; the form passes the
@@ -620,11 +620,12 @@ export function KudosForm({
                     onChange={(e) => setKeepCopy(e.target.checked)}
                     className="h-4 w-4 accent-accent"
                   />
-                  Keep a copy on this device
+                  Keep a copy in this browser
                 </label>
                 <p className="text-xs text-sub">
                   Send gives you a link and a card image to pass on. The card travels in the link
-                  itself, so nothing is saved anywhere unless you keep a copy here.
+                  itself, so nothing is saved anywhere unless you keep a copy here. Whoever gets the
+                  link can keep the card, whether or not you do.
                 </p>
               </div>
             ) : null}

@@ -160,6 +160,14 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
   const missingSkills = rosterSkillsMissing(doc, roster);
   const anyRated = counts.skills * columns.length - counts.unrated > 0;
   const resetBefore = useRef<SkillsMatrix | undefined>(undefined);
+  const gridRef = useRef<HTMLDivElement>(null);
+
+  /** From the Ratings missing count to the first cell it counts, in the grid's order. */
+  const goToUnrated = () => {
+    const cell = gridRef.current?.querySelector<HTMLElement>('[data-unrated="true"]');
+    cell?.scrollIntoView?.({ block: "center", inline: "nearest" });
+    cell?.focus();
+  };
 
   // Fixed for the render an edit starts in, so its Undo goes back to the
   // same place even if the example is loaded or cleared in between. The
@@ -505,6 +513,13 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
               value={columns.length > 0 ? counts.unrated : "—"}
             />
           </KpiGrid>
+          {columns.length > 0 && counts.unrated > 0 && (
+            <div className="flex justify-end">
+              <Button type="button" size="sm" variant="outline" onClick={goToUnrated}>
+                Go to the first unrated cell
+              </Button>
+            </div>
+          )}
 
           <ActionRow>
             <AiPromptGenerator config={promptConfig} />
@@ -528,20 +543,22 @@ export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {})
           </ActionRow>
 
           <SectionCard title="Skills grid" icon={Users} titleSize="lg">
-            <SkillsGrid
-              doc={doc}
-              columns={columns}
-              coverage={coverage}
-              preview={preview}
-              handlers={{
-                onRate: rate,
-                onRename: rename,
-                onTarget: setTarget,
-                onRemoveSkill: removeSkill,
-                onAddToTeam: addToTeam,
-                onRemoveColumn: removeColumn,
-              }}
-            />
+            <div ref={gridRef}>
+              <SkillsGrid
+                doc={doc}
+                columns={columns}
+                coverage={coverage}
+                preview={preview}
+                handlers={{
+                  onRate: rate,
+                  onRename: rename,
+                  onTarget: setTarget,
+                  onRemoveSkill: removeSkill,
+                  onAddToTeam: addToTeam,
+                  onRemoveColumn: removeColumn,
+                }}
+              />
+            </div>
             <details className="mt-4 rounded-lg border border-border bg-card px-4 py-2">
               <summary className="min-h-9 cursor-pointer py-1 text-sm font-medium text-text">
                 What the levels mean

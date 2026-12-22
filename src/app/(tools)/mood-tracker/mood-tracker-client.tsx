@@ -529,6 +529,10 @@ export function MoodTrackerClient() {
                 Everyone picks a face on their own phone, or on a paper slip you count. Only how
                 many picked each face is kept, from {MIN_SAMPLE.anonymous} answers.
               </p>
+              <p className="text-xs text-sub">
+                If everyone picks the same face, the totals show what each person chose: keep that
+                in mind before you share them.
+              </p>
               <div data-focus-key="pulse-day">
                 <DayField
                   label="Pulse for"

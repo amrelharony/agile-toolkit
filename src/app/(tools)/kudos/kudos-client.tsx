@@ -740,7 +740,7 @@ export function KudosClient() {
       description={
         isOwner
           ? "Send Agile at Work kudos cards to your team, see who hasn't been thanked yet, and bring them to the retro. Live across your squad; downloadable as an image."
-          : "Thank a colleague with an Agile at Work kudos card, and send it as a link or an image. Nothing is saved unless you keep a copy on this device."
+          : "Thank a colleague with an Agile at Work kudos card, and send it as a link or an image. Nothing is saved unless you keep a copy in this browser."
       }
       category="Outcomes & Pulse"
       nextStep={{ preview }}
@@ -852,7 +852,7 @@ export function KudosClient() {
               No kudos yet. Send the first one with the form;{" "}
               {isOwner
                 ? "it appears here for everyone in the session."
-                : "keep a copy on this device and it appears here, for you only."}
+                : "keep a copy in this browser and it appears here, for you only."}
             </EmptyState>
           ) : (
             <div ref={wallRef}>

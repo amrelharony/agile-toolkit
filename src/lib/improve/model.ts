@@ -1071,7 +1071,18 @@ export function improveVerdict(items: readonly Improvement[], ctx: VerdictContex
   const under = `${count(active.length, "improvement")} under way`;
   if (pcts.length === 0) return `${under}: give each a number to see how far it has come.`;
   const mean = Math.round(pcts.reduce((s, p) => s + p, 0) / pcts.length);
-  return `${under}, ${mean}% of the way to target on average.`;
+  if (active.length === 1) return `${under}, ${mean}% of the way to target.`;
+  // A plain mean: 60% on one target and 55% on another read 58%, however
+  // different the targets are.
+  const onAverage =
+    pcts.length > 1 ? " on average (each counts the same, whatever its target)" : "";
+  // Some without a number: say how many the figure covers.
+  if (pcts.length < active.length) {
+    const which =
+      pcts.length === 1 ? "the 1 with a number is" : `the ${pcts.length} with numbers are`;
+    return `${under}; ${which} ${mean}% of the way to target${onAverage}.`;
+  }
+  return `${under}, ${mean}% of the way to target${onAverage}.`;
 }
 
 /* ── Next steps ─────────────────────────────────────────────────────── */

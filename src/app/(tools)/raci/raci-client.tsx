@@ -6,6 +6,7 @@ import { useShallow } from "zustand/react/shallow";
 import {
   AlertTriangle,
   CheckCircle2,
+  CircleDashed,
   Grid3X3,
   Plus,
   Scale,
@@ -498,11 +499,23 @@ export function RACIClient() {
           {assigned && (
             <SectionCard
               title={
-                issues.length + warnings.length === 0
-                  ? "Checks: all clear"
-                  : `Checks: ${issues.length + warnings.length} to look at`
+                issues.length + warnings.length > 0
+                  ? `Checks: ${issues.length + warnings.length} to look at`
+                  : unassigned.length > 0
+                    ? // Not all clear while whole rows are still blank.
+                      `Checks: ${plural(unassigned.length, "activity", "activities")} not assigned yet`
+                    : "Checks: all clear"
               }
-              icon={issues.length > 0 ? AlertTriangle : warnings.length > 0 ? Scale : CheckCircle2}
+              icon={
+                issues.length > 0
+                  ? AlertTriangle
+                  : warnings.length > 0
+                    ? Scale
+                    : // Not the all-clear tick while rows are still blank.
+                      unassigned.length > 0
+                      ? CircleDashed
+                      : CheckCircle2
+              }
             >
               {issues.length + warnings.length === 0 ? (
                 <p className="text-sm text-success">

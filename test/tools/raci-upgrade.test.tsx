@@ -262,6 +262,17 @@ describe("the checks", () => {
       "7 of 8 assigned activities have one Accountable and someone Responsible; “Incident response” has no Accountable (A)."
     );
   });
+
+  // T030: with a row to fix, the blank rows went unmentioned.
+  it("name the blank rows beside one that needs fixing", () => {
+    const doc = matrix(["a", "b"], ["x", "y", "z", "w"], {
+      x: { a: ["A"], b: ["R"] },
+      y: { b: ["R"] },
+    });
+    expect(raciVerdict(doc)).toBe(
+      "1 of 2 assigned activities has one Accountable and someone Responsible (2 activities not assigned yet); “Act y” has no Accountable (A)."
+    );
+  });
 });
 
 describe("removing and restoring", () => {
@@ -450,6 +461,19 @@ describe("the page", () => {
     fireEvent.click(within(cell()).getByRole("button", { name: "Consulted" }));
     expect(stored().cells).toEqual({ x: { a: ["C"] } });
     expect(screen.getByText("Checks: 2 to look at")).toBeInTheDocument();
+  });
+
+  // T030: the card read "Checks: all clear" while whole rows were still blank.
+  it("titles the checks with the rows not assigned yet, not all clear", () => {
+    seed(matrix(["a", "b"], ["x", "y"], { x: { a: ["A"], b: ["R"] } }));
+    renderPage();
+    expect(screen.queryByText("Checks: all clear")).toBeNull();
+    const title = screen.getByText("Checks: 1 activity not assigned yet");
+    // Not the all-clear tick while rows are blank (T030 review).
+    expect(title.parentElement?.querySelector("svg")?.getAttribute("class")).toMatch(
+      /lucide-circle-dashed/
+    );
+    expect(screen.getByText("Not assigned yet: Act y.")).toBeInTheDocument();
   });
 
   it("deletes a column and an activity with Undo, cells and all", () => {

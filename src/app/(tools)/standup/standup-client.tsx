@@ -809,6 +809,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
               entries={entries}
               today={today}
               notYet={notYet}
+              hasRoster={roster.length > 0}
               editingId={editingId}
               actions={actions}
               onLoadExample={loadExample}

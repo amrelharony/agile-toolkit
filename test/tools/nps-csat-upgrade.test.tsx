@@ -334,7 +334,7 @@ describe("surveyVerdict and the small-sample warning", () => {
       "Sep 2026: NPS +20 from 10 responses, up from -20 in Aug 2026; CSAT 80% satisfied in Sep 2026 (10 responses)."
     );
     expect(thinPeriodWarning(points[points.length - 1])).toBe(
-      "Oct 2026: only 3 NPS responses: one answer moves NPS by 33 points. Read it with care until 10 are in."
+      "Oct 2026: only 3 NPS responses: one changed answer can move NPS by up to 67 points. Read it with care until 10 are in."
     );
     expect(thinPeriodWarning(points[1])).toBeNull();
   });
@@ -343,10 +343,23 @@ describe("surveyVerdict and the small-sample warning", () => {
     const rs = many("nps", "2026-10-10", 4, 1);
     const { points } = periodSeries(rs, "month");
     expect(surveyVerdict(points, { nps: summarizeNps(rs), csat: summarizeCsat(rs) })).toBe(
-      "NPS -50 from 4 responses all told (no period has 10 yet; one answer moves it by 25 points)."
+      "NPS -50 from 4 responses all told (no period has 10 yet; one changed answer can move it by up to 50 points)."
     );
     expect(surveyVerdict([], { nps: summarizeNps([]), csat: summarizeCsat([]) })).toBe(
       "No responses yet."
+    );
+  });
+
+  // T050: 0, 8 and 10 read NPS 0; swapping the 0 for a 10 moves it to +67, not 33.
+  it("quotes the most one changed answer moves NPS, and CSAT in percentage points", () => {
+    const three = [0, 8, 10].map((score) => resp("nps", "2026-10-10", score));
+    const swapped = [resp("nps", "2026-10-10", 10), ...three.slice(1)];
+    expect(summarizeNps(three).score).toBe(0);
+    expect(summarizeNps(swapped).score).toBe(67);
+    const rs = [...three, ...many("csat", "2026-10-11", 3, 2)];
+    const { points } = periodSeries(rs, "month", { through: TODAY });
+    expect(thinPeriodWarning(points[points.length - 1])).toBe(
+      "Oct 2026: only 3 NPS responses: one changed answer can move NPS by up to 67 points; only 3 CSAT responses: one changed answer can move it by up to 33 percentage points. Read it with care until 10 are in."
     );
   });
 });
@@ -477,7 +490,9 @@ describe("the readings", () => {
     expect(screen.getByText("Sep 2026, 10 responses. All-time 0 from 14.")).toBeInTheDocument();
     expect(screen.getByText("80%")).toBeInTheDocument();
     expect(
-      screen.getByText(/Oct 2026: only 4 NPS responses: one answer moves NPS by 25 points/)
+      screen.getByText(
+        /Oct 2026: only 4 NPS responses: one changed answer can move NPS by up to 50 points/
+      )
     ).toBeInTheDocument();
     // The per-response z-score "Anomalies" card is gone.
     expect(screen.queryByText("Anomalies")).toBeNull();
