@@ -62,6 +62,7 @@ import {
 import { ReferenceStoriesField } from "./reference-stories";
 import { isScaleAtDefaults, restoreScale, withScaleReset, type ScaleMaps } from "./scale-reset";
 import { useEstimationGuideStore } from "./store";
+import { SizeCheckCard } from "./size-check-card";
 import { ThreePointCard } from "./three-point-card";
 import { guideCoverage, guideVerdict } from "./verdict";
 
@@ -654,6 +655,8 @@ export function EstimationGuideClient() {
           );
         })}
       </div>
+
+      <SizeCheckCard stories={stories} />
 
       {(queued > 0 || unsized > 0) && (
         <aside

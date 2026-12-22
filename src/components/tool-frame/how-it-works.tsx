@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import { BookOpen, ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SITE_PERSON } from "@/lib/site/owner";
 import { useToolGuide } from "./tool-guide-context";
 
 /**
@@ -117,6 +118,16 @@ export function HowItWorks({ toolId }: { toolId: string }) {
             </div>
           )}
         </div>
+        <p className="text-sm text-sub md:col-span-2">
+          Agile Toolkit by{" "}
+          <a
+            href={SITE_PERSON.url}
+            rel="author"
+            className="font-medium text-accent underline underline-offset-4"
+          >
+            {SITE_PERSON.name}
+          </a>
+        </p>
         {/* Desktop (lg up) keeps its look: the guide is two short columns
             there and closes from the header as before. Button shrinks to
             36 px from md, but a landscape phone or a tablet is md and still

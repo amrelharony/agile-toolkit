@@ -34,6 +34,7 @@ import {
   type InterruptItem,
   type Sprint,
 } from "@/lib/stores/workspace-types";
+import { bufferRecord } from "@/lib/sprints/buffer-use";
 import { pickDefaultSprint } from "@/lib/sprints/series";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
@@ -109,6 +110,7 @@ async function listState(store: BufferStore, sprintId?: string) {
     emergencyProcedure: status?.over ? EMERGENCY_STEPS : null,
     interrupts: sprint ? sprintInterrupts(items, sprint.id) : [],
     unassigned: items.filter((i) => !i.sprintId).length,
+    record: bufferRecord(sprints, items),
     history: bufferHistory(sprints, items).map((r) => ({
       sprintId: r.sprint.id,
       name: r.sprint.name,
@@ -127,7 +129,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Read a sprint's interrupt buffer as the page shows it. Returns {sprint: {id, name, status, buffer (label)} | null, status: {bufferPoints | null, usedPoints, leftPoints | null, usedShare | null, state: none|ok|watch|over, over, total, open, resolved, emergencies, unsized, byKind, summary} | null, emergencyProcedure: {id, title, detail}[] | null (when over), interrupts: InterruptItem[] (newest first; one sent from another tool carries sourceRef {tool, id}, e.g. tool 'bug-triage' with the bug's id for a bug fixed now), unassigned (logged with no sprint), history: {sprintId, name, bufferPoints, usedPoints, total, state}[]}. Every interrupt in the sprint uses the buffer, open or resolved.",
+    "Read a sprint's interrupt buffer as the page shows it. Returns {sprint: {id, name, status, buffer (label)} | null, status: {bufferPoints | null, usedPoints, leftPoints | null, usedShare | null, state: none|ok|watch|over, over, total, open, resolved, emergencies, unsized, byKind, summary} | null, emergencyProcedure: {id, title, detail}[] | null (when over), interrupts: InterruptItem[] (newest first; one sent from another tool carries sourceRef {tool, id}, e.g. tool 'bug-triage' with the bug's id for a bug fixed now), unassigned (logged with no sprint), record: {sprints, average: {points, held}, safer: {points, held} | null} | null (what the latest finished sprints needed; held: in how many of them a buffer that size would have been enough; safer: the size that held in about 4 of 5), history: {sprintId, name, bufferPoints, usedPoints, total, state}[]}. Every interrupt in the sprint uses the buffer, open or resolved.",
   paramsSchema: z.object({ sprintId: SprintIdParam }),
   handler: async ({ sprintId }) => listState(browserStore, sprintId),
   mcpHandler: async ({ sprintId }, ctx) => listState(serverStore(ctx.userId), sprintId),

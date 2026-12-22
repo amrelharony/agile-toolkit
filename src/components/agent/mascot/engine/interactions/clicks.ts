@@ -15,8 +15,26 @@ import type { MascotHold, MascotReaction } from "@/lib/agent/mascot/store";
 import { HIDE_MS, POKE_MEMORY_MS, pokeAnswer } from "@/lib/agent/mascot/brain/choose";
 import type { BrainEvent, Temperament } from "@/lib/agent/mascot/brain/state";
 
-export type Zone = "head" | "body";
+export type Zone = "head" | "eyes" | "ear" | "body" | "hand" | "legs";
 export type Side = "left" | "right";
+
+/** One gentle gesture per contact, shared by pointer dwell and taps. */
+export function gestureAt(zone: Zone, side: Side): MascotReaction {
+  switch (zone) {
+    case "head":
+      return side === "left" ? "patLeft" : "patRight";
+    case "eyes":
+      return "eyeContact";
+    case "ear":
+      return side === "left" ? "listenLeft" : "listenRight";
+    case "hand":
+      return "palmHello";
+    case "legs":
+      return side === "left" ? "stepLeft" : "stepRight";
+    case "body":
+      return "bashful";
+  }
+}
 
 export interface ClickHooks {
   /** Cut in with this reaction now. */
@@ -88,9 +106,9 @@ export function createClickInteraction(hooks: ClickHooks): ClickInteraction {
       hooks.feel?.("tickle");
       hooks.playNow("tickle");
     } else if (count === 1) {
-      if (zone === "head") {
+      if (zone !== "body") {
         hooks.feel?.("pat");
-        hooks.playNow(side === "left" ? "patLeft" : "patRight");
+        hooks.playNow(gestureAt(zone, side));
       } else {
         poke();
       }

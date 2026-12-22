@@ -12,6 +12,9 @@ import {
   COVER_SMALL_SIZE,
   COVER_SMALL_URL,
   COVER_URL,
+  PREVIEW_BACK_URL,
+  PREVIEW_FRONT_URL,
+  PREVIEW_SPINE_URL,
   SHARE_SIZE,
   SITE_SHARE_URL,
 } from "@/lib/book/art";
@@ -39,7 +42,16 @@ function jpegSize(bytes: Buffer) {
   throw new Error("no frame header");
 }
 
-const FILES = [COVER_URL, COVER_INTRO_URL, COVER_SMALL_URL, BOOK_SHARE_URL, SITE_SHARE_URL];
+const FILES = [
+  COVER_URL,
+  COVER_INTRO_URL,
+  COVER_SMALL_URL,
+  PREVIEW_FRONT_URL,
+  PREVIEW_BACK_URL,
+  PREVIEW_SPINE_URL,
+  BOOK_SHARE_URL,
+  SITE_SHARE_URL,
+];
 
 describe("the book's art", () => {
   it.each(FILES)("%s is named after its content, so immutable caching is safe", (url) => {
@@ -59,6 +71,16 @@ describe("the book's art", () => {
     });
   });
 
+  it("uses matching square covers and a narrow spine in the 3D preview", () => {
+    const viewer = read("/comic-preview.js").toString("utf8");
+    for (const url of [PREVIEW_FRONT_URL, PREVIEW_BACK_URL, PREVIEW_SPINE_URL]) {
+      expect(viewer).toContain(url);
+    }
+    expect(webpSize(read(PREVIEW_FRONT_URL))).toEqual({ width: 1080, height: 1080 });
+    expect(webpSize(read(PREVIEW_BACK_URL))).toEqual({ width: 1222, height: 1222 });
+    expect(webpSize(read(PREVIEW_SPINE_URL))).toEqual({ width: 52, height: 1222 });
+  });
+
   it("has share images of the size link previews ask for", () => {
     expect(jpegSize(read(BOOK_SHARE_URL))).toEqual(SHARE_SIZE);
     expect(jpegSize(read(SITE_SHARE_URL))).toEqual(SHARE_SIZE);
@@ -70,7 +92,7 @@ describe("the book's art", () => {
     for (const url of FILES) expect(read(url).length).toBeLessThan(300 * 1024);
   });
 
-  it("is everything in public/media: no back cover, proof or story art", () => {
+  it("is everything in public/media: no proof or story art", () => {
     const dir = path.join(process.cwd(), "public", "media");
     expect(readdirSync(dir).sort()).toEqual(FILES.map((url) => path.basename(url)).sort());
   });

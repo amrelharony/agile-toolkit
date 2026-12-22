@@ -29,6 +29,11 @@ import {
   sprintsUntil,
 } from "@/lib/sprints/release-forecast";
 import {
+  RECORD_HISTORY_WEEKS,
+  defaultWeeksAhead,
+  forecastRecord,
+} from "@/lib/sprints/forecast-record";
+import {
   DEFAULT_WINDOW,
   FEATURE_ITEMS_MAX,
   FEATURES_MAX,
@@ -253,7 +258,14 @@ export async function throughputForecastAction(
     features: params.features ?? [],
     ...(params.iterations ? { iterations: params.iterations } : {}),
   });
-  return { source, start, weeks, ...forecast };
+  // The page's record: a board's whole history, each forecast reading `weeks` of it.
+  const history =
+    source === "typed" ? weeks : weeklyThroughput(finished, today, RECORD_HISTORY_WEEKS);
+  const record = forecastRecord(history, {
+    ahead: defaultWeeksAhead(history.length),
+    ...(source === "typed" ? {} : { window: params.weeks ?? DEFAULT_WINDOW }),
+  });
+  return { source, start, weeks, ...forecast, trackRecord: record };
 }
 
 registry.register({
@@ -262,7 +274,7 @@ registry.register({
   name: "throughput_forecast",
   category: "read",
   description:
-    "The Release Planner's item-count forecast: a seeded Monte Carlo over items finished per week (complete ISO weeks; quiet weeks count as 0 and are drawn like any other), the same numbers as the page. Throughput is typed (weeklyThroughput) or read off the Sprint board's finished stories or the Flow board's cards. Answers 'when will N items be done?' (items), 'how many by a date?' (targetDate) and the cut line through features in build order (features), all from the same runs: for the same items, a P85 date on or before the target, howMany.p85 reaching them and their cut-line row above the line go together, and a feature added at the end leaves the rows above it unchanged. Returns {source, start, weeks: {label, value}[], weeksUsed, enough (4+ weeks, one with a finish), notEnough ('few-weeks' | 'nothing-finished' | null), average (items a week), when: {items, weeks {p50, p85, p95} (null when that share doesn't finish within 520 weeks), dates {p50, p85, p95}, histogram {weeks, count}[], unfinished, chance (0–1 by targetDate, rounded down to 3 decimals: 0.85 or more exactly when dates.p85 is on or before targetDate) | null} | null, howMany: {target, weeks, p50, p85, p95 (at least this many items in 50/85/95% of runs), histogram {items, count}[]} | null, cutLine: {target, rows {name, items, cumulative, weeks, p50Date, p85Date, inByTarget}[], above (features done by the target in 85% of runs) | null} | null}. Read only.",
+    "The Release Planner's item-count forecast: a seeded Monte Carlo over items finished per week (complete ISO weeks; quiet weeks count as 0 and are drawn like any other), the same numbers as the page. Throughput is typed (weeklyThroughput) or read off the Sprint board's finished stories or the Flow board's cards. Answers 'when will N items be done?' (items), 'how many by a date?' (targetDate) and the cut line through features in build order (features), all from the same runs: for the same items, a P85 date on or before the target, howMany.p85 reaching them and their cut-line row above the line go together, and a feature added at the end leaves the rows above it unchanged. Returns {source, start, weeks: {label, value}[], weeksUsed, enough (4+ weeks, one with a finish), notEnough ('few-weeks' | 'nothing-finished' | null), average (items a week), when: {items, weeks {p50, p85, p95} (null when that share doesn't finish within 520 weeks), dates {p50, p85, p95}, histogram {weeks, count}[], unfinished, chance (0–1 by targetDate, rounded down to 3 decimals: 0.85 or more exactly when dates.p85 is on or before targetDate) | null} | null, howMany: {target, weeks, p50, p85, p95 (at least this many items in 50/85/95% of runs), histogram {items, count}[]} | null, cutLine: {target, rows {name, items, cumulative, weeks, p50Date, p85Date, inByTarget}[], above (features done by the target in 85% of runs) | null} | null, trackRecord: {ahead (weeks), checks {from, to, weeksUsed, p50, p85, finished}[], met50, met85, expected50, expected85, verdict ('too-few' | 'holds' | 'too-hopeful' | 'too-careful')}: the same forecast made at past dates from the weeks before each, against what was finished; quote its verdict when someone asks how far to trust the forecast}. Read only.",
   paramsSchema: ThroughputParams,
   handler: async (params) => throughputForecastAction(browserBoards, params),
   mcpHandler: async (params, ctx) => throughputForecastAction(serverBoards(ctx.userId), params),

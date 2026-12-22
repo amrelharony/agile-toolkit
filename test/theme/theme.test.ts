@@ -15,6 +15,9 @@ import {
 } from "@/lib/theme/theme";
 
 afterEach(() => {
+  vi.unstubAllGlobals();
+  document.cookie = "amr_theme=; Max-Age=0; Path=/";
+  delete document.documentElement.dataset.amrTheme;
   localStorage.clear();
   document.documentElement.className = "";
   document.documentElement.removeAttribute("data-theme");
@@ -70,11 +73,11 @@ describe("theme", () => {
     vi.unstubAllGlobals();
   });
 
-  it("comes up as the comic when nothing is stored", () => {
+  it("follows system colour by default", () => {
     // eslint-disable-next-line no-new-func
     new Function(THEME_BOOT_SCRIPT)();
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
-    expect(getThemePreference()).toBe("light");
+    expect(getThemePreference()).toBe("system");
   });
 
   it("keeps a stored choice for visitors who already made one", () => {
@@ -85,7 +88,7 @@ describe("theme", () => {
     expect(getThemePreference()).toBe("dark");
   });
 
-  it("boot script follows a dark OS only when 'system' is chosen", () => {
+  it("boot script follows a dark OS by default and when 'system' is chosen", () => {
     vi.stubGlobal("matchMedia", (q: string) => ({
       matches: q.includes("dark"),
       addEventListener: () => {},
@@ -93,7 +96,7 @@ describe("theme", () => {
     }));
     // eslint-disable-next-line no-new-func
     new Function(THEME_BOOT_SCRIPT)();
-    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     localStorage.setItem("ae-theme", "system");
     // eslint-disable-next-line no-new-func
     new Function(THEME_BOOT_SCRIPT)();
@@ -117,7 +120,59 @@ describe("theme", () => {
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
 
-  it("leaves the comic as it is for a visitor with no choice stored", () => {
+  it("uses the shared choice before first paint but preserves high contrast", () => {
+    document.cookie = "amr_theme=dark; Path=/";
+    localStorage.setItem("ae-theme", "light");
+    // eslint-disable-next-line no-new-func
+    const boot = new Function(THEME_BOOT_SCRIPT);
+    boot();
+    expect(getThemePreference()).toBe("dark");
+    expect(document.documentElement.dataset.amrTheme).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    localStorage.setItem("ae-theme", "hc");
+    boot();
+    expect(getThemePreference()).toBe("hc");
+    expect(document.documentElement.dataset.theme).toBe("hc");
+  });
+
+  it("keeps the navigation and toolkit in sync after a theme event", () => {
+    render(createElement(ThemeRestore));
+    window.dispatchEvent(new CustomEvent("amr:theme", { detail: { theme: "dark" } }));
+    expect(getThemePreference()).toBe("dark");
+    expect(document.documentElement.dataset.amrTheme).toBe("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("honours shared auto over a stale fixed theme on boot and on return", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("light"),
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    localStorage.setItem("ae-theme", "dark");
+    document.cookie = "amr_theme=auto; Path=/";
+    // eslint-disable-next-line no-new-func
+    new Function(THEME_BOOT_SCRIPT)();
+    expect(getThemePreference()).toBe("system");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    render(createElement(ThemeRestore));
+    applyTheme("dark");
+    window.dispatchEvent(new CustomEvent("amr:theme", { detail: { theme: "auto", shared: true } }));
+    expect(localStorage.getItem("ae-theme")).toBe("system");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    localStorage.setItem("ae-theme", "hc");
+    expect(getThemePreference()).toBe("hc");
+  });
+
+  it("does not reset high contrast after a change on another site", () => {
+    localStorage.setItem("ae-theme", "hc");
+    render(createElement(ThemeRestore));
+    window.dispatchEvent(new CustomEvent("amr:theme", { detail: { theme: "light" } }));
+    expect(getThemePreference()).toBe("hc");
+    expect(document.documentElement.dataset.theme).toBe("hc");
+  });
+
+  it("uses light when no dark preference is available", () => {
     asTheServerWroteIt();
     render(createElement(ThemeRestore));
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");

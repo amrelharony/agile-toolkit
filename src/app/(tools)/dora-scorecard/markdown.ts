@@ -6,10 +6,17 @@ import {
   DORA_METRIC_LABEL,
   bandRanges,
   bandsCitation,
-  doraBand,
   formatMetric,
 } from "@/lib/dora/bands";
-import { latestSample, sortSamples } from "@/lib/dora/samples";
+import {
+  REWORK_LABEL,
+  latestSample,
+  measuredValue,
+  reworkRateOf,
+  reworkText,
+  sampleBands,
+  sortSamples,
+} from "@/lib/dora/samples";
 import { sampleSourceText } from "@/lib/dora/derive";
 import { doraVerdict } from "@/lib/dora/verdict";
 
@@ -27,7 +34,8 @@ const sourceOf = (s: DoraSample) => sampleSourceText(s);
 /**
  * The scorecard for a quarterly review: the verdict, the latest quarter's
  * four metrics with their bands, every quarter (newest first) with where
- * its numbers came from, and the band table with the report it cites.
+ * its numbers came from, and the band table with the report it cites. A
+ * metric not measured reads "not measured", with no band.
  */
 export function toMarkdown(samples: readonly DoraSample[]): string {
   const lines = ["# DORA Scorecard", ""];
@@ -38,6 +46,7 @@ export function toMarkdown(samples: readonly DoraSample[]): string {
   lines.push(`**${doraVerdict(samples)}**`, "", `Bands: ${bandsCitation()}.`, "");
   const latest = latestSample(samples);
   if (latest) {
+    const bands = sampleBands(latest);
     lines.push(
       `## ${latest.quarter}`,
       "",
@@ -45,21 +54,24 @@ export function toMarkdown(samples: readonly DoraSample[]): string {
       "|---|---|---|",
       ...DORA_METRICS.map(
         (m) =>
-          `| ${DORA_METRIC_LABEL[m]} | ${formatMetric(m, latest[m])} | ${doraBand(m, latest[m]) ?? "—"} |`
+          `| ${DORA_METRIC_LABEL[m]} | ${formatMetric(m, measuredValue(latest, m))} | ${bands[m] ?? "—"} |`
       ),
+      ...(reworkRateOf(latest) !== null
+        ? [`| ${REWORK_LABEL} | ${reworkText(reworkRateOf(latest))} | no band |`]
+        : []),
       ""
     );
   }
   lines.push(
     "## Quarters",
     "",
-    "| Quarter | Deploys a week | Lead time | Change failure | Time to restore | Source | Notes |",
-    "|---|---:|---:|---:|---:|---|---|",
+    "| Quarter | Deploys a week | Lead time | Change failure | Time to restore | Rework | Source | Notes |",
+    "|---|---:|---:|---:|---:|---:|---|---|",
     ...[...sortSamples(samples)]
       .reverse()
       .map(
         (s) =>
-          `| ${md(s.quarter)} | ${DORA_METRICS.map((m) => formatMetric(m, s[m])).join(" | ")} | ${md(
+          `| ${md(s.quarter)} | ${DORA_METRICS.map((m) => formatMetric(m, measuredValue(s, m))).join(" | ")} | ${reworkText(reworkRateOf(s))} | ${md(
             sourceOf(s)
           )} | ${md(s.description) || "—"} |`
       ),

@@ -16,32 +16,30 @@ interface IncidentLite {
 export function generateIncidentCommanderPrompts(data: {
   incidents: IncidentLite[];
   openCount: number;
-  avgMttrHours: number | null;
+  /** The typical recovery time, in words. */
+  recovery: string;
   bySeverity: Record<string, number>;
 }): PromptDefinition[] {
   if (data.incidents.length === 0) return [];
 
   const recentTable = formatTable(
     ["Title", "Severity", "Status", "Commander", "Timeline #", "Description"],
-    data.incidents.slice(0, 15).map((i) => [
-      i.title,
-      i.severity,
-      i.status,
-      i.commander ?? "—",
-      i.timelineCount,
-      (i.description ?? "—").slice(0, 80),
-    ])
+    data.incidents
+      .slice(0, 15)
+      .map((i) => [
+        i.title,
+        i.severity,
+        i.status,
+        i.commander ?? "—",
+        i.timelineCount,
+        (i.description ?? "—").slice(0, 80),
+      ])
   );
 
   const sevTable = formatTable(
     ["Severity", "Count (last 30d)"],
     Object.entries(data.bySeverity).map(([sev, n]) => [sev, n])
   );
-
-  const mttrText =
-    data.avgMttrHours === null
-      ? "No resolved incidents yet."
-      : `Average MTTR (7d): ${data.avgMttrHours.toFixed(2)} hours.`;
 
   return [
     {
@@ -52,7 +50,7 @@ export function generateIncidentCommanderPrompts(data: {
       prompt:
         buildPreamble(
           "Incident Commander",
-          `${data.openCount} open incidents. ${mttrText}`
+          `${data.openCount} open incidents. Recovery (start to mitigated or resolved, last 12 months): ${data.recovery}`
         ) +
         `## Severity distribution\n\n${sevTable}\n\n## Recent incidents\n\n${recentTable}\n\n## Questions\n\n1. Is the team logging timeline entries densely enough to support a future post-mortem?\n2. Are commander and scribe roles consistently assigned, or is there a coverage gap?\n3. Where does response time appear to slip — paging, coordination, or comms?\n4. Recommend three concrete drills for the next quarter.`,
     },

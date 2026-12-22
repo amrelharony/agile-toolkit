@@ -15,12 +15,8 @@ import type { PassRecord } from "./session";
 /** The chart and the tests look at the latest checks only. */
 export const PASS_RATE_WINDOW = 20;
 
-/**
- * Mann-Kendall's own floor: below 10 points its p-value isn't trusted and
- * it never reports a trend (lib/analytics/trend-test.ts), so a "no trend"
- * there would only mean "too few checks".
- */
-export const TREND_TEST_MIN = 10;
+/** Checks before the trend test runs. */
+export const TREND_TEST_MIN = MIN_SAMPLE.trend;
 
 export interface ControlLines {
   centerLinePct: number;

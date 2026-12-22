@@ -19,8 +19,9 @@
  *     and the result says so. Work done but not shipped yet isn't in
  *     production, so it is left out; a team that tracks no releases at all
  *     is measured from start to done, over the work done in the quarter.
- *   - Time to restore: the mean of opened → resolved over the incidents
- *     resolved in the quarter (Incident Commander), its own definition.
+ *   - Time to restore: the mean of started → recovered over the incidents
+ *     that recovered in the quarter (Incident Commander): mitigated, else
+ *     resolved, since service is back once users are no longer affected.
  *
  * A metric with nothing to go on stays null, with the reason in `missing`,
  * never 0. Example rows (`example-` ids) are left out.
@@ -45,7 +46,9 @@ import { percentile } from "@/lib/sprints/metrics";
 import { localDay } from "@/lib/sprints/series";
 import { MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
 import { isDashQuarter, quarterBounds } from "@/lib/roadmap/quarters";
+import { recoveredAt, recoveryMinutes } from "@/lib/incidents/recovery";
 import { DORA_METRICS, type DoraMetric } from "./bands";
+import { measuredValue } from "./samples";
 
 /** MUST match IC_ID in incident-commander/constants.ts. */
 export const INCIDENT_DOC_ID = "incidentCommander:current";
@@ -114,13 +117,6 @@ function linkedShips(
 /** The first of `ships` (oldest first) on or after `day`. */
 const firstOnOrAfter = (ships: readonly ShipEvent[], day: string) =>
   ships.find((e) => e.shippedDate.slice(0, 10) >= day);
-
-/** Hours from opened to resolved, or null when either is missing or backwards. */
-function restoreHours(i: Incident): number | null {
-  if (!i.resolvedAt) return null;
-  const ms = Date.parse(i.resolvedAt) - Date.parse(i.openedAt);
-  return Number.isFinite(ms) && ms >= 0 ? ms / 3_600_000 : null;
-}
 
 export interface DeriveInput {
   /** "YYYY-Qn". */
@@ -249,12 +245,12 @@ export function deriveDoraSample(input: DeriveInput): DoraDerivation | null {
   const restores: number[] = [];
   for (const i of incidentList) {
     if (!i || typeof i !== "object" || isExampleRow(i.id)) continue;
-    const day = localDay(i.resolvedAt);
+    const day = localDay(recoveredAt(i) ?? undefined);
     if (!day || day < from || day > to) continue;
-    const h = restoreHours(i);
-    if (h !== null) restores.push(h);
+    const min = recoveryMinutes(i);
+    if (min !== null) restores.push(min / 60);
   }
-  if (restores.length === 0) missing.mttrHours = `No incident was resolved in ${quarter}.`;
+  if (restores.length === 0) missing.mttrHours = `No incident recovered in ${quarter}.`;
 
   return {
     ...empty,
@@ -376,21 +372,33 @@ export function provenanceText(from: DoraDerivedFrom): string {
   return `From ${listText(parts)}.`;
 }
 
+const sentence = (metrics: readonly DoraMetric[], tail: string) => {
+  const words = listText(metrics.map((m) => METRIC_WORDS[m]));
+  return `${words[0].toUpperCase()}${words.slice(1)} ${tail}.`;
+};
+
 /**
  * Where a saved sample's numbers came from, for its row and the export:
- * "Typed", or what the data gave and which numbers were typed ("From 4
- * releases. Lead time and time to restore typed.").
+ * "Typed", or what the data gave and which numbers were typed or not
+ * measured ("From 4 releases. Lead time typed. Time to restore not
+ * measured.").
  */
-export function sampleSourceText(s: Pick<DoraSample, "source" | "derivedFrom">): string {
+export function sampleSourceText(
+  s: Pick<DoraSample, "source" | "derivedFrom"> & Partial<Pick<DoraSample, DoraMetric>>
+): string {
   const origin = sampleOrigin(s);
   if (origin === "typed") return "Typed";
   if (!s.derivedFrom) return "From the data";
   const fromData = derivedMetrics(s.derivedFrom);
-  const typed = DORA_METRICS.filter((m) => !fromData.includes(m)).map((m) => METRIC_WORDS[m]);
-  const text = provenanceText(s.derivedFrom);
-  if (typed.length === 0) return text;
-  const words = listText(typed);
-  return `${text} ${words[0].toUpperCase()}${words.slice(1)} typed.`;
+  const rest = DORA_METRICS.filter((m) => !fromData.includes(m));
+  // Only a value given and not measured says so (a caller may pass the origin alone).
+  const unmeasured = rest.filter((m) => s[m] !== undefined && measuredValue(s, m) === null);
+  const typed = rest.filter((m) => !unmeasured.includes(m));
+  return [
+    provenanceText(s.derivedFrom),
+    ...(typed.length > 0 ? [sentence(typed, "typed")] : []),
+    ...(unmeasured.length > 0 ? [sentence(unmeasured, "not measured")] : []),
+  ].join(" ");
 }
 
 /** How the lead time was measured, in a sentence. */

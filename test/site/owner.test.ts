@@ -15,10 +15,12 @@ const root = process.cwd();
 
 describe("the site's owner and contact address", () => {
   it("names the owner as the site's metadata does", () => {
-    expect(SITE_OWNER.name).toBe("Amr El Harony");
+    expect(SITE_OWNER.name).toBe("Amr Elharony");
     expect(SITE_OWNER.url).toBe("https://amrelharony.com");
     const title = SITE_METADATA.title as { default: string };
     expect(title.default).toContain(SITE_OWNER.name);
+    expect(SITE_METADATA.authors).toEqual([SITE_OWNER]);
+    expect(SITE_METADATA.creator).toBe(SITE_OWNER.name);
   });
 
   it("is what the sidebar's Built by link reads, not a second copy", () => {

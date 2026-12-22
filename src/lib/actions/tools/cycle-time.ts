@@ -47,7 +47,9 @@ import {
   cycleSummary,
   finishedItems,
   itemEfficiency,
+  itemPaces,
   stageBreakdown,
+  stageExits,
   storyItems,
   cleanStageIds,
   type FlowItem,
@@ -166,6 +168,11 @@ function listState(data: BoardData, params: z.infer<typeof ListParams>, today: s
   const distribution = enoughData(summary.count, "distribution");
   const p85 = distribution ? summary.p85 : null;
   const ageing = ageingWip(items, today, p85);
+  const paces = itemPaces(ageing, {
+    finishedDays: finished.map((f) => f.days),
+    sleDays: p85,
+    exits: stageExits(items),
+  });
   return {
     found: true as const,
     source,
@@ -201,6 +208,8 @@ function listState(data: BoardData, params: z.infer<typeof ListParams>, today: s
       overP85: a.overP85,
       blocked: a.blocked,
       ...(a.owner ? { owner: a.owner } : {}),
+      chance: paces.get(`${a.kind}:${a.id}`)?.chance ?? null,
+      stagePace: paces.get(`${a.kind}:${a.id}`)?.stage ?? null,
     })),
   };
 }
@@ -211,7 +220,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Cycle time as the page shows it, read live from the boards' start and done times: finished stories (Sprint board) and Flow-board cards in Done, in whole local days with the start and the finish both counted (a same-day item is 1). Params: source? 'sprint' | 'flow' | 'all' (default), sprintId? (that sprint's stories only), sinceDays? 1–365 (finished in the last N days). Returns {found: true, source, sprintId, range {from | null, to}, count, average (null below 3 items), median, p85, p95, spread (null below 5), sleDays (= p85: 85% finish within it), minForAverage, minForPercentiles, items: {id, title, source 'sprint' | 'flow', startedOn, doneOn, days}[] (the latest 50 finished, newest first), ageing: {id, title, source, stage 'in_progress' | 'review', startedOn, ageDays (the start day is 1), overP85 (null until p85 is quoted), blocked, owner?}[] (work in progress, oldest first)} or {found: false, reason: 'sprint_not_found'}. An item dropped straight into Done has no cycle time. The page's typed items stay on the device that typed them.",
+    "Cycle time as the page shows it, read live from the boards' start and done times: finished stories (Sprint board) and Flow-board cards in Done, in whole local days with the start and the finish both counted (a same-day item is 1). Params: source? 'sprint' | 'flow' | 'all' (default), sprintId? (that sprint's stories only), sinceDays? 1–365 (finished in the last N days). Returns {found: true, source, sprintId, range {from | null, to}, count, average (null below 3 items), median, p85, p95, spread (null below 5), sleDays (= p85: 85% finish within it), minForAverage, minForPercentiles, items: {id, title, source 'sprint' | 'flow', startedOn, doneOn, days}[] (the latest 50 finished, newest first), ageing: {id, title, source, stage 'in_progress' | 'review', startedOn, ageDays (the start day is 1), overP85 (null until p85 is quoted), blocked, owner?, chance {made, of} | null (of the finished items that got this old, how many finished within sleDays: read it as 3 of 7, not as a percentage), stagePace {band 'usual' | 'slow' | 'behind' (older than 85% were when they left this stage), exit {stage, items, p50, p85 (age in days on leaving it)}} | null}[] (work in progress, oldest first)} or {found: false, reason: 'sprint_not_found'}. An item dropped straight into Done has no cycle time. The page's typed items stay on the device that typed them.",
   paramsSchema: ListParams,
   handler: async (params) => listState(await browserData(), params, todayIso()),
   mcpHandler: async (params, ctx) => listState(await serverData(ctx.userId), params, todayIso()),

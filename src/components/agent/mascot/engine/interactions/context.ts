@@ -225,10 +225,11 @@ export function installContextSenses(hooks: ContextHooks): ContextSenses {
   if (nav?.getBattery && (shipped("phone.low") || shipped("phone.charged"))) {
     nav.getBattery().then(
       (b) => {
-        if (disposed) return;
+        if (disposed || !b) return;
+        // Some browsers expose only a battery snapshot, with no EventTarget.
         battery = b;
-        b.addEventListener("levelchange", onBattery);
-        b.addEventListener("chargingchange", onBattery);
+        b.addEventListener?.("levelchange", onBattery);
+        b.addEventListener?.("chargingchange", onBattery);
         onBattery();
       },
       () => undefined
@@ -290,8 +291,8 @@ export function installContextSenses(hooks: ContextHooks): ContextSenses {
       disposed = true;
       themeWatch?.disconnect();
       if (battery) {
-        battery.removeEventListener("levelchange", onBattery);
-        battery.removeEventListener("chargingchange", onBattery);
+        battery.removeEventListener?.("levelchange", onBattery);
+        battery.removeEventListener?.("chargingchange", onBattery);
       }
       if (typeof window !== "undefined") window.removeEventListener("keydown", onKey);
       timers.forEach((t) => clearTimeout(t as ReturnType<typeof setTimeout>));
@@ -299,7 +300,7 @@ export function installContextSenses(hooks: ContextHooks): ContextSenses {
   };
 }
 
-interface BatteryLike extends EventTarget {
+interface BatteryLike extends Partial<EventTarget> {
   charging: boolean;
   level: number;
 }
