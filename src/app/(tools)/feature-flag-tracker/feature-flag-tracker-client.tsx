@@ -397,7 +397,7 @@ export function FeatureFlagTrackerClient() {
               <StatCard
                 variant="compact"
                 icon={ToggleLeft}
-                label="Live"
+                label="Not retired"
                 value={summary.live}
                 hint={`${summary.on} on · ${summary.off} off`}
                 valueClassName="text-accent"
