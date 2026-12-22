@@ -376,6 +376,17 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
         )
           return false;
       }
+      // Its columns' limits: a plain object, as a vote's ballots must be.
+      if (r.limits !== undefined) {
+        if (typeof r.limits !== "object" || r.limits === null || Array.isArray(r.limits))
+          return false;
+        const limits = Object.entries(r.limits as Record<string, unknown>);
+        if (limits.length > 20) return false;
+        for (const [key, n] of limits) {
+          if (key.length > MAX_SHORT_LEN) return false;
+          if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 999) return false;
+        }
+      }
       break;
     case "connector":
       if (typeof r.fromId !== "string" || r.fromId.length === 0 || r.fromId.length > MAX_ID_LEN)

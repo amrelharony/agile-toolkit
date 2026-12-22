@@ -2196,9 +2196,9 @@ export interface WhiteboardCard extends WhiteboardObjectBase {
   color?: string;
 }
 
-/** Phase 26 — Kanban frame: a frame that auto-layouts contained Cards
- * into named columns. Children are positioned by the canvas based on
- * their `status`. */
+/** Phase 26 — Kanban frame: a frame of named columns, whose cards the
+ * canvas stacks in theirs (canvas/lib/kanban-layout). A card's column is
+ * its `status`. */
 export interface WhiteboardKanbanFrame extends WhiteboardObjectBase {
   type: "kanban";
   label: string;
@@ -2206,6 +2206,8 @@ export interface WhiteboardKanbanFrame extends WhiteboardObjectBase {
   columns: string[];
   /** Optional column display labels (defaults to the status keys). */
   columnLabels?: string[];
+  /** Work-in-progress limits: the most cards a column should hold, by its key. */
+  limits?: Record<string, number>;
 }
 
 /** Phase 25 — facilitation timer. */

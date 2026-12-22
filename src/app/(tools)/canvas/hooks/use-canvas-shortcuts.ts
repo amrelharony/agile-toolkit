@@ -65,6 +65,7 @@ import { STYLE_COPIED_NOTE, styleOf, stylePatchFor } from "../lib/style-clip";
 import { stepZ } from "../lib/z-step";
 import { selectionBox } from "../lib/selection-box";
 import { askTextHeights } from "../lib/text-height";
+import { asUpdates, restackEntries } from "../lib/kanban-layout";
 import { besideFrames, placedCopies, placedNew } from "../lib/frame-membership";
 import type { FrameActions } from "./use-frame-actions";
 import { focusBoardBar } from "./use-tab-navigation";
@@ -519,6 +520,18 @@ export function useCanvasShortcuts(params: {
   // Every board action, rebuilt when what it reads changes. The keymap
   // below and the returned object actions both call THESE functions.
   const handlers = useMemo<BoardHandlers>(() => {
+    // Takes `ids` off the board, and closes up the kanban columns any
+    // cards among them stood in (lib/kanban-layout), in the same step.
+    const removeAndCloseUp = (ids: string[]) => {
+      const all = objectsRef.current ?? [];
+      const gone = new Set(ids);
+      const was = all.filter((o) => o.type === "card" && gone.has(o.id));
+      removeMany(ids);
+      if (was.length === 0) return;
+      const left = all.filter((o) => !gone.has(o.id));
+      const settled = asUpdates(left, restackEntries(left, { was }));
+      if (settled.length > 0) upsertMany(settled);
+    };
     const bringForward = (step: number) => {
       const liveObjects = objectsRef.current ?? [];
       const sel = liveObjects.filter((o) => selection.includes(o.id));
@@ -747,7 +760,7 @@ export function useCanvasShortcuts(params: {
         // it, but it was one board.
         const gone = new Set(ids);
         const chosen = rest.filter((id) => gone.has(id) && objectsByIdRef.current?.has(id)).length;
-        removeMany(ids);
+        removeAndCloseUp(ids);
         log(CANVAS_ACTIONS.OBJECT_REMOVED, { count: ids.length, ids });
         logActivity("deleted", summary);
         clearSelection();
@@ -790,7 +803,7 @@ export function useCanvasShortcuts(params: {
         if (sel.length === 0) return;
         const token = pushSnapshot();
         void copyObjects(withoutLiveChildren(sel, all));
-        removeMany(ids);
+        removeAndCloseUp(ids);
         log(CANVAS_ACTIONS.OBJECT_REMOVED, {
           count: ids.length,
           ids,

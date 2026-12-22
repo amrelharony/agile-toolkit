@@ -34,6 +34,7 @@ import {
   type ClockChange,
 } from "../lib/widget-use";
 import { isPlainKanban } from "../lib/kanban-columns";
+import { kanbanCarry } from "../lib/kanban-layout";
 import { writeLiveCardEdit } from "../lib/live-card-writer";
 import { clockOf } from "../lib/timer-clock";
 import { TEXT_HEIGHT_STEP, askTextHeight, changesTextHeight } from "../lib/text-height";
@@ -499,6 +500,14 @@ export function useObjectInteractions(params: {
           const { carried, z } = frameCarry(f, held, objects, objectsById);
           for (const c of carried) initialRects[c.id] ??= { x: c.x, y: c.y, w: c.w, h: c.h };
           if (z !== f.z) zAtStart[f.id] = z;
+        }
+      }
+      // A plain kanban takes its cards along, and whatever else is in it
+      // (lib/kanban-layout), by the same rule: not with Alt.
+      for (const sid of e.altKey ? [] : nextSelection) {
+        if (!initialRects[sid]) continue;
+        for (const c of kanbanCarry(objectsById.get(sid), objects)) {
+          initialRects[c.id] ??= { x: c.x, y: c.y, w: c.w, h: c.h };
         }
       }
       // Snapshot BEFORE the drag starts mutating the store. The

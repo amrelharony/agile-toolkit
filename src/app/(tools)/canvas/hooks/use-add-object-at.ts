@@ -8,6 +8,7 @@ import { resetToolAfterUse } from "../lib/tool-catalog";
 import { canvasAuthor } from "../lib/canvas-author";
 import { makeForTool } from "../lib/create-object";
 import { withKanbanColumn } from "../lib/kanban-columns";
+import { settledNew } from "../lib/kanban-layout";
 import { placedNew } from "../lib/frame-membership";
 import type { UndoToken } from "../use-undo-stack";
 
@@ -101,7 +102,8 @@ export function useAddObjectAt(params: {
         // click-created widget with no snapshot of its own meant Cmd+Z
         // rolled the board back past the previous edit as well.
         const token = pushSnapshot();
-        upsert(obj);
+        // A card made in a kanban's column joins its stack (lib/kanban-layout).
+        for (const o of settledNew(obj, board)) upsert(o);
         logActivity("added", `Created ${obj.type}`);
         if (obj.type === "sticky" || obj.type === "text") {
           markFresh?.(obj.id, typeof token === "number" ? token : null);

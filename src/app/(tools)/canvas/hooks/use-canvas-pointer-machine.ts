@@ -43,6 +43,12 @@ import {
 } from "../use-canvas-store";
 import { liveDrop, type StoryMove } from "../lib/live-boards";
 import { columnIndexAt, kanbanAt, withKanbanColumn } from "../lib/kanban-columns";
+import {
+  overLimitNote,
+  settledAfterResize,
+  settledNew,
+  restackEntries,
+} from "../lib/kanban-layout";
 import type { Side } from "../lib/next-shape";
 import {
   frameDropChange,
@@ -2274,6 +2280,42 @@ export function useCanvasPointerMachine(params: {
                 }
               }
             }
+          // Then the columns it changed stack their cards again, the one
+          // a card left closing up (lib/kanban-layout). Not for a kanban
+          // dragged with its cards: they keep their places in it.
+          if (!readOnly && movedAny) {
+            const now = new Map(objectsById);
+            for (const u of cardUpdates) now.set(u.id, u);
+            const was: WhiteboardObject[] = [];
+            for (const id of ids) {
+              const obj = objectsById.get(id);
+              if (obj?.type === "card") was.push({ ...obj, ...drag.initialRects[id] });
+            }
+            const cards = was.flatMap((o) => now.get(o.id) ?? []);
+            const board = Array.from(now.values());
+            const still = new Set(ids);
+            for (const { id, patch } of restackEntries(board, {
+              cards,
+              was: copied ? [] : was,
+              still,
+            })) {
+              const cur = now.get(id);
+              if (!cur) continue;
+              const at = cardUpdates.findIndex((u) => u.id === id);
+              if (at >= 0) cardUpdates[at] = { ...cur, ...patch } as WhiteboardObject;
+              else {
+                cardUpdates.push({
+                  ...cur,
+                  ...patch,
+                  version: cur.version + 1,
+                  updatedAt: new Date().toISOString(),
+                } as WhiteboardObject);
+              }
+            }
+            const came = cards.filter((c) => !still.has(c.frameId ?? ""));
+            const over = overLimitNote(board, came);
+            if (over) sayBoardNote(over);
+          }
           // ─── Into and out of frames (lib/frame-membership) ──────────
           // What moved is in the frame it landed in (its frameId), and
           // goes up over a frame drawn over where it landed, so it shows
@@ -2502,6 +2544,15 @@ export function useCanvasPointerMachine(params: {
             new Date().toISOString()
           );
           if (fitted.length > 0) upsertMany(fitted);
+          // A resized kanban's cards go with their columns, and a card
+          // resized in one makes room for itself (lib/kanban-layout).
+          const settled = settledAfterResize(
+            (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+              (o) => o.boardId === boardId
+            ),
+            resize.initialRects ?? { [resize.objectId]: resize.initialRect }
+          );
+          if (settled.length > 0) upsertMany(settled);
           // One that ended as it began (a text box's foot or top pulled
           // into its text grows back) changed nothing: no undo step, no
           // log.
@@ -2592,7 +2643,9 @@ export function useCanvasPointerMachine(params: {
           // nothing, and leaves the edit open.
           if (typesInto) endOpenEdit?.(committed.id);
           const token = pushSnapshot();
-          upsert(committed);
+          const settled = settledNew(committed, objects);
+          if (settled.length > 1) upsertMany(settled);
+          else upsert(settled[0]);
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: committed.id, type: committed.type });
           logActivity("added", `Created ${committed.type}`);
           // A sticky or text box opens for its text: fresh until that edit
@@ -2651,6 +2704,7 @@ export function useCanvasPointerMachine(params: {
       }
     },
     [
+      boardId,
       onConnectorDrop,
       cancelForPinch,
       stopEdgePan,

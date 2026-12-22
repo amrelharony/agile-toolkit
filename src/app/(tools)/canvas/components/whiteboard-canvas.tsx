@@ -157,6 +157,7 @@ import {
   isPlainKanban,
   kanbanCardSlot,
 } from "../lib/kanban-columns";
+import { overLimitNote } from "../lib/kanban-layout";
 import { TIMER_STEP_SEC, timerAdd, timerPause, timerRemaining } from "../lib/timer-clock";
 import { askTextHeights } from "../lib/text-height";
 import { isUsePatch, type ClockChange } from "../lib/widget-use";
@@ -2176,6 +2177,8 @@ export function WhiteboardCanvas({
       fresh.mark(card.id, typeof token === "number" ? token : null, shrink);
       setSelection([card.id]);
       setEditingObjectId(card.id);
+      const over = overLimitNote([...onBoard, card], [card]);
+      if (over) sayBoardNote(over);
     },
     [
       readOnly,

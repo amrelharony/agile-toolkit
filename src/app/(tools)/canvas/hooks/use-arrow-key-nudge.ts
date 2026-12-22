@@ -7,6 +7,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { sayBoardNote } from "../lib/board-note";
 import { isUserLocked, keptLockedNote, splitUserLocked } from "../lib/locked-background";
 import { frameCarry, frameMembers, isHoldingFrame } from "../lib/frame-membership";
+import { kanbanCarry } from "../lib/kanban-layout";
 import type { Side } from "../lib/next-shape";
 import { useBoardChromeStore } from "./use-board-chrome-store";
 
@@ -20,9 +21,10 @@ const SIDE_OF_KEY: Readonly<Record<string, Side | undefined>> = {
 /**
  * What the frames among `ids` (the selection, but for what's locked)
  * carry on a nudge, as a drag does (lib/frame-membership): what each
- * holds, and a group that crosses its edge, but for locked things. None
- * with Alt held, as Alt-drag; nor for Move frame alone's frame, which
- * the nudge uses up as a drag does.
+ * holds, and a group that crosses its edge, but for locked things; and
+ * what a plain kanban holds (lib/kanban-layout). None with Alt held, as
+ * Alt-drag; nor for Move frame alone's frame, which the nudge uses up as
+ * a drag does.
  */
 function carriedBy(
   ids: readonly string[],
@@ -35,10 +37,12 @@ function carriedBy(
   const frames = ids.map((id) => objectsById.get(id)).filter(isHoldingFrame);
   if (alone && frames.some((f) => f.id === alone)) chrome.setFrameAloneId(null);
   const carriers = frames.filter((f) => f.id !== alone);
-  if (carriers.length === 0) return [];
+  const kanbans = ids.map((id) => objectsById.get(id)).filter((o) => o?.type === "kanban");
+  if (carriers.length + kanbans.length === 0) return [];
   const objects = Array.from(objectsById.values());
   const held = frameMembers(objects, objectsById);
   const out = new Set<string>();
+  for (const k of kanbans) for (const c of kanbanCarry(k, objects)) out.add(c.id);
   for (const f of carriers) {
     for (const c of frameCarry(f, held, objects, objectsById).carried) out.add(c.id);
   }

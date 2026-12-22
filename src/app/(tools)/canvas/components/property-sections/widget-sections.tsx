@@ -78,6 +78,13 @@ import {
   removeColumnEntries,
   renameColumnPatch,
 } from "../../lib/kanban-columns";
+import {
+  COLUMN_LIMIT_MAX,
+  columnLimit,
+  limitPatch,
+  mergeEntries,
+  relayoutEntries,
+} from "../../lib/kanban-layout";
 
 /** A row of preset buttons: one line in the bar, wrapping in the sheet. */
 function PresetRow({ label, children }: { label: string; children: ReactNode }) {
@@ -550,10 +557,18 @@ export function KanbanSection({
         onChange={(v) => {
           const p = KANBAN_PRESETS.find((x) => String(x.count) === v);
           if (!p) return;
-          patchAll(onPatch, kanbans, {
-            columns: [...p.columns],
-            columnLabels: [...p.labels],
-          } as Partial<WhiteboardKanbanFrame>);
+          const objects = useWorkspaceStore.getState().whiteboardObjects ?? [];
+          // Its cards go with their columns (lib/kanban-layout).
+          onPatch(
+            kanbans.flatMap((k) => {
+              const patch = { columns: [...p.columns], columnLabels: [...p.labels] };
+              const board = objects.filter((o) => o.boardId === k.boardId);
+              return mergeEntries(
+                [{ id: k.id, patch: patch as Partial<WhiteboardObject> }],
+                relayoutEntries(k, { ...k, ...patch }, board)
+              );
+            })
+          );
         }}
         className="font-mono"
       />
@@ -567,7 +582,7 @@ export function KanbanSection({
 /**
  * One kanban's columns, in a popover: each name to change (Enter or
  * leaving the field saves it, and Escape puts the old one back; a blank
- * one keeps the old), a column to take away while nothing is in it (nor
+ * one keeps the old), its limit on cards, a column to take away while nothing is in it (nor
  * locked right of it, which can't move left with it), and a new one at
  * the right end. Each is one undo step. A double-click on a column's
  * name on the board renames it too. Each column's "Add card" is its
@@ -602,7 +617,7 @@ function KanbanColumnsEditor({
         cancelledRef.current = true;
       }}
       data-testid="kanban-columns-popover"
-      className="w-[min(17.5rem,calc(100vw-1.5rem))] max-w-none"
+      className="w-[min(20rem,calc(100vw-1.5rem))] max-w-none"
       trigger={
         <ChipButton label="Edit columns" title="Rename, add or remove columns">
           <Columns3 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -700,6 +715,13 @@ function KanbanColumnsPanel({
                 onPatch={onPatch}
                 cancelledRef={cancelledRef}
               />
+              <ColumnLimitField
+                kanban={k}
+                index={i}
+                label={label}
+                onPatch={onPatch}
+                cancelledRef={cancelledRef}
+              />
               {onAddCard && (
                 <button
                   type="button"
@@ -771,6 +793,62 @@ function KanbanColumnsPanel({
         </button>
       </form>
     </div>
+  );
+}
+
+/**
+ * A column's work-in-progress limit: the most cards the team wants in it.
+ * Blank for none. Enter or leaving the field sets it, and Escape puts the
+ * old one back. It never stops a card: the column's count is marked once
+ * it's over (kanban-object).
+ */
+function ColumnLimitField({
+  kanban: k,
+  index: i,
+  label,
+  onPatch,
+  cancelledRef,
+}: {
+  kanban: WhiteboardKanbanFrame;
+  index: number;
+  label: string;
+  onPatch: PatchStyles;
+  cancelledRef: MutableRefObject<boolean>;
+}) {
+  const limit = columnLimit(k, i);
+  const shown = limit === null ? "" : String(limit);
+  const [draft, setDraft] = useState(shown);
+  useEffect(() => setDraft(shown), [shown]);
+  const commit = () => {
+    const typed = draft.trim();
+    const n = typed === "" ? null : Number(typed);
+    const patch =
+      cancelledRef.current || (n !== null && !(Number.isFinite(n) && n >= 1))
+        ? null
+        : limitPatch(k, i, n);
+    if (patch) onPatch([{ id: k.id, patch: patch as Partial<WhiteboardObject> }]);
+    else setDraft(shown);
+  };
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      min={1}
+      max={COLUMN_LIMIT_MAX}
+      step={1}
+      aria-label={`Card limit for ${label}`}
+      title="Most cards this column should hold (blank for no limit)"
+      placeholder="Limit"
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        commit();
+      }}
+      onBlur={commit}
+      className={cn(COLUMN_FIELD, "w-[3.75rem] flex-none px-1.5 text-center")}
+    />
   );
 }
 
