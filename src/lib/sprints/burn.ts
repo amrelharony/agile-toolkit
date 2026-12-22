@@ -1004,13 +1004,19 @@ export function forecastNote(
   if (!projected) return null;
   const each = burn.onWorkingDays ? "each working day" : "each day";
   const moved = burn.scopeAdded > 0 || burn.scopeRemoved > 0;
-  const today = points(burn.scopeNow);
+  // The scope Burnup holds is the last reading's: on the typed log that may
+  // be an earlier day than today, so it names that day (as the verdict does).
+  const readOn = burn.phase === "running" ? burn.todayDay : burn.lengthDays;
+  const scope =
+    burn.lastDay !== null && readOn !== null && burn.lastDay < readOn
+      ? `the scope of ${points(burn.scopeNow)} logged on day ${burn.lastDay}`
+      : `the current scope of ${points(burn.scopeNow)}`;
   if (kind === "finish") {
     return `a straight line fitted to the points left on ${each} so far, carried on to 0. Any scope added or removed is part of that line, so it assumes the scope keeps moving as it has so far.${
-      moved ? ` Burnup holds the scope at today's ${today} instead, so its day can differ.` : ""
+      moved ? ` Burnup holds ${scope} fixed instead, so its day can differ.` : ""
     }`;
   }
-  return `a straight line fitted to the points done on ${each} so far, carried on until it meets today's scope of ${today}. It assumes no more scope is added or removed.${
+  return `a straight line fitted to the points done on ${each} so far, carried on until it meets ${scope}. It assumes no more scope is added or removed.${
     moved
       ? " Burndown counts the scope's moves so far in its line instead, so its day can differ."
       : ""

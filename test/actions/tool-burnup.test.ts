@@ -21,6 +21,12 @@ describe("tool.burnup.compute", () => {
     expect(registry.get("tool.burnup.compute")?.category).toBe("read");
   });
 
+  it("says its forecast day is rounded up to a tenth", () => {
+    expect(registry.get("tool.burnup.compute")?.description).toMatch(
+      /forecastDoneDay \([^)]*rounded up to a tenth/
+    );
+  });
+
   it("computes progress + a forecast meet-day for a steady burnup", async () => {
     const action = registry.get("tool.burnup.compute");
     const r = (await action!.handler(

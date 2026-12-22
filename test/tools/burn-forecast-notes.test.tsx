@@ -98,7 +98,8 @@ describe("forecastNote", () => {
     expect(forecastNote(burn, status, "finish")).toBe(
       "a straight line fitted to the points left on each working day so far, carried on to 0. " +
         "Any scope added or removed is part of that line, so it assumes the scope keeps moving " +
-        "as it has so far. Burnup holds the scope at today's 38 points instead, so its day can differ."
+        "as it has so far. Burnup holds the current scope of 38 points fixed instead, so its day " +
+        "can differ."
     );
   });
 
@@ -106,7 +107,7 @@ describe("forecastNote", () => {
     const { burn, status } = exampleRead();
     expect(forecastNote(burn, status, "meet")).toBe(
       "a straight line fitted to the points done on each working day so far, carried on until " +
-        "it meets today's scope of 38 points. It assumes no more scope is added or removed. " +
+        "it meets the current scope of 38 points. It assumes no more scope is added or removed. " +
         "Burndown counts the scope's moves so far in its line instead, so its day can differ."
     );
   });
@@ -117,6 +118,22 @@ describe("forecastNote", () => {
     expect(status.projectedFinishDay).toBe(status.projectedMeetDay);
     expect(forecastNote(burn, status, "finish")).not.toMatch(/Burnup/);
     expect(forecastNote(burn, status, "meet")).not.toMatch(/Burndown/);
+  });
+
+  it("names the day of the typed log's last reading when it isn't today", () => {
+    // The log stops at day 2 (Wednesday); today is Friday, day 4.
+    const burn = burnSeries({
+      sprint: STEADY,
+      series: STEADY_LOG,
+      stories: [],
+      calendar: DEFAULT_CALENDAR,
+      today: "2026-10-09",
+    });
+    const status = burnStatus(burn, STEADY);
+    expect(burn.lastDay).toBe(2);
+    expect(forecastNote(burn, status, "meet")).toMatch(
+      /carried on until it meets the scope of 40 points logged on day 2\. /
+    );
   });
 
   it("says nothing when there is no projection to explain", () => {
@@ -183,7 +200,7 @@ describe("the pages", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(screen.getByText(/^How the done day is projected:/)).toHaveTextContent(
-      /meets today's scope of 38 points/
+      /meets the current scope of 38 points/
     );
   });
 });
