@@ -253,6 +253,7 @@ import { productCanvasWriteProblems } from "@/lib/product-canvas/model";
 import { sourceProblem } from "@/lib/ebm/model";
 import { withRetroCardDefaults } from "@/lib/retro/cards";
 import { modelProblemsText, modelWriteProblems } from "@/lib/metrics/model-entry";
+import { metricProblem } from "@/lib/metrics/validate";
 import {
   STORY_STATUSES,
   STORY_SPRINT_HISTORY_CAP,
@@ -2427,14 +2428,38 @@ defineCrudActions<RiskiestAssumption>({
   prepare: (next, current) => unlessRefused(next, assumptionWriteProblems(next, current)),
 });
 
+/**
+ * A Wardley map's coordinates keep the page's rule (and tool.wardley_map's):
+ * each component's evolution and visibility from 0 to 1. A write is judged
+ * only on the components it adds and the coordinates it changes, so a map
+ * stored with an older value can still be edited; one that sets a bad value
+ * is refused with the page's message and nothing is saved.
+ */
+function checkedWardleyWrite(next: WardleyMap, current: WardleyMap | undefined): WardleyMap {
+  const stored = new Map((current?.components ?? []).map((c) => [c.id, c]));
+  const problems = next.components.flatMap((c) =>
+    (["evolution", "visibility"] as const).flatMap((axis) => {
+      const before = stored.get(c.id);
+      if (before && Object.is(before[axis], c[axis])) return [];
+      const problem = metricProblem("fraction", c[axis]);
+      return problem ? [`components ${c.id} ${axis}: ${problem}`] : [];
+    })
+  );
+  if (problems.length > 0) {
+    throw new Error(`invalid_metric: ${problems.join("; ")} Nothing was saved.`);
+  }
+  return next;
+}
+
 defineCrudActions<WardleyMap>({
   toolId: "workspace.wardley_map",
-  entityName: "Wardley map",
+  entityName: "Wardley map (each component's evolution and visibility from 0 to 1)",
   schema: WardleyMapSchema,
   selectAll: () => ws().wardleyMaps ?? [],
   upsert: (x) => ws().upsertWardleyMap(x),
   remove: (id) => ws().removeWardleyMap(id),
   generateId: () => `wardleyMap_${nanoid(8)}`,
+  prepare: checkedWardleyWrite,
 });
 
 /* ── S5 — Portfolio & Discovery (singleton-doc tools; each wraps a flat array). */
