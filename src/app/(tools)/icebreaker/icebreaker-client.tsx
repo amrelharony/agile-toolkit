@@ -158,6 +158,8 @@ export function IceBreakerClient() {
   const headcount =
     peopleText === null ? { value: fromRoster, error: undefined } : validateHeadcount(peopleText);
   const people = headcount.value;
+  // A number the filter can't use: the list ignores group size, and says so.
+  const peopleInvalid = headcount.error !== undefined;
   const [maxMinutes, setMaxMinutes] = useState<number | null>(null);
   const [energy, setEnergy] = useState<Energy | null>(null);
   const [category, setCategory] = useState<Category | null>(null);
@@ -191,6 +193,7 @@ export function IceBreakerClient() {
     maxMinutes,
     hiddenRecent: hiddenRecent.length,
     relax,
+    peopleInvalid,
   });
 
   const clearFilters = () => {
@@ -243,7 +246,7 @@ export function IceBreakerClient() {
   }, []);
 
   const handleRandomPick = () => {
-    if (matches.length === 0) return;
+    if (matches.length === 0 || peopleInvalid) return;
     if (spinRef.current) clearInterval(spinRef.current);
     // The pick is made from the matches as they are now: a filter changed
     // mid-spin can't land it on something it no longer shows.
@@ -549,7 +552,7 @@ export function IceBreakerClient() {
         <div className="flex flex-wrap items-center gap-4">
           <Button
             onClick={handleRandomPick}
-            disabled={matches.length === 0 || isSpinning}
+            disabled={matches.length === 0 || isSpinning || peopleInvalid}
             className="bg-accent-cyan text-bg font-bold hover:bg-accent-cyan/90 shadow-neon-cyan transition-all duration-200 px-6"
             size="lg"
           >
