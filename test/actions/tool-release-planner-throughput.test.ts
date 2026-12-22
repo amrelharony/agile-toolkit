@@ -146,4 +146,19 @@ describe("a target past the forecast's reach", () => {
     expect(r.target.sprints).toBe(521);
     expect(r.target.deliverable).toEqual({ p50: 5000, p85: 5000, cappedAt: 500 });
   });
+
+  it("says what cappedAt means where the target date is asked for", () => {
+    const describedTarget = (id: string) => {
+      const schema = registry.get(id)!.paramsSchema as unknown as {
+        shape: { targetDate: { description?: string } };
+      };
+      return schema.shape.targetDate.description ?? "";
+    };
+    expect(describedTarget("tool.release_planner.forecast")).toContain(
+      "deliverable.cappedAt is set past 500 sprints: the answers cover only that many"
+    );
+    expect(describedTarget("tool.release_planner.throughput_forecast")).toContain(
+      "howMany.cappedAt is set past 520 weeks: the counts cover only that many"
+    );
+  });
 });

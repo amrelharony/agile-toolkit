@@ -83,7 +83,7 @@ const ForecastParams = z.object({
     .optional()
     .describe("Calendar days per sprint."),
   targetDate: IsoDay.optional().describe(
-    "Answer 'by this date?': the chance of finishing and the scope deliverable by then."
+    "Answer 'by this date?': the chance of finishing and the scope deliverable by then (deliverable.cappedAt is set past 500 sprints: the answers cover only that many)."
   ),
 });
 
@@ -207,7 +207,7 @@ const ThroughputParams = z.object({
     .describe("Items left to finish: answers 'when will they be done?'."),
   startDate: IsoDay.optional().describe("The forecast's first day (default today)."),
   targetDate: IsoDay.optional().describe(
-    "Answers 'how many items by this date?' and draws the features' cut line."
+    "Answers 'how many items by this date?' and draws the features' cut line (howMany.cappedAt is set past 520 weeks: the counts cover only that many)."
   ),
   features: z
     .array(
