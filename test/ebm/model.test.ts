@@ -135,7 +135,8 @@ describe("ranking areas (CALC-08)", () => {
     });
     const uv = md.slice(md.indexOf("## Unrealized Value"), md.indexOf("## Time to Market"));
     expect(uv).toContain("Area progress: 99%");
-    expect(uv).toContain("| Measure | 996 | 1000 | 99% |");
+    // The value cell may carry a reading date and more cells may follow; target and 99% stay put.
+    expect(uv).toMatch(/\| Measure \| 996[^|]*\| 1000 \| 99% \|/);
     expect(uv).not.toContain("100%");
   });
 });
