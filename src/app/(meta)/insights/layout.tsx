@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "My activity",
   description: "Your streaks, busiest tools and activity trends across the toolkit.",
+  robots: { index: false, follow: true },
 };
 
 export default function InsightsLayout({ children }: { children: React.ReactNode }) {

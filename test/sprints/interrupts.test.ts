@@ -19,7 +19,6 @@ import {
   interruptBufferStatus,
   sameBuffer,
   sprintInterrupts,
-  suggestedBufferPoints,
   validateBufferDraft,
   validateInterruptDraft,
 } from "@/lib/sprints/interrupts";
@@ -178,21 +177,6 @@ describe("history and a starting buffer", () => {
     const rows = bufferHistory(sprints, [item({ sprintId: "s0", size: 4 })]);
     expect(rows.map((r) => r.sprint.id)).toEqual(["s1", "s0"]);
     expect(rows[1].status.usedPoints).toBe(4);
-  });
-
-  it("suggests the average the last finished sprints used", () => {
-    const sprints = [
-      sprint({ id: "a", status: "completed", endDate: "2026-10-01" }),
-      sprint({ id: "b", status: "completed", endDate: "2026-10-15" }),
-      sprint({ id: "c", status: "active" }),
-    ];
-    const items = [
-      item({ id: "1", sprintId: "a", size: 3 }),
-      item({ id: "2", sprintId: "b", size: 6 }),
-      item({ id: "3", sprintId: "c", size: 20 }),
-    ];
-    expect(suggestedBufferPoints(sprints, items)).toBe(4.5);
-    expect(suggestedBufferPoints(sprints, [])).toBeNull();
   });
 
   it("orders a sprint's interrupts newest first", () => {

@@ -81,8 +81,12 @@ describe("tool.cumulative_flow.compute", () => {
     ).toBe(false);
   });
 
-  it("gives control limits and a stability verdict from 8 points", async () => {
-    const r = await compute({ wip: [5, 6, 5, 5, 6, 5, 6, 5], done: [0, 1, 2, 3, 4, 5, 6, 7] });
+  it("gives control limits and a stability verdict from 8 weekly counts, not 8 days", async () => {
+    const wip = [5, 6, 5, 5, 6, 5, 6, 5];
+    const done = [0, 1, 2, 3, 4, 5, 6, 7];
+    expect((await compute({ wip, done })).wipControlLimits).toBeNull();
+    const dates = wip.map((_, i) => addDays("2026-08-03", i * 7) as string);
+    const r = await compute({ wip, done, dates });
     expect(r.wipControlLimits).not.toBeNull();
     expect(r.wipStable).toBe(true);
   });

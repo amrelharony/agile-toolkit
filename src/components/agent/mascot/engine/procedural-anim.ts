@@ -263,8 +263,8 @@ export function createProceduralAnim(): ProceduralAnim {
   function triggerSquashStretch(type: SquashType): void {
     switch (type) {
       case "land":
-        squash.y.target = 0.88;
-        squash.xz.target = 1.07;
+        squash.y.target = 0.985;
+        squash.xz.target = 1.008;
         break;
       case "jump":
         squash.y.target = 1.1;

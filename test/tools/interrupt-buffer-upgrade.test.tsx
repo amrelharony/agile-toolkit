@@ -193,7 +193,7 @@ describe("the buffer", () => {
       const empty = within(root).getByText(/Leave it empty to keep no buffer\./) !== null;
       return { options, pct, points, empty };
     };
-    const page = render(<BufferForm sprint={sprint()} suggested={null} onSave={() => {}} />);
+    const page = render(<BufferForm sprint={sprint()} record={null} onSave={() => {}} />);
     const here = words(page.container);
     page.unmount();
     const planning = render(
@@ -248,7 +248,7 @@ describe("the buffer", () => {
       [item({ id: "old", sprintId: "s0", size: 5 })]
     );
     renderPage();
-    expect(await screen.findByText(/used 5 points of interrupts on average/)).toBeInTheDocument();
+    expect(await screen.findByText(/The last sprint needed 5 points\./)).toBeInTheDocument();
   });
 });
 

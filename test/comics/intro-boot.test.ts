@@ -5,7 +5,11 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DocumentBoot } from "@/components/layout/document-boot";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme/boot-script";
 import {
   INTRO_ATTR,
   INTRO_BOOT_SCRIPT,
@@ -272,6 +276,18 @@ describe("ending an intro", () => {
     expect(root.hasAttribute(INTRO_ATTR)).toBe(false);
   });
 
+  it.each(["click", "keydown"])(
+    "handles an early %s before hydration can block bubbling",
+    (type) => {
+      const { overlay, skip } = mountOverlay("book");
+      expect(boot("/comics")).toBe("book");
+      overlay.addEventListener(type, (event) => event.stopPropagation(), true);
+      if (type === "click") skip.click();
+      else skip.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(root.hasAttribute(INTRO_ATTR)).toBe(false);
+    }
+  );
+
   it("ends on Escape", () => {
     mountOverlay("book");
     boot("/comics");
@@ -356,11 +372,14 @@ describe("ending an intro", () => {
 describe("where it runs", () => {
   it("is inlined in <head> by the root layout, after the theme", () => {
     const layout = readFileSync(path.join(process.cwd(), "src/app/layout.tsx"), "utf8");
-    const theme = layout.indexOf("__html: THEME_BOOT_SCRIPT");
-    const intro = layout.indexOf("__html: INTRO_BOOT_SCRIPT");
-    expect(theme).toBeGreaterThan(-1);
-    expect(intro).toBeGreaterThan(theme);
-    expect(intro).toBeLessThan(layout.indexOf("</head>"));
+    // The shared stylesheet follows the blocking boot scripts. Keep the
+    // theme and intro first so both are ready before any stylesheet paints.
+    const head = layout.match(/<head>([\s\S]*?)<\/head>/)?.[1];
+    expect(head).toMatch(/^\s*<DocumentBoot\s*\/>/);
+    expect(layout.match(/<DocumentBoot\s*\/>/g)).toHaveLength(1);
+    expect(renderToStaticMarkup(createElement(DocumentBoot))).toBe(
+      `<script>${THEME_BOOT_SCRIPT}</script><script>${INTRO_BOOT_SCRIPT}</script>`
+    );
   });
 
   it("is plain enough to parse on its own", () => {

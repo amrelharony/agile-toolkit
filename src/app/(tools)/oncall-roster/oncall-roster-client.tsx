@@ -40,6 +40,7 @@ import { ONCALL_ACTIONS } from "@/lib/history/event-actions";
 import { generateOncallRosterPrompts } from "@/lib/ai-prompts/oncall-roster";
 import { SmartInput } from "@/components/shared/smart-input";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
+import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { cusum } from "@/lib/analytics/changepoint";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
@@ -509,14 +510,20 @@ export function OncallRosterClient() {
     return { counts, weekLabels: labels };
   }, [state.pages, now]);
 
-  const pageTrend = useMemo(() => {
-    if (weeklyPageSeries.counts.length < 5) return null;
-    return mannKendall(weeklyPageSeries.counts);
-  }, [weeklyPageSeries.counts]);
+  // Without the week still running: its few days so far would look like a fall.
+  const fullWeekCounts = useMemo(
+    () => weeklyPageSeries.counts.slice(0, -1),
+    [weeklyPageSeries.counts]
+  );
+
+  const pageTrend = useMemo(
+    () => (enoughData(fullWeekCounts.length, "trend") ? mannKendall(fullWeekCounts) : null),
+    [fullWeekCounts]
+  );
 
   const pageChangepoints = useMemo<CausalAnnotationData[]>(() => {
-    if (weeklyPageSeries.counts.length < 4) return [];
-    return cusum(weeklyPageSeries.counts).map((cp) => ({
+    if (!enoughData(fullWeekCounts.length, "changePoint")) return [];
+    return cusum(fullWeekCounts).map((cp) => ({
       x: weeklyPageSeries.weekLabels[cp.index] ?? String(cp.index),
       label: cp.direction === "up" ? "Paging volume regime up" : "Paging volume regime down",
       detail: `CUSUM detected a sustained ${
@@ -524,7 +531,7 @@ export function OncallRosterClient() {
       } in paging starting in week ${cp.index + 1}.`,
       confidence: cp.cumulativeStat >= 6 ? "strong" : "moderate",
     }));
-  }, [weeklyPageSeries.counts, weeklyPageSeries.weekLabels]);
+  }, [fullWeekCounts, weeklyPageSeries.weekLabels]);
 
   const pagingChartData = useMemo(
     () =>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "@/components/motion/transition-link";
 import { notFound } from "next/navigation";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { CountDisclosure, VisitRecorder } from "@/components/visits/visit-recorder";
@@ -218,6 +219,7 @@ function WeeklyStoryPage({
         {readable ? <SeenAtWork ep={ep} /> : null}
         <TakeItToYourTeam
           ep={ep}
+          weeklyTitle={title}
           question={story.squadQuestion}
           themes={story.themes}
           tryTool={extras.tryTool}
@@ -226,6 +228,13 @@ function WeeklyStoryPage({
         <StoryNav prevEp={prevEp} nextEp={nextEp} />
         {readable ? <StoryStats ep={ep} /> : null}
         {readable ? <StreakNote /> : null}
+        <p className="text-sm text-sub">
+          Browse the 26 stories in{" "}
+          <Link href="/book" className="font-medium text-accent underline underline-offset-4">
+            Agile at Work, Volume 1
+          </Link>
+          .
+        </p>
         <RightsNotice />
         <ReadAheadLink />
         <CountDisclosure story={readable} />

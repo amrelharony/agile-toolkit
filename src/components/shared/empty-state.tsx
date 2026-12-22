@@ -54,7 +54,7 @@ export function EmptyState({
   action,
 }: EmptyStateProps) {
   return (
-    <div className={cn("flex flex-wrap items-end gap-x-4 gap-y-2", className)}>
+    <div className={cn("toolkit-empty flex flex-wrap items-end gap-x-4 gap-y-2", className)}>
       {/* Amr stands on a little watercolour wash, so he's on the page, not floating. */}
       <span className="relative block shrink-0">
         <InkArt
@@ -71,7 +71,9 @@ export function EmptyState({
             a previously populated one (e.g. user filters down to zero rows).
             Without role="status" the SR-only transition is silent. */}
         <div role="status">{children}</div>
-        {action && <div className="mt-4 flex justify-center font-sans">{action}</div>}
+        {action && (
+          <div className="toolkit-empty-action mt-4 flex justify-center font-sans">{action}</div>
+        )}
       </div>
     </div>
   );

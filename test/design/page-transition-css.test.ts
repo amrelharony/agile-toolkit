@@ -28,7 +28,7 @@ const EXIT = "::view-transition-old(tool-frame):only-child";
 /** The .panel look, as the layer draws it. */
 const FRAME_LOOK: Record<string, string> = {
   "box-sizing": "border-box",
-  border: "var(--panel-w) solid var(--border)",
+  border: "var(--panel-w) solid var(--rule)",
   "border-radius": "var(--panel-radius)",
   "background-color": "var(--card)",
   "box-shadow": "var(--shadow-3)",

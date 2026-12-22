@@ -88,7 +88,7 @@ export const GUIDES: ToolGuide[] = [
       "On a points scale, done stories with those points appear under Reference stories. Click one to pin it as the reference for that card, up to three per card.",
       "Three-point check: type the best, likely and worst case to see the expected size and, on a points scale, the card it rounds up to.",
       "Click Share to copy a link to the guide, or Export it as Markdown, and keep it open whenever you estimate.",
-      "Every few sprints, pin fresher stories and adjust descriptions that no longer fit.",
+      "Every few sprints, read Do your sizes hold? (from 10 finished stories with points): it shows the days each size took and whether bigger ones take longer. Then pin fresher stories and adjust descriptions that no longer fit.",
     ],
     tips: [
       "Anchor on real, finished stories. People compare against examples far better than against definitions.",
@@ -124,20 +124,21 @@ export const GUIDES: ToolGuide[] = [
     whenToUse: [
       "When stakeholders ask “when will it be done?” about a release or a story-map slice.",
       "Before committing to a date, to see how likely it is.",
-      "When scope changes, to show what that does to the date.",
+      "When scope changes, to see the new date.",
     ],
     steps: [
-      "Under Forecast by, keep Story points, or pick Item count to forecast from items finished a week, with no points.",
+      "Under Forecast by, keep Story points, or pick Item count to forecast from items finished a week.",
       "Under Scope, pick Backlog (open stories' points), Story-map slice (Plan this release in the Story Mapper opens one here) or Type it. Expected scope change adds work not found yet.",
       "Under Velocity, use From completed sprints, or Type them: points per sprint, oldest first.",
       "Under Dates, check the Start and Sprint length, and add a Target date if there is one.",
       "Read the Forecast: the verdict, Coin flip (P50), Commit (P85), the chart and the dates at 50% to 95% confidence; with a target date, the Probability of finishing by then and the Scope we can deliver by then.",
       "In Item count, take Items left from Open backlog stories or Type a number, and the weekly counts under Throughput from the Sprint board, Flow board or Type them, over your Weeks of history. A week with no finish counts as 0. The Forecast adds Safe (P95) and, with a target date, By the target.",
+      "How past forecasts held up replays this forecast at past dates.",
       "Under Features in order, add each feature's Items or pick an epic, and order them. Each shows its coin-flip and commit dates, counting the ones above, and the target date draws the cut line. An epic with nothing left, or off the roadmap, counts 0.",
     ],
     tips: [
       "Commit to the P85 date, not the P50 one (a coin flip), and re-run it every sprint.",
-      "Story points need at least 4 sprints of velocity, completed or typed; Item count, 4 complete weeks with at least one finish. Unpointed stories or cards are left out of a points scope, so estimate them first.",
+      "Story points need at least 4 sprints of velocity, completed or typed; Item count, 4 complete weeks with at least one finish. Unpointed work is left out of a points scope.",
       "If Change in pace (CUSUM) under Advanced analysis says the velocity shifted, forecast from the sprints since the change.",
     ],
     scales: [

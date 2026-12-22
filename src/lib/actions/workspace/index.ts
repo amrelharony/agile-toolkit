@@ -1664,6 +1664,8 @@ const VulnSchema = z.object({
   slaTargetDays: z.number(),
   owner: z.string().optional(),
   description: z.string().optional(),
+  exploited: z.boolean().optional(),
+  exposed: z.boolean().optional(),
 });
 
 const VulnBurndownSchema = z.object({
@@ -1942,10 +1944,12 @@ defineCrudActions<CodeReviewLog>({
 const DoraSampleSchema = z.object({
   id: z.string(),
   quarter: z.string(),
-  deployFreqPerWeek: z.number(),
-  leadTimeHours: z.number(),
-  changeFailRate: z.number(),
-  mttrHours: z.number(),
+  // null: not measured that quarter (no band, a gap in the trend).
+  deployFreqPerWeek: z.number().nullable(),
+  leadTimeHours: z.number().nullable(),
+  changeFailRate: z.number().nullable(),
+  mttrHours: z.number().nullable(),
+  reworkRate: z.number().nullable().optional(),
   description: z.string().optional(),
   source: z.enum(["manual", "derived"]).optional(),
   derivedFrom: z
@@ -3064,6 +3068,7 @@ const IncidentSchema = z.object({
   severity: z.enum(["sev1", "sev2", "sev3", "sev4"]),
   status: z.enum(["active", "mitigated", "resolved"]),
   openedAt: z.string(),
+  mitigatedAt: z.string().optional(),
   resolvedAt: z.string().optional(),
   commander: z.string().optional(),
   scribe: z.string().optional(),
