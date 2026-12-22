@@ -21,6 +21,7 @@ import {
   REVIEW_TOO_OLD,
   holdsReview,
   areaProgress,
+  areaProgressByArea,
   areaScores,
   ebmExampleLoaded,
   ebmVerdict,
@@ -81,6 +82,46 @@ describe("area progress", () => {
       "time-to-market"
     );
     expect(weakestArea({})).toBeNull();
+  });
+});
+
+/** One measure in each area, baseline 0 and target 1000, read at `values` in the framework's order. */
+const fourAreas = (values: number[]) =>
+  (["current-value", "unrealized-value", "time-to-market", "ability-to-innovate"] as const).map(
+    (kva, i) =>
+      measure({ id: `m_${kva}`, kva, baseline: 0, target: 1000, readings: [reading(values[i])] })
+  );
+
+describe("ranking areas (CALC-08)", () => {
+  it("ranks on unrounded progress, and an area short of its targets never reads 100%", () => {
+    const byArea = measuresByArea(fourAreas([1000, 996, 1000, 1000]));
+    expect(weakestArea(areaProgressByArea(byArea))).toBe("unrealized-value");
+    expect(areaScores(byArea)["unrealized-value"]).toBe(0.99);
+    const r = ruleReview(byArea);
+    expect(r.focus).toBe("unrealized-value");
+    expect(r.summary).toMatch(/Unrealized Value 99%/);
+    expect(r.summary).toMatch(/Unrealized Value is furthest from its targets/);
+    expect(ebmVerdict(byArea, null, TODAY)).toBe(
+      "4 of 4 areas measured; Unrealized Value is the weakest at 99%. No review yet."
+    );
+    // 50.4% and 49.6% both read 50%: the lower is still the weakest.
+    expect(ruleReview(measuresByArea(fourAreas([504, 496, 900, 900]))).focus).toBe(
+      "unrealized-value"
+    );
+  });
+
+  it("says when every area has reached its targets, with no area to fix", () => {
+    const byArea = measuresByArea(fourAreas([1000, 1000, 1200, 1000]));
+    expect(weakestArea(areaProgressByArea(byArea))).toBeNull();
+    const r = ruleReview(byArea);
+    expect(r.allAtTarget).toBe(true);
+    expect(r.steps).toEqual([]);
+    expect(r.summary).toMatch(/Every area has reached its targets/);
+    expect(r.summary).not.toMatch(/furthest from its targets/);
+    expect(ebmVerdict(byArea, null, TODAY)).toBe(
+      "4 of 4 areas measured, all at their targets. No review yet."
+    );
+    expect(ruleReview(measuresByArea(fourAreas([1000, 990, 1000, 1000]))).allAtTarget).toBe(false);
   });
 });
 

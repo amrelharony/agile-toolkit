@@ -249,30 +249,59 @@ export function areaProgress(measures: readonly ProductMetric[]): number | null 
   return ps.reduce((a, b) => a + b, 0) / ps.length;
 }
 
-/** Each measured area's progress, 0–1 to two decimals (an area left out was not measured). */
-export function areaScores(
+/**
+ * Each measured area's progress, unrounded (an area left out was not
+ * measured): what the weakest area and the focus are ranked on, since two
+ * areas that both read 50% may not be level.
+ */
+export function areaProgressByArea(
   byArea: Record<EbmValueArea, readonly ProductMetric[]>
 ): Partial<Record<EbmValueArea, number>> {
   const out: Partial<Record<EbmValueArea, number>> = {};
   for (const a of EBM_VALUE_AREAS) {
     const p = areaProgress(byArea[a] ?? []);
-    if (p !== null) out[a] = Math.round(p * 100) / 100;
+    if (p !== null) out[a] = p;
   }
   return out;
 }
 
-/** The measured area with the lowest progress (ties in the framework's order), or null. */
+/**
+ * Each measured area's progress, 0–1 to two decimals, as a review keeps
+ * it. An area short of its targets stays under 1 (0.996 is 0.99), so it
+ * never reads as reached.
+ */
+export function areaScores(
+  byArea: Record<EbmValueArea, readonly ProductMetric[]>
+): Partial<Record<EbmValueArea, number>> {
+  const progress = areaProgressByArea(byArea);
+  const out: Partial<Record<EbmValueArea, number>> = {};
+  for (const a of EBM_VALUE_AREAS) {
+    const p = progress[a];
+    if (p !== undefined) out[a] = p < 1 ? Math.min(0.99, Math.round(p * 100) / 100) : 1;
+  }
+  return out;
+}
+
+/**
+ * The measured area furthest from its targets: the lowest progress short
+ * of 1 (ties in the framework's order). Null when none is measured, or
+ * every measured area has reached its targets. Give it unrounded progress
+ * (areaProgressByArea).
+ */
 export function weakestArea(scores: Partial<Record<EbmValueArea, number>>): EbmValueArea | null {
   let best: EbmValueArea | null = null;
   for (const a of EBM_VALUE_AREAS) {
     const v = scores[a];
-    if (v === undefined) continue;
+    if (v === undefined || v >= 1) continue;
     if (best === null || v < (scores[best] as number)) best = a;
   }
   return best;
 }
 
-/** The area to focus on next: one not measured first, else the weakest. */
+/**
+ * The area to focus on next: one not measured first, else the weakest
+ * (with every area at its targets, the first, for a review to name).
+ */
 export function focusArea(scores: Partial<Record<EbmValueArea, number>>): EbmValueArea {
   return (
     EBM_VALUE_AREAS.find((a) => scores[a] === undefined) ??
@@ -281,9 +310,11 @@ export function focusArea(scores: Partial<Record<EbmValueArea, number>>): EbmVal
   );
 }
 
-/** "62%", or "not measured". */
+/** "62%", or "not measured". Progress short of 1 reads 99% at most, never 100%. */
 export const scoreText = (v: number | undefined | null) =>
-  v === undefined || v === null ? "not measured" : `${Math.round(v * 100)}%`;
+  v === undefined || v === null
+    ? "not measured"
+    : `${v < 1 ? Math.min(99, Math.round(v * 100)) : Math.round(v * 100)}%`;
 
 export interface RuleReview {
   focus: EbmValueArea;
@@ -292,19 +323,35 @@ export interface RuleReview {
   /** Next steps from our templates for the focus area. */
   steps: string[];
   areas: Partial<Record<EbmValueArea, number>>;
+  /** Every area is measured and has reached its targets: no area to fix, and no steps. */
+  allAtTarget: boolean;
 }
 
 /**
  * "Suggest a focus" without AI: an area with no measured progress first,
- * else the one with the lowest; a summary from the numbers; the focus
- * area's next steps from our templates. Nothing is saved.
+ * else the one furthest from its targets, ranked on unrounded progress; a
+ * summary from the numbers; the focus area's next steps from our
+ * templates. With every area at its targets it says so, with no steps.
+ * Nothing is saved.
  */
 export function ruleReview(byArea: Record<EbmValueArea, readonly ProductMetric[]>): RuleReview {
+  const progress = areaProgressByArea(byArea);
   const areas = areaScores(byArea);
-  const focus = focusArea(areas);
-  const parts = EBM_VALUE_AREAS.map((a) => `${AREA_LABEL[a]} ${scoreText(areas[a])}`);
+  const focus = focusArea(progress);
+  const parts = EBM_VALUE_AREAS.map((a) => `${AREA_LABEL[a]} ${scoreText(progress[a])}`);
+  const allAtTarget =
+    EBM_VALUE_AREAS.every((a) => progress[a] !== undefined) && weakestArea(progress) === null;
+  if (allAtTarget) {
+    return {
+      focus,
+      summary: `${parts.join(", ")}. Every area has reached its targets: set the next ones, or measure what they leave out.`,
+      steps: [],
+      areas,
+      allAtTarget,
+    };
+  }
   const why =
-    areas[focus] === undefined
+    progress[focus] === undefined
       ? (byArea[focus] ?? []).length === 0
         ? `${AREA_LABEL[focus]} has no measure yet.`
         : `${AREA_LABEL[focus]} has no measure with both a reading and a target yet.`
@@ -314,6 +361,7 @@ export function ruleReview(byArea: Record<EbmValueArea, readonly ProductMetric[]
     summary: `${parts.join(", ")}. Focus on ${AREA_LABEL[focus]}: ${why}`,
     steps: [...AREA_NEXT_STEPS[focus]],
     areas,
+    allAtTarget,
   };
 }
 
@@ -489,19 +537,24 @@ export function ebmVerdict(
   board: EbmBoard | null,
   today: string
 ): string {
-  const scores = areaScores(byArea);
-  const measured = EBM_VALUE_AREAS.filter((a) => scores[a] !== undefined);
+  const progress = areaProgressByArea(byArea);
+  const measured = EBM_VALUE_AREAS.filter((a) => progress[a] !== undefined);
   const count = EBM_VALUE_AREAS.reduce((n, a) => n + (byArea[a]?.length ?? 0), 0);
   if (count === 0) return "No measures yet: add one or two for each key value area.";
-  const weakest = weakestArea(scores);
+  const weakest = weakestArea(progress);
   const days = daysSinceReview(board, today);
   const review =
     days === null ? "No review yet." : `Last review ${days === 0 ? "today" : `${days} days ago`}.`;
   if (measured.length === 0) {
     return `${count} ${count === 1 ? "measure" : "measures"}, none with a reading and a target yet. ${review}`;
   }
-  return `${measured.length} of 4 areas measured; ${AREA_LABEL[weakest as EbmValueArea]} is the weakest at ${scoreText(
-    scores[weakest as EbmValueArea]
+  if (weakest === null) {
+    return `${measured.length} of 4 areas measured, ${
+      measured.length === 1 ? "at its targets" : "all at their targets"
+    }. ${review}`;
+  }
+  return `${measured.length} of 4 areas measured; ${AREA_LABEL[weakest]} is the weakest at ${scoreText(
+    progress[weakest]
   )}. ${review}`;
 }
 

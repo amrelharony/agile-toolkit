@@ -97,7 +97,7 @@ import {
   weakestArea,
   withReview,
   withStrategicGoal,
-  areaScores,
+  areaProgressByArea,
 } from "@/lib/ebm/model";
 import { SOURCE_INFO, readSource, type SourceData } from "@/lib/ebm/sources";
 
@@ -204,7 +204,7 @@ async function listState(store: EbmStore) {
     store.trackers(),
   ]);
   const byArea = measuresByArea(metrics);
-  const scores = areaScores(byArea);
+  const progress = areaProgressByArea(byArea);
   const hypotheses = hypothesesOf(trackers);
   const last = reviewsNewestFirst(board)[0] ?? null;
   return {
@@ -222,7 +222,7 @@ async function listState(store: EbmStore) {
         believe: e.hypothesis.believe,
       })),
     })),
-    weakestArea: weakestArea(scores),
+    weakestArea: weakestArea(progress),
     lastReview: last,
     reviews: board?.reviews.length ?? 0,
     exampleLoaded: ebmExampleLoaded(metrics, board),
@@ -444,6 +444,7 @@ async function suggestFocus(store: EbmStore) {
     summary: r.summary,
     steps: r.steps,
     areas: r.areas,
+    allAtTarget: r.allAtTarget,
     example: pool.exampleOnly,
   };
 }
@@ -454,7 +455,7 @@ registry.register({
   name: "suggest_focus",
   category: "read",
   description:
-    "Suggest the area to focus on next without AI and without saving, as the page's Suggest a focus does: an area with no measured progress first, else the weakest, over the team's own measures (the EBM example's only while the team has none). Returns {focus, label, summary (built from the numbers), steps (next steps for that area), areas: {area: 0..1}, example (true: read from the example)}. Record it with record_review once the team agrees: it reads the same measures.",
+    "Suggest the area to focus on next without AI and without saving, as the page's Suggest a focus does: an area with no measured progress first, else the one furthest from its targets (ranked on unrounded progress), over the team's own measures (the EBM example's only while the team has none). Returns {focus, label, summary (built from the numbers), steps (next steps for that area; none when allAtTarget), areas: {area: 0..1, two decimals, under 1 until it reaches its targets}, allAtTarget (every area measured and at its targets: the summary says so, and focus is only a default), example (true: read from the example)}. Record it with record_review once the team agrees: it reads the same measures.",
   paramsSchema: z.object({}),
   handler: async () => suggestFocus(browserStore),
   mcpHandler: async (_p, ctx) => suggestFocus(serverStore(ctx.userId)),

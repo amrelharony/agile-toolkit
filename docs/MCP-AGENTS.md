@@ -1286,7 +1286,7 @@ The measures are product metrics with `kva` (current-value, unrealized-value, ti
 - **`read_sources`** (read) `{}` — the toolkit's own numbers today (cycle-time-median, dora-lead-time, dora-deploys, dora-change-fail, nps-90d, open-tech-debt), each with its area and `reading: {value, date, basis}` or `null`. It never writes.
 - **`accept_source_reading`** (write) `{measureId}` — writes the measure's source reading as a reading. Returns `{recorded: true, date, value, basis, replaced}` or `{recorded: false, reason: not_found | no_source | no_reading | older_than_kept}`; `older_than_kept`: the day is older than all 52 readings the measure keeps, and nothing is written.
 - **`set_strategic_goal`** (write) `{text: string | null, why?}` — `null` clears the goal and its why.
-- **`suggest_focus`** (read) `{}` — the area to focus on next without AI (one not measured first, else the weakest), with a summary and next steps; nothing is saved.
+- **`suggest_focus`** (read) `{}` — the area to focus on next without AI (one not measured first, else the one furthest from its targets, ranked on unrounded progress), with a summary and next steps; with every area at its targets, `allAtTarget: true`, a summary that says so and no steps; nothing is saved.
 - **`record_review`** (write) `{focus, note?, date?}` — saves each area's progress now. A review of the example is the example's own (`example: true`) and goes when the example is cleared. The newest 24 are kept, so a review older than all 24 returns `{recorded: false, reason: older_than_kept}` and nothing is written.
 - Readings go through `tool.product_metrics.add_reading`.
 
