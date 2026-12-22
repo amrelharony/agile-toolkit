@@ -87,14 +87,17 @@ function daysSince(iso: string): number {
 /**
  * Deciding an RFC nobody reviewed or commented on is allowed (a small call
  * may need no review), but said: the warning, or null when someone has.
+ * It asks for the decision only when none is written yet.
  */
 export function unreviewedDecisionWarning(rfc: {
   title: string;
   reviewers: readonly string[];
   comments: readonly unknown[];
+  decision?: string;
 }): string | null {
   if (rfc.reviewers.length > 0 || rfc.comments.length > 0) return null;
-  return `“${rfc.title}” is decided with no reviewers and no comments, so nobody else has weighed in. Write the decision and why below.`;
+  const said = `“${rfc.title}” is decided with no reviewers and no comments, so nobody else has weighed in.`;
+  return rfc.decision?.trim() ? said : `${said} Write the decision and why below.`;
 }
 
 export function RfcTrackerClient() {

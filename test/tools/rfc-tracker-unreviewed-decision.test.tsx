@@ -67,6 +67,15 @@ describe("RFC Tracker: deciding an RFC nobody reviewed (T082)", () => {
     expect(unreviewedDecisionWarning(rfc("r1", "Adopt SSE", { comments: [comment] }))).toBeNull();
   });
 
+  it("asks for the decision only when none is written yet", () => {
+    expect(unreviewedDecisionWarning(rfc("r1", "Adopt SSE", { decision: "Use SSE." }))).toBe(
+      "“Adopt SSE” is decided with no reviewers and no comments, so nobody else has weighed in."
+    );
+    expect(unreviewedDecisionWarning(rfc("r1", "Adopt SSE", { decision: "  " }))).toMatch(
+      /Write the decision and why below\.$/
+    );
+  });
+
   it("warns on the page, and still decides it", async () => {
     localStorage.setItem(
       KEY,
@@ -84,5 +93,16 @@ describe("RFC Tracker: deciding an RFC nobody reviewed (T082)", () => {
     decide("Drop IE");
     await waitFor(() => expect(stored().find((r) => r.id === "r2")?.status).toBe("decided"));
     expect(toastSpy.warning).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves out the ask on the page when the decision is already written", async () => {
+    localStorage.setItem(KEY, JSON.stringify([rfc("r3", "Pin Node 22", { decision: "Pin it." })]));
+    render(<RfcTrackerClient />);
+    await screen.findByText("Pin Node 22");
+    decide("Pin Node 22");
+    await waitFor(() => expect(stored().find((r) => r.id === "r3")?.status).toBe("decided"));
+    expect(toastSpy.warning).toHaveBeenCalledWith(
+      "“Pin Node 22” is decided with no reviewers and no comments, so nobody else has weighed in."
+    );
   });
 });
