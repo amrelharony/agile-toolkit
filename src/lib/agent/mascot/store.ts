@@ -38,6 +38,14 @@ export type MascotReaction =
   | "tickle"
   | "patLeft"
   | "patRight"
+  | "eyeContact"
+  | "listenLeft"
+  | "listenRight"
+  | "palmHello"
+  | "stepLeft"
+  | "stepRight"
+  | "attentive"
+  | "consider"
   | "bashful"
   | "highFive"
   | "land"
@@ -156,11 +164,10 @@ interface MascotState {
   auraColor: string | null;
   /**
    * Whether he may feel the phone's tilt and shakes: the visitor's choice, or
-   * null before they've made one (then it's on only where the browser doesn't
-   * ask for permission; see engine/interactions/sensors.ts).
+   * null before they've made one. Only true permits readings.
    */
   feelPhone: boolean | null;
-  /** He has offered to feel the phone once (the bubble beside him); he doesn't ask twice. */
+  /** He has offered tilt once in his panel. */
   motionAsked: boolean;
   /**
    * The corner he was put in (by a drop, Move Amr or an arrow key). Things

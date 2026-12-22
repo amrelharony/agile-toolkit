@@ -92,8 +92,78 @@ function stroll(name: string, out: "l" | "r"): Clip {
 export const STROLL_FROM_RIGHT = stroll("stroll", "l");
 export const STROLL_FROM_LEFT = stroll("stroll.from-left", "r");
 
+// An ear turns toward the visitor, brows lift, then he nods. All three
+// head angles come from the same listening row, with both feet planted.
+function listen(side: "Left" | "Right") {
+  const ear: BaseRef = side === "Left" ? "base:6:4" : "base:6:1";
+  const glance: BaseRef = side === "Left" ? "base:10:5" : "base:9:3";
+  return clip(
+    `listen${side}`,
+    "waiting",
+    [s(glance, 160), s(ear, 490), s("base:6:2", 185), s("base:6:5", 210)],
+    { still: ear }
+  );
+}
+
+// Look down, shift weight to one leg, roll over the other heel and
+// bring the foot back. No walking velocity or motion of the hit target.
+function step(side: "Left" | "Right") {
+  const left = side === "Left";
+  const foot = left ? "stroll.l-1" : "stroll.r-1";
+  const knee = left ? "stroll.l-2" : "stroll.r-2";
+  return clip(
+    `step${side}`,
+    "waiting",
+    [
+      s(left ? "base:10:1" : "base:9:7", 190),
+      s("stroll.turn", 120),
+      s(knee, 145),
+      s(foot, 235),
+      s(knee, 145),
+      s("stroll.turn", 120),
+      s("base:0:1", 160),
+    ],
+    { still: foot }
+  );
+}
+
 /** The reactions drawn for the interactive pet. The rest play live-sheet rows. */
 export const ACT_CLIPS = {
+  eyeContact: clip(
+    "eyeContact",
+    "idle",
+    [s("base:0:4", 105), s("base:6:3", 260), s("base:0:1", 450)],
+    { still: "base:6:3" }
+  ),
+  listenLeft: listen("Left"),
+  listenRight: listen("Right"),
+  stepLeft: step("Left"),
+  stepRight: step("Right"),
+  // Wrist lifts, fingers open, one turn of the palm, then the hand relaxes.
+  palmHello: clip(
+    "palmHello",
+    "waving",
+    [
+      s("base:3:0", 130),
+      s("base:3:1", 200),
+      s("base:3:2", 215),
+      s("base:3:1", 190),
+      s("base:3:3", 155),
+    ],
+    { still: "base:3:1" }
+  ),
+  attentive: clip(
+    "attentive",
+    "waiting",
+    [s("base:6:3", 180), s("base:6:1", 410), s("base:6:2", 160), s("base:6:5", 150)],
+    { still: "base:6:1" }
+  ),
+  consider: clip(
+    "consider",
+    "waiting",
+    [s("base:7:0", 350), s("base:7:4", 100), s("base:7:2", 320), s("base:6:5", 180)],
+    { still: "base:7:2" }
+  ),
   poke: clip("poke", "jumping", [s("touch.poke", 340), s("touch.giggle", 760)]),
   tickle: clip("tickle", "jumping", [
     ...times(5, s("touch.tickle-l", 150), s("touch.tickle-r", 150)),
@@ -109,8 +179,18 @@ export const ACT_CLIPS = {
     s("lifted.tidy", 650),
   ]),
   startle: clip("startle", "jumping", [s("face.surprised", 900)]),
-  happy: clip("happy", "review", [s("face.happy", 1300)]),
-  concerned: clip("concerned", "failed", [s("face.concerned", 1800)]),
+  happy: clip(
+    "happy",
+    "review",
+    [s("face.default", 150), s("face.happy", 510), s("face.default", 340)],
+    { still: "face.happy" }
+  ),
+  concerned: clip(
+    "concerned",
+    "waiting",
+    [s("face.concerned", 820), s("base:6:2", 180), s("base:6:5", 240)],
+    { still: "face.concerned" }
+  ),
   lookAround: clip(
     "lookAround",
     "waiting",
@@ -131,7 +211,12 @@ export const ACT_CLIPS = {
   ),
   downcast: clip("downcast", "failed", [s("page.downcast", 2000)]),
   shrug: clip("shrug", "failed", [s("explain.shrug", 1500)]),
-  thumbsUp: clip("thumbsUp", "review", [s("base:8:4", 1300)]),
+  thumbsUp: clip(
+    "thumbsUp",
+    "review",
+    [s("base:8:5", 120), s("base:8:4", 720), s("base:8:5", 150)],
+    { still: "base:8:4" }
+  ),
   pointLeft: clip("pointLeft", "waving", [s("point.l", 1900)]),
   pointUpLeft: clip("pointUpLeft", "waving", [s("point.ul", 1900)]),
   pointUp: clip("pointUp", "waving", [s("point.u", 2400)]),

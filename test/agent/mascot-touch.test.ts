@@ -96,6 +96,31 @@ describe("touching without tapping", () => {
     expect(zoneAt(at(130, TUMMY))).toBe("body");
   });
 
+  it.each([
+    [130, 121, "eyeContact"],
+    [115, 121, "listenLeft"],
+    [145, 121, "listenRight"],
+    [110, 170, "palmHello"],
+    [120, 192, "stepLeft"],
+    [141, 214, "stepRight"],
+  ] as const)("answers a tap at %i %i and still lets the click through", (x, y, gesture) => {
+    const p = at(x, y, "touch");
+    const taps = createClickInteraction({ playNow: (r) => played.push(r), sound: () => {} });
+    touch.down(p);
+    expect(touch.up()).toBe(false);
+    taps.onClick(zoneAt(p), x < 130 ? "left" : "right");
+    expect(played).toEqual([gesture]);
+    taps.dispose();
+  });
+
+  it("turns an ear toward a hovering pointer, once per visit", () => {
+    touch.move(at(115, 121), false);
+    vi.advanceTimersByTime(DWELL_MS + 1);
+    touch.move(at(116, 122), false);
+    vi.advanceTimersByTime(DWELL_MS + 1);
+    expect(played).toEqual(["listenLeft"]);
+  });
+
   it("offers a high five on a long-press and gives it on release", () => {
     touch.down(at(130, TUMMY, "touch"));
     vi.advanceTimersByTime(LONG_PRESS_MS + 10);

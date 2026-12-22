@@ -883,20 +883,16 @@ describe("Amr himself (mascot-assistant.module.css)", () => {
     }
   });
 
-  it("bobs him with no filter, and holds him still under reduced motion", () => {
-    const bob = only(".bob");
-    expect(bob.animation).toMatch(/^amrBob 4s ease-in-out infinite$/);
-    expect(bob.filter).toBeUndefined();
-    expect(MODULE_SOURCE).not.toMatch(/\.float\b|mascotFloat/);
+  it("keeps his tap target steady and holds him still under reduced motion", () => {
+    expect(only(".enter")).toEqual({ animation: "amrEnter 0.2s ease-out" });
+    expect(MODULE_SOURCE).not.toMatch(/\.float\b|mascotFloat|amrBob|\.bob\b|\.figure:hover/);
     const still = all.find(
       (r) =>
-        r.selectors.includes(".bob") &&
+        r.selectors.includes(".enter") &&
         within(r).some((a) => a.name === "media" && a.params === "(prefers-reduced-motion: reduce)")
     );
-    expect(still, "a reduced-motion rule for .bob").toBeDefined();
+    expect(still, "a reduced-motion rule for .enter").toBeDefined();
     expect(decls(still!).animation).toBe("none");
-    // Docked in the phone's sheet he is never scaled, not even by a hover a tap left stuck.
-    expect(only(".bob[data-amr-docked]:hover")).toEqual({ transform: "none" });
   });
 
   it("draws focus on his hit span in --ring, close in, on pen corners, not around his box", () => {

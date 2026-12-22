@@ -115,6 +115,12 @@ export function installSenses(opts: SensesOptions): () => void {
   const disposePage = installPageSenses({
     act: (r) => {
       if (r === "downcast") noteTrouble(); // the connection dropped
+      if (r === "attentive" || r === "consider" || r === "concerned") {
+        const m = mascot();
+        if (!m.talking && !m.drag && !m.holds.length && !useAgentStore.getState().streaming)
+          m.playNow(r);
+        return;
+      }
       mascot().queueReaction(r);
     },
     hold,
@@ -129,7 +135,8 @@ export function installSenses(opts: SensesOptions): () => void {
   let ladder: IdleLadder | null = null;
   let disposeMotion: (() => void) | null = null;
   const syncMotion = () => {
-    const on = !opts.reducedMotion && canFeelPhone() && feelsPhone(mascot().feelPhone);
+    const on =
+      !opts.reducedMotion && !document.hidden && canFeelPhone() && feelsPhone(mascot().feelPhone);
     if (on && !disposeMotion) {
       // Tips and windmills, being tossed and hanging on, a glad face when it's turned back over.
       opts.want(["balance", "lifted", "social"]);
@@ -155,6 +162,7 @@ export function installSenses(opts: SensesOptions): () => void {
     }
   };
   syncMotion();
+  document.addEventListener("visibilitychange", syncMotion);
   const unsubMotion = useMascotStore.subscribe((s, prev) => {
     if (s.feelPhone !== prev.feelPhone) syncMotion();
   });
@@ -292,6 +300,7 @@ export function installSenses(opts: SensesOptions): () => void {
     window.removeEventListener("keydown", onKey);
     context.dispose();
     unsubMotion();
+    document.removeEventListener("visibilitychange", syncMotion);
     disposeMotion?.();
     INPUTS.forEach((e) => window.removeEventListener(e, onInput));
     document.removeEventListener("visibilitychange", run);

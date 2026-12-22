@@ -285,7 +285,7 @@ describe("<MascotSprite />", () => {
   });
 
   it("leans against the phone's tilt, from his feet, and looks where it tips", () => {
-    // A touch screen that sends its tilt without asking.
+    // A touch screen that would send its tilt without asking.
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("pointer: coarse"),
       media: query,
@@ -300,6 +300,15 @@ describe("<MascotSprite />", () => {
     expect(lean.style.transformOrigin).toMatch(/^50% 97\./); // his floor row
     expect(lean.style.transform).toBe("");
 
+    const tilt = () => {
+      for (const gamma of [0, 12, 12, 12, 12]) {
+        window.dispatchEvent(Object.assign(new Event("deviceorientation"), { beta: 0, gamma }));
+        vi.advanceTimersByTime(34);
+      }
+    };
+    act(tilt);
+    expect(lean.style.transform).toBe("");
+    act(() => useMascotStore.getState().setFeelPhone(true));
     act(() => {
       for (let i = 0; i < 30; i++) {
         window.dispatchEvent(
@@ -314,6 +323,12 @@ describe("<MascotSprite />", () => {
     expect(
       container.querySelector<HTMLElement>("[data-amr-shot]")!.style.getPropertyValue("--amr-roll")
     ).toMatch(/^(9|10|11)deg$/);
+    act(() => {
+      useMascotStore.getState().setFeelPhone(false);
+      vi.advanceTimersByTime(1200);
+      tilt();
+    });
+    expect(lean.style.transform).toBe("");
   });
 
   // A busy phone or a throttled tab hands him 100 ms+ frames. The squash used
@@ -469,7 +484,19 @@ describe("<MascotSprite /> with the packs", () => {
     expect(shotOf(container)).toBe("clip:thumbsUp");
     expect(layer.style.height).toBe("143px");
     expect(layer.style.backgroundSize).toBe("1056px 1573px");
+    expect(layer.style.backgroundPosition).toBe("-660px -1144px");
+    act(() => {
+      vi.advanceTimersByTime(160);
+    });
     expect(layer.style.backgroundPosition).toBe("-528px -1144px");
+  });
+
+  it("stops thinking as soon as Amr starts replying", () => {
+    const { container } = mountLoaded();
+    act(() => useMascotStore.getState().playNow("thinking"));
+    expect(shotOf(container)).toMatch(/^running/);
+    act(() => useMascotStore.getState().setTalking(true));
+    expect(shotOf(container)).not.toMatch(/^running/);
   });
 
   it("sets the air around him for a weather scene, behind him, and clears it after", () => {

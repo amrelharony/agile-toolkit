@@ -8,7 +8,7 @@
  * a time as poses (engine/sprite-poses.ts), `talking` holds the talking clip, the
  * mood sets the playback speed and the drone. Between reactions Amr looks at the
  * cursor through the 16 look poses, then settles back to idle. The springs in
- * engine/procedural-anim.ts add small fidgets and a squash on each reaction, and
+ * engine/procedural-anim.ts add small fidgets and soften a landing, and
  * write to the DOM only when they move.
  *
  * The interactive pet's reactions and held poses (engine/clips.ts) play on a
@@ -35,6 +35,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { cn } from "@/lib/utils";
+import { usePrefersReducedMotion } from "@/hooks/use-media-query";
 import { themed } from "@/lib/utils/theme-color";
 import { useAgentStore } from "@/lib/agent/store";
 import { useMascotStore, type MascotReaction } from "@/lib/agent/mascot/store";
@@ -178,6 +179,7 @@ export default function MascotSprite({
 
   const [{ shot, take }, setPlaying] = useState({ shot: IDLE_SHOT, take: 0 });
   const [loaded, setLoaded] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
   const auraColor = useMascotStore((s) => s.auraColor);
   // The air around him for a weather or fireworks scene; it clears after the scene.
   const [fx, setFx] = useState<{ kind: SceneFx; leaving: boolean } | null>(null);
@@ -185,9 +187,13 @@ export default function MascotSprite({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const reducedMotion =
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    // The OS motion setting can change while this tab is open.
+    for (const layer of [leanRef.current, swingRef.current, bodyRef.current]) {
+      if (layer) layer.style.transform = "";
+    }
+    container.style.removeProperty("--amr-roll");
+    container.style.removeProperty("--amr-slant");
+    setPlaying({ shot: IDLE_SHOT, take: 0 });
 
     let disposed = false;
     let raf = 0;
@@ -230,7 +236,7 @@ export default function MascotSprite({
     // The phone's pose, written by his senses and read in the tick below.
     const motion = restingFrame();
     // His lean against the tilt, in degrees, and his skid toward the low side, in px.
-    const lean: Spring = { value: 0, velocity: 0, target: 0, stiffness: 60, damping: 9 };
+    const lean: Spring = { value: 0, velocity: 0, target: 0, stiffness: 102, damping: 18 };
     let shownLean = "";
     const skid: Spring = { value: 0, velocity: 0, target: 0, stiffness: 40, damping: 10 };
     let skidPx = 0;
@@ -287,6 +293,7 @@ export default function MascotSprite({
       const key = `${url}#${index}@${w}`;
       if (key === painted) return;
       painted = key;
+      el.dataset.amrFrame = ref;
       el.style.height = `${cellH}px`;
       el.style.backgroundImage = `url(${url})`;
       el.style.backgroundSize = `${w * PACK_COLUMNS}px ${cellH * rows}px`;
@@ -429,9 +436,7 @@ export default function MascotSprite({
       reaction = r;
       reactionClipShown = false;
       reactionWaited = false;
-      if (r !== "wiggle" && !reducedMotion) {
-        procedural.triggerSquashStretch(r === "land" ? "land" : "react");
-      }
+      if (r === "land" && !reducedMotion) procedural.triggerSquashStretch("land");
       playMascotSound(r); // reaction sound (no-op if not in the palette / muted)
       armReaction(reactionSeconds(r, speed) * 1000);
     };
@@ -442,7 +447,11 @@ export default function MascotSprite({
       pumping = true;
       const store = useMascotStore.getState();
       if (!reaction) {
-        const r = store.dequeueReaction();
+        let r = store.dequeueReaction();
+        // Do not play a stale thinking/listening gesture over an answer.
+        while (store.talking && (r === "thinking" || r === "attentive" || r === "consider")) {
+          r = store.dequeueReaction();
+        }
         if (r) startReaction(r);
       }
       const queuedMicro = store.dequeueMicroExpression();
@@ -461,7 +470,11 @@ export default function MascotSprite({
         playMascotSound("mood"); // soft swell on mood change (source plays 'mood')
       }
       // playNow: cut the current reaction short for the one it queued.
-      if (s.interrupt !== lastInterrupt) {
+      if (
+        s.interrupt !== lastInterrupt ||
+        (s.talking &&
+          (reaction === "thinking" || reaction === "attentive" || reaction === "consider"))
+      ) {
         lastInterrupt = s.interrupt;
         endReaction();
       }
@@ -706,9 +719,7 @@ export default function MascotSprite({
       sheet.onerror = null;
       useMascotStore.getState().setReady(false);
     };
-    // Mount-once: the state machine is imperative and self-contained.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [reducedMotion, src]);
 
   const isClip = shot.anim === "clip";
   const dozing = shot.clip?.name === "hold.dozing";

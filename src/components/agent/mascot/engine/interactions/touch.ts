@@ -10,7 +10,7 @@
  */
 
 import type { MascotHold, MascotReaction } from "@/lib/agent/mascot/store";
-import type { Zone } from "./clicks";
+import { gestureAt, type Zone } from "./clicks";
 
 export interface TouchHooks {
   playNow(r: MascotReaction): void;
@@ -29,7 +29,7 @@ export interface TouchPoint {
 
 export const LONG_PRESS_MS = 500;
 const PRESS_SLOP = 8;
-export const DWELL_MS = 1200;
+export const DWELL_MS = 650;
 const DWELL_SLOP = 6;
 const BASHFUL_COOLDOWN_MS = 20_000;
 const STROKE_MS = 500;
@@ -39,9 +39,20 @@ const PAT_COOLDOWN_MS = 1500;
 /** The head is the top third of his figure's box. */
 const HEAD_SHARE = 0.34;
 
-/** Which part of him a point is on. */
-export function zoneAt(p: Pick<TouchPoint, "y" | "box">): Zone {
-  return p.y - p.box.top < p.box.height * HEAD_SHARE ? "head" : "body";
+/** Relative to the visible hit strip, 84 × 177 in the source sheet.
+ * Broader bands for a fingertip. The entire figure still opens Ask Amr. */
+export function zoneAt(p: Pick<TouchPoint, "x" | "y" | "box">): Zone {
+  const { width, height, top, left } = p.box;
+  if (!width || !height) return "body";
+  const y = (p.y - top) / height;
+  const lateral = Math.abs((p.x - left) / width - 0.5);
+  if (y < HEAD_SHARE) {
+    if (y >= 0.1 && y <= 0.26) return lateral > 0.2 ? "ear" : "eyes";
+    return "head";
+  }
+  if (y >= 0.68) return "legs";
+  if (lateral > 0.18) return "hand";
+  return "body";
 }
 
 export interface TouchInteraction {
@@ -112,12 +123,14 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
           if (now() - lastBashful < BASHFUL_COOLDOWN_MS) return;
           dwelled = true;
           lastBashful = now();
-          hooks.playNow("bashful");
+          hooks.playNow(
+            gestureAt(zoneAt(p), p.x < p.box.left + p.box.width / 2 ? "left" : "right")
+          );
         }, DWELL_MS);
       }
     }
     // Stroking across his head.
-    if (zoneAt(p) !== "head") {
+    if (p.y - p.box.top >= p.box.height * HEAD_SHARE) {
       stroke = [];
       return;
     }
@@ -130,6 +143,8 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
     );
     if (monotone && Math.abs(dx) > p.box.width * STROKE_SPAN && t - lastPat > PAT_COOLDOWN_MS) {
       lastPat = t;
+      stopDwell();
+      dwelled = true;
       stroke = [];
       hooks.playNow(dx < 0 ? "patLeft" : "patRight");
     }

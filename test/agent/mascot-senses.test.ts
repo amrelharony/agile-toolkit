@@ -33,6 +33,7 @@ import {
   installMotionSenses,
   leanFor,
   restingFrame,
+  screenAngleFor,
   screenPitch,
   screenTilt,
   skidFor,
@@ -319,7 +320,7 @@ describe("page moments", () => {
       wrap.remove();
     });
 
-    it("watches typing on the page, not in his own panel or on a phone", () => {
+    it("watches typing on a desktop page and offers a brief nod inside the panel", () => {
       install();
       const field = document.createElement("input");
       document.body.appendChild(field);
@@ -335,8 +336,24 @@ describe("page moments", () => {
       document.body.appendChild(panel);
       inside.dispatchEvent(new Event("input", { bubbles: true }));
       expect(holds.has("watching")).toBe(false);
+      expect(acts).toEqual(["attentive"]);
       field.remove();
       panel.remove();
+    });
+
+    it("recognises a phone edit, a discrete choice and a validation issue without reading values", () => {
+      install({ isPhone: () => true });
+      const field = document.createElement("input");
+      document.body.appendChild(field);
+      for (const type of ["text", "password", "range", "file"]) {
+        field.type = type;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      field.type = "text";
+      field.dispatchEvent(new Event("invalid"));
+      field.remove();
+      expect(holds.size).toBe(0);
+      expect(acts).toEqual(["attentive", "consider", "concerned"]);
     });
 
     it("plays peekaboo when the pointer leaves the window and comes back", () => {
@@ -493,15 +510,22 @@ describe("feeling the phone", () => {
     expect(holds.size).toBe(0);
   });
 
-  it("follows the visitor's choice, and asks first where the browser does", () => {
+  it("waits for an explicit choice even without a native browser prompt", () => {
     expect(feelsPhone(true)).toBe(true);
     expect(feelsPhone(false)).toBe(false);
     // jsdom has no permission prompt, like Android.
-    expect(feelsPhone(null)).toBe(true);
+    expect(feelsPhone(null)).toBe(false);
   });
 });
 
 describe("the phone's pose, all the time", () => {
+  it("uses the phone's axis when WebKit reports a conflicting screen angle", () => {
+    expect(screenAngleFor({ type: "portrait-primary", angle: 90 }, 0)).toBe(0);
+    expect(screenAngleFor({ type: "landscape-primary", angle: 0 }, 90)).toBe(90);
+    expect(screenAngleFor({ type: "landscape-secondary", angle: 0 }, -90)).toBe(-90);
+    expect(screenAngleFor({ type: "portrait-primary", angle: 0 }, 90)).toBe(0);
+    expect(screenAngleFor({ type: "landscape-primary", angle: 0 })).toBe(0);
+  });
   it("reads how far the screen leans back", () => {
     expect(screenPitch(90, 0)).toBeCloseTo(0, 5); // held upright
     expect(screenPitch(45, 0)).toBeCloseTo(45, 5);

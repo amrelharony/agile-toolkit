@@ -14,11 +14,8 @@
  * and he dozes sooner, till it's picked up.
  *
  * Readings never leave the device and nothing is stored but the visitor's
- * choice (store.feelPhone). iOS only sends motion after
- * DeviceOrientationEvent.requestPermission() from a tap, so there it waits for
- * the visitor's yes (the bubble beside him, or the panel's switch); elsewhere
- * it's on until switched off. Off under reduced motion, and on devices without a
- * touch screen.
+ * choice (store.feelPhone). Motion is opt-in on every phone, even where the
+ * browser has no native prompt. Only a tap can raise iOS's permission sheet.
  *
  * The maths is pure and exported for tests; installMotionSenses wires it up.
  */
@@ -26,6 +23,25 @@
 import type { MascotHold, MascotReaction } from "@/lib/agent/mascot/store";
 
 const DEG = 180 / Math.PI;
+
+/** WebKit can expose a landscape-native screen angle on a portrait phone.
+ * Trust the phone angle (including zero) when it agrees with the reported
+ * orientation and the other angle does not. Never infer it from keyboard height. */
+export function screenAngleFor(
+  orientation?: Pick<ScreenOrientation, "angle" | "type">,
+  legacy?: number
+): number {
+  const angle = orientation?.angle;
+  const phoneAngle =
+    typeof legacy === "number" && Number.isFinite(legacy) && legacy % 90 === 0 ? legacy : undefined;
+  if (angle === undefined || !Number.isFinite(angle)) return phoneAngle ?? 0;
+  if (phoneAngle !== undefined && orientation?.type) {
+    const portrait = orientation.type.startsWith("portrait");
+    if ((angle % 180 === 0) !== portrait && (phoneAngle % 180 === 0) === portrait)
+      return phoneAngle;
+  }
+  return angle;
+}
 
 /**
  * "Up" (against gravity) in the screen's own frame, from the deviceorientation
@@ -171,7 +187,7 @@ export function leanFor(roll: number): number {
 const SKID_FROM = 8;
 const SKID_FULL = 30;
 /** The furthest he skids, as a share of his box's width. */
-export const SKID_MAX = 0.3;
+export const SKID_MAX = 0.045;
 
 /** How far he skids toward the low side, as a share of his box's width (right is +). */
 export function skidFor(roll: number): number {
@@ -382,33 +398,31 @@ export function createRest() {
 type PermissionFn = () => Promise<"granted" | "denied">;
 type WithPermission = { requestPermission?: PermissionFn };
 
-/** iOS asks before it sends motion; elsewhere it just works. */
-export function motionNeedsPermission(): boolean {
-  if (typeof window === "undefined") return false;
-  const DOE = (window as unknown as { DeviceOrientationEvent?: WithPermission })
-    .DeviceOrientationEvent;
-  return typeof DOE?.requestPermission === "function";
-}
-
 /** A touch device that can report orientation at all. */
 export function canFeelPhone(): boolean {
   if (typeof window === "undefined") return false;
   return (
-    "DeviceOrientationEvent" in window && window.matchMedia?.("(pointer: coarse)").matches === true
+    window.isSecureContext !== false &&
+    typeof window.DeviceOrientationEvent === "function" &&
+    window.matchMedia?.("(pointer: coarse)").matches === true
   );
 }
 
 /** Ask iOS for motion (call from a tap). True when granted. */
 export async function requestMotionPermission(): Promise<boolean> {
+  if (!canFeelPhone()) return false;
   const w = window as unknown as {
     DeviceOrientationEvent?: WithPermission;
     DeviceMotionEvent?: WithPermission;
   };
   try {
-    const asks = [w.DeviceOrientationEvent, w.DeviceMotionEvent]
-      .map((E) => E?.requestPermission)
-      .filter((f): f is PermissionFn => typeof f === "function");
-    const answers = await Promise.all(asks.map((f) => f()));
+    // Keep the WebKit constructor as the receiver. Both calls must begin
+    // within the same user activation, before the first await.
+    const answers = await Promise.all(
+      [w.DeviceOrientationEvent, w.DeviceMotionEvent].map((api) =>
+        api?.requestPermission ? api.requestPermission() : "granted"
+      )
+    );
     return answers.every((a) => a === "granted");
   } catch {
     return false;
@@ -417,8 +431,7 @@ export async function requestMotionPermission(): Promise<boolean> {
 
 /** Whether he may feel the phone, given the visitor's choice (null: not made yet). */
 export function feelsPhone(choice: boolean | null): boolean {
-  if (choice !== null) return choice;
-  return !motionNeedsPermission();
+  return choice === true;
 }
 
 export interface MotionHooks {
@@ -481,15 +494,16 @@ export function installMotionSenses(hooks: MotionHooks): () => void {
     }
   };
 
-  const screenAngle = () =>
-    (typeof screen !== "undefined" && screen.orientation?.angle) ||
-    (window as unknown as { orientation?: number }).orientation ||
-    0;
-
   const onOrientation = (e: DeviceOrientationEvent) => {
-    if (e.beta === null || e.gamma === null) return;
+    if (
+      e.beta === null ||
+      e.gamma === null ||
+      !Number.isFinite(e.beta) ||
+      !Number.isFinite(e.gamma)
+    )
+      return;
     const t = now();
-    const angle = screenAngle();
+    const angle = screenAngleFor(window.screen?.orientation, window.orientation);
     const up = screenUp(e.beta, e.gamma, angle);
     const roll = screenTilt(e.beta, e.gamma, angle);
     const pitch = screenPitch(e.beta, e.gamma, angle);
