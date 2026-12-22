@@ -39,6 +39,7 @@ import {
   autoSource,
   boardWipLimit,
   cfdMetrics,
+  daysText,
   flowView,
   littlesLawWorking,
   sprintView,
@@ -321,7 +322,7 @@ export function CFDClient() {
   const leadLines = [
     metrics?.littles ? littlesLawWorking(metrics.littles) : null,
     measured && measured.average !== null && enoughData(measured.count, "average")
-      ? `Measured: ${fmt(measured.average)} days over ${measured.count} finished`
+      ? `Measured: ${daysText(measured.average)} over ${measured.count} finished`
       : null,
   ].filter((line): line is string => line !== null);
   const overLimit = limit !== null && latest?.wip != null && latest.wip > limit;
@@ -471,7 +472,13 @@ export function CFDClient() {
                   <StatCard
                     label="Lead time (Little's Law)"
                     value={metrics.littles ? `≈ ${fmt(metrics.littles.leadTimeDays)}` : "—"}
-                    unit={metrics.littles ? "days" : undefined}
+                    unit={
+                      metrics.littles
+                        ? fmt(metrics.littles.leadTimeDays) === "1"
+                          ? "day"
+                          : "days"
+                        : undefined
+                    }
                     footer={
                       leadLines.length > 0
                         ? leadLines.map((line) => (
