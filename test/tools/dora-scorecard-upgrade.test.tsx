@@ -446,7 +446,7 @@ describe("deriving a sample", () => {
       deployFreqPerWeek: "No releases are tracked yet.",
       changeFailRate: "No releases are tracked yet.",
       leadTimeHours: "No story or card with a start date was finished in 2026-Q1.",
-      mttrHours: "No incident was resolved in 2026-Q1.",
+      mttrHours: "No incident recovered in 2026-Q1.",
     });
     const quiet = deriveDoraSample({
       quarter: "2026-Q1",
@@ -955,7 +955,7 @@ describe("the page", () => {
       within(form).getByText("From 2 releases (1 rolled back) and 3 finished items.")
     ).toBeInTheDocument();
     expect(within(form).getByLabelText(/^Change failure rate/)).toHaveValue("50");
-    expect(within(form).getByText(`No incident was resolved in ${LAST_Q}.`)).toBeInTheDocument();
+    expect(within(form).getByText(`No incident recovered in ${LAST_Q}.`)).toBeInTheDocument();
     expect(within(form).getByLabelText(/^Time to restore/)).toHaveValue("");
     fill(form, /^Time to restore/, "1");
     fireEvent.submit(form);

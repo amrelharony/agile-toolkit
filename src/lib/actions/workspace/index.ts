@@ -3062,6 +3062,7 @@ const IncidentSchema = z.object({
   severity: z.enum(["sev1", "sev2", "sev3", "sev4"]),
   status: z.enum(["active", "mitigated", "resolved"]),
   openedAt: z.string(),
+  mitigatedAt: z.string().optional(),
   resolvedAt: z.string().optional(),
   commander: z.string().optional(),
   scribe: z.string().optional(),

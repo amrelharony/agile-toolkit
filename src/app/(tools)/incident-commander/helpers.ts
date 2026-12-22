@@ -19,10 +19,17 @@ export function formatDuration(ms: number): string {
 }
 
 export function mttrHours(i: Incident): number | null {
-  if (!i.resolvedAt) return null;
+  if (i.status !== "resolved" || !i.resolvedAt) return null;
   const ms = new Date(i.resolvedAt).getTime() - new Date(i.openedAt).getTime();
   if (!Number.isFinite(ms) || ms < 0) return null;
   return ms / 3_600_000;
+}
+
+/** An ISO time as a datetime-local input holds it: local, to the minute. */
+export function toLocalInput(iso: string): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return "";
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
 export function nowIso(): string {

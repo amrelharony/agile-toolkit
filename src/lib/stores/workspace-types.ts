@@ -1484,7 +1484,10 @@ export interface Incident {
   title: string;
   severity: IncidentSeverity;
   status: IncidentStatus;
+  /** When the trouble started; declaring it can come later. */
   openedAt: string;
+  /** When its users were well again, before the full fix; recovery ends here. */
+  mitigatedAt?: string;
   resolvedAt?: string;
   commander?: string;
   scribe?: string;

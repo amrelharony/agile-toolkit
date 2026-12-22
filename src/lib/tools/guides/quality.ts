@@ -104,7 +104,7 @@ export const GUIDES: ToolGuide[] = [
       "Under Declare an incident, enter a Title, pick a Severity using the Severity matrix, name the Commander and Scribe, and describe the user-visible symptom. Click Declare incident.",
       "Copy the Slack template or Email template from the incident card to announce it, and send updates on a steady rhythm.",
       "The scribe logs each key event, decision and status change in the Timeline with an Author.",
-      "Click Mark mitigated once users are no longer affected, and Mark resolved once it's fixed. MTTR is measured to resolution.",
+      "Click Mark mitigated once users are no longer affected, and Mark resolved once it's fixed. Recovery time runs from Started to mitigated, so set Started back if the trouble began before you declared it.",
       "Afterwards, run a Blameless Post-Mortem for every SEV-1 and SEV-2.",
     ],
     tips: [
