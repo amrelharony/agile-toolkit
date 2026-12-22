@@ -29,6 +29,7 @@ import {
   type ExportArea,
   type ExportScope,
 } from "../lib/export-area";
+import { sayBoardNote } from "../lib/board-note";
 import { screenBox } from "../lib/handle-subset";
 import { useCanvasStore } from "../use-canvas-store";
 import type { BoardExportFormat } from "../lib/export-formats";
@@ -38,6 +39,9 @@ export type ExportBoard = (format: BoardExportFormat, scope?: ExportScope) => vo
 
 /** A picture's longer side, px: at least 2 and at most 4 to a px on screen. */
 const PICTURE_PX = 4000;
+
+/** Said when the board's frames are to be a PDF and it has none. */
+export const NO_FRAMES_NOTE = "Draw a frame first: each is a page";
 
 /** `raw` as a file's name: "Goals / Q1" would be a folder and a file on Windows. */
 export function fileName(raw: string, ext: string): string {
@@ -163,9 +167,7 @@ export function useBoardExport(params: {
       case "frames": {
         const frames = orderedFrames(objects);
         if (frames.length === 0) {
-          toast.info("No frames to export", {
-            description: "Draw a frame round each part of the board that should be a page.",
-          });
+          sayBoardNote(NO_FRAMES_NOTE);
           return;
         }
         return attempt(async () => {

@@ -60,6 +60,8 @@ import {
   closedSprintNote,
   keptLiveNote,
 } from "@/app/(tools)/canvas/lib/live-boards";
+import { CROP_UNREADABLE_NOTE } from "@/app/(tools)/canvas/components/image-cropper";
+import { NO_FRAMES_NOTE } from "@/app/(tools)/canvas/hooks/use-board-export";
 import { STORY_TITLE_KEPT_NOTE } from "@/app/(tools)/canvas/lib/live-card-writer";
 import {
   LOCKED_HINT_NOTE,
@@ -725,6 +727,10 @@ const NOTES: [string, string][] = [
   [HIDDEN_EDIT_NOTE, "OK"],
   [WROTE_FIRST_NOTE, "OK"],
   [HIDDEN_COPY_NOTE, "OK"],
+  // Frames as a PDF with none on the board, and a picture that has nothing
+  // to crop.
+  [NO_FRAMES_NOTE, "OK"],
+  [CROP_UNREADABLE_NOTE, "OK"],
   ...privateWritingLines(1_000),
   // A dot vote's lines wrap as a note's do too (PR 17), at two-digit
   // counts and the largest budget (dotVoteLines).

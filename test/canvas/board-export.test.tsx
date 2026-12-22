@@ -6,7 +6,7 @@ const h = vi.hoisted(() => ({
   page: vi.fn(),
   pdf: vi.fn(),
   svg: vi.fn(),
-  toast: { error: vi.fn(), info: vi.fn() },
+  toast: { error: vi.fn() },
 }));
 vi.mock("@/lib/whiteboard/export", () => ({
   exportPng: h.png,
@@ -20,7 +20,12 @@ vi.mock("@/lib/whiteboard/export", () => ({
 }));
 vi.mock("@/lib/utils/toast", () => ({ toast: h.toast }));
 
-import { fileName, useBoardExport } from "@/app/(tools)/canvas/hooks/use-board-export";
+import {
+  NO_FRAMES_NOTE,
+  fileName,
+  useBoardExport,
+} from "@/app/(tools)/canvas/hooks/use-board-export";
+import { getBoardNote } from "@/app/(tools)/canvas/lib/board-note";
 import { exportArea, exportObjects, withHeld } from "@/app/(tools)/canvas/lib/export-area";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import type { WhiteboardConnector, WhiteboardObject } from "@/lib/stores/workspace-types";
@@ -135,7 +140,7 @@ describe("the export", () => {
     h.pdf.mockClear();
     const none = run([inside]);
     act(() => none.current("frames"));
-    await vi.waitFor(() => expect(h.toast.info).toHaveBeenCalled());
+    await vi.waitFor(() => expect(getBoardNote()?.text).toBe(NO_FRAMES_NOTE));
     expect(h.pdf).not.toHaveBeenCalled();
   });
 
