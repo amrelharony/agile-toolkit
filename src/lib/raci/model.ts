@@ -471,7 +471,8 @@ export function raciVerdict(doc: RaciMatrix): string {
         : `${assigned === n ? `${plural(n, "activity", "activities")}, each` : `${assigned} assigned activities, each`} with one Accountable and someone Responsible`
       : `${ok} of ${plural(assigned, "assigned activity", "assigned activities")} ${ok === 1 ? "has" : "have"} one Accountable and someone Responsible`;
   const parts = [head];
-  if (unassigned > 0 && withIssue === 0) {
+  // Blank rows are named whether or not an assigned row needs fixing.
+  if (unassigned > 0) {
     parts[0] += ` (${plural(unassigned, "activity", "activities")} not assigned yet)`;
   }
   const first = issues[0] ?? warnings[0];

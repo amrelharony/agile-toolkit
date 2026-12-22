@@ -497,9 +497,12 @@ export function RACIClient() {
           {assigned && (
             <SectionCard
               title={
-                issues.length + warnings.length === 0
-                  ? "Checks: all clear"
-                  : `Checks: ${issues.length + warnings.length} to look at`
+                issues.length + warnings.length > 0
+                  ? `Checks: ${issues.length + warnings.length} to look at`
+                  : unassigned.length > 0
+                    ? // Not all clear while whole rows are still blank.
+                      `Checks: ${plural(unassigned.length, "activity", "activities")} not assigned yet`
+                    : "Checks: all clear"
               }
               icon={issues.length > 0 ? AlertTriangle : warnings.length > 0 ? Scale : CheckCircle2}
             >
