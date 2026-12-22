@@ -44,7 +44,13 @@ import { goalDocId } from "@/lib/sprints/goal-doc";
 import { unansweredGoal } from "@/app/(tools)/sprint-goal/doc";
 import { cycleStats } from "@/lib/kanban/flow";
 import { impedimentStatus } from "@/lib/impediments/model";
-import { RETRO_CURRENT_ID, collectRetroActions, followThroughByRetro } from "@/lib/retro/actions";
+import {
+  RETRO_CURRENT_ID,
+  collectRetroActions,
+  followThroughByRetro,
+  isActionDone,
+  targetDoneIn,
+} from "@/lib/retro/actions";
 import { hasOwnCards } from "@/lib/retro/board";
 import { isOverallRetro } from "@/lib/retro/overall-format";
 import { LS_DOC_ID } from "@/lib/liberating-structures/doc";
@@ -2171,12 +2177,23 @@ const RULES: Record<string, NextStepRule<object>> = {
 
   // Retrospect & improve.
   retro: rule({
-    select: (ws) => ({ boards: ws.retroBoards, sprints: ws.sprints }),
-    steps: ({ boards, sprints }) => {
+    select: (ws) => ({
+      boards: ws.retroBoards,
+      sprints: ws.sprints,
+      impediments: ws.impediments,
+      kanbanBoards: ws.kanbanBoards,
+      stories: ws.stories,
+    }),
+    steps: ({ boards, sprints, impediments, kanbanBoards, stories }) => {
       const steps: NextStep[] = [];
       const current = (boards ?? []).find((b) => b.id === RETRO_CURRENT_ID && !b.archivedAt);
+      // The actions still open, as Retro Actions counts them: ticked off, or
+      // sent on and finished there (impediment resolved, card or story done).
+      const targetDone = targetDoneIn({ impediments, kanbanBoards, stories });
       const actions = current
-        ? current.cards.filter((c) => c.isActionItem && !isExampleId(c.id))
+        ? current.cards.filter(
+            (c) => c.isActionItem && !isExampleId(c.id) && !isActionDone(c, targetDone)
+          )
         : [];
       if (current && actions.length > 0) {
         const unowned = actions.filter((c) => !c.assignee?.trim()).length;
