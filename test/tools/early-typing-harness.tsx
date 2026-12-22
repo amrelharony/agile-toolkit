@@ -251,8 +251,6 @@ const ALLOWED: Record<string, (field: Element) => boolean> = {
     f instanceof HTMLSelectElement &&
     f.getAttribute("aria-label") === "Active board" &&
     f.options.length <= 1,
-  // Its forms are gated on their own branch; drop this entry when it lands.
-  "(tools)/wardley-map": () => true,
   // The folder picker takes no typing: it opens the system's folder dialog,
   // and no render clears a file input (React never writes its value).
   "settings/comics/import": (f) => f instanceof HTMLInputElement && f.type === "file",
