@@ -23,7 +23,6 @@ import type { ModelEntry, Workspace } from "@/lib/stores/workspace-types";
 import { generateModelComparisonPrompts } from "@/lib/ai-prompts/model-comparison";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MODEL_COMPARISON_ACTIONS } from "@/lib/history/event-actions";
-import { emitSignal } from "@/lib/signals/signal-bus";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
 import { PROVIDER_META, findModel } from "@/lib/llm/pricing";
@@ -159,14 +158,9 @@ export function ModelComparisonClient() {
       upsert(item);
     }
     log(MODEL_COMPARISON_ACTIONS.MODEL_ADDED, { name: item.name });
-    if (prior) {
-      emitSignal({
-        kind: "model.upgraded",
-        at: new Date().toISOString(),
-        toolId: "model-comparison",
-        payload: { name: item.name },
-      });
-    }
+    // FLOW-09: `model.upgraded` comes from the store bridge alone (a model
+    // moving into production), as for set_status; a price edit or a
+    // demotion isn't an upgrade.
     setName("");
     setVendor("");
     setInputCost("");
