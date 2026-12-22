@@ -331,7 +331,7 @@ describe("surveyVerdict and the small-sample warning", () => {
     ];
     const { points } = periodSeries(rs, "month", { through: TODAY });
     expect(surveyVerdict(points, { nps: summarizeNps(rs), csat: summarizeCsat(rs) })).toBe(
-      "Sep 2026: NPS +20 from 10 responses, up from -20 in Aug 2026; CSAT 80% satisfied in Sep 2026 (10 responses)."
+      "Sep 2026: NPS +20 from 10 responses, likely -27 to +58, up from -20 in Aug 2026 (a move this size can be chance with so few answers); CSAT 80% satisfied in Sep 2026 (10 responses, likely 53% to 94%)."
     );
     expect(thinPeriodWarning(points[points.length - 1])).toBe(
       "Oct 2026: only 3 NPS responses: one answer moves NPS by 33 points. Read it with care until 10 are in."
@@ -472,7 +472,9 @@ describe("the readings", () => {
     useWorkspaceStore.setState({ npsResponses: data() });
     renderPage();
     expect(
-      screen.getByText(/^Sep 2026: NPS \+20 from 10 responses; CSAT 80% satisfied/)
+      screen.getByText(
+        /^Sep 2026: NPS \+20 from 10 responses, likely -27 to \+58; CSAT 80% satisfied/
+      )
     ).toBeInTheDocument();
     expect(screen.getByText("Sep 2026, 10 responses. All-time 0 from 14.")).toBeInTheDocument();
     expect(screen.getByText("80%")).toBeInTheDocument();
