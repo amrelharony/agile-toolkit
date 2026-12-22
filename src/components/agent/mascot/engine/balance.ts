@@ -90,17 +90,20 @@ export function paintBalance(
   c.lineCap = "round";
   const weight = clamp(feet.x + feet.z * 0.72),
     turn = clamp(head.x + head.z * 0.38);
-  const hip = 5 * weight;
-  const down = Math.abs(weight) * 2.7 + Math.max(0, feet.y) * 4.7;
+  const hip = 3.5 * weight;
+  const down = Math.abs(weight) * 0.8 + Math.max(0, feet.y) * 2.1;
   // Each thigh ends where the corresponding shin begins. The supporting
   // sole stays on the floor, only the unloaded heel rises around its toe.
   for (const side of [-1, 1]) {
-    const knee = weight * 3 + side * (down * 0.65 + Math.abs(feet.y) * 2.4);
-    const rise = Math.max(0, -side * weight) * 3.5 + Math.max(0, -feet.y) * 1.8;
+    // Interpolate hip to ankle. Only the unloaded leg yields sideways.
+    const unloaded = Math.max(0, -side * weight);
+    const knee = hip * 0.46 + side * (unloaded * 1.15 + Math.max(0, feet.y) * 0.88);
+    const rise = unloaded * 1.75 + Math.max(0, -feet.y) * 0.5;
     const x = side < 0 ? 60 : 94;
     layer(() => {
       pivot(side < 0 ? 66 : 127, 200, (side * rise * 10) / 3);
-      part(x, 187, 34, 19);
+      // The right toe extends past the shin's strip.
+      part(x, 187, side < 0 ? 34 : 40, 19);
     });
     layer(() => {
       c.translate(knee, 167 + down * 0.45);
