@@ -25,7 +25,6 @@ import {
 import { fire } from "@/lib/haptics/engine";
 import { layoutMindMap, isMindMapDescendant } from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
-import { wbId } from "@/lib/whiteboard/clipboard";
 import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -82,6 +81,7 @@ import {
   makeHighlighterDraft,
   makeLine,
 } from "../lib/create-object";
+import { wbId } from "@/lib/whiteboard/clipboard";
 import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
 import type { SweepGesture } from "../lib/sweep-gesture";
 
@@ -301,17 +301,13 @@ export function useCanvasPointerMachine(params: {
   onUndoable?: (label: string, token: UndoToken | null) => void;
   /** A new sticky or text box opens for its text: fresh (hooks/use-fresh-edits). */
   markFresh?: (id: string, token: UndoToken | null) => void;
+  /** An object was just placed, selected: what's typed next goes into it (useTypeAfterPlacing). */
+  markPlaced?: (id: string) => void;
   /**
    * Ends the edit open on another object, as a tap outside would, before
    * `nextId` (a kept tool's next note, to be typed into) is made.
    */
   endOpenEdit?: (nextId: string) => void;
-  /**
-   * Lets go of a mouse's new text box left selected and blank (parked,
-   * hooks/use-fresh-edits) before the next object is made, so it goes
-   * with its own step rather than in one after the new object's.
-   */
-  settleParked?: () => void;
   log: LogFn;
   logActivity: (kind: string, summary: string) => void;
   /**
@@ -399,8 +395,8 @@ export function useCanvasPointerMachine(params: {
     pushUndoEffect,
     onUndoable,
     markFresh,
+    markPlaced,
     endOpenEdit,
-    settleParked,
     log,
     logActivity,
     sweeps,
@@ -856,7 +852,6 @@ export function useCanvasPointerMachine(params: {
         { fromId, toId }
       );
       // Its own undo step, as a line's or a Pen stroke's.
-      settleParked?.();
       pushSnapshot();
       upsert(connector);
       log(CANVAS_ACTIONS.OBJECT_ADDED, { id: connector.id, type: "connector" });
@@ -866,17 +861,7 @@ export function useCanvasPointerMachine(params: {
         setSelection([connector.id]);
       }
     },
-    [
-      boardId,
-      topZRef,
-      pushSnapshot,
-      upsert,
-      log,
-      setPendingConnectorFromId,
-      setTool,
-      setSelection,
-      settleParked,
-    ]
+    [boardId, topZRef, pushSnapshot, upsert, log, setPendingConnectorFromId, setTool, setSelection]
   );
 
   const onConnectorPress = useCallback(
@@ -1052,13 +1037,7 @@ export function useCanvasPointerMachine(params: {
             // converter so this path can't drift again.
             const world = clientToWorld(e.clientX, e.clientY);
             const threadId = wbId("wbc");
-            upsertCommentThread({
-              id: threadId,
-              boardId,
-              x: world.x,
-              y: world.y,
-              comments: [],
-            });
+            upsertCommentThread({ id: threadId, boardId, x: world.x, y: world.y, comments: [] });
             setActiveCommentThreadId(threadId);
           }
         }
@@ -1214,13 +1193,7 @@ export function useCanvasPointerMachine(params: {
       // ─── Comment tool — drop a new thread pin.
       if (tool === "comment") {
         const threadId = wbId("wbc");
-        upsertCommentThread({
-          id: threadId,
-          boardId,
-          x: world.x,
-          y: world.y,
-          comments: [],
-        });
+        upsertCommentThread({ id: threadId, boardId, x: world.x, y: world.y, comments: [] });
         setActiveCommentThreadId(threadId);
         resetToolAfterUse(setTool, { tool, pointerType: e.pointerType });
         return;
@@ -1248,6 +1221,14 @@ export function useCanvasPointerMachine(params: {
 
       // Click-only creation for composite widgets (kanban, timer, voting)
       addObjectAt(world.x, world.y);
+      // One that opened for its text (a mind map) keeps focus: this very
+      // press goes on to give it to the board, which ended the edit.
+      if (e.pointerType === "mouse" && useCanvasStore.getState().editingObjectId !== null) {
+        window.addEventListener("mousedown", (ev) => ev.preventDefault(), {
+          capture: true,
+          once: true,
+        });
+      }
     },
     [
       tool,
@@ -2455,7 +2436,6 @@ export function useCanvasPointerMachine(params: {
           // pinch's first finger, a palm or a press on the edit bar makes
           // nothing, and leaves the edit open.
           if (typesInto) endOpenEdit?.(committed.id);
-          settleParked?.();
           const token = pushSnapshot();
           upsert(committed);
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: committed.id, type: committed.type });
@@ -2471,6 +2451,7 @@ export function useCanvasPointerMachine(params: {
             setSelection([committed.id]);
           }
           if (typesInto) setEditingObjectId(committed.id);
+          else markPlaced?.(committed.id);
           createStartRef.current = null;
           drawingPointerRef.current = null;
           setDrawing(null);
@@ -2493,7 +2474,6 @@ export function useCanvasPointerMachine(params: {
               : false;
         drawingPointerRef.current = null;
         if (!isTrivial && !readOnly) {
-          settleParked?.();
           pushSnapshot();
           // Ink drawn in a frame is in it (lib/frame-membership).
           upsert(withFrameId(drawing, objects));
@@ -2549,8 +2529,8 @@ export function useCanvasPointerMachine(params: {
       pushUndoEffect,
       onUndoable,
       markFresh,
+      markPlaced,
       endOpenEdit,
-      settleParked,
       objectsById,
       objects,
       readOnly,

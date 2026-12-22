@@ -57,12 +57,8 @@ export function useAddObjectAt(params: {
    * (hooks/use-fresh-edits), with `token` the step that made it.
    */
   markFresh?: (id: string, token: UndoToken | null) => void;
-  /**
-   * Lets go of a mouse's new text box left selected and blank (parked,
-   * hooks/use-fresh-edits) before this one is made: it goes with its own
-   * step, not in one after this one's.
-   */
-  settleParked?: () => void;
+  /** An object was just placed, selected: what's typed next goes into it (useTypeAfterPlacing). */
+  markPlaced?: (id: string) => void;
 }) {
   const {
     boardId,
@@ -76,7 +72,7 @@ export function useAddObjectAt(params: {
     pushSnapshot,
     logActivity,
     markFresh,
-    settleParked,
+    markPlaced,
   } = params;
 
   return useCallback(
@@ -104,7 +100,6 @@ export function useAddObjectAt(params: {
         // hook does. `undo()` restores the whole board slice, so a
         // click-created widget with no snapshot of its own meant Cmd+Z
         // rolled the board back past the previous edit as well.
-        settleParked?.();
         const token = pushSnapshot();
         upsert(obj);
         logActivity("added", `Created ${obj.type}`);
@@ -112,7 +107,7 @@ export function useAddObjectAt(params: {
           markFresh?.(obj.id, typeof token === "number" ? token : null);
         }
         // Revert to select so we don't keep spawning more.
-        if (!kind) resetToolAfterUse(setTool, { tool });
+        const oneShot = kind !== undefined || resetToolAfterUse(setTool, { tool });
         // Auto-enter edit mode for text-bearing objects so the user
         // can type immediately after creation (Miro/Figma convention).
         if (
@@ -123,6 +118,11 @@ export function useAddObjectAt(params: {
         ) {
           setSelection([obj.id]);
           setEditingObjectId(obj.id);
+        } else if (oneShot) {
+          // Selected as a drawn shape is, its bar and handles to hand. A
+          // kept tool leaves what it made unselected.
+          setSelection([obj.id]);
+          markPlaced?.(obj.id);
         }
       }
     },
@@ -139,7 +139,7 @@ export function useAddObjectAt(params: {
       pushSnapshot,
       logActivity,
       markFresh,
-      settleParked,
+      markPlaced,
       topZRef,
       pickedDiagramShape,
     ]

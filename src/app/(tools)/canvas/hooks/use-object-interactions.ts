@@ -218,12 +218,6 @@ export function useObjectInteractions(params: {
    * clicks are made here, as before.
    */
   onConnectorPress?: (e: React.PointerEvent, id: string) => void;
-  /**
-   * Lets go of a parked text box (useFreshEdits settleParked) before a
-   * mouse's connector makes its step, as the pointer machine does for
-   * what it makes.
-   */
-  settleParked?: () => void;
 }) {
   const {
     boardId,
@@ -255,7 +249,6 @@ export function useObjectInteractions(params: {
     readOnly,
     onBoardPress,
     onConnectorPress,
-    settleParked,
   } = params;
 
   /**
@@ -406,7 +399,6 @@ export function useObjectInteractions(params: {
         );
         const newId = connector.id;
         // Its own undo step, as a line's or a Pen stroke's.
-        settleParked?.();
         pushSnapshot();
         upsert(connector);
         log(CANVAS_ACTIONS.OBJECT_ADDED, { id: newId, type: "connector" });
@@ -600,7 +592,6 @@ export function useObjectInteractions(params: {
       dragSnapIndexRef,
       topZRef,
       multiTouchRef,
-      settleParked,
     ]
   );
 

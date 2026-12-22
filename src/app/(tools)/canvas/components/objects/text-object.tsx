@@ -102,6 +102,7 @@ export function TextObject({
           fontWeight={o.fontWeight ?? 400}
           align={o.align ?? "left"}
           padding={0}
+          growsParent
         />
       ) : isBlankText(o.content) ? (
         // Also for an editor's empty paragraph ("<p></p>"), which shows nothing.

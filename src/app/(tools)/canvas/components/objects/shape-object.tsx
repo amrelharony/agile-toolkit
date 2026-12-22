@@ -45,8 +45,8 @@ export function ShapeObject({
       <rect
         x={strokeWidth / 2}
         y={strokeWidth / 2}
-        width={o.w - strokeWidth}
-        height={o.h - strokeWidth}
+        width={Math.max(0, o.w - strokeWidth)}
+        height={Math.max(0, o.h - strokeWidth)}
         fill={fill}
         stroke={stroke}
         strokeWidth={strokeWidth}

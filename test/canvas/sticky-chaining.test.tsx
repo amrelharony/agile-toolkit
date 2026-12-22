@@ -10,9 +10,9 @@
  *   and the step that made it with it: Cmd+Z reaches the edit before.
  * - A mouse's new sticky opens for its text at once (as a finger's did);
  *   a kept Sticky tool places one after another, each click ending the
- *   edit before. A mouse's new text box stays selected, as before.
- * - A stray one left blank goes before the next object is made (a
- *   paste's and a connector's too), so one Undo takes that object.
+ *   edit before. A mouse's new text box opens for its text too.
+ * - A stray one left blank goes as its edit ends, before the next object
+ *   is made (a paste's and a connector's too), so one Undo takes that.
  * - The + buttons beside one selected sticky.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -674,15 +674,17 @@ describe("a mouse's new sticky", () => {
     expect(canUndo()).toBe(false);
   });
 
-  it("isn't a text box: a mouse's new text box stays selected, not edited, and stays", () => {
+  it("as is a mouse's new text box: open for its text at once", async () => {
     renderBoard();
     act(() => state().setTool("text"));
     click(600, 300);
     const placed = added()[0];
     expect(placed).toMatchObject({ type: "text", content: "" });
-    expect(state().editingObjectId).toBeNull();
+    expect(state().editingObjectId).toBe(placed.id);
     expect(state().selection).toEqual([placed.id]);
-    expect(find(placed.id)).toBeDefined();
+    typeInto(await editorOf(placed.id), "Goals");
+    fireEvent.keyDown(await editorOf(placed.id), { key: "Escape" });
+    expect(find(placed.id)).toMatchObject({ content: expect.stringContaining("Goals") });
   });
 
   it("a stray click with the Text tool leaves nothing once the box is let go of blank", () => {
@@ -691,7 +693,8 @@ describe("a mouse's new sticky", () => {
     click(600, 300);
     const placed = added()[0];
     expect(state().selection).toEqual([placed.id]);
-    // A click on bare board lets go of it: blank, it goes with its step.
+    // A click on bare board takes its focus: blank, it goes with its step.
+    act(() => state().setEditingObjectId(null));
     click(300, 500);
     expect(find(placed.id)).toBeUndefined();
     expect(canUndo()).toBe(false);
@@ -702,8 +705,6 @@ describe("a mouse's new sticky", () => {
     act(() => state().setTool("text"));
     click(600, 300);
     const placed = added()[0];
-    // Enter opens it for its text.
-    fireEvent.keyDown(board(), { key: "Enter" });
     expect(state().editingObjectId).toBe(placed.id);
     act(() => {
       useWorkspaceStore
@@ -752,7 +753,6 @@ describe("a mouse's new sticky", () => {
     act(() => state().setTool("text"));
     click(600, 300);
     const placed = added()[0];
-    fireEvent.keyDown(board(), { key: "Enter" });
     const field = await editorOf(placed.id);
     typeInto(field, "Kept");
     fireEvent.keyDown(field, { key: "Escape" });
@@ -772,9 +772,8 @@ describe("a mouse's new sticky", () => {
   });
 });
 
-// A paste or a mouse's connector, made while a stray text box is still
-// selected, takes the selection from it as any new object does: the stray
-// goes first, with its step, so one Undo takes what was made.
+// A stray text box goes as its edit ends, with its step, so one Undo
+// after a paste or a mouse's connector takes just what was made.
 describe("a stray text box, then a paste or a connector", () => {
   const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
   let clip: { text: string; images: string[] };
@@ -803,12 +802,13 @@ describe("a stray text box, then a paste or a connector", () => {
     else Reflect.deleteProperty(navigator, "clipboard");
   });
 
-  /** The Text tool's stray click: a blank box left selected. */
+  /** The Text tool's stray click: a blank box, its edit then ended. */
   function strayText() {
     act(() => state().setTool("text"));
     click(600, 300);
     const stray = added()[0];
-    expect(state().selection).toEqual([stray.id]);
+    expect(state().editingObjectId).toBe(stray.id);
+    act(() => state().setEditingObjectId(null));
     return stray;
   }
 

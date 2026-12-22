@@ -184,6 +184,7 @@ import {
 } from "../lib/canvas-handoffs";
 import { KeyboardProxy } from "./keyboard-proxy";
 import { EditAccessoryBar } from "./edit-accessory-bar";
+import { useTypeAfterPlacing } from "../hooks/use-type-after-placing";
 import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
 import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 import {
@@ -589,13 +590,10 @@ export function WhiteboardCanvas({
   // pointer-up handler is the right place to finalise them.
   // Also exits text edit mode — switching tools means the user has moved
   // on from the textarea. Not an edit the press that put the tool back to
-  // Select opened: a finger's or a pen's new sticky or text box, which
-  // this used to close the moment it opened, the keyboard with it, and a
-  // mouse's new sticky, typed into at once as on touch (so Tab chains the
-  // next). A mouse's new text box is left selected, not edited, as it
-  // always was: parked (use-fresh-edits), so if it's let go of still
-  // blank it goes, as a blank new sticky does, and a stray click with the
-  // Text tool leaves no empty box behind.
+  // Select opened: what was just placed (a sticky, a text box, a card, a
+  // mind map) is typed into at once, whatever placed it. Closed here, the
+  // first words typed into it went to the board's single-key shortcuts
+  // and armed other tools.
   const editingAtToolRef = useRef(editingObjectId);
   useEffect(() => {
     setMarquee(null);
@@ -603,17 +601,7 @@ export function WhiteboardCanvas({
     useCanvasStore.getState().setReconnecting(null);
     const editing = useCanvasStore.getState().editingObjectId;
     const opened = editing !== null && editing !== editingAtToolRef.current;
-    const openedByThisPress =
-      opened &&
-      (lastPressWasTouch() ||
-        (useWorkspaceStore.getState().whiteboardObjects ?? []).some(
-          (o) => o.id === editing && o.type === "sticky"
-        ));
-    if (editing !== null && !openedByThisPress) {
-      if (opened) fresh.park(editing);
-      else fresh.forget(editing);
-    }
-    if (editing === null || !openedByThisPress) setEditingObjectId(null);
+    if (!opened) setEditingObjectId(null);
     // Close the cursor-chat composer when the user switches tools.
     // Without this, an open chat composer survives a tool change and
     // floats over the new tool's affordances (e.g. switching from
@@ -872,6 +860,8 @@ export function WhiteboardCanvas({
     () => (showAIPanel ? boardInsights(objects) : []),
     [objects, showAIPanel]
   );
+  const typingInTextBox =
+    editingObjectId !== null && objectsById.get(editingObjectId)?.type === "text";
   const activeCommentThread = useMemo(
     () => commentThreads.find((t) => t.id === activeCommentThreadId) ?? null,
     [commentThreads, activeCommentThreadId]
@@ -1211,6 +1201,14 @@ export function WhiteboardCanvas({
     readOnly,
   });
   useEnterEditShortcut({
+    selection,
+    objectsById,
+    editingObjectId,
+    setEditingObjectId,
+    readOnly,
+    viewportRef,
+  });
+  const markPlaced = useTypeAfterPlacing({
     selection,
     objectsById,
     editingObjectId,
@@ -1668,7 +1666,7 @@ export function WhiteboardCanvas({
     pushSnapshot,
     logActivity,
     markFresh: fresh.mark,
-    settleParked: fresh.settleParked,
+    markPlaced,
   });
 
   // Wet-ink layer is mounted below; the pointer machine writes into this
@@ -1837,8 +1835,8 @@ export function WhiteboardCanvas({
     pushUndoEffect,
     onUndoable: offerUndo,
     markFresh: fresh.mark,
+    markPlaced,
     endOpenEdit,
-    settleParked: fresh.settleParked,
     log,
     logActivity,
     sweeps,
@@ -1968,7 +1966,6 @@ export function WhiteboardCanvas({
     chatComposerScreen,
     clientToWorld,
     viewportRectRef,
-    settleParked: fresh.settleParked,
   });
 
   const {
@@ -2015,7 +2012,6 @@ export function WhiteboardCanvas({
     readOnly,
     onBoardPress,
     onConnectorPress,
-    settleParked: fresh.settleParked,
   });
 
   // A press on the selection's own handles while its new note is being
@@ -2415,7 +2411,6 @@ export function WhiteboardCanvas({
       frames: frameActions,
     },
     pastePoint,
-    settleParked: fresh.settleParked,
     fitRect: boardView.fitRect,
     onShowShortcuts: showShortcuts,
     onKeyboardMenu: openKeyboardMenu,
@@ -3080,7 +3075,10 @@ export function WhiteboardCanvas({
           Resize handles now render for multi-select too (Phase 24);
           dragging a corner scales every selected object proportionally
           to the union bbox change. */}
-      {selectionBbox && tool === "select" && !editChromeAside && (
+      {/* Not round a text box being typed in: it grows past its saved
+          height until the edit ends (TextObject), so the handles would
+          cut across its words. The editor has an outline of its own. */}
+      {selectionBbox && tool === "select" && !editChromeAside && !typingInTextBox && (
         <SelectionHandles
           bbox={selectionBbox}
           camera={camera}

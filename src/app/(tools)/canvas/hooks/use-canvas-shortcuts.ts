@@ -459,12 +459,6 @@ export function useCanvasShortcuts(params: {
    * Read at paste time; without it, nothing is made of text.
    */
   pastePoint?: () => Vec2 | null;
-  /**
-   * Lets go of a parked text box (useFreshEdits settleParked) before a
-   * paste makes its step, so a blank one goes with its own step rather
-   * than in one after the paste's.
-   */
-  settleParked?: () => void;
   /** Fits a rect into view (BoardViewApi.fitRect): Zoom to selection. */
   fitRect?: (rect: Rect, padding?: number, maxZoom?: number) => void;
   /** ?: opens the keyboard shortcuts panel. */
@@ -663,7 +657,6 @@ export function useCanvasShortcuts(params: {
       // In the frame each lands in, a sticky in its colour (lib/frame-membership).
       const board = objectsRef.current ?? [];
       const placed = made.objects.map((o) => placedNew(o, board));
-      latestRef.current.settleParked?.();
       const token = pushSnapshot();
       upsertMany(placed);
       log(CANVAS_ACTIONS.OBJECTS_PASTED, {
@@ -697,7 +690,6 @@ export function useCanvasShortcuts(params: {
           return;
         }
         const pasted = read.objects;
-        latestRef.current.settleParked?.();
         pushSnapshot();
         // O(1) read via cached topZRef instead of scanning the
         // entire object list.

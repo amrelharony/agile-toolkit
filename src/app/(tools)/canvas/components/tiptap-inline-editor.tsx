@@ -74,6 +74,7 @@ export function TiptapInlineEditor({
   onCommitAndNext,
   nextNeedsText = false,
   placeholder,
+  growsParent = false,
 }: {
   initialText: string;
   onCommit: (text: string) => void;
@@ -98,6 +99,11 @@ export function TiptapInlineEditor({
   nextNeedsText?: boolean;
   /** Shown, faint, while there's no text. */
   placeholder?: string;
+  /**
+   * A text box's: its box grows with the text as it's typed, instead of
+   * the text scrolling inside it until the edit ends.
+   */
+  growsParent?: boolean;
 }) {
   // Track the most recent value so blur reads the latest text even
   // if a fresh keystroke arrives in the same tick as blur.
@@ -279,6 +285,21 @@ export function TiptapInlineEditor({
   );
   useEditSession(session);
 
+  // The text's height as drawn, followed as it's typed (growsParent).
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [contentH, setContentH] = useState(0);
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!growsParent || !editor || !el || typeof ResizeObserver === "undefined") return;
+    const pad = 2 * (padding ?? 10);
+    // offsetHeight is before the editor's own scale.
+    const read = () => setContentH(el.offsetHeight * s + pad);
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [growsParent, editor, padding, s]);
+
   // Auto-select on mount. Tiptap's autofocus: "end" gives us focus
   // but doesn't select existing content. Mirror the textarea behaviour
   // where placeholder text ("Sticky note") gets replaced by the
@@ -319,7 +340,7 @@ export function TiptapInlineEditor({
   // Escape, blur, unmount, a chain's) goes through `commit` or
   // `commitAndNext` above, which sanitize.
 
-  return (
+  const box = (
     <div
       // Event isolation + blur-commit wrapper; the contenteditable inside
       // is the control.
@@ -373,8 +394,17 @@ export function TiptapInlineEditor({
           {shownPlaceholder}
         </span>
       )}
-      <EditorContent editor={editor} />
+      <EditorContent editor={editor} innerRef={contentRef} />
     </div>
+  );
+  if (!growsParent) return box;
+  return (
+    <>
+      {/* The editor lies over its parent; this takes the text's height in
+          it, so the parent (which has a least height) grows to hold it. */}
+      <div aria-hidden="true" style={{ height: contentH, pointerEvents: "none" }} />
+      {box}
+    </>
   );
 }
 

@@ -564,7 +564,7 @@ describe("the keyboard proxy", () => {
     expect(seen).not.toContain(proxy());
   });
 
-  it("leaves a mouse's new text box selected, not edited, as it always was", () => {
+  it("opens a mouse's new text box for its text at once too", () => {
     reset(false);
     renderBoard();
     act(() => state().setTool("text"));
@@ -575,8 +575,7 @@ describe("the keyboard proxy", () => {
     );
     expect(added?.type).toBe("text");
     expect(state().tool).toBe("select");
-    // N, Delete and the arrows act on it, not on its text.
-    expect(state().editingObjectId).toBeNull();
+    expect(state().editingObjectId).toBe(added!.id);
     expect(state().selection).toEqual([added!.id]);
   });
 
