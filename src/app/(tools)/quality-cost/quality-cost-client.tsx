@@ -672,16 +672,15 @@ export function QualityCostClient() {
         <CalloutAlert tone="info">
           <strong>COQ framework:</strong> Cost of Quality splits into <em>conformance</em>{" "}
           (prevention + detection, the textbook &ldquo;appraisal&rdquo; category) and{" "}
-          <em>non-conformance</em> (internal + external failure). Mature orgs typically run ~70/30
-          conformance to non-conformance. The 1-10-100 rule of thumb, usually credited to Labovitz
-          and Chang:{" "}
+          <em>non-conformance</em> (internal + external failure). The 1-10-100 rule of thumb,
+          usually credited to Labovitz and Chang:{" "}
           <strong>
             a defect that costs $1 to prevent costs about $10 to fix in-house and $100 once it fails
             in the field.
           </strong>{" "}
-          External failures (the ones customers see) are usually 4-10× more expensive than internal
-          ones — so &ldquo;ship faster, fix later&rdquo; rarely pencils out. Cost time as hours × a
-          blended hourly rate, and log each quarter to watch the failure share move.
+          A common rule of thumb, not a measured benchmark, keeps failure under about 30% of quality
+          spend; this page flags a quarter above that. Your own quarters are the evidence: cost time
+          as hours × a blended hourly rate, and log each quarter to watch the failure share move.
         </CalloutAlert>
       </div>
     </ToolPageWrapper>
