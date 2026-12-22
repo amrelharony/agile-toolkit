@@ -121,14 +121,39 @@ describe("touching without tapping", () => {
     expect(played).toEqual(["listenLeft"]);
   });
 
-  it("offers a high five on a long-press and gives it on release", () => {
-    touch.down(at(130, TUMMY, "touch"));
-    vi.advanceTimersByTime(LONG_PRESS_MS + 10);
-    expect(holds.has("highFive")).toBe(true);
+  it.each([
+    [112, HEAD, "patLeft"],
+    [147, HEAD, "patRight"],
+    [130, 121, "eyeContact"],
+    [115, 121, "listenLeft"],
+    [145, 121, "listenRight"],
+    [120, 192, "stepLeft"],
+    [141, 214, "stepRight"],
+  ] as const)("acknowledges a hold at %i %i once and keeps the next tap", (x, y, gesture) => {
+    touch.down(at(x, y, "touch"));
+    vi.advanceTimersByTime(LONG_PRESS_MS - 1);
+    expect(played).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(played).toEqual([gesture]);
+    expect(holds.size).toBe(0);
+    vi.advanceTimersByTime(2400);
     expect(touch.up()).toBe(true);
-    expect(holds.has("highFive")).toBe(false);
-    expect(played).toEqual(["highFive"]);
+    expect(played).toEqual([gesture]);
+    touch.down(at(x, y, "touch"));
+    expect(touch.up()).toBe(false);
   });
+
+  it.each([110, 130, 150])(
+    "offers a high five to hand or torso at x=%i and gives it on release",
+    (x) => {
+      touch.down(at(x, TUMMY, "touch"));
+      vi.advanceTimersByTime(LONG_PRESS_MS + 10);
+      expect(holds.has("highFive")).toBe(true);
+      expect(touch.up()).toBe(true);
+      expect(holds.has("highFive")).toBe(false);
+      expect(played).toEqual(["highFive"]);
+    }
+  );
 
   it("lets a short press through as a tap", () => {
     touch.down(at(130, TUMMY, "touch"));

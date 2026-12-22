@@ -2010,7 +2010,7 @@ export function MascotAssistant({
       dragCleanupRef.current?.(); // removes all three listeners + nulls the ref
       useMascotStore.getState().setDrag(null);
       if (!moved && touch?.up()) {
-        // A high five: the click that follows isn't a tap.
+        // The browser may synthesize a click after a completed hold.
         draggedRef.current = true;
         setTimeout(() => (draggedRef.current = false), 60);
       }

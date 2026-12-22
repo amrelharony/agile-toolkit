@@ -1,8 +1,8 @@
 /**
  * Touching Amr without tapping (docs/mascot/AMR-ART-BRIEF.md, S04 and S09):
  *
- *   • a long-press (500 ms, barely moving) offers a high five, given on release;
- *   • a mouse resting on him for 1.2 s makes him bashful (fine pointers only);
+ *   • a long-press answers the part touched, with a high five for hands or torso;
+ *   • a mouse resting on him invites the matching gesture (fine pointers only);
  *   • a mouse stroking sideways across his head pats it, toward the stroke.
  *
  * Taps are clicks.ts, dragging is the host's. Pure apart from timers; the host
@@ -72,7 +72,7 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
 
   let pressAt: { x: number; y: number } | null = null;
   let pressTimer: ReturnType<typeof setTimeout> | undefined;
-  let offering = false;
+  let held: Zone | null = null;
 
   let dwellAt: { x: number; y: number } | null = null;
   let dwellTimer: ReturnType<typeof setTimeout> | undefined;
@@ -87,10 +87,11 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
     pressTimer = undefined;
     pressAt = null;
   };
-  const stopOffer = () => {
-    if (!offering) return;
-    offering = false;
-    hooks.hold("highFive", false);
+  const stopHold = () => {
+    const highFive = held === "hand" || held === "body";
+    held = null;
+    if (highFive) hooks.hold("highFive", false);
+    return highFive;
   };
   const stopDwell = () => {
     clearTimeout(dwellTimer);
@@ -101,12 +102,16 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
   function down(p: TouchPoint): void {
     stopDwell();
     stopPress();
+    stopHold();
     pressAt = { x: p.x, y: p.y };
     pressTimer = setTimeout(() => {
       pressTimer = undefined;
       if (!pressAt) return;
-      offering = true;
-      hooks.hold("highFive", true);
+      // Only a palm waits for the matching release. Other gestures play
+      // once as the hold registers, even if the finger stays much longer.
+      held = zoneAt(p);
+      if (held === "hand" || held === "body") hooks.hold("highFive", true);
+      else hooks.playNow(gestureAt(held, p.x < p.box.left + p.box.width / 2 ? "left" : "right"));
       hooks.sound();
     }, LONG_PRESS_MS);
   }
@@ -166,21 +171,20 @@ export function createTouchInteraction(hooks: TouchHooks): TouchInteraction {
 
   function up(): boolean {
     stopPress();
-    if (!offering) return false;
-    stopOffer();
-    hooks.playNow("highFive");
+    if (!held) return false;
+    if (stopHold()) hooks.playNow("highFive");
     return true;
   }
 
   function dragStart(): void {
     stopPress();
-    stopOffer();
+    stopHold();
     stopDwell();
   }
 
   function dispose(): void {
     stopPress();
-    stopOffer();
+    stopHold();
     stopDwell();
   }
 
