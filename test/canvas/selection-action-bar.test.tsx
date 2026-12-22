@@ -553,7 +553,7 @@ describe("the More sheet", () => {
     select("s1");
     openMore();
     expect(screen.getByRole("dialog", { name: "More actions" })).toBeInTheDocument();
-    expect(groups()).toEqual(["Arrange", "Clipboard", "View", "Send", "AI"]);
+    expect(groups()).toEqual(["Stamp", "Arrange", "Clipboard", "View", "Send", "AI"]);
     expect(tile("Duplicate")).toBeInTheDocument();
     expect(tile("Cut")).toBeInTheDocument();
     // One step forward or back, as well as all the way.
@@ -574,12 +574,31 @@ describe("the More sheet", () => {
     expect(within(sheet()).getByRole("switch", { name: /Select more/ })).toBeInTheDocument();
   });
 
+  it("puts a stamp on the object, and shows it on the next time", () => {
+    renderBoard();
+    select("s1");
+    openMore();
+    fireEvent.click(tile("Stamp heart"));
+    expect(Object.values(find("s1")!.stamps ?? {}).map((s) => s.e)).toEqual([["❤️"]]);
+    openMore();
+    expect(tile("Stamp heart")).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("aligns two objects or more, and spaces three, closing as it runs", () => {
     renderBoard();
     select("s1", "img");
     openMore();
     expect(screen.getByRole("dialog", { name: "More actions, 2 selected" })).toBeInTheDocument();
-    expect(groups()).toEqual(["Arrange", "Clipboard", "View", "Group", "Align", "Send", "AI"]);
+    expect(groups()).toEqual([
+      "Stamp",
+      "Arrange",
+      "Clipboard",
+      "View",
+      "Group",
+      "Align",
+      "Send",
+      "AI",
+    ]);
     fireEvent.click(tile("Align top"));
     expect(find("img")).toMatchObject({ y: 100 });
     expect(useBoardChromeStore.getState().sheet).toBeNull();

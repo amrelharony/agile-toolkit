@@ -19,6 +19,7 @@
 
 import type { WhiteboardObject, WhiteboardObjectKind } from "@/lib/stores/workspace-types";
 import { hasControlOrBidi } from "@/lib/realtime/sanitize";
+import { MAX_STAMP_PEOPLE, MAX_STAMPS_EACH } from "./stamps";
 
 /** Whitelist of valid WhiteboardObjectKind values. Hostile peers can
  * send any string for `type`; without this set, a "type: 'pwned'"
@@ -135,6 +136,34 @@ const optColor = (v: unknown): boolean => {
   return SAFE_CSS_COLOR_RE.test(v.trim());
 };
 
+/** A stamp's emoji: a few characters, so a newer client's own passes too. */
+const MAX_STAMP_LEN = 16;
+
+/** Stamps by person (lib/whiteboard/stamps): few enough people, each with a few emoji, a count and maybe a name. */
+function isStamps(v: unknown): boolean {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const people = Object.entries(v as Record<string, unknown>);
+  if (people.length > MAX_STAMP_PEOPLE) return false;
+  return people.every(([id, slot]) => {
+    if (id.length === 0 || id.length > MAX_ID_LEN || id === "__proto__") return false;
+    if (!slot || typeof slot !== "object" || Array.isArray(slot)) return false;
+    const { e, at, n } = slot as Record<string, unknown>;
+    if (typeof at !== "number" || !Number.isInteger(at) || at < 0 || at > MAX_VERSION) return false;
+    if (!Array.isArray(e) || e.length > MAX_STAMPS_EACH) return false;
+    if (e.some((x) => typeof x !== "string" || x.length === 0 || x.length > MAX_STAMP_LEN)) {
+      return false;
+    }
+    // A name by the maker's rules (createdByName).
+    if (n === undefined) return true;
+    return (
+      typeof n === "string" &&
+      n.length > 0 &&
+      n.length <= MAX_AUTHOR_NAME_LEN &&
+      !hasControlOrBidi(n)
+    );
+  });
+}
+
 /** Kinds where w/h represent endpoint deltas rather than bbox size. For
  * line/arrow, dx/dy may be 0 (vertical line of zero horizontal span);
  * for connector, w/h are typically ignored entirely. All other kinds
@@ -240,6 +269,7 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
     if (!optStrNonEmpty(sr.tool, MAX_SHORT_LEN) || !optStrNonEmpty(sr.entityId, MAX_ID_LEN))
       return false;
   }
+  if (r.stamps !== undefined && !isStamps(r.stamps)) return false;
   // SECURITY: every CSS color field flows into an inline `style={{ ... }}`
   // declaration in object-renderer.tsx — without the strict whitelist a
   // hostile realtime peer could inject extra CSS properties (background-

@@ -5,6 +5,7 @@ import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardMindMapNode, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { branchColors, hiddenTopics } from "@/lib/whiteboard/mind-map-layout";
 import { onLightPaper } from "@/lib/whiteboard/paper-ink";
+import type { StampEmoji } from "@/lib/whiteboard/stamps";
 import { useBoardPaper } from "../hooks/use-board-paper";
 import type { ClockChange } from "../lib/widget-use";
 import { ConnectorLayer } from "./connector-layer";
@@ -17,6 +18,7 @@ import { dropTargets, frameCounts, isHoldingFrame } from "../lib/frame-membershi
 import type { Side } from "../lib/next-shape";
 import type { DotVoteView } from "../hooks/use-dot-vote";
 import { DotVoteContext, type DotVoteKeys } from "./objects/sticky-dot-vote";
+import { StampBadges } from "./stamp-badges";
 
 // Module-scope dimmed-wrapper style for tag-filter dimming. Hoisted
 // out of the render path so a 1000-object board doesn't allocate
@@ -104,7 +106,8 @@ const SentBadge = memo(function SentBadge({
  *      skip the wrapper entirely so 1000-object boards don't pay for
  *      1000 extra DOM nodes.
  *   3. The "→ Backlog" badge of each object sent on (Send to…), over
- *      its own object and under anything above it.
+ *      its own object and under anything above it, and the stamps
+ *      people left on each.
  *   4. `<ObjectRenderer object={drawing} />` — the in-progress
  *      drawing preview (drag-to-create shape, lasso polygon, etc.)
  *      rendered through the same renderer as committed objects so
@@ -179,6 +182,8 @@ export function CanvasWorldLayer(props: {
   stickyNextNeedsText?: (id: string) => boolean;
   /** Where objects were sent ("→ Backlog"), by id (lib/canvas-handoffs). */
   sentBadges?: ReadonlyMap<string, string>;
+  /** This person's stamp on an object, on or off (stamp-badges); an editor's. */
+  onStamp?: (id: string, emoji: StampEmoji) => void;
   /** Saves a text box's measured height (ObjectRenderer's onTextMeasured). */
   onTextMeasured?: (id: string, h: number, w?: number) => void;
   /**
@@ -225,6 +230,7 @@ export function CanvasWorldLayer(props: {
     onStickyNext,
     stickyNextNeedsText,
     sentBadges,
+    onStamp,
     onTextMeasured,
     lowDetail,
     dragFrom = null,
@@ -435,6 +441,12 @@ export function CanvasWorldLayer(props: {
             const label = sentBadges.get(o.id);
             return label ? <SentBadge key={`sent:${o.id}`} object={o} label={label} /> : null;
           })}
+        {/* The stamps people left (lib/whiteboard/stamps), each on its object. */}
+        {visibleObjects.map((o) =>
+          o.stamps ? (
+            <StampBadges key={`stamps:${o.id}`} object={o} selfId={selfId} onStamp={onStamp} />
+          ) : null
+        )}
         {connectorSource && (
           <ConnectorEndRing
             testId="connector-source-ring"

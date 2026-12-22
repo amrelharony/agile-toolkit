@@ -26,6 +26,7 @@ import {
   Scissors,
   Send,
   SendToBack,
+  Smile,
   SquareDashedMousePointer,
   StickyNote,
   Trash2,
@@ -38,6 +39,8 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { ariaKeyShortcuts, shortcutLabel } from "@/lib/whiteboard/keyboard";
 import type { Vec2 } from "@/lib/geometry/bbox";
 import { takesPin } from "@/lib/whiteboard/comment-pin";
+import { STAMPS, hasStamp, takesStamps, type StampEmoji } from "@/lib/whiteboard/stamps";
+import { canvasAuthorInPublic } from "../lib/canvas-author";
 import { objectLink } from "../lib/object-link";
 import { isSendable } from "../lib/canvas-handoffs";
 import { isHoldingFrame } from "../lib/frame-membership";
@@ -66,6 +69,14 @@ export type FrameStickyChoiceId =
   | "stickyColorPink"
   | "stickyColorLavender";
 
+/** A stamp put on the selection, or taken off (lib/whiteboard/stamps). */
+export type StampActionId = `stamp:${StampEmoji}`;
+
+/** The six stamps' actions, in order. */
+export const STAMP_ACTIONS: readonly StampActionId[] = STAMPS.map(
+  (s): StampActionId => `stamp:${s.emoji}`
+);
+
 export type SelectionActionId =
   | "openLink"
   | "cut"
@@ -93,6 +104,7 @@ export type SelectionActionId =
   | "tidyContents"
   | "selectContents"
   | FrameStickyChoiceId
+  | StampActionId
   | "delete"
   | "deleteWithContents";
 
@@ -113,6 +125,8 @@ export interface SelectionAction {
   ariaKeys?: string;
   /** A colour choice's colour, shown as a swatch in place of the icon. */
   swatch?: string;
+  /** A stamp's emoji, shown in place of the icon and the label. */
+  glyph?: string;
   /** One of a set of choices: whether it's the one now (a menu's radio row). */
   checked?: boolean;
   /** Something it turns on and off: whether it's on now (a menu's checkbox row). */
@@ -123,12 +137,13 @@ export interface SelectionAction {
  * The object menu's rows by group, a separator between groups, for every
  * surface that lists them: the right-click and long-press menu, and the
  * property bar's ⋯. `submenu` puts a group's rows under one row of its
- * own (Arrange ▸).
+ * own (Arrange ▸); `inline` lays them side by side in one row, and names it.
  */
 export interface ObjectMenuGroup {
   id: string;
   ids: readonly SelectionActionId[];
   submenu?: { label: string; icon: LucideIcon };
+  inline?: string;
 }
 
 /** What about the selection decides which rows the menu has. */
@@ -156,6 +171,8 @@ export interface ObjectMenuFacts {
    * board offers it to its facilitators only).
    */
   dotVote?: boolean;
+  /** Something a stamp goes on: the row of six, for an editor. */
+  stamps?: boolean;
 }
 
 /** The menu's facts for `selected`, the selected objects. */
@@ -177,6 +194,7 @@ export function objectMenuFacts(
     dotVote:
       selected.filter((o) => o.type === "sticky").length >= 2 ||
       (selected.length > 0 && selected.every(isHoldingFrame)),
+    stamps: !readOnly && selected.some(takesStamps),
   };
 }
 
@@ -186,7 +204,7 @@ const STICKY_COLOUR = { label: "New sticky colour", icon: StickyNote };
 
 /**
  * The menu's rows for a selection: Open link first when there's one, the
- * clipboard, Comment (on one object), style, grouping with Arrange ▸ and Lock, Zoom to selection,
+ * stamps in one row, the clipboard, Comment (on one object), style, grouping with Arrange ▸ and Lock, Zoom to selection,
  * Export ▸ (the selection as a picture or a PDF), Send to… for stickies and cards, and Delete set apart last. A viewer or
  * a commenter gets what changes nothing: Open link, Copy and Zoom to
  * selection, and a commenter Comment. A selection that's all locked keeps what a lock doesn't stop
@@ -225,6 +243,7 @@ export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
   if (f.canUngroup) grouping.push("ungroup");
   return [
     ...link,
+    ...(f.stamps ? [{ id: "stamps", ids: STAMP_ACTIONS, inline: "Stamp" }] : []),
     {
       id: "clipboard",
       ids: f.allLocked ? ["copy", "paste", "duplicate"] : ["cut", "copy", "paste", "duplicate"],
@@ -313,6 +332,7 @@ export function useSelectionActions(
     frames = 0,
     stickyColor,
     frameId,
+    stamped = "",
   }: {
     allLocked: boolean;
     pasteAt?: Vec2 | null;
@@ -322,6 +342,8 @@ export function useSelectionActions(
     stickyColor?: string | null;
     /** The one frame selected, alone: Move frame alone's, on for it or not. */
     frameId?: string;
+    /** The stamps this person has on all of it, one after another. */
+    stamped?: string;
   }
 ): Record<SelectionActionId, SelectionAction> {
   const aloneId = useBoardChromeStore((s) => s.frameAloneId);
@@ -360,7 +382,19 @@ export function useSelectionActions(
         },
       ])
     ) as Record<FrameStickyChoiceId, SelectionAction>;
+    const stamp = actions.stamp;
+    const stamps = Object.fromEntries(
+      STAMPS.map(({ emoji, name }) => [
+        `stamp:${emoji}`,
+        {
+          ...make(`stamp:${emoji}`, `Stamp ${name}`, Smile, stamp && (() => stamp(emoji))),
+          glyph: emoji,
+          pressed: stamped.includes(emoji),
+        },
+      ])
+    ) as Record<StampActionId, SelectionAction>;
     return {
+      ...stamps,
       openLink: make("openLink", "Open link", ExternalLink, actions.openLink),
       cut: make("cut", "Cut", Scissors, actions.cut, "Mod+x"),
       copy: make("copy", "Copy", Copy, actions.copy, "Mod+c"),
@@ -459,16 +493,36 @@ export function useSelectionActions(
         true
       ),
     };
-  }, [actions, allLocked, pasteAt, frames, stickyColor, frameId, aloneId]);
+  }, [actions, allLocked, pasteAt, frames, stickyColor, frameId, aloneId, stamped]);
 }
 
 /**
- * useSelectionActions' frame options for `selected`: how many frames (only
- * frames, else none), the colour their new stickies take, when they
- * share one ("" for the tool's), else undefined, and the frame's id when
- * it's one.
+ * useSelectionActions' options for `selected`: the stamps this person has
+ * on all of it (left out with none), how many frames (only frames, else
+ * none), the colour their new stickies take, when they share one ("" for
+ * the tool's), else undefined, and the frame's id when it's one.
  */
-export function frameMenuOptions(selected: readonly WhiteboardObject[]): {
+export function selectionMenuOptions(selected: readonly WhiteboardObject[]): {
+  frames: number;
+  stickyColor?: string | null;
+  frameId?: string;
+  stamped?: string;
+} {
+  const stamped = stampedByMe(selected);
+  return { ...frameOptions(selected), ...(stamped ? { stamped } : {}) };
+}
+
+/** The stamps this person has on everything in `selected` that takes one, one after another. */
+function stampedByMe(selected: readonly WhiteboardObject[]): string {
+  const me = canvasAuthorInPublic()?.id;
+  const on = selected.filter(takesStamps);
+  if (!me || on.length === 0) return "";
+  return STAMPS.filter((s) => on.every((o) => hasStamp(o, me, s.emoji)))
+    .map((s) => s.emoji)
+    .join("");
+}
+
+function frameOptions(selected: readonly WhiteboardObject[]): {
   frames: number;
   stickyColor?: string | null;
   frameId?: string;

@@ -1,5 +1,6 @@
 "use client";
 
+import type { StampEmoji } from "@/lib/whiteboard/stamps";
 import {
   useEffect,
   useMemo,
@@ -141,6 +142,11 @@ export interface CanvasObjectActions {
   /** Starts a comment pinned to the one object selected. No key. */
   comment?: () => void;
   /**
+   * This person's stamp put on everything selected, or taken off when all
+   * of it has it (lib/whiteboard/stamps). No key, and no undo step.
+   */
+  stamp?: (emoji: StampEmoji) => void;
+  /**
    * The selected frames' rows (hooks/use-frame-actions): what they hold
    * as a grid that fits each, selected, deleted with them, and the colour
    * stickies made in them take (null: the sticky tool's).
@@ -180,6 +186,7 @@ export interface BoardEdits {
   importImages?: (files: readonly File[], at?: Vec2) => void;
   /** Tidy up: the selection as a grid in reading order (use-align-distribute). */
   tidyUp?: () => void;
+  stamp?: (emoji: StampEmoji) => void;
   /** The selected frames' rows (hooks/use-frame-actions). */
   frames?: FrameActions;
 }
@@ -1141,6 +1148,7 @@ export function useCanvasShortcuts(params: {
       toggleFrameBookmark: (frameId) => editsRef.current?.toggleFrameBookmark(frameId),
       importImages: (files, at) => editsRef.current?.importImages?.(files, at),
       tidyUp: () => editsRef.current?.tidyUp?.(),
+      stamp: (emoji) => editsRef.current?.stamp?.(emoji),
       tidyContents: () => editsRef.current?.frames?.tidyContents(),
       selectContents: () => editsRef.current?.frames?.selectContents(),
       deleteWithContents: () => editsRef.current?.frames?.deleteWithContents(),

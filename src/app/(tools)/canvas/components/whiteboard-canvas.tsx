@@ -219,6 +219,8 @@ import { selectionFrame } from "../lib/selection-box";
 import type { LineEnd } from "../lib/line-ends";
 import { bendCursor, connectorPath } from "../lib/connector-bend";
 import { withStuckEnds } from "../lib/stuck-ends";
+import { keepingStamps, type StampEmoji } from "@/lib/whiteboard/stamps";
+import { useStamps } from "../hooks/use-stamps";
 import { isLine, stuckEnd } from "@/lib/whiteboard/stuck-line";
 import { ConnectorBendHandle } from "./connector-bend-handle";
 import { LineEndHandles } from "./line-end-handles";
@@ -389,14 +391,15 @@ export function WhiteboardCanvas({
     [allObjects, boardId]
   );
   // Every write takes along the lines stuck to what it moves
-  // (lib/stuck-ends), in one change and so in one undo step.
+  // (lib/stuck-ends), in one change and so in one undo step, and leaves on
+  // the stamps that landed since its copies were read.
   const writeMany = useWorkspaceStore((s) => s.upsertWhiteboardObjects);
   const upsertMany = useCallback(
     (updates: WhiteboardObject[]) => {
       const board = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId
       );
-      writeMany(withStuckEnds(updates, board));
+      writeMany(withStuckEnds(keepingStamps(updates, board), board));
     },
     [writeMany, boardId]
   );
@@ -2056,6 +2059,12 @@ export function WhiteboardCanvas({
     onUndoable: offerUndo,
     readOnly,
   });
+  // Stamps, from the selection's menus and from the ones on an object.
+  const { stampObjects, stampSelection } = useStamps({ upsertMany, log, readOnly });
+  const onStamp = useCallback(
+    (id: string, emoji: StampEmoji) => stampObjects([id], emoji),
+    [stampObjects]
+  );
   const alignActions = useMemo(
     () => ({ onAlign, onDistribute, onTidyUp }),
     [onAlign, onDistribute, onTidyUp]
@@ -2627,6 +2636,7 @@ export function WhiteboardCanvas({
         if (world) void importImagesAt(Array.from(files), world);
       },
       tidyUp: onTidyUp,
+      stamp: stampSelection,
       frames: frameActions,
     },
     pastePoint,
@@ -3437,6 +3447,7 @@ export function WhiteboardCanvas({
         onCommitObjectEdit={worldCallbacks.commitObjectEdit}
         onObjectMutate={worldCallbacks.onObjectMutate}
         onObjectUse={onWidgetUse}
+        onStamp={readOnly ? undefined : onStamp}
         onKanbanAddCard={worldCallbacks.onKanbanAddCard}
         onMindMapStructural={worldCallbacks.onMindMapStructural}
         onStickyNext={worldCallbacks.onStickyNext}

@@ -10,6 +10,7 @@
  */
 
 import { toCanvas } from "html-to-image";
+import { stampsLine } from "./stamps";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
 import { BLANK_IMAGE } from "@/lib/utils/export-skip";
 import { objectText } from "./search";
@@ -446,7 +447,15 @@ function svgForObject(
 ): string {
   const svg = opaqueSvgForObject(o, offX, offY, byId, SVG_COLORS[paper]);
   const opacity = isShapeObject(o) || o.type === "image" ? opacityOf(o) : 1;
-  return svg && opacity < 1 ? `<g opacity="${opacity}">${svg}</g>` : svg;
+  const drawn = svg && opacity < 1 ? `<g opacity="${opacity}">${svg}</g>` : svg;
+  return drawn + stampsSvg(o, offX, offY);
+}
+
+/** The stamps people left on `o`, along its foot (the board's stamp-badges). */
+function stampsSvg(o: WhiteboardObject, offX: number, offY: number): string {
+  const line = stampsLine(o);
+  if (!line) return "";
+  return `<text x="${o.x + offX + 6}" y="${o.y + offY + o.h + 14}" fill="#64748b" font-family="sans-serif" font-size="13" xml:space="preserve">${escapeXml(line)}</text>`;
 }
 
 /** An object's SVG before its opacity (a shape's or an image's) goes round it. */

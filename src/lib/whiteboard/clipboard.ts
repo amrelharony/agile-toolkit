@@ -11,7 +11,7 @@
  * browsers in incognito with permissions denied).
  */
 
-import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { isValidObject } from "./object-validator";
 import { translateFlatPoints } from "./freehand";
 import { withAuthor, type ObjectAuthor } from "./object-author";
@@ -108,14 +108,15 @@ function isSafeUrl(url: string): boolean {
 }
 
 /**
- * `o` without a dot vote's stamped count (`dotVotes`, lib/whiteboard/
- * dot-vote): a copy (a paste, a duplicate, a saved template) starts with
- * no votes, as the room voted on the original, not on it.
+ * `o` without what the room put on it: a dot vote's stamped count
+ * (`dotVotes`, lib/whiteboard/dot-vote) and people's stamps
+ * (lib/whiteboard/stamps). A copy (a paste, a duplicate, a saved
+ * template) starts with neither, as they were for the original.
  */
-export function withoutDotVotes<T extends WhiteboardObject>(o: T): T {
-  if (o.type !== "sticky" || (o as WhiteboardSticky).dotVotes === undefined) return o;
+export function withoutMarks<T extends WhiteboardObject>(o: T): T {
   const next = { ...o } as T & { dotVotes?: number };
-  delete next.dotVotes;
+  delete next.stamps;
+  if (next.type === "sticky") delete next.dotVotes;
   return next;
 }
 
@@ -330,8 +331,8 @@ function placeCopies(
       // has a numeric `points` field.
       const next: WhiteboardObject = withAuthor(
         o.type === "freehand"
-          ? { ...o, ...stamp, points: translateFlatPoints(o.points, dx, dy) }
-          : withoutDotVotes({ ...o, ...stamp }),
+          ? withoutMarks({ ...o, ...stamp, points: translateFlatPoints(o.points, dx, dy) })
+          : withoutMarks({ ...o, ...stamp }),
         options.author
       );
       own(next);
@@ -406,8 +407,8 @@ export function duplicateObjects(
     // readClipboardObjects above.
     const next: WhiteboardObject = withAuthor(
       o.type === "freehand"
-        ? { ...o, ...stamp, points: translateFlatPoints(o.points, offset, offset) }
-        : withoutDotVotes({ ...o, ...stamp }),
+        ? withoutMarks({ ...o, ...stamp, points: translateFlatPoints(o.points, offset, offset) })
+        : withoutMarks({ ...o, ...stamp }),
       author
     );
     own(next);

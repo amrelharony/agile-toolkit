@@ -44,7 +44,8 @@ import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import {
   FRAME_STICKY_CHOICES,
   NO_SELECTION_ACTIONS,
-  frameMenuOptions,
+  STAMP_ACTIONS,
+  selectionMenuOptions,
   objectMenuFacts,
   useSelectionActions,
 } from "../hooks/use-selection-actions";
@@ -338,7 +339,7 @@ export function MoreSheet({
   const allLocked = selection.length > 0 && selection.every((o) => o.locked);
   const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, {
     allLocked,
-    ...frameMenuOptions(selection),
+    ...selectionMenuOptions(selection),
   });
   const close = () => closeSheet("more");
   // Closed first, in the same update: the sheet gives focus back as it
@@ -391,6 +392,22 @@ export function MoreSheet({
     >
       {edit && (
         <>
+          {facts.stamps && (
+            <Section title="Stamp" bodyClassName="flex gap-1">
+              {STAMP_ACTIONS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={actions[id].label}
+                  aria-pressed={actions[id].pressed}
+                  onClick={run(actions[id].run)}
+                  className={cn(TILE, "flex-1 text-xl", actions[id].pressed && TILE_ON)}
+                >
+                  <span aria-hidden="true">{actions[id].glyph}</span>
+                </button>
+              ))}
+            </Section>
+          )}
           <Section title="Arrange">
             {/* One step (past the next object it overlaps) or all the way. */}
             {[

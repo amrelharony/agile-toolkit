@@ -46,7 +46,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasObjectActions } from "../../hooks/use-canvas-shortcuts";
 import {
   NO_SELECTION_ACTIONS,
-  frameMenuOptions,
+  selectionMenuOptions,
   useSelectionActions,
 } from "../../hooks/use-selection-actions";
 import { Section } from "../section";
@@ -722,7 +722,7 @@ export function PropertySections({
   });
   const menuActions = useSelectionActions(actions ?? NO_SELECTION_ACTIONS, {
     allLocked: plan.allLocked,
-    ...frameMenuOptions(selection),
+    ...selectionMenuOptions(selection),
   });
   const props: SectionRenderProps = { sel: plan.sel, onPatch, ctx: plan.ctx };
   const usableProps: SectionRenderProps = { ...props, sel: plan.usableSel };

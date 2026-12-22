@@ -2014,6 +2014,19 @@ export type WhiteboardObjectKind =
   | "mindMapNode"
   | "diagramShape";
 
+/** One person's stamps on an object (lib/whiteboard/stamps). */
+export interface StampSlot {
+  /** The emoji they have on it now; none once they took their last off. */
+  e: string[];
+  /** Which change of theirs to it this is: of two copies, the higher is the later. */
+  at: number;
+  /** Their name as they stamped it, at most 40 characters. */
+  n?: string;
+}
+
+/** An object's stamps, by the person's room id. */
+export type ObjectStamps = Record<string, StampSlot>;
+
 export interface WhiteboardObjectBase {
   id: string;
   boardId: string;
@@ -2045,6 +2058,8 @@ export interface WhiteboardObjectBase {
   createdAt: ISODateString;
   /** Optional back-reference to another tool's entity. */
   sourceRef?: { tool: string; entityId: string };
+  /** The stamps people left on it (lib/whiteboard/stamps). */
+  stamps?: ObjectStamps;
 }
 
 export interface WhiteboardSticky extends WhiteboardObjectBase {

@@ -16,7 +16,7 @@ import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import {
   NO_SELECTION_ACTIONS,
-  frameMenuOptions,
+  selectionMenuOptions,
   useSelectionActions,
 } from "../hooks/use-selection-actions";
 import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
@@ -154,7 +154,7 @@ export function SelectionActionBar() {
   const ref = useRef<HTMLDivElement>(null);
   useBottomBarFocus(ref);
   const allLocked = objects.length > 0 && objects.every((o) => o.locked);
-  const frameOptions = frameMenuOptions(objects);
+  const frameOptions = selectionMenuOptions(objects);
   const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, { allLocked, ...frameOptions });
   // Delete passes by what its user locked (lib/locked-background): with
   // only that selected it would do nothing, so it's off, and says why. A

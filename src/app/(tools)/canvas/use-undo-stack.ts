@@ -45,10 +45,11 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { onRemoteChange } from "@/lib/whiteboard/remote-changes";
 import { withLiveClock } from "./lib/widget-use";
 import { withLivePrivacy } from "@/lib/whiteboard/private-writing";
+import { withStamps } from "@/lib/whiteboard/stamps";
 import { clockOf, sameClock, timerCarry, type TimerClock } from "./lib/timer-clock";
 import {
   describeStep,
-  isClockOnlyChange,
+  isLiveChange,
   restoreStep,
   restoredVote,
   type Touch,
@@ -340,7 +341,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
           seq,
           by: c.by,
           beforeVersion: c.before ? c.before.version : -1,
-          live: isClockOnlyChange(c.before, c.after),
+          live: isLiveChange(c.before, c.after),
         });
         touches.current.set(c.id, list);
       }
@@ -604,7 +605,8 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
  * stays as they left it (lib/scoped-undo). Other boards' objects stay
  * untouched. A timer keeps the clock it has now, unless it's one of
  * `clock` (the step set its clock: restoredClock); a vote never goes back
- * a round (restoredVote); a sticky keeps its privacy (withLivePrivacy).
+ * a round (restoredVote); a sticky keeps its privacy (withLivePrivacy),
+ * and anything the stamps on it.
  * Returns the clocks it leaves those timers with, for the step's way
  * back, and what it did. `way`: whether it undoes the step (the slice is
  * from before it) or redoes it (from after).
@@ -642,7 +644,9 @@ function applyBoardStep(
       // Version-bump anchored to live-max so concurrent peer broadcasts
       // can't override the restore under LWW.
       const version = Math.max(o.version, live?.version ?? 0) + 1;
-      return { ...back, version, updatedAt: now };
+      // Stamps are no step's: they stay as they are (lib/whiteboard/stamps).
+      const kept = live ? withStamps(back, live.stamps) : back;
+      return { ...kept, version, updatedAt: now };
     },
   });
   if (done.written.length > 0 || done.removed.length > 0) {

@@ -21,7 +21,7 @@ import type { CanvasObjectActions } from "@/app/(tools)/canvas/hooks/use-canvas-
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import {
   availableGroups,
-  frameMenuOptions,
+  selectionMenuOptions,
   objectMenuFacts,
   objectMenuGroups,
   useSelectionActions,
@@ -146,13 +146,13 @@ describe("objectMenuGroups", () => {
     const frame = frameFixture({ stickyColor: "#bef264" });
     expect(objectMenuFacts([frame], false).frames).toBe(true);
     expect(objectMenuFacts([frame, stickyFixture()], false).frames).toBe(false);
-    expect(frameMenuOptions([frame])).toEqual({
+    expect(selectionMenuOptions([frame])).toEqual({
       frames: 1,
       stickyColor: "#bef264",
       frameId: frame.id,
     });
-    expect(frameMenuOptions([frame, frameFixture()])).toEqual({ frames: 2 });
-    expect(frameMenuOptions([stickyFixture()])).toEqual({ frames: 0 });
+    expect(selectionMenuOptions([frame, frameFixture()])).toEqual({ frames: 2 });
+    expect(selectionMenuOptions([stickyFixture()])).toEqual({ frames: 0 });
   });
 
   it("names a frame's Delete, and ticks its sticky colour", () => {
@@ -248,6 +248,8 @@ describe("objectMenuGroups", () => {
       timer: false,
       // One sticky and a shape: no Dot vote… (PR 15), which takes two.
       dotVote: false,
+      // Each has a box a stamp goes on.
+      stamps: true,
     });
     expect(objectMenuFacts([a, { ...a, id: "a2" }], false).dotVote).toBe(true);
     expect(objectMenuFacts([b], false).canSend).toBe(false);
