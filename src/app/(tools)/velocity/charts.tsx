@@ -294,7 +294,7 @@ interface ForecastChartProps {
 }
 
 /**
- * Completed points with the Bayesian forecast band and change points, for
+ * Completed points with the forecast band and change points, for
  * Advanced analysis. Sizes itself: it sits in a ChartFigure, not a ChartCard.
  */
 export function ForecastChart({ data, markers }: ForecastChartProps) {
@@ -304,6 +304,12 @@ export function ForecastChart({ data, markers }: ForecastChartProps) {
     </ResponsiveContainer>
   );
 }
+
+/** The band's low and high at a sprint; null where there is none. */
+const bandOf = (r: VelocityChartRow): [number, number] | null =>
+  r.band80Lower === undefined || r.band80Upper === undefined
+    ? null
+    : [r.band80Lower, r.band80Upper];
 
 function ForecastPlot({
   data,
@@ -326,24 +332,13 @@ function ForecastPlot({
       <YAxis {...axis} axisLine={false} />
       <Tooltip contentStyle={chartTheme.tooltipStyle} />
       <Legend wrapperStyle={{ paddingTop: "16px", ...chartTheme.legendStyle }} />
-      {/* The 80% band, drawn behind the lines. The lower-mask Area paints
-          the background over the upper one, so only the band shows. */}
+      {/* The 80% band, drawn behind the lines. */}
       <Area
-        dataKey="band80Upper"
-        name="80% forecast"
+        dataKey={bandOf}
+        name="80% range"
         stroke="none"
         fill={colors.cyan}
         fillOpacity={0.18}
-        connectNulls
-        isAnimationActive={false}
-      />
-      <Area
-        dataKey="band80Lower"
-        stroke="none"
-        fill={chartTheme.background}
-        fillOpacity={1}
-        legendType="none"
-        connectNulls
         isAnimationActive={false}
       />
       <Line

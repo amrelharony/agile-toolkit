@@ -23,6 +23,7 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
+import { recoverySummary, startError, statusPatch } from "@/lib/incidents/recovery";
 import type {
   IncidentCommander,
   Incident,
@@ -39,7 +40,7 @@ const nowISO = () => new Date().toISOString();
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 function mttrHours(i: Incident): number | null {
-  if (!i.resolvedAt) return null;
+  if (i.status !== "resolved" || !i.resolvedAt) return null;
   const ms = new Date(i.resolvedAt).getTime() - new Date(i.openedAt).getTime();
   if (!Number.isFinite(ms) || ms < 0) return null;
   return ms / 3_600_000;
@@ -64,6 +65,7 @@ function summarize(doc: IncidentCommander | null) {
     const m = mttrHours(i);
     if (m !== null) mttrs.push(m);
   }
+  const { all, rows } = recoverySummary(incidents, Date.now());
   return {
     exists: doc !== null,
     total: incidents.length,
@@ -71,12 +73,14 @@ function summarize(doc: IncidentCommander | null) {
     byStatus,
     bySeverity,
     avgMttrHours: mttrs.length ? round2(mttrs.reduce((a, b) => a + b, 0) / mttrs.length) : null,
+    recovery: { ...all, bySeverity: rows },
     incidents: incidents.map((i) => ({
       id: i.id,
       title: i.title,
       severity: i.severity,
       status: i.status,
       openedAt: i.openedAt,
+      mitigatedAt: i.mitigatedAt,
       resolvedAt: i.resolvedAt,
       commander: i.commander,
       scribe: i.scribe,
@@ -92,7 +96,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the incident board. Returns {exists, total, activeCount (status≠resolved), byStatus:{active,mitigated,resolved}, bySeverity:{sev1..sev4}, avgMttrHours (mean over resolved, null if none), incidents:{id,title,severity,status,openedAt,resolvedAt,commander,scribe,timelineCount}[]}.",
+    "Summarise the incident board. Returns {exists, total, activeCount (status≠resolved), byStatus:{active,mitigated,resolved}, bySeverity:{sev1..sev4}, avgMttrHours (mean start to resolved, null if none; a few long ones move it a lot, so prefer recovery), recovery {incidents, recovered, median, p90 (minutes from start to mitigated, else resolved, over the last 365 days, counting active ones as still running; null below 5, or while too many run), bySeverity [the same for each]}, incidents:{id,title,severity,status,openedAt (when it started),mitigatedAt,resolvedAt,commander,scribe,timelineCount}[]}.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {
@@ -107,6 +111,11 @@ const openParams = z.object({
   commander: z.string().max(120).optional(),
   scribe: z.string().max(120).optional(),
   description: z.string().max(4000).optional(),
+  startedAt: z
+    .string()
+    .datetime({ offset: true })
+    .optional()
+    .describe("When the trouble started, ISO date and time; default now."),
 });
 
 // ──────── tool.incident_commander.open_incident ────────
@@ -117,15 +126,21 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Open an incident (status 'active', openedAt now, empty timeline). severity is sev1..sev4. Returns {opened: true, id}.",
+    "Open an incident (status 'active', empty timeline). severity is sev1..sev4; startedAt sets when the trouble began, if before now. Returns {opened: true, id}, or {opened: false, reason: 'bad_start'} for a start still to come.",
   paramsSchema: openParams,
   handler: async (params) => {
+    if (params.startedAt && startError(params.startedAt, Date.now())) {
+      return { opened: false, reason: "bad_start" };
+    }
     const base = browserDoc() ?? emptyDoc();
     const incident = newIncident(params);
     ws().upsertIncidentCommander({ ...base, id: IC_ID, incidents: [incident, ...base.incidents] });
     return { opened: true, id: incident.id };
   },
   mcpHandler: async (params, ctx) => {
+    if (params.startedAt && startError(params.startedAt, Date.now())) {
+      return { opened: false, reason: "bad_start" };
+    }
     const base =
       (await serverGetEntity<IncidentCommander>(ctx.userId, KIND_IC, IC_ID)) ?? emptyDoc();
     const incident = newIncident(params);
@@ -151,7 +166,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Set an incident's status. Moving to 'resolved' stamps resolvedAt (now) if unset. Returns {updated: false} when the id is unknown.",
+    "Set an incident's status. 'mitigated' (users no longer affected) stamps mitigatedAt, 'resolved' stamps resolvedAt; back to 'active' reopens it and clears both. Returns {updated: false} when the id is unknown.",
   paramsSchema: statusParams,
   handler: async (params) => {
     const next = applyStatus(browserDoc(), params);
@@ -260,7 +275,7 @@ function newIncident(params: z.infer<typeof openParams>): Incident {
     title: params.title,
     severity: params.severity,
     status: "active",
-    openedAt: nowISO(),
+    openedAt: params.startedAt ? new Date(params.startedAt).toISOString() : nowISO(),
     commander: params.commander,
     scribe: params.scribe,
     description: params.description,
@@ -277,8 +292,7 @@ function applyStatus(
     ...doc,
     incidents: doc.incidents.map((i) => {
       if (i.id !== params.incidentId) return i;
-      const patch: Partial<Incident> = { status: params.status };
-      if (params.status === "resolved" && !i.resolvedAt) patch.resolvedAt = nowISO();
+      const patch: Partial<Incident> = statusPatch(i, params.status, nowISO());
       return { ...i, ...patch };
     }),
   };

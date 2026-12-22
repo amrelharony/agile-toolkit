@@ -5,7 +5,6 @@
 import { AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
 import { useChartMotion } from "@/components/charts/use-chart-motion";
-import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
 
 type SeverityKey = "critical" | "high" | "medium" | "low";
 
@@ -14,19 +13,19 @@ interface OpenVulnsChartProps {
   data: ({ date: string } & Record<SeverityKey, number>)[];
   /** Fill/stroke color per severity. */
   colors: Record<SeverityKey, string>;
-  /** CUSUM regime-shift markers. */
-  annotations: CausalAnnotationData[];
   width?: number;
   height?: number;
 }
 
-export function OpenVulnsChart({ data, colors, annotations, width, height }: OpenVulnsChartProps) {
+export function OpenVulnsChart({ data, colors, width, height }: OpenVulnsChartProps) {
   const chartMotion = useChartMotion();
   return (
     <AreaChart
       width={width}
       height={height}
       data={data}
+      // The card has a summary and a table, so the plot is hidden from screen readers.
+      accessibilityLayer={false}
       margin={{ top: 10, right: 16, left: 0, bottom: 0 }}
     >
       <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.gridColor} vertical={false} />
@@ -46,7 +45,7 @@ export function OpenVulnsChart({ data, colors, annotations, width, height }: Ope
       <Legend wrapperStyle={chartTheme.legendStyle} />
       <Area
         {...chartMotion}
-        type="monotone"
+        type="stepAfter"
         dataKey="critical"
         stackId="1"
         stroke={colors.critical}
@@ -56,7 +55,7 @@ export function OpenVulnsChart({ data, colors, annotations, width, height }: Ope
       />
       <Area
         {...chartMotion}
-        type="monotone"
+        type="stepAfter"
         dataKey="high"
         stackId="1"
         stroke={colors.high}
@@ -66,7 +65,7 @@ export function OpenVulnsChart({ data, colors, annotations, width, height }: Ope
       />
       <Area
         {...chartMotion}
-        type="monotone"
+        type="stepAfter"
         dataKey="medium"
         stackId="1"
         stroke={colors.medium}
@@ -76,7 +75,7 @@ export function OpenVulnsChart({ data, colors, annotations, width, height }: Ope
       />
       <Area
         {...chartMotion}
-        type="monotone"
+        type="stepAfter"
         dataKey="low"
         stackId="1"
         stroke={colors.low}
@@ -84,9 +83,6 @@ export function OpenVulnsChart({ data, colors, annotations, width, height }: Ope
         fillOpacity={0.45}
         name="Low"
       />
-      {annotations.map((cp, i) => (
-        <CausalLine key={`cusum-${i}`} annotation={cp} />
-      ))}
     </AreaChart>
   );
 }
