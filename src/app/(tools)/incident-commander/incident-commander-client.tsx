@@ -46,7 +46,7 @@ import {
   SEVERITY_MATRIX,
   STATUS_BADGE_CLASS,
 } from "./constants";
-import { mttrHours, nowIso } from "./helpers";
+import { mttrHours, nowIso, statusEntryText } from "./helpers";
 import { useIncidentCommander } from "./use-incident-commander";
 import { ActiveIncidentCard } from "./components/active-incident-card";
 
@@ -123,6 +123,16 @@ export function IncidentCommanderClient() {
         if (i.id !== id) return i;
         const patch: Partial<Incident> = { status };
         if (status === "resolved" && !i.resolvedAt) patch.resolvedAt = nowIso();
+        // A change goes on the timeline, under the commander who declares it.
+        if (i.status !== status) {
+          const entry: TimelineEntry = {
+            id: crypto.randomUUID(),
+            ts: nowIso(),
+            author: i.commander ?? "anonymous",
+            text: statusEntryText(status),
+          };
+          patch.timeline = [...i.timeline, entry];
+        }
         return { ...i, ...patch };
       }),
     }));

@@ -16,7 +16,7 @@ import { Plus, Trash2, Siren, Clock, CheckCircle2 } from "lucide-react";
 import { CopyButton } from "@/components/ui/copy-button";
 import type { Incident, IncidentStatus } from "../types";
 import { SEVERITY_BADGE_CLASS, SEVERITY_LABEL, STATUS_BADGE_CLASS } from "../constants";
-import { formatDuration } from "../helpers";
+import { formatDuration, nextUpdateLine } from "../helpers";
 
 export function ActiveIncidentCard({
   incident,
@@ -77,7 +77,7 @@ export function ActiveIncidentCard({
     `Incident commander: ${incident.commander ?? "TBD"}.\n` +
     `Scribe: ${incident.scribe ?? "TBD"}.\n` +
     `Status: ${incident.status}.\n\n` +
-    `We will follow up with another update within 30 minutes or sooner if status changes.`;
+    nextUpdateLine(incident);
 
   const submitEntry = () => {
     if (!entryText.trim()) return;
