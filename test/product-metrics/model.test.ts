@@ -136,6 +136,18 @@ describe("readings", () => {
     expect(changeText(two(0.3, 0.3))).toBe("no change");
   });
 
+  it("keeps the change to the readings' own decimals beside a large value (CALC-09)", () => {
+    const two = (a: number, b: number, over: Partial<ProductMetric> = {}) =>
+      metric({ readings: [r("2026-11-01", a), r("2026-11-08", b)], ...over });
+    // 12345.68 − 12345.67 is 0.010000000001673 in floating point.
+    expect(metricChange(two(12345.67, 12345.68))).toEqual({ delta: 0.01, better: true });
+    expect(changeText(two(12345.67, 12345.68))).toBe("up 0.01");
+    expect(metricChange(two(250000.05, 250000.07))?.delta).toBe(0.02);
+    expect(metricChange(two(250000.07, 250000.05))).toEqual({ delta: -0.02, better: false });
+    // A reading written with an exponent keeps its places.
+    expect(metricChange(two(1e-9, 3e-9))?.delta).toBe(2e-9);
+  });
+
   it("is stale with no reading in 30 days", () => {
     expect(isStale(metric(), TODAY)).toBe(true);
     expect(isStale(metric({ readings: [r("2026-10-22", 1)] }), TODAY)).toBe(false);

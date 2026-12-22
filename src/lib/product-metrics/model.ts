@@ -156,14 +156,22 @@ export function readingOn(m: Pick<ProductMetric, "readings">, date: string): Met
   return sortedReadings(m).find((r) => r.date === date) ?? null;
 }
 
+/** The decimal places a number is written with: 12345.67 is 2, 0.004 is 3, 1e-9 is 9. */
+function decimals(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  const [digits, exponent = "0"] = String(Math.abs(n)).split("e");
+  return Math.max(0, (digits.split(".")[1] ?? "").length - Number(exponent));
+}
+
 /**
- * `latest − before` without floating-point noise (0.3 − 0.1 reads 0.2),
- * but never rounded away: a rate kept as a fraction moves by thousandths.
+ * `latest − before` to the readings' own decimal places, which drops
+ * floating-point noise (0.3 − 0.1 reads 0.2, 12345.68 − 12345.67 reads
+ * 0.01) and never rounds a real change away: a rate kept as a fraction
+ * moves by thousandths.
  */
 function difference(latest: number, before: number): number {
-  const d = latest - before;
-  const scale = Math.max(Math.abs(latest), Math.abs(before));
-  return Math.abs(d) <= scale * 1e-12 ? 0 : Number(d.toPrecision(12));
+  const places = Math.min(100, Math.max(decimals(latest), decimals(before)));
+  return Number((latest - before).toFixed(places)) || 0;
 }
 
 export interface MetricChange {
