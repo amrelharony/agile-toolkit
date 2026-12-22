@@ -248,7 +248,15 @@ function ObjectRendererImpl({
       );
 
     case "image":
-      return <ImageObject object={o} selected={selected} onPointerDown={onPointerDown} />;
+      return (
+        <ImageObject
+          object={o}
+          selected={selected}
+          cropping={editing ?? false}
+          onPointerDown={onPointerDown}
+          onDoubleClick={() => onDoubleClick?.(o.id)}
+        />
+      );
 
     case "embed":
       return <EmbedObject object={o} selected={selected} onPointerDown={onPointerDown} />;

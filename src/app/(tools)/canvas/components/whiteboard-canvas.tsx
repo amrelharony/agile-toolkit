@@ -219,6 +219,8 @@ import { selectionFrame } from "../lib/selection-box";
 import type { LineEnd } from "../lib/line-ends";
 import { bendCursor, connectorPath } from "../lib/connector-bend";
 import { withStuckEnds } from "../lib/stuck-ends";
+import { takesCrop } from "@/lib/whiteboard/image-crop";
+import { CROP_UNREADABLE_NOTE, ImageCropper } from "./image-cropper";
 import { keepingStamps, type StampEmoji } from "@/lib/whiteboard/stamps";
 import { useStamps } from "../hooks/use-stamps";
 import { isLine, stuckEnd } from "@/lib/whiteboard/stuck-line";
@@ -997,6 +999,27 @@ export function WhiteboardCanvas({
     editingObjectId !== onlySelected.id
       ? connectorPath(onlySelected, objectsById)
       : null;
+  // The picture whose crop is open: its edit, so its bar and the board's
+  // edit bar step aside as for one, and its handles do too. A teammate's
+  // lock or delete closes it, and so do the slides.
+  const cropping = useMemo(() => {
+    const one = editingObjectId === null ? undefined : objectsById.get(editingObjectId);
+    return one && !readOnly && presentationFrameIndex === null && takesCrop(one) ? one : null;
+  }, [editingObjectId, objectsById, readOnly, presentationFrameIndex]);
+  const croppedRef = useRef<string | null>(null);
+  useEffect(() => {
+    const was = croppedRef.current;
+    croppedRef.current = cropping?.id ?? null;
+    if (was === null || cropping) return;
+    if (useCanvasStore.getState().editingObjectId === was) setEditingId(null);
+  }, [cropping, setEditingId]);
+  const closeCrop = useCallback(() => {
+    if (useCanvasStore.getState().editingObjectId === croppedRef.current) setEditingId(null);
+  }, [setEditingId]);
+  const cropUnreadable = useCallback(() => {
+    closeCrop();
+    sayBoardNote(CROP_UNREADABLE_NOTE);
+  }, [closeCrop]);
   const boxSelected =
     !lineSelected && selection.some((id) => objectsById.get(id)?.type !== "connector");
   // The stage's chrome (top bars, tag row, tool rail) paints over the
@@ -2926,7 +2949,11 @@ export function WhiteboardCanvas({
   // place while an object's text is edited. Done ends the edit as a tap
   // outside does: the editor loses focus, and every editor commits then.
   const editBarShown =
-    compactBoard && editingObjectId !== null && !readOnly && presentationFrameIndex === null;
+    compactBoard &&
+    editingObjectId !== null &&
+    !cropping &&
+    !readOnly &&
+    presentationFrameIndex === null;
   const typedIn = editingObjectId ? objectsById.get(editingObjectId) : undefined;
   const formatting =
     !compactBoard &&
@@ -2935,6 +2962,10 @@ export function WhiteboardCanvas({
     (typedIn?.type === "sticky" || typedIn?.type === "text")
       ? typedIn
       : null;
+  const onCropPicture = useCallback(
+    (id: string, patch: Partial<WhiteboardObject>) => patchStyles([{ id, patch }]),
+    [patchStyles]
+  );
   const finishEdit = useCallback(() => {
     const active = document.activeElement;
     if (active instanceof HTMLElement && isTextEntryTarget(active)) active.blur();
@@ -3500,6 +3531,7 @@ export function WhiteboardCanvas({
         boxSelected &&
         tool === "select" &&
         !editChromeAside &&
+        !cropping &&
         !typingInTextBox && (
           <SelectionHandles
             bbox={selectionBbox}
@@ -3756,7 +3788,20 @@ export function WhiteboardCanvas({
           onPlaced={onEditBarPlaced}
         />
       ) : (
-        <BoardStatusSlot status={boardStatus} onAction={onStatusAction} />
+        !cropping && <BoardStatusSlot status={boardStatus} onAction={onStatusAction} />
+      )}
+      {cropping && (
+        <ImageCropper
+          key={cropping.id}
+          image={cropping}
+          camera={camera}
+          size={size}
+          isCoarse={inputClass.isCoarse}
+          chromeInsets={chromeInsets}
+          onCrop={onCropPicture}
+          onClose={closeCrop}
+          onUnreadable={cropUnreadable}
+        />
       )}
       {/* Holds a touch keyboard up as an editor opens (use-edit-on-touch). */}
       {!readOnly && <KeyboardProxy />}

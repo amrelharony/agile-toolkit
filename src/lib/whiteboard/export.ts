@@ -10,6 +10,7 @@
  */
 
 import { toCanvas } from "html-to-image";
+import { cropWindow, isImageCrop } from "./image-crop";
 import { stampsLine } from "./stamps";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
 import { BLANK_IMAGE } from "@/lib/utils/export-skip";
@@ -588,6 +589,13 @@ function opaqueSvgForObject(
       // out of the attribute and execute arbitrary SVG/HTML when the exported
       // file is opened in a browser. We also reject javascript:/vbscript: URIs
       // outright — they have no legitimate use in our image src.
+      if (o.crop && isImageCrop(o.crop)) {
+        // The part shown, as a window on the whole picture: the inner svg
+        // is as wide as the picture's own shape, and clips to the part.
+        const { crop } = o;
+        const win = cropWindow(crop, o.w, o.h);
+        return `<svg x="${x + win.x}" y="${y + win.y}" width="${win.w}" height="${win.h}" viewBox="${crop.x * crop.r} ${crop.y} ${crop.w * crop.r} ${crop.h}" preserveAspectRatio="none" overflow="hidden"><image x="0" y="0" width="${crop.r}" height="1" href="${escapeAttr(sanitizeUrl(o.src))}" preserveAspectRatio="none" /></svg>`;
+      }
       return `<image x="${x}" y="${y}" width="${o.w}" height="${o.h}" href="${escapeAttr(sanitizeUrl(o.src))}" preserveAspectRatio="${o.fit === "cover" ? "xMidYMid slice" : "xMidYMid meet"}" />`;
     case "frame":
       return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${c.line}" stroke-dasharray="4 4" rx="8" />

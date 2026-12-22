@@ -110,6 +110,8 @@ export const BOARD_Z = {
   rotationStem: 12,
   /** Resize and rotation handles. */
   handles: 13,
+  /** A picture being cropped (image-cropper): over the board and what's on it. */
+  imageCrop: 13,
   /** "Lasso full" note at the lasso's end. */
   lassoFullNote: 13,
   /**

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import { Ellipsis, GitBranchPlus, Palette, Pencil, type LucideIcon } from "lucide-react";
+import { Crop, Ellipsis, GitBranchPlus, Palette, Pencil, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { useDotVoting } from "@/lib/whiteboard/dot-vote-store";
@@ -11,6 +11,7 @@ import {
   keepBoardFocus,
   rovingToolbarKeyDown,
 } from "@/lib/whiteboard/keyboard";
+import { takesCrop } from "@/lib/whiteboard/image-crop";
 import { useCanvasStore } from "../use-canvas-store";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
@@ -43,6 +44,16 @@ export function selectionBarSlots(objects: readonly WhiteboardObject[]): Selecti
 /** Whether Edit can open `objects`' inline editor: one unlocked object with text. */
 export function canEditSelection(objects: readonly WhiteboardObject[]): boolean {
   return objects.length === 1 && isInlineEditable(objects[0]) && !objects[0].locked;
+}
+
+/** What the Edit slot does to `objects`: opens the text, or a picture's crop, which it's named for. */
+function editSlot(objects: readonly WhiteboardObject[]) {
+  if (objects.length === 1 && objects[0].type === "image") {
+    const on = takesCrop(objects[0]);
+    return { label: "Crop", icon: Crop, on, title: on ? "Crop the picture" : "Unlock to crop" };
+  }
+  const on = canEditSelection(objects);
+  return { label: "Edit", icon: Pencil, on, title: on ? "Edit text" : "Nothing to edit here" };
 }
 
 /**
@@ -202,20 +213,22 @@ export function SelectionActionBar() {
                 onClick={() => toggle("style")}
               />
             );
-          case "edit":
+          case "edit": {
+            const editing = editSlot(objects);
             return (
               <Slot
                 key={slot}
-                label="Edit"
-                icon={Pencil}
+                label={editing.label}
+                icon={editing.icon}
                 className={SELECTION_SLOT_SHOW.edit}
-                disabled={!canEditSelection(objects)}
-                title={canEditSelection(objects) ? "Edit text" : "Nothing to edit here"}
+                disabled={!editing.on}
+                title={editing.title}
                 onClick={() => {
                   if (one) edit.editObject(one.id);
                 }}
               />
             );
+          }
           case "duplicate":
             return (
               <Slot

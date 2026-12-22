@@ -19,6 +19,7 @@
 
 import type { WhiteboardObject, WhiteboardObjectKind } from "@/lib/stores/workspace-types";
 import { hasControlOrBidi } from "@/lib/realtime/sanitize";
+import { isImageCrop } from "./image-crop";
 import { MAX_STAMP_PEOPLE, MAX_STAMPS_EACH } from "./stamps";
 
 /** Whitelist of valid WhiteboardObjectKind values. Hostile peers can
@@ -491,6 +492,7 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
       if (!optStr(r.alt, MAX_TITLE_LEN)) return false;
       if (r.fit !== undefined && r.fit !== "cover" && r.fit !== "contain") return false;
       if (!optNum(r.opacity, 0.1, 1)) return false;
+      if (r.crop !== undefined && !isImageCrop(r.crop)) return false;
       if (r.type === "embed") {
         // Embed kind must be a known value (used to route iframe normalisation).
         if (

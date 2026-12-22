@@ -146,6 +146,8 @@ export interface CanvasObjectActions {
    * of it has it (lib/whiteboard/stamps). No key, and no undo step.
    */
   stamp?: (emoji: StampEmoji) => void;
+  /** Opens the crop of the one picture selected (image-cropper). Enter's, as its edit. */
+  crop?: () => void;
   /**
    * The selected frames' rows (hooks/use-frame-actions): what they hold
    * as a grid that fits each, selected, deleted with them, and the colour
@@ -1149,6 +1151,10 @@ export function useCanvasShortcuts(params: {
       importImages: (files, at) => editsRef.current?.importImages?.(files, at),
       tidyUp: () => editsRef.current?.tidyUp?.(),
       stamp: (emoji) => editsRef.current?.stamp?.(emoji),
+      crop: () => {
+        const { selection: ids } = useCanvasStore.getState();
+        if (ids.length === 1) editsRef.current?.editObject(ids[0]);
+      },
       tidyContents: () => editsRef.current?.frames?.tidyContents(),
       selectContents: () => editsRef.current?.frames?.selectContents(),
       deleteWithContents: () => editsRef.current?.frames?.deleteWithContents(),

@@ -8,6 +8,7 @@ import {
   ClipboardPaste,
   Copy,
   CopyPlus,
+  Crop,
   Download,
   ExternalLink,
   FileCode,
@@ -39,6 +40,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { ariaKeyShortcuts, shortcutLabel } from "@/lib/whiteboard/keyboard";
 import type { Vec2 } from "@/lib/geometry/bbox";
 import { takesPin } from "@/lib/whiteboard/comment-pin";
+import { takesCrop } from "@/lib/whiteboard/image-crop";
 import { STAMPS, hasStamp, takesStamps, type StampEmoji } from "@/lib/whiteboard/stamps";
 import { canvasAuthorInPublic } from "../lib/canvas-author";
 import { objectLink } from "../lib/object-link";
@@ -95,6 +97,7 @@ export type SelectionActionId =
   | "zoomToSelection"
   | "sendTo"
   | "comment"
+  | "crop"
   | "exportPng"
   | "exportPdf"
   | "exportSvg"
@@ -173,6 +176,8 @@ export interface ObjectMenuFacts {
   dotVote?: boolean;
   /** Something a stamp goes on: the row of six, for an editor. */
   stamps?: boolean;
+  /** One unlocked picture: Crop, for an editor. */
+  crop?: boolean;
 }
 
 /** The menu's facts for `selected`, the selected objects. */
@@ -195,6 +200,7 @@ export function objectMenuFacts(
       selected.filter((o) => o.type === "sticky").length >= 2 ||
       (selected.length > 0 && selected.every(isHoldingFrame)),
     stamps: !readOnly && selected.some(takesStamps),
+    crop: !readOnly && selected.length === 1 && takesCrop(selected[0]),
   };
 }
 
@@ -215,7 +221,7 @@ const STICKY_COLOUR = { label: "New sticky colour", icon: StickyNote };
  * to header (the board's session timer), which the board offers only its
  * facilitators, a viewer co-facilitator too: a lock doesn't stop it, and
  * it changes nothing on the board. Two stickies or more, or frames, get
- * Dot vote… the same way.
+ * Dot vote… the same way. One picture gets Crop.
  */
 export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
   const link: ObjectMenuGroup[] = f.hasLink ? [{ id: "link", ids: ["openLink"] }] : [];
@@ -248,6 +254,7 @@ export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
       id: "clipboard",
       ids: f.allLocked ? ["copy", "paste", "duplicate"] : ["cut", "copy", "paste", "duplicate"],
     },
+    ...(f.crop ? [{ id: "crop", ids: ["crop"] as SelectionActionId[] }] : []),
     ...comment,
     { id: "style", ids: f.allLocked ? ["copyStyle"] : ["copyStyle", "pasteStyle"] },
     ...(grouping.length > 0 ? [{ id: "group", ids: grouping }] : []),
@@ -436,6 +443,7 @@ export function useSelectionActions(
       ),
       sendTo: make("sendTo", "Send to…", Send, actions.sendTo),
       comment: make("comment", "Comment", MessageCircle, actions.comment),
+      crop: make("crop", "Crop", Crop, actions.crop, "Enter"),
       exportPng: make(
         "exportPng",
         "PNG image",

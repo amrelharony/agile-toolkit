@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, type RefObject, type MutableRefObject } from "react";
 import { buildSpatialIndex, type SpatialIndex } from "@/lib/whiteboard/snap";
+import { takesCrop } from "@/lib/whiteboard/image-crop";
 import { claimNextZ } from "@/lib/whiteboard/z-order";
 import { withBranches } from "@/lib/whiteboard/mind-map-layout";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
@@ -41,7 +42,7 @@ import { clockOf } from "../lib/timer-clock";
 import { TEXT_HEIGHT_STEP, askTextHeight, changesTextHeight } from "../lib/text-height";
 import { alignedX } from "../lib/text-width";
 import type { CanvasUndoEffect, ClockSet, UndoToken } from "../use-undo-stack";
-import { isInlineEditable } from "./use-contextual-shortcuts";
+import { isInlineEditable, openCrop } from "./use-contextual-shortcuts";
 import { useBoardChromeStore } from "./use-board-chrome-store";
 import { useStableCallbacks } from "./use-stable-callbacks";
 import {
@@ -618,6 +619,13 @@ export function useObjectInteractions(params: {
         sayBoardNote(HIDDEN_EDIT_NOTE);
         return;
       }
+      if (takesCrop(obj)) {
+        setDrag(null);
+        setMarquee(null);
+        openCrop(id);
+        if (!(selection.length === 1 && selection[0] === id)) setSelection([id]);
+        return;
+      }
       // A card's title and a frame's name open too. A table opens the
       // cell under a touch double-tap's board point; a mouse's
       // double-click reaches its cells directly (TableObject).
@@ -682,11 +690,14 @@ export function useObjectInteractions(params: {
     (id: string): boolean => {
       if (readOnly) return false;
       const obj = objectsById.get(id);
-      if (!obj || obj.locked || !isInlineEditable(obj)) return false;
+      if (!obj || obj.locked) return false;
+      const crops = takesCrop(obj);
+      if (!crops && !isInlineEditable(obj)) return false;
       setDrag(null);
       setMarquee(null);
       useCanvasStore.getState().setEditPoint(null);
-      setEditingObjectId(id);
+      if (crops) openCrop(id);
+      else setEditingObjectId(id);
       if (!(selection.length === 1 && selection[0] === id)) setSelection([id]);
       return true;
     },

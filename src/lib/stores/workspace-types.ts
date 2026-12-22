@@ -2187,11 +2187,28 @@ export interface WhiteboardFreehand extends WhiteboardObjectBase {
   opacity?: number;
 }
 
+/** The part of a picture an image shows (lib/whiteboard/image-crop). */
+export interface ImageCrop {
+  /** Its left, top, width and height, 0 to 1 of the whole picture's. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** The whole picture's own width over its height. */
+  r: number;
+}
+
 export interface WhiteboardImage extends WhiteboardObjectBase {
   type: "image";
   src: string;
   alt?: string;
   fit?: "cover" | "contain";
+  /**
+   * The part of the picture shown, its shape kept whatever `fit` says
+   * (unset: all of it). A client from before it draws all of the picture
+   * in the same box.
+   */
+  crop?: ImageCrop;
   /** How opaque it is, 0.1 to 1 (unset: 1). */
   opacity?: number;
 }

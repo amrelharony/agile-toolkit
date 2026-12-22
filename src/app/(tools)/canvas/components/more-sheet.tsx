@@ -442,6 +442,15 @@ export function MoreSheet({
               onClick={run(actions.pasteStyle.run)}
             />
           </Section>
+          {facts.crop && (
+            <Section title="Picture">
+              <Tile
+                label={actions.crop.label}
+                icon={actions.crop.icon}
+                onClick={run(actions.crop.run)}
+              />
+            </Section>
+          )}
           <Section title="View">
             {hasLink && (
               <Tile
