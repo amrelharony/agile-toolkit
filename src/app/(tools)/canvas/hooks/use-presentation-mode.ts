@@ -46,7 +46,8 @@ export function usePresentationMode(params: {
   const { presentationFrameIndex, orderedFrames, size, setCamera, setPresentationFrameIndex } =
     params;
 
-  const presenting = presentationFrameIndex !== null;
+  // A board with no frames says so where it stands (presentation-mode).
+  const presenting = presentationFrameIndex !== null && orderedFrames.length > 0;
   const coarse = useMediaQuery("(pointer: coarse)");
   usePresentFullScreen(presenting, () => setPresentationFrameIndex(null));
 

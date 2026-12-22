@@ -152,6 +152,8 @@ interface PresentationModeProps {
   index: number;
   /** The frame's box on screen, the viewport's px: the rest of the board is shaded. */
   slide?: Rect;
+  /** With no frame to present, arms the Frame tool; none for a viewer. */
+  onDrawFrame?: () => void;
   onPrev: () => void;
   onNext: () => void;
   onExit: () => void;
@@ -235,6 +237,7 @@ function PresentationModeImpl({
   frames,
   index,
   slide,
+  onDrawFrame,
   onPrev,
   onNext,
   onExit,
@@ -308,16 +311,27 @@ function PresentationModeImpl({
           <PlayCircle className="w-10 h-10 text-accent mx-auto mb-3" />
           <h3 className="text-text font-semibold mb-2">No frames to present</h3>
           <p className="text-sm text-sub mb-4">
-            Create frames around the content you want to walk through, then re-enter presentation
-            mode.
+            Each frame is a slide. Draw one round each part of the board you want to walk through,
+            then press Present again.
           </p>
-          <button
-            type="button"
-            onClick={onExit}
-            className="min-touch-coarse bg-accent text-bg font-medium px-4 py-1.5 rounded text-sm hover:bg-accent/80"
-          >
-            Exit
-          </button>
+          <div className="flex justify-center gap-2">
+            <button
+              type="button"
+              onClick={onExit}
+              className="min-touch-coarse rounded border border-border px-4 py-1.5 text-sm text-text hover:bg-surface-deep"
+            >
+              {onDrawFrame ? "Not now" : "Close"}
+            </button>
+            {onDrawFrame && (
+              <button
+                type="button"
+                onClick={onDrawFrame}
+                className="min-touch-coarse rounded bg-accent px-4 py-1.5 text-sm font-medium text-bg hover:bg-accent/80"
+              >
+                Draw a frame
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );

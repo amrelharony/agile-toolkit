@@ -8,6 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { startingFrame } from "../lib/starting-frame";
 import { useCanvasStore } from "../use-canvas-store";
 import { useAiPanel } from "../hooks/use-ai-panel";
 import type { BoardAction } from "../hooks/use-board-actions";
@@ -121,10 +122,10 @@ export function SessionBar({
       )}
       <button
         type="button"
-        onClick={() => setPresentationFrameIndex(0)}
+        onClick={() => setPresentationFrameIndex(startingFrame())}
         onMouseDown={keepBoardFocus}
         aria-label="Present"
-        title="Present the board's frames, one by one"
+        title="Present the board's frames, one by one, from the one selected"
         className={cn(BAR_BUTTON, "px-2.5")}
         {...{ [PRESENT_BUTTON_ATTR]: "" }}
       >

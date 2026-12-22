@@ -31,6 +31,7 @@ import { FavoriteButton } from "@/components/tool-frame/favorite-button";
 import { PresentButton } from "@/components/presentation/presentation-mode";
 import { SavedChip } from "@/components/data/saved-chip";
 import { ToolHistoryDrawer } from "@/components/history/tool-history-drawer";
+import { startingFrame } from "../lib/starting-frame";
 import { useCanvasStore } from "../use-canvas-store";
 import { useBoardManagement } from "../hooks/use-board-management";
 import {
@@ -205,9 +206,7 @@ export function BoardMenuSheet({
   // the board's keys are worth listing, as a finger has none.
   const finePointer = useMediaQuery("(pointer: fine)");
 
-  const frames = objects.filter(
-    (o): o is Extract<WhiteboardObject, { type: "frame" }> => o.type === "frame"
-  );
+  const frames = objects.filter((o) => o.type === "frame").length;
   const threads = comments.filter((t) => !t.resolved);
 
   /** Runs `fn` with the sheet closed, so what it opens or shows is in view. */
@@ -399,23 +398,14 @@ export function BoardMenuSheet({
           <Row
             icon={PlayCircle}
             label="Present frames"
-            disabled={frames.length === 0}
-            onClick={then(() => setPresentationFrameIndex(0))}
+            disabled={frames === 0}
+            onClick={then(() => setPresentationFrameIndex(startingFrame()))}
           />
-          {frames.length > 0 && (
-            <Disclosure icon={Frame} label={`Frames (${frames.length})`}>
-              {frames.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className={ROW}
-                  onClick={then(() => view?.fitRect({ x: f.x, y: f.y, w: f.w, h: f.h }, 0.1))}
-                >
-                  <span className="min-w-0 flex-1 truncate">{f.label || "Untitled frame"}</span>
-                </button>
-              ))}
-            </Disclosure>
-          )}
+          <Row
+            icon={Frame}
+            label={frames > 0 ? `Frames (${frames})…` : "Frames…"}
+            onClick={then(() => useBoardChromeStore.getState().openSheet("frames"))}
+          />
           {threads.length > 0 && (
             <Disclosure icon={MessageCircle} label={`Comments (${threads.length})`}>
               {threads.map((t) => (

@@ -4,7 +4,7 @@ import { create } from "zustand";
 
 /**
  * The board's sheets and panels, one open at a time: the AI insights, a
- * comment thread, a card's details, Activity, and the Share, Import and
+ * comment thread, a card's details, Activity, the Frames list, and the Share, Import and
  * Templates dialogs; many stickies at once (many-stickies-dialog); and a compact board's own sheets, opened from its
  * top bar: its Boards, the People on it and its Board menu, from its
  * thumb dock: Tools, the Pen's colour and width and the Sticky's colour, and from its selection
@@ -22,6 +22,7 @@ export type BoardSheetId =
   | "comments"
   | "cardDetail"
   | "activity"
+  | "frames"
   | "share"
   | "import"
   | "templates"

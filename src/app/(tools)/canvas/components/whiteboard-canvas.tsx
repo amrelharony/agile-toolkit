@@ -3710,6 +3710,14 @@ export function WhiteboardCanvas({
               ? screenBox(orderedFrames[presentationFrameIndex], camera)
               : undefined
           }
+          onDrawFrame={
+            readOnly
+              ? undefined
+              : () => {
+                  setPresentationFrameIndex(null);
+                  setTool("frame");
+                }
+          }
           onPrev={() => setPresentationFrameIndex(Math.max(0, presentationFrameIndex - 1))}
           onNext={() =>
             setPresentationFrameIndex(

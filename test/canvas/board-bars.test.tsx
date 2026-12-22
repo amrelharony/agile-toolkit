@@ -296,7 +296,8 @@ describe("View, Help and Amr", () => {
     act(() => useCanvasStore.getState().setSnapToGrid(false));
     render(<ViewMenu editor />);
     const menu = openMenu("View");
-    expect(rows(menu).slice(0, 4)).toEqual([
+    expect(rows(menu).slice(0, 5)).toEqual([
+      "Frames…",
       "Snap to grid",
       "Snap to objects",
       "Minimap",
@@ -326,7 +327,15 @@ describe("View, Help and Amr", () => {
 
   it("View has no snapping for someone who can't edit", () => {
     render(<ViewMenu editor={false} />);
-    expect(rows(openMenu("View"))[0]).toBe("Minimap");
+    expect(rows(openMenu("View")).slice(0, 2)).toEqual(["Frames…", "Minimap"]);
+  });
+
+  it("View lists the board's frames", async () => {
+    render(<ViewMenu editor />);
+    openMenu("View");
+    await pickRow("Frames…");
+    expect(useBoardChromeStore.getState().sheet).toBe("frames");
+    act(() => useBoardChromeStore.getState().closeSheet());
   });
 
   it("Help opens how it works, the shortcuts and the next step, and stars the tool", async () => {

@@ -32,7 +32,8 @@ interface Drawn {
 
 const drawnCache = new WeakMap<readonly WhiteboardObject[], Drawn | null>();
 
-function drawObject(o: WhiteboardObject, i: number): ReactElement | null {
+/** One object as its plain box. */
+export function drawObject(o: WhiteboardObject, i: number): ReactElement | null {
   const key = `${o.id}-${i}`;
   switch (o.type) {
     case "frame":

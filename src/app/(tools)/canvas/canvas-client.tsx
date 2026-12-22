@@ -9,6 +9,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { LayoutTemplate, FileInput, Sparkles } from "lucide-react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -116,6 +117,9 @@ const EMPTY_CARD_ROOM =
  *   - `viewer`   : pure read-only
  */
 type CanvasMode = "editor" | "commenter" | "viewer";
+
+// Its sortable list comes with it, when it opens.
+const FramesPanel = dynamic(() => import("./components/frames-panel"), { ssr: false });
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -895,6 +899,9 @@ export function CanvasClient() {
           )}
           {panels.activity && activeBoardId && (
             <ActivityStream boardId={activeBoardId} onClose={() => closePanel("activity")} />
+          )}
+          {sheet === "frames" && activeBoardId && (
+            <FramesPanel objects={objects} onClose={() => closeSheet("frames")} />
           )}
           {/* A compact board's own sheets, from its top bar, and a wider one's Help panels and People. */}
           {sheet === "boards" && <BoardsSheet open onClose={() => closeSheet("boards")} />}

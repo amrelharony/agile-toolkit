@@ -1,0 +1,162 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+
+const api = vi.hoisted(() => ({
+  edit: null as { patchStyles: ReturnType<typeof vi.fn> } | null,
+  view: { fitRect: vi.fn() },
+}));
+vi.mock("@/app/(tools)/canvas/hooks/use-canvas-shortcuts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/(tools)/canvas/hooks/use-canvas-shortcuts")>()),
+  useOpenCanvasActions: () => api.edit,
+  useBoardViewApi: () => api.view,
+}));
+
+import FramesPanel from "@/app/(tools)/canvas/components/frames-panel";
+import { startingFrame } from "@/app/(tools)/canvas/lib/starting-frame";
+import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { frameFixture, stickyFixture } from "./object-fixtures";
+
+const BOARD = "board-frames";
+const frame = (id: string, label: string, x: number) =>
+  frameFixture({ id, boardId: BOARD, label, x, y: 0, w: 300, h: 200, z: 1 });
+const intro = frame("f1", "Intro", 0);
+const plan = frame("f2", "Plan", 400);
+const close = frame("f3", "Close", 800);
+const sticky = stickyFixture({ id: "s1", boardId: BOARD, x: 450, y: 50, w: 80, h: 80, z: 5 });
+const objects: WhiteboardObject[] = [close, plan, intro, sticky];
+
+const onClose = vi.fn();
+const panel = (list = objects) => render(<FramesPanel objects={list} onClose={onClose} />);
+const names = () =>
+  within(screen.getByRole("list", { name: /^Frames, in the order/ }))
+    .getAllByRole("button", { name: /^Present from/ })
+    .map((b) => b.getAttribute("aria-label")!.replace("Present from ", ""));
+async function pick(row: string, item: string) {
+  const button = screen.getByRole("button", { name: `More for ${row}` });
+  button.focus();
+  fireEvent.keyDown(button, { key: "Enter" });
+  await act(async () => {
+    fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+  });
+  await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+}
+
+beforeEach(() => {
+  api.edit = { patchStyles: vi.fn() };
+  api.view.fitRect.mockClear();
+  onClose.mockClear();
+  useCanvasStore.setState({
+    activeBoardId: BOARD,
+    selection: [],
+    presentationFrameIndex: null,
+    tool: "select",
+  });
+  useWorkspaceStore.setState({ whiteboardObjects: objects });
+});
+afterEach(cleanup);
+
+describe("the Frames panel", () => {
+  it("lists the frames in Present's order, with what each holds", () => {
+    panel();
+    expect(names()).toEqual(["Intro", "Plan", "Close"]);
+    expect(screen.getByTitle("Go to Plan")).toHaveTextContent("1 object");
+    expect(screen.getByTitle("Go to Intro")).toHaveTextContent("Empty");
+  });
+
+  it("goes to a frame, and stays open", () => {
+    panel();
+    fireEvent.click(screen.getByTitle("Go to Plan"));
+    expect(api.view.fitRect).toHaveBeenCalledWith({ x: 400, y: 0, w: 300, h: 200 }, 0.1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("presents from a row, or from the start", () => {
+    panel();
+    fireEvent.click(screen.getByRole("button", { name: "Present from Close" }));
+    expect(useCanvasStore.getState().presentationFrameIndex).toBe(2);
+    expect(onClose).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Present from the start" }));
+    expect(useCanvasStore.getState().presentationFrameIndex).toBe(0);
+  });
+
+  it("moves a frame with the arrow keys on its grip, saying where it went", () => {
+    panel();
+    const grip = screen.getByRole("button", { name: "Move Close, 3 of 3" });
+    fireEvent.keyDown(grip, { key: "ArrowUp" });
+    expect(api.edit!.patchStyles).toHaveBeenCalledWith([
+      { id: "f1", patch: { order: 0 } },
+      { id: "f3", patch: { order: 1 } },
+      { id: "f2", patch: { order: 2 } },
+    ]);
+    expect(screen.getByText("Close is now 2 of 3.")).toHaveAttribute("role", "status");
+    fireEvent.keyDown(grip, { key: "ArrowDown" });
+    expect(api.edit!.patchStyles).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Close is already last.")).toHaveAttribute("role", "status");
+  });
+
+  it("moves, renames and annotates a frame from its menu", async () => {
+    panel();
+    await pick("Intro", "Move down");
+    expect(api.edit!.patchStyles).toHaveBeenLastCalledWith([
+      { id: "f2", patch: { order: 0 } },
+      { id: "f1", patch: { order: 1 } },
+      { id: "f3", patch: { order: 2 } },
+    ]);
+
+    await pick("Plan", "Rename");
+    const name = screen.getByRole("textbox", { name: "Frame name" });
+    fireEvent.change(name, { target: { value: "  Next steps " } });
+    fireEvent.keyDown(name, { key: "Enter" });
+    expect(api.edit!.patchStyles).toHaveBeenLastCalledWith([
+      { id: "f2", patch: { label: "Next steps" } },
+    ]);
+
+    await pick("Plan", "Add speaker notes");
+    const notes = screen.getByRole("textbox", { name: "Speaker notes for Plan" });
+    fireEvent.change(notes, { target: { value: "Ask for owners" } });
+    fireEvent.blur(notes);
+    expect(api.edit!.patchStyles).toHaveBeenLastCalledWith([
+      { id: "f2", patch: { presenterNotes: "Ask for owners" } },
+    ]);
+  });
+
+  it("Escape in the name keeps the old one, and the panel open", async () => {
+    panel();
+    await pick("Plan", "Rename");
+    const name = screen.getByRole("textbox", { name: "Frame name" });
+    fireEvent.change(name, { target: { value: "Other" } });
+    fireEvent.keyDown(name, { key: "Escape" });
+    expect(api.edit!.patchStyles).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(names()).toEqual(["Intro", "Plan", "Close"]);
+  });
+
+  it("gives a viewer the list and the slides, not the order or the words", () => {
+    api.edit = null;
+    panel();
+    expect(names()).toHaveLength(3);
+    expect(screen.queryByRole("button", { name: /^Move / })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^More for/ })).toBeNull();
+  });
+
+  it("with no frames, says what one is for and arms the tool", () => {
+    panel([sticky]);
+    fireEvent.click(screen.getByRole("button", { name: "Draw a frame" }));
+    expect(useCanvasStore.getState().tool).toBe("frame");
+    expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("where Present starts", () => {
+  it("is the frame selected, or the one holding the selection, or the first", () => {
+    expect(startingFrame()).toBe(0);
+    useCanvasStore.setState({ selection: ["f3"] });
+    expect(startingFrame()).toBe(2);
+    useCanvasStore.setState({ selection: ["s1"] });
+    expect(startingFrame()).toBe(1);
+    useCanvasStore.setState({ selection: ["gone"] });
+    expect(startingFrame()).toBe(0);
+  });
+});

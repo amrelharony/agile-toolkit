@@ -1,6 +1,6 @@
 "use client";
 
-import { SlidersHorizontal } from "lucide-react";
+import { Frame, SlidersHorizontal } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -14,7 +14,8 @@ import {
 import { useCanvasStore } from "../use-canvas-store";
 import { setShowAuthors, useIsBoardOwner, useShowAuthorsSetting } from "../hooks/use-board-session";
 import { WHEEL_MODES, useWheelMode, type WheelMode } from "../lib/wheel-input";
-import { BAR_BUTTON } from "./bar-parts";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
+import { BAR_BUTTON, MenuRow, useAfterMenu } from "./bar-parts";
 import { useBoardPortal } from "./board-portal-host";
 
 /** A pick leaves the menu open: these are switches, and often more than one is wanted. */
@@ -22,7 +23,7 @@ const stay = (e: Event) => e.preventDefault();
 
 /**
  * View, at the start of the bottom-right bar: how the board looks and
- * behaves for whoever is looking. Snapping, the mini-map, who wrote the
+ * behaves for whoever is looking. The board's lists (its frames), snapping, the mini-map, who wrote the
  * stickies (the board owner's: everyone sees it), and what scrolling does.
  */
 export function ViewMenu({ editor }: { editor: boolean }) {
@@ -36,14 +37,17 @@ export function ViewMenu({ editor }: { editor: boolean }) {
   const setWheelMode = useWheelMode((s) => s.setMode);
   const boardOwner = useIsBoardOwner();
   const showAuthors = useShowAuthorsSetting();
+  const openSheet = useBoardChromeStore((s) => s.openSheet);
   const portal = useBoardPortal();
+  const { buttonRef, after, onCloseAutoFocus } = useAfterMenu();
   const row = "cursor-pointer text-text";
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
+          ref={buttonRef}
           type="button"
-          title="Snapping, minimap and scrolling"
+          title="Frames, snapping, minimap and scrolling"
           className={`${BAR_BUTTON} px-2.5`}
         >
           <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
@@ -56,7 +60,12 @@ export function ViewMenu({ editor }: { editor: boolean }) {
         sideOffset={8}
         container={portal ?? undefined}
         className="w-[18rem] border-border bg-surface"
+        onCloseAutoFocus={onCloseAutoFocus}
       >
+        <MenuRow icon={Frame} onSelect={after(() => openSheet("frames"))}>
+          Frames…
+        </MenuRow>
+        <DropdownMenuSeparator />
         {editor && (
           <>
             <DropdownMenuCheckboxItem
