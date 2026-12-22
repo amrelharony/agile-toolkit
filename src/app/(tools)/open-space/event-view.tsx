@@ -9,7 +9,7 @@
  * the board.
  */
 
-import { useState, type Ref } from "react";
+import { useRef, useState, type RefObject } from "react";
 import dynamic from "next/dynamic";
 import { CheckCircle2, LayoutGrid, RotateCcw } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
@@ -74,7 +74,7 @@ export function EventView({
 }: {
   handle: OpenSpaceHandle;
   /** Focus lands here when the event is opened. */
-  headingRef: Ref<HTMLSpanElement>;
+  headingRef: RefObject<HTMLSpanElement>;
   onBoardChange: (state: LiveBoardState | null) => void;
 }) {
   const { event: e, example } = handle;
@@ -88,6 +88,8 @@ export function EventView({
   const waiting = unplaced.length;
   /** Close the event asks first while sessions are still waiting for a place. */
   const [asking, setAsking] = useState(false);
+  /** Where the ask gives focus back: Close the event, or the title once it's gone. */
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   const close = () => {
     const w = handle.write((ev) => withStatus(ev, "closed", nowIso()));
@@ -139,6 +141,7 @@ export function EventView({
             </Button>
           ) : (
             <Button
+              ref={closeRef}
               type="button"
               variant="outline"
               size="sm"
@@ -158,6 +161,7 @@ export function EventView({
             )}. Closing leaves ${waiting === 1 ? "it" : "them"} unplaced; Reopen to place ${waiting === 1 ? "it" : "them"} later.`}
             confirmLabel="Close the event"
             onConfirm={close}
+            returnFocus={() => closeRef.current ?? headingRef.current}
           />
         </div>
       </div>

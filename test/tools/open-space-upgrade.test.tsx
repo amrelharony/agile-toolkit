@@ -724,12 +724,20 @@ describe("closing, the export and the live board's place", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(stored()!.status).toBe("open");
     expect(logged(OPEN_SPACE_ACTIONS.EVENT_CLOSED)).toEqual([]);
+    // Focus goes back to Close the event, not to the page (review).
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Close the event" })).toHaveFocus()
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Close the event" }));
     const again = await screen.findByRole("alertdialog", { name: "Close the event?" });
     fireEvent.click(within(again).getByRole("button", { name: "Close the event" }));
     expect(stored()!.status).toBe("closed");
     expect(logged(OPEN_SPACE_ACTIONS.EVENT_CLOSED)).toHaveLength(1);
+    // Close the event is gone once closed: focus lands on the event's title.
+    await waitFor(() =>
+      expect(screen.getByText("Guild day", { selector: "span[tabindex='-1']" })).toHaveFocus()
+    );
   });
 
   it("exports the event shown as Markdown under its own name", () => {
