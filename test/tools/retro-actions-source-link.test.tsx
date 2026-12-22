@@ -5,6 +5,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { retroFormats } from "@/lib/constants/retro-formats";
 import { RETRO_CURRENT_ID } from "@/lib/retro/actions";
+import { carriedOverCard } from "@/app/(tools)/retro/archive";
 import { registry } from "@/lib/actions/registry";
 import "@/lib/actions/tools/retro-actions";
 
@@ -72,5 +73,18 @@ describe("Retro Actions: where an action came from", () => {
     };
     const byId = Object.fromEntries(res.actions.map((a) => [a.id, a.sourceRef]));
     expect(byId).toEqual({ c1: { tool: "parking-lot", id: "parking_abc" }, c2: null });
+  });
+});
+
+describe("Retro Actions: a carried-over action keeps its link", () => {
+  it("carries the sourceRef to the next retro's copy", () => {
+    const from = { tool: "parking-lot" as const, id: "parking_abc" };
+    const copy = carriedOverCard(
+      card("c1", "Fix the flaky deploy", { sourceRef: from }),
+      ["start"],
+      "n1"
+    );
+    expect(copy.sourceRef).toEqual(from);
+    expect(carriedOverCard(card("c2", "No link"), ["start"], "n2")).not.toHaveProperty("sourceRef");
   });
 });
