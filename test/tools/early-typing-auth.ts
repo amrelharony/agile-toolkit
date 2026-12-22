@@ -30,6 +30,43 @@ export const authDouble = {
   },
 };
 
+const GUEST = {
+  profileId: "guest-1",
+  squadId: "squad-1",
+  displayName: "Guest",
+  color: "#22c55e",
+  squadOwnerId: "owner-1",
+};
+
+/**
+ * A squad guest's sign-in, read on the server from their cookie
+ * (getGuestSession), with an editor's invite to whatever they open
+ * (resolveGuestInvite). For the whole-app census's guest pages:
+ *
+ *   vi.mock("@/lib/auth/guest-session", async (importOriginal) => {
+ *     const { guestDouble } = await import("./early-typing-auth");
+ *     return { ...(await importOriginal()), getGuestSession: async () => guestDouble.session };
+ *   });
+ */
+export const guestDouble = {
+  session: null as typeof GUEST | null,
+  invite: {
+    id: "invite-1",
+    toolId: "planning-poker",
+    entityId: "entity-1",
+    role: "editor" as const,
+    ownerId: GUEST.squadOwnerId,
+    squadId: GUEST.squadId,
+    pinnedToProfileId: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    expiresAt: null,
+  },
+  /** A guest with a session, or someone without one yet. */
+  signIn(yes: boolean) {
+    guestDouble.session = yes ? GUEST : null;
+  },
+};
+
 /** Stands in for useAuthOptional. */
 export function useAuthDouble() {
   return useSyncExternalStore(

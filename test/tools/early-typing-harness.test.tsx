@@ -18,15 +18,20 @@ describe("the early-typing census", () => {
     expect(enabledFields(host)).toEqual(["input In the legend"]);
   });
 
-  it("reads every page under (tools) and (meta), nested and dynamic routes included", () => {
+  it("reads every page under src/app, the home page, nested and dynamic routes included", () => {
     const pages = appPages();
-    expect(pages.length).toBeGreaterThan(150);
+    expect(pages.length).toBeGreaterThan(190);
     expect(pages).toEqual(
       expect.arrayContaining([
+        ".",
         "(tools)/retro",
         "(tools)/icebreaker/play",
         "(tools)/comics/ep/[n]",
         "(meta)/history",
+        "(guest)/guest/join",
+        "(guest)/guest/[tool]/[entityId]",
+        "join/[tool]/[code]",
+        "settings/squads",
       ])
     );
   });

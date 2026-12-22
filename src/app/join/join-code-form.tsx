@@ -20,6 +20,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -135,50 +136,52 @@ export function JoinCodeForm({ initialCode = "" }: JoinCodeFormProps) {
   return (
     <form
       noValidate
-      className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
     >
-      <Field
-        label="Room code"
-        hint="The 12 characters on the host's screen, like ABCD-EFGH-JKMN. Any case, with or without dashes. You can paste the whole link too."
-        error={error}
-      >
-        {(props) => (
-          <Input
-            {...props}
-            ref={inputRef}
-            value={text}
-            maxLength={JOIN_INPUT_MAX_CHARS}
-            onChange={(e) => {
-              setText(e.target.value);
-              if (error) setError(null);
-            }}
-            autoComplete="off"
-            autoCapitalize="characters"
-            autoCorrect="off"
-            spellCheck={false}
-            enterKeyHint="go"
-            className="font-data tracking-wider"
-          />
-        )}
-      </Field>
-      <p className="min-h-5 text-sm text-sub" aria-live="polite">
-        {preview.ok && !preview.tool && (
-          <>
-            Room{" "}
-            <span className="font-data tracking-wider text-text">
-              {groupRoomCode(preview.code)}
-            </span>
-          </>
-        )}
-      </p>
-      <Button type="submit" variant="toolkit" className="gap-1.5">
-        <LogIn className="h-4 w-4" aria-hidden="true" />
-        Join
-      </Button>
+      {/* Disabled until hydration: text typed earlier would be lost. */}
+      <ReadyFieldset className="space-y-4">
+        <Field
+          label="Room code"
+          hint="The 12 characters on the host's screen, like ABCD-EFGH-JKMN. Any case, with or without dashes. You can paste the whole link too."
+          error={error}
+        >
+          {(props) => (
+            <Input
+              {...props}
+              ref={inputRef}
+              value={text}
+              maxLength={JOIN_INPUT_MAX_CHARS}
+              onChange={(e) => {
+                setText(e.target.value);
+                if (error) setError(null);
+              }}
+              autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="go"
+              className="font-data tracking-wider"
+            />
+          )}
+        </Field>
+        <p className="min-h-5 text-sm text-sub" aria-live="polite">
+          {preview.ok && !preview.tool && (
+            <>
+              Room{" "}
+              <span className="font-data tracking-wider text-text">
+                {groupRoomCode(preview.code)}
+              </span>
+            </>
+          )}
+        </p>
+        <Button type="submit" variant="toolkit" className="gap-1.5">
+          <LogIn className="h-4 w-4" aria-hidden="true" />
+          Join
+        </Button>
+      </ReadyFieldset>
     </form>
   );
 }

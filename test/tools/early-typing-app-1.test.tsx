@@ -1,12 +1,13 @@
 /**
- * Early typing, the whole app (part 1 of 3): every page under src/app/(tools)
- * and src/app/(meta), rendered to its server HTML as Next renders it (async
- * pages awaited, dynamic imports loaded, the VIP pages unlocked), has no
- * field that takes typing before hydration. Text typed into one then is
- * lost to the first render after hydration, so a form in the server HTML
- * sits in a ReadyFieldset (or a SectionCard with gateUntilHydrated). The
- * few fields allowed, each with its reason, are ALLOWED in
- * early-typing-harness.tsx. A new page joins the census by itself.
+ * Early typing, the whole app (part 1 of 3): every page under src/app,
+ * rendered to its server HTML as Next renders it (async pages awaited,
+ * dynamic imports loaded, a value for each dynamic segment, the VIP pages
+ * unlocked, a guest signed in, live rooms on), has no field that takes
+ * typing before hydration. Text typed into one then is lost to the first
+ * render after hydration, so a form in the server HTML sits in a
+ * ReadyFieldset (or a SectionCard with gateUntilHydrated). The few fields
+ * allowed, each with its reason, are ALLOWED in early-typing-harness.tsx.
+ * A new page joins the census by itself.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -55,6 +56,23 @@ vi.mock("@/lib/comics/store", async (importOriginal) => {
   };
 });
 vi.mock("@/lib/comics/guestbook-store", () => ({ listApprovedNotes: async () => [] }));
+// A guest page's reads: a guest's session (none on the join page) and their invite.
+vi.mock("@/lib/auth/guest-session", async (importOriginal) => {
+  const { guestDouble } = await import("./early-typing-auth");
+  return {
+    ...(await importOriginal<typeof import("@/lib/auth/guest-session")>()),
+    getGuestSession: async () => guestDouble.session,
+  };
+});
+vi.mock("@/lib/squads/invites", async (importOriginal) => {
+  const { guestDouble } = await import("./early-typing-auth");
+  return {
+    ...(await importOriginal<typeof import("@/lib/squads/invites")>()),
+    resolveGuestInvite: async () => guestDouble.invite,
+  };
+});
+// Live rooms on, so the join pages render their forms.
+vi.stubEnv("NEXT_PUBLIC_VISITOR_ROOMS", "1");
 vi.stubGlobal(
   "ResizeObserver",
   class {
@@ -64,14 +82,20 @@ vi.stubGlobal(
   }
 );
 
-import { appPagesPart, typingFieldsInServerHtml } from "./early-typing-harness";
+import { appPagesPart, staleAllowances, typingFieldsInServerHtml } from "./early-typing-harness";
+
+const routes = appPagesPart(1, 3);
 
 describe("early typing: every page's server HTML, part 1 of 3", () => {
-  it.each(appPagesPart(1, 3))(
+  it.each(routes)(
     "%s: no field in the server HTML takes typing",
     async (route) => {
       expect(await typingFieldsInServerHtml(route), "fields that take typing").toEqual([]);
     },
     30_000
   );
+
+  it("has no stale allowance: each one for these pages let a field through", () => {
+    expect(staleAllowances(routes), "allowances that matched nothing").toEqual([]);
+  });
 });
