@@ -52,6 +52,7 @@ import {
   finishedRows,
   nextSprintDates,
   perDayText,
+  sprintSpan,
   statusLabel,
   toVelocityRows,
   velocitySummary,
@@ -478,6 +479,16 @@ export function VelocityClient() {
   const v = summary.velocity;
   const sd = summary.sayDo;
   const pd = summary.perPersonDay;
+  // Each figure reads its own window: name the sprints behind each one.
+  const vSpan = sprintSpan(v.sprintIds, rows);
+  const sdSpan = sprintSpan(
+    sd.sprints.map((x) => x.sprintId),
+    rows
+  );
+  const pdSpan = sprintSpan(
+    pd.perSprint.map((x) => x.sprintId),
+    rows
+  );
 
   return wrap(
     <div ref={exportRef} className="space-y-6">
@@ -514,8 +525,8 @@ export function VelocityClient() {
             v.average === null
               ? "Close a sprint with its completed points"
               : v.count === 1
-                ? "The last finished sprint"
-                : `Last ${v.count} finished sprints, by end date`
+                ? `The last finished sprint (${vSpan})`
+                : `Last ${v.count} finished sprints, by end date (${vSpan})`
           }
           icon={Activity}
           iconColor={chartTheme.colors.cyan}
@@ -526,7 +537,7 @@ export function VelocityClient() {
           hint={
             sd.count === 0
               ? "No finished sprint with a commitment yet"
-              : `Last ${plural(sd.count, "sprint")} with a commitment, 90–110% of it · mean ${sd.meanSayDoPct}% · ${sd.byGrade.close} close, ${sd.byGrade.missed} missed, ${sd.byGrade.over} over`
+              : `Last ${plural(sd.count, "sprint")} with a commitment (${sdSpan}), 90–110% of it · mean ${sd.meanSayDoPct}% · ${sd.byGrade.close} close, ${sd.byGrade.missed} missed, ${sd.byGrade.over} over`
           }
           icon={Target}
           iconColor={chartTheme.colors.green}
@@ -536,7 +547,7 @@ export function VelocityClient() {
             label="Per person-day"
             value={perDayText(pd.average)}
             unit="pts"
-            hint={`Last ${plural(pd.count, "sprint")}, from their capacity plans`}
+            hint={`Last ${plural(pd.count, "sprint")}, from their capacity plans (${pdSpan})`}
             icon={Users}
             iconColor={chartTheme.colors.purple}
           />
