@@ -237,9 +237,10 @@ export function metricBaseline(
   return first ? { value: first.value, from: "first-reading" } : null;
 }
 
-/** "42%", or "not measured". */
+/** "42%", or "not measured". Progress short of the target reads 99% at most, never 100%. */
 export function progressText(p: number | null): string {
-  return p === null ? "not measured" : `${Math.round(p * 100)}%`;
+  if (p === null) return "not measured";
+  return `${p < 1 ? Math.min(99, Math.round(p * 100)) : Math.round(p * 100)}%`;
 }
 
 export type TrendWord = "rising" | "falling" | "flat";

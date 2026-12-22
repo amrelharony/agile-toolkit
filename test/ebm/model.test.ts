@@ -41,6 +41,7 @@ import {
   withStrategicGoal,
 } from "@/lib/ebm/model";
 import { buildEbmExample } from "@/app/(tools)/ebm-dashboard/example";
+import { toMarkdown as ebmMarkdown } from "@/app/(tools)/ebm-dashboard/markdown";
 
 const NOW = "2026-11-20T10:00:00.000Z";
 const TODAY = "2026-11-20";
@@ -122,6 +123,20 @@ describe("ranking areas (CALC-08)", () => {
       "4 of 4 areas measured, all at their targets. No review yet."
     );
     expect(ruleReview(measuresByArea(fourAreas([1000, 990, 1000, 1000]))).allAtTarget).toBe(false);
+  });
+
+  it("reads a measure short of its target as 99% in the export too, as its area reads", () => {
+    const byArea = measuresByArea(fourAreas([1000, 996, 1000, 1000]));
+    const md = ebmMarkdown({
+      ladder: goalLadder({ board: null, goals: [], sprints: [] }),
+      byArea,
+      board: null,
+      hypotheses: [],
+    });
+    const uv = md.slice(md.indexOf("## Unrealized Value"), md.indexOf("## Time to Market"));
+    expect(uv).toContain("Area progress: 99%");
+    expect(uv).toContain("| Measure | 996 | 1000 | 99% |");
+    expect(uv).not.toContain("100%");
   });
 });
 

@@ -30,6 +30,7 @@ import {
   northStarWrites,
   parseReadingsPaste,
   pointsText,
+  progressText,
   sortedReadings,
   trendText,
   validateFunnelPeriod,
@@ -146,6 +147,14 @@ describe("readings", () => {
     expect(metricChange(two(250000.07, 250000.05))).toEqual({ delta: -0.02, better: false });
     // A reading written with an exponent keeps its places.
     expect(metricChange(two(1e-9, 3e-9))?.delta).toBe(2e-9);
+  });
+
+  it("reads progress short of the target as 99% at most, never 100%", () => {
+    expect(progressText(0.996)).toBe("99%");
+    expect(progressText(0.995)).toBe("99%");
+    expect(progressText(1)).toBe("100%");
+    expect(progressText(0.424)).toBe("42%");
+    expect(progressText(null)).toBe("not measured");
   });
 
   it("is stale with no reading in 30 days", () => {
