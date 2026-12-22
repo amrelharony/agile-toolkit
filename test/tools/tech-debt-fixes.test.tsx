@@ -108,7 +108,7 @@ describe("Tech debt resolve", () => {
   it("states the score's formula and the interest cap in the intro", () => {
     renderPage();
     expect(screen.getByTestId("intro")).toHaveTextContent(
-      "score: impact × 4 − effort, plus the interest per sprint × sprints open, at most 10"
+      "score: impact × 4 − effort, plus interest (per sprint × sprints open, at most 10)"
     );
   });
 });

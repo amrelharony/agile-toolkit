@@ -370,7 +370,7 @@ export function TechDebtClient() {
     <ToolPageWrapper
       toolId={TOOL_ID}
       title="Technical Debt Tracker"
-      description={`Register tech debt with impact × effort and the interest it gains each sprint, and rank it by score: impact × 4 − effort, plus the interest per sprint × sprints open, at most ${INTEREST_CAP}. Find the hotspots and put the top items on the backlog.`}
+      description={`Register tech debt with impact × effort and the interest it gains each sprint, and rank it by score: impact × 4 − effort, plus interest (per sprint × sprints open, at most ${INTEREST_CAP}). Find the hotspots and put the top items on the backlog.`}
       category="Risk & Governance"
     >
       {!hydrated ? (
