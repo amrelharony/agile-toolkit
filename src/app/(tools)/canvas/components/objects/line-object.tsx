@@ -19,13 +19,6 @@ export function LineObject({
   onPointerDown,
 }: ObjectViewBaseProps & { object: WhiteboardLine }) {
   const handle = (e: React.PointerEvent) => onPointerDown?.(e, o.id);
-  const selectionStyle = selected
-    ? {
-        boxShadow:
-          "0 0 0 2px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)",
-      }
-    : undefined;
-
   // World coords: (x, y) start; (x+w, y+h) end. We render into a
   // bounding-box SVG and align with absolute positioning.
   const minX = Math.min(0, o.w);
@@ -53,10 +46,24 @@ export function LineObject({
         cursor: o.locked ? "default" : "move",
         zIndex: o.z,
         opacity: o.locked ? 0.85 : 1,
-        ...selectionStyle,
       }}
     >
       <svg width="100%" height="100%" overflow="visible">
+        {/* Selected: a glow along the line itself. A box round it said
+            nothing of where a slanted line runs. */}
+        {selected && (
+          <line
+            data-line-selected=""
+            x1={sx}
+            y1={sy}
+            x2={ex}
+            y2={ey}
+            stroke="var(--accent)"
+            strokeOpacity={0.45}
+            strokeWidth={o.strokeWidth + 8}
+            strokeLinecap="round"
+          />
+        )}
         <line
           x1={sx}
           y1={sy}

@@ -1138,16 +1138,21 @@ describe("a resize by a finger, with the touch targets", () => {
 });
 
 describe("a thin line's corner", () => {
-  it("lengthens a 90 x 8 arrow without tilting it, with a mouse", () => {
-    // Under 120 px on screen: its four corners, no edges to pull.
-    renderBoard([lineFixture("arrow", { id: "a", boardId: BOARD, x: 100, y: 100, w: 90, h: 8 })]);
-    select("a");
+  it("lengthens two arrows, 90 x 8 together, without tilting them, with a mouse", () => {
+    // Under 120 px on screen: its four corners, no edges to pull. (One
+    // arrow alone has its two ends instead: reliable-basics.test.)
+    renderBoard([
+      lineFixture("arrow", { id: "a", boardId: BOARD, x: 100, y: 100, w: 45, h: 8 }),
+      lineFixture("arrow", { id: "b", boardId: BOARD, x: 145, y: 100, w: 45, h: 8 }),
+    ]);
+    act(() => useCanvasStore.getState().setSelection(["a", "b"]));
     expect(handleIds()).toEqual(CORNER_HANDLES);
     press(document.querySelector('[data-resize-handle="se"]')!, "mouse", 190, 108);
     move("mouse", 215, 108);
     move("mouse", 240, 108);
     lift("mouse", 240, 108);
-    expect(find("a")).toMatchObject({ x: 100, y: 100, w: 140, h: 8 });
+    expect(find("a")).toMatchObject({ x: 100, y: 100, w: 70, h: 8 });
+    expect(find("b")).toMatchObject({ x: 170, y: 100, w: 70, h: 8 });
   });
 
   it("still keeps a sticky's side from shrinking under 20", () => {

@@ -188,6 +188,8 @@ import { useTypeAfterPlacing } from "../hooks/use-type-after-placing";
 import { useDropEmptyThreads } from "../hooks/use-drop-empty-threads";
 import { startCommentThread } from "../lib/comment-drafts";
 import { selectionFrame } from "../lib/selection-box";
+import type { LineEnd } from "../lib/line-ends";
+import { LineEndHandles } from "./line-end-handles";
 import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
 import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 import {
@@ -880,6 +882,13 @@ export function WhiteboardCanvas({
       .filter((o): o is WhiteboardObject => !!o);
     return selectionFrame(selected, objectsById);
   }, [selection, objectsById]);
+  // One line or arrow by itself has a handle at each end, not a box's; a
+  // connector has none: it goes where what it joins does.
+  const onlySelected = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
+  const lineSelected =
+    onlySelected?.type === "line" || onlySelected?.type === "arrow" ? onlySelected : null;
+  const boxSelected =
+    !lineSelected && selection.some((id) => objectsById.get(id)?.type !== "connector");
   // The stage's chrome (board toolbar, tag row, tool rail) paints over the
   // board, so the selection's bars and the cursor-chat field keep out of
   // its reach: measured while they're up.
@@ -1978,6 +1987,7 @@ export function WhiteboardCanvas({
     onObjectMeasured,
     onConnectorPointerDown,
     onResizeHandlePointerDown,
+    onLineEndMoveBy,
     onRotateByDelta,
     onRotateStart,
   } = useObjectInteractions({
@@ -2024,6 +2034,11 @@ export function WhiteboardCanvas({
       onResizeHandlePointerDown(handle, e);
     },
     [keepNoteBeingArranged, onResizeHandlePointerDown]
+  );
+  const onLineEndPress = useCallback(
+    // The corner is only for what goes by one; the end is what moves.
+    (end: LineEnd, e: React.PointerEvent) => onResizeHandlePointerDown("se", e, end),
+    [onResizeHandlePointerDown]
   );
   const onRotatePress = useCallback(
     (e: React.PointerEvent) => {
@@ -3076,22 +3091,39 @@ export function WhiteboardCanvas({
       {/* Not round a text box being typed in: it grows past its saved
           height until the edit ends (TextObject), so the handles would
           cut across its words. The editor has an outline of its own. */}
-      {selectionBbox && tool === "select" && !editChromeAside && !typingInTextBox && (
-        <SelectionHandles
-          bbox={selectionBbox}
-          camera={camera}
-          showResizeHandles={selection.length >= 1}
-          handles={shownHandles}
-          knobUnder={knobUnder}
-          onHandlePointerDown={onHandlePress}
-          onRotateStart={onRotatePress}
-          onRotateByDelta={onRotateByDelta}
-          currentRotationDeg={
-            selection.length === 1 ? (objectsById.get(selection[0])?.rotation ?? 0) : 0
-          }
-          isCoarse={inputClass.isCoarse}
-        />
-      )}
+      {lineSelected &&
+        !lineSelected.locked &&
+        !readOnly &&
+        tool === "select" &&
+        !editChromeAside && (
+          <LineEndHandles
+            line={lineSelected}
+            camera={camera}
+            isCoarse={inputClass.isCoarse}
+            onEndPointerDown={onLineEndPress}
+            onEndMoveBy={onLineEndMoveBy}
+          />
+        )}
+      {selectionBbox &&
+        boxSelected &&
+        tool === "select" &&
+        !editChromeAside &&
+        !typingInTextBox && (
+          <SelectionHandles
+            bbox={selectionBbox}
+            camera={camera}
+            showResizeHandles={selection.length >= 1}
+            handles={shownHandles}
+            knobUnder={knobUnder}
+            onHandlePointerDown={onHandlePress}
+            onRotateStart={onRotatePress}
+            onRotateByDelta={onRotateByDelta}
+            currentRotationDeg={
+              selection.length === 1 ? (objectsById.get(selection[0])?.rotation ?? 0) : 0
+            }
+            isCoarse={inputClass.isCoarse}
+          />
+        )}
       {showQuickAdd && selectionBbox && (
         <StickyQuickAdd
           box={screenBox(selectionBbox, camera)}

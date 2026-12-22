@@ -81,6 +81,7 @@ import {
   makeHighlighterDraft,
   makeLine,
 } from "../lib/create-object";
+import { lineEndAt, straightened, withLineEnd } from "../lib/line-ends";
 import { contentRects } from "../lib/selection-box";
 import { startCommentThread } from "../lib/comment-drafts";
 import { beginTouchEdit } from "./use-edit-on-touch";
@@ -1386,6 +1387,28 @@ export function useCanvasPointerMachine(params: {
     ) => {
       const dx = world.x - resize.startWorld.x;
       const dy = world.y - resize.startWorld.y;
+      if (resize.lineEnd) {
+        const line = byId.get(resize.objectId);
+        if (!line) return;
+        // From where it was as pressed, so it doesn't jump to the pointer.
+        const from = lineEndAt(resize.initialRect, resize.lineEnd);
+        const to = { x: from.x + dx, y: from.y + dy };
+        const { snapToGrid: grid } = useCanvasStore.getState();
+        const next = withLineEnd(
+          resize.initialRect,
+          resize.lineEnd,
+          grid && !shiftKey ? snapToGridFn(to) : to,
+          shiftKey
+        );
+        if (!next) return;
+        upsert({
+          ...line,
+          ...next,
+          version: line.version + 1,
+          updatedAt: new Date().toISOString(),
+        } as WhiteboardObject);
+        return;
+      }
       const union = resize.initialUnion ?? resize.initialRect;
       const initRects = resize.initialRects ?? { [resize.objectId]: resize.initialRect };
       let unx = union.x,
@@ -1693,20 +1716,10 @@ export function useCanvasPointerMachine(params: {
           return;
         }
         if (drawing.type === "line" || drawing.type === "arrow") {
-          let dx = world.x - drawing.x;
-          let dy = world.y - drawing.y;
-          if (e.shiftKey) {
-            const ax = Math.abs(dx);
-            const ay = Math.abs(dy);
-            if (ax > ay * 2) dy = 0;
-            else if (ay > ax * 2) dx = 0;
-            else {
-              const m = Math.max(ax, ay);
-              dx = Math.sign(dx) * m;
-              dy = Math.sign(dy) * m;
-            }
-          }
-          setDrawing({ ...drawing, w: dx, h: dy });
+          const dx = world.x - drawing.x;
+          const dy = world.y - drawing.y;
+          const to = e.shiftKey ? straightened(dx, dy) : { x: dx, y: dy };
+          setDrawing({ ...drawing, w: to.x, h: to.y });
         } else if (drawing.type === "freehand") {
           // Every sample the move carries (a finger's and a pen's
           // coalesced ones), less a finger's wobble and a mouse's jitter

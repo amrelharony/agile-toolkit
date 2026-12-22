@@ -60,6 +60,7 @@ import { privateFields } from "@/lib/whiteboard/object-author";
 import { isBlankText } from "../lib/fresh-edits";
 import { makeSticky } from "../lib/create-object";
 import { contentRects } from "../lib/selection-box";
+import { lineEndAt, withLineEnd, type LineEnd } from "../lib/line-ends";
 import { nextStickyRect } from "../lib/next-sticky";
 import { lockedHintOnce, passPressToBoard, pressPassesLocked } from "../lib/locked-background";
 import { isMacContextClick } from "../lib/secondary-click";
@@ -968,7 +969,7 @@ export function useObjectInteractions(params: {
   );
 
   const onResizeHandlePointerDown = useCallback(
-    (handle: ResizeHandle, e: React.PointerEvent) => {
+    (handle: ResizeHandle, e: React.PointerEvent, lineEnd?: LineEnd) => {
       if (isPinchFinger(e, multiTouchRef) || selection.length === 0) return;
       if (palmTook(e, onBoardPress)) return;
       // A finger's press on a handle while presenting is a tap or a swipe
@@ -1010,6 +1011,7 @@ export function useObjectInteractions(params: {
       // move past the slop.
       setResize({
         handle,
+        ...(lineEnd ? { lineEnd } : {}),
         startWorld: world,
         initialRect: initialRects[objs[0].id],
         objectId: objs[0].id,
@@ -1037,6 +1039,25 @@ export function useObjectInteractions(params: {
       multiTouchRef,
       onBoardPress,
     ]
+  );
+
+  /** The arrow keys on a line's end (LineEndHandles). */
+  const onLineEndMoveBy = useCallback(
+    (end: LineEnd, by: Vec2) => {
+      const line = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
+      if (!line || line.locked || (line.type !== "line" && line.type !== "arrow")) return;
+      const at = lineEndAt(line, end);
+      const moved = withLineEnd(line, end, { x: at.x + by.x, y: at.y + by.y });
+      if (!moved) return;
+      pushSnapshot();
+      upsert({
+        ...line,
+        ...moved,
+        version: line.version + 1,
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [selection, objectsById, upsert, pushSnapshot]
   );
 
   const onRotateByDelta = useCallback(
@@ -1147,6 +1168,7 @@ export function useObjectInteractions(params: {
     onEditObject,
     onPatchStyles,
     onResizeHandlePointerDown,
+    onLineEndMoveBy,
     onRotateByDelta,
     onRotateStart,
   };
