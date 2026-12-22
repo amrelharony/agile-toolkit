@@ -159,7 +159,14 @@ describe("tool.nps_csat.list_state", () => {
       "2026-11",
     ]);
     expect(r.headline).toEqual({
-      nps: { period: "2026-09", label: "Sep 2026", score: 20, n: 10 },
+      nps: {
+        period: "2026-09",
+        label: "Sep 2026",
+        score: 20,
+        n: 10,
+        likely: { low: -27, high: 58 },
+        since: null,
+      },
       csat: null,
     });
     expect(r.undated).toBe(1);
@@ -204,7 +211,14 @@ describe("tool.nps_csat.list_state", () => {
       );
       expect(r.periods).toEqual(page.points.slice(-52));
       expect(r.headline).toEqual({
-        nps: { period: "2025-W36", label: expect.any(String), score: 100, n: 12 },
+        nps: {
+          period: "2025-W36",
+          label: expect.any(String),
+          score: 100,
+          n: 12,
+          likely: expect.objectContaining({ high: 100 }),
+          since: null,
+        },
         csat: null,
       });
     }

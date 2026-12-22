@@ -417,17 +417,17 @@ describe("the sprint settings", () => {
 });
 
 describe("Advanced analysis", () => {
-  it("is closed, and Holt and CUSUM wait for their minimum sample", () => {
+  it("is closed, and its figures wait for their minimum sample", () => {
     setToday(2026, 10, 7); // day 2: three working days sampled
     renderBurndown();
-    const summary = screen.getByText("Advanced analysis: forecast and pace shifts");
+    const summary = screen.getByText("Advanced analysis: forecast and pace");
     const details = summary.closest("details") as HTMLDetailsElement;
     expect(details.open).toBe(false);
     expect(
       within(details).getByText("Wait for 1 more working day to see a forecast.")
     ).toBeInTheDocument();
     expect(
-      within(details).getByText("Wait for 5 more working days to see pace shifts.")
+      within(details).getByText("Wait for 3 more working days to see how the pace is changing.")
     ).toBeInTheDocument();
     // Nothing statistical on the main chart's text.
     const figure = screen.getByRole("figure", { name: "Burndown chart" });
@@ -437,7 +437,7 @@ describe("Advanced analysis", () => {
   it("forecasts once there are enough working days", () => {
     renderBurndown(); // day 7: days 0–4 and 7 are working days, six samples
     const details = screen
-      .getByText("Advanced analysis: forecast and pace shifts")
+      .getByText("Advanced analysis: forecast and pace")
       .closest("details") as HTMLDetailsElement;
     act(() => {
       details.open = true;
@@ -445,10 +445,10 @@ describe("Advanced analysis", () => {
     expect(
       within(details).getByRole("figure", { name: "Forecast of the points left" })
     ).toHaveAccessibleDescription(
-      /^Holt's forecast from 6 working days: about [\d.]+ points left on day 14/
+      /^At the pace of 5 working days: about [\d.]+ points left on day 14/
     );
     expect(
-      within(details).getByText("Wait for 2 more working days to see pace shifts.")
+      within(details).getByText(/points a day came off over the first 2 working days, and/)
     ).toBeInTheDocument();
   });
 });
@@ -546,7 +546,7 @@ describe("review fixes", () => {
     expect(tile(container, "remaining")).toHaveTextContent("Not started yet");
     expect(tile(container, "finish")).toHaveTextContent("Fills in once the sprint starts");
     const advanced = screen
-      .getByText("Advanced analysis: forecast and pace shifts")
+      .getByText("Advanced analysis: forecast and pace")
       .closest("details") as HTMLElement;
     expect(within(advanced).getByText(/^Wait for \d+ more working days to see a forecast\.$/));
     expect(within(advanced).queryByText(/^Log /)).toBeNull();

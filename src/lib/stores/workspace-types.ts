@@ -806,6 +806,10 @@ export interface Vulnerability {
   slaTargetDays: number;
   owner?: string;
   description?: string;
+  /** Known to be exploited in the wild, such as one on CISA's KEV list. */
+  exploited?: boolean;
+  /** The affected system can be reached from the internet. */
+  exposed?: boolean;
 }
 
 export interface VulnBurndown {
@@ -980,14 +984,25 @@ export interface DoraDerivedFrom {
   incidents: number;
 }
 
+/**
+ * One quarter of the DORA Scorecard. A metric is null when it was not
+ * measured that quarter (no incident to time, no deploy to fail): it has no
+ * band and leaves a gap in the trend, never a 0. Samples saved before this
+ * hold four numbers.
+ */
 export interface DoraSample {
   id: string;
   quarter: string;
-  deployFreqPerWeek: number;
-  leadTimeHours: number;
+  deployFreqPerWeek: number | null;
+  leadTimeHours: number | null;
   /** 0..1 fractional change-failure rate. */
-  changeFailRate: number;
-  mttrHours: number;
+  changeFailRate: number | null;
+  mttrHours: number | null;
+  /**
+   * 0..1 share of deployments that were unplanned fixes for an incident,
+   * DORA's fifth metric. Absent on a sample that didn't record it.
+   */
+  reworkRate?: number | null;
   description?: string;
   /** Typed by hand (absent reads as manual), or derived from the toolkit's data. */
   source?: "manual" | "derived";
@@ -1469,7 +1484,10 @@ export interface Incident {
   title: string;
   severity: IncidentSeverity;
   status: IncidentStatus;
+  /** When the trouble started; declaring it can come later. */
   openedAt: string;
+  /** When its users were well again, before the full fix; recovery ends here. */
+  mitigatedAt?: string;
   resolvedAt?: string;
   commander?: string;
   scribe?: string;

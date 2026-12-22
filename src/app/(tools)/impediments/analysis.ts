@@ -12,12 +12,8 @@ import { mannKendall } from "@/lib/analytics/trend-test";
 import { fmt, listAnd } from "@/lib/charts/chart-text";
 import { dayLabel, type WeekPoint } from "./helpers";
 
-/**
- * Mann-Kendall's own floor: below 10 points its p-value isn't trusted and
- * it never reports a trend (lib/analytics/trend-test.ts), so a "no trend"
- * there would only mean "too few weeks". Above MIN_SAMPLE.trend on purpose.
- */
-export const TREND_TEST_MIN = Math.max(MIN_SAMPLE.trend, 10);
+/** Weeks before the trend test runs. */
+export const TREND_TEST_MIN = MIN_SAMPLE.trend;
 
 export interface ImpedimentAnalysis {
   weeks: number;

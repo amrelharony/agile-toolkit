@@ -295,27 +295,6 @@ export function bufferHistory(
     );
 }
 
-/**
- * A buffer to start from, from finished sprints' interrupts: the average
- * points they used, to one decimal place. Null with no finished sprint
- * that logged any.
- */
-export function suggestedBufferPoints(
-  sprints: readonly Sprint[],
-  items: readonly InterruptItem[],
-  window = 3
-): number | null {
-  const done = sprints
-    .filter((s) => s.status === "completed")
-    .slice()
-    .sort((a, b) => (a.endDate < b.endDate ? 1 : -1))
-    .map((s) => interruptBufferStatus(s, items))
-    .filter((st) => st.total > 0)
-    .slice(0, window);
-  if (done.length === 0) return null;
-  return round1(done.reduce((n, st) => n + st.usedPoints, 0) / done.length);
-}
-
 /* ── The Emergency Procedure ─────────────────────────────────────────── */
 
 export interface EmergencyStep {

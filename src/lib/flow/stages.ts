@@ -105,15 +105,22 @@ export interface ItemStageTimes {
   stages: StageTime[];
 }
 
+/** One stay in a stage during an item's cycle, in ms since the epoch. */
+export interface Stint {
+  stage: StageId;
+  from: number;
+  to: number;
+}
+
 /**
- * The item's time in each stage over its cycle, or null when there is none
- * to read: not finished, no start, or its moves were rebuilt from stamps.
+ * The stages a finished item went through over its cycle, in order, from
+ * the move that started its last attempt to its last move into Done. Null
+ * when there is no such history to read (see itemStageTimes).
  */
-export function itemStageTimes(item: FlowItem): ItemStageTimes | null {
+export function cycleStints(item: FlowItem): Stint[] | null {
   if (item.stage !== "done" || !item.doneOn || !item.startedOn) return null;
   if (item.basis !== "history") return null;
-  const cycle = cycleDays(item.startedOn, item.doneOn);
-  if (cycle === null) return null;
+  if (cycleDays(item.startedOn, item.doneOn) === null) return null;
   const wf = workflowOf(item);
   const timed = item.moves
     .map((m, i) => ({ to: m.to, t: momentOf(m.at), i }))
@@ -139,12 +146,26 @@ export function itemStageTimes(item: FlowItem): ItemStageTimes | null {
     else if (start < 0 && kind === "active") start = i;
   }
   if (start < 0) return null;
-  const totals = new Map<StageId, number>();
+  const out: Stint[] = [];
   for (let i = start; i < doneAt; i++) {
     const stage = timed[i].to;
     if (!isStageId(stage)) continue;
-    const ms = Math.max(0, timed[i + 1].t - timed[i].t);
-    totals.set(stage, (totals.get(stage) ?? 0) + ms / DAY_MS);
+    out.push({ stage, from: timed[i].t, to: Math.max(timed[i].t, timed[i + 1].t) });
+  }
+  return out;
+}
+
+/**
+ * The item's time in each stage over its cycle, or null when there is none
+ * to read: not finished, no start, or its moves were rebuilt from stamps.
+ */
+export function itemStageTimes(item: FlowItem): ItemStageTimes | null {
+  const stints = cycleStints(item);
+  const cycle = cycleDays(item.startedOn, item.doneOn);
+  if (!stints || cycle === null || !item.startedOn || !item.doneOn) return null;
+  const totals = new Map<StageId, number>();
+  for (const { stage, from, to } of stints) {
+    totals.set(stage, (totals.get(stage) ?? 0) + (to - from) / DAY_MS);
   }
   const stages = STAGE_ORDER.filter((s) => totals.has(s)).map((s) => ({
     stage: s,
