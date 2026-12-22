@@ -273,10 +273,10 @@ describe("the builders", () => {
     const writing = makeTimer(ctx(), at, { durationSec: 600, label: "Writing time" });
     expect(writing).toMatchObject({
       type: "timer",
-      x: 30,
-      y: 50,
-      w: 140,
-      h: 100,
+      x: 10,
+      y: 35,
+      w: 180,
+      h: 130,
       durationSec: 600,
       remainingSec: 600,
       running: false,

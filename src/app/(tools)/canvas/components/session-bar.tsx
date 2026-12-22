@@ -108,7 +108,11 @@ export function SessionBar({
             className="w-[15.5rem] border-border bg-surface"
             onCloseAutoFocus={onCloseAutoFocus}
           >
-            <MenuRow icon={Timer} onSelect={after(() => openSheet("sessionTimer"))}>
+            <MenuRow
+              icon={Timer}
+              title="One timer at the top of everyone's screen, wherever they are on the board"
+              onSelect={after(() => openSheet("sessionTimer"))}
+            >
               Session timer…
             </MenuRow>
             <MenuRow icon={Vote} onSelect={after(openDotVoteSheet)}>

@@ -327,7 +327,7 @@ export function makeConnector(
 }
 
 /** A timer's box, and the length a new one counts down from (5 minutes). */
-export const TIMER_DEFAULT = { w: 140, h: 100 } as const;
+export const TIMER_DEFAULT = { w: 180, h: 130 } as const;
 export const TIMER_DEFAULT_SEC = 300;
 
 /** A stopped timer centred on `at`, full at `durationSec`, under `label`. */

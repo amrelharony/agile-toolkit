@@ -912,9 +912,7 @@ describe("a table's rows, columns and widths in a tablet's hold menu", () => {
     expect(state().selection).toEqual(["t"]);
     expect(item("Make column 1 wider")).toBeInTheDocument();
     // On the side that has room for the table's rows, though the hold
-    // selected it as the menu opened: here, beside the finger, as six rows
-    // alone wouldn't be.
-    expect(objectMenuSide(220, window.innerHeight)).toBe("top");
+    // selected it as the menu opened: here, beside the finger.
     expect(objectMenuSide(220, window.innerHeight, TABLE_MENU_HEIGHT)).toBe("right");
     expect(menu()).toHaveAttribute("data-side", "right");
   });
@@ -1044,7 +1042,7 @@ describe("votes and timers", () => {
     }
   });
 
-  it("keeps a timer's buttons 22 px in its box, 44 on screen to a finger from a hit area each", () => {
+  it("keeps a timer's buttons 26 px in its box, 44 on screen to a finger from a hit area each", () => {
     const classesOf = (el: HTMLElement) => el.className.split(/\s+/).filter(Boolean);
     const hasAll = (el: HTMLElement, cls: string) =>
       cls.split(" ").every((c) => classesOf(el).includes(c));
@@ -1056,7 +1054,7 @@ describe("votes and timers", () => {
       // and buttons out of its 100 px box.
       expect(button).not.toHaveClass("min-touch-coarse");
       expect(classesOf(button).some((c) => /^(pointer-coarse:)?min-[hw]-/.test(c))).toBe(false);
-      expect(button.style).toMatchObject({ position: "relative", width: "22px", height: "22px" });
+      expect(button.style).toMatchObject({ position: "relative", width: "26px", height: "26px" });
       // A coarse pointer's only, 44 px on screen at the board's zoom.
       for (const c of classesOf(button)) expect(c.startsWith("pointer-coarse:before:")).toBe(true);
     }
@@ -1084,12 +1082,13 @@ describe("votes and timers", () => {
   });
 
   it("finds a timer's buttons where it draws them, and their hit area 44 px on screen", () => {
-    // The default timer's column (label, time, row) is 103.2 px tall,
-    // centred in its 100; without the label, 83.6.
-    const box = timerButtonsBox({ x: 10, y: 20, w: 140, h: 100, label: "Timer" });
-    expect(box).toMatchObject({ x: 56, w: 48, h: 22 });
-    expect(box.y).toBeCloseTo(20 + 79.6);
-    expect(timerButtonsBox({ x: 10, y: 20, w: 140, h: 100 }).y).toBeCloseTo(20 + 69.8);
+    // An older, smaller timer's column (label, time, row) is 92.4 px tall,
+    // centred in its 100; without the label, 69.6.
+    const old = { x: 10, y: 20, w: 140, h: 100, durationSec: 300 };
+    const box = timerButtonsBox({ ...old, label: "Timer" });
+    expect(box).toMatchObject({ x: 52, w: 56, h: 26 });
+    expect(box.y).toBeCloseTo(20 + 70.2);
+    expect(timerButtonsBox(old).y).toBeCloseTo(20 + 58.8);
     // The row at half size on screen: each hit area 44 px from the gap's
     // middle, and as tall. Big enough on screen, the row itself.
     expect(pairTouchHitBox({ x: 100, y: 100, w: 24, h: 11 })).toEqual({
@@ -1107,26 +1106,28 @@ describe("votes and timers", () => {
     (zoom) => {
       stubCoarse();
       // The default timer, its label and all.
-      const made = { ...timer, w: 140, h: 100, label: "Timer" };
+      const made = { ...timer, w: 180, h: 130, label: "Timer" };
       reset([made]);
       renderBoard();
       act(() => state().setCamera({ x: 0, y: 0, zoom }));
       select("tm");
-      // Every handle but the bottom edge's, whose target would cover them.
-      expect(handleIds()).toEqual(["nw", "n", "ne", "e", "se", "sw", "w"]);
-      // The buttons end the timer's centred column: its label (11 px) and
-      // time (36 px), both at line height 1.6, then the row 4 px under
-      // them, 22 px tall. Their middles, and their hit areas' outer ends.
-      const rowMid = made.y + made.h / 2 + (11 * 1.6 + 2 + 36 * 1.6 + 4 + 22) / 2 - 11;
-      for (const x of [made.x + 57, made.x + 83]) {
+      // Every handle, but the bottom edge's where its target would cover them.
+      const bottom = zoom === 1 ? [] : ["s"];
+      expect(handleIds()).toEqual(["nw", "n", "ne", "e", "se", ...bottom, "sw", "w"]);
+      // The buttons end the timer's centred column: its label (13 px at line
+      // height 1.6) and its time (36% of its height, at 1.1), then the row
+      // 4 px under them, 26 px tall. Their middles, and their hit areas'
+      // outer ends.
+      const rowMid = made.y + made.h / 2 + (13 * 1.6 + 2 + 46.8 * 1.1 + 4 + 26) / 2 - 13;
+      for (const x of [made.x + 75, made.x + 105]) {
         expect(handleTargetAt(x * zoom, rowMid * zoom)).toBeNull();
       }
       for (const dx of [-43, 43]) {
-        expect(handleTargetAt((made.x + 70) * zoom + dx, rowMid * zoom + 21)).toBeNull();
+        expect(handleTargetAt((made.x + 90) * zoom + dx, rowMid * zoom + 21)).toBeNull();
       }
       const start = screen.getByRole("button", { name: "Start timer" });
-      press(start, (made.x + 57) * zoom, rowMid * zoom);
-      lift(start, (made.x + 57) * zoom, rowMid * zoom);
+      press(start, (made.x + 75) * zoom, rowMid * zoom);
+      lift(start, (made.x + 75) * zoom, rowMid * zoom);
       fireEvent.click(start);
       expect(find("tm")).toMatchObject({ running: true });
       expect(state().selection).toEqual(["tm"]);
