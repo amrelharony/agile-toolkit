@@ -210,10 +210,26 @@ export function targetClashes(nodes: readonly TreeNode[]): TargetClash[] {
 /* ── Hand-offs ───────────────────────────────────────────────────────── */
 
 /**
+ * "Outcome: Teams spot blocked work within a day. Measured as the median
+ * days a card stays blocked.": the outcome a test serves, with its
+ * description; "" when there is none.
+ */
+function outcomeContext(outcome: TreeNode | undefined): string {
+  const text = (outcome?.text ?? "").trim();
+  if (!text) return "";
+  const notes = (outcome?.description ?? "").trim();
+  const sentence = /[.!?]$/.test(text) ? text : `${text}.`;
+  return notes ? `Outcome: ${sentence} ${notes}` : `Outcome: ${sentence}`;
+}
+
+/**
  * What testing an experiment hands to the Hypothesis Tracker: we believe
  * the solution it tests (the experiment's own text when it sits under no
  * solution), we'll do the experiment, and we learn about the nearest
- * opportunity above it. Its notes become the experiment field.
+ * opportunity above it. Its notes become the experiment field, and the
+ * outcome above it, with its description (how it is measured), the
+ * Context line: what the success metric should move. The success metric
+ * itself stays for the team to set.
  */
 export function experimentHypothesisSource(
   node: TreeNode,
@@ -225,10 +241,15 @@ export function experimentHypothesisSource(
   const opportunity = (ancestorOfKind(node, byId, "opportunity")?.text ?? "").trim();
   const willDo = (node.text ?? "").trim();
   const notes = (node.description ?? "").trim();
+  const context = outcomeContext(outcomeOf(node, byId));
   return {
     title: believeLine(solution || willDo),
     ...(opportunity ? { description: opportunity } : {}),
-    hypothesis: { ...(willDo ? { willDo } : {}), ...(notes ? { experiment: notes } : {}) },
+    hypothesis: {
+      ...(willDo ? { willDo } : {}),
+      ...(notes ? { experiment: notes } : {}),
+      ...(context ? { context } : {}),
+    },
     sourceRef: { tool: "opportunity-tree", id: node.id, doc: OPPORTUNITY_TREE_ID },
   };
 }

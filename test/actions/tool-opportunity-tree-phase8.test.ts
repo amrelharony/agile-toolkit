@@ -234,6 +234,7 @@ describe.each(TRANSPORTS)("%s", (path) => {
       toLearn: "opportunity p1",
       successMetric: "",
       experiment: "Two weeks",
+      description: "Outcome: outcome o1.",
       status: "drafted",
       raisedAt: "2026-10-27",
       sourceRef: { tool: "opportunity-tree", id: "e1", doc: OPPORTUNITY_TREE_ID },
