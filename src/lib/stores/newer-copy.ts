@@ -21,8 +21,12 @@ import { STORAGE_NEAR_SHARE, STORAGE_QUOTA_BYTES, siteStorageBytes } from "./sto
  * quota imports keep to (lib/stores/storage-room), so it can't stop the
  * workspace itself from saving. When it can't be kept, this page holds it in
  * memory and says so, so it can still be downloaded before a reload.
- * `useNewerCopy` is what the shell's notice reads (components/data/
- * newer-copy-banner).
+ *
+ * A kept copy is offered on every load until it's discarded
+ * (`discardNewerCopy`): by the next load the copy in use is this build's, so
+ * only the side key says there is one, and without the offer it would sit
+ * there unseen, left out of backups and taking room. `useNewerCopy` is what
+ * the shell's notice reads (components/data/newer-copy-banner).
  */
 
 export const NEWER_COPY_SUFFIX = ":newer-copy";
@@ -31,8 +35,12 @@ export const NEWER_COPY_SUFFIX = ":newer-copy";
 export const newerCopyKey = (key: string): string => `${key}${NEWER_COPY_SUFFIX}`;
 
 interface NewerCopy {
-  /** The copy this page load found: its key, its version, and whether it is kept aside. */
-  found: { key: string; version: number; keptAside: boolean } | null;
+  /**
+   * The newer copy there is: its key, its version, whether it is kept aside,
+   * and whether an earlier page load kept it (this one found only the side
+   * key, not a newer copy in use).
+   */
+  found: { key: string; version: number; keptAside: boolean; earlier: boolean } | null;
   /** The notice was closed for this page load. */
   dismissed: boolean;
   dismiss: () => void;
@@ -84,7 +92,21 @@ function keepAside(key: string, raw: string, version: number): void {
   }
   if (keptAside) held.delete(key);
   else held.set(key, raw);
-  useNewerCopy.setState({ found: { key, version, keptAside }, dismissed: false });
+  useNewerCopy.setState({ found: { key, version, keptAside, earlier: false }, dismissed: false });
+}
+
+/** A copy an earlier load kept aside: offered on this load too, until it's discarded. */
+function offerKeptCopy(key: string): void {
+  let kept: string | null = null;
+  try {
+    kept = localStorageOrNull()?.getItem(newerCopyKey(key)) ?? null;
+  } catch {
+    return; // storage blocked: nothing to offer
+  }
+  if (kept === null || useNewerCopy.getState().found) return;
+  useNewerCopy.setState({
+    found: { key, version: versionAtEnd(kept) ?? 0, keptAside: true, earlier: true },
+  });
 }
 
 /**
@@ -101,6 +123,37 @@ export function newerCopyText(key: string): string | null {
   }
 }
 
+/**
+ * Discard the newer copy of `key`, kept aside or held in memory, and the
+ * notice with it. Returns what puts it back as it was (the notice's Undo).
+ */
+export function discardNewerCopy(key: string): () => void {
+  const text = newerCopyText(key);
+  const found = useNewerCopy.getState().found;
+  const storage = localStorageOrNull();
+  try {
+    storage?.removeItem(newerCopyKey(key));
+  } catch {
+    /* blocked: there was nothing kept to remove */
+  }
+  held.delete(key);
+  useNewerCopy.setState({ found: null, dismissed: false });
+  return () => {
+    if (text === null || !found) return;
+    let keptAside = false;
+    try {
+      if (storage) {
+        storage.setItem(newerCopyKey(key), text);
+        keptAside = true;
+      }
+    } catch {
+      keptAside = false; // full now: held in memory below
+    }
+    if (!keptAside) held.set(key, text);
+    useNewerCopy.setState({ found: { ...found, keptAside }, dismissed: false });
+  };
+}
+
 /** Wrap `storage` (persisting `key` at `version`) so a newer copy is kept aside, never lost. */
 export function keepNewerCopy<S>(
   storage: PersistStorage<S> | undefined,
@@ -109,11 +162,13 @@ export function keepNewerCopy<S>(
   if (!storage) return storage;
   const isNewer = (v: number | undefined): v is number => typeof v === "number" && v > version;
 
-  // Another tab's save reaches this tab as a `storage` event, and the store
-  // loads it only after a short debounce: a change made in between would
-  // write over a newer copy before this page read it. So it is kept aside
-  // from the event itself.
   if (typeof window !== "undefined") {
+    offerKeptCopy(key);
+
+    // Another tab's save reaches this tab as a `storage` event, and the store
+    // loads it only after a short debounce: a change made in between would
+    // write over a newer copy before this page read it. So it is kept aside
+    // from the event itself.
     window.addEventListener("storage", (e) => {
       if (e.key !== key || e.newValue === null) return;
       const v = versionAtEnd(e.newValue);

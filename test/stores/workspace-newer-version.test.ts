@@ -41,7 +41,12 @@ describe("a workspace saved by a newer version (DATA-09)", () => {
     await hydrate();
 
     expect(localStorage.getItem(SIDE)).toBe(newer);
-    expect(useNewerCopy.getState().found).toEqual({ key: KEY, version: 2, keptAside: true });
+    expect(useNewerCopy.getState().found).toEqual({
+      key: KEY,
+      version: 2,
+      keptAside: true,
+      earlier: false,
+    });
     expect(useWorkspaceStore.getState().teamName).toBe("Future");
     // The copy in use is this build's, and edits keep saving to it.
     expect(disk()?.version).toBe(1);
@@ -100,7 +105,12 @@ describe("a workspace saved by a newer version (DATA-09)", () => {
     await hydrate();
 
     expect(localStorage.getItem(SIDE)).toBeNull();
-    expect(useNewerCopy.getState().found).toEqual({ key: KEY, version: 2, keptAside: false });
+    expect(useNewerCopy.getState().found).toEqual({
+      key: KEY,
+      version: 2,
+      keptAside: false,
+      earlier: false,
+    });
     expect(newerCopyText(KEY)).toBe(newer);
     useWorkspaceStore.setState({ teamName: "Still saving" });
     expect(disk()?.state.teamName).toBe("Still saving");
