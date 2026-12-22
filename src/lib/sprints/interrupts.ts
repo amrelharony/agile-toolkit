@@ -158,8 +158,13 @@ export interface InterruptBufferStatus {
    * point).
    */
   state: BufferState;
-  /** The buffer is spent: the Emergency Procedure applies. */
+  /** More than the buffer is used (state "over"). */
   over: boolean;
+  /**
+   * The buffer is spent, to its last point or past it: the Emergency
+   * Procedure applies. At exactly all of it the gauge says Used up.
+   */
+  spent: boolean;
   total: number;
   open: number;
   resolved: number;
@@ -218,6 +223,7 @@ export function interruptBufferStatus(
     usedShare: share,
     state,
     over: state === "over",
+    spent: state === "over" || (left !== null && left <= 0 && used > 0),
     total,
     open,
     resolved: total - open,

@@ -534,7 +534,7 @@ export function BufferBoard({
         </div>
       </SectionCard>
 
-      {status.over && <EmergencyPanel run={run} onStart={startEmergency} onToggle={toggleStep} />}
+      {status.spent && <EmergencyPanel run={run} onStart={startEmergency} onToggle={toggleStep} />}
 
       <SectionCard title="Log an interrupt" icon={ListPlus}>
         <InterruptForm initial={EMPTY_INTERRUPT_DRAFT} submitLabel="Log it" onSave={logInterrupt} />
