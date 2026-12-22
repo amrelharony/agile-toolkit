@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   Check,
+  Copy,
   EyeOff,
   Frame,
   Grid3X3,
@@ -145,7 +146,7 @@ export interface BoardMenuSheetProps {
  * layout spreads over the board's bars, the tag row and
  * the page around the board, in one sheet of 44 px rows.
  *
- *  - Board: Rename, New, Delete (asks first), Templates, Import, Export,
+ *  - Board: Rename, New, Duplicate, Delete (asks first), Templates, Import, Export,
  *    Share, Activity, a photo or image from the device, the session timer,
  *    the dot vote and private writing (its facilitators': session-timer-
  *    sheet, dot-vote-sheet, private-writing-sheet), and (the owner's alone,
@@ -175,7 +176,7 @@ export function BoardMenuSheet({
   toolName,
 }: BoardMenuSheetProps) {
   const editor = mode === "editor";
-  const { board, createBoard, renameBoard, deleteBoard } = useBoardManagement();
+  const { board, createBoard, duplicateBoard, renameBoard, deleteBoard } = useBoardManagement();
   const edit = useOpenCanvasActions();
   const snapToGrid = useCanvasStore((s) => s.snapToGrid);
   const setSnapToGrid = useCanvasStore((s) => s.setSnapToGrid);
@@ -288,6 +289,12 @@ export function BoardMenuSheet({
               />
             )}
             <Row icon={Plus} label="New board" onClick={then(createBoard)} />
+            <Row
+              icon={Copy}
+              label="Duplicate board"
+              disabled={!board}
+              onClick={then(duplicateBoard)}
+            />
             <Row
               icon={Trash2}
               label="Delete board…"

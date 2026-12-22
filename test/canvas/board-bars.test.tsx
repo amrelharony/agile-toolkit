@@ -98,8 +98,10 @@ describe("the board's card", () => {
     expect(rows(menu)).toEqual([
       "Retro",
       "Planning",
+      "See all boards",
       "New board",
       "Rename…",
+      "Duplicate",
       "Templates…",
       "Import…",
       "Export",

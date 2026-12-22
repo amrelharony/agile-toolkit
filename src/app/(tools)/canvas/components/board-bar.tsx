@@ -3,9 +3,11 @@
 import { useState } from "react";
 import {
   ChevronDown,
+  Copy,
   Download,
   HardDrive,
   History,
+  LayoutGrid,
   Pencil,
   Plus,
   Redo2,
@@ -33,6 +35,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useBoardManagement } from "../hooks/use-board-management";
 import type { BoardAction, BoardActionId } from "../hooks/use-board-actions";
+import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import { useUndoAvailability } from "../use-undo-stack";
 import { BAR, BAR_BUTTON, BarDivider, MenuRow, useAfterMenu } from "./bar-parts";
@@ -45,8 +48,8 @@ import { BOARD_EXPORT_FORMATS, type BoardExportFormat } from "../lib/export-form
  *
  *   [My first board v]  Saved in this browser | [Undo] [Redo]
  *
- * The board's name opens everything about the boards: the others, New,
- * Rename, Templates, Import, Export, History, Activity, Back up and
+ * The board's name opens everything about the boards: the others (and all
+ * of them as pictures), New, Rename, Duplicate, Templates, Import, Export, History, Activity, Back up and
  * Delete (which asks first). A viewer or a commenter sees their role in
  * it, and a menu with what they can do: Export and Activity. A compact
  * board has its top bar and Board menu instead (board-top-bar,
@@ -62,8 +65,9 @@ export function BoardBar({
   actions: Record<BoardActionId, BoardAction>;
   onExport: (format: BoardExportFormat) => void;
 }) {
-  const { boards, board, switchBoard, createBoard, renameBoard, deleteBoard } =
+  const { boards, board, switchBoard, createBoard, duplicateBoard, renameBoard, deleteBoard } =
     useBoardManagement();
+  const openSheet = useBoardChromeStore((s) => s.openSheet);
   const { visitor } = useOwnerState();
   const portal = useBoardPortal();
   const editor = mode === "editor";
@@ -163,6 +167,9 @@ export function BoardBar({
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
+                <MenuRow icon={LayoutGrid} onSelect={after(() => openSheet("boards"))}>
+                  See all boards
+                </MenuRow>
                 <MenuRow icon={Plus} onSelect={createBoard}>
                   New board
                 </MenuRow>
@@ -173,6 +180,9 @@ export function BoardBar({
                   onSelect={after(() => setDraft(board?.name ?? ""))}
                 >
                   Rename…
+                </MenuRow>
+                <MenuRow icon={Copy} disabled={!board} onSelect={duplicateBoard}>
+                  Duplicate
                 </MenuRow>
                 <MenuRow icon={actions.templates.icon} onSelect={after(actions.templates.run)}>
                   Templates…
