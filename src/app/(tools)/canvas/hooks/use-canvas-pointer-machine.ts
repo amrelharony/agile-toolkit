@@ -81,6 +81,7 @@ import {
   makeHighlighterDraft,
   makeLine,
 } from "../lib/create-object";
+import { contentRects } from "../lib/selection-box";
 import { startCommentThread } from "../lib/comment-drafts";
 import { beginTouchEdit } from "./use-edit-on-touch";
 import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
@@ -1316,9 +1317,7 @@ export function useCanvasPointerMachine(params: {
           others = dragSnapIndexRef.current.nearby(proposedUnion, zoomAdjustedTol);
         } else {
           const draggingSet = new Set(ids);
-          others = objects
-            .filter((o) => !draggingSet.has(o.id))
-            .map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
+          others = contentRects(objects.filter((o) => !draggingSet.has(o.id)));
         }
         const { rect: snappedRect, guides } = snapToObjectsFn(
           proposedUnion,

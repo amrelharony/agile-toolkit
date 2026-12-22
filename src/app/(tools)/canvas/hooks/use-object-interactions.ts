@@ -59,6 +59,7 @@ import {
 import { privateFields } from "@/lib/whiteboard/object-author";
 import { isBlankText } from "../lib/fresh-edits";
 import { makeSticky } from "../lib/create-object";
+import { contentRects } from "../lib/selection-box";
 import { nextStickyRect } from "../lib/next-sticky";
 import { lockedHintOnce, passPressToBoard, pressPassesLocked } from "../lib/locked-background";
 import { isMacContextClick } from "../lib/secondary-click";
@@ -455,6 +456,9 @@ export function useObjectInteractions(params: {
         if (!o) continue;
         // Locked objects skip the drag — still selectable.
         if (o.locked) continue;
+        // A connector follows what it joins. Carried along with others, its
+        // empty box at the board's origin pulled the snapping towards it.
+        if (o.type === "connector" && nextSelection.length > 1) continue;
         anyMovable = true;
         initialRects[sid] = { x: o.x, y: o.y, w: o.w, h: o.h };
       }
@@ -517,12 +521,9 @@ export function useObjectInteractions(params: {
       // set (every non-dragging object) is invariant during the drag;
       // rebuilding per pointer-move is wasteful.
       const draggingSet = new Set(Object.keys(initialRects));
-      const candidateRects: Rect[] = [];
-      for (const o of objects) {
-        if (draggingSet.has(o.id)) continue;
-        candidateRects.push({ x: o.x, y: o.y, w: o.w, h: o.h });
-      }
-      dragSnapIndexRef.current = buildSpatialIndex(candidateRects);
+      dragSnapIndexRef.current = buildSpatialIndex(
+        contentRects(objects.filter((o) => !draggingSet.has(o.id)))
+      );
       setDrag({
         startWorld: world,
         initialRects,
@@ -982,7 +983,7 @@ export function useObjectInteractions(params: {
       // works for the remaining objects, matching drag / align.
       const objs = selection
         .map((id) => objectsById.get(id))
-        .filter((o): o is WhiteboardObject => !!o && !o.locked);
+        .filter((o): o is WhiteboardObject => !!o && !o.locked && o.type !== "connector");
       if (objs.length === 0) return;
       // initialRects keep the RAW (possibly signed line/arrow) rects —
       // the resize loop scales the signed deltas so arrow direction
@@ -1077,7 +1078,7 @@ export function useObjectInteractions(params: {
       }
       const objs = selection
         .map((id) => objectsById.get(id))
-        .filter((o): o is WhiteboardObject => !!o && !o.locked);
+        .filter((o): o is WhiteboardObject => !!o && !o.locked && o.type !== "connector");
       if (objs.length === 0) return;
       // Union centre in world coords.
       let minX = Infinity,

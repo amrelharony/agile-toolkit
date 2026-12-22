@@ -5,6 +5,7 @@ import { fitToRects, resetCamera, zoomAt } from "@/lib/whiteboard/canvas-transfo
 import { controlOwnsKey, isInsideScope } from "@/lib/whiteboard/keyboard";
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import { fitRectsInto } from "../lib/board-safe-rect";
+import { contentRects } from "../lib/selection-box";
 
 /** Zoom factor of one zoom-in / zoom-out step (buttons and shortcuts). */
 export const ZOOM_STEP = 1.2;
@@ -42,7 +43,7 @@ export function useKeyboardZoomActions(params: {
   camera: Camera;
   setCamera: (cam: Camera) => void;
   size: { w: number; h: number };
-  objectsRef: RefObject<readonly { x: number; y: number; w: number; h: number }[]>;
+  objectsRef: RefObject<readonly (Rect & { type?: string })[]>;
   getSafeRect?: () => Rect;
 }): KeyboardZoomActions {
   const { camera, setCamera, size, objectsRef } = params;
@@ -61,7 +62,7 @@ export function useKeyboardZoomActions(params: {
       resetZoom: () => setCamera(resetCamera()),
       // Same fit as the "Fit to content" buttons (10% margin).
       fitToContent: () => {
-        const rects = (objectsRef.current ?? []).map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
+        const rects = contentRects(objectsRef.current ?? []);
         const { w, h } = sizeRef.current;
         const safe = safeRef.current?.();
         const cam = safe ? fitRectsInto(rects, safe, 0.1) : fitToRects(rects, w, h, 0.1);

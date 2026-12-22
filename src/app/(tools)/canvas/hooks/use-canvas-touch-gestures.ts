@@ -5,6 +5,7 @@ import { useGesture } from "@use-gesture/react";
 import { panBy, zoomAt, fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { screenToWorld, type Camera, type Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { contentRects } from "../lib/selection-box";
 import {
   DOUBLE_TAP_MS,
   DOUBLE_TAP_PX,
@@ -388,7 +389,7 @@ export function useCanvasTouchGestures(params: {
         setCameraRef.current({ x: 0, y: 0, zoom: 1 });
         return;
       }
-      const rects = objs.map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
+      const rects = contentRects(objs);
       const fitted = fitToRects(rects, size.w, size.h, 0.1);
       if (fitted) setCameraRef.current(fitted);
     };

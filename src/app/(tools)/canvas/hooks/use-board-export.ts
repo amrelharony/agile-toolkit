@@ -16,6 +16,7 @@ import type {
   WhiteboardCommentThread,
   WhiteboardObject,
 } from "@/lib/stores/workspace-types";
+import { contentRects } from "../lib/selection-box";
 import { useCanvasStore } from "../use-canvas-store";
 import type { BoardExportFormat } from "../components/export-menu";
 
@@ -83,7 +84,7 @@ export function useBoardExport(params: {
     const { setExporting } = useCanvasStore.getState();
     try {
       setExporting(true);
-      const rects = objects.map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
+      const rects = contentRects(objects);
       const fitted = fitToRects(rects, viewportSize.w, viewportSize.h, 0.1);
       if (fitted) {
         setCamera(fitted);

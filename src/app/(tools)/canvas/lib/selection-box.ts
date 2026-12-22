@@ -5,6 +5,29 @@ import { normalizedRect, rectUnion, type Rect } from "@/lib/geometry/bbox";
 const MIN_SIDE = 1;
 
 /**
+ * Each object's own box, for a fit or a snap: a connector has none (it's
+ * stored at 0,0 with no size), and counted as one it put the board's
+ * origin into every fit, so a board with one connector fitted at a
+ * fraction of the size. What it joins is on the board itself.
+ */
+export function contentRects(objects: readonly (Rect & { type?: string })[]): Rect[] {
+  return objects.filter((o) => o.type !== "connector").map(normalizedRect);
+}
+
+/**
+ * The box the selection's outline, handles and bars go by: what the
+ * selected objects themselves take, or, for connectors alone, what they
+ * join, so the bar shows by the connector and not by the board's origin.
+ */
+export function selectionFrame(
+  selected: readonly WhiteboardObject[],
+  byId: ReadonlyMap<string, WhiteboardObject>
+): Rect | null {
+  const own = contentRects(selected);
+  return own.length > 0 ? own.reduce(rectUnion) : selectionBox(selected, byId);
+}
+
+/**
  * The box the selected objects take on the board, to zoom to (Zoom to
  * selection) or to open their menu by (Shift+F10). A connector keeps no
  * box of its own (it's stored at 0,0 with no size, drawn between its two

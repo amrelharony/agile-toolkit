@@ -187,6 +187,7 @@ import { EditAccessoryBar } from "./edit-accessory-bar";
 import { useTypeAfterPlacing } from "../hooks/use-type-after-placing";
 import { useDropEmptyThreads } from "../hooks/use-drop-empty-threads";
 import { startCommentThread } from "../lib/comment-drafts";
+import { selectionFrame } from "../lib/selection-box";
 import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
 import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 import {
@@ -877,12 +878,7 @@ export function WhiteboardCanvas({
     const selected = selection
       .map((id) => objectsById.get(id))
       .filter((o): o is WhiteboardObject => !!o);
-    if (selected.length === 0) return null;
-    let bbox: Rect = normalizedRect(selected[0]);
-    for (let i = 1; i < selected.length; i++) {
-      bbox = rectUnion(bbox, normalizedRect(selected[i]));
-    }
-    return bbox;
+    return selectionFrame(selected, objectsById);
   }, [selection, objectsById]);
   // The stage's chrome (board toolbar, tag row, tool rail) paints over the
   // board, so the selection's bars and the cursor-chat field keep out of
