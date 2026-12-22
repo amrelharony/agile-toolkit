@@ -19,9 +19,7 @@ import {
   type PageHooks,
 } from "@/components/agent/mascot/engine/interactions/page";
 import {
-  LEAN_MAX,
   REST_MS,
-  SKID_MAX,
   createBump,
   createFreeFall,
   createPose,
@@ -31,12 +29,10 @@ import {
   createTwist,
   feelsPhone,
   installMotionSenses,
-  leanFor,
   restingFrame,
   screenAngleFor,
   screenPitch,
   screenTilt,
-  skidFor,
 } from "@/components/agent/mascot/engine/interactions/sensors";
 import { tiltLook } from "@/components/agent/mascot/engine/sprite-poses";
 import { canStroll } from "@/components/agent/mascot/engine/senses";
@@ -164,10 +160,11 @@ describe("the idle ladder", () => {
     expect(plays).toBe(2);
   });
 
-  it("still strolls when there's no scene to play", () => {
+  it("taps a heel without moving the button when there's no scene to play", () => {
     const h = ladderHarness(14, { canStroll: () => true, play: () => false });
     h.run(YAWN_MS - 1000);
-    expect(h.acts).toContain("stroll");
+    expect(h.acts).toContain("heelTapLeft");
+    expect(h.acts).not.toContain("stroll");
   });
 
   it("stays awake while someone's engaged with him", () => {
@@ -579,22 +576,6 @@ describe("the phone's pose, all the time", () => {
     expect(Math.abs(p.pitch)).toBeLessThan(0.5);
     for (let t = 700; t < 40_000; t += 100) p = pose.update(20, 40, t);
     expect(Math.abs(p.roll)).toBeLessThan(1);
-  });
-
-  it("leans against the tilt, part of the way, up to ten degrees", () => {
-    expect(leanFor(0)).toBe(0);
-    expect(leanFor(10)).toBe(-5);
-    expect(leanFor(-10)).toBe(5);
-    expect(leanFor(60)).toBe(-LEAN_MAX);
-    expect(leanFor(-60)).toBe(LEAN_MAX);
-  });
-
-  it("skids toward the low side once the tilt is past eight degrees", () => {
-    expect(skidFor(5)).toBe(0);
-    expect(skidFor(-8)).toBe(0);
-    expect(skidFor(19)).toBeCloseTo(SKID_MAX / 2, 5);
-    expect(skidFor(45)).toBe(SKID_MAX);
-    expect(skidFor(-45)).toBe(-SKID_MAX);
   });
 
   it("looks where the phone tips, and at the visitor near level", () => {

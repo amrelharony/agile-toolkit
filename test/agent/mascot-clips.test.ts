@@ -44,6 +44,17 @@ const CALM: ShotInput = {
 const LOADED: ShotInput = { ...CALM, ready: () => true };
 
 describe("the clips", () => {
+  it("keeps the anchor fixed through every action, hold and scene except an intentional walk", () => {
+    for (const c of [...ALL, ...Object.values(SCENES)]) {
+      if (c === STROLL_FROM_LEFT || c === STROLL_FROM_RIGHT) continue;
+      let elapsed = 0;
+      for (const step of [...c.steps, ...(c.loop ?? [])]) {
+        expect(clipFrameAt(c, elapsed + step.ms / 2).x, c.name).toBe(0);
+        elapsed += step.ms;
+      }
+    }
+  });
+
   it.each(ALL.map((c) => [c.name, c] as const))("%s shows only frames that exist", (_n, c) => {
     for (const f of clipFrames(c)) {
       if (f.startsWith("base:")) {

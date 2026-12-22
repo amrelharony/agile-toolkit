@@ -20,7 +20,7 @@ export function createBalance() {
     reset() {
       for (const v of [arc, held, eyes, head, hands, feet]) v.x = v.y = v.z = 0;
     },
-    tick(speed: Axis | null, seconds: number) {
+    tick(speed: Axis | null, seconds: number, tilt?: { roll: number; pitch: number } | null) {
       const dt = Math.max(0, Math.min(0.075, seconds));
       let amount = 0;
       for (const axis of ["x", "y", "z"] as const) {
@@ -32,7 +32,12 @@ export function createBalance() {
           held[axis] -= dt;
           if (held[axis] < 0) arc[axis] *= Math.exp(-dt * 4.7);
         }
-        const target = clamp(arc[axis] * 0.91 + v * 0.62);
+        // A gentle turn counterbalances sustained tilt around the neck
+        // and waist. Leave room for angular velocity on every axis.
+        const angle = tilt ? (axis === "y" ? tilt.pitch : tilt.roll) : 0;
+        const offset = -Math.sign(angle) * Math.min(1, Math.max(0, Math.abs(angle) - 3) / 21);
+        const heldAngle = offset * (axis === "x" ? 0.38 : axis === "y" ? 0.78 : 0.72);
+        const target = heldAngle + (1 - Math.abs(heldAngle)) * clamp(arc[axis] * 0.91 + v * 0.62);
         const follow = (a: Axis, value: number, time: number) => {
           a[axis] += (value - a[axis]) * (1 - Math.exp(-dt / time));
         };

@@ -82,12 +82,6 @@
   filter: none !important;
 }
 
-/* The phone's tilt: he leans against it from his feet (its transform-origin is
-   set inline at his floor row), so he stays upright as the ground tips. */
-.lean {
-  will-change: transform;
-}
-
 .clip {
   position: absolute;
   left: 0;
@@ -210,21 +204,23 @@
   animation: amrSpin var(--loop) linear infinite;
 }
 
+/* Alternate the two head inclines on the waiting row. Keep shoes and
+   the hit target in place, including for a spontaneous idle gesture. */
 @keyframes amrWiggle {
   0%,
   100% {
-    transform: translateX(0);
+    background-position: 0 0;
   }
-  25% {
-    transform: translateX(-2px);
+  20% {
+    background-position: calc(var(--cell-w) * -1) calc(var(--cell-h) * -6);
   }
-  75% {
-    transform: translateX(2px);
+  55% {
+    background-position: calc(var(--cell-w) * -4) calc(var(--cell-h) * -6);
   }
 }
 
 .wiggleShake {
-  animation: amrWiggle 0.16s linear infinite;
+  animation: amrWiggle var(--loop) step-end infinite;
 }
 
 @keyframes amrEnter {

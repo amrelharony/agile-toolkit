@@ -23,9 +23,8 @@
  * senses (engine/senses.ts) start once he's on screen.
  *
  * On a phone that lets him feel it (engine/interactions/sensors.ts) the tilt is
- * read here every tick: he leans against it from his feet, skids a little toward
- * the low side (his button moves, so a tap still finds him), looks where the
- * phone tips, and the rain falls the way gravity points.
+ * read here every tick. It moves his head and shoulders, never the figure or
+ * the hit target. His gaze and the rain can follow the phone too.
  *
  * Reduced motion shows a still frame of the current pose: no frame steps, no
  * springs, no cursor tracking, no entrance, no sensors or stroll.
@@ -55,7 +54,7 @@ import {
 } from "./engine/clips";
 import { createAttention, scrollLook } from "./engine/attention";
 import { createGestureTracker } from "./engine/interactions/gestures";
-import { leanFor, restingFrame, skidFor } from "./engine/interactions/sensors";
+import { restingFrame } from "./engine/interactions/sensors";
 import { MOOD_DRONE, MOOD_SPEED, moodFor, type MoodName } from "./engine/mood";
 import { createPackLoader, wantsSharp } from "./engine/packs";
 import { createProceduralAnim, springAdvance, type Spring } from "./engine/procedural-anim";
@@ -100,8 +99,6 @@ const LOOK_HOLD_MS = 1800;
 const LOOK_LINGER_MS = 400;
 /** Where his face sits in the box, for aiming the look poses. */
 const FACE_ROW = 0.25;
-/** The springs work in model units; the old model was this many units tall. */
-const SPRING_UNITS_TALL = 1.4;
 /** Loaded as soon as the page is idle: touch, faces and being picked up. */
 const CORE_PACKS: PackId[] = ["faces", "touch", "lifted"];
 /** Loaded a little later, unless the connection is slow. */
@@ -116,8 +113,6 @@ const FLAIL_V = 1400;
 const DRAG_STALE_MS = 150;
 /** A tilt reading older than this means the phone has stopped sending them. */
 const MOTION_STALE_MS = 700;
-/** The clear space each side of him in his box, as a share of its width: a skid may use it. */
-const SKID_SPARE = 0.28;
 /** The rain slants with the tilt up to this many degrees. */
 const SLANT_MAX_DEG = 35;
 
@@ -172,7 +167,6 @@ export default function MascotSprite({
   moveRef,
 }: MascotSpriteProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const leanRef = useRef<HTMLDivElement>(null);
   const swingRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
@@ -192,7 +186,7 @@ export default function MascotSprite({
     const container = containerRef.current;
     if (!container) return;
     // The OS motion setting can change while this tab is open.
-    for (const layer of [leanRef.current, swingRef.current, bodyRef.current]) {
+    for (const layer of [swingRef.current, bodyRef.current]) {
       if (layer) layer.style.transform = "";
     }
     container.style.removeProperty("--amr-roll");
@@ -250,12 +244,6 @@ export default function MascotSprite({
 
     // The phone's pose, written by his senses and read in the tick below.
     const motion = restingFrame();
-    // His lean against the tilt, in degrees, and his skid toward the low side, in px.
-    const lean: Spring = { value: 0, velocity: 0, target: 0, stiffness: 102, damping: 18 };
-    let shownLean = "";
-    const skid: Spring = { value: 0, velocity: 0, target: 0, stiffness: 40, damping: 10 };
-    let skidPx = 0;
-    let skidRoom: { left: number; right: number; at: number } | null = null;
     let shownSlant = 0;
 
     const nowS = () => performance.now() / 1000;
@@ -318,11 +306,11 @@ export default function MascotSprite({
       el.style.backgroundPosition = `${-(index % PACK_COLUMNS) * w}px ${-Math.floor(index / PACK_COLUMNS) * cellH}px`;
     };
 
-    /** Put his button where the stroll and the skid have taken him. */
+    /** Only an explicitly requested walk can move the button. */
     const place = () => {
       const el = latestRef.current.moveRef?.current;
       if (!el) return;
-      const px = (movedX * latestRef.current.width) / SHEET.cellW + skidPx;
+      const px = (movedX * latestRef.current.width) / SHEET.cellW;
       el.style.translate = Math.abs(px) < 0.05 ? "" : `${px.toFixed(1)}px 0`;
     };
 
@@ -331,29 +319,6 @@ export default function MascotSprite({
       if (x === movedX) return;
       movedX = x;
       place();
-    };
-
-    /** Slide him (the tilt's skid) by `px` css px; 0 puts him back. */
-    const skidBy = (px: number) => {
-      if (px === skidPx) return;
-      skidPx = px;
-      place();
-    };
-
-    /** How far he can skid each way before his figure would leave the screen (css px). */
-    const roomToSkid = (now: number) => {
-      if (skidRoom && now - skidRoom.at < 1000) return skidRoom;
-      const el = latestRef.current.moveRef?.current;
-      const w = latestRef.current.width;
-      if (!el) return (skidRoom = { left: 0, right: 0, at: now });
-      const r = el.getBoundingClientRect();
-      const moved = (movedX * w) / SHEET.cellW + skidPx;
-      skidRoom = {
-        left: Math.max(0, r.left - moved + w * SKID_SPARE),
-        right: Math.max(0, window.innerWidth - (r.right - moved) + w * SKID_SPARE),
-        at: now,
-      };
-      return skidRoom;
     };
 
     /** The carried frame for the drag's current speed. */
@@ -614,7 +579,7 @@ export default function MascotSprite({
         swingRef.current.style.transform = rot;
       }
 
-      // The phone's tilt. He leans against it from his feet to stay upright...
+      // Phone motion belongs to the articulated sprite or the gaze.
       const tilted = motion.live && Date.now() - motion.at < MOTION_STALE_MS;
       const lead =
         motion.gyro && Date.now() - motion.gyro.at < 165 && !reaction && !drag && !isOpen
@@ -645,8 +610,16 @@ export default function MascotSprite({
         !reaction &&
         !drag &&
         !store.holds.some((h) => h !== "tipLeft" && h !== "tipRight" && h !== "whoa");
-      if (!available || !motion.gyro) pose.reset();
-      const strength = pose.tick(available ? lead : null, dt);
+      // Preserve authored clips, active controls and explicit input. A held
+      // tilt still has a posture once its angular rate has returned to zero.
+      const handsFree =
+        available &&
+        now - lastMouseAt > LOOK_HOLD_MS &&
+        now - lastScrollLook > 450 &&
+        attention.target(now)?.source !== "touch" &&
+        !document.activeElement?.matches("input,textarea,select,[contenteditable=true]");
+      if (!handsFree || (!motion.gyro && !tilted)) pose.reset();
+      const strength = pose.tick(handsFree ? lead : null, dt, handsFree && tilted ? motion : null);
       if (!weatherPose) coat.reset();
       if (rig && !weatherImage && rig.dataset.amrWeather) {
         delete rig.dataset.amrWeather;
@@ -675,31 +648,7 @@ export default function MascotSprite({
           setRig(true);
         }
       } else setRig(false);
-      lean.target = drag || weather ? 0 : leanFor(roll + (lead ? lead.z * 4 : 0));
-      springAdvance(lean, dt);
-      const leaning = Math.abs(lean.value) < 0.05 ? "" : `rotate(${lean.value.toFixed(2)}deg)`;
-      if (leaning !== shownLean && leanRef.current) {
-        shownLean = leaning;
-        leanRef.current.style.transform = leaning;
-      }
-      // ...skids a little toward the low side, as far as the screen lets him...
-      let skidTo = 0;
-      const share = weather ? 0 : skidFor(roll);
-      if (
-        share !== 0 &&
-        !drag &&
-        !isOpen &&
-        reaction !== "stroll" &&
-        !store.holds.includes("flying") &&
-        !store.holds.includes("falling")
-      ) {
-        const room = roomToSkid(now);
-        skidTo = Math.max(-room.left, Math.min(room.right, share * latestRef.current.width));
-      }
-      skid.target = skidTo;
-      springAdvance(skid, dt);
-      skidBy(Math.abs(skid.value) < 0.3 ? 0 : Math.round(skid.value * 2) / 2);
-      // ...and looks where it tips. A cursor has his eye first, then a finger on
+      // A cursor has his eye first, then a finger on
       // the screen, then the tilt, then a field just entered or the page scrolling by.
       if (now - lastMouseAt > LOOK_HOLD_MS) {
         const seen = attention.target(now);
@@ -741,10 +690,9 @@ export default function MascotSprite({
           },
         },
       });
-      const unit = latestRef.current.height / SPRING_UNITS_TALL;
-      const transform = `translate(${(pa.bodyLean * unit).toFixed(1)}px, ${(
-        -(pa.bobY + pa.breathScale) * unit
-      ).toFixed(1)}px) scale(${pa.scaleXZ.toFixed(3)}, ${pa.scaleY.toFixed(3)})`;
+      // Breathing and idle weight shifts must never translate the entire
+      // drawing. The authored landing is the only squash/stretch impulse.
+      const transform = `scale(${pa.scaleXZ.toFixed(3)}, ${pa.scaleY.toFixed(3)})`;
       if (transform !== shownTransform && bodyRef.current) {
         shownTransform = transform;
         bodyRef.current.style.transform = transform;
@@ -812,7 +760,6 @@ export default function MascotSprite({
         rig.height = 416;
       }
       loader.dispose();
-      skidPx = 0;
       movedX = 0;
       place();
       sheet.onload = null;
@@ -857,8 +804,6 @@ export default function MascotSprite({
     >
       {fx && <MascotFx kind={fx.kind} leaving={fx.leaving} width={width} height={height} />}
       <div
-        ref={leanRef}
-        className={styles.lean}
         data-amr-lean
         style={{ transformOrigin: `50% ${((FIGURE_BOTTOM / SHEET.cellH) * 100).toFixed(1)}%` }}
       >
