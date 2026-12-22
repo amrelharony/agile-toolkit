@@ -673,11 +673,12 @@ describe("choosing and going on", () => {
     seed(rated());
     renderPage();
     expect(screen.getAllByText(/\(1 of 2 challenges rated\)/)).toHaveLength(2);
-    expect(
-      screen.getByText(
-        "The comparison isn't complete: Today, By journey aren't rated on every challenge yet, so the means cover different challenges."
-      )
-    ).toBeInTheDocument();
+    // Both are rated on the same one challenge: the means leave one out, not differ (review).
+    const note =
+      "The comparison isn't complete: Today and By journey aren't rated on every challenge yet, so the means leave some challenges out.";
+    expect(screen.getByText(note)).toBeInTheDocument();
+    // The export says it under the Mean row too.
+    expect(gameToMarkdown(byId())).toContain(`| Lowest | 2 | 4 |\n\n${note}\n`);
   });
 
   it("says nothing is missing once every challenge is rated", () => {
@@ -693,6 +694,7 @@ describe("choosing and going on", () => {
     renderPage();
     expect(screen.getAllByText(/\(2 challenges rated\)/)).toHaveLength(2);
     expect(screen.queryByText(/The comparison isn't complete/)).toBeNull();
+    expect(gameToMarkdown(byId())).not.toContain("The comparison isn't complete");
   });
 
   it("plans the move from today's structure, with its labels line and one Undo", () => {

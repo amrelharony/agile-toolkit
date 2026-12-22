@@ -21,6 +21,7 @@ import {
   EXAMPLE_ON_MAP,
   MEDDLERS_TOOL,
   compareStructures,
+  incompleteComparison,
   labelOnlyCount,
   mapHasExample,
   mapTeamsFromChoice,
@@ -182,11 +183,8 @@ export function GameOutcome({
     });
   };
 
-  // A mean over fewer challenges than the others isn't a like-for-like comparison.
-  const unrated =
-    game.challenges.length > 0
-      ? compare.filter((c) => c.rated < game.challenges.length).map((c) => c.name)
-      : [];
+  // A mean over some of the challenges only: said under the cards.
+  const incomplete = incompleteComparison(game);
   const labelsOnly = labelOnlyCount(game);
   const planMoves =
     chosen && today
@@ -274,13 +272,7 @@ export function GameOutcome({
               );
             })}
           </ul>
-          {unrated.length > 0 && (
-            <p className="text-sm text-warning">
-              The comparison isn&apos;t complete: {unrated.join(", ")}{" "}
-              {unrated.length === 1 ? "isn't" : "aren't"} rated on every challenge yet, so the means
-              cover different challenges.
-            </p>
-          )}
+          {incomplete && <p className="text-sm text-warning">{incomplete}</p>}
         </div>
       </SectionCard>
 
