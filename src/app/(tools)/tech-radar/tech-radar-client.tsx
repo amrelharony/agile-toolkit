@@ -27,6 +27,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { themed, tint } from "@/lib/utils/theme-color";
+import { toast } from "@/lib/utils/toast";
 
 type Ring = "adopt" | "trial" | "assess" | "hold";
 type Quadrant = "languages_frameworks" | "tools" | "platforms" | "techniques";
@@ -37,6 +38,8 @@ interface Blip {
   ring: Ring;
   quadrant: Quadrant;
   movedAt: string; // ISO
+  /** ISO, when it was added: a blip whose movedAt is still this hasn't moved. Absent on older blips. */
+  addedAt?: string;
   description?: string;
 }
 
@@ -198,14 +201,24 @@ export function TechRadarClient() {
 
   const addBlip = () => {
     if (!name.trim()) return;
+    // One blip per technology: "kite" is the "Kite" already on the radar.
+    const key = name.trim().toLowerCase();
+    const same = blips.find((b) => b.name.trim().toLowerCase() === key);
+    if (same) {
+      const where = RINGS.find((r) => r.id === same.ring)?.label ?? same.ring;
+      toast.error(`“${same.name}” is already on the radar, in ${where}.`);
+      return;
+    }
     const id = crypto.randomUUID();
     const desc = description.trim();
+    const now = new Date().toISOString();
     const blip: Blip = {
       id,
       name: name.trim(),
       ring,
       quadrant,
-      movedAt: new Date().toISOString(),
+      movedAt: now,
+      addedAt: now,
       description: desc.length > 0 ? desc : undefined,
     };
     setBlips((s) => [...s, blip]);
@@ -273,9 +286,11 @@ export function TechRadarClient() {
   const recentlyMoved = useMemo(
     // R5: also require `d >= 0` — a future `movedAt` (typo or imported
     // bad data) returned a negative daysSince which `<= 30` accepted,
-    // inflating the "recently moved" count.
+    // inflating the "recently moved" count. A blip not moved since it was
+    // added (movedAt is still its addedAt) hasn't moved at all.
     () =>
       blips.filter((b) => {
+        if (b.addedAt !== undefined && b.movedAt === b.addedAt) return false;
         const d = daysSince(b.movedAt);
         return d >= 0 && d <= 30;
       }).length,
