@@ -41,6 +41,7 @@ import { useAgentStore } from "@/lib/agent/store";
 import { useMascotStore, type MascotReaction } from "@/lib/agent/mascot/store";
 import { useSonificationStore } from "@/lib/stores/sonification-store";
 import { createBalance, paintBalance } from "./engine/balance";
+import { drawWeather, weatherPack, weatherPosture } from "./engine/weather-balance";
 import { MASCOT_SPRITE_URL } from "./mascot-asset";
 import { FRAMES, PACK_CELL, PACK_COLUMNS, type FrameId, type PackId } from "./mascot-packs";
 import { createMascotDrone } from "./engine/audio/mascot-drone";
@@ -202,6 +203,7 @@ export default function MascotSprite({
     let raf = 0;
     let reaction: MascotReaction | null = null;
     const pose = createBalance();
+    const coat = weatherPosture();
     const rig = rigRef.current;
     let visible = false;
     const setRig = (active: boolean) => {
@@ -231,6 +233,7 @@ export default function MascotSprite({
     // The clip layer: when the clip started, what's painted, how far it walked him.
     let clipStart = 0;
     let painted = "";
+    let weather: readonly [PackId, number] | undefined;
     let movedX = 0;
     let swingVx = 0;
     // The pendulum's angle, in degrees.
@@ -291,12 +294,15 @@ export default function MascotSprite({
       let index: number;
       let cellH = h;
       if (ref.startsWith("base:")) {
+        weather = undefined;
         const [, row, col] = ref.split(":").map(Number);
         url = baseSrc;
         rows = SHEET.rows;
         index = row * SHEET.columns + col;
       } else {
-        const [pack, i] = FRAMES[ref as FrameId];
+        const frame = FRAMES[ref as FrameId] as readonly [PackId, number];
+        const [pack, i] = frame;
+        weather = weatherPack(pack) ? frame : undefined;
         url = loader.url(pack);
         rows = loader.rows(pack);
         index = i;
@@ -363,6 +369,7 @@ export default function MascotSprite({
     const paintClip = (now: number) => {
       const c = shown.anim === "clip" ? shown.clip : undefined;
       if (!c) {
+        weather = undefined;
         moveBy(0);
         return;
       }
@@ -614,6 +621,21 @@ export default function MascotSprite({
           ? motion.gyro
           : null;
       const roll = tilted ? motion.roll : 0;
+      // A scene owns its gesture and expression, but it can still balance.
+      // No whole-figure tilt or sliding under an articulated weather pose.
+      const weatherPose =
+        weather &&
+        tilted &&
+        !reducedMotion &&
+        !isOpen &&
+        !talking &&
+        !drag &&
+        store.feelPhone === true &&
+        !document.hidden &&
+        !shown.still
+          ? weather
+          : undefined;
+      const weatherImage = weatherPose && loader.image(weatherPose[0]);
       const available =
         store.feelPhone === true &&
         !reducedMotion &&
@@ -625,14 +647,35 @@ export default function MascotSprite({
         !store.holds.some((h) => h !== "tipLeft" && h !== "tipRight" && h !== "whoa");
       if (!available || !motion.gyro) pose.reset();
       const strength = pose.tick(available ? lead : null, dt);
-      if (available && rig && sheet.naturalWidth === 1536 && strength > (visible ? 0.045 : 0.105)) {
+      if (!weatherPose) coat.reset();
+      if (rig && !weatherImage && rig.dataset.amrWeather) {
+        delete rig.dataset.amrWeather;
+        rig.height = 416;
+      }
+      if (rig && weatherPose && weatherImage?.naturalWidth) {
+        const context = rig.getContext("2d");
+        if (context) {
+          const [pack, frame] = weatherPose;
+          if (rig.dataset.amrWeather !== pack) {
+            rig.dataset.amrWeather = pack;
+            rig.height = 448;
+          }
+          drawWeather(context, weatherImage, frame, pack, coat.advance(roll, motion.pitch, dt));
+          setRig(true);
+        } else setRig(false);
+      } else if (
+        available &&
+        rig &&
+        sheet.naturalWidth === 1536 &&
+        strength > (visible ? 0.045 : 0.105)
+      ) {
         const context = rig.getContext("2d");
         if (context) {
           paintBalance(context, sheet, pose, now);
           setRig(true);
         }
       } else setRig(false);
-      lean.target = drag ? 0 : leanFor(roll + (lead ? lead.z * 4 : 0));
+      lean.target = drag || weather ? 0 : leanFor(roll + (lead ? lead.z * 4 : 0));
       springAdvance(lean, dt);
       const leaning = Math.abs(lean.value) < 0.05 ? "" : `rotate(${lean.value.toFixed(2)}deg)`;
       if (leaning !== shownLean && leanRef.current) {
@@ -641,7 +684,7 @@ export default function MascotSprite({
       }
       // ...skids a little toward the low side, as far as the screen lets him...
       let skidTo = 0;
-      const share = skidFor(roll);
+      const share = weather ? 0 : skidFor(roll);
       if (
         share !== 0 &&
         !drag &&
@@ -764,6 +807,10 @@ export default function MascotSprite({
       unsub();
       drone.dispose();
       setRig(false);
+      if (rig?.dataset.amrWeather) {
+        delete rig.dataset.amrWeather;
+        rig.height = 416;
+      }
       loader.dispose();
       skidPx = 0;
       movedX = 0;

@@ -49,6 +49,12 @@
   pointer-events: none;
 }
 
+.rig[data-amr-weather] {
+  /* Match the pack's 16 rows of headroom, with the same floor. */
+  top: auto;
+  height: calc(100% * 224 / 208);
+}
+
 .body[data-amr-balance] > .sheet,
 .body[data-amr-balance] > .clip {
   visibility: hidden;

@@ -533,6 +533,68 @@ describe("<MascotSprite /> with the packs", () => {
     expect(shotOf(container)).not.toMatch(/^running/);
   });
 
+  it.each(["cosy", "rain", "snow", "wind"])(
+    "keeps the %s scene's shoes stationary as the head follows tilt",
+    (pack) => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query.includes("pointer: coarse"),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }));
+      vi.stubGlobal("DeviceOrientationEvent", class {});
+      const { container, images } = mountLoaded();
+      const canvas = container.querySelector<HTMLCanvasElement>("canvas")!;
+      const matrices: number[][] = [];
+      const context = {
+        canvas,
+        resetTransform() {},
+        clearRect() {},
+        drawImage() {},
+        setTransform(...m: number[]) {
+          matrices.push(m);
+        },
+      };
+      Object.defineProperty(canvas, "getContext", { value: () => context });
+      act(() => useMascotStore.getState().setFeelPhone(true));
+      act(() => useMascotStore.getState().playNow(`scene:${pack}`));
+      const art = images.find((img) => img.src.includes("amr-" + pack + "."))!;
+      Object.assign(art, { naturalWidth: 1536 });
+      act(() => art.onload?.());
+      const tilt = (angle: number) => {
+        act(() => {
+          for (let i = 0; i < 10; i++) {
+            window.dispatchEvent(
+              Object.assign(new Event("deviceorientation"), { beta: 0, gamma: angle })
+            );
+            vi.advanceTimersByTime(35);
+          }
+        });
+      };
+      tilt(0);
+      expect(canvas.dataset.amrWeather).toBe(pack);
+      const floor = matrices.at(-1);
+      const count = matrices.length;
+      matrices.length = 0;
+      tilt(22);
+      expect(matrices.length).toBeGreaterThan(0);
+      expect(count).toBeGreaterThan(0);
+      expect(matrices.at(-1)).toEqual(floor);
+      expect(matrices.some((m) => m[1] < -0.1)).toBe(true);
+      expect(container.querySelector<HTMLElement>("[data-amr-lean]")!.style.transform).toBe("");
+      matrices.length = 0;
+      tilt(-22);
+      expect(matrices.some((m) => m[1] > 0.1)).toBe(true);
+      expect(matrices.at(-1)).toEqual(floor);
+      act(() => {
+        useMascotStore.getState().setFeelPhone(false);
+        vi.advanceTimersByTime(100);
+      });
+      expect(canvas.dataset.amrWeather).toBeUndefined();
+      expect(canvas.hidden).toBe(true);
+    }
+  );
+
   it("sets the air around him for a weather scene, behind him, and clears it after", () => {
     const { container, images } = mountLoaded();
     act(() => useMascotStore.getState().playNow("scene:rain"));
