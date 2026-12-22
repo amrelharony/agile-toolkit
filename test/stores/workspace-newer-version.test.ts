@@ -20,7 +20,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { newerCopyText, useNewerCopy } from "@/lib/stores/newer-copy";
+import { discardNewerCopy, newerCopyText, useNewerCopy } from "@/lib/stores/newer-copy";
 import { collectBackup, parseBackup, restoreBackup, serializeBackup } from "@/lib/data/backup";
 
 const KEY = "agile-toolkit:workspace";
@@ -213,6 +213,95 @@ describe("a newer tab that keeps saving (DATA-09)", () => {
       expect(localStorage.getItem(SIDE)).toBe(last);
     } finally {
       setItem.mockRestore();
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("Discard and its Undo (DATA-09)", () => {
+  /** The newer tab saves: its copy lands in storage, and this tab hears of it. */
+  const peerSaves = (raw: string) => {
+    localStorage.setItem(KEY, raw);
+    window.dispatchEvent(new StorageEvent("storage", { key: KEY, newValue: raw }));
+  };
+  /** A copy an earlier load kept aside, offered on this one. */
+  const keptEarlier = (raw: string, version: number) => {
+    localStorage.setItem(SIDE, raw);
+    useNewerCopy.setState({ found: { key: KEY, version, keptAside: true, earlier: true } });
+  };
+
+  it("Undo puts the copy back as it was, byte for byte, when nothing was kept since", () => {
+    const odd = '{"state":{"teamName":"Odd \\u00e9","n":1.50},  "version":2}';
+    keptEarlier(odd, 2);
+    const undo = discardNewerCopy(KEY);
+    expect(localStorage.getItem(SIDE)).toBeNull();
+    expect(useNewerCopy.getState().found).toBeNull();
+    undo();
+    expect(localStorage.getItem(SIDE)).toBe(odd);
+    expect(useNewerCopy.getState().found).toEqual({
+      key: KEY,
+      version: 2,
+      keptAside: true,
+      earlier: true,
+    });
+  });
+
+  it("Undo leaves a newer version's copy kept since, and the notice about it", async () => {
+    vi.useFakeTimers();
+    try {
+      keptEarlier(saved(2, { teamName: "Two" }), 2);
+      const undo = discardNewerCopy(KEY);
+      const v3 = saved(3, { teamName: "Three" });
+      peerSaves(v3); // the newer tab, still open, saves within the toast's 8 s
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(localStorage.getItem(SIDE)).toBe(v3);
+      undo();
+      expect(localStorage.getItem(SIDE)).toBe(v3);
+      expect(useNewerCopy.getState().found?.version).toBe(3);
+    } finally {
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
+  });
+
+  it("Undo leaves a later save of the same version kept since", async () => {
+    vi.useFakeTimers();
+    try {
+      keptEarlier(saved(2, { teamName: "Early" }), 2);
+      const undo = discardNewerCopy(KEY);
+      const later = saved(2, { teamName: "Later" });
+      peerSaves(later);
+      await vi.advanceTimersByTimeAsync(1_000);
+      undo();
+      expect(localStorage.getItem(SIDE)).toBe(later);
+    } finally {
+      await vi.runOnlyPendingTimersAsync();
+      vi.useRealTimers();
+    }
+  });
+
+  it("Undo with no room left holds the copy in memory, and says so", () => {
+    const v2 = saved(2, { teamName: "Two", notes: "n".repeat(5_000) });
+    keptEarlier(v2, 2);
+    const undo = discardNewerCopy(KEY);
+    localStorage.setItem("agile-toolkit:filler", "x".repeat(2_355_000));
+    undo();
+    expect(localStorage.getItem(SIDE)).toBeNull();
+    expect(newerCopyText(KEY)).toBe(v2);
+    expect(useNewerCopy.getState().found?.keptAside).toBe(false);
+  });
+
+  it("offers the higher kept copy while a lower version's save waits for its pause", async () => {
+    vi.useFakeTimers();
+    try {
+      const v3 = saved(3, { teamName: "Three" });
+      localStorage.setItem(SIDE, v3);
+      peerSaves(saved(2, { teamName: "Two" }));
+      expect(newerCopyText(KEY)).toBe(v3);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(localStorage.getItem(SIDE)).toBe(v3);
+    } finally {
       await vi.runOnlyPendingTimersAsync();
       vi.useRealTimers();
     }

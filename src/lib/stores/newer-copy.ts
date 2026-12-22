@@ -93,28 +93,49 @@ function announce(key: string, version: number, keptAside: boolean): void {
   });
 }
 
+/** The side key's copy of `key`, or null (none, or storage blocked). */
+function keptText(key: string): string | null {
+  try {
+    return localStorageOrNull()?.getItem(newerCopyKey(key)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Write `raw` under `key`'s side key, only while the site stays below the
+ * share of the quota imports keep to. False when there is no room or the
+ * write fails: the caller holds it in memory.
+ */
+function writeAside(storage: Storage, key: string, raw: string): boolean {
+  const sideKey = newerCopyKey(key);
+  try {
+    if (
+      siteStorageBytes(storage, { key: sideKey, value: raw }) >
+      STORAGE_QUOTA_BYTES * STORAGE_NEAR_SHARE
+    ) {
+      return false;
+    }
+    storage.setItem(sideKey, raw);
+    return true;
+  } catch {
+    return false; // full or blocked
+  }
+}
+
 function keepAside(key: string, raw: string, version: number): void {
   const storage = localStorageOrNull();
-  const sideKey = newerCopyKey(key);
   let keptAside = false;
   let offered = version;
-  try {
-    if (storage) {
-      const kept = storage.getItem(sideKey);
-      const keptVersion = versionAtEnd(kept);
-      if (kept === raw || (keptVersion !== undefined && keptVersion > version)) {
-        keptAside = true;
-        offered = Math.max(version, keptVersion ?? version);
-      } else if (
-        siteStorageBytes(storage, { key: sideKey, value: raw }) <=
-        STORAGE_QUOTA_BYTES * STORAGE_NEAR_SHARE
-      ) {
-        storage.setItem(sideKey, raw);
-        keptAside = true;
-      }
+  if (storage) {
+    const kept = keptText(key);
+    const keptVersion = versionAtEnd(kept);
+    if (kept === raw || (keptVersion !== undefined && keptVersion > version)) {
+      keptAside = true;
+      offered = Math.max(version, keptVersion ?? version);
+    } else {
+      keptAside = writeAside(storage, key, raw);
     }
-  } catch {
-    keptAside = false; // full or blocked: held in memory below
   }
   if (keptAside) held.delete(key);
   else held.set(key, raw);
@@ -136,23 +157,31 @@ function offerKeptCopy(key: string): void {
 }
 
 /**
- * The newer copy of `key` as it was saved: another tab's save still waiting
- * to be kept aside, or the one held in memory when it couldn't be, else the
- * side key's. Null when there is none.
+ * The newer copy of `key` as it was saved, the one from the highest version
+ * of: another tab's save still waiting for its pause, the one held in memory
+ * when it couldn't be kept aside, and the side key's (in that order when
+ * their versions are the same: the latest seen first). Null when there is
+ * none.
  */
 export function newerCopyText(key: string): string | null {
-  const inMemory = waiting.get(key)?.raw ?? held.get(key);
-  if (inMemory !== undefined) return inMemory;
-  try {
-    return localStorageOrNull()?.getItem(newerCopyKey(key)) ?? null;
-  } catch {
-    return null;
+  let best: string | null = null;
+  let bestVersion = -1;
+  for (const raw of [waiting.get(key)?.raw, held.get(key), keptText(key)]) {
+    if (raw === undefined || raw === null) continue;
+    const v = versionAtEnd(raw) ?? 0;
+    if (best === null || v > bestVersion) {
+      best = raw;
+      bestVersion = v;
+    }
   }
+  return best;
 }
 
 /**
  * Discard the newer copy of `key`, kept aside or held in memory, and the
- * notice with it. Returns what puts it back as it was (the notice's Undo).
+ * notice with it. Returns what puts it back (the notice's Undo): only where
+ * no copy as new has been kept since (the newer tab may still be open and
+ * saving), and the notice only where none is showing now.
  */
 export function discardNewerCopy(key: string): () => void {
   const text = newerCopyText(key);
@@ -168,17 +197,18 @@ export function discardNewerCopy(key: string): () => void {
   useNewerCopy.setState({ found: null, dismissed: false });
   return () => {
     if (text === null || !found) return;
-    let keptAside = false;
-    try {
-      if (storage) {
-        storage.setItem(newerCopyKey(key), text);
-        keptAside = true;
-      }
-    } catch {
-      keptAside = false; // full now: held in memory below
+    const kept = keptText(key);
+    const keptVersion = versionAtEnd(kept);
+    const textVersion = versionAtEnd(text) ?? found.version;
+    let keptAside = kept !== null;
+    if (kept === null || (keptVersion !== undefined && keptVersion < textVersion)) {
+      keptAside = storage !== null && writeAside(storage, key, text);
+      if (keptAside) held.delete(key);
+      else held.set(key, text);
     }
-    if (!keptAside) held.set(key, text);
-    useNewerCopy.setState({ found: { ...found, keptAside }, dismissed: false });
+    if (useNewerCopy.getState().found === null) {
+      useNewerCopy.setState({ found: { ...found, keptAside }, dismissed: false });
+    }
   };
 }
 
