@@ -1071,7 +1071,11 @@ export function improveVerdict(items: readonly Improvement[], ctx: VerdictContex
   const under = `${count(active.length, "improvement")} under way`;
   if (pcts.length === 0) return `${under}: give each a number to see how far it has come.`;
   const mean = Math.round(pcts.reduce((s, p) => s + p, 0) / pcts.length);
-  return `${under}, ${mean}% of the way to target on average.`;
+  if (active.length === 1) return `${under}, ${mean}% of the way to target.`;
+  // A plain mean: 60% on one target and 55% on another read 58%, however
+  // different the targets are.
+  const weighting = pcts.length > 1 ? " (each counts the same, whatever its target)" : "";
+  return `${under}, ${mean}% of the way to target on average${weighting}.`;
 }
 
 /* ── Next steps ─────────────────────────────────────────────────────── */
