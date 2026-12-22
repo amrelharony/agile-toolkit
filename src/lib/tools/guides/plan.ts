@@ -88,7 +88,7 @@ export const GUIDES: ToolGuide[] = [
       "On a points scale, done stories with those points appear under Reference stories. Click one to pin it as the reference for that card, up to three per card.",
       "Three-point check: type the best, likely and worst case to see the expected size and, on a points scale, the card it rounds up to.",
       "Click Share to copy a link to the guide, or Export it as Markdown, and keep it open whenever you estimate.",
-      "Every few sprints, pin fresher stories and adjust descriptions that no longer fit.",
+      "Every few sprints, read Do your sizes hold? (from 10 finished stories with points): it shows the days each size took and whether bigger ones take longer. Then pin fresher stories and adjust descriptions that no longer fit.",
     ],
     tips: [
       "Anchor on real, finished stories. People compare against examples far better than against definitions.",
