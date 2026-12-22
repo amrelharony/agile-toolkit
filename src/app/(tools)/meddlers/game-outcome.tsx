@@ -182,6 +182,11 @@ export function GameOutcome({
     });
   };
 
+  // A mean over fewer challenges than the others isn't a like-for-like comparison.
+  const unrated =
+    game.challenges.length > 0
+      ? compare.filter((c) => c.rated < game.challenges.length).map((c) => c.name)
+      : [];
   const labelsOnly = labelOnlyCount(game);
   const planMoves =
     chosen && today
@@ -219,7 +224,14 @@ export function GameOutcome({
                   </h3>
                   <p className="text-sm text-text">
                     Mean {score(c.mean)} · lowest {score(c.lowest)}
-                    <span className="text-sub"> ({plural(c.rated, "challenge")} rated)</span>
+                    <span className="text-sub">
+                      {" "}
+                      (
+                      {c.rated < game.challenges.length
+                        ? `${c.rated} of ${plural(game.challenges.length, "challenge")}`
+                        : plural(c.rated, "challenge")}{" "}
+                      rated)
+                    </span>
                   </p>
                   {game.challenges.length > 0 && (
                     <ul className="space-y-0.5 text-xs text-sub">
@@ -262,6 +274,13 @@ export function GameOutcome({
               );
             })}
           </ul>
+          {unrated.length > 0 && (
+            <p className="text-sm text-warning">
+              The comparison isn&apos;t complete: {unrated.join(", ")}{" "}
+              {unrated.length === 1 ? "isn't" : "aren't"} rated on every challenge yet, so the means
+              cover different challenges.
+            </p>
+          )}
         </div>
       </SectionCard>
 
