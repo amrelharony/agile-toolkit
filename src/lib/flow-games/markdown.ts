@@ -9,7 +9,7 @@ import { baselineFor, teamValue } from "./dice-of-debt";
 import { dotRuleText } from "./dots";
 import { limitsText, roundMetrics } from "./featureban";
 import { FLOW_GAME_CARDS, FLOW_GAME_NAMES, GAME_CREDIT } from "./games";
-import { pennyResults } from "./penny";
+import { PENNY_QUEUE_NOTE, pennyResults } from "./penny";
 import type { FlowGameRun } from "./state";
 import { runTakeaway } from "./model";
 
@@ -55,13 +55,14 @@ function rounds(run: FlowGameRun): string[] {
           .map((p, i) => `${p} ${fmt(run.play.flipSeconds[i] ?? 0)}`)
           .join(", ")}.`,
         "",
+        // Each figure says where it came from: worked out by the page, or timed with real coins.
         ...table(
           [
             "Batch size",
-            "First coins out (s)",
-            "All done (s)",
-            "Yours: first coins out (s)",
-            "Yours: all done (s)",
+            "First coins out, simulated (s)",
+            "All done, simulated (s)",
+            "First coins out, yours (s)",
+            "All done, yours (s)",
           ],
           results.map((r) => [
             r.batch,
@@ -71,6 +72,8 @@ function rounds(run: FlowGameRun): string[] {
             r.real?.allDoneSeconds,
           ])
         ),
+        "",
+        PENNY_QUEUE_NOTE,
       ];
     }
     case "dots":

@@ -300,6 +300,16 @@ describe("starting a game", () => {
 });
 
 describe("the penny game", () => {
+  // T162: nothing said why the first coins out moved so much more than all done.
+  it("says under the figures why the first coins out move more than all done", async () => {
+    seed([pennyRun(1)]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Simulate" }, SLOW));
+    expect(
+      await screen.findByText(/^Smaller batches bring the first coins out much sooner/)
+    ).toBeInTheDocument();
+  });
+
   it("simulates the batch sizes: a timeline, the figures, a chart table and what changed", async () => {
     seed([pennyRun(1)]);
     renderPage();

@@ -13,6 +13,7 @@ import { cell, fmt, type ChartTable } from "@/lib/charts/chart-text";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import { runChartData, runTakeaway } from "@/lib/flow-games/model";
 import {
+  PENNY_QUEUE_NOTE,
   pennyResults,
   pennySchedule,
   pennySettingsDraft,
@@ -337,6 +338,7 @@ function ResultsTable({ run }: { run: RunOf<"penny"> }) {
   return (
     <div className="min-w-0 space-y-2">
       <ChartDataTable table={table} />
+      <p className="text-xs text-sub">{PENNY_QUEUE_NOTE}</p>
     </div>
   );
 }
