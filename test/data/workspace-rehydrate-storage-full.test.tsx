@@ -23,7 +23,7 @@ import { cleanup, render } from "@testing-library/react";
 
 import { InsightsEngine } from "@/components/shared/insights-engine";
 import { hydrateWorkspace, useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { useStorageHealth } from "@/lib/stores/storage-health";
+import { reportStorageWriteFailure, useStorageHealth } from "@/lib/stores/storage-health";
 import type { StaceyItem } from "@/lib/stores/workspace-types";
 
 const KEY = "agile-toolkit:workspace";
@@ -179,6 +179,42 @@ describe("another tab's save", () => {
 
     expect(ids()).toEqual(["mine", "from-other-tab"]);
   });
+
+  it("is still followed when only another store's save failed", () => {
+    // The workspace saves fine; a canvas or tool store's write failed (the banner shows).
+    st().upsertStaceyItem(item("mine"));
+    reportStorageWriteFailure();
+    expect(useStorageHealth.getState().writeFailed).toBe(true);
+    expect(diskIds()).toEqual(["mine"]);
+    vi.useFakeTimers();
+
+    anotherTabSaves(["mine", "from-other-tab"]);
+    vi.advanceTimersByTime(300);
+
+    // Not following would let this tab's next save drop the other tab's item.
+    expect(ids()).toEqual(["mine", "from-other-tab"]);
+  });
+
+  it("is followed again once this tab's workspace saves again", () => {
+    st().upsertStaceyItem(item("saved-before-full"));
+    storageFull();
+    st().upsertStaceyItem(item("added-after-full"));
+    quota?.mockRestore();
+    quota = null;
+    st().upsertStaceyItem(item("saved-again"));
+    expect(diskIds()).toEqual(["saved-before-full", "added-after-full", "saved-again"]);
+    vi.useFakeTimers();
+
+    anotherTabSaves(["saved-before-full", "added-after-full", "saved-again", "from-other-tab"]);
+    vi.advanceTimersByTime(300);
+
+    expect(ids()).toEqual([
+      "saved-before-full",
+      "added-after-full",
+      "saved-again",
+      "from-other-tab",
+    ]);
+  });
 });
 
 describe("who reads the saved workspace", () => {
@@ -190,10 +226,37 @@ describe("who reads the saved workspace", () => {
     });
   }
 
+  /** Whether `src` calls the workspace's rehydrate, directly or through a name for its persist. */
+  function readsSavedWorkspace(src: string): boolean {
+    if (!src.includes("useWorkspaceStore")) return false;
+    if (src.includes("useWorkspaceStore.persist.rehydrate(")) return true;
+    const names = [
+      ...Array.from(src.matchAll(/(?:const|let|var)\s+(\w+)\s*=\s*useWorkspaceStore\.persist\b/g)),
+      ...Array.from(src.matchAll(/\{\s*persist(?:\s*:\s*(\w+))?\s*\}\s*=\s*useWorkspaceStore\b/g)),
+    ].map((m) => m[1] ?? "persist");
+    return names.some((name) => new RegExp(`(?<![.\\w])${name}\\.rehydrate\\(`).test(src));
+  }
+
+  it("finds a call through a destructured or named persist, and only the workspace's", () => {
+    expect(readsSavedWorkspace("void useWorkspaceStore.persist.rehydrate();")).toBe(true);
+    expect(
+      readsSavedWorkspace("const { persist } = useWorkspaceStore;\npersist.rehydrate();")
+    ).toBe(true);
+    expect(readsSavedWorkspace("const p = useWorkspaceStore.persist;\nvoid p.rehydrate();")).toBe(
+      true
+    );
+    expect(readsSavedWorkspace("const { persist } = useCanvasStore;\npersist.rehydrate();")).toBe(
+      false
+    );
+    expect(
+      readsSavedWorkspace("const persist = useWorkspaceStore.persist;\npersist.hasHydrated();")
+    ).toBe(false);
+  });
+
   it("only the workspace store calls its rehydrate; pages go through hydrateWorkspace", () => {
     const callers = sourceFiles(path.join(process.cwd(), "src"))
-      .filter((file) => readFileSync(file, "utf8").includes("useWorkspaceStore.persist.rehydrate("))
+      .filter((file) => readsSavedWorkspace(readFileSync(file, "utf8")))
       .map((file) => path.relative(process.cwd(), file).split(path.sep).join("/"));
     expect(callers).toEqual(["src/lib/stores/workspace-store.ts"]);
-  });
+  }, 15_000);
 });
