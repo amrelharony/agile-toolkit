@@ -237,6 +237,17 @@ export function metricBaseline(
   return first ? { value: first.value, from: "first-reading" } : null;
 }
 
+/**
+ * Where progress starts, in words: "from 42 teams (the first reading)", or
+ * "from 30 teams (the baseline)"; "" with no reading.
+ */
+export function progressFromText(m: Pick<ProductMetric, "readings" | "baseline" | "unit">): string {
+  const base = metricBaseline(m);
+  if (!base) return "";
+  const which = base.from === "baseline" ? "the baseline" : "the first reading";
+  return `from ${formatMetric(base.value, m.unit)} (${which})`;
+}
+
 /** "42%", or "not measured". Progress short of the target reads 99% at most, never 100%. */
 export function progressText(p: number | null): string {
   if (p === null) return "not measured";
@@ -890,6 +901,34 @@ export function funnelView(metrics: readonly ProductMetric[] | undefined): Funne
     leakiest = candidates[0]?.stage ?? null;
   }
   return { date, previousDate, stages, nested, leakiest };
+}
+
+/** The funnel's leak in words, naming the steps it is weighed on. */
+export interface LeakWords {
+  stage: FunnelStage;
+  /** "35% of Acquisition": its share of the stage it comes from. */
+  share: string;
+  /** "Retention is at 50% of Activation": the step it was weighed against; null without a share. */
+  against: string | null;
+}
+
+/** The leakiest stage in words (LeakWords); null when the funnel names none. */
+export function leakWords(funnel: FunnelView): LeakWords | null {
+  const leak = funnel.leakiest ? funnel.stages.find((s) => s.stage === funnel.leakiest) : undefined;
+  if (!leak) return null;
+  const shareOf = (s: FunnelStage) =>
+    `${pctText(s.ofBefore)} of ${AARRR_LABEL[FUNNEL_BASE[s.stage] ?? s.stage]}`;
+  const other = funnel.stages.find(
+    (s) =>
+      (s.stage === "activation" || s.stage === "retention") &&
+      s.stage !== leak.stage &&
+      s.ofBefore !== null
+  );
+  return {
+    stage: leak,
+    share: shareOf(leak),
+    against: other ? `${AARRR_LABEL[other.stage]} is at ${shareOf(other)}` : null,
+  };
 }
 
 /** A share as a whole percentage: "35%", or "—". */

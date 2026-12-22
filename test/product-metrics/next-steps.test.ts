@@ -91,6 +91,10 @@ describe("productMetricsSteps", () => {
     const steps = productMetricsSteps({ metrics: funnel, goals: [goal], trackers: [] }, TODAY);
     const leak = steps.find((s) => s.id === "product-metrics-leak");
     expect(leak?.label).toBe("Test a fix for Activation");
+    // It names the steps it weighs, as the page does (T143).
+    expect(leak?.detail).toBe(
+      "Activation is the leakiest stage, at 35% of Acquisition (Retention is at 50% of Activation), and no running hypothesis is measured by it."
+    );
     expect(leak?.href).toBe("/hypothesis-tracker?metric=metric_activation");
     const running: Hypothesis = {
       id: "h1",

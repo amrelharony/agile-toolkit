@@ -724,6 +724,8 @@ describe("the export", () => {
     expect(md).toContain("| Input | Owner | Latest | Change | Target |");
     expect(md).toContain("### Action follow-up");
     expect(md).toContain("Leakiest stage: Activation.");
+    // Progress says where it starts, as on the page (T143).
+    expect(md).toContain("- Target: 80 teams · progress 42%, from 42 teams (the first reading)");
     expect(md).toContain("## All metrics");
   });
 });
