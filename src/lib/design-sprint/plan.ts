@@ -52,7 +52,8 @@ export const DEFAULT_DESIGN_SPRINT_TASKS: Readonly<
     "Lightning Demos for inspiration",
     "Individual sketching warm-up (notes, ideas, crazy 8s)",
     "Solution sketches (3-panel)",
-    "Recruit users for Friday's test",
+    // Day 5 is the fifth working day from the start, not always a Friday.
+    "Recruit users for the test on day 5",
   ],
   3: [
     "Art museum: post all sketches on the wall",
