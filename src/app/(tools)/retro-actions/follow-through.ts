@@ -121,7 +121,7 @@ export function followThroughText(
   return {
     // Over these retros only (the window above), not every action ever agreed.
     summary: `${shape} ${done} of ${agreed} ${agreed === 1 ? "action" : "actions"} done in ${
-      rated.length === 1 ? "this retro" : `these ${rated.length} retros`
+      rated.length === 1 ? "that retro" : `these ${rated.length} retros`
     }.`,
     table,
   };

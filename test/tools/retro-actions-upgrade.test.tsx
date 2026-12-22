@@ -340,7 +340,7 @@ describe("follow-through per retro, as text", () => {
     expect(
       followThroughText([ft("one", { agreed: 2, done: 1, carried: 0 })], noSprint).summary
     ).toBe(
-      "Share of each retro's actions done, oldest first: 50%. 1 of 2 actions done in this retro."
+      "Share of each retro's actions done, oldest first: 50%. 1 of 2 actions done in that retro."
     );
     expect(followThroughText([], noSprint)).toMatchObject({
       summary: "No past retro has agreed an action yet.",
