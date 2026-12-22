@@ -10,6 +10,7 @@ import { BlurInput } from "@/components/shared/blur-fields";
 import { InlineItemEditor, useInlineEdit } from "@/components/shared/inline-item-editor";
 import { PersonPicker } from "@/components/team/person-picker";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
+import { SourceLink } from "@/components/handoff/source-link";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { RETRO_CARD_MAX, localDay } from "@/lib/retro/board";
 import { RETRO_ACTION_ROUTES, type RetroAction } from "@/lib/retro/actions";
@@ -354,6 +355,9 @@ export function ActionRow({
             "Past retro"
           )}
         </div>
+        {/* Sent from another tool (a parked point, a countermeasure): the way back to
+            where it came up, and who raised it. */}
+        <SourceLink sourceRef={a.sourceRef} className="mt-0.5" />
       </div>
       <div className="flex w-full flex-wrap items-start gap-2 sm:w-auto">
         <OwnerInPlace
