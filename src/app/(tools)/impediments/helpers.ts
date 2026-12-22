@@ -167,7 +167,8 @@ export function weekStart(day: string): string {
 }
 
 /**
- * Impediments raised per week and still open at each week's end, from the
+ * Impediments raised per week and still unresolved (open or escalated) at
+ * each week's end, from the
  * week of the first one raised to this week. Capped at the most recent
  * WEEK_CAP weeks: anchoring at the first week and stopping after 26 once
  * kept the oldest half-year instead, so a tracker older than that froze on

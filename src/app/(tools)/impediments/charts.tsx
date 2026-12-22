@@ -25,9 +25,9 @@ export interface WeeklyPoint {
 const { colors } = chartTheme;
 
 /**
- * Impediments raised each week (bars) against how many were still open at
- * the week's end (line): the bars say how much new trouble arrives, the
- * line whether the team is keeping up with it.
+ * Impediments raised each week (bars) against how many were still
+ * unresolved (open or escalated) at the week's end (line): the bars say how
+ * much new trouble arrives, the line whether the team is keeping up with it.
  */
 export function WeeklyImpedimentsChart({ data }: { data: WeeklyPoint[] }) {
   return (
