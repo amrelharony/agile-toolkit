@@ -643,9 +643,10 @@ describe("the page", () => {
       /^Ratings missing3/
     );
     fireEvent.click(screen.getByRole("button", { name: "Go to the first unrated cell" }));
-    expect(
-      screen.getByRole("button", { name: "Payments · Ana: Not rated. Change rating" })
-    ).toHaveFocus();
+    const first = screen.getByRole("button", { name: "Payments · Ana: Not rated. Change rating" });
+    expect(first).toHaveFocus();
+    // Scrolled clear of the sticky 13rem Skill column, in a grid scrolled right (T031 review).
+    expect(first).toHaveClass("scroll-ml-52");
     await pick("Payments", "Ana", "1 Beginner");
     fireEvent.click(screen.getByRole("button", { name: "Go to the first unrated cell" }));
     expect(
