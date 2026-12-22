@@ -14,7 +14,6 @@ import { nanoid } from "nanoid";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { cheer } from "@/lib/celebrate/cheer";
 import { findLink, withoutLink } from "@/lib/handoffs/links";
-import { getHandoffRoute } from "@/lib/handoffs/registry";
 import { sendHandoff } from "@/lib/handoffs/send";
 import { IMPROVE_ACTIONS } from "@/lib/history/event-actions";
 import { latestCheckInDay } from "@/lib/okrs/progress";
@@ -117,13 +116,12 @@ const added = (before: readonly HandoffLink[] | undefined, after: readonly Hando
 const fits = (cur: Improvement, next: Improvement) =>
   fitsRow(next) || jsonBytes(next) <= jsonBytes(cur);
 
-/**
- * A send whose link couldn't be saved (the row is full): take back what it
- * made in the other tool, so nothing is left there unlinked to be sent twice.
+/*
+ * A send whose link couldn't be saved (the row is full) gets false from the
+ * link store: the send (lib/handoffs/send) then takes back what it made in
+ * the other tool, so nothing is left there unlinked to be sent twice, and
+ * says it couldn't send instead of "Sent".
  */
-const takeBackUnsaved = (links: readonly HandoffLink[]) => {
-  for (const link of links) getHandoffRoute(link.route).remove(link.targetId);
-};
 
 export function useItemActions(itemId: string, log: Log) {
   const announce = useAnnounce();
@@ -297,10 +295,7 @@ export function useItemActions(itemId: string, log: Log) {
       after = update(before);
       return withStepLinks(c, stepId, after, now);
     });
-    if (!saved) {
-      takeBackUnsaved(added(before, after));
-      return;
-    }
+    if (!saved) return false;
     for (const link of added(before, after)) {
       logIt(IMPROVE_ACTIONS.STEP_SENT, { stepId, route: link.route, targetId: link.targetId });
     }
@@ -362,10 +357,7 @@ export function useItemActions(itemId: string, log: Log) {
       after = update(before);
       return withObstacleLinks(c, obstacleId, after, now);
     });
-    if (!saved) {
-      takeBackUnsaved(added(before, after));
-      return;
-    }
+    if (!saved) return false;
     for (const link of added(before, after)) {
       logIt(IMPROVE_ACTIONS.OBSTACLE_SENT, {
         obstacleId,
@@ -559,10 +551,8 @@ export function useItemActions(itemId: string, log: Log) {
       {
         getLinks: () => freshImprovement(itemId)?.sentTo,
         setLinks: (update) => {
-          let made: HandoffLink[] = [];
           const saved = write((c, now) => {
             const links = update(c.sentTo);
-            made = added(c.sentTo, links);
             return touched(
               c,
               {
@@ -572,7 +562,7 @@ export function useItemActions(itemId: string, log: Log) {
               now
             );
           });
-          if (!saved) takeBackUnsaved(made);
+          if (!saved) return false; // the send takes the analysis back
         },
         canLink,
       }

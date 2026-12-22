@@ -9,6 +9,7 @@ import { BackupReminder } from "@/components/data/backup-reminder";
 import { DockedTimer } from "@/components/timer/docked-timer";
 import { PresentationController } from "@/components/presentation/presentation-mode";
 import { StorageHealthBanner } from "@/components/data/storage-health-banner";
+import { NewerCopyBanner } from "@/components/data/newer-copy-banner";
 import { Sidebar } from "./sidebar";
 import { Header } from "./header";
 import { ShellDialogs } from "./shell-dialogs";
@@ -209,6 +210,7 @@ function FullAppShell({ children }: { children: React.ReactNode }) {
                               />
                               <div className="flex-1 flex flex-col min-w-0">
                                 <StorageHealthBanner />
+                                <NewerCopyBanner />
                                 <BackupReminder />
                                 <PresentationController />
                                 <DockedTimer />

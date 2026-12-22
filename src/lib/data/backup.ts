@@ -39,6 +39,9 @@ const EXCLUDED_KEYS = new Set([
   // Which loves the server counted from this device: restored elsewhere, one
   // love could be taken back from the count once per device.
   "agile-toolkit:comics:counted",
+  // A newer build's workspace kept aside (lib/stores/newer-copy): it has its
+  // own download, it isn't this build's data, and a restore leaves it.
+  "agile-toolkit:workspace:newer-copy",
 ]);
 const EXCLUDED_PREFIXES = [
   "agile-toolkit:sync:",

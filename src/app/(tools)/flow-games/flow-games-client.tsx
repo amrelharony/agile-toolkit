@@ -557,7 +557,7 @@ export function FlowGamesClient() {
           const a = apply((s) => planDebriefLinks(s, r.id, lineId, update, nowIso()));
           if (!a.ok) {
             setStatus(a.reason);
-            return;
+            return false; // the send takes its retro action back
           }
           // A new link (not its Undo) is a takeaway sent.
           const fresh = (a.after ?? []).find(

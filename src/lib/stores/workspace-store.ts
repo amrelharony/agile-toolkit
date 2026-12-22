@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import { keepNewerCopy } from "./newer-copy";
 import {
   stampRefinedWrite,
   stampStoryMembership,
@@ -666,6 +667,22 @@ function withoutStories(
       return o;
     }),
   };
+}
+
+/** The workspace's persisted version; a change of shape bumps it, with a `migrate` step. */
+const WORKSPACE_VERSION = 1;
+
+/**
+ * createJSONStorage for the workspace, made safe for a copy saved by a newer
+ * build (audit V3 DATA-09, lib/stores/newer-copy): that copy is kept aside as
+ * it was saved, and the shell offers it as a download. Saving goes on, so
+ * the copy in use and the sync baseline stay in step.
+ */
+function workspaceJSONStorage(getStorage: Parameters<typeof createJSONStorage>[0]) {
+  return keepNewerCopy(createJSONStorage<Workspace & WorkspaceActions>(getStorage), {
+    key: "agile-toolkit:workspace", // the persist `name` below
+    version: WORKSPACE_VERSION,
+  });
 }
 
 export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
@@ -2374,7 +2391,7 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
       // shape a given persisted blob represents. `merge` is left at the
       // default; the migration runs only when the persisted version
       // is older than `version`.
-      version: 1,
+      version: WORKSPACE_VERSION,
       migrate: (persistedState, fromVersion) => {
         // R9: previously MUTATED `persistedState` in place via
         // `p.whiteboardSavedTemplates = []`. Zustand persist's contract
@@ -2396,9 +2413,11 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
               : [],
           } as Workspace & WorkspaceActions;
         }
+        // A copy saved by a newer build (fromVersion above ours) loads as it
+        // is; workspaceJSONStorage has kept it aside first.
         return persistedState as Workspace & WorkspaceActions;
       },
-      storage: createJSONStorage(() => {
+      storage: workspaceJSONStorage(() => {
         if (typeof window === "undefined") {
           return { getItem: () => null, setItem: () => {}, removeItem: () => {} };
         }

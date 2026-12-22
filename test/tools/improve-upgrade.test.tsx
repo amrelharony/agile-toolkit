@@ -916,8 +916,9 @@ describe("a change the row can't hold is refused before its Undo toast", () => {
   it("takes back a sent action whose link the row can't hold, so it can't be sent twice", () => {
     useWorkspaceStore.setState({ improvements: [a3({ steps: giantSteps() })] });
     const { result } = hook("improve_a3");
+    let link: unknown = "not yet";
     act(() => {
-      sendHandoff(
+      link = sendHandoff(
         "retro-action",
         { title: "Automate checks", sourceRef: { tool: "improve", id: "s0", doc: "improve_a3" } },
         {
@@ -929,6 +930,13 @@ describe("a change the row can't hold is refused before its Undo toast", () => {
     expect(retroCards()).toEqual([]);
     expect(byId("improve_a3")!.steps[0].sentTo).toBeUndefined();
     expect(result.current.rowError).toBe(TOO_BIG);
+    // FLOW-02: the store says the link was refused, so the send reports no
+    // success: it returns nothing and says it couldn't send.
+    expect(link).toBeNull();
+    expect(toastSpy.error).toHaveBeenCalledWith(
+      "Couldn't send “Automate checks”",
+      expect.objectContaining({ description: expect.stringMatching(/nothing was made/) })
+    );
   });
 
   it("asks before a send the row can't hold: nothing is made and no toast shows", () => {
