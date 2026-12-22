@@ -25,6 +25,17 @@ describe("quarterIndex", () => {
     expect(quarterIndex(null)).toBe(0);
   });
 
+  it("refuses a quarter or year with extra digits instead of reading part of it", () => {
+    // These read as 2026 Q1, Q2 and Q3, so the agent's add_epic stored a typo as another quarter.
+    for (const q of ["2026 Q14", "2026 Q20", "2026-Q10", "12026 Q3", "Q3 12026"]) {
+      expect(quarterIndex(q), q).toBe(0);
+    }
+    // A quarter beside other text still reads.
+    expect(quarterLabel(quarterIndex("FY2026 Q1"))).toBe("2026 Q1");
+    expect(quarterLabel(quarterIndex("2026 Q1-Q2"))).toBe("2026 Q1");
+    expect(quarterLabel(quarterIndex("2026q4"))).toBe("2026 Q4");
+  });
+
   it("reads the year-first form first when a string holds both", () => {
     expect(quarterIndex("2026 Q3 (was Q1 2027)")).toBe(quarterIndex("2026 Q3"));
   });

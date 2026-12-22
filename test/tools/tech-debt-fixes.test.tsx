@@ -11,6 +11,7 @@ import type { TechDebtItem } from "@/lib/stores/workspace-types";
  *   resolution survival curve never had data. "Mark resolved" (with Undo)
  *   sets it, and Open counts only unresolved items.
  * - The score in each row had no label.
+ * - The intro said "a capped score" without the formula or the cap.
  * The items live in workspace.techDebt since Phase 8.
  */
 
@@ -24,7 +25,12 @@ vi.mock("@/lib/utils/undoable", () => ({
   },
 }));
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
-  ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  ToolPageWrapper: ({ children, description }: { children: ReactNode; description: string }) => (
+    <div>
+      <p data-testid="intro">{description}</p>
+      {children}
+    </div>
+  ),
 }));
 vi.mock("@/components/shared/ai-prompt-generator", () => ({
   AiPromptGenerator: () => null,
@@ -97,5 +103,12 @@ describe("Tech debt resolve", () => {
   it("labels the score in every row", () => {
     renderPage();
     expect(screen.getAllByText("Score", { selector: "span" })).toHaveLength(2);
+  });
+
+  it("states the score's formula and the interest cap in the intro", () => {
+    renderPage();
+    expect(screen.getByTestId("intro")).toHaveTextContent(
+      "score: impact × 4 − effort, plus interest (per sprint × sprints open, at most 10)"
+    );
   });
 });

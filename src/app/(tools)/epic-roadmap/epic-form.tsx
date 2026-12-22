@@ -196,7 +196,14 @@ function EpicFields({
         <QuarterPicker
           label="Start quarter"
           value={draft.startQuarter}
-          onChange={(q) => update({ startQuarter: q })}
+          // A start after the end takes the end along: the End picker offers nothing earlier.
+          onChange={(q) =>
+            update(
+              draft.endQuarter && quarterIndex(draft.endQuarter) < quarterIndex(q)
+                ? { startQuarter: q, endQuarter: q }
+                : { startQuarter: q }
+            )
+          }
           also={also}
           now={now}
           error={errors.startQuarter}
@@ -206,6 +213,7 @@ function EpicFields({
           label="End quarter"
           value={draft.endQuarter}
           onChange={(q) => update({ endQuarter: q })}
+          earliest={draft.startQuarter}
           also={also}
           now={now}
           error={errors.endQuarter}
