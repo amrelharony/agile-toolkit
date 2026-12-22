@@ -392,6 +392,23 @@ describe("the numbers behind the page", () => {
     expect(analyseRisks(weeks(8)).shifts).toMatch(/CUSUM/);
   });
 
+  it("looks for a shift in the risks raised, not in the ones still open", () => {
+    // Two raised a week throughout; the open count climbs because few are closed.
+    const steady = Array.from({ length: 20 }, (_, i) => ({
+      week: `w${i}`,
+      label: `W${i}`,
+      from: "",
+      to: "",
+      raised: 2 + (i % 2),
+      open: i * 2,
+    }));
+    expect(analyseRisks(steady).shifts).toBe(
+      "No sustained shift in the risks raised each week (CUSUM)."
+    );
+    // 38 open, two more each week.
+    expect(analyseRisks(steady).forecast).toMatch(/^In 4 weeks, about 46 risks still open/);
+  });
+
   it("the matrix places active risks now, and after mitigation only the assessed ones", () => {
     const list = [
       risk({ id: "a", probability: 4, impact: 4, residualProbability: 2, residualImpact: 3 }),

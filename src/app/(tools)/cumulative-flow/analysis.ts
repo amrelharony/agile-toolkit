@@ -17,6 +17,7 @@ import { xmrLimits, westernElectricRules } from "@/lib/analytics/control-chart";
 import { cusum } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { enoughData } from "@/lib/analytics/min-sample";
+import { weeklyReadings } from "@/lib/flow/weekly-readings";
 import type { WipLimits, WipSeriesPoint, WipSignal } from "./types";
 
 export interface WipAnalysis {
@@ -28,24 +29,6 @@ export interface WipAnalysis {
   shifts: CausalAnnotationData[];
   /** Null below MIN_SAMPLE.trend points. */
   trend: { trend: "up" | "down" | "none"; significant: boolean; pValue: number } | null;
-}
-
-const DAY_MS = 86_400_000;
-
-/**
- * The last count, and one from each week before it: each at least seven days
- * before the one after. Snapshots typed weekly or less often all stay.
- */
-export function weeklyReadings(series: readonly WipSeriesPoint[]): WipSeriesPoint[] {
-  const out: WipSeriesPoint[] = [];
-  let next = Number.POSITIVE_INFINITY;
-  for (let i = series.length - 1; i >= 0; i--) {
-    const at = Date.parse(series[i].date);
-    if (!(next - at >= 7 * DAY_MS)) continue;
-    out.unshift(series[i]);
-    next = at;
-  }
-  return out;
 }
 
 /** `daily` is oldest first; the indexes in the result are into `readings`. */
