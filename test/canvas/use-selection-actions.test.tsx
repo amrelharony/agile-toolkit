@@ -237,6 +237,8 @@ describe("objectMenuGroups", () => {
       // A sticky: Send to… takes it.
       canSend: true,
       frames: false,
+      // Two things: a comment is on one.
+      comment: false,
       // Not one timer: no Pin to header (PR 14).
       timer: false,
       // One sticky and a shape: no Dot vote… (PR 15), which takes two.

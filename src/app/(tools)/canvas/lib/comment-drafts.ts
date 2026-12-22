@@ -1,4 +1,5 @@
-import type { WhiteboardCommentThread } from "@/lib/stores/workspace-types";
+import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { spotOn, takesPin } from "@/lib/whiteboard/comment-pin";
 import { wbId } from "@/lib/whiteboard/clipboard";
 
 /**
@@ -14,14 +15,22 @@ import { wbId } from "@/lib/whiteboard/clipboard";
 /** Threads this screen started: only those are its to take away. */
 const startedHere = new Set<string>();
 
-/** A new thread at `at`, with no comments yet. */
+/** A new thread at `at`, on the object `on` that's there, if any, with no comments yet. */
 export function startCommentThread(
   boardId: string,
-  at: { x: number; y: number }
+  at: { x: number; y: number },
+  on?: WhiteboardObject | null
 ): WhiteboardCommentThread {
   const id = wbId("wbc");
   startedHere.add(id);
-  return { id, boardId, x: at.x, y: at.y, comments: [] };
+  return {
+    id,
+    boardId,
+    x: at.x,
+    y: at.y,
+    ...(takesPin(on) ? { objectId: on.id, spot: spotOn(on, at) } : {}),
+    comments: [],
+  };
 }
 
 /**

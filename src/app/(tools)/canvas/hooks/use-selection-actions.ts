@@ -14,6 +14,7 @@ import {
   Layers,
   Lock,
   LockOpen,
+  MessageCircle,
   Move,
   Paintbrush,
   PaintBucket,
@@ -32,6 +33,7 @@ import {
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { ariaKeyShortcuts, shortcutLabel } from "@/lib/whiteboard/keyboard";
 import type { Vec2 } from "@/lib/geometry/bbox";
+import { takesPin } from "@/lib/whiteboard/comment-pin";
 import { objectLink } from "../lib/object-link";
 import { isSendable } from "../lib/canvas-handoffs";
 import { isHoldingFrame } from "../lib/frame-membership";
@@ -77,6 +79,7 @@ export type SelectionActionId =
   | "toggleLock"
   | "zoomToSelection"
   | "sendTo"
+  | "comment"
   | "pinTimer"
   | "dotVote"
   | "moveFrameAlone"
@@ -137,6 +140,8 @@ export interface ObjectMenuFacts {
   canSend?: boolean;
   /** Only frames that hold things selected: their rows (Tidy contents and the rest). */
   frames?: boolean;
+  /** One thing a comment can be pinned to: Comment, for an editor or a commenter. */
+  comment?: boolean;
   /** One timer selected: Pin to header (the board's session timer), for a facilitator. */
   timer?: boolean;
   /**
@@ -160,6 +165,7 @@ export function objectMenuFacts(
     hasLink: selected.length === 1 && objectLink(selected[0]) !== null,
     canSend: !readOnly && selected.some(isSendable),
     frames: selected.length > 0 && selected.every(isHoldingFrame),
+    comment: selected.length === 1 && takesPin(selected[0]),
     timer: selected.length === 1 && selected[0].type === "timer",
     dotVote:
       selected.filter((o) => o.type === "sticky").length >= 2 ||
@@ -172,10 +178,10 @@ const STICKY_COLOUR = { label: "New sticky colour", icon: StickyNote };
 
 /**
  * The menu's rows for a selection: Open link first when there's one, the
- * clipboard, style, grouping with Arrange ▸ and Lock, Zoom to selection,
+ * clipboard, Comment (on one object), style, grouping with Arrange ▸ and Lock, Zoom to selection,
  * Send to… for stickies and cards, and Delete set apart last. A viewer or
  * a commenter gets what changes nothing: Open link, Copy and Zoom to
- * selection. A selection that's all locked keeps what a lock doesn't stop
+ * selection, and a commenter Comment. A selection that's all locked keeps what a lock doesn't stop
  * (Copy, Duplicate, Copy style, Arrange, Unlock, Send to…), as the board
  * would skip it for the rest. Frames get their own rows (Move frame alone,
  * Tidy contents, Select contents, New sticky colour ▸), and Delete with
@@ -188,11 +194,13 @@ const STICKY_COLOUR = { label: "New sticky colour", icon: StickyNote };
 export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
   const link: ObjectMenuGroup[] = f.hasLink ? [{ id: "link", ids: ["openLink"] }] : [];
   const timer: ObjectMenuGroup[] = f.timer ? [{ id: "timer", ids: ["pinTimer"] }] : [];
+  const comment: ObjectMenuGroup[] = f.comment ? [{ id: "comment", ids: ["comment"] }] : [];
   const vote: ObjectMenuGroup[] = f.dotVote ? [{ id: "vote", ids: ["dotVote"] }] : [];
   if (f.readOnly) {
     return [
       ...link,
       { id: "clipboard", ids: ["copy"] },
+      ...comment,
       { id: "view", ids: ["zoomToSelection"] },
       ...timer,
       ...vote,
@@ -207,6 +215,7 @@ export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
       id: "clipboard",
       ids: f.allLocked ? ["copy", "paste", "duplicate"] : ["cut", "copy", "paste", "duplicate"],
     },
+    ...comment,
     { id: "style", ids: f.allLocked ? ["copyStyle"] : ["copyStyle", "pasteStyle"] },
     ...(grouping.length > 0 ? [{ id: "group", ids: grouping }] : []),
     {
@@ -377,6 +386,7 @@ export function useSelectionActions(
         "Shift+2"
       ),
       sendTo: make("sendTo", "Send to…", Send, actions.sendTo),
+      comment: make("comment", "Comment", MessageCircle, actions.comment),
       pinTimer: make("pinTimer", "Pin to header", Pin, actions.pinTimer),
       dotVote: make("dotVote", "Dot vote…", Vote, actions.dotVote),
       // Alt-drag's, for a finger or a menu: the frame's next move leaves

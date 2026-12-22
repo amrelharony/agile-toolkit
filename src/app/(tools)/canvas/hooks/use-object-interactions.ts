@@ -214,6 +214,11 @@ export function useObjectInteractions(params: {
    * click) picks, a drag pulls a connector out.
    */
   onConnectorPress: (e: React.PointerEvent, id: string) => void;
+  /**
+   * The Comment tool on an object: starts a thread pinned to it, where it
+   * was pressed. None for someone who can't comment.
+   */
+  onCommentOn?: (id: string, at: Vec2, pointerType: string) => void;
 }) {
   const {
     boardId,
@@ -242,6 +247,7 @@ export function useObjectInteractions(params: {
     readOnly,
     onBoardPress,
     onConnectorPress,
+    onCommentOn,
   } = params;
 
   /**
@@ -346,6 +352,16 @@ export function useObjectInteractions(params: {
       e.stopPropagation();
       if (isPinchFinger(e, multiTouchRef)) return;
       if (palmTook(e, onBoardPress)) return;
+      // The Comment tool pins a comment to the object it's put on, for an
+      // editor and a commenter alike: a finger's tap (its drag pans).
+      if (tool === "comment" && onCommentOn && !presenting && e.button === 0) {
+        const at = clientToWorld(e.clientX, e.clientY);
+        const { pointerType } = e;
+        if (pointerType === "touch" && onBoardPress) {
+          onBoardPress(e, () => onCommentOn(id, at, pointerType));
+        } else onCommentOn(id, at, pointerType);
+        return;
+      }
       // Read-only: allow selection (so viewers can highlight things
       // to talk about in chat) but block every mutating side-effect.
       // A finger pans for them instead, and selects on a tap.
@@ -567,6 +583,7 @@ export function useObjectInteractions(params: {
     [
       onBoardPress,
       onConnectorPress,
+      onCommentOn,
       pickForReconnect,
       tool,
       selection,

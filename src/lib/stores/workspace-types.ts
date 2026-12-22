@@ -2399,6 +2399,8 @@ export interface WhiteboardCommentThread {
   boardId: string;
   /** When pinned to an object. */
   objectId?: string;
+  /** Where on that object, as shares of its size (lib/whiteboard/comment-pin). */
+  spot?: { x: number; y: number };
   /** Anchor point in world coords. */
   x: number;
   y: number;

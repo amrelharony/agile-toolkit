@@ -128,6 +128,8 @@ export interface CanvasObjectActions {
    * only for a facilitator.
    */
   dotVote?: () => void;
+  /** Starts a comment pinned to the one object selected. No key. */
+  comment?: () => void;
   /**
    * The selected frames' rows (hooks/use-frame-actions): what they hold
    * as a grid that fits each, selected, deleted with them, and the colour

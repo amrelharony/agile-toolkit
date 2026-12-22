@@ -161,6 +161,8 @@ export function CanvasModals(props: {
 
       {activeCommentThread && (
         <CommentDrawer
+          // A thread's own drawer: its draft, and a new one's focus.
+          key={activeCommentThread.id}
           thread={activeCommentThread}
           onClose={() => setActiveCommentThreadId(null)}
         />

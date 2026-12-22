@@ -15,14 +15,20 @@ import { CheckCircle2, MessageCircle, RotateCcw } from "lucide-react";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { pinWorldPoint } from "@/lib/whiteboard/comment-pin";
 import { describeObject } from "@/lib/whiteboard/search";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardViewApi } from "../hooks/use-canvas-shortcuts";
 import { useCanvasAuthor } from "../lib/canvas-author";
-import { lastSaid, setThreadResolved, threadsFor, type CommentFilter } from "../lib/comment-list";
+import {
+  isClosed,
+  lastSaid,
+  setThreadResolved,
+  threadsFor,
+  type CommentFilter,
+} from "../lib/comment-list";
 import { useCanvasStore } from "../use-canvas-store";
 import { commentTime } from "./comment-drawer";
-import { pinWorldPoint } from "./comment-pins";
 import { CanvasSheet } from "./canvas-sheet";
 
 /** The board kept round a pin a pick goes to, world px. */
@@ -50,10 +56,10 @@ export function CommentsPanel({
   const [status, setStatus] = useState("");
   const objectsById = useMemo(() => new Map(objects.map((o) => [o.id, o])), [objects]);
   const said = useMemo(() => threads.filter((t) => t.comments.length > 0), [threads]);
-  const open = said.filter((t) => !t.resolved).length;
+  const open = said.filter((t) => !isClosed(t, objectsById)).length;
   const shown = useMemo(
-    () => threadsFor(said, filter, mine ? (me?.id ?? null) : undefined),
-    [said, filter, mine, me]
+    () => threadsFor(said, objectsById, filter, mine ? (me?.id ?? null) : undefined),
+    [said, objectsById, filter, mine, me]
   );
 
   return (
@@ -133,6 +139,7 @@ export function CommentsPanel({
             const first = t.comments[0];
             const replies = t.comments.length - 1;
             const on = t.objectId ? objectsById.get(t.objectId) : undefined;
+            const gone = t.objectId !== undefined && !on;
             return (
               <li key={t.id} className="flex items-start gap-1 rounded-lg hover:bg-surface-deep">
                 <button
@@ -157,8 +164,8 @@ export function CommentsPanel({
                   </span>
                   <span className="mt-0.5 block truncate text-xs text-sub">
                     {replies > 0 && `${replies} ${replies === 1 ? "reply" : "replies"}`}
-                    {replies > 0 && on && " · "}
-                    {on && describeObject(on)}
+                    {replies > 0 && (on || gone) && " · "}
+                    {on ? describeObject(on) : gone && "On something deleted"}
                   </span>
                 </button>
                 {canComment && (

@@ -132,9 +132,17 @@ describe("the Comments panel", () => {
 describe("the pins on the board", () => {
   it("leave out resolved threads, but the one being read, until the panel lists them", () => {
     const ids = (active: string | null, resolvedToo: boolean) =>
-      pinnedThreads(threads, active, resolvedToo).map((t) => t.id);
+      pinnedThreads(threads, new Map([["s1", sticky]]), active, resolvedToo).map((t) => t.id);
     expect(ids(null, false)).toEqual(["t1", "t2", "t4"]);
     expect(ids("t3", false)).toEqual(["t1", "t2", "t3", "t4"]);
     expect(ids(null, true)).toEqual(["t1", "t2", "t3", "t4"]);
+  });
+
+  it("leave out those on something deleted, which the panel keeps with the resolved", () => {
+    expect(pinnedThreads(threads, new Map(), null, false).map((t) => t.id)).toEqual(["t2", "t4"]);
+    useBoardChromeStore.setState({ commentFilter: "resolved" });
+    render(<CommentsPanel threads={threads} objects={[]} canComment onClose={onClose} />);
+    expect(rows("Resolved comments")).toHaveLength(2);
+    expect(rows("Resolved comments")[1]).toContain("On something deleted");
   });
 });

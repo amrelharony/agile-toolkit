@@ -40,7 +40,8 @@ import { extractImageFiles } from "@/lib/whiteboard/image-import";
 import { extractPdfFiles } from "@/lib/whiteboard/pdf-import";
 import { ChatComposer } from "./chat-composer";
 import { ClusterOverlay } from "./cluster-overlay";
-import { CommentPins, PIN_PX, pinWorldPoint } from "./comment-pins";
+import { pinWorldPoint } from "@/lib/whiteboard/comment-pin";
+import { CommentPins, PIN_PX } from "./comment-pins";
 import { clusterObjects } from "@/lib/whiteboard/cluster-bridge";
 import { boardInsights } from "@/lib/analytics/board-insights";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
@@ -973,8 +974,8 @@ export function WhiteboardCanvas({
     (s) => s.sheet === "commentList" && s.commentFilter === "resolved"
   );
   const pins = useMemo(
-    () => pinnedThreads(commentThreads, activeCommentThreadId, resolvedPins),
-    [commentThreads, activeCommentThreadId, resolvedPins]
+    () => pinnedThreads(commentThreads, objectsById, activeCommentThreadId, resolvedPins),
+    [commentThreads, objectsById, activeCommentThreadId, resolvedPins]
   );
 
   usePresentationMode({
@@ -2053,6 +2054,36 @@ export function WhiteboardCanvas({
     viewportRectRef,
   });
 
+  const canStartThread = !readOnly || canComment;
+  /** Starts a comment at `at`, on the object `on` when it's put on one, and opens it. */
+  const startThread = useCallback(
+    (at: Vec2, on?: WhiteboardObject) => {
+      const thread = startCommentThread(boardId, at, on);
+      // Its field focuses as it mounts: a finger's keyboard is raised now.
+      beginTouchEdit(thread.id);
+      upsertCommentThread(thread);
+      setActiveCommentThreadId(thread.id);
+    },
+    [boardId, upsertCommentThread, setActiveCommentThreadId]
+  );
+  const commentOn = useCallback(
+    (id: string, at: Vec2, pointerType: string) => {
+      startThread(at, objectsByIdRef.current.get(id));
+      resetToolAfterUse(setTool, { tool: "comment", pointerType });
+    },
+    [startThread, setTool]
+  );
+  // The object menu's Comment: on its top edge, near the right, and beside
+  // the comments already there.
+  const commentOnSelected = useCallback(() => {
+    const ids = useCanvasStore.getState().selection;
+    const o = ids.length === 1 ? objectsByIdRef.current.get(ids[0]) : undefined;
+    if (!o) return;
+    const all = useWorkspaceStore.getState().whiteboardCommentThreads ?? [];
+    const beside = all.filter((t) => t.objectId === o.id).length;
+    startThread({ x: o.x + o.w * Math.max(0, 0.86 - beside * 0.14), y: o.y }, o);
+  }, [startThread]);
+
   const {
     onObjectPointerDown,
     onObjectDoubleClick,
@@ -2095,6 +2126,7 @@ export function WhiteboardCanvas({
     readOnly,
     onBoardPress,
     onConnectorPress,
+    onCommentOn: canStartThread ? commentOn : undefined,
   });
 
   // A press on the selection's own handles while its new note is being
@@ -2582,8 +2614,17 @@ export function WhiteboardCanvas({
       ...objectActions,
       ...(sendEnabled ? { sendTo: sendSelection } : {}),
       ...(facilitating ? { pinTimer, dotVote: openDotVoteSheet } : {}),
+      ...(canStartThread ? { comment: commentOnSelected } : {}),
     }),
-    [sendEnabled, objectActions, sendSelection, facilitating, pinTimer]
+    [
+      sendEnabled,
+      objectActions,
+      sendSelection,
+      facilitating,
+      pinTimer,
+      canStartThread,
+      commentOnSelected,
+    ]
   );
 
   // A compact board's Style and More are the selection's: they close as it
@@ -3126,11 +3167,7 @@ export function WhiteboardCanvas({
       addText: () => addObjectAt(world.x, world.y, "text"),
       comment: () => {
         if (readOnly && !canComment) return;
-        const thread = startCommentThread(boardId, world);
-        // Its field focuses as it mounts: a finger's keyboard is raised now.
-        beginTouchEdit(thread.id);
-        upsertCommentThread(thread);
-        setActiveCommentThreadId(thread.id);
+        startThread(world);
       },
       say: () => {
         if (!at) return;
@@ -3149,9 +3186,7 @@ export function WhiteboardCanvas({
     addObjectAt,
     readOnly,
     canComment,
-    upsertCommentThread,
-    setActiveCommentThreadId,
-    boardId,
+    startThread,
     publish,
     boardView,
   ]);
@@ -3575,6 +3610,7 @@ export function WhiteboardCanvas({
             onSendTo={sendEnabled ? sendSelection : undefined}
             onPinTimer={facilitating ? pinTimer : undefined}
             onDotVote={facilitating ? openDotVoteSheet : undefined}
+            onComment={commentOnSelected}
             // The guest board has no AI insights to open.
             onOpenAi={isGuest ? undefined : toggleAIPanel}
           />

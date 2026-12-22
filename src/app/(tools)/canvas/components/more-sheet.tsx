@@ -316,6 +316,7 @@ export function MoreSheet({
   onSendTo,
   onPinTimer,
   onDotVote,
+  onComment,
   onOpenAi,
 }: {
   boardId: string;
@@ -332,6 +333,8 @@ export function MoreSheet({
   onPinTimer?: () => void;
   /** Dot vote… on the selected stickies or frames (the board's facilitators only). */
   onDotVote?: () => void;
+  /** Starts a comment pinned to the one object selected. */
+  onComment?: () => void;
   /** The AI insights (not on the guest board). */
   onOpenAi?: () => void;
 }) {
@@ -453,6 +456,10 @@ export function MoreSheet({
               icon={actions.zoomToSelection.icon}
               onClick={run(actions.zoomToSelection.run)}
             />
+            {onComment && facts.comment && (
+              // Takes the board's one sheet slot from this one.
+              <Tile label={actions.comment.label} icon={actions.comment.icon} onClick={onComment} />
+            )}
           </Section>
           {(selection.length >= 2 || grouped) && (
             <Section title="Group">
