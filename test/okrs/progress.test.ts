@@ -533,7 +533,7 @@ describe("okrVerdict", () => {
 
   it("weighs progress against the quarter's days and says where confidence went", () => {
     expect(okrVerdict(okr([climbing]), NOW)).toBe(
-      "63% of the way with 58 of 92 days left (37% of the quarter gone): ahead of pace; confidence 6/10, down from 8 since 3 Oct."
+      "63% of the way with 58 of 92 days left (37% of the quarter gone): ahead of pace; 1 key result without a check-in for 14+ days; confidence 6/10, down from 8 since 3 Oct."
     );
     const steady = withCheckIn(climbing, ci("c3", "2026-10-25", 63, 6));
     expect(okrVerdict(okr([steady]), NOW)).toMatch(/confidence 6\/10, unchanged since 20 Oct\.$/);
@@ -565,11 +565,36 @@ describe("okrVerdict", () => {
     );
   });
 
-  it("reads on pace within 5 points and behind below", () => {
+  it("reads on pace within 5 points, says so, and judges the points it shows (T049)", () => {
     const at = (current: number) => okr([kr({ baseline: 0, target: 100, current })]);
-    expect(okrVerdict(at(40), NOW)).toContain(": on pace;");
+    expect(okrVerdict(at(40), NOW)).toContain(
+      "(37% of the quarter gone): on pace (within 5 points);"
+    );
     expect(okrVerdict(at(30), NOW)).toContain(": behind pace;");
     expect(okrVerdict(at(30), NOW)).toMatch(/; confidence not scored\.$/);
+    // 41.96% shows as 42% against 37% gone: 5 points, so on pace, as it reads.
+    expect(okrVerdict(at(41.96), NOW)).toContain("42% of the way");
+    expect(okrVerdict(at(41.96), NOW)).toContain(": on pace (within 5 points);");
+    expect(okrVerdict(at(31.6), NOW)).toContain(": on pace (within 5 points);");
+    expect(okrVerdict(at(43), NOW)).toContain(": ahead of pace;");
+  });
+
+  it("counts key results without a check-in for 14+ days while the quarter runs (T049)", () => {
+    const k = (id: string, day: string) =>
+      withCheckIn(kr({ id, baseline: 0, target: 100, checkIns: [] }), ci(`${id}1`, day, 40, 7));
+    // 3 Nov: 20 Oct is 14 days back, 21 Oct 13.
+    expect(okrVerdict(okr([k("a", "2026-10-20"), k("b", "2026-10-21")]), NOW)).toContain(
+      "on pace (within 5 points); 1 key result without a check-in for 14+ days; confidence"
+    );
+    expect(okrVerdict(okr([k("a", "2026-10-01"), k("b", "2026-10-02")]), NOW)).toContain(
+      "; 2 key results without a check-in for 14+ days; "
+    );
+    expect(okrVerdict(okr([k("a", "2026-10-21")]), NOW)).not.toContain("without a check-in");
+    // A key result never checked in isn't counted here, nor after the quarter.
+    expect(okrVerdict(okr([kr({ current: 40 })]), NOW)).not.toContain("without a check-in");
+    expect(okrVerdict(okr([k("a", "2026-08-01")], { quarter: "2026 Q3" }), NOW)).not.toContain(
+      "without a check-in"
+    );
   });
 
   it("says how many key results are scored when some aren't", () => {

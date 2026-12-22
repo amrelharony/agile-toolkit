@@ -388,6 +388,42 @@ describe("the board", () => {
     expect(board()?.reviews).toHaveLength(1);
   });
 
+  it("ranks on unrounded progress, and says when every area has reached its targets (CALC-08)", async () => {
+    const four = (values: number[]): ProductMetric[] =>
+      (["current-value", "unrealized-value", "time-to-market", "ability-to-innovate"] as const).map(
+        (kva, i) => ({
+          id: `metric_${kva}`,
+          name: kva,
+          direction: "increase",
+          kva,
+          baseline: 0,
+          target: 1000,
+          readings: [{ id: `r_${kva}`, date: "2026-10-01", value: values[i] }],
+          createdAt: NOW,
+          updatedAt: NOW,
+        })
+      );
+    useWorkspaceStore.setState({ productMetrics: four([1000, 996, 1000, 1000]) });
+    const state = await run<{ weakestArea: string | null }>("tool.ebm_dashboard.list_state");
+    expect(state.weakestArea).toBe("unrealized-value");
+    const near = await run<{ focus: string; allAtTarget: boolean }>(
+      "tool.ebm_dashboard.suggest_focus"
+    );
+    expect(near).toMatchObject({ focus: "unrealized-value", allAtTarget: false });
+
+    for (const m of four([1000, 1000, 1000, 1000])) rows.set(`${PRODUCT_METRIC_KIND}/${m.id}`, m);
+    const done = await mcp<{ summary: string; steps: string[]; allAtTarget: boolean }>(
+      "tool.ebm_dashboard.suggest_focus"
+    );
+    expect(done).toMatchObject({ steps: [], allAtTarget: true });
+    expect(done.summary).toMatch(/Every area has reached its targets/);
+    const doneState = await mcp<{ weakestArea: string | null; verdict: string }>(
+      "tool.ebm_dashboard.list_state"
+    );
+    expect(doneState.weakestArea).toBeNull();
+    expect(doneState.verdict).toMatch(/^4 of 4 areas measured, all at their targets\./);
+  });
+
   it("suggests and records over the team's own measures once it has one, as the page does", async () => {
     const ex = buildEbmExample(todayLocalISO(), NOW);
     useWorkspaceStore.setState({

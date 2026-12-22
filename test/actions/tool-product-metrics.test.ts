@@ -149,6 +149,19 @@ describe("add_reading", () => {
     expect(metrics()[0].readings).toEqual(full);
   });
 
+  it("reports the change to the readings' own decimals, without float noise (CALC-09)", async () => {
+    seed([metric({ readings: [{ id: "r1", date: "2026-10-01", value: 12345.67 }] })]);
+    const r = await run<{ change: number }>("tool.product_metrics.add_reading", {
+      metricId: "metric_a",
+      value: 12345.68,
+    });
+    expect(r.change).toBe(0.01);
+    const state = await run<{ metrics: { id: string; change: number | null }[] }>(
+      "tool.product_metrics.list_state"
+    );
+    expect(state.metrics.find((m) => m.id === "metric_a")?.change).toBe(0.01);
+  });
+
   it("writes on the server", async () => {
     rows.set(`${PRODUCT_METRIC_KIND}/metric_a`, metric());
     const r = await mcp<{ recorded: boolean }>("tool.product_metrics.add_reading", {
