@@ -350,9 +350,9 @@ export interface MethodActions {
   /**
    * Save a row's edit: the row and its linked item, in one undoable. An
    * input left out keeps what the row shows; one present as undefined
-   * (withClears) is cleared.
+   * (withClears) is cleared. `label` names the linked item's Undo toast.
    */
-  save: (rowId: string, draft: MethodDraft) => void;
+  save: (rowId: string, draft: MethodDraft, opts?: { label?: string }) => void;
   /** Delete with Undo. */
   remove: (row: PrioritizationItem) => void;
   loadExample: () => void;
@@ -386,8 +386,8 @@ export function useMethodActions(config: MethodToolConfig): MethodActions {
       signal(row);
       return row;
     },
-    save(rowId, draft) {
-      const saved = saveMethodRow(rowId, inputsOf(draft), { title: draft.title });
+    save(rowId, draft, opts) {
+      const saved = saveMethodRow(rowId, inputsOf(draft), { title: draft.title, ...opts });
       if (!saved) return;
       log(config.history.ITEM_UPDATED, { id: rowId, score: saved.score ?? null });
       signal(saved);
