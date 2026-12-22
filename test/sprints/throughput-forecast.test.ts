@@ -167,6 +167,23 @@ describe("throughputForecast", () => {
     expect(f.howMany).toBeNull();
   });
 
+  it("says when a far target is past the weeks the runs cover", () => {
+    // Audit V3 CALC-07: 630 weeks away, the runs stop at 520 and the counts
+    // were given as the target's.
+    const far = throughputForecast({
+      samples: [4, 4, 4, 4],
+      start: "2026-11-16",
+      target: "2038-12-13",
+    }).howMany!;
+    expect(far).toMatchObject({ weeks: 630, cappedAt: 520, p50: 2080, p85: 2080 });
+    const near = throughputForecast({
+      samples: [4, 4, 4, 4],
+      start: "2026-11-16",
+      target: "2026-12-14",
+    }).howMany!;
+    expect(near.cappedAt).toBeUndefined();
+  });
+
   it("draws the cut line: dates go up the list, and the target cuts it", () => {
     const f = throughputForecast({
       samples: [4, 4, 4, 4],

@@ -54,7 +54,18 @@ describe("planImpedimentMove", () => {
 
   it("reads a bare array and survives junk", () => {
     expect(planImpedimentMove(JSON.stringify([row("x")]), []).report.added).toBe(1);
-    expect(planImpedimentMove("{not json", []).report).toEqual({ added: 0, filled: 0, skipped: 0 });
+    // Review of DATA-10: a store that can't be read is named, not taken for an empty one.
+    expect(planImpedimentMove("{not json", []).report).toEqual({
+      added: 0,
+      filled: 0,
+      skipped: 0,
+      unreadable: true,
+    });
+    expect(planImpedimentMove(JSON.stringify({ state: {} }), []).report.unreadable).toBe(true);
+    expect(planImpedimentMove(blob([]), []).report).toEqual({ added: 0, filled: 0, skipped: 0 });
+    expect(impedimentMigrationSummary(planImpedimentMove("{not json", []).report)).toBe(
+      "The impediments saved in this browser couldn't be read, so they weren't moved; a copy is kept in this browser."
+    );
   });
 });
 
@@ -85,5 +96,23 @@ describe("runLegacyImpedimentMigration", () => {
   it("says nothing when every row was already in the workspace", () => {
     expect(impedimentMigrationSummary({ added: 0, filled: 3, skipped: 0 })).toBeNull();
     expect(impedimentMigrationSummary(null)).toBeNull();
+  });
+
+  it("names the rows it couldn't read, and says so when it moved none", async () => {
+    // Audit V3 DATA-10: unreadable rows were left out of the toast, and with
+    // nothing else moved there was no toast at all.
+    expect(impedimentMigrationSummary({ added: 2, filled: 0, skipped: 1 })).toBe(
+      "Moved 2 impediments saved in this browser into your workspace. 1 more couldn't be read, so it wasn't moved; a copy is kept in this browser."
+    );
+    expect(impedimentMigrationSummary({ added: 0, filled: 1, skipped: 2 })).toBe(
+      "2 impediments saved in this browser couldn't be read, so they weren't moved; a copy is kept in this browser."
+    );
+    localStorage.setItem(LEGACY_IMPEDIMENTS_KEY, blob([{ id: "" }]));
+    const result = await runLegacyImpedimentMigration(localStorage);
+    expect(result.report).toEqual({ added: 0, filled: 0, skipped: 1 });
+    expect(impedimentMigrationSummary(result.report)).toBe(
+      "1 impediment saved in this browser couldn't be read, so it wasn't moved; a copy is kept in this browser."
+    );
+    expect(localStorage.getItem(`${LEGACY_IMPEDIMENTS_KEY}:migrated`)).not.toBeNull();
   });
 });

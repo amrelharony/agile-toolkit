@@ -186,6 +186,11 @@ export interface Deliverable {
   p50: number;
   /** Points delivered in at least 85% of the runs: the amount to promise. */
   p85: number;
+  /**
+   * Set when the date is more than MAX_SPRINTS sprints away: the runs stop
+   * there, so these are the points of that many sprints, not all of them.
+   */
+  cappedAt?: number;
 }
 
 /** Points the team delivers in `sprints` sprints; null without a sample or a sprint. */
@@ -195,7 +200,8 @@ export function deliverableIn(
   { iterations = ITERATIONS, seed = SEED, maxSprints = MAX_SPRINTS }: SimulationOptions = {}
 ): Deliverable | null {
   const draws = usable(samples);
-  const n = Math.min(Math.floor(sprints), maxSprints);
+  const asked = Math.floor(sprints);
+  const n = Math.min(asked, maxSprints);
   if (draws.length === 0 || !(n >= 1) || iterations < 1) return null;
   const rng = seeded(seed);
   const sums = new Float64Array(iterations);
@@ -209,6 +215,7 @@ export function deliverableIn(
   return {
     p50: Math.round(rankAt(sums, 50) * 10) / 10,
     p85: Math.round(rankAt(sums, 15) * 10) / 10,
+    ...(asked > maxSprints ? { cappedAt: maxSprints } : {}),
   };
 }
 

@@ -37,6 +37,7 @@ import {
   THROUGHPUT_ITERATIONS,
   THROUGHPUT_WINDOWS,
   averagePerWeek,
+  cappedWeeksNote,
   perWeekText,
   validateWeeklyCounts,
   type ThroughputWindow,
@@ -438,7 +439,10 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
             <h3 id={`${headingId}-how`} className="text-sm font-semibold text-text">
               How many items by {formatDay(how.target)}?
             </h3>
-            <p className="text-xs text-sub">{plural(how.weeks, "whole week")} from the start.</p>
+            <p className="text-xs text-sub">
+              {plural(how.weeks, "whole week")} from the start.
+              {how.cappedAt !== undefined && ` ${cappedWeeksNote(how.cappedAt)}`}
+            </p>
             {/* Two across on a phone, like the When cards above (three across
                 left about 63 px a card, and "120 items" ran over the edge). */}
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" data-how-many>

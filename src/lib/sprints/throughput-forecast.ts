@@ -266,6 +266,11 @@ export interface HowManyAnswer {
   p95: number;
   /** Runs per item count, ascending. */
   histogram: { items: number; count: number }[];
+  /**
+   * Set when the target is more than MAX_WEEKS weeks away: the runs stop
+   * there, so the counts are for that many weeks, not `weeks`.
+   */
+  cappedAt?: number;
 }
 
 export interface CutLineRow {
@@ -477,6 +482,7 @@ export function throughputForecast(
       p85: atLeastIn(sums, 85),
       p95: atLeastIn(sums, 95),
       histogram: countsHistogram(sums).map(({ value, count }) => ({ items: value, count })),
+      ...(targetWeeks > MAX_WEEKS ? { cappedAt: MAX_WEEKS } : {}),
     };
   }
 
@@ -523,4 +529,12 @@ export function throughputForecast(
 /** "3 items a week", "1 item a week". */
 export function perWeekText(n: number): string {
   return `${round1(n)} ${round1(n) === 1 ? "item" : "items"} a week`;
+}
+
+/**
+ * Under a "how many by the target" answer whose runs stop short of the
+ * target (HowManyAnswer.cappedAt), on the page and in its export.
+ */
+export function cappedWeeksNote(cappedAt: number): string {
+  return `The forecast stops at ${cappedAt} weeks: these counts are for the first ${cappedAt}.`;
 }

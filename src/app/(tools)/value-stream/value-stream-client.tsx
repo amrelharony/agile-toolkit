@@ -500,6 +500,7 @@ export function ValueStreamClient() {
               variant="compact"
               label="Rolled %C/A"
               value={summary.rolledCA === null ? "—" : `${fmt(summary.rolledCA, 0)}%`}
+              hint="Each stage's %C/A multiplied: the share of work that gets through every stage without rework"
               valueClassName={
                 summary.rolledCA === null
                   ? undefined

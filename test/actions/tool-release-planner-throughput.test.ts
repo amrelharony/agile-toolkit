@@ -137,3 +137,46 @@ describe("tool.release_planner.throughput_forecast", () => {
     expect(action.paramsSchema.safeParse({ weeks: 10 }).success).toBe(false);
   });
 });
+
+describe("a target past the forecast's reach", () => {
+  // Audit V3 CALC-07: the page says the runs stop short of it; so do the actions.
+  it("marks the item count capped at 520 weeks", async () => {
+    const r = await run({
+      weeklyThroughput: [4, 4, 4, 4],
+      startDate: "2026-11-16",
+      targetDate: "2038-12-13",
+    });
+    expect(r.howMany).toMatchObject({ weeks: 630, cappedAt: 520, p85: 2080 });
+  });
+
+  it("marks the sprint forecast's deliverable capped at 500 sprints", async () => {
+    const r = (await registry.get("tool.release_planner.forecast")!.handler(
+      {
+        backlogPoints: 50,
+        velocities: [10, 10, 10, 10],
+        startDate: "2027-01-04",
+        sprintLengthDays: 14,
+        targetDate: "2047-01-04",
+        iterations: 100,
+      },
+      ctx()
+    )) as { target: { sprints: number; deliverable: Record<string, number> } };
+    expect(r.target.sprints).toBe(521);
+    expect(r.target.deliverable).toEqual({ p50: 5000, p85: 5000, cappedAt: 500 });
+  });
+
+  it("says what cappedAt means where the target date is asked for", () => {
+    const describedTarget = (id: string) => {
+      const schema = registry.get(id)!.paramsSchema as unknown as {
+        shape: { targetDate: { description?: string } };
+      };
+      return schema.shape.targetDate.description ?? "";
+    };
+    expect(describedTarget("tool.release_planner.forecast")).toContain(
+      "deliverable.cappedAt is set past 500 sprints: the answers cover only that many"
+    );
+    expect(describedTarget("tool.release_planner.throughput_forecast")).toContain(
+      "howMany.cappedAt is set past 520 weeks: the counts cover only that many"
+    );
+  });
+});

@@ -501,6 +501,29 @@ export function isUntouchedDefault(doc: RaciMatrix): boolean {
 }
 
 /**
+ * Why the one-time move leaves the old store's matrix in its backup though
+ * it holds the team's work: the workspace already has a matrix (never
+ * written over), or the store can't be read. Null when it moves, or holds
+ * nothing of the team's (no rows, or only its untouched defaults).
+ */
+export function raciMoveKept(
+  raw: string | undefined,
+  existing: RaciMatrix | undefined
+): "workspace-has-one" | "unreadable" | null {
+  if (raw === undefined) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return "unreadable";
+  }
+  const doc = normalizeRaci(parsed);
+  if (doc.roles.length === 0 && doc.activities.length === 0) return null;
+  if (isUntouchedDefault(doc)) return null;
+  return existing ? "workspace-has-one" : null;
+}
+
+/**
  * What the one-time move writes: the old store's matrix, unless the
  * workspace already has one (never overwritten), the old store can't be
  * read, or it holds only its untouched defaults. Null: nothing to write.

@@ -97,7 +97,7 @@ const ForecastParams = z.object({
       `Calendar days per sprint, ${SPRINT_LENGTH_DAYS.min} to ${SPRINT_LENGTH_DAYS.max} as on the page.`
     ),
   targetDate: IsoDay.optional().describe(
-    "Answer 'by this date?': the chance of finishing and the scope deliverable by then."
+    "Answer 'by this date?': the chance of finishing and the scope deliverable by then (deliverable.cappedAt is set past 500 sprints: the answers cover only that many)."
   ),
 });
 
@@ -135,7 +135,7 @@ export function releaseForecast(params: ForecastInput) {
     date: string;
     sprints: number;
     chance: number;
-    deliverable: { p50: number; p85: number } | null;
+    deliverable: { p50: number; p85: number; cappedAt?: number } | null;
   } | null = null;
   if (datesKnown && targetDate) {
     const n = sprintsUntil(startDate as string, targetDate, length as number);
@@ -225,7 +225,7 @@ const ThroughputParams = z.object({
     .describe("Items left to finish: answers 'when will they be done?'."),
   startDate: IsoDay.optional().describe("The forecast's first day (default today)."),
   targetDate: IsoDay.optional().describe(
-    "Answers 'how many items by this date?' and draws the features' cut line."
+    "Answers 'how many items by this date?' and draws the features' cut line (howMany.cappedAt is set past 520 weeks: the counts cover only that many)."
   ),
   features: z
     .array(

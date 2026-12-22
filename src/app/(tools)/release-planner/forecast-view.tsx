@@ -17,7 +17,7 @@ import { formatDay, ITERATIONS, MAX_SPRINTS } from "@/lib/sprints/release-foreca
 import { bootstrapCrossCheck, recentShift } from "./advanced";
 import { sampleText } from "./describe";
 import type { ConfidenceRow, ReleasePlan, TargetAnswer } from "./plan";
-import { releaseVerdict } from "./verdict";
+import { cappedSprintsNote, releaseVerdict } from "./verdict";
 
 // Recharts loads with the chart, not the page; the placeholder holds the
 // chart's 350px height while it does.
@@ -104,6 +104,11 @@ function TargetPanel({ target, id }: { target: TargetAnswer; id: string }) {
             </div>
           )}
         </dl>
+      )}
+      {target.deliverable?.cappedAt !== undefined && (
+        <p className="mt-2 text-xs text-sub">
+          {cappedSprintsNote(target.deliverable.cappedAt, target.sprints)}
+        </p>
       )}
     </div>
   );

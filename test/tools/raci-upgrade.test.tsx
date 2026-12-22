@@ -64,7 +64,7 @@ import { RACIClient } from "@/app/(tools)/raci/raci-client";
 import { buildExample } from "@/app/(tools)/raci/example";
 import { raciMarkdown } from "@/app/(tools)/raci/markdown";
 import { EMPTY_NAME, validateName } from "@/app/(tools)/raci/form";
-import { migrateRaciNow } from "@/app/(tools)/raci/migrate";
+import { migrateRaciNow, raciMigrationSummary } from "@/app/(tools)/raci/migrate";
 import { generateRACIPrompts } from "@/lib/ai-prompts/raci";
 
 /* ── Fixtures ───────────────────────────────────────────────────────── */
@@ -351,6 +351,31 @@ describe("the old local store", () => {
     const second = migrateRaciNow(window.localStorage);
     expect(second.report).toBe(null);
     expect(stored().roles).toHaveLength(3);
+  });
+
+  it("says when the old matrix stays in its backup instead of moving", () => {
+    // Audit V3 DATA-10: a matrix the move left out went without a word.
+    seed(matrix(["x"], []));
+    window.localStorage.setItem(
+      RACI_LEGACY_KEY,
+      legacy({ "default:act-0": { "default:role-0": "A" } })
+    );
+    const kept = migrateRaciNow(window.localStorage);
+    expect(kept.report).toEqual({ moved: false, kept: "workspace-has-one" });
+    expect(raciMigrationSummary(kept.report)).toBe(
+      "The RACI matrix saved in this browser wasn't moved: your workspace already has one. A copy is kept in this browser."
+    );
+    seed(null);
+    window.localStorage.setItem(RACI_LEGACY_KEY, "not json");
+    expect(raciMigrationSummary(migrateRaciNow(window.localStorage).report)).toBe(
+      "The RACI matrix saved in this browser couldn't be read, so it wasn't moved. A copy is kept in this browser."
+    );
+    // The old page's untouched defaults aren't the team's: nothing to say.
+    window.localStorage.setItem(RACI_LEGACY_KEY, legacy({}));
+    expect(raciMigrationSummary(migrateRaciNow(window.localStorage).report)).toBeNull();
+    expect(raciMigrationSummary({ moved: true })).toBe(
+      "Moved the RACI matrix saved in this browser into your workspace."
+    );
   });
 
   it("backs up and removes an untouched default without writing it", () => {

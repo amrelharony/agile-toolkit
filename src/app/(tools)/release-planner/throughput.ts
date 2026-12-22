@@ -18,6 +18,7 @@ import {
   FEATURES_MAX,
   THROUGHPUT_ITERATIONS,
   THROUGHPUT_WINDOWS,
+  cappedWeeksNote,
   parseWeeklyCounts,
   perWeekText,
   throughputForecast,
@@ -359,10 +360,11 @@ export function itemsVerdict(plan: ItemsPlan): string {
     return `${lead}${chance}.`;
   }
   if (f.howMany) {
-    return `By ${formatDay(f.howMany.target)} the team finishes at least ${plural(
-      f.howMany.p85,
-      "item"
-    )} in 85% of runs.`;
+    const { target, cappedAt } = f.howMany;
+    const atLeast = `the team finishes at least ${plural(f.howMany.p85, "item")} in 85% of runs.`;
+    return cappedAt !== undefined
+      ? `The forecast stops at ${cappedAt} weeks, before ${formatDay(target)}: in those weeks ${atLeast}`
+      : `By ${formatDay(target)} ${atLeast}`;
   }
   return `The team finishes about ${perWeekText(f.average ?? 0)}. Set the items left or a target date to see a forecast.`;
 }
@@ -429,6 +431,7 @@ export function itemsMarkdown(plan: ItemsPlan, now: Date = new Date()): string {
     lines.push(
       `## How many items by ${formatDay(h.target)} (${plural(h.weeks, "week")})`,
       "",
+      ...(h.cappedAt !== undefined ? [cappedWeeksNote(h.cappedAt), ""] : []),
       `- Coin flip (P50): at least ${fmt(h.p50, 0)} items in half the runs`,
       `- Commit (P85): at least ${fmt(h.p85, 0)} items in 85% of runs`,
       `- Safe (P95): at least ${fmt(h.p95, 0)} items in 95% of runs`,
