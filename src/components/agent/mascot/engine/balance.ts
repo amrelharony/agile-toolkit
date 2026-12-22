@@ -187,27 +187,27 @@ export function paintBalance(
     layer(() => {
       c.translate(side < 0 ? 83.4 : 101, side < 0 ? 55.4 : 53.3);
       c.rotate(-0.12);
-      const raised = Math.max(0, -gy) * 2.1 + Math.max(0, gx * side) * 1.6;
-      oval(0, -3.5, 5.5, 2.2, "#d99060");
-      line(`M-5 ${-3.5 - raised} q4 ${-2 + gy * 0.9} 10 -.2`, "#482719", 1.32);
-      const aperture = blink * (2.15 - gy * 0.35);
-      oval(0, 0, 4.7, 2.35, "#cc8051");
-      oval(0, 0, 4.55, aperture, "#fff4df");
+      // Retain the photographed brow and the soft shadow of the socket.
+      const raised = Math.max(0, -gy) * 0.8 + Math.max(0, gx * side) * 0.56;
+      line(`M-4 ${-2.55 - raised} q3.6 ${-1.25 + gy * 0.5} 8 -.1`, "rgba(63,32,18,.54)", 1.15);
+      const aperture = blink * (1.43 - gy * 0.16);
+      oval(0, 0, 4.1, 1.85, "rgba(191,116,75,.58)");
+      oval(0, 0, 3.75, aperture, "#e0c5ae");
       layer(() => {
         c.clip();
-        oval(gx * 1.94, gy * 1.08, 2.36, 2.48, "#352016");
-        oval(gx * 2.2 - 0.65, gy * 1.22 - 0.8, 0.65, 0.65, "#fff");
+        oval(gx * 1.35, gy * 0.88, 2.14, 2.08, "#352016");
+        oval(gx * 1.35 - 0.55, gy * 0.88 - 0.5, 0.46, 0.46, "#ffebd5");
       });
-      line(`M-4.8 .4 Q0 ${-aperture * 2.05} 4.7 -.2`, "#24180f", 1.12);
+      line(`M-3.95 .25 Q0 ${-aperture * 1.94} 3.85 -.2`, "#48261b", 0.89);
     });
   // Open the smile into the pitch, keeping the dimples in place.
   c.translate(93, 70);
-  c.rotate(-0.12);
   const grin = clamp(-head.y + 0.36 * Math.abs(head.x));
-  c.scale(1, 1 + 0.32 * grin);
-  c.fillStyle = "#662e25";
-  c.fill(new Path2D("M-9 -1Q0 1 9 -1Q0 10 -9 -1Z"));
-  c.fillStyle = "#fff8eb";
-  c.fill(new Path2D("M-7 -.3Q0 .8 7 -.3Q0 5.8 -7 -.3Z"));
+  c.scale(1, 1 + 0.21 * grin);
+  c.translate(-93, -70);
+  c.beginPath();
+  c.ellipse(93, 70.5, 11, 5.8, -0.12, 0, Math.PI * 2);
+  c.clip();
+  part(81, 64, 24, 14);
   c.restore();
 }
