@@ -136,6 +136,24 @@ export function AISafetyChecklistClient() {
     ),
   };
 
+  // E15: the JSON download is the checklist itself, in list_state's shape
+  // (every item with its text and state, the count and the total), not the
+  // stored map of ticked ids. Only the checklist's own items count.
+  const jsonData = useMemo(() => {
+    const sections = SECTIONS.map((sec) => ({
+      title: sec.title,
+      items: sec.items.map((it) => ({ id: it.id, text: it.text, checked: checks[it.id] === true })),
+    }));
+    const checkedCount = sections.flatMap((sec) => sec.items).filter((it) => it.checked).length;
+    const totalItems = sections.reduce((n, sec) => n + sec.items.length, 0);
+    return {
+      checkedCount,
+      totalItems,
+      completeness: totalItems ? Math.round((checkedCount / totalItems) * 100) / 100 : 0,
+      sections,
+    };
+  }, [checks]);
+
   return (
     <ToolPageWrapper
       toolId="ai-safety-checklist"
@@ -152,7 +170,7 @@ export function AISafetyChecklistClient() {
               <ExportButton
                 filename="ai-safety-checklist"
                 csvData={csvData}
-                jsonData={checks}
+                jsonData={jsonData}
                 targetRef={exportRef}
               />
             </>

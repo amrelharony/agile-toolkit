@@ -235,6 +235,7 @@ import {
 import { strategyMapProblems } from "@/lib/strategy-map/rules";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
 import { hiringPlanLockProblem } from "@/lib/hiring/lock";
+import { latencyBudgetProblem } from "@/lib/ai-feature-spec/latency";
 import { linkConfirmLine, teamRemoval } from "@/lib/team-topologies/model";
 import { delegationBoardProblems, teamValueSetProblems } from "@/lib/management-kit/rows";
 import { HYPOTHESIS_UNIT_MAX } from "@/lib/hypotheses/model";
@@ -1707,14 +1708,30 @@ const ModelMigrationSchema = z.object({
   steps: z.array(z.object({ id: z.string(), text: z.string(), done: z.boolean() })),
 }) as unknown as z.ZodType<ModelMigration>;
 
+/**
+ * A p95 latency budget that starts with a number must be more than 0 ms, as
+ * the AI Feature Spec page and update_spec take it (lib/ai-feature-spec/
+ * latency). An update that leaves the stored budget alone goes through, so a
+ * spec saved with -40 before this rule can still be edited.
+ */
+async function beforeAiFeatureSpecWrite(
+  next: AiFeatureSpec,
+  current: AiFeatureSpec | undefined
+): Promise<void> {
+  if (current && current.latencyBudgetMs === next.latencyBudgetMs) return;
+  const problem = latencyBudgetProblem(next.latencyBudgetMs ?? "");
+  if (problem) throw new Error(`invalid_latency: ${problem} Nothing was saved.`);
+}
+
 defineCrudActions<AiFeatureSpec>({
   toolId: "workspace.ai_feature_spec",
-  entityName: "AI feature spec",
+  entityName: "AI feature spec (a latencyBudgetMs starting with a number must be above 0)",
   schema: AiFeatureSpecSchema,
   selectAll: () => ws().aiFeatureSpecs ?? [],
   upsert: (x) => ws().upsertAiFeatureSpec(x),
   remove: (id) => ws().removeAiFeatureSpec(id),
   generateId: () => `aiFeatureSpec_${nanoid(8)}`,
+  beforeWrite: beforeAiFeatureSpecWrite,
 });
 
 defineCrudActions<AiSafetyChecklist>({
