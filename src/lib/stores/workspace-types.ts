@@ -2111,6 +2111,12 @@ export interface WhiteboardConnector extends WhiteboardObjectBase {
   strokeWidth: number;
   label?: string;
   dashed?: boolean;
+  /**
+   * How far its middle was dragged from where the routing puts it, in board
+   * px: across a straight or curved one, along an elbow's middle leg
+   * (RoutedPath's bendAxis). None: where the routing puts it.
+   */
+  bend?: number;
 }
 
 export interface WhiteboardText extends WhiteboardObjectBase {

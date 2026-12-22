@@ -520,7 +520,11 @@ export function ConnectorSection({ sel, onPatch }: SectionProps) {
         options={ROUTING_OPTIONS}
         value={routing}
         onChange={(r) =>
-          patchAll(onPatch, connectors, { routing: r } as Partial<WhiteboardConnector>)
+          // Another route starts unbent: a bend is a place on the one it had.
+          patchAll(onPatch, connectors, {
+            routing: r,
+            bend: undefined,
+          } as Partial<WhiteboardConnector>)
         }
       />
       <ToggleButton

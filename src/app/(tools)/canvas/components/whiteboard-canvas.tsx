@@ -218,6 +218,8 @@ import { useDropEmptyThreads } from "../hooks/use-drop-empty-threads";
 import { startCommentThread } from "../lib/comment-drafts";
 import { selectionFrame } from "../lib/selection-box";
 import type { LineEnd } from "../lib/line-ends";
+import { bendCursor, connectorPath } from "../lib/connector-bend";
+import { ConnectorBendHandle } from "./connector-bend-handle";
 import { LineEndHandles } from "./line-end-handles";
 import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
 import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
@@ -965,6 +967,13 @@ export function WhiteboardCanvas({
   const onlySelected = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
   const lineSelected =
     onlySelected?.type === "line" || onlySelected?.type === "arrow" ? onlySelected : null;
+  // Its own handle, halfway along, bends it.
+  const bendable =
+    onlySelected?.type === "connector" &&
+    !onlySelected.locked &&
+    editingObjectId !== onlySelected.id
+      ? connectorPath(onlySelected, objectsById)
+      : null;
   const boxSelected =
     !lineSelected && selection.some((id) => objectsById.get(id)?.type !== "connector");
   // The stage's chrome (top bars, tag row, tool rail) paints over the
@@ -2104,6 +2113,8 @@ export function WhiteboardCanvas({
     onConnectorPointerDown,
     onResizeHandlePointerDown,
     onLineEndMoveBy,
+    onBendPointerDown,
+    onBendMoveBy,
     onRotateByDelta,
     onRotateStart,
   } = useObjectInteractions({
@@ -3436,6 +3447,17 @@ export function WhiteboardCanvas({
             onEndMoveBy={onLineEndMoveBy}
           />
         )}
+      {bendable?.bendAxis && onlySelected && !readOnly && tool === "select" && !editChromeAside && (
+        <ConnectorBendHandle
+          at={bendable.middle}
+          camera={camera}
+          isCoarse={inputClass.isCoarse}
+          cursor={bendCursor(bendable.bendAxis)}
+          onPointerDown={onBendPointerDown}
+          onMoveBy={onBendMoveBy}
+          onDoubleClick={() => onObjectDoubleClick(onlySelected.id)}
+        />
+      )}
       {selectionBbox &&
         boxSelected &&
         tool === "select" &&

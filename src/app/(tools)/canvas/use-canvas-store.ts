@@ -129,6 +129,9 @@ export interface ResizeState {
   handle: ResizeHandle;
   /** The end of a line or an arrow pulled by itself, not its box (lib/line-ends). */
   lineEnd?: LineEnd;
+  /** A connector's middle pulled aside, not a box: the way it goes, and its
+   * bend as pressed (lib/connector-bend). */
+  bend?: { axis: Vec2; from: number };
   startWorld: Vec2;
   /** Initial rect of the primary resizing object — kept for backwards
    * compatibility with single-object resize math. For multi-object

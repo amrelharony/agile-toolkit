@@ -74,6 +74,7 @@ import { advanceGesture } from "../lib/gesture-step";
 import { COPY_SLOP_PX, makeDragCopies } from "../lib/drag-copies";
 import { DRAG_SLOP_PX, dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
 import { useBoardChromeStore } from "./use-board-chrome-store";
+import { BEND_SNAP_PX, bentBy, withBend } from "../lib/connector-bend";
 import { isTouchOrPen, keepsProportions } from "../lib/resize-proportions";
 import {
   clipEdgeRect,
@@ -1502,6 +1503,20 @@ export function useCanvasPointerMachine(params: {
     ) => {
       const dx = world.x - resize.startWorld.x;
       const dy = world.y - resize.startWorld.y;
+      if (resize.bend) {
+        const c = byId.get(resize.objectId);
+        if (c?.type !== "connector") return;
+        const { axis, from } = resize.bend;
+        const snap = BEND_SNAP_PX / useCanvasStore.getState().camera.zoom;
+        const bend = bentBy(from, axis, { x: dx, y: dy }, snap);
+        if (bend === (c.bend ?? 0)) return;
+        upsert({
+          ...withBend(c, bend),
+          version: c.version + 1,
+          updatedAt: new Date().toISOString(),
+        });
+        return;
+      }
       if (resize.lineEnd) {
         const line = byId.get(resize.objectId);
         if (!line) return;
@@ -2541,9 +2556,11 @@ export function useCanvasPointerMachine(params: {
             const count = resize.initialRects ? Object.keys(resize.initialRects).length : 1;
             logActivity(
               "resized",
-              count === 1
-                ? `Resized ${objectsById.get(resize.objectId)?.type ?? "object"}`
-                : `Resized ${count} objects`
+              resize.bend
+                ? "Bent a connector"
+                : count === 1
+                  ? `Resized ${objectsById.get(resize.objectId)?.type ?? "object"}`
+                  : `Resized ${count} objects`
             );
           }
         }

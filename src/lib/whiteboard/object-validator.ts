@@ -419,6 +419,7 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
       // renderer which has no switch-default and silently produces an
       // empty path.
       if (typeof r.routing !== "string" || !VALID_CONNECTOR_ROUTING.has(r.routing)) return false;
+      if (!optNum(r.bend, -10_000, 10_000)) return false;
       break;
     case "freehand":
       if (!Array.isArray(r.points)) return false;

@@ -148,7 +148,8 @@ function strokeLine(
       { x: to.x, y: to.y, w: to.w, h: to.h },
       o.routing,
       o.fromAnchor,
-      o.toAnchor
+      o.toAnchor,
+      o.bend
     );
     return pathPoints(path.d);
   }

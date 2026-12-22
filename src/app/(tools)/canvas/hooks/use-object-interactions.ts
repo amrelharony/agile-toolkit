@@ -65,6 +65,7 @@ import { isBlankText } from "../lib/fresh-edits";
 import { makeSticky } from "../lib/create-object";
 import { contentRects } from "../lib/selection-box";
 import { lineEndAt, withLineEnd, type LineEnd } from "../lib/line-ends";
+import { bentBy, connectorPath, withBend } from "../lib/connector-bend";
 import { nextStickyRect } from "../lib/next-sticky";
 import { lockedHintOnce, passPressToBoard, pressPassesLocked } from "../lib/locked-background";
 import { isMacContextClick } from "../lib/secondary-click";
@@ -1098,6 +1099,70 @@ export function useObjectInteractions(params: {
     ]
   );
 
+  /** A press on a connector's middle handle (ConnectorBendHandle). */
+  const onBendPointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      if (isPinchFinger(e, multiTouchRef) || selection.length !== 1) return;
+      if (palmTook(e, onBoardPress)) return;
+      if (presentingFinger(e)) {
+        onBoardPress?.(e, null);
+        return;
+      }
+      const c = objectsById.get(selection[0]);
+      if (c?.type !== "connector" || c.locked) return;
+      const axis = connectorPath(c, objectsById)?.bendAxis;
+      if (!axis) return;
+      setResize({
+        // Only for what goes by a handle: the bend is what moves.
+        handle: "se",
+        bend: { axis, from: c.bend ?? 0 },
+        startWorld: clientToWorld(e.clientX, e.clientY),
+        initialRect: { x: c.x, y: c.y, w: c.w, h: c.h },
+        objectId: c.id,
+        step: createGestureStep({
+          press: e,
+          ids: [c.id],
+          pushSnapshot,
+          discardSnapshot,
+          upsertMany,
+        }),
+      });
+      // The handle keeps the pointer, not the board: a double-click whose
+      // second press lands on it is then the handle's, and opens the label.
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    [
+      selection,
+      objectsById,
+      clientToWorld,
+      setResize,
+      pushSnapshot,
+      discardSnapshot,
+      upsertMany,
+      multiTouchRef,
+      onBoardPress,
+    ]
+  );
+
+  /** The arrow keys on it. */
+  const onBendMoveBy = useCallback(
+    (by: Vec2) => {
+      const c = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
+      if (c?.type !== "connector" || c.locked) return;
+      const axis = connectorPath(c, objectsById)?.bendAxis;
+      if (!axis) return;
+      const bend = bentBy(c.bend ?? 0, axis, by);
+      if (bend === (c.bend ?? 0)) return;
+      pushSnapshot();
+      upsert({
+        ...withBend(c, bend),
+        version: c.version + 1,
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [selection, objectsById, upsert, pushSnapshot]
+  );
+
   /** The arrow keys on a line's end (LineEndHandles). */
   const onLineEndMoveBy = useCallback(
     (end: LineEnd, by: Vec2) => {
@@ -1226,6 +1291,8 @@ export function useObjectInteractions(params: {
     onPatchStyles,
     onResizeHandlePointerDown,
     onLineEndMoveBy,
+    onBendPointerDown,
+    onBendMoveBy,
     onRotateByDelta,
     onRotateStart,
   };

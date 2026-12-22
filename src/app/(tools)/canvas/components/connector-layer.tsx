@@ -153,7 +153,14 @@ function ConnectorLayerImpl({
           const minY = Math.min(from.y, to.y);
           const maxX = Math.max(from.x + from.w, to.x + to.w);
           const maxY = Math.max(from.y + from.h, to.y + to.h);
-          const aabb = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+          // A bend can take its middle out past both ends.
+          const out = Math.abs(c.bend ?? 0);
+          const aabb = {
+            x: minX - out,
+            y: minY - out,
+            w: maxX - minX + out * 2,
+            h: maxY - minY + out * 2,
+          };
           if (!aabbIntersect(aabb, viewportWorld)) return null;
         }
 
@@ -164,7 +171,7 @@ function ConnectorLayerImpl({
         // ~80 bytes per connector per render but trades for a typically
         // 200-byte path-d allocation and a 30-loop SVG-path-routing
         // function call.
-        const cacheKey = `${from.x}:${from.y}:${from.w}:${from.h}|${to.x}:${to.y}:${to.w}:${to.h}|${c.routing}|${c.fromAnchor ?? ""}|${c.toAnchor ?? ""}`;
+        const cacheKey = `${from.x}:${from.y}:${from.w}:${from.h}|${to.x}:${to.y}:${to.w}:${to.h}|${c.routing}|${c.fromAnchor ?? ""}|${c.toAnchor ?? ""}|${c.bend ?? 0}`;
         const cached = pathCacheRef.current.get(c.id);
         let path: RoutedPath;
         if (cached && cached.key === cacheKey) {
@@ -175,7 +182,8 @@ function ConnectorLayerImpl({
             { x: to.x, y: to.y, w: to.w, h: to.h },
             c.routing,
             c.fromAnchor,
-            c.toAnchor
+            c.toAnchor,
+            c.bend
           );
           pathCacheRef.current.set(c.id, { key: cacheKey, path });
         }
@@ -229,7 +237,7 @@ function ConnectorLayerImpl({
               <polygon
                 points={arrowheadPoints(
                   path.start,
-                  { x: -path.endTangent.x, y: -path.endTangent.y },
+                  path.startTangent,
                   Math.max(8, strokeWidth * 3)
                 )}
                 fill={stroke}
@@ -237,16 +245,16 @@ function ConnectorLayerImpl({
             )}
             {editingConnectorId === c.id ? (
               <ConnectorLabelEditor
-                cx={(path.start.x + path.end.x) / 2}
-                cy={(path.start.y + path.end.y) / 2 - 4}
+                cx={path.middle.x}
+                cy={path.middle.y - 4}
                 initial={c.label ?? ""}
                 onCommit={(text) => onCommitConnectorLabel?.(c.id, text)}
               />
             ) : c.label ? (
               <text
                 data-canvas-object-id={c.id}
-                x={(path.start.x + path.end.x) / 2}
-                y={(path.start.y + path.end.y) / 2 - 4}
+                x={path.middle.x}
+                y={path.middle.y - 4}
                 fontSize={12}
                 fill={stroke}
                 textAnchor="middle"

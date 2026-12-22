@@ -516,7 +516,8 @@ function opaqueSvgForObject(
         { x: to.x + offX, y: to.y + offY, w: to.w, h: to.h },
         o.routing,
         o.fromAnchor,
-        o.toAnchor
+        o.toAnchor,
+        o.bend
       );
       const dash = o.dashed ? `stroke-dasharray="6 4"` : "";
       const stroke = escapeAttr(o.stroke);
@@ -526,11 +527,10 @@ function opaqueSvgForObject(
         s += `<polygon points="${pts}" fill="${stroke}" />`;
       }
       if (o.arrowStart) {
-        const tan = { x: -path.endTangent.x, y: -path.endTangent.y };
-        const pts = arrowheadPoints(path.start, tan, Math.max(8, o.strokeWidth * 3));
+        const pts = arrowheadPoints(path.start, path.startTangent, Math.max(8, o.strokeWidth * 3));
         s += `<polygon points="${pts}" fill="${stroke}" />`;
       }
-      return s;
+      return s + lineLabelSvg(o.label, path.middle, stroke, c.ground);
     }
     case "text":
       return textSvg(o, x, y);
@@ -677,6 +677,17 @@ function wrapLine(line: string, most: number): string[] {
     else out[out.length - 1] = last ? `${last} ${word}` : word;
   }
   return out;
+}
+
+/** A line's or a connector's label over the middle of it, as the board draws it. */
+function lineLabelSvg(
+  label: string | undefined,
+  at: { x: number; y: number },
+  color: string,
+  ground: string
+): string {
+  if (!label) return "";
+  return `<text x="${at.x}" y="${at.y - 4}" font-size="12" font-family="sans-serif" fill="${color}" text-anchor="middle" stroke="${ground}" stroke-width="3" paint-order="stroke">${escapeXml(label)}</text>`;
 }
 
 function unitVec(dx: number, dy: number): { x: number; y: number } {
