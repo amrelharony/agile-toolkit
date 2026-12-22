@@ -282,7 +282,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     tips: [
       "Read all four together: shipping faster while change failures climb isn't progress.",
-      "Rework rate is optional and has no band. DORA dropped bands in 2025: compare with your own past.",
+      "Rework rate is optional and has no band. DORA dropped bands in 2025; compare with your past.",
       "Filled lead time runs from the start of work to the release that shipped it, the nearest the boards get to DORA's commit. It needs 3 items for a median.",
       "A quarter saved while it runs is marked In progress, then Partial quarter: edit it once it ends.",
       "Keep definitions the same every quarter. Advanced analysis adds trend tests from 6 quarters and control limits from 8.",
