@@ -51,6 +51,8 @@ function CommentPinsImpl({ threads, objectsById, camera, activeThreadId, onPinCl
             // Board content, which moves with the camera: Amr doesn't step
             // aside for it (canvas-world-layer).
             data-amr-pass=""
+            // Talk about the board, not part of its picture.
+            data-canvas-export-ignore=""
             // 44 px to a finger, the pin drawn where and as it is.
             className={PIN_TOUCH_HIT_CLASS}
             onClick={(e) => {

@@ -28,7 +28,9 @@ const sticky = stickyFixture({ id: "s1", boardId: BOARD, x: 450, y: 50, w: 80, h
 const objects: WhiteboardObject[] = [close, plan, intro, sticky];
 
 const onClose = vi.fn();
-const panel = (list = objects) => render(<FramesPanel objects={list} onClose={onClose} />);
+const onExport = vi.fn();
+const panel = (list = objects) =>
+  render(<FramesPanel objects={list} onExport={onExport} onClose={onClose} />);
 const names = () =>
   within(screen.getByRole("list", { name: /^Frames, in the order/ }))
     .getAllByRole("button", { name: /^Present from/ })
@@ -47,6 +49,7 @@ beforeEach(() => {
   api.edit = { patchStyles: vi.fn() };
   api.view.fitRect.mockClear();
   onClose.mockClear();
+  onExport.mockClear();
   useCanvasStore.setState({
     activeBoardId: BOARD,
     selection: [],
@@ -122,6 +125,14 @@ describe("the Frames panel", () => {
     ]);
   });
 
+  it("exports a frame, or all of them as one PDF", async () => {
+    panel();
+    await pick("Plan", "Export as PNG");
+    expect(onExport).toHaveBeenLastCalledWith("png", { kind: "frame", id: "f2" });
+    fireEvent.click(screen.getByRole("button", { name: "PDF" }));
+    expect(onExport).toHaveBeenLastCalledWith("frames");
+  });
+
   it("Escape in the name keeps the old one, and the panel open", async () => {
     panel();
     await pick("Plan", "Rename");
@@ -133,12 +144,18 @@ describe("the Frames panel", () => {
     expect(names()).toEqual(["Intro", "Plan", "Close"]);
   });
 
-  it("gives a viewer the list and the slides, not the order or the words", () => {
+  it("gives a viewer the list, the slides and the files, not the order or the words", async () => {
     api.edit = null;
     panel();
     expect(names()).toHaveLength(3);
     expect(screen.queryByRole("button", { name: /^Move / })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^More for/ })).toBeNull();
+    const more = screen.getByRole("button", { name: "More for Plan" });
+    more.focus();
+    fireEvent.keyDown(more, { key: "Enter" });
+    expect((await screen.findAllByRole("menuitem")).map((r) => r.textContent)).toEqual([
+      "Export as PNG",
+      "Export as PDF",
+    ]);
   });
 
   it("with no frames, says what one is for and arms the tool", () => {

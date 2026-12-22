@@ -181,6 +181,7 @@ describe("the board's card", () => {
       "svg",
       "jpg",
       "pdf",
+      "frames",
       "csv",
       "pptx",
       "json",

@@ -81,6 +81,7 @@ const facts = (over: Partial<ObjectMenuFacts> = {}): ObjectMenuFacts => ({
 });
 
 /** The groups as their rows' ids, a submenu's marked with its label. */
+const EXPORT = { Export: ["exportPng", "exportPdf", "exportSvg"] };
 const view = (f: ObjectMenuFacts) =>
   objectMenuGroups(f).map((g) => (g.submenu ? { [g.submenu.label]: g.ids } : g.ids));
 
@@ -91,6 +92,7 @@ describe("objectMenuGroups", () => {
       ["copyStyle", "pasteStyle"],
       { Arrange: ["forwardOne", "backOne", "bringToFront", "sendToBack"] },
       ["toggleLock", "zoomToSelection"],
+      EXPORT,
       ["delete"],
     ]);
   });
@@ -133,6 +135,7 @@ describe("objectMenuGroups", () => {
           "stickyColorLavender",
         ],
       },
+      EXPORT,
       ["delete", "deleteWithContents"],
     ]);
     expect(view(facts({ frames: true, readOnly: true })).flat()).not.toContain("tidyContents");
@@ -206,21 +209,23 @@ describe("objectMenuGroups", () => {
   });
 
   it("gives a viewer or a commenter only what changes nothing", () => {
-    expect(view(facts({ readOnly: true }))).toEqual([["copy"], ["zoomToSelection"]]);
+    expect(view(facts({ readOnly: true }))).toEqual([["copy"], ["zoomToSelection"], EXPORT]);
     expect(view(facts({ readOnly: true, hasLink: true }))[0]).toEqual(["openLink"]);
   });
 
   it("gives one timer Pin to header, after Lock (before Delete), an editor's and a viewer's (PR 14: the board decides who)", () => {
     expect(objectMenuFacts([timerFixture()], false).timer).toBe(true);
     expect(objectMenuFacts([timerFixture(), timerFixture({ id: "t2" })], false).timer).toBe(false);
-    expect(view(facts({ timer: true })).slice(-3)).toEqual([
+    expect(view(facts({ timer: true })).slice(-4)).toEqual([
       ["toggleLock", "zoomToSelection"],
       ["pinTimer"],
+      EXPORT,
       ["delete"],
     ]);
     expect(view(facts({ readOnly: true, timer: true }))).toEqual([
       ["copy"],
       ["zoomToSelection"],
+      EXPORT,
       ["pinTimer"],
     ]);
   });

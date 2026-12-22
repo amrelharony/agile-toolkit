@@ -8,7 +8,11 @@ import {
   ClipboardPaste,
   Copy,
   CopyPlus,
+  Download,
   ExternalLink,
+  FileCode,
+  FileImage,
+  FileText,
   Grid2x2Check,
   Group,
   Layers,
@@ -80,6 +84,9 @@ export type SelectionActionId =
   | "zoomToSelection"
   | "sendTo"
   | "comment"
+  | "exportPng"
+  | "exportPdf"
+  | "exportSvg"
   | "pinTimer"
   | "dotVote"
   | "moveFrameAlone"
@@ -174,12 +181,13 @@ export function objectMenuFacts(
 }
 
 const ARRANGE = { label: "Arrange", icon: Layers };
+const EXPORT = { label: "Export", icon: Download };
 const STICKY_COLOUR = { label: "New sticky colour", icon: StickyNote };
 
 /**
  * The menu's rows for a selection: Open link first when there's one, the
  * clipboard, Comment (on one object), style, grouping with Arrange ▸ and Lock, Zoom to selection,
- * Send to… for stickies and cards, and Delete set apart last. A viewer or
+ * Export ▸ (the selection as a picture or a PDF), Send to… for stickies and cards, and Delete set apart last. A viewer or
  * a commenter gets what changes nothing: Open link, Copy and Zoom to
  * selection, and a commenter Comment. A selection that's all locked keeps what a lock doesn't stop
  * (Copy, Duplicate, Copy style, Arrange, Unlock, Send to…), as the board
@@ -195,6 +203,11 @@ export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
   const link: ObjectMenuGroup[] = f.hasLink ? [{ id: "link", ids: ["openLink"] }] : [];
   const timer: ObjectMenuGroup[] = f.timer ? [{ id: "timer", ids: ["pinTimer"] }] : [];
   const comment: ObjectMenuGroup[] = f.comment ? [{ id: "comment", ids: ["comment"] }] : [];
+  const saveAs: ObjectMenuGroup = {
+    id: "export",
+    ids: ["exportPng", "exportPdf", "exportSvg"],
+    submenu: EXPORT,
+  };
   const vote: ObjectMenuGroup[] = f.dotVote ? [{ id: "vote", ids: ["dotVote"] }] : [];
   if (f.readOnly) {
     return [
@@ -202,6 +215,7 @@ export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
       { id: "clipboard", ids: ["copy"] },
       ...comment,
       { id: "view", ids: ["zoomToSelection"] },
+      saveAs,
       ...timer,
       ...vote,
     ];
@@ -244,6 +258,7 @@ export function objectMenuGroups(f: ObjectMenuFacts): ObjectMenuGroup[] {
               ]),
         ]
       : []),
+    saveAs,
     ...(f.canSend ? [{ id: "send", ids: ["sendTo"] as SelectionActionId[] }] : []),
     ...(f.allLocked
       ? []
@@ -387,6 +402,24 @@ export function useSelectionActions(
       ),
       sendTo: make("sendTo", "Send to…", Send, actions.sendTo),
       comment: make("comment", "Comment", MessageCircle, actions.comment),
+      exportPng: make(
+        "exportPng",
+        "PNG image",
+        FileImage,
+        actions.exportAs && (() => actions.exportAs?.("png"))
+      ),
+      exportPdf: make(
+        "exportPdf",
+        "PDF document",
+        FileText,
+        actions.exportAs && (() => actions.exportAs?.("pdf"))
+      ),
+      exportSvg: make(
+        "exportSvg",
+        "SVG vector",
+        FileCode,
+        actions.exportAs && (() => actions.exportAs?.("svg"))
+      ),
       pinTimer: make("pinTimer", "Pin to header", Pin, actions.pinTimer),
       dotVote: make("dotVote", "Dot vote…", Vote, actions.dotVote),
       // Alt-drag's, for a finger or a menu: the frame's next move leaves

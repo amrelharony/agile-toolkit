@@ -59,7 +59,7 @@ import { useFitToContent } from "./hooks/use-fit-to-content";
 import { useBoardActions } from "./hooks/use-board-actions";
 import { useAiPanel } from "./hooks/use-ai-panel";
 import { BoardPortalHost, TOUCH_INPUT_FONT_FLOOR } from "./components/board-portal-host";
-import { useBoardExport } from "./hooks/use-board-export";
+import { useBoardExport, type ExportBoard } from "./hooks/use-board-export";
 import { useVoiceInput } from "./hooks/use-voice-input";
 import { BOARD_FILL_H, BOARD_VH, useBoardFillScreen } from "./hooks/use-board-fill-screen";
 import { liveContainerOf } from "./lib/live-board-ids";
@@ -693,6 +693,13 @@ export function CanvasClient() {
     viewportSize,
     viewportRef: canvasViewportRef,
   });
+  // One that stays the same, for the board: it's a new one each render here.
+  const exportRef = useRef(exportBoard);
+  exportRef.current = exportBoard;
+  const exportFromBoard = useCallback<ExportBoard>(
+    (format, scope) => exportRef.current(format, scope),
+    []
+  );
 
   return (
     <ToolPageWrapper
@@ -736,6 +743,7 @@ export function CanvasClient() {
               voice={voice}
               pagePresence
               aiPrompts={promptConfig}
+              onExport={exportFromBoard}
             />
           ) : (
             <div className="absolute inset-0 flex items-center justify-center text-sub text-sm">
@@ -902,7 +910,11 @@ export function CanvasClient() {
             <ActivityStream boardId={activeBoardId} onClose={() => closePanel("activity")} />
           )}
           {sheet === "frames" && activeBoardId && (
-            <FramesPanel objects={objects} onClose={() => closeSheet("frames")} />
+            <FramesPanel
+              objects={objects}
+              onExport={exportBoard}
+              onClose={() => closeSheet("frames")}
+            />
           )}
           {sheet === "commentList" && activeBoardId && (
             <CommentsPanel

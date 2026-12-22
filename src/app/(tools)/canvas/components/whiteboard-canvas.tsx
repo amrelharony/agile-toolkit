@@ -15,6 +15,7 @@ import { useCompactBoard } from "@/hooks/use-compact-board";
 import { STICKY_DEFAULT } from "../constants";
 import { makeActivityId } from "../lib/whiteboard-utils";
 import { pinnedThreads } from "../lib/comment-list";
+import type { ExportBoard } from "../hooks/use-board-export";
 import { orderedFrames as framesInOrder } from "@/lib/whiteboard/frame-order";
 import {
   hiddenTopics,
@@ -308,6 +309,8 @@ interface WhiteboardCanvasProps {
   pagePresence?: boolean;
   /** The board's AI prompts, offered in the AI panel (the /canvas page's). */
   aiPrompts?: ToolPromptConfig;
+  /** Exports the board or part of it (the page's), for the object menu's Export. */
+  onExport?: ExportBoard;
   /**
    * The board's owner, by room id: the board session's anchor (an
    * invite's owner on the guest board). Left out on /canvas, where this
@@ -341,6 +344,7 @@ export function WhiteboardCanvas({
   voice,
   pagePresence = false,
   aiPrompts,
+  onExport,
   ownerId,
 }: WhiteboardCanvasProps) {
   // Viewport DOM ref + cached DOMRect + size live in their own hook so
@@ -2607,6 +2611,11 @@ export function WhiteboardCanvas({
     const pause = timerRemaining(one, now) > 0 ? timerPause(one, now) : null;
     if (pause) objectUseRef.current(one.id, pause as Partial<WhiteboardObject>);
   }, []);
+  const exportSelection = useCallback(
+    (format: "png" | "pdf" | "svg") =>
+      onExport?.(format, { kind: "objects", ids: useCanvasStore.getState().selection }),
+    [onExport]
+  );
   // The menus' rows: the board's own, Send to… and Pin to header where
   // they're offered.
   const menuActions = useMemo(
@@ -2615,6 +2624,7 @@ export function WhiteboardCanvas({
       ...(sendEnabled ? { sendTo: sendSelection } : {}),
       ...(facilitating ? { pinTimer, dotVote: openDotVoteSheet } : {}),
       ...(canStartThread ? { comment: commentOnSelected } : {}),
+      ...(onExport ? { exportAs: exportSelection } : {}),
     }),
     [
       sendEnabled,
@@ -2624,6 +2634,8 @@ export function WhiteboardCanvas({
       pinTimer,
       canStartThread,
       commentOnSelected,
+      onExport,
+      exportSelection,
     ]
   );
 
@@ -3611,6 +3623,7 @@ export function WhiteboardCanvas({
             onPinTimer={facilitating ? pinTimer : undefined}
             onDotVote={facilitating ? openDotVoteSheet : undefined}
             onComment={commentOnSelected}
+            onExportPng={onExport ? () => exportSelection("png") : undefined}
             // The guest board has no AI insights to open.
             onOpenAi={isGuest ? undefined : toggleAIPanel}
           />

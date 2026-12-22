@@ -317,6 +317,7 @@ export function MoreSheet({
   onPinTimer,
   onDotVote,
   onComment,
+  onExportPng,
   onOpenAi,
 }: {
   boardId: string;
@@ -335,6 +336,8 @@ export function MoreSheet({
   onDotVote?: () => void;
   /** Starts a comment pinned to the one object selected. */
   onComment?: () => void;
+  /** Saves the selection as a picture. */
+  onExportPng?: () => void;
   /** The AI insights (not on the guest board). */
   onOpenAi?: () => void;
 }) {
@@ -456,6 +459,13 @@ export function MoreSheet({
               icon={actions.zoomToSelection.icon}
               onClick={run(actions.zoomToSelection.run)}
             />
+            {onExportPng && (
+              <Tile
+                label="Export as PNG"
+                icon={actions.exportPng.icon}
+                onClick={run(onExportPng)}
+              />
+            )}
             {onComment && facts.comment && (
               // Takes the board's one sheet slot from this one.
               <Tile label={actions.comment.label} icon={actions.comment.icon} onClick={onComment} />

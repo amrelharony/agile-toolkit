@@ -128,6 +128,8 @@ export interface CanvasObjectActions {
    * only for a facilitator.
    */
   dotVote?: () => void;
+  /** Exports the selection, with what it holds and nothing else, as a file. No key. */
+  exportAs?: (format: "png" | "pdf" | "svg") => void;
   /** Starts a comment pinned to the one object selected. No key. */
   comment?: () => void;
   /**

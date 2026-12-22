@@ -4,11 +4,12 @@ import {
   FileJson,
   FileSpreadsheet,
   FileText,
+  Frame,
   Presentation,
   type LucideIcon,
 } from "lucide-react";
 
-export type BoardExportFormat = "png" | "svg" | "jpg" | "pdf" | "csv" | "pptx" | "json";
+export type BoardExportFormat = "png" | "svg" | "jpg" | "pdf" | "frames" | "csv" | "pptx" | "json";
 
 export interface BoardExportOption {
   id: BoardExportFormat;
@@ -24,7 +25,13 @@ export const BOARD_EXPORT_FORMATS: readonly BoardExportOption[] = [
   { id: "png", label: "PNG image", icon: FileImage },
   { id: "svg", label: "SVG vector", icon: FileCode },
   { id: "jpg", label: "JPG image", icon: FileImage },
-  { id: "pdf", label: "PDF (print)", icon: FileText },
+  { id: "pdf", label: "PDF document", icon: FileText },
+  {
+    id: "frames",
+    label: "Frames as PDF pages",
+    icon: Frame,
+    hint: "One PDF with a page for each frame, in the order they are presented.",
+  },
   { id: "csv", label: "CSV (text rows)", icon: FileSpreadsheet },
   {
     id: "pptx",

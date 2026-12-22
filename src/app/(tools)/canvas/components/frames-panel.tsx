@@ -13,18 +13,23 @@
  * - The row's menu also renames the frame and opens its speaker notes, which
  *   Present shows only to whoever asks for them.
  *
- * A viewer goes to frames and presents; the order and the words are the
- * editors'.
+ * - A frame exports as a picture or a PDF, and all of them as one PDF.
+ *
+ * A viewer goes to frames, presents and exports; the order and the words
+ * are the editors'.
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PointerSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
   ArrowDown,
   ArrowUp,
+  Download,
   Ellipsis,
+  FileImage,
+  FileText,
   Frame,
   GripVertical,
   NotebookPen,
@@ -41,6 +46,7 @@ import { SonifiedDndContext } from "@/lib/sonification/sonified-dnd-context";
 import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
 import { moveFrame, orderedFrames } from "@/lib/whiteboard/frame-order";
+import type { ExportBoard } from "../hooks/use-board-export";
 import { useBoardViewApi, useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import { frameMembers } from "../lib/frame-membership";
 import { useCanvasStore } from "../use-canvas-store";
@@ -77,9 +83,11 @@ const nameOf = (f: WhiteboardFrame) => f.label?.trim() || "Untitled frame";
 
 export default function FramesPanel({
   objects,
+  onExport,
   onClose,
 }: {
   objects: readonly WhiteboardObject[];
+  onExport: ExportBoard;
   onClose: () => void;
 }) {
   const view = useBoardViewApi();
@@ -142,14 +150,23 @@ export default function FramesPanel({
       bodyClassName="p-2"
       footer={
         frames.length > 0 ? (
-          <div className="p-2">
+          <div className="flex gap-2 p-2">
             <button
               type="button"
               onClick={() => present(0)}
-              className="flex h-9 w-full items-center justify-center gap-2 rounded-md bg-accent text-sm font-semibold text-bg hover:bg-accent/90 pointer-coarse:h-11"
+              className="flex h-9 flex-1 items-center justify-center gap-2 rounded-md bg-accent text-sm font-semibold text-bg hover:bg-accent/90 pointer-coarse:h-11"
             >
               <Play className="h-4 w-4" aria-hidden="true" />
               Present from the start
+            </button>
+            <button
+              type="button"
+              onClick={() => onExport("frames")}
+              title="One PDF with a page for each frame, in this order"
+              className="flex h-9 items-center gap-2 rounded-md border border-border px-3 text-sm text-text hover:bg-surface-deep pointer-coarse:h-11"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              PDF
             </button>
           </div>
         ) : undefined
@@ -204,6 +221,7 @@ export default function FramesPanel({
                   onGo={() => view?.fitRect({ x: f.x, y: f.y, w: f.w, h: f.h }, 0.1)}
                   onPresent={() => present(i)}
                   onMove={(to) => move(i, to)}
+                  onExport={(format) => onExport(format, { kind: "frame", id: f.id })}
                   onPatch={(patch) => edit?.patchStyles([{ id: f.id, patch }])}
                 />
               ))}
@@ -230,6 +248,7 @@ function FrameRow({
   onGo,
   onPresent,
   onMove,
+  onExport,
   onPatch,
 }: {
   frame: WhiteboardFrame;
@@ -244,6 +263,7 @@ function FrameRow({
   onGo: () => void;
   onPresent: () => void;
   onMove: (to: number) => void;
+  onExport: (format: "png" | "pdf") => void;
   onPatch: (patch: Partial<WhiteboardFrame>) => void;
 }) {
   const {
@@ -340,7 +360,7 @@ function FrameRow({
         >
           <Play className="h-4 w-4" aria-hidden="true" />
         </button>
-        {editable && <RowMenu {...{ name, index, count, notes, onOpen, onMove }} />}
+        <RowMenu {...{ name, index, count, notes, editable, onOpen, onMove, onExport }} />
       </div>
       {open === "notes" && (
         <NotesField
@@ -363,17 +383,19 @@ function RowMenu({
   index,
   count,
   notes,
+  editable,
   onOpen,
   onMove,
-  children,
+  onExport,
 }: {
   name: string;
   index: number;
   count: number;
   notes: string;
+  editable: boolean;
   onOpen: (part: "name" | "notes") => void;
   onMove: (to: number) => void;
-  children?: ReactNode;
+  onExport: (format: "png" | "pdf") => void;
 }) {
   const portal = useBoardPortal();
   const { buttonRef, after, onCloseAutoFocus } = useAfterMenu();
@@ -396,24 +418,38 @@ function RowMenu({
         className="w-48 border-border bg-surface"
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        <MenuRow icon={Pencil} onSelect={after(() => onOpen("name"))}>
-          Rename
+        {editable && (
+          <>
+            <MenuRow icon={Pencil} onSelect={after(() => onOpen("name"))}>
+              Rename
+            </MenuRow>
+            <MenuRow icon={NotebookPen} onSelect={after(() => onOpen("notes"))}>
+              {notes ? "Edit speaker notes" : "Add speaker notes"}
+            </MenuRow>
+            <DropdownMenuSeparator />
+            <MenuRow
+              icon={ArrowUp}
+              disabled={index === 0}
+              onSelect={after(() => onMove(index - 1))}
+            >
+              Move up
+            </MenuRow>
+            <MenuRow
+              icon={ArrowDown}
+              disabled={index === count - 1}
+              onSelect={after(() => onMove(index + 1))}
+            >
+              Move down
+            </MenuRow>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <MenuRow icon={FileImage} onSelect={after(() => onExport("png"))}>
+          Export as PNG
         </MenuRow>
-        <MenuRow icon={NotebookPen} onSelect={after(() => onOpen("notes"))}>
-          {notes ? "Edit speaker notes" : "Add speaker notes"}
+        <MenuRow icon={FileText} onSelect={after(() => onExport("pdf"))}>
+          Export as PDF
         </MenuRow>
-        <DropdownMenuSeparator />
-        <MenuRow icon={ArrowUp} disabled={index === 0} onSelect={after(() => onMove(index - 1))}>
-          Move up
-        </MenuRow>
-        <MenuRow
-          icon={ArrowDown}
-          disabled={index === count - 1}
-          onSelect={after(() => onMove(index + 1))}
-        >
-          Move down
-        </MenuRow>
-        {children}
       </DropdownMenuContent>
     </DropdownMenu>
   );

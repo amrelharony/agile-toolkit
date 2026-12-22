@@ -1,25 +1,25 @@
 /**
- * Canvas export — PNG, SVG, JSON.
+ * Canvas export — PNG, JPG, PDF, SVG, JSON.
  *
- * - PNG export piggy-backs the existing `html-to-image` helper used by
- *   `ExportButton`. Caller passes the DOM node containing the rendered
- *   canvas; we set CSS to ignore current transforms so the exported image
- *   shows the natural object positions.
+ * - PNG, JPG and PDF are pictures of the DOM node containing the rendered
+ *   canvas (`html-to-image`), or of a part of it: a frame, the selection.
  * - SVG export builds a fresh SVG document by walking the object list.
  *   No DOM dependency — runs server-side too. Hand-rolled so we can control
  *   the cyberpunk palette and embed text faithfully.
  * - JSON export is straight serialisation of (board, objects, comments).
  */
 
-import { toPng, toJpeg } from "html-to-image";
+import { toCanvas } from "html-to-image";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
+import { BLANK_IMAGE } from "@/lib/utils/export-skip";
 import { objectText } from "./search";
 import type {
   Whiteboard,
   WhiteboardObject,
   WhiteboardCommentThread,
 } from "@/lib/stores/workspace-types";
-import { boundingBoxOfFlatPoints, boundingBoxOfPoints } from "@/lib/geometry/bbox";
+import { boundingBoxOfFlatPoints, boundingBoxOfPoints, type Rect } from "@/lib/geometry/bbox";
+import { pdfOfImages, type PdfPage } from "@/lib/whiteboard/pdf-file";
 import { routeConnector, arrowheadPoints } from "@/lib/geometry/path-routing";
 import { flatPointsToPath } from "@/lib/whiteboard/freehand";
 import { isShapeObject, isShapeVariant, opacityOf, shapePath } from "@/lib/whiteboard/shape-kinds";
@@ -27,8 +27,8 @@ import { isShapeObject, isShapeVariant, opacityOf, shapePath } from "@/lib/white
 /**
  * Escape a user-controlled string for safe interpolation into HTML markup
  * (NOT XML/SVG — see `escapeXml` for that). Maps the five HTML-significant
- * characters to entity references. Used by `exportPdf` and `exportPptx`
- * where board names / filenames flow into `<title>`, `<h1>`, and `alt`
+ * characters to entity references. Used by `exportPptx`
+ * where the board's name flows into `<title>`, `<h1>`, and `alt`
  * attributes; without escaping, a board named `<img onerror=...>` would
  * inject runnable HTML when the exported document is opened in a browser.
  */
@@ -62,100 +62,109 @@ function bgColor(): string {
   return document.documentElement.classList.contains("hc") ? THEME_COLORS.hc : THEME_COLORS.dark;
 }
 
-/**
- * Export `node` (typically the canvas viewport) as a PNG.
- *
- * NOTE: this captures whatever's CURRENTLY rendered — the viewport's CSS
- * transform (pan/zoom) is preserved, so the PNG matches what the user sees
- * on screen at call time. Callers that want the whole board (not just the
- * visible viewport) should temporarily fit the camera to all objects
- * BEFORE invoking this; canvas-client.tsx's `exportFullBoard` wraps the
- * fit-and-restore dance so individual export buttons (PNG/JPG/PDF) all
- * capture the entire board with a 10% margin.
- *
- * `pixelRatio: 2` doubles resolution so the PNG looks crisp on Retina
- * displays. `cacheBust` defeats cross-origin image caching that can leave
- * stale frames in screenshots after a hot reload.
- *
- * The `filter` callback removes any element flagged with the
- * `data-canvas-export-ignore` attribute — toolbars, zoom controls, the
- * minimap, comment-drawer, etc. — so the exported PNG looks like the
- * board, not the whole UI shell.
- */
-export async function exportPng(node: HTMLElement, filename = "canvas.png"): Promise<void> {
-  const dataUrl = await toPng(node, {
-    cacheBust: true,
-    pixelRatio: 2,
-    backgroundColor: bgColor(),
-    filter: (n) => {
-      if (!(n instanceof HTMLElement)) return true;
-      return !n.hasAttribute("data-canvas-export-ignore");
-    },
-  });
-  triggerDownload(dataUrl, filename);
+/** Which part of the board a picture takes, and how. */
+export interface CaptureOptions {
+  /** Only this part of `node`, px from its top left; all of it without. */
+  crop?: Rect;
+  /** Only these objects (by id), and the board under them; all without. */
+  only?: ReadonlySet<string>;
+  /** Pixels to a px on screen: 2 by default, for a crisp picture on any screen. */
+  pixelRatio?: number;
 }
 
 /**
- * JPG export — same html-to-image pipeline as PNG but with lossy
- * compression. Smaller file, slightly less crisp text. Good for
- * sharing snapshots over Slack / email.
+ * `node` (the canvas viewport) as a picture.
+ *
+ * NOTE: this captures whatever's CURRENTLY rendered: the viewport's
+ * camera (pan/zoom) is as it is on screen. Callers that want the whole
+ * board, a frame or the selection fit the camera to it first
+ * (hooks/use-board-export) and say where it then is (`crop`).
+ *
+ * `cacheBust` defeats cross-origin image caching that can leave stale
+ * frames in screenshots after a hot reload. Anything flagged with the
+ * `data-canvas-export-ignore` attribute (toolbars, zoom controls, the
+ * minimap, comment pins, etc.) stays out, so the picture is the board and
+ * not the whole UI shell.
  */
-export async function exportJpg(node: HTMLElement, filename = "canvas.jpg"): Promise<void> {
-  const dataUrl = await toJpeg(node, {
+async function capture(node: HTMLElement, opts: CaptureOptions = {}): Promise<HTMLCanvasElement> {
+  const { crop, only, pixelRatio = 2 } = opts;
+  const whole = await toCanvas(node, {
     cacheBust: true,
-    pixelRatio: 2,
+    pixelRatio,
     backgroundColor: bgColor(),
-    quality: 0.92,
+    // A picture that can't be fetched is left blank, and the rest is exported.
+    imagePlaceholder: BLANK_IMAGE,
     filter: (n) => {
-      if (!(n instanceof HTMLElement)) return true;
-      return !n.hasAttribute("data-canvas-export-ignore");
+      if (!(n instanceof Element)) return true;
+      if (n.hasAttribute("data-canvas-export-ignore")) return false;
+      const id = only && n.getAttribute("data-canvas-object-id");
+      return !id || only.has(id);
     },
   });
-  triggerDownload(dataUrl, filename);
+  if (!crop) return whole;
+  // As drawn: a very large picture is drawn smaller than asked.
+  const k = whole.width / Math.max(1, node.clientWidth);
+  const part = document.createElement("canvas");
+  part.width = Math.max(1, Math.round(crop.w * k));
+  part.height = Math.max(1, Math.round(crop.h * k));
+  const ctx = part.getContext("2d");
+  if (!ctx) return whole;
+  ctx.fillStyle = bgColor();
+  ctx.fillRect(0, 0, part.width, part.height);
+  ctx.drawImage(whole, -Math.round(crop.x * k), -Math.round(crop.y * k));
+  return part;
+}
+
+export async function exportPng(
+  node: HTMLElement,
+  filename = "canvas.png",
+  opts?: CaptureOptions
+): Promise<void> {
+  downloadBlob(await blobOf(await capture(node, opts), "image/png"), filename);
 }
 
 /**
- * PDF export — single-page; renders the same html-to-image PNG and
- * wraps it in a minimal PDF document (no external dep). For multi-
- * page output the caller should fit-to-content + present mode first.
+ * JPG export: the same picture as the PNG but with lossy compression.
+ * Smaller file, slightly less crisp text. Good for sharing snapshots over
+ * Slack / email.
  */
-export async function exportPdf(node: HTMLElement, filename = "canvas.pdf"): Promise<void> {
-  // Reuse the PNG path so we get the same toolbar-stripping behaviour.
-  const pngDataUrl = await toPng(node, {
-    cacheBust: true,
-    pixelRatio: 2,
-    backgroundColor: bgColor(),
-    filter: (n) => {
-      if (!(n instanceof HTMLElement)) return true;
-      return !n.hasAttribute("data-canvas-export-ignore");
-    },
-  });
-  // Use the browser's print pipeline as a no-dependency PDF route:
-  // open a hidden iframe with the image at full bleed, then trigger
-  // print → user picks "Save as PDF". This avoids shipping a 200 KB
-  // PDF library for a feature most users will rarely touch.
-  if (typeof window === "undefined") return;
-  const win = window.open("", "_blank", "width=900,height=700");
-  if (!win) return;
-  // SECURITY: `filename` is user-controlled (board name → filename),
-  // so we map HTML-significant chars to entities instead of stripping
-  // them (stripping silently mangles names like "AT&T plan"). The
-  // escaped value is safe in both <title> and attribute contexts.
-  const escName = escapeHtml(filename);
-  win.document.write(`<!doctype html>
-<html><head><title>${escName}</title>
-<style>
-  html, body { margin: 0; padding: 0; background: #0b0f17; }
-  img { display: block; width: 100%; height: auto; }
-  @media print { @page { margin: 0; } body { background: #0b0f17; } }
-</style>
-</head><body><img src="${pngDataUrl}" alt="Canvas"/></body></html>`);
-  win.document.close();
-  // Give the image time to decode before triggering print.
-  setTimeout(() => {
-    win.focus();
-    win.print();
-  }, 400);
+export async function exportJpg(
+  node: HTMLElement,
+  filename = "canvas.jpg",
+  opts?: CaptureOptions
+): Promise<void> {
+  downloadBlob(await blobOf(await capture(node, opts), "image/jpeg"), filename);
+}
+
+/** One page of a PDF: the picture `opts` takes of `node` (pdf-file). */
+export async function capturePdfPage(node: HTMLElement, opts?: CaptureOptions): Promise<PdfPage> {
+  const canvas = await capture(node, opts);
+  const jpeg = new Uint8Array(await (await blobOf(canvas, "image/jpeg")).arrayBuffer());
+  return { jpeg, width: canvas.width, height: canvas.height };
+}
+
+/** Saves `pages` as one PDF file. */
+export function exportPdf(pages: readonly PdfPage[], filename = "canvas.pdf"): void {
+  const file = pdfOfImages(pages, filename.replace(/\.pdf$/, ""));
+  downloadBlob(new Blob([file as BlobPart], { type: "application/pdf" }), filename);
+}
+
+/** The canvas as a file; it fails, rather than saving nothing, on a picture too large to draw. */
+function blobOf(canvas: HTMLCanvasElement, type: "image/png" | "image/jpeg"): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("The picture is too large"))),
+      type,
+      0.92
+    )
+  );
+}
+
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  triggerDownload(url, filename);
+  // Once the browser has taken it.
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /**
@@ -187,8 +196,7 @@ export function exportPptx(
   // download, but inline here for brevity.
   // SECURITY: board.name is user-controlled (and interpolated into
   // <title>, <h1>, and the <img alt=…> attribute below). Use the
-  // shared `escapeHtml` helper rather than an ad-hoc inline map so the
-  // mapping stays consistent with `exportPdf`.
+  // shared `escapeHtml` helper.
   const escName = escapeHtml(board.name || "Canvas");
   // Use the SVG export internals — we duplicate the bbox/walker logic
   // rather than refactor because the export.ts SVG path writes directly
