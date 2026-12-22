@@ -82,14 +82,20 @@ vi.stubGlobal(
   }
 );
 
-import { appPagesPart, typingFieldsInServerHtml } from "./early-typing-harness";
+import { appPagesPart, staleAllowances, typingFieldsInServerHtml } from "./early-typing-harness";
+
+const routes = appPagesPart(2, 3);
 
 describe("early typing: every page's server HTML, part 2 of 3", () => {
-  it.each(appPagesPart(2, 3))(
+  it.each(routes)(
     "%s: no field in the server HTML takes typing",
     async (route) => {
       expect(await typingFieldsInServerHtml(route), "fields that take typing").toEqual([]);
     },
     30_000
   );
+
+  it("has no stale allowance: each one for these pages let a field through", () => {
+    expect(staleAllowances(routes), "allowances that matched nothing").toEqual([]);
+  });
 });

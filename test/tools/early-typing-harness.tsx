@@ -240,7 +240,9 @@ export async function pageServerHtml(route: string): Promise<string> {
 
 /**
  * Fields a page may show enabled in its server HTML. Each says why; a new
- * entry needs as good a reason.
+ * entry needs as good a reason. An entry that lets no field through is
+ * stale, and fails the census (staleAllowances): left in, it would let the
+ * next field on its page through unasked.
  */
 const ALLOWED: Record<string, (field: Element) => boolean> = {
   // The board switcher holds one option on the server ("No boards yet"):
@@ -256,6 +258,9 @@ const ALLOWED: Record<string, (field: Element) => boolean> = {
   "settings/comics/import": (f) => f instanceof HTMLInputElement && f.type === "file",
 };
 
+/** The pages whose ALLOWED entry let a field through, in this run. */
+const allowanceUsed = new Set<string>();
+
 /** The fields of a page's server HTML that take typing, less the allowed ones. */
 export async function typingFieldsInServerHtml(route: string): Promise<string[]> {
   const host = document.createElement("div");
@@ -263,10 +268,21 @@ export async function typingFieldsInServerHtml(route: string): Promise<string[]>
   document.body.appendChild(host);
   try {
     const allowed = ALLOWED[route] ?? (() => false);
-    return entryFields(host)
-      .filter((f) => !isDisabled(f) && !allowed(f))
-      .map(nameOf);
+    const fields = entryFields(host).filter((f) => !isDisabled(f));
+    if (fields.some(allowed)) allowanceUsed.add(route);
+    return fields.filter((f) => !allowed(f)).map(nameOf);
   } finally {
     host.remove();
   }
+}
+
+/**
+ * The ALLOWED entries gone stale: one naming no page, or one for a page
+ * among `routes` (read already, in this run) that let no field through.
+ */
+export function staleAllowances(routes: string[]): string[] {
+  const pages = new Set(appPages());
+  return Object.keys(ALLOWED).filter(
+    (route) => !pages.has(route) || (routes.includes(route) && !allowanceUsed.has(route))
+  );
 }
