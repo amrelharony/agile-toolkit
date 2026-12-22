@@ -1,6 +1,6 @@
 # Agile Toolkit — Project State
 
-> Last updated: 2026-04-21 | 42 tools across 9 categories, compiling clean, production build green.
+> A snapshot from 2026-04-21, when the toolkit had 42 tools across 9 categories; it hasn't been updated since. For today's counts see README.md, and the catalog itself in `src/lib/constants/tools.ts`.
 
 ## Summary
 
