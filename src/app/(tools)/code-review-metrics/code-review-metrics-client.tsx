@@ -361,6 +361,7 @@ export function CodeReviewMetricsClient() {
       "Comment Count",
       "Lines Changed",
       "Description",
+      "Working hours basis",
     ],
     rows: rows.map(({ sample: s, times: t }) => [
       s.prNumber ?? "",
@@ -375,7 +376,20 @@ export function CodeReviewMetricsClient() {
       s.commentCount,
       s.linesChanged,
       s.description ?? "",
+      basis,
     ]),
+  };
+
+  // The JSON says what its working hours count too (the calendar is the
+  // team's, not the log's): list_state's workingBasis, with the holidays.
+  const jsonData = doc && {
+    ...doc,
+    workingBasis: {
+      label: basis,
+      workingDays: [...calendar.workingDays],
+      holidays: [...calendar.holidays],
+      window: win && workingWindow ? { start: workingWindow.start, end: workingWindow.end } : null,
+    },
   };
 
   /* ── Charts ── */
@@ -671,7 +685,7 @@ export function CodeReviewMetricsClient() {
                   <ExportButton
                     filename="code-review-metrics"
                     csvData={csvData}
-                    jsonData={doc}
+                    jsonData={jsonData}
                     markdown={markdown}
                     targetRef={exportRef}
                   />
