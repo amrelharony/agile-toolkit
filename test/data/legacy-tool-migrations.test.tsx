@@ -33,6 +33,7 @@ import { RACI_ID, RACI_LEGACY_KEY } from "@/lib/raci/model";
 import * as model from "@/lib/raci/model";
 import * as legacyKey from "@/lib/raci/legacy-key";
 import type { RaciMatrix } from "@/lib/stores/workspace-types";
+import { LEGACY_IMPEDIMENTS_KEY } from "@/lib/impediments/legacy-key";
 
 /** The old zustand persist blob: the default roles and activities, with `cells` assigned. */
 const legacy = (cells: Record<string, Record<string, string>>) =>
@@ -62,6 +63,19 @@ beforeEach(() => {
 });
 
 afterEach(() => window.localStorage.clear());
+
+describe("LegacyToolMigrations: the old impediments store", () => {
+  it("warns when it can't be read", async () => {
+    // Review of DATA-10: it was backed up and removed without a word.
+    window.localStorage.setItem(LEGACY_IMPEDIMENTS_KEY, "{not json");
+    render(<LegacyToolMigrations />);
+    await waitFor(() => expect(toastSpy.warning).toHaveBeenCalled());
+    expect(toastSpy.warning).toHaveBeenCalledWith(
+      "The impediments saved in this browser couldn't be read, so they weren't moved; a copy is kept in this browser."
+    );
+    expect(toastSpy.success).not.toHaveBeenCalled();
+  });
+});
 
 describe("LegacyToolMigrations: the old RACI store", () => {
   it("moves it into the workspace, backs it up and says so", async () => {

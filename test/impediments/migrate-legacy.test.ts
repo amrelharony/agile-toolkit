@@ -54,7 +54,18 @@ describe("planImpedimentMove", () => {
 
   it("reads a bare array and survives junk", () => {
     expect(planImpedimentMove(JSON.stringify([row("x")]), []).report.added).toBe(1);
-    expect(planImpedimentMove("{not json", []).report).toEqual({ added: 0, filled: 0, skipped: 0 });
+    // Review of DATA-10: a store that can't be read is named, not taken for an empty one.
+    expect(planImpedimentMove("{not json", []).report).toEqual({
+      added: 0,
+      filled: 0,
+      skipped: 0,
+      unreadable: true,
+    });
+    expect(planImpedimentMove(JSON.stringify({ state: {} }), []).report.unreadable).toBe(true);
+    expect(planImpedimentMove(blob([]), []).report).toEqual({ added: 0, filled: 0, skipped: 0 });
+    expect(impedimentMigrationSummary(planImpedimentMove("{not json", []).report)).toBe(
+      "The impediments saved in this browser couldn't be read, so they weren't moved; a copy is kept in this browser."
+    );
   });
 });
 

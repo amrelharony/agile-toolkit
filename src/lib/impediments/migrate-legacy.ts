@@ -30,17 +30,22 @@ export interface ImpedimentMoveReport {
   filled: number;
   /** Rows that couldn't be read. */
   skipped: number;
+  /** Set when the store itself couldn't be read: no rows to move at all. */
+  unreadable?: true;
 }
 
-/** The old store's rows: a zustand persist blob `{state: {impediments}}`, or a bare array. */
-function legacyRows(raw: string): unknown[] {
+/**
+ * The old store's rows: a zustand persist blob `{state: {impediments}}`, or
+ * a bare array. Null when it is neither, or isn't JSON: unreadable, not empty.
+ */
+function legacyRows(raw: string): unknown[] | null {
   try {
     const parsed: unknown = JSON.parse(raw);
     if (Array.isArray(parsed)) return parsed;
     const state = (parsed as { state?: { impediments?: unknown } } | null)?.state;
-    return Array.isArray(state?.impediments) ? state.impediments : [];
+    return Array.isArray(state?.impediments) ? state.impediments : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -51,8 +56,10 @@ export function planImpedimentMove(
 ): { next: Impediment[]; report: ImpedimentMoveReport } {
   const report: ImpedimentMoveReport = { added: 0, filled: 0, skipped: 0 };
   const next = [...current];
+  const rows = legacyRows(raw);
+  if (rows === null) return { next, report: { ...report, unreadable: true } };
   const index = new Map(next.map((i, n) => [i.id, n]));
-  for (const row of legacyRows(raw)) {
+  for (const row of rows) {
     const legacy = fromLegacyImpediment(row);
     if (!legacy) {
       report.skipped++;
@@ -99,6 +106,9 @@ export function runLegacyImpedimentMigration(
  * they are left only in the `:migrated` backup.
  */
 export function impedimentMigrationSummary(report: ImpedimentMoveReport | null): string | null {
+  if (report?.unreadable) {
+    return "The impediments saved in this browser couldn't be read, so they weren't moved; a copy is kept in this browser.";
+  }
   if (!report || (report.added === 0 && report.skipped === 0)) return null;
   const { added, skipped } = report;
   const lost = (who: string) =>
