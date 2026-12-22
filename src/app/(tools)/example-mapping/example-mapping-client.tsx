@@ -515,11 +515,15 @@ export function ExampleMappingClient() {
     cheer(TOOL_ID, "done");
   };
 
-  /** The map's own link store: a new backlog story becomes the story it maps. */
+  /**
+   * The map's own link store: a new backlog story becomes the story it maps.
+   * A write patchMap refuses (the map would grow past one synced row, or is
+   * gone) returns false, so the send takes its story back (FLOW-02).
+   */
   const mapLinks = (id: string): HandoffLinkStore => ({
     getLinks: () => findMap(id)?.sentTo,
     setLinks: (update) => {
-      patchMap(id, (m) => {
+      const saved = patchMap(id, (m) => {
         const old = findLink(m.sentTo, "backlog-story");
         const links = update(m.sentTo);
         const link = findLink(links, "backlog-story");
@@ -530,6 +534,7 @@ export function ExampleMappingClient() {
         else if (old && m.storyId === old.targetId) delete next.storyId;
         return next;
       });
+      return saved !== null;
     },
   });
 
@@ -540,7 +545,14 @@ export function ExampleMappingClient() {
       { title: map.title, sourceRef: { tool: TOOL_ID, id: map.id, doc: map.id } },
       mapLinks(map.id)
     );
-    if (!link) return say(`“${shortText(map.title)}” is already in the backlog.`);
+    if (!link) {
+      // Already in the backlog, or the map couldn't keep the link, which the
+      // send's own message says.
+      if (liveLink(findMap(map.id)?.sentTo, "backlog-story")) {
+        say(`“${shortText(map.title)}” is already in the backlog.`);
+      }
+      return;
+    }
     record(map.id, EXAMPLE_MAPPING_ACTIONS.MAP_UPDATED, {
       fields: ["storyId"],
       storyId: link.targetId,
@@ -550,12 +562,12 @@ export function ExampleMappingClient() {
 
   const ruleLinks = (mapId: string, ruleId: string): HandoffLinkStore => ({
     getLinks: () => findMap(mapId)?.rules.find((r) => r.id === ruleId)?.sentTo,
-    setLinks: (update) => {
+    // False when patchMap refuses the write (see mapLinks).
+    setLinks: (update) =>
       patchMap(mapId, (m) => {
         const r = ruleOf(m, ruleId);
         return r ? withRuleLinks(m, ruleId, update(r.sentTo), nowIso()) : null;
-      });
-    },
+      }) !== null,
   });
 
   const splitRules = (map: ExampleMap, ruleIds: string[]): number => {
