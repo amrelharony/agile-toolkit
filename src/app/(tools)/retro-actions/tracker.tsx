@@ -17,6 +17,10 @@ import {
   LoadExampleButton,
   isExampleId,
 } from "@/components/tool-frame/example-data";
+import {
+  useNextStepPreview,
+  type NextStepPreviewProps,
+} from "@/components/tool-frame/next-step-preview";
 import { getHandoffRoute } from "@/lib/handoffs/registry";
 import type { HandoffLink } from "@/lib/handoffs/types";
 import { carriedOverCard } from "@/app/(tools)/retro/archive";
@@ -155,7 +159,7 @@ const doneAtOn = (day: string): string => new Date(`${day}T12:00:00`).toISOStrin
  * carried onto the current retro or sent to another tool, and each past
  * retro shows how much of what it agreed got done once the next one starts.
  */
-export function RetroActionsTracker() {
+export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = {}) {
   const hydrated = useWorkspaceHydrated();
   const stored = useWorkspaceStore((s) => s.retroBoards) ?? NO_BOARDS;
   // Read so a resolved impediment, a finished Kanban card or a done story
@@ -179,6 +183,7 @@ export function RetroActionsTracker() {
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<RetroActionsExample | null>(null);
   const preview = example !== null;
+  useNextStepPreview(preview, onPreviewChange);
   const boards = example?.boards ?? stored;
   const ownerId = useId();
   const filterId = useId();

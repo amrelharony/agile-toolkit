@@ -749,6 +749,7 @@ export function ImpactMapClient() {
       toolId="impact-map"
       title="Impact Map"
       description="From a goal to who can move it, how, and what to build."
+      nextStep={{ preview: hasExampleItems(maps) }}
     >
       <OnSearchParams
         onChange={(search) => {

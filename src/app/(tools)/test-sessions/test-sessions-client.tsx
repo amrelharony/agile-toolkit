@@ -428,6 +428,7 @@ export function TestSessionsClient() {
       toolId="test-sessions"
       title="Test Sessions"
       description="Explore in timed sessions from a charter, note what you find, then debrief."
+      nextStep={{ preview: hasExample }}
     >
       <OnSearchParams
         onChange={(q) => {

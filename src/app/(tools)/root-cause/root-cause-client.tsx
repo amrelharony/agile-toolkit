@@ -627,6 +627,7 @@ export function RootCauseClient() {
       toolId="root-cause"
       title="Root Cause"
       description="5 Whys and fishbone diagrams, from a problem to a countermeasure."
+      nextStep={{ preview: example }}
     >
       {!hydrated ? (
         <WorkspaceLoading>Loading analyses…</WorkspaceLoading>

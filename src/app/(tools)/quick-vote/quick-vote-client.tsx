@@ -578,6 +578,7 @@ export function QuickVoteClient() {
       toolId="quick-vote"
       title="Quick Vote"
       description="Quick polls for any meeting, live in a room or on hold-up phone cards."
+      nextStep={{ preview }}
     >
       {preview && (
         <div>

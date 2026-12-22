@@ -363,6 +363,7 @@ function NpsCsatTracker() {
       title="NPS / CSAT Tracker"
       description="Net Promoter Score and CSAT (% satisfied) per week or month, with each period's response count, imports from CSV and theme tags on what customers wrote."
       category="Outcomes & Pulse"
+      nextStep={{ preview: hasExampleItems(responses) }}
     >
       {hasExampleItems(responses) && <ExampleNotice onClear={clearExample} />}
       <ActionRow>

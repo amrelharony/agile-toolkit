@@ -542,6 +542,7 @@ export function SprintCompareClient() {
       title="Sprint Comparison"
       description="Compare sprints on six scores read from your data: velocity, predictability, goal, scope stability, happiness and quality."
       category="Metrics & Dashboards"
+      nextStep={{ preview: example !== null }}
     >
       {children}
       {newSprintDialog}

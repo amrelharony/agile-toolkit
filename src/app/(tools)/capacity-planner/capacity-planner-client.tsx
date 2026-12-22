@@ -16,6 +16,10 @@ import {
   Zap,
 } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import {
+  useNextStepPreview,
+  type NextStepPreviewProps,
+} from "@/components/tool-frame/next-step-preview";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
@@ -152,15 +156,18 @@ function syncToastText({ added, changed }: RosterSyncResult): {
 
 export function CapacityPlannerClient() {
   const hydrated = useWorkspaceHydrated();
+  // The plan's editor holds the example; the next step says it reads your own data while it shows.
+  const [preview, setPreview] = useState(false);
   return (
     <ToolPageWrapper
       toolId={TOOL_ID}
       title="Sprint Capacity Planner"
       description="Calculate your team's effective sprint capacity based on availability, time off, ceremony overhead, and focus factor."
       category="Sprint Planning & Estimation"
+      nextStep={{ preview }}
     >
       {hydrated ? (
-        <CapacityPlanner />
+        <CapacityPlanner onPreviewChange={setPreview} />
       ) : (
         <WorkspaceLoading tall>Loading the capacity plan…</WorkspaceLoading>
       )}
@@ -177,7 +184,7 @@ export function CapacityPlannerClient() {
  * (tool.capacity_planner.*), so it must be visible and editable. A sprint
  * without a plan asks how to start; nothing is created until the user picks.
  */
-function CapacityPlanner() {
+function CapacityPlanner({ onPreviewChange }: NextStepPreviewProps) {
   const { sprints, selected, select } = useSelectedSprint();
   const [cadence] = useCeremonyCadence();
   const plans = useWorkspaceStore((s) => s.capacityPlans) ?? NO_PLANS;
@@ -257,6 +264,7 @@ function CapacityPlanner() {
           length={length}
           velocity={velocity.average}
           usualDays={usualDays}
+          onPreviewChange={onPreviewChange}
         />
       )}
 
@@ -442,7 +450,8 @@ function PlanEditor({
   length,
   velocity,
   usualDays,
-}: {
+  onPreviewChange,
+}: NextStepPreviewProps & {
   /** The stored plan, or the general plan's unsaved default. */
   plan: CapacityPlan;
   sprint: Sprint | undefined;
@@ -453,6 +462,7 @@ function PlanEditor({
   usualDays: number;
 }) {
   const { members, config } = plan;
+  useNextStepPreview(hasExampleItems(members), onPreviewChange);
   const { log } = useHistoryLogger(TOOL_ID);
   const roster = useTeamRoster();
   const exportRef = useRef<HTMLDivElement>(null);

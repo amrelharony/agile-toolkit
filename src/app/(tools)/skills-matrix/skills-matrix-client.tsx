@@ -5,6 +5,10 @@ import Link from "@/components/motion/transition-link";
 import { AlertTriangle, GraduationCap, Info, Plus, Sparkles, Target, Users } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import {
+  useNextStepPreview,
+  type NextStepPreviewProps,
+} from "@/components/tool-frame/next-step-preview";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ActionRow } from "@/components/shared/action-row";
@@ -106,14 +110,17 @@ function insertPair(doc: SkillsMatrix, pair: SkillsTrainingPair, index: number):
 }
 
 export function SkillsMatrixClient() {
+  // The tool holds its example; the next step says it reads your own data while it shows.
+  const [preview, setPreview] = useState(false);
   return (
     <ToolPageWrapper
       toolId={TOOL_ID}
       title="Team Skills Matrix"
       description="Rate each person on the team in the skills it depends on, find the skills nobody can do or only one person can, and plan who learns what."
       category="Team Health & Maturity"
+      nextStep={{ preview }}
     >
-      <SkillsMatrixTool />
+      <SkillsMatrixTool onPreviewChange={setPreview} />
     </ToolPageWrapper>
   );
 }
@@ -124,7 +131,7 @@ export function SkillsMatrixClient() {
  * by the shared rule (lib/skills/coverage), targets per skill and a
  * cross-training plan. The example lives in this page's memory only.
  */
-export function SkillsMatrixTool() {
+export function SkillsMatrixTool({ onPreviewChange }: NextStepPreviewProps = {}) {
   const hydrated = useWorkspaceHydrated();
   const stored = useWorkspaceStore((s) =>
     (s.skillsMatrices ?? []).find((d) => d.id === SKILLS_MATRIX_ID)
@@ -136,6 +143,7 @@ export function SkillsMatrixTool() {
   // The example lives here only: nothing in it reaches the workspace.
   const [example, setExample] = useState<SkillsExample | null>(null);
   const preview = example !== null;
+  useNextStepPreview(preview, onPreviewChange);
   const roster = useMemo(() => example?.roster ?? realRoster(rosterAll), [example, rosterAll]);
   const doc = useMemo(
     () => example?.doc ?? normalizeSkillsMatrix(stored, SKILLS_MATRIX_ID),

@@ -223,6 +223,7 @@ export function KanoModelClient() {
       toolId="kano-model"
       title="Kano Model Builder"
       description={KANO_CONFIG.description}
+      nextStep={{ preview: hasExampleItems(rows) }}
     >
       <div ref={exportRef} className="space-y-4">
         {hasExampleItems(rows) && <ExampleNotice onClear={actions.clearExample} />}

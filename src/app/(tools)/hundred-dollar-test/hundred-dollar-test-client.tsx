@@ -252,6 +252,7 @@ export function HundredDollarTestClient() {
       toolId="hundred-dollar-test"
       title="$100 Test"
       description="Split $100 across competing items: agree one split together, or let everyone split their own anonymously and compare the averages."
+      nextStep={{ preview }}
     >
       {preview && (
         <div>

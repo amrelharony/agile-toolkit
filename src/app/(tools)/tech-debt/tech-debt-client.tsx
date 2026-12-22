@@ -371,6 +371,7 @@ export function TechDebtClient() {
       title="Technical Debt Tracker"
       description="Register tech debt with impact × effort and the interest it gains each sprint, rank it by a capped score, find the hotspots, and put the top items on the backlog."
       category="Risk & Governance"
+      nextStep={{ preview: hasExample }}
     >
       {!hydrated ? (
         <p

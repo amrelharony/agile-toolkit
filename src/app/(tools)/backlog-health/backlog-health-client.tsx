@@ -196,6 +196,7 @@ export function BacklogHealthClient() {
       title="Backlog Health"
       description="Check the backlog is DEEP: detailed near the top, estimated, emergent and prioritized."
       category="Sprint Planning & Estimation"
+      nextStep={{ preview: example !== null }}
     >
       {content}
     </ToolPageWrapper>

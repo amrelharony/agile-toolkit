@@ -624,6 +624,8 @@ function BurnupSprint({
 
 export function BurnupClient() {
   const { log } = useHistoryLogger("burnup");
+  // The shell holds the example; the next step says it reads your own data while it shows.
+  const [preview, setPreview] = useState(false);
 
   return (
     <ToolPageWrapper
@@ -631,6 +633,7 @@ export function BurnupClient() {
       title="Burnup Generator"
       description="Visualise completed work climbing toward total scope. Scope creep is immediately visible when the scope line rises."
       category="Metrics & Dashboards"
+      nextStep={{ preview }}
     >
       <SprintToolShell
         tool="burnup"
@@ -673,6 +676,7 @@ export function BurnupClient() {
         onSettingsChanged={(sprintId, change) =>
           log(BURNUP_ACTIONS.CONFIG_UPDATED, { sprintId, ...change })
         }
+        onPreviewChange={setPreview}
       >
         {(ctx) => <BurnupSprint key={ctx.sprint.id} {...ctx} log={log} />}
       </SprintToolShell>

@@ -659,6 +659,7 @@ export function BuyAFeatureClient({
       toolId="buy-a-feature"
       title="Buy-a-Feature Game"
       description="Players spend a limited budget of play money on priced features. The pool can't buy everything, so the trade-offs show what they value."
+      nextStep={{ preview }}
     >
       <OnSearchParams onChange={openFromUrl} />
       <div ref={switcherRef} className="mb-4 space-y-2">

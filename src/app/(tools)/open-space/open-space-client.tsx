@@ -365,6 +365,7 @@ export function OpenSpaceClient() {
       toolId="open-space"
       title="Open Space"
       description="A big group sets its own agenda in rooms and times, and keeps the notes."
+      nextStep={{ preview: example }}
     >
       <OnSearchParams onChange={openFromUrl} />
       {!hydrated ? (

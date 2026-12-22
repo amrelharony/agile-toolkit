@@ -478,6 +478,7 @@ export function AbCalculatorClient() {
       title="A/B Calculator"
       description="Plan an A/B test's size and length, then read its result."
       category="Experimentation & A/B"
+      nextStep={{ preview: hasExampleItems(tests) }}
     >
       <OnSearchParams onChange={(search) => setPendingHypothesis(readHypothesisParam(search))} />
       {!hydrated ? (

@@ -316,6 +316,7 @@ export function CFDClient() {
       title="Cumulative Flow Diagram"
       description="See how work flows through your stages, from your Sprint or Flow board: widening bands are bottlenecks."
       category="Metrics & Dashboards"
+      nextStep={{ preview }}
     >
       <div className="space-y-6">
         {preview && (

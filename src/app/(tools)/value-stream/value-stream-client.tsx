@@ -370,6 +370,7 @@ export function ValueStreamClient() {
       title="Value Stream Map"
       description="Map your process stages with lead time, process time, and %C/A. Auto-computes flow efficiency."
       category="Flow & Delivery"
+      nextStep={{ preview }}
     >
       {preview && (
         <div>

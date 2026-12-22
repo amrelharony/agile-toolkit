@@ -18,6 +18,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ChartColumnStacked } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import {
+  useNextStepPreview,
+  type NextStepPreviewProps,
+} from "@/components/tool-frame/next-step-preview";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
@@ -132,18 +136,21 @@ const short = (t: string, max = 40) => {
 };
 
 export function FlowInsightsClient() {
+  // The tool holds its example; the next step says it reads your own data while it shows.
+  const [preview, setPreview] = useState(false);
   return (
     <ToolPageWrapper
       toolId="flow-insights"
       title="Flow Insights"
       description="The mix of work you finish against your target, the repeat work, and how stable the team is."
+      nextStep={{ preview }}
     >
-      <FlowInsightsBody />
+      <FlowInsightsBody onPreviewChange={setPreview} />
     </ToolPageWrapper>
   );
 }
 
-function FlowInsightsBody() {
+function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
   const hydrated = useWorkspaceHydrated();
   const stories = useWorkspaceStore((s) => s.stories) ?? NO_STORIES;
   const sprints = useWorkspaceStore((s) => s.sprints) ?? NO_SPRINTS;
@@ -167,6 +174,7 @@ function FlowInsightsBody() {
     : DEFAULT_PREFS;
 
   const [example, setExampleState] = useState<FlowData | null>(null);
+  useNextStepPreview(example !== null, onPreviewChange);
   const exampleRef = useRef<FlowData | null>(null);
   const setExample = useCallback((next: FlowData | null) => {
     exampleRef.current = next;

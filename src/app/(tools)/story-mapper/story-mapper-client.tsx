@@ -1542,6 +1542,7 @@ export function StoryMapperClient() {
       title="User Story Mapper"
       description="Map user journeys horizontally as steps, slice vertically by release priority, and fill cells with story cards."
       category="Sprint Planning & Estimation"
+      nextStep={{ preview: hasExampleCards }}
     >
       {hasExampleCards && <ExampleNotice onClear={clearExample} />}
       <DndContext

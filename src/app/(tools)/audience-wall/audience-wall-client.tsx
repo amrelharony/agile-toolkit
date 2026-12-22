@@ -119,6 +119,7 @@ export function AudienceWallClient() {
       toolId="audience-wall"
       title="Audience Wall"
       description="Ask the room an open question and see the answers on a wall."
+      nextStep={{ preview: example }}
     >
       {example && <ExampleNotice onClear={clearExample} />}
 

@@ -473,6 +473,7 @@ export function EpicRoadmapClient() {
       title="Epic Roadmap"
       description="Epics on a quarterly timeline or a Now, Next, Later board, with progress rolled up from their stories."
       category="Portfolio & Scaling"
+      nextStep={{ preview: hasExampleItems(epics) }}
     >
       <OnSearchParams onChange={(params) => setLinkedEpic(params.get("epic"))} />
       <div ref={exportRef} className="space-y-4">

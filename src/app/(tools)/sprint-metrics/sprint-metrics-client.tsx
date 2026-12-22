@@ -285,6 +285,7 @@ export function SprintMetricsClient() {
       title="Sprint Metrics"
       description="How your sprints went over time: say/do, carry-over and scope churn across the last finished sprints."
       category="Metrics & Dashboards"
+      nextStep={{ preview }}
     >
       {children}
       {newSprintDialog}

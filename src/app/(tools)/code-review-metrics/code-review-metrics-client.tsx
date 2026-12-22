@@ -506,6 +506,7 @@ export function CodeReviewMetricsClient() {
       title="Code Review Metrics"
       description="Log pull requests by hand or paste a CSV to see time to first review and cycle time in working hours, and how review flows by PR size for the team."
       category="Quality Engineering"
+      nextStep={{ preview }}
     >
       <div ref={exportRef} className="space-y-6">
         {preview && (

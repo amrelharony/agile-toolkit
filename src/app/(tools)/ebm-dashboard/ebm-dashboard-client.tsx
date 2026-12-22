@@ -669,6 +669,7 @@ export function EbmDashboardClient() {
       toolId="ebm-dashboard"
       title="EBM Dashboard"
       description="Measures in four key value areas, tied to your goals and experiments."
+      nextStep={{ preview: exampleLoaded }}
     >
       {content}
     </ToolPageWrapper>

@@ -385,6 +385,7 @@ export function BugTriageClient() {
       toolId="bug-triage"
       title="Bug Triage"
       description="Sort new bugs by how bad and how soon, then decide each one."
+      nextStep={{ preview: hasExample }}
     >
       <OnSearchParams
         onChange={(q) => {

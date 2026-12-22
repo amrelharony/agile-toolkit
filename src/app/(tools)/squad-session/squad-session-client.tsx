@@ -253,6 +253,7 @@ export function SquadSessionClient({
       description="Fifteen minutes on one episode of the book: read the story, discuss its question and agree what to do about it."
       showInsights={false}
       showHistory={false}
+      nextStep={{ preview: hasExampleItems(allActions) }}
     >
       <ActionRow>
         <ExportButton

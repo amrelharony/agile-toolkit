@@ -639,6 +639,7 @@ export function PickerClient() {
       toolId="picker"
       title="Picker"
       description="Spin a wheel or pick names fairly, with dice, a coin and rotating roles."
+      nextStep={{ preview: hasExample }}
     >
       <div className="space-y-6">
         {hasExample && <ExampleNotice onClear={clearExample} />}

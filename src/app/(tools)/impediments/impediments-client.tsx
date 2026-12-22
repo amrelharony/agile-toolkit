@@ -439,6 +439,7 @@ export function ImpedimentsClient() {
       title="Impediment Tracker"
       description="Log, escalate, and resolve team impediments. Monitor age, severity, and resolution metrics."
       category="Team Health & Maturity"
+      nextStep={{ preview: hasExampleItems(list) }}
     >
       <div ref={exportRef} className="space-y-6">
         {hasExampleItems(list) && <ExampleNotice onClear={clearExample} />}

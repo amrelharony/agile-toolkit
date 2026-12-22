@@ -603,6 +603,7 @@ export function WorkingAgreementClient() {
       title="Working Agreement Builder"
       description="The team's charter: rules everyone consents to, check-ins on whether they work, and published versions you can compare."
       category="Workshops & Facilitation"
+      nextStep={{ preview }}
     >
       <OnSearchParams onChange={onSearch} />
       <ActionRow>

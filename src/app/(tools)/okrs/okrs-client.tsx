@@ -434,6 +434,7 @@ function OkrTracker() {
       title="OKR Tracker"
       description="Quarterly Objectives and Key Results, each measured from its baseline to its target through dated check-ins with a confidence score."
       category="Outcomes & Pulse"
+      nextStep={{ preview: hasExampleItems(okrs) }}
     >
       {hasExampleItems(okrs) && <ExampleNotice onClear={clearExample} />}
       <ActionRow>

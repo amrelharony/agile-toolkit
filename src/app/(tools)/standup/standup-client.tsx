@@ -676,6 +676,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
       title={page.title}
       description={page.description}
       category="Ceremonies"
+      nextStep={{ preview: exampleLoaded }}
     >
       {exampleLoaded && <ExampleNotice onClear={clearExample} />}
       <div className="space-y-6">

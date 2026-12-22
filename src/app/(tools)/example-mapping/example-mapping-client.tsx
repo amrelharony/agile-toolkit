@@ -626,6 +626,7 @@ export function ExampleMappingClient() {
       title="Example Mapping"
       description="Map a story's rules, examples and open questions in a timebox, then send them to the story."
       category="Spec Quality"
+      nextStep={{ preview: hasExample }}
     >
       {children}
     </ToolPageWrapper>

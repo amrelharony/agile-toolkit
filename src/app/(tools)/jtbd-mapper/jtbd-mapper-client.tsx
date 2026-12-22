@@ -421,6 +421,7 @@ export function JtbdMapperClient() {
       title="Job Story Mapper"
       description='"When ___, I want to ___, so I can ___" job stories: map the jobs, then turn them into backlog stories.'
       category="Sprint Planning & Estimation"
+      nextStep={{ preview: hasExampleItems(jobs) }}
     >
       <div ref={exportRef} className="space-y-4">
         {hasExampleItems(jobs) && <ExampleNotice onClear={clearExample} />}

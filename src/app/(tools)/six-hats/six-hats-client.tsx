@@ -462,6 +462,7 @@ export function SixHatsClient() {
       toolId="six-hats"
       title="Six Thinking Hats"
       description="De Bono's parallel thinking: the whole group looks at one topic through one hat at a time (facts, feelings, risks, benefits, new ideas, process) in timed rounds, then the Blue hat sums up."
+      nextStep={{ preview: hasExampleItems(sessions) || hasExampleItems(thoughts) }}
     >
       <div ref={exportRef} className="space-y-4">
         {(hasExampleItems(sessions) || hasExampleItems(thoughts)) && (

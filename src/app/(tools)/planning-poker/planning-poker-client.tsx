@@ -667,6 +667,7 @@ export function PlanningPokerClient() {
       title="Planning Poker"
       description="Estimate user stories as a team using Fibonacci, T-shirt, or custom scales."
       category="Sprint Planning & Estimation"
+      nextStep={{ preview: exampleShown }}
     >
       {replyCode !== null && <ReplyImport code={replyCode} onDone={() => setReplyCode(null)} />}
       <AnimatePresence mode="wait">

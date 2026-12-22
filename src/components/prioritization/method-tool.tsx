@@ -975,7 +975,12 @@ export function MethodTool({ config }: { config: MethodToolConfig }) {
   const Panels = config.Panels;
 
   return (
-    <ToolPageWrapper toolId={config.toolId} title={config.title} description={config.description}>
+    <ToolPageWrapper
+      toolId={config.toolId}
+      title={config.title}
+      description={config.description}
+      nextStep={{ preview: hasExampleItems(rows) }}
+    >
       <div ref={exportRef} className="space-y-4">
         {hasExampleItems(rows) && <ExampleNotice onClear={actions.clearExample} />}
 

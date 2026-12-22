@@ -652,6 +652,7 @@ export function SprintGoalClient() {
       title="Sprint Goal Builder"
       description="Craft focused, SMART sprint goals with acceptance criteria and measurable key results."
       category="Sprint Planning & Estimation"
+      nextStep={{ preview: showsExample }}
     >
       {showsExample && <ExampleNotice onClear={clearExample} />}
       {recentSprintAdds.length >= 1 && (

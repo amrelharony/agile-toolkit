@@ -500,6 +500,7 @@ export function CommunityOfPracticeClient() {
       toolId="community-of-practice"
       title="Community of Practice Kit"
       description="A guild's charter, members, topic backlog, sessions and pulse."
+      nextStep={{ preview: example }}
     >
       <OnSearchParams onChange={openFromUrl} />
       {!hydrated ? (
