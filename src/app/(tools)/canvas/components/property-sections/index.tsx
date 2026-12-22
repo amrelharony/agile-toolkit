@@ -70,6 +70,7 @@ import {
   ConnectorSection,
   DashedToggle,
   FrameFillSection,
+  FrameSizeSection,
   OpacitySection,
   ShapeFillSection,
   ShapeInkSection,
@@ -280,6 +281,13 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     title: () => "Style",
     when: (s) => s.texts.length > 0,
     render: (p) => <TextStyleSection {...p} />,
+  },
+  {
+    id: "frameSize",
+    group: "frameSize",
+    title: () => "Shape",
+    when: (s) => s.frames.length > 0 && only(s, "frame"),
+    render: (p) => <FrameSizeSection {...p} />,
   },
   {
     id: "frameFill",

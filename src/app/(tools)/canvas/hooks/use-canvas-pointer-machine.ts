@@ -2612,10 +2612,12 @@ export function useCanvasPointerMachine(params: {
           }
           // A tool that stays armed (Keep tool selected) leaves the new
           // shape unselected, unless it's one being typed into.
-          if (typesInto || !toolStaysArmed({ tool, pointerType: e.pointerType })) {
-            setSelection([committed.id]);
-          }
-          if (typesInto) setEditingObjectId(committed.id);
+          const armed = toolStaysArmed({ tool, pointerType: e.pointerType });
+          if (typesInto || !armed) setSelection([committed.id]);
+          // A frame drawn with a mouse asks its name; a finger isn't sent
+          // the keyboard for it.
+          const names = committed.type === "frame" && !armed && e.pointerType !== "touch";
+          if (typesInto || names) setEditingObjectId(committed.id);
           else markPlaced?.(committed.id);
           createStartRef.current = null;
           drawingPointerRef.current = null;

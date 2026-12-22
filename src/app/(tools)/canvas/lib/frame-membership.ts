@@ -1,5 +1,6 @@
 import type { Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { NEW_FRAME_LABEL, newFrameName } from "@/lib/whiteboard/frame-order";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
 import { gridLayout, readingRows, TIDY_GAP, type TidyNode } from "@/lib/whiteboard/layout";
 import { isLiveChild, isStoryMapBoard } from "./live-board-ids";
@@ -286,7 +287,7 @@ function newFrameZ(o: WhiteboardFrame, board: readonly WhiteboardObject[]): numb
  * A new object as it is made where it is (`objects`: the board without
  * it): in the frame there (its frameId), and a sticky in that frame's
  * sticky colour (a retro column's pastel) in place of the tool's. A new
- * frame goes under what it is drawn round or across (newFrameZ), so
+ * frame gets the next number ("Frame 2"), and goes under what it is drawn round or across (newFrameZ), so
  * it all still shows and takes its own presses.
  */
 export function placedNew<T extends WhiteboardObject>(
@@ -294,8 +295,8 @@ export function placedNew<T extends WhiteboardObject>(
   objects: readonly WhiteboardObject[]
 ): T {
   if (isHoldingFrame(o)) {
-    const z = newFrameZ(o, [...objects, o]);
-    return z === o.z ? o : { ...o, z };
+    const label = o.label === NEW_FRAME_LABEL ? newFrameName(objects) : o.label;
+    return { ...o, label, z: newFrameZ(o, [...objects, o]) };
   }
   const placed = withFrameId(o, objects);
   if (placed.type !== "sticky" || !placed.frameId) return placed;

@@ -560,20 +560,71 @@ export function ConnectorSection({ sel, onPatch }: SectionProps) {
   );
 }
 
+/** The shapes a frame can be put in: a slide's, an older projector's, a page's. */
+const FRAME_SHAPES = [
+  { id: "16:9", name: "16:9 slide", ratio: 9 / 16 },
+  { id: "4:3", name: "4:3 slide", ratio: 3 / 4 },
+  { id: "A4", name: "A4 page", ratio: 297 / 210 },
+] as const;
+
+const frameShapeOf = (o: WhiteboardFrame) =>
+  FRAME_SHAPES.find((s) => Math.abs(o.h - o.w * s.ratio) <= 1)?.id ?? "free";
+
+/** A frame's shape: 16:9, 4:3 or an A4 page, at the width it has. */
+export function FrameSizeSection({ sel, onPatch }: SectionProps) {
+  const { frames } = sel;
+  return (
+    <Segmented
+      label="Frame shape"
+      options={FRAME_SHAPES.map(({ id, name }) => ({ value: id as string, name, label: id }))}
+      value={sharedValue(frames, frameShapeOf)}
+      onChange={(id) => {
+        const shape = FRAME_SHAPES.find((s) => s.id === id);
+        if (shape) onPatch(frames.map((o) => ({ id: o.id, patch: { h: o.w * shape.ratio } })));
+      }}
+    />
+  );
+}
+
 /** Frame fill — only when every selected object is a frame. */
 export function FrameFillSection({ sel, onPatch }: SectionProps) {
   const { frames } = sel;
-  return (
+  const [open, setOpen] = useState(false);
+  const sheet = useBarLayout() === "sheet";
+  // Stored as the colour at 20% (`${c}33`).
+  const fillOf = (o: WhiteboardFrame) => (o.fill ? o.fill.slice(0, 7) : "transparent");
+  const current = sharedValue(frames, fillOf);
+  const row = (
     <PaletteRow
       label="Background"
       colors={[...PAINT_COLORS, "transparent"]}
-      // Stored as the colour at 20% (`${c}33`).
-      current={sharedValue(frames, (o) => (o.fill ? o.fill.slice(0, 7) : "transparent"))}
-      onPick={(c) =>
+      current={current}
+      onPick={(c) => {
         patchAll(onPatch, frames, {
           fill: c === "transparent" ? undefined : `${c}33`,
-        } as Partial<WhiteboardFrame>)
-      }
+        } as Partial<WhiteboardFrame>);
+        setOpen(false);
+      }}
     />
+  );
+  if (sheet) return row;
+  return (
+    <BarPopover
+      label="Background"
+      open={open}
+      onOpenChange={setOpen}
+      data-testid="frame-fill-popover"
+      trigger={
+        <ChipButton label={`Background: ${current === null ? "Mixed" : colorName(current)}`}>
+          <span
+            aria-hidden="true"
+            className="h-3.5 w-3.5 rounded-full border border-sub/60"
+            style={{ background: ringBackground(frames.map(fillOf)) }}
+          />
+        </ChipButton>
+      }
+    >
+      {row}
+    </BarPopover>
   );
 }

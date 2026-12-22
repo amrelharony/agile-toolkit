@@ -2341,6 +2341,8 @@ html[data-board-paper="light"]:not(.hc) .board-stage {
   --wb-panel: #ffffff;
   --wb-head: #e9eeed;
   --wb-line: #7b8a90;
+  --wb-frame: #8d9ba0;
+  --wb-frame-wash: rgba(255, 255, 255, 0.55);
   --wb-ink: #17242a;
   --wb-soft: #52626a;
   --wb-green: #166534;

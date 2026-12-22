@@ -388,9 +388,14 @@ describe("the text colour (A)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sticky colour: Yellow" }));
     expect(screen.getByRole("group", { name: "Sticky colour" })).toHaveClass("flex-wrap");
     cleanup();
-    // A frame's background sits in the bar's strip, which scrolls instead.
+    // A frame's background opens the same way.
     renderBar([frameFixture()]);
-    const fill = within(strip()).getByRole("group", { name: "Background" });
+    fireEvent.click(screen.getByRole("button", { name: /^Background: / }));
+    expect(screen.getByRole("group", { name: "Background" })).toHaveClass("flex-wrap");
+    cleanup();
+    // A text box's colours sit in the bar's strip, which scrolls instead.
+    renderBar([textFixture()]);
+    const fill = within(strip()).getByRole("group", { name: "Color" });
     expect(fill).toHaveClass("shrink-0");
     expect(fill).not.toHaveClass("flex-wrap");
   });

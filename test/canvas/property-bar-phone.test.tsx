@@ -278,6 +278,7 @@ describe("PropertyPanel colour swatches", () => {
 
   it("matches a frame's background through its 20% tint", () => {
     renderWith([frameFixture({ fill: "#60a5fa33" })]);
+    fireEvent.click(screen.getByRole("button", { name: "Background: Blue" }));
     expect(screen.getByRole("button", { name: "Background Blue" })).toHaveAttribute(
       "aria-pressed",
       "true"

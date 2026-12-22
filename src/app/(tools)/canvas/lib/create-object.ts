@@ -19,6 +19,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { wbId, withoutDotVotes } from "@/lib/whiteboard/clipboard";
 import { MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
+import { NEW_FRAME_LABEL } from "@/lib/whiteboard/frame-order";
 import {
   authorFields,
   privateFields,
@@ -232,7 +233,7 @@ export const FRAME_DEFAULT = { w: 640, h: 400 } as const;
 export function makeFrame(
   ctx: CreateContext,
   rect: Rect,
-  label = "Frame",
+  label = NEW_FRAME_LABEL,
   fill?: string
 ): WhiteboardFrame {
   return { ...objectBase(ctx), type: "frame", ...rect, label, ...(fill ? { fill } : {}) };

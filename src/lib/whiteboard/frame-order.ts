@@ -23,6 +23,17 @@ export function orderedFrames(objects: readonly WhiteboardObject[]): WhiteboardF
     .sort((a, b) => (a.order ?? LAST) - (b.order ?? LAST) || byPlace(a, b));
 }
 
+/** A frame's label as it's made, until it lands on a board and gets a number. */
+export const NEW_FRAME_LABEL = "Frame";
+
+/** A new frame's name: "Frame 1", then the first number no frame has yet. */
+export function newFrameName(objects: readonly WhiteboardObject[]): string {
+  const taken = new Set(objects.map((o) => (o.type === "frame" ? o.label.trim() : "")));
+  let n = objects.filter((o) => o.type === "frame").length + 1;
+  while (taken.has(`Frame ${n}`)) n++;
+  return `Frame ${n}`;
+}
+
 /**
  * What saves `frames` (as listed) with the one at `from` moved to `to`:
  * each frame whose place in the list changes. All get an order the first
