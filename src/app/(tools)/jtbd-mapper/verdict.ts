@@ -22,9 +22,11 @@ export function jtbdSummary(jobs: readonly JobStory[], stories: readonly Story[]
   const all = plural(total, "job story", "job stories");
   const head = roots === total ? all : `${all}, ${roots} at the top level`;
   let tail: string;
-  if (withStory === 0) tail = "none has a story yet";
-  else if (withStory === total) tail = total === 1 ? "it has a story" : "all have stories";
-  else tail = `${withStory} ${withStory === 1 ? "has a story" : "have stories"}`;
+  // "backlog story", so it isn't read as the job story itself.
+  if (withStory === 0) tail = "none has a backlog story yet";
+  else if (withStory === total)
+    tail = total === 1 ? "it has a backlog story" : "all have backlog stories";
+  else tail = `${withStory} ${withStory === 1 ? "has a backlog story" : "have backlog stories"}`;
   if (done > 0)
     tail += done === withStory ? (withStory === 1 ? " (done)" : " (all done)") : ` (${done} done)`;
   return `${head}; ${tail}.`;
