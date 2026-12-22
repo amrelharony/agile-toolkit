@@ -167,7 +167,7 @@ export function DiagramShapePicker({
                   )}
                 >
                   <MoreShapeIcon shape={shape} className="h-5 w-5 shrink-0" />
-                  <span className="line-clamp-2 w-full text-center text-[11px] leading-tight text-sub">
+                  <span className="line-clamp-2 w-full text-center text-xs leading-tight text-sub">
                     {shape.label}
                   </span>
                 </button>
