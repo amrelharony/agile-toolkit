@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
@@ -249,6 +249,9 @@ const TOGGLE_CORNER: { avoid: readonly ResizeHandle[]; over: readonly ResizeHand
   avoid: ["ne"],
   over: ["ne"],
 };
+
+/** Presenting shows no comment pins. */
+const NO_THREADS: ComponentProps<typeof CommentPins>["threads"] = [];
 
 /** Nothing the property bar has to clear. */
 const NO_RECTS: readonly Rect[] = [];
@@ -2859,12 +2862,9 @@ export function WhiteboardCanvas({
       objects.some((o) => o.type === "mindMapNode" && o.parentNodeId === id)
     );
   }, [selection, objectsById, editingObjectId, objects]);
-  // Presenting on a touch screen, a selection's editing chrome (its
-  // handles and knob, the align and property bars) steps aside: a finger's
-  // drag there is a swipe and its handles do nothing, while their targets
-  // would sit over the presentation's edge zones and take their taps. A
-  // mouse keeps them, as before.
-  const editChromeAside = presentationFrameIndex !== null && inputClass.isCoarse;
+  // Presenting, a selection's editing chrome (its handles and knob, the
+  // align and property bars) steps aside: it isn't part of the slide.
+  const editChromeAside = presentationFrameIndex !== null;
   // The stickies with dot buttons on (a dot vote, this person placing dots).
   const dotsShown = dotVote.view?.mine ?? null;
   const handlesAvoid = useMemo<{
@@ -3705,6 +3705,11 @@ export function WhiteboardCanvas({
         <PresentationMode
           frames={orderedFrames}
           index={presentationFrameIndex}
+          slide={
+            orderedFrames[presentationFrameIndex]
+              ? screenBox(orderedFrames[presentationFrameIndex], camera)
+              : undefined
+          }
           onPrev={() => setPresentationFrameIndex(Math.max(0, presentationFrameIndex - 1))}
           onNext={() =>
             setPresentationFrameIndex(
@@ -3749,7 +3754,7 @@ export function WhiteboardCanvas({
           to each overlay. */}
       {showAIPanel && clusters.length > 0 && <ClusterOverlay clusters={clusters} camera={camera} />}
       <CommentPins
-        threads={commentThreads}
+        threads={presentationFrameIndex === null ? commentThreads : NO_THREADS}
         objectsById={objectsById}
         camera={camera}
         activeThreadId={activeCommentThreadId}
@@ -3757,7 +3762,7 @@ export function WhiteboardCanvas({
       />
 
       <CanvasModals
-        showMiniMap={showMiniMap}
+        showMiniMap={showMiniMap && presentationFrameIndex === null}
         objects={objects}
         camera={camera}
         size={size}

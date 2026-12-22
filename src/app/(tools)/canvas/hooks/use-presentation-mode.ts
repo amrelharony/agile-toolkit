@@ -4,6 +4,14 @@ import { useEffect } from "react";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { controlOwnsKey } from "@/lib/whiteboard/keyboard";
 import type { Camera } from "@/lib/geometry/bbox";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { useCanvasStore } from "../use-canvas-store";
+import { usePresentFullScreen } from "./use-present-full-screen";
+
+/** Kept round a slide, as a part of its size. */
+const SLIDE_MARGIN = 0.03;
+/** Kept under a slide for the bar on a touch screen, px. */
+const TOUCH_BAR_ROOM = 76;
 
 type FrameLike = { x: number; y: number; w: number; h: number };
 
@@ -15,7 +23,8 @@ type FrameLike = { x: number; y: number; w: number; h: number };
  * parent component:
  *
  *  1. **Fit-to-frame** — whenever `presentationFrameIndex` changes,
- *     fit the camera to the corresponding frame with a 15 % margin.
+ *     fit the camera to the corresponding frame, near the edges of the
+ *     screen it fills (hooks/use-present-full-screen).
  *     Bails out before the viewport size is known to avoid a
  *     zero-size fit.
  *
@@ -37,7 +46,22 @@ export function usePresentationMode(params: {
   const { presentationFrameIndex, orderedFrames, size, setCamera, setPresentationFrameIndex } =
     params;
 
+  const presenting = presentationFrameIndex !== null;
+  const coarse = useMediaQuery("(pointer: coarse)");
+  usePresentFullScreen(presenting, () => setPresentationFrameIndex(null));
+
+  // The slides are the board without its tools: nothing selected or open
+  // for editing. When they end the board is where it was.
+  useEffect(() => {
+    if (!presenting) return;
+    const { camera, clearSelection, setEditingObjectId } = useCanvasStore.getState();
+    clearSelection();
+    setEditingObjectId(null);
+    return () => setCamera(camera);
+  }, [presenting, setCamera]);
+
   // Whenever presentationFrameIndex changes, fit the camera to that frame.
+  // On a touch screen the bar stays, so the frame keeps clear of it.
   useEffect(() => {
     if (presentationFrameIndex === null) return;
     if (size.w === 0) return;
@@ -46,11 +70,11 @@ export function usePresentationMode(params: {
     const cam = fitToRects(
       [{ x: frame.x, y: frame.y, w: frame.w, h: frame.h }],
       size.w,
-      size.h,
-      0.15
+      size.h - (coarse ? TOUCH_BAR_ROOM : 0),
+      SLIDE_MARGIN
     );
     if (cam) setCamera(cam);
-  }, [presentationFrameIndex, orderedFrames, size.w, size.h, setCamera]);
+  }, [presentationFrameIndex, orderedFrames, size.w, size.h, coarse, setCamera]);
 
   // Arrow-key navigation while presenting (and Esc to exit). Window-
   // level so focus doesn't matter.
