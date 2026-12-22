@@ -67,7 +67,7 @@ export function SizeCheckCard({ stories }: { stories: readonly Story[] }) {
               </thead>
               <tbody>
                 {check.sizes.map((s) => (
-                  <tr key={s.points} className="border-b border-border/50">
+                  <tr key={s.points} className="border-b border-border">
                     <th scope="row" className="py-2 pr-3 text-left font-data font-medium text-text">
                       {s.points}
                     </th>
