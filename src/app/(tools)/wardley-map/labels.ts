@@ -2,12 +2,14 @@
  * Where each component's name is drawn on the Wardley map, so two
  * components at the same spot (or nearly) don't print their names over
  * each other (audit V3 T075). A label starts just right of its dot; one
- * that would overlap a label already placed moves down a line, then up a
- * line, then two down, and so on, to the nearest free line inside the map.
- * The components keep their coordinates: only where the names are drawn
+ * that would overlap a label already there (the earlier component keeps
+ * its spot) moves down a line, then up a line, then two down, and so on,
+ * to the nearest free line inside the map. Every dot's own line is kept
+ * for its own label, so a moved name never lands level with another
+ * component's dot, where it would read as that component's. The
+ * components keep their coordinates: only where the names are drawn
  * changes, and labels that don't collide stay where they always were.
- * Labels are placed in the order given, so the earlier component keeps
- * its spot. Pure.
+ * Pure.
  */
 
 /** A component's dot on the map, in SVG units. */
@@ -46,29 +48,46 @@ const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 &
 
 /** Each dot's label spot, by id; `height` is the map's, to keep labels inside it. */
 export function labelSpots(dots: readonly LabelDot[], height: number): Map<string, LabelSpot> {
-  const placed: Box[] = [];
-  const out = new Map<string, LabelSpot>();
-  for (const dot of dots) {
+  const labels = dots.map((dot) => {
     const x = dot.cx + DX;
     const width = Math.max(1, dot.name.length) * CHAR_W;
     const boxAt = (y: number): Box => ({ x0: x, x1: x + width, y0: y - ASCENT, y1: y + DESCENT });
-    const home = dot.cy + DY;
-    let y = home;
-    // Each placed label blocks two lines at most, so 2n + 1 lines either way
+    return { id: dot.id, x, home: dot.cy + DY, boxAt };
+  });
+  const out = new Map<string, LabelSpot>();
+
+  // First every label with room keeps its place right of its dot.
+  const kept: Box[] = [];
+  const moving: typeof labels = [];
+  for (const label of labels) {
+    const box = label.boxAt(label.home);
+    if (kept.some((b) => overlaps(b, box))) moving.push(label);
+    else {
+      kept.push(box);
+      out.set(label.id, { x: label.x, y: label.home });
+    }
+  }
+
+  // Then the others move, off every dot's own line (kept or not) and off
+  // the labels moved before them.
+  const taken: Box[] = labels.map((label) => label.boxAt(label.home));
+  for (const label of moving) {
+    let y = label.home;
+    // Each box taken blocks two lines at most, so 2n + 1 lines either way
     // always hold a free one, even when the map's edge cuts off one side.
-    for (let k = 0; k <= 4 * placed.length; k++) {
-      const lines = k === 0 ? 0 : k % 2 === 1 ? (k + 1) / 2 : -k / 2;
-      const candidate = home + lines * LABEL_LINE;
-      const box = boxAt(candidate);
+    for (let k = 1; k <= 4 * taken.length; k++) {
+      const lines = k % 2 === 1 ? (k + 1) / 2 : -k / 2;
+      const candidate = label.home + lines * LABEL_LINE;
+      const box = label.boxAt(candidate);
       // A label is only moved to a line inside the map.
-      if (k > 0 && (box.y0 < 0 || box.y1 > height)) continue;
-      if (!placed.some((b) => overlaps(b, box))) {
+      if (box.y0 < 0 || box.y1 > height) continue;
+      if (!taken.some((b) => overlaps(b, box))) {
         y = candidate;
         break;
       }
     }
-    placed.push(boxAt(y));
-    out.set(dot.id, { x, y });
+    taken.push(label.boxAt(y));
+    out.set(label.id, { x: label.x, y });
   }
   return out;
 }
