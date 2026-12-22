@@ -2098,6 +2098,15 @@ export interface WhiteboardLine extends WhiteboardObjectBase {
   dashed?: boolean;
   /** Words over the middle of it. */
   label?: string;
+  /**
+   * What its start (`from`) and its end (`to`) are stuck to, and where on
+   * that: across and down its box, 0 to 1, before its turn. The end goes
+   * where that object goes; the line's own place is still what is drawn.
+   */
+  fromId?: string;
+  fromAt?: [number, number];
+  toId?: string;
+  toAt?: [number, number];
 }
 
 export type ConnectorAnchor = "top" | "right" | "bottom" | "left" | "auto";

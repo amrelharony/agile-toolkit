@@ -149,6 +149,8 @@ export function CanvasWorldLayer(props: {
   selectionSet: ReadonlySet<string>;
   pendingConnectorFromId: string | null;
   previewCursor: { x: number; y: number; side?: Side } | null;
+  /** What a line's end being drawn or pulled would stick to: ringed. */
+  stickingTo?: string | null;
   viewportWorld: Rect | null;
   drawing: WhiteboardObject | null;
   editingObjectId: string | null;
@@ -204,6 +206,7 @@ export function CanvasWorldLayer(props: {
     selectionSet,
     pendingConnectorFromId,
     previewCursor,
+    stickingTo,
     viewportWorld,
     drawing,
     editingObjectId,
@@ -314,6 +317,7 @@ export function CanvasWorldLayer(props: {
     : undefined;
   // What it would end on where the pointer is now, ringed too. Not a frame
   // it's pulled across from a dot: let go there, it makes a box inside.
+  const stuckTo = stickingTo ? objects.find((o) => o.id === stickingTo) : undefined;
   const under = connectorSource && previewCursor ? connectorTargetAt(objects, previewCursor) : null;
   const connectorTarget =
     under && under.id !== connectorSource?.id && !(previewCursor?.side && isHoldingFrame(under))
@@ -438,6 +442,7 @@ export function CanvasWorldLayer(props: {
             zoom={camera.zoom}
           />
         )}
+        {stuckTo && <ConnectorEndRing testId="line-end-ring" object={stuckTo} zoom={camera.zoom} />}
         {connectorTarget && (
           <ConnectorEndRing
             testId="connector-target-ring"

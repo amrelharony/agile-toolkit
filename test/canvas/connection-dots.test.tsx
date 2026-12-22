@@ -4,7 +4,7 @@
  * + buttons of a shape, Mod+Arrow, and Tab while typing in one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { diagramShapeFixture, frameFixture, shapeFixture, stickyFixture } from "./object-fixtures";
 import { pointerAt, stubBoardLayout, stubFrames } from "./touch-harness";
 
@@ -207,6 +207,19 @@ describe("connection dots", () => {
 });
 
 describe("a connector let go on nothing", () => {
+  it("can be just an arrow, stuck where it came from", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    pull("right", [320, 300], [[300, 140]]);
+    fireEvent.click(within(menu()!).getByRole("button", { name: "Just an arrow" }));
+    expect(menu()).toBeNull();
+    expect(wires()).toHaveLength(0);
+    const [arrow] = boxes();
+    expect(arrow).toMatchObject({ type: "arrow", x: 200, y: 130, w: 120, h: 170 });
+    expect(arrow).toMatchObject({ fromId: "a", fromAt: [1, 0.5] });
+    expect(state()).toMatchObject({ selection: [arrow.id], editingObjectId: null });
+    expect(board()).toHaveFocus();
+  });
+
   it("asks what it goes to, and makes that, joined and open to type in", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     pull("right", [320, 300], [[300, 140]]);

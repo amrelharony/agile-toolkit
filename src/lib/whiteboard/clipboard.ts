@@ -15,6 +15,7 @@ import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-
 import { isValidObject } from "./object-validator";
 import { translateFlatPoints } from "./freehand";
 import { withAuthor, type ObjectAuthor } from "./object-author";
+import { restickCopy } from "@/lib/whiteboard/stuck-line";
 
 const SCHEMA = "agile-toolkit/canvas-clipboard/v1";
 /** How far a paste or a duplicate lands from its original, each way. */
@@ -334,6 +335,7 @@ function placeCopies(
         options.author
       );
       own(next);
+      restickCopy(next, (id) => idMap.get(id));
       if (next.type === "connector") {
         const mappedFrom = idMap.get(next.fromId);
         const mappedTo = idMap.get(next.toId);
@@ -409,6 +411,7 @@ export function duplicateObjects(
       author
     );
     own(next);
+    restickCopy(next, (id) => idMap.get(id));
     if (next.type === "connector") {
       const mappedFrom = idMap.get(next.fromId) ?? next.fromId;
       const mappedTo = idMap.get(next.toId) ?? next.toId;

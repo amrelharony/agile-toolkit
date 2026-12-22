@@ -96,6 +96,10 @@ const optStrNonEmpty = (v: unknown, cap = MAX_SHORT_LEN): boolean =>
   v === undefined || (typeof v === "string" && v.length > 0 && v.length <= cap);
 
 /** Helper: validate an optional finite-number with optional bounds. */
+/** Absent, or a place on an object's box: across and down it, 0 to 1. */
+const optSpot = (v: unknown): boolean =>
+  v === undefined ||
+  (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number" && n >= 0 && n <= 1));
 const optNum = (v: unknown, min = -MAX_COORD, max = MAX_COORD): boolean =>
   v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= min && v <= max);
 
@@ -487,6 +491,8 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
     case "line":
     case "arrow":
       if (!optStr(r.label, MAX_TITLE_LEN)) return false;
+      if (!optStr(r.fromId, MAX_ID_LEN) || !optStr(r.toId, MAX_ID_LEN)) return false;
+      if (!optSpot(r.fromAt) || !optSpot(r.toAt)) return false;
       break;
     case "table":
       // `rows` is a 2D string grid; require rectangular shape (same

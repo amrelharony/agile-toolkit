@@ -16,6 +16,7 @@ import type { ObjectAuthor } from "@/lib/whiteboard/object-author";
 import { isHiddenFrom } from "@/lib/whiteboard/private-writing";
 import { liveContainerOf } from "./live-board-ids";
 import { withoutLiveChildren } from "./live-boards";
+import { restickCopy } from "@/lib/whiteboard/stuck-line";
 
 /** "Retro copy", then "Retro copy 2": never a name another board has. */
 export function copyName(name: string, taken: readonly string[]): string {
@@ -50,6 +51,7 @@ export function copyOfBoard(
     const o = originals[i];
     const next = { ...copy };
     if (o.frameId) next.frameId = onCopy(o.frameId);
+    restickCopy(next, onCopy);
     if (next.type === "connector" && o.type === "connector") {
       const fromId = onCopy(o.fromId);
       const toId = onCopy(o.toId);

@@ -74,6 +74,8 @@ import { advanceGesture } from "../lib/gesture-step";
 import { COPY_SLOP_PX, makeDragCopies } from "../lib/drag-copies";
 import { DRAG_SLOP_PX, dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
 import { useBoardChromeStore } from "./use-board-chrome-store";
+import { endFields, isLine, stuckEnd } from "@/lib/whiteboard/stuck-line";
+import { STICK_PX, stickAt, stickEndAt } from "../lib/stuck-ends";
 import { BEND_SNAP_PX, bentBy, withBend } from "../lib/connector-bend";
 import { isTouchOrPen, keepsProportions } from "../lib/resize-proportions";
 import {
@@ -151,6 +153,9 @@ function connectorPressStands(cp: ConnectorPress): boolean {
     s.pendingConnectorFromId === (cp.dragging ? cp.fromId : cp.before)
   );
 }
+
+/** Ctrl or Cmd held: a line's end goes where it's put and sticks to nothing. */
+const letsGo = (e: { ctrlKey: boolean; metaKey: boolean }) => e.ctrlKey || e.metaKey;
 
 /** Frames are being presented: the camera stays on the current one. */
 const isPresenting = () => useCanvasStore.getState().presentationFrameIndex !== null;
@@ -544,6 +549,7 @@ export function useCanvasPointerMachine(params: {
     clientY: number;
     gridFlip: boolean;
     shiftKey: boolean;
+    free: boolean;
   } | null>(null);
   const getEdgePanRectRef = useRef(getEdgePanRect);
   // What can be seen of the page: on the page layout the board runs on
@@ -1224,7 +1230,19 @@ export function useCanvasPointerMachine(params: {
       const create = () => ({ boardId, z: claimNextZ(topZRef), author: canvasAuthor() });
       const styles = selectToolStyles(useCanvasStore.getState());
       if (tool === "line" || tool === "arrow") {
-        setDrawing(makeLine(create(), tool, world, styles.line));
+        const from = letsGo(e)
+          ? null
+          : stickAt(
+              (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+                (o) => o.boardId === boardId
+              ),
+              world,
+              STICK_PX / useCanvasStore.getState().camera.zoom
+            );
+        setDrawing({
+          ...makeLine(create(), tool, from?.point ?? world, styles.line),
+          ...(from ? endFields("start", from) : {}),
+        });
         viewportRef.current?.setPointerCapture(e.pointerId);
         return;
       }
@@ -1499,7 +1517,9 @@ export function useCanvasPointerMachine(params: {
       world: { x: number; y: number },
       // Shift held: a corner keeps the union's proportions.
       shiftKey: boolean,
-      byId: ReadonlyMap<string, WhiteboardObject>
+      byId: ReadonlyMap<string, WhiteboardObject>,
+      // Ctrl or Cmd held: a line's end sticks to nothing.
+      free = false
     ) => {
       const dx = world.x - resize.startWorld.x;
       const dy = world.y - resize.startWorld.y;
@@ -1523,17 +1543,24 @@ export function useCanvasPointerMachine(params: {
         // From where it was as pressed, so it doesn't jump to the pointer.
         const from = lineEndAt(resize.initialRect, resize.lineEnd);
         const to = { x: from.x + dx, y: from.y + dy };
-        const { snapToGrid: grid } = useCanvasStore.getState();
+        const { snapToGrid: grid, camera: cam } = useCanvasStore.getState();
+        if (!isLine(line)) return;
+        const other = resize.lineEnd === "start" ? "end" : "start";
+        const onto =
+          shiftKey || free
+            ? null
+            : stickEndAt(Array.from(byId.values()), to, STICK_PX / cam.zoom, stuckEnd(line, other));
         const next = withLineEnd(
           resize.initialRect,
           resize.lineEnd,
-          grid && !shiftKey ? snapToGridFn(to) : to,
+          onto?.point ?? (grid && !shiftKey ? snapToGridFn(to) : to),
           shiftKey
         );
         if (!next) return;
         upsert({
           ...line,
           ...next,
+          ...endFields(resize.lineEnd, onto),
           version: line.version + 1,
           updatedAt: new Date().toISOString(),
         } as WhiteboardObject);
@@ -1658,6 +1685,7 @@ export function useCanvasPointerMachine(params: {
         clientY: e.clientY,
         gridFlip,
         shiftKey: e.shiftKey,
+        free: letsGo(e),
       };
       edgePan.track(e.clientX, e.clientY);
     },
@@ -1690,7 +1718,7 @@ export function useCanvasPointerMachine(params: {
       );
       if (pulling) setPreviewCursor({ ...world, side: cp.dot?.side });
       else if (s.drag) applyDrag(s.drag, world, at.gridFlip, byId);
-      else if (s.resize) applyResize(s.resize, world, at.shiftKey, byId);
+      else if (s.resize) applyResize(s.resize, world, at.shiftKey, byId, at.free);
     },
     [viewportRectRef, setCamera, stopEdgePan, applyDrag, applyResize, setPreviewCursor]
   );
@@ -1851,10 +1879,15 @@ export function useCanvasPointerMachine(params: {
           return;
         }
         if (drawing.type === "line" || drawing.type === "arrow") {
-          const dx = world.x - drawing.x;
-          const dy = world.y - drawing.y;
+          const onto =
+            e.shiftKey || letsGo(e)
+              ? null
+              : stickEndAt(objects, world, STICK_PX / camera.zoom, stuckEnd(drawing, "start"));
+          const at = onto?.point ?? world;
+          const dx = at.x - drawing.x;
+          const dy = at.y - drawing.y;
           const to = e.shiftKey ? straightened(dx, dy) : { x: dx, y: dy };
-          setDrawing({ ...drawing, w: to.x, h: to.y });
+          setDrawing({ ...drawing, w: to.x, h: to.y, ...endFields("end", onto) });
         } else if (drawing.type === "freehand" && straightenHold.isStraight()) {
           // Pulled straight: its end follows the pointer.
           setDrawing(straightStroke(drawing, world));
@@ -2042,7 +2075,7 @@ export function useCanvasPointerMachine(params: {
       // ─── Resize in progress ──────────────────────────────────────────
       if (resize) {
         if (!advanceGesture(resize.step, e.clientX, e.clientY)) return;
-        applyResize(resize, world, e.shiftKey, objectsById);
+        applyResize(resize, world, e.shiftKey, objectsById, letsGo(e));
         trackEdgePan(e, e.metaKey || e.ctrlKey);
         return;
       }

@@ -242,9 +242,11 @@ const PRESSES_OBJECTS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
  * the Laser's always go over (they stay armed): they never select, move or
  * open what they cross. So do the Pen's and the Highlighter's, which stay
  * armed with every pointer: a stroke starts on a sticky's text or on the
- * stroke before it as well as on bare board.
+ * stroke before it as well as on bare board. And a line or an arrow goes
+ * from one object to another, sticking to both (lib/stuck-ends).
  */
 export function drawsOverObjects(use: ToolUse): boolean {
+  if (use.tool === "line" || use.tool === "arrow") return true;
   return placesOnBoard(use.tool) && toolStaysArmed(use);
 }
 

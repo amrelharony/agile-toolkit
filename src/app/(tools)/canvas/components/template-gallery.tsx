@@ -37,6 +37,7 @@ import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { BoardDialogFrame } from "./board-dialog-frame";
 import { TemplateThumbnail } from "./template-thumbnail";
+import { restickCopy } from "@/lib/whiteboard/stuck-line";
 
 interface Props {
   boardId: string;
@@ -128,6 +129,7 @@ function savedTemplateObjects(
         author: ctx.author,
         now: ctx.now,
       });
+      restickCopy(next, (id) => remap[id]);
       // Remap connector endpoints so they continue to land on the
       // cloned objects rather than the original ids.
       if (next.type === "connector") {

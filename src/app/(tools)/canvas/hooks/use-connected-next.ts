@@ -17,12 +17,15 @@ import { readBoardSafeRect } from "../lib/board-safe-rect";
 import { canvasAuthor } from "../lib/canvas-author";
 import {
   makeConnector,
+  makeLine,
   makeShape,
   makeSticky,
   makeWidget,
   type CreateContext,
 } from "../lib/create-object";
 import { withFrameId } from "../lib/frame-membership";
+import { holdsEnds, sideSpot, spotPoint } from "../lib/stuck-ends";
+import { endFields } from "@/lib/whiteboard/stuck-line";
 import { shapeSize } from "../lib/more-shapes";
 import {
   droppedShapeRect,
@@ -36,7 +39,7 @@ import {
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
 /** What a connector let go on bare board can be given to go to. */
-export type DropKind = ShapeKindId | "sticky" | "same";
+export type DropKind = ShapeKindId | "sticky" | "same" | "arrow";
 
 export interface ConnectedNext {
   /**
@@ -47,7 +50,8 @@ export interface ConnectedNext {
   next: (id: string, side: Side, text?: string) => boolean;
   /**
    * A new box where a connector pulled from `side` of `fromId` was let go,
-   * joined to it. "same": like `fromId`.
+   * joined to it. "same": like `fromId`. "arrow": no box, an arrow from
+   * that side to there.
    */
   place: (fromId: string, side: Side, at: Vec2, kind: DropKind) => boolean;
 }
@@ -194,12 +198,28 @@ export function useConnectedNext(params: {
       if (readOnly) return false;
       const src = onBoard().find((o) => o.id === fromId);
       if (!src) return false;
+      const styles = selectToolStyles(useCanvasStore.getState());
+      if (kind === "arrow") {
+        const from = spotPoint(src, sideSpot[side]);
+        const ctx = { boardId, z: claimZRange(topZRef, 1), author: canvasAuthor() };
+        const arrow = {
+          ...makeLine(ctx, "arrow", from, styles.line),
+          w: at.x - from.x,
+          h: at.y - from.y,
+          ...(holdsEnds(src) ? endFields("start", { id: src.id, at: sideSpot[side] }) : {}),
+        };
+        pushSnapshot();
+        upsertMany([withFrameId(arrow, onBoard())]);
+        log(CANVAS_ACTIONS.OBJECT_ADDED, { id: arrow.id, type: arrow.type });
+        logActivity("added", "Created arrow");
+        setSelection([arrow.id]);
+        return true;
+      }
       const ends = { fromAnchor: side, toAnchor: "auto" as const };
       const drop = (s: { w: number; h: number }) => droppedShapeRect(src, at, s);
       if (kind === "same" && isFlowBox(src)) {
         return add(src, ends, (ctx) => boxLike(ctx, src, drop(src)));
       }
-      const styles = selectToolStyles(useCanvasStore.getState());
       if (kind === "sticky") {
         return add(src, ends, (ctx) =>
           makeSticky(ctx, drop(stickySize(styles.sticky)), { style: styles.sticky })
@@ -214,7 +234,18 @@ export function useConnectedNext(params: {
           : box;
       });
     },
-    [readOnly, onBoard, add]
+    [
+      readOnly,
+      onBoard,
+      add,
+      boardId,
+      topZRef,
+      pushSnapshot,
+      upsertMany,
+      log,
+      logActivity,
+      setSelection,
+    ]
   );
 
   return useMemo(() => ({ next, place }), [next, place]);

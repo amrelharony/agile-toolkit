@@ -1,11 +1,12 @@
 import type { Rect, Vec2 } from "@/lib/geometry/bbox";
+import type { LineEnd } from "@/lib/whiteboard/stuck-line";
 
 /**
  * A line or an arrow as its two ends. It is saved as where it starts and
  * the signed way to where it ends (x, y, w, h), so its box alone doesn't
  * say which corner it starts from.
  */
-export type LineEnd = "start" | "end";
+export type { LineEnd } from "@/lib/whiteboard/stuck-line";
 
 export const LINE_ENDS: readonly LineEnd[] = ["start", "end"];
 

@@ -60,13 +60,16 @@ const liveObjects = () => useWorkspaceStore.getState().whiteboardObjects ?? [];
 /**
  * What a drag, resize or rotate changes: place, size, rotation, and the z
  * a dragged frame takes under what it carries; and, by type, a freehand
- * stroke's points and a connector's bend (the rest of a connector follows
- * the objects it joins).
+ * stroke's points, what a line's ends are stuck to and a connector's bend
+ * (the rest of a connector follows the objects it joins).
  */
 const GEOMETRY = ["x", "y", "w", "h", "z", "rotation"] as const;
+const STUCK_FIELDS = ["fromId", "fromAt", "toId", "toAt"] as const;
 const OWN_GEOMETRY: Partial<Record<WhiteboardObject["type"], readonly string[]>> = {
   freehand: ["points"],
   connector: ["bend"],
+  line: STUCK_FIELDS,
+  arrow: STUCK_FIELDS,
 };
 const geometryKeys = (o: WhiteboardObject): readonly string[] => [
   ...GEOMETRY,

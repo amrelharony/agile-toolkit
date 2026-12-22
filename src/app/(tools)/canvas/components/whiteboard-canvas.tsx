@@ -219,6 +219,8 @@ import { startCommentThread } from "../lib/comment-drafts";
 import { selectionFrame } from "../lib/selection-box";
 import type { LineEnd } from "../lib/line-ends";
 import { bendCursor, connectorPath } from "../lib/connector-bend";
+import { withStuckEnds } from "../lib/stuck-ends";
+import { isLine, stuckEnd } from "@/lib/whiteboard/stuck-line";
 import { ConnectorBendHandle } from "./connector-bend-handle";
 import { LineEndHandles } from "./line-end-handles";
 import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
@@ -387,8 +389,19 @@ export function WhiteboardCanvas({
     () => (allObjects ?? []).filter((o) => o.boardId === boardId),
     [allObjects, boardId]
   );
-  const upsert = useWorkspaceStore((s) => s.upsertWhiteboardObject);
-  const upsertMany = useWorkspaceStore((s) => s.upsertWhiteboardObjects);
+  // Every write takes along the lines stuck to what it moves
+  // (lib/stuck-ends), in one change and so in one undo step.
+  const writeMany = useWorkspaceStore((s) => s.upsertWhiteboardObjects);
+  const upsertMany = useCallback(
+    (updates: WhiteboardObject[]) => {
+      const board = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+        (o) => o.boardId === boardId
+      );
+      writeMany(withStuckEnds(updates, board));
+    },
+    [writeMany, boardId]
+  );
+  const upsert = useCallback((o: WhiteboardObject) => upsertMany([o]), [upsertMany]);
   const removeMany = useWorkspaceStore((s) => s.removeWhiteboardObjects);
   const upsertCommentThread = useWorkspaceStore((s) => s.upsertWhiteboardCommentThread);
   const appendActivity = useWorkspaceStore((s) => s.appendWhiteboardActivity);
@@ -967,6 +980,14 @@ export function WhiteboardCanvas({
   const onlySelected = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
   const lineSelected =
     onlySelected?.type === "line" || onlySelected?.type === "arrow" ? onlySelected : null;
+  // What the end being drawn or pulled would stick to, let go now.
+  const stickingTo = drawing
+    ? isLine(drawing)
+      ? (drawing.toId ?? null)
+      : null
+    : resize?.lineEnd && lineSelected
+      ? (stuckEnd(lineSelected, resize.lineEnd)?.id ?? null)
+      : null;
   // Its own handle, halfway along, bends it.
   const bendable =
     onlySelected?.type === "connector" &&
@@ -3397,6 +3418,7 @@ export function WhiteboardCanvas({
         previewCursor={connectorDrop ? connectorDropCursor(connectorDrop) : previewCursor}
         viewportWorld={viewportWorld}
         drawing={drawing}
+        stickingTo={stickingTo}
         editingObjectId={editingObjectId}
         tagFilter={tagFilter}
         tagFilterSet={tagFilterSet}
@@ -3533,6 +3555,8 @@ export function WhiteboardCanvas({
           onPick={(kind) => {
             setConnectorDrop(null);
             connected.place(connectorDrop.fromId, connectorDrop.side, connectorDrop.world, kind);
+            // An arrow has no words to type: the board keeps the keys.
+            if (kind === "arrow") viewportRef.current?.focus({ preventScroll: true });
           }}
           onClose={() => {
             setConnectorDrop(null);

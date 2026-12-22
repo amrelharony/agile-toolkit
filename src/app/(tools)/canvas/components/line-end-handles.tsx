@@ -3,6 +3,7 @@
 import { memo } from "react";
 import type { Camera, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardLine } from "@/lib/stores/workspace-types";
+import { stuckEnd } from "@/lib/whiteboard/stuck-line";
 import { BOARD_Z } from "../lib/layers";
 import { HANDLE_DOT_COARSE, HANDLE_HIT_COARSE } from "../lib/handle-subset";
 import { LINE_ENDS, lineEndAt, type LineEnd } from "../lib/line-ends";
@@ -17,7 +18,8 @@ const MIDDLE_COARSE = 24;
  * A selected line's or arrow's handles: one at each end, which moves that
  * end and leaves the other where it is. A line had the eight of a box and
  * a rotation knob, none of them on the line; turning it did nothing, and
- * a level one couldn't be tilted.
+ * a level one couldn't be tilted. One that is stuck to an object is
+ * filled (lib/stuck-ends).
  *
  * Tab reaches each end, and the arrow keys move it (Shift for 10 px).
  */
@@ -96,7 +98,8 @@ function LineEndHandlesImpl({
                 width: dot,
                 height: dot,
                 transform: `translate(${-push.x}px, ${-push.y}px)`,
-                background: "#0b0f17",
+                // Filled where it's stuck to something.
+                background: stuckEnd(line, end) ? "var(--accent)" : "#0b0f17",
                 border: "1.5px solid var(--accent)",
                 borderRadius: "50%",
                 pointerEvents: "none",

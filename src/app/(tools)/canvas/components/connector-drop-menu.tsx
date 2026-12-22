@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import { Copy, StickyNote } from "lucide-react";
+import { ArrowRight, Copy, StickyNote } from "lucide-react";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import {
@@ -23,7 +23,8 @@ const TILE =
 
 /**
  * What a connector let go on bare board goes to: one like its source
- * first, the usual shapes, and a sticky. A pick puts it there, joined;
+ * first, the usual shapes, a sticky, or nothing: just an arrow to there.
+ * A pick puts it there, joined;
  * Escape or a press elsewhere leaves nothing behind.
  */
 export function ConnectorDropMenu({
@@ -119,6 +120,15 @@ export function ConnectorDropMenu({
             <StickyNote className="h-5 w-5" aria-hidden="true" />
           </button>
         )}
+        <button
+          type="button"
+          className={TILE}
+          aria-label="Just an arrow"
+          title="Just an arrow to here"
+          onClick={() => onPick("arrow")}
+        >
+          <ArrowRight className="h-5 w-5" aria-hidden="true" />
+        </button>
       </PopoverContent>
     </Popover>
   );
