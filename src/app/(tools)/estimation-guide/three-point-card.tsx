@@ -22,6 +22,7 @@ import {
   numericCards,
   threePoint,
   threePointNote,
+  threePointWorking,
   validateThreePoint,
   type ThreePointDraft,
   type ThreePointField,
@@ -135,6 +136,11 @@ export function ThreePointCard({ scale }: { scale: EstimationScale }) {
               </>
             )}
           </p>
+          {checked.ok && result && (
+            <p data-testid="three-point-how" className="text-xs text-sub">
+              {threePointWorking(checked.values, card !== null && !pastDeck)}
+            </p>
+          )}
         </div>
       )}
     </section>
