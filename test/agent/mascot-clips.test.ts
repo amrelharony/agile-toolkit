@@ -77,6 +77,13 @@ describe("the clips", () => {
   });
 
   it.each([
+    "gyro-turn-left",
+    "gyro-turn-right",
+    "gyro-sweep-left",
+    "gyro-sweep-right",
+    "gyro-pitch-forward",
+    "gyro-pitch-back",
+    "gyro-twist",
     "wink",
     "hairTidy",
     "fingersWave",

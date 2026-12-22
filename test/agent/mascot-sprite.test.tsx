@@ -450,6 +450,40 @@ describe("<MascotSprite /> with the packs", () => {
     return { ...utils, images };
   }
 
+  it("plays the illustrated sweep only after opting in, yielding to scrolling", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("pointer: coarse"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    vi.stubGlobal("DeviceMotionEvent", class {});
+    const { container, images } = mountLoaded();
+    const sweep = () => {
+      for (let i = 0; i < 13; i++) {
+        window.dispatchEvent(
+          Object.assign(new Event("devicemotion"), {
+            rotationRate: { alpha: 0, beta: 0, gamma: -90 },
+          })
+        );
+        vi.advanceTimersByTime(22);
+      }
+    };
+    act(sweep);
+    expect(container.querySelector("[data-amr-gyro]")).toBeNull();
+    const first = images.length;
+    act(() => useMascotStore.getState().setFeelPhone(true));
+    act(() => images.slice(first).forEach((i) => i.onload?.()));
+    act(sweep);
+    expect(shotOf(container)).toBe("clip:gyro-sweep-left");
+    expect(container.querySelector('[data-amr-gyro="sweep-left"]')).not.toBeNull();
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+      vi.advanceTimersByTime(85);
+    });
+    expect(container.querySelector("[data-amr-gyro]")).toBeNull();
+  });
+
   it("fetches the core packs once the page is idle", () => {
     const { images } = mountLoaded();
     const srcs = images.slice(1).map((i) => i.src);

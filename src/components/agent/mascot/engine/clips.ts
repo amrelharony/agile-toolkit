@@ -174,8 +174,95 @@ function pat(side: "Left" | "Right") {
   );
 }
 
+// The glance leads the hand and the weight transfer. Both shoe contacts stay
+// on the registered baseline, with no walking speed or movement of the target.
+function turn(side: "left" | "right") {
+  const left = side === "left";
+  const foot = left ? "l" : "r";
+  return clip(
+    `gyro-turn-${side}`,
+    "waiting",
+    [
+      s(left ? "base:10:2" : "base:9:6", 150),
+      s("stroll.turn", 115),
+      s(`stroll.${foot}-2`, 135),
+      s(`stroll.${foot}-3`, 220),
+      s(`stroll.${foot}-2`, 135),
+      s("lifted.recover", 245),
+      s("stroll.turn", 150),
+      s("base:6:5", 190),
+    ],
+    { still: "stroll.turn" }
+  );
+}
+
+function sweep(side: "left" | "right") {
+  const left = side === "left";
+  const hand = left ? "point.l" : "point.r";
+  return clip(
+    `gyro-sweep-${side}`,
+    "waiting",
+    [
+      s(left ? "base:10:3" : "base:9:5", 145),
+      s(left ? "base:10:4" : "base:9:4", 190),
+      s(hand, 355),
+      s(left ? "point.ul" : "point.ur", 235),
+      s(left ? "base:10:5" : "base:9:3", 175),
+      s("base:0:4", 90),
+      s("base:0:1", 190),
+    ],
+    { still: hand }
+  );
+}
+
 /** The reactions drawn for the interactive pet. The rest play live-sheet rows. */
 export const ACT_CLIPS = {
+  "gyro-turn-left": turn("left"),
+  "gyro-turn-right": turn("right"),
+  "gyro-sweep-left": sweep("left"),
+  "gyro-sweep-right": sweep("right"),
+  "gyro-pitch-forward": clip(
+    "gyro-pitch-forward",
+    "review",
+    [
+      s("base:6:2", 135),
+      s("base:10:0", 205),
+      s("lifted.tidy", 235),
+      s("social.bow", 340),
+      s("base:8:2", 175),
+      s("base:6:3", 210),
+      s("base:6:5", 140),
+    ],
+    { still: "social.bow" }
+  ),
+  "gyro-pitch-back": clip(
+    "gyro-pitch-back",
+    "waiting",
+    [
+      s("base:6:3", 150),
+      s("base:10:7", 145),
+      s("base:9:0", 225),
+      s("point.u", 360),
+      s("base:9:0", 175),
+      s("base:0:4", 90),
+      s("base:0:1", 205),
+    ],
+    { still: "point.u" }
+  ),
+  "gyro-twist": clip(
+    "gyro-twist",
+    "waiting",
+    [
+      s("face.surprised", 165),
+      s("lifted.recover", 175),
+      s("lifted.land", 255),
+      s("lifted.recover", 205),
+      s("balance.steady", 340),
+      s("face.happy", 190),
+      s("base:0:1", 165),
+    ],
+    { still: "balance.steady" }
+  ),
   // The asymmetric lid is registered to base:0:0 by MascotInk.
   wink: clip(
     "wink",

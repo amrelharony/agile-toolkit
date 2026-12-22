@@ -20,7 +20,8 @@
  * The maths is pure and exported for tests; installMotionSenses wires it up.
  */
 
-import type { MascotHold, MascotReaction } from "@/lib/agent/mascot/store";
+import type { GyroReaction, MascotHold, MascotReaction } from "@/lib/agent/mascot/store";
+import { createGyro } from "./gyro";
 
 const DEG = 180 / Math.PI;
 
@@ -125,6 +126,8 @@ export function createTilt() {
 
 /** The phone's pose as the sprite reads it, tick by tick. */
 export interface MotionFrame {
+  /** Only the most recent filtered angular velocity, for the leading glance. */
+  gyro?: { x: number; y: number; z: number; at: number };
   /** Readings are arriving. */
   live: boolean;
   /** Sideways tilt against how the phone is usually held (degrees, right side down is +). */
@@ -403,7 +406,8 @@ export function canFeelPhone(): boolean {
   if (typeof window === "undefined") return false;
   return (
     window.isSecureContext !== false &&
-    typeof window.DeviceOrientationEvent === "function" &&
+    (typeof window.DeviceOrientationEvent === "function" ||
+      typeof window.DeviceMotionEvent === "function") &&
     window.matchMedia?.("(pointer: coarse)").matches === true
   );
 }
@@ -435,6 +439,8 @@ export function feelsPhone(choice: boolean | null): boolean {
 }
 
 export interface MotionHooks {
+  /** Chat, direct touches, tool work and scrolling always have priority. */
+  gyroBusy?(): boolean;
   hold(h: MascotHold, on: boolean): void;
   act(r: MascotReaction): void;
   /** Cut in now: a shake shouldn't wait behind a queued reaction. */
@@ -453,7 +459,16 @@ export function installMotionSenses(hooks: MotionHooks): () => void {
   const shake = createShake();
   const bump = createBump();
   const fall = createFreeFall();
-  const twist = createTwist();
+  const gyro = createGyro();
+  let lastGyro = -Infinity;
+  let hiddenFace = false;
+  let blockUntil = -Infinity;
+  const pauseGyro = () => {
+    blockUntil = now() + 560;
+    gyro.reset();
+    if (hooks.frame) delete hooks.frame.gyro;
+  };
+  const onScroll = () => pauseGyro();
   const rest = createRest();
   const faceDown = createLatch(
     (z) => z < -0.75,
@@ -488,7 +503,12 @@ export function installMotionSenses(hooks: MotionHooks): () => void {
     hooks.hold("tipLeft", next === "left");
     hooks.hold("tipRight", next === "right");
     hooks.hold("whoa", next === "whoa");
-    if (next === "level" && was !== "level" && now() - lastSteady > 4000) {
+    if (
+      next === "level" &&
+      was !== "level" &&
+      now() - lastGyro > 2250 &&
+      now() - lastSteady > 4000
+    ) {
       lastSteady = now();
       hooks.act("steady");
     }
@@ -522,6 +542,7 @@ export function installMotionSenses(hooks: MotionHooks): () => void {
     if (!hanging) show(tilt.update(roll, t));
 
     // Face down he can't be seen; turned back over, there you are.
+    hiddenFace = up.z < -0.62;
     if (faceDown.update(up.z, t) === "out" && every("peek", 8000)) hooks.playNow("peekFound");
 
     // Laid flat and left alone he rests sooner; picked up, he looks about.
@@ -579,19 +600,49 @@ export function installMotionSenses(hooks: MotionHooks): () => void {
       }
     }
 
-    // Twisted like a wheel: round he goes.
-    const spin = e.rotationRate?.alpha;
-    if (typeof spin === "number" && twist.sample(spin, t) && !flying && every("spin", 5000)) {
-      hooks.playNow("spin");
+    // A rotation is one action. Never replay the old full spin in addition
+    // to a turn. With no rate readings, ordinary tilt still works by itself.
+    if (!e.rotationRate) return;
+    if (
+      flying ||
+      hanging ||
+      hiddenFace ||
+      t < blockUntil ||
+      t - lastJolt < 1300 ||
+      t - lastTurn < 650 ||
+      t - lastGyro < 2600 ||
+      document.hidden ||
+      hooks.gyroBusy?.()
+    ) {
+      gyro.reset();
+      if (hooks.frame) delete hooks.frame.gyro;
+      return;
+    }
+    const stamp = hooks.now?.() ?? performance.now();
+    const motion = gyro.sample(
+      e.rotationRate,
+      stamp,
+      screenAngleFor(window.screen?.orientation, window.orientation)
+    );
+    if (hooks.frame && gyro.active(stamp)) {
+      const vector = (hooks.frame.gyro ??= { x: 0, y: 0, z: 0, at: 0 });
+      Object.assign(vector, gyro.vector, { at: t });
+    }
+    if (motion) {
+      lastGyro = t;
+      hooks.playNow(`gyro-${motion}` as GyroReaction);
     }
   };
   let lastTurn = -Infinity;
   const onTurn = () => {
+    pauseGyro();
     if (now() - lastTurn < 5000) return;
     lastTurn = now();
-    hooks.act("lookAround");
+    if (lastTurn - lastGyro > 2200 && !hooks.gyroBusy?.()) hooks.act("lookAround");
   };
 
+  window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+  window.addEventListener("pointerdown", pauseGyro, { passive: true });
   window.addEventListener("deviceorientation", onOrientation);
   window.addEventListener("devicemotion", onMotion);
   const so = typeof screen !== "undefined" ? screen.orientation : undefined;
@@ -599,6 +650,9 @@ export function installMotionSenses(hooks: MotionHooks): () => void {
   else window.addEventListener("orientationchange", onTurn);
 
   return () => {
+    pauseGyro();
+    window.removeEventListener("scroll", onScroll, true);
+    window.removeEventListener("pointerdown", pauseGyro);
     window.removeEventListener("deviceorientation", onOrientation);
     window.removeEventListener("devicemotion", onMotion);
     if (so?.removeEventListener) so.removeEventListener("change", onTurn);

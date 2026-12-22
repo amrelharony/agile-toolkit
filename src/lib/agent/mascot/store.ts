@@ -2,6 +2,12 @@
 
 import { create } from "zustand";
 
+export type GyroReaction =
+  | `gyro-${"turn" | "sweep"}-${"left" | "right"}`
+  | "gyro-pitch-forward"
+  | "gyro-pitch-back"
+  | "gyro-twist";
+
 /**
  * Imperative control surface for Amr, the site's mascot.
  *
@@ -67,6 +73,7 @@ export type MascotReaction =
   | "concerned"
   | "lookAround"
   // Balance
+  | GyroReaction
   | "dizzy"
   | "steady"
   // Page moments

@@ -48,7 +48,94 @@ const accents: Partial<Record<string, Accent>> = {
   bow: { glyph: "heart", x: 143, y: 49, step: 1 },
 };
 
+// Draw the moving object and its hinge on separate layers. Their clocks start
+// when the registered clip is visible, including after a slow pack download.
+function GyroInk({ gesture }: { gesture: string }) {
+  const turn = gesture.startsWith("turn-");
+  const sweep = gesture.startsWith("sweep-");
+  const right = gesture.endsWith("-right");
+  const mint = "#72dac0",
+    gold = "#ffc454",
+    cream = "#fff2cc",
+    ink = "#22222b";
+  return (
+    <svg
+      className={styles.ink}
+      data-amr-gyro={gesture}
+      viewBox="0 0 192 208"
+      aria-hidden="true"
+      fill={mint}
+      stroke={ink}
+      strokeWidth="2.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <g transform={right ? "translate(192 0) scale(-1 1)" : undefined}>
+        {turn ? (
+          // A rolling ball follows his leading shoe. Its panels turn while
+          // its floor shadow stays flat and the planted foot stays still.
+          <g className={styles.roll}>
+            <ellipse cy="14" rx="13" ry="2" stroke="none" fill={ink} opacity=".23" />
+            <g className={styles.panels}>
+              <circle r="13" fill={gold} />
+              <path d="M-12 -5 Q-1 -4 3 -12 Q8 -5 11 7 Q-1 3 -5 12 Q-10 8 -12 -5Z" />
+              <path d="M-4 -3 Q0 -8 5 -3 L2 4 L-4 3Z" fill={cream} strokeWidth="1.5" />
+            </g>
+          </g>
+        ) : sweep ? (
+          // Folded paper glider takes off above the extended index finger.
+          <g className={styles.glider}>
+            <path d="M-19 -5 L17 -13 L10 2 L15 13Z" />
+            <path d="M-19 -5 L16 -1 L5 3 L5 12 L-2 5Z" fill={cream} />
+            <path d="M-19 -5 L15 13 L16 1Z" fill={gold} />
+          </g>
+        ) : gesture === "pitch-forward" ? (
+          // His hand meets his heart and a second, smaller heart rises.
+          <g className={styles.heart}>
+            <path
+              d="M0 15 C-6 10 -24 -3 -13 -13 Q-7 -18 0 -10 Q7 -18 14 -11 C23 -1 6 11 0 15Z"
+              fill="#f37e61"
+            />
+            <path d="M-11 -6 Q-10 -10 -6 -9" fill="none" stroke={cream} strokeWidth="3" />
+            <path
+              d="M14 -14 Q20 -15 21 -23 Q22 -15 28 -14 Q22 -13 21 -5 Q20 -13 14 -14Z"
+              fill={gold}
+              strokeWidth="2"
+            />
+          </g>
+        ) : gesture === "pitch-back" ? (
+          <g className={styles.kite}>
+            <path d="M-4 13 Q-19 11 -17 22 T-32 29" fill="none" />
+            <path d="M-23 14 L-11 21 L-13 13 L-23 21Z" fill={gold} strokeWidth="1.6" />
+            <path d="M-4 14 L-13 -6 L3 -15 L14 -2Z" />
+            <path d="M-4 14 L3 -15 L14 -2Z" fill={gold} />
+            <path d="M-13 -6 L14 -2" strokeWidth="1.7" />
+          </g>
+        ) : (
+          // A pinwheel turns on the spot while he bends both knees.
+          <g className={styles.pinwheel}>
+            <path d="M0 0 L-4 39" fill="none" strokeWidth="5" />
+            <path d="M0 0 L-4 39" stroke={cream} strokeWidth="2" />
+            <g className={styles.blades}>
+              {[0, 90, 180, 270].map((angle) => (
+                <path
+                  key={angle}
+                  transform={`rotate(${angle})`}
+                  d="M0 0 L-17 -14 L-2 -17 Q7 -15 0 0Z"
+                  fill={angle % 180 ? gold : mint}
+                />
+              ))}
+              <circle r="4" fill={cream} />
+            </g>
+          </g>
+        )}
+      </g>
+    </svg>
+  );
+}
+
 export function MascotInk({ clip, src }: { clip: Clip; src: string }) {
+  if (clip.name.startsWith("gyro-")) return <GyroInk gesture={clip.name.slice(5)} />;
   const cue = accents[clip.name];
   if (!cue) return null;
   const { glyph, x, y, mirror, step } = cue;

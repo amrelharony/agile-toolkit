@@ -687,6 +687,45 @@ describe("the phone's pose, at moments", () => {
       );
     };
 
+    const rate = (alpha = 0, beta = 0, gamma = 0) => {
+      for (let i = 0; i < 13; i++) {
+        t += 22;
+        window.dispatchEvent(
+          Object.assign(new Event("devicemotion"), { rotationRate: { alpha, beta, gamma } })
+        );
+      }
+    };
+
+    it.each([
+      [94, 0, 0, "gyro-turn-left"],
+      [-94, 0, 0, "gyro-turn-right"],
+      [0, 0, -94, "gyro-sweep-left"],
+      [0, 0, 94, "gyro-sweep-right"],
+      [0, 94, 0, "gyro-pitch-forward"],
+      [0, -94, 0, "gyro-pitch-back"],
+      [190, 0, 0, "gyro-twist"],
+    ] as const)("uses angular velocity %s %s %s to play %s once", (a, b, g, name) => {
+      rate(a, b, g);
+      rate(a, b, g);
+      expect(acts).toEqual([name]);
+      expect(holds.size).toBe(0);
+    });
+
+    it("ignores jitter and scrolling, then releases motion on opt-out", () => {
+      rate(1, 1, 2);
+      window.dispatchEvent(new Event("scroll"));
+      rate(95);
+      expect(acts).toEqual([]);
+      t += 1100;
+      rate(95);
+      expect(acts).toEqual(["gyro-turn-left"]);
+      dispose();
+      t += 3000;
+      rate(-95);
+      expect(acts).toEqual(["gyro-turn-left"]);
+      expect(frame).toEqual(restingFrame());
+    });
+
     it("keeps the pose for the sprite, without a held pose for a small tilt", () => {
       expect(frame.live).toBe(false);
       turn(0, 0);

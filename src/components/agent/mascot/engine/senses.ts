@@ -47,6 +47,7 @@ export interface SensesOptions {
   want(packs: PackId[]): void;
   /** Where the phone's pose is kept for the sprite's tick (see sensors.ts). */
   motion?: MotionFrame;
+  gyroBusy?: () => boolean;
 }
 
 const INPUTS = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "scroll"] as const;
@@ -139,8 +140,19 @@ export function installSenses(opts: SensesOptions): () => void {
       !opts.reducedMotion && !document.hidden && canFeelPhone() && feelsPhone(mascot().feelPhone);
     if (on && !disposeMotion) {
       // Tips and windmills, being tossed and hanging on, a glad face when it's turned back over.
-      opts.want(["balance", "lifted", "social"]);
+      opts.want(["balance", "lifted", "social", "faces", "point", "stroll"]);
       disposeMotion = installMotionSenses({
+        gyroBusy: () => {
+          const m = mascot();
+          return (
+            chatBusy() ||
+            !!m.drag ||
+            !!m.reactionQueue.length ||
+            !!opts.gyroBusy?.() ||
+            m.holds.some((h) => h !== "tipLeft" && h !== "tipRight" && h !== "whoa") ||
+            !!document.activeElement?.matches("input,textarea,select,[contenteditable=true]")
+          );
+        },
         hold,
         act: (r) => mascot().queueReaction(r),
         playNow: (r) => {

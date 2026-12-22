@@ -525,6 +525,7 @@ export default function MascotSprite({
       attention.see("focus", r.left + r.width / 2, r.top + r.height / 2, performance.now());
     };
     const onScrollLook = () => {
+      if (reaction?.startsWith("gyro-")) endReaction();
       const t = performance.now();
       const y = window.scrollY;
       const dy = y - lastScrollY;
@@ -554,6 +555,19 @@ export default function MascotSprite({
       const store = useMascotStore.getState();
       const talking = store.talking;
       const isOpen = useAgentStore.getState().open;
+      if (
+        reaction?.startsWith("gyro-") &&
+        (isOpen ||
+          talking ||
+          store.drag ||
+          store.feelPhone !== true ||
+          document.hidden ||
+          store.holds.some((h) => h.startsWith("scene:")) ||
+          store.reactionQueue.length)
+      ) {
+        endReaction();
+        pump();
+      }
       const t = now / 1000;
       reactionFx.updateQuirks(t, {
         isOpen,
@@ -584,8 +598,12 @@ export default function MascotSprite({
 
       // The phone's tilt. He leans against it from his feet to stay upright...
       const tilted = motion.live && Date.now() - motion.at < MOTION_STALE_MS;
+      const lead =
+        motion.gyro && Date.now() - motion.gyro.at < 165 && !reaction && !drag && !isOpen
+          ? motion.gyro
+          : null;
       const roll = tilted ? motion.roll : 0;
-      lean.target = drag ? 0 : leanFor(roll);
+      lean.target = drag ? 0 : leanFor(roll + (lead ? lead.z * 4 : 0));
       springAdvance(lean, dt);
       const leaning = Math.abs(lean.value) < 0.05 ? "" : `rotate(${lean.value.toFixed(2)}deg)`;
       if (leaning !== shownLean && leanRef.current) {
@@ -614,7 +632,10 @@ export default function MascotSprite({
       if (now - lastMouseAt > LOOK_HOLD_MS) {
         const seen = attention.target(now);
         let toward =
-          tilted && seen?.source !== "touch" ? tiltLook(motion.roll, motion.pitch) : null;
+          seen?.source === "touch"
+            ? null
+            : ((lead ? tiltLook((lead.x + lead.z * 0.55) * 18, -lead.y * 18) : null) ??
+              (tilted ? tiltLook(motion.roll, motion.pitch) : null));
         if (toward === null && seen) {
           const face = faceAt();
           toward = lookIndex(seen.x - face.x, seen.y - face.y);
@@ -682,6 +703,7 @@ export default function MascotSprite({
         reducedMotion,
         figure: () => containerRef.current,
         want: (packs) => loader.ensure(packs),
+        gyroBusy: () => !!reaction,
         motion,
       });
       whenIdle(() => loader.ensure(CORE_PACKS));

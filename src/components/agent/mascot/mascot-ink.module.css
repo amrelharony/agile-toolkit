@@ -40,6 +40,128 @@
   }
 }
 
+.roll {
+  animation: roll 810ms 115ms ease-in-out both;
+}
+.panels {
+  animation: panels 810ms 115ms ease-out both;
+}
+.glider {
+  animation: fly 1020ms 115ms ease-in-out both;
+}
+.heart {
+  animation: greet 770ms 385ms ease-in-out both;
+}
+.kite {
+  animation: lift 1000ms ease-in-out both;
+}
+.pinwheel {
+  animation: arrive 1110ms 90ms ease-in-out both;
+}
+.blades {
+  animation: spin 1050ms 90ms ease-out both;
+}
+
+@keyframes roll {
+  0% {
+    opacity: 0;
+    transform: translate(42px, 177px) scale(0.5);
+  }
+  32% {
+    opacity: 1;
+    transform: translate(34px, 177px);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(23px, 177px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(14px, 177px) scale(0.75);
+  }
+}
+@keyframes panels {
+  to {
+    transform: rotate(-158deg);
+  }
+}
+@keyframes fly {
+  0% {
+    opacity: 0;
+    transform: translate(48px, 57px) scale(0.5);
+  }
+  32%,
+  40% {
+    opacity: 1;
+    transform: translate(25px, 53px) rotate(8deg) scale(0.9);
+  }
+  56%,
+  80% {
+    opacity: 1;
+    transform: translate(22px, 17px) rotate(29deg) scale(0.84);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(16px, 12px) rotate(16deg) scale(0.6);
+  }
+}
+@keyframes greet {
+  0% {
+    opacity: 0;
+    transform: translate(137px, 117px) scale(0.42);
+  }
+  34% {
+    opacity: 1;
+    transform: translate(142px, 99px) rotate(9deg);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(145px, 91px) rotate(14deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(150px, 77px) rotate(8deg) scale(0.8);
+  }
+}
+@keyframes lift {
+  0% {
+    opacity: 0;
+    transform: translate(34px, 62px) scale(0.5);
+  }
+  34% {
+    opacity: 1;
+    transform: translate(68px, 21px) rotate(-19deg);
+  }
+  67% {
+    opacity: 1;
+    transform: translate(45px, 17px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(82px, 10px) rotate(15deg) scale(0.5);
+  }
+}
+@keyframes arrive {
+  0% {
+    opacity: 0;
+    transform: translate(25px, 112px) scale(0.55);
+  }
+  24%,
+  75% {
+    opacity: 1;
+    transform: translate(26px, 87px);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(26px, 103px) scale(0.73);
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(284deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ink,
   .lid {
