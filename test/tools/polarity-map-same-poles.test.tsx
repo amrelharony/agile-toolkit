@@ -67,6 +67,11 @@ describe("the same label for both poles (T118)", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Enter a right pole label that differs from the left one to create the polarity."
     );
+    // The right pole is the field marked wrong, as a blank one is.
+    const right = screen.getByLabelText("Right pole label");
+    expect(right).toHaveAttribute("aria-invalid", "true");
+    expect(right).toHaveAttribute("aria-describedby", screen.getByRole("alert").id);
+    expect(screen.getByLabelText("Left pole label")).not.toHaveAttribute("aria-invalid");
 
     // A different label creates it, as before.
     fireEvent.change(screen.getByLabelText("Right pole label"), {
