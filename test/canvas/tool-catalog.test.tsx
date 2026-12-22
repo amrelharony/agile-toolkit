@@ -138,10 +138,11 @@ describe("the tool catalog", () => {
 });
 
 describe("resetToolAfterUse", () => {
-  it("puts every tool back on Select with a mouse, as before the catalog, but the modes", () => {
+  it("puts every tool back on Select with a mouse, but the inks and the modes", () => {
     for (const t of TOOL_CATALOG) {
       // The Eraser and the Laser are modes, as Pan is: they stay on.
-      if (isSweepTool(t.id)) continue;
+      // The Pen and the Highlighter stay on: a word is many strokes.
+      if (isSweepTool(t.id) || t.mouseArmed) continue;
       for (const pointerType of [undefined, "mouse"]) {
         const setTool = vi.fn();
         expect(resetToolAfterUse(setTool, { tool: t.id, pointerType })).toBe(true);
@@ -167,16 +168,15 @@ describe("resetToolAfterUse", () => {
         expect(drawsOverObjects({ tool: id, pointerType })).toBe(true);
       }
     }
-    // The Highlighter is a pen: a mouse's stroke goes back to Select, a
-    // finger's keeps it on. But its press goes over objects for every
-    // pointer, a mouse's one-shot too: it's for marking a sticky's text.
-    expect(isSweepTool("highlighter")).toBe(false);
-    for (const pointerType of [undefined, "mouse", "touch", "pen"]) {
-      expect(drawsOverObjects({ tool: "highlighter", pointerType })).toBe(true);
+    // The Pen and the Highlighter stay on for every pointer too, and
+    // their press goes over objects: a sticky's text, the last stroke.
+    for (const id of ["freehand", "highlighter"] as const) {
+      expect(isSweepTool(id)).toBe(false);
+      for (const pointerType of [undefined, "mouse", "touch", "pen"]) {
+        expect(toolStaysArmed({ tool: id, pointerType }, false)).toBe(true);
+        expect(drawsOverObjects({ tool: id, pointerType })).toBe(true);
+      }
     }
-    expect(toolStaysArmed({ tool: "highlighter", pointerType: "mouse" }, false)).toBe(false);
-    // The Pen's mouse press still selects what it's on, as it always did.
-    expect(drawsOverObjects({ tool: "freehand", pointerType: "mouse" })).toBe(false);
   });
 
   it("leaves the drawing tools armed on touch and pen, and puts the rest back", () => {

@@ -47,9 +47,15 @@ export interface ToolDef {
   /**
    * On touch and pen the tool stays armed after a stroke, so a second
    * line or a few pen strokes don't each need the tool picked again
-   * (the drawing tools). With a mouse every tool goes back to Select.
+   * (the drawing tools).
    */
   touchArmed: boolean;
+  /**
+   * With a mouse too: the inks. A word or a sketch is many strokes, and
+   * going back to Select after each one turned the next into a marquee.
+   * Every other tool goes back to Select after a mouse's use.
+   */
+  mouseArmed: boolean;
 }
 
 /** A run of related tools; the rail puts a hairline between groups. */
@@ -64,8 +70,9 @@ const tool = (
   label: string,
   icon: LucideIcon,
   shortcut = "",
-  touchArmed = false
-): ToolDef => ({ id, label, icon, shortcut, touchArmed });
+  touchArmed = false,
+  mouseArmed = false
+): ToolDef => ({ id, label, icon, shortcut, touchArmed, mouseArmed });
 
 /**
  * Tool groups, chunked by purpose so a known tool is quick to find:
@@ -121,8 +128,8 @@ export const TOOL_GROUPS: readonly ToolGroup[] = [
     id: "pen",
     label: "Pen",
     tools: [
-      tool("freehand", "Pen", PenTool, "P", true),
-      tool("highlighter", "Highlighter", Highlighter, "I", true),
+      tool("freehand", "Pen", PenTool, "P", true, true),
+      tool("highlighter", "Highlighter", Highlighter, "I", true, true),
       tool("eraser", "Eraser", Eraser, "E", true),
       tool("laser", "Laser", WandSparkles, "X", true),
     ],
@@ -198,8 +205,9 @@ export { isSweepTool };
  * compact board, a double-click on the rail or Q on the desktop layout.
  * Either layout shows it (the switch, or a lock on the rail's and the
  * dock's tool), so a window resized with it on still says so. With a
- * mouse and nothing kept, every tool goes back to Select, as it always did,
- * but the Eraser and the Laser (isSweepTool), which are modes.
+ * mouse and nothing kept, every tool goes back to Select but the Pen and
+ * the Highlighter (`mouseArmed`), and the Eraser and the Laser
+ * (isSweepTool), which are modes. Esc or V puts any of them away.
  *
  * While a tool stays armed, what it made isn't selected: the selection's
  * handles and bars show only on Select, and a pen's next stroke would
@@ -210,8 +218,9 @@ export function toolStaysArmed(
   keepLocked: boolean = useBoardChromeStore.getState().keepToolLocked
 ): boolean {
   if (keepLocked || isSweepTool(use.tool)) return true;
+  const def = toolDef(use.tool);
   const touchOrPen = use.pointerType === "touch" || use.pointerType === "pen";
-  return touchOrPen && toolDef(use.tool).touchArmed;
+  return touchOrPen ? def.touchArmed : def.mouseArmed;
 }
 
 /** Tools whose press on an object is about that object: picking, panning, a thread on it. */
@@ -230,12 +239,11 @@ const PRESSES_OBJECTS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
  * selecting that. A one-shot tool's press on an object, a mouse's
  * included, still selects the object, as it always did. The Eraser's and
  * the Laser's always go over (they stay armed): they never select, move or
- * open what they cross. So does the Highlighter's, a mouse's one-shot
- * included: it's for marking the text on a sticky, a card or a table row,
- * which its press would otherwise pick up.
+ * open what they cross. So do the Pen's and the Highlighter's, which stay
+ * armed with every pointer: a stroke starts on a sticky's text or on the
+ * stroke before it as well as on bare board.
  */
 export function drawsOverObjects(use: ToolUse): boolean {
-  if (use.tool === "highlighter") return true;
   return placesOnBoard(use.tool) && toolStaysArmed(use);
 }
 

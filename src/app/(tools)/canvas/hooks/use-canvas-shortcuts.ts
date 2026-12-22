@@ -37,6 +37,7 @@ import { objectsFromPaste, pastedCount } from "../lib/paste-objects";
 import {
   isSweepTool,
   releaseToolLock,
+  toolDef,
   toggleToolLock as toggleKeptTool,
 } from "../lib/tool-catalog";
 import { selectToolStyles, useCanvasStore, type CanvasTool } from "../use-canvas-store";
@@ -960,10 +961,11 @@ export function useCanvasShortcuts(params: {
         // A kept tool lets go, back to Select (the desktop layout's lock:
         // Q or a double-click on the rail).
         if (releaseToolLock(useCanvasStore.getState().setTool)) return;
-        // The Eraser and the Laser are modes, not kept tools: Esc puts
-        // them away too, back to Select (a drag of the Eraser's is its own
-        // Esc's: hooks/use-eraser).
-        if (isSweepTool(useCanvasStore.getState().tool)) {
+        // The Pen, the Highlighter, the Eraser and the Laser stay on by
+        // themselves, not kept: Esc puts them away too, back to Select (a
+        // drag of the Eraser's is its own Esc's: hooks/use-eraser).
+        const { tool: armed } = useCanvasStore.getState();
+        if (isSweepTool(armed) || toolDef(armed).mouseArmed) {
           useCanvasStore.getState().setTool("select");
           return;
         }
