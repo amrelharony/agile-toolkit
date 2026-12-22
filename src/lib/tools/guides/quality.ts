@@ -449,14 +449,15 @@ export const GUIDES: ToolGuide[] = [
       "Working toward a WCAG AA target or a legal accessibility requirement.",
     ],
     steps: [
-      "Under Log a11y issue, enter the Component, the WCAG criterion (e.g. 1.4.3 for contrast), the Severity and a description with repro steps, then click Add issue.",
+      "Under Log a11y issue, enter the Component, the WCAG criterion (e.g. 1.4.3 for contrast; its name and level appear below), the Severity and a description with repro steps, then click Add issue.",
       "Log one issue per failure per component, so each fix can be tracked on its own.",
       "Set the status to In Progress when work starts and Resolved once the fix is checked.",
-      "Use Per-component coverage to find the components with the worst open issues. Fix shared components first.",
+      "Use Open issues by component to find the components with the worst open issues. Fix shared components first.",
       "Check Open issues over time (by severity) weekly, and re-test fixes with a keyboard and a screen reader.",
     ],
     tips: [
       "Automated scanners catch only some problems. Test with a keyboard and a screen reader too.",
+      "Level AA needs every A and AA criterion met, so one minor issue there still misses it.",
       "Fixing a shared component fixes every page that uses it.",
       "Add an accessibility check to your Definition of Done Builder so new issues stop appearing.",
     ],

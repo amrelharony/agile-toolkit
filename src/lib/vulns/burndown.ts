@@ -22,24 +22,18 @@
 
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { plural } from "@/lib/charts/chart-text";
-import { addDays, dayNumber } from "@/lib/flow/days";
+import { dayNumber } from "@/lib/flow/days";
+import * as backlog from "@/lib/analytics/backlog";
+import { ageDays, isResolved, recentFlowText } from "@/lib/analytics/backlog";
+import type { FixTime, RecentFlow } from "@/lib/analytics/backlog";
 import type { VulnSeverity, Vulnerability } from "@/lib/stores/workspace-types";
 
-/** Status, not the date, says a vulnerability is closed: a reopened one may keep an old date. */
-export const isResolved = (v: Pick<Vulnerability, "status">): boolean => v.status === "resolved";
+export { RECENT_DAYS, ageDays, isResolved } from "@/lib/analytics/backlog";
+export type { FixTime, RecentFlow } from "@/lib/analytics/backlog";
 
 /** Waiting for a fix: neither resolved nor accepted. */
 export const isActive = (v: Pick<Vulnerability, "status">): boolean =>
   v.status === "open" || v.status === "in_progress";
-
-type Dated = Pick<Vulnerability, "status" | "openedAt" | "resolvedAt">;
-
-/** Days from the day found to the fix, or to today. 0 when a date can't be read. */
-export function ageDays(v: Dated, today: string): number {
-  const from = dayNumber(v.openedAt);
-  const to = dayNumber(isResolved(v) && v.resolvedAt ? v.resolvedAt : today);
-  return from === null || to === null ? 0 : Math.max(0, to - from);
-}
 
 /** Waiting for a fix past its deadline. */
 export const isOverdue = (v: Vulnerability, today: string): boolean =>
@@ -87,35 +81,11 @@ export function byUrgency(today: string): (a: Vulnerability, b: Vulnerability) =
   };
 }
 
-export interface FixTime {
-  /** Vulnerabilities read (accepted ones left out), and how many of them are fixed. */
-  read: number;
-  fixed: number;
-  /** Half are fixed within this many days; null below 5 read, or while over half may still be open. */
-  medianDays: number | null;
-}
+const counted = (vulns: readonly Vulnerability[]) => vulns.filter((v) => v.status !== "accepted");
 
-export function fixTime(vulns: readonly Vulnerability[], today: string): FixTime {
-  const times = vulns
-    .filter((v) => v.status !== "accepted" && dayNumber(v.openedAt) !== null)
-    .map((v) => ({ days: ageDays(v, today), fixed: isResolved(v) }))
-    .sort((a, b) => a.days - b.days);
-  const fixed = times.filter((t) => t.fixed).length;
-  let medianDays: number | null = null;
-  if (enoughData(times.length, "distribution")) {
-    let open = 1;
-    for (let i = 0; i < times.length && medianDays === null; ) {
-      const day = times[i].days;
-      const atRisk = times.length - i;
-      let fixes = 0;
-      while (i < times.length && times[i].days === day) if (times[i++].fixed) fixes++;
-      open *= 1 - fixes / atRisk;
-      // A hair of slack: 1/2 reached through thirds and quarters is still half.
-      if (open <= 0.5 + 1e-9) medianDays = day;
-    }
-  }
-  return { read: times.length, fixed, medianDays };
-}
+/** How long a fix takes, over the vulnerabilities that are somebody's to fix. */
+export const fixTime = (vulns: readonly Vulnerability[], today: string): FixTime =>
+  backlog.fixTime(counted(vulns), today);
 
 export interface DeadlineRecord {
   /** Vulnerabilities whose deadline has passed. */
@@ -138,68 +108,11 @@ export function deadlineRecord(vulns: readonly Vulnerability[], today: string): 
   };
 }
 
-/** The days the in-and-out count reads. */
-export const RECENT_DAYS = 28;
+export const recentFlow = (vulns: readonly Vulnerability[], today: string): RecentFlow =>
+  backlog.recentFlow(counted(vulns), today);
 
-export interface RecentFlow {
-  found: number;
-  fixed: number;
-}
-
-/** Found and fixed in the last RECENT_DAYS days, today included. */
-export function recentFlow(vulns: readonly Vulnerability[], today: string): RecentFlow {
-  const now = dayNumber(today);
-  const recent = (day: string | undefined) => {
-    const n = dayNumber(day);
-    return n !== null && now !== null && n <= now && n > now - RECENT_DAYS;
-  };
-  const counted = vulns.filter((v) => v.status !== "accepted");
-  return {
-    found: counted.filter((v) => recent(v.openedAt)).length,
-    fixed: counted.filter((v) => isResolved(v) && recent(v.resolvedAt)).length,
-  };
-}
-
-export type OpenRow = { date: string; total: number } & Record<VulnSeverity, number>;
-
-/** Longer histories are read once a week, so the chart stays readable. */
-const DAILY_UP_TO = 42;
-/** The chart's reach, in days (two years). */
-const CHART_DAYS = 728;
-
-/**
- * Vulnerabilities open at the end of each day, or of each week over a longer
- * history, up to today. The steps are even: with one point per change, as
- * before, a quiet month was as wide as a busy day.
- */
-export function openOverTime(vulns: readonly Vulnerability[], today: string): OpenRow[] {
-  const end = dayNumber(today);
-  const counted = vulns.filter((v) => v.status !== "accepted" && dayNumber(v.openedAt) !== null);
-  if (end === null || counted.length === 0) return [];
-  const first = Math.min(end, ...counted.map((v) => dayNumber(v.openedAt) as number));
-  const span = Math.min(CHART_DAYS, end - first);
-  const step = span > DAILY_UP_TO ? 7 : 1;
-  const out: OpenRow[] = [];
-  for (let back = Math.ceil(span / step) * step; back >= 0; back -= step) {
-    const n = end - back;
-    const row: OpenRow = {
-      date: addDays(today, -back) as string,
-      critical: 0,
-      high: 0,
-      medium: 0,
-      low: 0,
-      total: 0,
-    };
-    for (const v of counted) {
-      const closed = isResolved(v) ? dayNumber(v.resolvedAt) : null;
-      if ((dayNumber(v.openedAt) as number) > n || (closed !== null && closed <= n)) continue;
-      row[v.severity]++;
-      row.total++;
-    }
-    out.push(row);
-  }
-  return out;
-}
+export const openOverTime = (vulns: readonly Vulnerability[], today: string) =>
+  backlog.openOverTime(counted(vulns), today, ["critical", "high", "medium", "low"]);
 
 export interface VulnSummary {
   active: number;
@@ -244,9 +157,5 @@ export function vulnVerdict(s: VulnSummary): string {
       : s.exploited > 0
         ? `Start with the ${s.exploited === 1 ? "one" : s.exploited} being exploited: ${plural(s.active, "vulnerability is", "vulnerabilities are")} waiting for a fix, ${s.overdue} overdue.`
         : `${plural(s.active, "vulnerability is", "vulnerabilities are")} waiting for a fix, ${s.overdue} overdue.`;
-  const { found, fixed } = s.recent;
-  if (found === 0 && fixed === 0) return first;
-  const way =
-    found > fixed ? "the pile is growing" : found < fixed ? "the pile is shrinking" : "it is level";
-  return `${first} In the last ${RECENT_DAYS / 7} weeks ${found} came in and ${fixed} ${fixed === 1 ? "was" : "were"} fixed, so ${way}.`;
+  return `${first} ${recentFlowText(s.recent)}`.trimEnd();
 }
