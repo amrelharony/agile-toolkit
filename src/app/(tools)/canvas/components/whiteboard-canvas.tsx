@@ -30,6 +30,7 @@ import { useCanvasUndoStack, type CanvasUndoEffect, type UndoOutcome } from "../
 import { selectToolStyles, useCanvasStore, type ResizeHandle } from "../use-canvas-store";
 import { canvasAuthor, useCanvasAuthorSource } from "../lib/canvas-author";
 import { useBoardPaperAttr } from "../hooks/use-board-paper";
+import { ERASER_CURSOR } from "../lib/eraser";
 import type { ToolPromptConfig } from "@/lib/ai-prompts/types";
 import { personName, usePublishBoardPeople } from "../lib/board-people";
 import { makeCard, makeMindMapNode, makeSticky, nextInBatch } from "../lib/create-object";
@@ -3275,7 +3276,9 @@ export function WhiteboardCanvas({
       ? "grab"
       : tool === "select"
         ? "default"
-        : "crosshair";
+        : tool === "eraser" && !readOnly
+          ? ERASER_CURSOR
+          : "crosshair";
 
   return (
     // role="application": the board owns its keyboard model (Tab cycles

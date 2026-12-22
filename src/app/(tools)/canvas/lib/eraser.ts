@@ -16,7 +16,7 @@
 
 import type { Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardFreehand, WhiteboardObject } from "@/lib/stores/workspace-types";
-import { thinHitWidth } from "./thin-stroke-hit";
+import { THIN_HIT_PX, thinHitWidth } from "./thin-stroke-hit";
 
 /** The Pointer Events `buttons` bit of a stylus's eraser end in contact. */
 const ERASER_BUTTONS = 32;
@@ -38,6 +38,19 @@ export function isStylusEraser(e: {
     e.pointerType === "pen" && (e.button === ERASER_BUTTON || (e.buttons & ERASER_BUTTONS) !== 0)
   );
 }
+
+/**
+ * The Eraser's pointer: a ring as wide as its reach on a thin stroke, light
+ * on dark so it shows on any ink and either paper.
+ */
+export const ERASER_CURSOR = (() => {
+  const size = THIN_HIT_PX + 2;
+  const c = size / 2;
+  const ring = (stroke: string, width: number) =>
+    `<circle cx='${c}' cy='${c}' r='${THIN_HIT_PX / 2 - 1}' fill='none' stroke='${stroke}' stroke-width='${width}'/>`;
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}'>${ring("#0b0f17", 3)}${ring("#ffffff", 1.25)}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${c} ${c}, crosshair`;
+})();
 
 /** A stroke the Eraser takes: a pen or highlighter stroke that isn't locked. */
 export function isErasable(o: WhiteboardObject): o is WhiteboardFreehand {
