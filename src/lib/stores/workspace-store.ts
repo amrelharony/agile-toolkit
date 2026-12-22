@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { keepNewerSave } from "./keep-newer-save";
+import { keepNewerCopy } from "./newer-copy";
 import {
   stampRefinedWrite,
   stampStoryMembership,
@@ -674,27 +674,14 @@ const WORKSPACE_VERSION = 1;
 
 /**
  * createJSONStorage for the workspace, made safe for a copy saved by a newer
- * build (audit V3 DATA-09, lib/stores/keep-newer-save): that copy loads, but
- * this page never writes over it, and says so once.
+ * build (audit V3 DATA-09, lib/stores/newer-copy): that copy is kept aside as
+ * it was saved, and the shell offers it as a download. Saving goes on, so
+ * the copy in use and the sync baseline stay in step.
  */
 function workspaceJSONStorage(getStorage: Parameters<typeof createJSONStorage>[0]) {
-  return keepNewerSave(createJSONStorage<Workspace & WorkspaceActions>(getStorage), {
+  return keepNewerCopy(createJSONStorage<Workspace & WorkspaceActions>(getStorage), {
     key: "agile-toolkit:workspace", // the persist `name` below
     version: WORKSPACE_VERSION,
-    onRefused: () => {
-      // eslint-disable-next-line no-console
-      console.warn(
-        "[workspace-store] A newer version of the app saved this workspace; this page won't write over it."
-      );
-      void import("@/lib/utils/toast")
-        .then(({ toast }) =>
-          toast.error("A newer version of the toolkit saved this workspace", {
-            description:
-              "Changes on this page aren't saved, so they can't overwrite it. Reload the page to get the newer version.",
-          })
-        )
-        .catch(() => {});
-    },
   });
 }
 
@@ -2427,7 +2414,7 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
           } as Workspace & WorkspaceActions;
         }
         // A copy saved by a newer build (fromVersion above ours) loads as it
-        // is; workspaceJSONStorage keeps this page from writing over it.
+        // is; workspaceJSONStorage has kept it aside first.
         return persistedState as Workspace & WorkspaceActions;
       },
       storage: workspaceJSONStorage(() => {
