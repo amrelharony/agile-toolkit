@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -47,9 +48,7 @@ import type { CausalAnnotationData } from "@/components/charts/causal-annotation
 // Recharts loads with the paging chart, not the page.
 const PagingFrequencyChart = dynamic(() => import("./charts").then((m) => m.PagingFrequencyChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 type Severity = "sev1" | "sev2" | "sev3" | "sev4";

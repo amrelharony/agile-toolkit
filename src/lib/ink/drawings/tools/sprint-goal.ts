@@ -10,6 +10,7 @@ const art: InkDrawing = {
     {
       d: "M6.4 84.4Q20 58 44 53Q66 50.4 84.6 84",
       fill: "paper",
+      cut: true,
       fillD: "M6.4 84.4Q20 58 44 53Q66 50.4 84.6 84Z",
     },
     { d: "M6 85Q48 87 90 84.4", tone: "sub", w: 1.6 },

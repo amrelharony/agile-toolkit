@@ -8,6 +8,7 @@
 
 import { useMemo } from "react";
 import dynamic from "next/dynamic";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { histogramText, PERCENTILE_MARKERS, type QuotedPercentiles } from "../chart-text";
 import type { HistogramDatum } from "../types";
@@ -18,9 +19,7 @@ const CycleTimeHistogramChart = dynamic(
   () => import("../charts").then((m) => m.CycleTimeHistogramChart),
   {
     ssr: false,
-    loading: () => (
-      <div className="h-[380px] w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-    ),
+    loading: () => <ChartSketch className="h-[380px]" />,
   }
 );
 

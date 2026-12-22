@@ -9,7 +9,7 @@ import { HowItWorks } from "@/components/tool-frame/how-it-works";
 import { RelatedTools } from "@/components/tool-frame/related-tools";
 import { PresentButton } from "@/components/presentation/presentation-mode";
 import { FavoriteButton } from "@/components/tool-frame/favorite-button";
-import { InkArt } from "@/components/ink/ink-art";
+import { InkPlay } from "@/components/ink/ink-play";
 import { useToolArt } from "@/components/ink/tool-art-context";
 import type { InkDrawing } from "@/lib/ink/types";
 import { useCompactBoard } from "@/hooks/use-compact-board";
@@ -121,9 +121,10 @@ interface ToolPageWrapperProps {
  *     Don't add a transform, filter or `will-change` to this div for the
  *     same reason.
  *   - Art: a hand-inked spot drawing (components/ink) beside the title, in a
- *     fixed box (44 → 64 → 80 px) that's in the server HTML, so nothing moves
+ *     fixed box (56 → 88 → 112 px) that's in the server HTML, so nothing moves
  *     when it inks itself in. The header is its `.ink-host`: hovering it with
- *     a mouse makes the line boil.
+ *     a mouse makes the line boil and the drawing lean, and a click or tap on
+ *     the drawing inks it in again (components/ink/ink-play.tsx).
  *   - Large text: stacked (below 64em), a title left less than 8rem beside
  *     the drawing moves under it, and a word wider than its line breaks.
  *     At 200% text on a phone the drawing took 40% of the row and nearly
@@ -207,10 +208,9 @@ export function ToolPageWrapper({
         {/* Large text: see the doc comment. */}
         <div className="flex flex-1 min-w-0 items-start gap-3 sm:gap-4 [@media_not_all_and_(min-width:64em)]:flex-wrap">
           {drawing && (
-            <InkArt
+            <InkPlay
               drawing={drawing}
-              boil
-              className="h-11 w-11 shrink-0 sm:h-16 sm:w-16 lg:h-20 lg:w-20"
+              className="h-14 w-14 shrink-0 sm:h-[5.5rem] sm:w-[5.5rem] lg:-my-1 lg:h-28 lg:w-28"
             />
           )}
           <div className="flex-1 min-w-0 [@media_not_all_and_(min-width:64em)]:min-w-[min(8rem,100%)] [@media_not_all_and_(min-width:64em)]:break-words">

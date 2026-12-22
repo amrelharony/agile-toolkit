@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import Link from "@/components/motion/transition-link";
 import { useId, useMemo, useRef, useState } from "react";
 import { BarChart3, MessageSquareQuote, Plus, Tags, Upload, X } from "lucide-react";
@@ -71,9 +72,7 @@ import { surveyVerdict, thinPeriodWarning } from "./verdict";
 // matches the chart's fixed 240px height so the card doesn't jump.
 const ScoreTrendChart = dynamic(() => import("./charts").then((m) => m.ScoreTrendChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-[240px] w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch className="h-[240px]" />,
 });
 
 /** The period grouping, remembered per viewer on this device. */

@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { ChartCard } from "@/components/shared/chart-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { Activity, Sparkles, Trophy, Flame, Target, Calendar } from "lucide-react";
@@ -35,6 +36,7 @@ function generateDayKeys(daysBack: number): string[] {
 }
 
 export default function InsightsPage() {
+  const chartMotion = useChartMotion();
   const { profile, status } = useAuth();
   const { events } = useHistory({ limit: 5000 });
 
@@ -117,7 +119,12 @@ export default function InsightsPage() {
       {/* Header */}
       <div className="panel ink-host mb-6 flex items-start justify-between gap-3 flex-wrap px-4 py-4 sm:px-6 sm:py-5">
         <div className="flex items-start gap-3 sm:gap-4">
-          <InkArt drawing={lightbulbArt} boil className="h-11 w-11 shrink-0 sm:h-16 sm:w-16" />
+          <InkArt
+            drawing={lightbulbArt}
+            boil
+            rich
+            className="h-14 w-14 shrink-0 sm:h-[5.5rem] sm:w-[5.5rem]"
+          />
           <div>
             <h1 className="text-fluid-h2 font-display font-bold text-text leading-tight">
               {greeting} activity
@@ -190,7 +197,7 @@ export default function InsightsPage() {
                 cursor={{ fill: chartTheme.gridColor }}
                 contentStyle={chartTheme.tooltipStyle}
               />
-              <Bar dataKey="events" fill={ACCENT} radius={[4, 4, 0, 0]} />
+              <Bar {...chartMotion} dataKey="events" fill={ACCENT} radius={[4, 4, 0, 0]} />
             </BarChart>
           </ChartCard>
 
@@ -223,7 +230,7 @@ export default function InsightsPage() {
                   cursor={{ fill: chartTheme.gridColor }}
                   contentStyle={chartTheme.tooltipStyle}
                 />
-                <Bar dataKey="events" fill={ACCENT} radius={[0, 4, 4, 0]} />
+                <Bar {...chartMotion} dataKey="events" fill={ACCENT} radius={[0, 4, 4, 0]} />
               </BarChart>
             </ChartCard>
 
@@ -305,6 +312,7 @@ export default function InsightsPage() {
                 contentStyle={chartTheme.tooltipStyle}
               />
               <Line
+                {...chartMotion}
                 type="monotone"
                 dataKey="events"
                 stroke={ACCENT}

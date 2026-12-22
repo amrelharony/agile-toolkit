@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Columns3, PiSquare } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import {
   MethodTool,
@@ -33,9 +34,7 @@ import { WsjfInputs, WsjfRowValues } from "./wsjf-inputs";
 // chart's fixed-height box while it does.
 const WsjfScoreChart = dynamic(() => import("./charts").then((m) => m.WsjfScoreChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 /** The chart shows this many features, highest first. */

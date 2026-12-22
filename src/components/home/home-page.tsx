@@ -5,9 +5,8 @@ import Link from "@/components/motion/transition-link";
 import dynamic from "next/dynamic";
 import { ArrowDown, BookOpen, Compass, ShieldCheck, TrendingUp } from "lucide-react";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
-import { InkArt } from "@/components/ink/ink-art";
-import { HOME_HERO } from "@/lib/ink/drawings/scenes/home-hero";
-import type { InkDrawing } from "@/lib/ink/types";
+import { InkScene } from "@/components/ink/ink-scene";
+import type { InkDrawing, InkScene as Scene } from "@/lib/ink/types";
 import { HomeSearch } from "@/components/home/home-search";
 import { JobLauncher } from "@/components/home/job-launcher";
 import { ContinueSection } from "@/components/home/continue-section";
@@ -44,13 +43,17 @@ const InsightsEngine = dynamic(
  * browser's data, so the server renders it as a placeholder of about its size
  * and the cockpit fills it once the workspace has loaded. The comic's card
  * comes from the server page (app/page), since only the server can read the
- * stories; so do the section drawings, as data, to stay out of home's bundle.
+ * stories; so do the drawings (the hero's room, the section rows), as data, to
+ * stay out of home's bundle. The job scenes load as their cards come near.
  */
 export function HomePage({
   comicBanner,
+  hero,
   sectionArt,
 }: {
   comicBanner?: ReactNode;
+  /** HOME_HERO, the team room beside the title. */
+  hero?: Scene;
   /** SECTION_ART, keyed by section id, for the rows of the full index. */
   sectionArt?: Record<string, InkDrawing>;
 }) {
@@ -81,12 +84,7 @@ export function HomePage({
             . Plan a sprint, estimate together or run a retrospective.
           </p>
         </div>
-        <InkArt
-          drawing={HOME_HERO}
-          boil
-          pace={1600}
-          className="toolkit-scene aspect-[16/10] w-full"
-        />
+        {hero && <InkScene scene={hero} className="toolkit-scene w-full" />}
         <div className="toolkit-discovery">
           <HomeSearch />
           <div className="toolkit-shortcuts">

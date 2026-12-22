@@ -63,7 +63,40 @@ export interface InkStroke {
   fill?: InkTone;
   /** The fill's own shape when it isn't the stroke's path. */
   fillD?: string;
+  /**
+   * Paper cut off along an edge with no line on it (a figure at the shoulders,
+   * a sleeve at the wrist). In rich art it casts no shadow: along that edge the
+   * shadow would show as a loose grey bar.
+   */
+  cut?: true;
+  /**
+   * What this stroke does while a mouse is over its `.ink-host`: strokes in a
+   * row that name the same part move as one (globals.css, `.ink-part-*`).
+   */
+  part?: InkPart;
 }
+
+/**
+ * The small moves a part of a picture can make under the hand (DNA-SPEC §9):
+ * `lift` rises, `drop` sinks, `slide` and `slide-back` go sideways, `tilt` and
+ * `sway` turn a few degrees on their foot, `swing` does it from its hook, and
+ * `pulse` grows a little. `travel` is the
+ * one that needs no hand: the hero's last note crosses the board once, as it
+ * finishes inking in.
+ */
+export const INK_PARTS = [
+  "lift",
+  "drop",
+  "slide",
+  "slide-back",
+  "tilt",
+  "sway",
+  "swing",
+  "pulse",
+  "travel",
+] as const;
+
+export type InkPart = (typeof INK_PARTS)[number];
 
 /**
  * A soft watercolour wash behind the drawing: an irregular blob generated from
@@ -87,8 +120,31 @@ export interface InkDrawing {
   pen?: number;
   /** Bigger scenes bleed their washes through the shared `ink-bleed` filter. */
   bleed?: boolean;
+  /**
+   * In a rich drawing, every colour fill covers what is behind it, as `paper`
+   * always does: for scenes where things stand in front of each other. Leave it
+   * out where a colour is laid over finished lines.
+   */
+  opaque?: boolean;
   washes?: InkWash[];
   strokes: InkStroke[];
+}
+
+/**
+ * A picture in layers that share one frame. `depth` is how far a layer moves
+ * with the pointer: below 0 it lies behind the page's own plane and goes the
+ * other way, above 0 it stands nearer (components/ink/ink-scene).
+ */
+export interface InkScene {
+  name: string;
+  viewBox: string;
+  layers: {
+    drawing: InkDrawing;
+    depth: number;
+    /** When this layer starts inking, and about how long it takes, in ms. */
+    delay: number;
+    pace: number;
+  }[];
 }
 
 /** Spot art is drawn on a 96-unit square; at 64 px a 2.2 pen is the site's 1.5 px line. */

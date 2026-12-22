@@ -13,6 +13,7 @@ import {
   Cell,
 } from "recharts";
 import { CHART_COLORS, chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 export interface AdkarFunnelRow {
   stage: string;
@@ -21,6 +22,7 @@ export interface AdkarFunnelRow {
 
 /** Initiatives per current stage, one theme colour per stage (never a stored hex). */
 export function AdkarStageFunnelChart({ data }: { data: AdkarFunnelRow[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={data} layout="vertical" margin={{ top: 10, right: 20, left: 10, bottom: 0 }}>
@@ -42,7 +44,7 @@ export function AdkarStageFunnelChart({ data }: { data: AdkarFunnelRow[] }) {
           contentStyle={chartTheme.tooltipStyle}
           formatter={(v) => [String(v), "Initiatives"]}
         />
-        <Bar dataKey="count" radius={[0, 4, 4, 0]}>
+        <Bar {...chartMotion} dataKey="count" radius={[0, 4, 4, 0]}>
           {data.map((d, idx) => (
             <Cell key={d.stage} fill={CHART_COLORS[idx % CHART_COLORS.length]} />
           ))}

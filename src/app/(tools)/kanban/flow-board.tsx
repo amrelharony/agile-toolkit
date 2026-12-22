@@ -5,6 +5,7 @@ import { useMemo, useRef, useState, type ClipboardEvent, type ReactNode } from "
 import { nanoid } from "nanoid";
 import { useShallow } from "zustand/react/shallow";
 import { Activity, Clock, Columns3, Plus, Trash2, Zap } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { CalloutAlert } from "@/components/shared/callout-alert";
@@ -99,9 +100,7 @@ const WeeklyThroughputChart = dynamic(
   () => import("./charts").then((m) => m.WeeklyThroughputChart),
   {
     ssr: false,
-    loading: () => (
-      <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-    ),
+    loading: () => <ChartSketch />,
   }
 );
 

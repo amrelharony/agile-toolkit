@@ -125,7 +125,7 @@ export function GuestHomeClient({ profile }: Props) {
           <div className="rounded-lg bg-bg">
             <section className="border border-dashed border-border rounded-lg p-8 text-center bg-surface/40">
               {/* Waiting on the owner: the hourglass, as on History. */}
-              <InkArt drawing={hourglassArt} className="mx-auto mb-3 h-14 w-14" />
+              <InkArt drawing={hourglassArt} rich className="mx-auto mb-3 h-20 w-20" />
               <h2 className="text-sm font-semibold text-text mb-1">No sessions yet</h2>
               <p className="text-xs text-sub max-w-sm mx-auto">
                 When the owner shares a tool session with your squad, it&apos;ll appear here. Leave

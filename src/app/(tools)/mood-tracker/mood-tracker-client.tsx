@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useId, useMemo, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import { CalendarDays, EyeOff, Heart, Radio, Smile, TrendingUp, Users } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -81,9 +82,7 @@ import { moodVerdict, shortDay, streakSpan } from "./verdict";
 // matches the chart's fixed 220px height so the card doesn't jump.
 const DailyMoodChart = dynamic(() => import("./charts").then((m) => m.DailyMoodChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-[220px] w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch className="h-[220px]" />,
 });
 
 const MOOD_EVENT: Record<MoodScore, string> = {

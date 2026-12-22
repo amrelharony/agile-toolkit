@@ -1,14 +1,15 @@
 /**
  * Every tool has its own ink drawing (lib/ink/drawings/tools), handed to its
  * page by a generated route layout (scripts/generate-tool-art.mjs), so the
- * drawing reaches the browser as data and no tool page downloads the others.
+ * drawing reaches the browser as data and the map of them all never does.
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { render } from "@testing-library/react";
 import { tools } from "@/lib/constants/tools";
-import { getSectionForTool } from "@/lib/constants/sections";
+import { SECTIONS, getSectionForTool } from "@/lib/constants/sections";
+import { SECTION_TOOL_ART } from "@/lib/ink/drawings/by-section";
 import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
 import { TOOL_ART } from "@/lib/ink/drawings/tools";
 import { INK_TONES, SPOT_VIEWBOX } from "@/lib/ink/types";
@@ -91,6 +92,26 @@ describe("tool drawings", () => {
     walk(path.join(ROOT, "src"));
     expect(offenders).toEqual([]);
     expect(readFileSync(path.join(ART_DIR, "index.ts"), "utf8")).toContain('import "server-only";');
+    // Reads every source file, which takes most of the default 5 s even alone.
+  }, 15_000);
+
+  it("splits the drawings by section, each tool once, so a card loads only its section's", async () => {
+    expect(Object.keys(SECTION_TOOL_ART).sort()).toEqual(SECTIONS.map((s) => s.id).sort());
+    const seen: string[] = [];
+    for (const section of SECTIONS) {
+      const art = await SECTION_TOOL_ART[section.id]();
+      for (const [id, drawing] of Object.entries(art)) {
+        expect(getSectionForTool(id)?.id, id).toBe(section.id);
+        expect(drawing, id).toBe(TOOL_ART[id]);
+        seen.push(id);
+      }
+    }
+    expect(seen.sort()).toEqual(Object.keys(TOOL_ART).sort());
+    const loaders = readFileSync(
+      path.join(ROOT, "src/lib/ink/drawings/by-section/index.ts"),
+      "utf8"
+    );
+    expect(loaders).not.toMatch(/^import (?!type)/m);
   });
 
   it("keeps the section set out of ToolPageWrapper, which every tool page downloads", () => {

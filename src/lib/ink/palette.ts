@@ -22,6 +22,26 @@ export const COMIC_PALETTE: Record<InkTone, string> = {
   plum: "#8a2a54", // --neon-magenta
 };
 
+/**
+ * What the drawings are painted with (`--pigment-*`), for the same images.
+ * Ink, sub and paper have no pigment of their own: they stay as in a line.
+ */
+export const PIGMENT_PALETTE: Record<InkTone, string> = {
+  ink: COMIC_PALETTE.ink,
+  sub: COMIC_PALETTE.sub,
+  paper: COMIC_PALETTE.paper,
+  accent: "#35a894",
+  accent2: "#5f97dc",
+  accent3: "#b985c4",
+  success: "#74b96b",
+  warning: "#f0b43c",
+  danger: "#e56f70",
+  info: "#6fb4dd",
+  moss: "#a9bd55",
+  wood: "#cf9150",
+  plum: "#e08bab",
+};
+
 /** The page itself: paper, and the ink a panel is outlined in. */
 export const COMIC_PAGE = {
   bg: "#faf9f5", // --bg

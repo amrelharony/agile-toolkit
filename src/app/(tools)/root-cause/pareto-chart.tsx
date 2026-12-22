@@ -14,6 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 export interface ParetoPoint {
   /** A short label for the axis. */
@@ -46,6 +47,7 @@ export const PARETO_BARS = {
  * cue.
  */
 export function ParetoChart({ data }: { data: ParetoPoint[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height={240}>
       <ComposedChart
@@ -87,7 +89,7 @@ export function ParetoChart({ data }: { data: ParetoPoint[] }) {
             name === "Running share" ? [`${value}%`, name] : [String(value), name]
           }
         />
-        <Bar yAxisId="count" dataKey="count" name="How often" maxBarSize={44}>
+        <Bar {...chartMotion} yAxisId="count" dataKey="count" name="How often" maxBarSize={44}>
           {data.map((p) => (
             <Cell key={p.name} {...(p.vital ? PARETO_BARS.vital : PARETO_BARS.other)} />
           ))}

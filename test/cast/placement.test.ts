@@ -179,17 +179,19 @@ describe("the client pieces", () => {
     "count every helper only life imports in its chunk",
     () => {
       expect(graph().live.size).toBeGreaterThan(100);
-      // Today nothing the site ships imports the springs, the stage, the
-      // tokens or the quiet check but life, so they ship in its chunk.
+      // Today nothing the site ships imports the springs or the tokens but
+      // life, so they ship in its chunk.
       const life = chunkOf("src/lib/cast/life.ts");
       expect(life).toEqual(
         expect.arrayContaining([
           "src/lib/cast/life.ts",
           "src/lib/cast/clips.ts",
-          "src/lib/notify/quiet-now.ts",
+          "src/lib/motion/spring.ts",
         ])
       );
-      // The quiet state and the dialog check ship with the notification layer.
+      // The quiet check ships with the header art and the charts, which ask it
+      // too; the quiet state and the dialog check with the notification layer.
+      expect(life).not.toContain("src/lib/notify/quiet-now.ts");
       expect(life).not.toContain("src/lib/notify/quiet-state.ts");
       expect(life).not.toContain("src/lib/notify/dialog-open.ts");
       // Save-Data's check is shared with the intros and the holidays.

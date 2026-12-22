@@ -4,6 +4,7 @@
 // mounts. slo-builder-client.tsx imports this via next/dynamic.
 import { AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from "recharts";
 import { chartTheme, CHART_COLORS } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
 
 interface CumulativeErrorChartProps {
@@ -24,6 +25,7 @@ export function CumulativeErrorChart({
   width,
   height,
 }: CumulativeErrorChartProps) {
+  const chartMotion = useChartMotion();
   return (
     <AreaChart
       width={width}
@@ -38,6 +40,7 @@ export function CumulativeErrorChart({
       <Legend wrapperStyle={chartTheme.legendStyle} />
       {series.map((slo, i) => (
         <Area
+          {...chartMotion}
           key={slo.id}
           type="monotone"
           // dataKey is the SLO's id; name carries the human label

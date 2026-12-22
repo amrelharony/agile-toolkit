@@ -18,6 +18,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { MATURITY_LEVEL_LABELS } from "@/lib/constants/maturity-model";
 import type { RadarPoint, TrendPoint } from "./chart-text";
 
@@ -105,6 +106,7 @@ interface MaturityRadarChartProps {
 
 /** The latest assessment, with the one before it dashed when there is one. */
 export function MaturityRadarChart({ data, width, height }: MaturityRadarChartProps) {
+  const chartMotion = useChartMotion();
   const withPrevious = data.some((d) => d.previous !== undefined);
   const narrow = width !== undefined && width < NARROW_PLOT;
   return (
@@ -124,6 +126,7 @@ export function MaturityRadarChart({ data, width, height }: MaturityRadarChartPr
       <PolarRadiusAxis domain={[0, 5]} tickCount={6} tick={false} axisLine={false} />
       {withPrevious && (
         <Radar
+          {...chartMotion}
           name="Previous"
           dataKey="previous"
           stroke={chartTheme.colors.purple}
@@ -133,6 +136,7 @@ export function MaturityRadarChart({ data, width, height }: MaturityRadarChartPr
         />
       )}
       <Radar
+        {...chartMotion}
         name="Latest"
         dataKey="latest"
         stroke={chartTheme.colors.cyan}
@@ -149,6 +153,7 @@ export function MaturityRadarChart({ data, width, height }: MaturityRadarChartPr
 
 /** Overall maturity (0-100%) per saved assessment, oldest first. */
 export function MaturityTrendChart({ data }: { data: TrendPoint[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <LineChart data={data} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
@@ -170,6 +175,7 @@ export function MaturityTrendChart({ data }: { data: TrendPoint[] }) {
           formatter={(v) => [`${String(v)}%`, "Overall"]}
         />
         <Line
+          {...chartMotion}
           type="monotone"
           dataKey="percentage"
           name="Overall"

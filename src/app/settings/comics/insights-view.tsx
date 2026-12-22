@@ -4,6 +4,7 @@ import { Star } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chart } from "@/components/charts/lazy-chart";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
@@ -237,6 +238,7 @@ export function InsightsView({
   now?: number;
   resetAt?: string | null;
 }) {
+  const chartMotion = useChartMotion();
   const [data, setData] = useState<InsightsData | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Each failed star, by story, until it's pressed again: shown under its row
@@ -471,6 +473,7 @@ export function InsightsView({
                         <Legend wrapperStyle={chartTheme.legendStyle} />
                         {TREND_LINES.map((line) => (
                           <Line
+                            {...chartMotion}
                             key={line.key}
                             type="monotone"
                             dataKey={line.key}

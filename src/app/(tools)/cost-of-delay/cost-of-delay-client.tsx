@@ -7,6 +7,7 @@ import {
   shortName,
   type MethodToolConfig,
 } from "@/components/prioritization/method-tool";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SectionCard } from "@/components/shared/section-card";
@@ -29,9 +30,7 @@ import { codVerdict } from "./verdict";
 // chart's fixed-height box while it does.
 const CostOfDelayChart = dynamic(() => import("./charts").then((m) => m.CostOfDelayChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 /** The chart shows this many initiatives, highest CD3 first. */

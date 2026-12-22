@@ -13,6 +13,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
 import type { ControlLimits } from "@/lib/analytics/control-chart";
 import type { A11ySeverity } from "@/lib/stores/workspace-types";
@@ -44,6 +45,7 @@ export function A11yOpenIssuesChart({
   width,
   height,
 }: A11yOpenIssuesChartProps) {
+  const chartMotion = useChartMotion();
   return (
     <LineChart
       width={width}
@@ -67,6 +69,7 @@ export function A11yOpenIssuesChart({
       <Tooltip contentStyle={chartTheme.tooltipStyle} />
       <Legend wrapperStyle={chartTheme.legendStyle} />
       <Line
+        {...chartMotion}
         type="monotone"
         dataKey="critical"
         stroke={severityColor.critical}
@@ -75,6 +78,7 @@ export function A11yOpenIssuesChart({
         name="Critical"
       />
       <Line
+        {...chartMotion}
         type="monotone"
         dataKey="serious"
         stroke={severityColor.serious}
@@ -83,6 +87,7 @@ export function A11yOpenIssuesChart({
         name="Serious"
       />
       <Line
+        {...chartMotion}
         type="monotone"
         dataKey="moderate"
         stroke={severityColor.moderate}
@@ -91,6 +96,7 @@ export function A11yOpenIssuesChart({
         name="Moderate"
       />
       <Line
+        {...chartMotion}
         type="monotone"
         dataKey="minor"
         stroke={severityColor.minor}
@@ -99,6 +105,7 @@ export function A11yOpenIssuesChart({
         name="Minor"
       />
       <Line
+        {...chartMotion}
         type="monotone"
         dataKey="total"
         stroke={chartTheme.colors.cyan}

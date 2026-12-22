@@ -4,6 +4,7 @@
 // mounts. space-pulse-client.tsx imports this via next/dynamic.
 import { RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Tooltip } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 interface SpaceRadarChartProps {
   data: { subject: string; value: number; fullMark: number }[];
@@ -12,6 +13,7 @@ interface SpaceRadarChartProps {
 }
 
 export function SpaceRadarChart({ data, width, height }: SpaceRadarChartProps) {
+  const chartMotion = useChartMotion();
   return (
     <RadarChart
       width={width}
@@ -27,6 +29,7 @@ export function SpaceRadarChart({ data, width, height }: SpaceRadarChartProps) {
         tick={{ fill: chartTheme.axisColor, fontSize: 10 }}
       />
       <Radar
+        {...chartMotion}
         name="SPACE"
         dataKey="value"
         stroke={chartTheme.colors.cyan}

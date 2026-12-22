@@ -2,6 +2,7 @@
 
 import { useId, useMemo, type Ref } from "react";
 import dynamic from "next/dynamic";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import Link from "@/components/motion/transition-link";
 import { ArrowRight, BarChart3, Calendar, Target, TrendingUp } from "lucide-react";
 import { SectionCard } from "@/components/shared/section-card";
@@ -27,9 +28,7 @@ const SimulationHistogramChart = dynamic(
   () => import("./charts").then((m) => m.SimulationHistogramChart),
   {
     ssr: false,
-    loading: () => (
-      <div className="h-[350px] w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-    ),
+    loading: () => <ChartSketch className="h-[350px]" />,
   }
 );
 

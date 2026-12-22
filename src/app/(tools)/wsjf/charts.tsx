@@ -4,9 +4,11 @@
 // mounts. wsjf-client.tsx imports this via next/dynamic.
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 /** The top features by WSJF, one bar each, highest first (theme colours only). */
 export function WsjfScoreChart({ data }: { data: { title: string; score: number }[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       {/* ChartFigure gives the chart its summary and table, so the SVG
@@ -33,7 +35,13 @@ export function WsjfScoreChart({ data }: { data: { title: string; score: number 
           width={130}
         />
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
-        <Bar dataKey="score" name="WSJF" fill={chartTheme.colors.purple} maxBarSize={28} />
+        <Bar
+          {...chartMotion}
+          dataKey="score"
+          name="WSJF"
+          fill={chartTheme.colors.purple}
+          maxBarSize={28}
+        />
       </BarChart>
     </ResponsiveContainer>
   );

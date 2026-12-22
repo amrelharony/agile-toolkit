@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Clock, TrendingUp, UserPlus } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -55,9 +56,7 @@ import { TemplateSection } from "./template-section";
 // Recharts loads with the ramp curve, not the page.
 const RampCurveChart = dynamic(() => import("./charts").then((m) => m.RampCurveChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 type ListUpdate<T> = (list: readonly T[]) => T[];

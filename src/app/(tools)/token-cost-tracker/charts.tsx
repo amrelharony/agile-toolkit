@@ -13,6 +13,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { tint } from "@/lib/utils/theme-color";
 
 interface DailySpendChartProps {
@@ -22,6 +23,7 @@ interface DailySpendChartProps {
 }
 
 export function DailySpendChart({ data, dailyBudgetUsd }: DailySpendChartProps) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <AreaChart data={data}>
@@ -41,6 +43,7 @@ export function DailySpendChart({ data, dailyBudgetUsd }: DailySpendChartProps) 
           }}
         />
         <Area
+          {...chartMotion}
           dataKey="cost"
           stroke={chartTheme.colors.cyan}
           fill={tint(chartTheme.colors.cyan, 13)}

@@ -9,6 +9,7 @@
 
 import { useId, useMemo } from "react";
 import dynamic from "next/dynamic";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ChartFigure } from "@/components/shared/chart-card";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
 import type { WipLimits, WipSeriesPoint, WipSignal } from "../types";
@@ -18,9 +19,7 @@ import { wipChartText } from "../chart-text";
 // reserves the chart's space while the chunk loads.
 const WipControlLineChart = dynamic(() => import("../charts").then((m) => m.WipControlLineChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 export function WipControlChart({

@@ -16,6 +16,7 @@ import {
   useXAxisScale,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 /* -------------------------------------------------------------------------- */
 /*  Tooltip                                                                    */
@@ -245,6 +246,7 @@ export function SimulationHistogramChart({
   p95,
   target,
 }: SimulationHistogramChartProps) {
+  const chartMotion = useChartMotion();
   const groups = useMemo(
     () =>
       groupPercentiles([
@@ -313,7 +315,7 @@ export function SimulationHistogramChart({
           />
         )}
 
-        <Bar dataKey="count" fill={cyan} fillOpacity={0.7} radius={[2, 2, 0, 0]} />
+        <Bar {...chartMotion} dataKey="count" fill={cyan} fillOpacity={0.7} radius={[2, 2, 0, 0]} />
       </BarChart>
     </ResponsiveContainer>
   );

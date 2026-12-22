@@ -4,6 +4,7 @@
 // mounts. vuln-burndown-client.tsx imports this via next/dynamic.
 import { AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, Legend } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
 
 type SeverityKey = "critical" | "high" | "medium" | "low";
@@ -20,6 +21,7 @@ interface OpenVulnsChartProps {
 }
 
 export function OpenVulnsChart({ data, colors, annotations, width, height }: OpenVulnsChartProps) {
+  const chartMotion = useChartMotion();
   return (
     <AreaChart
       width={width}
@@ -43,6 +45,7 @@ export function OpenVulnsChart({ data, colors, annotations, width, height }: Ope
       <Tooltip contentStyle={chartTheme.tooltipStyle} />
       <Legend wrapperStyle={chartTheme.legendStyle} />
       <Area
+        {...chartMotion}
         type="monotone"
         dataKey="critical"
         stackId="1"
@@ -52,6 +55,7 @@ export function OpenVulnsChart({ data, colors, annotations, width, height }: Ope
         name="Critical"
       />
       <Area
+        {...chartMotion}
         type="monotone"
         dataKey="high"
         stackId="1"
@@ -61,6 +65,7 @@ export function OpenVulnsChart({ data, colors, annotations, width, height }: Ope
         name="High"
       />
       <Area
+        {...chartMotion}
         type="monotone"
         dataKey="medium"
         stackId="1"
@@ -70,6 +75,7 @@ export function OpenVulnsChart({ data, colors, annotations, width, height }: Ope
         name="Medium"
       />
       <Area
+        {...chartMotion}
         type="monotone"
         dataKey="low"
         stackId="1"

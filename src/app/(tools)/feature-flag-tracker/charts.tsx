@@ -14,6 +14,7 @@ import {
   Tooltip,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { SurvivalCurvePoint } from "@/lib/analytics/survival";
 import type { AgeBucket } from "./analysis";
 
@@ -55,6 +56,7 @@ export function FlagSurvivalChart({ data }: { data: readonly SurvivalCurvePoint[
 
 /** Live flags by age band. */
 export function FlagAgeChart({ data }: { data: readonly AgeBucket[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={[...data]} margin={{ top: 10, right: 12, left: -8, bottom: 0 }}>
@@ -76,6 +78,7 @@ export function FlagAgeChart({ data }: { data: readonly AgeBucket[] }) {
           formatter={(v) => [String(v), "Live flags"]}
         />
         <Bar
+          {...chartMotion}
           dataKey="count"
           name="Live flags"
           fill={chartTheme.colors.cyan}

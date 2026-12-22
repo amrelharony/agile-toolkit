@@ -12,6 +12,7 @@ import {
   Tooltip,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
 
 interface DailyMoodChartProps {
@@ -21,6 +22,7 @@ interface DailyMoodChartProps {
 }
 
 export function DailyMoodChart({ data, changepoints = [] }: DailyMoodChartProps) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height={220}>
       {/* ChartFigure hides the plot from assistive tech behind its summary and
@@ -46,6 +48,7 @@ export function DailyMoodChart({ data, changepoints = [] }: DailyMoodChartProps)
         />
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
         <Line
+          {...chartMotion}
           type="monotone"
           dataKey="avg"
           stroke={chartTheme.colors.cyan}
