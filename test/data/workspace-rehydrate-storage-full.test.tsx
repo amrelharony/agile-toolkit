@@ -23,7 +23,7 @@ import { cleanup, render } from "@testing-library/react";
 
 import { InsightsEngine } from "@/components/shared/insights-engine";
 import { hydrateWorkspace, useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { reportStorageWriteFailure, useStorageHealth } from "@/lib/stores/storage-health";
+import { useStorageHealth } from "@/lib/stores/storage-health";
 import type { StaceyItem } from "@/lib/stores/workspace-types";
 
 const KEY = "agile-toolkit:workspace";
@@ -182,8 +182,9 @@ describe("another tab's save", () => {
 
   it("is still followed when only another store's save failed", () => {
     // The workspace saves fine; a canvas or tool store's write failed (the banner shows).
+    // Set directly: reportStorageWriteFailure's arguments differ between branches (#306).
     st().upsertStaceyItem(item("mine"));
-    reportStorageWriteFailure();
+    useStorageHealth.setState({ writeFailed: true });
     expect(useStorageHealth.getState().writeFailed).toBe(true);
     expect(diskIds()).toEqual(["mine"]);
     vi.useFakeTimers();
