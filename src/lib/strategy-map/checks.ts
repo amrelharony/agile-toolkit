@@ -32,7 +32,8 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  *   - a level's asked-for measure or owner is missing;
  *   - a node that can hold others has nothing under it;
  *   - an impact reads like a feature ("what will <actor> do differently?");
- *   - two or more impacts and no focus, or a focus impact not tested yet;
+ *   - two or more impacts and no focus, or the focus impact (a lone one
+ *     counts) not tested yet;
  *   - Hoshin parts still proposed or with questions (the catchball);
  *   - a DIBB or Lean Value Tree bet not tested yet.
  * A dropped part is never asked about.
@@ -81,8 +82,11 @@ export function mapChecks(
       checks.push({ id: "focus", text: "Pick the impact to work on first." });
     }
     // The impact picked to work on first is the bet to test, as a DIBB or
-    // Lean Value Tree bet is; the others wait their turn.
-    const focus = impacts.find((n) => n.focus && live(n));
+    // Lean Value Tree bet is; the others wait their turn. A lone impact is
+    // the one to work on, picked or not.
+    const liveImpacts = impacts.filter(live);
+    const focus =
+      liveImpacts.find((n) => n.focus) ?? (liveImpacts.length === 1 ? liveImpacts[0] : undefined);
     if (focus && linkedTest(focus.sentTo, hypotheses).state === "none") {
       checks.push({
         id: `untested:${focus.id}`,

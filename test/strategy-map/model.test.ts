@@ -468,6 +468,18 @@ describe("checks", () => {
     expect(mapChecks(dibb, []).map((c) => c.text)).toEqual(["“bet” isn't tested yet."]);
   });
 
+  it("asks for a lone impact to be tested, with no focus to pick (T140)", () => {
+    const m = map([
+      node("g", null, 0, { text: "Grow orders", measure: "Orders a week" }),
+      node("a1", "g", 1, { text: "Busy parents" }),
+      node("i1", "a1", 2, { text: "Skip a week" }),
+      node("d1", "i1", 3, { text: "Pause" }),
+    ]);
+    expect(mapChecks(m, [])).toEqual([
+      { id: "untested:i1", nodeId: "i1", text: "“Skip a week” isn't tested yet." },
+    ]);
+  });
+
   it("asks for an impact map's focus impact to be tested, as a bet is (T140)", () => {
     const m = withFocus(
       map([
