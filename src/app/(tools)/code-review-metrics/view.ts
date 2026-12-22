@@ -39,7 +39,9 @@ export function importBasisText(
     const t = reviewTimes(s, calendar, win);
     if (t.cycleWorkingH === null || t.cycleH === null) continue;
     const who = s.prNumber?.trim() ? `PR ${s.prNumber.trim()}` : `${s.author}'s PR`;
-    return `${basis}: ${who} comes to ${formatReviewHours(t.cycleWorkingH)} working hours from open to merge (${formatReviewHours(t.cycleH)} elapsed).`;
+    const working = formatReviewHours(t.cycleWorkingH);
+    const unit = working === "1" ? "working hour" : "working hours";
+    return `${basis}: ${who} comes to ${working} ${unit} from open to merge (${formatReviewHours(t.cycleH)} elapsed).`;
   }
   return `${basis}.`;
 }

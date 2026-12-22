@@ -71,6 +71,17 @@ describe("importBasisText", () => {
     );
     expect(importBasisText([], DEFAULT_CALENDAR, null)).toBeNull();
   });
+
+  it("says hour, not hours, at 1", () => {
+    const merged = pr({
+      prNumber: "8",
+      openedAt: "2026-10-19T09:00",
+      mergedAt: "2026-10-19T10:00",
+    });
+    expect(importBasisText([merged], DEFAULT_CALENDAR, { start: "09:00", end: "17:00" })).toBe(
+      "Working hours count Mon–Fri, 09:00–17:00: PR 8 comes to 1 working hour from open to merge (1 elapsed)."
+    );
+  });
 });
 
 describe("Code Review Metrics: Check rows previews the working hours (T069)", () => {
