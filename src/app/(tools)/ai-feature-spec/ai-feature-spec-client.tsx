@@ -14,6 +14,7 @@ import type { Workspace, AiFeatureSpec } from "@/lib/stores/workspace-types";
 import { generateAIFeatureSpecPrompts } from "@/lib/ai-prompts/ai-feature-spec";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { AI_FEATURE_SPEC_ACTIONS } from "@/lib/history/event-actions";
+import { latencyBudgetProblem } from "@/lib/ai-feature-spec/latency";
 
 const SPEC_ID = "aiFeatureSpec:current"; // MUST match SPEC_ID in ai-feature-spec.ts.
 const empty = {
@@ -53,6 +54,8 @@ const FIELDS: Array<{
   label: string;
   placeholder: string;
   rows?: number;
+  /** The field's rule, if it has one: what's wrong with the text, or null. */
+  check?: (value: string) => string | null;
 }> = [
   { key: "featureName", label: "Feature name", placeholder: "Smart inbox triage", rows: 1 },
   {
@@ -79,7 +82,13 @@ const FIELDS: Array<{
     placeholder: "Show suggested actions only; never auto-act",
     rows: 2,
   },
-  { key: "latencyBudgetMs", label: "Latency budget (ms p95)", placeholder: "1500", rows: 1 },
+  {
+    key: "latencyBudgetMs",
+    label: "Latency budget (ms p95)",
+    placeholder: "1500",
+    rows: 1,
+    check: latencyBudgetProblem,
+  },
   {
     key: "hallucinationTolerance",
     label: "Hallucination tolerance",
@@ -129,7 +138,11 @@ function SpecField({
   onCommit: () => void;
 }) {
   const id = useId();
+  const problemId = useId();
   const rows = field.rows ?? 1;
+  // Saved as typed, like every section; a value that breaks the field's
+  // rule (E13: a p95 budget of 0 ms or less) is flagged under it.
+  const problem = field.check?.(value) ?? null;
   return (
     <div>
       <label htmlFor={id} className="block text-xs uppercase tracking-wider text-sub mb-1">
@@ -151,7 +164,14 @@ function SpecField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onBlur={onCommit}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? problemId : undefined}
         />
+      )}
+      {problem && (
+        <p id={problemId} className="mt-1 text-xs text-danger" role="alert">
+          {problem}
+        </p>
       )}
     </div>
   );
