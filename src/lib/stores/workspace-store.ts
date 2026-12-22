@@ -190,7 +190,6 @@ import { emptyWorkspace, weightedMatrixRemoval } from "./workspace-types";
 import { parseKudos } from "@/lib/kudos/parse";
 import { rowsUnlinkedFrom } from "@/lib/prioritization/binding";
 import { readAsyncRounds } from "@/lib/estimation/async-read";
-import { useStorageHealth } from "@/lib/stores/storage-health";
 
 interface WorkspaceActions {
   setTeamName: (name: string) => void;
@@ -2427,9 +2426,11 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
             }
           },
           setItem: (k: string, v: string) => {
+            workspaceSaveFailed(false);
             try {
               localStorage.setItem(k, v);
             } catch (err) {
+              workspaceSaveFailed(true);
               // eslint-disable-next-line no-console
               console.warn(
                 "[workspace-store] localStorage quota exceeded — workspace held in memory only. Export to JSON to back it up.",
@@ -2452,6 +2453,21 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
     }
   )
 );
+
+/**
+ * Whether the workspace's last save failed (storage full or blocked), set
+ * by its storage adapter on every save; with `failed`, sets it first. Only
+ * the workspace's own saves count: another store's failed write (which also
+ * shows the storage banner) leaves the workspace's saved copy whole, so this
+ * tab keeps following other tabs. Kept on window, as the storage listener's
+ * flag is, so the listener registered before a hot reload reads the same one.
+ */
+function workspaceSaveFailed(failed?: boolean): boolean {
+  if (typeof window === "undefined") return false;
+  const w = window as Window & { __agileToolkitWorkspaceSaveFailed?: boolean };
+  if (failed !== undefined) w.__agileToolkitWorkspaceSaveFailed = failed;
+  return w.__agileToolkitWorkspaceSaveFailed === true;
+}
 
 /**
  * Load the saved workspace into the store, for a page that needs it before
@@ -2515,10 +2531,12 @@ if (typeof window !== "undefined") {
   // fired N rehydrates. Guard with a module-scoped global flag (using
   // window so it survives module replacement, unlike a top-level let).
   //
-  // A tab whose browser has stopped saving stops following the others:
+  // A tab whose last workspace save failed stops following the others:
   // its work since then exists only in its memory, which the banner
   // promises to keep until the page closes, and another tab's save would
-  // replace it. The banner asks for a backup and a reload.
+  // replace it. The banner asks for a backup and a reload. Once a save
+  // goes through again, the saved copy holds that work and it follows
+  // again. Another store's failed write doesn't stop it (workspaceSaveFailed).
   type WindowWithFlag = Window & { __agileToolkitStorageListener?: boolean };
   const w = window as WindowWithFlag;
   if (!w.__agileToolkitStorageListener) {
@@ -2530,7 +2548,7 @@ if (typeof window !== "undefined") {
       if (rehydrateTimer !== null) clearTimeout(rehydrateTimer);
       rehydrateTimer = setTimeout(() => {
         rehydrateTimer = null;
-        if (useStorageHealth.getState().writeFailed) return;
+        if (workspaceSaveFailed()) return;
         void Promise.resolve(useWorkspaceStore.persist.rehydrate()).catch(() => {});
       }, 250);
     });
