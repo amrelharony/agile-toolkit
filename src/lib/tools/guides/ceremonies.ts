@@ -436,7 +436,8 @@ export const GUIDES: ToolGuide[] = [
       "Ask Amr suggests the kind of each new interrupt from its title; you confirm or change it.",
     ],
     tips: [
-      "Start with the unplanned work of the last three sprints, then adjust.",
+      "Size the buffer from the last sprints: the page says how often each size would have been enough. The average runs out about every second sprint.",
+      "While the sprint runs, a warning shows when the buffer goes much faster than the days do.",
       "An unused buffer isn't waste: pull in the next item from the backlog once it's clear nothing else is coming.",
     ],
     timebox: "Seconds per interrupt; ten minutes at planning and at the retro.",

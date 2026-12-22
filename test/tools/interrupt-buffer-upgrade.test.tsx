@@ -248,7 +248,7 @@ describe("the buffer", () => {
       [item({ id: "old", sprintId: "s0", size: 5 })]
     );
     renderPage();
-    expect(await screen.findByText(/used 5 points of interrupts on average/)).toBeInTheDocument();
+    expect(await screen.findByText(/The last sprint needed 5 points\./)).toBeInTheDocument();
   });
 });
 
