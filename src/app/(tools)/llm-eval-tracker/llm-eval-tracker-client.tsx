@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { Brain, Plus, Trash2, AlertTriangle, TrendingDown, Beaker, Sparkles } from "lucide-react";
@@ -14,17 +14,22 @@ import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { LLMEval, Workspace } from "@/lib/stores/workspace-types";
 import {
-  CONSTANT_RUNS_NOTE,
+  REGRESSION_MIN_RUNS,
   SERIES_BOUNDARY_NOTE,
+  checkedSeries,
   detectRegressions,
+  dropText,
+  evalSamples,
   modelChangeLabel,
 } from "@/lib/analytics/eval-regression";
+import { EVAL_CASES_MAX, scoreRange, validCases } from "@/lib/evals/compare";
 import { generateLLMEvalPrompts } from "@/lib/ai-prompts/llm-eval-tracker";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { LLM_EVAL_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { toast } from "@/lib/utils/toast";
+import { rangeText, VersionCompare } from "./version-compare";
 
 // Lazy-loaded — the BYOK adapter chunks should never land in the eager
 // bundle of users who only manually log scores.
@@ -54,6 +59,10 @@ export function LLMEvalTrackerClient() {
   const [dataset, setDataset] = useState("");
   const [score, setScore] = useState("");
   const [promptVersion, setPromptVersion] = useState("");
+  const [cases, setCases] = useState("");
+  /** After a refused Log: why shows under the form and updates as it is filled in. */
+  const [attempted, setAttempted] = useState(false);
+  const formErrorId = useId();
 
   // --- Live Eval Run state ---
   // BYOK active provider/model — single shot here (A/B comparison lives in
@@ -104,14 +113,35 @@ export function LLMEvalTrackerClient() {
     setLiveScore("");
   }
 
-  function addEval() {
+  function entryError(): string | null {
     const sc = parseFloat(score);
-    if (!model.trim() || !dataset.trim() || !Number.isFinite(sc) || sc < 0 || sc > 1) return;
+    if (!model.trim()) return "Enter the model that was tested.";
+    if (!dataset.trim()) return "Enter the dataset it was tested on.";
+    if (!Number.isFinite(sc) || sc < 0 || sc > 1) {
+      return sc > 1 && sc <= 100
+        ? `Enter the score from 0 to 1: ${sc}% is ${sc / 100}.`
+        : "Enter a score from 0 to 1.";
+    }
+    if (cases.trim() && validCases(Number(cases)) === undefined) {
+      return "Test cases is a whole number, 1 or more. Leave it empty if you don't know.";
+    }
+    return null;
+  }
+  const formError = attempted ? entryError() : null;
+
+  function addEval() {
+    if (entryError()) {
+      setAttempted(true);
+      return;
+    }
+    setAttempted(false);
+    const sc = parseFloat(score);
     const item: LLMEval = {
       id: crypto.randomUUID(),
       model: model.trim(),
       dataset: dataset.trim(),
       score: sc,
+      cases: validCases(Number(cases)),
       promptVersion: promptVersion.trim() || undefined,
       recordedAt: new Date().toISOString(),
     };
@@ -131,17 +161,9 @@ export function LLMEvalTrackerClient() {
     log(LLM_EVAL_ACTIONS.EVAL_REMOVED, { id });
   }
 
-  // Group eval samples by `${prompt}|${dataset}` so detectRegressions works.
-  // The model rides along only to label a drop that crosses a model change.
-  const regressionFindings = useMemo(() => {
-    const samples = evals.map((e) => ({
-      group: `${e.promptVersion ?? "default"}|${e.dataset}`,
-      score: e.score,
-      recordedAt: e.recordedAt,
-      model: e.model,
-    }));
-    return detectRegressions(samples, { minSamples: 3, recentWindow: 3, minConfidence: 0.7 });
-  }, [evals]);
+  const samples = useMemo(() => evalSamples(evals), [evals]);
+  const regressionFindings = useMemo(() => detectRegressions(samples), [samples]);
+  const checked = checkedSeries(samples);
 
   // Emit `llmEval.regressionDetected` exactly once per (group, delta) so
   // downstream tools (hallucination-log, model-migration) can react.
@@ -183,11 +205,8 @@ export function LLMEvalTrackerClient() {
       const key = [
         f.group,
         f.delta.toFixed(3),
-        // Use whatever the finding offers as additional dimensions —
-        // these are typed loosely on the finding object, so cast
-        // through Record to a forgiving lookup.
-        (f as unknown as { recentMean?: number }).recentMean?.toFixed(3) ?? "",
-        (f as unknown as { baselineMean?: number }).baselineMean?.toFixed(3) ?? "",
+        f.recentMean.toFixed(3),
+        f.baselineMean.toFixed(3),
       ].join("|");
       if (emittedRegressionsRef.current.has(key)) continue;
       emittedRegressionsRef.current.add(key);
@@ -269,20 +288,22 @@ export function LLMEvalTrackerClient() {
   );
 
   const csvData = {
-    headers: ["Date", "Model", "Dataset", "Prompt Version", "Score"],
+    headers: ["Date", "Model", "Dataset", "Prompt Version", "Score", "Test Cases"],
     rows: evals.map((e) => [
       e.recordedAt.slice(0, 10),
       e.model,
       e.dataset,
       e.promptVersion ?? "",
       e.score,
+      e.cases ?? "",
     ]),
   };
 
-  const recentMean =
-    evals.length === 0
-      ? 0
-      : evals.slice(-5).reduce((s, e) => s + e.score, 0) / Math.min(5, evals.length);
+  const latest = evals.reduce<LLMEval | null>(
+    (last, e) =>
+      last && new Date(last.recordedAt).getTime() >= new Date(e.recordedAt).getTime() ? last : e,
+    null
+  );
 
   return (
     <ToolPageWrapper
@@ -295,11 +316,20 @@ export function LLMEvalTrackerClient() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <KPI label="Total runs" value={String(evals.length)} />
           <KPI label="Datasets" value={String(datasetSeries.length)} />
-          <KPI label="Last 5 mean" value={(recentMean * 100).toFixed(1) + "%"} />
+          <KPI
+            label="Latest score"
+            value={latest ? `${(latest.score * 100).toFixed(1)}%` : "—"}
+            note={latest?.dataset}
+          />
           <KPI
             label="Regressions"
-            value={String(regressionFindings.length)}
-            tone={regressionFindings.length > 0 ? "danger" : "ok"}
+            value={checked > 0 ? String(regressionFindings.length) : "—"}
+            tone={regressionFindings.length > 0 ? "danger" : checked > 0 ? "ok" : "default"}
+            note={
+              checked > 0
+                ? undefined
+                : `Checked from ${REGRESSION_MIN_RUNS} runs of one version on a dataset`
+            }
           />
         </div>
 
@@ -312,20 +342,15 @@ export function LLMEvalTrackerClient() {
                 return (
                   <li
                     key={f.group}
-                    className="flex items-center justify-between border border-danger/30 bg-danger/5 rounded p-2"
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border border-danger/30 bg-danger/5 rounded p-2"
                   >
-                    <span className="text-text">
+                    <span className="min-w-0 text-text [overflow-wrap:anywhere]">
                       <span className="font-mono text-xs text-sub">{f.group}</span>
                       {modelChange && <span className="text-xs text-sub"> ({modelChange})</span>}
                       {" — "}
                       {(f.baselineMean * 100).toFixed(1)}% → {(f.recentMean * 100).toFixed(1)}%
                     </span>
-                    <span className="text-xs text-danger">
-                      Δ {(f.delta * 100).toFixed(1)} pts ·{" "}
-                      {f.tStat === null || f.confidence === null
-                        ? CONSTANT_RUNS_NOTE
-                        : `t=${f.tStat.toFixed(2)} · ${(f.confidence * 100).toFixed(0)}% conf`}
-                    </span>
+                    <span className="text-xs text-danger">{dropText(f)}</span>
                   </li>
                 );
               })}
@@ -425,7 +450,7 @@ export function LLMEvalTrackerClient() {
 
         {/* Add new eval */}
         <SectionCard title="Log eval run" icon={Plus}>
-          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <Input
               placeholder="Model (e.g. gpt-5)"
               aria-label="Model"
@@ -454,11 +479,34 @@ export function LLMEvalTrackerClient() {
               value={score}
               onChange={(e) => setScore(e.target.value)}
             />
-            <Button onClick={addEval} className="gap-1">
+            <Input
+              type="number"
+              step="1"
+              min="1"
+              max={EVAL_CASES_MAX}
+              placeholder="Test cases (optional)"
+              aria-label="Test cases (optional)"
+              value={cases}
+              onChange={(e) => setCases(e.target.value)}
+            />
+            <Button
+              onClick={addEval}
+              className="gap-1"
+              aria-describedby={formError ? formErrorId : undefined}
+            >
               <Plus className="w-4 h-4" /> Log
             </Button>
           </div>
+          {/* Always there, so a screen reader hears the reason when it appears. */}
+          <p id={formErrorId} role="alert" className="mt-2 text-sm text-danger empty:hidden">
+            {formError}
+          </p>
+          <p className="mt-2 text-xs text-sub">
+            With the number of test cases, the page can say how far the score can be trusted.
+          </p>
         </SectionCard>
+
+        <VersionCompare evals={evals} />
 
         {/* Chart */}
         {chartData.length > 0 && (
@@ -495,6 +543,8 @@ export function LLMEvalTrackerClient() {
                     <th className="p-2">Dataset</th>
                     <th className="p-2">Prompt v</th>
                     <th className="p-2 text-right">Score</th>
+                    <th className="p-2 text-right">Cases</th>
+                    <th className="p-2 text-right">Likely</th>
                     <th className="p-2 w-10">
                       <span className="sr-only">Actions</span>
                     </th>
@@ -512,6 +562,10 @@ export function LLMEvalTrackerClient() {
                         <td className="p-2 text-sub">{e.dataset}</td>
                         <td className="p-2 font-mono text-xs">{e.promptVersion ?? "—"}</td>
                         <td className="p-2 text-right font-mono">{(e.score * 100).toFixed(1)}%</td>
+                        <td className="p-2 text-right font-mono">{e.cases ?? "—"}</td>
+                        <td className="whitespace-nowrap p-2 text-right font-mono">
+                          {rangeText(scoreRange(e.score, validCases(e.cases))) ?? "—"}
+                        </td>
                         <td className="p-2">
                           <button
                             type="button"
@@ -538,10 +592,12 @@ function KPI({
   label,
   value,
   tone = "default",
+  note,
 }: {
   label: string;
   value: string;
   tone?: "default" | "ok" | "danger";
+  note?: string;
 }) {
   const colorClass =
     tone === "danger" ? "text-danger" : tone === "ok" ? "text-success" : "text-text";
@@ -549,6 +605,7 @@ function KPI({
     <div className="rounded-md border border-border bg-surface-deep p-3">
       <div className="text-xs text-sub uppercase tracking-wider">{label}</div>
       <div className={`text-xl font-semibold mt-1 font-data ${colorClass}`}>{value}</div>
+      {note && <div className="mt-1 break-words text-xs text-sub">{note}</div>}
     </div>
   );
 }

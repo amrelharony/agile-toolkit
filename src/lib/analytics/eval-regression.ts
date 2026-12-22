@@ -1,27 +1,32 @@
 /**
- * LLM evaluation regression detection.
+ * LLM evaluation regression detection: are a series' last three runs lower
+ * than the ones before by more than its runs differ anyway?
  *
- * Two complementary checks:
+ * The test is a t-test on the run-to-run spread, taken as the larger of the
+ * two windows pooled and the recent window alone (three calm runs after a
+ * calm history can't make one bad run look certain). It asks for one chance
+ * in a hundred, because the page looks again after every run. The bands it
+ * replaced called t = 3 "95% conf", which with three runs can be nearer 90%, and
+ * flagged from t = 2: over 1,500 simulated histories of a prompt that never
+ * changed, 49% had been flagged at least once by their 20th run. Now it is
+ * 11%, and a real drop of 10 points (runs 3 points apart) is still caught in
+ * 87% of ten-run series.
  *
- *   1. Two-sample mean shift between consecutive windows of eval scores
- *      using Welch's t-statistic — flags when a model upgrade or prompt
- *      change has measurably moved accuracy. When every run in both
- *      windows scored the same (pass/fail grading, a deterministic suite)
- *      there is no spread to test against: the drop is exact, so it is
- *      reported as such (`constantRuns`, no t-stat) instead of dropped.
- *
- *   2. Per-prompt drift: for any (prompt, dataset) pair, compare the
- *      most recent score against the rolling baseline (mean - k*std)
- *      and flag if the latest run breaches the lower bound.
+ * When every run in both windows scored the same (pass/fail grading, a
+ * deterministic suite) there is no spread to test against: the drop is
+ * exact, so it is reported as such (`constantRuns`) instead of dropped.
  *
  * A series can pool runs from several models (the LLM Eval Tracker groups
  * by prompt version and dataset), so when samples carry their model each
  * finding lists the models in each window, and `modelChangeLabel` says
  * when a drop crosses a model change.
  *
- * Both return null when there's not enough data to make a confident
- * call, which the caller renders as "more data needed."
+ * It reads one question set asked again and again. Whether a prompt is better
+ * on questions like these is lib/evals/compare.ts.
  */
+
+import type { LLMEval } from "@/lib/stores/workspace-types";
+import { studentTCdf, studentTQuantile } from "./distributions";
 
 export interface EvalSample {
   /** Identifier you want to group by, e.g. `${prompt}|${dataset}`. */
@@ -40,12 +45,13 @@ export interface RegressionFinding {
   recentMean: number;
   /** delta in the metric units (recent - baseline). Negative is bad. */
   delta: number;
-  /** Welch t-statistic (absolute). Higher = more confident. Null when
-   *  `constantRuns`: with no spread in either window there is no t. */
-  tStat: number | null;
-  /** Approx. 0..1 significance, 1 = highly likely real. Null when
-   *  `constantRuns`: the drop is exact, so there's nothing to estimate. */
-  confidence: number | null;
+  /**
+   * The 90% range of the change, in the metric's units. Null when
+   * `constantRuns`: the drop is exact, so there's nothing to estimate.
+   */
+  range: { low: number; high: number } | null;
+  /** The chance of a drop this size when nothing changed. Null when `constantRuns`. */
+  pValue: number | null;
   /** Every baseline run scored the same, and so did every recent run. */
   constantRuns?: boolean;
   baselineN: number;
@@ -65,9 +71,16 @@ export interface RegressionFinding {
 export const SERIES_BOUNDARY_NOTE =
   "Each series is a prompt version and dataset, not a model: runs from every model logged under it are compared together.";
 
-/** How the alert and the AI prompt describe a `constantRuns` finding, in place of "t · % conf". */
-export const CONSTANT_RUNS_NOTE =
-  "constant scores before and after: an exact drop, no confidence figure";
+/** How the alert and the AI prompt describe a `constantRuns` finding, in place of the likely range. */
+export const CONSTANT_RUNS_NOTE = "constant scores before and after: an exact drop";
+
+/** "Δ -6.0 pts · likely -9.8 to -2.2" for the alert and the AI prompt. */
+export function dropText(f: Pick<RegressionFinding, "delta" | "range">): string {
+  const change = `Δ ${(f.delta * 100).toFixed(1)} pts`;
+  if (!f.range) return `${change} · ${CONSTANT_RUNS_NOTE}`;
+  const points = (v: number) => (v * 100).toFixed(1);
+  return `${change} · likely ${points(f.range.low)} to ${points(f.range.high)}`;
+}
 
 /** Models named per window in `modelChangeLabel`; the rest are counted. */
 const MAX_MODELS_SHOWN = 3;
@@ -114,12 +127,10 @@ function mean(xs: number[]): number {
   return s / xs.length;
 }
 
-function variance(xs: number[]): number {
-  if (xs.length < 2) return 0;
+/** Sum of squared distances from the mean. */
+function squares(xs: number[]): number {
   const m = mean(xs);
-  let s = 0;
-  for (const x of xs) s += (x - m) * (x - m);
-  return s / (xs.length - 1);
+  return xs.reduce((sum, x) => sum + (x - m) * (x - m), 0);
 }
 
 /**
@@ -131,60 +142,45 @@ const SE_EPSILON = 1e-12;
 /** A drop smaller than this between constant windows is rounding in the means. */
 const DELTA_EPSILON = 1e-9;
 
-/**
- * Welch's t-test for unequal variances. Returns the absolute t-stat, or
- * null when both windows are constant: there is no spread to measure the
- * gap against. (Dividing by the rounding sliver used to give t≈1e15 for
- * some constants and t=0 for others, so the same kind of step was flagged
- * or missed depending on the score.)
- * We don't bother with p-value tables — the caller bins t into a
- * coarse confidence band that's good enough for UI display.
- */
-function welchT(a: number[], b: number[]): number | null {
-  if (a.length < 2 || b.length < 2) return 0;
-  const ma = mean(a);
-  const mb = mean(b);
-  const va = variance(a);
-  const vb = variance(b);
-  const se = Math.sqrt(va / a.length + vb / b.length);
-  if (se < SE_EPSILON) return null;
-  return Math.abs(ma - mb) / se;
+/** Runs in each window. */
+const WINDOW = 3;
+/** Runs a series needs before its last ones are checked. */
+export const REGRESSION_MIN_RUNS = WINDOW * 2;
+/** The chance of a false alarm accepted at each look. */
+const MAX_P = 0.01;
+
+/** The standard error of (recent − baseline); 0 when neither window varies. */
+function changeError(baseline: number[], recent: number[]): number {
+  const recentSquares = squares(recent);
+  const pooled = (squares(baseline) + recentSquares) / (baseline.length + recent.length - 2);
+  const spread = Math.max(pooled, recentSquares / (recent.length - 1));
+  return Math.sqrt(spread * (1 / baseline.length + 1 / recent.length));
 }
 
-/** Map an absolute t-stat to a 0..1 confidence band. */
-function tToConfidence(t: number): number {
-  if (t < 1) return 0.05;
-  if (t < 1.5) return 0.2;
-  if (t < 2) return 0.5;
-  if (t < 2.5) return 0.7;
-  if (t < 3) return 0.85;
-  if (t < 4) return 0.95;
-  return 0.99;
+/** What the LLM Eval Tracker's runs are compared as: one series per prompt version and dataset. */
+export function evalSamples(evals: readonly LLMEval[]): EvalSample[] {
+  return evals.map((e) => ({
+    group: `${e.promptVersion ?? "default"}|${e.dataset}`,
+    score: e.score,
+    recordedAt: e.recordedAt,
+    model: e.model,
+  }));
 }
 
-export interface RegressionOptions {
-  /** Min samples per side to report a finding. Default 3. */
-  minSamples?: number;
-  /** Window size for the "recent" side. Default 3. */
-  recentWindow?: number;
-  /** Confidence threshold (0..1). Default 0.7 — t≈2.5+. */
-  minConfidence?: number;
+/** Series with enough runs to be checked, so that "no regressions" can mean it. */
+export function checkedSeries(samples: readonly EvalSample[]): number {
+  const runs = new Map<string, number>();
+  for (const s of samples) runs.set(s.group, (runs.get(s.group) ?? 0) + 1);
+  return Array.from(runs.values()).filter((n) => n >= REGRESSION_MIN_RUNS).length;
 }
 
 /**
- * Find groups whose most recent N samples have a statistically
- * lower mean than the baseline (everything before the recent window).
+ * Find groups whose last three samples have a lower mean than the baseline
+ * (everything before them) by more than run-to-run noise explains.
  * Returns one finding per regressed group, sorted by largest negative
  * delta first.
  */
-export function detectRegressions(
-  samples: EvalSample[],
-  opts: RegressionOptions = {}
-): RegressionFinding[] {
-  const minSamples = opts.minSamples ?? 3;
-  const recentWindow = opts.recentWindow ?? 3;
-  const minConfidence = opts.minConfidence ?? 0.7;
-
+export function detectRegressions(samples: readonly EvalSample[]): RegressionFinding[] {
   const byGroup = new Map<string, EvalSample[]>();
   for (const s of samples) {
     const arr = byGroup.get(s.group) ?? [];
@@ -194,13 +190,12 @@ export function detectRegressions(
 
   const findings: RegressionFinding[] = [];
   for (const [group, list] of Array.from(byGroup.entries())) {
-    if (list.length < minSamples * 2) continue;
+    if (list.length < REGRESSION_MIN_RUNS) continue;
     const sorted = [...list].sort(
       (a, b) => new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime()
     );
-    const recent = sorted.slice(-recentWindow);
-    const baseline = sorted.slice(0, sorted.length - recentWindow);
-    if (baseline.length < minSamples || recent.length < minSamples) continue;
+    const recent = sorted.slice(-WINDOW);
+    const baseline = sorted.slice(0, sorted.length - WINDOW);
 
     const aScores = baseline.map((s) => s.score);
     const bScores = recent.map((s) => s.score);
@@ -214,18 +209,18 @@ export function detectRegressions(
     const models =
       baselineModels.length > 0 || recentModels.length > 0 ? { baselineModels, recentModels } : {};
 
-    const t = welchT(aScores, bScores);
-    if (t === null) {
+    const error = changeError(aScores, bScores);
+    if (error < SE_EPSILON) {
       // Both windows constant: the drop is exact, not noise, so it is
-      // reported without a t-stat (unless it is only rounding in the means).
+      // reported without a range (unless it is only rounding in the means).
       if (delta > -DELTA_EPSILON) continue;
       findings.push({
         group,
         baselineMean,
         recentMean,
         delta,
-        tStat: null,
-        confidence: null,
+        range: null,
+        pValue: null,
         constantRuns: true,
         baselineN: baseline.length,
         recentN: recent.length,
@@ -233,16 +228,19 @@ export function detectRegressions(
       });
       continue;
     }
-    const confidence = tToConfidence(t);
-    if (confidence < minConfidence) continue;
+    const df = sorted.length - 2;
+    const pValue = studentTCdf(delta / error, df);
+    if (pValue > MAX_P) continue;
+    const half = studentTQuantile(0.95, df) * error;
 
+    // A score is at least 0, so no drop is more than all of the baseline.
     findings.push({
       group,
       baselineMean,
       recentMean,
       delta,
-      tStat: t,
-      confidence,
+      range: { low: Math.max(-baselineMean, delta - half), high: delta + half },
+      pValue,
       baselineN: baseline.length,
       recentN: recent.length,
       ...models,
@@ -251,16 +249,4 @@ export function detectRegressions(
 
   findings.sort((a, b) => a.delta - b.delta); // most-negative first
   return findings;
-}
-
-/**
- * Compute the rolling-mean baseline for a single group, returning the
- * lower bound (mean - k * std) used to gate "is this run a drop?"
- * Returns null if there aren't enough samples to form a baseline.
- */
-export function rollingLowerBound(scores: number[], k = 2): number | null {
-  if (scores.length < 4) return null;
-  const m = mean(scores);
-  const v = variance(scores);
-  return m - k * Math.sqrt(v);
 }
