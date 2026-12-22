@@ -221,7 +221,7 @@ export function DevexSurveyClient() {
       </ActionRow>
 
       {latest && (
-        <p className="text-sm text-sub" data-field="devex-round">
+        <p className="mb-3 text-sm text-sub" data-field="devex-round">
           {latest.from === latest.to
             ? `Latest round: ${formatDate(latest.to)}`
             : `Latest round: ${formatDate(latest.from)} to ${formatDate(latest.to)}`}
