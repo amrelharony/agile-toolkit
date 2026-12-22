@@ -40,7 +40,21 @@ describe("Relative Sizing: a repeated title", () => {
       target: { value: PASTE },
     });
     expect(
-      screen.getByText("1 repeated line is left out: a board has one card per title.")
+      screen.getByText("1 repeated line was left out: a board has one card per title.")
+    ).toBeInTheDocument();
+  });
+
+  it("says repeats and lines past the board's 100 in the same tense", () => {
+    render(<NewBoardForm unsized={[]} initialSource="paste" onCreate={vi.fn()} />);
+    const lines = ["Sign in", "Sign in", "Search", "Search"];
+    for (let i = 1; i <= 102; i++) lines.push(`Story ${i}`);
+    fireEvent.change(screen.getByRole("textbox", { name: /^Story titles, one per line/ }), {
+      target: { value: lines.join("\n") },
+    });
+    expect(
+      screen.getByText(
+        "2 repeated lines were left out: a board has one card per title. 4 more lines were left out. A board holds 100."
+      )
     ).toBeInTheDocument();
   });
 

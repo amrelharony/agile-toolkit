@@ -63,7 +63,7 @@ function pastedHint(p: { dropped: number; repeated: number }): string {
   const parts: string[] = [];
   if (p.repeated > 0) {
     parts.push(
-      `${p.repeated} repeated ${p.repeated === 1 ? "line is" : "lines are"} left out: a board has one card per title.`
+      `${p.repeated} repeated ${p.repeated === 1 ? "line was" : "lines were"} left out: a board has one card per title.`
     );
   }
   if (p.dropped > 0) parts.push(`${leftOutMessage(p.dropped)} A board holds ${SIZING_ITEMS_MAX}.`);
