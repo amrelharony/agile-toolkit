@@ -514,7 +514,7 @@ describe("the page", () => {
     renderPage();
     expect(
       screen.getByText(
-        "Overall maturity is how far the average level sits from 1 to 5: all 1s is 0%, all 3s 50%, all 5s 100%. The latest averages 2.25, so 31%."
+        "Overall maturity is how far the average level sits from 1 to 5: all 1s is 0%, all 3s 50%, all 5s 100%. The latest assessment averages level 2.25, so 31%."
       )
     ).toBeInTheDocument();
   });

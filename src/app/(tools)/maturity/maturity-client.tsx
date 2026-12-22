@@ -389,7 +389,8 @@ export function MaturityTool() {
         // of dimensions at target (maturityPct).
         <p className="text-xs text-sub">
           Overall maturity is how far the average level sits from 1 to 5: all 1s is 0%, all 3s 50%,
-          all 5s 100%. The latest averages {summary.averageLevel}, so {summary.percentage}%.
+          all 5s 100%. The latest assessment averages level {summary.averageLevel}, so{" "}
+          {summary.percentage}%.
         </p>
       )}
 
