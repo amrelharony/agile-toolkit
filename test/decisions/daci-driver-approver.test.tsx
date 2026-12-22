@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -87,5 +89,12 @@ describe("DACI: the Driver is also the Approver (T111)", () => {
     expect(logState.items.find((i) => i.id === "d1")?.advice).toEqual([
       { kind: "driver_is_approver", message: MESSAGE },
     ]);
+  });
+
+  it("is named in the agents' doc among what tool.daci adds", () => {
+    const doc = readFileSync(join(process.cwd(), "docs", "MCP-AGENTS.md"), "utf8");
+    const aliases = doc.split("\n").find((l) => l.startsWith("- `tool.daci.{list_state,"));
+    expect(aliases).toBeDefined();
+    expect(aliases).toContain("and `issues` added, and on `tool.daci` also `advice`");
   });
 });
