@@ -198,8 +198,9 @@ export function TestPyramidClient() {
   // Nothing to share out and no snapshots is the first run. The old page
   // wrote {unit: 0, integration: 0, e2e: 0} as soon as a count field was
   // left, so a document alone doesn't mean the suite was counted: those
-  // users still get the empty state and the example.
-  const firstRun = !doc || (layerShares(doc) === null && snapshots.length === 0);
+  // users still get the empty state and the example. A save stamps
+  // updatedOn, so counts saved as 0, 0 and 0 were counted: the dashboard.
+  const firstRun = !doc || (layerShares(doc) === null && snapshots.length === 0 && !doc.updatedOn);
 
   /* ── Changes ── */
 
