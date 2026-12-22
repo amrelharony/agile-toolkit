@@ -106,6 +106,27 @@ describe("labelSpots", () => {
     expect(spots.get("c")).toEqual({ x: 108, y: 103 + LABEL_LINE });
   });
 
+  it("never moves a label level with another component's dot", () => {
+    // Beta shares Alpha's spot; Gamma's dot is a line below theirs, so the
+    // line below is Gamma's: a name moved there would read as Gamma's.
+    const dots = [
+      { id: "a", name: "Alpha", cx: 100, cy: 100 },
+      { id: "b", name: "Beta", cx: 100, cy: 100 },
+      { id: "c", name: "Gamma", cx: 100, cy: 100 + LABEL_LINE },
+    ];
+    const spots = labelSpots(dots, 300);
+    expect(spots.get("a")).toEqual({ x: 108, y: 103 });
+    expect(spots.get("c")).toEqual({ x: 108, y: 103 + LABEL_LINE });
+    expect(spots.get("b")).toEqual({ x: 108, y: 103 - LABEL_LINE });
+    // No moved label sits on another dot's line (its own label's spot).
+    for (const dot of dots) {
+      for (const other of dots) {
+        if (other.id === dot.id || other.cy === dot.cy) continue;
+        expect(spots.get(dot.id)!.y).not.toBe(other.cy + 3);
+      }
+    }
+  });
+
   it("keeps a moved label inside the map", () => {
     const spots = labelSpots(
       [
