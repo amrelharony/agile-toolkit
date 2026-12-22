@@ -7489,6 +7489,15 @@ const DelegationBoardSchema = z
             })
             .optional()
             .describe("The last round's totals."),
+          previousRound: z
+            .object({
+              at: IsoTime,
+              source: z.enum(["room", "facilitator"]),
+              responses: Count,
+              counts: z.array(Count).length(7).describe("How many picked each level, 1 first."),
+            })
+            .optional()
+            .describe("The round before the last one, kept when a new round is saved."),
           history: z
             .array(z.object({ at: IsoTime, level: DelegationLevelSchema }))
             .max(MANAGEMENT_KIT_MAX.areaHistory)

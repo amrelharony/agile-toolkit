@@ -6355,6 +6355,8 @@ export interface DelegationArea {
   /** At most "text". */
   note?: string;
   lastRound?: DelegationRound;
+  /** The round before lastRound, kept when a new round is saved over it. */
+  previousRound?: DelegationRound;
   /** At most MANAGEMENT_KIT_MAX.areaHistory. */
   history?: { at: ISODateString; level: DelegationLevel }[];
   sentTo?: HandoffLink[];

@@ -300,6 +300,22 @@ describe("starting a game", () => {
 });
 
 describe("the penny game", () => {
+  // T162: nothing said why the first coins out moved so much more than all done.
+  it("says under the figures why the first coins out move more than all done", async () => {
+    seed([pennyRun(1)]);
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Simulate" }, SLOW));
+    expect(
+      await screen.findByText(/^Smaller batches bring the first coins out much sooner/)
+    ).toBeInTheDocument();
+    // The figures say they're simulated, as the export does (T162 review).
+    const figures = screen.getByRole("table", { name: "Seconds, by batch size" });
+    for (const name of ["First coins out, simulated", "All done, simulated"]) {
+      expect(within(figures).getByRole("columnheader", { name })).toBeInTheDocument();
+    }
+    expect(within(figures).queryByRole("columnheader", { name: "First coins out" })).toBeNull();
+  });
+
   it("simulates the batch sizes: a timeline, the figures, a chart table and what changed", async () => {
     seed([pennyRun(1)]);
     renderPage();
@@ -380,7 +396,7 @@ describe("the penny game", () => {
     statusSays(/^Batches of 20: all done after 80 s\.$/);
     // Yours beside the simulation, in the figures and the chart.
     expect(
-      await screen.findByRole("columnheader", { name: "Yours: all done" })
+      await screen.findByRole("columnheader", { name: "All done, yours" })
     ).toBeInTheDocument();
     expect(undo.all).toEqual([]);
   });

@@ -191,6 +191,9 @@ export function LiveSlot({
     const before = new Map<string, DelegationRound | undefined>(
       cur.areas.map((a) => [a.id, a.lastRound])
     );
+    const beforeThat = new Map<string, DelegationRound | undefined>(
+      cur.areas.map((a) => [a.id, a.previousRound])
+    );
     const changed = new Set(
       applied.board.areas.filter((a) => a.lastRound !== before.get(a.id)).map((a) => a.id)
     );
@@ -219,10 +222,16 @@ export function LiveSlot({
         ...now,
         areas: now.areas.map((a) => {
           if (!changed.has(a.id)) return a;
-          const { lastRound: _r, ...rest } = a;
+          const { lastRound: _r, previousRound: _p, ...rest } = a;
           void _r;
+          void _p;
           const old = before.get(a.id);
-          return old ? { ...rest, lastRound: old } : rest;
+          const older = beforeThat.get(a.id);
+          return {
+            ...rest,
+            ...(old ? { lastRound: old } : {}),
+            ...(old && older ? { previousRound: older } : {}),
+          };
         }),
       });
       setNote(null);

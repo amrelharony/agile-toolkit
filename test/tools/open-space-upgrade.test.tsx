@@ -734,7 +734,8 @@ describe("the proceedings", () => {
 
 describe("closing, the export and the live board's place", () => {
   it("closes the event with a cheer in the same tick, and reopens it", () => {
-    seed(event({ sessions: [session("a", "Tests")] }));
+    // Placed, so Close the event has nothing to ask about (T161).
+    seed(event({ sessions: [session("a", "Tests", { col: "big", row: "s1" })] }));
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Close the event" }));
     expect(stored()!.status).toBe("closed");
@@ -745,6 +746,39 @@ describe("closing, the export and the live board's place", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reopen" }));
     expect(stored()!.status).toBe("open");
     expect(stored()!.closedAt).toBeUndefined();
+  });
+
+  // T161: Close the event went through in one click with a session still off the agenda.
+  it("asks before closing while sessions aren't on the agenda, naming them", async () => {
+    seed(
+      event({
+        sessions: [session("a", "Tests"), session("b", "Flaky builds", { col: "big", row: "s1" })],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Close the event" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Close the event?" });
+    expect(dialog).toHaveTextContent(
+      "1 session isn't on the agenda yet: “Tests”. Closing leaves it unplaced; Reopen to place it later."
+    );
+    expect(stored()!.status).toBe("open");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(stored()!.status).toBe("open");
+    expect(logged(OPEN_SPACE_ACTIONS.EVENT_CLOSED)).toEqual([]);
+    // Focus goes back to Close the event, not to the page (review).
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Close the event" })).toHaveFocus()
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Close the event" }));
+    const again = await screen.findByRole("alertdialog", { name: "Close the event?" });
+    fireEvent.click(within(again).getByRole("button", { name: "Close the event" }));
+    expect(stored()!.status).toBe("closed");
+    expect(logged(OPEN_SPACE_ACTIONS.EVENT_CLOSED)).toHaveLength(1);
+    // Close the event is gone once closed: focus lands on the event's title.
+    await waitFor(() =>
+      expect(screen.getByText("Guild day", { selector: "span[tabindex='-1']" })).toHaveFocus()
+    );
   });
 
   it("exports the event shown as Markdown under its own name", () => {

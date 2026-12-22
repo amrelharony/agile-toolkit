@@ -36,6 +36,7 @@ import {
   type TeamMember,
 } from "@/lib/stores/workspace-types";
 import type { BoardCard, BoardLayout } from "@/lib/boards/model";
+import { listAnd } from "@/lib/charts/chart-text";
 import { cutText } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
 import { jsonBytes } from "@/lib/utils/json-bytes";
@@ -886,6 +887,24 @@ export function compareStructures(game: MeddlersGame): StructureScore[] {
       rated: scores.length,
     };
   });
+}
+
+/**
+ * Said under Compare and in the export while a structure isn't rated on
+ * every challenge: "The comparison isn't complete: Today and By journey
+ * aren't rated on every challenge yet, so the means leave some challenges
+ * out." Null once every structure is (or with no challenge yet).
+ */
+export function incompleteComparison(game: MeddlersGame): string | null {
+  const total = game.challenges.length;
+  if (total === 0) return null;
+  const names = compareStructures(game)
+    .filter((c) => c.rated < total)
+    .map((c) => c.name.replace(/\s+/g, " ").trim());
+  if (names.length === 0) return null;
+  return `The comparison isn't complete: ${listAnd(names)} ${
+    names.length === 1 ? "isn't" : "aren't"
+  } rated on every challenge yet, so the means leave some challenges out.`;
 }
 
 /** What's still open in each structure, one plain sentence each (structures with nothing open left out). */

@@ -129,8 +129,19 @@ function shortName(name: string, max = 40): string {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
+/**
+ * The rows kept at a capacity the Team page no longer gives: "Kept as
+ * planned, though the Team page differs: Delta 50% (Team page 80%)." Empty
+ * when none differ.
+ */
+function differsText(differs: RosterSyncResult["differs"]): string {
+  if (differs.length === 0) return "";
+  const rows = differs.map((d) => `${d.name} ${d.planned}% (Team page ${d.roster}%)`);
+  return `Kept as planned, though the Team page differs: ${rows.join(", ")}.`;
+}
+
 /** "Synced 3 people from the team", with what happened to which rows. */
-function syncToastText({ added, changed }: RosterSyncResult): {
+function syncToastText({ added, changed, differs }: RosterSyncResult): {
   label: string;
   description: string;
 } {
@@ -146,7 +157,7 @@ function syncToastText({ added, changed }: RosterSyncResult): {
   }
   return {
     label: `Synced ${n} ${n === 1 ? "person" : "people"} from the team`,
-    description: `${parts.join(", ")}.`,
+    description: [`${parts.join(", ")}.`, differsText(differs)].filter(Boolean).join(" "),
   };
 }
 
@@ -571,14 +582,19 @@ function PlanEditor({
   };
 
   // "Sync from team": a row for everyone on the Team page that has none yet,
-  // matched by teamMemberId or name. Never removes a row; a second run is a
+  // matched by teamMemberId or name. Never removes a row or changes a planned
+  // capacity (it names those the Team page differs on); a second run is a
   // no-op. One Undo takes back the whole sync (see revertRosterSync).
   const syncFromTeam = () => {
     holdOrder();
     const before = current();
     const result = syncFromRoster(before.members, useWorkspaceStore.getState().teamMembers ?? []);
     if (result.added.length === 0 && result.changed.length === 0) {
-      toast("Everyone on the team already has a row.");
+      toast(
+        ["Everyone on the team already has a row.", differsText(result.differs)]
+          .filter(Boolean)
+          .join(" ")
+      );
       return;
     }
     const { label, description } = syncToastText(result);

@@ -179,7 +179,10 @@ export function applyDelegationResult(
     const r = rounds.get(a.id);
     if (!r) return a;
     applied++;
-    return { ...a, lastRound: r };
+    // The round it replaces is kept as the round before, so a split vote
+    // agreed on stays on record when the next round comes in.
+    const before = a.lastRound && a.lastRound.at !== r.at ? a.lastRound : a.previousRound;
+    return { ...a, lastRound: r, ...(before ? { previousRound: before } : {}) };
   });
   if (applied === 0) return null;
   return {

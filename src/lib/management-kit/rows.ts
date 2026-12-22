@@ -118,6 +118,8 @@ function readArea(raw: unknown): DelegationArea | null {
   const situation = text(raw.situation, MANAGEMENT_KIT_MAX.situation);
   const note = text(raw.note, TOOL_TEXT_MAX.text);
   const lastRound = readRound(raw.lastRound);
+  // Only beside a last round: it is the round that last one replaced.
+  const previousRound = lastRound ? readRound(raw.previousRound) : undefined;
   const history = Array.isArray(raw.history)
     ? raw.history
         .filter((h): h is Row => isRow(h) && isInstant(h.at) && isLevel(h.level))
@@ -134,6 +136,7 @@ function readArea(raw: unknown): DelegationArea | null {
     ...(isDay(raw.reviewBy) ? { reviewBy: raw.reviewBy } : {}),
     ...(note ? { note } : {}),
     ...(lastRound ? { lastRound } : {}),
+    ...(previousRound ? { previousRound } : {}),
     ...(history && history.length > 0 ? { history } : {}),
     ...(sentTo ? { sentTo } : {}),
   };
@@ -381,6 +384,17 @@ export function delegationBoardProblems(
     }
     if (a.lastRound && (a.lastRound.counts.length !== 7 || !a.lastRound.counts.every(isCount))) {
       problems.push(`“${a.text}”'s last round needs seven whole counts, one for each level.`);
+    }
+    // The reader keeps a round before only beside a last round: refused, not dropped.
+    if (a.previousRound && !a.lastRound) {
+      problems.push(
+        `“${a.text}” has a round before but no last round. Add the last round, or leave the round before out.`
+      );
+    } else if (
+      a.previousRound &&
+      (a.previousRound.counts.length !== 7 || !a.previousRound.counts.every(isCount))
+    ) {
+      problems.push(`“${a.text}”'s round before needs seven whole counts, one for each level.`);
     }
     if ((a.history?.length ?? 0) > MANAGEMENT_KIT_MAX.areaHistory) {
       problems.push(
