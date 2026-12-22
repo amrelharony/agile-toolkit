@@ -63,6 +63,14 @@ describe("bufferRecord", () => {
     });
   });
 
+  it("leaves out a sprint whose interrupts were never sized", () => {
+    const { sprints, items } = done([6, 0]);
+    expect(bufferRecord(sprints, [...items, item("u", "d1")])).toMatchObject({
+      sprints: 1,
+      average: { points: 6 },
+    });
+  });
+
   it("has nothing to say without a finished sprint that was interrupted", () => {
     expect(bufferRecord([sprint({})], [item("a", "s", 4)])).toBeNull();
     expect(bufferRecord(...args(done([0, 0])))).toBeNull();

@@ -53,7 +53,8 @@ export interface BufferRecord {
 
 /**
  * What earlier sprints needed. A sprint that kept a buffer and logged nothing
- * counts as 0: leaving it out would make every buffer look too small.
+ * counts as 0: leaving it out would make every buffer look too small. One
+ * whose interrupts have no sizes is left out, as it isn't a 0.
  */
 export function bufferRecord(
   sprints: readonly Sprint[],
@@ -63,6 +64,8 @@ export function bufferRecord(
     sprints.filter((s) => s.status === "completed"),
     items
   )
+    // Interrupts logged without a size: what the sprint needed isn't known.
+    .filter((r) => r.status.total === 0 || r.status.usedPoints > 0)
     .slice(0, RECORD_SPRINTS)
     .map((r) => r.status.usedPoints);
   if (used.length === 0 || used.every((u) => u === 0)) return null;
