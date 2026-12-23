@@ -9,8 +9,8 @@
  * until the person taps Add (components/shared-in-sheet).
  */
 
-/** public/sw.js names it too. */
-export const SHARED_CACHE = "canvas-shared";
+import { SHARED_CACHE } from "@/lib/utils/local-databases";
+
 export const SHARED_PARAM = "shared";
 /** The longest shared text kept, characters: an article's paste, not a book's. */
 const MAX_TEXT = 10_000;

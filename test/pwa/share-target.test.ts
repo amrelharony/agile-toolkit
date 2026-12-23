@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import manifest from "@/app/manifest";
-import { SHARED_CACHE, sharedNotes, takeShared } from "@/lib/whiteboard/shared-in";
+import { SHARED_CACHE, deleteLocalDatabases } from "@/lib/utils/local-databases";
+import { sharedNotes, takeShared } from "@/lib/whiteboard/shared-in";
 
 const ORIGIN = "https://agile.test";
 const SOURCE = readFileSync(join(process.cwd(), "public", "sw.js"), "utf8");
@@ -110,6 +111,14 @@ describe("sharing to Canvas from another app", () => {
     await p.post("/canvas?shared=1", form({}, [picture("old.jpg"), picture("older.jpg")]));
     await p.post("/canvas?shared=1", form({ text: "New" }));
     expect(await takeShared()).toEqual({ photos: [], notes: ["New"] });
+  });
+
+  it("goes with the rest when the browser's data is erased", async () => {
+    const p = phone();
+    await p.post("/canvas?shared=1", form({}, [picture("badge.jpg")]));
+    deleteLocalDatabases();
+    await vi.waitFor(async () => expect(await p.caches.has(SHARED_CACHE)).toBe(false));
+    expect(await takeShared()).toBeNull();
   });
 
   it("leaves every other post to the network", async () => {
