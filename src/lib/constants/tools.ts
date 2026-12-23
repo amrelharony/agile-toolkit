@@ -2099,7 +2099,7 @@ export const tools: ToolDefinition[] = [
     code: "AI8",
     name: "Model Upgrade Migration Tracker",
     description:
-      "Checklist + parity-test log when moving GPT-N → N+1 or Claude N → N+1 (eval delta, cost delta, behaviour diff)",
+      "Checklist + parity-test log when moving GPT-N → N+1 or Claude N → N+1 (eval change, cost change, golden answers)",
     category: "AI / LLM Product Management",
     path: "/model-migration",
     icon: Repeat,

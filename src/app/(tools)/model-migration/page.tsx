@@ -4,7 +4,7 @@ import { ModelMigrationClient } from "./model-migration-client";
 export const metadata: Metadata = {
   title: "Model Upgrade Migration Tracker",
   description:
-    "Checklist + parity-test log for model upgrades: eval delta, cost delta, behaviour diff.",
+    "Checklist + parity-test log for model upgrades: eval change, cost change, golden answers.",
 };
 
 export default function Page() {

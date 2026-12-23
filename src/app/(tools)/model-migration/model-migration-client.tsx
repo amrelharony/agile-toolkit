@@ -14,6 +14,8 @@ import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace, ModelMigration, ModelMigrationStep } from "@/lib/stores/workspace-types";
 import { generateModelMigrationPrompts } from "@/lib/ai-prompts/model-migration";
+import { loggedPair, loggedText, progressText } from "@/lib/model-migration/results";
+import { Field } from "@/components/ui/field";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MODEL_MIGRATION_ACTIONS } from "@/lib/history/event-actions";
 
@@ -139,6 +141,12 @@ export function ModelMigrationClient() {
     )
   );
 
+  // Both models' scores from the LLM Eval Tracker, which count as the eval result.
+  const logged = useMemo(
+    () => loggedPair(workspace.llmEvals ?? [], fromModel, toModel),
+    [workspace.llmEvals, fromModel, toModel]
+  );
+
   const promptConfig = useMemo(
     () => ({
       toolName: "Model Upgrade Migration Tracker",
@@ -178,7 +186,7 @@ export function ModelMigrationClient() {
     <ToolPageWrapper
       toolId="model-migration"
       title="Model Upgrade Migration Tracker"
-      description="A checklist + parity-test log for moving between LLM versions: eval delta, cost delta, behavior diff, rollout plan."
+      description="A checklist + parity-test log for moving between LLM versions: eval change, cost change, golden answers, rollout plan."
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="Migration overview" icon={Repeat}>
@@ -188,37 +196,42 @@ export function ModelMigrationClient() {
               {/* BUG-RD3-model-migration-1: blur-commit so typing in any of
                   these four fields doesn't write the entire migration
                   state to localStorage per keystroke. */}
-              <BlurInput
-                placeholder="From model"
-                aria-label="From model"
-                value={fromModel}
-                onCommit={setFromModel}
-              />
-              <BlurInput
-                placeholder="To model"
-                aria-label="To model"
-                value={toModel}
-                onCommit={setToModel}
-              />
-              <BlurInput
-                placeholder="Eval delta % (e.g. +2.1)"
-                aria-label="Eval delta %"
-                value={evalDeltaPct}
-                onCommit={setEvalDelta}
-              />
-              <BlurInput
-                placeholder="Cost delta % (e.g. -18)"
-                aria-label="Cost delta %"
-                value={costDeltaPct}
-                onCommit={setCostDelta}
-              />
+              <Field label="From model">
+                {(control) => <BlurInput {...control} value={fromModel} onCommit={setFromModel} />}
+              </Field>
+              <Field label="To model">
+                {(control) => <BlurInput {...control} value={toModel} onCommit={setToModel} />}
+              </Field>
+              <Field label="Eval change (points)">
+                {(control) => (
+                  <BlurInput
+                    {...control}
+                    placeholder="e.g. +2.1"
+                    value={evalDeltaPct}
+                    onCommit={setEvalDelta}
+                  />
+                )}
+              </Field>
+              <Field label="Cost change per request (%)">
+                {(control) => (
+                  <BlurInput
+                    {...control}
+                    placeholder="e.g. -18"
+                    value={costDeltaPct}
+                    onCommit={setCostDelta}
+                  />
+                )}
+              </Field>
             </div>
           </ReadyFieldset>
+          {logged && (
+            <p className="mt-2 text-xs text-sub [overflow-wrap:anywhere]">{loggedText(logged)}</p>
+          )}
           <div className="mt-3 w-full bg-surface-deep h-2 rounded overflow-hidden">
             <div className="h-2 bg-success" style={{ width: `${pct}%` }} />
           </div>
           <div className="mt-2 text-xs text-sub">
-            {done}/{steps.length} steps complete ({pct}%)
+            {progressText(done, steps.length, { evalDeltaPct, costDeltaPct }, logged)}
           </div>
         </SectionCard>
 

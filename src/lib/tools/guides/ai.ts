@@ -206,15 +206,15 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "In Migration overview, enter the From model and To model.",
       "Work through the starter steps in order: evals on the current model, then on the new one with today's prompt; adapt the prompt; evals, cost, latency and golden answers again with that final prompt; a canary; full rollout; and deprecating the old model.",
-      "Record the results as Eval delta % (e.g. +2.1) and Cost delta % (e.g. -18).",
+      "Record the results: Eval change in points (+2.1 is 84% to 86.1%) and Cost change per request in % (e.g. -18). Not per token: a newer model can use more tokens for the same text.",
       "Add the steps your feature needs with Add step, remove ones that don't apply, and tick each one as it's done.",
-      "Don't start the canary until the deltas and the golden answers are acceptable, and don't go past it until enough answers are judged on both models.",
+      "Don't start the canary until both changes and the golden answers are acceptable, and don't go past it until enough answers are judged on both models.",
     ],
     tips: [
       "Keep the run with today's prompt: it shows whether a change comes from the new model or from your new prompt.",
       "How many judged answers are enough? If 95% are right today, a 3-point drop takes about 1,000 on each model to see, and a 10-point drop about 140.",
       "Read the golden answers, not just the scores. A new model can score the same and still change tone, length or format.",
-      "Run both models on the same dataset in the LLM Eval Tracker so the eval delta is like for like.",
+      "Run both models on the same dataset in the LLM Eval Tracker so the eval change is like for like. A full run of each then shows under the boxes and counts as the eval result.",
       "Keep the rollback flag in the Feature Flag Tracker. The page tracks one migration at a time, so export it when you're done.",
     ],
   },
