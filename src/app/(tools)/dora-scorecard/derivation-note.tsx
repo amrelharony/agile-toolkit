@@ -6,6 +6,7 @@ import {
   failureBasisText,
   leadBasisText,
   provenanceText,
+  restoreBasisText,
   type DoraDerivation,
 } from "@/lib/dora/derive";
 import type { DoraMetric } from "@/lib/dora/bands";
@@ -48,10 +49,12 @@ export function metricNoteFor(shown: DoraDerivation | null) {
 
 /**
  * What a fill was worked out from, what counts as a failure, how the lead
- * time was measured, and a running quarter's caveat.
+ * time was measured, which incidents were left out, and a running quarter's
+ * caveat.
  */
 export function DerivationPanel({ shown }: { shown: DoraDerivation }) {
   const failures = failureBasisText(shown);
+  const restore = restoreBasisText(shown);
   return (
     <div role="status" className="rounded-lg border border-border bg-surface p-3 text-xs text-sub">
       <p className="font-medium text-text">{provenanceText(shown.derivedFrom)}</p>
@@ -65,6 +68,7 @@ export function DerivationPanel({ shown }: { shown: DoraDerivation }) {
         </p>
       )}
       <p className="mt-1">{leadBasisText(shown)}</p>
+      {restore && <p className="mt-1">{restore}</p>}
       {shown.inProgress && (
         <p className="mt-1">
           {shown.quarter} is still running: deploys a week are over the{" "}

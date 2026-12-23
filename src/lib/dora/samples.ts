@@ -291,14 +291,15 @@ export function tooFewToBand(s: CountedSample, metric: DoraMetric): boolean {
 }
 
 /**
- * Whether a filled time to restore is an average: a fill from before it was
- * a median, which kept no longest one. The two don't compare, as one long
- * incident moves an average by hours and the median not at all. (Of one or
- * two incidents the average and the median are the same.)
+ * Whether a filled time to restore is an average over incidents of every
+ * severity: a fill from before it was the median of SEV-1 and SEV-2, which
+ * kept no longest one. The two don't compare: one long incident moves an
+ * average by hours and the median not at all, and a SEV-4 left for the next
+ * sprint makes the average days.
  */
 export function restoreIsAverage(s: CountedSample): boolean {
   return (
-    countOf(s.derivedFrom?.incidents) > 2 &&
+    countOf(s.derivedFrom?.incidents) > 0 &&
     !Number.isFinite(s.derivedFrom?.longestRestoreHours) &&
     measuredValue(s, "mttrHours") !== null
   );
@@ -322,7 +323,7 @@ export function metricDetail(s: CountedSample, metric: DoraMetric): string | nul
   const incidents = countOf(s.derivedFrom?.incidents);
   if (few) return `${incidents} incident${incidents === 1 ? "" : "s"}: too few for a band`;
   if (restoreIsAverage(s)) {
-    return `an average of ${incidents} incidents: refill it from your data for the median`;
+    return `an average of ${incidents} incidents of any severity: refill it from your data for the median of SEV-1 and SEV-2`;
   }
   const longest = countOf(s.derivedFrom?.longestRestoreHours);
   return incidents > 0 && longest > (measuredValue(s, metric) ?? Infinity)

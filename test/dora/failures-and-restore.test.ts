@@ -5,12 +5,14 @@
  */
 
 import { describe, expect, it } from "vitest";
-import type { DoraSample, Incident, Release } from "@/lib/stores/workspace-types";
+import type { DoraSample, Incident, IncidentSeverity, Release } from "@/lib/stores/workspace-types";
 import {
   deriveDoraSample,
   failureBasisText,
   keptProvenance,
   provenanceText,
+  restoreBasisText,
+  sampleSourceText,
 } from "@/lib/dora/derive";
 import {
   metricDetail,
@@ -22,12 +24,17 @@ import {
 import { doraVerdict } from "@/lib/dora/verdict";
 import { addDays } from "@/lib/flow/days";
 import {
+  NOT_MEASURED_FIELD,
   applyValues,
+  derivedFields,
+  draftFrom,
   draftWithDerivation,
   emptyDraft,
   newSample,
   savedProvenance,
+  storedFields,
   validateDoraDraft,
+  type DoraDraft,
 } from "@/app/(tools)/dora-scorecard/form";
 import { metricTrendText } from "@/app/(tools)/dora-scorecard/chart-text";
 import { buildExample } from "@/app/(tools)/dora-scorecard/example";
@@ -48,10 +55,10 @@ const shipped = (id: string, n: number, over: Partial<Release> = {}): Release =>
   gates: {},
   ...over,
 });
-const incident = (id: string, hours: number): Incident => ({
+const incident = (id: string, hours: number, severity: IncidentSeverity = "sev2"): Incident => ({
   id,
   title: id,
-  severity: "sev2",
+  severity,
   status: "resolved",
   openedAt: "2026-08-03T08:00:00",
   resolvedAt: new Date(new Date("2026-08-03T08:00:00").getTime() + hours * 3_600_000).toISOString(),
@@ -222,6 +229,38 @@ describe("time to restore", () => {
     ).toBe(25);
   });
 
+  it("goes by SEV-1 and SEV-2: the others can wait", () => {
+    const urgent = [0.5, 0.6, 0.75, 0.8, 1].map((h, i) =>
+      incident(`u${i}`, h, i % 2 ? "sev1" : "sev2")
+    );
+    // Six SEV-4s, left for the next sprint as the severity table says.
+    const later = [216, 240, 264, 276, 288, 300].map((h, i) => incident(`l${i}`, h, "sev4"));
+    const d = derive([], [...later, ...urgent]);
+    // It was 216 h, Low (144 h as an average).
+    expect(d.mttrHours).toBe(0.75);
+    expect(sampleBands(d).mttrHours).toBe("Elite");
+    expect(d.derivedFrom).toMatchObject({ incidents: 5, longestRestoreHours: 1 });
+    expect(d.restore).toEqual({ leftOut: 6 });
+    expect(restoreBasisText(d)).toBe(
+      "Time to restore counts SEV-1 and SEV-2 only: 6 incidents at SEV-3 or SEV-4 are left out, as those can wait."
+    );
+    expect(restoreBasisText(derive([], [...urgent, incident("l", 20, "sev3")]))).toContain(
+      ": 1 incident at SEV-3 or SEV-4 is left out,"
+    );
+    expect(restoreBasisText(derive([], urgent))).toBeNull();
+  });
+
+  it("is left empty, with why, when only the others recovered", () => {
+    const d = derive([], [incident("a", 20, "sev3"), incident("b", 288, "sev4")]);
+    expect(d.mttrHours).toBeNull();
+    expect(d.derivedFrom).toEqual({ releases: 0, rolledBack: 0, items: 0, incidents: 0 });
+    expect(d.missing.mttrHours).toBe(
+      "No SEV-1 or SEV-2 incident recovered in 2026-Q3 (2 at SEV-3 or SEV-4 not counted)."
+    );
+    expect(restoreBasisText(d)).toBeNull();
+    expect(derive([]).missing.mttrHours).toBe("No incident recovered in 2026-Q3.");
+  });
+
   it("has a value but no band from one or two incidents", () => {
     const d = derive(
       [],
@@ -236,7 +275,7 @@ describe("time to restore", () => {
   });
 });
 
-describe("a time to restore filled before it was a median", () => {
+describe("a time to restore filled by the old rule, an average of every severity", () => {
   const five = { releases: 26, rolledBack: 2, items: 20, incidents: 5 };
   const filled = (quarter: string, mttrHours: number, longest?: number): DoraSample => ({
     id: quarter,
@@ -301,7 +340,8 @@ describe("a time to restore filled before it was a median", () => {
   });
 
   it("says so on its row, in the export and in the prompt", () => {
-    const said = "an average of 5 incidents: refill it from your data for the median";
+    const said =
+      "an average of 5 incidents of any severity: refill it from your data for the median of SEV-1 and SEV-2";
     expect(metricDetail(mean, "mttrHours")).toBe(said);
     expect(metricDetail(median, "mttrHours")).toBe("the longest took 3 days");
     expect(toMarkdown([mean])).toContain(said);
@@ -312,20 +352,27 @@ describe("a time to restore filled before it was a median", () => {
     expect(generateDoraPrompts({ samples: [mean] })[0].prompt).toContain(`15.0 (${said})`);
   });
 
-  it("is told from a median whose longest time was 0, and from two incidents", () => {
+  it("is told from a median whose longest time was 0, however few the incidents", () => {
     const quick = filled("2026-Q4", 0, 0);
     expect(restoreIsAverage(quick)).toBe(false);
     expect(keptProvenance(quick.derivedFrom!, () => true)).toEqual({
       ...five,
       longestRestoreHours: 0,
     });
-    // Of two, the average is the median.
-    expect(restoreIsAverage({ mttrHours: 3, derivedFrom: { ...five, incidents: 2 } })).toBe(false);
+    // Of one or two, the average is the median, but they may have been SEV-4s.
+    const one = { ...filled("2026-Q3", 288), derivedFrom: { ...five, incidents: 1 } };
+    expect(metricTrendText("mttrHours", rows(one, median)).summary).toMatch(
+      /^2026-Q4: time to restore 1 h; .*; 2026-Q3 is an average, so it isn't compared/
+    );
+    const now = derive([], [incident("i", 2)]);
+    expect(now.derivedFrom.longestRestoreHours).toBe(2);
+    expect(restoreIsAverage(now)).toBe(false);
     // A refill that gives the same hours is a median now.
     const old = filled("2026-Q4", 0);
     const derivedFrom = quick.derivedFrom!;
     const refill = { quarter: old.quarter, derivedFrom };
-    expect(applyValues(old, old, "2026-12-24T09:00:00Z", refill).derivedFrom).toBe(derivedFrom);
+    const same = { ...old, reworkRate: undefined };
+    expect(applyValues(old, same, "2026-12-24T09:00:00Z", refill).derivedFrom).toBe(derivedFrom);
   });
 
   it("isn't what the example shows", () => {
@@ -333,6 +380,111 @@ describe("a time to restore filled before it was a median", () => {
     const example = buildExample(new Date("2026-12-23T09:00:00"));
     expect(example.filter(restoreIsAverage)).toEqual([]);
     expect(metricDetail(example[example.length - 1], "mttrHours")).toBe("the longest took 5 h");
+  });
+});
+
+describe("a refill that no longer finds a number", () => {
+  const releases = Array.from({ length: 13 }, (_, i) => shipped(`r${i}`, i));
+  // Averaged 264 h under the old rule, which counted every severity.
+  const five = [24, 96, 240, 360, 600].map((h, i) => incident(`i${i}`, h, i % 2 ? "sev3" : "sev4"));
+  const filled = (over: Partial<DoraSample> = {}): DoraSample => ({
+    id: "q3",
+    quarter: QUARTER,
+    deployFreqPerWeek: 1,
+    leadTimeHours: 100,
+    changeFailRate: 0,
+    mttrHours: 264,
+    source: "derived",
+    derivedFrom: { releases: 13, rolledBack: 0, items: 0, incidents: 5 },
+    ...over,
+  });
+  /** The row's editor after "Refill from your data", `edit` typed before it. */
+  const refill = (sample: DoraSample, incidents: Incident[], edit: Partial<DoraDraft> = {}) => {
+    const x = derive(releases, incidents);
+    return {
+      x,
+      draft: draftWithDerivation({ ...draftFrom(sample), ...edit }, x, storedFields(sample)),
+    };
+  };
+
+  it.each([
+    ["five SEV-3s and SEV-4s", five, filled()],
+    [
+      "one SEV-4",
+      [five[2]],
+      filled({
+        mttrHours: 240,
+        derivedFrom: { releases: 13, rolledBack: 0, items: 0, incidents: 1 },
+      }),
+    ],
+    // Filled before the counts were kept.
+    ["five, saved without counts", five, filled({ derivedFrom: undefined })],
+  ])("clears the average of %s and asks for the number", (_name, incidents, sample) => {
+    const { x, draft } = refill(sample, incidents);
+    expect(x.missing.mttrHours).toMatch(/^No SEV-1 or SEV-2 incident recovered in 2026-Q3/);
+    expect(draft.mttrHours).toBe("");
+    const check = (d: DoraDraft) =>
+      validateDoraDraft(d, { samples: [sample], today: TODAY, editingId: sample.id });
+    const blank = check(draft);
+    expect(!blank.ok && blank.errors.mttrHours).toBe(
+      "Enter the time to restore in hours (0 or more), or tick Not measured."
+    );
+    // It was saved as "Lead time and time to restore typed", and the verdict
+    // called it the weakest: Low, 11 days.
+    const ticked = check({ ...draft, leadTimeHours: "100", mttrHours: NOT_MEASURED_FIELD });
+    if (!ticked.ok) throw new Error(JSON.stringify(ticked.errors));
+    const saved = applyValues(sample, ticked.values, "2026-12-23T12:00:00Z", {
+      quarter: QUARTER,
+      derivedFrom: savedProvenance(x, ticked.values),
+    });
+    expect(saved.mttrHours).toBeNull();
+    expect(sampleSourceText(saved)).toBe(
+      "From 13 releases. Lead time typed. Time to restore not measured."
+    );
+    expect(doraVerdict([saved])).toMatch(/; time to restore is not measured\.$/);
+  });
+
+  it("keeps a number the person typed, and their tick", () => {
+    const typed = { releases: 13, rolledBack: 0, items: 0, incidents: 0 };
+    expect(refill(filled({ derivedFrom: typed }), five).draft).toMatchObject({
+      leadTimeHours: "100",
+      mttrHours: "264",
+    });
+    expect(refill(filled({ source: "manual", derivedFrom: undefined }), five).draft).toMatchObject({
+      leadTimeHours: "100",
+      mttrHours: "264",
+    });
+    // Typed or ticked in the editor before the refill.
+    expect(refill(filled(), five, { mttrHours: "9" }).draft.mttrHours).toBe("9");
+    expect(refill(filled(), five, { mttrHours: NOT_MEASURED_FIELD }).draft.mttrHours).toBe(
+      NOT_MEASURED_FIELD
+    );
+    // A tick stays one, even where a count says the data gave a number.
+    expect(refill(filled({ mttrHours: null }), five).draft.mttrHours).toBe(NOT_MEASURED_FIELD);
+    // Nobody knows whether a stored rework rate was typed.
+    expect(refill(filled({ reworkRate: 0.1 }), five).draft.reworkRatePct).toBe("10");
+  });
+
+  it("puts in the number it finds", () => {
+    const { draft } = refill(filled(), [...five, incident("s1", 5, "sev1")]);
+    expect(draft).toMatchObject({ deployFreqPerWeek: "0.99", mttrHours: "5" });
+  });
+
+  it("clears what an earlier fill gave, for another quarter or after a change", () => {
+    const first = derive(releases, [incident("s1", 5, "sev1")]);
+    const typed = { ...draftWithDerivation(emptyDraft(QUARTER), first), leadTimeHours: "30" };
+    expect(typed).toMatchObject({ changeFailRatePct: "0", mttrHours: "5" });
+    const none = derive([], five);
+    expect(draftWithDerivation(typed, none, derivedFields(first))).toMatchObject({
+      deployFreqPerWeek: "",
+      changeFailRatePct: "",
+      mttrHours: "",
+      leadTimeHours: "30",
+    });
+    // One typed over what it gave stays.
+    expect(
+      draftWithDerivation({ ...typed, mttrHours: "4" }, none, derivedFields(first)).mttrHours
+    ).toBe("4");
   });
 });
 

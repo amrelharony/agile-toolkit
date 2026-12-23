@@ -25,7 +25,7 @@ export interface DoraTrendRow {
   mttrHours: number | null;
   /** The sample's bands (sampleBands): none for a filled number with too little behind it. */
   bands?: Record<DoraMetric, DoraBand | null>;
-  /** Its time to restore is an average, from before a fill gave the median (restoreIsAverage). */
+  /** Its time to restore is an average, filled by the rule before the median (restoreIsAverage). */
   restoreIsAverage?: boolean;
 }
 

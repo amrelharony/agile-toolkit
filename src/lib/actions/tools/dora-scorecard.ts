@@ -72,6 +72,7 @@ import {
   deriveDoraSample,
   derivedMetrics,
   editedSource,
+  metricsFromData,
   sampleOrigin,
   type DoraDerivation,
 } from "@/lib/dora/derive";
@@ -170,12 +171,11 @@ function listState(doc: DoraScorecard | null) {
     const coverage = sampleCoverage(s, today);
     return coverage ? [{ id: s.id, quarter: s.quarter, coverage }] : [];
   });
-  const origins = summary.samples.map((s) => {
-    const origin = sampleOrigin(s);
-    const fromData =
-      origin === "typed" ? [] : s.derivedFrom ? derivedMetrics(s.derivedFrom) : [...DORA_METRICS];
-    return { id: s.id, origin, fromData };
-  });
+  const origins = summary.samples.map((s) => ({
+    id: s.id,
+    origin: sampleOrigin(s),
+    fromData: metricsFromData(s),
+  }));
   return {
     ...summary,
     details: summary.latest ? detailsOf(summary.latest) : {},
@@ -445,6 +445,17 @@ async function updateSample(store: DoraStore, { id, patch }: UpdateInput) {
   Object.assign(next, origin);
   if (next.reworkRate === null) delete next.reworkRate;
   const errors: Record<string, string> = { ...numberErrors(next) };
+  // As the page's refill clears it: a number the data gave, with a count of 0
+  // now, isn't kept as if a person had typed it.
+  if (derivedFrom && source !== "manual") {
+    const still = derivedMetrics(derivedFrom);
+    for (const m of metricsFromData(current)) {
+      if (!still.includes(m) && patch[m] === undefined && current[m] !== null) {
+        errors[m] ??=
+          "This number came from the data, and derivedFrom no longer counts it: send it too, the one the person gives or null when not measured.";
+      }
+    }
+  }
   // A quarter left as stored isn't judged again (an old free-text one stays until changed).
   if (patch.quarter !== undefined) {
     const why = quarterError(
@@ -474,7 +485,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    'Edit a sample in place: {id, patch: {quarter? ("YYYY-Qn", started, not another sample\'s), deployFreqPerWeek?, leadTimeHours?, changeFailRate? (0..1), mttrHours? (each: null = not measured), reworkRate? (0..1; null clears), description? (null clears), source? ("manual" | "derived"), derivedFrom? (from derive_sample, 0 for a number typed instead)}}, checked as the page checks it, on the sample as patched; stamps updatedAt. With deployFreqPerWeek 0 the rate must be null, so a patch to a sample stored with 0 deploys and a rate (saved before Not measured), or one setting deploys to 0, must also send changeFailRate: null, else it is refused (errors.changeFailRate), whatever else it changes. Without source/derivedFrom, a derived number that changes becomes typed (its count goes to 0; a new quarter makes them all typed; none left: source "manual"), as the editor on the page does. Returns {updated: true, sample}, {updated: false, reason: "not_found"} or {updated: false, reason: "invalid", errors: {field: message}}.',
+    'Edit a sample in place: {id, patch: {quarter? ("YYYY-Qn", started, not another sample\'s), deployFreqPerWeek?, leadTimeHours?, changeFailRate? (0..1), mttrHours? (each: null = not measured), reworkRate? (0..1; null clears), description? (null clears), source? ("manual" | "derived"), derivedFrom? (from derive_sample, 0 for a number typed instead; send that number too when the stored one came from the data, or it is refused)}}, checked as the page checks it, on the sample as patched; stamps updatedAt. With deployFreqPerWeek 0 the rate must be null, so a patch to a sample stored with 0 deploys and a rate (saved before Not measured), or one setting deploys to 0, must also send changeFailRate: null, else it is refused (errors.changeFailRate), whatever else it changes. Without source/derivedFrom, a derived number that changes becomes typed (its count goes to 0; a new quarter makes them all typed; none left: source "manual"), as the editor on the page does. Returns {updated: true, sample}, {updated: false, reason: "not_found"} or {updated: false, reason: "invalid", errors: {field: message}}.',
   paramsSchema: UpdateParams,
   confirmDetail: (params) => sampleConfirmDetail(params.patch),
   handler: async (params) => updateSample(browserStore, params),
@@ -551,7 +562,7 @@ registry.register({
   name: "derive_sample",
   category: "read",
   description:
-    "Work a quarter's DORA numbers out from the workspace, as the page's \"Fill from your data\" does; writes nothing. {quarter: \"YYYY-Qn\"}. Deploy frequency = ships in the quarter (Release Readiness, reopened releases' earlier ships included) per week elapsed; change failure rate = failed ÷ shipped, failed being rolled back or fixed by a later release marked as an unplanned fix for it (Release.fixes; until one is marked only rollbacks count: say so); reworkRate = ships marked as such a fix ÷ shipped (null until the team has marked one by the quarter's end, 0 for a quarter with none after that); lead time = median hours from the start of work to the release that shipped it, over the work SHIPPED in the quarter (by ship day, as deploys are counted; Release.storyIds, else the first ship on/after done; start to done over the work done in the quarter when no releases are tracked; needs 3 items, and derivedFrom.items is 0 without a lead time); time to restore = median hours started → mitigated (else resolved) of incidents that recovered in the quarter (Incident Commander), the longest in derivedFrom.longestRestoreHours. Returns {derived: true, quarter, from, to, inProgress, weeks, deployFreqPerWeek, changeFailRate, leadTimeHours, mttrHours (null each when the data can't give it), missing {metric: why}, derivedFrom {releases, rolledBack, fixed?, items, incidents, longestRestoreHours?}, lead {basis, measured, linked, notShipped}, bands, details ({metric: what it stands on, e.g. 1 of 13 releases failed: no band, as one more would make it Low; bands is null for those}), logged ({id} of the sample already logged for the quarter, or null)}, or {derived: false, reason: \"bad_quarter\"}. A count of 0 in derivedFrom means that number wasn't worked out. A null here means the data couldn't work it out (see missing), not that it wasn't measured: as the page's Fill leaves that field for the person, ask them for the number (no release out in the quarter can be 0 deploys a week, its changeFailRate then null), and send null to add_sample only for a metric really not measured that quarter (no incident to restore). Save with add_sample, or update_sample for a quarter already logged, passing source \"derived\" and derivedFrom (set the count of any number you change to 0).",
+    "Work a quarter's DORA numbers out from the workspace, as the page's \"Fill from your data\" does; writes nothing. {quarter: \"YYYY-Qn\"}. Deploy frequency = ships in the quarter (Release Readiness, reopened releases' earlier ships included) per week elapsed; change failure rate = failed ÷ shipped, failed being rolled back or fixed by a later release marked as an unplanned fix for it (Release.fixes; until one is marked only rollbacks count: say so); reworkRate = ships marked as such a fix ÷ shipped (null until the team has marked one by the quarter's end, 0 for a quarter with none after that); lead time = median hours from the start of work to the release that shipped it, over the work SHIPPED in the quarter (by ship day, as deploys are counted; Release.storyIds, else the first ship on/after done; start to done over the work done in the quarter when no releases are tracked; needs 3 items, and derivedFrom.items is 0 without a lead time); time to restore = median hours started → mitigated (else resolved) of the SEV-1 and SEV-2 incidents that recovered in the quarter (Incident Commander), the longest in derivedFrom.longestRestoreHours; restore.leftOut counts those at SEV-3 and SEV-4, which can wait. Returns {derived: true, quarter, from, to, inProgress, weeks, deployFreqPerWeek, changeFailRate, leadTimeHours, mttrHours (null each when the data can't give it), missing {metric: why}, derivedFrom {releases, rolledBack, fixed?, items, incidents, longestRestoreHours?}, lead {basis, measured, linked, notShipped}, restore {leftOut}, bands, details ({metric: what it stands on, e.g. 1 of 13 releases failed: no band, as one more would make it Low; bands is null for those}), logged ({id} of the sample already logged for the quarter, or null)}, or {derived: false, reason: \"bad_quarter\"}. A count of 0 in derivedFrom means that number wasn't worked out. A null here means the data couldn't work it out (see missing), not that it wasn't measured: as the page's Fill leaves that field for the person, ask them for the number (no release out in the quarter can be 0 deploys a week, its changeFailRate then null), and send null to add_sample only for a metric really not measured that quarter (no incident to restore). Save with add_sample, or update_sample for a quarter already logged, passing source \"derived\" and derivedFrom (set the count of any number you change to 0).",
   paramsSchema: z.object({ quarter: Quarter }),
   handler: async (params) => deriveSample(browserStore, params.quarter),
   mcpHandler: async (params, ctx) => deriveSample(serverStore(ctx.userId), params.quarter),

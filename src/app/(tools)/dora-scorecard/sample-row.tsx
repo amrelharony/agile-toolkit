@@ -24,9 +24,11 @@ import { sampleOrigin, sampleSourceText, type DoraDerivation } from "@/lib/dora/
 import { localDay } from "@/lib/sprints/series";
 import { cn } from "@/lib/utils";
 import {
+  derivedFields,
   draftFrom,
   draftWithDerivation,
   savedProvenance,
+  storedFields,
   validateDoraDraft,
   type DoraDraft,
   type DoraValues,
@@ -56,7 +58,8 @@ export const BAND_TEXT: Record<DoraBand, string> = {
  * had it is gone) and scrolls into view, since "Edit 2026-Q3" in the log
  * form can open one far down the page. `seed` is what was typed there.
  * "Refill from your data" works the quarter out again, so a sample logged
- * while its quarter ran can be brought up to the whole quarter.
+ * while its quarter ran can be brought up to the whole quarter. A number the
+ * data gave and gives no longer is cleared, for the person to say.
  */
 function SampleEditor({
   sample,
@@ -102,8 +105,9 @@ function SampleEditor({
   const refill = () => {
     const d = derive(form.draft.quarter);
     if (!d) return;
+    const given = derivation ? derivedFields(derivation) : storedFields(sample);
     setDerivation(d);
-    form.update(draftWithDerivation(form.draft, d));
+    form.update(draftWithDerivation(form.draft, d, given));
   };
 
   return (

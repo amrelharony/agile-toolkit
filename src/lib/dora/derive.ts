@@ -22,10 +22,13 @@
  *     and the result says so. Work done but not shipped yet isn't in
  *     production, so it is left out; a team that tracks no releases at all
  *     is measured from start to done, over the work done in the quarter.
- *   - Time to restore: the median of started → recovered over the incidents
- *     that recovered in the quarter (Incident Commander): mitigated, else
- *     resolved, since service is back once users are no longer affected. The
- *     longest is kept beside it: a mean let one long outage set the number.
+ *   - Time to restore: the median of started → recovered over the SEV-1 and
+ *     SEV-2 incidents that recovered in the quarter (Incident Commander):
+ *     mitigated, else resolved, since service is back once users are no
+ *     longer affected. The longest is kept beside it: a mean let one long
+ *     outage set the number. DORA times the failures that need someone at
+ *     once; SEV-3 waits for business hours and SEV-4 for the next sprint, so
+ *     theirs is mostly waiting. They are counted apart (`restore.leftOut`).
  *
  * A metric with nothing to go on stays null, with the reason in `missing`,
  * never 0. Example rows (`example-` ids) are left out.
@@ -87,6 +90,10 @@ export interface DoraDerivation {
     linked: number;
     /** Finished in the quarter but not shipped yet (left out). */
     notShipped: number;
+  };
+  restore: {
+    /** SEV-3 and SEV-4 incidents that recovered in the quarter (left out). */
+    leftOut: number;
   };
   /** Why a metric is empty. */
   missing: Partial<Record<DoraMetric, string>>;
@@ -161,6 +168,7 @@ export function deriveDoraSample(input: DeriveInput): DoraDerivation | null {
     reworkRate: null,
     derivedFrom: { releases: 0, rolledBack: 0, items: 0, incidents: 0 },
     lead: { basis: "start-to-ship", measured: 0, linked: 0, notShipped: 0 },
+    restore: { leftOut: 0 },
     missing,
   };
   if (from > today) {
@@ -255,14 +263,22 @@ export function deriveDoraSample(input: DeriveInput): DoraDerivation | null {
       ? (input.incidents as IncidentCommander).incidents
       : [];
   const restores: number[] = [];
+  let leftOut = 0;
   for (const i of incidentList) {
     if (!i || typeof i !== "object" || isExampleRow(i.id)) continue;
     const day = localDay(recoveredAt(i) ?? undefined);
     if (!day || day < from || day > to) continue;
     const min = recoveryMinutes(i);
-    if (min !== null) restores.push(min / 60);
+    if (min === null) continue;
+    if (i.severity === "sev1" || i.severity === "sev2") restores.push(min / 60);
+    else leftOut++;
   }
-  if (restores.length === 0) missing.mttrHours = `No incident recovered in ${quarter}.`;
+  if (restores.length === 0) {
+    missing.mttrHours =
+      leftOut > 0
+        ? `No SEV-1 or SEV-2 incident recovered in ${quarter} (${leftOut} at SEV-3 or SEV-4 not counted).`
+        : `No incident recovered in ${quarter}.`;
+  }
   restores.sort((a, b) => a - b);
 
   return {
@@ -281,7 +297,7 @@ export function deriveDoraSample(input: DeriveInput): DoraDerivation | null {
       // Too few for a median: no lead time came from them.
       items: enoughLead ? hours.length : 0,
       incidents: restores.length,
-      ...(restores.length > 1
+      ...(restores.length > 0
         ? { longestRestoreHours: round(restores[restores.length - 1], 2) }
         : {}),
     },
@@ -291,6 +307,7 @@ export function deriveDoraSample(input: DeriveInput): DoraDerivation | null {
       linked,
       notShipped,
     },
+    restore: { leftOut },
   };
 }
 
@@ -340,7 +357,7 @@ export function keptProvenance(
     ...(releases && count(from.fixed) > 0 ? { fixed: count(from.fixed) } : {}),
     items: kept("leadTimeHours") ? count(from.items) : 0,
     incidents,
-    // A 0 is kept too: without the longest, the time reads as an old average.
+    // A 0 is kept too: without the longest, the time reads as filled by the old rule.
     ...(incidents > 0 && Number.isFinite(from.longestRestoreHours)
       ? { longestRestoreHours: from.longestRestoreHours }
       : {}),
@@ -366,13 +383,17 @@ export function editedSource(
   return from ? { source: "derived", derivedFrom: from } : { source: "manual" };
 }
 
+/** The metrics whose number came from the data: every one for a sample derived without counts. */
+export function metricsFromData(s: Pick<DoraSample, "source" | "derivedFrom">): DoraMetric[] {
+  if (s.source !== "derived") return [];
+  return s.derivedFrom ? derivedMetrics(s.derivedFrom) : [...DORA_METRICS];
+}
+
 /** Whether a sample's numbers came from the data: all of them, some, or none. */
 export type SampleOrigin = "derived" | "partly" | "typed";
 
 export function sampleOrigin(s: Pick<DoraSample, "source" | "derivedFrom">): SampleOrigin {
-  if (s.source !== "derived") return "typed";
-  if (!s.derivedFrom) return "derived";
-  const n = derivedMetrics(s.derivedFrom).length;
+  const n = metricsFromData(s).length;
   return n === 0 ? "typed" : n === DORA_METRICS.length ? "derived" : "partly";
 }
 
@@ -435,6 +456,13 @@ export function failureBasisText(d: DoraDerivation): string | null {
   return d.derivedFrom.releases > 0 && d.reworkRate === null && !d.derivedFrom.fixed
     ? "Only rollbacks count as failures so far: no release is marked as an unplanned fix for an earlier one."
     : null;
+}
+
+/** Which incidents a filled time to restore leaves out; null when it left out none, or there is no time. */
+export function restoreBasisText(d: DoraDerivation): string | null {
+  const n = d.restore.leftOut;
+  if (n === 0 || d.derivedFrom.incidents === 0) return null;
+  return `Time to restore counts SEV-1 and SEV-2 only: ${plural(n, "incident")} at SEV-3 or SEV-4 ${n === 1 ? "is" : "are"} left out, as those can wait.`;
 }
 
 /** How the lead time was measured, in a sentence. */

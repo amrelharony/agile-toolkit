@@ -1016,9 +1016,12 @@ export interface DoraDerivedFrom {
   fixed?: number;
   /** Finished stories and cards the lead time is measured over. */
   items: number;
-  /** Incidents the time to restore is measured over. */
+  /** SEV-1 and SEV-2 incidents the time to restore is measured over. */
   incidents: number;
-  /** The slowest of them, in hours: the median says nothing about it. */
+  /**
+   * The slowest of them, in hours: the median says nothing about it. Absent
+   * on a fill from before the median, an average over every severity.
+   */
   longestRestoreHours?: number;
 }
 

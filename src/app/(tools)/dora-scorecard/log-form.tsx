@@ -8,6 +8,7 @@ import type { DoraDerivedFrom, DoraSample } from "@/lib/stores/workspace-types";
 import { loggedQuarters, sampleCoverage, sampleFor } from "@/lib/dora/samples";
 import type { DoraDerivation } from "@/lib/dora/derive";
 import {
+  derivedFields,
   draftWithDerivation,
   emptyDraft,
   nextQuarterToLog,
@@ -78,8 +79,10 @@ export function LogForm({
   const fill = () => {
     const d = derive(form.draft.quarter);
     if (!d) return;
+    // Filled for another quarter first: those numbers aren't this one's.
+    const given = derivation ? derivedFields(derivation) : undefined;
     setDerivation(d);
-    form.update(draftWithDerivation(form.draft, d));
+    form.update(draftWithDerivation(form.draft, d, given));
   };
 
   return (
@@ -115,6 +118,7 @@ export function LogForm({
                 className="font-medium text-accent underline-offset-2 hover:underline"
                 onClick={() => {
                   onEdit(existing, typed);
+                  setDerivation(null);
                   form.reset();
                 }}
               >

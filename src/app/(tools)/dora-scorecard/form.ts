@@ -25,7 +25,12 @@ import {
   sampleFor,
   type DoraNumbers,
 } from "@/lib/dora/samples";
-import { editedSource, keptProvenance, type DoraDerivation } from "@/lib/dora/derive";
+import {
+  editedSource,
+  keptProvenance,
+  metricsFromData,
+  type DoraDerivation,
+} from "@/lib/dora/derive";
 import { DORA_METRICS, NOT_MEASURED, type DoraMetric } from "@/lib/dora/bands";
 
 /**
@@ -131,22 +136,49 @@ export function draftFrom(s: DoraSample): DoraDraft {
 
 /**
  * The draft with what a derivation found: each metric it could work out
- * replaces the typed one (or its Not measured tick); a metric it couldn't
+ * replaces the typed one (or its Not measured tick). A metric it couldn't
  * keeps what was typed or ticked, so "Fill from your data" never blanks a
- * number the user already entered.
+ * number the user entered. One the data gave before (`given`: those fields
+ * as they were filled) goes: it would be saved as typed, and the data no
+ * longer stands behind it.
  */
-export function draftWithDerivation(d: DoraDraft, x: DoraDerivation): DoraDraft {
+export function draftWithDerivation(
+  d: DoraDraft,
+  x: DoraDerivation,
+  given: Partial<DoraDraft> = {}
+): DoraDraft {
+  const kept = (f: (typeof NUMBER_FIELDS)[number]) => (d[f] === given[f] ? "" : d[f]);
   return {
     ...d,
     quarter: x.quarter,
     deployFreqPerWeek:
-      x.deployFreqPerWeek !== null ? shown(x.deployFreqPerWeek, 2) : d.deployFreqPerWeek,
-    leadTimeHours: x.leadTimeHours !== null ? shown(x.leadTimeHours, 1) : d.leadTimeHours,
+      x.deployFreqPerWeek !== null ? shown(x.deployFreqPerWeek, 2) : kept("deployFreqPerWeek"),
+    leadTimeHours: x.leadTimeHours !== null ? shown(x.leadTimeHours, 1) : kept("leadTimeHours"),
     changeFailRatePct:
-      x.changeFailRate !== null ? shown(x.changeFailRate * 100, 2) : d.changeFailRatePct,
-    mttrHours: x.mttrHours !== null ? shown(x.mttrHours, 2) : d.mttrHours,
-    reworkRatePct: x.reworkRate !== null ? shown(x.reworkRate * 100, 2) : d.reworkRatePct,
+      x.changeFailRate !== null ? shown(x.changeFailRate * 100, 2) : kept("changeFailRatePct"),
+    mttrHours: x.mttrHours !== null ? shown(x.mttrHours, 2) : kept("mttrHours"),
+    reworkRatePct: x.reworkRate !== null ? shown(x.reworkRate * 100, 2) : kept("reworkRatePct"),
   };
+}
+
+/** The fields a derivation fills, blank where it found nothing: what it `given` the next one. */
+export const derivedFields = (x: DoraDerivation): DoraDraft =>
+  draftWithDerivation(emptyDraft(x.quarter), x);
+
+/**
+ * The fields of a stored sample's numbers that came from the data, as its
+ * editor shows them. A rework rate has no count of its own, so nobody knows
+ * whether it was typed: it isn't among them.
+ */
+export function storedFields(s: DoraSample): Partial<DoraDraft> {
+  const d = draftFrom(s);
+  const out: Partial<DoraDraft> = {};
+  for (const m of metricsFromData(s)) {
+    const f = m === "changeFailRate" ? "changeFailRatePct" : m;
+    // A tick is the person's, whatever the counts say.
+    if (!isNotMeasured(d[f])) out[f] = d[f];
+  }
+  return out;
 }
 
 const typed = (raw: string): number | undefined => {
@@ -177,7 +209,7 @@ export function typedOverrides(d: DoraDraft): Partial<DoraDraft> {
 
 /** Each number as "Fill from your data" puts it in the draft, read back as the form reads it. */
 function filledValues(x: DoraDerivation): Record<DoraMetric, number | null> {
-  const d = draftWithDerivation(emptyDraft(x.quarter), x);
+  const d = derivedFields(x);
   const pct = typed(d.changeFailRatePct);
   return {
     deployFreqPerWeek: x.deployFreqPerWeek === null ? null : (typed(d.deployFreqPerWeek) ?? null),
