@@ -151,8 +151,8 @@ export const BOARD_Z = {
   voiceListening: "z-[45]",
   /**
    * The same while Amr's phone sheet is open (z-50, the site header's z-100
-   * while compact): over it, at the top where the toasts go, as he docks at
-   * its foot.
+   * while compact, or while a notice of the app's is up): over it, at the top
+   * where the toasts go, as he docks at its foot.
    */
   voiceOverAmrSheet: "z-[9999]",
   /** The object menu (long-press / right-click). */
