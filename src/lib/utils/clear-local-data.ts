@@ -2,6 +2,7 @@ import { useHistoryStore } from "@/lib/history/history-store";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { resetCloudPersistedRegistry } from "@/lib/sync/use-cloud-persisted";
 import { clearVipHint } from "@/lib/vip/hint";
+import { deleteLocalDatabases } from "./local-databases";
 import { forgetLocalDataInMemory } from "./local-data-resets";
 
 export { forgetLocalDataInMemory, resetOnLocalDataReplaced } from "./local-data-resets";
@@ -182,7 +183,10 @@ export function clearLocalWorkspaceData(
   attempt(() => clearVipHint());
 
   if (opts.scope === "tab") removeKeys(() => window.localStorage, RESET_STORE_KEYS);
-  else clearStorage(() => window.localStorage);
+  else {
+    clearStorage(() => window.localStorage);
+    attempt(deleteLocalDatabases);
+  }
   // sessionStorage belongs to this tab alone, so it is always swept.
   clearStorage(() => window.sessionStorage);
 

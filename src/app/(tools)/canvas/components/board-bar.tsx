@@ -10,6 +10,7 @@ import {
   LayoutGrid,
   Pencil,
   Plus,
+  RotateCcw,
   Redo2,
   Trash2,
   Undo2,
@@ -183,6 +184,13 @@ export function BoardBar({
                 </MenuRow>
                 <MenuRow icon={Copy} disabled={!board} onSelect={duplicateBoard}>
                   Duplicate
+                </MenuRow>
+                <MenuRow
+                  icon={RotateCcw}
+                  disabled={!board}
+                  onSelect={after(() => openSheet("versions"))}
+                >
+                  Earlier versions…
                 </MenuRow>
                 <MenuRow icon={actions.templates.icon} onSelect={after(actions.templates.run)}>
                   Templates…

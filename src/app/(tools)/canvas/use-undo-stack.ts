@@ -600,6 +600,14 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
 }
 
 /**
+ * Put the board back as an earlier version of it has it, a teammate's
+ * changes since included. The caller takes the undo step first.
+ */
+export function putBoardBack(boardId: string, version: WhiteboardObject[]): void {
+  applyBoardStep(boardId, version, () => [], [], "undo");
+}
+
+/**
  * Put the active board back as a step holds it (`slice`), only where this
  * person changed it: what a teammate changed since the step (`touches`)
  * stays as they left it (lib/scoped-undo). Other boards' objects stay

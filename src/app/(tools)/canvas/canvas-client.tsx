@@ -62,6 +62,7 @@ import { useBoardActions } from "./hooks/use-board-actions";
 import { useAiPanel } from "./hooks/use-ai-panel";
 import { BoardPortalHost, TOUCH_INPUT_FONT_FLOOR } from "./components/board-portal-host";
 import { useBoardExport, type ExportBoard } from "./hooks/use-board-export";
+import { useBoardVersions } from "./hooks/use-board-versions";
 import { useSettled } from "./hooks/use-settled";
 import { useStillObjects } from "./hooks/use-still-objects";
 import { useVoiceInput } from "./hooks/use-voice-input";
@@ -125,6 +126,7 @@ type CanvasMode = "editor" | "commenter" | "viewer";
 
 // Its sortable list comes with it, when it opens.
 const FramesPanel = dynamic(() => import("./components/frames-panel"), { ssr: false });
+const VersionsSheet = dynamic(() => import("./components/versions-sheet"), { ssr: false });
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -572,6 +574,14 @@ export function CanvasClient() {
     () => (allComments ?? []).filter((c) => c.boardId === activeBoardId),
     [allComments, activeBoardId]
   );
+  // Its earlier versions, kept as it's worked on.
+  const boardIds = useMemo(() => boards.map((b) => b.id), [boards]);
+  useBoardVersions({
+    boardId: activeBoardId,
+    boardIds,
+    objects,
+    enabled: hydrated && !readOnly,
+  });
   // Sprint boards and story maps on this board follow the workspace.
   useLiveBoards({ boardId: activeBoardId, objects, readOnly });
 
@@ -923,6 +933,14 @@ export function CanvasClient() {
               objects={objects}
               onExport={exportBoard}
               onClose={() => closeSheet("frames")}
+            />
+          )}
+          {sheet === "versions" && activeBoardId && !readOnly && (
+            <VersionsSheet
+              key={activeBoardId}
+              boardId={activeBoardId}
+              objects={objects}
+              onClose={() => closeSheet("versions")}
             />
           )}
           {sheet === "commentList" && activeBoardId && (

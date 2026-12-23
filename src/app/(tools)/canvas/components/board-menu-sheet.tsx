@@ -8,6 +8,7 @@ import {
   EyeOff,
   Frame,
   Grid3X3,
+  History,
   ImagePlus,
   Info,
   Keyboard,
@@ -536,6 +537,12 @@ export function BoardMenuSheet({
               label="Duplicate board"
               disabled={!board}
               onClick={then(duplicateBoard)}
+            />
+            <Row
+              icon={History}
+              label="Earlier versions…"
+              disabled={!board}
+              onClick={then(() => useBoardChromeStore.getState().openSheet("versions"))}
             />
             {voice?.supported && (
               // The top bar's mic, for a phone too narrow for it there.

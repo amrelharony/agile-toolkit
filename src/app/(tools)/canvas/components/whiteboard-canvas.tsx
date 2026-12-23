@@ -26,7 +26,12 @@ import {
 } from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import type { MindMapTreeNode } from "./ai-mind-map-section";
-import { useCanvasUndoStack, type CanvasUndoEffect, type UndoOutcome } from "../use-undo-stack";
+import {
+  putBoardBack,
+  useCanvasUndoStack,
+  type CanvasUndoEffect,
+  type UndoOutcome,
+} from "../use-undo-stack";
 import { selectToolStyles, useCanvasStore, type ResizeHandle } from "../use-canvas-store";
 import { canvasAuthor, useCanvasAuthorSource } from "../lib/canvas-author";
 import { useBoardPaperAttr } from "../hooks/use-board-paper";
@@ -2700,6 +2705,14 @@ export function WhiteboardCanvas({
       mindMapStructural: onMindMapStructural,
       toggleFrameBookmark: onToggleFrameBookmark,
       importImages: (files, at) => void importImagesAt(files, at),
+      putBack: (list, label) => {
+        setEditingObjectId(null);
+        setSelection([]);
+        const token = pushSnapshot();
+        putBoardBack(boardId, list);
+        logActivity("version-restored", "An earlier version was put back");
+        offerUndo(label, token);
+      },
       tidyUp: onTidyUp,
       stamp: stampSelection,
       frames: frameActions,

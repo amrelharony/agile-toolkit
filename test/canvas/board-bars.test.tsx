@@ -102,6 +102,7 @@ describe("the board's card", () => {
       "New board",
       "Rename…",
       "Duplicate",
+      "Earlier versions…",
       "Templates…",
       "Import…",
       "Export",

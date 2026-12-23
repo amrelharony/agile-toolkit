@@ -186,6 +186,11 @@ export interface BoardEdits {
    * drag and drop to offer.
    */
   importImages?: (files: readonly File[], at?: Vec2) => void;
+  /**
+   * The board as `objects` has it (an earlier version of it), as one undo
+   * step said as `label` with its Undo (versions-sheet).
+   */
+  putBack?: (objects: WhiteboardObject[], label: string) => void;
   /** Tidy up: the selection as a grid in reading order (use-align-distribute). */
   tidyUp?: () => void;
   stamp?: (emoji: StampEmoji) => void;
@@ -1149,6 +1154,7 @@ export function useCanvasShortcuts(params: {
       },
       toggleFrameBookmark: (frameId) => editsRef.current?.toggleFrameBookmark(frameId),
       importImages: (files, at) => editsRef.current?.importImages?.(files, at),
+      putBack: (list, label) => editsRef.current?.putBack?.(list, label),
       tidyUp: () => editsRef.current?.tidyUp?.(),
       stamp: (emoji) => editsRef.current?.stamp?.(emoji),
       crop: () => {
