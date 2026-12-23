@@ -173,6 +173,17 @@ export function meetsDod(story: Pick<Story, "dodChecks">, doc: DodCriteria): boo
 }
 
 /**
+ * The done stories among a sprint's that miss a required criterion, for the
+ * moments it matters: closing the sprint, and its review. None for a team
+ * that doesn't tick its cards: with no tick on any story of the sprint,
+ * every one of them would read as undone.
+ */
+export function doneWithoutDod(planned: readonly Story[], doc: DodCriteria): Story[] {
+  if (!planned.some((s) => checkedOf(s).size > 0)) return [];
+  return planned.filter((s) => s.status === "done" && meetsDod(s, doc) === false);
+}
+
+/**
  * `story` with `criterionId` ticked (or not) on its card. The same story
  * back when nothing changes; `dodChecks` goes once nothing is ticked.
  */

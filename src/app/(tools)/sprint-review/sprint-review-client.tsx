@@ -22,6 +22,7 @@ import { generateSprintReviewPrompts } from "@/lib/ai-prompts/sprint-review";
 import { useHistoryStore } from "@/lib/history/history-store";
 import { selectEvents } from "@/lib/history/selectors";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
+import { DOD_DOC_ID, doneWithoutDod } from "@/lib/dod/model";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { SprintReview } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -281,7 +282,24 @@ function ReviewScreen({
   );
   const verdict = reviewVerdict({ doc, sprint, facts, numbers });
   const storyTitle = (id: string) => source.stories.find((s) => s.id === id)?.title;
-  const markdown = toMarkdown(doc, { sprint, facts, numbers, backlog, storyTitle });
+  const criteria = useWorkspaceStore((s) =>
+    (s.definitionsOfDone ?? []).find((d) => d.id === DOD_DOC_ID)
+  );
+  const missingDod =
+    sprint && criteria && !example
+      ? doneWithoutDod(
+          source.stories.filter((s) => s.sprintId === sprint.id),
+          criteria
+        ).map((s) => s.title)
+      : [];
+  const markdown = toMarkdown(doc, {
+    sprint,
+    facts,
+    numbers,
+    backlog,
+    storyTitle,
+    missingDod,
+  });
   const name = sprint?.name ?? doc.sprintName.trim();
 
   // Nothing to show yet: no demo items, feedback or checklist, and no sprint

@@ -96,6 +96,7 @@ import { numbersClause, reviewVerdict } from "@/app/(tools)/sprint-review/verdic
 import { validateDemo } from "@/app/(tools)/sprint-review/components/demo-form";
 import { validateFeedback } from "@/app/(tools)/sprint-review/components/feedback-form";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
+import { DOD_DOC_ID } from "@/lib/dod/model";
 
 // Send to…'s items load the first time a menu shows them: load them once, so
 // every menu in these tests opens with its items.
@@ -693,6 +694,43 @@ describe("the page, for a sprint", () => {
     expect(within(done).getAllByRole("listitem")).toHaveLength(2);
     expect(reviews()).toEqual([]);
     expect(exported.byFile["sprint-review-sprint-12"]).toContain("Goal met? **Partly met**");
+  });
+
+  it("says which done stories miss the Definition of Done, for a team that ticks its cards", async () => {
+    const criteria = ["Code reviewed", "Tests pass"].map((label, i) => ({
+      id: `c${i + 1}`,
+      label,
+      category: "code",
+      required: true,
+    }));
+    const dod = { items: criteria, history: [] };
+    const cards = (ticks: Record<string, string[]>) =>
+      STORIES.map((s) =>
+        ticks[s.id]
+          ? { ...s, dodChecks: { checked: ticks[s.id], updatedAt: "2026-10-20T10:00:00.000Z" } }
+          : s
+      );
+    seed({
+      definitionsOfDone: [{ ...dod, id: DOD_DOC_ID } as never],
+      stories: cards({ a: ["c1", "c2"], b: ["c1"] }),
+    });
+    const { unmount } = renderReview();
+    const done = await screen.findByRole("list", { name: "Stories done in Sprint 12" });
+    const [card, receipts] = within(done).getAllByRole("listitem");
+    expect(receipts).toHaveTextContent("Still needs Tests pass");
+    expect(card).not.toHaveTextContent("Still needs");
+    expect(
+      screen.getByText(/^1 of them misses the Definition of Done, so it isn't ready to release/)
+    ).toBeInTheDocument();
+    expect(exported.byFile["sprint-review-sprint-12"]).toContain(
+      "Done but missing the Definition of Done: Receipts by email."
+    );
+    unmount();
+    // Nobody ticks: nothing is said.
+    seed({ stories: STORIES });
+    renderReview();
+    await screen.findByRole("list", { name: "Stories done in Sprint 12" });
+    expect(screen.queryByText(/Definition of Done/)).toBeNull();
   });
 
   it("links to Sprint Goal when the goal isn't answered", async () => {

@@ -30,8 +30,10 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { SPRINT_REVIEW_ACTIONS } from "@/lib/history/event-actions";
 import { storyPoints } from "@/lib/sprints/plan";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
-import { fmt } from "@/lib/charts/chart-text";
+import { fmt, listAnd } from "@/lib/charts/chart-text";
+import { DOD_DOC_ID, doneWithoutDod, openCriteria } from "@/lib/dod/model";
 import { removeWithUndo } from "@/lib/utils/undoable";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Story } from "@/lib/stores/workspace-types";
 import {
   demoCandidates,
@@ -61,6 +63,18 @@ export function DemoScriptTab({ source }: { source: ReviewSource }) {
   const addRef = useRef<HTMLDivElement>(null);
 
   const candidates = facts ? demoCandidates(facts.done, features) : [];
+  // What each done story still needs to meet the Definition of Done.
+  const criteria = useWorkspaceStore((s) =>
+    (s.definitionsOfDone ?? []).find((d) => d.id === DOD_DOC_ID)
+  );
+  const stillNeeds = new Map(
+    sprint && criteria && !example
+      ? doneWithoutDod(
+          source.stories.filter((s) => s.sprintId === sprint.id),
+          criteria
+        ).map((s) => [s.id, openCriteria(s, criteria).map((c) => c.label)] as const)
+      : []
+  );
   const waiting = candidates.filter((c) => !c.inDemo).map((c) => c.story);
   const length = demoLength(features);
 
@@ -161,40 +175,55 @@ export function DemoScriptTab({ source }: { source: ReviewSource }) {
               )}
             </p>
           ) : (
-            <ul className="divide-y divide-border" aria-label={`Stories done in ${sprint.name}`}>
-              {candidates.map(({ story, inDemo }) => (
-                <li key={story.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
-                  <span className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
-                    {story.title}
-                  </span>
-                  <span className="font-data text-xs text-sub">{pts(story)}</span>
-                  {story.owner && <span className="text-xs text-sub">{story.owner}</span>}
-                  {inDemo ? (
-                    // Focusable from script only: "Add to demo" hands focus here.
-                    <span
-                      tabIndex={-1}
-                      data-demo-added={story.id}
-                      className="inline-flex items-center gap-1 rounded text-xs text-success focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                    >
-                      <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      In the demo
+            <>
+              {stillNeeds.size > 0 && (
+                <p className="mb-2 text-sm text-sub">
+                  {stillNeeds.size === 1
+                    ? "1 of them misses the Definition of Done, so it isn't"
+                    : `${stillNeeds.size} of them miss the Definition of Done, so they aren't`}{" "}
+                  ready to release or to show as done.
+                </p>
+              )}
+              <ul className="divide-y divide-border" aria-label={`Stories done in ${sprint.name}`}>
+                {candidates.map(({ story, inDemo }) => (
+                  <li key={story.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                    <span className="min-w-0 flex-1 basis-48 break-words text-sm text-text">
+                      {story.title}
+                      {stillNeeds.has(story.id) && (
+                        <span className="block text-xs text-warning">
+                          Still needs {listAnd(stillNeeds.get(story.id) ?? [])}
+                        </span>
+                      )}
                     </span>
-                  ) : (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => addStories([story])}
-                      aria-label={`Add “${story.title}” to the demo`}
-                      className="min-touch-coarse h-7 gap-1 px-2 text-xs text-sub hover:text-accent"
-                    >
-                      <Plus aria-hidden="true" />
-                      Add to demo
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
+                    <span className="font-data text-xs text-sub">{pts(story)}</span>
+                    {story.owner && <span className="text-xs text-sub">{story.owner}</span>}
+                    {inDemo ? (
+                      // Focusable from script only: "Add to demo" hands focus here.
+                      <span
+                        tabIndex={-1}
+                        data-demo-added={story.id}
+                        className="inline-flex items-center gap-1 rounded text-xs text-success focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      >
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        In the demo
+                      </span>
+                    ) : (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => addStories([story])}
+                        aria-label={`Add “${story.title}” to the demo`}
+                        className="min-touch-coarse h-7 gap-1 px-2 text-xs text-sub hover:text-accent"
+                      >
+                        <Plus aria-hidden="true" />
+                        Add to demo
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </SectionCard>
       )}
