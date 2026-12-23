@@ -3,7 +3,12 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import type { BacklogItem, Sprint, Story } from "@/lib/stores/workspace-types";
-import { selectStoriesForCapacity, withLiveBacklogRank } from "@/lib/sprints/plan";
+import { storyRoom } from "@/lib/sprints/interrupts";
+import {
+  selectStoriesForCapacity,
+  totalStoryPoints,
+  withLiveBacklogRank,
+} from "@/lib/sprints/plan";
 import { withStoryStatus, withStorySprint } from "@/lib/sprints/story-status";
 
 /**
@@ -13,6 +18,11 @@ import { withStoryStatus, withStorySprint } from "@/lib/sprints/story-status";
  * stories from the backlog whose total points fit and assign them to the
  * sprint. Read-only by default — set `commit: true` to apply.
  *
+ * What fits is what the page's Fill to capacity fits: the capacity less the
+ * stories already in the sprint and its interrupt buffer. It used to pick
+ * the whole capacity again, so a sprint of 30 that held 20 was given 29
+ * more. A finished or cancelled sprint can't be planned, as on the page.
+ *
  * The order is the page's: each story reads its backlog item's decided rank
  * as it is now (withLiveBacklogRank), then the priority score. A committed
  * story is written as stored, with only its status and sprint changed.
@@ -20,6 +30,23 @@ import { withStoryStatus, withStorySprint } from "@/lib/sprints/story-status";
 
 /** The entity kind the sync engine stores backlog items under. */
 const KIND_BACKLOG_ITEM = "workspace:backlogItem";
+
+/** What is left of the capacity beside the sprint's stories and its interrupt buffer. */
+function roomIn(sprint: Sprint, stories: readonly Story[], capacityPoints: number) {
+  if (sprint.status === "completed" || sprint.status === "cancelled") {
+    throw new Error(
+      `${sprint.name} is ${sprint.status === "completed" ? "finished" : "cancelled"}: plan the next sprint instead.`
+    );
+  }
+  const plannedPoints = totalStoryPoints(stories.filter((s) => s.sprintId === sprint.id));
+  const beside = storyRoom(capacityPoints, sprint);
+  const left = (beside?.room ?? capacityPoints) - plannedPoints;
+  return {
+    plannedPoints,
+    keptForInterrupts: beside?.kept ?? 0,
+    pointsLeft: Math.round(Math.max(0, left) * 10) / 10,
+  };
+}
 
 /** The pick, ordered by the live decided rank, as the stored stories. */
 function pick(
@@ -58,7 +85,11 @@ registry.register({
     "Propose a sprint plan: select backlog stories that fit within the sprint's capacity, in the Sprint Planning page's order (the decided rank each story's backlog item holds now, then the priority score), refined or not. Returns the proposed selection, plus notRefined {id, title}[]: the selected stories that aren't ready by their last Refinement check, as the page's toast names them (empty when no story has been through Refinement). Pass commit=true to assign them to the sprint.",
   paramsSchema: z.object({
     sprintId: z.string(),
-    capacityPoints: z.number(),
+    capacityPoints: z
+      .number()
+      .describe(
+        "The whole sprint's capacity in points. The points already planned in it and its interrupt buffer come off here: don't take them off first."
+      ),
     commit: z.boolean().optional(),
   }),
   handler: async (params: { sprintId: string; capacityPoints: number; commit?: boolean }) => {
@@ -66,12 +97,9 @@ registry.register({
     const sprint = state.sprints.find((s) => s.id === params.sprintId);
     if (!sprint) throw new Error(`Sprint ${params.sprintId} not found.`);
 
-    // The same greedy pick as the Sprint Planning page's "Fill to capacity".
-    const { selected, totalPoints } = pick(
-      state.stories,
-      state.backlogItems,
-      params.capacityPoints
-    );
+    // The same room and greedy pick as the Sprint Planning page's "Fill to capacity".
+    const room = roomIn(sprint, state.stories, params.capacityPoints);
+    const { selected, totalPoints } = pick(state.stories, state.backlogItems, room.pointsLeft);
 
     if (params.commit) {
       for (const story of selected) {
@@ -87,6 +115,7 @@ registry.register({
       sprintId: params.sprintId,
       sprintName: sprint.name,
       capacityPoints: params.capacityPoints,
+      ...room,
       selected: selected.map((s) => ({ id: s.id, title: s.title, points: s.points })),
       notRefined: notRefined(state.stories, selected),
       totalPointsSelected: totalPoints,
@@ -101,7 +130,8 @@ registry.register({
       serverListEntities<Story>(ctx.userId, "workspace:story"),
       serverListEntities<BacklogItem>(ctx.userId, KIND_BACKLOG_ITEM),
     ]);
-    const { selected, totalPoints } = pick(stories, items, params.capacityPoints);
+    const room = roomIn(sprint, stories, params.capacityPoints);
+    const { selected, totalPoints } = pick(stories, items, room.pointsLeft);
     if (params.commit) {
       for (const story of selected) {
         await serverUpsertEntity<Story>(
@@ -115,6 +145,7 @@ registry.register({
       sprintId: params.sprintId,
       sprintName: sprint.name,
       capacityPoints: params.capacityPoints,
+      ...room,
       selected: selected.map((s) => ({ id: s.id, title: s.title, points: s.points })),
       notRefined: notRefined(stories, selected),
       totalPointsSelected: totalPoints,
