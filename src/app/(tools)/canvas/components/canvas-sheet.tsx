@@ -611,7 +611,8 @@ export function CanvasSheet({
       )}
       {/* The body scrolls, under its footer. On a side sheet (a landscape
           phone, short, and shorter with the keyboard up) the body and the
-          footer scroll as one, the footer pinned at the bottom while it
+          footer scroll as one, the footer pinned at the bottom (over the
+          body's own pinned headings) while it
           fits: a reply field and its buttons can always be reached. One
           shape at every placement, so turning the phone keeps both. */}
       <div
@@ -634,7 +635,7 @@ export function CanvasSheet({
         {footer && (
           <div
             data-sheet-footer=""
-            className={cn("shrink-0", side && footerPinned && "sticky bottom-0 bg-surface")}
+            className={cn("shrink-0", side && footerPinned && "sticky bottom-0 z-20 bg-surface")}
           >
             {footer}
           </div>
