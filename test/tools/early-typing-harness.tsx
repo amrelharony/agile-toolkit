@@ -245,12 +245,6 @@ export async function pageServerHtml(route: string): Promise<string> {
  * next field on its page through unasked.
  */
 const ALLOWED: Record<string, (field: Element) => boolean> = {
-  // The board switcher holds one option on the server ("No boards yet"):
-  // nothing can be picked before hydration.
-  "(tools)/canvas": (f) =>
-    f instanceof HTMLSelectElement &&
-    f.getAttribute("aria-label") === "Active board" &&
-    f.options.length <= 1,
   // The folder picker takes no typing: it opens the system's folder dialog,
   // and no render clears a file input (React never writes its value).
   "settings/comics/import": (f) => f instanceof HTMLInputElement && f.type === "file",
