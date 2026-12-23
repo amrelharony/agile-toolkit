@@ -111,8 +111,9 @@ export const GUIDES: ToolGuide[] = [
     tips: [
       "Throughput and lead time appear from 3 days or snapshots; the WIP trend needs 6 weeks and the control chart 8, because one day's WIP is mostly the day before's.",
       "On a board, the WIP limit is In progress and Review together, set on the Kanban board. Over the limit, the page says to finish something before pulling more in.",
-      "In typed snapshots the first column is waiting work, the last is done and the ones between are work in progress, so keep at least three.",
-      "Clear snapshots asks first and offers Undo. The snapshots and the WIP limit go; your columns stay.",
+      "In typed snapshots the first column is waiting work, the last is done and the rest is in progress, so keep at least three.",
+      "On a board, days off don't count toward a stall.",
+      "Clear snapshots asks first and offers Undo. Your columns stay.",
       "For the spread of how long items take, not just the average, use Cycle Time.",
     ],
   },
