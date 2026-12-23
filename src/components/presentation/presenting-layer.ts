@@ -7,6 +7,9 @@
  *    reader's cursor can't reach the controls it hides (End room, Reveal).
  *    The shell's Exit presentation button, the docked timer and the mascot
  *    sit outside `#main-content`, so they still work;
+ *  - <html> says so (`PRESENTING_LAYER_ATTR`): the layer covers the app's
+ *    notices too, so Exit keeps the corner it leaves clear for it, and Amr's
+ *    open chat stays under it (globals.css);
  *  - focus moves onto the layer (`focusRef`, usually its heading);
  *  - when it closes, focus goes back to what had it before (the button that
  *    opened it), if that is still on the page.
@@ -17,6 +20,9 @@
  */
 
 import { useEffect, useRef, type RefObject } from "react";
+
+/** On <html> while such a layer is open. */
+export const PRESENTING_LAYER_ATTR = "data-presenting-layer";
 
 export function usePresentingLayer(
   open: boolean,
@@ -34,9 +40,13 @@ export function usePresentingLayer(
     // Another layer may have made it inert already: leave that one's to it.
     const madeInert = page !== null && !page.hasAttribute("inert");
     if (madeInert) page.setAttribute("inert", "");
+    const root = document.documentElement;
+    const marked = !root.hasAttribute(PRESENTING_LAYER_ATTR);
+    if (marked) root.setAttribute(PRESENTING_LAYER_ATTR, "");
     focusRef.current?.focus();
     return () => {
       if (madeInert) page.removeAttribute("inert");
+      if (marked) root.removeAttribute(PRESENTING_LAYER_ATTR);
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, [open, focusRef]);

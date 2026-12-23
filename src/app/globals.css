@@ -2630,16 +2630,55 @@ html[data-presenting="true"] {
 html[data-presenting="true"] [data-chrome] {
   display: none !important;
 }
+/* A wall view or a room's big screen (presentation/presenting-layer) covers the
+   storage banner, the one notice left while presenting, so Exit keeps the
+   corner they leave clear for it instead of standing under the banner. */
+html[data-presenting-layer] {
+  --shell-notice-h: 0px !important;
+}
+/* Amr's open chat, which a notice lifts over the site's header (there's none
+   now), goes back under those two (z-90), off the shared screen; and the
+   floating card under Exit and the soundboard (z-95). Not a phone's sheet or
+   the panel down a short window's side: Exit would cover their Close. */
+:is(html[data-presenting-layer], html[data-presenting="true"]:has([data-amr-layout="float"]))
+  [data-amr-lifted] {
+  z-index: 70;
+}
 
 /* A board that is the whole page (tool-page-wrapper's BOARD_PAGE_ATTR; the
    canvas), from the first paint: the row of sites above it goes, and the
-   page keeps no room under it. Where :has() isn't known the board still
-   scrolls up under the header (use-board-fill-screen). */
+   page keeps no room under it. Where :has() isn't known the row goes once the
+   board is there (use-board-fill-screen's BOARD_FILL_ATTR): a rule of its own,
+   as a selector a browser can't read takes the whole list with it. */
 html:has([data-board-page]) [data-chrome="network"] {
+  display: none !important;
+}
+html[data-board-fill] [data-chrome="network"] {
   display: none !important;
 }
 html:has([data-board-page]) #main-content {
   padding-bottom: 0;
+}
+/* The app's notices stand above it (components/layout/shell-notices), and this
+   page can't scroll past them. The ones above the header take half the screen
+   at most, the one under it a quarter, and they scroll in it: large text on a
+   phone would leave no board, nor a way down to the button that closes one.
+   Nothing for one to stick to, then. (:where() adds no weight, so a phone's
+   own limit, further down, goes for the one under the header too.) */
+html:has([data-board-page]) [data-shell-notices] {
+  display: block;
+  flex: none;
+  max-height: 50vh;
+  max-height: 50dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html:has([data-board-page]) [data-shell-notices] ~ :where([data-shell-notices]) {
+  max-height: 25vh;
+  max-height: 25dvh;
+}
+html:has([data-board-page]) [data-shell-notices] > * {
+  position: relative;
 }
 /* Its bottom-right bar, or a phone's dock, has a button to Amr
    (canvas/components/ask-amr), so his figure doesn't stand over the board:
@@ -2651,7 +2690,11 @@ html:has([data-board-page]):not(:has([data-agent-sheet-root])) [data-amr-bubble-
 /* On a phone, upright or on its side (COMPACT_BOARD_MEDIA, or forced), the
    board has the whole screen: the site's header goes too, its menu button in
    the board's own bar, and nothing keeps room for Amr (he sets his bands on
-   <html> itself, hence !important). */
+   <html> itself, hence !important). The app's notices leave the board 14rem
+   inside the screen's safe edges, down to a line of their own (3rem): the
+   dock's column has a slot for Amr from 13.375rem up (DOCK_COLUMN_AMR_FROM in
+   canvas/lib/thumb-dock-layout). So they take turns, the one under the header
+   once those above it are closed. */
 @media (max-width: 639px), (pointer: coarse) and (max-height: 540px) {
   html:has([data-board-page]) {
     --header-h: env(safe-area-inset-top, 0px);
@@ -2661,6 +2704,15 @@ html:has([data-board-page]):not(:has([data-agent-sheet-root])) [data-amr-bubble-
   html:has([data-board-page]) [data-chrome="header"] {
     display: none !important;
   }
+  html:has([data-board-page]) [data-shell-notices] {
+    max-height: min(
+      50dvh,
+      max(3rem, 100dvh - 14rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))
+    );
+  }
+  html:has([data-board-page]) [data-shell-notices]:has(> *) ~ [data-shell-notices] {
+    display: none;
+  }
 }
 html[data-board-compact] {
   --header-h: env(safe-area-inset-top, 0px);
@@ -2669,6 +2721,15 @@ html[data-board-compact] {
 }
 html[data-board-compact] [data-chrome="header"] {
   display: none !important;
+}
+html[data-board-compact] [data-shell-notices] {
+  max-height: min(
+    50dvh,
+    max(3rem, 100dvh - 14rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))
+  );
+}
+html[data-board-compact] [data-shell-notices]:has(> *) ~ [data-shell-notices] {
+  display: none;
 }
 
 /* A light board (canvas/hooks/use-board-paper): the light theme's colours, set
