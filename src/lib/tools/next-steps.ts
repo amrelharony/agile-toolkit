@@ -1351,7 +1351,7 @@ const RULES: Record<string, NextStepRule<object>> = {
             id: "dora-track-releases",
             label: "Track releases to derive the deployment numbers",
             detail:
-              "Deployment frequency and change failure rate come from shipped and rolled-back releases.",
+              "Deployment frequency and change failure rate come from releases shipped, and those rolled back or fixed by a hotfix.",
             href: "/release-readiness",
           },
         ];

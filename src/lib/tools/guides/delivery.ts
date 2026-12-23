@@ -274,18 +274,19 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Under Log a quarter, pick the Quarter: it starts on the latest finished quarter without a sample, and logged ones are marked.",
-      "Click Fill from your data to work the four numbers out from Release Readiness (deploys, rollbacks), the Sprint and Flow boards (lead time) and Incident Commander (time to restore). A metric it can't give stays empty, with why and a link.",
+      "Click Fill from your data to work the four numbers out from Release Readiness (deploys, rollbacks, hotfixes), the Sprint and Flow boards (lead time) and Incident Commander (time to restore). A metric it can't give stays empty, with why and a link.",
       "Check or type Deploys a week, Lead time (hours), Change failure rate (%) and Time to restore (hours), or tick Not measured (never 0 for none). Add what changed and click Save quarter.",
       "The sentence names the latest quarter's weakest metric; the tiles show each band, and How they're set gives the ranges. Trend across quarters charts each metric from two quarters.",
-      "Fix a quarter with the pencil on its row (Refill from your data works it out again). The bin deletes it with Undo; Clear all samples asks first, then offers Undo.",
-      "Export it as Markdown or CSV, then agree one improvement to the weakest metric for next quarter.",
+      "Fix a quarter with the pencil on its row (Refill from your data works it out again). The bin and Clear all samples offer Undo.",
+      "Export it, then agree one improvement to the weakest metric for next quarter.",
     ],
     tips: [
-      "Read all four together: shipping faster while change failures climb isn't progress.",
+      "Read all four together: shipping faster with more failures isn't progress.",
       "Rework rate is optional and has no band. DORA dropped bands in 2025; compare with your past.",
-      "Filled lead time runs from the start of work to the release that shipped it, the nearest the boards get to DORA's commit. It needs 3 items for a median.",
-      "A quarter saved while it runs is marked In progress, then Partial quarter: edit it once it ends.",
-      "Keep definitions the same every quarter. Advanced analysis adds trend tests from 6 quarters and control limits from 8.",
+      "Filled lead time runs from the start of work to its release, the nearest the boards get to DORA's commit. It needs 3 items.",
+      "Filled time to restore is a median. There's no band while one failed release, or fewer than 3 incidents, would decide it.",
+      "A quarter saved while it runs is marked partial: edit it once it ends.",
+      "Keep definitions the same every quarter. Advanced analysis adds trend tests from 6 quarters.",
     ],
     scales: [
       {

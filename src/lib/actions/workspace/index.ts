@@ -2095,6 +2095,8 @@ const DoraSampleSchema = z.object({
     .object({
       releases: z.number(),
       rolledBack: z.number(),
+      fixed: z.number().optional(),
+      longestRestoreHours: z.number().optional(),
       items: z.number(),
       incidents: z.number(),
     })

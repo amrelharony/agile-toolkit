@@ -145,6 +145,7 @@ export function draftWithDerivation(d: DoraDraft, x: DoraDerivation): DoraDraft 
     changeFailRatePct:
       x.changeFailRate !== null ? shown(x.changeFailRate * 100, 2) : d.changeFailRatePct,
     mttrHours: x.mttrHours !== null ? shown(x.mttrHours, 2) : d.mttrHours,
+    reworkRatePct: x.reworkRate !== null ? shown(x.reworkRate * 100, 2) : d.reworkRatePct,
   };
 }
 
@@ -322,8 +323,10 @@ const sameFrom = (a: DoraDerivedFrom | undefined, b: DoraDerivedFrom | undefined
     b !== undefined &&
     a.releases === b.releases &&
     a.rolledBack === b.rolledBack &&
+    (a.fixed ?? 0) === (b.fixed ?? 0) &&
     a.items === b.items &&
-    a.incidents === b.incidents);
+    a.incidents === b.incidents &&
+    a.longestRestoreHours === b.longestRestoreHours);
 
 /**
  * `s` with the editor's values and a fresh `updatedAt`, its id kept. Where

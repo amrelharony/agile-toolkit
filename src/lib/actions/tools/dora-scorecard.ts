@@ -59,6 +59,7 @@ import {
   DORA_DOC_ID,
   numberErrors,
   quarterError,
+  metricDetail,
   sampleBands,
   sampleCoverage,
   sampleFor,
@@ -145,6 +146,16 @@ async function putSamples(store: DoraStore, doc: DoraScorecard | null, samples: 
   await store.putDoc({ ...(doc ?? {}), id: DORA_DOC_ID, samples });
 }
 
+/** What each filled number stands on, as the page says it beside the value. */
+function detailsOf(s: Parameters<typeof metricDetail>[0]): Partial<Record<DoraMetric, string>> {
+  const out: Partial<Record<DoraMetric, string>> = {};
+  for (const m of DORA_METRICS) {
+    const detail = metricDetail(s, m);
+    if (detail) out[m] = detail;
+  }
+  return out;
+}
+
 /* ── list_state ─────────────────────────────────────────────────────── */
 
 function listState(doc: DoraScorecard | null) {
@@ -167,6 +178,7 @@ function listState(doc: DoraScorecard | null) {
   });
   return {
     ...summary,
+    details: summary.latest ? detailsOf(summary.latest) : {},
     weakest,
     verdict: doraVerdict(summary.samples),
     bandsSource: { ...summary.bandsSource, citation: bandsCitation(), cut: DORA_BANDS.cut },
@@ -182,7 +194,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    'Summarise the DORA scorecard as the page shows it. A sample\'s metric is null when it was not measured that quarter (no band, a gap in the trend, never a 0); a change failure rate beside 0 deploys a week counts as not measured. Returns {exists, total, latest (the sample for the latest QUARTER, not the last added; null when none), averages: {deployFreqPerWeek, leadTimeHours, changeFailRate (0..1), mttrHours, reworkRate (0..1, never banded)} (each over the quarters that measured it; null when none did), samples (oldest quarter first; example- rows left out), examplesLeftOut, bands (the latest sample\'s Elite|High|Medium|Low per metric, null for one not measured; null with no latest), weakest {metrics[], band}, verdict (the page\'s one sentence), bandsSource {report, publisher, year, note, citation, cut (where each band starts per metric: deploys a week, hours, a 0..1 rate)}, bandTable (per metric: [{band, range, cluster}] best first), partial ([{id, quarter, coverage: "running" (the quarter is still on: numbers so far) | "early" (last saved before its quarter ended)}]), origins ([{id, origin: "derived" | "partly" | "typed", fromData: the metrics worked out from the data}])}.',
+    'Summarise the DORA scorecard as the page shows it. A sample\'s metric is null when it was not measured that quarter (no band, a gap in the trend, never a 0); a change failure rate beside 0 deploys a week counts as not measured. Returns {exists, total, latest (the sample for the latest QUARTER, not the last added; null when none), averages: {deployFreqPerWeek, leadTimeHours, changeFailRate (0..1), mttrHours, reworkRate (0..1, never banded)} (each over the quarters that measured it; null when none did), samples (oldest quarter first; example- rows left out), examplesLeftOut, bands (the latest sample\'s Elite|High|Medium|Low per metric, null for one not measured or with too little behind it: see details; null with no latest), details (the latest sample\'s {metric: what a filled number stands on}, e.g. 4 of 16 releases failed, 1 of 13 releases failed: no band, as one more would make it Low, or an average of 5 incidents: a time to restore filled before it was a median, which doesn\'t compare with later quarters until derived again), weakest {metrics[], band}, verdict (the page\'s one sentence), bandsSource {report, publisher, year, note, citation, cut (where each band starts per metric: deploys a week, hours, a 0..1 rate)}, bandTable (per metric: [{band, range, cluster}] best first), partial ([{id, quarter, coverage: "running" (the quarter is still on: numbers so far) | "early" (last saved before its quarter ended)}]), origins ([{id, origin: "derived" | "partly" | "typed", fromData: the metrics worked out from the data}])}.',
   paramsSchema: z.object({}),
   handler: async () => listState(await browserStore.getDoc()),
   mcpHandler: async (_params, ctx) => listState(await serverStore(ctx.userId).getDoc()),
@@ -198,8 +210,10 @@ const Quarter = z
 const DerivedFromSchema = z.object({
   releases: z.number().int().min(0),
   rolledBack: z.number().int().min(0),
+  fixed: z.number().int().min(0).optional(),
   items: z.number().int().min(0),
   incidents: z.number().int().min(0),
+  longestRestoreHours: z.number().min(0).optional(),
 });
 
 const AddParams = z.object({
@@ -502,10 +516,16 @@ function derivationResult(
   existing: DoraSample | undefined
 ): DoraDerivation & {
   bands: Record<DoraMetric, DoraBand | null>;
+  details: Partial<Record<DoraMetric, string>>;
   logged: { id: string } | null;
 } {
   // Banded as a saved sample is: a metric the data can't give has none.
-  return { ...d, bands: sampleBands(d), logged: existing ? { id: existing.id } : null };
+  return {
+    ...d,
+    bands: sampleBands(d),
+    details: detailsOf(d),
+    logged: existing ? { id: existing.id } : null,
+  };
 }
 
 async function deriveSample(store: DoraStore, quarter: string) {
@@ -531,7 +551,7 @@ registry.register({
   name: "derive_sample",
   category: "read",
   description:
-    "Work a quarter's DORA numbers out from the workspace, as the page's \"Fill from your data\" does; writes nothing. {quarter: \"YYYY-Qn\"}. Deploy frequency = ships in the quarter (Release Readiness, reopened releases' earlier ships included) per week elapsed; change failure rate = rolled back ÷ shipped; lead time = median hours from the start of work to the release that shipped it, over the work SHIPPED in the quarter (by ship day, as deploys are counted; Release.storyIds, else the first ship on/after done; start to done over the work done in the quarter when no releases are tracked; needs 3 items, and derivedFrom.items is 0 without a lead time); time to restore = mean hours started → mitigated (else resolved) of incidents that recovered in the quarter (Incident Commander). Returns {derived: true, quarter, from, to, inProgress, weeks, deployFreqPerWeek, changeFailRate, leadTimeHours, mttrHours (null each when the data can't give it), missing {metric: why}, derivedFrom {releases, rolledBack, items, incidents}, lead {basis, measured, linked, notShipped}, bands, logged ({id} of the sample already logged for the quarter, or null)}, or {derived: false, reason: \"bad_quarter\"}. A count of 0 in derivedFrom means that number wasn't worked out. A null here means the data couldn't work it out (see missing), not that it wasn't measured: as the page's Fill leaves that field for the person, ask them for the number (no release out in the quarter can be 0 deploys a week, its changeFailRate then null), and send null to add_sample only for a metric really not measured that quarter (no incident to restore). Save with add_sample, or update_sample for a quarter already logged, passing source \"derived\" and derivedFrom (set the count of any number you change to 0).",
+    "Work a quarter's DORA numbers out from the workspace, as the page's \"Fill from your data\" does; writes nothing. {quarter: \"YYYY-Qn\"}. Deploy frequency = ships in the quarter (Release Readiness, reopened releases' earlier ships included) per week elapsed; change failure rate = failed ÷ shipped, failed being rolled back or fixed by a later release marked as an unplanned fix for it (Release.fixes; until one is marked only rollbacks count: say so); reworkRate = ships marked as such a fix ÷ shipped (null until the team has marked one by the quarter's end, 0 for a quarter with none after that); lead time = median hours from the start of work to the release that shipped it, over the work SHIPPED in the quarter (by ship day, as deploys are counted; Release.storyIds, else the first ship on/after done; start to done over the work done in the quarter when no releases are tracked; needs 3 items, and derivedFrom.items is 0 without a lead time); time to restore = median hours started → mitigated (else resolved) of incidents that recovered in the quarter (Incident Commander), the longest in derivedFrom.longestRestoreHours. Returns {derived: true, quarter, from, to, inProgress, weeks, deployFreqPerWeek, changeFailRate, leadTimeHours, mttrHours (null each when the data can't give it), missing {metric: why}, derivedFrom {releases, rolledBack, fixed?, items, incidents, longestRestoreHours?}, lead {basis, measured, linked, notShipped}, bands, details ({metric: what it stands on, e.g. 1 of 13 releases failed: no band, as one more would make it Low; bands is null for those}), logged ({id} of the sample already logged for the quarter, or null)}, or {derived: false, reason: \"bad_quarter\"}. A count of 0 in derivedFrom means that number wasn't worked out. A null here means the data couldn't work it out (see missing), not that it wasn't measured: as the page's Fill leaves that field for the person, ask them for the number (no release out in the quarter can be 0 deploys a week, its changeFailRate then null), and send null to add_sample only for a metric really not measured that quarter (no incident to restore). Save with add_sample, or update_sample for a quarter already logged, passing source \"derived\" and derivedFrom (set the count of any number you change to 0).",
   paramsSchema: z.object({ quarter: Quarter }),
   handler: async (params) => deriveSample(browserStore, params.quarter),
   mcpHandler: async (params, ctx) => deriveSample(serverStore(ctx.userId), params.quarter),

@@ -481,16 +481,17 @@ A metric is `null` when it was not measured that quarter (the page's Not measure
   - the samples, oldest quarter first;
   - `latest`: the latest quarter, not the last one added;
   - `averages`: each over the quarters that measured it; null when none did;
-  - `bands` and `weakest` for the latest sample (a band is null for a metric not measured), and the `verdict`;
+  - `bands` and `weakest` for the latest sample (a band is null for a metric not measured, or with too little behind a filled number: `details` says what), and the `verdict`;
   - `bandsSource {report, publisher, year, note, citation, cut}` and `bandTable`.
 - `add_sample` (write) takes `{quarter, deployFreqPerWeek, leadTimeHours, changeFailRate (0..1), mttrHours, reworkRate? (0..1, no band), description?, source?, derivedFrom?}`; each metric is a number or `null` (not measured). It refuses a malformed quarter (schema), a quarter that hasn't started (`reason: "not_started"`), a duplicate (`reason: "duplicate"` with the existing `id`; edit it instead) and numbers the page refuses (`reason: "invalid"`, `errors`): with `deployFreqPerWeek` 0, `changeFailRate` must be `null`, as there is no deploy to fail. A rate stored beside 0 deploys before this reads as not measured.
 - `update_sample` (write) takes `{id, patch}`; a metric patched to `null` is not measured. The sample as patched is checked as the page checks it, and `updatedAt` is stamped. With `deployFreqPerWeek` 0 the rate must be `null`, so a patch to a sample stored with 0 deploys and a rate (saved before Not measured), or one setting deploys to 0, must also send `changeFailRate: null`; otherwise it is refused (`reason: "invalid"`, `errors.changeFailRate`), even when it only changes the description. Returns `{updated, sample}` or `{updated: false, reason: "not_found" | "invalid", errors}`.
 - `remove_sample` (write) takes `{id}` and returns the removed sample so it can be added back.
 - `derive_sample` (read) takes `{quarter}` and works the quarter out from the data without writing anything:
   - deploy frequency: Release Readiness ships per week;
-  - change failure rate: rolled back ÷ shipped;
+  - change failure rate: failed ÷ shipped, failed being rolled back or fixed by a later release marked as an unplanned fix for it (`Release.fixes`). Until one is marked, only rollbacks count: say so;
+  - rework rate: ships marked as such a fix ÷ shipped. Null until the team has marked one by the quarter's end; after that a quarter with none is 0;
   - lead time: the median hours from the start of work to the release that shipped it (by `Release.storyIds`, else the first ship on or after done; start to done when no releases are tracked). It needs 3 items;
-  - time to restore: the mean of Incident Commander incidents resolved in the quarter.
+  - time to restore: the median hours from start to mitigated (else resolved) of the Incident Commander incidents that recovered in the quarter, with the longest in `derivedFrom.longestRestoreHours`.
 
   A metric the data can't give comes back null, with the reason in `missing`. That null means not worked out, not "not measured": the page's Fill leaves the field for the person, so ask them for the number (no release out in the quarter can be 0 deploys a week, its `changeFailRate` then `null`), and send `null` to `add_sample` only for a metric that really wasn't measured that quarter (no incident to restore). Save the result with `add_sample` (`source: "derived"`, `derivedFrom`).
 
@@ -518,6 +519,12 @@ One document, `workspace:releaseReadiness` / `releaseReadiness:current`, holds t
 | `set_notes`       | `releaseId`, `audience`, `text` (at most 3,000 characters; `''` clears)                     | `{updated, cleared, length}`. Stamps `releaseNotes.updatedAt`; reopening and shipping again keep the notes.                                                                                                                                                                                                                                                                                                                                                              |
 
 Schema change: `add_release.plannedDate` is now required and must be YYYY-MM-DD. Dates use the local day (`todayIso`), not UTC.
+
+Dates that moved, unfinished stories and hotfixes:
+
+- `list_state` gives each release `storiesNotDone[{id, title}]`: with any, it isn't ready, whatever its gates say. `firstPlannedDate` and `timesMoved` tell how its planned date moved.
+- `ship_release` and `update_release` take `fixes?`, the id of an earlier release this one was an unplanned fix for (`''` clears it in `update_release`). That release then counts as a failed change in DORA, and this one as rework. One that went out later is refused.
+- `list_state` returns it as `fixes`, and the id of the release that fixed one as `fixedBy`.
 
 Release notes (tools plan, phase 2) live on each release as `releaseNotes {audience, text, updatedAt}`. The page drafts them with Amr (`release-readiness.release_notes`) or from the stories, checks an AI draft against the stories it was given, and saves only what the person saves. `suggest_stories`, `link_stories`, `draft_notes` and `set_notes` read `lib/releases/notes`, the same module. Every release lives in one saved row, so `link_stories` and `set_notes` refuse a write that would grow it past the row's cap: `{updated: false, reason: "too_large", message}`.
 

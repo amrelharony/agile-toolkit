@@ -4,7 +4,13 @@
  */
 
 import { NO_VALUE, cell, fmt, listAnd, move, type ChartText } from "@/lib/charts/chart-text";
-import { DORA_METRIC_LABEL, doraBand, formatMetric, type DoraMetric } from "@/lib/dora/bands";
+import {
+  DORA_METRIC_LABEL,
+  doraBand,
+  formatMetric,
+  type DoraBand,
+  type DoraMetric,
+} from "@/lib/dora/bands";
 
 /**
  * One quarter's four numbers as the charts plot them (change failure as a
@@ -17,6 +23,10 @@ export interface DoraTrendRow {
   leadTimeHours: number | null;
   changeFailRatePct: number | null;
   mttrHours: number | null;
+  /** The sample's bands (sampleBands): none for a filled number with too little behind it. */
+  bands?: Record<DoraMetric, DoraBand | null>;
+  /** Its time to restore is an average, from before a fill gave the median (restoreIsAverage). */
+  restoreIsAverage?: boolean;
 }
 
 /** A metric's unit in a table header. */
@@ -32,8 +42,32 @@ export function plotted(row: DoraTrendRow, metric: DoraMetric): number | null {
   return metric === "changeFailRate" ? row.changeFailRatePct : row[metric];
 }
 
+const isAverage = (row: DoraTrendRow, metric: DoraMetric) =>
+  metric === "mttrHours" && row.restoreIsAverage === true && row.mttrHours !== null;
+
+/**
+ * The quarters whose `metric` can be compared: those that measured it, less
+ * an average beside medians. Once a team fills by the median, the fall from
+ * the quarters before would only show the change of method.
+ */
+export function comparedRows(
+  rows: readonly DoraTrendRow[],
+  metric: DoraMetric
+): readonly DoraTrendRow[] {
+  const measured = rows.filter((r) => plotted(r, metric) !== null);
+  const rest = measured.filter((r) => !isAverage(r, metric));
+  return rest.length > 0 ? rest : measured;
+}
+
 /** A plotted value back in the stored unit, for its band. */
 const stored = (metric: DoraMetric, v: number) => (metric === "changeFailRate" ? v / 100 : v);
+
+/** A plotted quarter's band for `metric`, as the page's tiles and rows give it. */
+const bandOf = (row: DoraTrendRow, metric: DoraMetric): DoraBand | null => {
+  if (row.bands) return row.bands[metric];
+  const v = plotted(row, metric);
+  return v === null ? null : doraBand(metric, stored(metric, v));
+};
 
 /** The quarters `metric` wasn't measured in, in words: "2026-Q2", "2026-Q1 and 2026-Q2", "5 quarters". */
 function gapText(quarters: readonly string[]): string {
@@ -47,15 +81,21 @@ function gapText(quarters: readonly string[]): string {
  *
  *   "From 2026-Q1 to 2026-Q3, lead time fell from 48 hours to 20 hours; 2026-Q3 is Elite."
  *   "From 2026-Q1 to 2026-Q3, time to restore fell from 6 h to 2 h; 2026-Q3 is Elite; not measured in 2026-Q2."
+ *   "2026-Q4: time to restore 1 h; 2026-Q4 is Elite; 2026-Q3 is an average, so it isn't compared: refill it from your data."
  */
 export function metricTrendText(metric: DoraMetric, rows: readonly DoraTrendRow[]): ChartText {
   const label = DORA_METRIC_LABEL[metric];
   const show = (v: number) => formatMetric(metric, stored(metric, v));
-  const measured = rows.flatMap((r) => {
-    const v = plotted(r, metric);
-    return v === null ? [] : [{ quarter: r.quarter, v }];
-  });
+  const compared = comparedRows(rows, metric);
+  const measured = compared.map((r) => ({
+    quarter: r.quarter,
+    v: plotted(r, metric) as number,
+    band: bandOf(r, metric),
+  }));
   const gaps = rows.filter((r) => plotted(r, metric) === null).map((r) => r.quarter);
+  const averages = rows
+    .filter((r) => isAverage(r, metric) && !compared.includes(r))
+    .map((r) => r.quarter);
   let summary: string;
   if (rows.length === 0) {
     summary = "No quarters added yet.";
@@ -64,9 +104,14 @@ export function metricTrendText(metric: DoraMetric, rows: readonly DoraTrendRow[
   } else {
     const a = measured[0];
     const b = measured[measured.length - 1];
-    const now = doraBand(metric, stored(metric, b.v));
-    const where = now ? `; ${b.quarter} is ${now}` : "";
-    const missing = gaps.length > 0 ? `; not measured in ${gapText(gaps)}` : "";
+    const where = b.band ? `; ${b.quarter} is ${b.band}` : "";
+    const missing =
+      (gaps.length > 0 ? `; not measured in ${gapText(gaps)}` : "") +
+      (averages.length === 0
+        ? ""
+        : averages.length === 1
+          ? `; ${averages[0]} is an average, so it isn't compared: refill it from your data`
+          : `; ${gapText(averages)} are averages, so they aren't compared: refill them from your data`);
     summary =
       measured.length === 1
         ? `${b.quarter}: ${label.toLowerCase()} ${show(b.v)}${where}${missing}.`
@@ -82,7 +127,7 @@ export function metricTrendText(metric: DoraMetric, rows: readonly DoraTrendRow[
         return [
           r.quarter,
           cell(v, metric === "deployFreqPerWeek" ? 2 : 1),
-          (v === null ? null : doraBand(metric, stored(metric, v))) ?? NO_VALUE,
+          bandOf(r, metric) ?? NO_VALUE,
         ];
       }),
     },

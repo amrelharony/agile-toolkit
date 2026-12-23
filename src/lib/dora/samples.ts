@@ -9,11 +9,13 @@
 import type { DoraSample, DoraScorecard } from "@/lib/stores/workspace-types";
 import { dashQuarter, isDashQuarter, quarterBounds, quarterIndex } from "@/lib/roadmap/quarters";
 import { localDay } from "@/lib/sprints/series";
+import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import {
   DORA_BANDS,
   DORA_METRICS,
   bandRank,
   doraBand,
+  formatHours,
   type DoraBand,
   type DoraMetric,
 } from "./bands";
@@ -236,12 +238,104 @@ export function measuredValue(
   return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
 }
 
-/** Each metric's band for a sample: null for one not measured. */
-export function sampleBands(
-  s: Partial<Pick<DoraSample, DoraMetric>>
-): Record<DoraMetric, DoraBand | null> {
+/** A sample's numbers with the counts a filled one keeps. */
+type CountedSample = Partial<Pick<DoraSample, DoraMetric | "derivedFrom">>;
+
+const countOf = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+
+/** How many of the releases behind a filled change failure rate failed; null for a typed rate. */
+export function failureCount(s: CountedSample): { failed: number; releases: number } | null {
+  const releases = countOf(s.derivedFrom?.releases);
+  if (releases === 0 || measuredValue(s, "changeFailRate") === null) return null;
+  const failed = countOf(s.derivedFrom?.rolledBack) + countOf(s.derivedFrom?.fixed);
+  return { failed: Math.min(failed, releases), releases };
+}
+
+/**
+ * How one failure more or fewer would move a change failure rate by more
+ * than one band ("one more would make it Low"), or null when neither does.
+ */
+function failureSwing(c: { failed: number; releases: number }): string | null {
+  const band = (failed: number) => doraBand("changeFailRate", failed / c.releases) ?? "Low";
+  const at = bandRank(band(c.failed));
+  const far = (failed: number) =>
+    failed >= 0 && failed <= c.releases && Math.abs(bandRank(band(failed)) - at) > 1;
+  if (far(c.failed + 1)) return `one more would make it ${band(c.failed + 1)}`;
+  return far(c.failed - 1) ? `one fewer would make it ${band(c.failed - 1)}` : null;
+}
+
+/** Why a filled change failure rate has no band; null when it has one, or is typed. */
+export function failureSwingOf(s: CountedSample): string | null {
+  const c = failureCount(s);
+  return c && failureSwing(c);
+}
+
+/**
+ * Whether too little is behind a filled number to give it a band.
+ *
+ * Change failure rate: one failure more or fewer would move the band by more
+ * than one step. With 6 releases a quarter, none failed read Elite and one
+ * read Low, so the band showed chance. It asks how far one failure moves the
+ * band and not for a number of releases, which would hide real trouble: 3 of
+ * 6 is Low whichever way the next one goes.
+ *
+ * Time to restore: fewer incidents than an average needs. One or two say how
+ * long those took, not how long the team usually takes.
+ */
+export function tooFewToBand(s: CountedSample, metric: DoraMetric): boolean {
+  if (metric === "mttrHours") {
+    const incidents = countOf(s.derivedFrom?.incidents);
+    return incidents > 0 && incidents < MIN_SAMPLE.average;
+  }
+  return metric === "changeFailRate" && failureSwingOf(s) !== null;
+}
+
+/**
+ * Whether a filled time to restore is an average: a fill from before it was
+ * a median, which kept no longest one. The two don't compare, as one long
+ * incident moves an average by hours and the median not at all. (Of one or
+ * two incidents the average and the median are the same.)
+ */
+export function restoreIsAverage(s: CountedSample): boolean {
+  return (
+    countOf(s.derivedFrom?.incidents) > 2 &&
+    !Number.isFinite(s.derivedFrom?.longestRestoreHours) &&
+    measuredValue(s, "mttrHours") !== null
+  );
+}
+
+/**
+ * What stands behind a filled number, beside its value: "4 of 16 releases
+ * failed", "1 of 13 releases failed: no band, as one more would make it
+ * Low", "the longest took 3 days". Null when there is nothing to add (a
+ * typed number).
+ */
+export function metricDetail(s: CountedSample, metric: DoraMetric): string | null {
+  const few = tooFewToBand(s, metric);
+  if (metric === "changeFailRate") {
+    const c = failureCount(s);
+    if (!c) return null;
+    const count = `${c.failed} of ${c.releases} release${c.releases === 1 ? "" : "s"} failed`;
+    return few ? `${count}: no band, as ${failureSwing(c)}` : count;
+  }
+  if (metric !== "mttrHours") return null;
+  const incidents = countOf(s.derivedFrom?.incidents);
+  if (few) return `${incidents} incident${incidents === 1 ? "" : "s"}: too few for a band`;
+  if (restoreIsAverage(s)) {
+    return `an average of ${incidents} incidents: refill it from your data for the median`;
+  }
+  const longest = countOf(s.derivedFrom?.longestRestoreHours);
+  return incidents > 0 && longest > (measuredValue(s, metric) ?? Infinity)
+    ? `the longest took ${formatHours(longest)}`
+    : null;
+}
+
+/** Each metric's band for a sample: null for one not measured, or with too little behind it. */
+export function sampleBands(s: CountedSample): Record<DoraMetric, DoraBand | null> {
   const out = {} as Record<DoraMetric, DoraBand | null>;
-  for (const m of DORA_METRICS) out[m] = doraBand(m, measuredValue(s, m));
+  for (const m of DORA_METRICS) {
+    out[m] = tooFewToBand(s, m) ? null : doraBand(m, measuredValue(s, m));
+  }
   return out;
 }
 
@@ -249,7 +343,7 @@ export function sampleBands(
  * The weakest metrics of a sample: those in its worst band, in the
  * scorecard's order. Empty when no metric has a band.
  */
-export function weakestMetrics(s: Pick<DoraSample, DoraMetric>): {
+export function weakestMetrics(s: Pick<DoraSample, DoraMetric | "derivedFrom">): {
   metrics: DoraMetric[];
   band: DoraBand | null;
 } {

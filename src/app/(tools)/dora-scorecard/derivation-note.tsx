@@ -2,7 +2,12 @@
 
 import Link from "@/components/motion/transition-link";
 import type { ReactNode } from "react";
-import { leadBasisText, provenanceText, type DoraDerivation } from "@/lib/dora/derive";
+import {
+  failureBasisText,
+  leadBasisText,
+  provenanceText,
+  type DoraDerivation,
+} from "@/lib/dora/derive";
 import type { DoraMetric } from "@/lib/dora/bands";
 import type { DoraDraftField } from "./form";
 
@@ -41,11 +46,24 @@ export function metricNoteFor(shown: DoraDerivation | null) {
   };
 }
 
-/** What a fill was worked out from, how the lead time was measured, and a running quarter's caveat. */
+/**
+ * What a fill was worked out from, what counts as a failure, how the lead
+ * time was measured, and a running quarter's caveat.
+ */
 export function DerivationPanel({ shown }: { shown: DoraDerivation }) {
+  const failures = failureBasisText(shown);
   return (
     <div role="status" className="rounded-lg border border-border bg-surface p-3 text-xs text-sub">
       <p className="font-medium text-text">{provenanceText(shown.derivedFrom)}</p>
+      {failures && (
+        <p className="mt-1">
+          {failures} Mark one when you ship it, or with its pencil, in{" "}
+          <Link href={FIX.changeFailRate.href} className="font-medium text-accent hover:underline">
+            {FIX.changeFailRate.label}
+          </Link>
+          .
+        </p>
+      )}
       <p className="mt-1">{leadBasisText(shown)}</p>
       {shown.inProgress && (
         <p className="mt-1">

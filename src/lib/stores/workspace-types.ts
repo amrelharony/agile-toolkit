@@ -1004,10 +1004,14 @@ export interface DoraDerivedFrom {
   releases: number;
   /** Of them, rolled back. */
   rolledBack: number;
+  /** Of them, not rolled back but fixed by a later release (a hotfix). */
+  fixed?: number;
   /** Finished stories and cards the lead time is measured over. */
   items: number;
   /** Incidents the time to restore is measured over. */
   incidents: number;
+  /** The slowest of them, in hours: the median says nothing about it. */
+  longestRestoreHours?: number;
 }
 
 /**

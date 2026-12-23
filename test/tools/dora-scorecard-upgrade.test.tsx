@@ -601,8 +601,9 @@ describe("deriving a sample", () => {
       incidents: { id: "incidentCommander:current", incidents },
       today: TODAY,
     })!;
+    // Halfway between 2 h and 4 h, the longest kept beside it.
     expect(d.mttrHours).toBe(3);
-    expect(d.derivedFrom.incidents).toBe(2);
+    expect(d.derivedFrom).toMatchObject({ incidents: 2, longestRestoreHours: 4 });
     // Only the sources that gave a number are named.
     expect(provenanceText(d.derivedFrom)).toBe("From 2 incidents.");
   });
@@ -955,6 +956,10 @@ describe("the page", () => {
       within(form).getByText("From 2 releases (1 rolled back) and 3 finished items.")
     ).toBeInTheDocument();
     expect(within(form).getByLabelText(/^Change failure rate/)).toHaveValue("50");
+    // Said until a hotfix is marked: a team that fixes forward would read 0%.
+    expect(within(form).getByRole("status")).toHaveTextContent(
+      "Only rollbacks count as failures so far: no release is marked as an unplanned fix for an earlier one. Mark one when you ship it, or with its pencil, in Release Readiness."
+    );
     expect(within(form).getByText(`No incident recovered in ${LAST_Q}.`)).toBeInTheDocument();
     expect(within(form).getByLabelText(/^Time to restore/)).toHaveValue("");
     fill(form, /^Time to restore/, "1");

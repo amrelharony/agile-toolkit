@@ -14,6 +14,7 @@ import {
   REWORK_LABEL,
   loggedQuarters,
   measuredValue,
+  metricDetail,
   reworkRateOf,
   reworkText,
   sampleBands,
@@ -250,6 +251,7 @@ export function SampleRow({
           <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
             {DORA_METRICS.map((m) => {
               const band = bands[m];
+              const detail = metricDetail(sample, m);
               return (
                 <div key={m} className="min-w-0">
                   <dt className="text-xs text-sub">{DORA_METRIC_LABEL[m]}</dt>
@@ -258,6 +260,7 @@ export function SampleRow({
                     {band && (
                       <span className={cn("text-xs font-medium", BAND_TEXT[band])}>{band}</span>
                     )}
+                    {detail && <span className="block font-sans text-xs text-sub">{detail}</span>}
                   </dd>
                 </div>
               );
