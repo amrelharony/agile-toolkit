@@ -501,6 +501,17 @@ describe("people", () => {
     expect(ws().knowProfiles).toHaveLength(2);
   });
 
+  // T153: the ask didn't say that links already shared keep what they held.
+  it("says in Remove everyone's ask that share links already sent can't be called back", async () => {
+    useWorkspaceStore.setState({ knowProfiles: [person("k1", "Maya")] });
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Remove everyone" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Remove everyone's entries?" });
+    expect(dialog).toHaveTextContent(
+      "Everything saved here about 1 person goes: manuals, maps, game facts and Johari words. Share links you already sent can't be called back. Undo brings it back for a few seconds."
+    );
+  });
+
   it("tells the owner Remove everyone also leaves their account when it syncs", async () => {
     auth.value = { status: "authenticated", user: { id: "u1" } };
     useWorkspaceStore.setState({ knowProfiles: [person("k1", "Maya")] });

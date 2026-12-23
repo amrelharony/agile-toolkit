@@ -1,0 +1,105 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { parseReviewCsv } from "@/lib/quality/review";
+import type { CodeReviewLog } from "@/lib/stores/workspace-types";
+
+/**
+ * Audit V3 E05: the working hours were worked out right, but the CSV and
+ * JSON exports didn't say on what: the working days, the holidays and the
+ * working window (the Markdown did). The CSV now has a "Working hours
+ * basis" column and the JSON a workingBasis with the calendar, so an
+ * export read on its own says what its working hours count.
+ */
+
+type Csv = { headers: string[]; rows: (string | number)[][] };
+const exported = vi.hoisted(() => ({ last: null as null | { csvData?: Csv; jsonData?: unknown } }));
+vi.mock("@/components/layout/tool-page-wrapper", () => ({
+  ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+vi.mock("@/components/shared/export-button", () => ({
+  ExportButton: (p: { csvData?: Csv; jsonData?: unknown }) => {
+    exported.last = p;
+    return null;
+  },
+}));
+vi.mock("@/lib/history/use-history-logger", () => ({
+  useHistoryLogger: () => ({ log: () => {} }),
+}));
+vi.mock("@/app/(tools)/code-review-metrics/charts", () => ({
+  BandChart: () => null,
+  WeeklyMedianChart: () => null,
+  PrSizeScatterChart: () => null,
+}));
+
+import { CodeReviewMetricsClient } from "@/app/(tools)/code-review-metrics/code-review-metrics-client";
+
+const LOG: CodeReviewLog = {
+  id: "codeReviewLog:current",
+  workingWindow: { start: "09:00", end: "17:00" },
+  samples: [
+    {
+      id: "pr_1",
+      prNumber: "412",
+      author: "Alice",
+      openedAt: "2026-10-16T16:30",
+      mergedAt: "2026-10-19T14:00",
+      reviewerCount: 2,
+      commentCount: 5,
+      linesChanged: 180,
+    },
+  ],
+};
+
+beforeEach(() => {
+  exported.last = null;
+  useWorkspaceStore.setState({ codeReviewLogs: [LOG], ceremonyCadences: [] });
+});
+
+const renderPage = () =>
+  render(
+    <LiveAnnouncerProvider>
+      <TooltipProvider>
+        <CodeReviewMetricsClient />
+      </TooltipProvider>
+    </LiveAnnouncerProvider>
+  );
+
+describe("Code Review Metrics exports say what working hours count (E05)", () => {
+  it("adds the basis to each CSV row", () => {
+    renderPage();
+    const csv = exported.last!.csvData!;
+    const col = csv.headers.indexOf("Working hours basis");
+    expect(col).toBeGreaterThan(-1);
+    expect(csv.rows[0][col]).toBe("Mon–Fri, 09:00–17:00");
+    // Opened Fri 16:30, merged Mon 14:00: 0.5 + 5 working hours.
+    expect(csv.rows[0][csv.headers.indexOf("Cycle hours (working)")]).toBe("5.5");
+  });
+
+  it("adds the calendar and the window to the JSON, beside the log", () => {
+    renderPage();
+    expect(exported.last!.jsonData).toEqual({
+      ...LOG,
+      workingBasis: {
+        label: "Mon–Fri, 09:00–17:00",
+        workingDays: [1, 2, 3, 4, 5],
+        holidays: [],
+        window: { start: "09:00", end: "17:00" },
+      },
+    });
+  });
+
+  it("leaves the new column out when the CSV is imported again", () => {
+    renderPage();
+    const csv = exported.last!.csvData!;
+    const cell = (c: string | number) => `"${String(c).replace(/"/g, `""`)}"`;
+    const text = [csv.headers, ...csv.rows].map((r) => r.map(cell).join(",")).join("\n");
+    const back = parseReviewCsv(text, { existing: [] });
+    expect(back.errors).toEqual([]);
+    expect(back.samples).toHaveLength(1);
+  });
+});

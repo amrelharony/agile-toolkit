@@ -209,6 +209,7 @@ async function addReading(store: MetricsStore, p: z.infer<typeof AddReadingParam
       date: checked.values.date,
       value: checked.values.value,
       ...(checked.values.note ? { note: checked.values.note } : {}),
+      origin: "typed",
     },
     now
   );
@@ -231,7 +232,7 @@ registry.register({
   name: "add_reading",
   category: "write",
   description:
-    "Record one dated reading on a product metric (also an EBM measure's reading). A second reading on the same day replaces the first; the newest 52 are kept, so a reading older than all 52 is not saved. The day defaults to today and can't be later. Returns {recorded: true, readingId, date, replaced, latest: {date, value}, change (latest − the reading before, or null)} or {recorded: false, reason: not_found | older_than_kept}.",
+    "Record one dated reading on a product metric (also an EBM measure's reading), its origin typed: a toolkit source's number goes through tool.ebm_dashboard.accept_source_reading. A second reading on the same day replaces the first; the newest 52 are kept, so a reading older than all 52 is not saved. The day defaults to today and can't be later. Returns {recorded: true, readingId, date, replaced, latest: {date, value}, change (latest − the reading before, or null)} or {recorded: false, reason: not_found | older_than_kept}.",
   paramsSchema: AddReadingParams,
   handler: async (p) => addReading(browserStore, p),
   mcpHandler: async (p, ctx) => addReading(serverStore(ctx.userId), p),
@@ -280,7 +281,12 @@ async function addFunnelPeriod(store: MetricsStore, p: z.infer<typeof FunnelPara
   const results = given.map((s) =>
     withReading(
       byStage[s] as ProductMetric,
-      { id: `${READING_ID_PREFIX}${nanoid(8)}`, date, value: p.counts[s] as number },
+      {
+        id: `${READING_ID_PREFIX}${nanoid(8)}`,
+        date,
+        value: p.counts[s] as number,
+        origin: "typed",
+      },
       now
     )
   );

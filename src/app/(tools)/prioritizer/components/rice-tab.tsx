@@ -22,7 +22,7 @@ import {
   type MethodScore,
 } from "@/lib/prioritization/methods";
 import { REACH_PERIOD_LABEL } from "@/lib/prioritization/methods/rice";
-import { rankByMethod } from "@/lib/prioritization/rank";
+import { extraPlaces, rankByMethod } from "@/lib/prioritization/rank";
 import type { PrioritizationItem } from "@/lib/stores/workspace-types";
 import type { BacklogItem } from "../types";
 import { itemName } from "../method-text";
@@ -57,6 +57,11 @@ export function RICETab({
   );
   const ranking = useMemo(() => rankByMethod(items, methodRows, "rice"), [items, methodRows]);
   const m = method("rice");
+  // The places the scores read with, so different scores never read the same.
+  const extra = extraPlaces(
+    m,
+    rows.flatMap((r) => (r.result.score === null ? [] : [r.result.score]))
+  );
   const box = useRef<HTMLDivElement>(null);
   useTableName(box, "The backlog by RICE");
 
@@ -146,7 +151,7 @@ export function RICETab({
           <span className="text-xs text-sub">Not scored</span>
         ) : (
           <>
-            <ScoreBadge value={m.format(r.result.score)} />
+            <ScoreBadge value={m.format(r.result.score, extra)} />
             {r.result.warnings.length > 0 && (
               <span className="mt-1 block text-xs text-warning">{r.result.warnings.join(" ")}</span>
             )}

@@ -8,11 +8,19 @@ import {
   type RefObject,
   type MutableRefObject,
 } from "react";
-import { panBy } from "@/lib/whiteboard/canvas-transform";
-import { boundingBoxOfFlatPoints, rectFromCorners } from "@/lib/geometry/bbox";
+import { panBy, zoomAt } from "@/lib/whiteboard/canvas-transform";
+import {
+  boundingBoxOfFlatPoints,
+  pointInRect,
+  rectFromCorners,
+  rotatePoint,
+  type Rect,
+} from "@/lib/geometry/bbox";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
+import { inkOnLight } from "@/lib/whiteboard/paper-ink";
 import type { Camera, Vec2 } from "@/lib/geometry/bbox";
 import {
+  buildSpatialIndex,
   snapToGrid as snapToGridFn,
   snapToObjects as snapToObjectsFn,
   snapAngle,
@@ -23,10 +31,10 @@ import {
   type AlignmentGuide,
 } from "@/lib/whiteboard/snap";
 import { fire } from "@/lib/haptics/engine";
-import { layoutMindMap, isMindMapDescendant } from "@/lib/whiteboard/mind-map-layout";
+import { hiddenTopics, mindMapFamily } from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
-import { wbId } from "@/lib/whiteboard/clipboard";
 import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
+import { isShapeObject, shapeKindOf } from "@/lib/whiteboard/shape-kinds";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { setStoryStatus } from "@/lib/sprints/store";
@@ -42,21 +50,39 @@ import {
 } from "../use-canvas-store";
 import { liveDrop, type StoryMove } from "../lib/live-boards";
 import { columnIndexAt, kanbanAt, withKanbanColumn } from "../lib/kanban-columns";
-import { frameDropChange, placedNew, raiseOrder, withFrameId } from "../lib/frame-membership";
+import {
+  overLimitNote,
+  settledAfterResize,
+  settledNew,
+  restackEntries,
+} from "../lib/kanban-layout";
+import type { Side } from "../lib/next-shape";
+import {
+  frameDropChange,
+  isHoldingFrame,
+  placedNew,
+  raiseOrder,
+  withFrameId,
+} from "../lib/frame-membership";
 import { moveSprintStories } from "../lib/live-card-writer";
 import type { CanvasUndoEffect, UndoToken } from "../use-undo-stack";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { countObjects } from "./use-canvas-shortcuts";
 import { sayBoardNote } from "../lib/board-note";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
-import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { SHAPE_DEFAULT } from "../constants";
+import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { drawsOverObjects, resetToolAfterUse, toolStaysArmed } from "../lib/tool-catalog";
 import { objectIdOf } from "../lib/board-hit-test";
 import { isPassedPress, lassoTakes, marqueeTakes } from "../lib/locked-background";
+import { moveTopic, switchSide } from "../lib/mind-map-edit";
 import { advanceGesture } from "../lib/gesture-step";
+import { COPY_SLOP_PX, makeDragCopies } from "../lib/drag-copies";
 import { DRAG_SLOP_PX, dragSlopPx, pastDragSlop } from "../lib/gesture-constants";
 import { useBoardChromeStore } from "./use-board-chrome-store";
+import { endFields, isLine, stuckEnd } from "@/lib/whiteboard/stuck-line";
+import { STICK_PX, stickAt, stickEndAt } from "../lib/stuck-ends";
+import { BEND_SNAP_PX, bentBy, withBend } from "../lib/connector-bend";
 import { isTouchOrPen, keepsProportions } from "../lib/resize-proportions";
 import {
   clipEdgeRect,
@@ -66,6 +92,7 @@ import {
 } from "../lib/edge-auto-pan";
 import { fingerOnlyPans, ignoresTouch, inPalmWindow, notePenOnBoard } from "../lib/palm-rejection";
 import { appendStrokeSamples, samplePressure, strokeSamples } from "../lib/freehand-sampling";
+import { straightStroke } from "../lib/straight-stroke";
 import { nearestThinStroke } from "../lib/thin-stroke-hit";
 import { isStylusEraser } from "../lib/eraser";
 import { connectorTargetAt } from "../lib/connector-pick";
@@ -75,19 +102,38 @@ import { resizedTextHeights } from "../lib/text-height";
 import {
   CARD_DEFAULT,
   FRAME_DEFAULT,
-  isDragCreateTool,
+  dragCreates,
   makeConnector,
   makeDragDraft,
   makeFreehandDraft,
   makeHighlighterDraft,
   makeLine,
 } from "../lib/create-object";
-import { DEFAULT_TOOL_STYLES } from "../lib/tool-styles";
+import { shapeSize } from "../lib/more-shapes";
+import { lineEndAt, straightened, withLineEnd } from "../lib/line-ends";
+import { contentRects, spacedRects } from "../lib/selection-box";
+import { snapToSpacing } from "@/lib/whiteboard/spacing";
+import { clickedTextBox } from "../lib/text-width";
+import { startCommentThread } from "../lib/comment-drafts";
+import { beginTouchEdit } from "./use-edit-on-touch";
+import { useBoardPaper } from "./use-board-paper";
+import { useStraightenHold } from "./use-straighten-hold";
+import { DEFAULT_TOOL_STYLES, stickySize } from "../lib/tool-styles";
 import type { SweepGesture } from "../lib/sweep-gesture";
+import { dispatchCanvasLongPress, noClickAfterLift } from "./use-canvas-touch-gestures";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
-/** A finger's or a pen's press on an object with the Connector tool. */
+/** Where a connector pulled from a dot was let go on nothing. */
+export interface ConnectorDrop {
+  fromId: string;
+  side: Side;
+  world: Vec2;
+  clientX: number;
+  clientY: number;
+}
+
+/** A press on an object with the Connector tool, or on a dot beside one. */
 type ConnectorPress = {
   pointerId: number;
   pointerType: string;
@@ -96,6 +142,11 @@ type ConnectorPress = {
   clientX: number;
   clientY: number;
   dragging: boolean;
+  /**
+   * Pulled from a dot or a + beside the object, whatever the tool: the
+   * side it leaves from, and what a click there does.
+   */
+  dot?: { side: Side; onTap: () => void };
 };
 
 /**
@@ -106,9 +157,16 @@ type ConnectorPress = {
 function connectorPressStands(cp: ConnectorPress): boolean {
   const s = useCanvasStore.getState();
   return (
-    s.tool === "connector" && s.pendingConnectorFromId === (cp.dragging ? cp.fromId : cp.before)
+    (!!cp.dot || s.tool === "connector") &&
+    s.pendingConnectorFromId === (cp.dragging ? cp.fromId : cp.before)
   );
 }
+
+/** The widest gap a drag is evenly spaced by, on screen. */
+const SPACING_MAX_PX = 400;
+
+/** Ctrl or Cmd held: a line's end goes where it's put and sticks to nothing. */
+const letsGo = (e: { ctrlKey: boolean; metaKey: boolean }) => e.ctrlKey || e.metaKey;
 
 /** Frames are being presented: the camera stays on the current one. */
 const isPresenting = () => useCanvasStore.getState().presentationFrameIndex !== null;
@@ -122,6 +180,9 @@ const isPresenting = () => useCanvasStore.getState().presentationFrameIndex !== 
  * holds as an object does: it selects it and opens its menu.
  */
 export type BoardTap = string | (() => void) | null;
+
+/** A finger's drag right after a tap zooms: twice as close for each of these many px down. */
+const ZOOM_DRAG_PX = 140;
 
 /**
  * Refs returned by `useCanvasPointerMachine` that cross-cut into
@@ -244,13 +305,7 @@ export function useCanvasPointerMachine(params: {
   objectsById: ReadonlyMap<string, WhiteboardObject>;
   upsert: (obj: WhiteboardObject) => void;
   upsertMany: (objs: WhiteboardObject[]) => void;
-  upsertCommentThread: (t: {
-    id: string;
-    boardId: string;
-    x: number;
-    y: number;
-    comments: [];
-  }) => void;
+  upsertCommentThread: (thread: WhiteboardCommentThread) => void;
   // Refs from parent
   viewportRef: RefObject<HTMLDivElement | null>;
   viewportRectRef: RefObject<DOMRect | null>;
@@ -282,12 +337,20 @@ export function useCanvasPointerMachine(params: {
   clientToWorld: (clientX: number, clientY: number) => { x: number; y: number };
   // Multiplayer + helpers
   publish: (patch: { cursor?: { x: number; y: number } }) => void;
-  setPreviewCursor: (c: { x: number; y: number } | null) => void;
+  setPreviewCursor: (c: { x: number; y: number; side?: Side } | null) => void;
+  /** A connector pulled from a dot, let go on nothing: what it could go to is asked there. */
+  onConnectorDrop?: (drop: ConnectorDrop) => void;
   setActiveCommentThreadId: (id: string | null) => void;
   addObjectAt: (worldX: number, worldY: number) => void;
   /** Drops the touch long-press and double-tap pending in
    * use-canvas-touch-gestures: a pinch took the touch over. */
   cancelTouchPress?: () => void;
+  /** Whether this finger's press came right after a tap in the same place
+   * (use-canvas-touch-gestures): its drag zooms. */
+  isSecondTap?: (pointerId: number) => boolean;
+  /** A phone's held object moved: starts its drag from the press that held
+   * it. False when it can't be moved. */
+  onPickUp?: (e: React.PointerEvent, id: string) => boolean;
   /** A touch press on the board became a hold (client px), or ended
    * (null): the board shows its long-press ring there. */
   onHold?: (at: { clientX: number; clientY: number } | null) => void;
@@ -301,17 +364,13 @@ export function useCanvasPointerMachine(params: {
   onUndoable?: (label: string, token: UndoToken | null) => void;
   /** A new sticky or text box opens for its text: fresh (hooks/use-fresh-edits). */
   markFresh?: (id: string, token: UndoToken | null) => void;
+  /** An object was just placed, selected: what's typed next goes into it (useTypeAfterPlacing). */
+  markPlaced?: (id: string) => void;
   /**
    * Ends the edit open on another object, as a tap outside would, before
    * `nextId` (a kept tool's next note, to be typed into) is made.
    */
   endOpenEdit?: (nextId: string) => void;
-  /**
-   * Lets go of a mouse's new text box left selected and blank (parked,
-   * hooks/use-fresh-edits) before the next object is made, so it goes
-   * with its own step rather than in one after the new object's.
-   */
-  settleParked?: () => void;
   log: LogFn;
   logActivity: (kind: string, summary: string) => void;
   /**
@@ -337,6 +396,8 @@ export function useCanvasPointerMachine(params: {
    * two), a drag pulls a connector from it to the object it is let go on.
    */
   onConnectorPress: (e: React.PointerEvent, id: string) => void;
+  /** A mouse's press on a connection dot or a + beside an object. */
+  onDotPress: (e: React.PointerEvent, id: string, side: Side, onTap: () => void) => void;
   /** use-canvas-touch-gestures' long-press (a finger's, or a pen's with
    * `pen`): true when the machine took it. */
   onTouchLongPress: (p: {
@@ -390,17 +451,20 @@ export function useCanvasPointerMachine(params: {
     clientToWorld,
     publish,
     setPreviewCursor,
+    onConnectorDrop,
     setActiveCommentThreadId,
     addObjectAt,
     cancelTouchPress,
+    isSecondTap,
+    onPickUp,
     onHold,
     openBoardMenu,
     pushSnapshot,
     pushUndoEffect,
     onUndoable,
     markFresh,
+    markPlaced,
     endOpenEdit,
-    settleParked,
     log,
     logActivity,
     sweeps,
@@ -434,6 +498,8 @@ export function useCanvasPointerMachine(params: {
 
   // Pan latches
   const isPanningRef = useRef(false);
+  /** Teammates see this finger's pointer (published by its last move). */
+  const fingerShownRef = useRef(false);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   // Drag-to-create origin: pointer-down world point so the move
   // handler can re-derive the rect even when the user drags up/left
@@ -453,6 +519,8 @@ export function useCanvasPointerMachine(params: {
   const drawingPointerRef = useRef<string | null>(null);
   // Snap candidate index built at drag-start.
   const dragSnapIndexRef = useRef<SpatialIndex | null>(null);
+  // What the drag is spaced out with, gathered on its first move.
+  const spacedRef = useRef<{ drag: DragState["initialRects"]; rects: Rect[] } | null>(null);
   // Lasso fast-path: per-pointer-move append into a ref (no re-render),
   // rAF coalesces visual update + hit-test to ≤60 Hz.
   const lassoPointsRef = useRef<number[] | null>(null);
@@ -471,10 +539,18 @@ export function useCanvasPointerMachine(params: {
     clientX: number;
     clientY: number;
     world: Vec2;
-    mode: "press" | "pan" | "held";
+    mode: "press" | "pan" | "zoom" | "held";
+    /** The camera as its pan or its zoom began. */
     panFrom: Camera | null;
     /** What a tap does (BoardTap); left out, a tap on bare board's. */
     tap?: BoardTap;
+    /**
+     * The press itself, kept for an object a finger holds on a phone
+     * (onTouchLongPress): moved on, it's picked up from there.
+     */
+    event?: React.PointerEvent;
+    /** The object held. */
+    heldId?: string;
   } | null>(null);
   // A finger's or a pen's press on an object with the Connector tool
   // (onConnectorPress). Past the pointer's slop it drags a connector
@@ -507,6 +583,7 @@ export function useCanvasPointerMachine(params: {
     clientY: number;
     gridFlip: boolean;
     shiftKey: boolean;
+    free: boolean;
   } | null>(null);
   const getEdgePanRectRef = useRef(getEdgePanRect);
   // What can be seen of the page: on the page layout the board runs on
@@ -554,6 +631,9 @@ export function useCanvasPointerMachine(params: {
   const touchIdsRef = useRef<Set<number>>(new Set());
   const multiTouchRef = useRef(false);
   const touchStartSelectionRef = useRef<string[] | null>(null);
+
+  const paper = useBoardPaper();
+  const straightenHold = useStraightenHold(() => wetInkApiRef.current?.reset());
 
   const cancelForPinch = useCallback(() => {
     // Two touches while a pen is down, or just lifted, are the palm under
@@ -650,10 +730,14 @@ export function useCanvasPointerMachine(params: {
     cancelSweeps,
   ]);
 
-  // Native listeners: on the viewport, a pointerdown reaches them before
-  // React's delegated handlers (below, and the object presses), so the
-  // cancel runs first and those handlers already see the latch. Lifts
-  // are tracked on the window, where they arrive wherever the finger is.
+  // Native listeners: a pointerdown reaches them before React's delegated
+  // handlers (below, and the object presses), so the cancel runs first and
+  // those handlers already see the latch. As it's captured, not as it
+  // bubbles: the cancel renders, and @use-gesture binds its listeners to
+  // the viewport again on every render. Beside those, that lost it this
+  // very press, and a pinch that began with a finger on a selected note
+  // never zoomed. Lifts are tracked on the window, where they arrive
+  // wherever the finger is.
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -689,11 +773,11 @@ export function useCanvasPointerMachine(params: {
     const onEnd = (e: PointerEvent) => {
       if (e.pointerType === "touch") ids.delete(e.pointerId);
     };
-    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointerdown", onDown, true);
     window.addEventListener("pointerup", onEnd, true);
     window.addEventListener("pointercancel", onEnd, true);
     return () => {
-      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointerup", onEnd, true);
       window.removeEventListener("pointercancel", onEnd, true);
     };
@@ -818,6 +902,15 @@ export function useCanvasPointerMachine(params: {
     cancelSweeps,
   ]);
 
+  /** An object and, in a group, its whole group: what a tap or a hold on it selects. */
+  const withGroup = useCallback(
+    (id: string): string[] => {
+      const group = readOnly ? undefined : objectsById.get(id)?.groupId;
+      return group ? objects.filter((o) => o.groupId === group).map((o) => o.id) : [id];
+    },
+    [readOnly, objects, objectsById]
+  );
+
   /** Starts a touch press (touchPressRef) at `e`. */
   const onBoardPress = useCallback(
     (e: React.PointerEvent, tap?: BoardTap) => {
@@ -835,6 +928,7 @@ export function useCanvasPointerMachine(params: {
         mode: "press",
         panFrom: null,
         ...(tap !== undefined ? { tap } : {}),
+        event: e,
       };
       viewportRef.current?.setPointerCapture?.(e.pointerId);
     },
@@ -847,36 +941,31 @@ export function useCanvasPointerMachine(params: {
    * can be deleted while picked).
    */
   const connect = useCallback(
-    (fromId: string, toId: string, pointerType: string) => {
+    (fromId: string, toId: string, pointerType: string, side?: Side) => {
       setPendingConnectorFromId(null);
       const live = useWorkspaceStore.getState().whiteboardObjects ?? [];
       if (!live.some((o) => o.id === fromId) || !live.some((o) => o.id === toId)) return;
-      const connector = makeConnector(
-        { boardId, z: claimNextZ(topZRef), author: canvasAuthor() },
-        { fromId, toId }
-      );
+      const connector = {
+        ...makeConnector(
+          { boardId, z: claimNextZ(topZRef), author: canvasAuthor() },
+          { fromId, toId }
+        ),
+        ...(side ? { fromAnchor: side } : {}),
+      };
       // Its own undo step, as a line's or a Pen stroke's.
-      settleParked?.();
       pushSnapshot();
       upsert(connector);
       log(CANVAS_ACTIONS.OBJECT_ADDED, { id: connector.id, type: "connector" });
       // An armed Connector (touch and pen) leaves the new one unselected:
       // the next press picks the next source, not this connector's box.
-      if (resetToolAfterUse(setTool, { tool: "connector", pointerType })) {
+      // One pulled from a dot changes no tool, and is selected.
+      if (side && useCanvasStore.getState().tool !== "connector") {
+        setSelection([connector.id]);
+      } else if (resetToolAfterUse(setTool, { tool: "connector", pointerType })) {
         setSelection([connector.id]);
       }
     },
-    [
-      boardId,
-      topZRef,
-      pushSnapshot,
-      upsert,
-      log,
-      setPendingConnectorFromId,
-      setTool,
-      setSelection,
-      settleParked,
-    ]
+    [boardId, topZRef, pushSnapshot, upsert, log, setPendingConnectorFromId, setTool, setSelection]
   );
 
   const onConnectorPress = useCallback(
@@ -890,6 +979,29 @@ export function useCanvasPointerMachine(params: {
         clientX: e.clientX,
         clientY: e.clientY,
         dragging: false,
+      };
+      viewportRef.current?.setPointerCapture?.(e.pointerId);
+    },
+    [viewportRef]
+  );
+
+  /**
+   * A mouse's press on a connection dot or a + of the object `id`
+   * (components/connection-dots, sticky-quick-add): past the slop it pulls
+   * a connector from that `side`; let go before that, it's a click
+   * (`onTap`).
+   */
+  const onDotPress = useCallback(
+    (e: React.PointerEvent, id: string, side: Side, onTap: () => void) => {
+      connectorPressRef.current = {
+        pointerId: e.pointerId,
+        pointerType: e.pointerType,
+        fromId: id,
+        before: useCanvasStore.getState().pendingConnectorFromId,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        dragging: false,
+        dot: { side, onTap },
       };
       viewportRef.current?.setPointerCapture?.(e.pointerId);
     },
@@ -952,14 +1064,25 @@ export function useCanvasPointerMachine(params: {
         // connector's band): the hold selects it (adds it, in Select
         // more), and its menu opens as on any object (false: the hook
         // sends the marked contextmenu).
+        // On a phone the hold picks the object up instead: moved on, it
+        // comes along (a finger's plain drag there pans, over objects
+        // too: use-object-interactions), and let go where it was, its
+        // menu opens.
         if (typeof press.tap === "string" && !readOnly) {
           const id = press.tap;
-          endTouchPress();
+          const own = withGroup(id);
+          const picksUp = isCompactBoardViewport() && objectsById.get(id)?.type !== "connector";
+          if (!picksUp) endTouchPress();
           const sel = useCanvasStore.getState().selection;
           if (!sel.includes(id)) {
-            setSelection(useBoardChromeStore.getState().selectMore ? [...sel, id] : [id]);
+            const more = useBoardChromeStore.getState().selectMore;
+            setSelection(more ? [...sel, ...own.filter((x) => !sel.includes(x))] : own);
           }
-          return false;
+          if (!picksUp) return false;
+          press.mode = "held";
+          press.heldId = id;
+          onHoldRef.current?.({ clientX: press.clientX, clientY: press.clientY });
+          return true;
         }
         press.mode = "held";
         onHoldRef.current?.({ clientX: press.clientX, clientY: press.clientY });
@@ -969,7 +1092,18 @@ export function useCanvasPointerMachine(params: {
       if (d?.tap) setDrag({ ...d, tap: undefined });
       return false;
     },
-    [endTouchPress, setDrag, setSelection, setMarquee, clientToWorld, tool, readOnly, sweepOf]
+    [
+      endTouchPress,
+      setDrag,
+      setSelection,
+      setMarquee,
+      clientToWorld,
+      tool,
+      readOnly,
+      sweepOf,
+      withGroup,
+      objectsById,
+    ]
   );
 
   // ─── Pointer down on empty canvas ────────────────────────────────────
@@ -1022,9 +1156,11 @@ export function useCanvasPointerMachine(params: {
         if (e.pointerType === "touch") {
           if (onEmpty && canComment && tool === "comment") {
             const world = clientToWorld(e.clientX, e.clientY);
-            const threadId = wbId("wbc");
-            upsertCommentThread({ id: threadId, boardId, x: world.x, y: world.y, comments: [] });
-            setActiveCommentThreadId(threadId);
+            const thread = startCommentThread(boardId, world);
+            // Its field focuses as it mounts: a finger's keyboard is raised now.
+            beginTouchEdit(thread.id);
+            upsertCommentThread(thread);
+            setActiveCommentThreadId(thread.id);
             resetToolAfterUse(setTool, { tool, pointerType: e.pointerType });
           } else if (onEmpty) {
             onBoardPress(e);
@@ -1051,15 +1187,11 @@ export function useCanvasPointerMachine(params: {
             // mirrored/offset world point. Route through the shared
             // converter so this path can't drift again.
             const world = clientToWorld(e.clientX, e.clientY);
-            const threadId = wbId("wbc");
-            upsertCommentThread({
-              id: threadId,
-              boardId,
-              x: world.x,
-              y: world.y,
-              comments: [],
-            });
-            setActiveCommentThreadId(threadId);
+            const thread = startCommentThread(boardId, world);
+            // Its field focuses as it mounts: a finger's keyboard is raised now.
+            beginTouchEdit(thread.id);
+            upsertCommentThread(thread);
+            setActiveCommentThreadId(thread.id);
           }
         }
         return;
@@ -1139,6 +1271,10 @@ export function useCanvasPointerMachine(params: {
         return;
       }
 
+      // The right button opens the board's menu as it's let go: it draws
+      // and places nothing.
+      if (e.button === 2 || isMacContextClick(e)) return;
+
       const world = clientToWorld(e.clientX, e.clientY);
 
       // ─── The Eraser and the Laser: a sweep over what's under them ────
@@ -1164,7 +1300,19 @@ export function useCanvasPointerMachine(params: {
       const create = () => ({ boardId, z: claimNextZ(topZRef), author: canvasAuthor() });
       const styles = selectToolStyles(useCanvasStore.getState());
       if (tool === "line" || tool === "arrow") {
-        setDrawing(makeLine(create(), tool, world, styles.line));
+        const from = letsGo(e)
+          ? null
+          : stickAt(
+              (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+                (o) => o.boardId === boardId
+              ),
+              world,
+              STICK_PX / useCanvasStore.getState().camera.zoom
+            );
+        setDrawing({
+          ...makeLine(create(), tool, from?.point ?? world, styles.line),
+          ...(from ? endFields("start", from) : {}),
+        });
         viewportRef.current?.setPointerCapture(e.pointerId);
         return;
       }
@@ -1180,11 +1328,13 @@ export function useCanvasPointerMachine(params: {
         // The Pen's colour and width as last picked (the Pen peek, or a
         // stroke restyled on the bar).
         const pen = styles.pen;
+        straightenHold.start(e.clientX, e.clientY);
         setDrawing(makeFreehandDraft(create(), world, pen, isStylus ? pressure : undefined));
         if (isStylus) {
           // Prime the low-latency wet-ink layer so the first segment
           // lands on the canvas as soon as the next pointermove fires.
-          wetInkApiRef.current?.begin({ color: pen.color, width: pen.width });
+          const color = paper === "light" ? inkOnLight(pen.color) : pen.color;
+          wetInkApiRef.current?.begin({ color, width: pen.width });
           wetInkApiRef.current?.push(world.x, world.y, pressure);
         }
         viewportRef.current?.setPointerCapture(e.pointerId);
@@ -1194,6 +1344,7 @@ export function useCanvasPointerMachine(params: {
         // A Pen stroke drawn see-through, as wide all along: no pressures,
         // and no wet ink (its opaque preview would show under the stroke).
         const style = styles.highlighter ?? DEFAULT_TOOL_STYLES.highlighter;
+        straightenHold.start(e.clientX, e.clientY);
         setDrawing(makeHighlighterDraft(create(), world, style));
         viewportRef.current?.setPointerCapture(e.pointerId);
         return;
@@ -1213,15 +1364,11 @@ export function useCanvasPointerMachine(params: {
 
       // ─── Comment tool — drop a new thread pin.
       if (tool === "comment") {
-        const threadId = wbId("wbc");
-        upsertCommentThread({
-          id: threadId,
-          boardId,
-          x: world.x,
-          y: world.y,
-          comments: [],
-        });
-        setActiveCommentThreadId(threadId);
+        const thread = startCommentThread(boardId, world);
+        // Its field focuses as it mounts: a finger's keyboard is raised now.
+        beginTouchEdit(thread.id);
+        upsertCommentThread(thread);
+        setActiveCommentThreadId(thread.id);
         resetToolAfterUse(setTool, { tool, pointerType: e.pointerType });
         return;
       }
@@ -1230,8 +1377,9 @@ export function useCanvasPointerMachine(params: {
       // kanban/timer/voting are deliberately NOT drag-to-create because
       // they're composite widgets whose proportions only make sense at
       // known sizes.
-      if (isDragCreateTool(tool)) {
-        const draft = makeDragDraft(create(), tool, world, styles);
+      const draws = dragCreates(tool, useCanvasStore.getState().pickedDiagramShape);
+      if (draws) {
+        const draft = makeDragDraft(create(), draws, world, styles);
         drawingPointerRef.current = e.pointerType;
         createStartRef.current = {
           x: world.x,
@@ -1248,6 +1396,14 @@ export function useCanvasPointerMachine(params: {
 
       // Click-only creation for composite widgets (kanban, timer, voting)
       addObjectAt(world.x, world.y);
+      // One that opened for its text (a mind map) keeps focus: this very
+      // press goes on to give it to the board, which ended the edit.
+      if (e.pointerType === "mouse" && useCanvasStore.getState().editingObjectId !== null) {
+        window.addEventListener("mousedown", (ev) => ev.preventDefault(), {
+          capture: true,
+          once: true,
+        });
+      }
     },
     [
       tool,
@@ -1272,6 +1428,8 @@ export function useCanvasPointerMachine(params: {
       anyPenActiveRef,
       wetInkApiRef,
       onBoardPress,
+      paper,
+      straightenHold,
     ]
   );
 
@@ -1330,17 +1488,31 @@ export function useCanvasPointerMachine(params: {
           others = dragSnapIndexRef.current.nearby(proposedUnion, zoomAdjustedTol);
         } else {
           const draggingSet = new Set(ids);
-          others = objects
-            .filter((o) => !draggingSet.has(o.id))
-            .map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
+          others = contentRects(objects.filter((o) => !draggingSet.has(o.id)));
         }
         const { rect: snappedRect, guides } = snapToObjectsFn(
           proposedUnion,
           others,
           zoomAdjustedTol
         );
-        dx += snappedRect.x - proposedUnion.x;
-        dy += snappedRect.y - proposedUnion.y;
+        // Then evenly spaced with its neighbours, where no edge holds it.
+        if (spacedRef.current?.drag !== drag.initialRects) {
+          spacedRef.current = {
+            drag: drag.initialRects,
+            rects: spacedRects(objects.filter((o) => !drag.initialRects[o.id])),
+          };
+        }
+        const spaced = snapToSpacing(snappedRect, spacedRef.current.rects, {
+          tol: zoomAdjustedTol,
+          maxGap: SPACING_MAX_PX / (camera.zoom || 1),
+          held: {
+            x: guides.some((g) => g.orientation === "vertical"),
+            y: guides.some((g) => g.orientation === "horizontal"),
+          },
+        });
+        guides.push(...spaced.guides);
+        dx += spaced.rect.x - proposedUnion.x;
+        dy += spaced.rect.y - proposedUnion.y;
         if (guides.length > 0 || (dragGuidesRef.current?.length ?? 0) > 0) setDragGuides(guides);
       } else if ((dragGuidesRef.current?.length ?? 0) > 0) {
         setDragGuides([]);
@@ -1390,6 +1562,40 @@ export function useCanvasPointerMachine(params: {
     ]
   );
 
+  /**
+   * An Alt-drag's first move: its copies, made over their originals and
+   * selected, take the drag over (lib/drag-copies). The originals stay,
+   * and become things to snap to. Null when there's nothing to copy.
+   */
+  const startCopies = useCallback(
+    (asked: DragState): { drag: DragState; byId: Map<string, WhiteboardObject> } | null => {
+      const made = makeDragCopies({
+        ids: Object.keys(asked.initialRects),
+        selection,
+        objects,
+        boardId,
+        author: canvasAuthor(),
+        claimZ: (count) => claimZRange(topZRef, count),
+      });
+      const dragged = made.filter((o) => o.type !== "connector" || made.length === 1);
+      if (dragged.length === 0) return null;
+      upsertMany(made);
+      setSelection(made.map((o) => o.id));
+      const next: DragState = {
+        ...asked,
+        copies: "made",
+        zAtStart: undefined,
+        initialRects: Object.fromEntries(
+          dragged.map((o) => [o.id, { x: o.x, y: o.y, w: o.w, h: o.h }])
+        ),
+      };
+      setDrag(next);
+      dragSnapIndexRef.current = buildSpatialIndex(contentRects(objects));
+      return { drag: next, byId: new Map(made.map((o) => [o.id, o])) };
+    },
+    [selection, objects, boardId, topZRef, upsertMany, setSelection, setDrag, dragSnapIndexRef]
+  );
+
   /** Scales the selection's union from its handle to `world`. */
   const applyResize = useCallback(
     (
@@ -1397,16 +1603,66 @@ export function useCanvasPointerMachine(params: {
       world: { x: number; y: number },
       // Shift held: a corner keeps the union's proportions.
       shiftKey: boolean,
-      byId: ReadonlyMap<string, WhiteboardObject>
+      byId: ReadonlyMap<string, WhiteboardObject>,
+      // Ctrl or Cmd held: a line's end sticks to nothing.
+      free = false
     ) => {
-      const dx = world.x - resize.startWorld.x;
-      const dy = world.y - resize.startWorld.y;
+      let dx = world.x - resize.startWorld.x;
+      let dy = world.y - resize.startWorld.y;
+      if (resize.bend) {
+        const c = byId.get(resize.objectId);
+        if (c?.type !== "connector") return;
+        const { axis, from } = resize.bend;
+        const snap = BEND_SNAP_PX / useCanvasStore.getState().camera.zoom;
+        const bend = bentBy(from, axis, { x: dx, y: dy }, snap);
+        if (bend === (c.bend ?? 0)) return;
+        upsert({
+          ...withBend(c, bend),
+          version: c.version + 1,
+          updatedAt: new Date().toISOString(),
+        });
+        return;
+      }
+      if (resize.lineEnd) {
+        const line = byId.get(resize.objectId);
+        if (!line) return;
+        // From where it was as pressed, so it doesn't jump to the pointer.
+        const from = lineEndAt(resize.initialRect, resize.lineEnd);
+        const to = { x: from.x + dx, y: from.y + dy };
+        const { snapToGrid: grid, camera: cam } = useCanvasStore.getState();
+        if (!isLine(line)) return;
+        const other = resize.lineEnd === "start" ? "end" : "start";
+        const onto =
+          shiftKey || free
+            ? null
+            : stickEndAt(Array.from(byId.values()), to, STICK_PX / cam.zoom, stuckEnd(line, other));
+        const next = withLineEnd(
+          resize.initialRect,
+          resize.lineEnd,
+          onto?.point ?? (grid && !shiftKey ? snapToGridFn(to) : to),
+          shiftKey
+        );
+        if (!next) return;
+        upsert({
+          ...line,
+          ...next,
+          ...endFields(resize.lineEnd, onto),
+          version: line.version + 1,
+          updatedAt: new Date().toISOString(),
+        } as WhiteboardObject);
+        return;
+      }
       const union = resize.initialUnion ?? resize.initialRect;
       const initRects = resize.initialRects ?? { [resize.objectId]: resize.initialRect };
       let unx = union.x,
         uny = union.y,
         unw = union.w,
         unh = union.h;
+      // One turned object's handles turn with it: the pull is read along
+      // its own sides.
+      const ids = Object.keys(initRects);
+      const turn = ids.length === 1 ? (byId.get(ids[0])?.rotation ?? 0) : 0;
+      if (turn) ({ x: dx, y: dy } = rotatePoint({ x: dx, y: dy }, { x: 0, y: 0 }, -turn));
       // A side never shrinks under 20, nor is it pushed up to 20 when it
       // starts thinner: a thin line or arrow pulled along by a corner
       // (all a small one has) would jump 20 tall and tilt.
@@ -1448,6 +1704,14 @@ export function useCanvasPointerMachine(params: {
           unw = newW;
           unh = newH;
         }
+      }
+      // It turns about its middle, which the resize has moved: put back so
+      // that the side across from the handle stays where it was.
+      if (turn) {
+        const from = { x: union.x + union.w / 2, y: union.y + union.h / 2 };
+        const to = rotatePoint({ x: unx + unw / 2, y: uny + unh / 2 }, from, turn);
+        unx = to.x - unw / 2;
+        uny = to.y - unh / 2;
       }
       const sx = union.w > 0 ? unw / union.w : 1;
       const sy = union.h > 0 ? unh / union.h : 1;
@@ -1491,6 +1755,10 @@ export function useCanvasPointerMachine(params: {
           w: nw,
           h: nh,
           ...(nextPoints ? { points: nextPoints } : {}),
+          // A text box given a width wraps in it from now on.
+          ...(obj.type === "text" && obj.autoWidth && Math.abs(nw - ir.w) >= 1
+            ? { autoWidth: undefined }
+            : {}),
           version: obj.version + 1,
           updatedAt: now,
         } as WhiteboardObject);
@@ -1516,6 +1784,7 @@ export function useCanvasPointerMachine(params: {
         clientY: e.clientY,
         gridFlip,
         shiftKey: e.shiftKey,
+        free: letsGo(e),
       };
       edgePan.track(e.clientX, e.clientY);
     },
@@ -1546,9 +1815,9 @@ export function useCanvasPointerMachine(params: {
       const byId = new Map(
         (useWorkspaceStore.getState().whiteboardObjects ?? []).map((o) => [o.id, o])
       );
-      if (pulling) setPreviewCursor(world);
+      if (pulling) setPreviewCursor({ ...world, side: cp.dot?.side });
       else if (s.drag) applyDrag(s.drag, world, at.gridFlip, byId);
-      else if (s.resize) applyResize(s.resize, world, at.shiftKey, byId);
+      else if (s.resize) applyResize(s.resize, world, at.shiftKey, byId, at.free);
     },
     [viewportRectRef, setCamera, stopEdgePan, applyDrag, applyResize, setPreviewCursor]
   );
@@ -1578,7 +1847,7 @@ export function useCanvasPointerMachine(params: {
       const prev = lastPointerRef.current;
       lastPointerRef.current = { x: e.clientX, y: e.clientY };
 
-      // ─── A connector pulled out by a finger or a pen ─────────────────
+      // ─── A connector pulled out ──────────────────────────────────────
       const cp = connectorPressRef.current;
       if (cp && e.pointerId === cp.pointerId) {
         // Cancelled (Esc, Cancel, another tool): the band goes, and the
@@ -1594,14 +1863,15 @@ export function useCanvasPointerMachine(params: {
             !pastDragSlop(
               e.clientX - cp.clientX,
               e.clientY - cp.clientY,
-              dragSlopPx(cp.pointerType)
+              // A dot's click has a mouse's jitter, not a drag, under 4 px.
+              cp.dot ? COPY_SLOP_PX : dragSlopPx(cp.pointerType)
             )
           )
             return;
           cp.dragging = true;
           setPendingConnectorFromId(cp.fromId);
         }
-        setPreviewCursor(clientToWorld(e.clientX, e.clientY));
+        setPreviewCursor({ ...clientToWorld(e.clientX, e.clientY), side: cp.dot?.side });
         trackEdgePan(e, false);
         return;
       }
@@ -1611,7 +1881,7 @@ export function useCanvasPointerMachine(params: {
       if (press && e.pointerId === press.pointerId) {
         const dx = e.clientX - press.clientX;
         const dy = e.clientY - press.clientY;
-        if (press.mode !== "pan") {
+        if (press.mode !== "pan" && press.mode !== "zoom") {
           if (!pastDragSlop(dx, dy, DRAG_SLOP_PX.touch)) return;
           // Presenting holds the camera on the frame (the wheel, a pinch
           // and the double-tap fit leave it be too): a finger that moves
@@ -1619,6 +1889,21 @@ export function useCanvasPointerMachine(params: {
           if (isPresenting()) {
             endTouchPress();
             return;
+          }
+          if (press.mode === "held" && press.heldId !== undefined) {
+            // An object held, then moved: it's picked up, from where the
+            // finger landed. One that can't be moved (locked) leaves the
+            // finger to pan.
+            const { event, heldId } = press;
+            onHoldRef.current?.(null);
+            press.mode = "press";
+            touchPressRef.current = null;
+            if (event && onPickUp?.(event, heldId)) {
+              fire("drag-pickup");
+              return;
+            }
+            touchPressRef.current = press;
+            press.heldId = undefined;
           }
           if (press.mode === "held" && !readOnly) {
             // Held, then moved: a marquee from where the finger landed,
@@ -1636,8 +1921,18 @@ export function useCanvasPointerMachine(params: {
             return;
           }
           if (press.mode === "held") onHoldRef.current?.(null);
-          press.mode = "pan";
+          // Right after a tap in the same place, a drag zooms about it, as
+          // on a map: one hand can hold the phone and do it.
+          press.mode = isSecondTap?.(press.pointerId) ? "zoom" : "pan";
           press.panFrom = useCanvasStore.getState().camera;
+        }
+        if (press.mode === "zoom") {
+          const from = press.panFrom ?? camera;
+          const rect = viewportRectRef.current;
+          if (!rect) return;
+          const about = { x: press.clientX - rect.left, y: press.clientY - rect.top };
+          throttledSetCamera(zoomAt(from, about, from.zoom * 2 ** (dy / ZOOM_DRAG_PX)));
+          return;
         }
         // From where the finger landed, so the board point under it
         // stays under it.
@@ -1657,6 +1952,7 @@ export function useCanvasPointerMachine(params: {
       // Broadcast cursor to peers (throttled inside useCanvasPresence to
       // ~16 fps to stay under Supabase's 10-events/sec budget).
       publish({ cursor: world });
+      if (e.pointerType === "touch") fingerShownRef.current = true;
 
       // ─── The Eraser's or the Laser's drag ────────────────────────────
       const sweep = sweepOf(e.pointerId);
@@ -1708,21 +2004,20 @@ export function useCanvasPointerMachine(params: {
           return;
         }
         if (drawing.type === "line" || drawing.type === "arrow") {
-          let dx = world.x - drawing.x;
-          let dy = world.y - drawing.y;
-          if (e.shiftKey) {
-            const ax = Math.abs(dx);
-            const ay = Math.abs(dy);
-            if (ax > ay * 2) dy = 0;
-            else if (ay > ax * 2) dx = 0;
-            else {
-              const m = Math.max(ax, ay);
-              dx = Math.sign(dx) * m;
-              dy = Math.sign(dy) * m;
-            }
-          }
-          setDrawing({ ...drawing, w: dx, h: dy });
+          const onto =
+            e.shiftKey || letsGo(e)
+              ? null
+              : stickEndAt(objects, world, STICK_PX / camera.zoom, stuckEnd(drawing, "start"));
+          const at = onto?.point ?? world;
+          const dx = at.x - drawing.x;
+          const dy = at.y - drawing.y;
+          const to = e.shiftKey ? straightened(dx, dy) : { x: dx, y: dy };
+          setDrawing({ ...drawing, w: to.x, h: to.y, ...endFields("end", onto) });
+        } else if (drawing.type === "freehand" && straightenHold.isStraight()) {
+          // Pulled straight: its end follows the pointer.
+          setDrawing(straightStroke(drawing, world));
         } else if (drawing.type === "freehand") {
+          straightenHold.move(e.clientX, e.clientY);
           // Every sample the move carries (a finger's and a pen's
           // coalesced ones), less a finger's wobble and a mouse's jitter
           // (lib/freehand-sampling).
@@ -1751,6 +2046,7 @@ export function useCanvasPointerMachine(params: {
               h: bbox.h,
             });
           }
+          if (e.shiftKey) straightenHold.straighten();
         }
         return;
       }
@@ -1791,7 +2087,9 @@ export function useCanvasPointerMachine(params: {
               });
               if (cur.length >= 6) {
                 const hit: string[] = [];
+                const hidden = hiddenTopics(objects).ids;
                 for (const o of objects) {
+                  if (hidden.has(o.id)) continue;
                   // A locked object only when the lasso goes all round it
                   // (lib/locked-background); normalizedRect inside.
                   if (lassoTakes(o, cur, objectsById)) hit.push(o.id);
@@ -1816,7 +2114,9 @@ export function useCanvasPointerMachine(params: {
           });
           const hit: string[] = [];
           const rect = rectFromCorners(marquee.startWorld, world);
+          const hidden = hiddenTopics(objects).ids;
           for (const o of objects) {
+            if (hidden.has(o.id)) continue;
             // A locked object only when the marquee holds all of it
             // (lib/locked-background). normalizedRect inside: an up-left
             // line has negative w/h, which made aabbIntersect treat it as
@@ -1835,9 +2135,20 @@ export function useCanvasPointerMachine(params: {
 
       // ─── Drag in progress ────────────────────────────────────────────
       if (drag) {
+        // An Alt-click's jitter makes no copy.
+        if (
+          drag.copies === "asked" &&
+          !pastDragSlop(
+            (world.x - drag.startWorld.x) * camera.zoom,
+            (world.y - drag.startWorld.y) * camera.zoom,
+            COPY_SLOP_PX
+          )
+        )
+          return;
         if (!advanceGesture(drag.step, e.clientX, e.clientY)) return;
         const gridFlip = e.metaKey || e.ctrlKey;
-        applyDrag(drag, world, gridFlip, objectsById);
+        const copied = drag.copies === "asked" ? startCopies(drag) : null;
+        applyDrag(copied?.drag ?? drag, world, gridFlip, copied?.byId ?? objectsById);
         trackEdgePan(e, gridFlip);
         return;
       }
@@ -1889,7 +2200,7 @@ export function useCanvasPointerMachine(params: {
       // ─── Resize in progress ──────────────────────────────────────────
       if (resize) {
         if (!advanceGesture(resize.step, e.clientX, e.clientY)) return;
-        applyResize(resize, world, e.shiftKey, objectsById);
+        applyResize(resize, world, e.shiftKey, objectsById, letsGo(e));
         trackEdgePan(e, e.metaKey || e.ctrlKey);
         return;
       }
@@ -1897,7 +2208,11 @@ export function useCanvasPointerMachine(params: {
     [
       cancelForPinch,
       endTouchPress,
+      isSecondTap,
+      onPickUp,
+      viewportRectRef,
       stopEdgePan,
+      straightenHold,
       readOnly,
       clearSelection,
       camera,
@@ -1919,6 +2234,7 @@ export function useCanvasPointerMachine(params: {
       upsertMany,
       clientToWorld,
       applyDrag,
+      startCopies,
       applyResize,
       trackEdgePan,
       publish,
@@ -1931,6 +2247,12 @@ export function useCanvasPointerMachine(params: {
   // ─── Pointer up ──────────────────────────────────────────────────────
   const onCanvasPointerUp = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      // A finger lifted points at nothing: its pointer goes from teammates'
+      // screens, once what the lift itself does (the Laser's) is told.
+      if (e.pointerType === "touch" && fingerShownRef.current) {
+        fingerShownRef.current = false;
+        queueMicrotask(() => publish({ cursor: undefined }));
+      }
       // A palm under a pen lifting ends what a finger began, never the
       // pen's gesture: its stroke isn't committed under it, nor its pan
       // or edge pan stopped (lib/palm-rejection).
@@ -1965,11 +2287,11 @@ export function useCanvasPointerMachine(params: {
         }
         return;
       }
-      // A finger's or a pen's press on an object with the Connector tool
-      // lifting. Pulled out, the connector ends on the object it's let go
-      // on; let go on nothing (or its source), the source stays picked
-      // for a tap on the target. A tap picks the source, or with a source
-      // picked connects the two (the same object again drops it).
+      // A press on an object with the Connector tool lifting. Pulled out,
+      // the connector ends on the object it's let go on; let go on nothing
+      // (or its source), the source stays picked for a tap on the target.
+      // A tap picks the source, or with a source picked connects the two
+      // (the same object again drops it).
       const cp = connectorPressRef.current;
       if (cp && e.pointerId === cp.pointerId) {
         connectorPressRef.current = null;
@@ -1984,8 +2306,26 @@ export function useCanvasPointerMachine(params: {
           return;
         }
         if (cp.dragging) {
-          const target = connectorTargetAt(objects, clientToWorld(e.clientX, e.clientY));
-          if (target && target.id !== cp.fromId) connect(cp.fromId, target.id, cp.pointerType);
+          const world = clientToWorld(e.clientX, e.clientY);
+          const target = connectorTargetAt(objects, world);
+          // Over a frame's bare body, a dot's connector makes a box in it.
+          const bare = !target || (!!cp.dot && isHoldingFrame(target));
+          if (cp.dot && bare) {
+            setPendingConnectorFromId(null);
+            onConnectorDrop?.({
+              fromId: cp.fromId,
+              side: cp.dot.side,
+              world,
+              clientX: e.clientX,
+              clientY: e.clientY,
+            });
+          } else if (target && target.id !== cp.fromId) {
+            connect(cp.fromId, target.id, cp.pointerType, cp.dot?.side);
+          } else if (cp.dot) setPendingConnectorFromId(null);
+          return;
+        }
+        if (cp.dot) {
+          cp.dot.onTap();
           return;
         }
         const from = useCanvasStore.getState().pendingConnectorFromId;
@@ -2005,7 +2345,20 @@ export function useCanvasPointerMachine(params: {
         if (viewportRef.current?.hasPointerCapture?.(e.pointerId)) {
           viewportRef.current.releasePointerCapture(e.pointerId);
         }
-        if (e.type === "pointercancel" || press.mode === "pan") return;
+        if (e.type === "pointercancel" || press.mode === "pan" || press.mode === "zoom") return;
+        if (press.mode === "held" && press.heldId !== undefined) {
+          // The object's menu, where the finger held it.
+          const at = document.elementFromPoint?.(press.clientX, press.clientY) ?? null;
+          const board = viewportRef.current;
+          if (!board) return;
+          noClickAfterLift();
+          dispatchCanvasLongPress(
+            at && board.contains(at) ? at : board,
+            press.clientX,
+            press.clientY
+          );
+          return;
+        }
         if (press.mode === "held") {
           openBoardMenu?.({ clientX: press.clientX, clientY: press.clientY, world: press.world });
           return;
@@ -2018,10 +2371,12 @@ export function useCanvasPointerMachine(params: {
         }
         if (typeof tap === "string") {
           const sel = useCanvasStore.getState().selection;
+          const own = withGroup(tap);
           if (!readOnly && useBoardChromeStore.getState().selectMore) {
-            setSelection(sel.includes(tap) ? sel.filter((id) => id !== tap) : [...sel, tap]);
+            const others = sel.filter((id) => !own.includes(id));
+            setSelection(sel.includes(tap) ? others : [...others, ...own]);
           } else {
-            setSelection([tap]);
+            setSelection(own);
           }
           return;
         }
@@ -2080,8 +2435,17 @@ export function useCanvasPointerMachine(params: {
           // The drag's step recorded its snapshot when it started moving
           // — calling pushSnapshot here would capture the post-drag state
           // and undo would be a no-op.
-          if (movedAny) log(CANVAS_ACTIONS.OBJECTS_MOVED, { count: ids.length, ids });
-          if (movedAny) {
+          const copied = drag.copies === "made";
+          if (copied) {
+            log(CANVAS_ACTIONS.OBJECTS_PASTED, { count: ids.length, action: "duplicate" });
+            logActivity(
+              "added",
+              ids.length === 1
+                ? `Copied ${objectsById.get(ids[0])?.type ?? "object"}`
+                : `Copied ${ids.length} objects`
+            );
+          } else if (movedAny) {
+            log(CANVAS_ACTIONS.OBJECTS_MOVED, { count: ids.length, ids });
             logActivity(
               "moved",
               ids.length === 1
@@ -2141,6 +2505,42 @@ export function useCanvasPointerMachine(params: {
                 }
               }
             }
+          // Then the columns it changed stack their cards again, the one
+          // a card left closing up (lib/kanban-layout). Not for a kanban
+          // dragged with its cards: they keep their places in it.
+          if (!readOnly && movedAny) {
+            const now = new Map(objectsById);
+            for (const u of cardUpdates) now.set(u.id, u);
+            const was: WhiteboardObject[] = [];
+            for (const id of ids) {
+              const obj = objectsById.get(id);
+              if (obj?.type === "card") was.push({ ...obj, ...drag.initialRects[id] });
+            }
+            const cards = was.flatMap((o) => now.get(o.id) ?? []);
+            const board = Array.from(now.values());
+            const still = new Set(ids);
+            for (const { id, patch } of restackEntries(board, {
+              cards,
+              was: copied ? [] : was,
+              still,
+            })) {
+              const cur = now.get(id);
+              if (!cur) continue;
+              const at = cardUpdates.findIndex((u) => u.id === id);
+              if (at >= 0) cardUpdates[at] = { ...cur, ...patch } as WhiteboardObject;
+              else {
+                cardUpdates.push({
+                  ...cur,
+                  ...patch,
+                  version: cur.version + 1,
+                  updatedAt: new Date().toISOString(),
+                } as WhiteboardObject);
+              }
+            }
+            const came = cards.filter((c) => !still.has(c.frameId ?? ""));
+            const over = overLimitNote(board, came);
+            if (over) sayBoardNote(over);
+          }
           // ─── Into and out of frames (lib/frame-membership) ──────────
           // What moved is in the frame it landed in (its frameId), and
           // goes up over a frame drawn over where it landed, so it shows
@@ -2230,84 +2630,34 @@ export function useCanvasPointerMachine(params: {
             sayBoardNote(liveNote);
           }
 
-          // ─── Mind-map drag-to-reparent ─────────────────────────────
-          // If the user dragged a mind-map node and dropped it on top
-          // of another mind-map node in the same map, reparent the
-          // dragged node and re-layout. Cycle guard prevents dropping
-          // a node onto one of its own descendants (which would create
-          // an infinite tree).
-          //
-          // The drag-end centre point (current obj position + half
-          // size) is the "drop point". We find a candidate target
-          // mind-map node whose AABB contains the drop point and whose
-          // mindMapId matches the dragged node. The dragged node's
-          // own AABB is excluded so a small move-in-place doesn't
-          // self-reparent.
+          // ─── A topic dropped ───────────────────────────────────────
+          // On another topic of its map, it hangs from that one, and the
+          // map tidies up. Elsewhere it stays where it was let go; in a
+          // map that grows both ways, one of the root's own dropped past
+          // the root changes sides. Its branch came along (the drag's
+          // start), and only the topic dragged, not what it carried, is
+          // looked at. Its middle is the drop point; the topmost topic
+          // under it takes it, never one of its own branch.
           if (!readOnly) {
             const mindMapUpdates = new Map<string, WhiteboardMindMapNode>();
+            const moved = new Set(ids);
+            const now = new Date().toISOString();
             for (const id of ids) {
               const dragged = objectsById.get(id);
-              if (!dragged || dragged.type !== "mindMapNode") continue;
-              const cx = dragged.x + dragged.w / 2;
-              const cy = dragged.y + dragged.h / 2;
-              // Candidate: any other mindMapNode in the same map
-              // whose AABB contains the drop point. Pick the
-              // top-most (highest z) when multiple match.
-              const candidate = objects
-                .filter(
-                  (o): o is WhiteboardMindMapNode =>
-                    o.type === "mindMapNode" &&
-                    o.id !== id &&
-                    o.mindMapId === dragged.mindMapId &&
-                    cx >= o.x &&
-                    cx <= o.x + o.w &&
-                    cy >= o.y &&
-                    cy <= o.y + o.h
-                )
-                .sort((a, b) => b.z - a.z)[0];
-              if (!candidate) continue;
-              // Already this node's parent? Nothing to do.
-              if (dragged.parentNodeId === candidate.id) continue;
-              // Cycle guard — refuse to drop a node onto one of its
-              // own descendants.
-              const family = objects.filter(
-                (o): o is WhiteboardMindMapNode =>
-                  o.type === "mindMapNode" && o.mindMapId === dragged.mindMapId
+              if (dragged?.type !== "mindMapNode" || !dragged.parentNodeId) continue;
+              if (moved.has(dragged.parentNodeId)) continue;
+              const at = { x: dragged.x + dragged.w / 2, y: dragged.y + dragged.h / 2 };
+              const hidden = hiddenTopics(objects).ids;
+              const family = mindMapFamily(objects, dragged.mindMapId).map(
+                (n) => mindMapUpdates.get(n.id) ?? n
               );
-              if (isMindMapDescendant(id, candidate.id, family)) continue;
-
-              // Apply the reparent and re-layout the whole family.
-              const reparented: WhiteboardMindMapNode = {
-                ...dragged,
-                parentNodeId: candidate.id,
-                version: dragged.version + 1,
-                updatedAt: new Date().toISOString(),
-              };
-              const familyMap = new Map<string, WhiteboardMindMapNode>();
-              for (const n of family) familyMap.set(n.id, n);
-              familyMap.set(id, reparented);
-              const familyArr = Array.from(familyMap.values());
-              const rootNode = familyArr.find((n) => !n.parentNodeId);
-              const rootAnchor = rootNode ? { x: rootNode.x, y: rootNode.y } : null;
-              const positions = layoutMindMap(familyArr, rootAnchor);
-              const now2 = new Date().toISOString();
-              for (const fam of familyArr) {
-                const pos = positions.get(fam.id);
-                if (!pos) continue;
-                const moved = pos.x !== fam.x || pos.y !== fam.y;
-                const isStructural = fam.id === id;
-                if (!moved && !isStructural) continue;
-                mindMapUpdates.set(fam.id, {
-                  ...fam,
-                  x: pos.x,
-                  y: pos.y,
-                  version: fam.version + (isStructural ? 0 : 1),
-                  updatedAt: now2,
-                });
-              }
-              // Make sure the reparented node lands even if it didn't
-              // visually move (rare — usually layout re-positions it).
-              if (!mindMapUpdates.has(id)) mindMapUpdates.set(id, reparented);
+              const under = family
+                .filter((o) => !moved.has(o.id) && !hidden.has(o.id) && pointInRect(at, o))
+                .sort((a, b) => b.z - a.z)[0];
+              const saved = under
+                ? moveTopic(family, id, under.id, now)
+                : switchSide(family, id, now);
+              for (const n of saved ?? []) mindMapUpdates.set(n.id, n);
             }
             if (mindMapUpdates.size > 0) {
               drag.step?.start();
@@ -2339,12 +2689,14 @@ export function useCanvasPointerMachine(params: {
         if ((dragGuidesRef.current?.length ?? 0) > 0) setDragGuides([]);
         // A press that never dragged was a tap: a second tap on the only
         // selected object edits it (a selected table, the cell under it),
-        // and in Select more a tap on a selected one takes it out.
+        // a click on one of several picks it alone, and in Select more a
+        // tap on a selected one takes it out.
         if (tap && !drag.step?.started && e.type !== "pointercancel") {
           if (tap.edit) {
             if (tap.at) useCanvasStore.getState().setEditPoint({ id: tap.edit, ...tap.at });
             setEditingObjectId(tap.edit);
           }
+          if (tap.only) setSelection(tap.only);
           if (tap.remove) {
             const out = new Set(tap.remove);
             setSelection(useCanvasStore.getState().selection.filter((id) => !out.has(id)));
@@ -2369,6 +2721,15 @@ export function useCanvasPointerMachine(params: {
             new Date().toISOString()
           );
           if (fitted.length > 0) upsertMany(fitted);
+          // A resized kanban's cards go with their columns, and a card
+          // resized in one makes room for itself (lib/kanban-layout).
+          const settled = settledAfterResize(
+            (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+              (o) => o.boardId === boardId
+            ),
+            resize.initialRects ?? { [resize.objectId]: resize.initialRect }
+          );
+          if (settled.length > 0) upsertMany(settled);
           // One that ended as it began (a text box's foot or top pulled
           // into its text grows back) changed nothing: no undo step, no
           // log.
@@ -2377,9 +2738,11 @@ export function useCanvasPointerMachine(params: {
             const count = resize.initialRects ? Object.keys(resize.initialRects).length : 1;
             logActivity(
               "resized",
-              count === 1
-                ? `Resized ${objectsById.get(resize.objectId)?.type ?? "object"}`
-                : `Resized ${count} objects`
+              resize.bend
+                ? "Bent a connector"
+                : count === 1
+                  ? `Resized ${objectsById.get(resize.objectId)?.type ?? "object"}`
+                  : `Resized ${count} objects`
             );
           }
         }
@@ -2416,23 +2779,33 @@ export function useCanvasPointerMachine(params: {
           let committed: WhiteboardObject = drawing;
           if (trivial) {
             const DEFAULT_SIZE: Record<string, { w: number; h: number }> = {
-              sticky: { w: STICKY_DEFAULT.w, h: STICKY_DEFAULT.h },
-              rect: { w: SHAPE_DEFAULT.w, h: SHAPE_DEFAULT.h },
+              sticky: stickySize(selectToolStyles(useCanvasStore.getState()).sticky),
+              rect: shapeSize(
+                isShapeObject(drawing) ? shapeKindOf(drawing) : "rect",
+                SHAPE_DEFAULT
+              ),
               ellipse: { w: SHAPE_DEFAULT.w, h: SHAPE_DEFAULT.h },
               diamond: { w: SHAPE_DEFAULT.w, h: SHAPE_DEFAULT.h },
               triangle: { w: SHAPE_DEFAULT.w, h: SHAPE_DEFAULT.h },
-              text: { w: TEXT_DEFAULT.w, h: TEXT_DEFAULT.h },
               frame: FRAME_DEFAULT,
               card: CARD_DEFAULT,
             };
             const d = DEFAULT_SIZE[drawing.type] ?? { w: 160, h: 120 };
-            committed = {
-              ...drawing,
-              x: sx - d.w / 2,
-              y: sy - d.h / 2,
-              w: d.w,
-              h: d.h,
-            } as WhiteboardObject;
+            committed =
+              drawing.type === "text"
+                ? // As wide as what's typed, from the pointer.
+                  {
+                    ...drawing,
+                    ...clickedTextBox({ x: sx, y: sy }, drawing.fontSize),
+                    autoWidth: true,
+                  }
+                : ({
+                    ...drawing,
+                    x: sx - d.w / 2,
+                    y: sy - d.h / 2,
+                    w: d.w,
+                    h: d.h,
+                  } as WhiteboardObject);
           } else {
             const MIN_W = drawing.type === "frame" ? 120 : 40;
             const MIN_H = drawing.type === "frame" ? 80 : 30;
@@ -2455,9 +2828,10 @@ export function useCanvasPointerMachine(params: {
           // pinch's first finger, a palm or a press on the edit bar makes
           // nothing, and leaves the edit open.
           if (typesInto) endOpenEdit?.(committed.id);
-          settleParked?.();
           const token = pushSnapshot();
-          upsert(committed);
+          const settled = settledNew(committed, objects);
+          if (settled.length > 1) upsertMany(settled);
+          else upsert(settled[0]);
           log(CANVAS_ACTIONS.OBJECT_ADDED, { id: committed.id, type: committed.type });
           logActivity("added", `Created ${committed.type}`);
           // A sticky or text box opens for its text: fresh until that edit
@@ -2467,10 +2841,13 @@ export function useCanvasPointerMachine(params: {
           }
           // A tool that stays armed (Keep tool selected) leaves the new
           // shape unselected, unless it's one being typed into.
-          if (typesInto || !toolStaysArmed({ tool, pointerType: e.pointerType })) {
-            setSelection([committed.id]);
-          }
-          if (typesInto) setEditingObjectId(committed.id);
+          const armed = toolStaysArmed({ tool, pointerType: e.pointerType });
+          if (typesInto || !armed) setSelection([committed.id]);
+          // A frame drawn with a mouse asks its name; a finger isn't sent
+          // the keyboard for it.
+          const names = committed.type === "frame" && !armed && e.pointerType !== "touch";
+          if (typesInto || names) setEditingObjectId(committed.id);
+          else markPlaced?.(committed.id);
           createStartRef.current = null;
           drawingPointerRef.current = null;
           setDrawing(null);
@@ -2493,7 +2870,6 @@ export function useCanvasPointerMachine(params: {
               : false;
         drawingPointerRef.current = null;
         if (!isTrivial && !readOnly) {
-          settleParked?.();
           pushSnapshot();
           // Ink drawn in a frame is in it (lib/frame-membership).
           upsert(withFrameId(drawing, objects));
@@ -2516,9 +2892,12 @@ export function useCanvasPointerMachine(params: {
       }
     },
     [
+      boardId,
+      onConnectorDrop,
       cancelForPinch,
       stopEdgePan,
       endTouchPress,
+      withGroup,
       openBoardMenu,
       clearSelection,
       connect,
@@ -2549,8 +2928,8 @@ export function useCanvasPointerMachine(params: {
       pushUndoEffect,
       onUndoable,
       markFresh,
+      markPlaced,
       endOpenEdit,
-      settleParked,
       objectsById,
       objects,
       readOnly,
@@ -2559,6 +2938,7 @@ export function useCanvasPointerMachine(params: {
       wetInkApiRef,
       topZRef,
       sweepOf,
+      publish,
     ]
   );
 
@@ -2568,6 +2948,7 @@ export function useCanvasPointerMachine(params: {
     onCanvasPointerUp,
     onBoardPress,
     onConnectorPress,
+    onDotPress,
     onTouchLongPress,
     dragSnapIndexRef,
     lastPointerRef,

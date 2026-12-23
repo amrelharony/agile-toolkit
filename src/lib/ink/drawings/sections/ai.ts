@@ -9,6 +9,7 @@ export const aiArt: InkDrawing = {
     {
       d: "M19.6 88.6Q20 76.4 42 76.2Q64 76.4 64.4 88.6",
       fill: "paper",
+      cut: true,
       fillD: "M19.6 88Q20 76.4 42 76.2Q64 76.4 64.4 88Z",
     },
     { d: "M32.4 68.4L32.6 76.6M51.6 68.4L51.4 76.6", w: 2 },

@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   auth: null as { status: string; user: { id: string } | null } | null,
   migrationLoaded: false,
   toastSuccess: vi.fn(),
+  toastWarning: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/auth-provider", () => ({ useAuthOptional: () => h.auth }));
@@ -30,7 +31,9 @@ vi.mock("@/lib/sync/owner-sync-gate", async () => {
   };
 });
 
-vi.mock("@/lib/utils/toast", () => ({ toast: { success: h.toastSuccess } }));
+vi.mock("@/lib/utils/toast", () => ({
+  toast: { success: h.toastSuccess, warning: h.toastWarning },
+}));
 
 vi.mock("@/lib/sprints/migrate-legacy", async (importOriginal) => {
   h.migrationLoaded = true;
@@ -80,6 +83,7 @@ beforeEach(() => {
   useSprintMigrationStore.setState({ status: "idle" });
   useOwnerSyncGateStore.setState({ decision: "unchecked" });
   h.toastSuccess.mockReset();
+  h.toastWarning.mockReset();
   statuses.length = 0;
   unsubscribe = useSprintMigrationStore.subscribe((s) => statuses.push(s.status));
   vi.spyOn(console, "info").mockImplementation(() => {});
@@ -123,6 +127,18 @@ describe("<LegacySprintMigration/>", () => {
     ]);
     expect(h.toastSuccess).toHaveBeenCalledTimes(1);
     expect(h.toastSuccess).toHaveBeenCalledWith("Moved 1 sprint from Burndown into shared sprints");
+  });
+
+  it("warns when an old store couldn't be read, though nothing moved", async () => {
+    // Audit V3 DATA-10: it was backed up and removed without a word.
+    h.auth = VISITOR;
+    localStorage.setItem(LEGACY_SPRINT_KEYS.velocity, "{oops");
+    render(<LegacySprintMigration />);
+    await waitFor(() => expect(useSprintMigrationStore.getState().status).toBe("done"));
+    expect(h.toastSuccess).not.toHaveBeenCalled();
+    expect(h.toastWarning).toHaveBeenCalledWith(
+      "What Velocity saved in this browser couldn't be read, so it wasn't moved; a copy is kept in this browser."
+    );
   });
 
   it("an open merge/discard question blocks the run; the owner's then waits for the pull", async () => {

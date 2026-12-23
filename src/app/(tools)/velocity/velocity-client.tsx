@@ -29,7 +29,7 @@ import { VELOCITY_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
 import { enoughData, MIN_SAMPLE, needMore } from "@/lib/analytics/min-sample";
 import { stdDev } from "@/lib/analytics/anomaly";
-import { forecastBayesianHolt } from "@/lib/analytics/forecasting-bayesian";
+import { nextValue } from "@/lib/analytics/next-value";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { DEFAULT_VELOCITY_WINDOW, fitLine } from "@/lib/sprints/metrics";
 import { fmt, points } from "@/lib/sprints/hub-view";
@@ -52,6 +52,7 @@ import {
   finishedRows,
   nextSprintDates,
   perDayText,
+  sprintSpan,
   statusLabel,
   toVelocityRows,
   velocitySummary,
@@ -268,7 +269,7 @@ export function VelocityClient() {
   /* -- Advanced analysis: each method only from its minimum sample -------- */
 
   const forecast = useMemo(
-    () => (enoughData(n, "forecast") ? forecastBayesianHolt(completedSeries, 1) : []),
+    () => (enoughData(n, "forecast") ? nextValue(completedSeries) : null),
     [n, completedSeries]
   );
   const markers = useMemo(() => buildChangepointMarkers(finished), [finished]);
@@ -282,16 +283,14 @@ export function VelocityClient() {
       committed: r.committed,
       completed: r.completed,
     }));
-    const fc = forecast[0];
+    const fc = forecast;
     if (fc && data.length > 0) {
       const last = data[data.length - 1];
-      // Bridge the band from the last finished sprint so it starts where
-      // history ends. Lower bound 0 rather than collapsing onto the value:
-      // with connectNulls Recharts can draw a stray fill triangle otherwise.
+      // The line and the band both start at the last finished sprint's points.
       data[data.length - 1] = {
         ...last,
         forecast: last.completed ?? undefined,
-        band80Lower: 0,
+        band80Lower: last.completed ?? undefined,
         band80Upper: last.completed ?? undefined,
       };
       const r1 = (v: number) => Math.round(Math.max(0, v) * 10) / 10;
@@ -299,9 +298,9 @@ export function VelocityClient() {
         name: "Next",
         committed: 0,
         completed: null,
-        forecast: r1(fc.yHat),
-        band80Lower: r1(fc.lower80),
-        band80Upper: r1(fc.upper80),
+        forecast: r1(fc.value),
+        band80Lower: r1(fc.low80 ?? fc.value),
+        band80Upper: r1(fc.high80 ?? fc.value),
         forecastOnly: true,
       });
     }
@@ -434,6 +433,7 @@ export function VelocityClient() {
       title={TITLE}
       description={DESCRIPTION}
       category="Metrics & Dashboards"
+      nextStep={{ preview }}
     >
       {children}
       {newSprintDialog}
@@ -478,12 +478,22 @@ export function VelocityClient() {
   const v = summary.velocity;
   const sd = summary.sayDo;
   const pd = summary.perPersonDay;
+  // Each figure reads its own window: name the sprints behind each one.
+  const vSpan = sprintSpan(v.sprintIds, rows);
+  const sdSpan = sprintSpan(
+    sd.sprints.map((x) => x.sprintId),
+    rows
+  );
+  const pdSpan = sprintSpan(
+    pd.perSprint.map((x) => x.sprintId),
+    rows
+  );
 
   return wrap(
     <div ref={exportRef} className="space-y-6">
       {example && (
         <div>
-          <ExampleNotice onClear={() => setExample(null)} />
+          <ExampleNotice onClear={() => setExample(null)} readOnly />
           <div className="-mt-2 flex flex-wrap items-center gap-2 text-xs text-sub">
             <span>
               Example: four finished sprints and one running, each with a capacity plan. A preview
@@ -514,8 +524,8 @@ export function VelocityClient() {
             v.average === null
               ? "Close a sprint with its completed points"
               : v.count === 1
-                ? "The last finished sprint"
-                : `Last ${v.count} finished sprints, by end date`
+                ? `The last finished sprint (${vSpan})`
+                : `Last ${v.count} finished sprints, by end date (${vSpan})`
           }
           icon={Activity}
           iconColor={chartTheme.colors.cyan}
@@ -526,7 +536,7 @@ export function VelocityClient() {
           hint={
             sd.count === 0
               ? "No finished sprint with a commitment yet"
-              : `Last ${plural(sd.count, "sprint")} with a commitment, 90–110% of it · mean ${sd.meanSayDoPct}% · ${sd.byGrade.close} close, ${sd.byGrade.missed} missed, ${sd.byGrade.over} over`
+              : `Last ${plural(sd.count, "sprint")} with a commitment (${sdSpan}), 90–110% of it · mean ${sd.meanSayDoPct}% · ${sd.byGrade.close} close, ${sd.byGrade.missed} missed, ${sd.byGrade.over} over`
           }
           icon={Target}
           iconColor={chartTheme.colors.green}
@@ -536,7 +546,7 @@ export function VelocityClient() {
             label="Per person-day"
             value={perDayText(pd.average)}
             unit="pts"
-            hint={`Last ${plural(pd.count, "sprint")}, from their capacity plans`}
+            hint={`Last ${plural(pd.count, "sprint")}, from their capacity plans (${pdSpan})`}
             icon={Users}
             iconColor={chartTheme.colors.purple}
           />
@@ -658,7 +668,7 @@ export function VelocityClient() {
         {trendTest ? (
           <p className="text-sm text-text">
             {trendTest.significant
-              ? `Mann-Kendall: velocity is trending ${trendTest.trend} (p = ${trendTest.pValue.toFixed(2)}).`
+              ? `Mann-Kendall: velocity is trending ${trendTest.trend} (p = ${trendTest.pValue.toFixed(2)}). The forecast is an average of recent sprints, so expect the next one nearer its ${trendTest.trend === "up" ? "upper" : "lower"} end.`
               : `Mann-Kendall: no significant trend over ${plural(n, "finished sprint")} (p = ${trendTest.pValue.toFixed(2)}).`}
           </p>
         ) : (

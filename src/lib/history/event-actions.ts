@@ -479,6 +479,15 @@ export const STORY_MAPPER_ACTIONS = {
   CARD_ADDED: "card_added",
   CARD_REMOVED: "card_removed",
   CARD_MOVED: "card_moved",
+  CARD_EDITED: "card_edited",
+  STEP_RENAMED: "step_renamed",
+  SLICE_RENAMED: "slice_renamed",
+  /** Cards sent on: a slice to the backlog, or one card from its menu (payload `route`, `count`). */
+  CARDS_SENT: "cards_sent",
+  /** A card changed since it was sent: its backlog story took what changed on the card. */
+  SENT_STORY_UPDATED: "sent_story_updated",
+  /** A card changed since it was sent: its backlog story was left as it is. */
+  SENT_CARD_KEPT_SEPARATE: "sent_card_kept_separate",
   STORY_MAP_RESET: "story_map_reset", // milestone
 } as const;
 
@@ -564,6 +573,7 @@ export const SLO_ACTIONS = {
   SLO_REMOVED: "slo_removed",
   SLO_UPDATED: "slo_updated",
   BURN_LOGGED: "burn_logged",
+  BURN_REMOVED: "burn_removed",
   SLO_RESET: "slo_reset", // milestone
 } as const;
 
@@ -909,6 +919,7 @@ export const AI_FEATURE_SPEC_ACTIONS = {
 export const HALLUCINATION_ACTIONS = {
   HALLUCINATION_LOGGED: "hallucination_logged",
   HALLUCINATION_RESOLVED: "hallucination_resolved", // milestone
+  HALLUCINATION_REOPENED: "hallucination_reopened",
   HALLUCINATION_REMOVED: "hallucination_removed",
   HALLUCINATION_RESET: "hallucination_reset",
 } as const;
@@ -1144,6 +1155,7 @@ export const OODA_ACTIONS = {
   CYCLE_REMOVED: "cycle_removed",
   STAGE_UPDATED: "stage_updated",
   CYCLE_COMPLETED: "cycle_completed", // milestone
+  CYCLE_REOPENED: "cycle_reopened",
   OODA_RESET: "ooda_reset",
 } as const;
 

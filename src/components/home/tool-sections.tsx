@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "@/components/motion/transition-link";
 import { ChevronDown } from "lucide-react";
 import { SECTIONS } from "@/lib/constants/sections";
 import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
@@ -35,8 +36,10 @@ function countLabel(list: ToolDefinition[]): string {
  * rather than the build-time categories. Sections start collapsed so the
  * page reads as an index, and a section's cards are only rendered once it
  * has been opened — a hundred animated cards on first paint cost more than
- * the whole rest of the page. A section whose tools are all on the "More
- * tools" shelf is left out.
+ * the whole rest of the page. Until then the section holds a plain list of
+ * its tools' links, never seen, so every tool is linked in the server HTML
+ * (audit V3 S16). A section whose tools are all on the "More tools" shelf is
+ * left out.
  *
  * Each row carries its section's drawing (`sectionArt`, SECTION_ART), handed
  * down from the server page as data: importing the set here would put all of
@@ -74,7 +77,7 @@ function SectionGroup({
   const Icon = section.icon;
   return (
     <details
-      className="group overflow-hidden rounded-lg border border-border bg-surface"
+      className="group overflow-hidden rounded-xl border border-rule bg-card"
       onToggle={(e) => {
         if (e.currentTarget.open) setOpened(true);
       }}
@@ -82,7 +85,7 @@ function SectionGroup({
       <summary
         className={cn(
           "flex cursor-pointer select-none list-none items-center justify-between gap-3",
-          "px-4 py-3 transition-colors hover:bg-surface sm:px-5 sm:py-4",
+          "px-4 py-4 transition-colors hover:bg-[var(--cardH)] sm:px-5",
           "[&::-webkit-details-marker]:hidden"
         )}
       >
@@ -91,11 +94,15 @@ function SectionGroup({
             className="h-4 w-4 shrink-0 text-sub transition-transform duration-200 group-open:rotate-180"
             aria-hidden="true"
           />
-          {/* 32 px of art in a 20 px line: the negative margin keeps the row
-              the height it had with the 16 px icon. Still, since eleven of
-              them stack down the page. */}
+          {/* The negative margin lets the drawing use the row's padding instead
+              of making the row taller. Still, since eleven of them stack down
+              the page. */}
           {art ? (
-            <InkArt drawing={art} still className="-my-1.5 h-8 w-8 shrink-0" />
+            <InkArt
+              drawing={art}
+              still
+              className="-my-2.5 h-11 w-11 shrink-0 sm:-my-3 sm:h-12 sm:w-12"
+            />
           ) : (
             <Icon className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
           )}
@@ -105,7 +112,7 @@ function SectionGroup({
         </span>
         <span className="shrink-0 font-mono text-xs text-sub">{countLabel(section.tools)}</span>
       </summary>
-      {opened && (
+      {opened ? (
         <MoodReveal
           className="grid grid-cols-1 gap-3 p-4 pt-2 sm:grid-cols-2 sm:gap-4 sm:p-5 sm:pt-2 lg:grid-cols-3"
           duration={0.4}
@@ -129,6 +136,21 @@ function SectionGroup({
             );
           })}
         </MoodReveal>
+      ) : (
+        // The links search engines read. A closed section hides them,
+        // group-open:hidden the moment it opens, and the cards replace them,
+        // so the page looks as it did. TransitionLink like every internal
+        // link (test/motion/link-coverage): it renders a plain <a href> on
+        // the server, and ToolCard already brings it to the page.
+        <ul className="group-open:hidden">
+          {section.tools.map((tool) => (
+            <li key={tool.id}>
+              <Link href={tool.path} prefetch={false}>
+                {tool.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
     </details>
   );

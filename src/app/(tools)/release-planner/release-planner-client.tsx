@@ -15,6 +15,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ResetButton } from "@/components/shared/reset-button";
 import { SectionCard } from "@/components/shared/section-card";
 import { Field } from "@/components/ui/field";
@@ -31,8 +32,10 @@ import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { todayIso } from "@/lib/sprints/series";
 import { formatDay } from "@/lib/sprints/release-forecast";
-import { createForecastCache } from "@/lib/sprints/throughput-forecast";
+import { RECORD_HISTORY_WEEKS } from "@/lib/sprints/forecast-record";
+import { createForecastCache, weeklyThroughput } from "@/lib/sprints/throughput-forecast";
 import { removeWithUndo } from "@/lib/utils/undoable";
+import type { ReleasePlannerNextStepPage } from "@/lib/tools/next-steps";
 import { cn } from "@/lib/utils";
 import {
   EMPTY_CONFIG,
@@ -47,6 +50,7 @@ import {
   readSliceParam,
   resolveScope,
   resolveScopeSource,
+  shownStoryMap,
   storyMapSlices,
   type ScopeSource,
 } from "./scope-source";
@@ -60,6 +64,7 @@ import {
   type VelocitySource,
 } from "./velocity-source";
 import { planRelease, resolveTargetDate, signedPct, type VelocitySample } from "./plan";
+import { releaseNextStep } from "./next-step";
 import { headlineText, unestimatedText } from "./describe";
 import { validateScopeChange, validateScopePoints, validateSprintLength } from "./validate";
 import { DateField, NumberField, VelocityField, inputCls } from "./inputs";
@@ -82,6 +87,7 @@ import {
   type ReleaseFeature,
 } from "./throughput";
 import { CutLineCard, ItemsCard, ItemsResults, ModeSwitch, ThroughputCard } from "./items-mode";
+import { TrackRecordCard, recordMarkdown } from "./track-record";
 
 const NO_SPRINTS: Sprint[] = [];
 const NO_STORIES: Story[] = [];
@@ -184,7 +190,8 @@ export function ReleasePlannerClient() {
     () => backlogScope(stories, sprints, runningBefore?.id),
     [stories, sprints, runningBefore?.id]
   );
-  const slices = useMemo(() => storyMapSlices(storyMap), [storyMap]);
+  // The map the Story Mapper shows, its example included while none is saved.
+  const slices = useMemo(() => storyMapSlices(shownStoryMap(storyMap)), [storyMap]);
   const scopeSource = resolveScopeSource(config, backlog);
   const scope = useMemo(
     () => resolveScope(scopeSource, config, backlog, slices),
@@ -236,6 +243,19 @@ export function ReleasePlannerClient() {
       target.date,
       target.from,
     ]
+  );
+
+  // The next step under the page is the forecast's own (./next-step): it
+  // reads the scope source and the velocities, typed ones included, that
+  // the workspace's rule can't see, so it wins, none included. The item
+  // count mode has none: its forecast says itself what it still needs.
+  const nextStep = useMemo(
+    () => ({
+      data: {
+        step: mode === "items" ? null : releaseNextStep(plan),
+      } satisfies ReleasePlannerNextStepPage,
+    }),
+    [mode, plan]
   );
 
   /* -- The "count items" mode ---------------------------------------------- */
@@ -390,9 +410,21 @@ export function ReleasePlannerClient() {
     log(RELEASE_PLANNER_ACTIONS.RELEASE_RESET, {});
   };
 
+  // Every complete week on file, to check past forecasts against: a board's
+  // whole history, not only the weeks this forecast reads.
+  const recordWindow = forecastSample.source === "typed" ? undefined : forecastSample.window;
+  const recordWeeks = useMemo(() => {
+    if (mode !== "items") return [];
+    if (forecastSample.source === "typed") return forecastSample.weeks;
+    return weeklyThroughput(finished[forecastSample.source], today, RECORD_HISTORY_WEEKS);
+  }, [mode, forecastSample, finished, today]);
+
   const markdown = useMemo(
-    () => (itemsPlan ? itemsMarkdown(itemsPlan) : toMarkdown(plan)),
-    [itemsPlan, plan]
+    () =>
+      itemsPlan
+        ? itemsMarkdown(itemsPlan) + recordMarkdown(recordWeeks, recordWindow)
+        : toMarkdown(plan),
+    [itemsPlan, plan, recordWeeks, recordWindow]
   );
   const csvData = useMemo(() => {
     if (itemsPlan) {
@@ -433,6 +465,7 @@ export function ReleasePlannerClient() {
       title="Release Planner"
       description="Forecast a release from the backlog or a story-map slice and the team's real velocity: the date to commit to, and the chance of hitting the one stakeholders ask about."
       category="Sprint Planning & Estimation"
+      nextStep={nextStep}
     >
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -522,56 +555,61 @@ export function ReleasePlannerClient() {
           )}
 
           <SectionCard title="Dates" icon={CalendarRange}>
-            <div
-              className={cn("grid gap-4", mode === "items" ? "sm:grid-cols-2" : "sm:grid-cols-3")}
-            >
-              <DateField
-                label="Start"
-                value={start.date}
-                onCommit={(v) => updateConfig({ startDate: v })}
-                hint={
-                  start.from === "sprint" && activeSprint
-                    ? `The day after ${activeSprint.name} ends.`
-                    : start.from === "today"
-                      ? "Today."
-                      : "Clear it to start after the active sprint, or today."
-                }
-              />
-              {mode === "points" && (
-                <NumberField
-                  label="Sprint length"
-                  suffix="days"
-                  value={config.sprintLengthDays}
-                  placeholder={String(cadence.sprintLengthDays)}
-                  validate={validateSprintLength}
-                  onChange={(v) => updateConfigQuiet({ sprintLengthDays: v })}
-                  onCommit={(v) => updateConfig({ sprintLengthDays: v })}
+            {/* Disabled until hydration: text typed earlier would be lost. */}
+            <ReadyFieldset>
+              <div
+                className={cn("grid gap-4", mode === "items" ? "sm:grid-cols-2" : "sm:grid-cols-3")}
+              >
+                <DateField
+                  label="Start"
+                  value={start.date}
+                  onCommit={(v) => updateConfig({ startDate: v })}
                   hint={
-                    config.sprintLengthDays === null ? (
-                      <>
-                        {plural(cadence.sprintLengthDays, "day")}, from the team&apos;s cadence (
-                        <Link href="/team" className={linkCls}>
-                          Team charter
-                        </Link>
-                        ).
-                      </>
-                    ) : (
-                      `The cadence says ${plural(cadence.sprintLengthDays, "day")}. Clear it to follow the cadence.`
-                    )
+                    start.from === "sprint" && activeSprint
+                      ? `The day after ${activeSprint.name} ends.`
+                      : start.from === "today"
+                        ? "Today."
+                        : "Clear it to start after the active sprint, or today."
                   }
                 />
-              )}
-              <DateField
-                label="Target date (optional)"
-                value={config.targetDate || (target.from === "legacy" ? target.date : "")}
-                onCommit={(v) => updateConfig({ targetDate: v, sprintsToReleaseTarget: undefined })}
-                hint={
-                  target.from === "legacy"
-                    ? `Your earlier target of ${plural(Number(config.sprintsToReleaseTarget), "sprint")} from the start.`
-                    : "The date stakeholders ask about: see the chance of making it."
-                }
-              />
-            </div>
+                {mode === "points" && (
+                  <NumberField
+                    label="Sprint length"
+                    suffix="days"
+                    value={config.sprintLengthDays}
+                    placeholder={String(cadence.sprintLengthDays)}
+                    validate={validateSprintLength}
+                    onChange={(v) => updateConfigQuiet({ sprintLengthDays: v })}
+                    onCommit={(v) => updateConfig({ sprintLengthDays: v })}
+                    hint={
+                      config.sprintLengthDays === null ? (
+                        <>
+                          {plural(cadence.sprintLengthDays, "day")}, from the team&apos;s cadence (
+                          <Link href="/team" className={linkCls}>
+                            Team charter
+                          </Link>
+                          ).
+                        </>
+                      ) : (
+                        `The cadence says ${plural(cadence.sprintLengthDays, "day")}. Clear it to follow the cadence.`
+                      )
+                    }
+                  />
+                )}
+                <DateField
+                  label="Target date (optional)"
+                  value={config.targetDate || (target.from === "legacy" ? target.date : "")}
+                  onCommit={(v) =>
+                    updateConfig({ targetDate: v, sprintsToReleaseTarget: undefined })
+                  }
+                  hint={
+                    target.from === "legacy"
+                      ? `Your earlier target of ${plural(Number(config.sprintsToReleaseTarget), "sprint")} from the start.`
+                      : "The date stakeholders ask about: see the chance of making it."
+                  }
+                />
+              </div>
+            </ReadyFieldset>
           </SectionCard>
         </Fragment>
 
@@ -584,6 +622,9 @@ export function ReleasePlannerClient() {
         ) : itemsPlan ? (
           <>
             <ItemsResults plan={itemsPlan} plotRef={chartRef} />
+            {itemsPlan.forecast.enough && (
+              <TrackRecordCard history={recordWeeks} window={recordWindow} />
+            )}
             <CutLineCard
               plan={itemsPlan}
               features={config.features ?? []}
@@ -647,137 +688,142 @@ function ScopeCard({
       }
       icon={Layers}
     >
-      <div className="space-y-4">
-        <ToggleGroup<ScopeSource>
-          label="Where the scope comes from"
-          size="sm"
-          value={source}
-          onValueChange={onSource}
-          options={(["backlog", "slice", "typed"] as const).map((v) => ({
-            value: v,
-            label: SCOPE_SOURCE_LABEL[v],
-          }))}
-        />
-
-        {source === "backlog" &&
-          (backlog.stories === 0 ? (
-            <div className="space-y-1 text-sm text-sub">
-              <p>
-                No open stories yet. Add them in{" "}
-                <Link href="/sprint-planning" className={linkCls}>
-                  Sprint Planning
-                </Link>
-                , or pick another source.
-              </p>
-              {skippedNote && <p>{skippedNote}</p>}
-            </div>
-          ) : (
-            <div className="space-y-1 text-sm text-sub">
-              <p>
-                <span className="font-data text-base text-text">{fmt(backlog.points)} points</span>{" "}
-                in {plural(backlog.stories, "open story", "open stories")}.
-              </p>
-              {scope.unestimated > 0 && <p className="text-warning">{unestimatedText(scope)}</p>}
-              {backlog.inOpenSprints > 0 && (
-                <p>
-                  Includes {plural(backlog.inOpenSprints, "open story", "open stories")} in running
-                  or planned sprints.
-                </p>
-              )}
-              {skippedNote && <p>{skippedNote}</p>}
-            </div>
-          ))}
-
-        {source === "slice" &&
-          (slices.length === 0 ? (
-            <p className="text-sm text-sub">
-              The story map has no slices yet. Build one in the{" "}
-              <Link href="/story-mapper" className={linkCls}>
-                Story Mapper
-              </Link>
-              .
-            </p>
-          ) : (
-            <div className="space-y-2">
-              <Field
-                label="Story-map slice"
-                error={
-                  scope.sliceMissing
-                    ? "That slice is no longer on the story map. Pick another."
-                    : undefined
-                }
-              >
-                {(props) => (
-                  <select
-                    {...props}
-                    value={scope.slice?.id ?? ""}
-                    onChange={(e) => onSlice(e.target.value)}
-                    className={cn(inputCls, "h-9 w-full rounded-md border px-2 text-sm")}
-                  >
-                    <option value="">Choose a slice…</option>
-                    {slices.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                        {isExampleId(s.id) ? " (example)" : ""} · {fmt(s.points)} pts
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </Field>
-              {scope.slice && (
-                <div className="space-y-1 text-sm text-sub">
-                  <p>
-                    <span className="font-data text-base text-text">
-                      {fmt(scope.slice.points)} points
-                    </span>{" "}
-                    in {plural(scope.slice.cards, "card")}.
-                  </p>
-                  {scope.unestimated > 0 && (
-                    <p className="text-warning">{unestimatedText(scope)}</p>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
-
-        {source === "typed" && (
-          <NumberField
-            label="Points left to deliver"
-            suffix="pts"
-            value={config.backlogSize}
-            placeholder="e.g. 120"
-            validate={validateScopePoints}
-            onChange={(v) => onQuiet({ backlogSize: v })}
-            onCommit={(v) => onCommit({ backlogSize: v })}
+      {/* Disabled until hydration: text typed earlier would be lost. */}
+      <ReadyFieldset>
+        <div className="space-y-4">
+          <ToggleGroup<ScopeSource>
+            label="Where the scope comes from"
+            size="sm"
+            value={source}
+            onValueChange={onSource}
+            options={(["backlog", "slice", "typed"] as const).map((v) => ({
+              value: v,
+              label: SCOPE_SOURCE_LABEL[v],
+            }))}
           />
-        )}
 
-        <NumberField
-          label="Expected scope change"
-          suffix="%"
-          value={config.scopeChangePct}
-          placeholder="0"
-          allowNegative
-          validate={validateScopeChange}
-          onChange={(v) => onQuiet({ scopeChangePct: v })}
-          onCommit={(v) => onCommit({ scopeChangePct: v })}
-          hint="Scope usually grows as the work is understood (10–25% is common). Negative for planned cuts."
-        />
+          {source === "backlog" &&
+            (backlog.stories === 0 ? (
+              <div className="space-y-1 text-sm text-sub">
+                <p>
+                  No open stories yet. Add them in{" "}
+                  <Link href="/sprint-planning" className={linkCls}>
+                    Sprint Planning
+                  </Link>
+                  , or pick another source.
+                </p>
+                {skippedNote && <p>{skippedNote}</p>}
+              </div>
+            ) : (
+              <div className="space-y-1 text-sm text-sub">
+                <p>
+                  <span className="font-data text-base text-text">
+                    {fmt(backlog.points)} points
+                  </span>{" "}
+                  in {plural(backlog.stories, "open story", "open stories")}.
+                </p>
+                {scope.unestimated > 0 && <p className="text-warning">{unestimatedText(scope)}</p>}
+                {backlog.inOpenSprints > 0 && (
+                  <p>
+                    Includes {plural(backlog.inOpenSprints, "open story", "open stories")} in
+                    running or planned sprints.
+                  </p>
+                )}
+                {skippedNote && <p>{skippedNote}</p>}
+              </div>
+            ))}
 
-        <p className="text-sm text-sub">
-          Scope to forecast:{" "}
-          {effective === null ? (
-            "not set yet."
-          ) : (
-            <>
-              <span className="font-data text-accent">{fmt(effective)} points</span>
-              {config.scopeChangePct
-                ? ` (${fmt(scope.points ?? 0)} with a ${signedPct(config.scopeChangePct)} change).`
-                : "."}
-            </>
+          {source === "slice" &&
+            (slices.length === 0 ? (
+              <p className="text-sm text-sub">
+                The story map has no slices yet. Build one in the{" "}
+                <Link href="/story-mapper" className={linkCls}>
+                  Story Mapper
+                </Link>
+                .
+              </p>
+            ) : (
+              <div className="space-y-2">
+                <Field
+                  label="Story-map slice"
+                  error={
+                    scope.sliceMissing
+                      ? "That slice is no longer on the story map. Pick another."
+                      : undefined
+                  }
+                >
+                  {(props) => (
+                    <select
+                      {...props}
+                      value={scope.slice?.id ?? ""}
+                      onChange={(e) => onSlice(e.target.value)}
+                      className={cn(inputCls, "h-9 w-full rounded-md border px-2 text-sm")}
+                    >
+                      <option value="">Choose a slice…</option>
+                      {slices.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                          {isExampleId(s.id) ? " (example)" : ""} · {fmt(s.points)} pts
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </Field>
+                {scope.slice && (
+                  <div className="space-y-1 text-sm text-sub">
+                    <p>
+                      <span className="font-data text-base text-text">
+                        {fmt(scope.slice.points)} points
+                      </span>{" "}
+                      in {plural(scope.slice.cards, "card")}.
+                    </p>
+                    {scope.unestimated > 0 && (
+                      <p className="text-warning">{unestimatedText(scope)}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+
+          {source === "typed" && (
+            <NumberField
+              label="Points left to deliver"
+              suffix="pts"
+              value={config.backlogSize}
+              placeholder="e.g. 120"
+              validate={validateScopePoints}
+              onChange={(v) => onQuiet({ backlogSize: v })}
+              onCommit={(v) => onCommit({ backlogSize: v })}
+            />
           )}
-        </p>
-      </div>
+
+          <NumberField
+            label="Expected scope change"
+            suffix="%"
+            value={config.scopeChangePct}
+            placeholder="0"
+            allowNegative
+            validate={validateScopeChange}
+            onChange={(v) => onQuiet({ scopeChangePct: v })}
+            onCommit={(v) => onCommit({ scopeChangePct: v })}
+            hint="Scope usually grows as the work is understood (10–25% is common). Negative for planned cuts."
+          />
+
+          <p className="text-sm text-sub">
+            Scope to forecast:{" "}
+            {effective === null ? (
+              "not set yet."
+            ) : (
+              <>
+                <span className="font-data text-accent">{fmt(effective)} points</span>
+                {config.scopeChangePct
+                  ? ` (${fmt(scope.points ?? 0)} with a ${signedPct(config.scopeChangePct)} change).`
+                  : "."}
+              </>
+            )}
+          </p>
+        </div>
+      </ReadyFieldset>
     </SectionCard>
   );
 }
@@ -806,55 +852,58 @@ function VelocityCard({
 }) {
   return (
     <SectionCard title="Velocity" icon={Gauge}>
-      <div className="space-y-4">
-        <ToggleGroup<VelocitySource>
-          label="Where the velocities come from"
-          size="sm"
-          value={source}
-          onValueChange={onSource}
-          options={[
-            { value: "sprints", label: "From completed sprints" },
-            { value: "manual", label: "Type them" },
-          ]}
-        />
-        {source === "sprints" ? (
-          sample.points.length === 0 ? (
-            <p className="text-sm text-sub">
-              No completed sprints with points yet. Close them in{" "}
-              <Link href="/velocity" className={linkCls}>
-                Velocity
-              </Link>
-              , or type the numbers instead.
-            </p>
-          ) : (
-            <div className="space-y-1 text-sm text-sub">
-              <p>
-                {plural(sample.points.length, "completed sprint")}, oldest first:{" "}
-                <span className="font-data text-text">
-                  {sample.points.map((p) => fmt(p)).join(", ")}
-                </span>
-              </p>
-              {averageLine && <p>{averageLine}</p>}
-              <p>
-                <Link href="/velocity" className={linkCls}>
-                  Edit in Velocity
-                </Link>
-              </p>
-            </div>
-          )
-        ) : (
-          <VelocityField
-            value={config.velocityInput}
-            onChange={(v) => onQuiet({ velocityInput: v })}
-            onCommit={(v) => onCommit({ velocityInput: v })}
-            hint={
-              sample.points.length === 0
-                ? "Commas, spaces or one per line. A sprint that delivered 0 counts too."
-                : `${plural(sample.points.length, "sprint")}. ${averageLine ?? ""}`
-            }
+      {/* Disabled until hydration: text typed earlier would be lost. */}
+      <ReadyFieldset>
+        <div className="space-y-4">
+          <ToggleGroup<VelocitySource>
+            label="Where the velocities come from"
+            size="sm"
+            value={source}
+            onValueChange={onSource}
+            options={[
+              { value: "sprints", label: "From completed sprints" },
+              { value: "manual", label: "Type them" },
+            ]}
           />
-        )}
-      </div>
+          {source === "sprints" ? (
+            sample.points.length === 0 ? (
+              <p className="text-sm text-sub">
+                No completed sprints with points yet. Close them in{" "}
+                <Link href="/velocity" className={linkCls}>
+                  Velocity
+                </Link>
+                , or type the numbers instead.
+              </p>
+            ) : (
+              <div className="space-y-1 text-sm text-sub">
+                <p>
+                  {plural(sample.points.length, "completed sprint")}, oldest first:{" "}
+                  <span className="font-data text-text">
+                    {sample.points.map((p) => fmt(p)).join(", ")}
+                  </span>
+                </p>
+                {averageLine && <p>{averageLine}</p>}
+                <p>
+                  <Link href="/velocity" className={linkCls}>
+                    Edit in Velocity
+                  </Link>
+                </p>
+              </div>
+            )
+          ) : (
+            <VelocityField
+              value={config.velocityInput}
+              onChange={(v) => onQuiet({ velocityInput: v })}
+              onCommit={(v) => onCommit({ velocityInput: v })}
+              hint={
+                sample.points.length === 0
+                  ? "Commas, spaces or one per line. A sprint that delivered 0 counts too."
+                  : `${plural(sample.points.length, "sprint")}. ${averageLine ?? ""}`
+              }
+            />
+          )}
+        </div>
+      </ReadyFieldset>
     </SectionCard>
   );
 }

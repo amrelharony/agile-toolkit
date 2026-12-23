@@ -6,7 +6,9 @@ import { getToolById } from "@/lib/constants/tools";
 import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
 import { getVisibleTools, isShelved, isVipOnly } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
+import { cn } from "@/lib/utils";
 import { ToneIcon } from "@/components/ink/tone-icon";
+import { ToolDrawing } from "@/components/ink/tool-drawing";
 
 const MAX_RELATED = 4;
 
@@ -18,10 +20,13 @@ const MAX_RELATED = 4;
  * pages different suggestions instead of the same first four. Tools on the
  * "More tools" shelf are skipped — unless the current tool is shelved too,
  * because then its neighbours are what the visitor came for. VIP tools are
- * never suggested here and don't suggest anything themselves. Each icon sits on
- * the section's wash, as on the home cards.
+ * never suggested here and don't suggest anything themselves. Each shows its own
+ * drawing, as on the home cards, or its icon on the section's wash until then.
+ *
+ * `stacked`: in a narrow panel (the canvas's Help), one under another, with
+ * no line above them.
  */
-export function RelatedTools({ toolId }: { toolId: string }) {
+export function RelatedTools({ toolId, stacked = false }: { toolId: string; stacked?: boolean }) {
   const { byId: visible } = useToolVisibility();
   const section = getSectionForTool(toolId);
   if (!section) return null;
@@ -43,12 +48,12 @@ export function RelatedTools({ toolId }: { toolId: string }) {
     <nav
       data-chrome="related"
       aria-labelledby="related-tools-heading"
-      className="mt-10 border-t border-border pt-6"
+      className={stacked ? undefined : "mt-10 border-t border-border pt-6"}
     >
       <h2 id="related-tools-heading" className="mb-3 text-sm font-semibold text-text">
         More in {section.label}
       </h2>
-      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <ul className={cn("grid gap-2", !stacked && "sm:grid-cols-2 lg:grid-cols-4")}>
         {related.map((tool) => {
           const Icon = tool.icon;
           return (
@@ -58,12 +63,14 @@ export function RelatedTools({ toolId }: { toolId: string }) {
               <Link
                 href={tool.path}
                 frame="spot"
-                className="flex h-full items-start gap-3 rounded-lg border border-border bg-card p-3 transition-colors hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="flex h-full items-start gap-3 rounded-xl border border-rule bg-card p-3 transition-colors hover:border-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 {tone ? (
-                  <ToneIcon tone={tone} seedKey={tool.id} className="-mt-0.5 h-6 w-6">
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                  </ToneIcon>
+                  <ToolDrawing toolId={tool.id} className="-my-1 -ml-1 h-14 w-14">
+                    <ToneIcon tone={tone} seedKey={tool.id} className="h-9 w-9">
+                      <Icon className="h-5 w-5" aria-hidden="true" />
+                    </ToneIcon>
+                  </ToolDrawing>
                 ) : (
                   <Icon className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
                 )}

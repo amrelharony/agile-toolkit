@@ -59,6 +59,11 @@
  * picks the row with the latest `publishedAt` as a deterministic
  * tiebreaker.
  *
+ * ─── NAME@VERSION INVARIANT ──────────────────────────────────────────
+ * One prompt version per name@version. The generic workspace.prompt.create
+ * and .update refuse a second one (an error starting `duplicate_version:`),
+ * by the rule the in-app Save draft keeps (lib/prompt-registry/versions).
+ *
  * ─── ID NAMING ───────────────────────────────────────────────────────
  * Namespace is `tool.prompt_registry` (snake_case to round-trip cleanly
  * through Anthropic's tool-name munging). The user-facing tool route is

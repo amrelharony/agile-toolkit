@@ -95,8 +95,12 @@ function RatingCell({
         <button
           type="button"
           aria-label={`${label}: ${proficiencyName(level)}. Change rating`}
+          // The page's "Go to the first unrated cell" finds the cells by this.
+          data-unrated={level === null ? "true" : undefined}
           className={cn(
-            "min-touch-coarse flex h-10 w-full flex-col items-center justify-center rounded border px-1 text-xs transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+            // scroll-ml-52: scrolled to (Go to the first unrated cell, or Tab),
+            // a cell clears the sticky 13rem Skill column.
+            "min-touch-coarse flex h-10 w-full scroll-ml-52 flex-col items-center justify-center rounded border px-1 text-xs transition-colors hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
             level === null
               ? "border-dashed border-border bg-transparent text-sub"
               : LEVEL_CLASS[level]

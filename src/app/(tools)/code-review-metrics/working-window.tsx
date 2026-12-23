@@ -2,6 +2,7 @@
 
 import { Clock } from "lucide-react";
 import { ItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -51,41 +52,44 @@ export function WorkingWindowForm({
     // The button goes with the window it clears: focus the first time instead.
     requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("input")?.focus());
   };
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel="Save working hours"
-      submitIcon={<Clock aria-hidden="true" />}
-      footer={
-        window ? (
-          <Button type="button" variant="ghost" onClick={countWholeDays}>
-            Count whole days instead
-          </Button>
-        ) : undefined
-      }
-    >
-      <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
-        <Field label="Day starts" error={errors.start}>
-          {(props) => (
-            <Input
-              {...props}
-              type="time"
-              value={draft.start}
-              onChange={(e) => update({ start: e.target.value })}
-            />
-          )}
-        </Field>
-        <Field label="Day ends" error={errors.end}>
-          {(props) => (
-            <Input
-              {...props}
-              type="time"
-              value={draft.end}
-              onChange={(e) => update({ end: e.target.value })}
-            />
-          )}
-        </Field>
-      </div>
-    </ItemForm>
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel="Save working hours"
+        submitIcon={<Clock aria-hidden="true" />}
+        footer={
+          window ? (
+            <Button type="button" variant="ghost" onClick={countWholeDays}>
+              Count whole days instead
+            </Button>
+          ) : undefined
+        }
+      >
+        <div className="grid grid-cols-2 gap-3 sm:max-w-sm">
+          <Field label="Day starts" error={errors.start}>
+            {(props) => (
+              <Input
+                {...props}
+                type="time"
+                value={draft.start}
+                onChange={(e) => update({ start: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="Day ends" error={errors.end}>
+            {(props) => (
+              <Input
+                {...props}
+                type="time"
+                value={draft.end}
+                onChange={(e) => update({ end: e.target.value })}
+              />
+            )}
+          </Field>
+        </div>
+      </ItemForm>
+    </ReadyFieldset>
   );
 }

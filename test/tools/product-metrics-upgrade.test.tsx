@@ -145,7 +145,10 @@ describe("empty state and the example", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Load an example/ }));
     expect(screen.getByText("Example data.")).toBeInTheDocument();
     expect(screen.getByText("Teams that hold a retro each week")).toBeInTheDocument();
-    expect(screen.getAllByText("42% of the way to the target").length).toBeGreaterThan(0);
+    // The North Star has no baseline, so progress runs from its first reading, and says so (T143).
+    expect(
+      screen.getAllByText("42% of the way to the target, from 42 teams (the first reading)").length
+    ).toBeGreaterThan(0);
     expect(screen.getByText("Rising over 8 readings.")).toBeInTheDocument();
     expect(screen.getByText("Inputs (3 of 5)")).toBeInTheDocument();
     expect(logs).toEqual([]);
@@ -254,6 +257,8 @@ describe("readings", () => {
     type(/^Value/, "12");
     fireEvent.click(screen.getByRole("button", { name: "Add the reading" }));
     expect(metrics()[0].readings.map((r) => r.value)).toEqual([12]);
+    // T145: every new reading keeps its origin.
+    expect(metrics()[0].readings[0].origin).toBe("typed");
     expect(logs.at(-1)).toMatchObject({ action: PRODUCT_METRICS_ACTIONS.READING_ADDED });
     type(/^Value/, "14");
     fireEvent.click(screen.getByRole("button", { name: "Add the reading" }));
@@ -302,6 +307,7 @@ describe("readings", () => {
     type(/^Paste readings/, "2026-10-01, 40\nnonsense\n2026-10-08, 42");
     fireEvent.click(screen.getByRole("button", { name: "Add these readings" }));
     expect(metrics()[0].readings.map((r) => r.value)).toEqual([40, 42]);
+    expect(metrics()[0].readings.map((r) => r.origin)).toEqual(["typed", "typed"]);
     expect(
       screen.getByText(/Line 2 \(“nonsense”\): Write a day, then the number\./)
     ).toBeInTheDocument();
@@ -392,9 +398,15 @@ describe("the funnel", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Load an example/ }));
     view("AARRR funnel");
     const line = screen.getAllByText(/Leakiest stage:/).find((el) => el.tagName !== "PRE");
+    // It names the steps it compares (T143).
     expect(line).toHaveTextContent(
-      "Leakiest stage: Activation, at 35% of the stage before (up 1 point since the period before)."
+      "Leakiest stage: Activation, at 35% of Acquisition (up 1 point since the period before); Retention is at 50% of Activation."
     );
+    expect(
+      screen.getByText(
+        /Activation is the leakiest stage, at 35% of Acquisition; Retention is at 50% of Activation\./
+      )
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Test a fix" })).toHaveAttribute(
       "href",
       "/hypothesis-tracker?metric=example-pm-activation"
@@ -449,6 +461,12 @@ describe("the funnel", () => {
         )
         .map((m) => m.id.startsWith("example-"))
     ).toEqual([false, false]);
+    expect(
+      metrics()
+        .flatMap((m) => m.readings)
+        .filter((r) => r.date === today && (r.value === 100 || r.value === 40))
+        .map((r) => r.origin)
+    ).toEqual(["typed", "typed"]);
     expect(metrics().filter((m) => m.aarrr && m.id.startsWith("example-"))).toEqual(exampleBefore);
     expect(logs.at(-1)).toMatchObject({ action: PRODUCT_METRICS_ACTIONS.FUNNEL_PERIOD_ADDED });
   });
@@ -715,6 +733,8 @@ describe("the export", () => {
     expect(md).toContain("| Input | Owner | Latest | Change | Target |");
     expect(md).toContain("### Action follow-up");
     expect(md).toContain("Leakiest stage: Activation.");
+    // Progress says where it starts, as on the page (T143).
+    expect(md).toContain("- Target: 80 teams · progress 42%, from 42 teams (the first reading)");
     expect(md).toContain("## All metrics");
   });
 });

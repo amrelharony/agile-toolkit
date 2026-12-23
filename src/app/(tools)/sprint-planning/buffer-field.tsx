@@ -80,7 +80,7 @@ export function PlanningBuffer({
   sprint: Sprint;
   /** The points of the stories in the sprint now (committed or not). */
   plannedPoints: number;
-  /** The points to commit to (typed or suggested), or null. */
+  /** The capacity target (typed or suggested), or null. */
   targetPoints: number | null;
   /** A closed sprint can't be planned. */
   disabled: boolean;

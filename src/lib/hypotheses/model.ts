@@ -164,7 +164,13 @@ export function suggestVerdict(h: Pick<Hypothesis, "target" | "actual">): Verdic
 
 /** A number with its unit: "14%", "40 sign-ups", "3.5". */
 export function formatMetric(value: number, unit?: string): string {
-  const rounded = Math.round(value * 100) / 100;
+  // Two decimals; a value they would round to 0 keeps two significant
+  // figures instead ("0.004"), so a small rate or change never reads as 0.
+  const twoDecimals = Math.round(value * 100) / 100;
+  const rounded =
+    twoDecimals === 0 && value !== 0 && Number.isFinite(value)
+      ? Number(value.toPrecision(2))
+      : twoDecimals;
   const n = String(rounded);
   const u = (unit ?? "").trim();
   if (!u) return n;
@@ -225,12 +231,14 @@ const cap = (text: string | undefined) => (text ?? "").trim().slice(0, HYPOTHESI
 /**
  * The drafted hypothesis a hand-off creates: the title is "We believe",
  * the description "To learn", and `src.hypothesis` fills what we'll do,
- * the experiment and the success metric when the source has them (a
- * riskiest assumption's test idea, an experiment's text). Absent fields
- * stay blank for the tracker to ask. Every field is capped.
+ * the experiment, the success metric and the Context line when the source
+ * has them (a riskiest assumption's test idea, an experiment's text, the
+ * outcome it serves). Absent fields stay blank for the tracker to ask.
+ * Every field is capped.
  */
 export function hypothesisFromSource(src: HandoffSource, id: string, today: string): Hypothesis {
   const experiment = cap(src.hypothesis?.experiment);
+  const context = cap(src.hypothesis?.context);
   return {
     id,
     believe: cap(src.title),
@@ -238,6 +246,7 @@ export function hypothesisFromSource(src: HandoffSource, id: string, today: stri
     toLearn: cap(src.description),
     successMetric: cap(src.hypothesis?.successMetric),
     ...(experiment ? { experiment } : {}),
+    ...(context ? { description: context } : {}),
     status: "drafted",
     raisedAt: today,
     sourceRef: src.sourceRef,

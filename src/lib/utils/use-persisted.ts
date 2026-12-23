@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useCloudPersisted } from "@/lib/sync/use-cloud-persisted";
-import { reportStorageWriteFailure } from "@/lib/stores/storage-health";
+import { reportStorageWriteFailure, reportStorageWriteSuccess } from "@/lib/stores/storage-health";
 
 /**
  * Persists state to localStorage under `key` AND mirrors to Supabase
@@ -88,8 +88,11 @@ export function usePersistedLocal<T>(key: string, initial: T): [T, Dispatch<SetS
     // would write that value into "b"'s slot, corrupting "b".
     if (hydratedKey !== key) return;
     if (typeof window === "undefined") return;
+    let value: string | undefined;
     try {
-      localStorage.setItem(key, JSON.stringify(state));
+      value = JSON.stringify(state);
+      localStorage.setItem(key, value);
+      reportStorageWriteSuccess(key);
     } catch (e) {
       // Quota / serialization errors. The state lives on in memory; the
       // shell's storage banner tells the user and offers a backup.
@@ -97,7 +100,7 @@ export function usePersistedLocal<T>(key: string, initial: T): [T, Dispatch<SetS
         // eslint-disable-next-line no-console
         console.warn(`[usePersisted] failed to persist key=${key}`, e);
       }
-      reportStorageWriteFailure();
+      reportStorageWriteFailure(key, value);
     }
   }, [key, state, hydratedKey]);
 

@@ -6,6 +6,7 @@ import {
   CanvasTouchTips,
   TOUCH_TIPS_COMPACT,
   TOUCH_TIPS_MS,
+  TOUCH_TIPS_READ_MS,
   TOUCH_TIPS_SEEN_KEY,
   touchTipsCopy,
 } from "@/app/(tools)/canvas/components/canvas-touch-tips";
@@ -29,7 +30,7 @@ afterEach(() => {
 describe("CanvasTouchTips", () => {
   it("promises only gestures that work", () => {
     expect(touchTipsCopy(false)).toMatchInlineSnapshot(
-      `"Drag to pan · Pinch to zoom · Long-press for more · Double-tap an item to edit"`
+      `"Drag to pan · Pinch to zoom · Long-press for more · Double-tap an item to edit · Two-finger tap to undo"`
     );
     // Viewers edit nothing; the board menu is theirs too.
     expect(touchTipsCopy(true)).toMatchInlineSnapshot(
@@ -153,9 +154,25 @@ describe("CanvasTouchTips", () => {
     }
   });
 
-  it("says what a compact board's dock holds, first", () => {
+  it("goes at the next press on the board, once it has been up long enough to read", () => {
+    vi.useFakeTimers();
+    render(
+      <div data-canvas-board="" data-testid="board">
+        <CanvasTouchTips enabled readOnly={false} />
+      </div>
+    );
+    const board = screen.getByTestId("board");
+    // The press that opened the board, or a hasty one, doesn't take it away.
+    fireEvent.pointerDown(board);
+    expect(screen.getByRole("note")).toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(TOUCH_TIPS_READ_MS));
+    fireEvent.pointerDown(board);
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("tells a phone's editor what isn't plain to see, and a commenter what's in the dock", () => {
     expect(touchTipsCopy(false, "tools")).toMatchInlineSnapshot(
-      `"Tools are in the dock below · Drag to pan · Pinch to zoom · Long-press for more · Double-tap an item to edit"`
+      `"Drag to move around. Tap a note to select it, hold it to pick it up. A two-finger tap undoes."`
     );
     expect(touchTipsCopy(true, "comment")).toMatchInlineSnapshot(
       `"Comment is in the dock below · Drag to pan · Pinch to zoom · Long-press for more"`
@@ -164,7 +181,7 @@ describe("CanvasTouchTips", () => {
     expect(touchTipsCopy(true, null)).toBe(touchTipsCopy(true));
   });
 
-  it("stands over a compact board's dock, saying what's in it", () => {
+  it("stands under a compact board's top bar, clear of all that comes up over the dock", () => {
     const real = window.matchMedia;
     window.matchMedia = ((query: string) =>
       ({
@@ -177,13 +194,9 @@ describe("CanvasTouchTips", () => {
       const { unmount } = render(<CanvasTouchTips enabled readOnly={false} />);
       const note = screen.getByRole("note");
       expect(note).toHaveTextContent(touchTipsCopy(false, "tools"));
-      // Over the bottom row (its room, as the stage publishes it), and over
-      // a page's note there (the guest's local-only alert): no rail to
-      // clear, and the top bar has the top. As wide as the row, not the
-      // board, so a one-line row's tips stay out of Amr's corner.
-      expect(TOUCH_TIPS_COMPACT).toBe(
-        "compact-board:!top-auto compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+var(--board-bottom-note,0px)+0.5rem)] compact-board:!left-[var(--board-row-left,0.5rem)] compact-board:!right-[var(--board-row-right,0.5rem)]"
-      );
+      // Right under its top bar: the bottom has the dock, and over it the
+      // colours, the notes, the frame pager and the zoom.
+      expect(TOUCH_TIPS_COMPACT).toContain("compact-board:!top-[4.25rem]");
       expect(note).toHaveClass(...TOUCH_TIPS_COMPACT.split(" "));
       unmount();
       localStorage.clear();

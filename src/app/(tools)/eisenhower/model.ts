@@ -14,10 +14,13 @@
 
 import type { PrioritizationItem } from "@/lib/stores/workspace-types";
 import { toChoice, toDay, toText } from "@/lib/prioritization/methods/fields";
+import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
+import { formatDate } from "@/lib/utils/formatters";
 import {
   EISENHOWER_LABEL,
   EISENHOWER_MEANING,
   EISENHOWER_QUADRANTS,
+  URGENT_WITHIN_DAYS,
   dueText,
   eisenhowerQuadrant,
   urgency,
@@ -162,7 +165,9 @@ export const bothAnswered = (v: Values): boolean =>
 /**
  * The form's live line: where the answers put the task today, and why
  * when the due date made it urgent ("Urgent because it's due tomorrow, so
- * it goes to Do."). Says what's missing until both are answered, the same
+ * it goes to Do."), or, for a task answered not urgent that has a due
+ * date, the day the date will make it urgent and the pane it moves to
+ * then (turnsUrgentOn). Says what's missing until both are answered, the same
  * rule the form saves by: a near due date doesn't stand in for the Urgent
  * answer, so the line never names a pane the form would then refuse.
  */
@@ -178,10 +183,24 @@ export function previewText(v: Values, today: string): string {
       ? `Say whether it's urgent (being ${dueText(u.daysToDue)} makes it urgent anyway).`
       : "Say whether it's urgent to see where it goes.";
   }
-  const reason = urgentReason(urgency(v, today));
-  return reason
-    ? `${reason}, so it goes to ${EISENHOWER_LABEL[q]}.`
-    : `Goes to ${EISENHOWER_LABEL[q]}.`;
+  const u = urgency(v, today);
+  const reason = urgentReason(u);
+  if (reason) return `${reason}, so it goes to ${EISENHOWER_LABEL[q]}.`;
+  const turns = turnsUrgentOn(v, u);
+  if (!turns) return `Goes to ${EISENHOWER_LABEL[q]}.`;
+  const then = q === "schedule" ? "do" : "delegate";
+  return `Goes to ${EISENHOWER_LABEL[q]}. From ${formatDate(turns)} it's due within ${URGENT_WITHIN_DAYS} days, so it turns urgent and moves to ${EISENHOWER_LABEL[then]}.`;
+}
+
+/**
+ * The day (YYYY-MM-DD) a task answered not urgent turns urgent because its
+ * due date is near (URGENT_WITHIN_DAYS before it); null when it has no due
+ * date, is urgent already, or isn't answered not urgent.
+ */
+export function turnsUrgentOn(v: Values, u: Urgency): string | null {
+  const due = isoDayNumber(toDay(v.dueAt) ?? null);
+  if (u.urgent !== false || due === null) return null;
+  return isoFromDayNumber(due - URGENT_WITHIN_DAYS);
 }
 
 /** A yes/no answer for display ("Yes", "No", or "" when not answered). */

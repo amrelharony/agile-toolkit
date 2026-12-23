@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -10,8 +11,10 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -35,10 +38,19 @@ import {
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { INCIDENT_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { generateIncidentCommanderPrompts } from "@/lib/ai-prompts/incident-commander";
-import { kaplanMeier, medianSurvivalTime } from "@/lib/analytics/survival";
-import { bootstrapQuantile } from "@/lib/analytics/bootstrap";
+import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
+import {
+  minutesText,
+  recoveryMinutes,
+  recoverySummary,
+  recoveryText,
+  startError,
+  statusPatch,
+  weeklyStarts,
+} from "@/lib/incidents/recovery";
 import type { Incident, IncidentStatus, Severity, TimelineEntry } from "./types";
 import {
   SEVERITY_BADGE_CLASS,
@@ -46,16 +58,14 @@ import {
   SEVERITY_MATRIX,
   STATUS_BADGE_CLASS,
 } from "./constants";
-import { mttrHours, nowIso } from "./helpers";
+import { mttrHours, nowIso, statusEntryText, toLocalInput } from "./helpers";
 import { useIncidentCommander } from "./use-incident-commander";
 import { ActiveIncidentCard } from "./components/active-incident-card";
 
 // Recharts loads with the survival chart, not the page.
-const MttrSurvivalChart = dynamic(() => import("./charts").then((m) => m.MttrSurvivalChart), {
+const RecoveryChart = dynamic(() => import("./charts").then((m) => m.RecoveryChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 interface IncidentDraft {
@@ -64,6 +74,8 @@ interface IncidentDraft {
   commander: string;
   scribe: string;
   description: string;
+  /** A datetime-local value; blank means now. */
+  startedAt: string;
 }
 
 function emptyDraft(): IncidentDraft {
@@ -73,14 +85,18 @@ function emptyDraft(): IncidentDraft {
     commander: "",
     scribe: "",
     description: "",
+    startedAt: "",
   };
 }
+
+const shortTitle = ({ title }: Incident) => (title.length > 40 ? `${title.slice(0, 39)}…` : title);
 
 export function IncidentCommanderClient() {
   const [state, setState] = useIncidentCommander();
   const { log } = useHistoryLogger("incident-commander");
   const [draft, setDraft] = useState<IncidentDraft>(emptyDraft);
   const [now, setNow] = useState<number>(() => Date.now());
+  const hydrated = useHydrated();
 
   // Live MTTR ticker for active incidents — updates every 10s.
   useEffect(() => {
@@ -88,18 +104,20 @@ export function IncidentCommanderClient() {
     return () => clearInterval(id);
   }, []);
 
+  const draftStartError = draft.startedAt ? startError(draft.startedAt, now + 60_000) : null;
+
   const addIncident = () => {
     // Bound user-controlled strings before persisting. Incident commander
     // boards run live; a runaway paste could trash multi-week incident
     // history if localStorage's 5 MB quota is exceeded.
     const title = draft.title.trim().slice(0, 240);
-    if (!title) return;
+    if (!title || draftStartError) return;
     const incident: Incident = {
       id: crypto.randomUUID(),
       title,
       severity: draft.severity,
       status: "active",
-      openedAt: nowIso(),
+      openedAt: draft.startedAt ? new Date(draft.startedAt).toISOString() : nowIso(),
       commander: draft.commander.trim().slice(0, 120) || undefined,
       scribe: draft.scribe.trim().slice(0, 120) || undefined,
       description: draft.description.trim().slice(0, 4000) || undefined,
@@ -117,20 +135,60 @@ export function IncidentCommanderClient() {
     setDraft(emptyDraft());
   };
 
+  /** The incident as it was, unless it has been removed since. */
+  const putBack = (before: Incident) =>
+    setState((s) => ({ incidents: s.incidents.map((i) => (i.id === before.id ? before : i)) }));
+
   const markStatus = (id: string, status: IncidentStatus) => {
-    setState((s) => ({
-      incidents: s.incidents.map((i) => {
-        if (i.id !== id) return i;
-        const patch: Partial<Incident> = { status };
-        if (status === "resolved" && !i.resolvedAt) patch.resolvedAt = nowIso();
-        return { ...i, ...patch };
-      }),
-    }));
+    const prev = state.incidents.find((i) => i.id === id);
+    if (!prev || prev.status === status) return;
+    // Stamps when it was mitigated and resolved. A slip would stop the clock
+    // at the wrong time, so it can be undone.
+    const at = nowIso();
+    undoable({
+      label: `“${shortTitle(prev)}” is now ${status}`,
+      kind: "success",
+      apply: () =>
+        setState((s) => ({
+          incidents: s.incidents.map((i) => {
+            if (i.id !== id) return i;
+            const patch: Partial<Incident> = statusPatch(i, status, at);
+            // A change goes on the timeline, under the commander who declares it.
+            if (i.status !== status) {
+              const entry: TimelineEntry = {
+                id: crypto.randomUUID(),
+                ts: at,
+                author: i.commander ?? "anonymous",
+                text: statusEntryText(status),
+              };
+              patch.timeline = [...i.timeline, entry];
+            }
+            return { ...i, ...patch };
+          }),
+        })),
+      revert: () => putBack(prev),
+    });
     if (status === "resolved") {
       log(INCIDENT_ACTIONS.INCIDENT_RESOLVED, { incidentId: id });
     } else {
       log(INCIDENT_ACTIONS.INCIDENT_UPDATED, { incidentId: id, status });
     }
+  };
+
+  /** Trouble often starts before anyone declares it, so the start can be moved. */
+  const setStart = (id: string, openedAt: string) => {
+    const prev = state.incidents.find((i) => i.id === id);
+    if (!prev || prev.openedAt === openedAt) return;
+    undoable({
+      label: `Moved the start of “${shortTitle(prev)}”`,
+      kind: "success",
+      apply: () =>
+        setState((s) => ({
+          incidents: s.incidents.map((i) => (i.id === id ? { ...i, openedAt } : i)),
+        })),
+      revert: () => putBack(prev),
+    });
+    log(INCIDENT_ACTIONS.INCIDENT_UPDATED, { incidentId: id, fields: ["openedAt"] });
   };
 
   // Deleting an incident (with its whole timeline) was instant and
@@ -139,9 +197,8 @@ export function IncidentCommanderClient() {
     const index = state.incidents.findIndex((i) => i.id === id);
     const inc = state.incidents[index];
     if (!inc) return;
-    const name = inc.title.length > 40 ? `${inc.title.slice(0, 39)}…` : inc.title;
     undoable({
-      label: `Deleted “${name}”`,
+      label: `Deleted “${shortTitle(inc)}”`,
       apply: () => {
         setState((s) => ({ incidents: s.incidents.filter((i) => i.id !== id) }));
         log(INCIDENT_ACTIONS.INCIDENT_RESET, { incidentId: id, title: inc.title });
@@ -205,22 +262,10 @@ export function IncidentCommanderClient() {
     [state.incidents]
   );
 
-  // Bucket `now` to the hour so avgMttr/bySeverity recompute only when the
+  // Bucket `now` to the hour so bySeverity recomputes only when the
   // hour rolls over, not every 10s tick (which would invalidate downstream
   // memos like promptConfig on every interval fire).
   const nowHourBucket = Math.floor(now / 3600000);
-
-  // Avg MTTR over the last 7 days of resolved incidents.
-  const avgMttrHours = useMemo(() => {
-    const cutoff = nowHourBucket * 3600000 - 7 * 24 * 60 * 60 * 1000;
-    const samples = state.incidents
-      .filter((i) => i.resolvedAt)
-      .filter((i) => new Date(i.resolvedAt!).getTime() >= cutoff)
-      .map(mttrHours)
-      .filter((v): v is number => v !== null);
-    if (samples.length === 0) return null;
-    return samples.reduce((a, b) => a + b, 0) / samples.length;
-  }, [state.incidents, nowHourBucket]);
 
   // Severity counts over the last 30 days.
   const bySeverity = useMemo<Record<Severity, number>>(() => {
@@ -237,97 +282,17 @@ export function IncidentCommanderClient() {
     return counts;
   }, [state.incidents, nowHourBucket]);
 
-  // ── Tier-2: KM survival on MTTR (minutes) + bootstrap CI on median ──
-  // We treat each resolved incident as an event observation and report MTTR
-  // in minutes (industry-typical for incident KPIs).
-  const mttrMinutesResolved = useMemo(() => {
-    return state.incidents
-      .filter((i) => i.resolvedAt)
-      .map((i) => {
-        const ms = new Date(i.resolvedAt!).getTime() - new Date(i.openedAt).getTime();
-        return Math.max(0, Math.round(ms / 60000));
-      })
-      .filter((m) => Number.isFinite(m));
-  }, [state.incidents]);
-
-  // BUG-T4-incident-commander-1: the prior implementation included
-  // active (right-censored) incidents bucketed at hour resolution.
-  // When the hour rolled over, every active incident's duration
-  // jumped by 60 minutes simultaneously, redistributing the KM
-  // curve discontinuously even with no new resolutions. Fix: only
-  // include RESOLVED incidents (true events with known end times) —
-  // the KM curve is therefore a Kaplan-Meier estimator without right-
-  // censoring, equivalent to the empirical CDF of resolution times.
-  // Statistically less rich but visually stable across the hour
-  // boundary, which matches what the user expects from a "median
-  // MTTR" panel.
-  const survivalCurve = useMemo(() => {
-    if (mttrMinutesResolved.length < 4) return [];
-    const obs = state.incidents
-      .filter((i) => i.resolvedAt)
-      .map((i) => {
-        const start = new Date(i.openedAt).getTime();
-        const end = new Date(i.resolvedAt!).getTime();
-        const duration = Math.max(0, Math.round((end - start) / 60000));
-        return { duration, event: true };
-      });
-    return kaplanMeier(obs.filter((o) => Number.isFinite(o.duration)));
-  }, [state.incidents, mttrMinutesResolved.length]);
-
-  const survivalChartData = useMemo(
-    () => survivalCurve.map((p) => ({ t: p.t, survival: Math.round(p.survival * 1000) / 1000 })),
-    [survivalCurve]
+  // Read to the minute, so the 10-second tick doesn't rework it each time.
+  const nowMinute = Math.floor(now / 60_000) * 60_000;
+  const recovery = useMemo(
+    () => recoverySummary(state.incidents, nowMinute),
+    [state.incidents, nowMinute]
   );
 
-  const medianMttrMinutes = useMemo(() => medianSurvivalTime(survivalCurve), [survivalCurve]);
-
-  const medianMttrCI = useMemo(() => {
-    if (mttrMinutesResolved.length < 3) return null;
-    return bootstrapQuantile(mttrMinutesResolved, 0.5);
-  }, [mttrMinutesResolved]);
-
-  // Mann-Kendall on weekly incident count (monotonic-trend chip).
-  const weeklyIncidentCount = useMemo(() => {
-    if (state.incidents.length === 0) return [];
-    // Build weekly buckets covering the MOST RECENT 26 weeks (or fewer if the
-    // history is shorter). The previous code anchored weekStart at the EARLIEST
-    // incident and kept the FIRST 26 weeks, so once history exceeded 26 weeks
-    // every recent incident landed at index >= 26 and was dropped — the
-    // Mann-Kendall chip then analyzed stale history instead of current activity.
-    const opens = state.incidents
-      .map((i) => new Date(i.openedAt).getTime())
-      .filter((t) => Number.isFinite(t));
-    if (opens.length === 0) return [];
-    const WEEKS = 26;
-    // R5: spread-Math.min RangeError on lists >~100k. Use reduce.
-    const earliestWeekStart = new Date(opens.reduce((m, t) => Math.min(m, t), Infinity));
-    earliestWeekStart.setUTCDate(earliestWeekStart.getUTCDate() - earliestWeekStart.getUTCDay());
-    earliestWeekStart.setUTCHours(0, 0, 0, 0);
-    // Current week's Sunday (UTC), then the trailing 26-week window start.
-    const curWeekStart = new Date(nowHourBucket * 3600000);
-    curWeekStart.setUTCDate(curWeekStart.getUTCDate() - curWeekStart.getUTCDay());
-    curWeekStart.setUTCHours(0, 0, 0, 0);
-    const windowStart = new Date(curWeekStart);
-    windowStart.setUTCDate(curWeekStart.getUTCDate() - (WEEKS - 1) * 7);
-    // Don't start before the first incident — keeps the series short for sparse
-    // histories so the Mann-Kendall length<5 guard still suppresses noise.
-    const weekStart = new Date(Math.max(earliestWeekStart.getTime(), windowStart.getTime()));
-    const totalWeeks = Math.max(
-      1,
-      Math.round((curWeekStart.getTime() - weekStart.getTime()) / (7 * 86_400_000)) + 1
-    );
-    const series = new Array(totalWeeks).fill(0) as number[];
-    for (const ts of opens) {
-      const w = Math.floor((ts - weekStart.getTime()) / (7 * 86_400_000));
-      if (w >= 0 && w < totalWeeks) series[w] += 1;
-    }
-    return series;
-  }, [state.incidents, nowHourBucket]);
-
   const incidentTrend = useMemo(() => {
-    if (weeklyIncidentCount.length < 5) return null;
-    return mannKendall(weeklyIncidentCount);
-  }, [weeklyIncidentCount]);
+    const weeks = weeklyStarts(state.incidents, nowHourBucket * 3600000);
+    return enoughData(weeks.length, "trend") ? mannKendall(weeks) : null;
+  }, [state.incidents, nowHourBucket]);
 
   const promptConfig = useMemo(
     () => ({
@@ -345,11 +310,11 @@ export function IncidentCommanderClient() {
           timelineCount: i.timeline.length,
         })),
         openCount: active.length,
-        avgMttrHours,
+        recovery: recoveryText(recovery.all),
         bySeverity,
       }),
     }),
-    [state.incidents, active.length, avgMttrHours, bySeverity]
+    [state.incidents, active.length, recovery, bySeverity]
   );
 
   return (
@@ -368,11 +333,13 @@ export function IncidentCommanderClient() {
               "Title",
               "Severity",
               "Status",
-              "Opened",
+              "Started",
+              "Mitigated",
               "Resolved",
               "Commander",
               "Scribe",
               "Timeline #",
+              "Recovery (min)",
               "MTTR (h)",
               "Description",
             ],
@@ -381,10 +348,12 @@ export function IncidentCommanderClient() {
               i.severity,
               i.status,
               i.openedAt,
+              i.mitigatedAt ?? "",
               i.resolvedAt ?? "",
               i.commander ?? "",
               i.scribe ?? "",
               i.timeline.length,
+              recoveryMinutes(i) ?? "",
               mttrHours(i)?.toFixed(2) ?? "",
               i.description ?? "",
             ]),
@@ -405,21 +374,9 @@ export function IncidentCommanderClient() {
         <StatCard
           variant="compact"
           icon={Clock}
-          label={medianMttrMinutes !== null ? "Median MTTR" : "Avg MTTR (7d)"}
-          value={
-            medianMttrMinutes !== null
-              ? `${medianMttrMinutes}m`
-              : avgMttrHours === null
-                ? "—"
-                : `${avgMttrHours.toFixed(1)}h`
-          }
-          hint={
-            medianMttrCI && medianMttrMinutes !== null
-              ? `95% CI [${Math.round(medianMttrCI.lower)}, ${Math.round(medianMttrCI.upper)}]`
-              : avgMttrHours === null
-                ? "No resolutions"
-                : "resolved"
-          }
+          label="Half recover within"
+          value={recovery.all.median === null ? "—" : minutesText(recovery.all.median)}
+          hint={recoveryText(recovery.all)}
         />
         <StatCard
           variant="compact"
@@ -463,124 +420,165 @@ export function IncidentCommanderClient() {
         </div>
       )}
 
-      {survivalChartData.length > 1 && (
-        <SectionCard
-          title="MTTR survival curve"
-          icon={Activity}
-          titleSuffix={
-            medianMttrMinutes !== null
-              ? `Median ${medianMttrMinutes}m${
-                  medianMttrCI
-                    ? ` · 95% CI [${Math.round(medianMttrCI.lower)}, ${Math.round(medianMttrCI.upper)}]`
-                    : ""
-                }`
-              : undefined
-          }
-          className="mb-6"
-        >
-          <div className="h-40 -mx-2">
-            <MttrSurvivalChart data={survivalChartData} />
+      {recovery.all.recovered > 0 && (
+        <SectionCard title="How long recovery takes" icon={Activity} className="mb-6">
+          <p className="mb-3 text-xs text-sub">
+            From the start until mitigated, or resolved when it was never marked mitigated.
+            Incidents that started in the last 12 months; one still active counts as not recovered
+            yet.
+          </p>
+          {enoughData(recovery.all.incidents, "distribution") && (
+            <div className="mb-3 h-40 -mx-2" aria-hidden="true">
+              <RecoveryChart data={recovery.curve} />
+            </div>
+          )}
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <caption className="sr-only">Recovery time by severity</caption>
+              <thead>
+                <tr className="border-b border-border text-sub">
+                  <th scope="col" className="py-2 pr-3">
+                    Severity
+                  </th>
+                  <th scope="col" className="py-2 pr-3">
+                    Recovered
+                  </th>
+                  <th scope="col" className="py-2 pr-3">
+                    Half within
+                  </th>
+                  <th scope="col" className="py-2">
+                    9 in 10 within
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="font-data">
+                {[...recovery.rows, { ...recovery.all, severity: null }].map((r) => (
+                  <tr key={r.severity ?? "all"} className="border-b border-border last:border-b-0">
+                    <th scope="row" className="py-2 pr-3 font-medium text-text">
+                      {r.severity ? SEVERITY_LABEL[r.severity] : "All"}
+                    </th>
+                    <td className="py-2 pr-3">
+                      {r.recovered} of {r.incidents}
+                    </td>
+                    <td className="py-2 pr-3">{r.median === null ? "—" : minutesText(r.median)}</td>
+                    <td className="py-2">{r.p90 === null ? "—" : minutesText(r.p90)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <p className="text-xs text-sub mt-2">
-            {/* BUG-RD3-incident-commander-1: drop the misleading
-                "right-censored" claim. The code now only feeds RESOLVED
-                incidents into the K-M estimator (each marked
-                `event: true`), so this is mathematically the empirical
-                CDF of resolution times, not a censored survival curve.
-                The earlier caption made it sound like active incidents
-                were also informing the curve. */}
-            Empirical resolution-time distribution over {mttrMinutesResolved.length} resolved
-            incident{mttrMinutesResolved.length === 1 ? "" : "s"}. Active incidents are not
-            included. Y-axis: probability the incident takes longer than N minutes to resolve.
+          <p className="mt-2 text-xs text-sub">
+            A dash means fewer than five incidents, or too many still active. A few long incidents
+            move these times by chance, so read the incidents before calling a change progress.
           </p>
         </SectionCard>
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
         <SectionCard title="Declare an incident" icon={Plus} titleSize="lg">
-          <div className="space-y-3">
-            <div>
-              <Label htmlFor="ic-title" className="text-xs text-sub">
-                Title
-              </Label>
-              <Input
-                id="ic-title"
-                value={draft.title}
-                onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") addIncident();
-                }}
-                placeholder="e.g. Checkout 500s spiking"
-                className="bg-surface border-border"
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="space-y-3">
               <div>
-                <Label htmlFor="ic-sev" className="text-xs text-sub">
-                  Severity
-                </Label>
-                <Select
-                  value={draft.severity}
-                  onValueChange={(v) => setDraft((d) => ({ ...d, severity: v as Severity }))}
-                >
-                  <SelectTrigger id="ic-sev" className="bg-surface border-border">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {(Object.keys(SEVERITY_LABEL) as Severity[]).map((s) => (
-                      <SelectItem key={s} value={s}>
-                        {SEVERITY_LABEL[s]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="ic-cmd" className="text-xs text-sub">
-                  Commander
+                <Label htmlFor="ic-title" className="text-xs text-sub">
+                  Title
                 </Label>
                 <Input
-                  id="ic-cmd"
-                  value={draft.commander}
-                  onChange={(e) => setDraft((d) => ({ ...d, commander: e.target.value }))}
-                  placeholder="optional"
+                  id="ic-title"
+                  value={draft.title}
+                  onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") addIncident();
+                  }}
+                  placeholder="e.g. Checkout 500s spiking"
                   className="bg-surface border-border"
                 />
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <Label htmlFor="ic-sev" className="text-xs text-sub">
+                    Severity
+                  </Label>
+                  <Select
+                    value={draft.severity}
+                    onValueChange={(v) => setDraft((d) => ({ ...d, severity: v as Severity }))}
+                  >
+                    <SelectTrigger id="ic-sev" className="bg-surface border-border">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(Object.keys(SEVERITY_LABEL) as Severity[]).map((s) => (
+                        <SelectItem key={s} value={s}>
+                          {SEVERITY_LABEL[s]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="ic-cmd" className="text-xs text-sub">
+                    Commander
+                  </Label>
+                  <Input
+                    id="ic-cmd"
+                    value={draft.commander}
+                    onChange={(e) => setDraft((d) => ({ ...d, commander: e.target.value }))}
+                    placeholder="optional"
+                    className="bg-surface border-border"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="ic-scribe" className="text-xs text-sub">
+                    Scribe
+                  </Label>
+                  <Input
+                    id="ic-scribe"
+                    value={draft.scribe}
+                    onChange={(e) => setDraft((d) => ({ ...d, scribe: e.target.value }))}
+                    placeholder="optional"
+                    className="bg-surface border-border"
+                  />
+                </div>
+              </div>
               <div>
-                <Label htmlFor="ic-scribe" className="text-xs text-sub">
-                  Scribe
+                <Label htmlFor="ic-desc" className="text-xs text-sub">
+                  Description (optional)
                 </Label>
-                <Input
-                  id="ic-scribe"
-                  value={draft.scribe}
-                  onChange={(e) => setDraft((d) => ({ ...d, scribe: e.target.value }))}
-                  placeholder="optional"
-                  className="bg-surface border-border"
+                <Textarea
+                  id="ic-desc"
+                  value={draft.description}
+                  onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+                  rows={2}
+                  placeholder="What's the user-visible symptom? Any blast-radius hints?"
+                  className="bg-surface border-border resize-none text-xs"
                 />
               </div>
+              <Field
+                label="Started (blank for now)"
+                hint="Set it when the trouble began before you declared it."
+                error={draftStartError ?? undefined}
+              >
+                {(props) => (
+                  <Input
+                    {...props}
+                    type="datetime-local"
+                    // Not in the server HTML: its minute can be over by hydration.
+                    max={hydrated ? toLocalInput(new Date(now).toISOString()) : undefined}
+                    value={draft.startedAt}
+                    onChange={(e) => setDraft((d) => ({ ...d, startedAt: e.target.value }))}
+                    className="bg-surface border-border font-data"
+                  />
+                )}
+              </Field>
+              <Button
+                onClick={addIncident}
+                className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
+              >
+                <Siren className="w-4 h-4" aria-hidden="true" />
+                Declare incident
+              </Button>
             </div>
-            <div>
-              <Label htmlFor="ic-desc" className="text-xs text-sub">
-                Description (optional)
-              </Label>
-              <Textarea
-                id="ic-desc"
-                value={draft.description}
-                onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-                rows={2}
-                placeholder="What's the user-visible symptom? Any blast-radius hints?"
-                className="bg-surface border-border resize-none text-xs"
-              />
-            </div>
-            <Button
-              onClick={addIncident}
-              className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
-            >
-              <Siren className="w-4 h-4" aria-hidden="true" />
-              Declare incident
-            </Button>
-          </div>
+          </ReadyFieldset>
         </SectionCard>
 
         <SectionCard title="Severity matrix" icon={ShieldAlert} titleSize="lg">
@@ -616,6 +614,7 @@ export function IncidentCommanderClient() {
               incident={incident}
               now={now}
               onMarkStatus={markStatus}
+              onSetStart={setStart}
               onAssignRole={assignRole}
               onRemove={removeIncident}
               onAddTimelineEntry={addTimelineEntry}
@@ -633,15 +632,15 @@ export function IncidentCommanderClient() {
                   <th className="py-2 pr-3">Title</th>
                   <th className="py-2 pr-3">Severity</th>
                   <th className="py-2 pr-3">Status</th>
-                  <th className="py-2 pr-3">Opened</th>
-                  <th className="py-2 pr-3">MTTR</th>
+                  <th className="py-2 pr-3">Started</th>
+                  <th className="py-2 pr-3">Recovery</th>
                   <th className="py-2 pr-3">Commander</th>
                   <th className="py-2 pr-3 w-10"></th>
                 </tr>
               </thead>
               <tbody>
                 {recent.map((i) => {
-                  const m = mttrHours(i);
+                  const m = recoveryMinutes(i);
                   return (
                     <tr key={i.id} className="border-b border-border">
                       <td className="py-2 pr-3 text-text">
@@ -663,11 +662,20 @@ export function IncidentCommanderClient() {
                       <td className="py-2 pr-3 font-data text-sub">
                         {new Date(i.openedAt).toLocaleString()}
                       </td>
-                      <td className="py-2 pr-3 font-data">
-                        {m === null ? "—" : `${m.toFixed(2)}h`}
-                      </td>
+                      <td className="py-2 pr-3 font-data">{m === null ? "—" : minutesText(m)}</td>
                       <td className="py-2 pr-3 text-sub">{i.commander ?? "—"}</td>
-                      <td className="py-2 pr-3 text-right">
+                      <td className="py-2 pr-3 text-right whitespace-nowrap">
+                        {i.status === "resolved" && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => markStatus(i.id, "active")}
+                            aria-label={`Reopen ${i.title}`}
+                            className="h-7 px-2 text-xs text-sub hover:text-text min-touch-coarse"
+                          >
+                            Reopen
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"

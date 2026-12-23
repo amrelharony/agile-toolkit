@@ -223,7 +223,8 @@ export function ImpedimentsClient() {
       : null;
   const weeks = useMemo(() => buildWeeklyImpedimentSeries(list, today), [list, today]);
   const chart = useMemo(() => weeklyChartText(weeks), [weeks]);
-  const analysis = useMemo(() => analyseImpediments(weeks, took), [weeks, took]);
+  // Without the week still running: its few days so far would look like a fall.
+  const analysis = useMemo(() => analyseImpediments(weeks.slice(0, -1), took), [weeks, took]);
   const counts = useMemo(() => statusCounts(list, today), [list, today]);
   const byCategory = useMemo(() => openByCategory(list), [list]);
 
@@ -439,6 +440,7 @@ export function ImpedimentsClient() {
       title="Impediment Tracker"
       description="Log, escalate, and resolve team impediments. Monitor age, severity, and resolution metrics."
       category="Team Health & Maturity"
+      nextStep={{ preview: hasExampleItems(list) }}
     >
       <div ref={exportRef} className="space-y-6">
         {hasExampleItems(list) && <ExampleNotice onClear={clearExample} />}

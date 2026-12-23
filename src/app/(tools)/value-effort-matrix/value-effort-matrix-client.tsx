@@ -13,6 +13,8 @@
  *   it, in one undoable (saveMethodRow). "Place in…" on a tray chip keeps
  *   a value or effort the row already shows on the picked side
  *   (pickedSpot), and says so when WSJF's business value has to change.
+ *   A drag or keys that carry a dot into another quadrant say where it
+ *   went in a toast, with Undo.
  * - A title alone is a valid item: it waits under "Not placed yet" (the
  *   matrix's tray) until it is placed. One score without the other is an
  *   error. Sending a linked item to the tray clears only its effort on the
@@ -34,6 +36,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ResetButton } from "@/components/shared/reset-button";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
@@ -60,6 +63,7 @@ import { generateValueEffortPrompts } from "@/lib/ai-prompts/value-effort-matrix
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VALUE_EFFORT_ACTIONS } from "@/lib/history/event-actions";
 import { hasExampleItems } from "@/lib/utils/example-id";
+import { undoable } from "@/lib/utils/undoable";
 import type { MatrixAt } from "@/lib/utils/matrix";
 import { method, type Values } from "@/lib/prioritization/methods";
 import { defined, toNumber } from "@/lib/prioritization/methods/fields";
@@ -78,6 +82,7 @@ import {
   pickedSpot,
   placeOf,
   positionText,
+  quadrantAt,
   quadrantOf,
   shortName,
   toCsv,
@@ -218,7 +223,37 @@ export function ValueEffortMatrixClient() {
     // side (pickedSpot): the value is WSJF's business value too.
     const held = placeOf(r);
     const spot = how === "pick" ? pickedSpot(held, at) : { value: at.y, effort: at.x };
-    actions.save(id, { title: r.row.title, value: spot.value, effort: spot.effort });
+    const draft = { title: r.row.title, value: spot.value, effort: spot.effort };
+    // A drag or the arrow keys can carry a dot over a pane line by accident:
+    // a move into another quadrant says so in a toast, with Undo (a linked
+    // row's toast is the backlog write's, which already has one).
+    const from = quadrantOf(r);
+    const to = how === "pick" ? null : quadrantAt(spot);
+    if (from !== null && to !== null && to !== from) {
+      const label = `Moved “${shortName(r.row.title)}” to ${VE_LABEL[to]}`;
+      if (r.live) {
+        actions.save(id, draft, { label: `${label} and updated it in the backlog` });
+      } else {
+        const before = r.row;
+        const current = () =>
+          (useWorkspaceStore.getState().prioritizations ?? []).find((x) => x.id === id);
+        let savedAt: string | undefined;
+        undoable({
+          label,
+          kind: "success",
+          apply: () => {
+            actions.save(id, draft);
+            savedAt = current()?.updatedAt;
+          },
+          // Only the move comes back: a row saved again since is left alone.
+          revert: () => {
+            if (current()?.updatedAt === savedAt) upsert(before);
+          },
+        });
+      }
+    } else {
+      actions.save(id, draft);
+    }
     setMoved(true);
     setSelectedId(id);
     // A drag and the arrow keys announce as they go; the picker says where it went.
@@ -283,39 +318,44 @@ export function ValueEffortMatrixClient() {
       toolId="value-effort-matrix"
       title="Value vs Effort Matrix"
       description={VE_CONFIG.description}
+      nextStep={{ preview: hasExampleItems(rows) }}
     >
       <div ref={exportRef} className="space-y-4">
         {hasExampleItems(rows) && <ExampleNotice onClear={actions.clearExample} />}
 
         <SectionCard title="Add item" icon={Plus}>
-          <ItemForm
-            form={form}
-            submitLabel="Add"
-            submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-            footer={<ImportFromBacklog link={backlog} onRoutedToEdit={focusEditor} />}
-          >
-            <Field label={VE_CONFIG.titleLabel} error={form.errors.title} required>
-              {(props) => (
-                <Input
-                  {...props}
-                  value={form.draft.title}
-                  onChange={(e) => form.update({ title: e.target.value })}
-                  placeholder={VE_CONFIG.titlePlaceholder}
-                />
-              )}
-            </Field>
-            <MethodInputs
-              method={VALUE_EFFORT}
-              draft={form.draft}
-              update={form.update}
-              errors={form.errors}
-              custom={customValues(held)}
-              className="xl:grid-cols-2"
-            />
-            <p className="text-xs text-sub">
-              Give both a value and an effort, or leave both empty and place it on the matrix later.
-            </p>
-          </ItemForm>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <ItemForm
+              form={form}
+              submitLabel="Add"
+              submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+              footer={<ImportFromBacklog link={backlog} onRoutedToEdit={focusEditor} />}
+            >
+              <Field label={VE_CONFIG.titleLabel} error={form.errors.title} required>
+                {(props) => (
+                  <Input
+                    {...props}
+                    value={form.draft.title}
+                    onChange={(e) => form.update({ title: e.target.value })}
+                    placeholder={VE_CONFIG.titlePlaceholder}
+                  />
+                )}
+              </Field>
+              <MethodInputs
+                method={VALUE_EFFORT}
+                draft={form.draft}
+                update={form.update}
+                errors={form.errors}
+                custom={customValues(held)}
+                className="xl:grid-cols-2"
+              />
+              <p className="text-xs text-sub">
+                Give both a value and an effort, or leave both empty and place it on the matrix
+                later.
+              </p>
+            </ItemForm>
+          </ReadyFieldset>
         </SectionCard>
 
         {ranked.length === 0 ? (

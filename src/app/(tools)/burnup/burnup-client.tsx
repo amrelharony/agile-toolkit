@@ -29,6 +29,7 @@ import {
   burnSeries,
   burnStatus,
   churnLine,
+  forecastNote,
   offDayRanges,
   type BurnSeries,
 } from "@/lib/sprints/burn";
@@ -507,6 +508,8 @@ function BurnupSprint({
   /* -- Render -------------------------------------------------------------- */
 
   const churn = churnLine(burn);
+  // Which forecast the done-day tile is, and what it assumes about the scope.
+  const forecast = forecastNote(burn, status, "meet");
   return (
     <div className="space-y-6">
       <p data-burn-verdict aria-live="polite" className="text-sm font-medium text-text">
@@ -518,7 +521,14 @@ function BurnupSprint({
 
       <SourceBar burn={burn} sprint={sprint} onChoose={chooseSource} />
 
-      <BurnTiles tiles={burnupTiles(sprint, burn, status)} />
+      <div className="space-y-2">
+        <BurnTiles tiles={burnupTiles(sprint, burn, status)} />
+        {forecast && (
+          <p data-burn-forecast className="max-w-prose text-xs text-sub">
+            How the done day is projected: {forecast}
+          </p>
+        )}
+      </div>
 
       <ChartCard
         title="Burnup chart"
@@ -558,7 +568,7 @@ function BurnupSprint({
         />
       </ChartCard>
 
-      <BurnAdvanced burn={burn} pick="done" trend />
+      <BurnAdvanced burn={burn} pick="done" />
 
       {burn.source === "stories" ? (
         <SectionCard title="Daily data" icon={TrendingUp} titleSize="lg" headerClassName="pb-4">
@@ -614,6 +624,8 @@ function BurnupSprint({
 
 export function BurnupClient() {
   const { log } = useHistoryLogger("burnup");
+  // The shell holds the example; the next step says it reads your own data while it shows.
+  const [preview, setPreview] = useState(false);
 
   return (
     <ToolPageWrapper
@@ -621,6 +633,7 @@ export function BurnupClient() {
       title="Burnup Generator"
       description="Visualise completed work climbing toward total scope. Scope creep is immediately visible when the scope line rises."
       category="Metrics & Dashboards"
+      nextStep={{ preview }}
     >
       <SprintToolShell
         tool="burnup"
@@ -648,7 +661,7 @@ export function BurnupClient() {
         )}
         renderNotice={({ onStart, onClear }) => (
           <div>
-            <ExampleNotice onClear={onClear} />
+            <ExampleNotice onClear={onClear} readOnly />
             <div className="-mt-2 flex flex-wrap items-center gap-3">
               <p className="min-w-0 flex-1 text-xs text-sub">
                 Example sprint: a read-only preview. Nothing in it can be changed or saved, and your
@@ -663,6 +676,7 @@ export function BurnupClient() {
         onSettingsChanged={(sprintId, change) =>
           log(BURNUP_ACTIONS.CONFIG_UPDATED, { sprintId, ...change })
         }
+        onPreviewChange={setPreview}
       >
         {(ctx) => <BurnupSprint key={ctx.sprint.id} {...ctx} log={log} />}
       </SprintToolShell>

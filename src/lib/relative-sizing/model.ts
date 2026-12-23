@@ -150,7 +150,31 @@ export interface NewBoard {
   moveLimit?: number;
 }
 
-/** A board with every card not placed yet; titles capped, blanks and repeats of a story dropped. */
+/**
+ * Titles with a repeat left out (any case, spaces aside), and how many
+ * repeats there were: a board has one card per title.
+ */
+export function uniqueTitles(lines: readonly string[]): { titles: string[]; repeated: number } {
+  const seen = new Set<string>();
+  const titles: string[] = [];
+  let repeated = 0;
+  for (const line of lines) {
+    const key = (cleanLine(line, SIZING_LIMITS.itemTitle) ?? "").toLowerCase();
+    if (!key) continue;
+    if (seen.has(key)) repeated += 1;
+    else {
+      seen.add(key);
+      titles.push(line);
+    }
+  }
+  return { titles, repeated };
+}
+
+/**
+ * A board with every card not placed yet; titles capped, blanks and repeats
+ * of a story dropped, and a typed title met before (any case) dropped too.
+ * Backlog stories that share a title stay: they are different stories.
+ */
 export function newBoard(
   input: NewBoard,
   id: string,
@@ -158,11 +182,15 @@ export function newBoard(
   itemId: (i: number) => string
 ): SizingBoard {
   const seen = new Set<string>();
+  const titles = new Set<string>();
   const items: SizingItem[] = [];
   for (const x of input.items) {
     if (items.length >= SIZING_LIMITS.items) break;
     const title = cleanLine(x.title, SIZING_LIMITS.itemTitle);
     if (!title || (x.storyId && seen.has(x.storyId))) continue;
+    const key = title.toLowerCase();
+    if (!x.storyId && titles.has(key)) continue;
+    titles.add(key);
     if (x.storyId) seen.add(x.storyId);
     items.push({
       id: itemId(items.length),

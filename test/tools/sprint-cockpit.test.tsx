@@ -170,6 +170,8 @@ describe("with no sprint", () => {
     render(<SprintCockpit />);
     fireEvent.click(screen.getByRole("button", { name: "See an example first" }));
     expect(screen.getByRole("status")).toHaveTextContent("Example data");
+    // A read-only preview's notice doesn't invite editing.
+    expect(screen.getByRole("status")).not.toHaveTextContent(/\bedit\b/i);
     expect(screen.getByRole("heading", { level: 2, name: "Sprint 5" })).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Sprint ceremonies" })).toBeInTheDocument();
     expect(state().sprints).toEqual([]);

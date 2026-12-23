@@ -30,6 +30,16 @@ export interface RoutedPath {
   end: Vec2;
   /** Tangent vector at the end (unit length, for arrowhead rotation). */
   endTangent: Vec2;
+  /** The same at the start: the way out of the path, back the way it came. */
+  startTangent: Vec2;
+  /** The point halfway along, on the path: where its label and its bend handle go. */
+  middle: Vec2;
+  /**
+   * The unit way a connector's `bend` moves the middle: across the line
+   * between its ends, or along the axis its middle leg slides on. Null
+   * when there's nothing to bend (an elbow with one corner).
+   */
+  bendAxis: Vec2 | null;
 }
 
 /**
@@ -60,13 +70,23 @@ export function routeConnector(
   routing: ConnectorRouting,
   fromAnchor: ConnectorAnchor = "auto",
   toAnchor: ConnectorAnchor = "auto",
+  /** How far its middle is moved from where the routing puts it, along `bendAxis`. */
+  bend = 0
 ): RoutedPath {
   if (!rectIsValid(fromRect) || !rectIsValid(toRect)) {
     // Degenerate: emit an empty path. The renderer's <path d=""> is a
     // no-op in every major browser, and a zero tangent keeps any
     // downstream arrowhead math from producing NaNs.
     const zero: Vec2 = { x: 0, y: 0 };
-    return { d: "", start: zero, end: zero, endTangent: { x: 1, y: 0 } };
+    return {
+      d: "",
+      start: zero,
+      end: zero,
+      endTangent: { x: 1, y: 0 },
+      startTangent: { x: -1, y: 0 },
+      middle: zero,
+      bendAxis: null,
+    };
   }
   // R11-fix: self-loop. When fromRect === toRect (or the rects are
   // visually coincident — same center within 1 world unit), the
@@ -75,8 +95,8 @@ export function routeConnector(
   // from the right side of the rect and returning to the bottom —
   // matches Miro / draw.io conventions.
   const sameCenter =
-    Math.abs((fromRect.x + fromRect.w / 2) - (toRect.x + toRect.w / 2)) < 1 &&
-    Math.abs((fromRect.y + fromRect.h / 2) - (toRect.y + toRect.h / 2)) < 1 &&
+    Math.abs(fromRect.x + fromRect.w / 2 - (toRect.x + toRect.w / 2)) < 1 &&
+    Math.abs(fromRect.y + fromRect.h / 2 - (toRect.y + toRect.h / 2)) < 1 &&
     Math.abs(fromRect.w - toRect.w) < 1 &&
     Math.abs(fromRect.h - toRect.h) < 1;
   if (sameCenter) {
@@ -92,6 +112,9 @@ export function routeConnector(
       start: startPt,
       end: endPt,
       endTangent: { x: 0, y: -1 },
+      startTangent: { x: -1, y: 0 },
+      middle: cubicMiddle(startPt, cp1, cp2, endPt),
+      bendAxis: null,
     };
   }
   const { from, to } = resolveAnchors(fromRect, toRect, fromAnchor, toAnchor);
@@ -109,51 +132,101 @@ export function routeConnector(
   };
 
   switch (routing) {
-    case "straight": return routeStraight(start, end, tNorm);
-    case "curved":   return routeCurved(start, end, fNorm, tNorm);
+    case "straight":
+      return routeStraight(start, end, tNorm, bend);
+    case "curved":
+      return routeCurved(start, end, fNorm, tNorm, bend);
     case "orthogonal":
-    default:         return routeOrthogonal(start, end, fNorm, tNorm);
+    default:
+      return routeOrthogonal(start, end, fNorm, tNorm, bend);
   }
 }
 
-function routeStraight(a: Vec2, b: Vec2, bNorm?: Vec2): RoutedPath {
+/** Across a line from `a` to `b`: the way its bend moves it. */
+function acrossChord(a: Vec2, b: Vec2): Vec2 {
+  const along = unit({ x: b.x - a.x, y: b.y - a.y });
+  return { x: -along.y, y: along.x };
+}
+
+/** Halfway along a cubic Bezier. */
+function cubicMiddle(a: Vec2, c1: Vec2, c2: Vec2, b: Vec2): Vec2 {
+  return {
+    x: (a.x + 3 * c1.x + 3 * c2.x + b.x) / 8,
+    y: (a.y + 3 * c1.y + 3 * c2.y + b.y) / 8,
+  };
+}
+
+/** A straight line; bent, a bow through where its middle was dragged to. */
+function routeStraight(a: Vec2, b: Vec2, bNorm: Vec2, bend: number): RoutedPath {
+  const bendAxis = acrossChord(a, b);
+  const middle = {
+    x: (a.x + b.x) / 2 + bendAxis.x * bend,
+    y: (a.y + b.y) / 2 + bendAxis.y * bend,
+  };
+  if (bend !== 0) {
+    // A quadratic through `middle`, written as the cubic it is.
+    const c = { x: 2 * middle.x - (a.x + b.x) / 2, y: 2 * middle.y - (a.y + b.y) / 2 };
+    const c1 = { x: a.x + (2 / 3) * (c.x - a.x), y: a.y + (2 / 3) * (c.y - a.y) };
+    const c2 = { x: b.x + (2 / 3) * (c.x - b.x), y: b.y + (2 / 3) * (c.y - b.y) };
+    return {
+      d: `M ${a.x} ${a.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${b.x} ${b.y}`,
+      start: a,
+      end: b,
+      endTangent: unit({ x: b.x - c.x, y: b.y - c.y }),
+      startTangent: unit({ x: a.x - c.x, y: a.y - c.y }),
+      middle,
+      bendAxis,
+    };
+  }
   // Degenerate case: a ≈ b → fall back to the target's outward normal
   // (negated to point INTO the rect, the way an arrow would land).
   // Without this, unit() returns its default (1, 0) and the arrowhead
   // points right regardless of which side of the source the target sits.
   const raw = { x: b.x - a.x, y: b.y - a.y };
-  const tangent = Math.hypot(raw.x, raw.y) < 1e-6 && bNorm
-    ? { x: -bNorm.x, y: -bNorm.y }
-    : unit(raw);
+  const tangent = Math.hypot(raw.x, raw.y) < 1e-6 ? { x: -bNorm.x, y: -bNorm.y } : unit(raw);
   return {
     d: `M ${a.x} ${a.y} L ${b.x} ${b.y}`,
     start: a,
     end: b,
     endTangent: tangent,
+    startTangent: { x: -tangent.x, y: -tangent.y },
+    middle,
+    bendAxis,
   };
 }
 
-function routeCurved(a: Vec2, b: Vec2, aNorm: Vec2, bNorm: Vec2): RoutedPath {
+function routeCurved(a: Vec2, b: Vec2, aNorm: Vec2, bNorm: Vec2, bend: number): RoutedPath {
   // Pull control points proportional to the chord length so very short
   // connectors don't bend awkwardly.
   const chord = Math.hypot(b.x - a.x, b.y - a.y);
   const pull = Math.max(40, Math.min(180, chord * 0.4));
-  const c1: Vec2 = { x: a.x + aNorm.x * pull, y: a.y + aNorm.y * pull };
-  const c2: Vec2 = { x: b.x + bNorm.x * pull, y: b.y + bNorm.y * pull };
+  // Its middle moves by three quarters of what both control points do.
+  const bendAxis = acrossChord(a, b);
+  const push = (bend * 4) / 3;
+  const c1: Vec2 = {
+    x: a.x + aNorm.x * pull + bendAxis.x * push,
+    y: a.y + aNorm.y * pull + bendAxis.y * push,
+  };
+  const c2: Vec2 = {
+    x: b.x + bNorm.x * pull + bendAxis.x * push,
+    y: b.y + bNorm.y * pull + bendAxis.y * push,
+  };
   // For a quadratic/cubic Bezier the true end tangent is along
   // (end - last-control-point). When b ≈ c2 (very short connector with
   // a small pull) that vector is zero — fall back to -bNorm (pointing
   // into the target) so the arrowhead aligns with the target's facing
   // side regardless of how short the curve is.
   const tRaw = { x: b.x - c2.x, y: b.y - c2.y };
-  const tangent = Math.hypot(tRaw.x, tRaw.y) < 1e-6
-    ? { x: -bNorm.x, y: -bNorm.y }
-    : unit(tRaw);
+  const tangent = Math.hypot(tRaw.x, tRaw.y) < 1e-6 ? { x: -bNorm.x, y: -bNorm.y } : unit(tRaw);
+  const sRaw = { x: a.x - c1.x, y: a.y - c1.y };
   return {
     d: `M ${a.x} ${a.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${b.x} ${b.y}`,
     start: a,
     end: b,
     endTangent: tangent,
+    startTangent: Math.hypot(sRaw.x, sRaw.y) < 1e-6 ? { x: -aNorm.x, y: -aNorm.y } : unit(sRaw),
+    middle: cubicMiddle(a, c1, c2, b),
+    bendAxis,
   };
 }
 
@@ -162,22 +235,32 @@ function routeCurved(a: Vec2, b: Vec2, aNorm: Vec2, bNorm: Vec2): RoutedPath {
  *
  * Logic: if both anchors point horizontally (left/right) we route H→V→H;
  * if both vertically we route V→H→V; if mixed we use a single right-angle.
+ * `bend` slides the middle leg of the first two from halfway.
  */
-function routeOrthogonal(a: Vec2, b: Vec2, aNorm: Vec2, bNorm: Vec2): RoutedPath {
+function routeOrthogonal(a: Vec2, b: Vec2, aNorm: Vec2, bNorm: Vec2, bend: number): RoutedPath {
   const aHorz = aNorm.x !== 0;
   const bHorz = bNorm.x !== 0;
   let mid: Vec2;
   let segments: Vec2[];
+  let bendAxis: Vec2 | null = null;
 
   if (aHorz && bHorz) {
     // H-V-H: split the horizontal distance evenly.
-    const midX = (a.x + b.x) / 2;
-    segments = [{ x: midX, y: a.y }, { x: midX, y: b.y }];
+    const midX = (a.x + b.x) / 2 + bend;
+    bendAxis = { x: 1, y: 0 };
+    segments = [
+      { x: midX, y: a.y },
+      { x: midX, y: b.y },
+    ];
     mid = { x: midX, y: (a.y + b.y) / 2 };
   } else if (!aHorz && !bHorz) {
     // V-H-V.
-    const midY = (a.y + b.y) / 2;
-    segments = [{ x: a.x, y: midY }, { x: b.x, y: midY }];
+    const midY = (a.y + b.y) / 2 + bend;
+    bendAxis = { x: 0, y: 1 };
+    segments = [
+      { x: a.x, y: midY },
+      { x: b.x, y: midY },
+    ];
     mid = { x: (a.x + b.x) / 2, y: midY };
   } else if (aHorz) {
     // a horizontal, b vertical → single L: travel along x then y.
@@ -197,17 +280,16 @@ function routeOrthogonal(a: Vec2, b: Vec2, aNorm: Vec2, bNorm: Vec2): RoutedPath
   // back to the target's anti-normal so the arrowhead at least points
   // into the target rect rather than always pointing right.
   const tRaw = { x: last2[1].x - last2[0].x, y: last2[1].y - last2[0].y };
-  const tangent = Math.hypot(tRaw.x, tRaw.y) < 1e-6
-    ? { x: -bNorm.x, y: -bNorm.y }
-    : unit(tRaw);
+  const tangent = Math.hypot(tRaw.x, tRaw.y) < 1e-6 ? { x: -bNorm.x, y: -bNorm.y } : unit(tRaw);
+  const sRaw = { x: a.x - pts[1].x, y: a.y - pts[1].y };
   return {
     d,
     start: a,
     end: b,
     endTangent: tangent,
-    // The mid var is computed for future use (e.g. label placement) — silence
-    // the lint complaint without changing behaviour.
-    ...(mid && {}),
+    startTangent: Math.hypot(sRaw.x, sRaw.y) < 1e-6 ? { x: -aNorm.x, y: -aNorm.y } : unit(sRaw),
+    middle: mid,
+    bendAxis,
   };
 }
 

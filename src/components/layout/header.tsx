@@ -34,7 +34,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { SonificationToggle } from "@/components/shared/sonification-toggle";
 import { LlmStatusChip } from "@/components/ai/llm-status-chip";
 import { useAgentStore } from "@/lib/agent/store";
-import { AMR_PANEL_ID, platformShortcut } from "@/components/agent/mascot/panel-ids";
+import {
+  AMR_PANEL_ID,
+  AMR_VISITOR_PURPOSE,
+  platformShortcut,
+} from "@/components/agent/mascot/panel-ids";
 import { closeAmrSheet } from "@/lib/layout/amr-sheet";
 import { XpBar } from "@/components/gamification/xp-bar";
 import { useNotificationPrefsStore } from "@/lib/stores/notification-prefs-store";
@@ -60,10 +64,13 @@ import { useKudosSettingsStore } from "@/lib/stores/kudos-settings-store";
 import { cn } from "@/lib/utils";
 import { setThemePreference, useAppliedTheme, type AppliedTheme } from "@/lib/theme/theme";
 
+/** A visitor's "?" button: the "Ask Amr" of Amr's own button, and what his panel is for. */
+const VISITOR_AMR_OPENER = `Ask Amr: ${AMR_VISITOR_PURPOSE}`;
+
 /** What each theme is called, here and in Settings → Appearance. */
 const THEME_LABEL: Record<AppliedTheme, string> = {
-  light: "Comic",
-  dark: "Night",
+  light: "Light",
+  dark: "Dark",
   hc: "High contrast",
 };
 
@@ -96,6 +103,18 @@ function crumbFor(tool: ToolDefinition): string {
   const section = getSectionForTool(tool.id);
   return section && section.id !== "vip" ? section.label : tool.category;
 }
+
+/** Keep the full accessible name while the small phone button row uses a short label. */
+const PHONE_TITLES: Record<string, string> = {
+  burndown: "Burndown",
+  burnup: "Burnup",
+  book: "Book",
+  comics: "Comics",
+  "health-dashboard": "Team",
+  "planning-poker": "Poker",
+  retro: "Retro",
+  sprint: "Sprint",
+};
 
 /** The title for a non-tool address, or undefined when it has none. */
 function pageTitleFor(pathname: string | null): string | undefined {
@@ -132,7 +151,7 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
   const showXpBar = useNotificationPrefsStore((s) => s.showXpBar && s.gamificationEnabled);
   const [scrolled, setScrolled] = useState(false);
   const [mounted, setMounted] = useState(false);
-  // Theme quick-switch: comic → night → high contrast → comic. The full
+  // Theme quick-switch: light → dark → high contrast → light. The full
   // choice, including "System", is in Settings → Appearance (lib/theme).
   const theme = useAppliedTheme();
   const [isMac, setIsMac] = useState(false);
@@ -263,7 +282,11 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
                 </BreadcrumbItem>
                 <BreadcrumbSeparator className="text-sub hidden lg:block" />
                 <BreadcrumbItem className="min-w-0">
-                  <BreadcrumbPage className="text-text font-medium truncate max-w-[50vw] sm:max-w-[16rem] lg:max-w-[20rem]">
+                  <BreadcrumbPage
+                    aria-label={tool.name}
+                    data-phone-title={PHONE_TITLES[tool.id]}
+                    className="text-text font-medium truncate max-w-[50vw] sm:max-w-[16rem] lg:max-w-[20rem]"
+                  >
                     {tool.name}
                   </BreadcrumbPage>
                 </BreadcrumbItem>
@@ -303,6 +326,8 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
         onClick={onOpenSearch}
         data-no-sound="true"
         data-header-search=""
+        data-compact={pathname === "/" || undefined}
+        title="Open search"
         className={cn(
           "flex items-center gap-2",
           // Below lg: a 36×36 icon button for a mouse, 44×44 on touch. The
@@ -319,7 +344,7 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
       >
         <span className="flex items-center gap-2 min-w-0">
           <Search className="w-4 h-4 shrink-0 lg:w-3.5 lg:h-3.5" aria-hidden="true" />
-          <span className="hidden lg:inline truncate">Search tools...</span>
+          {pathname !== "/" && <span className="hidden lg:inline truncate">Search tools...</span>}
         </span>
         <kbd className="hidden lg:inline shrink-0 font-mono text-xs text-sub bg-[var(--card)] border border-border rounded px-1.5 py-0.5">
           {platformShortcut("K", mounted && isMac)}
@@ -392,12 +417,14 @@ export function Header({ onOpenSearch, onOpenSidebar }: HeaderProps) {
           onClick={(e) => openAgent({ via: e.detail === 0 ? "keyboard" : "pointer" })}
           data-no-sound="true"
           className="pointer-coarse:min-h-11 pointer-coarse:min-w-11 w-9 h-9 rounded-lg flex items-center justify-center text-sub hover:text-accent hover:bg-accent/5 transition-all duration-fast"
-          aria-label={isOwner ? "Open agent chat" : "Open help"}
+          // A visitor's opens the same panel as Amr's own "Ask Amr" button, so
+          // it says so, and what the panel is for (it opens on the tool finder).
+          aria-label={isOwner ? "Open agent chat" : VISITOR_AMR_OPENER}
           aria-expanded={agentOpen}
           // The panel is in the page only while it is open.
           aria-controls={agentOpen ? AMR_PANEL_ID : undefined}
           // Spelled like the search keycap and Amr's panel: ⌘J on Apple, Ctrl J elsewhere.
-          title={isOwner ? `Open agent (${agentKey})` : `Find a tool or get help (${agentKey})`}
+          title={isOwner ? `Open agent (${agentKey})` : `${VISITOR_AMR_OPENER} (${agentKey})`}
         >
           {isOwner ? (
             <MessageSquare className="w-4 h-4" aria-hidden="true" />

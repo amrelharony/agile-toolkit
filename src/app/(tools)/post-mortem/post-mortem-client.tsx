@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
@@ -10,6 +11,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -38,9 +40,7 @@ import {
 // Recharts loads with the survival chart, not the page.
 const TimeToPublishChart = dynamic(() => import("./charts").then((m) => m.TimeToPublishChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 interface NewPMDraft {
@@ -481,56 +481,59 @@ export function PostMortemClient() {
       )}
 
       <SectionCard title="Create a post-mortem" icon={Plus} titleSize="lg" className="mb-6">
-        <div className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2">
-              <Label htmlFor="pm-title" className="text-xs text-sub">
-                Title
-              </Label>
-              <Input
-                id="pm-title"
-                value={draft.title}
-                onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") addPostMortem();
-                }}
-                placeholder="e.g. Checkout 500 spike"
-                className="bg-surface border-border"
-              />
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <Label htmlFor="pm-title" className="text-xs text-sub">
+                  Title
+                </Label>
+                <Input
+                  id="pm-title"
+                  value={draft.title}
+                  onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") addPostMortem();
+                  }}
+                  placeholder="e.g. Checkout 500 spike"
+                  className="bg-surface border-border"
+                />
+              </div>
+              <div>
+                <Label htmlFor="pm-date" className="text-xs text-sub">
+                  Incident date
+                </Label>
+                <Input
+                  id="pm-date"
+                  type="date"
+                  value={draft.incidentDate}
+                  onChange={(e) => setDraft((d) => ({ ...d, incidentDate: e.target.value }))}
+                  className="bg-surface border-border font-data"
+                />
+              </div>
             </div>
             <div>
-              <Label htmlFor="pm-date" className="text-xs text-sub">
-                Incident date
+              <Label htmlFor="pm-desc" className="text-xs text-sub">
+                Description (optional)
               </Label>
-              <Input
-                id="pm-date"
-                type="date"
-                value={draft.incidentDate}
-                onChange={(e) => setDraft((d) => ({ ...d, incidentDate: e.target.value }))}
-                className="bg-surface border-border font-data"
+              <Textarea
+                id="pm-desc"
+                value={draft.description}
+                onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
+                placeholder="One-line context: severity, blast radius, customer impact"
+                rows={2}
+                className="bg-surface border-border resize-none text-xs"
               />
             </div>
+            <Button
+              onClick={addPostMortem}
+              className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full sm:w-auto"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" /> Create post-mortem
+            </Button>
           </div>
-          <div>
-            <Label htmlFor="pm-desc" className="text-xs text-sub">
-              Description (optional)
-            </Label>
-            <Textarea
-              id="pm-desc"
-              value={draft.description}
-              onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-              placeholder="One-line context: severity, blast radius, customer impact"
-              rows={2}
-              className="bg-surface border-border resize-none text-xs"
-            />
-          </div>
-          <Button
-            onClick={addPostMortem}
-            className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full sm:w-auto"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" /> Create post-mortem
-          </Button>
-        </div>
+        </ReadyFieldset>
       </SectionCard>
 
       {state.postmortems.length === 0 ? (

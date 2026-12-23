@@ -6,6 +6,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { STORY_TITLE_MAX } from "@/lib/handoffs/targets/backlog-story";
 import type { Validation } from "@/lib/utils/form";
 import { LAYERS, isLayer } from "./skeleton";
@@ -139,14 +140,17 @@ export function StepAddForm({ onAdd }: { onAdd: (values: StepValues) => void }) 
     validate: validateStep,
     onSave: onAdd,
   });
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel="Add step"
-      submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-    >
-      <StepFields draft={form.draft} update={form.update} errors={form.errors} />
-    </ItemForm>
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel="Add step"
+        submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+      >
+        <StepFields draft={form.draft} update={form.update} errors={form.errors} />
+      </ItemForm>
+    </ReadyFieldset>
   );
 }
 

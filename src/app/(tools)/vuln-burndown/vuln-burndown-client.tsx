@@ -11,6 +11,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -24,11 +25,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Trash2, Bug, AlertTriangle, Clock, ShieldOff } from "lucide-react";
-import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
+import { Pencil, Plus, Trash2, Bug, AlertTriangle, Clock, ShieldOff } from "lucide-react";
 import { SmartInput } from "@/components/shared/smart-input";
-import { cusum } from "@/lib/analytics/changepoint";
-import { mannKendall } from "@/lib/analytics/trend-test";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { generateVulnPrompts } from "@/lib/ai-prompts/vuln-burndown";
 import { useShallow } from "zustand/react/shallow";
@@ -42,7 +40,21 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VULN_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
-import { todayLocalISO } from "@/lib/utils/formatters";
+import { removeWithUndo, undoable } from "@/lib/utils/undoable";
+import { todayIso } from "@/lib/sprints/series";
+import {
+  SEVERITY_SLA,
+  ageDays,
+  byUrgency,
+  fixTimeText,
+  isOverdue,
+  openOverTime,
+  suggestedSla,
+  vulnSummary,
+  vulnVerdict,
+} from "@/lib/vulns/burndown";
+import { fmt, plural } from "@/lib/charts/chart-text";
+import { RiskFields, VulnEditor, foundError, vulnLabel } from "./vuln-fields";
 
 // Recharts loads with the chart, not the page; ChartCard's fixed-height box
 // reserves the space while it does.
@@ -86,13 +98,6 @@ const SEVERITY_OPTIONS: { value: Severity; label: string }[] = [
 
 const SEVERITY_COLOR: Record<Severity, string> = SEVERITY_SCALE;
 
-const SEVERITY_DEFAULT_SLA: Record<Severity, number> = {
-  critical: 7,
-  high: 30,
-  medium: 60,
-  low: 90,
-};
-
 const STATUS_OPTIONS: { value: Status; label: string }[] = [
   { value: "open", label: "Open" },
   { value: "in_progress", label: "In Progress" },
@@ -100,41 +105,8 @@ const STATUS_OPTIONS: { value: Status; label: string }[] = [
   { value: "accepted", label: "Accepted" },
 ];
 
-/* ── Helpers ────────────────────────────────────────────────────────────── */
-
-function dayDiff(fromIso: string, toIso?: string): number {
-  // Local-calendar day diff (rounded). Avoids the UTC drift bug from raw ISO
-  // parsing + setHours combos.
-  const m1 = /^(\d{4})-(\d{2})-(\d{2})/.exec(fromIso);
-  if (!m1) return 0;
-  const from = new Date(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3])).getTime();
-  let to: number;
-  if (toIso) {
-    const m2 = /^(\d{4})-(\d{2})-(\d{2})/.exec(toIso);
-    if (!m2) return 0;
-    to = new Date(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3])).getTime();
-  } else {
-    const now = new Date();
-    to = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  }
-  if (!Number.isFinite(from) || !Number.isFinite(to)) return 0;
-  return Math.max(0, Math.round((to - from) / (1000 * 60 * 60 * 24)));
-}
-
-// `resolvedAt` is deliberately PRESERVED across a resolved→open transition
-// (see `setStatus`) so a misclick doesn't destroy the original resolution
-// date. That makes `status` — not the presence of `resolvedAt` — the only
-// valid "is this closed?" test. Keying off the timestamp froze a re-opened
-// vuln's age at the old resolution date, so it never counted as an SLA
-// breach and vanished from the burn-down chart while the "Open" KPI still
-// counted it.
-function isResolved(v: Vuln): boolean {
-  return v.status === "resolved";
-}
-
-function ageDays(v: Vuln): number {
-  return dayDiff(v.openedAt, isResolved(v) ? v.resolvedAt : undefined);
-}
+/** Whole days between two "YYYY-MM-DD" days. */
+const dayGap = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000);
 
 /* ── Main client ────────────────────────────────────────────────────────── */
 
@@ -142,13 +114,20 @@ export function VulnBurndownClient() {
   const [state, setState] = useVulnBurndown();
   const { log } = useHistoryLogger("vuln-burndown");
   const chartRef = useRef<HTMLDivElement>(null);
+  const today = todayIso();
 
   // Add-form draft state (string-draft for numeric SLA).
   const [cve, setCve] = useState("");
   const [severity, setSeverity] = useState<Severity>("high");
-  const [slaDraft, setSlaDraft] = useState<string>(String(SEVERITY_DEFAULT_SLA.high));
+  const [slaDraft, setSlaDraft] = useState<string>(String(SEVERITY_SLA.high));
   const [owner, setOwner] = useState("");
   const [description, setDescription] = useState("");
+  // Blank until picked: it then follows today past midnight.
+  const [foundOn, setFoundOn] = useState("");
+  const [exploited, setExploited] = useState(false);
+  const [exposed, setExposed] = useState(false);
+  const [editing, setEditing] = useState<string | null>(null);
+  const suggested = suggestedSla(severity, { exploited, exposed });
 
   // Track explicit user edits to SLA so severity-change auto-snap doesn't
   // clobber an intentional value. The previous heuristic (compare to set of
@@ -165,21 +144,23 @@ export function VulnBurndownClient() {
 
   useEffect(() => {
     if (slaOverriddenRef.current.has(severity)) return;
-    setSlaDraft(String(SEVERITY_DEFAULT_SLA[severity]));
-  }, [severity]);
+    setSlaDraft(String(suggested));
+  }, [severity, suggested]);
 
   const addVuln = () => {
     const sla = Number(slaDraft);
-    if (!Number.isFinite(sla) || sla < 1) return;
+    if (!Number.isFinite(sla) || sla < 1 || foundError(foundOn || today, today)) return;
     const v: Vuln = {
       id: crypto.randomUUID(),
       cve: cve.trim() || undefined,
       severity,
       status: "open",
-      openedAt: todayLocalISO(),
+      openedAt: foundOn || today,
       slaTargetDays: Math.round(sla),
       owner: owner.trim() || undefined,
       description: description.trim() || undefined,
+      ...(exploited ? { exploited } : {}),
+      ...(exposed ? { exposed } : {}),
     };
     setState((s) => ({ vulns: [v, ...s.vulns] }));
     log(VULN_ACTIONS.VULN_ADDED, {
@@ -191,6 +172,9 @@ export function VulnBurndownClient() {
       description: v.description,
     });
     setCve("");
+    setFoundOn("");
+    setExploited(false);
+    setExposed(false);
     setOwner("");
     setDescription("");
   };
@@ -201,51 +185,67 @@ export function VulnBurndownClient() {
     }));
   };
 
+  /** Close a row's form and give focus back to the button that opened it. */
+  const closeEdit = (id: string) => {
+    setEditing(null);
+    document.getElementById(`vuln-edit-${id}`)?.focus();
+  };
+
+  /** Edit from the row's form: the dates, the deadline, the owner and the risk. */
+  const saveEdit = (before: Vuln, patch: Partial<Vuln>) => {
+    undoable({
+      label: `Updated “${vulnLabel(before)}”`,
+      kind: "success",
+      apply: () => update(before.id, patch),
+      revert: () => putBack(before),
+    });
+    closeEdit(before.id);
+    log(VULN_ACTIONS.VULN_UPDATED, { vulnId: before.id, fields: Object.keys(patch) });
+  };
+
+  /** The item exactly as it was; gone when it has been removed since. */
+  const putBack = (before: Vuln) =>
+    setState((s) => ({ vulns: s.vulns.map((v) => (v.id === before.id ? before : v)) }));
+
+  // Resolved is stamped with today, also the second time: a vulnerability
+  // fixed, found open again and fixed for good took until now, and keeping
+  // the first date cut that stretch out of its fix time. A misclick goes
+  // back with Undo, date and all.
   const setStatus = (id: string, status: Status) => {
     const prev = state.vulns.find((v) => v.id === id);
-    // BUG-T9-vuln-burndown-1: PRESERVE the original resolvedAt across
-    // non-resolved transitions, mirroring threat-model's preserve-on-
-    // transition-out pattern. The prior `undefined` reset wiped the
-    // original resolution date when a user clicked Open→Resolved
-    // immediately after misclicking Resolved→Open, silently corrupting
-    // the burn-down chart (item appeared to just resolve today instead
-    // of N days ago).
-    const resolvedAt =
-      status === "resolved" ? (prev?.resolvedAt ?? todayLocalISO()) : prev?.resolvedAt;
-    update(id, { status, resolvedAt });
+    if (!prev || prev.status === status) return;
+    const next = { ...prev, status, resolvedAt: status === "resolved" ? today : prev.resolvedAt };
+    undoable({
+      label: `“${vulnLabel(prev)}” is now ${STATUS_OPTIONS.find((o) => o.value === status)?.label.toLowerCase()}`,
+      kind: "success",
+      apply: () => update(id, { status, resolvedAt: next.resolvedAt }),
+      revert: () => putBack(prev),
+    });
     if (status === "resolved") {
-      const stamp = prev?.resolvedAt ?? todayLocalISO();
       log(VULN_ACTIONS.VULN_RESOLVED, {
         vulnId: id,
-        cve: prev?.cve,
-        ageDays: prev ? ageDays({ ...prev, status, resolvedAt: stamp }) : undefined,
+        cve: prev.cve,
+        ageDays: ageDays(next, today),
       });
     } else {
       log(VULN_ACTIONS.VULN_UPDATED, { vulnId: id, fields: ["status"] });
     }
   };
 
-  const remove = (id: string) => {
-    const v = state.vulns.find((x) => x.id === id);
-    setState((s) => ({ vulns: s.vulns.filter((x) => x.id !== id) }));
-    log(VULN_ACTIONS.VULN_REMOVED, { vulnId: id, cve: v?.cve });
+  // Deleted at once, with Undo: the vuln goes back exactly as it was, at its
+  // old place in the list.
+  const remove = (v: Vuln) => {
+    removeWithUndo<Vuln>({
+      label: `Deleted “${vulnLabel(v)}”`,
+      update: (fn) => setState((s) => ({ vulns: fn(s.vulns) })),
+      match: (x) => x.id === v.id,
+    });
+    log(VULN_ACTIONS.VULN_REMOVED, { vulnId: v.id, cve: v.cve });
   };
 
   /* ── Aggregations ───────────────────────────────────────────────────── */
 
-  const totalOpen = useMemo(
-    () => state.vulns.filter((v) => v.status === "open" || v.status === "in_progress").length,
-    [state.vulns]
-  );
-
-  const slaBreaches = useMemo(
-    () =>
-      state.vulns.filter((v) => {
-        if (v.status === "resolved" || v.status === "accepted") return false;
-        return ageDays(v) > v.slaTargetDays;
-      }).length,
-    [state.vulns]
-  );
+  const summary = useMemo(() => vulnSummary(state.vulns, today), [state.vulns, today]);
 
   // BUG-T9-vuln-burndown-3: separately count vulns that were ACCEPTED
   // (risk-acknowledged, no fix) but are now ≥2× past their SLA target.
@@ -254,16 +254,10 @@ export function VulnBurndownClient() {
   // window than what actually transpired.
   const acceptedStale = useMemo(
     () =>
-      state.vulns.filter((v) => v.status === "accepted" && ageDays(v) > v.slaTargetDays * 2).length,
-    [state.vulns]
+      state.vulns.filter((v) => v.status === "accepted" && ageDays(v, today) > v.slaTargetDays * 2)
+        .length,
+    [state.vulns, today]
   );
-
-  const avgResolveDays = useMemo<number | null>(() => {
-    const resolved = state.vulns.filter((v) => v.status === "resolved" && v.resolvedAt);
-    if (resolved.length === 0) return null;
-    const sum = resolved.reduce((acc, v) => acc + ageDays(v), 0);
-    return sum / resolved.length;
-  }, [state.vulns]);
 
   const criticalHigh = useMemo(
     () =>
@@ -275,72 +269,8 @@ export function VulnBurndownClient() {
     [state.vulns]
   );
 
-  /* ── Burndown chart data: open vulns over time, by severity ─────────── */
-
-  const chartData = useMemo(() => {
-    if (state.vulns.length === 0) return [];
-    // Build a sorted list of unique date keys (open-day + resolve-day for each
-    // vuln). For each date we count the vulns whose [open, resolve) interval
-    // contains it, broken down by severity.
-    const dateSet = new Set<string>();
-    for (const v of state.vulns) {
-      dateSet.add(v.openedAt);
-      if (v.resolvedAt) dateSet.add(v.resolvedAt);
-    }
-    // Always include "today" so the trailing edge of the chart reflects
-    // current state even when nothing has changed today.
-    dateSet.add(todayLocalISO());
-    const dates = Array.from(dateSet).sort();
-    return dates.map((d) => {
-      const counts: Record<Severity, number> = {
-        critical: 0,
-        high: 0,
-        medium: 0,
-        low: 0,
-      };
-      for (const v of state.vulns) {
-        if (v.status === "accepted") continue;
-        const opened = v.openedAt <= d;
-        // Gate on status, not on the preserved timestamp — a re-opened vuln
-        // still carries its old `resolvedAt` and was dropping off the chart.
-        const resolved = isResolved(v) && v.resolvedAt ? v.resolvedAt <= d : false;
-        if (opened && !resolved) counts[v.severity]++;
-      }
-      const total = counts.critical + counts.high + counts.medium + counts.low;
-      return { date: d, ...counts, total };
-    });
-  }, [state.vulns]);
-
-  /* ── Phase-15 analytics ───────────────────────────────────────────────── */
-  // Total open over time, used as the underlying series for CUSUM and the
-  // Mann-Kendall trend chip. We operate on the existing chartData ticks so
-  // the markers align 1:1 with the area chart's x-axis.
-  const openSeries = useMemo(() => chartData.map((d) => d.total), [chartData]);
-
-  const openChangepoints = useMemo<CausalAnnotationData[]>(() => {
-    if (openSeries.length < 4) return [];
-    // Drop changepoints whose chartData row is missing — using a synthetic
-    // String(cp.index) fallback puts a non-date value on a date axis, which
-    // recharts then expands the domain to fit (`ifOverflow="extendDomain"`),
-    // distorting the chart.
-    return cusum(openSeries)
-      .map((cp): CausalAnnotationData | null => {
-        const date = chartData[cp.index]?.date;
-        if (!date) return null;
-        return {
-          x: date,
-          label: `Open vulns ${cp.direction === "up" ? "↑ regime" : "↓ regime"}`,
-          detail: `CUSUM detected a sustained ${cp.direction === "up" ? "increase" : "decrease"} in open vulnerabilities at ${date}.`,
-          confidence: cp.cumulativeStat >= 6 ? "strong" : "moderate",
-        };
-      })
-      .filter((a): a is CausalAnnotationData => a !== null);
-  }, [openSeries, chartData]);
-
-  const openTrend = useMemo(
-    () => (openSeries.length >= 5 ? mannKendall(openSeries) : null),
-    [openSeries]
-  );
+  const chartData = useMemo(() => openOverTime(state.vulns, today), [state.vulns, today]);
+  const weekly = chartData.length > 1 && dayGap(chartData[0].date, chartData[1].date) > 1;
 
   // Smart-default predictor for the SLA-days-for-critical input. The
   // predictor (when registered) suggests a target based on workspace history;
@@ -349,7 +279,7 @@ export function VulnBurndownClient() {
   const slaCriticalPrediction = usePredictedDefault<number>(
     "vuln-burndown",
     "slaDaysCritical",
-    SEVERITY_DEFAULT_SLA.critical
+    SEVERITY_SLA.critical
   );
 
   const promptConfig = useMemo(
@@ -360,20 +290,19 @@ export function VulnBurndownClient() {
           cve: v.cve,
           severity: v.severity,
           status: v.status,
-          ageDays: ageDays(v),
+          ageDays: ageDays(v, today),
           slaTargetDays: v.slaTargetDays,
-          slaBreached:
-            (v.status === "open" || v.status === "in_progress") && ageDays(v) > v.slaTargetDays,
+          slaBreached: isOverdue(v, today),
+          exploited: v.exploited,
+          exposed: v.exposed,
           owner: v.owner,
           description: v.description,
         })),
-        totalOpen,
-        slaBreaches,
-        avgResolveDays,
+        summary,
         criticalHigh,
       }),
     }),
-    [state.vulns, totalOpen, slaBreaches, avgResolveDays, criticalHigh]
+    [state.vulns, summary, criticalHigh, today]
   );
 
   return (
@@ -397,6 +326,8 @@ export function VulnBurndownClient() {
               "Age (d)",
               "SLA Target (d)",
               "SLA Breached",
+              "Known exploited",
+              "Internet-facing",
               "Owner",
               "Description",
             ],
@@ -406,11 +337,11 @@ export function VulnBurndownClient() {
               v.status,
               v.openedAt,
               v.resolvedAt ?? "",
-              ageDays(v),
+              ageDays(v, today),
               v.slaTargetDays,
-              (v.status === "open" || v.status === "in_progress") && ageDays(v) > v.slaTargetDays
-                ? "YES"
-                : "no",
+              isOverdue(v, today) ? "YES" : "no",
+              v.exploited ? "YES" : "no",
+              v.exposed ? "YES" : "no",
               v.owner ?? "",
               v.description ?? "",
             ]),
@@ -420,26 +351,40 @@ export function VulnBurndownClient() {
         />
       </ActionRow>
 
+      {state.vulns.length > 0 && (
+        <p className="mb-4 text-sm font-medium text-text" data-testid="vuln-verdict">
+          {vulnVerdict(summary)}
+        </p>
+      )}
+
       <KpiGrid cols={4}>
         <StatCard
           variant="compact"
           icon={Bug}
           label="Open"
-          value={totalOpen}
+          value={summary.active}
           valueClassName="text-accent"
         />
         <StatCard
           variant="compact"
           icon={ShieldOff}
           label="SLA breaches"
-          value={slaBreaches}
-          tone={slaBreaches > 0 ? "danger" : "default"}
+          value={summary.overdue}
+          tone={summary.overdue > 0 ? "danger" : "default"}
         />
         <StatCard
           variant="compact"
           icon={Clock}
-          label="Avg time-to-resolve"
-          value={avgResolveDays !== null ? `${avgResolveDays.toFixed(1)}d` : "—"}
+          label="Half fixed within"
+          value={summary.fixTime.medianDays === null ? "—" : fmt(summary.fixTime.medianDays)}
+          unit={
+            summary.fixTime.medianDays === null
+              ? undefined
+              : summary.fixTime.medianDays === 1
+                ? "day"
+                : "days"
+          }
+          hint={fixTimeText(summary.fixTime)}
         />
         <StatCard
           variant="compact"
@@ -448,6 +393,15 @@ export function VulnBurndownClient() {
           value={criticalHigh}
           tone={criticalHigh > 0 ? "warning" : "default"}
         />
+        {summary.deadlines.due > 0 && (
+          <StatCard
+            variant="compact"
+            icon={Clock}
+            label="Deadlines kept"
+            value={`${summary.deadlines.kept} of ${summary.deadlines.due}`}
+            hint="Of the ones whose deadline has passed."
+          />
+        )}
         {/* BUG-T9-vuln-burndown-3: surface accepted-past-SLA so a
             risk acceptance doesn't quietly age past the original
             assumption (2× the SLA target days). */}
@@ -463,137 +417,153 @@ export function VulnBurndownClient() {
       </KpiGrid>
 
       <SectionCard title="Log a vulnerability" icon={Bug} className="mb-6 bg-surface border-border">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="vuln-cve" className="text-xs text-sub">
-              CVE (optional)
-            </Label>
-            <Input
-              id="vuln-cve"
-              value={cve}
-              onChange={(e) => setCve(e.target.value)}
-              placeholder="CVE-2024-12345"
-              className="bg-bg border-border font-data"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="vuln-severity" className="text-xs text-sub">
-              Severity
-            </Label>
-            <Select value={severity} onValueChange={(v) => setSeverity(v as Severity)}>
-              <SelectTrigger id="vuln-severity" className="bg-bg border-border capitalize">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SEVERITY_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="vuln-sla" className="text-xs text-sub">
-              SLA target (days)
-            </Label>
-            {severity === "critical" ? (
-              <SmartInput<number>
-                predicted={slaCriticalPrediction}
-                onAccept={(v) => {
-                  slaOverriddenRef.current.add(severity);
-                  setSlaDraft(String(v));
-                }}
-                render={({ ghost, chip, accept }) => (
-                  <>
-                    <Input
-                      id="vuln-sla"
-                      type="text"
-                      inputMode="numeric"
-                      value={slaDraft}
-                      placeholder={ghost ?? "e.g. 7"}
-                      onKeyDown={(e) => {
-                        if (e.key === "Tab" && slaDraft === "") {
-                          e.preventDefault();
-                          accept();
-                        }
-                      }}
-                      onChange={(e) => {
-                        slaOverriddenRef.current.add(severity);
-                        setSlaDraft(e.target.value);
-                      }}
-                      onBlur={() => {
-                        const n = Number(slaDraft);
-                        if (!Number.isFinite(n) || n < 1) {
-                          slaOverriddenRef.current.delete(severity);
-                          setSlaDraft(String(SEVERITY_DEFAULT_SLA[severity]));
-                        } else {
-                          setSlaDraft(String(Math.round(n)));
-                        }
-                      }}
-                      className="bg-bg border-border font-data"
-                    />
-                    {chip}
-                  </>
-                )}
-              />
-            ) : (
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="vuln-cve" className="text-xs text-sub">
+                CVE (optional)
+              </Label>
               <Input
-                id="vuln-sla"
-                type="text"
-                inputMode="numeric"
-                value={slaDraft}
-                onChange={(e) => {
-                  slaOverriddenRef.current.add(severity);
-                  setSlaDraft(e.target.value);
-                }}
-                onBlur={() => {
-                  const n = Number(slaDraft);
-                  if (!Number.isFinite(n) || n < 1) {
-                    // Reset to severity default and treat as unmodified again.
-                    slaOverriddenRef.current.delete(severity);
-                    setSlaDraft(String(SEVERITY_DEFAULT_SLA[severity]));
-                  } else {
-                    setSlaDraft(String(Math.round(n)));
-                  }
-                }}
-                placeholder="e.g. 30"
+                id="vuln-cve"
+                value={cve}
+                onChange={(e) => setCve(e.target.value)}
+                placeholder="CVE-2024-12345"
                 className="bg-bg border-border font-data"
               />
-            )}
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="vuln-owner" className="text-xs text-sub">
-              Owner (optional)
-            </Label>
-            <Input
-              id="vuln-owner"
-              value={owner}
-              onChange={(e) => setOwner(e.target.value)}
-              placeholder="Team or DRI"
-              className="bg-bg border-border"
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="vuln-severity" className="text-xs text-sub">
+                Severity
+              </Label>
+              <Select value={severity} onValueChange={(v) => setSeverity(v as Severity)}>
+                <SelectTrigger id="vuln-severity" className="bg-bg border-border capitalize">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SEVERITY_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="vuln-sla" className="text-xs text-sub">
+                SLA target (days)
+              </Label>
+              {severity === "critical" ? (
+                <SmartInput<number>
+                  predicted={slaCriticalPrediction}
+                  onAccept={(v) => {
+                    slaOverriddenRef.current.add(severity);
+                    setSlaDraft(String(v));
+                  }}
+                  render={({ ghost, chip, accept }) => (
+                    <>
+                      <Input
+                        id="vuln-sla"
+                        type="text"
+                        inputMode="numeric"
+                        value={slaDraft}
+                        placeholder={ghost ?? "e.g. 7"}
+                        onKeyDown={(e) => {
+                          if (e.key === "Tab" && slaDraft === "") {
+                            e.preventDefault();
+                            accept();
+                          }
+                        }}
+                        onChange={(e) => {
+                          slaOverriddenRef.current.add(severity);
+                          setSlaDraft(e.target.value);
+                        }}
+                        onBlur={() => {
+                          const n = Number(slaDraft);
+                          if (!Number.isFinite(n) || n < 1) {
+                            slaOverriddenRef.current.delete(severity);
+                            setSlaDraft(String(suggested));
+                          } else {
+                            setSlaDraft(String(Math.round(n)));
+                          }
+                        }}
+                        className="bg-bg border-border font-data"
+                      />
+                      {chip}
+                    </>
+                  )}
+                />
+              ) : (
+                <Input
+                  id="vuln-sla"
+                  type="text"
+                  inputMode="numeric"
+                  value={slaDraft}
+                  onChange={(e) => {
+                    slaOverriddenRef.current.add(severity);
+                    setSlaDraft(e.target.value);
+                  }}
+                  onBlur={() => {
+                    const n = Number(slaDraft);
+                    if (!Number.isFinite(n) || n < 1) {
+                      // Reset to severity default and treat as unmodified again.
+                      slaOverriddenRef.current.delete(severity);
+                      setSlaDraft(String(suggested));
+                    } else {
+                      setSlaDraft(String(Math.round(n)));
+                    }
+                  }}
+                  placeholder="e.g. 30"
+                  className="bg-bg border-border font-data"
+                />
+              )}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="vuln-owner" className="text-xs text-sub">
+                Owner (optional)
+              </Label>
+              <Input
+                id="vuln-owner"
+                value={owner}
+                onChange={(e) => setOwner(e.target.value)}
+                placeholder="Team or DRI"
+                className="bg-bg border-border"
+              />
+            </div>
+            <RiskFields
+              idPrefix="vuln"
+              today={today}
+              foundOn={foundOn || today}
+              onFoundOn={setFoundOn}
+              exploited={exploited}
+              onExploited={setExploited}
+              exposed={exposed}
+              onExposed={setExposed}
             />
+            <div className="sm:col-span-2 lg:col-span-3 space-y-1">
+              <Label htmlFor="vuln-description" className="text-xs text-sub">
+                Description (optional)
+              </Label>
+              <Textarea
+                id="vuln-description"
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Affected component, exploit details, observed impact..."
+                className="bg-bg border-border text-sm"
+              />
+            </div>
+            <div className="flex items-end">
+              <Button
+                onClick={addVuln}
+                className="gap-2 w-full bg-accent text-bg hover:bg-accent/90"
+              >
+                <Plus className="w-4 h-4" />
+                Add vuln
+              </Button>
+            </div>
           </div>
-          <div className="sm:col-span-2 lg:col-span-3 space-y-1">
-            <Label htmlFor="vuln-description" className="text-xs text-sub">
-              Description (optional)
-            </Label>
-            <Textarea
-              id="vuln-description"
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Affected component, exploit details, observed impact..."
-              className="bg-bg border-border text-sm"
-            />
-          </div>
-          <div className="flex items-end">
-            <Button onClick={addVuln} className="gap-2 w-full bg-accent text-bg hover:bg-accent/90">
-              <Plus className="w-4 h-4" />
-              Add vuln
-            </Button>
-          </div>
-        </div>
+        </ReadyFieldset>
       </SectionCard>
 
       {chartData.length > 0 && (
@@ -603,57 +573,23 @@ export function VulnBurndownClient() {
           height={300}
           chartContainerRef={chartRef}
           className="mb-6"
-          headerExtras={
-            openTrend?.significant ? (
-              <span
-                className={`text-xs font-mono uppercase tracking-wider px-1.5 py-0.5 rounded border ${
-                  // For open vulns, "down" is good (closing them out), "up" is bad.
-                  openTrend.trend === "down"
-                    ? "border-accent-green/40 text-accent-green bg-accent-green/10"
-                    : "border-warning/40 text-warning bg-warning/10"
-                }`}
-                title={`Mann-Kendall p=${openTrend.pValue.toFixed(3)}`}
-              >
-                {/* aria-label is ignored on a plain span, so the spoken
-                    version lives in sr-only text instead. */}
-                <span aria-hidden="true">{openTrend.trend === "up" ? "↗ trend" : "↘ trend"}</span>
-                <span className="sr-only">
-                  {`Open-vuln trend ${openTrend.trend} (Mann-Kendall p=${openTrend.pValue.toFixed(3)})`}
-                </span>
-              </span>
-            ) : undefined
-          }
+          summary={`${plural(summary.active, "vulnerability", "vulnerabilities")} open today; the most at once was ${Math.max(...chartData.map((d) => d.total))}, ${weekly ? "read once a week" : "day by day"}. Accepted risks are left out.`}
+          table={{
+            columns: [weekly ? "Week ending" : "Day", "Critical", "High", "Medium", "Low", "Total"],
+            rows: chartData.map((d) => [d.date, d.critical, d.high, d.medium, d.low, d.total]),
+          }}
         >
-          <OpenVulnsChart data={chartData} colors={SEVERITY_COLOR} annotations={openChangepoints} />
+          <OpenVulnsChart data={chartData} colors={SEVERITY_COLOR} />
         </ChartCard>
       )}
 
       <div className="space-y-2">
         {state.vulns
           .slice()
-          .sort((a, b) => {
-            // Open + breaching first, then by severity rank.
-            const sevRank: Record<Severity, number> = {
-              critical: 4,
-              high: 3,
-              medium: 2,
-              low: 1,
-            };
-            const aBreach =
-              (a.status === "open" || a.status === "in_progress") && ageDays(a) > a.slaTargetDays
-                ? 1
-                : 0;
-            const bBreach =
-              (b.status === "open" || b.status === "in_progress") && ageDays(b) > b.slaTargetDays
-                ? 1
-                : 0;
-            if (aBreach !== bBreach) return bBreach - aBreach;
-            return sevRank[b.severity] - sevRank[a.severity];
-          })
+          .sort(byUrgency(today))
           .map((v) => {
-            const age = ageDays(v);
-            const breaching =
-              (v.status === "open" || v.status === "in_progress") && age > v.slaTargetDays;
+            const age = ageDays(v, today);
+            const breaching = isOverdue(v, today);
             return (
               <Card key={v.id} className="bg-surface border-border">
                 <CardContent className="p-3 space-y-2">
@@ -668,6 +604,16 @@ export function VulnBurndownClient() {
                     >
                       {v.severity}
                     </Badge>
+                    {v.exploited && (
+                      <Badge variant="outline" className="border-danger/40 text-xs text-danger">
+                        Exploited
+                      </Badge>
+                    )}
+                    {v.exposed && (
+                      <Badge variant="outline" className="text-xs text-sub">
+                        Internet-facing
+                      </Badge>
+                    )}
                     {v.cve && <span className="font-data text-xs text-text">{v.cve}</span>}
                     <span
                       className={"font-data text-xs " + (breaching ? "text-danger" : "text-sub")}
@@ -681,7 +627,7 @@ export function VulnBurndownClient() {
                       <Select value={v.status} onValueChange={(s) => setStatus(v.id, s as Status)}>
                         <SelectTrigger
                           className="h-8 w-36 bg-bg border-border text-xs capitalize"
-                          aria-label={`Status for ${v.cve ?? "vuln"}`}
+                          aria-label={`Status for ${vulnLabel(v)}`}
                         >
                           <SelectValue />
                         </SelectTrigger>
@@ -696,9 +642,20 @@ export function VulnBurndownClient() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => remove(v.id)}
+                        id={`vuln-edit-${v.id}`}
+                        onClick={() => setEditing(editing === v.id ? null : v.id)}
+                        aria-expanded={editing === v.id}
+                        aria-label={`Edit ${vulnLabel(v)}`}
+                        className="text-sub hover:text-text min-touch-coarse"
+                      >
+                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => remove(v)}
                         className="text-sub hover:text-danger min-touch-coarse"
-                        aria-label={`Remove vuln ${v.cve ?? ""}`.trim()}
+                        aria-label={`Remove ${vulnLabel(v)}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>
@@ -708,6 +665,14 @@ export function VulnBurndownClient() {
                     <div className="text-xs text-sub whitespace-pre-wrap break-words">
                       {v.description}
                     </div>
+                  )}
+                  {editing === v.id && (
+                    <VulnEditor
+                      vuln={v}
+                      today={today}
+                      onSave={(patch) => saveEdit(v, patch)}
+                      onCancel={() => closeEdit(v.id)}
+                    />
                   )}
                 </CardContent>
               </Card>

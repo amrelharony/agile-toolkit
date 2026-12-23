@@ -13,6 +13,7 @@ import {
   MIN_SCORE,
   averageScore,
   isFinishedSprint,
+  scoredCount,
   sprintScores,
   type CompareInput,
   type SprintScores,
@@ -23,6 +24,15 @@ export { isFinishedSprint };
 
 export const DIMENSIONS = SPRINT_RATING_DIMENSIONS;
 export type Dimension = SprintRatingDimension;
+
+/**
+ * "5/6": how many of the six dimensions a sprint's average covers. Shown
+ * beside every average, since an average over fewer dimensions can lead
+ * only because a weak one has no score.
+ */
+export function coverage(scores: SprintScores): string {
+  return `${scoredCount(scores)}/${DIMENSIONS.length}`;
+}
 
 /** Series colours, by position in the comparison: theme tokens. */
 export const SERIES_COLORS = CHART_COLORS.slice(0, 5);

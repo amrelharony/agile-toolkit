@@ -107,7 +107,30 @@ describe("share links", () => {
 
   it("puts the format, the cards and Votes each in the link", () => {
     const b = customBoard();
-    expect(buildShareState(b)).toEqual({ format: pulse, cards: b.cards, votesPerPerson: 5 });
+    // Each card as the link's page shows it (test/share/share-state.test.ts).
+    expect(buildShareState(b)).toEqual({
+      format: pulse,
+      cards: [
+        {
+          id: "w1",
+          columnKey: "wins",
+          text: "Card w1",
+          votes: 4,
+          groupedWith: null,
+          isActionItem: false,
+        },
+        {
+          id: "i1",
+          columnKey: "ideas",
+          text: "Card i1",
+          votes: 2,
+          groupedWith: null,
+          isActionItem: true,
+          assignee: "Sam",
+        },
+      ],
+      votesPerPerson: 5,
+    });
     // A board from before the setting says 3.
     expect(buildShareState(blankRetroBoard(retroFormats[0])).votesPerPerson).toBe(3);
   });

@@ -243,8 +243,39 @@ describe("writing an accepted estimate back", () => {
       scaleType: "fibonacci",
     });
     expect(result.written).toBe(false);
+    // So the page can say why: the card is gone.
+    expect(result.reason).toBe("source-gone");
     expect(result.item).not.toBeNull();
     expect(log()!.estimates).toHaveLength(1);
     expect(log()!.queue).toEqual([]);
+  });
+
+  it("names another tool, not a deleted source, for an item it can't write back", () => {
+    // An agent can queue from any tool (workspace.poker_estimation_log); the
+    // Kanban card may well still be there.
+    pokerQueueRoute.send({ title: "Export CSV", sourceRef: { tool: "kanban", id: "k1" } });
+    const [story] = takeQueuedStories();
+    const result = writeBackPokerEstimate({
+      sessionStoryId: story.id,
+      value: "5",
+      scaleType: "fibonacci",
+    });
+    expect(result).toMatchObject({ written: false, reason: "other-tool" });
+    expect(result.item?.sourceRef).toEqual({ tool: "kanban", id: "k1" });
+    expect(log()!.estimates.map((e) => e.finalEstimate)).toEqual(["5"]);
+    expect(log()!.queue).toEqual([]);
+  });
+
+  it("takes any value onto a card, a size included, and names no reason", () => {
+    queueCard("c1", "Search products");
+    const [story] = takeQueuedStories();
+    const result = writeBackPokerEstimate({
+      sessionStoryId: story.id,
+      value: "M",
+      scaleType: "tshirt",
+    });
+    expect(result).toMatchObject({ written: true });
+    expect(result.reason).toBeUndefined();
+    expect(card("c1")?.estimate).toBe("M");
   });
 });

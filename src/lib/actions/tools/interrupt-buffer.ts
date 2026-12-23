@@ -34,6 +34,7 @@ import {
   type InterruptItem,
   type Sprint,
 } from "@/lib/stores/workspace-types";
+import { bufferRecord } from "@/lib/sprints/buffer-use";
 import { pickDefaultSprint } from "@/lib/sprints/series";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
@@ -106,9 +107,10 @@ async function listState(store: BufferStore, sprintId?: string) {
       ? { id: sprint.id, name: sprint.name, status: sprint.status, buffer: bufferLabel(sprint) }
       : null,
     status,
-    emergencyProcedure: status?.over ? EMERGENCY_STEPS : null,
+    emergencyProcedure: status?.spent ? EMERGENCY_STEPS : null,
     interrupts: sprint ? sprintInterrupts(items, sprint.id) : [],
     unassigned: items.filter((i) => !i.sprintId).length,
+    record: bufferRecord(sprints, items),
     history: bufferHistory(sprints, items).map((r) => ({
       sprintId: r.sprint.id,
       name: r.sprint.name,
@@ -127,7 +129,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Read a sprint's interrupt buffer as the page shows it. Returns {sprint: {id, name, status, buffer (label)} | null, status: {bufferPoints | null, usedPoints, leftPoints | null, usedShare | null, state: none|ok|watch|over, over, total, open, resolved, emergencies, unsized, byKind, summary} | null, emergencyProcedure: {id, title, detail}[] | null (when over), interrupts: InterruptItem[] (newest first; one sent from another tool carries sourceRef {tool, id}, e.g. tool 'bug-triage' with the bug's id for a bug fixed now), unassigned (logged with no sprint), history: {sprintId, name, bufferPoints, usedPoints, total, state}[]}. Every interrupt in the sprint uses the buffer, open or resolved.",
+    "Read a sprint's interrupt buffer as the page shows it. Returns {sprint: {id, name, status, buffer (label)} | null, status: {bufferPoints | null, usedPoints, leftPoints | null, usedShare | null, state: none|ok|watch|over, over (more than the buffer), spent (used to its last point or past it), total, open, resolved, emergencies, unsized, byKind, summary} | null, emergencyProcedure: {id, title, detail}[] | null (when spent), interrupts: InterruptItem[] (newest first; one sent from another tool carries sourceRef {tool, id}, e.g. tool 'bug-triage' with the bug's id for a bug fixed now), unassigned (logged with no sprint), record: {sprints, average: {points, held}, safer: {points, held} | null} | null (what the latest finished sprints needed; held: in how many of them a buffer that size would have been enough; safer: the size that held in about 4 of 5), history: {sprintId, name, bufferPoints, usedPoints, total, state}[]}. Every interrupt in the sprint uses the buffer, open or resolved.",
   paramsSchema: z.object({ sprintId: SprintIdParam }),
   handler: async ({ sprintId }) => listState(browserStore, sprintId),
   mcpHandler: async ({ sprintId }, ctx) => listState(serverStore(ctx.userId), sprintId),
@@ -212,7 +214,9 @@ async function logInterrupt(store: BufferStore, p: z.infer<typeof LogParams>) {
     id: item.id,
     kind: item.kind,
     sprintId: item.sprintId ?? null,
-    status: status ? { state: status.state, over: status.over, summary: status.summary } : null,
+    status: status
+      ? { state: status.state, over: status.over, spent: status.spent, summary: status.summary }
+      : null,
   };
 }
 
@@ -223,7 +227,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Log unplanned work that landed in a sprint (default: the active one). kind defaults to a keyword reading of the title. Returns {logged: true, id, kind, sprintId, status: {state, over, summary} | null}; when status.over, the buffer is spent: suggest the Emergency Procedure (list_state).",
+    "Log unplanned work that landed in a sprint (default: the active one). kind defaults to a keyword reading of the title. Returns {logged: true, id, kind, sprintId, status: {state, over, spent, summary} | null}; when status.spent, the buffer is used up: suggest the Emergency Procedure (list_state).",
   paramsSchema: LogParams,
   handler: async (p) => logInterrupt(browserStore, p),
   mcpHandler: async (p, ctx) => logInterrupt(serverStore(ctx.userId), p),

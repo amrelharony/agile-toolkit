@@ -49,6 +49,7 @@ const EXPECTED_ACTIONS = [
   "tool.llm_eval_tracker.record_eval",
   "tool.llm_eval_tracker.compute_trend",
   "tool.llm_eval_tracker.compare_models",
+  "tool.llm_eval_tracker.compare_versions",
 ] as const;
 
 function ctx() {
@@ -591,5 +592,98 @@ describe("tool.llm_eval_tracker.compare_models — leaderboard", () => {
     expect(result.models).toHaveLength(1);
     expect(result.models[0].sampleSize).toBe(2); // e2 + e3, NOT e1
     expect(result.models[0].avgScore).toBeCloseTo(0.85, 5); // (0.8 + 0.9) / 2
+  });
+});
+
+describe("tool.llm_eval_tracker: how sure it is", () => {
+  beforeEach(() => useWorkspaceStore.setState({ llmEvals: [] }));
+
+  const call = (name: string, params: Record<string, unknown>) =>
+    registry.get(`tool.llm_eval_tracker.${name}`)!.handler(params, ctx());
+
+  it("records the number of cases and compares the two latest versions", async () => {
+    for (const [promptVersion, score, day] of [
+      ["v1", 0.8, 3],
+      ["v2", 0.84, 2],
+      ["v3", 0.97, 1],
+    ] as const) {
+      await call("record_eval", {
+        model: "gpt-5",
+        dataset: "faq",
+        score,
+        cases: 50,
+        promptVersion,
+        recordedAt: daysAgo(day),
+      });
+    }
+    const latest = await call("compare_versions", { dataset: "faq" });
+    expect(latest).toMatchObject({
+      versions: [
+        { promptVersion: "v3", cases: 50 },
+        { promptVersion: "v2" },
+        { promptVersion: "v1" },
+      ],
+      comparison: { version: "v3 · gpt-5", against: "v2 · gpt-5", clear: true, basis: "cases" },
+    });
+    const named = (await call("compare_versions", {
+      dataset: "faq",
+      version: "v2",
+      against: "v1",
+    })) as { verdict: string };
+    expect(named.verdict).toMatch(/^Too close to call\. v2 · gpt-5 scores 84\.0%/);
+    // Named only on one side: the latest other version.
+    expect(await call("compare_versions", { dataset: "faq", against: "v3" })).toMatchObject({
+      comparison: { version: "v2 · gpt-5", against: "v3 · gpt-5" },
+    });
+    expect(await call("compare_versions", { dataset: "none" })).toEqual({
+      versions: [],
+      comparison: null,
+      verdict: null,
+    });
+  });
+
+  it("compute_trend compares like with like when a model runs two datasets", async () => {
+    // An easy set first, then a hard one, each holding steady.
+    const evals = [0.9, 0.9, 0.5, 0.5].map((score, i) => ({
+      model: "gpt-5",
+      dataset: i < 2 ? "easy" : "hard",
+      score,
+      recordedAt: daysAgo(10 - i),
+    }));
+    expect(await call("compute_trend", { evals, windowDays: 30 })).toEqual({
+      byModel: { "gpt-5": { trend: "flat", changePct: 0, clear: false, sampleSize: 4 } },
+    });
+  });
+
+  it("compute_trend says when a change can be noise", async () => {
+    const trend = async (scores: number[]) => {
+      const evals = scores.map((score, i) => ({
+        model: "m",
+        dataset: "d",
+        score,
+        recordedAt: daysAgo(20 - i),
+      }));
+      const r = (await call("compute_trend", { evals, windowDays: 30 })) as {
+        byModel: Record<string, { trend: string; clear: boolean }>;
+      };
+      return r.byModel.m;
+    };
+    expect(await trend([0.8, 0.7])).toMatchObject({ trend: "down", clear: false });
+    expect(await trend([0.8, 0.9, 0.85, 0.75, 0.85, 0.8])).toMatchObject({ clear: false });
+    expect(await trend([0.9, 0.91, 0.9, 0.7, 0.71, 0.7])).toMatchObject({
+      trend: "down",
+      clear: true,
+    });
+  });
+
+  it("list_state carries the page's regressions", async () => {
+    useWorkspaceStore.setState({
+      llmEvals: [0.9, 0.91, 0.9, 0.6, 0.61, 0.6].map((score, i) =>
+        seed({ id: `e${i}`, score, promptVersion: "v1", recordedAt: daysAgo(10 - i) })
+      ),
+    });
+    expect(await call("list_state", {})).toMatchObject({
+      regressions: [{ group: "v1|faithfulness-v2", baselineN: 3, recentN: 3 }],
+    });
   });
 });

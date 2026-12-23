@@ -231,6 +231,8 @@ export function HealthDashboardClient() {
       description="Six team KPIs from your sprints, health checks, impediments, standups and boards, against your own thresholds."
       category="Metrics & Dashboards"
       showInsights={false}
+      // The next step reads the workspace, never the example: it says so while one shows.
+      nextStep={{ preview }}
     >
       {preview && (
         <div>

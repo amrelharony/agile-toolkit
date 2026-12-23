@@ -2,6 +2,7 @@
 
 import { Camera, Save, Timer } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -88,41 +89,48 @@ export function CountsForm({
     onSave,
   });
   const { draft, update, errors } = form;
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm form={form} submitLabel="Save counts" submitIcon={<Save aria-hidden="true" />}>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {TEST_LAYERS.map((l) => (
-          <Field
-            key={l}
-            label={`${TEST_LAYER_LABEL[l]} tests`}
-            hint={LAYER_HINT[l]}
-            error={errors[l]}
-            required
-          >
-            {(props) => (
-              <Input
-                {...props}
-                inputMode="numeric"
-                value={draft[l]}
-                onChange={(e) => update({ [l]: e.target.value } as Partial<CountsDraft>)}
-                className="font-data"
-              />
-            )}
-          </Field>
-        ))}
-      </div>
-      <Field label="Description (optional)" hint="Repo, framework notes" error={errors.description}>
-        {(props) => (
-          <Textarea
-            {...props}
-            rows={2}
-            value={draft.description}
-            onChange={(e) => update({ description: e.target.value })}
-            className="text-sm"
-          />
-        )}
-      </Field>
-    </ItemForm>
+    <ReadyFieldset>
+      <ItemForm form={form} submitLabel="Save counts" submitIcon={<Save aria-hidden="true" />}>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {TEST_LAYERS.map((l) => (
+            <Field
+              key={l}
+              label={`${TEST_LAYER_LABEL[l]} tests`}
+              hint={LAYER_HINT[l]}
+              error={errors[l]}
+              required
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  inputMode="numeric"
+                  value={draft[l]}
+                  onChange={(e) => update({ [l]: e.target.value } as Partial<CountsDraft>)}
+                  className="font-data"
+                />
+              )}
+            </Field>
+          ))}
+        </div>
+        <Field
+          label="Description (optional)"
+          hint="Repo, framework notes"
+          error={errors.description}
+        >
+          {(props) => (
+            <Textarea
+              {...props}
+              rows={2}
+              value={draft.description}
+              onChange={(e) => update({ description: e.target.value })}
+              className="text-sm"
+            />
+          )}
+        </Field>
+      </ItemForm>
+    </ReadyFieldset>
   );
 }
 

@@ -8,16 +8,31 @@ import { describe, expect, it } from "vitest";
 import { SECTIONS } from "@/lib/constants/sections";
 import { SECTION_ART, SECTION_TONE } from "@/lib/ink/drawings/sections";
 import { PAGE_ART } from "@/lib/ink/drawings/pages";
-import { MARKS } from "@/lib/ink/drawings/marks";
+import { CHART_AXES, CHART_LINE, LOADING_BOARD, MARKS } from "@/lib/ink/drawings/marks";
 import { STEP_RUNNING } from "@/lib/ink/drawings/step-running";
 import { HOME_HERO } from "@/lib/ink/drawings/scenes/home-hero";
+import { JOB_ART } from "@/lib/ink/drawings/jobs";
+import { JOBS } from "@/lib/constants/jobs";
+import { getSectionForTool } from "@/lib/constants/sections";
 import { NOT_FOUND_SCENE } from "@/lib/ink/drawings/scenes/not-found";
 import { ERROR_SCENE } from "@/lib/ink/drawings/scenes/error";
-import { INK_TONES, type InkDrawing } from "@/lib/ink/types";
+import { INK_PARTS, INK_TONES, type InkDrawing } from "@/lib/ink/types";
 
 const SPOTS: InkDrawing[] = [...Object.values(SECTION_ART), ...Object.values(PAGE_ART)];
-const SCENES: InkDrawing[] = [HOME_HERO, NOT_FOUND_SCENE, ERROR_SCENE];
-const ALL: InkDrawing[] = [...SPOTS, ...SCENES, ...Object.values(MARKS), STEP_RUNNING];
+const SCENES: InkDrawing[] = [NOT_FOUND_SCENE, ERROR_SCENE];
+const HERO: InkDrawing[] = HOME_HERO.layers.map((l) => l.drawing);
+const JOB_SCENES: InkDrawing[] = Object.values(JOB_ART);
+const ALL: InkDrawing[] = [
+  ...SPOTS,
+  ...SCENES,
+  ...HERO,
+  ...JOB_SCENES,
+  ...Object.values(MARKS),
+  CHART_AXES,
+  CHART_LINE,
+  LOADING_BOARD,
+  STEP_RUNNING,
+];
 
 const PATH = /^M[\d.\s,MLHVQTCSAZmlhvqtcsaz-]+$/;
 const bytes = (d: InkDrawing) =>
@@ -46,6 +61,7 @@ describe("ink drawings", () => {
         for (const tone of [s.tone, s.fill]) {
           if (tone) expect(INK_TONES).toContain(tone);
         }
+        if (s.part) expect(INK_PARTS).toContain(s.part);
       }
       for (const w of d.washes ?? []) expect(INK_TONES).toContain(w.tone);
       expect(JSON.stringify(d)).not.toMatch(/#[0-9a-f]{3,8}\b/i);
@@ -69,6 +85,30 @@ describe("ink drawings", () => {
     for (const d of SCENES) {
       expect(d.viewBox, d.name).toBe("0 0 320 200");
       expect(bytes(d), d.name).toBeLessThanOrEqual(8 * 1024);
+    }
+  });
+
+  it("keeps the hero's layers on one frame, under 8 KB of path data together", () => {
+    for (const d of HERO) expect(d.viewBox, d.name).toBe(HOME_HERO.viewBox);
+    expect(HERO.reduce((n, d) => n + bytes(d), 0)).toBeLessThanOrEqual(8 * 1024);
+    // Back to front, so near things pass in front of far ones.
+    const depths = HOME_HERO.layers.map((l) => l.depth);
+    expect(depths).toEqual([...depths].sort((a, b) => a - b));
+  });
+
+  it("gives every job a small scene in its tool's section wash, with a part that moves", () => {
+    expect(Object.keys(JOB_ART).sort()).toEqual(JOBS.map((j) => j.id).sort());
+    for (const job of JOBS) {
+      const d = JOB_ART[job.id];
+      expect(d.viewBox, job.id).toBe("0 0 160 96");
+      expect(bytes(d), job.id).toBeLessThanOrEqual(2048);
+      expect(d.washes![0].tone, job.id).toBe(
+        SECTION_TONE[getSectionForTool(job.primaryToolId)!.id]
+      );
+      expect(
+        d.strokes.some((s) => s.part),
+        job.id
+      ).toBe(true);
     }
   });
 });

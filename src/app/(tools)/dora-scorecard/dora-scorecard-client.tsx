@@ -52,14 +52,21 @@ import {
   DORA_BAND_ORDER,
   DORA_METRICS,
   DORA_METRIC_LABEL,
+  NOT_MEASURED,
   bandRanges,
   bandsCitation,
-  doraBand,
   formatMetric,
   type DoraBand,
   type DoraMetric,
 } from "@/lib/dora/bands";
-import { DORA_DOC_ID, latestSample, sortSamples, usableSamples } from "@/lib/dora/samples";
+import {
+  DORA_DOC_ID,
+  latestSample,
+  measuredValue,
+  sampleBands,
+  sortSamples,
+  usableSamples,
+} from "@/lib/dora/samples";
 import { INCIDENT_DOC_ID, deriveDoraSample } from "@/lib/dora/derive";
 import { doraVerdict } from "@/lib/dora/verdict";
 import { metricTrendText, type DoraTrendRow } from "./chart-text";
@@ -115,13 +122,29 @@ const writeStore: SampleUpdate = (fn) => {
   upsertDoraScorecard({ ...(cur ?? {}), id: DORA_DOC_ID, samples: fn(list) });
 };
 
-const trendRow = (s: DoraSample): DoraTrendRow => ({
-  quarter: s.quarter,
-  deployFreqPerWeek: s.deployFreqPerWeek,
-  leadTimeHours: s.leadTimeHours,
-  changeFailRatePct: s.changeFailRate * 100,
-  mttrHours: s.mttrHours,
-});
+/**
+ * A sample's metric as the CSV writes it: the number, the change failure
+ * rate as a percentage (as the form takes it and the page and the Markdown
+ * show it; it is stored 0..1, and the old CSV wrote that fraction under a
+ * header with no unit), or "not measured".
+ */
+function csvCell(s: DoraSample, m: DoraMetric): number | string {
+  const v = measuredValue(s, m);
+  if (v === null) return NOT_MEASURED;
+  return m === "changeFailRate" ? Math.round(v * 100 * 100) / 100 : v;
+}
+
+/** A quarter's numbers as the charts plot them: a metric not measured is a gap, never a 0. */
+const trendRow = (s: DoraSample): DoraTrendRow => {
+  const rate = measuredValue(s, "changeFailRate");
+  return {
+    quarter: s.quarter,
+    deployFreqPerWeek: measuredValue(s, "deployFreqPerWeek"),
+    leadTimeHours: measuredValue(s, "leadTimeHours"),
+    changeFailRatePct: rate === null ? null : rate * 100,
+    mttrHours: measuredValue(s, "mttrHours"),
+  };
+};
 
 /**
  * DORA Scorecard: one sample per quarter of the four DORA metrics, banded
@@ -166,6 +189,7 @@ export function DoraScorecardClient() {
   const sorted = useMemo(() => sortSamples(samples), [samples]);
   const newestFirst = useMemo(() => [...sorted].reverse(), [sorted]);
   const latest = latestSample(samples);
+  const latestBands = latest ? sampleBands(latest) : null;
   const verdict = doraVerdict(samples);
   const rows = useMemo(
     () => sorted.filter((s) => quarterIndex(s.quarter) !== 0).map(trendRow),
@@ -326,7 +350,7 @@ export function DoraScorecardClient() {
       <ToolPageWrapper
         toolId={TOOL_ID}
         title="DORA Scorecard"
-        description="The four DORA metrics quarter by quarter, banded by the 2023 State of DevOps Report."
+        description="The DORA metrics quarter by quarter, with the four classic ones banded by the 2023 State of DevOps Report."
         category="Engineering Excellence"
       >
         <p
@@ -343,8 +367,9 @@ export function DoraScorecardClient() {
     <ToolPageWrapper
       toolId={TOOL_ID}
       title="DORA Scorecard"
-      description="The four DORA metrics quarter by quarter, typed or filled from your releases, boards and incidents, banded by the 2023 State of DevOps Report."
+      description="The DORA metrics quarter by quarter, typed or filled from your releases, boards and incidents, with the four classic ones banded by the 2023 State of DevOps Report."
       category="Engineering Excellence"
+      nextStep={{ preview: preview || storedExamples }}
     >
       {(preview || storedExamples) && (
         <div>
@@ -369,17 +394,16 @@ export function DoraScorecardClient() {
               "Quarter",
               "Deploys a week",
               "Lead time (h)",
-              "Change failure rate",
+              "Change failure rate (%)",
               "Time to restore (h)",
+              "Deployment rework rate (%)",
               "Source",
               "Description",
             ],
             rows: sorted.map((s) => [
               s.quarter,
-              s.deployFreqPerWeek,
-              s.leadTimeHours,
-              s.changeFailRate,
-              s.mttrHours,
+              ...DORA_METRICS.map((m) => csvCell(s, m)),
+              s.reworkRate == null ? "" : Math.round(s.reworkRate * 100 * 100) / 100,
               s.source ?? "manual",
               s.description ?? "",
             ]),
@@ -395,14 +419,14 @@ export function DoraScorecardClient() {
           </p>
           <KpiGrid cols={4} gap="lg">
             {DORA_METRICS.map((m) => {
-              const band = doraBand(m, latest[m]);
+              const band = latestBands?.[m] ?? null;
               return (
                 <StatCard
                   key={m}
                   variant="compact"
                   icon={ICON[m]}
                   label={DORA_METRIC_LABEL[m]}
-                  value={formatMetric(m, latest[m])}
+                  value={formatMetric(m, measuredValue(latest, m))}
                   hint={band ? `${band} · ${latest.quarter}` : latest.quarter}
                   tone={band ? TONE[band] : "default"}
                 />

@@ -1,32 +1,68 @@
 "use client";
 
-import { useCallback, useEffect, type RefObject } from "react";
-import { fileToImage, imageToObject, extractImageFiles } from "@/lib/whiteboard/image-import";
+import { useCallback, useEffect } from "react";
+import { rectUnion, type Rect, type Vec2 } from "@/lib/geometry/bbox";
+import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import {
+  extractImageFiles,
+  fileToImage,
+  imageToObject,
+  layOutImages,
+  storageHasRoom,
+  type ImageImportResult,
+} from "@/lib/whiteboard/image-import";
 import { pdfToImages, pdfPagesToObjects } from "@/lib/whiteboard/pdf-import";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import { withAuthor } from "@/lib/whiteboard/object-author";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { dismissBoardNote, getBoardNote, sayBoardNote } from "../lib/board-note";
+import { safeRectToWorld } from "../lib/board-safe-rect";
 import { canvasAuthor } from "../lib/canvas-author";
 import { stampNewObjects } from "../lib/create-object";
+import { useCanvasStore } from "../use-canvas-store";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
-// Cumulative image-import quota. Each image is bounded individually
-// (IMAGE_MAX_BYTES ≈ 2.5 MB binary → ~3.4 MB encoded), but a drop of 5
-// max-size images would still exceed the 5 MB localStorage quota when
-// serialised together. Stop accepting images once we'd push the board
-// past a conservative 3.5 MB budget (matching the per-image cap).
-const CUMULATIVE_BUDGET = 3.5 * 1024 * 1024;
+/** What holds other objects: a picture goes on one, not clear of it. */
+const CONTAINERS: ReadonlySet<string> = new Set(["frame", "kanban"]);
+
+/** Room left in storage for the words written after the pictures, in characters. */
+const SPARE_CHARS = 60_000;
+
+/** The board's highest z now: it may have changed while a file was read. */
+function topZOf(boardId: string): number {
+  let top = 0;
+  for (const o of useWorkspaceStore.getState().whiteboardObjects ?? []) {
+    if (o.boardId === boardId && o.z > top) top = o.z;
+  }
+  return top;
+}
+
+/** What the board says of the pictures it couldn't add (null: it added them all). */
+export function pictureNote(asked: number, added: number, full: boolean): string | null {
+  if (added >= asked) return null;
+  if (full) {
+    return added === 0
+      ? "Storage is full: remove pictures first"
+      : `Storage is full: ${added} of ${asked} pictures added`;
+  }
+  if (asked === 1) return "This browser can't open that picture";
+  return added === 0
+    ? "This browser can't open those pictures"
+    : `${asked - added} of ${asked} pictures couldn't be opened`;
+}
 
 /**
  * Image + PDF import callbacks, plus the window-level paste listener.
  *
- * - `importImagesAt(files, worldOrigin)` — drops each image as a
- *   `WhiteboardImage`, stacking 24 px apart. Cumulative quota check
- *   stops the import at ~3.5 MB of encoded data so a multi-image drop
- *   doesn't blow the localStorage budget.
+ * - `importImagesAt(files, at?)` — adds each as a
+ *   `WhiteboardImage`, made small enough to keep and to send (a camera's
+ *   photo is; lib/whiteboard/image-import), side by side and all in view,
+ *   around `at` or else clear of what's on the board.
+ *   What can't be opened, or finds the storage full, is said in a note.
  *
  * - `importPdfAt(files, worldOrigin)` — rasterises pages of the FIRST
  *   PDF only (multi-PDF drops are rare and blocking). Pages land
@@ -48,7 +84,6 @@ const CUMULATIVE_BUDGET = 3.5 * 1024 * 1024;
  */
 export function useCanvasImports(params: {
   boardId: string;
-  objects: readonly WhiteboardObject[];
   upsertMany: (objs: WhiteboardObject[]) => void;
   setSelection: (ids: string[]) => void;
   pushSnapshot: () => void;
@@ -57,18 +92,11 @@ export function useCanvasImports(params: {
   readOnly: boolean;
   editingObjectId: string | null;
   chatComposerScreen: { x: number; y: number } | null;
-  clientToWorld: (clientX: number, clientY: number) => { x: number; y: number };
-  viewportRectRef: RefObject<DOMRect | null>;
-  /**
-   * Lets go of a parked text box (useFreshEdits settleParked) before
-   * images land, so a blank one goes with its own step rather than in
-   * one after theirs.
-   */
-  settleParked?: () => void;
+  /** The part of the view nothing covers (lib/board-safe-rect). */
+  getSafeRect: () => Rect;
 }) {
   const {
     boardId,
-    objects,
     upsertMany,
     setSelection,
     pushSnapshot,
@@ -77,82 +105,65 @@ export function useCanvasImports(params: {
     readOnly,
     editingObjectId,
     chatComposerScreen,
-    clientToWorld,
-    viewportRectRef,
-    settleParked,
+    getSafeRect,
   } = params;
 
   const importImagesAt = useCallback(
-    async (files: File[], worldOrigin: { x: number; y: number }) => {
+    async (files: readonly File[], at?: Vec2) => {
       if (readOnly) return;
       if (files.length === 0) return;
-      settleParked?.();
-      pushSnapshot();
-      const updates: WhiteboardObject[] = [];
-      let topZ = 0;
-      for (const o of objects) if (o.z > topZ) topZ = o.z;
-      let cumulativeBytes = 0;
-      let firstSkippedIdx = -1;
-      for (let i = 0; i < files.length; i++) {
-        const f = files[i];
+      const adding = `Adding ${files.length} pictures…`;
+      // One is there in a moment; several take a phone a few seconds.
+      if (files.length > 1) sayBoardNote(adding);
+      const images: ImageImportResult[] = [];
+      let chars = SPARE_CHARS;
+      let full = false;
+      for (const f of files) {
         const result = await fileToImage(f, f.name);
-        if (!result.ok) {
-          // eslint-disable-next-line no-console
-          console.warn("[canvas] image import failed:", result.err);
-          continue;
-        }
-        const encoded = result.image.src.length;
-        if (cumulativeBytes + encoded > CUMULATIVE_BUDGET) {
-          if (firstSkippedIdx === -1) firstSkippedIdx = i;
-          continue;
-        }
-        cumulativeBytes += encoded;
-        const obj = imageToObject(result.image, {
-          x: worldOrigin.x + i * 24,
-          y: worldOrigin.y + i * 24,
-        });
-        // wbId() produces a crypto-strong id with deterministic length —
-        // avoids the variable-length truncated-Math.random fallback.
-        const id = wbId();
+        if (!result.ok) continue;
+        chars += result.image.src.length;
+        full = !storageHasRoom(chars);
+        if (full) break;
+        images.push(result.image);
+      }
+      const shown = getBoardNote();
+      if (shown?.text === adding) dismissBoardNote(shown);
+      const problem = pictureNote(files.length, images.length, full);
+      if (problem) sayBoardNote(problem);
+      if (images.length === 0) return;
+      const others = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+        (o) => o.boardId === boardId && !CONTAINERS.has(o.type)
+      );
+      const view = safeRectToWorld(getSafeRect(), useCanvasStore.getState().camera);
+      const places = layOutImages(images, view, at ?? null, others);
+      const topZ = topZOf(boardId);
+      const updates = images.map((image, i) =>
         // Stamped as the importer's, as every new object is (lib/create-object).
-        updates.push(
-          withAuthor({ ...obj, id, boardId, z: topZ + i + 1 } as WhiteboardObject, canvasAuthor())
-        );
-      }
-      if (firstSkippedIdx !== -1) {
-        const skippedCount = files.length - firstSkippedIdx;
-        // eslint-disable-next-line no-console
-        console.warn(
-          `[canvas] skipped ${skippedCount} image(s) — board would exceed ~3.5 MB encoded total.`
-        );
-        logActivity(
-          "image-import",
-          `Imported ${updates.length} image(s); skipped ${skippedCount} to keep board under quota.`
-        );
-      }
-      if (updates.length > 0) {
-        upsertMany(updates);
-        log(CANVAS_ACTIONS.OBJECT_ADDED, { count: updates.length, action: "image-import" });
-        if (firstSkippedIdx === -1) {
-          logActivity(
-            "image-import",
-            `${updates.length} image${updates.length === 1 ? "" : "s"} imported`
-          );
-        }
-        setSelection(updates.map((u) => u.id));
-      }
+        withAuthor(
+          {
+            ...imageToObject(image, places[i]),
+            id: wbId(),
+            boardId,
+            z: topZ + i + 1,
+          } as WhiteboardObject,
+          canvasAuthor()
+        )
+      );
+      pushSnapshot();
+      upsertMany(updates);
+      log(CANVAS_ACTIONS.OBJECT_ADDED, { count: updates.length, action: "image-import" });
+      logActivity(
+        "image-import",
+        `${updates.length} image${updates.length === 1 ? "" : "s"} imported`
+      );
+      setSelection(updates.map((u) => u.id));
+      // Under a view full of notes they'd be out of sight.
+      const { camera, setCamera } = useCanvasStore.getState();
+      const all = places.reduce((a, b) => rectUnion(a, b));
+      const seen = panRectIntoView(camera, all, getSafeRect());
+      if (seen !== camera) setCamera(seen);
     },
-    [
-      boardId,
-      objects,
-      upsertMany,
-      log,
-      pushSnapshot,
-      setSelection,
-      logActivity,
-      readOnly,
-      settleParked,
-    ]
+    [boardId, upsertMany, log, pushSnapshot, setSelection, logActivity, readOnly, getSafeRect]
   );
 
   const importPdfAt = useCallback(
@@ -163,14 +174,6 @@ export function useCanvasImports(params: {
       // several. Multi-PDF drop is a niche case and rendering 5 PDFs
       // sequentially blocks the main thread for minutes.
       const file = files[0];
-      let zBase = 0;
-      for (const o of objects) if (o.z > zBase) zBase = o.z;
-      // Snapshot BEFORE the long render — if we snapshotted after, any
-      // user edits made while the PDF is rendering would be absorbed
-      // into the undo entry and rolled back on Cmd+Z. Snapshotting
-      // before is harmless when the render fails: it just adds one
-      // no-op entry to the undo stack.
-      pushSnapshot();
       const result = await pdfToImages(file, {
         onProgress: (current, total) => {
           if (current === 1 || current === total || current % 5 === 0) {
@@ -182,13 +185,17 @@ export function useCanvasImports(params: {
         // eslint-disable-next-line no-console
         console.warn("[canvas] PDF import failed:", result.err);
         logActivity("pdf-import", `PDF import failed: ${result.err}`);
+        sayBoardNote("That PDF can't be added: it's too large or can't be read");
         return;
       }
       const seeded = stampNewObjects(
-        pdfPagesToObjects(result, boardId, worldOrigin, zBase),
+        pdfPagesToObjects(result, boardId, worldOrigin, topZOf(boardId)),
         canvasAuthor()
       );
       if (seeded.length === 0) return;
+      // As the board is now: an edit made while the pages rendered has its
+      // own step before this one.
+      pushSnapshot();
       upsertMany(seeded);
       log(CANVAS_ACTIONS.OBJECT_ADDED, { count: seeded.length, action: "pdf-import" });
       logActivity(
@@ -203,7 +210,7 @@ export function useCanvasImports(params: {
       logActivity("pdf-import", "PDF pages locked — Cmd+L to unlock if you need to move them.");
       setSelection([seeded[0].id]);
     },
-    [boardId, objects, upsertMany, log, pushSnapshot, setSelection, logActivity, readOnly]
+    [boardId, upsertMany, log, pushSnapshot, setSelection, logActivity, readOnly]
   );
 
   // Window-level paste listener for an image (not Cmd+V's: see above).
@@ -224,21 +231,11 @@ export function useCanvasImports(params: {
       const files = extractImageFiles(e.clipboardData.items, e.clipboardData.files);
       if (files.length === 0) return;
       e.preventDefault();
-      const rect = viewportRectRef.current;
-      if (!rect) return;
-      const world = clientToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
-      void importImagesAt(files, world);
+      void importImagesAt(files);
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [
-    importImagesAt,
-    clientToWorld,
-    editingObjectId,
-    chatComposerScreen,
-    readOnly,
-    viewportRectRef,
-  ]);
+  }, [importImagesAt, editingObjectId, chatComposerScreen, readOnly]);
 
   return { importImagesAt, importPdfAt };
 }

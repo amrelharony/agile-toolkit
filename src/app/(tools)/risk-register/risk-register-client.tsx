@@ -172,7 +172,7 @@ export function RiskRegisterClient() {
   // time to mitigate, and named so the team can date them.
   const undated = useMemo(() => closedUndatedCount(counted), [counted]);
   const chart = useMemo(() => weeklyChartText(weeks, undated), [weeks, undated]);
-  const analysis = useMemo(() => analyseRisks(weeks), [weeks]);
+  const analysis = useMemo(() => analyseRisks(weeks, weeks.slice(0, -1)), [weeks]);
   const matrix = useMemo(() => riskMatrix(counted, view), [counted, view]);
 
   // Active first, then score, then days overdue. An edit doesn't move a
@@ -371,6 +371,7 @@ export function RiskRegisterClient() {
       title="Risk Register"
       description="Track risks on a 5×5 likelihood × impact matrix: who owns each, the plan and when it's due, the rating after mitigation, and raise one as an impediment once it happens."
       category="Risk & Governance"
+      nextStep={{ preview: hasExampleItems(records) }}
     >
       {!hydrated ? (
         <p
@@ -588,7 +589,7 @@ export function RiskRegisterClient() {
                     <p className="text-sm text-text">{analysis.trend}</p>
                   ) : (
                     <NotEnoughData
-                      have={analysis.weeks}
+                      have={weeks.length - 1}
                       need="trend"
                       unit={["week", "weeks"]}
                       action="Keep the register for"

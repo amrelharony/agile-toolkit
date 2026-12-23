@@ -92,6 +92,22 @@ describe("useUndoToast", () => {
     return { ...stack, offer };
   }
 
+  it("takes the offer away as a newer step is recorded: its button could do nothing", () => {
+    const { result } = renderHook(() => useBoardUndo(BOARD));
+    act(() => {
+      const token = result.current.pushSnapshot();
+      moveTo("s1", 500);
+      result.current.offer("Moved 2 objects", token);
+    });
+    const { id } = lastUndo();
+    expect(toastApi.toast.dismiss).not.toHaveBeenCalled();
+    act(() => {
+      result.current.pushSnapshot();
+      moveTo("r1", 700);
+    });
+    expect(toastApi.toast.dismiss).toHaveBeenCalledWith(id);
+  });
+
   it("offers Undo in an undo toast, which takes the edit back", () => {
     const { result } = renderHook(() => useBoardUndo(BOARD));
     act(() => {

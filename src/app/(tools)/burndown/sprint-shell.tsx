@@ -25,6 +25,7 @@ import { SmartInput } from "@/components/shared/smart-input";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { SprintPicker, nextSprintName } from "@/components/sprints/sprint-picker";
 import { LoadingSprints } from "@/components/sprints/start";
+import { useNextStepPreview } from "@/components/tool-frame/next-step-preview";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -434,6 +435,8 @@ export interface SprintToolShellProps {
   renderNotice: (actions: { onStart: () => void; onClear: () => void }) => ReactNode;
   /** Log a change to the sprint's dates made from the dates prompt. */
   onSettingsChanged: (sprintId: string, change: SprintSettingsChange) => void;
+  /** Whether the example preview is on screen, for the page's next-step card. */
+  onPreviewChange?: (preview: boolean) => void;
   children: (ctx: SprintToolContext) => ReactNode;
 }
 
@@ -447,6 +450,7 @@ export function SprintToolShell({
   renderEmpty,
   renderNotice,
   onSettingsChanged,
+  onPreviewChange,
   children,
 }: SprintToolShellProps) {
   const hydrated = useWorkspaceHydrated();
@@ -458,6 +462,7 @@ export function SprintToolShell({
   const calendar = useMemo(() => cadenceCalendar(cadence), [cadence]);
   const [today] = useState(() => todayIso());
   const [preview, setPreview] = useState(false);
+  useNextStepPreview(preview, onPreviewChange);
   const [creating, setCreating] = useState(false);
   const headingId = useId();
   // Loading or clearing the example, and starting a sprint, swap out the

@@ -2,6 +2,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { metadata as history } from "@/app/(meta)/history/layout";
+import { metadata as insights } from "@/app/(meta)/insights/layout";
 import robots from "@/app/robots";
 import { tools } from "@/lib/constants/tools";
 
@@ -34,7 +36,7 @@ afterEach(() => {
 describe("sitemap", () => {
   it("lists the landing page and every public tool path, the comics included", async () => {
     const urls = await loadSitemapUrls();
-    const listed = tools.filter((t) => t.access !== "vip");
+    const listed = tools.filter((t) => t.access !== "vip" && !t.pendingApproval);
 
     expect(urls).toContain(`${BASE}/`);
     for (const tool of listed) expect(urls).toContain(`${BASE}${tool.path}`);
@@ -72,6 +74,16 @@ describe("sitemap", () => {
     }
   });
 
+  it.each([
+    ["/history", history],
+    ["/insights", insights],
+  ] as const)("lets crawlers read the noindex directive on %s", (route, metadata) => {
+    expect(metadata.robots).toEqual({ index: false, follow: true });
+    const rules = [robots().rules].flat().find((rule) => rule.userAgent === "*");
+    expect(rules).toBeDefined();
+    expect([rules?.disallow ?? []].flat().some((prefix) => route.startsWith(prefix))).toBe(false);
+  });
+
   it("gives no dates: the registry holds none, and a made-up one is worse than none", async () => {
     for (const entry of await loadSitemap()) {
       expect(Object.keys(entry), entry.url).toEqual(["url"]);
@@ -83,6 +95,28 @@ describe("sitemap", () => {
     const vip = tools.filter((t) => t.access === "vip");
     expect(vip.length).toBeGreaterThan(0);
     for (const tool of vip) expect(urls).not.toContain(`${BASE}${tool.path}`);
+  });
+
+  it("leaves out a tool held back with pendingApproval, on the shelf or not", async () => {
+    const actual =
+      await vi.importActual<typeof import("@/lib/constants/tools")>("@/lib/constants/tools");
+    const open = actual.tools.find((t) => t.access !== "vip" && t.shelf !== "more")!;
+    const shelved = actual.tools.find((t) => t.access !== "vip" && t.shelf === "more")!;
+    const held: (typeof tools)[number][] = [
+      { ...open, id: "held-main", path: "/held-main", pendingApproval: true },
+      { ...shelved, id: "held-shelf", path: "/held-shelf", pendingApproval: true },
+    ];
+    vi.doMock("@/lib/constants/tools", () => ({ ...actual, tools: [...actual.tools, ...held] }));
+    try {
+      const urls = await loadSitemapUrls();
+      expect(urls).not.toContain(`${BASE}/held-main`);
+      expect(urls).not.toContain(`${BASE}/held-shelf`);
+      // The tools they were copied from are still listed.
+      expect(urls).toContain(`${BASE}${open.path}`);
+      expect(urls).toContain(`${BASE}${shelved.path}`);
+    } finally {
+      vi.doUnmock("@/lib/constants/tools");
+    }
   });
 
   it("only emits absolute URLs on the production origin", async () => {

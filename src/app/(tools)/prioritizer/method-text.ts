@@ -20,6 +20,7 @@ import { VE_LABEL, isValueEffortQuadrant } from "@/lib/prioritization/methods/va
 import { KANO_CATEGORY_LABEL, KANO_CATEGORIES } from "@/lib/prioritization/methods/kano";
 import { COD_URGENCIES, COD_URGENCY_LABEL } from "@/lib/prioritization/methods/cost-of-delay";
 import { toChoice } from "@/lib/prioritization/methods/fields";
+import { extraPlaces } from "@/lib/prioritization/rank";
 
 export const NOT_SCORED = "Not scored";
 
@@ -49,8 +50,12 @@ export const HUB_METHODS: readonly MethodId[] = HUB_METHOD_IDS;
 /** The short label of a method ("WSJF", "Value/Effort"). */
 export const methodLabel = (id: MethodId): string => method(id).label;
 
-/** One method's result as a short phrase: the score, bucket or quadrant, or its "not yet". */
-export function methodText(id: MethodId, s: MethodScore): string {
+/**
+ * One method's result as a short phrase: the score, bucket or quadrant, or
+ * its "not yet". A score shows `extra` places beyond the method's own, the
+ * ranking's extraPlaces, so different scores in one ranking never read the same.
+ */
+export function methodText(id: MethodId, s: MethodScore, extra = 0): string {
   switch (id) {
     case "moscow":
       return isMoscowBucket(s.bucket) ? MOSCOW_LABEL[s.bucket] : UNSCORED_TEXT.moscow;
@@ -65,12 +70,33 @@ export function methodText(id: MethodId, s: MethodScore): string {
     case "cost-of-delay": {
       if (s.score === null) return NOT_SCORED;
       const lane = toChoice(COD_URGENCIES, s.bucket);
-      const cd3 = `CD3 ${method(id).format(s.score)}`;
+      const cd3 = `CD3 ${method(id).format(s.score, extra)}`;
       return lane ? `${cd3}, ${COD_URGENCY_LABEL[lane]}` : cd3;
     }
     default:
-      return s.score === null ? UNSCORED_TEXT[id] : method(id).format(s.score);
+      return s.score === null ? UNSCORED_TEXT[id] : method(id).format(s.score, extra);
   }
+}
+
+/**
+ * The places beyond its own each hub method's scores read with across a
+ * backlog (`results`: each item's evaluateItem), worked out over the items
+ * the method scores, so two different scores in one method never read the
+ * same. The All methods tab, the Markdown, the CSV and the AI prompt pass
+ * it to methodText, so they all read the same digits.
+ */
+export function methodPlaces(
+  results: readonly Readonly<Record<MethodId, MethodScore>>[]
+): Map<MethodId, number> {
+  return new Map(
+    HUB_METHODS.map((id) => {
+      const scores = results.flatMap((all) => {
+        const s = all[id];
+        return s.sortKey === null || s.score === null ? [] : [s.score];
+      });
+      return [id, extraPlaces(method(id), scores)] as const;
+    })
+  );
 }
 
 /** True when the method has scored the item (a bucket, quadrant or number). */

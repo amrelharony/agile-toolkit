@@ -78,6 +78,20 @@ describe("the rail from md", () => {
   });
 });
 
+describe("the drawer from md, where a phone's board on its side opens it", () => {
+  const button = (name: string | RegExp) => classesOf(screen.getByRole("button", { name }));
+
+  it("closes as it does below md, and has no rail to fold it to", () => {
+    const { rerender } = render(<Sidebar mobileOpen onClose={() => {}} />);
+    expect(button("Close navigation")).not.toContain("md:hidden");
+    expect(button(/(Expand|Collapse) sidebar/)).not.toContain("md:flex");
+    // The page's own sidebar: the other way round.
+    rerender(<Sidebar onClose={() => {}} />);
+    expect(button("Close navigation")).toContain("md:hidden");
+    expect(button(/(Expand|Collapse) sidebar/)).toContain("md:flex");
+  });
+});
+
 describe("the drawer's section headings", () => {
   it("are 44 px tall on touch, every one, and keep their mouse density", () => {
     render(<Sidebar mobileOpen onClose={() => {}} />);

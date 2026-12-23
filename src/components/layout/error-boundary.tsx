@@ -57,6 +57,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <div className="max-w-md text-center space-y-3">
             <InkArt
               drawing={ERROR_SCENE}
+              rich
               pace={1300}
               className="mx-auto aspect-[16/10] w-full max-w-[16rem]"
             />

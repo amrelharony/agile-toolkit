@@ -399,3 +399,14 @@ export function formatCostUsd(usd: number): string {
   if (usd < 1) return `$${usd.toFixed(3)}`;
   return `$${usd.toFixed(2)}`;
 }
+
+/** formatCostUsd with the sign kept, for logged spend. formatCostUsd
+ *  shows anything at or below zero as "$0", which suits a cost estimate
+ *  but not a spend log: the generic workspace.token_spend actions and
+ *  synced data can carry a negative row (a refund or credit), and it
+ *  must read "-$2.00", not "$0". Zero and positive amounts read exactly
+ *  as formatCostUsd has them. */
+export function formatSignedCostUsd(usd: number): string {
+  if (Number.isFinite(usd) && usd < 0) return `-${formatCostUsd(-usd)}`;
+  return formatCostUsd(usd);
+}

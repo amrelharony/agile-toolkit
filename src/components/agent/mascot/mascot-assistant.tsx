@@ -15,8 +15,7 @@
  * collar — he dangles and swings, and lands where he's dropped or thrown
  * (engine/interactions/clicks.ts, touch.ts). On phones the panel header has a
  * switch that lets him feel the phone's motion (engine/interactions/sensors.ts);
- * where the browser asks before it sends motion, he offers once himself, in a
- * bubble beside him, the first time his panel closes (motion-invite.ts).
+ * he offers once in the panel, on every eligible phone (motion-invite.tsx).
  * On touch screens he steps aside (up, or to the other side) when his figure
  * would sit on one of the page's controls (mascot-nudge.ts). He is never
  * taken off the page: while a page field has a phone's keyboard, what he says
@@ -149,18 +148,14 @@ import { usePanelFocus, type PanelCloseReason } from "@/lib/agent/mascot/use-pan
 import { useBackCloses } from "@/lib/agent/mascot/use-back-closes";
 import { createClickInteraction } from "./engine/interactions/clicks";
 import { createTouchInteraction, zoneAt, type TouchPoint } from "./engine/interactions/touch";
-import {
-  canFeelPhone,
-  feelsPhone,
-  motionNeedsPermission,
-  requestMotionPermission,
-} from "./engine/interactions/sensors";
+import { usePrefersReducedMotion } from "@/hooks/use-media-query";
+import { canFeelPhone, feelsPhone } from "./engine/interactions/sensors";
 import { installKonami } from "./engine/customization/commands";
 import { followUp, sceneOfShot } from "./engine/scene-taps";
 import { EVENT_SCENES, sceneReaction } from "./engine/scenes";
 import { MascotBubble } from "./mascot-bubble";
 import { MascotChatReactions } from "./mascot-chat-reactions";
-import { inviteMotion } from "./motion-invite";
+import { MotionInvite, allowMotion } from "./motion-invite";
 import { playMascotSound } from "./engine/audio/mascot-audio";
 import { pointToward, shippedScene } from "./engine/sprite-poses";
 import { FIGURE_BOTTOM, FIGURE_TOP, SHEET } from "./engine/figure-metrics";
@@ -216,7 +211,7 @@ import {
 import { LazyVisitorBody, prefetchVisitorBody } from "./lazy-visitor-body";
 import { AMR_PANEL_TITLE_ID, PanelHeader, shortcutLabel } from "./panel-header";
 import { FigureFailed, LAUNCHER_LABEL, PanelFailed, PanelLoading } from "./panel-parts";
-import { AMR_PANEL_ID } from "./panel-ids";
+import { AMR_PANEL_ID, AMR_VISITOR_PURPOSE } from "./panel-ids";
 import { PANEL_SUBTITLE, PanelChrome, PanelIconButton } from "./panel-chrome";
 import { AmrPanelContext, type AmrPanelContextValue } from "./panel-context";
 import { Narration } from "@/components/agent/comic/comic-parts";
@@ -334,6 +329,14 @@ function glideFrom(el: HTMLElement | null, from: DOMRect | null): void {
  */
 export const MOVE_HINT = "Arrow keys move him";
 const MOVE_HINT_ID = "amr-move-hint";
+
+/**
+ * What his panel is for, for anyone but the owner, before how to move him in
+ * his button's description: his name says who, this says what. The header's
+ * "?" opens the same panel and says the same ("Ask Amr: find a tool or get help").
+ */
+export const VISITOR_PURPOSE_HINT = `${AMR_VISITOR_PURPOSE[0].toUpperCase()}${AMR_VISITOR_PURPOSE.slice(1)}.`;
+const PURPOSE_HINT_ID = "amr-purpose-hint";
 
 /**
  * What a move by Move Amr or an arrow key announces: narration, never an Amr
@@ -1564,6 +1567,8 @@ export function MascotAssistant({
   const { isOwner, settled, unverified, visitor } = useOwnerState();
   // Amr's AI for visitors: a confirmed visitor only, and only in a build that has it on.
   const visitorAi = visitor && visitorAiEnabled();
+  // Anyone but the owner opens his panel on the tool finder, and his button says so.
+  const forVisitor = settled && !isOwner;
   // Everyone but the owner opens the panel on the visitor body, and the owner
   // on the chat: each fetches its own ahead, and only once auth has settled
   // (isOwner reads false until then), so a visitor never asks for the owner's.
@@ -1728,7 +1733,7 @@ export function MascotAssistant({
     // The plate tapped while his figure is down: try it again now (the tap
     // still opens or closes the panel below).
     if (figure.down) figure.retry();
-    // Where it landed: his head gets a pat, his tummy a poke. (A keyboard press is a poke.)
+    // The gesture follows the point touched. Keyboard visitors get a listening nod.
     const p = e.detail > 0 ? touchPoint(e, hitRef.current) : null;
     const side = p && p.x < p.box.left + p.box.width / 2 ? "left" : "right";
     // Tapped in the middle of one of his own scenes, he carries on with another of
@@ -1742,7 +1747,8 @@ export function MascotAssistant({
       did(next);
       useMascotStore.getState().playNow(sceneReaction(next));
     } else {
-      clickRef.current?.onClick(p ? zoneAt(p) : "body", side);
+      if (p) clickRef.current?.onClick(zoneAt(p), side);
+      else useMascotStore.getState().playNow("attentive");
     }
     // The first tap of a burst opens or closes the panel; the rest are play.
     // Enter or Space clicks with detail 0: a keyboard open, which the panel's
@@ -2014,7 +2020,7 @@ export function MascotAssistant({
       dragCleanupRef.current?.(); // removes all three listeners + nulls the ref
       useMascotStore.getState().setDrag(null);
       if (!moved && touch?.up()) {
-        // A high five: the click that follows isn't a tap.
+        // The browser may synthesize a click after a completed hold.
         draggedRef.current = true;
         setTimeout(() => (draggedRef.current = false), 60);
       }
@@ -2095,29 +2101,36 @@ export function MascotAssistant({
     return () => cancelAnimationFrame(id);
   }, [open, showFigure]);
 
-  // "Let Amr feel your phone": only offered on touch devices with motion sensors.
-  const [motionAvailable, setMotionAvailable] = useState(false);
-  useEffect(() => setMotionAvailable(canFeelPhone() && !prefersReducedMotion()), []);
+  // Never listen without a positive answer, even on Android.
+  const touchScreen = useMediaQuery("(pointer: coarse)");
+  const reducedMotion = usePrefersReducedMotion();
+  const motionAvailable = touchScreen && !reducedMotion && canFeelPhone();
   const feelPhoneChoice = useMascotStore((s) => s.feelPhone);
   const feelsMotion = motionAvailable && feelsPhone(feelPhoneChoice);
+  const [motionPending, setMotionPending] = useState(false);
+  const [motionNotice, setMotionNotice] = useState("");
   const toggleMotion = async () => {
-    const mascot = useMascotStore.getState();
-    if (feelsMotion) return mascot.setFeelPhone(false);
-    const granted = motionNeedsPermission() ? await requestMotionPermission() : true;
-    mascot.setFeelPhone(granted);
-    if (granted) mascot.playNow("startle");
+    if (motionPending || !motionAvailable) return;
+    setMotionNotice("");
+    if (feelsMotion) return useMascotStore.getState().setFeelPhone(false);
+    setMotionPending(true);
+    const granted = await allowMotion();
+    setMotionPending(false);
+    setMotionNotice(
+      granted
+        ? "Tilt is on. You can turn it off in More."
+        : "Tilt is off. Check motion access in your browser, then try again in More."
+    );
   };
-
-  // Where the browser asks before it sends motion, he offers to feel the phone:
-  // once, the first time his panel closes (the visitor has met him by then).
-  const wasOpenRef = useRef(false);
   useEffect(() => {
-    const was = wasOpenRef.current;
-    wasOpenRef.current = open;
-    if (!was || open) return;
-    const id = setTimeout(inviteMotion, 700);
+    if (!motionNotice) return;
+    if (!open) {
+      setMotionNotice("");
+      return;
+    }
+    const id = setTimeout(() => setMotionNotice(""), 6400);
     return () => clearTimeout(id);
-  }, [open]);
+  }, [open, motionNotice]);
 
   // The conversation drives the mascot through <MascotChatReactions /> (rendered
   // below), so the chat's updates re-render that null child, not this shell.
@@ -2414,6 +2427,21 @@ export function MascotAssistant({
                   onNewChat={narrow && settled && isOwner ? startNewChat : undefined}
                   onClose={() => closePanel("close-button")}
                 />
+                {motionAvailable &&
+                  showFigure &&
+                  !scenesOpen &&
+                  !confirmPending &&
+                  !showHistory && (
+                    <MotionInvite pending={motionPending} onAllow={() => void toggleMotion()} />
+                  )}
+                {motionAvailable && motionNotice && (
+                  <p
+                    role="status"
+                    className="shrink-0 border-b border-border px-3 py-2 text-sm group-data-[amr-compact]/amr:hidden"
+                  >
+                    {motionNotice}
+                  </p>
+                )}
                 {/* The strip's ground: the page's paper, so card balloons stand
                     out. In compact mode it is the one scroller, so with the
                     keyboard up nothing is clipped: the log keeps a floor and
@@ -2508,6 +2536,11 @@ export function MascotAssistant({
       <span id={MOVE_HINT_ID} hidden>
         {MOVE_HINT}
       </span>
+      {forVisitor && (
+        <span id={PURPOSE_HINT_ID} hidden>
+          {VISITOR_PURPOSE_HINT}
+        </span>
+      )}
 
       {/* Floating mascot — click to toggle the chat. Never unmounted: on a
           phone he stays on the page while its fields have the keyboard. */}
@@ -2530,8 +2563,8 @@ export function MascotAssistant({
         aria-expanded={open}
         aria-controls={open ? AMR_PANEL_ID : undefined}
         aria-keyshortcuts="Control+J Meta+J"
-        aria-describedby={MOVE_HINT_ID}
-        title="Ask Amr · drag him, or use the arrow keys, to move him"
+        aria-describedby={forVisitor ? `${PURPOSE_HINT_ID} ${MOVE_HINT_ID}` : MOVE_HINT_ID}
+        title={`${forVisitor ? `${LAUNCHER_LABEL}: ${AMR_VISITOR_PURPOSE}` : LAUNCHER_LABEL} · drag him, or use the arrow keys, to move him`}
         // Until his figure is in, and while it can't load: the launcher plate.
         data-launcher={showFigure ? undefined : ""}
         // Docked in the phone's sheet (usePanelViewport places him).
@@ -2549,7 +2582,6 @@ export function MascotAssistant({
           // Lifted with his compact panel (usePanelViewport marks both); he
           // comes after it in the page, so he still stands over the sheet.
           "z-50 cursor-pointer data-[amr-compact]:z-header",
-          !dragPos && styles.bob,
           // The figure's box is mostly transparent: let clicks there
           // reach the page, and take them only on the figure (below). Focus
           // is drawn on the figure too (styles.figure), not around the box.

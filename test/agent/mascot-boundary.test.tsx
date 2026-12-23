@@ -208,8 +208,9 @@ describe("his panel's body crashes", { timeout: SLOW }, () => {
     expect(caption).toHaveAttribute("data-tone", "error");
     expect(PANEL_FAILED_OWNER_NOTE).not.toMatch(/\b(I|me|my)\b/i);
     expect(dialog()).toContainElement(note);
-    // The crash took focus with it: the caption has it, so it is read.
-    expect(note.closest("[tabindex='-1']")).toHaveFocus();
+    // The crash took focus with it: the caption takes it, so it is read. It does
+    // so in an effect, which on a busy machine runs a moment after the text is there.
+    await waitFor(() => expect(note.closest("[tabindex='-1']")).toHaveFocus(), SETTLE);
     const panel = within(dialog());
     expect(panel.getByRole("button", { name: "Reload page" })).toBeInTheDocument();
     // The header still works.

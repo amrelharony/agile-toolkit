@@ -38,6 +38,8 @@
 
 import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { MAX_VERSION } from "./object-validator";
+import type { MovedPicture } from "./picture-wire";
+import { mergeStamps, withStamps } from "./stamps";
 
 export interface WhiteboardPatch {
   /** Objects fully replaced (new objects use the same array). */
@@ -53,6 +55,12 @@ export interface WhiteboardPatch {
    * runs): the other peers hold their own answer. Old clients ignore it.
    */
   for?: string;
+  /**
+   * Pictures that changed in everything but the picture, sent without it
+   * (picture-wire). An old client doesn't know them: it asks for the
+   * whole object at the next heartbeat.
+   */
+  moved?: MovedPicture[];
 }
 
 export interface WhiteboardHeartbeat {
@@ -126,12 +134,22 @@ export interface Differ {
    * patch that just stamps `at` and `by`). Otherwise advances the
    * internal baseline to `next` automatically. `removedCopies`: the
    * baseline's copy of each removed object, for the removal's tombstones
-   * (outgoingPatches).
+   * (outgoingPatches). `replaced`: its copy of each changed one, which is
+   * what teammates had until now (recent-edits).
    */
   diff(
     next: readonly WhiteboardObject[],
     by: string
-  ): { empty: true } | { empty: false; value: WhiteboardPatch; removedCopies: WhiteboardObject[] };
+  ):
+    | { empty: true }
+    | {
+        empty: false;
+        value: WhiteboardPatch;
+        removedCopies: WhiteboardObject[];
+        replaced: WhiteboardObject[];
+      };
+  /** An object as teammates were last told of it. */
+  told(id: string): WhiteboardObject | undefined;
   /** Reset the baseline — call on boardId change so the new board's
    *  initial state isn't diffed against the old board's. */
   reset(initial?: readonly WhiteboardObject[]): void;
@@ -168,11 +186,14 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
       const upserted: WhiteboardObject[] = [];
       const removed: string[] = [];
       const removedCopies: WhiteboardObject[] = [];
+      const replaced: WhiteboardObject[] = [];
       const nextIds = new Set<string>();
       for (const o of next) {
         nextIds.add(o.id);
         const before = prevById.get(o.id);
-        if (!before || before.version !== o.version) upserted.push(o);
+        if (before && before.version === o.version) continue;
+        upserted.push(o);
+        if (before) replaced.push(before);
       }
       // Find removed by walking prevById (smaller-side iteration; with
       // mostly-stable IDs `prevById.size` ~= `next.length`, so this is
@@ -198,8 +219,10 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
         empty: false,
         value: { upserted, removed, by, at: new Date().toISOString() },
         removedCopies,
+        replaced,
       };
     },
+    told: (id) => prevById.get(id),
     reset(initial) {
       prevById.clear();
       if (initial) for (const o of initial) prevById.set(o.id, { ...o });
@@ -226,8 +249,10 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
         // A cascade's change goes too if mine to it hasn't yet; so does a
         // vote whose teammate's ballot merged in with mine still waiting
         // (mergeVoting keeps my slot): a receiver takes only my slot from
-        // it. A revealed vote's tally is frozen, so it stays settled.
-        if (!written.has(o) || openVoteMerge(old, o)) {
+        // it. A revealed vote's tally is frozen, so it stays settled. A
+        // stamp of mine still waiting is in the merge too (stamps.ts), and
+        // the teammate's copy that won hasn't got it.
+        if (!written.has(o) || openVoteMerge(old, o) || (old?.stamps && o.stamps)) {
           const base = prevById.get(id);
           if (old && (base === undefined || base.version !== old.version)) {
             unsent = true;
@@ -249,22 +274,27 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
  * (mergeVoting: a teammate's later copy came in unrevealed). `before` and
  * `after` are this peer's copies around the merge. It's this peer's to
  * send (Differ.settle), and no teammate's change (the canvas room's undo
- * notes): nothing of theirs went into it.
+ * notes): nothing of theirs went into it but their stamps, which merge
+ * whichever copy wins and which an undo leaves as they are (stamps.ts).
  */
 export function keptReveal(before: WhiteboardObject, after: WhiteboardObject): boolean {
   if (before.type !== "voting" || after.type !== "voting") return false;
   if (!before.revealed || !after.revealed || after.version <= before.version) return false;
-  return sameButVersion(before, after);
+  return sameButVersionAndStamps(before, after);
 }
 
-/** Two copies of an object alike in every field but their version. */
-function sameButVersion(a: WhiteboardObject, b: WhiteboardObject): boolean {
+/** Two copies of an object alike in every field but their version and stamps. */
+function sameButVersionAndStamps(a: WhiteboardObject, b: WhiteboardObject): boolean {
   const x = a as unknown as Record<string, unknown>;
   const y = b as unknown as Record<string, unknown>;
   return Object.keys(x)
     .concat(Object.keys(y))
     .every(
-      (k) => k === "version" || x[k] === y[k] || JSON.stringify(x[k]) === JSON.stringify(y[k])
+      (k) =>
+        k === "version" ||
+        k === "stamps" ||
+        x[k] === y[k] ||
+        JSON.stringify(x[k]) === JSON.stringify(y[k])
     );
 }
 
@@ -291,7 +321,9 @@ export const REMOVAL_CHUNK = 2_000;
  * on every receiver, whose ownership check then takes the removal.
  */
 function tombstone(copy: WhiteboardObject, at: string): WhiteboardObject {
-  return { ...copy, version: Math.min(copy.version + 1, MAX_VERSION), updatedAt: at };
+  const last = { ...copy, version: Math.min(copy.version + 1, MAX_VERSION), updatedAt: at };
+  // It goes in the same breath as it comes: no need to send the picture.
+  return last.type === "image" ? { ...last, src: "" } : last;
 }
 
 /**
@@ -360,6 +392,9 @@ export function voteRound(o: { round?: number }): number {
  *   - Take a higher round whatever its version, and never a lower one
  *     (nextRound): those rules hold within one round.
  *
+ * Any object's `stamps` merge person by person, whichever copy wins
+ * (stamps.ts).
+ *
  * Pure function, deterministic given the inputs.
  */
 export function applyPatch(
@@ -397,8 +432,7 @@ export function applyPatch(
     updatedBy: patch.by,
     createdBy: existing?.createdBy ?? o.createdBy ?? patch.by,
   });
-  for (const incoming of patch.upserted) {
-    const existing = map.get(incoming.id);
+  const take = (incoming: WhiteboardObject, existing: WhiteboardObject | undefined) => {
     if (!existing) {
       // First sight of this id. For voting, we still restrict incoming
       // votes to the sender's own slot — preserves the invariant
@@ -408,7 +442,7 @@ export function applyPatch(
       } else {
         map.set(incoming.id, stamp(incoming));
       }
-      continue;
+      return;
     }
     if (incoming.type === "voting" && existing.type === "voting") {
       // A round decides before the version: the new round's ballots go
@@ -416,11 +450,11 @@ export function applyPatch(
       // than ballots it hadn't seen yet), and an older round is never
       // taken back (an old client's frozen reveal, a late echo).
       const ahead = voteRound(incoming) - voteRound(existing);
-      if (ahead < 0) continue;
+      if (ahead < 0) return;
       if (ahead > 0) {
         const prior = opts.priorBallots?.get(incoming.id);
         map.set(incoming.id, stamp(nextRound(existing, incoming, patch.by, prior), existing));
-        continue;
+        return;
       }
     }
     if (incoming.version > existing.version) {
@@ -450,6 +484,15 @@ export function applyPatch(
       }
       // Otherwise keep existing — both sides reach the same conclusion.
     }
+  };
+  for (const incoming of patch.upserted) {
+    const existing = map.get(incoming.id);
+    take(incoming, existing);
+    // Stamps are each person's own, whoever's copy won (stamps.ts).
+    const held = map.get(incoming.id);
+    if (!existing || !held) continue;
+    const stamps = mergeStamps(existing.stamps, incoming.stamps);
+    if (held.stamps !== stamps) map.set(incoming.id, withStamps(held, stamps));
   }
   // patch.removed needs an ownership check. Without one, a hostile
   // peer can broadcast `{removed: ["every-id-they've-ever-seen"]}`
@@ -501,8 +544,9 @@ export interface InboundMerge {
   /** The board after every patch. */
   merged: WhiteboardObject[];
   /**
-   * The objects new or changed: their version moved, or a vote took a
-   * ballot at the same version (mergeVoting).
+   * The objects new or changed: their version moved, or at the same
+   * version a vote took a ballot, an object a stamp, or a teammate's edit
+   * made at the same moment won.
    */
   upserted: WhiteboardObject[];
   /** The ids gone. */
@@ -535,11 +579,12 @@ export function mergeInbound(
   for (const o of merged) {
     kept.add(o.id);
     const was = localById.get(o.id);
-    // A vote's ballots merge at the same version (a teammate's vote cast
-    // from the same copy, a ballot a joiner asked for): applyPatch hands
-    // back a new copy only when its ballots or its reveal changed.
-    const ballots = was !== undefined && was !== o && o.type === "voting";
-    if (!was || was.version !== o.version || ballots) upserted.push(o);
+    // applyPatch hands back the object it was given unless the patch changed
+    // it: a later version, a vote's ballots or a stamp at the same one, or
+    // the winner of two edits made at once, which have the same version too
+    // (sameVersionWinnerIsIncoming). Left out here, that winner was never
+    // saved, and each of the two kept its own.
+    if (was !== o) upserted.push(o);
   }
   const removed = local.filter((o) => !kept.has(o.id)).map((o) => o.id);
   return { merged, upserted, removed };

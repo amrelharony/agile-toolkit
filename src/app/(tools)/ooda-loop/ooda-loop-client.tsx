@@ -2,11 +2,12 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Activity, Plus, Trash2, CheckCircle2 } from "lucide-react";
+import { Activity, Plus, Trash2, CheckCircle2, RotateCcw } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,6 +17,7 @@ import { generateOodaPrompts } from "@/lib/ai-prompts/ooda-loop";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { OODA_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
+import { formatDate } from "@/lib/utils/formatters";
 
 /**
  * Per-stage textarea with a local string draft so typing doesn't fire
@@ -99,8 +101,19 @@ export function OodaLoopClient() {
     log(OODA_ACTIONS.STAGE_UPDATED, { id: c.id, field });
   }
 
+  /** The cycle as stored now, not as this render's closure saw it. */
+  const storedCycle = (c: OODACycle) =>
+    (useWorkspaceStore.getState().oodaCycles ?? []).find((x) => x.id === c.id) ?? c;
+
+  /** The tick and Reopen share one id per cycle (one shows at a time), so focus can stay put. */
+  const closeButtonId = (c: OODACycle) => `${uid}-${c.id}-close`;
+  const refocus = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.focus());
+
+  // Completing a cycle with blank stages stays allowed (an abandoned
+  // cycle is closed this way, as the agent's complete_cycle documents),
+  // so the card says it's completed in words and Reopen takes it back.
   function complete(c: OODACycle) {
-    const next: OODACycle = { ...c, completedAt: new Date().toISOString() };
+    const next: OODACycle = { ...storedCycle(c), completedAt: new Date().toISOString() };
     upsert(next);
     log(OODA_ACTIONS.CYCLE_COMPLETED, { topic: c.topic });
     emitSignal({
@@ -109,6 +122,18 @@ export function OodaLoopClient() {
       toolId: "ooda-loop",
       payload: next,
     });
+    refocus(closeButtonId(c));
+  }
+
+  /** Back to active: completedAt goes, the stage texts stay. */
+  function reopen(c: OODACycle) {
+    const current = storedCycle(c);
+    if (!current.completedAt) return;
+    const { completedAt: _completedAt, ...rest } = current;
+    void _completedAt;
+    upsert(rest);
+    log(OODA_ACTIONS.CYCLE_REOPENED, { id: c.id, topic: c.topic });
+    refocus(closeButtonId(c));
   }
 
   const workspace = useWorkspaceStore(
@@ -158,18 +183,21 @@ export function OodaLoopClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="Start new cycle" icon={Plus}>
-          <div className="flex gap-2">
-            <Input
-              placeholder="Topic / situation"
-              aria-label="Topic / situation"
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-            />
-            <Button onClick={start} className="gap-1">
-              <Plus className="w-4 h-4" />
-              Start
-            </Button>
-          </div>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="flex gap-2">
+              <Input
+                placeholder="Topic / situation"
+                aria-label="Topic / situation"
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+              />
+              <Button onClick={start} className="gap-1">
+                <Plus className="w-4 h-4" />
+                Start
+              </Button>
+            </div>
+          </ReadyFieldset>
         </SectionCard>
 
         {list.length > 0 && (
@@ -198,31 +226,58 @@ export function OodaLoopClient() {
                   >
                     <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
                       <span className="font-medium text-text min-w-0 break-words">{c.topic}</span>
-                      <span className="flex items-center gap-2 shrink-0">
+                      {/* On a touch screen a completed cycle's start time, badge,
+                          Reopen and trash need about 400 px; a phone's card
+                          leaves about 265. Capped at the card's width
+                          (`max-w-full`), the cluster wraps inside the card
+                          instead of running past its edge, and the two
+                          buttons wrap as one, so the trash never sits alone. */}
+                      <span className="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-2">
                         <span className="text-xs text-sub font-mono">
                           {(c.startedAt ?? "").slice(0, 16).replace("T", " ")}
                         </span>
-                        {!c.completedAt && (
+                        {c.completedAt && (
+                          <span className="rounded border border-success/40 px-1.5 py-0.5 text-xs font-medium text-success">
+                            Completed {formatDate(c.completedAt)}
+                          </span>
+                        )}
+                        <span className="flex items-center gap-2">
+                          {c.completedAt ? (
+                            <Button
+                              id={closeButtonId(c)}
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => reopen(c)}
+                              aria-label={`Reopen cycle: ${c.topic}`}
+                              className="min-touch-coarse h-7 gap-1 px-2 text-xs text-sub hover:text-text"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                              Reopen
+                            </Button>
+                          ) : (
+                            <button
+                              id={closeButtonId(c)}
+                              type="button"
+                              onClick={() => complete(c)}
+                              aria-label={`Mark cycle complete: ${c.topic}`}
+                              className="min-touch-coarse inline-flex items-center justify-center text-success hover:text-success"
+                            >
+                              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => complete(c)}
-                            aria-label={`Mark cycle complete: ${c.topic}`}
-                            className="min-touch-coarse inline-flex items-center justify-center text-success hover:text-success"
+                            onClick={() => {
+                              removeOne(c.id);
+                              log(OODA_ACTIONS.CYCLE_REMOVED, { id: c.id });
+                            }}
+                            aria-label={`Remove cycle: ${c.topic}`}
+                            className="min-touch-coarse inline-flex items-center justify-center text-sub hover:text-danger"
                           >
-                            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            removeOne(c.id);
-                            log(OODA_ACTIONS.CYCLE_REMOVED, { id: c.id });
-                          }}
-                          aria-label={`Remove cycle: ${c.topic}`}
-                          className="min-touch-coarse inline-flex items-center justify-center text-sub hover:text-danger"
-                        >
-                          <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        </button>
+                        </span>
                       </span>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">

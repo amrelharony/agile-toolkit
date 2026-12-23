@@ -15,11 +15,12 @@
  *   round, never stored.
  * - "Update Going from the board": those sessions' Going from the posts'
  *   upvotes now. A post merged away or hidden keeps its session's Going.
- * - Save round (once a round): the posts not on the agenda yet are added.
+ * - Save round (again once the round changed): the posts not on the agenda yet are added.
  *   A saved round has no post ids, so the posts this round collected are
  *   matched by their text key: their sessions refresh their Going, and a
  *   post whose session the host merged or deleted is never added again. A
- *   session typed by hand keeps its Going.
+ *   session typed by hand keeps its Going. With no room for one new post,
+ *   it is refused, and the round stays unsaved.
  * Each has Undo.
  *
  * While it is live it registers with Amr's live-wall registry (counts
@@ -80,6 +81,9 @@ const emptyMap = (round: string | null): PostMap => ({ round, ids: new Map(), ke
 
 const postsText = (n: number) => `${n} new ${n === 1 ? "post" : "posts"}`;
 
+/** Why no new post went in: the event holds as many sessions as it can. */
+const MARKETPLACE_FULL = `The marketplace is full: an open space holds ${OPEN_SPACE_MAX.sessions} sessions.`;
+
 /** The event's sessions with the ones in `ids` taken out and Going put back for the rest. */
 function undoOf(ids: readonly string[], going: ReadonlyMap<string, number | undefined>) {
   return (e: OpenSpaceEvent): OpenSpaceEvent => {
@@ -136,13 +140,16 @@ export function LiveBoard({
     const map = mapRef.current;
     const collected = map.round === result.roundId ? map.keys : new Map<string, string>();
     const { sessions, added, updated, left } = sessionsFromRound(cur, result.posts, collected);
+    // Not one new post fits: refuse, even with Going to refresh (Update Going
+    // from the board still does that), so the round stays unsaved and New
+    // round, End room and the agent still ask before its posts go.
+    if (added.length === 0 && left > 0) {
+      setNote(MARKETPLACE_FULL);
+      return false;
+    }
     if (added.length === 0 && updated === 0) {
-      setNote(
-        left > 0
-          ? `${postsText(left)} didn't fit: an open space holds ${OPEN_SPACE_MAX.sessions} sessions.`
-          : "Every post is already in the marketplace."
-      );
-      // Nothing to change: the round is on the agenda already.
+      setNote("Every post is already in the marketplace.");
+      // Nothing to change: every post of the round is on the agenda already.
       return () => {};
     }
     const next = { ...cur, sessions };
@@ -300,11 +307,7 @@ function BoardControls({
     }
     const { sessions, added, left } = sessionsFromPosts(cur, fresh);
     if (added.length === 0) {
-      onNote(
-        left > 0
-          ? `The marketplace is full: an open space holds ${OPEN_SPACE_MAX.sessions} sessions.`
-          : "Every post is already in the marketplace."
-      );
+      onNote(left > 0 ? MARKETPLACE_FULL : "Every post is already in the marketplace.");
       return;
     }
     const next = { ...cur, sessions };

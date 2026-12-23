@@ -123,25 +123,22 @@ describe("the tool catalog", () => {
     expect(shown.sort()).toEqual(bound.sort());
   });
 
-  it("is what the tool rail draws, in order", () => {
+  it("is what the tool rail draws its buttons from (tool-rail-phone has them all)", () => {
     render(<ToolbarLeft />);
-    const buttons = within(screen.getByRole("toolbar", { name: "Canvas tools" })).getAllByRole(
-      "button"
-    );
-    expect(buttons.map((b) => b.getAttribute("aria-label"))).toEqual(
-      TOOL_CATALOG.map((t) => t.label)
-    );
-    const sticky = screen.getByRole("button", { name: "Sticky" });
-    expect(sticky).toHaveAttribute("title", "Sticky (N)");
-    expect(screen.getByRole("button", { name: "Triangle" })).toHaveAttribute("title", "Triangle");
+    const rail = within(screen.getByRole("toolbar", { name: "Canvas tools" }));
+    for (const t of TOOL_CATALOG.filter((d) => ["sticky", "card", "frame"].includes(d.id))) {
+      const button = rail.getByRole("button", { name: t.label });
+      expect(button).toHaveAttribute("title", `${t.label} (${t.shortcut})`);
+    }
   });
 });
 
 describe("resetToolAfterUse", () => {
-  it("puts every tool back on Select with a mouse, as before the catalog, but the modes", () => {
+  it("puts every tool back on Select with a mouse, but the inks and the modes", () => {
     for (const t of TOOL_CATALOG) {
       // The Eraser and the Laser are modes, as Pan is: they stay on.
-      if (isSweepTool(t.id)) continue;
+      // The Pen and the Highlighter stay on: a word is many strokes.
+      if (isSweepTool(t.id) || t.mouseArmed) continue;
       for (const pointerType of [undefined, "mouse"]) {
         const setTool = vi.fn();
         expect(resetToolAfterUse(setTool, { tool: t.id, pointerType })).toBe(true);
@@ -167,16 +164,28 @@ describe("resetToolAfterUse", () => {
         expect(drawsOverObjects({ tool: id, pointerType })).toBe(true);
       }
     }
-    // The Highlighter is a pen: a mouse's stroke goes back to Select, a
-    // finger's keeps it on. But its press goes over objects for every
-    // pointer, a mouse's one-shot too: it's for marking a sticky's text.
-    expect(isSweepTool("highlighter")).toBe(false);
-    for (const pointerType of [undefined, "mouse", "touch", "pen"]) {
-      expect(drawsOverObjects({ tool: "highlighter", pointerType })).toBe(true);
+    // The Pen and the Highlighter stay on for every pointer too, and
+    // their press goes over objects: a sticky's text, the last stroke.
+    for (const id of ["freehand", "highlighter"] as const) {
+      expect(isSweepTool(id)).toBe(false);
+      for (const pointerType of [undefined, "mouse", "touch", "pen"]) {
+        expect(toolStaysArmed({ tool: id, pointerType }, false)).toBe(true);
+        expect(drawsOverObjects({ tool: id, pointerType })).toBe(true);
+      }
     }
-    expect(toolStaysArmed({ tool: "highlighter", pointerType: "mouse" }, false)).toBe(false);
-    // The Pen's mouse press still selects what it's on, as it always did.
-    expect(drawsOverObjects({ tool: "freehand", pointerType: "mouse" })).toBe(false);
+  });
+
+  it("puts a finger's or a pen's note or shape over what it's tapped on; a mouse's selects that", () => {
+    for (const tool of ["sticky", "rect", "text", "kanban"] as const) {
+      for (const pointerType of ["touch", "pen"]) {
+        expect(drawsOverObjects({ tool, pointerType })).toBe(true);
+      }
+      expect(drawsOverObjects({ tool, pointerType: "mouse" })).toBe(false);
+    }
+    // These pick what's there.
+    for (const tool of ["select", "hand", "comment", "connector"] as const) {
+      expect(drawsOverObjects({ tool, pointerType: "touch" })).toBe(false);
+    }
   });
 
   it("leaves the drawing tools armed on touch and pen, and puts the rest back", () => {

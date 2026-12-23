@@ -1,7 +1,6 @@
 /**
  * Agile Toolkit — globals.css
- * The comic look: warm paper, fine ink outlines, restrained watercolour accents
- * sampled from the Agile at Work art. See design-system/DNA-SPEC.md.
+ * Amr Elharony editorial palette, with separate illustration and status colours.
  */
 
 @tailwind base;
@@ -11,7 +10,7 @@
 /* ═══════════════════════════════════════════════════════════════════════════════
    CSS CUSTOM PROPERTIES — Night comic (.dark, and the base every theme overrides)
    Ink-blue paper, chalk outlines, the same watercolours lifted so they read on
-   it. A visitor with nothing stored gets comic (.light, below); see lib/theme.
+   it. A first visit follows the device colour scheme.
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 @layer base {
@@ -25,56 +24,50 @@
     /* Native controls (date pickers, scrollbars, select menus) match the paper. */
     color-scheme: dark;
     /* Design system tokens */
-    --bg: #13161e;
-    --bg2: #1b1f2a;
-    --bg2-rgb: 27, 31, 42;
-    --text: #f5efe4;
-    --sub: #bdb4a6;
-    --accent: #eda86a;
-    --accent2: #94b8e6;
-    --accent3: #d3a6cd;
-    --card: #1b1f2a;
-    --cardH: #232835;
+    --bg: #102329;
+    --bg2: #193037;
+    --bg2-rgb: 25, 48, 55;
+    --text: #f7f4eb;
+    --sub: #bbcdcc;
+    --accent: #80d7c6;
+    --accent2: #9dc3ef;
+    --accent3: #d9b0e0;
+    --card: #193037;
+    --cardH: #21393f;
     /* The outline: solid, like a pen line. `--rule` is the quieter line for
        table rows and chart grids, which would turn to bars in full ink. */
-    --border: #a39b8e;
-    --rule: #3a4050;
+    --border: #8ca9a9;
+    --rule: #344d50;
     /* Kept for the few things still reading them: a quiet wash, no longer a glow. */
-    --glow: rgba(237, 168, 106, 0.1);
-    --glowS: rgba(237, 168, 106, 0.2);
-    --surface: #1e2330;
-    --surface-deep: #0e1117;
-    --surface-hover: #272d3b;
+    --glow: rgba(128, 215, 198, 0.1);
+    --glowS: rgba(128, 215, 198, 0.2);
+    --surface: #162c34;
+    --surface-deep: #0a1b20;
+    --surface-hover: #233d45;
     --sidebar-w: 260px;
-    /* The header (components/layout/header): a 56 px row (3.5rem, so it follows
-       the reader's font size like the row's h-14 did) under the top safe area,
-       which is non-zero only when the page draws under the status bar. Amr's top
-       corner on phones hangs from it. */
-    --header-h: calc(3.5rem + env(safe-area-inset-top, 0px));
-
     /* Line weights. Tailwind's plain `border` reads --line-w (colour tokens can't
        set a width); panels, the framed things with a shadow, read --panel-w.
        1.5px is 1 device pixel on a 1× screen and 3 on a 2× phone. */
-    --line-w: 1.5px;
-    --panel-w: 2px;
-    /* A pen-drawn box is never quite square: four slightly different corners. */
-    --panel-radius: 9px 7px 10px 6px / 7px 10px 6px 9px;
+    --line-w: 1px;
+    --panel-w: 1px;
+    /* Soft corners for panels and cards. */
+    --panel-radius: 12px;
     /* A balloon on a page (EmptyState, the VIP intro) is rounder than a panel. A
        chat balloon (`.balloon[data-tail]`) keeps every corner at 12px or less,
        so a one-line reply is never a pill. A caption box is all but square. */
     --balloon-radius-page: 1.25rem 1.5rem 1.35rem 1.1rem / 1.35rem 1.1rem 1.5rem 1.25rem;
     --balloon-radius: 12px 10px 12px 9px / 10px 12px 9px 12px;
     --caption-radius: 4px 3px 4px 2px / 3px 4px 2px 4px;
-    /* Hard offset shadows: ink laid down, not light falling. Tailwind's shadow-*
+    /* Subtle elevation in the toolkit. Tailwind's shadow-*
        keys read these (tailwind.config.ts). */
-    --shadow-color: #05060a;
-    --shadow-1: 1px 1px 0 0 var(--shadow-color);
-    --shadow-2: 2px 2px 0 0 var(--shadow-color);
-    --shadow-3: 3px 3px 0 0 var(--shadow-color);
-    --shadow-4: 4px 4px 0 0 var(--shadow-color);
-    --shadow-6: 6px 6px 0 0 var(--shadow-color);
-    /* Hand lettering for headings; high contrast swaps it for the plain face. */
-    --font-display-face: var(--font-hand);
+    --shadow-color: 0 9 15;
+    --shadow-1: 0 1px 2px rgb(var(--shadow-color) / 0.025);
+    --shadow-2: 0 2px 6px rgb(var(--shadow-color) / 0.035);
+    --shadow-3: 0 3px 12px rgb(var(--shadow-color) / 0.045);
+    --shadow-4: 0 6px 19px rgb(var(--shadow-color) / 0.08);
+    --shadow-6: 0 14px 48px rgb(var(--shadow-color) / 0.14);
+    /* Small headings use the same typeface as controls. Page headings use Georgia. */
+    --font-display-face: var(--font-inter);
 
     /* shadcn/ui bridge — keeps all 24 shadcn components working */
     --background: var(--bg);
@@ -88,19 +81,19 @@
     --secondary-foreground: var(--text);
     --muted: var(--bg2);
     --muted-foreground: var(--sub);
-    --accent-bg: rgba(237, 168, 106, 0.1);
+    --accent-bg: rgba(128, 215, 198, 0.1);
     --accent-foreground: var(--text);
     /* Used both as a fill and as text on its own tint, so it's light enough for
        the text and takes dark words as a fill. */
-    --destructive: #f2939b;
-    --destructive-foreground: #13161e;
+    --destructive: #f6a3ac;
+    --destructive-foreground: #102329;
     /* Field and outline-button edges: ≥ 3:1 on bg, card and surface (WCAG 1.4.11). */
-    --input: #a39b8e;
+    --input: #8ca9a9;
     --ring: var(--accent);
-    --radius: 0.375rem;
+    --radius: 0.5625rem;
     /* Each keeps the hue its name promises (lib/roadmap/palette.ts). */
-    --chart-1: #8fb9ee;
-    --chart-2: #ec94d0;
+    --chart-1: #99bff4;
+    --chart-2: #ff8cdf;
     --chart-3: #a9c96a;
     --chart-4: #ecb45f;
     --chart-5: #c4a0f0;
@@ -111,12 +104,39 @@
        shades like amber-300, which drop to ~1.4:1 on paper. */
     --success: #86cf74;
     --warning: #e3c16e;
-    --danger: #f2939b;
-    --info: #8fb9ee;
+    --danger: #f6a3ac;
+    --info: #99bff4;
     /* The old neon accents, now watercolours (accent-green / -amber / -magenta). */
     --neon-green: #b4c96a;
     --neon-amber: #ecb45f;
-    --neon-magenta: #ec94b8;
+    --neon-magenta: #f6a5c4;
+
+    /* Pigments: what a rich drawing is painted with (components/ink, InkArt
+       `rich`). The tokens above are chosen to be read as words, so as paint they
+       turn to mud. These carry no words and never colour data or controls. */
+    --pigment-accent: #35a894;
+    --pigment-accent2: #5f97dc;
+    --pigment-accent3: #b985c4;
+    --pigment-success: #74b96b;
+    --pigment-warning: #f0b43c;
+    --pigment-danger: #e56f70;
+    --pigment-info: #6fb4dd;
+    --pigment-moss: #a9bd55;
+    --pigment-wood: #cf9150;
+    --pigment-plum: #e08bab;
+    /* The flat shadow under a rich drawing's paper. Here, not by page theme:
+       a board keeps its own colours whatever the page wears. */
+    --ink-shade: var(--surface-deep);
+    --ink-shade-opacity: 0.6;
+  }
+
+  :root {
+    /* Not in the block above: a board's stage sets that again, and this follows
+       the page. The header (components/layout/header): a 56 px row (3.5rem, so it follows
+       the reader's font size like the row's h-14 did) under the top safe area,
+       which is non-zero only when the page draws under the status bar. Amr's top
+       corner on phones hangs from it. */
+    --header-h: calc(3.5rem + env(safe-area-inset-top, 0px));
   }
 
   * {
@@ -163,36 +183,40 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
-   COMIC — the default. Warm off-white paper, dark ink, restrained washes sampled
+   LIGHT. Warm off-white paper, dark ink, restrained washes sampled
    from the Agile at Work panels: fox rust, lanyard blue, plum tie, moss, ochre.
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 @layer base {
+  html[data-board-paper="light"]:not(.hc) .board-stage,
   .light,
   [data-theme="light"] {
     color-scheme: light;
-    --bg: #f7f1e6;
-    --bg2: #fffcf5;
-    --bg2-rgb: 255, 252, 245;
-    --text: #1d1a18;
-    --sub: #574e44;
-    --accent: #873a16;
+    --bg: #faf9f5;
+    --bg2: #ffffff;
+    --bg2-rgb: 255, 255, 255;
+    --text: #102f35;
+    --sub: #43575b;
+    --accent: #00594f;
+    --primary: #006b61;
     --accent2: #1c4f94;
     --accent3: #6a3560;
-    --card: #fffcf5;
-    --cardH: #fbf5e9;
-    --border: #2b2622;
-    --rule: #d8cfbf;
-    --input: #574e44;
-    --glow: rgba(135, 58, 22, 0.08);
-    --glowS: rgba(135, 58, 22, 0.16);
-    --surface: #fdf9f0;
-    --surface-deep: #f1eadd;
-    --surface-hover: #f3ecdf;
-    --shadow-color: #1d1a18;
+    --card: #ffffff;
+    --cardH: #f2f7f5;
+    --border: #657976;
+    --rule: #d8e0da;
+    --input: #6a8180;
+    --glow: rgba(0, 107, 97, 0.08);
+    --glowS: rgba(0, 107, 97, 0.16);
+    --surface: #f8fbfa;
+    --surface-deep: #ecf1ed;
+    --ink-shade: var(--text);
+    --ink-shade-opacity: 0.09;
+    --surface-hover: #edf5f1;
+    --shadow-color: 16 47 53;
     --destructive: #9c1c2e;
-    --destructive-foreground: #fffcf5;
-    --primary-foreground: #fffcf5;
+    --destructive-foreground: #ffffff;
+    --primary-foreground: #ffffff;
     --success: #1c5f3d;
     --warning: #6f510c;
     --danger: #9c1c2e;
@@ -200,7 +224,7 @@
     --neon-green: #4c5b20;
     --neon-amber: #784a10;
     --neon-magenta: #8a2a54;
-    --accent-bg: rgba(135, 58, 22, 0.08);
+    --accent-bg: rgba(0, 107, 97, 0.08);
     --chart-1: #1958b3;
     --chart-2: #b0306f;
     --chart-3: #2e7a3a;
@@ -645,13 +669,13 @@ html.dark body {
 @layer components {
   /**
    * .panel
-   * One comic panel: paper fill, ink outline, hand-drawn corners and a hard
-   * offset shadow. Card, ToolCard and the page headers use it. In the components
+   * An editorial card with a quiet divider. Controls and chat keep their
+   * stronger outline for contrast. Card, ToolCard and the page headers use it. In the components
    * layer, so a call site's `border-*`, `bg-*`, `rounded-*` or `shadow-*` wins.
    */
   .panel {
     background-color: var(--card);
-    border: var(--panel-w) solid var(--border);
+    border: var(--panel-w) solid var(--rule);
     border-radius: var(--panel-radius);
     box-shadow: var(--shadow-3);
   }
@@ -1129,6 +1153,111 @@ html[data-presenting="true"] {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
+   CHARTS: one skin for every Recharts chart, whichever tool draws it. Each has its
+   own props, so only what frames the data is styled here: rules, axes, the value
+   box and what answers the pointer. A mark's place, size and colour stay the
+   chart's own, and so does any dash: planned, forecast, a threshold, last time.
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+.recharts-cartesian-grid line {
+  stroke: var(--rule);
+  stroke-dasharray: 0.5 5;
+  stroke-linecap: round;
+  stroke-width: 1.4;
+}
+.recharts-cartesian-axis-line {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.recharts-cartesian-axis-tick-line {
+  stroke: var(--rule);
+}
+.recharts-cartesian-axis-tick-value,
+.recharts-polar-angle-axis-tick-value {
+  font-variant-numeric: tabular-nums;
+}
+.recharts-polar-grid :is(path, circle, line) {
+  stroke: var(--rule);
+}
+.recharts-line-curve,
+.recharts-area-curve,
+.recharts-radar-polygon path {
+  stroke-linejoin: round;
+}
+
+/* What the pointer is on: under a mouse a mark takes an ink outline (a finger
+   would leave it lit after the tap), and a point grows in. The band behind them
+   is a wash with an edge, not Recharts' grey slab: the arrow keys move it too,
+   and the edge is all that shows it in high contrast. */
+.recharts-bar-rectangle path,
+.recharts-pie-sector path,
+.recharts-scatter-symbol path {
+  transition:
+    stroke-width var(--dur-press) var(--ease-calm),
+    fill-opacity var(--dur-press) var(--ease-calm);
+}
+@media (hover: hover) and (pointer: fine) {
+  .recharts-bar-rectangle:hover path,
+  .recharts-pie-sector:hover path,
+  .recharts-scatter-symbol:hover path {
+    stroke: var(--text);
+    stroke-width: 1.75;
+  }
+}
+.recharts-rectangle.recharts-tooltip-cursor {
+  fill: var(--accent-bg);
+  stroke: var(--border);
+}
+.recharts-curve.recharts-tooltip-cursor {
+  stroke: var(--sub);
+  stroke-dasharray: 2 4;
+  stroke-linecap: round;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .recharts-active-dot circle {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
+    animation: chart-dot-in var(--dur-settle) var(--ease-pop);
+  }
+  /* Recharts keeps its own box mounted and only shows it: start on showing. */
+  .recharts-tooltip-wrapper[style*="visibility: visible"] > * {
+    animation: chart-tip-in var(--dur-surface-in) var(--ease-settle);
+  }
+}
+@keyframes chart-dot-in {
+  from {
+    scale: 0.3;
+  }
+}
+@keyframes chart-tip-in {
+  from {
+    translate: 0 6px;
+  }
+}
+
+/* The value box is paper lifted off the chart, in the page's own type, whether
+   it is Recharts' own or a tool's (both set their look inline). */
+.recharts-tooltip-wrapper > * {
+  border-radius: 10px !important;
+  box-shadow: var(--shadow-4);
+}
+.recharts-default-tooltip {
+  padding: 0.6rem 0.8rem !important;
+}
+.recharts-tooltip-label {
+  font-weight: 600;
+}
+.recharts-tooltip-item {
+  font-variant-numeric: tabular-nums;
+}
+/* Bars coloured one by one give their series no colour, and Recharts then
+   writes the figure in black: unreadable on the dark and black themes. */
+.recharts-tooltip-item[style*="color: rgb(0, 0, 0)"] {
+  color: var(--text) !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════
    PAGE SETTLE — page content that enters on its own: translate only, 12px at most
    ═══════════════════════════════════════════════════════════════════════════════ */
 
@@ -1182,11 +1311,11 @@ html[data-presenting="true"] {
   }
   .ink-fill {
     stroke: none;
-    opacity: 0.22;
+    opacity: 0.6;
   }
   .ink-wash {
     stroke: none;
-    opacity: 0.15;
+    opacity: 0.2;
   }
   .ink-wash-edge {
     fill: none;
@@ -1194,10 +1323,26 @@ html[data-presenting="true"] {
     opacity: 0.28;
   }
   .dark .ink-fill {
-    opacity: 0.26;
+    opacity: 0.55;
   }
   .dark .ink-wash {
-    opacity: 0.18;
+    opacity: 0.15;
+  }
+  /* A rich drawing (InkArt `rich`): a second glaze set a little off the first
+     coat, and a flat shadow under each sheet of paper not marked `cut`. */
+  .ink-glaze {
+    stroke: none;
+    opacity: 0.3;
+  }
+  .ink-shade {
+    fill: var(--ink-shade);
+    stroke: none;
+    opacity: var(--ink-shade-opacity);
+  }
+  .ink-glaze,
+  .ink-shade {
+    animation: ink-fade 480ms ease-out both;
+    animation-delay: calc(var(--ink-delay, 0ms) * var(--mood-duration-scalar, 1));
   }
   .ink-bleed {
     filter: url(#ink-bleed);
@@ -1207,6 +1352,8 @@ html[data-presenting="true"] {
   }
   .ink-still .ink-line,
   .ink-still .ink-fill,
+  .ink-still .ink-glaze,
+  .ink-still .ink-shade,
   .ink-still .ink-wash,
   .ink-still .ink-wash-edge {
     animation: none;
@@ -1291,15 +1438,121 @@ html[data-presenting="true"] {
   .ink-fill-plum {
     fill: var(--neon-magenta);
   }
+  /* Paint is pigment, not the text colour of the same name; ink, sub and paper
+     are the same as in a line. A mark on words (InkHighlight) keeps the token. */
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-accent {
+    fill: var(--pigment-accent);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-accent2 {
+    fill: var(--pigment-accent2);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-accent3 {
+    fill: var(--pigment-accent3);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-success {
+    fill: var(--pigment-success);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-warning {
+    fill: var(--pigment-warning);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-danger {
+    fill: var(--pigment-danger);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-info {
+    fill: var(--pigment-info);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-moss {
+    fill: var(--pigment-moss);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-wood {
+    fill: var(--pigment-wood);
+  }
+  :is(.ink-fill, .ink-wash, .ink-glaze).ink-fill-plum {
+    fill: var(--pigment-plum);
+  }
   /* A paper fill is opaque: it covers the lines behind it (a balloon, a mug). */
   .ink-fill.ink-fill-paper {
     opacity: 1;
   }
 
-  /* Line boil, mouse only: hover the host, not the (click-through) art. */
+  /* Parts of a picture that move under the hand (InkStroke `part`): each goes a
+     few units and stays there while its host is hovered, then comes back. */
+  .ink-part {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+    transition:
+      translate var(--dur-settle) var(--ease-settle),
+      rotate var(--dur-settle) var(--ease-settle),
+      scale var(--dur-settle) var(--ease-settle);
+  }
+  .ink-part-swing {
+    transform-origin: 50% 0%;
+  }
+  .ink-part-pulse {
+    transform-origin: 50% 50%;
+  }
+  /* The one move that needs no hand: the hero's last note goes from Doing to
+     Done, once, when the board around it is drawn. */
+  .ink-part-travel {
+    animation: ink-travel 620ms var(--ease-glide) backwards;
+    animation-delay: calc(1450ms * var(--mood-duration-scalar, 1));
+  }
+
+  /* A header's drawing (InkPlay) leans toward the reader under a mouse. */
+  .ink-lean {
+    transition:
+      rotate var(--dur-settle) var(--ease-settle),
+      scale var(--dur-settle) var(--ease-settle);
+  }
+
+  /* A picture in layers (InkScene). The pointer's place over the host, from -1
+     to 1, arrives as --ink-x and --ink-y; each layer goes its own depth's share
+     of six pixels, so near things pass in front of far ones. */
+  .ink-scene {
+    position: relative;
+  }
+  .ink-layer {
+    position: absolute;
+    inset: 0;
+    translate: calc(var(--ink-x, 0) * var(--ink-depth, 0) * 6px)
+      calc(var(--ink-y, 0) * var(--ink-depth, 0) * 4px);
+    transition: translate var(--dur-travel) var(--ease-calm);
+  }
+  .ink-layer > .ink-art {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* Line boil and moving parts, mouse only: hover the host, not the
+     (click-through) art. */
   @media (hover: hover) and (pointer: fine) {
     .ink-host:hover .ink-boil {
       animation: ink-boil 380ms steps(1, end) infinite;
+    }
+    .ink-host:hover .ink-lean {
+      rotate: -3deg;
+      scale: 1.06;
+    }
+    .ink-host:hover .ink-part-lift {
+      translate: 0 -5px;
+    }
+    .ink-host:hover .ink-part-drop {
+      translate: 0 4px;
+    }
+    .ink-host:hover .ink-part-slide {
+      translate: 6px 0;
+    }
+    .ink-host:hover .ink-part-slide-back {
+      translate: -6px 0;
+    }
+    .ink-host:hover .ink-part-tilt {
+      rotate: -7deg;
+    }
+    .ink-host:hover .ink-part-pulse {
+      scale: 1.07;
+    }
+    .ink-host:hover :is(.ink-part-sway, .ink-part-swing) {
+      animation: ink-sway 1100ms ease-in-out;
     }
   }
 
@@ -1338,12 +1591,24 @@ html[data-presenting="true"] {
   .hc .ink-fill:not(.ink-fill-paper) {
     display: none;
   }
+  .hc .ink-glaze,
+  .hc .ink-shade {
+    display: none;
+  }
   .hc .ink-art .ink-line:not(.ink-hl-pen) {
     stroke: var(--text);
   }
   .hc .ink-boil {
     animation: none !important;
     filter: none !important;
+  }
+  .hc .ink-part,
+  .hc .ink-lean,
+  .hc .ink-layer {
+    animation: none !important;
+    translate: none !important;
+    rotate: none !important;
+    scale: none !important;
   }
 }
 
@@ -1363,6 +1628,22 @@ html[data-presenting="true"] {
 @keyframes ink-fade {
   from {
     opacity: 0;
+  }
+}
+@keyframes ink-travel {
+  from {
+    translate: -100px 2px;
+  }
+}
+@keyframes ink-sway {
+  25% {
+    rotate: 3deg;
+  }
+  60% {
+    rotate: -2deg;
+  }
+  85% {
+    rotate: 0.8deg;
   }
 }
 @keyframes ink-boil {
@@ -1403,6 +1684,8 @@ html[data-presenting="true"] {
 @media (prefers-reduced-motion: reduce) {
   .ink-line,
   .ink-fill,
+  .ink-glaze,
+  .ink-shade,
   .ink-wash,
   .ink-wash-edge,
   .ink-boil,
@@ -1412,10 +1695,29 @@ html[data-presenting="true"] {
   .ink-boil {
     filter: none !important;
   }
+  .ink-part,
+  .ink-lean,
+  .ink-layer {
+    animation: none !important;
+    transition: none !important;
+    translate: none !important;
+    rotate: none !important;
+    scale: none !important;
+  }
 }
 
 @media print {
   .ink-art {
+    display: none !important;
+  }
+  /* The boxes made for it too, or the page prints with holes in it. */
+  .ink-lean,
+  .ink-scene,
+  .ink-slot {
+    display: none !important;
+  }
+  /* On its own: a browser without :has() drops the whole rule it is in. */
+  .job-plate:has(.ink-slot) {
     display: none !important;
   }
 }
@@ -1807,7 +2109,7 @@ body:has(dialog[open]) [data-sonner-toaster] {
        the header's come in between 15% and 60%, laid over, not blended. */
     html[data-vt-frame="pair"]::view-transition-group(tool-frame) {
       box-sizing: border-box;
-      border: var(--panel-w) solid var(--border);
+      border: var(--panel-w) solid var(--rule);
       border-radius: var(--panel-radius);
       background-color: var(--card);
       box-shadow: var(--shadow-3);
@@ -1907,6 +2209,44 @@ body:has(dialog[open]) [data-sonner-toaster] {
 
   body {
     overscroll-behavior-y: none;
+  }
+
+  /* Rich text on the whiteboard (a sticky's, a text box's), typed in or
+     drawn. The reset takes every mark of a list, a heading or a quote away. */
+  .wb-rich :is(ul, ol) {
+    padding-left: 1.4em;
+    text-align: left;
+  }
+  .wb-rich ul {
+    list-style: disc;
+  }
+  .wb-rich ul ul {
+    list-style: circle;
+  }
+  .wb-rich ol {
+    list-style: decimal;
+  }
+  .wb-rich ol ol {
+    list-style: lower-alpha;
+  }
+  .wb-rich :is(h1, h2, h3) {
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .wb-rich h1 {
+    font-size: 1.6em;
+  }
+  .wb-rich h2 {
+    font-size: 1.3em;
+  }
+  .wb-rich blockquote {
+    border-left: 3px solid currentColor;
+    padding-left: 0.6em;
+    opacity: 0.85;
+  }
+  .wb-rich a {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
   }
 }
 
@@ -2291,25 +2631,129 @@ html[data-presenting="true"] [data-chrome] {
   display: none !important;
 }
 
+/* A board that is the whole page (tool-page-wrapper's BOARD_PAGE_ATTR; the
+   canvas), from the first paint: the row of sites above it goes, and the
+   page keeps no room under it. Where :has() isn't known the board still
+   scrolls up under the header (use-board-fill-screen). */
+html:has([data-board-page]) [data-chrome="network"] {
+  display: none !important;
+}
+html:has([data-board-page]) #main-content {
+  padding-bottom: 0;
+}
+/* Its bottom-right bar, or a phone's dock, has a button to Amr
+   (canvas/components/ask-amr), so his figure doesn't stand over the board:
+   he comes with his chat. */
+html:has([data-board-page]) [data-amr-button]:not([aria-expanded="true"]),
+html:has([data-board-page]):not(:has([data-agent-sheet-root])) [data-amr-bubble-region] {
+  display: none;
+}
+/* On a phone, upright or on its side (COMPACT_BOARD_MEDIA, or forced), the
+   board has the whole screen: the site's header goes too, its menu button in
+   the board's own bar, and nothing keeps room for Amr (he sets his bands on
+   <html> itself, hence !important). */
+@media (max-width: 639px), (pointer: coarse) and (max-height: 540px) {
+  html:has([data-board-page]) {
+    --header-h: env(safe-area-inset-top, 0px);
+    --amr-band-top: 0px !important;
+    --amr-band-bottom: env(safe-area-inset-bottom, 0px) !important;
+  }
+  html:has([data-board-page]) [data-chrome="header"] {
+    display: none !important;
+  }
+}
+html[data-board-compact] {
+  --header-h: env(safe-area-inset-top, 0px);
+  --amr-band-top: 0px !important;
+  --amr-band-bottom: env(safe-area-inset-bottom, 0px) !important;
+}
+html[data-board-compact] [data-chrome="header"] {
+  display: none !important;
+}
+
+/* A light board (canvas/hooks/use-board-paper): the light theme's colours, set
+   with the theme above, and what the objects drawn on it take in place of
+   the dark ones written in them as `var(--wb-…, dark)`. On a dark page the
+   tokens made of other tokens hold the page's colours, so they're made again. */
+html[data-board-paper="light"]:not(.hc) .board-stage {
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card-foreground: var(--text);
+  --popover: var(--bg2);
+  --popover-foreground: var(--text);
+  --secondary: var(--bg2);
+  --secondary-foreground: var(--text);
+  --muted: var(--bg2);
+  --muted-foreground: var(--sub);
+  --accent-foreground: var(--text);
+  --ring: var(--accent);
+  --shadow-1: 0 1px 2px rgb(var(--shadow-color) / 0.025);
+  --shadow-2: 0 2px 6px rgb(var(--shadow-color) / 0.035);
+  --shadow-3: 0 3px 12px rgb(var(--shadow-color) / 0.045);
+  --shadow-4: 0 6px 19px rgb(var(--shadow-color) / 0.08);
+  --shadow-6: 0 14px 48px rgb(var(--shadow-color) / 0.14);
+  --wb-ground: #ffffff;
+  --wb-card: #ffffff;
+  --wb-panel: #ffffff;
+  --wb-head: #e9eeed;
+  --wb-line: #7b8a90;
+  --wb-frame: #8d9ba0;
+  --wb-frame-wash: rgba(255, 255, 255, 0.55);
+  --wb-ink: #17242a;
+  --wb-soft: #52626a;
+  --wb-green: #166534;
+  --wb-red: #b91c1c;
+  --wb-amber: #854d0e;
+  --wb-violet: #6d28d9;
+  --wb-blue: #1d4ed8;
+}
+
+/* A board's frames presented (canvas/hooks/use-present-full-screen): the
+   board has the whole window, and Amr is out of the slides until they end.
+   With the mouse at rest its pointer goes, as the bar does. */
+html[data-board-presenting] {
+  font-size: 100%;
+}
+/* The stage's own dark theme says the header's height again. */
+html[data-board-presenting],
+html[data-board-presenting] .board-stage {
+  --header-h: 0px;
+}
+html[data-board-presenting]
+  :is([data-amr-button], [data-amr-bubble-region], [data-agent-sheet-root]) {
+  display: none !important;
+}
+html[data-board-presenting="idle"] [data-canvas-board],
+html[data-board-presenting="idle"] [data-canvas-board] * {
+  cursor: none !important;
+}
+
 /* A compact board is the whole page (canvas-client's BOARD_COMPACT_ATTR):
    on a landscape phone at md and wider the sidebar's rail would sit beside
    it, so it goes, and the page keeps the left safe area the rail held.
    Below md the sidebar is the header's drawer, left as it is. */
 @media (min-width: 768px) {
-  html[data-board-compact] [data-chrome="sidebar"] {
+  html[data-board-compact] [data-chrome="sidebar"]:not([data-drawer-open]) {
     display: none !important;
+  }
+  /* The board's own menu button opens it as the drawer it is below md. */
+  html[data-board-compact] [data-chrome="sidebar"][data-drawer-open] {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 100%;
+  }
+  html[data-board-compact] [data-sidebar-scrim] {
+    display: block;
   }
   html[data-board-compact] #main-content {
     padding-left: env(safe-area-inset-left);
   }
 }
 
-/* It holds the page still (use-board-fill-screen), and its dock and pill
-   stand in Amr's bottom band, clear of him only sideways (amr-reserve). The
-   page's room for him above (Amr's space on phones) would make the browser
-   scroll the locked page to bring a focused dock slot or the pill out of
-   that band, as focus comes back from a popover or a sheet: the board
-   would slide under the header. Nothing on it needs that room. */
+/* It holds the page still (use-board-fill-screen): room kept for a focused
+   control elsewhere would make the browser scroll the locked page to bring a
+   dock slot out of it, sliding the board up. Nothing on it needs that room. */
 html[data-board-compact] {
   scroll-padding: 0;
 }

@@ -126,12 +126,16 @@ describe("the board's edit API", () => {
         "toggleFrameBookmark",
         // The Board menu's Photo or image (mobile-first PR 7).
         "importImages",
-        // The align bar's and the More sheet's Tidy up (canvas round 2 PR 4).
+        // The Align menu's and the More sheet's Tidy up (canvas round 2 PR 4).
         "tidyUp",
+        // The object menu's row of stamps.
+        "stamp",
         // The object menu's and the More sheet's own rows (canvas round 2 PR 7).
         "forwardOne",
+        "addStickies",
         "backOne",
         "copyStyle",
+        "crop",
         "pasteStyle",
         "zoomToSelection",
         "openLink",
@@ -142,6 +146,14 @@ describe("the board's edit API", () => {
         "setFrameStickyColor",
         "toggleFrameAlone",
         "deleteWithContents",
+        // Earlier versions: Go back to this.
+        "putBack",
+        // The board as a list, and sorting notes into groups.
+        "addTo",
+        "moveTo",
+        "moveToNewFrame",
+        "groupBy",
+        "sorts",
       ].sort()
     );
     unmount();

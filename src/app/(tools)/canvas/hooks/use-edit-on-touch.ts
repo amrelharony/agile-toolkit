@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 import { useCanvasStore } from "../use-canvas-store";
+import { typistOf } from "../lib/board-typing";
 
 /**
  * Raising a touch screen's keyboard as an object's editor opens.
@@ -149,7 +150,7 @@ export function useEditOnTouch(
 ): (id: string | null) => void {
   return useCallback(
     (id: string | null) => {
-      if (id !== null) beginTouchEdit(id);
+      if (id !== null && typistOf(id) === null) beginTouchEdit(id);
       setEditingObjectId(id);
     },
     [setEditingObjectId]

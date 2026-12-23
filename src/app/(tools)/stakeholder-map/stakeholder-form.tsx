@@ -5,6 +5,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import type { Validation } from "@/lib/utils/form";
 import {
   QUADRANTS,
@@ -80,101 +81,104 @@ export function StakeholderForm({ onAdd }: { onAdd: (values: NewStakeholder) => 
     onSave: onAdd,
   });
   const { draft, update, errors } = form;
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel="Add stakeholder"
-      submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-    >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Stakeholder name" required error={errors.name}>
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel="Add stakeholder"
+        submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Stakeholder name" required error={errors.name}>
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.name}
+                maxLength={NAME_MAX}
+                onChange={(e) => update({ name: e.target.value })}
+                placeholder="Priya Shah"
+              />
+            )}
+          </Field>
+          <Field label="Role">
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.role}
+                maxLength={NAME_MAX}
+                onChange={(e) => update({ role: e.target.value })}
+                placeholder="VP of Marketing"
+              />
+            )}
+          </Field>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Field label="Place in (optional)" hint="Or drag them onto the map later.">
+            {(props) => (
+              <select
+                {...props}
+                value={draft.quadrant}
+                onChange={(e) => update({ quadrant: e.target.value as "" | Quadrant })}
+                className={SELECT_CLASS}
+              >
+                <option value="">Not placed yet</option>
+                {QUADRANTS.map((q) => (
+                  <option key={q} value={q}>
+                    {QUADRANT_LABEL[q]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field label="Sentiment now (optional)">
+            {(props) => (
+              <select
+                {...props}
+                value={draft.current}
+                onChange={(e) => update({ current: e.target.value as "" | Sentiment })}
+                className={SELECT_CLASS}
+              >
+                <option value="">Not set</option>
+                {SENTIMENTS.map((s) => (
+                  <option key={s} value={s}>
+                    {SENTIMENT_LABEL[s]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field label="Sentiment you need (optional)">
+            {(props) => (
+              <select
+                {...props}
+                value={draft.desired}
+                onChange={(e) => update({ desired: e.target.value as "" | Sentiment })}
+                className={SELECT_CLASS}
+              >
+                <option value="">Not set</option>
+                {SENTIMENTS.map((s) => (
+                  <option key={s} value={s}>
+                    {SENTIMENT_LABEL[s]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </div>
+        <Field label="Engagement strategy (optional)">
           {(props) => (
-            <Input
+            <Textarea
               {...props}
-              value={draft.name}
-              maxLength={NAME_MAX}
-              onChange={(e) => update({ name: e.target.value })}
-              placeholder="Priya Shah"
+              value={draft.strategy}
+              onChange={(e) => update({ strategy: e.target.value })}
+              placeholder="What's the plan? Who owns the relationship?"
+              rows={2}
+              className="resize-none text-sm"
             />
           )}
         </Field>
-        <Field label="Role">
-          {(props) => (
-            <Input
-              {...props}
-              value={draft.role}
-              maxLength={NAME_MAX}
-              onChange={(e) => update({ role: e.target.value })}
-              placeholder="VP of Marketing"
-            />
-          )}
-        </Field>
-      </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Field label="Place in (optional)" hint="Or drag them onto the map later.">
-          {(props) => (
-            <select
-              {...props}
-              value={draft.quadrant}
-              onChange={(e) => update({ quadrant: e.target.value as "" | Quadrant })}
-              className={SELECT_CLASS}
-            >
-              <option value="">Not placed yet</option>
-              {QUADRANTS.map((q) => (
-                <option key={q} value={q}>
-                  {QUADRANT_LABEL[q]}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field label="Sentiment now (optional)">
-          {(props) => (
-            <select
-              {...props}
-              value={draft.current}
-              onChange={(e) => update({ current: e.target.value as "" | Sentiment })}
-              className={SELECT_CLASS}
-            >
-              <option value="">Not set</option>
-              {SENTIMENTS.map((s) => (
-                <option key={s} value={s}>
-                  {SENTIMENT_LABEL[s]}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field label="Sentiment you need (optional)">
-          {(props) => (
-            <select
-              {...props}
-              value={draft.desired}
-              onChange={(e) => update({ desired: e.target.value as "" | Sentiment })}
-              className={SELECT_CLASS}
-            >
-              <option value="">Not set</option>
-              {SENTIMENTS.map((s) => (
-                <option key={s} value={s}>
-                  {SENTIMENT_LABEL[s]}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-      </div>
-      <Field label="Engagement strategy (optional)">
-        {(props) => (
-          <Textarea
-            {...props}
-            value={draft.strategy}
-            onChange={(e) => update({ strategy: e.target.value })}
-            placeholder="What's the plan? Who owns the relationship?"
-            rows={2}
-            className="resize-none text-sm"
-          />
-        )}
-      </Field>
-    </ItemForm>
+      </ItemForm>
+    </ReadyFieldset>
   );
 }

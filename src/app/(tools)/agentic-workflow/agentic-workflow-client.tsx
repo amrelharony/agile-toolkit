@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -159,24 +160,27 @@ export function AgenticWorkflowClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="Workflows" icon={Workflow}>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Workflow name"
-              aria-label="Workflow name"
-              value={wfName}
-              onChange={(e) => setWfName(e.target.value)}
-            />
-            <Input
-              placeholder="Description (optional)"
-              aria-label="Workflow description (optional)"
-              value={wfDesc}
-              onChange={(e) => setWfDesc(e.target.value)}
-            />
-            <Button onClick={addWorkflow} className="gap-1">
-              <Plus className="w-4 h-4" />
-              Create
-            </Button>
-          </div>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <Input
+                placeholder="Workflow name"
+                aria-label="Workflow name"
+                value={wfName}
+                onChange={(e) => setWfName(e.target.value)}
+              />
+              <Input
+                placeholder="Description (optional)"
+                aria-label="Workflow description (optional)"
+                value={wfDesc}
+                onChange={(e) => setWfDesc(e.target.value)}
+              />
+              <Button onClick={addWorkflow} className="gap-1">
+                <Plus className="w-4 h-4" />
+                Create
+              </Button>
+            </div>
+          </ReadyFieldset>
           {workflows.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
               {workflows.map((wf) => (

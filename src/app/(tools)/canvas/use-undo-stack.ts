@@ -45,10 +45,11 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { onRemoteChange } from "@/lib/whiteboard/remote-changes";
 import { withLiveClock } from "./lib/widget-use";
 import { withLivePrivacy } from "@/lib/whiteboard/private-writing";
+import { withStamps } from "@/lib/whiteboard/stamps";
 import { clockOf, sameClock, timerCarry, type TimerClock } from "./lib/timer-clock";
 import {
   describeStep,
-  isClockOnlyChange,
+  isLiveChange,
   restoreStep,
   restoredVote,
   type Touch,
@@ -207,7 +208,7 @@ export interface UndoAvailability {
 const NOTHING_TO_UNDO: UndoAvailability = Object.freeze({ canUndo: false, canRedo: false });
 
 // Undo / Redo availability for each open board, kept beside `openBoards`
-// for buttons rendered outside the canvas (the phone's utility pill): the
+// for buttons rendered outside the canvas (a phone's top bar): the
 // stacks are refs, which re-render nothing. Each board's entry belongs to
 // the canvas that last opened it; like `openBoards`, only that one can
 // change or clear it.
@@ -226,6 +227,16 @@ function setAvailability(boardId: string, next: UndoAvailability | null) {
     availability.set(boardId, next);
   }
   availabilityListeners.forEach((listener) => listener());
+}
+
+/** Told of each new step: what offered to undo the one before it can't any more. */
+const stepListeners = new Set<() => void>();
+
+export function onUndoStep(listener: () => void): () => void {
+  stepListeners.add(listener);
+  return () => {
+    stepListeners.delete(listener);
+  };
 }
 
 function subscribeAvailability(listener: () => void) {
@@ -340,7 +351,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
           seq,
           by: c.by,
           beforeVersion: c.before ? c.before.version : -1,
-          live: isClockOnlyChange(c.before, c.after),
+          live: isLiveChange(c.before, c.after),
         });
         touches.current.set(c.id, list);
       }
@@ -370,6 +381,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   const push = useCallback(
     (entry: Pick<UndoEntry, "slice" | "effect" | "clock">): UndoToken => {
       lastUndoId += 1;
+      stepListeners.forEach((listener) => listener());
       // A step is discarded straight after its own push (a gesture
       // cancelled part-way), so once a newer one is recorded the step
       // below lets go of what its push took off. Kept longer, every step
@@ -425,6 +437,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
         // gesture discard it. Whoever held the old token can do neither.
         lastUndoId += 1;
         top.id = lastUndoId;
+        stepListeners.forEach((listener) => listener());
         // It holds the board as it is now: a teammate's change before now
         // is in it, so only the ones from here on are kept back.
         top.since = landed.current;
@@ -599,12 +612,21 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
 }
 
 /**
+ * Put the board back as an earlier version of it has it, a teammate's
+ * changes since included. The caller takes the undo step first.
+ */
+export function putBoardBack(boardId: string, version: WhiteboardObject[]): void {
+  applyBoardStep(boardId, version, () => [], [], "undo");
+}
+
+/**
  * Put the active board back as a step holds it (`slice`), only where this
  * person changed it: what a teammate changed since the step (`touches`)
  * stays as they left it (lib/scoped-undo). Other boards' objects stay
  * untouched. A timer keeps the clock it has now, unless it's one of
  * `clock` (the step set its clock: restoredClock); a vote never goes back
- * a round (restoredVote); a sticky keeps its privacy (withLivePrivacy).
+ * a round (restoredVote); a sticky keeps its privacy (withLivePrivacy),
+ * and anything the stamps on it.
  * Returns the clocks it leaves those timers with, for the step's way
  * back, and what it did. `way`: whether it undoes the step (the slice is
  * from before it) or redoes it (from after).
@@ -642,7 +664,9 @@ function applyBoardStep(
       // Version-bump anchored to live-max so concurrent peer broadcasts
       // can't override the restore under LWW.
       const version = Math.max(o.version, live?.version ?? 0) + 1;
-      return { ...back, version, updatedAt: now };
+      // Stamps are no step's: they stay as they are (lib/whiteboard/stamps).
+      const kept = live ? withStamps(back, live.stamps) : back;
+      return { ...kept, version, updatedAt: now };
     },
   });
   if (done.written.length > 0 || done.removed.length > 0) {

@@ -284,6 +284,51 @@ describe("the canvas room on a fake wire", () => {
     expect(sam.find("v")).toMatchObject({ revealed: true, version: 4 });
   });
 
+  it("a Reveal goes again past a teammate's newer vote with his stamp on it, stamp and all", async () => {
+    const start = [sticky("a"), votingFixture({ id: "v", boardId: BOARD, version: 1 })];
+    const { channel, sam } = mount(start as WhiteboardObject[]);
+    const heard: string[] = [];
+    const stop = onRemoteChange((c) => heard.push(...c.changes.map((x) => x.id)));
+    await wait(channel, 150);
+    // Sam votes (v2) and stamps the vote (v3); my Reveal (v2) goes at once.
+    const stamps = { sam: { e: ["🎉"], at: 1 } };
+    sam.update("v", { votes: { sam: "5" } } as Partial<WhiteboardObject>);
+    sam.update("v", { stamps } as Partial<WhiteboardObject>);
+    edit("v", { revealed: true } as Partial<WhiteboardObject>);
+    channel.deliver();
+    await act(async () => {});
+    // His stamp is on it here, and my undo of the Reveal isn't held back for it.
+    expect(find("v")).toMatchObject({ revealed: true, votes: {}, stamps, version: 4 });
+    expect(heard).toEqual([]);
+    stop();
+    await wait(channel, 150);
+    expect(mine(channel)).toHaveLength(2);
+    expect(sam.find("v")).toMatchObject({ revealed: true, stamps, version: 4 });
+  });
+
+  it("a Reveal kept as my words on a note are too: both go, with no heartbeat", async () => {
+    const start = [
+      sticky("n", { text: "Old words" } as Partial<WhiteboardObject>),
+      votingFixture({ id: "v", boardId: BOARD, version: 1 }),
+    ];
+    const { channel, sam } = mount(start as WhiteboardObject[]);
+    await wait(channel, 150);
+    // Sam moves the note twice and votes twice while my words and my Reveal are on their way.
+    sam.update("n", { x: 10 });
+    sam.update("n", { x: 20 });
+    sam.update("v", { votes: { sam: "5" } } as Partial<WhiteboardObject>);
+    sam.update("v", { votes: { sam: "8" } } as Partial<WhiteboardObject>);
+    edit("n", { text: "New words" } as Partial<WhiteboardObject>);
+    edit("v", { revealed: true } as Partial<WhiteboardObject>);
+    await wait(channel, 150);
+    await wait(channel, 150);
+    for (const at of [find, (id: string) => sam.find(id)]) {
+      expect(at("n")).toMatchObject({ text: "New words", x: 20 });
+      expect(at("v")).toMatchObject({ revealed: true });
+    }
+    expect(sam.find("v")?.version).toBe(find("v")?.version);
+  });
+
   it("a teammate's patch landing with nothing waiting here is never sent back", async () => {
     const start = [sticky("a"), sticky("b")];
     const { channel, sam } = mount(start);

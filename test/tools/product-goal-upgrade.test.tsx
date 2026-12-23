@@ -443,7 +443,8 @@ describe("export", () => {
     const md = screen.getByTestId("export-markdown").textContent ?? "";
     expect(md).toContain("**Shop owners take payments anywhere without a card machine**");
     expect(md).toContain("- Weekly active shops");
-    expect(md).toContain("- [x] Can you tell when it is reached?");
+    // "Weekly active shops" has no number to check, so the export no longer ticks it (T126).
+    expect(md).toContain("- [ ] Can you tell when it is reached?");
     expect(md).toContain("- Achieved 2026-05-01: Next-day payouts (Done)");
   });
 

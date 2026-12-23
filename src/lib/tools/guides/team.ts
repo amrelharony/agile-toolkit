@@ -13,7 +13,7 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Under Run a round, type a Round name (left blank, it's Round N), set Taken on and, if you like, the Sprint.",
       "Press Run a live round, give your name, tick the consent, then share the link with Copy link or Show QR code. Everyone answers the seven statements on their own phone; you see only how many have answered.",
-      "Press Reveal results once 5 have answered, then Save round. With paper answers, press Enter counts (where live rounds aren't available, the count boxes show on their own), type how many chose each answer, then Show totals and Save round.",
+      "Press Reveal results once 5 have answered, then Save round. A live round is asked once: end the room when you're done. With paper slips (never a show of hands, so nobody's answer is seen), press Enter counts (where live rounds aren't available, the count boxes show on their own), type how many chose each answer, then Show totals and Save round.",
       "Under Results, read the Team score, the Lowest statement and the Change since the round before. Q1, Q3 and Q5 are reverse-scored, so a higher score always means more safety.",
       "When a statement falls by more than 0.5, Send to… → Retro topic (no names) raises it. Compare rounds puts any two rounds side by side with From and To.",
       "Discuss the lowest or falling statement as a team, without asking who answered what, and agree one small change to try.",
@@ -47,8 +47,8 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Under How the team checks in, pick By name or Anonymous. Anonymous records only team pulses: how many picked each face on a day, never who.",
       "By name: under Check-ins by name, each person (or you, for them) picks a face; a note typed first is saved with it. To fill in a missed day, change Check-ins for or click the day in the heatmap.",
-      "For a pulse, in either mode: under Anonymous pulse, set Pulse for and press Run a live round, give your name, tick the consent, then share the link with Copy link or Show QR code. Everyone picks a face on their phone; press Reveal results once 3 have answered, then Save round. Or press Enter counts (where live rounds aren't available, the count boxes show on their own), type how many picked each face, then Show totals and Save round.",
-      "Read the 14-day average (from 3 check-ins, pulse answers included) and the Trend (from 6 days with check-ins). Daily team average charts it; its Advanced analysis adds shifts and the weekly trend.",
+      "For a pulse, in either mode: under Anonymous pulse, set Pulse for and press Run a live round, give your name, tick the consent, then share the link with Copy link or Show QR code. Everyone picks a face on their phone; press Reveal results once 3 have answered, then Save round. Or collect paper slips (never a show of hands, so nobody's face is seen), press Enter counts (where live rounds aren't available, the count boxes show on their own), type how many picked each face, then Show totals and Save round.",
+      "Read the 14-day average (from 3 check-ins, pulse answers included) and the Trend (from 6 days with check-ins). Daily team average charts it; its Advanced analysis adds shifts and a trend test.",
       "When the team averages 2.5 or less on 3 check-in days in a row, each with 3 or more check-ins, the Low mood callout offers Send to… → Retro topic (no names).",
     ],
     tips: [
@@ -81,7 +81,7 @@ export const GUIDES: ToolGuide[] = [
       "Under Card, pick the habit (Focus, Ownership, Real needs or Trust), then the episode card that matches what they did. If nothing matches, pick Open for Thank you! or Great teamwork!, and, if you like, the episode it reminds you of. A link with ?ep=NN starts on that episode's card.",
       "Choose the person in To. Nobody is picked for you, though a Suggested name may appear. Pick “Type a name…” for someone who isn't listed; a name that isn't on the team offers Add to the team.",
       "In Thank you for, write up to 50 words on exactly what they did, then click Send kudos or press Ctrl+Enter. First names and general thanks only: no customer names or internal details.",
-      "Signed out, your kudos stays private: Send gives a link and a card image to pass on, and nothing is saved unless you tick Keep a copy on this device.",
+      "Signed out, your kudos stays private: Send gives a link and a card image to pass on, and nothing is saved unless you tick Keep a copy in this browser. Whoever gets the link can keep the card.",
       "Signed in, Not thanked yet names the teammates no kudos has reached in the Window (Sprint, Last 30 days or All time). Click Send to <name> to write them one.",
       "Click Add to retro on a card to put it in the current retro's appreciations, and read the week's kudos out there. React or reply to a card, and use Export for Markdown, CSV or a PNG of the wall.",
     ],
@@ -244,10 +244,10 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Ask each developer to rate the three areas from 1 to 5, ideally anonymously.",
-      "Log each answer: set the Date, leave Respondent blank to keep it anonymous, move the sliders, add Comments and click Submit response.",
+      "Log each answer: set the Date, leave Respondent blank to keep it anonymous, pick 1–5 for each area (nothing is pre-selected), add Comments and click Submit response.",
       "Read the averages. Higher is better for flow and feedback; lower is better for cognitive load.",
       "Use the Score distribution chart to see whether a low average comes from a few people or the whole team.",
-      "Read the comments, pick the weakest area and agree one fix before the next round. Averages cover every response logged, so export after each round to compare.",
+      "Read the comments, pick the weakest area and agree one fix before the next round. The averages show the latest round and what changed since the one before; ten days without an answer end a round.",
     ],
     scales: [
       {
@@ -287,8 +287,8 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Collect each person's 1–5 rating for the five dimensions, then agree on or average them into one team score. Performance means outcomes like quality and impact; Activity means volume, like commits and reviews.",
-      "Enter the Quarter as YYYY-Q1 to Q4 (for example 2026-Q1), set the sliders and add a Description of the quarter.",
-      "Click Add pulse. Logging the same quarter again replaces the earlier entry.",
+      "Pick the Quarter (one that already has a pulse says logged), set the sliders and add a Description of the quarter.",
+      "Click Add pulse. For a quarter that already has a pulse, it shows the logged and new scores and asks before replacing it.",
       "Each card shows the score with an arrow against the prior quarter, and the Radar shows the latest shape.",
       "Pick the lowest or fastest-falling dimension and agree one investment for next quarter.",
     ],
@@ -413,12 +413,13 @@ export const GUIDES: ToolGuide[] = [
       "Open a rule's Consent and answer for each teammate: Consent, Concern (with a note) or Object.",
       "Every month or so, mark each rule Working, Partly or Not working on its card, then under Check-in round set the Day and click Save check-in round.",
       "Adherence by check-in charts the saved rounds from two, a rule partly working counting as half; its Advanced analysis adds a trend test from six.",
-      "Under Publish and versions, add the team name and click Publish vN to keep the rules as a version. Compare … with … shows any two versions or the draft.",
+      "Under Publish and versions, add the team name and click Publish vN to keep the rules as a version, or as a proposal when not every rule has everyone's consent. Compare … with … shows any two versions or the draft.",
     ],
     tips: [
       "Keep it short. Five to ten rules people remember beat thirty nobody reads.",
       "Write behaviors (“PRs reviewed within one working day”), not values (“be respectful”).",
       "A concern still counts as consent; one objection means the rule doesn't have everyone's consent.",
+      "Reword a rule and the team is asked again: answers to the old wording stay listed but no longer count.",
       "Edit a template's rule by hand and it becomes your own: applying the template again leaves it alone.",
       "A rule not working, or only partly, in the last check-in can go to the retro with Send to… → Retro topic.",
       "Rules sent from other tools, such as Kickoff or the Management Kit, arrive under Other with nobody's consent yet.",
@@ -772,7 +773,7 @@ export const GUIDES: ToolGuide[] = [
       "People and rhythm: add coordinators and members with their team and role, set how often you meet, and Add the next six sessions to your calendar.",
       "Topics: add them and count their votes, or Vote in Quick Vote. Ask Amr for topic ideas, or Ideas without AI. Open questions from Training Planner arrive here too, and Plan a session on this opens Training Planner.",
       "Sessions: log each one with the topics it covered, how many came and its takeaways. Send a takeaway on as a decision, a Working Agreement rule or an impediment.",
-      "Take the pulse: Run a live round on everyone's phones, or Enter counts, then Save round. Results show from 3 answers.",
+      "Take the pulse: Run a live round on everyone's phones, or collect paper slips (never a show of hands: answers stay anonymous) and press Enter counts, then Save round. Results show from 3 answers.",
       "How it's going flags late sessions, falling attendance, too few core members, topics waiting too long and a pulse that dropped.",
     ],
     tips: [

@@ -461,7 +461,11 @@ export function PersonaLibraryClient() {
   const duplicate = duplicateOf(form.draft.name, personas, editingId ?? undefined);
 
   return (
-    <ToolPageWrapper toolId="persona-library" {...PAGE}>
+    <ToolPageWrapper
+      toolId="persona-library"
+      {...PAGE}
+      nextStep={{ preview: hasExampleItems(personas) }}
+    >
       <OnSearchParams onChange={onParams} />
       {!hydrated ? (
         <p

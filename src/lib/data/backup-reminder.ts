@@ -8,11 +8,11 @@
  */
 
 import { isBackupKey } from "@/lib/data/backup";
-import { LAST_BACKUP_KEY } from "@/lib/data/backup-meta";
+import { LAST_BACKUP_KEY, LAST_RESTORE_KEY } from "@/lib/data/backup-meta";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Remind once the newest backup (or first visit) is this old. */
+/** Remind once the newest backup or restore of a whole file (or first visit) is this old. */
 export const BACKUP_STALE_MS = 14 * DAY_MS;
 /** Never remind more often than this. */
 export const REMIND_GAP_MS = 7 * DAY_MS;
@@ -27,6 +27,12 @@ export interface ReminderInput {
   /** First time this browser ran the toolkit with the reminder in place. */
   firstSeenAt: number;
   lastBackupAt: number | null;
+  /**
+   * When a whole backup file was last restored here (LAST_RESTORE_KEY).
+   * "Last backup" then says the file's own date, but everything here was in
+   * the file the visitor had just picked.
+   */
+  lastRestoreAt?: number | null;
   lastRemindedAt: number | null;
   /** Size of the backup-eligible data in this browser. */
   workBytes: number;
@@ -34,7 +40,7 @@ export interface ReminderInput {
 
 export function shouldRemindBackup(i: ReminderInput): boolean {
   if (i.workBytes < MIN_WORK_BYTES) return false;
-  const since = i.lastBackupAt ?? i.firstSeenAt;
+  const since = Math.max(i.lastBackupAt ?? i.firstSeenAt, i.lastRestoreAt ?? -Infinity);
   if (i.now - since < BACKUP_STALE_MS) return false;
   return i.lastRemindedAt === null || i.now - i.lastRemindedAt >= REMIND_GAP_MS;
 }
@@ -81,6 +87,7 @@ export function backupReminderDue(
       now,
       firstSeenAt,
       lastBackupAt: readTime(storage, LAST_BACKUP_KEY),
+      lastRestoreAt: readTime(storage, LAST_RESTORE_KEY),
       lastRemindedAt: readTime(storage, REMINDED_KEY),
       workBytes: measureWork(storage),
     });

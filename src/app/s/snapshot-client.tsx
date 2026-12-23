@@ -99,7 +99,7 @@ export function SnapshotClient() {
   if (view.status === "empty" || view.status === "error") {
     return (
       <div className="ink-host container-tool max-w-xl py-10">
-        <InkArt drawing={brokenLinkArt} boil className="mb-3 h-16 w-16" />
+        <InkArt drawing={brokenLinkArt} boil rich className="mb-3 h-24 w-24" />
         <h1 className="font-display text-fluid-h2 font-bold text-text">
           {view.status === "empty" ? "No snapshot in this link" : "Can't open this snapshot"}
         </h1>

@@ -2,6 +2,7 @@
 
 import { Fragment, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import Link from "@/components/motion/transition-link";
 import { nanoid } from "nanoid";
 import { ArrowRight, Copy, GitCompareArrows, Plus, Waves } from "lucide-react";
@@ -70,9 +71,7 @@ export const TOOL_ID = "value-stream";
 // Recharts loads with the chart, not the page.
 const StageTimesChart = dynamic(() => import("./charts").then((m) => m.StageTimesChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-40 w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch className="h-40" />,
 });
 
 const NO_STAGES: ValueStreamStage[] = [];
@@ -370,6 +369,7 @@ export function ValueStreamClient() {
       title="Value Stream Map"
       description="Map your process stages with lead time, process time, and %C/A. Auto-computes flow efficiency."
       category="Flow & Delivery"
+      nextStep={{ preview }}
     >
       {preview && (
         <div>
@@ -499,6 +499,7 @@ export function ValueStreamClient() {
               variant="compact"
               label="Rolled %C/A"
               value={summary.rolledCA === null ? "—" : `${fmt(summary.rolledCA, 0)}%`}
+              hint="Each stage's %C/A multiplied: the share of work that gets through every stage without rework"
               valueClassName={
                 summary.rolledCA === null
                   ? undefined

@@ -242,14 +242,17 @@ describe("read_section", () => {
 
 describe("search_guide and find_patterns", () => {
   it("finds the Sprint Goal's part first", async () => {
-    const r = await run<{ matches: { sectionId: string; snippet: string }[] }>("search_guide", {
-      query: "Sprint Goal",
-    });
+    const r = await run<{ matches: { sectionId: string; snippet: string }[]; total: number }>(
+      "search_guide",
+      { query: "Sprint Goal" }
+    );
     // The snippets are the Guide's words: its credit comes first, as in read_section.
-    expect(Object.keys(r)).toEqual(["credit", "matches"]);
+    expect(Object.keys(r)).toEqual(["credit", "matches", "total"]);
     expect(r).toMatchObject({ credit: GUIDE_CREDIT_FOR_AMR });
     expect(r.matches[0].sectionId).toBe("sprint-goal");
-    expect(r.matches.length).toBeLessThanOrEqual(8);
+    expect(r.matches.length).toBe(8);
+    // How many match in all, not how many are listed (as the page says it).
+    expect(r.total).toBeGreaterThan(r.matches.length);
     for (const m of r.matches) expect(m.snippet.length).toBeLessThanOrEqual(200);
   });
 

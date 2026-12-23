@@ -18,6 +18,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { QuarterPicker } from "@/components/shared/quarter-picker";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { SectionCard } from "@/components/shared/section-card";
 import { StatCard } from "@/components/shared/stat-card";
 import { ExampleNotice, LoadExampleButton, exampleId } from "@/components/tool-frame/example-data";
@@ -407,6 +408,7 @@ export function QualityCostClient() {
       title="Cost of Quality Calculator"
       description="Log prevention, detection and failure costs quarter by quarter to see the failure share of your quality spend and where it is heading."
       category="Quality Engineering"
+      nextStep={{ preview }}
     >
       <div ref={exportRef} className="space-y-6">
         {preview && (
@@ -672,16 +674,15 @@ export function QualityCostClient() {
         <CalloutAlert tone="info">
           <strong>COQ framework:</strong> Cost of Quality splits into <em>conformance</em>{" "}
           (prevention + detection, the textbook &ldquo;appraisal&rdquo; category) and{" "}
-          <em>non-conformance</em> (internal + external failure). Mature orgs typically run ~70/30
-          conformance to non-conformance. The 1-10-100 rule of thumb, usually credited to Labovitz
-          and Chang:{" "}
+          <em>non-conformance</em> (internal + external failure). The 1-10-100 rule of thumb,
+          usually credited to Labovitz and Chang:{" "}
           <strong>
             a defect that costs $1 to prevent costs about $10 to fix in-house and $100 once it fails
             in the field.
           </strong>{" "}
-          External failures (the ones customers see) are usually 4-10× more expensive than internal
-          ones — so &ldquo;ship faster, fix later&rdquo; rarely pencils out. Cost time as hours × a
-          blended hourly rate, and log each quarter to watch the failure share move.
+          A common rule of thumb, not a measured benchmark, keeps failure under about 30% of quality
+          spend; this page flags a quarter above that. Your own quarters are the evidence: cost time
+          as hours × a blended hourly rate, and log each quarter to watch the failure share move.
         </CalloutAlert>
       </div>
     </ToolPageWrapper>
@@ -731,38 +732,41 @@ function RateField({
     onCommit(Math.round(n * 100) / 100);
   };
 
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <Field
-      label="Blended hourly rate (optional)"
-      hint="What an hour of the team's time costs. Needed for “Hours × rate”."
-      error={error ?? undefined}
-      className="sm:max-w-xs"
-    >
-      {(props) => (
-        <div className="relative">
-          <span
-            className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-sub"
-            aria-hidden="true"
-          >
-            $
-          </span>
-          <Input
-            {...props}
-            inputMode="decimal"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                commit();
-              }
-            }}
-            className="pl-6 font-data"
-          />
-        </div>
-      )}
-    </Field>
+    <ReadyFieldset>
+      <Field
+        label="Blended hourly rate (optional)"
+        hint="What an hour of the team's time costs. Needed for “Hours × rate”."
+        error={error ?? undefined}
+        className="sm:max-w-xs"
+      >
+        {(props) => (
+          <div className="relative">
+            <span
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-sub"
+              aria-hidden="true"
+            >
+              $
+            </span>
+            <Input
+              {...props}
+              inputMode="decimal"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={commit}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  commit();
+                }
+              }}
+              className="pl-6 font-data"
+            />
+          </div>
+        )}
+      </Field>
+    </ReadyFieldset>
   );
 }
 

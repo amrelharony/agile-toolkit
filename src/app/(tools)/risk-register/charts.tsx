@@ -14,6 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 export interface OpenRiskPoint {
   /** "Week 42". */
@@ -28,6 +29,7 @@ export interface OpenRiskPoint {
  * colour is never the only cue.
  */
 export function OpenRisksChart({ data }: { data: OpenRiskPoint[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height={240}>
       {/* ChartFigure hides the plot behind its summary and table, so the SVG
@@ -53,7 +55,13 @@ export function OpenRisksChart({ data }: { data: OpenRiskPoint[] }) {
         />
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
         <Legend wrapperStyle={chartTheme.legendStyle} />
-        <Bar dataKey="raised" name="Raised" fill={chartTheme.colors.purple} radius={[3, 3, 0, 0]} />
+        <Bar
+          {...chartMotion}
+          dataKey="raised"
+          name="Raised"
+          fill={chartTheme.colors.purple}
+          radius={[3, 3, 0, 0]}
+        />
         <Line
           dataKey="open"
           name="Open at week end"

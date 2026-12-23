@@ -30,6 +30,8 @@ import {
   SCORE_RANGE,
   isValidScore,
   latestEnough,
+  type PeriodPoint,
+  type SurveyKind,
   normalizeTags,
   periodSeries,
   realResponses,
@@ -42,6 +44,7 @@ import {
   RESPONDENT_MAX,
   VERBATIM_MAX,
 } from "@/lib/nps/score";
+import { csatMove, csatRange, npsMove, npsRange } from "@/lib/nps/margin";
 import { isIsoDate } from "@/lib/sprints/calendar";
 import { addDays } from "@/lib/impediments/model";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -96,6 +99,14 @@ const listParams = z.object({
 
 type ListParams = z.infer<typeof listParams>;
 
+/** The move from the period before `head` that also had enough answers, or null without one. */
+function moveSince(points: readonly PeriodPoint[], head: PeriodPoint, kind: SurveyKind) {
+  const prev = latestEnough(points.slice(0, points.indexOf(head)), kind);
+  if (!prev) return null;
+  const move = kind === "nps" ? npsMove(prev.nps, head.nps) : csatMove(prev.csat, head.csat);
+  return move && { period: prev.period, ...move };
+}
+
 async function listState(store: NpsStore, p: ListParams) {
   const by: SurveyPeriod = p.by ?? "month";
   const real = realResponses(await store.responses());
@@ -128,6 +139,8 @@ async function listState(store: NpsStore, p: ListParams) {
             label: npsHead.label,
             score: npsHead.nps.score,
             n: npsHead.nps.n,
+            likely: npsRange(npsHead.nps),
+            since: moveSince(series.points, npsHead, "nps"),
           }
         : null,
       csat: csatHead
@@ -136,6 +149,8 @@ async function listState(store: NpsStore, p: ListParams) {
             label: csatHead.label,
             satisfiedPct: csatHead.csat.satisfiedPct,
             n: csatHead.csat.n,
+            likely: csatRange(csatHead.csat),
+            since: moveSince(series.points, csatHead, "csat"),
           }
         : null,
     },
@@ -150,7 +165,7 @@ registry.register({
   toolId: "tool.nps_csat",
   name: "list_state",
   category: "read",
-  description: `Summarise NPS/CSAT responses as the page reads them. Params: {by?: 'week' | 'month' (default month), tag? (only responses with it), maxPeriods? (1-260; default 52 weeks or 24 months, the latest kept)}. Returns {total (the team's responses), tag | null, matching (with the tag), nps: {n, count (= n), score (−100..100 = %promoters − %detractors; null with no NPS responses), promoters (9-10), passives (7-8), detractors (0-6)}, csat: {n, count (= n), satisfied (4-5), satisfiedPct (0-100; null with none), average (1-5 to one decimal; null with none)}, by, minPerPeriod (${MIN_SAMPLE.surveyPeriod}: below it a period's score reads with a warning, one answer moving it by about 100/n points), periods: {period ('2026-W42' | '2026-10'), label, from, to, nps, csat, enoughNps, enoughCsat}[] (oldest first, from the first response's period to today's, empty periods kept with n 0), headline: {nps: {period, label, score, n} | null, csat: {period, label, satisfiedPct, n} | null} (the latest period with enough responses, read over every period as the page's cards are, even one older than the periods returned), undated (responses with no readable day: in the totals, in no period), offScale (scores off their kind's scale, saved before Phase 8: left out of every number), tags: {tag, n, promoters, detractors, satisfied, dissatisfied (CSAT 1-2), unhappy (detractors + dissatisfied), nps, csat}[] (over every response, most unhappy first)}. Example rows are left out.`,
+  description: `Summarise NPS/CSAT responses as the page reads them. Params: {by?: 'week' | 'month' (default month), tag? (only responses with it), maxPeriods? (1-260; default 52 weeks or 24 months, the latest kept)}. Returns {total (the team's responses), tag | null, matching (with the tag), nps: {n, count (= n), score (−100..100 = %promoters − %detractors; null with no NPS responses), promoters (9-10), passives (7-8), detractors (0-6)}, csat: {n, count (= n), satisfied (4-5), satisfiedPct (0-100; null with none), average (1-5 to one decimal; null with none)}, by, minPerPeriod (${MIN_SAMPLE.surveyPeriod}: below it a period's score reads with a warning: one changed answer can move NPS by up to 200/n points and CSAT by up to 100/n percentage points), periods: {period ('2026-W42' | '2026-10'), label, from, to, nps, csat, enoughNps, enoughCsat}[] (oldest first, from the first response's period to today's, empty periods kept with n 0), headline: {nps: {period, label, score, n, likely, since} | null, csat: {period, label, satisfiedPct, n, likely, since} | null} (likely: {low, high}, the 90% range for all customers; since: {period, low, high, clear} | null, the move in points from the previous period with enough responses: clear false means chance alone can make it, so do not call it a rise or a fall. The latest period with enough responses, read over every period as the page's cards are, even one older than the periods returned), undated (responses with no readable day: in the totals, in no period), offScale (scores off their kind's scale, saved before Phase 8: left out of every number), tags: {tag, n, promoters, detractors, satisfied, dissatisfied (CSAT 1-2), unhappy (detractors + dissatisfied), nps, csat}[] (over every response, most unhappy first)}. Example rows are left out.`,
   paramsSchema: listParams,
   handler: (params) => listState(browserStore, params),
   mcpHandler: (params, ctx) => listState(serverStore(ctx.userId), params),

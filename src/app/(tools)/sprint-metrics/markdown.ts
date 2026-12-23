@@ -1,9 +1,11 @@
 import { SAY_DO_GRADE_LABEL } from "@/lib/sprints/metrics";
 import { fmt } from "@/lib/charts/chart-text";
 import type { SprintTrendSummary } from "@/lib/sprints/trends";
+import { sprintDates } from "@/lib/sprints/hub-view";
 import {
   carryOverText,
   followThroughText,
+  pointsASprint,
   scopeText,
   sourcesText,
   type FollowThroughRead,
@@ -43,10 +45,16 @@ export function toMarkdown(
   const n = summary.rows.length;
   const lines = [title, ""];
   if (verdict) lines.push(verdict, "");
+  // From the first sprint's start to the last one's end; none for made-up dates.
+  const span = sprintDates({
+    startDate: summary.rows[0].sprint.startDate,
+    endDate: summary.rows[n - 1].sprint.endDate,
+  });
+  const dates = span ? ` (${span})` : "";
   lines.push(
     summary.window === null
-      ? `All ${n} finished sprints, oldest first by end date.`
-      : `The last ${n} of ${summary.finishedCount} finished sprints, oldest first by end date.`,
+      ? `All ${n} finished sprints, oldest first by end date${dates}.`
+      : `The last ${n} of ${summary.finishedCount} finished sprints, oldest first by end date${dates}.`,
     ""
   );
 
@@ -59,7 +67,7 @@ export function toMarkdown(
     }`,
     `- **Carry-over:** ${
       carryOver.meanPoints !== null
-        ? `${fmt(carryOver.meanPoints)} points a sprint`
+        ? pointsASprint(carryOver.meanPoints)
         : "not enough sprints say yet"
     }`,
     `- **Scope churn:** ${churn.meanPct !== null ? `${churn.meanPct}% of the commitment` : "not enough sprints record it yet"}`,
@@ -67,11 +75,11 @@ export function toMarkdown(
     "",
     "## Sprints",
     "",
-    "| Sprint | Committed | Completed | Say/do | Carried over | Scope +/− | Source |",
-    "|---|---:|---:|---|---|---|---|",
+    "| Sprint | Dates | Committed | Completed | Say/do | Carried over | Scope +/− | Source |",
+    "|---|---|---:|---:|---|---|---|---|",
     ...summary.rows.map(
       (r) =>
-        `| ${cell(r.sprint.name) || "—"} | ${fmt(r.committed)} | ${
+        `| ${cell(r.sprint.name) || "—"} | ${sprintDates(r.sprint) ?? "—"} | ${fmt(r.committed)} | ${
           r.completed === null ? "—" : fmt(r.completed)
         } | ${r.sayDo ? `${r.sayDo.pct}% (${SAY_DO_GRADE_LABEL[r.sayDo.grade]})` : "No commitment"} | ${cell(
           carryOverText(r)

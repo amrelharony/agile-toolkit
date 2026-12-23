@@ -166,12 +166,24 @@ describe("targetClashes", () => {
 describe("experimentHypothesisSource", () => {
   it("believes the solution, does the experiment, learns about the nearest opportunity", () => {
     const e1 = TREE.find((n) => n.id === "e1")!;
+    // The outcome above it is the Context line: what the success metric should move (T038).
     expect(experimentHypothesisSource(e1, TREE)).toEqual({
       title: "solution s1",
       description: "opportunity p2",
-      hypothesis: { willDo: "experiment e1", experiment: "Two weeks" },
+      hypothesis: {
+        willDo: "experiment e1",
+        experiment: "Two weeks",
+        context: "Outcome: outcome o1.",
+      },
       sourceRef: { tool: "opportunity-tree", id: "e1", doc: OPPORTUNITY_TREE_ID },
     });
+    // With how the outcome is measured, when it says.
+    const measured = TREE.map((n) =>
+      n.id === "o1" ? { ...n, text: "Fewer cards blocked", description: "Median days blocked." } : n
+    );
+    expect(experimentHypothesisSource(e1, measured).hypothesis?.context).toBe(
+      "Outcome: Fewer cards blocked. Median days blocked."
+    );
   });
 
   it("falls back to the experiment's own text under no solution, and drops blanks", () => {

@@ -110,6 +110,38 @@ describe("retro", () => {
     expect(out.map((s) => s.id)).toEqual(["retro-follow-up"]);
   });
 
+  it("follows up only the actions still open, as Retro Actions counts them", () => {
+    // Audit V3 J09: a done action was still "Follow up the 1 action".
+    const done = action("a", { assignee: "Sam", done: true, doneAt: "2026-10-23T09:00:00Z" });
+    expect(ids("retro", { retroBoards: [board("retro:current", [done])], sprints: [] })).toEqual(
+      []
+    );
+    // An action whose hand-off target finished is done too (Retro Actions' closedByTarget).
+    const sent = action("b", {
+      assignee: "Ana",
+      sentTo: [{ route: "impediment", targetId: "imp1", at: "2026-10-22T09:00:00Z" }],
+    });
+    const open = action("c");
+    const out = steps("retro", {
+      retroBoards: [board("retro:current", [done, sent, open])],
+      impediments: [
+        {
+          id: "imp1",
+          title: "Staging down",
+          severity: "high",
+          raisedAt: "2026-10-22",
+          resolvedAt: "2026-10-23",
+        },
+      ],
+      sprints: [],
+    });
+    expect(out.map((s) => s.id)).toEqual(["retro-follow-up"]);
+    expect(out[0].label).toBe("Follow up the 1 action in Retro Actions");
+    expect(out[0].detail).toBe(
+      "1 action has no owner yet. An action without one rarely gets done."
+    );
+  });
+
   it("ignores example cards and stays quiet without a board", () => {
     expect(
       ids("retro", { retroBoards: [board("retro:current", [action("example-a")])], sprints: [] })

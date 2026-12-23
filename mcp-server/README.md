@@ -43,14 +43,15 @@ claude mcp add agile-toolkit \
 
 ## Env vars
 
-| Var | Default | Required |
-|---|---|---|
-| `AGILE_TOOLKIT_PAT` | — | yes |
-| `AGILE_TOOLKIT_URL` | `https://agile.amrelharony.com` | no |
+| Var                 | Default                         | Required |
+| ------------------- | ------------------------------- | -------- |
+| `AGILE_TOOLKIT_PAT` | —                               | yes      |
+| `AGILE_TOOLKIT_URL` | `https://agile.amrelharony.com` | no       |
 
 ## Troubleshooting
 
-- **401 from the upstream**: PAT is missing, revoked, or expired. Mint a new one.
+- **401 from the upstream**: PAT is missing, revoked, or expired. Mint a new one. Every call then fails at once with an error that starts `HTTP 401:` and says where to mint the token; the relay answers each call under its own id, so the client never waits on it.
+- **429 from the upstream**: the token's per-minute limit for that kind of action is used up. The error says when to try again.
 - **No tools appear**: the deployed server's registry is empty — check that `src/lib/actions/register-all.ts` is imported in the API route.
 - **Relay logs**: stderr from this process is shown in Claude Desktop's developer console.
 

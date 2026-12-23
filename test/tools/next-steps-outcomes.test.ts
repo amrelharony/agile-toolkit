@@ -432,11 +432,39 @@ describe("riskiest-assumption", () => {
         assumption("a1", { riskLevel: 3, evidenceLevel: 3 }),
         assumption("a2", { riskLevel: 5, evidenceLevel: 1, sentTo: [link("hypothesis", "h1")] }),
       ]),
-      hypothesisTrackers: trackers([hypothesis("h1", { status: "drafted" })]),
+      hypothesisTrackers: trackers([hypothesis("h1", { status: "running" })]),
     };
     expect(step("riskiest-assumption", ws, "riskiest-assumption-test")).toMatchObject({
       label: "Test “Statement a1” next",
       detail: expect.stringContaining("the riskiest with no hypothesis on it yet"),
+    });
+  });
+
+  it("plans the riskiest one's test while its hypothesis is only drafted", () => {
+    const ws = {
+      riskiestAssumptions: canvases([
+        assumption("a1", { riskLevel: 3, evidenceLevel: 3 }),
+        assumption("a2", { riskLevel: 5, evidenceLevel: 1, sentTo: [link("hypothesis", "h1")] }),
+      ]),
+      hypothesisTrackers: trackers([
+        hypothesis("h1", { status: "drafted", willDo: "", successMetric: "" }),
+      ]),
+    };
+    expect(steps("riskiest-assumption", ws)).toEqual([
+      {
+        id: "riskiest-assumption-plan",
+        label: "Plan the test of “Statement a2”",
+        detail:
+          "It scores 25 (risk 5, evidence 1), the riskiest on the canvas, and its hypothesis is only drafted: give it what we'll do and the success metric, then set it running in the Hypothesis Tracker.",
+        href: "/hypothesis-tracker",
+      },
+    ]);
+    const ready = {
+      ...ws,
+      hypothesisTrackers: trackers([hypothesis("h1", { status: "drafted" })]),
+    };
+    expect(step("riskiest-assumption", ready, "riskiest-assumption-plan")).toMatchObject({
+      detail: expect.stringContaining("its hypothesis is only drafted: set it running in"),
     });
   });
 
@@ -639,6 +667,18 @@ describe("user-interviews", () => {
     expect(ids("user-interviews", { userInterviewLogs: logs(sent), opportunityTrees: [] })).toEqual(
       ["user-interviews-opportunity"]
     );
+  });
+
+  it("names the theme as the anonymised theme view does", () => {
+    // A participant's name typed as a tag reads as their pseudonym, numbered
+    // as the page numbers them (the last logged on a day comes first).
+    const named = [
+      interview("i1", "Nora Orbit", [["nora orbit"]]),
+      interview("i2", "Bo", [["nora orbit"]]),
+      interview("i3", "Cy", [["Nora Orbit"]]),
+    ];
+    const [step] = steps("user-interviews", { userInterviewLogs: logs(named) });
+    expect(step.label).toBe("Turn the “participant 3” theme into an opportunity");
   });
 
   it("ignores example interviews", () => {

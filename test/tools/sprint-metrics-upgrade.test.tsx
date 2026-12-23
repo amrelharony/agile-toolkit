@@ -463,9 +463,7 @@ describe("statistics stay behind their minimum samples", () => {
     });
     const six = [...five, sprint(6, { pointsCompleted: 26 })];
     const t = trendTests(sprintTrends({ sprints: six, stories: [] }));
-    // It runs; Mann-Kendall only calls a trend from 10 points.
-    expect(t.sayDo).toMatchObject({ significant: false });
-    expect(t.sayDo?.s).toBeGreaterThan(0);
+    expect(t.sayDo).toMatchObject({ trend: "up", significant: true });
     // No sprint has a scope record: nothing to test.
     expect(t.churn).toBeNull();
   });
@@ -523,14 +521,55 @@ describe("statistics stay behind their minimum samples", () => {
     const t = sprintTrends({ ...ex, includeExamples: true });
     const md = toMarkdown(t, { verdict: trendVerdict(t), now: new Date(2026, 9, 22) });
     expect(md).toMatch(/^# Sprint trends — 22 Oct 2026\n/);
-    expect(md).toContain("The last 6 of 6 finished sprints, oldest first by end date.");
-    expect(md).toContain(
-      "| Sprint 3 | 36 | 23 | 64% (Missed the commitment) | 2 stories, 13 points (36%) |"
+    expect(md).toMatch(
+      /The last 6 of 6 finished sprints, oldest first by end date \(\d+ \w+ – \d+ \w+ 2026\)\./
+    );
+    expect(md).toMatch(
+      /\| Sprint 3 \| \d+ \w+ – \d+ \w+ 2026 \| 36 \| 23 \| 64% \(Missed the commitment\) \| 2 stories, 13 points \(36%\) \|/
     );
     expect(md).toContain("Both from the stories' moves");
     expect(toMarkdown(sprintTrends({ sprints: [], stories: [] }))).toContain(
       "No finished sprints yet"
     );
+  });
+});
+
+describe("one point, and the dates", () => {
+  // Audit V3 T048: a one-point carry-over read "1 points", and the export had no dates.
+  // Carried over 1, 0 and 2 points from the numbers: 1 a sprint.
+  const three = [1, 2, 3].map((n) => sprint(n, { pointsCompleted: [29, 30, 28][n - 1] }));
+
+  it("says 1 point in the verdict, the chart's text and the export", () => {
+    const t = sprintTrends({ sprints: three, stories: [] });
+    expect(t.carryOver.meanPoints).toBe(1);
+    expect(trendVerdict(t)).toBe(
+      "Over the last 3 sprints the team met its commitment 3 times and carried over 1 point a sprint."
+    );
+    expect(churnChartText(t).summary).toMatch(
+      /^Carry-over averaged 1 point a sprint over 3 sprints;/
+    );
+    const md = toMarkdown(t, { now: new Date(2026, 9, 22) });
+    expect(md).toContain("- **Carry-over:** 1 point a sprint");
+    expect(md).not.toMatch(/\b1 points\b/);
+  });
+
+  it("dates the export's window and each sprint", () => {
+    const md = toMarkdown(sprintTrends({ sprints: three, stories: [] }), {
+      now: new Date(2026, 9, 22),
+    });
+    expect(md).toContain(
+      "The last 3 of 3 finished sprints, oldest first by end date (5 Jan – 15 Feb 2026)."
+    );
+    expect(md).toContain(
+      "| Sprint | Dates | Committed | Completed | Say/do | Carried over | Scope +/− | Source |"
+    );
+    expect(md).toContain("| Sprint 1 | 5 Jan – 18 Jan 2026 | 30 | 29 |");
+  });
+
+  it("says 1 point on the page", () => {
+    useWorkspaceStore.setState({ sprints: three });
+    render(<SprintMetricsClient />);
+    expect(screen.getByText("1 point a sprint")).toBeInTheDocument();
   });
 });
 
@@ -556,6 +595,8 @@ describe("the example", () => {
     render(<SprintMetricsClient />);
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(screen.getByText("Example data.")).toBeInTheDocument();
+    // A read-only preview's notice doesn't invite editing.
+    expect(screen.getByText("Example data.").parentElement).not.toHaveTextContent(/\bedit\b/i);
     expect(screen.getAllByText(/Sprint 3/).length).toBeGreaterThan(0);
     expect(useWorkspaceStore.getState().sprints).toEqual([]);
     expect(useWorkspaceStore.getState().stories).toEqual([]);

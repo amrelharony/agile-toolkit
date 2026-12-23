@@ -158,7 +158,12 @@ describe("the header's right cluster", () => {
 
   it("keeps help, theme, kudos and the account menu on screen at every width", () => {
     render(<Header onOpenSearch={() => {}} />);
-    for (const name of ["Open help", /^Switch to /, "Kudos beacon", "Visitor menu"]) {
+    for (const name of [
+      "Ask Amr: find a tool or get help",
+      /^Switch to /,
+      "Kudos beacon",
+      "Visitor menu",
+    ]) {
       const control = screen.getByRole("button", { name });
       for (const el of chainToHeader(control)) {
         expect(classesOf(el), `${String(name)} sits in a hidden element`).not.toContain("hidden");
@@ -294,7 +299,7 @@ describe("the controls taking width between md and xl", () => {
     "Level chip",
     "More: sound and AI",
     "Kudos beacon",
-    "Open help",
+    "Ask Amr: find a tool or get help",
     "Theme",
     "Visitor menu",
   ];
@@ -346,7 +351,7 @@ describe("the bar on a 320 px phone", () => {
     "Open navigation",
     "Open search",
     "Kudos beacon",
-    "Open help",
+    "Ask Amr: find a tool or get help",
     "Theme",
     "Visitor menu",
   ];
@@ -375,7 +380,12 @@ describe("the bar on a 320 px phone", () => {
     expect(classesOf(cluster)).toContain("gap-0.5");
     // The bar's own controls are 44 px on touch (the beacon's and the account
     // menu's min-touch-coarse is pinned with their own components).
-    for (const name of ["Open navigation", "Open search", "Open help", /^Switch to /]) {
+    for (const name of [
+      "Open navigation",
+      "Open search",
+      "Ask Amr: find a tool or get help",
+      /^Switch to /,
+    ]) {
       const cls = classesOf(screen.getByRole("button", { name }));
       expect(
         cls.includes("min-touch") || cls.includes("pointer-coarse:min-w-11"),

@@ -12,7 +12,6 @@ import { Pause, Play, Square, Timer, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { keepBoardFocus } from "@/lib/whiteboard/keyboard";
 import { SESSION_TIMER_STEP_MS, formatTimerLeft } from "@/lib/whiteboard/session-timer";
-import { useMascotStore } from "@/lib/agent/mascot/store";
 import { BOARD_Z } from "../lib/layers";
 import { SESSION_TIMER_ADD_NAME } from "../lib/pick-status";
 import { BOARD_PANEL_ATTR } from "../hooks/use-tab-navigation";
@@ -199,7 +198,6 @@ function usePillPlace(
   const chrome = useStageChromeInsets(viewportRef, shown);
   const sheet = useBoardChromeStore((s) => s.sheet);
   const dockColumn = useBoardChromeStore((s) => s.dockColumn);
-  const amrCorner = useMascotStore((s) => s.corner);
   const [place, setPlace] = useState<{ top: number; side: ControlsSide; aside: PillAside }>(() => ({
     top: sessionTimerPillTop(0),
     side: "right",
@@ -305,8 +303,8 @@ function usePillPlace(
         el.removeEventListener("transitionend", settle);
       }
     };
-    // `facilitator`: the controls come or go with the role. `sheet`,
-    // `dockColumn` and `amrCorner`: a sheet opens, closes or changes side.
+    // `facilitator`: the controls come or go with the role. `sheet`
+    // and `dockColumn`: a sheet opens, closes or changes side.
     // The aside: the pill has moved, and its controls' side is measured
     // where it now stands.
   }, [
@@ -319,7 +317,6 @@ function usePillPlace(
     chrome.left,
     sheet,
     dockColumn,
-    amrCorner,
     asideLeft,
     asideRight,
   ]);
@@ -352,9 +349,8 @@ export const SESSION_TIMER_PILL_COMPACT =
 /**
  * On a compact board held sideways (its dock a column: the chrome store's
  * dockColumn): no wider than the room between the bottom row's ends, kept
- * the same on both sides (the larger of the two), so it stays clear of
- * Amr's corner, where he comes down beside the top bar with no top band
- * to stand in, and of the dock's column down the other side.
+ * the same on both sides (the larger of the two), so it stays centred and
+ * clear of the dock's column.
  */
 export const SESSION_TIMER_PILL_BESIDE_AMR =
   "compact-board:!max-w-[calc(100%-2*max(var(--board-row-left,0.5rem),var(--board-row-right,0.5rem))-var(--session-timer-aside,0px))]";
@@ -424,7 +420,7 @@ function Control({
  * board for everyone on it, guests included: a clock, the time left and
  * what it times ("4:32 · Silent writing"), in tabular figures so the line
  * doesn't jiggle as it counts. Rendered in the board (WhiteboardCanvas),
- * under the stage's top chrome as measured (the board toolbar and its
+ * under the stage's top chrome as measured (the top bars and its
  * tag row; a compact board's top bar, under Amr's band when he's docked
  * at the top; nothing on the guest board, where it steps under the
  * presence chips instead if it would cross them), well clear of the

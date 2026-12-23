@@ -162,13 +162,19 @@ describe("list_state", () => {
         card("c3"),
       ])
     );
-    const out = await mcp<{ board: string; periods: { finished: number; risk: number }[] }>(
-      "tool.flow_insights.list_state",
-      { board: "flow", periods: 12 }
-    );
+    const out = await mcp<{
+      board: string;
+      verdict: string;
+      periods: { label: string; finished: number; risk: number; open?: true }[];
+    }>("tool.flow_insights.list_state", { board: "flow", periods: 12 });
     expect(out.board).toBe("flow");
     // Quiet weeks up to this one are in the window; the January card is long before it.
     expect(out.periods).toHaveLength(12);
+    // This week, still under way, is marked and said apart, never read as a whole week.
+    expect(out.periods[11].open).toBe(true);
+    expect(out.periods[11].label).toMatch(/^\d{4}-W\d{2} \(so far\)$/);
+    expect(out.periods.slice(0, 11).some((p) => "open" in p)).toBe(false);
+    expect(out.verdict).toMatch(/^2 items finished over the last 11 weeks and this week so far/);
     const finished = out.periods.filter((p) => p.finished > 0);
     expect(finished).toHaveLength(1);
     expect(finished[0]).toMatchObject({ finished: 2, risk: 1 });

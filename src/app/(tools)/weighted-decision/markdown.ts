@@ -11,6 +11,7 @@ import {
   formatTotal,
   matrixTitle,
   sensitivityText,
+  sharePercents,
   type MatrixResult,
 } from "@/lib/weighted/model";
 import type { ChartTable } from "@/lib/charts/chart-text";
@@ -39,9 +40,10 @@ export function matrixToMarkdown(
       "| Criterion | Weight | Share | 1 means | 10 means |",
       "|---|---|---|---|---|"
     );
+    const percents = sharePercents(r.criteria);
     for (const c of r.criteria) {
       out.push(
-        `| ${cellText(c.name)} | ${c.weight} | ${c.active ? `${Math.round(c.share * 100)}%` : "not counted"} | ${cellText(c.low ?? "")} | ${cellText(c.high ?? "")} |`
+        `| ${cellText(c.name)} | ${c.weight} | ${c.active ? `${percents.get(c.id) ?? 0}%` : "not counted"} | ${cellText(c.low ?? "")} | ${cellText(c.high ?? "")} |`
       );
     }
     out.push("");

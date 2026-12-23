@@ -33,11 +33,36 @@
  * "agile-toolkit:<name>") are written only through
  * `serverPatchUserStateBlob`, and only for the keys on
  * `SERVER_WRITABLE_BLOB_KEYS`.
+ *
+ * Concurrent calls (audit V3 FLOW-01): an MCP `tools/call` runs in a write
+ * unit (./write-unit.ts, started by the server-only MCP transport). Inside
+ * one, the entity reads note each row's `updated_at`, and the entity writes
+ * (`serverUpsertEntity`, `serverDeleteEntity`, `serverBulkUpsertEntities`)
+ * are kept until the handler returns, then saved as compare-and-sets on what
+ * was read; a row someone else changed meanwhile re-runs the handler instead
+ * of being overwritten. A write after the handler has returned (one it
+ * didn't await) throws. Outside a unit (the browser, scripts, tests calling
+ * these functions directly) every function behaves exactly as it always has.
+ * `serverVersionedUpdate` and the blob patches stay immediate (they are
+ * compare-and-sets with their own retries); in a unit they first save the
+ * writes kept so far, so writes still land in the order the handler made them.
  */
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { USER_STATE_BLOB_MAX_BYTES } from "@/lib/stores/workspace-types";
 import { jsonBytes } from "@/lib/utils/json-bytes";
+import {
+  ABSENT,
+  WriteConflictError,
+  activeWriteUnit,
+  lateWriteError,
+  partlySavedMessage,
+  sameRowToken,
+  writeLabel,
+  type PendingWrite,
+  type RowToken,
+  type WriteUnit,
+} from "./write-unit";
 
 // Scalars (teamName, maturityLevel) cloud-sync as one flat blob. This key
 // MUST equal the storeKey the browser's scalars blob adapter registers
@@ -83,19 +108,315 @@ export function kindFromToolId(toolId: string): string {
   return `workspace:${suffix}`;
 }
 
+/* ── The write unit's side of server-store (audit V3 FLOW-01) ───────── */
+
+type EntityRow = { entity_id: string; payload: unknown; deleted: boolean; updated_at: string };
+
+/**
+ * The open unit of the MCP call this runs in, if any, with this module's
+ * commit attached. A read after the call's handler returned reads as
+ * outside a unit.
+ */
+function unitHere(): WriteUnit | undefined {
+  const unit = activeWriteUnit();
+  if (!unit || unit.closed) return undefined;
+  unit.committer = commitPending;
+  return unit;
+}
+
+/**
+ * unitHere, for a write to `what`: a write after the call's handler returned
+ * throws rather than going straight to the database, unchecked.
+ */
+function unitForWrite(what: string): WriteUnit | undefined {
+  if (activeWriteUnit()?.closed) throw lateWriteError(what);
+  return unitHere();
+}
+
+const tokenOf = (row: { updated_at: string; deleted: boolean } | null | undefined): RowToken =>
+  row ? { exists: true, updatedAt: row.updated_at, deleted: row.deleted } : ABSENT;
+
+/** A JSON copy: what the database would store and hand back. */
+const jsonCopy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+/** A list's rows with this unit's own pending writes of the kind laid over them. */
+function withPending<T>(unit: WriteUnit, userId: string, kind: string, rows: EntityRow[]): T[] {
+  const pending = new Map(unit.pendingOfKind(userId, kind).map((w) => [w.id, w]));
+  const listed: Array<{ id: string; payload: unknown }> = [];
+  for (const row of rows) {
+    const w = pending.get(row.entity_id);
+    pending.delete(row.entity_id);
+    if (w ? !w.deleted : !row.deleted) {
+      listed.push({ id: row.entity_id, payload: w ? jsonCopy(w.payload) : row.payload });
+    }
+  }
+  // New rows of this call, where the database's entity_id order would put them.
+  const added = Array.from(pending.values())
+    .filter((w) => !w.deleted)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const out: T[] = [];
+  let i = 0;
+  for (const w of added) {
+    while (i < listed.length && listed[i].id < w.id) out.push(listed[i++].payload as T);
+    out.push(jsonCopy(w.payload) as T);
+  }
+  while (i < listed.length) out.push(listed[i++].payload as T);
+  return out;
+}
+
+/**
+ * The rows these writes will replace, as they are now: one read per kind and
+ * 100 ids, and one per id an `.in()` list can't carry (UNLISTABLE_ID).
+ */
+async function rowsNow(
+  c: SupabaseClient,
+  writes: readonly PendingWrite[]
+): Promise<Map<PendingWrite, EntityRow | null>> {
+  const out = new Map<PendingWrite, EntityRow | null>();
+  const groups = new Map<string, PendingWrite[]>();
+  for (const w of writes) {
+    const key = `${w.userId}\u0000${w.kind}`;
+    const group = groups.get(key);
+    if (group) group.push(w);
+    else groups.set(key, [w]);
+  }
+  for (const group of Array.from(groups.values())) {
+    const { userId, kind } = group[0];
+    const found = new Map<string, EntityRow>();
+    const rows = () =>
+      c
+        .from("user_entities")
+        .select("entity_id, payload, deleted, updated_at")
+        .eq("user_id", userId)
+        .eq("kind", kind);
+    const listable = group.filter((w) => !UNLISTABLE_ID.test(w.id)).map((w) => w.id);
+    for (let i = 0; i < listable.length; i += 100) {
+      const { data, error } = await rows().in("entity_id", listable.slice(i, i + 100));
+      if (error) throw error;
+      for (const row of (data ?? []) as unknown as EntityRow[]) found.set(row.entity_id, row);
+    }
+    for (const w of group.filter((w) => UNLISTABLE_ID.test(w.id))) {
+      const { data, error } = await rows().eq("entity_id", w.id).maybeSingle();
+      if (error) throw error;
+      if (data) found.set(w.id, data as unknown as EntityRow);
+    }
+    for (const w of group) out.set(w, found.get(w.id) ?? null);
+  }
+  return out;
+}
+
+/**
+ * Ids an `.in()` list can't carry: postgrest-js quotes a value with a comma
+ * or parenthesis in it but escapes nothing, so PostgREST reads a quote or
+ * backslash in an id as part of the list's syntax and matches another id
+ * (or none). rowsNow reads such rows one by one, with `.eq`.
+ */
+const UNLISTABLE_ID = /["\\]/;
+
+type Planned = { w: PendingWrite; before: EntityRow | null };
+type Done = Planned & { after: string };
+
+const entityRow = (w: PendingWrite) => ({
+  user_id: w.userId,
+  kind: w.kind,
+  entity_id: w.id,
+  payload: w.payload,
+  client_id: SERVER_CLIENT_ID,
+  deleted: w.deleted,
+  // Re-stamped by the touch_sync_updated_at trigger.
+  updated_at: new Date().toISOString(),
+});
+
+/** One row, only if it is still the one read: its new updated_at, or a conflict. */
+async function casUpdateRow(
+  c: SupabaseClient,
+  p: Planned & { before: EntityRow }
+): Promise<string> {
+  const { data, error } = await c
+    .from("user_entities")
+    .update({
+      payload: p.w.payload,
+      client_id: SERVER_CLIENT_ID,
+      deleted: p.w.deleted,
+      updated_at: new Date().toISOString(), // re-stamped by the trigger
+    })
+    .eq("user_id", p.w.userId)
+    .eq("kind", p.w.kind)
+    .eq("entity_id", p.w.id)
+    .eq("updated_at", p.before.updated_at)
+    .select("entity_id, updated_at");
+  if (error) throw error;
+  const rows = (data ?? []) as Array<{ updated_at: string }>;
+  if (rows.length !== 1) throw new WriteConflictError(writeLabel(p.w));
+  return rows[0].updated_at;
+}
+
+/**
+ * Put back what a failed commit wrote, newest first: each row to what it was
+ * before (a row that wasn't there becomes a tombstone), and only while it is
+ * still our own write. Returns the writes it could not put back: someone
+ * wrote over them already, so undoing them would lose that newer change.
+ */
+async function undoWrites(c: SupabaseClient, done: readonly Done[]): Promise<PendingWrite[]> {
+  const stuck: PendingWrite[] = [];
+  for (const d of [...done].reverse()) {
+    try {
+      const { data, error } = await c
+        .from("user_entities")
+        .update({
+          payload: d.before ? d.before.payload : {},
+          client_id: SERVER_CLIENT_ID,
+          deleted: d.before ? d.before.deleted : true,
+          updated_at: new Date().toISOString(), // re-stamped by the trigger
+        })
+        .eq("user_id", d.w.userId)
+        .eq("kind", d.w.kind)
+        .eq("entity_id", d.w.id)
+        .eq("updated_at", d.after)
+        .select("entity_id");
+      if (error || !data || data.length !== 1) stuck.push(d.w);
+    } catch {
+      stuck.push(d.w);
+    }
+  }
+  return stuck;
+}
+
+/**
+ * Save a unit's pending writes (the unit's committer; also run before a
+ * blob patch or versioned update inside a unit, see flushBeforeImmediate).
+ *
+ * 1. Read every row about to be written. One whose token differs from the
+ *    one the unit read means another write landed since, and one the unit
+ *    read at two versions can't be checked against either: both are a
+ *    WriteConflictError, nothing written.
+ * 2. Write them in a fixed order (kind, then id): rows that aren't there in
+ *    one insert per kind (a duplicate key, 23505, is a conflict and inserts
+ *    none of them), then the others one at a time, each as an update on the
+ *    updated_at read in step 1. A row this unit never read (a new id) is
+ *    checked against step 1 alone. Two calls that read the same rows meet
+ *    at the first statement, so the one that loses has written nothing.
+ * 3. A conflict or error after something was written puts the written rows
+ *    back (undoWrites), so a conflict still leaves nothing and the handler
+ *    can run again. A row it can't put back, because someone already wrote
+ *    over it, stays and is named in the error, with the rows not saved;
+ *    calling again would then apply this call twice, so it says to read
+ *    first.
+ */
+async function commitPending(unit: WriteUnit): Promise<void> {
+  const writes = unit.takePending();
+  if (writes.length === 0) return;
+  const c = admin();
+  const labels = writes.map(writeLabel);
+
+  const now = await rowsNow(c, writes);
+  const plan: Planned[] = writes.map((w) => {
+    const before = now.get(w) ?? null;
+    const expected = unit.expected(w.userId, w.kind, w.id);
+    const changed = expected && !sameRowToken(expected, tokenOf(before));
+    if (changed || unit.hasMoved(w.userId, w.kind, w.id)) {
+      const conflict = new WriteConflictError(writeLabel(w));
+      conflict.unsaved = labels;
+      throw conflict;
+    }
+    return { w, before };
+  });
+
+  const done: Done[] = [];
+  try {
+    const kinds = Array.from(new Set(plan.map((p) => `${p.w.userId}\u0000${p.w.kind}`)));
+    for (const k of kinds) {
+      const group = plan.filter((p) => `${p.w.userId}\u0000${p.w.kind}` === k);
+      const fresh = group.filter((p) => !p.before);
+      if (fresh.length > 0) {
+        const { data, error } = await c
+          .from("user_entities")
+          .insert(fresh.map((p) => entityRow(p.w)))
+          .select("entity_id, updated_at");
+        if (error) {
+          if ((error as { code?: string }).code === "23505") {
+            throw new WriteConflictError(
+              fresh.length === 1 ? writeLabel(fresh[0].w) : `${fresh[0].w.kind} (a new row)`
+            );
+          }
+          throw error;
+        }
+        const stamps = new Map(
+          ((data ?? []) as Array<{ entity_id: string; updated_at: string }>).map((r) => [
+            r.entity_id,
+            r.updated_at,
+          ])
+        );
+        for (const p of fresh) done.push({ ...p, after: stamps.get(p.w.id) ?? "" });
+      }
+      // One at a time, in order: two calls that read the same rows meet at
+      // the first of them, and the one that loses there has written nothing.
+      // (Sent together, each could win one row and lose another, and both
+      // would undo and run again in step, until both gave up.)
+      for (const p of group) {
+        if (p.before) done.push({ ...p, after: await casUpdateRow(c, { ...p, before: p.before }) });
+      }
+    }
+  } catch (err) {
+    const stuck = done.length > 0 ? await undoWrites(c, done) : [];
+    const kept = stuck.map(writeLabel);
+    unit.saved.push(...kept);
+    const unsaved = labels.filter((l) => !kept.includes(l));
+    if (err instanceof WriteConflictError) {
+      err.unsaved = unsaved;
+      throw err;
+    }
+    // A database error: as before when nothing of the call is saved.
+    if (unit.saved.length === 0) throw err;
+    // eslint-disable-next-line no-console
+    console.error("[server-store] a write unit's commit failed after part of it was saved:", err);
+    throw new Error(partlySavedMessage(unit.saved, unsaved, "saving the rest failed"));
+  }
+
+  for (const d of done) {
+    unit.wrote(d.w.userId, d.w.kind, d.w.id, {
+      exists: true,
+      updatedAt: d.after,
+      deleted: d.w.deleted,
+    });
+  }
+  unit.saved.push(...labels);
+}
+
+/**
+ * Inside a unit, before a write that saves at once (a blob patch, a
+ * versioned update): save the writes kept so far, so the database sees the
+ * handler's writes in the order it made them. A failure here sticks to the
+ * unit, so a handler that catches it can't go on as if its writes were saved.
+ */
+async function flushBeforeImmediate(unit: WriteUnit): Promise<void> {
+  if (unit.failed) throw unit.failed.error;
+  try {
+    await commitPending(unit);
+  } catch (err) {
+    unit.failed = { error: err };
+    throw err;
+  }
+}
+
+/* ── Entities ─────────────────────────────────────────────────────────── */
+
 /** Paginated list of all non-deleted entities of a given kind. */
 export async function serverListEntities<T extends { id: string }>(
   userId: string,
   kind: string
 ): Promise<T[]> {
+  const unit = unitHere();
   const c = admin();
   const out: T[] = [];
+  const seen: EntityRow[] = [];
   const PAGE = 1000;
   let lastSeenId: string | null = null;
   for (;;) {
     let q = c
       .from("user_entities")
-      .select("entity_id, payload, deleted")
+      // In a unit the token comes too (FLOW-01); outside one, the same read as always.
+      .select(unit ? "entity_id, payload, deleted, updated_at" : "entity_id, payload, deleted")
       .eq("user_id", userId)
       .eq("kind", kind)
       .order("entity_id", { ascending: true })
@@ -104,13 +425,18 @@ export async function serverListEntities<T extends { id: string }>(
     const { data, error } = await q;
     if (error) throw error;
     if (!data || data.length === 0) break;
-    for (const row of data as Array<{ entity_id: string; payload: unknown; deleted: boolean }>) {
-      if (!row.deleted) out.push(row.payload as T);
+    for (const row of data as unknown as EntityRow[]) {
+      if (unit) {
+        unit.noteRow(userId, kind, row.entity_id, tokenOf(row));
+        seen.push(row);
+      } else if (!row.deleted) out.push(row.payload as T);
     }
-    lastSeenId = (data[data.length - 1] as { entity_id: string }).entity_id;
+    lastSeenId = (data[data.length - 1] as unknown as { entity_id: string }).entity_id;
     if (data.length < PAGE) break;
   }
-  return out;
+  if (!unit) return out;
+  unit.noteListed(userId, kind);
+  return withPending<T>(unit, userId, kind, seen);
 }
 
 /** Fetch a single entity by id; returns null on missing OR deleted. */
@@ -119,16 +445,22 @@ export async function serverGetEntity<T extends { id: string }>(
   kind: string,
   id: string
 ): Promise<T | null> {
+  const unit = unitHere();
+  // Read-your-writes: this call's own pending write of the row, if any.
+  const pending = unit?.pendingWrite(userId, kind, id);
+  if (pending) return pending.deleted ? null : jsonCopy(pending.payload as T);
   const { data, error } = await admin()
     .from("user_entities")
-    .select("payload, deleted")
+    .select(unit ? "payload, deleted, updated_at" : "payload, deleted")
     .eq("user_id", userId)
     .eq("kind", kind)
     .eq("entity_id", id)
     .maybeSingle();
   if (error) throw error;
-  if (!data || (data as { deleted: boolean }).deleted) return null;
-  return (data as { payload: T }).payload;
+  const row = data as unknown as EntityRow | null;
+  if (unit) unit.noteRow(userId, kind, id, tokenOf(row));
+  if (!row || row.deleted) return null;
+  return row.payload as T;
 }
 
 export async function serverUpsertEntity<T extends { id: string }>(
@@ -136,6 +468,11 @@ export async function serverUpsertEntity<T extends { id: string }>(
   kind: string,
   entity: T
 ): Promise<void> {
+  const unit = unitForWrite(writeLabel({ kind, id: entity.id }));
+  if (unit) {
+    unit.buffer({ userId, kind, id: entity.id, payload: jsonCopy(entity), deleted: false });
+    return;
+  }
   const { error } = await admin().from("user_entities").upsert(
     {
       user_id: userId,
@@ -168,6 +505,9 @@ export async function serverUpsertEntity<T extends { id: string }>(
  * Returns the written payload, or null if the entity is missing/deleted.
  * Throws after `maxAttempts` unresolved conflicts (a hot row under
  * sustained contention — vanishingly rare in the single-user model).
+ *
+ * In an MCP write unit it still writes at once, after saving the unit's
+ * pending writes (flushBeforeImmediate), and the unit records it as saved.
  */
 export async function serverVersionedUpdate<T extends { id: string; version?: number }>(
   userId: string,
@@ -176,6 +516,8 @@ export async function serverVersionedUpdate<T extends { id: string; version?: nu
   mutate: (current: T) => T,
   maxAttempts = 5
 ): Promise<T | null> {
+  const unit = unitForWrite(writeLabel({ kind, id }));
+  if (unit) await flushBeforeImmediate(unit);
   const c = admin();
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const { data, error } = await c
@@ -209,9 +551,16 @@ export async function serverVersionedUpdate<T extends { id: string; version?: nu
       .eq("kind", kind)
       .eq("entity_id", id)
       .eq("updated_at", row.updated_at) // CAS: only if no one wrote since our read
-      .select("entity_id");
+      .select(unit ? "entity_id, updated_at" : "entity_id");
     if (upErr) throw upErr;
-    if (updated && updated.length === 1) return next;
+    if (updated && updated.length === 1) {
+      if (unit) {
+        const stamp = (updated[0] as unknown as { updated_at: string }).updated_at;
+        unit.wrote(userId, kind, id, { exists: true, updatedAt: stamp, deleted: false });
+        unit.saved.push(writeLabel({ kind, id }));
+      }
+      return next;
+    }
     // Lost the race — another writer advanced updated_at. Re-read & retry.
   }
   throw new Error(
@@ -222,6 +571,11 @@ export async function serverVersionedUpdate<T extends { id: string; version?: nu
 /** Soft-delete (tombstone) so other devices reconcile correctly via the
  *  same sync engine path browser writes go through. */
 export async function serverDeleteEntity(userId: string, kind: string, id: string): Promise<void> {
+  const unit = unitForWrite(writeLabel({ kind, id }));
+  if (unit) {
+    unit.buffer({ userId, kind, id, payload: {}, deleted: true });
+    return;
+  }
   const { error } = await admin().from("user_entities").upsert(
     {
       user_id: userId,
@@ -237,13 +591,28 @@ export async function serverDeleteEntity(userId: string, kind: string, id: strin
   if (error) throw error;
 }
 
-/** Upsert many entities in one network round-trip. */
+/**
+ * Upsert many entities: outside an MCP write unit in one network
+ * round-trip; inside one they are kept like any write and saved when the
+ * handler returns, one row at a time (see commitPending).
+ */
 export async function serverBulkUpsertEntities<T extends { id: string }>(
   userId: string,
   kind: string,
   entities: T[]
 ): Promise<void> {
   if (entities.length === 0) return;
+  const unit = unitForWrite(
+    entities.length === 1
+      ? writeLabel({ kind, id: entities[0].id })
+      : `${entities.length} rows of ${kind}`
+  );
+  if (unit) {
+    for (const e of entities) {
+      unit.buffer({ userId, kind, id: e.id, payload: jsonCopy(e), deleted: false });
+    }
+    return;
+  }
   const now = new Date().toISOString();
   const rows = entities.map((e) => ({
     user_id: userId,
@@ -354,6 +723,13 @@ const asObject = (value: unknown): Record<string, unknown> =>
  * ("too_large"), while one that doesn't grow the row is written. Throws after
  * `maxAttempts` lost races (a hot row under sustained contention: vanishingly
  * rare for one user).
+ *
+ * In an MCP write unit it still writes at once, after saving the unit's
+ * pending entity writes (flushBeforeImmediate), so a verb that saves a row
+ * and then stamps its blob (Feedback Studio's log_counts, Maturity's level,
+ * Relative Sizing's apply_sizes) saves them in that order, as before; a
+ * written blob is recorded as saved, so a later conflict can't re-run the
+ * verb and patch the blob twice.
  */
 async function casUserState<T>(
   userId: string,
@@ -362,6 +738,12 @@ async function casUserState<T>(
   maxAttempts: number,
   { maxBytes = Infinity, what }: { maxBytes?: number; what: string }
 ): Promise<BlobPatchResult<T>> {
+  const unit = unitForWrite(storeKey);
+  if (unit) await flushBeforeImmediate(unit);
+  const written = (payload: T): BlobPatchResult<T> => {
+    unit?.saved.push(storeKey);
+    return { written: true, payload };
+  };
   const c = admin();
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const { data, error: readErr } = await c
@@ -396,7 +778,7 @@ async function casUserState<T>(
         payload: next,
         client_id: SERVER_CLIENT_ID,
       });
-      if (!insErr) return { written: true, payload: next };
+      if (!insErr) return written(next);
       if ((insErr as { code?: string }).code !== "23505") throw insErr;
       continue;
     }
@@ -414,7 +796,7 @@ async function casUserState<T>(
       .eq("updated_at", row.updated_at) // CAS: only if no one wrote since our read
       .select("store_key");
     if (upErr) throw upErr;
-    if (updated && updated.length === 1) return { written: true, payload: next };
+    if (updated && updated.length === 1) return written(next);
     // Lost the race — another writer advanced updated_at. Re-read & retry.
   }
   throw new Error(`[server-store] ${what} did not converge after ${maxAttempts} attempts`);

@@ -12,6 +12,7 @@ type FakePage = { name: string; ok: true; type: "basic"; headers: Headers; clone
 type FetchEvent = {
   request: FakeRequest;
   respondWith(answer: Promise<FakePage | Response>): void;
+  waitUntil(work: Promise<unknown>): void;
 };
 
 const page = (name: string): FakePage => ({
@@ -26,26 +27,45 @@ const page = (name: string): FakePage => ({
 
 const withoutQuery = (url: string) => url.split("?")[0];
 
-/** Runs the real worker file against an in-memory Cache with the browser's match rules. */
+/** Runs the real worker file against in-memory Caches with the browser's match rules. */
 function loadWorker() {
-  const stored = new Map<string, FakePage>();
+  /** Each cache by name. The pages are in at-pages-v2; the worker keeps other caches beside it. */
+  const caches = new Map<string, Map<string, FakePage | Response>>();
+  const named = (name: string) => {
+    if (!caches.has(name)) caches.set(name, new Map());
+    return caches.get(name)!;
+  };
+  const stored = named("at-pages-v2");
   /** Like the real Cache, a key is a request or its URL. */
   const urlOf = (key: FakeRequest | string) => (typeof key === "string" ? key : key.url);
-  const cache = {
-    put: async (key: FakeRequest | string, response: FakePage) => {
-      stored.set(urlOf(key), response);
-    },
-    keys: async () => Array.from(stored.keys()),
-    delete: async (url: string) => stored.delete(url),
-    match: async (key: FakeRequest | string, options?: { ignoreSearch?: boolean }) => {
-      const wanted = urlOf(key);
-      if (!options?.ignoreSearch) return stored.get(wanted);
-      const url = Array.from(stored.keys()).find(
-        (saved) => withoutQuery(saved) === withoutQuery(wanted)
-      );
-      return url === undefined ? undefined : stored.get(url);
-    },
+  /** The saved addresses a key matches, oldest first, as Cache Storage lists them. */
+  const matching = (
+    entries: Map<string, FakePage | Response>,
+    key: FakeRequest | string,
+    options?: { ignoreSearch?: boolean }
+  ) => {
+    const wanted = urlOf(key);
+    return Array.from(entries.keys()).filter((saved) =>
+      options?.ignoreSearch ? withoutQuery(saved) === withoutQuery(wanted) : saved === wanted
+    );
   };
+  const cacheOf = (entries: Map<string, FakePage | Response>) => ({
+    // Like the real Cache, a copy saved again moves to the end of the list.
+    put: async (key: FakeRequest | string, response: FakePage | Response) => {
+      entries.delete(urlOf(key));
+      entries.set(urlOf(key), response);
+    },
+    // Like the real Cache, the keys are requests.
+    keys: async (key?: FakeRequest | string, options?: { ignoreSearch?: boolean }) =>
+      (key === undefined ? Array.from(entries.keys()) : matching(entries, key, options)).map(
+        (url) => ({ url })
+      ),
+    delete: async (key: FakeRequest | string) => entries.delete(urlOf(key)),
+    match: async (key: FakeRequest | string, options?: { ignoreSearch?: boolean }) => {
+      const [url] = matching(entries, key, options);
+      return url === undefined ? undefined : entries.get(url);
+    },
+  });
   const listeners = new Map<string, (event: FetchEvent) => void>();
   const self = {
     location: { origin: ORIGIN },
@@ -54,27 +74,38 @@ function loadWorker() {
     },
   };
   const network = vi.fn<(request: FakeRequest) => Promise<FakePage>>();
-  new Function("self", "caches", "fetch", SOURCE)(self, { open: async () => cache }, network);
+  new Function("self", "caches", "fetch", SOURCE)(
+    self,
+    { open: async (name: string) => cacheOf(named(name)) },
+    network
+  );
 
+  /** What the page gets, and the saving the worker does beside it. */
   const navigate = (path: string) => {
     let answer: Promise<FakePage | Response> | undefined;
+    const saving: Promise<unknown>[] = [];
     listeners.get("fetch")!({
       request: { method: "GET", url: `${ORIGIN}${path}`, mode: "navigate" },
       respondWith: (a) => {
         answer = a;
       },
+      waitUntil: (work) => {
+        saving.push(work);
+      },
     });
-    return answer!;
+    return { answer: answer!, saving };
   };
 
   return {
     visit: async (path: string) => {
       network.mockResolvedValueOnce(page(path));
-      await navigate(path);
+      const { answer, saving } = navigate(path);
+      await answer;
+      await Promise.all(saving);
     },
     offline: async (path: string) => {
       network.mockRejectedValueOnce(new TypeError("offline"));
-      return navigate(path);
+      return navigate(path).answer;
     },
     /** A copy saved by the worker before pageKey, under the page's whole address. */
     saveAsBefore: (path: string) => {
@@ -87,6 +118,19 @@ const isOfflinePage = (answer: FakePage | Response) =>
   answer instanceof Response && answer.status === 503;
 
 describe("the service worker with no connection", () => {
+  it("says only what's true on the offline page", async () => {
+    const worker = loadWorker();
+    const answer = await worker.offline("/retro");
+    expect(isOfflinePage(answer)).toBe(true);
+    const text = await (answer as Response).text();
+    expect(text).toContain("This page isn't saved on this device");
+    // A page can be missing though it was opened: before the worker ran, or
+    // dropped since. And no promise that every tool used before still works.
+    expect(text).not.toMatch(/hasn't been opened/);
+    expect(text).not.toMatch(/used before still work/);
+    expect(text).toContain("may still work offline");
+  });
+
   it("shows the offline page for a comic this device hasn't opened", async () => {
     const worker = loadWorker();
     await worker.visit("/comics?ep=05&src=poster");

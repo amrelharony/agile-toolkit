@@ -13,6 +13,7 @@ import {
   ReferenceLine,
 } from "recharts";
 import { chartTheme } from "./chart-theme";
+import { useChartMotion } from "./use-chart-motion";
 import type { ForecastPoint } from "@/lib/analytics/forecasting";
 
 export interface ForecastBandSeries {
@@ -43,6 +44,7 @@ export function ForecastBandChart({
   height = 320,
   clampLowerAtZero = true,
 }: ForecastBandChartProps) {
+  const chartMotion = useChartMotion();
   const data: Array<{
     x: number | string;
     actual?: number;
@@ -119,6 +121,7 @@ export function ForecastBandChart({
          * no masks, so grid lines also stay visible under the bands.
          */}
         <Area
+          {...chartMotion}
           dataKey={(d: (typeof data)[number]) =>
             d.band95Lower != null && d.band95Upper != null ? [d.band95Lower, d.band95Upper] : null
           }
@@ -129,6 +132,7 @@ export function ForecastBandChart({
           connectNulls
         />
         <Area
+          {...chartMotion}
           dataKey={(d: (typeof data)[number]) =>
             d.band80Lower != null && d.band80Upper != null ? [d.band80Lower, d.band80Upper] : null
           }
@@ -139,6 +143,7 @@ export function ForecastBandChart({
           connectNulls
         />
         <Line
+          {...chartMotion}
           dataKey="actual"
           stroke={chartTheme.colors.cyan}
           strokeWidth={2}
@@ -147,6 +152,7 @@ export function ForecastBandChart({
           connectNulls={false}
         />
         <Line
+          {...chartMotion}
           dataKey="yHat"
           stroke={chartTheme.colors.cyan}
           strokeWidth={2}

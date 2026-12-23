@@ -1,16 +1,19 @@
 /**
- * The advanced statistics on a burn: Holt's forecast of the rest of the
- * sprint, the days CUSUM sees the pace shift, and (Burnup) a Mann-Kendall
- * trend test. They fit the working-day samples of the burn the page shows
- * (the board's, else the typed log's), so a weekend's flat run doesn't read
- * as a stall, and each runs only from its minimum sample (MIN_SAMPLE).
- * Shared by Burndown and Burnup. Pure.
+ * The advanced statistics on a burn: where the pace so far leads by the end
+ * of the sprint, and how the pace of its first half compares with its second.
+ * They read the working-day samples of the burn the page shows (the board's,
+ * else the typed log's), so a weekend's flat run doesn't read as a stall, and
+ * each runs only from its minimum sample (MIN_SAMPLE). Shared by Burndown and
+ * Burnup. Pure.
+ *
+ * What is not here, and why. A trend test on points done: a running total
+ * can only rise, so it always finds a trend. CUSUM on the burn: on the ten
+ * working days of a sprint it can't reach its own threshold, so it always
+ * said the pace had not changed.
  */
 
-import { cusum } from "@/lib/analytics/changepoint";
-import { forecastBayesianHolt } from "@/lib/analytics/forecasting-bayesian";
 import { enoughData } from "@/lib/analytics/min-sample";
-import { mannKendall, type MannKendallResult } from "@/lib/analytics/trend-test";
+import { runningTotal } from "@/lib/analytics/next-value";
 import { cell, fmt, plural, NO_VALUE, type ChartText } from "@/lib/charts/chart-text";
 import type { BurnSeries } from "@/lib/sprints/burn";
 import type { ForecastChartRow } from "./charts";
@@ -41,30 +44,30 @@ export function workingSamples(burn: BurnSeries, pick: BurnPick): BurnSample[] {
   return out;
 }
 
+/** Points a working day over each half of the days sampled. */
+export interface PaceHalves {
+  first: number;
+  second: number;
+  /** Working days in each half; the middle day of an odd count is in the second. */
+  firstDays: number;
+  secondDays: number;
+}
+
 export interface BurnAnalysis {
   /** Working days sampled. */
   samples: BurnSample[];
   /** The forecast's rows (samples, then the working days still to come); empty below the minimum. */
   rows: ForecastChartRow[];
-  /** Days CUSUM saw the pace shift (only from MIN_SAMPLE.changePoint samples). */
-  shifts: Array<{ day: number; direction: "up" | "down" }>;
-  /** The trend test (only from MIN_SAMPLE.trend samples, when asked for). */
-  trend: MannKendallResult | null;
+  /** Only from MIN_SAMPLE.trend samples. */
+  halves: PaceHalves | null;
   forecastReady: boolean;
-  shiftsReady: boolean;
-  trendReady: boolean;
   /** Working days left after the last day read: the forecast's horizon. */
   horizon: number;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-/** Holt, CUSUM and (with `trend`) Mann-Kendall on the burn's working-day samples. */
-export function burnAnalysis(
-  burn: BurnSeries,
-  pick: BurnPick,
-  { trend: withTrend = false }: { trend?: boolean } = {}
-): BurnAnalysis {
+export function burnAnalysis(burn: BurnSeries, pick: BurnPick): BurnAnalysis {
   const samples = workingSamples(burn, pick);
   const values = samples.map((s) => s.value);
   const n = samples.length;
@@ -73,40 +76,56 @@ export function burnAnalysis(
       ? []
       : burn.days.filter((d) => d.day > (burn.lastDay as number) && d.working).map((d) => d.day);
   const forecastReady = enoughData(n, "forecast");
-  const shiftsReady = enoughData(n, "changePoint");
-  const trendReady = withTrend && enoughData(n, "trend");
 
   const rows: ForecastChartRow[] = [];
   if (forecastReady) {
     for (const s of samples) rows.push({ day: s.day, actual: s.value, forecast: null, band: null });
-    // Points left can't go below 0, and points done can't pass the scope.
+    // Points left can't go below 0. Points done don't come undone, and can't pass the scope.
+    const last = values[n - 1];
+    const floor = pick === "done" ? Math.min(last, burn.scopeNow) : 0;
     const cap = pick === "done" ? burn.scopeNow : Number.POSITIVE_INFINITY;
-    const clamp = (v: number) => round1(Math.min(cap, Math.max(0, v)));
-    forecastBayesianHolt(values, ahead.length).forEach((fp, i) => {
+    const clamp = (v: number) => round1(Math.min(cap, Math.max(floor, v)));
+    ahead.forEach((day, i) => {
+      const f = runningTotal(values, i + 1);
+      if (!f) return;
       rows.push({
-        day: ahead[i],
+        day,
         actual: null,
-        forecast: clamp(fp.yHat),
-        band: [clamp(fp.lower80), clamp(fp.upper80)],
+        forecast: clamp(f.value),
+        band: f.low80 === null || f.high80 === null ? null : [clamp(f.low80), clamp(f.high80)],
       });
     });
   }
-  const shifts = shiftsReady
-    ? cusum(values).map((cp) => ({ day: samples[cp.index]?.day ?? 0, direction: cp.direction }))
-    : [];
   return {
     samples,
     rows,
-    shifts,
-    trend: trendReady ? mannKendall(values) : null,
+    halves: enoughData(n, "trend") ? paceHalves(values, pick) : null,
     forecastReady,
-    shiftsReady,
-    trendReady,
     horizon: ahead.length,
   };
 }
 
-/** The forecast chart in words: where it ends, the shifts, and the rows as a table. */
+function paceHalves(values: readonly number[], pick: BurnPick): PaceHalves {
+  const days = values.length - 1;
+  const firstDays = Math.floor(days / 2);
+  const secondDays = days - firstDays;
+  const sign = pick === "remaining" ? -1 : 1;
+  return {
+    first: (sign * (values[firstDays] - values[0])) / firstDays,
+    second: (sign * (values[days] - values[firstDays])) / secondDays,
+    firstDays,
+    secondDays,
+  };
+}
+
+/** The two halves in a sentence. */
+export function paceSentence(h: PaceHalves, pick: BurnPick): string {
+  const verb = pick === "remaining" ? "came off" : "were done";
+  const first = `${fmt(round1(h.first))} points a day ${verb} over the first ${plural(h.firstDays, "working day")}`;
+  return `${first}, and ${fmt(round1(h.second))} a day over the ${h.secondDays} since.`;
+}
+
+/** The forecast chart in words: where it ends, and the rows as a table. */
 export function forecastText(analysis: BurnAnalysis, pick: BurnPick): ChartText {
   const what = pick === "remaining" ? "points left" : "points done";
   const last = analysis.rows[analysis.rows.length - 1];
@@ -117,14 +136,9 @@ export function forecastText(analysis: BurnAnalysis, pick: BurnPick): ChartText 
     summary = `No working days left to forecast; ${plural(analysis.samples.length, "working day")} sampled.`;
   } else {
     const band = last.band ? ` (80% range ${fmt(last.band[0])}–${fmt(last.band[1])})` : "";
-    summary = `Holt's forecast from ${plural(analysis.samples.length, "working day")}: about ${fmt(
+    summary = `At the pace of ${plural(analysis.samples.length - 1, "working day")}: about ${fmt(
       last.forecast
     )} ${what} on day ${last.day}${band}.`;
-  }
-  if (analysis.shifts.length > 0) {
-    summary += ` CUSUM sees the pace shift around ${analysis.shifts
-      .map((s) => `day ${s.day} (${s.direction})`)
-      .join(", ")}.`;
   }
   return {
     summary,

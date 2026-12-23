@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Search, Users } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -41,24 +42,27 @@ export function MeetTheCastClient({ cast }: { cast: readonly CastCard[] }) {
       description="Capable colleagues and familiar habits: what each of them wants, does well and sometimes overdoes, and how they get along."
     >
       <div className="space-y-4">
-        <Field label="Filter by name" className="max-w-sm">
-          {(control) => (
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sub"
-                aria-hidden="true"
-              />
-              <Input
-                {...control}
-                type="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="pl-9"
-                autoComplete="off"
-              />
-            </div>
-          )}
-        </Field>
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <Field label="Filter by name" className="max-w-sm">
+            {(control) => (
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sub"
+                  aria-hidden="true"
+                />
+                <Input
+                  {...control}
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  className="pl-9"
+                  autoComplete="off"
+                />
+              </div>
+            )}
+          </Field>
+        </ReadyFieldset>
         <p className="text-sm text-sub" role="status">
           {shown.length === cast.length
             ? `${cast.length} colleagues`

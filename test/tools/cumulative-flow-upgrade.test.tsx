@@ -63,6 +63,7 @@ import {
   boardWipLimit,
   cfdMetrics,
   flowView,
+  littlesLawWorking,
   sprintRange,
   sprintView,
   typedView,
@@ -314,6 +315,31 @@ describe("throughput and Little's Law", () => {
     expect(m.littles?.avgWip).toBe(3);
     // 3 ÷ 1, plus the day end-of-day WIP misses (a same-day item is 1 day).
     expect(m.littles?.leadTimeDays).toBe(4);
+    // Audit V3 T017: the figure shows what it is made of, the added day too.
+    const working =
+      "3 in progress on average ÷ (29 finished in 29 days), + 1 day: a same-day item counts as 1";
+    expect(littlesLawWorking(m.littles!)).toBe(working);
+    expect(cfdToMarkdown(v, m, { today: "2026-10-30", wipLimit: null })).toContain(
+      `- Lead time (Little's Law): ≈ 4 days (${working})`
+    );
+  });
+
+  it("gives working that adds up to the figure when few items finish", () => {
+    // Review of T017: a rate rounded to 0.03 a day read 3 ÷ 0.03 + 1 = 101
+    // beside a figure of 88.
+    const v = typedView(DEFAULT_COLUMNS, [
+      entry("a", "2026-10-01", [5, 3, 0, 0]),
+      entry("b", "2026-10-15", [5, 3, 0, 0]),
+      entry("c", "2026-10-30", [4, 3, 0, 1]),
+    ]);
+    const m = cfdMetrics(v);
+    expect(m.littles?.leadTimeDays).toBe(88);
+    const working =
+      "3 in progress on average ÷ (1 finished in 29 days), + 1 day: a same-day item counts as 1";
+    expect(littlesLawWorking(m.littles!)).toBe(working);
+    expect(cfdToMarkdown(v, m, { today: "2026-10-30", wipLimit: null })).toContain(
+      `- Lead time (Little's Law): ≈ 88 days (${working})`
+    );
   });
 
   it("reads Little's Law on the cycle-time day rule: same-day work is ≈ 1 day", async () => {
@@ -336,6 +362,20 @@ describe("throughput and Little's Law", () => {
     };
     expect(agent.littlesLawDays).toBe(1);
     expect(agent.measuredCycleTime.averageDays).toBe(1);
+    // The tile shows the working beside the measured cycle time.
+    renderPage();
+    const tile = screen.getByText("Lead time (Little's Law)").parentElement!;
+    expect(tile).toHaveTextContent(littlesLawWorking(m.littles!));
+    // One day reads "1 day" on the tile, beside it and in the export.
+    expect(tile).toHaveTextContent(/≈ 1\s?day(?!s)/);
+    expect(tile).toHaveTextContent(/Measured: 1 day over 5 finished/);
+    const md = cfdToMarkdown(sprintView(stories, SPRINT, TODAY), m, {
+      today: TODAY,
+      wipLimit: null,
+    });
+    expect(md).toContain("- Lead time (Little's Law): ≈ 1 day (");
+    expect(md).toContain("- Measured cycle time of the 5 finished: 1 day on average");
+    expect(md).not.toMatch(/\b1 days\b/);
   });
 
   it("quotes nothing below MIN_SAMPLE.average points, and no lead time without throughput", () => {
@@ -397,13 +437,22 @@ describe("throughput and Little's Law", () => {
     expect(m.measured?.average).toBeCloseTo(8 / 3);
   });
 
-  it("gates the control chart at MIN_SAMPLE.changePoint and the trend at MIN_SAMPLE.trend", () => {
-    const series = (n: number) =>
-      Array.from({ length: n }, (_, i) => ({ date: day(n - i), value: 4 + (i % 2) }));
+  it("gates the control chart and the trend by weekly counts", () => {
+    const series = (weeks: number) =>
+      Array.from({ length: weeks }, (_, i) => ({ date: day(7 * (weeks - i)), value: 4 + (i % 2) }));
     expect(analyseWip(series(7)).limits).toBeNull();
     expect(analyseWip(series(5)).trend).toBeNull();
     expect(analyseWip(series(6)).trend).not.toBeNull();
     expect(analyseWip(series(8)).limits).not.toBeNull();
+  });
+
+  it("reads one count a week from a daily series, the last one included", () => {
+    const daily = Array.from({ length: 30 }, (_, i) => ({ date: day(30 - i), value: i }));
+    const a = analyseWip(daily);
+    expect(a.readings.map((r) => r.value)).toEqual([1, 8, 15, 22, 29]);
+    // Thirty daily counts are five weeks of evidence: too few for a trend.
+    expect(a.trend).toBeNull();
+    expect(a.signals).toEqual([]);
   });
 });
 
@@ -810,16 +859,20 @@ describe("Cumulative Flow page", () => {
     expect(autoSource({ sprint: false, flow: false, typed: false })).toBeNull();
   });
 
-  it("keeps the control chart and trend behind Advanced analysis until there are enough days", () => {
+  it("keeps the control chart and trend behind Advanced analysis until there are enough weeks", () => {
     useWorkspaceStore.setState({ sprints: [SPRINT], stories: [story("a", [["in_progress", 4]])] });
     renderPage();
     const advanced = screen
       .getByText(/Advanced analysis: WIP control chart and trend/)
       .closest("details")!;
     expect(advanced).not.toHaveAttribute("open");
-    // 6 days of the sprint: the trend test runs from 6, the control chart from 8.
-    expect(within(advanced).getByText(/2 more days to see WIP control limits/)).toBeInTheDocument();
-    expect(within(advanced).getByText(/No clear trend in WIP|WIP is trending/)).toBeInTheDocument();
+    // 6 days of the sprint are one weekly count: the trend runs from 6 of them, the chart from 8.
+    expect(
+      within(advanced).getByText(/7 more weekly counts to see WIP control limits/)
+    ).toBeInTheDocument();
+    expect(
+      within(advanced).getByText(/5 more weekly counts to see whether WIP is trending/)
+    ).toBeInTheDocument();
   });
 
   it("exports the source, the numbers and the days as Markdown", () => {

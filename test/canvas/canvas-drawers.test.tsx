@@ -32,7 +32,13 @@ import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
 const BOARD = "board-1";
 const s1 = stickyFixture({ id: "s1", boardId: BOARD, x: 100, y: 100, w: 100, h: 100, z: 1 });
 const c1 = cardFixture({ id: "c1", boardId: BOARD, x: 300, y: 100, z: 2 });
-const thread = { id: "t1", boardId: BOARD, x: 50, y: 50, comments: [] };
+const thread = {
+  id: "t1",
+  boardId: BOARD,
+  x: 50,
+  y: 50,
+  comments: [{ id: "c1", author: "Sam", text: "Why?", at: "2026-01-01T09:00:00Z" }],
+};
 
 const realMatchMedia = window.matchMedia;
 function compactBoard() {
@@ -208,14 +214,15 @@ describe("the drawers in the board's portal host", () => {
 });
 
 describe("the drawers on a wider screen", () => {
-  it("keep the right-hand panel: the thread and Activity, and the AI clear of Amr's strip", () => {
+  it("keep the right-hand panel, between the board's top bars and the bottom one", () => {
     useCanvasStore.setState({ showAIPanel: true });
     render(<WhiteboardCanvas boardId={BOARD} />);
     const ai = aiSheet()!;
     expect(ai).toHaveAttribute("data-sheet-placement", "panel");
     expect(ai).toHaveClass(
-      "top-[calc(5rem+var(--amr-band-top,0px))]",
-      "bottom-[calc(0.75rem+var(--amr-band-bottom,0px))]"
+      "right-3",
+      "top-[calc(var(--header-h,3.5rem)+4.5rem)]",
+      "bottom-[4.25rem]"
     );
     act(() => chrome().openCommentThread("t1"));
     expect(commentSheet()).toHaveAttribute("data-sheet-placement", "panel");

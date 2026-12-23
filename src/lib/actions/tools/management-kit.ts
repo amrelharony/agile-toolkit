@@ -149,9 +149,18 @@ const liveRoutes = (a: DelegationArea, rules: ReadonlySet<string>): HandoffRoute
     .filter((l) => l.route === "agreement-rule" && rules.has(l.targetId))
     .map((l) => l.route);
 
+/** A round's totals as list_state gives them. */
+const roundSummary = (round: NonNullable<DelegationArea["lastRound"]>) => ({
+  responses: round.responses,
+  counts: round.counts,
+  spread: spreadOf(round.counts),
+  talkAbout: talkAbout(round.counts),
+  at: round.at,
+  source: round.source,
+});
+
 function areaSummary(a: DelegationArea, day: string, rules: ReadonlySet<string>) {
   const def = a.level ? levelDef(a.level) : null;
-  const round = a.lastRound;
   return {
     id: a.id,
     text: a.text,
@@ -163,16 +172,8 @@ function areaSummary(a: DelegationArea, day: string, rules: ReadonlySet<string>)
     reviewBy: a.reviewBy ?? null,
     overdue: isOverdue(a, day),
     note: a.note ?? null,
-    lastRound: round
-      ? {
-          responses: round.responses,
-          counts: round.counts,
-          spread: spreadOf(round.counts),
-          talkAbout: talkAbout(round.counts),
-          at: round.at,
-          source: round.source,
-        }
-      : null,
+    lastRound: a.lastRound ? roundSummary(a.lastRound) : null,
+    previousRound: a.previousRound ? roundSummary(a.previousRound) : null,
     sentTo: liveRoutes(a, rules),
   };
 }
@@ -331,7 +332,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the Management Kit, newest change first. Delegation boards list who decides what: each decision area's agreed level of say, 1 (the leader decides alone) to 7 (entirely the team's call). Returns {totals: {boards, areas, agreed, overdue} (examples left out), boards: {id, example (true for an example from Load example), title, note|null, leader, team (role labels), total, agreed, areas: {id, text, situation|null, level (1–7)|null, levelName|null, levelMeaning|null, agreedAt|null, reviewBy (YYYY-MM-DD, the day to check it again by)|null, overdue, note|null, lastRound: {responses, counts (7, how many picked each level, 1 first), spread: {low, high}|null, talkAbout (the picks spanned three levels or more), at, source ('room'|'facilitator')}|null, sentTo (the routes it was sent on whose target is still there; an area whose rule was deleted can be sent again)}[], updatedAt}[], motivators: {personalSorts (how many), merged: {sorts, order: {id, title, averagePlace}[] (most important first)}|null (only from 3 personal sorts, without names; null too while a team view made from the sorts is 1 or 2 sorts away, or as many but changed, as the two would give one person's order away), teamViews: {id, example, date, source ('room'|'facilitator'|'sorts'), ballots, order: {id, title, averagePlace}[], change|null, changeBallots|null, changeCounts: {<motivator id>: {less, same, more}}|null}[]}, values: {personalSorts (how many), topFiveCounts: {sorts, counts: {<value id>: how many top fives hold it}}|null (only from 3 sorts with a top five; null too while a set's counts made from the sorts are 1 or 2 sorts away, or as many but changed), sets: {id, example, title, note|null, date, source ('room'|'facilitator'|'sorts'|'hands')|null, ballots|null, shortlist: {id, name, meaning|null, points|null, count|null}[] (most first), agreed: {id, name}[], agreedAt|null, lines: {id, valueId, value, text, sent (its rule is still in the Working Agreement)}[]}[]}}. Personal sorts are counts only: never a name or one person's order. Edit or delete a board with workspace.delegation_board.*, team value sets with workspace.team_value_set.*.",
+    "Summarise the Management Kit, newest change first. Delegation boards list who decides what: each decision area's agreed level of say, 1 (the leader decides alone) to 7 (entirely the team's call). Returns {totals: {boards, areas, agreed, overdue} (examples left out), boards: {id, example (true for an example from Load example), title, note|null, leader, team (role labels), total, agreed, areas: {id, text, situation|null, level (1–7)|null, levelName|null, levelMeaning|null, agreedAt|null, reviewBy (YYYY-MM-DD, the day to check it again by)|null, overdue, note|null, lastRound: {responses, counts (7, how many picked each level, 1 first), spread: {low, high}|null, talkAbout (the picks spanned three levels or more), at, source ('room'|'facilitator')}|null, previousRound (the round before lastRound, kept when a new round is saved; the same shape)|null, sentTo (the routes it was sent on whose target is still there; an area whose rule was deleted can be sent again)}[], updatedAt}[], motivators: {personalSorts (how many), merged: {sorts, order: {id, title, averagePlace}[] (most important first)}|null (only from 3 personal sorts, without names; null too while a team view made from the sorts is 1 or 2 sorts away, or as many but changed, as the two would give one person's order away), teamViews: {id, example, date, source ('room'|'facilitator'|'sorts'), ballots, order: {id, title, averagePlace}[], change|null, changeBallots|null, changeCounts: {<motivator id>: {less, same, more}}|null}[]}, values: {personalSorts (how many), topFiveCounts: {sorts, counts: {<value id>: how many top fives hold it}}|null (only from 3 sorts with a top five; null too while a set's counts made from the sorts are 1 or 2 sorts away, or as many but changed), sets: {id, example, title, note|null, date, source ('room'|'facilitator'|'sorts'|'hands')|null, ballots|null, shortlist: {id, name, meaning|null, points|null, count|null}[] (most first), agreed: {id, name}[], agreedAt|null, lines: {id, valueId, value, text, sent (its rule is still in the Working Agreement)}[]}[]}}. Personal sorts are counts only: never a name or one person's order. Edit or delete a board with workspace.delegation_board.*, team value sets with workspace.team_value_set.*.",
   paramsSchema: z.object({}),
   handler: async () => listState(browserStore),
   mcpHandler: async (_params, ctx) => listState(serverStore(ctx.userId)),

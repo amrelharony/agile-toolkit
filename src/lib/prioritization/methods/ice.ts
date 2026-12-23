@@ -142,5 +142,5 @@ export const ICE: PrioritizationMethod = {
     const score = iceScore(r as Record<IceKey, number>);
     return { score, bucket: null, sortKey: score, missing: [], warnings: [] };
   },
-  format: (score) => formatNumber(score, 2),
+  format: (score, extra = 0) => formatNumber(score, 2 + extra),
 };

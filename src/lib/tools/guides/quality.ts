@@ -54,9 +54,9 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Under Define an SLO, enter a Name and an SLI description, e.g. “Successful HTTP 2xx responses to /checkout”.",
-      "Set the Target (%) and Window (days), then click Add SLO. The budget is the window's minutes × (100% − target).",
-      "Whenever the SLI misses its target, use Log a burn event: pick the SLO, the Date and the Error minutes, then click Log burn.",
-      "Check the SLO snapshot for Budget, minutes consumed and % Remaining in the rolling window.",
+      "Set the Target (%) and Window (days), then click Add SLO. Budget under them shows the minutes they allow: the window's minutes × (100% − target). Use 99.9% over 30 days sets both to a common pair.",
+      "Whenever the SLI misses its target, use Log a burn event: pick the SLO, the Date and the Error minutes, then click Log burn. If only some requests failed, set Share failing (%): 30 minutes at 20% uses 6 minutes of the budget. Delete a wrong entry in the Burn log, with Undo.",
+      "Check the SLO snapshot for Budget, minutes consumed and % Remaining in the rolling window, the Burn rate, and when the budget runs out or comes back.",
       "Agree in advance what happens when a budget is at risk or burned, such as pausing risky releases until it recovers.",
     ],
     tips: [
@@ -79,6 +79,15 @@ export const GUIDES: ToolGuide[] = [
           { value: "Healthy", meaning: "50% or more of the budget left" },
           { value: "At risk", meaning: "less than 50% left" },
           { value: "Budget burned", meaning: "nothing left" },
+          { value: "No error budget", meaning: "a 100% target allows no errors" },
+        ],
+      },
+      {
+        name: "Burn rate",
+        values: [
+          { value: "under 1×", meaning: "the budget lasts at this pace" },
+          { value: "1×", meaning: "all of it is used in one window" },
+          { value: "2×", meaning: "all of it is used in half a window" },
         ],
       },
     ],
@@ -95,7 +104,7 @@ export const GUIDES: ToolGuide[] = [
       "Under Declare an incident, enter a Title, pick a Severity using the Severity matrix, name the Commander and Scribe, and describe the user-visible symptom. Click Declare incident.",
       "Copy the Slack template or Email template from the incident card to announce it, and send updates on a steady rhythm.",
       "The scribe logs each key event, decision and status change in the Timeline with an Author.",
-      "Click Mark mitigated once users are no longer affected, and Mark resolved once it's fixed. MTTR is measured to resolution.",
+      "Click Mark mitigated once users are no longer affected, and Mark resolved once it's fixed. Recovery time runs from Started to mitigated, so set Started back if the trouble began before you declared it.",
       "Afterwards, run a Blameless Post-Mortem for every SEV-1 and SEV-2.",
     ],
     tips: [
@@ -149,7 +158,7 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Under Add shift, enter the Person, Start date and End date for each rotation slot, with handover notes if useful.",
       "Set Expected pages per week as the team's agreed baseline load.",
-      "Each time someone is paged, use Log a page: pick the Severity and note what fired. The page goes to the shift covering today.",
+      "Each time someone is paged, use Log a page: pick the Severity and note what fired. The page goes to the shift covering today; when shifts overlap, pick who took it (the newest shift is preselected).",
       "Read the Rotation calendar (burnout heatmap): each shift is colored by its pages per 7 days on call, so a short shift and a long one compare fairly.",
       "Each month, review Per-person paging stats and the Paging frequency by week chart, then rebalance shifts or fix noisy alerts.",
     ],
@@ -179,10 +188,10 @@ export const GUIDES: ToolGuide[] = [
       "As a quarterly check on operational readiness.",
     ],
     steps: [
-      "Under Add a runbook, enter its Name and Owner, then click Add runbook.",
+      "Under Add a runbook, enter its Name and Owner, then click Add runbook. It starts Not scored.",
       "In Per-runbook detail, set Freshness (does it match the system today?) and Completeness (does it cover diagnosis, fix and escalation?) from 1 to 5.",
-      "Turn on Tested recently only if someone has followed it in a drill or a real incident.",
-      "Set Last reviewed to the date of the check. This also sets Freshness from the review's age (up to 30 days = 5, 90 = 4, 180 = 3, a year = 2, older = 1); move the slider if the runbook is fresher or staler than that. Hygiene averages Freshness, Completeness and Tested (5 if yes, 1 if not).",
+      "Answer Tested recently Yes only if someone has followed it in a drill or a real incident. Clear takes any of the three answers back to Not scored.",
+      "Set Last reviewed to the date of the check. This also sets Freshness from the review's age (up to 30 days = 5, 90 = 4, 180 = 3, a year = 2, older = 1); pick another level if the runbook is fresher or staler than that. Hygiene averages Freshness, Completeness and Tested (5 if yes, 1 if not) once all three are set.",
       "Sort the Runbooks table by Hygiene, fix the lowest first, and re-score after each review.",
     ],
     tips: [
@@ -213,8 +222,8 @@ export const GUIDES: ToolGuide[] = [
     steps: [
       "Get platform engineers and a few product engineers together, so both views shape the scores.",
       "Score each dimension from 1 to 5: Golden paths, Internal Developer Platform, Runbook hygiene, On-call maturity, Self-service provisioning, Observability defaults, Deployment automation and Cognitive load reduction.",
-      "Add a short note with the evidence for each score.",
-      "Check the Maturity radar for the overall shape, then read the Improvement roadmap. It lists every dimension below 3 with what the next level looks like.",
+      "Add a short note with the evidence for each score. A dimension you haven't scored stays Not assessed and is left out of the average.",
+      "Check the Maturity radar for the overall shape, then read the Improvement roadmap. It lists every assessed dimension below 3 with what the next level looks like.",
       "Pick one or two dimensions to lift, click Save snapshot to log the assessment, and reassess each quarter.",
     ],
     tips: [
@@ -329,7 +338,7 @@ export const GUIDES: ToolGuide[] = [
       "Figures saved before quarters appear under Figures from before quarters: pick the quarter they cover and press Save as a period, or Discard them.",
     ],
     tips: [
-      "A failure share above 30% is flagged. Mature teams often run about 70/30 conformance to non-conformance.",
+      "A failure share above 30% is flagged. That line is a common rule of thumb, not a measured benchmark: your own quarters are the evidence.",
       "An External / internal ratio above 1 means more defects reach customers than you catch. Look at detection first.",
     ],
   },
@@ -376,10 +385,10 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Under Log a vulnerability, enter the CVE (if any), Severity, SLA target (days), Owner and a description, then click Add vuln. The SLA fills in from the severity.",
-      "Log each vulnerability on the day you find it, because its age counts from the day it's added.",
+      "Set Found on to the day it was found: its age and deadline count from then. Tick Known to be exploited (CISA's KEV list names them) and Internet-facing where they apply, and the SLA shortens.",
       "Move each through Open, In Progress and Resolved. Use Accepted only for risks the team has formally chosen to live with.",
-      "Watch SLA breaches. The list puts breaching items first and shows each item's age against its SLA.",
-      "Check the Open vulns over time chart weekly. The line should trend down.",
+      "Watch SLA breaches. The list puts exploited items first, then breaching ones, and shows each item's age against its SLA.",
+      "Read the sentence at the top weekly: it compares what came in with what was fixed in the last 4 weeks. Half fixed within counts items still open, so ignoring old ones can't improve it.",
     ],
     tips: [
       "Prioritize by exposure as well as severity: an internet-facing High can matter more than an internal Critical.",
@@ -394,6 +403,7 @@ export const GUIDES: ToolGuide[] = [
           { value: "High", meaning: "within 30 days" },
           { value: "Medium", meaning: "within 60 days" },
           { value: "Low", meaning: "within 90 days" },
+          { value: "Exploited", meaning: "within 14 days, or 3 if internet-facing" },
         ],
       },
     ],
@@ -410,7 +420,7 @@ export const GUIDES: ToolGuide[] = [
       "Under New control, enter the Control ID (e.g. CC6.1 or A.9.4.2), Framework, Title, Owner and Initial status, then click Add control.",
       "Add evidence links to each control: policies, tickets, screenshots, logs or runbooks that show it working.",
       "Move the status from Not Started through In Progress to Implemented, then to Verified once someone has checked the evidence.",
-      "Use the Compliance dashboard for progress per framework, and Open gaps for what's left.",
+      "Use the Compliance dashboard for progress per framework, and Open gaps for what's left. Verified with evidence counts the Verified controls that have evidence attached.",
       "Review monthly: refresh stale evidence and follow up with owners of open gaps.",
     ],
     tips: [
@@ -439,14 +449,15 @@ export const GUIDES: ToolGuide[] = [
       "Working toward a WCAG AA target or a legal accessibility requirement.",
     ],
     steps: [
-      "Under Log a11y issue, enter the Component, the WCAG criterion (e.g. 1.4.3 for contrast), the Severity and a description with repro steps, then click Add issue.",
+      "Under Log a11y issue, enter the Component, the WCAG criterion (e.g. 1.4.3 for contrast; its name and level appear below), the Severity and a description with repro steps, then click Add issue.",
       "Log one issue per failure per component, so each fix can be tracked on its own.",
       "Set the status to In Progress when work starts and Resolved once the fix is checked.",
-      "Use Per-component coverage to find the components with the worst open issues. Fix shared components first.",
+      "Use Open issues by component to find the components with the worst open issues. Fix shared components first.",
       "Check Open issues over time (by severity) weekly, and re-test fixes with a keyboard and a screen reader.",
     ],
     tips: [
       "Automated scanners catch only some problems. Test with a keyboard and a screen reader too.",
+      "Level AA needs every A and AA criterion met, so one minor issue there still misses it.",
       "Fixing a shared component fixes every page that uses it.",
       "Add an accessibility check to your Definition of Done Builder so new issues stop appearing.",
     ],

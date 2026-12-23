@@ -10,7 +10,11 @@ import {
   DEEP_TOP_N,
   backlogForHealth,
   backlogHealth,
+  criteriaLine,
   draftScenarios,
+  hasCriteria,
+  holdsScenario,
+  isTemplateScenario,
   isVagueTitle,
   lastTouched,
   splitPatternsFor,
@@ -239,5 +243,70 @@ describe("splits and scenarios without AI", () => {
     const plain = draftScenarios("Refund a payment");
     expect(plain).toHaveLength(2);
     expect(plain[0].when).toBe("someone uses “Refund a payment”");
+  });
+
+  it("counts a scenario only once its outcome is written, not the template's", () => {
+    const title = "Monthly sales reports for managers";
+    const [works, fails] = draftScenarios(title);
+    const drafted = story({
+      title,
+      acceptanceCriteria: undefined,
+      gwt: [
+        { id: "g1", ...works },
+        { id: "g2", ...fails },
+      ],
+    });
+    const detailed = (s: Story) =>
+      backlogHealth([s], { today: TODAY }).checks.find((c) => c.id === "detailed")?.score;
+    expect(hasCriteria(drafted)).toBe(false);
+    expect(storyFlags(drafted, { top: true, today: TODAY })).toContainEqual({
+      id: "no-criteria",
+      reason:
+        "Near the top, and its scenarios still end in the template's outcome: say what done looks like.",
+    });
+    expect(detailed(drafted)).toBe(0);
+    // Its own outcome written, it is a criterion.
+    const written = story({
+      ...drafted,
+      gwt: [{ id: "g1", ...works, then: "the totals match the ledger" }],
+    });
+    expect(hasCriteria(written)).toBe(true);
+    expect(detailed(written)).toBe(1);
+    // A user story's "so that" is its own outcome; without one, the template's isn't.
+    const [own] = draftScenarios("As a manager, I want reports so that I see the month's sales");
+    expect(isTemplateScenario(own)).toBe(false);
+    expect(isTemplateScenario(draftScenarios("As a manager, I want reports")[0])).toBe(true);
+    expect(isTemplateScenario({ then: " It works, and they can see that it did. " })).toBe(true);
+  });
+
+  it("gives a review the criteria the page counts, template drafts left out", () => {
+    const [works, fails] = draftScenarios("Monthly sales reports for managers");
+    const drafts = [
+      { id: "g1", ...works },
+      { id: "g2", ...fails },
+    ];
+    const drafted = story({ acceptanceCriteria: undefined, gwt: drafts });
+    expect(criteriaLine(drafted)).toBe("");
+    expect(hasCriteria(drafted)).toBe(false);
+    const own = { id: "g3", given: "a month closed", when: "I open it", then: "the totals match" };
+    expect(
+      criteriaLine(story({ acceptanceCriteria: " Charged once. ", gwt: [...drafts, own] }))
+    ).toBe("Charged once. / Given a month closed, when I open it, then the totals match");
+  });
+
+  it("knows a scenario the story already holds, spacing, case and a closing period aside", () => {
+    const [works, fails] = draftScenarios("Monthly sales reports for managers");
+    const rows = [{ id: "g1", ...works }];
+    expect(holdsScenario(rows, works)).toBe(true);
+    expect(
+      holdsScenario(rows, {
+        given: ` ${works.given.toUpperCase()} `,
+        when: works.when.replace(/ /g, "  "),
+        then: `${works.then}.`,
+      })
+    ).toBe(true);
+    expect(holdsScenario(rows, fails)).toBe(false);
+    expect(holdsScenario(rows, { ...works, when: "someone opens it" })).toBe(false);
+    expect(holdsScenario(undefined, works)).toBe(false);
   });
 });

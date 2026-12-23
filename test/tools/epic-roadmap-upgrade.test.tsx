@@ -182,20 +182,34 @@ describe("Epic Roadmap add form", () => {
     expect(within(form).getByRole("radio", { name: "Pink" })).toBeChecked();
   });
 
-  it("takes picked quarters, an owner and a colour, and rejects an end before the start", () => {
+  it("offers no end quarter before the start, and moves the end along when the start passes it", () => {
+    renderRoadmap();
+    const form = addForm();
+    const start = within(form).getByLabelText(/^Start quarter/) as HTMLSelectElement;
+    const end = within(form).getByLabelText(/^End quarter/) as HTMLSelectElement;
+    const offered = (select: HTMLSelectElement) => Array.from(select.options).map((o) => o.value);
+    expect(offered(start)).toContain("2026 Q3");
+    expect(offered(end)[0]).toBe("2026 Q4");
+
+    fireEvent.change(start, { target: { value: "2027 Q2" } });
+    expect(end).toHaveValue("2027 Q2");
+    expect(offered(end)[0]).toBe("2027 Q2");
+    expect(offered(end)).not.toContain("2027 Q1");
+
+    // An earlier start keeps the end, and offers the quarters from it again.
+    fireEvent.change(end, { target: { value: "2027 Q3" } });
+    fireEvent.change(start, { target: { value: "2026 Q4" } });
+    expect(end).toHaveValue("2027 Q3");
+    expect(offered(end)[0]).toBe("2026 Q4");
+  });
+
+  it("takes picked quarters, an owner and a colour", () => {
     renderRoadmap();
     const form = addForm();
     fireEvent.change(within(form).getByLabelText(/^Epic/), { target: { value: "Mobile" } });
     fireEvent.change(within(form).getByLabelText(/^Start quarter/), {
       target: { value: "2027 Q2" },
     });
-    fireEvent.change(within(form).getByLabelText(/^End quarter/), { target: { value: "2027 Q1" } });
-    fireEvent.click(within(form).getByRole("button", { name: "Add epic" }));
-    expect(epics()).toEqual([]);
-    expect(
-      within(form).getByText("End on or after the start quarter (2027 Q2).")
-    ).toBeInTheDocument();
-
     fireEvent.change(within(form).getByLabelText(/^End quarter/), { target: { value: "2027 Q3" } });
     fireEvent.change(within(form).getByLabelText(/^Owner/), { target: { value: "Priya" } });
     fireEvent.click(within(form).getByRole("radio", { name: "Green" }));
@@ -444,6 +458,13 @@ describe("Epic Roadmap logic", () => {
         endQuarter: "Pick an end quarter.",
         color: "Pick a colour.",
       },
+    });
+    // The End picker offers nothing before the start, but a stored epic can hold one.
+    expect(
+      validateEpic({ ...draft, title: "x", startQuarter: "2027 Q2", endQuarter: "2027 Q1" })
+    ).toMatchObject({
+      ok: false,
+      errors: { endQuarter: "End on or after the start quarter (2027 Q2)." },
     });
     expect(
       validateEpic({ ...draft, title: "x", startQuarter: "2020 Q1", endQuarter: "2030 Q4" })

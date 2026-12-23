@@ -128,7 +128,7 @@ describe("the extras route", () => {
     expect(h.selects).toEqual(["try_tool"]);
   });
 
-  it("saves the tool alone and refreshes the story's pages, leaving its updated_at alone", async () => {
+  it("refreshes only the episode for a tool change and leaves updated_at alone", async () => {
     h.row = { try_tool: "kudos" };
     const res = await PUT(req("PUT", { quiz: [Q], tryTool: "kudos" }), { params: { ep: "30" } });
     expect(res.status).toBe(200);
@@ -136,7 +136,7 @@ describe("the extras route", () => {
     // The quiz column keeps whatever an older portal stored there.
     expect(h.updates).toEqual([{ try_tool: "kudos" }]);
     expect(h.selects).toEqual(["try_tool"]);
-    expect(h.revalidated).toContain("/comics/ep/30");
+    expect(h.revalidated).toEqual(["/comics/ep/30"]);
   });
 
   it("answers a value the database refused as bad input, not as a missing migration", async () => {

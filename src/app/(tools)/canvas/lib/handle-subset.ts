@@ -64,8 +64,7 @@ export const ROTATE_OFFSET_COARSE = 36;
 /**
  * How far a finger's handles reach out of the selection, px: the knob's
  * target over its top edge, a corner's or an edge's under its bottom edge.
- * The handles are over the property and align bars in z, so those keep
- * clear of this.
+ * The handles are over the property bar in z, so it keeps clear of this.
  */
 export const HANDLE_REACH_COARSE = {
   above: ROTATE_OFFSET_COARSE + HANDLE_HIT_COARSE / 2,

@@ -34,6 +34,14 @@ describe("the site's metadata", () => {
     expect(String(og?.url)).toBe(expected);
   });
 
+  it("names the author and what the toolkit does on the homepage", () => {
+    expect(metadata.title).toMatchObject({
+      default: "Agile Toolkit | Free Scrum tools by Amr Elharony",
+    });
+    expect(metadata.description).toContain("Amr Elharony");
+    expect(metadata.description).toContain("Planning Poker");
+  });
+
   it("shares the site's image, at the size previews ask for", () => {
     expect(metadata.openGraph?.images).toEqual([
       expect.objectContaining({ url: SITE_SHARE_URL, ...SHARE_SIZE }),

@@ -11,6 +11,7 @@ import {
   formatTotal,
   matrixTitle,
   sensitivityText,
+  sharePercents,
   type MatrixResult,
 } from "../weighted/model";
 
@@ -45,12 +46,14 @@ export function generateWeightedPrompts(
   if (result.options.length === 0 || result.criteria.length === 0) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
 
+  // Whole percents that add up to 100, as the page shows them.
+  const percents = sharePercents(result.criteria);
   const criteria = formatTable(
     ["Criterion", "Weight", "Share", `${SCORE_MIN} means`, `${SCORE_MAX} means`],
     result.criteria.map((c) => [
       c.name,
       c.weight,
-      c.active ? pct(c.share) : "not counted",
+      c.active ? `${percents.get(c.id) ?? 0}%` : "not counted",
       c.low ?? "—",
       c.high ?? "—",
     ])

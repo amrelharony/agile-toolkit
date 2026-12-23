@@ -27,6 +27,7 @@ import { findLink } from "@/lib/handoffs/registry";
 import { isExampleSprintId } from "@/lib/sprints/example";
 import { isStoryStatus } from "@/lib/sprints/story-status";
 import { STORY_MAP_ID } from "@/lib/stores/workspace-types";
+import { stampCounts } from "@/lib/whiteboard/stamps";
 import type {
   Sprint,
   Story,
@@ -505,7 +506,7 @@ const USER_CARD_FIELDS = ["description", "due", "tags", "color"] as const;
 /**
  * Whether removing `child` would lose something the user added to it: a
  * comment thread pinned to it, a connector to it (removing an object takes
- * its connectors and threads with it), or, on a Sprint board, where they
+ * its connectors and threads with it), a stamp on it, or, on a Sprint board, where they
  * are the user's, a description, due date, tags or colour.
  */
 function annotated(
@@ -514,7 +515,7 @@ function annotated(
   pinned: ReadonlySet<string>,
   wired: ReadonlySet<string>
 ): boolean {
-  if (pinned.has(child.id) || wired.has(child.id)) return true;
+  if (pinned.has(child.id) || wired.has(child.id) || stampCounts(child).length > 0) return true;
   if (!isSprintBoard(c) || child.type !== "card") return false;
   const rec = child as unknown as Record<string, unknown>;
   return USER_CARD_FIELDS.some((key) => {

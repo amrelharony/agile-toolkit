@@ -209,9 +209,8 @@ export function StartFlow({
           Set up your sprint
         </h2>
         <p className="mx-auto mt-1 max-w-prose text-sm">
-          No sprint yet. Three short steps, then this page shows your sprint: goal, burndown,
-          today&apos;s standup, blockers and the next ceremony. Or look around an example first;
-          nothing in it is saved.
+          Follow three steps to track your goal, burndown and blockers. Try an example first without
+          saving any changes.
         </p>
       </EmptyState>
 

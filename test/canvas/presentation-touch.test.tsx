@@ -10,11 +10,11 @@
  *   arrow keys work as they did. Whatever tool is armed, and from a
  *   selection's handles too, a finger's swipe draws, makes, moves and
  *   resizes nothing.
- * - The control bar keeps to the board's bottom row box, so on a compact
- *   board Exit stops short of Amr whichever corner he's parked in.
+ * - The control bar keeps to the board's bottom row box, the board's
+ *   width on a compact one.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useRef } from "react";
 import { frameFixture, stickyFixture } from "./object-fixtures";
 import { stubBoardLayout } from "./touch-harness";
@@ -33,20 +33,14 @@ import {
   PresentationMode,
   presentationSwipeStep,
 } from "@/app/(tools)/canvas/components/presentation-mode";
+import { PRESENT_IDLE_MS } from "@/app/(tools)/canvas/hooks/use-present-full-screen";
 import { WhiteboardCanvas } from "@/app/(tools)/canvas/components/whiteboard-canvas";
 import { PresenceChips } from "@/app/(tools)/canvas/components/canvas-overlays";
 import { TOUCH_TIPS_SEEN_KEY } from "@/app/(tools)/canvas/components/canvas-touch-tips";
-import { useBoardBottomRow } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
-import { amrFigureBox, amrReservePx } from "@/app/(tools)/canvas/lib/amr-reserve";
 import { notePenDown, notePenUp } from "@/app/(tools)/canvas/lib/palm-rejection";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useLaserStore } from "@/app/(tools)/canvas/hooks/use-laser";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import {
-  BUTTON_SIDE,
-  LAUNCHER_PLATE,
-  type AmrCorner,
-} from "@/components/agent/mascot/amr-geometry";
 import type { WhiteboardFrame } from "@/lib/stores/workspace-types";
 
 const FRAMES: WhiteboardFrame[] = [0, 1, 2].map((i) =>
@@ -373,6 +367,9 @@ describe("the control bar", () => {
         onExit={() => {}}
       />
     );
+    // Not until asked for: everyone watching the screen would read them.
+    expect(screen.queryByTestId("presentation-notes")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Speaker notes" }));
     const notes = screen.getByTestId("presentation-notes");
     const box = screen.getByTestId("presentation-bar-box");
     // First in the box's column, so a taller bar (or the chip) never
@@ -384,90 +381,17 @@ describe("the control bar", () => {
     expect(notes.style.pointerEvents).toBe("auto");
   });
 
-  it("is narrow on the common phones, with Amr beside the row: the buttons alone fit it", () => {
-    const REM = 16;
+  it("keeps to the row's box, the board's width: the buttons fit it on a 320 px phone", () => {
     // Previous, Next and Exit at 44 px, the divider (1 + 8), the gaps
     // (6 px each), the bar's padding and border.
     const buttonsOnly = 3 * 44 + 9 + 3 * 6 + 2 * 10 + 2;
     // With the name and place in it, their 12 px each side and a gap more.
     const withLabel = buttonsOnly + 6 + 2 * 12;
-    for (const [w, h] of [
-      [360, 800],
-      [375, 667],
-      [390, 844],
-    ]) {
-      const reserve = amrReservePx(
-        { width: w, height: h, compact: true, corner: "bottomRight", mounted: true },
-        REM
-      );
-      const box = w - 8 - reserve;
-      // Under 20rem: the chip. The label in the bar would have had under
-      // 60 px; the buttons alone have room.
-      expect(box).toBeLessThan(20 * REM);
-      expect(box - withLabel).toBeLessThan(60);
-      expect(buttonsOnly).toBeLessThanOrEqual(box);
-    }
-    // At 20rem the label in the bar has 100 px or more.
-    expect(20 * REM - withLabel).toBeGreaterThanOrEqual(100);
-  });
-
-  describe("Exit stays clear of Amr in every corner he can be parked in", () => {
-    const realW = window.innerWidth;
-    const realH = window.innerHeight;
-    afterEach(() => {
-      window.innerWidth = realW;
-      window.innerHeight = realH;
-    });
-    /** The row box a compact board publishes for Amr in `corner` on a w x h screen. */
-    function rowOn(w: number, h: number, corner: AmrCorner) {
-      window.innerWidth = w;
-      window.innerHeight = h;
-      const stage = document.createElement("div");
-      Object.defineProperty(stage, "clientWidth", { value: w });
-      Object.defineProperty(stage, "clientHeight", { value: h - 56 });
-      document.body.appendChild(stage);
-      const { result, unmount } = renderHook(() =>
-        useBoardBottomRow(
-          { current: stage },
-          { compact: true, active: false, corner, mounted: true }
-        )
-      );
-      const row = result.current;
-      unmount();
-      stage.remove();
-      return row;
-    }
-    const corners: AmrCorner[] = ["bottomRight", "bottomLeft", "topRight", "topLeft"];
-
-    for (const [w, h] of [
-      [375, 667],
-      [390, 844],
-      [812, 375],
-      [667, 375],
-    ]) {
-      it(`at ${w} x ${h}`, () => {
-        for (const corner of corners) {
-          const row = rowOn(w, h, corner);
-          const vars = row.vars as Record<string, string>;
-          const amrSide = corner.endsWith("Left") ? "left" : "right";
-          const farSide = amrSide === "left" ? "right" : "left";
-          if (row.side === null) {
-            // At the top of a tall phone: far above the bar at the board's
-            // foot, which takes the full width.
-            expect(corner.startsWith("top")).toBe(true);
-            expect(h).toBeGreaterThan(540);
-            continue;
-          }
-          // His side of the box stops at his reserve...
-          expect(vars[`--board-row-${amrSide}`]).toBe("var(--board-amr-reserve)");
-          expect(vars[`--board-row-${farSide}`]).not.toBe("var(--board-amr-reserve)");
-          // ...which is wider than his figure, his plate and his inset.
-          const amr = { width: w, height: h, compact: true, corner, mounted: true };
-          const room = Math.max(amrFigureBox(w).w, LAUNCHER_PLATE.w) + BUTTON_SIDE;
-          expect(amrReservePx(amr, 16)).toBeGreaterThan(room);
-        }
-      });
-    }
+    expect(buttonsOnly).toBeLessThanOrEqual(320 - 16);
+    // At 20rem the label in the bar has 100 px or more; under it (a phone
+    // narrower than 336 px), the chip over the bar says it.
+    expect(20 * 16 - withLabel).toBeGreaterThanOrEqual(100);
+    expect(360 - 16).toBeGreaterThanOrEqual(20 * 16);
   });
 });
 
@@ -582,26 +506,7 @@ describe("on the board", () => {
     act(() => useLaserStore.getState().clear());
   });
 
-  it("a swipe that starts on a selected object's handle steps, and resizes nothing", () => {
-    useCanvasStore.setState({ selection: ["s1"] });
-    render(<WhiteboardCanvas boardId={BOARD} />);
-    const handle = document.querySelector('[data-resize-handle="se"]') as HTMLElement;
-    expect(handle).not.toBeNull();
-    const r = handle.getBoundingClientRect();
-    drag(handle, "touch", r.left + 2, r.top + 2, -150, 0);
-    expect(index()).toBe(1);
-    expect(useCanvasStore.getState().resize).toBeNull();
-    const s1 = useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === "s1")!;
-    expect({ x: s1.x, y: s1.y, w: s1.w, h: s1.h }).toEqual({ x: 60, y: 60, w: 100, h: 100 });
-    // Nor does its rotate knob turn it.
-    const knob = screen.getByRole("slider", { name: "Rotate selection" });
-    drag(knob, "touch", 110, 20, 150, 0);
-    expect(useCanvasStore.getState().rotation).toBeNull();
-    const turned = useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === "s1")!;
-    expect(turned.rotation ?? 0).toBe(0);
-  });
-
-  it("on a touch screen, a selection shows no handles, knob or bars while presenting", () => {
+  it("starts with nothing selected, and an object picked shows no handles, knob or bars", () => {
     const matchMedia = window.matchMedia;
     window.matchMedia = ((query: string) => ({
       matches: query === "(pointer: coarse)",
@@ -614,17 +519,20 @@ describe("on the board", () => {
       dispatchEvent: () => false,
     })) as unknown as typeof window.matchMedia;
     try {
-      useCanvasStore.setState({ selection: ["s1"] });
+      useCanvasStore.setState({ selection: ["s1"], camera: { x: 7, y: 9, zoom: 1 } });
       render(<WhiteboardCanvas boardId={BOARD} />);
-      // Their targets would sit over the edge zones; a finger's drag on
-      // them is a swipe anyway.
+      expect(useCanvasStore.getState().selection).toEqual([]);
+      act(() => useCanvasStore.setState({ selection: ["s1"] }));
+      // They're no part of the slide, and their targets would sit over the
+      // edge zones.
       expect(document.querySelector("[data-resize-handle]")).toBeNull();
       expect(screen.queryByRole("slider", { name: "Rotate selection" })).toBeNull();
       expect(screen.queryByRole("toolbar", { name: /properties/i })).toBeNull();
       tap(screen.getByTestId("presentation-edge-next"), "touch", 790, 300);
       expect(index()).toBe(1);
-      // Back to editing, they're back.
+      // Back to editing, they're back, and so is the board's place.
       act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+      expect(useCanvasStore.getState().camera).toEqual({ x: 7, y: 9, zoom: 1 });
       expect(document.querySelector("[data-resize-handle]")).not.toBeNull();
     } finally {
       window.matchMedia = matchMedia;
@@ -662,13 +570,63 @@ describe("on the board", () => {
     }
   });
 
-  it("a mouse still drags an object's handle while presenting, as before", () => {
-    useCanvasStore.setState({ selection: ["s1"] });
+  it("shades the board round the slide, and hides the app's bars until it ends", () => {
+    const root = document.documentElement;
     render(<WhiteboardCanvas boardId={BOARD} />);
-    const handle = document.querySelector('[data-resize-handle="se"]') as HTMLElement;
-    fireEvent(handle, press("pointerdown", "mouse", 160, 160));
-    expect(useCanvasStore.getState().resize).not.toBeNull();
-    fireEvent(board(), press("pointerup", "mouse", 160, 160));
+    const frame = document.querySelector(`[data-canvas-object-id="${FRAMES[0].id}"]`);
+    const shade = screen.getByTestId("presentation-shade");
+    const zoom = useCanvasStore.getState().camera.zoom;
+    expect(frame).not.toBeNull();
+    expect(parseFloat(shade.style.width)).toBeCloseTo(FRAMES[0].w * zoom);
+    expect(root.dataset.presenting).toBe("true");
+    expect(root.dataset.boardPresenting).toBe("");
+    act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
+    expect(root.dataset.presenting).toBeUndefined();
+    expect(root.dataset.boardPresenting).toBeUndefined();
+  });
+
+  it("asks for the full screen, and leaving it ends the slides", async () => {
+    let full: Element | null = null;
+    const change = () => document.dispatchEvent(new Event("fullscreenchange"));
+    const request = vi.fn(async () => {
+      full = document.documentElement;
+      change();
+    });
+    Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => full });
+    document.documentElement.requestFullscreen = request;
+    try {
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      expect(request).toHaveBeenCalledTimes(1);
+      await act(async () => {});
+      expect(index()).toBe(0);
+      act(() => {
+        full = null;
+        change();
+      });
+      expect(index()).toBeNull();
+    } finally {
+      Reflect.deleteProperty(document, "fullscreenElement");
+      Reflect.deleteProperty(document.documentElement, "requestFullscreen");
+    }
+  });
+
+  it("the bar goes while the mouse rests, and comes back when it moves", () => {
+    vi.useFakeTimers();
+    try {
+      render(<WhiteboardCanvas boardId={BOARD} />);
+      const box = screen.getByTestId("presentation-bar-box");
+      act(() => void vi.advanceTimersByTime(PRESENT_IDLE_MS + 10));
+      expect(box).toHaveClass("opacity-0");
+      expect(document.documentElement.dataset.boardPresenting).toBe("idle");
+      fireEvent.pointerMove(window);
+      expect(box).not.toHaveClass("opacity-0");
+      // Not while the mouse is on it.
+      fireEvent.pointerMove(screen.getByRole("button", { name: "Next frame" }));
+      act(() => void vi.advanceTimersByTime(PRESENT_IDLE_MS + 10));
+      expect(box).not.toHaveClass("opacity-0");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("the arrow keys step as before", () => {

@@ -406,7 +406,12 @@ export function TeamClient() {
   return (
     <div className="container-meta">
       <div className="panel ink-host mb-4 flex items-start gap-3 px-4 py-4 sm:mb-6 sm:gap-4 sm:px-6 sm:py-5">
-        <InkArt drawing={teamArt} boil className="h-11 w-11 shrink-0 sm:h-16 sm:w-16" />
+        <InkArt
+          drawing={teamArt}
+          boil
+          rich
+          className="h-14 w-14 shrink-0 sm:h-[5.5rem] sm:w-[5.5rem]"
+        />
         <div>
           <h1 className="text-fluid-h2 font-display font-bold leading-tight text-text">Team</h1>
           <p className="mt-1 text-fluid-body text-sub">

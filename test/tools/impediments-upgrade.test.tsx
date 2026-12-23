@@ -527,12 +527,13 @@ describe("the weekly series", () => {
     expect(text.summary).toBe(
       `4 raised over the last 3 weeks, 1 this week; the most in one week was 3, the week of ${dayLabel(
         "2026-09-28"
-      )}. 1 is still open.`
+      )}. 1 is still unresolved (open or escalated).`
     );
-    expect(text.table.columns).toEqual(["Week of", "Raised", "Open at week end"]);
+    // Audit V3 T032: escalated ones count here, so "open" disagreed with the Open tile.
+    expect(text.table.columns).toEqual(["Week of", "Raised", "Unresolved at week end"]);
     expect(text.table.rows[0]).toEqual([dayLabel("2026-09-28", true), 3, 3]);
     expect(weeklyChartText([{ start: "2026-10-19", raised: 2, open: 2 }]).summary).toBe(
-      "2 raised this week. 2 are still open."
+      "2 raised this week. 2 are still unresolved (open or escalated)."
     );
     expect(weeklyChartText([]).summary).toBe("No impediments raised yet.");
   });
@@ -636,11 +637,15 @@ describe("advanced analysis", () => {
     const a = analyseImpediments(weeks(5), [1, 2, 3, 4]);
     expect(a).toEqual({ weeks: 5, trend: null, shifts: null, resolvedCount: 4, median: null });
     const b = analyseImpediments(weeks(8), [1, 2, 3, 4, 5]);
-    // Mann-Kendall never calls a trend below 10 points, so it waits for 10 weeks.
-    expect(b.trend).toBeNull();
+    expect(b.trend).toMatch(/^More impediments are being raised.*Mann-Kendall/);
     expect(b.shifts).toMatch(/\(CUSUM\)\.$/);
     expect(b.median).toMatch(/^Median time to resolve: 3 days/);
-    expect(analyseImpediments(weeks(10), []).trend).toMatch(/Mann-Kendall/);
+    expect(
+      analyseImpediments(
+        weeks(6, (w) => w % 2),
+        []
+      ).trend
+    ).toMatch(/^No clear trend/);
   });
 
   it("words the trend, the shifts and the median", () => {

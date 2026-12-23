@@ -123,6 +123,25 @@ export function weeklyMinutes(a: Pick<MeetingAudit, "attendees" | "minutes" | "c
   return people * minutes * perWeek;
 }
 
+/**
+ * How often, as the cost multiplies it: a daily meeting meets on the 5
+ * working days; a monthly or quarterly one is spread over the year's 52
+ * weeks, so the working adds up to the total a week beside it.
+ */
+const CADENCE_TIMES: Readonly<Record<MeetingCadence, string>> = {
+  daily: "5 days a week",
+  weekly: "1 a week",
+  fortnightly: "1 every two weeks",
+  monthly: "12 a year ÷ 52 weeks",
+  quarterly: "4 a year ÷ 52 weeks",
+};
+
+/** The cost's working: "8 people × 15 min × 5 days a week". */
+export function costWorking(a: Pick<MeetingAudit, "attendees" | "minutes" | "cadence">): string {
+  const people = `${a.attendees} ${a.attendees === 1 ? "person" : "people"}`;
+  return `${people} × ${a.minutes} min × ${CADENCE_TIMES[a.cadence] ?? ""}`.trim();
+}
+
 /** Person-hours a week. */
 export const weeklyHours = (a: Pick<MeetingAudit, "attendees" | "minutes" | "cadence">): number =>
   weeklyMinutes(a) / 60;
@@ -696,7 +715,8 @@ export function meetingAuditSteps(
   const audits = meetingAudits(raw).filter((a) => !isExampleId(a.id));
   if (audits.length === 0) return [];
   const steps: AuditStep[] = [];
-  const unrated = audits.filter((a) => ratedCount(a) === 0);
+  // A meeting already marked to drop needs no rating.
+  const unrated = audits.filter((a) => ratedCount(a) === 0 && a.verdict !== "drop");
   if (unrated.length > 0) {
     steps.push({
       id: "meeting-audit-rate",

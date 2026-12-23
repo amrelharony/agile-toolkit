@@ -78,10 +78,15 @@ export const dynamic = "force-dynamic";
 /**
  * Room for the most the browser may send (test/api/agent-visitor-route.test.ts
  * checks it): VISITOR_LIMITS.totalChars of text at up to 3 bytes each in UTF-8
- * (144,000 bytes for Chinese or Japanese), plus 24 tool schemas (the 24
- * biggest come to about 68 KB) and the JSON around them. 192 KiB was too
- * small for that. What goes on to the gateway is smaller again: parseVisitorBody
- * keeps the tools within REQUEST_LIMITS.toolsJsonBytes.
+ * (144,000 bytes for Chinese or Japanese), plus 24 tools as the browser sends
+ * them and the JSON around them. The browser cuts each tool's description to
+ * VISITOR_LIMITS.toolDescriptionChars before sending (cutToolDescription, the
+ * cut parseVisitorBody makes too), so a long description costs no more than
+ * that; the schemas are sent whole, and the 24 biggest tools come to about
+ * 114 KB. 192 KiB was too small for that. What goes on to the gateway is
+ * smaller again: parseVisitorBody keeps the tools within
+ * REQUEST_LIMITS.toolsJsonBytes, which stays on the server because which
+ * tools it may leave out depends on the ones the history calls.
  */
 const MAX_BODY_BYTES = 256 * 1024;
 const RATE_LIMIT = 30;

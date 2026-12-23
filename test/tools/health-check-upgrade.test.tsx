@@ -530,6 +530,27 @@ describe("the page", () => {
     expect(stored()?.current.scores.Fun.votes).toBeUndefined();
   });
 
+  // T028: a light changed by hand after an anonymous vote looked like the vote's own.
+  it("marks a light changed by hand after the votes set it, until it matches them again", () => {
+    seed(withVotes(doc(), "Fun", { green: 4, yellow: 0, red: 1 }));
+    renderPage();
+    const row = () => document.querySelector('[data-dimension="Fun"]') as HTMLElement;
+    expect(row()).not.toHaveTextContent(/Changed by hand/);
+    fireEvent.click(lightButton("Fun", "Red"));
+    expect(stored()?.current.scores.Fun).toMatchObject({ light: "red" });
+    expect(within(row()).getByText("Changed by hand: the votes gave green.")).toBeInTheDocument();
+    fireEvent.click(lightButton("Fun", "Green"));
+    expect(row()).not.toHaveTextContent(/Changed by hand/);
+    // Too few votes give no light, so a hand-set one is nobody's change.
+    act(() =>
+      seed(withRating(withVotes(doc(), "Speed", { green: 1, yellow: 0, red: 1 }), "Speed", "red"))
+    );
+    expect(stored()?.current.scores.Speed).toMatchObject({ light: "red" });
+    expect(document.querySelector('[data-dimension="Speed"]')).not.toHaveTextContent(
+      /Changed by hand/
+    );
+  });
+
   it("sends a check's reds to the retro once, with Undo", () => {
     seed(
       doc({

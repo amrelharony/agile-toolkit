@@ -293,6 +293,127 @@ describe("MoSCoW Must budget", () => {
     );
   });
 
+  it("calls the share a ceiling while only a Should or Could is unsized: no move to make yet", () => {
+    // 7 of 11 = 64%; sizing Unknown at 2 makes it 7 of 13 = 54%, with no Must moved.
+    const list = [
+      sized("core", "must", 7),
+      sized("decor", "should", 3),
+      sized("unknown", "could"),
+      sized("extra", "could", 1),
+    ];
+    expect(budgetOf(rankMethodRows("moscow", list), [])).toMatchObject({
+      over: true,
+      bound: "upper",
+    });
+    useWorkspaceStore.setState({ prioritizations: list });
+    render(<MoscowClient />);
+    expect(
+      screen.getByText(
+        "4 items: 1 Must, 1 Should and 2 Could. The Must takes 64% of the planned effort so far, over the limit of about 60%, but 1 Should or Could item has no effort yet, so the share can only fall: size it before moving any Musts down."
+      )
+    ).toBeInTheDocument();
+    const meter = screen.getByRole("meter");
+    expect(meter).toHaveAttribute("aria-valuetext", "at most 64%, limit about 60%");
+    expect(meter.className).toContain("bg-warning");
+    expect(
+      screen.getByText(
+        "Musts: at most 64% of the planned effort (7 of 11 points; limit about 60%; 1 Should or Could item not sized)."
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "At most 64%: 1 Should or Could item has no effort yet, so the share can only fall: size it before moving any Musts down."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Move about/)).toBeNull();
+  });
+
+  it("claims no floor while a Must and a Should or Could are both unsized", () => {
+    // 6 of 12 = 50%; sizing Needed at 1 and Optional at 20 makes it 7 of 33 = 21%.
+    const list = [
+      sized("core", "must", 6),
+      sized("decor", "should", 4),
+      sized("extra", "could", 2),
+      sized("needed", "must"),
+      sized("optional", "could"),
+    ];
+    expect(budgetOf(rankMethodRows("moscow", list), [])).toMatchObject({
+      unsized: 2,
+      unsizedMusts: 1,
+      bound: "provisional",
+    });
+    useWorkspaceStore.setState({ prioritizations: list });
+    render(<MoscowClient />);
+    expect(
+      screen.getByText(
+        "5 items: 2 Must, 1 Should and 2 Could. The sized Must takes 50% of the planned effort so far, but 1 more Must and 1 Should or Could item have no effort yet, so the share could still rise or fall: size them before trusting the budget."
+      )
+    ).toBeInTheDocument();
+    const meter = screen.getByRole("meter");
+    expect(meter).toHaveAttribute("aria-valuetext", "50% so far, limit about 60%");
+    expect(meter.className).toContain("bg-warning");
+    expect(
+      screen.getByText(
+        "Musts: 50% of the planned effort so far (6 of 12 points; limit about 60%; 1 more Must and 1 Should or Could item not sized)."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/at least|can only rise|Inside the limit/i)).toBeNull();
+    // Over the limit with both unsized: no move to make either.
+    const over = [
+      sized("m1", "must", 8),
+      sized("m2", "must"),
+      sized("s", "should", 2),
+      sized("c", "could"),
+      sized("c2", "could", 1),
+    ];
+    expect(moscowVerdict(rankMethodRows("moscow", over), [])).toBe(
+      "5 items: 2 Must, 1 Should and 2 Could. The sized Must takes 73% of the planned effort so far, over the limit of about 60%, but 1 more Must and 1 Should or Could item have no effort yet, so the share could still rise or fall: size them before moving any Musts down."
+    );
+  });
+
+  it("gives a share that can't move as it is: 0% with no Musts, 100% with only Musts", () => {
+    // No Must effort and only a Should unsized: sizing it leaves the share at 0%.
+    const none = [
+      sized("s", "should", 3),
+      sized("c1", "could", 2),
+      sized("c2", "could", 2),
+      sized("s2", "should"),
+    ];
+    expect(budgetOf(rankMethodRows("moscow", none), [])).toMatchObject({
+      share: 0,
+      unsized: 1,
+      bound: "final",
+    });
+    useWorkspaceStore.setState({ prioritizations: none });
+    const { unmount } = render(<MoscowClient />);
+    expect(
+      screen.getByText("4 items: 2 Should and 2 Could. No Musts yet: the whole plan can bend.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("meter")).toHaveAttribute("aria-valuetext", "0%, limit about 60%");
+    expect(
+      screen.getByText(
+        "Musts: 0% of the planned effort (0 of 7 points; limit about 60%; 1 Should or Could item not sized)."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/at most/i)).toBeNull();
+    unmount();
+    // Only Musts, one unsized: sizing it leaves the share at 100%.
+    const all = [
+      sized("m1", "must", 3),
+      sized("m2", "must", 2),
+      sized("m3", "must", 2),
+      sized("m4", "must"),
+    ];
+    expect(budgetOf(rankMethodRows("moscow", all), [])).toMatchObject({
+      share: 1,
+      unsizedMusts: 1,
+      bound: "final",
+    });
+    expect(toMarkdown(rankMethodRows("moscow", all), [])).toContain(
+      "Musts: 100% of the planned effort (7 of 7 points; limit about 60%; 1 more Must not sized)."
+    );
+  });
+
   it("points a linked unsized item to the Prioritizer and an unlinked one to Edit", () => {
     const item: BacklogItem = {
       id: "b1",
@@ -477,10 +598,11 @@ describe("MoSCoW example and export", () => {
     expect(screen.getByText(/Example data\./)).toBeInTheDocument();
     expect(
       screen.getByText(
-        // 18 of 26 points: 2.4 over the limit, so moving 3 (never 2) gets under it.
-        "10 items: 4 Must, 3 Should, 2 Could and 1 Won't. The 4 Musts take 69% of the planned effort, over the limit of about 60%. Move about 3 points of Musts down to Should or Could."
+        // 18 of 26 points, but Apple Pay (a Should) isn't sized: at 4 points it'd be 18 of 30, 60%.
+        "10 items: 4 Must, 3 Should, 2 Could and 1 Won't. The 4 Musts take 69% of the planned effort so far, over the limit of about 60%, but 1 Should or Could item has no effort yet, so the share can only fall: size it before moving any Musts down."
       )
     ).toBeInTheDocument();
+    expect(screen.queryByText(/Move about/)).toBeNull();
     // The panel names the unsized item and, as it isn't on the backlog, points to Edit.
     expect(
       screen.getByText(
@@ -498,7 +620,9 @@ describe("MoSCoW example and export", () => {
     expect(md).toContain("- Card payments through the new provider (8 points)");
     expect(md).toContain("- Apple Pay\n");
     expect(md).toContain("## Won't have (this time) (1)");
-    expect(md).toContain("Musts: 69% of the planned effort (18 of 26 points; limit about 60%).");
+    expect(md).toContain(
+      "Musts: at most 69% of the planned effort (18 of 26 points; limit about 60%; 1 Should or Could item not sized)."
+    );
     expect(md).toContain("**10 items: 4 Must, 3 Should, 2 Could and 1 Won't.");
     expect(moscowVerdict([], [])).toBe("Nothing sorted yet.");
   });
@@ -550,6 +674,7 @@ describe("MoSCoW page and agent agree", () => {
     };
     const page = budgetOf(rankMethodRows("moscow", list), []);
     expect(page.unsizedMusts).toBe(1);
+    expect(page.bound).toBe("lower");
     expect(listed.budget).toMatchObject({ ...page, limit: 0.6 });
   });
 });

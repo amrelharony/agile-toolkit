@@ -9,12 +9,14 @@ export const teamArt: InkDrawing = {
     {
       d: "M51.6 60.4Q55 53 64.6 52.6Q82.6 53 82.6 78.4",
       fill: "paper",
+      cut: true,
       fillD: "M50 61Q55 53 64.6 52.6Q82.6 53 82.6 78L50 78Z",
     },
     { d: ring(64.4, 34.6, 10.4, 10.8, -2.5), fill: "paper", fillD: disc(64.4, 34.6, 10.4, 10.8) },
     {
       d: "M14 78.6Q14 56.6 32.2 56.2Q50.2 56.6 50.4 78.6",
       fill: "paper",
+      cut: true,
       fillD: "M14 78Q14 56.6 32.2 56.2Q50.2 56.6 50.4 78Z",
     },
     { d: ring(32.2, 38.4, 10.2, 10.6, -2.2), fill: "paper", fillD: disc(32.2, 38.4, 10.2, 10.6) },

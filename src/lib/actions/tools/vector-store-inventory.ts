@@ -28,6 +28,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverGetEntity, serverUpsertEntity } from "../server-store";
 import type { VectorCollection } from "@/lib/stores/workspace-types";
+import { VectorDimSchema } from "@/lib/vector-store/dim";
 
 const KIND_VECTOR = "workspace:vectorCollection";
 
@@ -75,11 +76,11 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Register an embedding collection. dim is the embedding dimensionality; docCount is the current number of indexed documents; consumers lists downstream features/services. Returns {added: true, id}.",
+    "Register an embedding collection. dim is the embedding dimensionality, a whole number above 0, as the page's Add takes it; docCount is the current number of indexed documents; consumers lists downstream features/services. Returns {added: true, id}.",
   paramsSchema: z.object({
     name: z.string().min(1).max(200),
     embeddingModel: z.string().min(1).max(200),
-    dim: z.number().int().positive(),
+    dim: VectorDimSchema,
     docCount: z.number().int().min(0),
     refreshCadence: z.string().max(200).optional().describe("Free-text, e.g. 'daily'."),
     owner: z.string().max(200).optional(),

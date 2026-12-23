@@ -533,7 +533,7 @@ describe("okrVerdict", () => {
 
   it("weighs progress against the quarter's days and says where confidence went", () => {
     expect(okrVerdict(okr([climbing]), NOW)).toBe(
-      "63% of the way with 58 of 92 days left (37% of the quarter gone): ahead of pace; confidence 6/10, down from 8 since 3 Oct."
+      "63% of the way with 58 of 92 days left (37% of the quarter gone): ahead of pace; 1 key result without a check-in for 14+ days; confidence 6/10, down from 8 since 3 Oct."
     );
     const steady = withCheckIn(climbing, ci("c3", "2026-10-25", 63, 6));
     expect(okrVerdict(okr([steady]), NOW)).toMatch(/confidence 6\/10, unchanged since 20 Oct\.$/);
@@ -565,11 +565,36 @@ describe("okrVerdict", () => {
     );
   });
 
-  it("reads on pace within 5 points and behind below", () => {
+  it("reads on pace within 5 points, says so, and judges the points it shows (T049)", () => {
     const at = (current: number) => okr([kr({ baseline: 0, target: 100, current })]);
-    expect(okrVerdict(at(40), NOW)).toContain(": on pace;");
+    expect(okrVerdict(at(40), NOW)).toContain(
+      "(37% of the quarter gone): on pace (within 5 points);"
+    );
     expect(okrVerdict(at(30), NOW)).toContain(": behind pace;");
     expect(okrVerdict(at(30), NOW)).toMatch(/; confidence not scored\.$/);
+    // 41.96% shows as 42% against 37% gone: 5 points, so on pace, as it reads.
+    expect(okrVerdict(at(41.96), NOW)).toContain("42% of the way");
+    expect(okrVerdict(at(41.96), NOW)).toContain(": on pace (within 5 points);");
+    expect(okrVerdict(at(31.6), NOW)).toContain(": on pace (within 5 points);");
+    expect(okrVerdict(at(43), NOW)).toContain(": ahead of pace;");
+  });
+
+  it("counts key results without a check-in for 14+ days while the quarter runs (T049)", () => {
+    const k = (id: string, day: string) =>
+      withCheckIn(kr({ id, baseline: 0, target: 100, checkIns: [] }), ci(`${id}1`, day, 40, 7));
+    // 3 Nov: 20 Oct is 14 days back, 21 Oct 13.
+    expect(okrVerdict(okr([k("a", "2026-10-20"), k("b", "2026-10-21")]), NOW)).toContain(
+      "on pace (within 5 points); 1 key result without a check-in for 14+ days; confidence"
+    );
+    expect(okrVerdict(okr([k("a", "2026-10-01"), k("b", "2026-10-02")]), NOW)).toContain(
+      "; 2 key results without a check-in for 14+ days; "
+    );
+    expect(okrVerdict(okr([k("a", "2026-10-21")]), NOW)).not.toContain("without a check-in");
+    // A key result never checked in isn't counted here, nor after the quarter.
+    expect(okrVerdict(okr([kr({ current: 40 })]), NOW)).not.toContain("without a check-in");
+    expect(okrVerdict(okr([k("a", "2026-08-01")], { quarter: "2026 Q3" }), NOW)).not.toContain(
+      "without a check-in"
+    );
   });
 
   it("says how many key results are scored when some aren't", () => {
@@ -592,5 +617,54 @@ describe("okrVerdict", () => {
       "Every key result has reached its target; confidence not scored."
     );
     expect(okrVerdict(okr([]), NOW)).toBe("No key results yet: add one to measure this objective.");
+  });
+
+  // CALC-04: `current` mirrors the newest check-in, so one dated after the
+  // quarter must not become the quarter's close.
+  describe("after the quarter, with a check-in dated later", () => {
+    const APRIL = new Date(2026, 3, 16, 12); // 16 Apr 2026; 2026 Q1 ended 31 Mar
+    const q1 = (keyResults: KeyResult[]) => okr(keyResults, { quarter: "2026 Q1" });
+    const march = withCheckIn(
+      kr({ baseline: 0, target: 100, checkIns: [] }),
+      ci("c1", "2026-03-31", 40)
+    );
+    const april = withCheckIn(march, ci("c2", "2026-04-15", 80));
+
+    it("keeps the close as of the quarter's last day and gives the progress now apart", () => {
+      expect(okrVerdict(q1([march]), APRIL)).toBe(
+        "2026 Q1 ended at 40% of the way; confidence not scored."
+      );
+      expect(okrVerdict(q1([april]), APRIL)).toBe(
+        "2026 Q1 ended at 40% of the way (check-ins to 31 Mar); now 80% (checked in 15 Apr); confidence not scored."
+      );
+    });
+
+    it("reads each key result at its latest check-in by the quarter's end", () => {
+      // One key result checked in only in the quarter, one again in April.
+      const other = withCheckIn(
+        kr({ id: "k2", baseline: 0, target: 100, checkIns: [] }),
+        ci("d1", "2026-03-20", 60)
+      );
+      expect(okrVerdict(q1([april, other]), APRIL)).toBe(
+        "2026 Q1 ended at 50% of the way (check-ins to 31 Mar); now 70% (checked in 15 Apr); confidence not scored."
+      );
+    });
+
+    it("says reaching the target after the quarter is now, not at its close", () => {
+      const done = withCheckIn(march, ci("c2", "2026-04-15", 100));
+      expect(okrVerdict(q1([done]), APRIL)).toBe(
+        "2026 Q1 ended at 40% of the way (check-ins to 31 Mar); now 100% (checked in 15 Apr); confidence not scored."
+      );
+    });
+
+    it("gives no close when the first check-in came after the quarter", () => {
+      const late = withCheckIn(
+        kr({ baseline: 0, target: 100, checkIns: [] }),
+        ci("c1", "2026-04-02", 55)
+      );
+      expect(okrVerdict(q1([late]), APRIL)).toBe(
+        "2026 Q1 ended with no check-in by its last day; now 55% (checked in 2 Apr); confidence not scored."
+      );
+    });
   });
 });

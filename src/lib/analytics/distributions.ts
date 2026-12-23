@@ -1,6 +1,7 @@
 /**
  * The standard normal distribution, precisely: its CDF, its upper tail and
- * its quantile, plus the chi-square upper tail with one degree of freedom.
+ * its quantile, plus the chi-square upper tail with one degree of freedom,
+ * and Student's t for the small samples of the eval pages.
  * The A/B Calculator's sample sizes, intervals and p values read these
  * (lib/experiments/ab).
  *
@@ -134,4 +135,53 @@ export function chiSquareSf1(x: number): number {
   if (Number.isNaN(x)) return NaN;
   if (x <= 0) return 1;
   return 2 * normalSf(Math.sqrt(x));
+}
+
+/**
+ * P(T ≤ t) for Student's t with a whole number of degrees of freedom, from
+ * the finite sums of Abramowitz and Stegun 26.7.3 and 26.7.4. A fractional
+ * `df` (Welch's) is rounded down, which only widens a range.
+ */
+export function studentTCdf(t: number, df: number): number {
+  const v = Math.floor(df);
+  if (Number.isNaN(t) || !(v >= 1)) return NaN;
+  if (t === Infinity) return 1;
+  if (t === -Infinity) return 0;
+  const cos2 = v / (v + t * t);
+  const sin = t / Math.sqrt(v + t * t);
+  // P(−|t| < T < |t|), with the sign of t.
+  let inside: number;
+  if (v % 2 === 1) {
+    let term = Math.sqrt(cos2);
+    let sum = v > 1 ? term : 0;
+    for (let k = 2; k <= v - 3; k += 2) {
+      term *= (k / (k + 1)) * cos2;
+      sum += term;
+    }
+    inside = (2 / Math.PI) * (Math.atan(t / Math.sqrt(v)) + sin * sum);
+  } else {
+    let term = 1;
+    let sum = 1;
+    for (let k = 1; k <= v - 3; k += 2) {
+      term *= (k / (k + 1)) * cos2;
+      sum += term;
+    }
+    inside = sin * sum;
+  }
+  return 0.5 * (1 + inside);
+}
+
+/** The t with P(T ≤ t) = p, for 0 < p < 1, by halving. */
+export function studentTQuantile(p: number, df: number): number {
+  if (!(p > 0 && p < 1) || !(df >= 1)) return NaN;
+  if (p < 0.5) return -studentTQuantile(1 - p, df);
+  let low = 0;
+  let high = 1;
+  while (studentTCdf(high, df) < p && high < 1e12) high *= 2;
+  for (let i = 0; i < 100 && high - low > 1e-12 * high; i++) {
+    const mid = (low + high) / 2;
+    if (studentTCdf(mid, df) < p) low = mid;
+    else high = mid;
+  }
+  return (low + high) / 2;
 }

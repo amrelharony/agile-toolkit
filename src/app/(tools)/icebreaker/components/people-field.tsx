@@ -7,6 +7,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { plural } from "@/lib/charts/chart-text";
 import { MAX_HEADCOUNT, MIN_HEADCOUNT } from "../sizes";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 
 /**
  * How many people take part. It starts at the team roster's size, shown
@@ -72,49 +73,52 @@ export function PeopleField({
     );
   }
 
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <Field
-      label={
-        <span className="flex items-center gap-1.5">
-          <Users className="w-3.5 h-3.5" aria-hidden="true" /> People
-        </span>
-      }
-      hint={`A whole number from ${MIN_HEADCOUNT} to ${MAX_HEADCOUNT}. Leave it blank for any size.`}
-      error={touched ? error : undefined}
-      className="max-w-sm"
-    >
-      {(props) => (
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            {...props}
-            ref={inputRef}
-            inputMode="numeric"
-            autoComplete="off"
-            className="w-28"
-            value={text ?? ""}
-            placeholder="Any size"
-            onChange={(e) => onTextChange(e.target.value)}
-            onBlur={() => setTouched(true)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") setTouched(true);
-            }}
-          />
-          {fromRoster !== null && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setTouched(false);
-                backToRoster.current = true;
-                onUseRoster();
+    <ReadyFieldset>
+      <Field
+        label={
+          <span className="flex items-center gap-1.5">
+            <Users className="w-3.5 h-3.5" aria-hidden="true" /> People
+          </span>
+        }
+        hint={`A whole number from ${MIN_HEADCOUNT} to ${MAX_HEADCOUNT}. Leave it blank for any size.`}
+        error={touched ? error : undefined}
+        className="max-w-sm"
+      >
+        {(props) => (
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              {...props}
+              ref={inputRef}
+              inputMode="numeric"
+              autoComplete="off"
+              className="w-28"
+              value={text ?? ""}
+              placeholder="Any size"
+              onChange={(e) => onTextChange(e.target.value)}
+              onBlur={() => setTouched(true)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") setTouched(true);
               }}
-            >
-              Use team size ({fromRoster})
-            </Button>
-          )}
-        </div>
-      )}
-    </Field>
+            />
+            {fromRoster !== null && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  setTouched(false);
+                  backToRoster.current = true;
+                  onUseRoster();
+                }}
+              >
+                Use team size ({fromRoster})
+              </Button>
+            )}
+          </div>
+        )}
+      </Field>
+    </ReadyFieldset>
   );
 }

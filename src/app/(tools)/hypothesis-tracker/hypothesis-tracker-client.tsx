@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { nanoid } from "nanoid";
 import { Lightbulb, ListChecks, X } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
@@ -100,9 +101,7 @@ import {
 // Recharts loads with the survival chart, not the page.
 const SurvivalCurveChart = dynamic(() => import("./charts").then((m) => m.SurvivalCurveChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 // Stable empty lists: zustand re-renders forever on a selector that
@@ -492,6 +491,7 @@ export function HypothesisTrackerClient() {
       title="Hypothesis Tracker"
       description="Frame product bets as testable hypotheses, set a numeric target, and see which held up."
       category="Product Discovery"
+      nextStep={{ preview: hasExampleItems(list) }}
     >
       <OnSearchParams onChange={(search) => setPendingMetric(readMetricParam(search))} />
       <div ref={exportRef} className="space-y-6">
@@ -570,6 +570,13 @@ export function HypothesisTrackerClient() {
               <p className="text-sm font-medium text-text">
                 {verdict}
                 {counted.example && <span className="text-sub"> (the example)</span>}
+                {/* The headline and the figures above count every hypothesis, not the filtered list. */}
+                {filtered && (
+                  <span className="font-normal text-sub">
+                    {" "}
+                    The filter doesn&apos;t change these figures.
+                  </span>
+                )}
               </p>
               {value.total > 0 && <p className="text-sm text-text">{valueSummaryText(value)}</p>}
 

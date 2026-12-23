@@ -158,8 +158,13 @@ export interface InterruptBufferStatus {
    * point).
    */
   state: BufferState;
-  /** The buffer is spent: the Emergency Procedure applies. */
+  /** More than the buffer is used (state "over"). */
   over: boolean;
+  /**
+   * The buffer is spent, to its last point or past it: the Emergency
+   * Procedure applies. At exactly all of it the gauge says Used up.
+   */
+  spent: boolean;
   total: number;
   open: number;
   resolved: number;
@@ -218,6 +223,7 @@ export function interruptBufferStatus(
     usedShare: share,
     state,
     over: state === "over",
+    spent: state === "over" || (left !== null && left <= 0 && used > 0),
     total,
     open,
     resolved: total - open,
@@ -287,27 +293,6 @@ export function bufferHistory(
     .sort((a, b) =>
       a.sprint.startDate < b.sprint.startDate ? 1 : a.sprint.startDate > b.sprint.startDate ? -1 : 0
     );
-}
-
-/**
- * A buffer to start from, from finished sprints' interrupts: the average
- * points they used, to one decimal place. Null with no finished sprint
- * that logged any.
- */
-export function suggestedBufferPoints(
-  sprints: readonly Sprint[],
-  items: readonly InterruptItem[],
-  window = 3
-): number | null {
-  const done = sprints
-    .filter((s) => s.status === "completed")
-    .slice()
-    .sort((a, b) => (a.endDate < b.endDate ? 1 : -1))
-    .map((s) => interruptBufferStatus(s, items))
-    .filter((st) => st.total > 0)
-    .slice(0, window);
-  if (done.length === 0) return null;
-  return round1(done.reduce((n, st) => n + st.usedPoints, 0) / done.length);
 }
 
 /* ── The Emergency Procedure ─────────────────────────────────────────── */

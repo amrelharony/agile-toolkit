@@ -308,6 +308,7 @@ export function KickoffClient() {
       toolId="kickoff"
       title="Kickoff"
       description="Start a new team or piece of work on the same page."
+      nextStep={{ preview: example }}
     >
       <OnSearchParams onChange={openFromUrl} />
       {!hydrated ? (

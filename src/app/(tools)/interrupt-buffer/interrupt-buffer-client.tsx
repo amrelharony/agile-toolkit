@@ -48,7 +48,11 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
+import { bufferPace, bufferRecord } from "@/lib/sprints/buffer-use";
+import { cadenceCalendar } from "@/lib/sprints/cadence";
+import { todayIso } from "@/lib/sprints/series";
 import { updateSprint } from "@/lib/sprints/store";
+import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { INTERRUPT_BUFFER_ACTIONS } from "@/lib/history/event-actions";
 import { undoable } from "@/lib/utils/undoable";
@@ -65,7 +69,6 @@ import {
   pointsText,
   sameBuffer,
   sprintInterrupts,
-  suggestedBufferPoints,
   type InterruptDraft,
   type InterruptValues,
 } from "@/lib/sprints/interrupts";
@@ -215,6 +218,7 @@ export function InterruptBufferClient() {
       title="Interrupt Buffer"
       description="Keep a buffer for unplanned work, log interrupts as they land, and know when to call the emergency procedure."
       category="Flow & Delivery"
+      nextStep={{ preview: example !== null }}
     >
       {content}
     </ToolPageWrapper>
@@ -289,7 +293,12 @@ export function BufferBoard({
   const status = useMemo(() => interruptBufferStatus(sprint, items), [sprint, items]);
   const mine = useMemo(() => sprintInterrupts(items, sprint.id), [items, sprint.id]);
   const history = useMemo(() => bufferHistory(sprints, items), [sprints, items]);
-  const suggested = useMemo(() => suggestedBufferPoints(sprints, items), [sprints, items]);
+  const record = useMemo(() => bufferRecord(sprints, items), [sprints, items]);
+  const [cadence] = useCeremonyCadence();
+  const pace = useMemo(
+    () => bufferPace(sprint, status, todayIso(), cadenceCalendar(cadence)),
+    [sprint, status, cadence]
+  );
   const [editing, setEditing] = useState<string | null>(null);
   const [announce, setAnnounce] = useState("");
   // The interrupts' list, for where focus goes once a row's controls go away.
@@ -521,8 +530,8 @@ export function BufferBoard({
 
       <SectionCard title="The buffer" icon={Shield}>
         <div className="space-y-4">
-          <BufferGauge status={status} />
-          <BufferForm sprint={sprint} suggested={suggested} onSave={saveBuffer} />
+          <BufferGauge status={status} pace={pace} />
+          <BufferForm sprint={sprint} record={record} onSave={saveBuffer} />
           {!example && (
             <p className="text-xs text-sub">
               Sprint Planning shows the buffer too, so the team plans the rest.{" "}
@@ -534,7 +543,7 @@ export function BufferBoard({
         </div>
       </SectionCard>
 
-      {status.over && <EmergencyPanel run={run} onStart={startEmergency} onToggle={toggleStep} />}
+      {status.spent && <EmergencyPanel run={run} onStart={startEmergency} onToggle={toggleStep} />}
 
       <SectionCard title="Log an interrupt" icon={ListPlus}>
         <InterruptForm initial={EMPTY_INTERRUPT_DRAFT} submitLabel="Log it" onSave={logInterrupt} />

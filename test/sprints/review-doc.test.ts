@@ -78,13 +78,39 @@ describe("reviewFacts", () => {
     expect(facts.goalOutcome).toMatchObject({ met: "partly" });
     expect(facts.done.map((s) => s.id)).toEqual(["a", "b"]);
     expect(facts.notDone.map((s) => s.id)).toEqual(["c"]);
+    // Committed is the 20 recorded on the sprint; its stories hold 8 now.
     expect(facts).toMatchObject({
-      committed: 8,
+      committed: 20,
+      scope: 8,
       completed: 5,
       fromStories: true,
       unestimatedDone: 1,
     });
-    expect(facts.sayDo?.pct).toBe(63);
+    expect(facts.sayDo?.pct).toBe(25);
+  });
+
+  it("grades an open sprint against its recorded commitment, not its scope now (J05)", () => {
+    // 16 committed; a 5-point story added later makes the scope 21.
+    const open = { ...sprint, pointsPlanned: 16, pointsCompleted: undefined };
+    const stories = [
+      story("a", "done", 8),
+      story("b", "done", 5),
+      story("c", "done", 3),
+      story("d", "todo", 5),
+    ];
+    const facts = reviewFacts(open, stories, undefined);
+    expect(facts).toMatchObject({ committed: 16, scope: 21, completed: 16, fromStories: true });
+    expect(facts.sayDo).toMatchObject({ pct: 100, grade: "met" });
+    // Dropped scope doesn't shrink the commitment either.
+    expect(reviewFacts(open, [story("a", "done", 8)], undefined)).toMatchObject({
+      committed: 16,
+      scope: 8,
+    });
+    // With no commitment recorded, the stories' points stand in for one.
+    expect(reviewFacts({ ...open, pointsPlanned: 0 }, stories, undefined)).toMatchObject({
+      committed: 21,
+      scope: 21,
+    });
   });
 
   it("reads a closed sprint's recorded points, not the stories left after carry-over", () => {

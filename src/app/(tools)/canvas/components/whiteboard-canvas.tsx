@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
@@ -14,24 +14,41 @@ import { claimNextZ, claimZRange } from "@/lib/whiteboard/z-order";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { STICKY_DEFAULT } from "../constants";
 import { makeActivityId } from "../lib/whiteboard-utils";
-import { layoutMindMap, MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
+import { pinnedThreads } from "../lib/comment-list";
+import type { ExportBoard } from "../hooks/use-board-export";
+import { orderedFrames as framesInOrder } from "@/lib/whiteboard/frame-order";
+import {
+  hiddenTopics,
+  layoutMindMap,
+  mindMapFamily,
+  MIND_MAP_NODE_DEFAULT,
+  nextBranchColor,
+} from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import type { MindMapTreeNode } from "./ai-mind-map-section";
-import { useCanvasUndoStack, type CanvasUndoEffect, type UndoOutcome } from "../use-undo-stack";
+import {
+  putBoardBack,
+  useCanvasUndoStack,
+  type CanvasUndoEffect,
+  type UndoOutcome,
+} from "../use-undo-stack";
 import { selectToolStyles, useCanvasStore, type ResizeHandle } from "../use-canvas-store";
 import { canvasAuthor, useCanvasAuthorSource } from "../lib/canvas-author";
+import { useBoardPaperAttr } from "../hooks/use-board-paper";
+import { ERASER_CURSOR } from "../lib/eraser";
+import type { ToolPromptConfig } from "@/lib/ai-prompts/types";
 import { personName, usePublishBoardPeople } from "../lib/board-people";
 import { makeCard, makeMindMapNode, makeSticky, nextInBatch } from "../lib/create-object";
 import { Marquee } from "./marquee";
 import { SelectionHandles } from "./selection-handles";
-import { AlignToolbar } from "./align-toolbar";
 import { PropertyPanel, propertyBarSpan } from "./property-panel";
 import { PresentationMode } from "./presentation-mode";
 import { extractImageFiles } from "@/lib/whiteboard/image-import";
 import { extractPdfFiles } from "@/lib/whiteboard/pdf-import";
 import { ChatComposer } from "./chat-composer";
 import { ClusterOverlay } from "./cluster-overlay";
-import { CommentPins, PIN_PX, pinWorldPoint } from "./comment-pins";
+import { pinWorldPoint } from "@/lib/whiteboard/comment-pin";
+import { CommentPins, PIN_PX } from "./comment-pins";
 import { clusterObjects } from "@/lib/whiteboard/cluster-bridge";
 import { boardInsights } from "@/lib/analytics/board-insights";
 import { useCanvasRoom } from "@/lib/whiteboard/use-canvas-room";
@@ -52,6 +69,8 @@ import { DragGuidesLayer } from "./drag-guides-layer";
 import { CanvasModals } from "./canvas-modals";
 import { useRemoteFocusReceiver } from "../hooks/use-remote-focus-receiver";
 import { useViewportSize } from "../hooks/use-viewport-size";
+import { useEditDraft } from "../hooks/use-edit-draft";
+import { publishTypists } from "../lib/board-typing";
 import { useFollowMode } from "../hooks/use-follow-mode";
 import { usePublishBoardPresence } from "../hooks/use-board-presence";
 import { announceOnBoard, useBoardAnnouncer } from "../hooks/use-board-announcer";
@@ -74,6 +93,7 @@ import {
 import { useCanvasShortcuts, usePublishBoardViewApi } from "../hooks/use-canvas-shortcuts";
 import { useAlignDistribute } from "../hooks/use-align-distribute";
 import { useFrameActions } from "../hooks/use-frame-actions";
+import { useListEdits } from "../hooks/use-list-edits";
 import { useCanvasImports } from "../hooks/use-canvas-imports";
 import { usePastePoint } from "../hooks/use-paste-point";
 import { useAddObjectAt } from "../hooks/use-add-object-at";
@@ -82,7 +102,18 @@ import { useObjectInteractions } from "../hooks/use-object-interactions";
 import { useStableCallbacks } from "../hooks/use-stable-callbacks";
 import { useFreshEdits } from "../hooks/use-fresh-edits";
 import { useStickyChain } from "../hooks/use-sticky-chain";
+import { useConnectedNext } from "../hooks/use-connected-next";
+import { isConnectable } from "../lib/connector-pick";
+import { isHoldingFrame } from "../lib/frame-membership";
+import { isBlankText } from "../lib/fresh-edits";
+import type { ConnectorDrop } from "../hooks/use-canvas-pointer-machine";
+import { isFlowBox, type Side } from "../lib/next-shape";
+import type { NextStickyDir } from "../lib/next-sticky";
+import { ConnectionDots } from "./connection-dots";
+import { ConnectorDropMenu } from "./connector-drop-menu";
 import { QUICK_ADD_MIN_ZOOM, StickyQuickAdd } from "./sticky-quick-add";
+import { topicAdds } from "../lib/mind-map-edit";
+import { TableEdgeAdd } from "./table-edge-add";
 import { useMindMapStructural } from "../hooks/use-mind-map-structural";
 import { useInputClass } from "../hooks/use-input-class";
 import { useHandleSubset } from "../hooks/use-handle-subset";
@@ -94,8 +125,9 @@ import { WetInkLayer, type WetInkApi } from "./wet-ink-layer";
 import { LaserLayer } from "./laser-layer";
 import { useEraser } from "../hooks/use-eraser";
 import { useLaserPointer, useLaserStore, usePeerLasers } from "../hooks/use-laser";
-import { drawsOverObjects, isSweepTool } from "../lib/tool-catalog";
+import { drawsOverObjects, isSweepTool, resetToolAfterUse } from "../lib/tool-catalog";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
+import { frameToRead } from "../lib/frame-to-read";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
 import { CanvasObjectMenu, type ObjectMenuApi } from "./canvas-object-menu";
@@ -139,7 +171,7 @@ import {
   titleTabBox,
   titleTabOf,
 } from "../lib/board-hit-test";
-import { tableFractions } from "../lib/table-edit";
+import { addTableColumn, addTableRow, tableFractions } from "../lib/table-edit";
 import { liveContainerOf } from "../lib/live-board-ids";
 import {
   KANBAN_HEADER_PX,
@@ -147,6 +179,9 @@ import {
   isPlainKanban,
   kanbanCardSlot,
 } from "../lib/kanban-columns";
+import { overLimitNote } from "../lib/kanban-layout";
+import { columnChoices, patchCards } from "../lib/card-edit";
+import type { CardEdit } from "./property-sections";
 import { TIMER_STEP_SEC, timerAdd, timerPause, timerRemaining } from "../lib/timer-clock";
 import { askTextHeights } from "../lib/text-height";
 import { isUsePatch, type ClockChange } from "../lib/widget-use";
@@ -174,6 +209,7 @@ import { isHiddenFrom } from "@/lib/whiteboard/private-writing";
 import { StyleSheet } from "./style-sheet";
 import { MoreSheet } from "./more-sheet";
 import { SendToDialog } from "./send-to-dialog";
+import { ManyStickiesDialog } from "./many-stickies-dialog";
 import { useCanvasSentLinks } from "../hooks/use-canvas-sent-links";
 import {
   isSendable,
@@ -184,6 +220,21 @@ import {
 } from "../lib/canvas-handoffs";
 import { KeyboardProxy } from "./keyboard-proxy";
 import { EditAccessoryBar } from "./edit-accessory-bar";
+import { FormatBar } from "./format-bar";
+import { useTypeAfterPlacing } from "../hooks/use-type-after-placing";
+import { useDropEmptyThreads } from "../hooks/use-drop-empty-threads";
+import { startCommentThread } from "../lib/comment-drafts";
+import { selectionFrame, turnedFrame } from "../lib/selection-box";
+import type { LineEnd } from "../lib/line-ends";
+import { bendCursor, connectorPath } from "../lib/connector-bend";
+import { withStuckEnds } from "../lib/stuck-ends";
+import { takesCrop } from "@/lib/whiteboard/image-crop";
+import { CROP_UNREADABLE_NOTE, ImageCropper } from "./image-cropper";
+import { keepingStamps, type StampEmoji } from "@/lib/whiteboard/stamps";
+import { useStamps } from "../hooks/use-stamps";
+import { isLine, stuckEnd } from "@/lib/whiteboard/stuck-line";
+import { ConnectorBendHandle } from "./connector-bend-handle";
+import { LineEndHandles } from "./line-end-handles";
 import { beginTouchEdit, lastPressWasTouch, useEditOnTouch } from "../hooks/use-edit-on-touch";
 import { isTextEntryTarget } from "@/lib/whiteboard/keyboard";
 import {
@@ -215,6 +266,29 @@ const DOUBLE_CLICK_SLOP_PX = 6;
 
 /** No corner a finger's handles give way to (useHandleSubset's avoid). */
 const NO_HANDLES: readonly ResizeHandle[] = [];
+/** A topic's collapse toggle is on its top-right corner: a mouse's handle there gives way to it. */
+const TOGGLE_CORNER: { avoid: readonly ResizeHandle[]; over: readonly ResizeHandle[] } = {
+  avoid: ["ne"],
+  over: ["ne"],
+};
+
+/** Presenting shows no comment pins. */
+const NO_THREADS: ComponentProps<typeof CommentPins>["threads"] = [];
+
+/** Nothing the property bar has to clear. */
+const NO_RECTS: readonly Rect[] = [];
+/** About half a topic's property bar, px on screen: how far across it reaches. */
+const BAR_HALF_WIDTH = 150;
+
+/** The side of the object each of its + buttons is on. */
+const QUICK_ADD_SIDE: Record<NextStickyDir, Side> = {
+  right: "right",
+  below: "bottom",
+  left: "left",
+};
+
+/** The end of the band while what a dropped connector goes to is picked. */
+const connectorDropCursor = (drop: ConnectorDrop) => ({ ...drop.world, side: drop.side });
 
 /**
  * A finger's press with the tool armed now goes over what it's on, to draw,
@@ -248,10 +322,14 @@ interface WhiteboardCanvasProps {
   /** The page's dictation (the /canvas page owns it): the status slot
    * shows an open mic on a compact board, with Stop. */
   voice?: VoiceInput;
-  /** The page has its own presence controls on a compact board (the
-   * /canvas top bar and People sheet): the presence chips hide there.
-   * The guest board, with no top bar, keeps them. */
-  compactPresence?: boolean;
+  /** The page shows who's here itself (the /canvas bars and People
+   * sheet), so the board shows no presence chips. The guest board, with
+   * no such bar, keeps them. */
+  pagePresence?: boolean;
+  /** The board's AI prompts, offered in the AI panel (the /canvas page's). */
+  aiPrompts?: ToolPromptConfig;
+  /** Exports the board or part of it (the page's), for the object menu's Export. */
+  onExport?: ExportBoard;
   /**
    * The board's owner, by room id: the board session's anchor (an
    * invite's owner on the guest board). Left out on /canvas, where this
@@ -283,7 +361,9 @@ export function WhiteboardCanvas({
   presenceColor,
   isGuest = false,
   voice,
-  compactPresence = false,
+  pagePresence = false,
+  aiPrompts,
+  onExport,
   ownerId,
 }: WhiteboardCanvasProps) {
   // Viewport DOM ref + cached DOMRect + size live in their own hook so
@@ -321,8 +401,20 @@ export function WhiteboardCanvas({
     () => (allObjects ?? []).filter((o) => o.boardId === boardId),
     [allObjects, boardId]
   );
-  const upsert = useWorkspaceStore((s) => s.upsertWhiteboardObject);
-  const upsertMany = useWorkspaceStore((s) => s.upsertWhiteboardObjects);
+  // Every write takes along the lines stuck to what it moves
+  // (lib/stuck-ends), in one change and so in one undo step, and leaves on
+  // the stamps that landed since its copies were read.
+  const writeMany = useWorkspaceStore((s) => s.upsertWhiteboardObjects);
+  const upsertMany = useCallback(
+    (updates: WhiteboardObject[]) => {
+      const board = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
+        (o) => o.boardId === boardId
+      );
+      writeMany(withStuckEnds(keepingStamps(updates, board), board));
+    },
+    [writeMany, boardId]
+  );
+  const upsert = useCallback((o: WhiteboardObject) => upsertMany([o]), [upsertMany]);
   const removeMany = useWorkspaceStore((s) => s.removeWhiteboardObjects);
   const upsertCommentThread = useWorkspaceStore((s) => s.upsertWhiteboardCommentThread);
   const appendActivity = useWorkspaceStore((s) => s.appendWhiteboardActivity);
@@ -419,7 +511,7 @@ export function WhiteboardCanvas({
   const { open: showAIPanel, close: closeAIPanel, toggle: toggleAIPanel } = useAiPanel();
   useAiPanelSync();
   const aiAutoFocus = useBoardChromeStore((s) => s.sheetFocus);
-  const showMiniMap = useCanvasStore((s) => s.showMiniMap);
+  const showMiniMap = useCanvasStore((s) => s.miniMapOn);
   const editingObjectId = useCanvasStore((s) => s.editingObjectId);
   const setEditingId = useCanvasStore((s) => s.setEditingObjectId);
   // Every way into editing the board hands out goes through here: on a
@@ -531,6 +623,17 @@ export function WhiteboardCanvas({
   const redoPressed = useCallback(() => {
     if (!fresh.wentThisPress()) redoStep();
   }, [fresh, redoStep]);
+  const fingersTapRef = useRef<(fingers: number) => void>(() => {});
+  // Two fingers tapped together undo and three redo, for an editor (the
+  // touch gestures further down). Not while words are being edited: that
+  // undo is the keyboard's.
+  fingersTapRef.current = (fingers) => {
+    if (readOnly || useCanvasStore.getState().editingObjectId !== null) return;
+    if (fingers === 2) undoStep();
+    else if (fingers === 3) redoStep();
+    else return;
+    fire("undo");
+  };
   // "Deleted 3 objects · Undo" after Delete and Cut, and after a finger's
   // move of several objects.
   const offerUndo = useUndoToast({ boardId, isTopSnapshot, undo: undoStep });
@@ -554,6 +657,7 @@ export function WhiteboardCanvas({
       setChatComposerScreen(null);
       spaceHeldRef.current = false;
       setPreviewCursor(null);
+      setConnectorDrop(null);
       setCardDetailId(null);
       setActiveCommentThreadId(null);
       setBoardMenu(null);
@@ -578,6 +682,13 @@ export function WhiteboardCanvas({
       useBoardChromeStore.getState().setFrameAloneId(null);
     }
   }, [frameAloneId, selection]);
+  // A new vote asks its kind only while it's what's selected.
+  const voteSetupId = useBoardChromeStore((s) => s.voteSetupId);
+  useEffect(() => {
+    if (voteSetupId && !(selection.length === 1 && selection[0] === voteSetupId)) {
+      useBoardChromeStore.getState().setVoteSetupId(null);
+    }
+  }, [voteSetupId, selection]);
 
   // Tool-switch cleanup: ending the gesture-in-progress when the user
   // presses a tool shortcut (e.g. 'N' for sticky) while a marquee or
@@ -589,13 +700,10 @@ export function WhiteboardCanvas({
   // pointer-up handler is the right place to finalise them.
   // Also exits text edit mode — switching tools means the user has moved
   // on from the textarea. Not an edit the press that put the tool back to
-  // Select opened: a finger's or a pen's new sticky or text box, which
-  // this used to close the moment it opened, the keyboard with it, and a
-  // mouse's new sticky, typed into at once as on touch (so Tab chains the
-  // next). A mouse's new text box is left selected, not edited, as it
-  // always was: parked (use-fresh-edits), so if it's let go of still
-  // blank it goes, as a blank new sticky does, and a stray click with the
-  // Text tool leaves no empty box behind.
+  // Select opened: what was just placed (a sticky, a text box, a card, a
+  // mind map) is typed into at once, whatever placed it. Closed here, the
+  // first words typed into it went to the board's single-key shortcuts
+  // and armed other tools.
   const editingAtToolRef = useRef(editingObjectId);
   useEffect(() => {
     setMarquee(null);
@@ -603,17 +711,7 @@ export function WhiteboardCanvas({
     useCanvasStore.getState().setReconnecting(null);
     const editing = useCanvasStore.getState().editingObjectId;
     const opened = editing !== null && editing !== editingAtToolRef.current;
-    const openedByThisPress =
-      opened &&
-      (lastPressWasTouch() ||
-        (useWorkspaceStore.getState().whiteboardObjects ?? []).some(
-          (o) => o.id === editing && o.type === "sticky"
-        ));
-    if (editing !== null && !openedByThisPress) {
-      if (opened) fresh.park(editing);
-      else fresh.forget(editing);
-    }
-    if (editing === null || !openedByThisPress) setEditingObjectId(null);
+    if (!opened) setEditingObjectId(null);
     // Close the cursor-chat composer when the user switches tools.
     // Without this, an open chat composer survives a tool change and
     // floats over the new tool's affordances (e.g. switching from
@@ -688,6 +786,7 @@ export function WhiteboardCanvas({
   // keeps the device's placeholder id and no name, while the room (and
   // every patch) moves on to the signed-in identity.
   const identity = usePresenceIdentityOverride();
+  useBoardPaperAttr();
   useCanvasAuthorSource({ id: roomUserId, name: presenceName ?? identity?.name ?? "" });
   // Who's who in the room, by id: the undo's "1 kept: Sam changed it",
   // and the vote widget's voters (lib/board-people). A teammate's patches
@@ -697,6 +796,7 @@ export function WhiteboardCanvas({
     if (roomUserId !== self.id) publish({ roomId: roomUserId });
   }, [publish, roomUserId, self.id]);
   usePublishBoardPeople(members, { ...self, roomId: roomUserId });
+  useEffect(() => publishTypists(members, self.id), [members, self.id]);
   undoFeedbackRef.current = useUndoFeedback({
     boardId,
     viewportRef,
@@ -750,7 +850,14 @@ export function WhiteboardCanvas({
   // — only the connector-layer component (and only when the preview
   // exists) needs the per-frame position, so we update state at 60 fps
   // via rAF and read it through a memoized preview prop.
-  const [previewCursor, setPreviewCursor] = useState<{ x: number; y: number } | null>(null);
+  const [previewCursor, setPreviewCursor] = useState<{
+    x: number;
+    y: number;
+    side?: Side;
+  } | null>(null);
+  // A connector pulled from a dot and let go on nothing: what it goes to
+  // is asked where it was let go (components/connector-drop-menu).
+  const [connectorDrop, setConnectorDrop] = useState<ConnectorDrop | null>(null);
   // Receive bring-everyone / spotlight broadcasts (Phase 27/29).
   // For "snap" we fit-to-rect the local camera; for "spotlight" the
   // hook returns the rect and we render <SpotlightCutout> below.
@@ -775,7 +882,11 @@ export function WhiteboardCanvas({
    * object array reduces the work to one sort per actual mutation. Tab's
    * order is this one too (useTabNavigation).
    */
-  const sortedObjects = useMemo(() => objects.slice().sort((a, b) => a.z - b.z), [objects]);
+  // What's drawn, and what Tab goes through: not what a collapsed topic hides.
+  const sortedObjects = useMemo(() => {
+    const hidden = hiddenTopics(objects).ids;
+    return objects.filter((o) => !hidden.has(o.id)).sort((a, b) => a.z - b.z);
+  }, [objects]);
   // The selected objects still on the board, for the property bar, the
   // status slot's count and a compact board's Style and More sheets. The
   // selection can keep ids whose objects went (Cmd+Z doesn't touch it, a
@@ -872,6 +983,9 @@ export function WhiteboardCanvas({
     () => (showAIPanel ? boardInsights(objects) : []),
     [objects, showAIPanel]
   );
+  useDropEmptyThreads();
+  const typingInTextBox =
+    editingObjectId !== null && objectsById.get(editingObjectId)?.type === "text";
   const activeCommentThread = useMemo(
     () => commentThreads.find((t) => t.id === activeCommentThreadId) ?? null,
     [commentThreads, activeCommentThreadId]
@@ -884,14 +998,62 @@ export function WhiteboardCanvas({
     const selected = selection
       .map((id) => objectsById.get(id))
       .filter((o): o is WhiteboardObject => !!o);
-    if (selected.length === 0) return null;
-    let bbox: Rect = normalizedRect(selected[0]);
-    for (let i = 1; i < selected.length; i++) {
-      bbox = rectUnion(bbox, normalizedRect(selected[i]));
-    }
-    return bbox;
+    return selectionFrame(selected, objectsById);
   }, [selection, objectsById]);
-  // The stage's chrome (board toolbar, tag row, tool rail) paints over the
+  // What's placed beside the selection goes by what it covers turned.
+  const besideBbox = useMemo<Rect | null>(
+    () =>
+      selectionBbox &&
+      turnedFrame(
+        selection.flatMap((id) => objectsById.get(id) ?? []),
+        selectionBbox
+      ),
+    [selection, objectsById, selectionBbox]
+  );
+  // One line or arrow by itself has a handle at each end, not a box's; a
+  // connector has none: it goes where what it joins does.
+  const onlySelected = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
+  const lineSelected =
+    onlySelected?.type === "line" || onlySelected?.type === "arrow" ? onlySelected : null;
+  // What the end being drawn or pulled would stick to, let go now.
+  const stickingTo = drawing
+    ? isLine(drawing)
+      ? (drawing.toId ?? null)
+      : null
+    : resize?.lineEnd && lineSelected
+      ? (stuckEnd(lineSelected, resize.lineEnd)?.id ?? null)
+      : null;
+  // Its own handle, halfway along, bends it.
+  const bendable =
+    onlySelected?.type === "connector" &&
+    !onlySelected.locked &&
+    editingObjectId !== onlySelected.id
+      ? connectorPath(onlySelected, objectsById)
+      : null;
+  // The picture whose crop is open: its edit, so its bar and the board's
+  // edit bar step aside as for one, and its handles do too. A teammate's
+  // lock or delete closes it, and so do the slides.
+  const cropping = useMemo(() => {
+    const one = editingObjectId === null ? undefined : objectsById.get(editingObjectId);
+    return one && !readOnly && presentationFrameIndex === null && takesCrop(one) ? one : null;
+  }, [editingObjectId, objectsById, readOnly, presentationFrameIndex]);
+  const croppedRef = useRef<string | null>(null);
+  useEffect(() => {
+    const was = croppedRef.current;
+    croppedRef.current = cropping?.id ?? null;
+    if (was === null || cropping) return;
+    if (useCanvasStore.getState().editingObjectId === was) setEditingId(null);
+  }, [cropping, setEditingId]);
+  const closeCrop = useCallback(() => {
+    if (useCanvasStore.getState().editingObjectId === croppedRef.current) setEditingId(null);
+  }, [setEditingId]);
+  const cropUnreadable = useCallback(() => {
+    closeCrop();
+    sayBoardNote(CROP_UNREADABLE_NOTE);
+  }, [closeCrop]);
+  const boxSelected =
+    !lineSelected && selection.some((id) => objectsById.get(id)?.type !== "connector");
+  // The stage's chrome (top bars, tag row, tool rail) paints over the
   // board, so the selection's bars and the cursor-chat field keep out of
   // its reach: measured while they're up.
   const chromeInsets = useStageChromeInsets(
@@ -900,21 +1062,15 @@ export function WhiteboardCanvas({
       chatComposerScreen !== null
   );
 
-  // Frames sorted by their position (top-to-bottom, left-to-right) so
-  // presentation order is predictable on a complex board. Memoised
-  // so the order stays stable across non-frame changes.
-  const orderedFrames = useMemo(() => {
-    return objects
-      .filter((o): o is WhiteboardObject & { type: "frame" } => o.type === "frame")
-      .slice()
-      .sort((a, b) => {
-        // Primary: row buckets at 100 px. Secondary: x.
-        const ra = Math.floor(a.y / 100);
-        const rb = Math.floor(b.y / 100);
-        if (ra !== rb) return ra - rb;
-        return a.x - b.x;
-      });
-  }, [objects]);
+  // The order Present walks the frames in, the Frames panel's.
+  const orderedFrames = useMemo(() => framesInOrder(objects), [objects]);
+  const resolvedPins = useBoardChromeStore(
+    (s) => s.sheet === "commentList" && s.commentFilter === "resolved"
+  );
+  const pins = useMemo(
+    () => pinnedThreads(commentThreads, objectsById, activeCommentThreadId, resolvedPins),
+    [commentThreads, objectsById, activeCommentThreadId, resolvedPins]
+  );
 
   usePresentationMode({
     presentationFrameIndex,
@@ -1218,6 +1374,14 @@ export function WhiteboardCanvas({
     readOnly,
     viewportRef,
   });
+  const markPlaced = useTypeAfterPlacing({
+    selection,
+    objectsById,
+    editingObjectId,
+    setEditingObjectId,
+    readOnly,
+    viewportRef,
+  });
   useCardDetailShortcut({ selection, objectsById, cardDetailId, setCardDetailId, readOnly });
 
   // Spoken selection (and any message announced from outside the board),
@@ -1257,7 +1421,14 @@ export function WhiteboardCanvas({
     return () => cancelAnimationFrame(raf);
   }, [editingObjectId, viewportRef]);
 
+  // Mod+arrow's connected shape, made by a hook further down.
+  const connectNextRef = useRef<((id: string, side: Side) => boolean) | null>(null);
+  const onConnectNext = useCallback(
+    (id: string, side: Side) => connectNextRef.current?.(id, side) ?? false,
+    []
+  );
   useArrowKeyNudge({
+    onConnectNext,
     selection,
     objectsById,
     upsertMany,
@@ -1300,7 +1471,8 @@ export function WhiteboardCanvas({
   // wired further down, so they're reached through these refs.
   const boardLongPressRef = useRef<(p: TouchLongPress) => boolean>(() => false);
   const objectDoubleTapRef = useRef<(id: string, world: Vec2) => void>(() => {});
-  const { cancelPress: cancelTouchPress } = useCanvasTouchGestures({
+  const pickUpRef = useRef<(e: React.PointerEvent, id: string) => boolean>(() => false);
+  const { cancelPress: cancelTouchPress, isSecondTap } = useCanvasTouchGestures({
     viewportRef,
     viewportRectRef,
     camera,
@@ -1314,13 +1486,18 @@ export function WhiteboardCanvas({
     getCamera: () => useCanvasStore.getState().camera,
     onLongPress: (p) => boardLongPressRef.current(p),
     onObjectDoubleTap: (id, world) => objectDoubleTapRef.current(id, world),
+    onFingersTap: (fingers) => fingersTapRef.current(fingers),
     // Bare board: fit into the safe rect (an empty board goes home). Not
     // with an editor's Eraser or Laser on (isSweepTool): their taps erase
     // or point, and two of them move nothing. A finger's Pen, Highlighter,
     // Line or Arrow still fits, as before: a tap of theirs draws nothing.
-    fit: () => {
-      if (!readOnly && isSweepTool(useCanvasStore.getState().tool)) return;
-      if (objectsRef.current.length === 0) setCamera({ x: 0, y: 0, zoom: 1 });
+    // In a frame it fits that frame first: read a section, then go back.
+    fit: (world) => {
+      const { tool: armed, camera: at } = useCanvasStore.getState();
+      if (!readOnly && isSweepTool(armed)) return;
+      const frame = frameToRead(objectsRef.current, world, at, size);
+      if (frame) boardView.fitRect(frame, 0.1, 1.5);
+      else if (objectsRef.current.length === 0) setCamera({ x: 0, y: 0, zoom: 1 });
       else boardView.fitToContent();
     },
   });
@@ -1585,7 +1762,12 @@ export function WhiteboardCanvas({
         const node = makeMindMapNode(
           { ...nextInBatch(ctx, created.length), id: parentId === undefined ? rootId : undefined },
           { x: 0, y: 0 },
-          { text: n.label, parentNodeId: parentId, mindMapId: rootId }
+          {
+            text: n.label,
+            parentNodeId: parentId,
+            mindMapId: rootId,
+            color: parentId === rootId ? nextBranchColor(created, rootId) : undefined,
+          }
         );
         created.push(node);
         for (const child of n.children) dfs(child, node.id);
@@ -1668,7 +1850,7 @@ export function WhiteboardCanvas({
     pushSnapshot,
     logActivity,
     markFresh: fresh.mark,
-    settleParked: fresh.settleParked,
+    markPlaced,
   });
 
   // Wet-ink layer is mounted below; the pointer machine writes into this
@@ -1712,7 +1894,7 @@ export function WhiteboardCanvas({
           // A compact board's measured chrome; the page layout's sizes
           // elsewhere.
           viewportRef.current && isCompactBoardViewport()
-            ? boardMenuPadding(readBoardInsets(viewportRef.current, true))
+            ? boardMenuPadding(readBoardInsets(viewportRef.current))
             : undefined,
           // A facilitator's has Session timer…, Dot vote… and Private
           // writing… too.
@@ -1777,6 +1959,7 @@ export function WhiteboardCanvas({
     onCanvasPointerUp,
     onBoardPress,
     onConnectorPress,
+    onDotPress,
     onTouchLongPress,
     dragSnapIndexRef,
     lastPointerRef,
@@ -1827,9 +2010,12 @@ export function WhiteboardCanvas({
     clientToWorld,
     publish,
     setPreviewCursor,
+    onConnectorDrop: setConnectorDrop,
     setActiveCommentThreadId,
     addObjectAt,
     cancelTouchPress,
+    isSecondTap,
+    onPickUp: (e, id) => pickUpRef.current(e, id),
     onHold,
     openBoardMenu,
     getEdgePanRect,
@@ -1837,8 +2023,8 @@ export function WhiteboardCanvas({
     pushUndoEffect,
     onUndoable: offerUndo,
     markFresh: fresh.mark,
+    markPlaced,
     endOpenEdit,
-    settleParked: fresh.settleParked,
     log,
     logActivity,
     sweeps,
@@ -1935,6 +2121,16 @@ export function WhiteboardCanvas({
     onUndoable: offerUndo,
     readOnly,
   });
+  // Stamps, from the selection's menus and from the ones on an object.
+  const { stampObjects, stampSelection } = useStamps({ upsertMany, log, readOnly });
+  const onStamp = useCallback(
+    (id: string, emoji: StampEmoji) => stampObjects([id], emoji),
+    [stampObjects]
+  );
+  const alignActions = useMemo(
+    () => ({ onAlign, onDistribute, onTidyUp }),
+    [onAlign, onDistribute, onTidyUp]
+  );
   sortByVotesRef.current = sortByVotes;
   // A frame's rows: Tidy contents, Select contents, New sticky colour and
   // Delete with contents (hooks/use-frame-actions).
@@ -1954,10 +2150,24 @@ export function WhiteboardCanvas({
   // Where pasted text lands when the paste names no point: the pointer
   // over the board, or the middle of the view.
   const pastePoint = usePastePoint(viewportRef, getSafeRect);
+  // The list's adding and moving, and Sort into groups.
+  const listEdits = useListEdits({
+    boardId,
+    topZRef,
+    middle: () => pastePoint(true) ?? { x: 0, y: 0 },
+    upsertMany,
+    pushSnapshot,
+    setSelection,
+    fitRect: boardView.fitRect,
+    authorsShown,
+    log,
+    logActivity,
+    onUndoable: offerUndo,
+    readOnly,
+  });
 
   const { importImagesAt, importPdfAt } = useCanvasImports({
     boardId,
-    objects,
     upsertMany,
     setSelection,
     pushSnapshot,
@@ -1966,22 +2176,55 @@ export function WhiteboardCanvas({
     readOnly,
     editingObjectId,
     chatComposerScreen,
-    clientToWorld,
-    viewportRectRef,
-    settleParked: fresh.settleParked,
+    getSafeRect,
   });
+
+  const canStartThread = !readOnly || canComment;
+  /** Starts a comment at `at`, on the object `on` when it's put on one, and opens it. */
+  const startThread = useCallback(
+    (at: Vec2, on?: WhiteboardObject) => {
+      const thread = startCommentThread(boardId, at, on);
+      // Its field focuses as it mounts: a finger's keyboard is raised now.
+      beginTouchEdit(thread.id);
+      upsertCommentThread(thread);
+      setActiveCommentThreadId(thread.id);
+    },
+    [boardId, upsertCommentThread, setActiveCommentThreadId]
+  );
+  const commentOn = useCallback(
+    (id: string, at: Vec2, pointerType: string) => {
+      startThread(at, objectsByIdRef.current.get(id));
+      resetToolAfterUse(setTool, { tool: "comment", pointerType });
+    },
+    [startThread, setTool]
+  );
+  // The object menu's Comment: on its top edge, near the right, and beside
+  // the comments already there.
+  const commentOnSelected = useCallback(() => {
+    const ids = useCanvasStore.getState().selection;
+    const o = ids.length === 1 ? objectsByIdRef.current.get(ids[0]) : undefined;
+    if (!o) return;
+    const all = useWorkspaceStore.getState().whiteboardCommentThreads ?? [];
+    const beside = all.filter((t) => t.objectId === o.id).length;
+    startThread({ x: o.x + o.w * Math.max(0, 0.86 - beside * 0.14), y: o.y }, o);
+  }, [startThread]);
 
   const {
     onObjectPointerDown,
     onObjectDoubleClick,
     onEditObject,
     onCommitObjectEdit,
+    onSaveDraft,
+    onDropDraft,
     onPatchStyles,
     onObjectMutate,
     onObjectUse,
     onObjectMeasured,
     onConnectorPointerDown,
     onResizeHandlePointerDown,
+    onLineEndMoveBy,
+    onBendPointerDown,
+    onBendMoveBy,
     onRotateByDelta,
     onRotateStart,
   } = useObjectInteractions({
@@ -1991,12 +2234,9 @@ export function WhiteboardCanvas({
     upsert,
     upsertMany,
     tool,
-    setTool,
     selection,
     setSelection,
     toggleSelection,
-    pendingConnectorFromId,
-    setPendingConnectorFromId,
     setDrag,
     setMarquee,
     setResize,
@@ -2015,8 +2255,19 @@ export function WhiteboardCanvas({
     readOnly,
     onBoardPress,
     onConnectorPress,
-    settleParked: fresh.settleParked,
+    onCommentOn: canStartThread ? commentOn : undefined,
   });
+
+  // A phone's held object, moved: its drag starts from the press that held
+  // it, and is no tap any more.
+  useEffect(() => {
+    pickUpRef.current = (e, id) => {
+      onObjectPointerDown(e, id);
+      const d = useCanvasStore.getState().drag;
+      if (d?.tap) setDrag({ ...d, tap: undefined });
+      return d !== null;
+    };
+  }, [onObjectPointerDown, setDrag]);
 
   // A press on the selection's own handles while its new note is being
   // typed in (a mouse's new sticky opens for its text at once): it's
@@ -2032,6 +2283,11 @@ export function WhiteboardCanvas({
       onResizeHandlePointerDown(handle, e);
     },
     [keepNoteBeingArranged, onResizeHandlePointerDown]
+  );
+  const onLineEndPress = useCallback(
+    // The corner is only for what goes by one; the end is what moves.
+    (end: LineEnd, e: React.PointerEvent) => onResizeHandlePointerDown("se", e, end),
+    [onResizeHandlePointerDown]
   );
   const onRotatePress = useCallback(
     (e: React.PointerEvent) => {
@@ -2078,6 +2334,16 @@ export function WhiteboardCanvas({
       return token;
     },
     [onObjectUse, offerUndo]
+  );
+
+  // The property bar's card chips and the Style sheet's (lib/card-edit).
+  const cardEdit = useMemo<CardEdit>(
+    () => ({
+      patch: (cards, patch) =>
+        patchCards(cards, patch, { objects, objectsById, onPatch: patchStyles }),
+      columns: (card) => columnChoices(card, objects, objectsById),
+    }),
+    [objects, objectsById, patchStyles]
   );
 
   // A plain kanban column's "+ Add card": a card under the column's last
@@ -2129,6 +2395,8 @@ export function WhiteboardCanvas({
       fresh.mark(card.id, typeof token === "number" ? token : null, shrink);
       setSelection([card.id]);
       setEditingObjectId(card.id);
+      const over = overLimitNote([...onBoard, card], [card]);
+      if (over) sayBoardNote(over);
     },
     [
       readOnly,
@@ -2150,14 +2418,21 @@ export function WhiteboardCanvas({
   const commitObjectEdit = useCallback(
     (id: string, text: string) => {
       if (fresh.dropsCommit(id, text)) {
+        onDropDraft(id);
         if (useCanvasStore.getState().editingObjectId === id) setEditingObjectId(null);
         fresh.settle(id);
         return;
       }
       onCommitObjectEdit(id, text);
     },
-    [fresh, onCommitObjectEdit, setEditingObjectId]
+    [fresh, onCommitObjectEdit, onDropDraft, setEditingObjectId]
   );
+  // Saved as it's typed too, and teammates see who is typing where.
+  useEditDraft({
+    editingObjectId,
+    onSaveDraft,
+    onTyping: (id) => publish({ editing: id ?? undefined }),
+  });
   // A chain of stickies (hooks/use-sticky-chain): from a sticky's editor
   // (Tab, Shift+Tab, Mod+Enter, the edit bar's Next) and its + buttons.
   const chainSticky = useStickyChain({
@@ -2166,7 +2441,6 @@ export function WhiteboardCanvas({
     topZRef,
     viewportRef,
     size,
-    compactBoard,
     fresh,
     commitEdit: commitObjectEdit,
     upsert,
@@ -2177,8 +2451,36 @@ export function WhiteboardCanvas({
     log,
     logActivity,
   });
+  // A flowchart's next box, joined to the one it comes from.
+  const connected = useConnectedNext({
+    boardId,
+    readOnly,
+    topZRef,
+    viewportRef,
+    size,
+    commitEdit: commitObjectEdit,
+    upsertMany,
+    pushSnapshot,
+    setSelection,
+    setEditingObjectId,
+    setCamera,
+    log,
+    logActivity,
+  });
+  useEffect(() => {
+    connectNextRef.current = connected.next;
+  }, [connected]);
   const onStickyNext = useCallback(
     (id: string, text: string, dir: "right" | "below") => {
+      const from = (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
+      if (isFlowBox(from) && from.type !== "sticky") {
+        // The same for a shape: words first, so a held Tab leaves no trail.
+        if (isBlankText(text)) {
+          announceOnBoard("Type something first, then Tab for a connected shape");
+          return false;
+        }
+        return connected.next(id, dir === "below" ? "bottom" : "right", text);
+      }
       // A new sticky left blank has no next (no trail of empty notes as
       // Tab is held): its placeholder says to type first, and so does this.
       if (fresh.dropsCommit(id, text)) {
@@ -2187,7 +2489,7 @@ export function WhiteboardCanvas({
       }
       return chainSticky(id, dir, text);
     },
-    [chainSticky, fresh]
+    [chainSticky, fresh, connected]
   );
   const stickyNextNeedsText = useCallback((id: string) => fresh.has(id), [fresh]);
 
@@ -2276,24 +2578,38 @@ export function WhiteboardCanvas({
   // Mind-map Tab/Enter/Shift+Tab routing — wired through every
   // mind-map node's inline editor. Owns layout + selection +
   // edit-mode transitions for the new child/sibling.
-  const onMindMapStructural = useMindMapStructural({
+  const mindMap = useMindMapStructural({
     boardId,
-    objects,
-    objectsById,
+    readOnly,
+    topZRef,
+    viewportRef,
+    size,
     upsertMany,
+    removeMany,
     setSelection,
     setEditingObjectId,
+    setCamera,
     pushSnapshot,
-    topZRef,
-    readOnly,
+    logActivity,
   });
+  const onMindMapStructural = mindMap.structural;
 
   // The rest of what each object on the board is handed, like
   // useObjectInteractions' own: one identity each for the board's life
   // (hooks/use-stable-callbacks). These close over the objects too, so a
   // drag frame used to make them anew and every object drew again.
   const worldCallbacks = useStableCallbacks({
-    commitObjectEdit,
+    // A topic's words can change its height, which its map makes room for.
+    commitObjectEdit: (id: string, text: string) => {
+      if (objectsById.get(id)?.type === "mindMapNode") mindMap.commitText(id, text);
+      else commitObjectEdit(id, text);
+    },
+    // Folding a topic closes its map up round it.
+    onObjectMutate: (id: string, patch: Partial<WhiteboardObject>) => {
+      if (objectsById.get(id)?.type === "mindMapNode" && "collapsed" in patch) {
+        mindMap.setCollapsed(id, !!patch.collapsed);
+      } else onObjectMutate(id, patch);
+    },
     onKanbanAddCard: readOnly ? undefined : onKanbanAddCard,
     onMindMapStructural,
     onStickyNext: readOnly ? undefined : onStickyNext,
@@ -2404,18 +2720,21 @@ export function WhiteboardCanvas({
       editObject: onEditObject,
       mindMapStructural: onMindMapStructural,
       toggleFrameBookmark: onToggleFrameBookmark,
-      importImages: (files, at) => {
-        const rect = viewportRectRef.current;
-        const world =
-          at ??
-          (rect ? clientToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2) : null);
-        if (world) void importImagesAt(Array.from(files), world);
+      importImages: (files, at) => void importImagesAt(files, at),
+      putBack: (list, label) => {
+        setEditingObjectId(null);
+        setSelection([]);
+        const token = pushSnapshot();
+        putBoardBack(boardId, list);
+        logActivity("version-restored", "An earlier version was put back");
+        offerUndo(label, token);
       },
       tidyUp: onTidyUp,
+      stamp: stampSelection,
       frames: frameActions,
+      list: listEdits,
     },
     pastePoint,
-    settleParked: fresh.settleParked,
     fitRect: boardView.fitRect,
     onShowShortcuts: showShortcuts,
     onKeyboardMenu: openKeyboardMenu,
@@ -2436,6 +2755,11 @@ export function WhiteboardCanvas({
     const pause = timerRemaining(one, now) > 0 ? timerPause(one, now) : null;
     if (pause) objectUseRef.current(one.id, pause as Partial<WhiteboardObject>);
   }, []);
+  const exportSelection = useCallback(
+    (format: "png" | "pdf" | "svg") =>
+      onExport?.(format, { kind: "objects", ids: useCanvasStore.getState().selection }),
+    [onExport]
+  );
   // The menus' rows: the board's own, Send to… and Pin to header where
   // they're offered.
   const menuActions = useMemo(
@@ -2443,8 +2767,20 @@ export function WhiteboardCanvas({
       ...objectActions,
       ...(sendEnabled ? { sendTo: sendSelection } : {}),
       ...(facilitating ? { pinTimer, dotVote: openDotVoteSheet } : {}),
+      ...(canStartThread ? { comment: commentOnSelected } : {}),
+      ...(onExport ? { exportAs: exportSelection } : {}),
     }),
-    [sendEnabled, objectActions, sendSelection, facilitating, pinTimer]
+    [
+      sendEnabled,
+      objectActions,
+      sendSelection,
+      facilitating,
+      pinTimer,
+      canStartThread,
+      commentOnSelected,
+      onExport,
+      exportSelection,
+    ]
   );
 
   // A compact board's Style and More are the selection's: they close as it
@@ -2479,8 +2815,11 @@ export function WhiteboardCanvas({
   // handles aren't counted: moving what is in view would take it from
   // under a second tap (a double-tap, a tap again to edit), and a knob the
   // top bar would cover goes under the selection instead (useHandleSubset).
+  // `placed`: a tap has just put it on the board. Then one larger than the
+  // room (a kanban, a table, a frame: all wider than a phone) is zoomed out
+  // to, whole, rather than left running off the screen.
   const revealSelection = useCallback(
-    (ids: readonly string[] | undefined, oversize: OversizeReveal) => {
+    (ids: readonly string[] | undefined, oversize: OversizeReveal, placed = false) => {
       const viewport = viewportRef.current;
       if (!viewport || !isCompactBoardViewport()) return;
       const s = useCanvasStore.getState();
@@ -2500,12 +2839,16 @@ export function WhiteboardCanvas({
         bbox = bbox ? rectUnion(bbox, box) : box;
       }
       if (!bbox) return;
-      const next = panRectIntoView(s.camera, bbox, readBoardSafeRect(viewport, size, true), {
-        oversize,
-      });
+      const safe = readBoardSafeRect(viewport, size);
+      const { zoom } = s.camera;
+      if (placed && (bbox.w * zoom > safe.w || bbox.h * zoom > safe.h)) {
+        boardView.fitRect(bbox, 0.05, zoom);
+        return;
+      }
+      const next = panRectIntoView(s.camera, bbox, safe, { oversize });
       if (next !== s.camera) setCamera(next);
     },
-    [viewportRef, size, setCamera]
+    [viewportRef, size, setCamera, boardView]
   );
   // A tap: a finger that went down and up in place and added to the
   // selection, or chose another. What it added is revealed, not the rest:
@@ -2517,7 +2860,14 @@ export function WhiteboardCanvas({
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!compactBoard || !viewport) return;
-    let press: { id: number; x: number; y: number; selection: readonly string[] } | null = null;
+    let press: {
+      id: number;
+      x: number;
+      y: number;
+      selection: readonly string[];
+      /** What the board had as the finger landed. */
+      board: ReadonlyMap<string, WhiteboardObject>;
+    } | null = null;
     let frame = 0;
     const onDown = (e: PointerEvent) => {
       if (e.pointerType !== "touch") return;
@@ -2528,6 +2878,7 @@ export function WhiteboardCanvas({
             x: e.clientX,
             y: e.clientY,
             selection: useCanvasStore.getState().selection,
+            board: objectsByIdRef.current,
           };
     };
     const onUp = (e: PointerEvent) => {
@@ -2540,7 +2891,8 @@ export function WhiteboardCanvas({
       frame = requestAnimationFrame(() => {
         const before = new Set(p.selection);
         const added = useCanvasStore.getState().selection.filter((id) => !before.has(id));
-        if (added.length > 0) revealSelection(added, "keep");
+        const placed = added.length > 0 && added.every((id) => !p.board.has(id));
+        if (added.length > 0) revealSelection(added, "keep", placed);
       });
     };
     viewport.addEventListener("pointerdown", onDown, true);
@@ -2647,10 +2999,10 @@ export function WhiteboardCanvas({
         const h = Math.min(r.h, (cell?.y ?? 0) + (cell?.h ?? 0)) - y;
         if (cell && w > 0 && h > 0) box = localBoxToWorld(o, { x, y, w, h });
       }
-      const next = panRectIntoView(s.camera, box, readBoardSafeRect(viewport, size, compactBoard));
+      const next = panRectIntoView(s.camera, box, readBoardSafeRect(viewport, size));
       if (next !== s.camera) setCamera(next);
     },
-    [viewportRef, size, compactBoard, setCamera]
+    [viewportRef, size, setCamera]
   );
   const revealEditingAgainRef = useRef<(() => void) | null>(null);
   // The edited table's cell, which the reveal follows from cell to cell.
@@ -2685,7 +3037,23 @@ export function WhiteboardCanvas({
   // place while an object's text is edited. Done ends the edit as a tap
   // outside does: the editor loses focus, and every editor commits then.
   const editBarShown =
-    compactBoard && editingObjectId !== null && !readOnly && presentationFrameIndex === null;
+    compactBoard &&
+    editingObjectId !== null &&
+    !cropping &&
+    !readOnly &&
+    presentationFrameIndex === null;
+  const typedIn = editingObjectId ? objectsById.get(editingObjectId) : undefined;
+  const formatting =
+    !compactBoard &&
+    !readOnly &&
+    presentationFrameIndex === null &&
+    (typedIn?.type === "sticky" || typedIn?.type === "text")
+      ? typedIn
+      : null;
+  const onCropPicture = useCallback(
+    (id: string, patch: Partial<WhiteboardObject>) => patchStyles([{ id, patch }]),
+    [patchStyles]
+  );
   const finishEdit = useCallback(() => {
     const active = document.activeElement;
     if (active instanceof HTMLElement && isTextEntryTarget(active)) active.blur();
@@ -2723,20 +3091,17 @@ export function WhiteboardCanvas({
   // toggle (top right, while it shows), a comment pin (bottom right) and a
   // timer's buttons (bottom middle, with their hit areas).
   const selectedHasToggle = useMemo(() => {
-    if (!inputClass.isCoarse || selection.length !== 1) return false;
+    if (selection.length !== 1) return false;
     const id = selection[0];
     return (
       objectsById.get(id)?.type === "mindMapNode" &&
       editingObjectId !== id &&
       objects.some((o) => o.type === "mindMapNode" && o.parentNodeId === id)
     );
-  }, [inputClass.isCoarse, selection, objectsById, editingObjectId, objects]);
-  // Presenting on a touch screen, a selection's editing chrome (its
-  // handles and knob, the align and property bars) steps aside: a finger's
-  // drag there is a swipe and its handles do nothing, while their targets
-  // would sit over the presentation's edge zones and take their taps. A
-  // mouse keeps them, as before.
-  const editChromeAside = presentationFrameIndex !== null && inputClass.isCoarse;
+  }, [selection, objectsById, editingObjectId, objects]);
+  // Presenting, a selection's editing chrome (its handles and knob, the
+  // align and property bars) steps aside: it isn't part of the slide.
+  const editChromeAside = presentationFrameIndex !== null;
   // The stickies with dot buttons on (a dot vote, this person placing dots).
   const dotsShown = dotVote.view?.mine ?? null;
   const handlesAvoid = useMemo<{
@@ -2744,7 +3109,9 @@ export function WhiteboardCanvas({
     over: readonly ResizeHandle[];
   }>(() => {
     const none = { avoid: NO_HANDLES, over: NO_HANDLES };
-    if (!inputClass.isCoarse || selection.length !== 1 || !selectionBbox) return none;
+    if (selection.length !== 1 || !selectionBbox) return none;
+    // A mouse's handles are small: only the toggle sits right under one.
+    if (!inputClass.isCoarse) return selectedHasToggle ? TOGGLE_CORNER : none;
     const one = objectsById.get(selection[0]);
     if (!one) return none;
     // The controls, on screen, with their hit areas (controls) and as drawn
@@ -2760,7 +3127,9 @@ export function WhiteboardCanvas({
     if (one.type === "timer") {
       const buttons = screenBox(timerButtonsBox(one), camera);
       controls.push(pairTouchHitBox(buttons));
-      drawn.push(buttons);
+      // Their middle band: a handle may take the edge of a button drawn a
+      // few px tall, not where a finger aims.
+      drawn.push({ ...buttons, y: buttons.y + buttons.h / 4, h: buttons.h / 2 });
     }
     if (one.type === "sticky" && dotsShown?.has(one.id)) {
       const dots = screenBox(stickyDotBox(one), camera);
@@ -2805,17 +3174,54 @@ export function WhiteboardCanvas({
     over: handlesAvoid.over,
   });
 
-  // One selected sticky's + buttons (components/sticky-quick-add): an
-  // editor's, the Select tool on, the note unlocked and not being typed
+  // One selected sticky's or shape's + buttons (components/sticky-quick-add):
+  // an editor's, the Select tool on, it unlocked and not being typed
   // in, nothing being dragged, resized or rotated, the board at 50% or
   // closer, and not in Select more or while presenting.
-  const quickAddSticky = useMemo(() => {
+  const quickAddFrom = useMemo(() => {
     if (readOnly || selection.length !== 1 || editingObjectId !== null || selectMore) return null;
     const one = objectsById.get(selection[0]);
-    return one?.type === "sticky" && !one.locked ? one : null;
+    const adds = isFlowBox(one) || one?.type === "mindMapNode";
+    return adds && !one.locked ? one : null;
   }, [readOnly, selection, editingObjectId, selectMore, objectsById]);
+  // What each + of a topic adds, by the side it's on.
+  const topicPluses = useMemo(
+    () =>
+      quickAddFrom?.type === "mindMapNode"
+        ? topicAdds(
+            quickAddFrom,
+            new Map(mindMapFamily(objects, quickAddFrom.mindMapId).map((n) => [n.id, n])),
+            inputClass.isCoarse
+          )
+        : null,
+    [quickAddFrom, objects, inputClass.isCoarse]
+  );
+  const topicPlusNames = useMemo(
+    () =>
+      topicPluses
+        ? {
+            right: topicPluses.right?.label,
+            below: topicPluses.below?.label,
+            left: topicPluses.left?.label,
+          }
+        : undefined,
+    [topicPluses]
+  );
+  // Topics stand closer together than the property bar is tall: it goes up
+  // past the ones over a selected topic, rather than cover them.
+  const barAvoid = useMemo(() => {
+    const one = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
+    if (one?.type !== "mindMapNode") return NO_RECTS;
+    const reach = BAR_HALF_WIDTH / camera.zoom;
+    const middle = one.x + one.w / 2;
+    const hidden = hiddenTopics(objects).ids;
+    return mindMapFamily(objects, one.mindMapId).filter(
+      (n) =>
+        n.id !== one.id && !hidden.has(n.id) && n.x < middle + reach && n.x + n.w > middle - reach
+    );
+  }, [selection, objectsById, objects, camera.zoom]);
   const showQuickAdd =
-    quickAddSticky !== null &&
+    quickAddFrom !== null &&
     selectionBbox !== null &&
     tool === "select" &&
     !editChromeAside &&
@@ -2826,10 +3232,96 @@ export function WhiteboardCanvas({
     !rotation &&
     !marquee;
   const onQuickAdd = useCallback(
-    (dir: "right" | "below" | "left") => {
-      if (quickAddSticky) chainSticky(quickAddSticky.id, dir);
+    (dir: NextStickyDir) => {
+      if (!quickAddFrom) return;
+      if (quickAddFrom.type === "sticky") chainSticky(quickAddFrom.id, dir);
+      else if (quickAddFrom.type === "mindMapNode") {
+        const add = topicPluses?.[dir];
+        if (add) mindMap.structural(quickAddFrom.id, add.kind, quickAddFrom.text, add.side);
+      } else connected.next(quickAddFrom.id, QUICK_ADD_SIDE[dir]);
     },
-    [quickAddSticky, chainSticky]
+    [quickAddFrom, chainSticky, connected, mindMap, topicPluses]
+  );
+  const onQuickAddPull = useCallback(
+    (e: React.PointerEvent, dir: NextStickyDir, onTap: () => void) => {
+      if (quickAddFrom) onDotPress(e, quickAddFrom.id, QUICK_ADD_SIDE[dir], onTap);
+    },
+    [quickAddFrom, onDotPress]
+  );
+
+  // One selected table's + strips (components/table-edge-add), a mouse's,
+  // under the same terms.
+  const edgeAddTo = useMemo(() => {
+    if (readOnly || inputClass.isCoarse || selection.length !== 1 || editingObjectId !== null) {
+      return null;
+    }
+    const one = objectsById.get(selection[0]);
+    return one?.type === "table" && !one.locked && !one.rotation ? one : null;
+  }, [readOnly, inputClass.isCoarse, selection, editingObjectId, objectsById]);
+  const showEdgeAdd =
+    edgeAddTo !== null &&
+    tool === "select" &&
+    !editChromeAside &&
+    presentationFrameIndex === null &&
+    camera.zoom >= QUICK_ADD_MIN_ZOOM &&
+    !drag &&
+    !resize &&
+    !rotation &&
+    !marquee;
+  const edgeAddToRef = useRef(edgeAddTo);
+  edgeAddToRef.current = edgeAddTo;
+  const onTableEdgeAdd = useCallback(
+    (add: "row" | "column") => {
+      const t = edgeAddToRef.current;
+      if (!t) return;
+      onPatchStyles([{ id: t.id, patch: add === "row" ? addTableRow(t) : addTableColumn(t) }]);
+      // The new row's or column's first cell is the one the bar works on.
+      useCanvasStore.getState().setTableCell({
+        id: t.id,
+        row: add === "row" ? t.rows.length : 0,
+        col: add === "row" ? 0 : (t.rows[0]?.length ?? 0),
+      });
+    },
+    [onPatchStyles]
+  );
+  const addRowAtEdge = useCallback(() => onTableEdgeAdd("row"), [onTableEdgeAdd]);
+  const addColumnAtEdge = useCallback(() => onTableEdgeAdd("column"), [onTableEdgeAdd]);
+
+  // The dots beside the object under the mouse (components/connection-dots):
+  // with Select, for what a connector usually joins, but for what's
+  // selected (its handles and + buttons are there); with the Connector
+  // tool, for all it can.
+  const dotsOn =
+    !readOnly &&
+    !inputClass.isCoarse &&
+    (tool === "select" || tool === "connector") &&
+    presentationFrameIndex === null &&
+    camera.zoom >= QUICK_ADD_MIN_ZOOM &&
+    editingObjectId === null &&
+    connectorDrop === null &&
+    pendingConnectorFromId === null &&
+    !drag &&
+    !resize &&
+    !rotation &&
+    !marquee;
+  const canPullFrom = useCallback(
+    (o: WhiteboardObject) =>
+      tool === "connector"
+        ? isConnectable(o) && !isHoldingFrame(o)
+        : (isFlowBox(o) || o.type === "card" || o.type === "image") &&
+          !o.locked &&
+          !selection.includes(o.id),
+    [tool, selection]
+  );
+  // A click on a dot: with Select it picks the object, whose + buttons
+  // then show; with the Connector tool it's the source, as a click on it.
+  const onPullDot = useCallback(
+    (e: React.PointerEvent, id: string, side: Side) =>
+      onDotPress(e, id, side, () => {
+        if (useCanvasStore.getState().tool === "connector") setPendingConnectorFromId(id);
+        else setSelection([id]);
+      }),
+    [onDotPress, setPendingConnectorFromId, setSelection]
   );
 
   // The board menu's Unlock, for a hold on a locked object.
@@ -2840,6 +3332,21 @@ export function WhiteboardCanvas({
   );
 
   // The board menu's rows, at the point the finger was held.
+  const manyOpen = useBoardChromeStore((s) => s.sheet === "manyStickies");
+  // A list's stickies, all of them in view: a long one is zoomed out to.
+  const addManyStickies = useCallback(
+    (text: string) => {
+      const box = objectActions.addStickies(text);
+      if (!box) return false;
+      if (useCanvasStore.getState().tool === "sticky")
+        resetToolAfterUse(setTool, { tool: "sticky" });
+      const { zoom } = useCanvasStore.getState().camera;
+      const safe = getSafeRect();
+      if (box.w * zoom > safe.w || box.h * zoom > safe.h) boardView.fitRect(box, 0.05, zoom);
+      return true;
+    },
+    [objectActions, setTool, getSafeRect, boardView]
+  );
   const boardMenuActions = useMemo<BoardMenuActions>(() => {
     const at = boardMenu;
     const world = at?.world ?? { x: 0, y: 0 };
@@ -2850,9 +3357,7 @@ export function WhiteboardCanvas({
       addText: () => addObjectAt(world.x, world.y, "text"),
       comment: () => {
         if (readOnly && !canComment) return;
-        const threadId = wbId("wbc");
-        upsertCommentThread({ id: threadId, boardId, x: world.x, y: world.y, comments: [] });
-        setActiveCommentThreadId(threadId);
+        startThread(world);
       },
       say: () => {
         if (!at) return;
@@ -2871,9 +3376,7 @@ export function WhiteboardCanvas({
     addObjectAt,
     readOnly,
     canComment,
-    upsertCommentThread,
-    setActiveCommentThreadId,
-    boardId,
+    startThread,
     publish,
     boardView,
   ]);
@@ -2948,7 +3451,9 @@ export function WhiteboardCanvas({
       ? "grab"
       : tool === "select"
         ? "default"
-        : "crosshair";
+        : tool === "eraser" && !readOnly
+          ? ERASER_CURSOR
+          : "crosshair";
 
   return (
     // role="application": the board owns its keyboard model (Tab cycles
@@ -3040,10 +3545,12 @@ export function WhiteboardCanvas({
         visibleObjects={visibleObjects}
         selection={selection}
         selectionSet={selectionSet}
-        pendingConnectorFromId={pendingConnectorFromId}
-        previewCursor={previewCursor}
+        // The band stays while what it goes to is picked.
+        pendingConnectorFromId={connectorDrop?.fromId ?? pendingConnectorFromId}
+        previewCursor={connectorDrop ? connectorDropCursor(connectorDrop) : previewCursor}
         viewportWorld={viewportWorld}
         drawing={drawing}
+        stickingTo={stickingTo}
         editingObjectId={editingObjectId}
         tagFilter={tagFilter}
         tagFilterSet={tagFilterSet}
@@ -3057,8 +3564,9 @@ export function WhiteboardCanvas({
         onObjectPointerDown={onObjectPointerDown}
         onObjectDoubleClick={onObjectDoubleClick}
         onCommitObjectEdit={worldCallbacks.commitObjectEdit}
-        onObjectMutate={onObjectMutate}
+        onObjectMutate={worldCallbacks.onObjectMutate}
         onObjectUse={onWidgetUse}
+        onStamp={readOnly ? undefined : onStamp}
         onKanbanAddCard={worldCallbacks.onKanbanAddCard}
         onMindMapStructural={worldCallbacks.onMindMapStructural}
         onStickyNext={worldCallbacks.onStickyNext}
@@ -3080,25 +3588,58 @@ export function WhiteboardCanvas({
           Resize handles now render for multi-select too (Phase 24);
           dragging a corner scales every selected object proportionally
           to the union bbox change. */}
-      {selectionBbox && tool === "select" && !editChromeAside && (
-        <SelectionHandles
-          bbox={selectionBbox}
+      {/* Not round a text box being typed in: it grows past its saved
+          height until the edit ends (TextObject), so the handles would
+          cut across its words. The editor has an outline of its own. */}
+      {lineSelected &&
+        !lineSelected.locked &&
+        !readOnly &&
+        tool === "select" &&
+        !editChromeAside && (
+          <LineEndHandles
+            line={lineSelected}
+            camera={camera}
+            isCoarse={inputClass.isCoarse}
+            onEndPointerDown={onLineEndPress}
+            onEndMoveBy={onLineEndMoveBy}
+          />
+        )}
+      {bendable?.bendAxis && onlySelected && !readOnly && tool === "select" && !editChromeAside && (
+        <ConnectorBendHandle
+          at={bendable.middle}
           camera={camera}
-          showResizeHandles={selection.length >= 1}
-          handles={shownHandles}
-          knobUnder={knobUnder}
-          onHandlePointerDown={onHandlePress}
-          onRotateStart={onRotatePress}
-          onRotateByDelta={onRotateByDelta}
-          currentRotationDeg={
-            selection.length === 1 ? (objectsById.get(selection[0])?.rotation ?? 0) : 0
-          }
           isCoarse={inputClass.isCoarse}
+          cursor={bendCursor(bendable.bendAxis)}
+          onPointerDown={onBendPointerDown}
+          onMoveBy={onBendMoveBy}
+          onDoubleClick={() => onObjectDoubleClick(onlySelected.id)}
         />
       )}
-      {showQuickAdd && selectionBbox && (
+      {selectionBbox &&
+        boxSelected &&
+        tool === "select" &&
+        !editChromeAside &&
+        !cropping &&
+        !typingInTextBox && (
+          <SelectionHandles
+            bbox={selectionBbox}
+            camera={camera}
+            showResizeHandles={selection.length >= 1}
+            handles={shownHandles}
+            knobUnder={knobUnder}
+            turned={onlySelected?.rotation ?? 0}
+            onHandlePointerDown={onHandlePress}
+            onRotateStart={onRotatePress}
+            onRotateByDelta={onRotateByDelta}
+            currentRotationDeg={
+              selection.length === 1 ? (objectsById.get(selection[0])?.rotation ?? 0) : 0
+            }
+            isCoarse={inputClass.isCoarse}
+          />
+        )}
+      {showQuickAdd && besideBbox && (
         <StickyQuickAdd
-          box={screenBox(selectionBbox, camera)}
+          box={screenBox(besideBbox, camera)}
           coarse={inputClass.isCoarse}
           knobUnder={knobUnder}
           // The property bar, where it has come down under the note (a
@@ -3107,59 +3648,62 @@ export function WhiteboardCanvas({
             compactBoard
               ? null
               : propertyBarSpan(
-                  selectionBbox,
+                  besideBbox,
                   camera,
                   size.h,
                   inputClass.isCoarse,
-                  chromeInsets.top
+                  chromeInsets.top,
+                  barAvoid
                 )
           }
+          adds={quickAddFrom?.type === "sticky" ? "sticky" : "connected shape"}
+          names={topicPlusNames}
           onAdd={onQuickAdd}
+          onPull={inputClass.isCoarse || topicPluses ? undefined : onQuickAddPull}
+        />
+      )}
+      {showEdgeAdd && edgeAddTo && (
+        <TableEdgeAdd
+          box={screenBox(edgeAddTo, camera)}
+          barBelow={
+            compactBoard
+              ? null
+              : propertyBarSpan(edgeAddTo, camera, size.h, inputClass.isCoarse, chromeInsets.top)
+          }
+          onAddRow={addRowAtEdge}
+          onAddColumn={addColumnAtEdge}
+        />
+      )}
+      {dotsOn && (
+        <ConnectionDots
+          viewportRef={viewportRef}
+          camera={camera}
+          objectsById={objectsById}
+          canPull={canPullFrom}
+          onPull={onPullDot}
+        />
+      )}
+      {connectorDrop && (
+        <ConnectorDropMenu
+          source={objectsById.get(connectorDrop.fromId)}
+          at={connectorDrop}
+          onPick={(kind) => {
+            setConnectorDrop(null);
+            connected.place(connectorDrop.fromId, connectorDrop.side, connectorDrop.world, kind);
+            // An arrow has no words to type: the board keeps the keys.
+            if (kind === "arrow") viewportRef.current?.focus({ preventScroll: true });
+          }}
+          onClose={() => {
+            setConnectorDrop(null);
+            viewportRef.current?.focus({ preventScroll: true });
+          }}
         />
       )}
 
-      {/* Floating align toolbar — an editor's, visible only when 2+
-          objects are selected, the select tool is active, and no
-          in-flight gesture would compete with it. It keeps clear of the
-          property bar (shown unless an object is being edited). */}
-      {!readOnly &&
-        selectionBbox &&
-        tool === "select" &&
-        selection.length >= 2 &&
-        !editChromeAside &&
-        !drag &&
-        !resize &&
-        !marquee && (
-          <AlignToolbar
-            selectionBbox={selectionBbox}
-            camera={camera}
-            canDistribute={selection.length >= 3}
-            onAlign={onAlign}
-            onDistribute={onDistribute}
-            onTidyUp={onTidyUp}
-            chromeInsets={chromeInsets}
-            viewportHeight={size.h}
-            viewportWidth={size.w}
-            isCoarse={inputClass.isCoarse}
-            propertyBar={
-              editingObjectId
-                ? null
-                : propertyBarSpan(
-                    selectionBbox,
-                    camera,
-                    size.h,
-                    inputClass.isCoarse,
-                    chromeInsets.top
-                  )
-            }
-          />
-        )}
-
       {/* Property panel — visible whenever any object is selected and
-          no in-flight gesture. Anchored ABOVE the selection bbox;
-          AlignToolbar anchors BELOW so they don't overlap on multi-
-          select. */}
-      {selectionBbox &&
+          no in-flight gesture. Anchored above the selection. With two
+          objects or more an editor's has Align too (align-menu). */}
+      {besideBbox &&
         tool === "select" &&
         selection.length >= 1 &&
         !editChromeAside &&
@@ -3169,13 +3713,15 @@ export function WhiteboardCanvas({
         !editingObjectId && (
           <PropertyPanel
             selection={selectedObjects}
-            selectionBbox={selectionBbox}
+            selectionBbox={besideBbox}
             camera={camera}
             viewportHeight={size.h}
             viewportWidth={size.w}
             onPatch={patchStyles}
             onOpenCardDetail={setCardDetailId}
             onAddKanbanCard={readOnly ? undefined : onKanbanAddCard}
+            cardEdit={readOnly ? undefined : cardEdit}
+            avoid={barAvoid}
             // A viewer's ⋯ has the rows that change nothing (Copy, Zoom to
             // selection, Open link): a finger's only way to them.
             objectActions={menuActions}
@@ -3184,11 +3730,25 @@ export function WhiteboardCanvas({
             liveIds={selectedLiveIds}
             onPickRandomSticky={randomStickies.length >= 2 ? onPickRandomSticky : undefined}
             onReconnect={readOnly ? undefined : reconnectSelected}
+            align={readOnly ? undefined : alignActions}
             isCoarse={inputClass.isCoarse}
             chromeInsets={chromeInsets}
             keepOnCompact={readOnly}
           />
         )}
+
+      {/* While a sticky's or a text's words are typed in: their
+          formatting (a compact board has the edit bar instead). */}
+      {formatting && (
+        <FormatBar
+          viewportRef={viewportRef}
+          object={formatting}
+          camera={camera}
+          size={size}
+          isCoarse={inputClass.isCoarse}
+          chromeInsets={chromeInsets}
+        />
+      )}
 
       {/* The selection's menu: a finger's hold, a mouse's right-click, or
           Shift+F10 (every role, a viewer's rows changing nothing); on a
@@ -3220,6 +3780,7 @@ export function WhiteboardCanvas({
             onPatch={patchStyles}
             onOpenCardDetail={setCardDetailId}
             onAddKanbanCard={onKanbanAddCard}
+            cardEdit={cardEdit}
             lockedIds={selectedLockedIds}
             liveIds={selectedLiveIds}
             actions={objectActions}
@@ -3234,6 +3795,8 @@ export function WhiteboardCanvas({
             onSendTo={sendEnabled ? sendSelection : undefined}
             onPinTimer={facilitating ? pinTimer : undefined}
             onDotVote={facilitating ? openDotVoteSheet : undefined}
+            onComment={commentOnSelected}
+            onExportPng={onExport ? () => exportSelection("png") : undefined}
             // The guest board has no AI insights to open.
             onOpenAi={isGuest ? undefined : toggleAIPanel}
           />
@@ -3250,6 +3813,14 @@ export function WhiteboardCanvas({
           initialRoute={sendTo.route}
           onClose={() => useBoardChromeStore.getState().closeSheet("sendTo")}
           onSent={(route, n) => logActivity("sent", sendActivityLabel(route, n))}
+        />
+      )}
+
+      {/* Many stickies at once, a line each (the Sticky's options). */}
+      {!readOnly && manyOpen && (
+        <ManyStickiesDialog
+          onAdd={addManyStickies}
+          onClose={() => useBoardChromeStore.getState().closeSheet("manyStickies")}
         />
       )}
 
@@ -3294,7 +3865,7 @@ export function WhiteboardCanvas({
         />
       )}
       {/* "?" and the board menus' Keyboard shortcuts (every role). */}
-      <ShortcutsSheet viewportRef={viewportRef} />
+      <ShortcutsSheet />
       <HoldRing at={holdAt} />
       {editBarShown ? (
         <EditAccessoryBar
@@ -3306,7 +3877,20 @@ export function WhiteboardCanvas({
           onPlaced={onEditBarPlaced}
         />
       ) : (
-        <BoardStatusSlot status={boardStatus} onAction={onStatusAction} />
+        !cropping && <BoardStatusSlot status={boardStatus} onAction={onStatusAction} />
+      )}
+      {cropping && (
+        <ImageCropper
+          key={cropping.id}
+          image={cropping}
+          camera={camera}
+          size={size}
+          isCoarse={inputClass.isCoarse}
+          chromeInsets={chromeInsets}
+          onCrop={onCropPicture}
+          onClose={closeCrop}
+          onUnreadable={cropUnreadable}
+        />
       )}
       {/* Holds a touch keyboard up as an editor opens (use-edit-on-touch). */}
       {!readOnly && <KeyboardProxy />}
@@ -3362,8 +3946,21 @@ export function WhiteboardCanvas({
       {/* Presentation mode overlay. */}
       {presentationFrameIndex !== null && (
         <PresentationMode
-          frames={orderedFrames as readonly Extract<WhiteboardObject, { type: "frame" }>[]}
+          frames={orderedFrames}
           index={presentationFrameIndex}
+          slide={
+            orderedFrames[presentationFrameIndex]
+              ? screenBox(orderedFrames[presentationFrameIndex], camera)
+              : undefined
+          }
+          onDrawFrame={
+            readOnly
+              ? undefined
+              : () => {
+                  setPresentationFrameIndex(null);
+                  setTool("frame");
+                }
+          }
           onPrev={() => setPresentationFrameIndex(Math.max(0, presentationFrameIndex - 1))}
           onNext={() =>
             setPresentationFrameIndex(
@@ -3385,19 +3982,20 @@ export function WhiteboardCanvas({
         onOpen={openSessionTimer}
       />
 
-      <PresenceChips
-        hideOnCompact={compactPresence}
-        members={members}
-        selfId={self.id}
-        followUserId={followUserId}
-        setFollowUserId={setFollowUserId}
-        camera={camera}
-        size={size}
-        broadcastFocus={broadcastFocus}
-        selectionBbox={selectionBbox}
-        selection={selection}
-        logActivity={logActivity}
-      />
+      {!pagePresence && (
+        <PresenceChips
+          members={members}
+          selfId={self.id}
+          followUserId={followUserId}
+          setFollowUserId={setFollowUserId}
+          camera={camera}
+          size={size}
+          broadcastFocus={broadcastFocus}
+          selectionBbox={selectionBbox}
+          selection={selection}
+          logActivity={logActivity}
+        />
+      )}
 
       {shownSpotlight && <SpotlightCutout rect={shownSpotlight} camera={camera} size={size} />}
 
@@ -3405,9 +4003,11 @@ export function WhiteboardCanvas({
           (not under the world transform) because the components compute
           their own camera projection. Keeps the projection logic local
           to each overlay. */}
-      {showAIPanel && clusters.length > 0 && <ClusterOverlay clusters={clusters} camera={camera} />}
+      {showAIPanel && clusters.length > 0 && (
+        <ClusterOverlay clusters={clusters} camera={camera} viewW={size.w} />
+      )}
       <CommentPins
-        threads={commentThreads}
+        threads={presentationFrameIndex === null ? pins : NO_THREADS}
         objectsById={objectsById}
         camera={camera}
         activeThreadId={activeCommentThreadId}
@@ -3415,7 +4015,7 @@ export function WhiteboardCanvas({
       />
 
       <CanvasModals
-        showMiniMap={showMiniMap}
+        showMiniMap={showMiniMap && presentationFrameIndex === null}
         objects={objects}
         camera={camera}
         size={size}
@@ -3425,6 +4025,7 @@ export function WhiteboardCanvas({
         // the board's side, not something to show over the slides.
         showAIPanel={showAIPanel && presentationFrameIndex === null}
         aiAutoFocus={aiAutoFocus}
+        aiPrompts={aiPrompts}
         clusters={clusters}
         insights={insights}
         setSelection={setSelection}

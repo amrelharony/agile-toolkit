@@ -61,11 +61,16 @@ import {
   EXAMPLE_FEATURES,
 } from "@/app/(tools)/release-planner/example";
 import {
+  chanceText,
   featureRows,
+  itemsMarkdown,
   movedFeature,
   openStoriesByEpic,
+  planItems,
+  throughputSample,
   validateFeatureDraft,
 } from "@/app/(tools)/release-planner/throughput";
+import { createForecastCache } from "@/lib/sprints/throughput-forecast";
 import { validateItemCount } from "@/app/(tools)/release-planner/validate";
 
 const config = () => useReleasePlannerStore.getState().config;
@@ -295,6 +300,33 @@ describe("items left", () => {
     expect(screen.getByTestId("items-verdict")).toHaveTextContent(
       "By Dec 14, 2026 the team finishes at least 16 items in 85% of runs."
     );
+  });
+
+  it("says when the target is past the weeks the forecast runs", () => {
+    // Audit V3 CALC-07: the first 520 weeks' counts read as the target's.
+    useReleasePlannerStore.setState({
+      config: {
+        ...EMPTY_CONFIG,
+        mode: "items",
+        throughputSource: "typed",
+        throughputInput: "4, 4, 4, 4",
+        startDate: "2026-11-16",
+        targetDate: "2038-12-13",
+      },
+    });
+    renderPlanner();
+    expect(
+      screen.getByText(
+        "630 whole weeks from the start. The forecast stops at 520 weeks: these counts are for the first 520."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("items-verdict")).toHaveTextContent(
+      "The forecast stops at 520 weeks, before Dec 13, 2038: in those weeks the team finishes at least 2080 items in 85% of runs."
+    );
+    const md = screen.getByTestId("export-markdown").textContent ?? "";
+    expect(md).toContain("## How many items by Dec 13, 2038 (630 weeks)");
+    expect(md).toContain("The forecast stops at 520 weeks: these counts are for the first 520.");
+    expect(md).toContain("- Coin flip (P50): at least 2080 items in half the runs");
   });
 
   it("names each percentile the same way in the cards, the feature rows and the export", () => {
@@ -654,6 +686,73 @@ describe("the pure parts", () => {
     ).toBe(2);
   });
 
+  it("never promises items by the target in the export while the cut line leaves them below it (CALC-02)", () => {
+    // 16 items in the 20 weeks to May 25: an 85.35% chance, on the commit line.
+    const plan = planItems(
+      {
+        sample: throughputSample("typed", {
+          finished: { stories: [], cards: [] },
+          typed: "0, 1, 1, 1, 1, 1, 1",
+          today: "2026-01-05",
+        }),
+        itemsSource: "typed",
+        items: 16,
+        features: [{ id: "f1", name: "Release", items: 16, epicMissing: false }],
+        start: { date: "2026-01-05", from: "user" },
+        target: "2026-05-25",
+      },
+      createForecastCache()
+    );
+    const md = itemsMarkdown(plan, new Date(2026, 0, 5));
+    const promised = md.includes("16 items are done by May 25, 2026 in 85% of runs");
+    const committed = Number(/Commit \(P85\): at least (\d+) items/.exec(md)?.[1]) >= 16;
+    const above = /\| 1 \| Release \| 16 \|.*\| Above the line \|/.test(md);
+    expect(md).toMatch(/\| 1 \| Release \| 16 \|.*the line \|/);
+    expect(committed).toBe(promised);
+    expect(above).toBe(promised);
+  });
+
+  it("never shows 85% by the target next to a P85 date after it (CALC-02)", () => {
+    // 8,496 of the 10,000 runs make May 25: 84.96%, which rounded to "85%"
+    // while the P85 date was Jun 1. The chance is rounded down now.
+    useReleasePlannerStore.setState({
+      config: {
+        ...EMPTY_CONFIG,
+        mode: "items",
+        throughputSource: "typed",
+        throughputInput: "0, 1, 1, 1, 1, 1, 1",
+        itemsSource: "typed",
+        itemsCount: 16,
+        startDate: "2026-01-05",
+        targetDate: "2026-05-25",
+      },
+    });
+    renderPlanner();
+    expect(screen.getByTestId("items-verdict")).toHaveTextContent(
+      "16 items are done by Jun 1, 2026 in 85% of runs; the chance by May 25, 2026 is 84%."
+    );
+    expect(screen.getByRole("region", { name: "When will 16 items be done?" })).toHaveTextContent(
+      "By the target84%May 25, 2026"
+    );
+    expect(screen.getByTestId("export-markdown")).toHaveTextContent(
+      "Chance of finishing by May 25, 2026: 84%."
+    );
+  });
+
+  it("shows the chance as a whole percent, rounded down", () => {
+    expect([0, 0.005, 0.29, 0.5, 0.57, 0.849, 0.85, 0.999, 1].map(chanceText)).toEqual([
+      "0%",
+      "0%",
+      "29%",
+      "50%",
+      "57%",
+      "84%",
+      "85%",
+      "99%",
+      "100%",
+    ]);
+  });
+
   it("reads the stored item fields back safely", () => {
     expect(normalizeConfig({ mode: "points", throughputWeeks: 9, itemsCount: 2.5 })).toEqual(
       EMPTY_CONFIG
@@ -687,5 +786,46 @@ describe("the pure parts", () => {
     });
     expect(isEmptyConfig(stored)).toBe(false);
     expect(isEmptyConfig({ ...EMPTY_CONFIG, features: [] })).toBe(true);
+  });
+});
+
+describe("how past forecasts held up", () => {
+  const typeWeeks = (text: string) => {
+    renderPlanner();
+    itemsMode();
+    fireEvent.click(screen.getByRole("radio", { name: "Type them" }));
+    fireEvent.change(screen.getByLabelText("Items finished per week, oldest first"), {
+      target: { value: text },
+    });
+    fireEvent.blur(screen.getByLabelText("Items finished per week, oldest first"));
+  };
+
+  it("checks the forecast against the team's own weeks, and exports the check", async () => {
+    typeWeeks("9 8 10 7 9 8 6 7 5 6 4 5 4 3 4 3");
+    expect(await screen.findByTestId("record-verdict")).toHaveTextContent(
+      /at least the Commit \(P85\) count in 1 of 6 past forecasts.*too hopeful for this team/
+    );
+    const table = screen.getByRole("table", { name: "Items forecast and finished, oldest first" });
+    expect(within(table).getAllByRole("row")).toHaveLength(7);
+    expect(within(table).getByRole("rowheader", { name: "Week 15 to 16" })).toBeInTheDocument();
+    expect(screen.getByTestId("export-markdown").textContent).toMatch(
+      /## How past forecasts held up \(2 weeks ahead\)/
+    );
+    // Further ahead there are too few checks: it says how many weeks are missing.
+    fireEvent.click(
+      within(screen.getByRole("radiogroup", { name: "Weeks ahead" })).getByRole("radio", {
+        name: "4",
+      })
+    );
+    expect(
+      screen.getByText(
+        "Add 8 more weeks of throughput to see whether forecasts 4 weeks ahead hold up."
+      )
+    ).toBeInTheDocument();
+  });
+
+  it("stays away until there is a forecast to check", () => {
+    typeWeeks("5 4 6");
+    expect(screen.queryByText("How past forecasts held up")).not.toBeInTheDocument();
   });
 });

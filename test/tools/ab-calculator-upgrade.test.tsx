@@ -192,6 +192,36 @@ describe("plan", () => {
     expect(screen.getByText(/^3,841 people a version/)).toBeInTheDocument();
   });
 
+  it("asks how the change is counted before the change, in reading and focus order (S10)", () => {
+    const { container } = renderPage();
+    const rate = screen.getByLabelText(/^Current conversion rate/);
+    const countAs = screen.getByRole("radiogroup", { name: "Count the change as" });
+    const change = screen.getByLabelText(/^Smallest change worth finding/);
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(rate, countAs)).toBe(true);
+    expect(follows(countAs, change)).toBe(true);
+    // Tab: the rate, the toggle's one stop (its chosen option), then the change.
+    const tabbable = Array.from(
+      container.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea")
+    ).filter((el) => el.tabIndex >= 0 && !el.hasAttribute("disabled"));
+    const at = tabbable.indexOf(rate);
+    expect(tabbable.slice(at, at + 3)).toEqual([
+      rate,
+      radio("Count the change as", "% of the rate"),
+      change,
+    ]);
+    // No CSS reordering among the fields, so what shows first is what Tab reaches first.
+    const fields = rate.closest(".grid")!;
+    const moved = [fields, ...Array.from(fields.querySelectorAll("[class]"))].filter((el) =>
+      /(^|\s)([\w-]+:)*-?order-/.test(el.getAttribute("class") ?? "")
+    );
+    expect(moved).toEqual([]);
+    // The label still follows the toggle.
+    fireEvent.click(radio("Count the change as", "Points"));
+    expect(screen.getByLabelText(/^Smallest change worth finding \(points\)/)).toBe(change);
+  });
+
   it("says when to pick a bigger effect, and refuses a change past 100%", () => {
     renderPage();
     plan("0.01", "1");
@@ -250,11 +280,51 @@ describe("read the result", () => {
     type("B conversions", "20000");
     expect(screen.getByText("Can't be more than B's visitors.")).toBeInTheDocument();
   });
+
+  it("asks to fix typed counts that don't check out, not to type them (T144)", () => {
+    renderPage();
+    const missing = /Type both versions.? visitors and conversions/;
+    expect(screen.getByText(missing)).toBeInTheDocument();
+    countsOf("1000", "1001", "1000", "120");
+    expect(screen.getByText("Can't be more than A's visitors.")).toBeInTheDocument();
+    expect(screen.queryByText(missing)).toBeNull();
+    expect(screen.getByText("Fix the counts marked above to read the result.")).toBeInTheDocument();
+    // One left blank still asks for it.
+    type("B conversions", "");
+    expect(screen.getByText(missing)).toBeInTheDocument();
+  });
 });
 
 /* ── Save ────────────────────────────────────────────────────────────── */
 
 describe("saving a test", () => {
+  it("marks another page's example metrics and hypotheses as examples in the pickers", () => {
+    const metric = (id: string, name: string): ProductMetric => ({
+      id,
+      name,
+      direction: "increase",
+      readings: [],
+      createdAt: "2026-10-01T09:00:00.000Z",
+      updatedAt: "2026-10-01T09:00:00.000Z",
+    });
+    seed(
+      [],
+      [hyp("h1", { believe: "ours" }), hyp("example-h2", { believe: "theirs" })],
+      [metric("m1", "Sign-ups"), metric("example-pm-paying", "Teams that pay")]
+    );
+    renderPage();
+    const options = (label: string) =>
+      within(screen.getByLabelText(label))
+        .getAllByRole("option")
+        .map((o) => o.textContent);
+    expect(options("Product metric (optional)")).toEqual([
+      "None",
+      "Sign-ups",
+      "Teams that pay (example)",
+    ]);
+    expect(options("Hypothesis it tests (optional)")).toEqual(["None", "ours", "theirs (example)"]);
+  });
+
   it("saves nothing until it has a name and a plan, then saves it with its counts", async () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Save test" }));

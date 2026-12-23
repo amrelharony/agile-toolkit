@@ -92,21 +92,27 @@ export function veGroups(rows: readonly RankedRow[]): VeGroup[] {
   return groups;
 }
 
+/** The quadrant a value and an effort put a row in; null until both are set. */
+export function quadrantAt(at: {
+  value: number | null;
+  effort: number | null;
+}): ValueEffortQuadrant | null {
+  if (at.value === null || at.effort === null) return null;
+  const bucket = VALUE_EFFORT.evaluate({ value: at.value, effort: at.effort }).bucket;
+  return isValueEffortQuadrant(bucket) ? bucket : null;
+}
+
 /** "value 8, effort 3, Quick Wins" or "not placed yet": what a dot says and announces. */
 export function positionText(at: { value: number | null; effort: number | null }): string {
   if (at.value === null && at.effort === null) return "not placed yet";
-  const q =
-    at.value !== null && at.effort !== null
-      ? (VALUE_EFFORT.evaluate({ value: at.value, effort: at.effort })
-          .bucket as ValueEffortQuadrant | null)
-      : null;
+  const q = quadrantAt(at);
   const parts = [`value ${at.value ?? "not set"}`, `effort ${at.effort ?? "not set"}`];
   return q ? `${parts.join(", ")}, ${VE_LABEL[q]}` : parts.join(", ");
 }
 
 /** Value ÷ effort for display ("2.67"), or null while it isn't placed. */
 export function ratioText(r: RankedRow): string | null {
-  return r.result.score === null ? null : VALUE_EFFORT.format(r.result.score);
+  return r.result.score === null ? null : VALUE_EFFORT.format(r.result.score, r.extraPlaces);
 }
 
 /**

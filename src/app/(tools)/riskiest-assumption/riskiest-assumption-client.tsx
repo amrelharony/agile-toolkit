@@ -395,6 +395,7 @@ export function RiskiestAssumptionClient() {
       title="Riskiest Assumption Canvas"
       description="List the assumptions behind your bet, rate each on risk and evidence, and test the riskiest, least-proven one first."
       category="Workshops & Facilitation"
+      nextStep={{ preview: hasExampleItems(list) }}
     >
       <div ref={exportRef} className="space-y-6">
         {hasExampleItems(list) && <ExampleNotice onClear={clearExample} />}
@@ -440,7 +441,11 @@ export function RiskiestAssumptionClient() {
                 variant="compact"
                 label="Untested + risky"
                 value={view.untestedRisky}
-                hint="risk 4 or 5, no test yet"
+                hint={
+                  view.awaitingPlan > 0
+                    ? `risk 4 or 5, no test yet; ${view.awaitingPlan} awaiting a test plan`
+                    : "risk 4 or 5, no test yet"
+                }
                 tone={view.untestedRisky > 0 ? "danger" : "default"}
               />
               <StatCard

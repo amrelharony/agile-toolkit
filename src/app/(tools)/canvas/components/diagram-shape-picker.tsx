@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Search } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import { useCanvasStore } from "../use-canvas-store";
-import { DIAGRAM_SHAPE_KINDS } from "./objects/diagram-shape";
 import { BOARD_Z } from "../lib/layers";
+import { findShapes, type MoreShape } from "../lib/more-shapes";
+import { ShapeIcon } from "./shape-icon";
 
 /** Viewport gap the picker keeps when it has to move up. */
 const EDGE_GAP = 8;
@@ -18,15 +21,25 @@ export function clampMenuTop(anchorTop: number, menuHeight: number, viewportHeig
   return Math.max(EDGE_GAP, Math.min(anchorTop, viewportHeight - menuHeight - EDGE_GAP));
 }
 
+/** A shape's picture: its own outline, or a diagram shape's icon in its colour. */
+export function MoreShapeIcon({ shape, className }: { shape: MoreShape; className?: string }) {
+  if (shape.kind) return <ShapeIcon kind={shape.kind} className={className} />;
+  const Icon = shape.icon;
+  return Icon ? (
+    <Icon className={className} style={{ color: shape.tint }} aria-hidden="true" />
+  ) : null;
+}
+
 /**
- * Popover palette that appears beside the toolbar when the user
- * clicks the Diagram tool. Picks the shape kind, then the next
- * click on the canvas creates that kind (via the standard
- * `tool="diagramShape"` + `pickedDiagramShape` flow).
+ * "More shapes", beside the toolbar: the plain shapes with no tool of
+ * their own and the diagram shapes (lib/more-shapes), with a search. A
+ * pick arms the tool (`tool="diagramShape"` with `pickedDiagramShape`);
+ * the next click on the board places it.
  *
- * Closes on outside-click + Escape, so it gets out of the way as
- * soon as the user starts placing. Sized to fit on a 1366×768 dock
- * without clipping the toolbar above.
+ * Focus starts on the shape picked last, and typing anywhere in the
+ * picker goes to the search. Closes on an outside press and Escape, so it
+ * gets out of the way as soon as the user starts placing. Sized to fit on
+ * a 1366×768 screen.
  */
 export function DiagramShapePicker({
   anchorRect,
@@ -36,9 +49,19 @@ export function DiagramShapePicker({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
   const setTool = useCanvasStore((s) => s.setTool);
   const setPickedDiagramShape = useCanvasStore((s) => s.setPickedDiagramShape);
   const picked = useCanvasStore((s) => s.pickedDiagramShape);
+  const [query, setQuery] = useState("");
+  const groups = useMemo(() => findShapes(query), [query]);
+  const pick = (shape: MoreShape) => {
+    setPickedDiagramShape(shape.pick);
+    // The next click on the board places it; close, so the picker isn't
+    // over the board.
+    setTool("diagramShape");
+    onClose();
+  };
 
   // Outside-click closes. Pointer-down (not click) so the picker
   // also dismisses when the user starts dragging on the canvas.
@@ -55,8 +78,14 @@ export function DiagramShapePicker({
   // Esc closes, marked handled so the board's own Escape (clear the
   // selection) stands down. On document, not window: document's
   // listeners run before window's, where the board's shortcuts listen.
+  // Typing goes to the search from any shape (Space still presses it).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const typed = e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (typed && e.target instanceof HTMLButtonElement && ref.current?.contains(e.target)) {
+        searchRef.current?.focus();
+        return;
+      }
       if (e.key !== "Escape" || escapeTakenAbove(e)) return;
       claimPanelEscape(e);
       onClose();
@@ -69,94 +98,87 @@ export function DiagramShapePicker({
   // a known target): float at top-left of the canvas region.
   const left = anchorRect ? anchorRect.right + 8 : 60;
   const anchorTop = anchorRect ? anchorRect.top : 80;
-  // On a phone the Diagrams button is the rail's last item, near the
-  // bottom of the screen, so the menu moves up until it fits.
+  // On a phone the button is the rail's last item, near the bottom of the
+  // screen, so the picker moves up until it fits.
   const [top, setTop] = useState(anchorTop);
   useLayoutEffect(() => {
-    const height = ref.current?.getBoundingClientRect().height ?? 0;
-    setTop(clampMenuTop(anchorTop, height, window.innerHeight));
+    const el = ref.current;
+    if (!el) return;
+    setTop(clampMenuTop(anchorTop, el.getBoundingClientRect().height, window.innerHeight));
   }, [anchorTop]);
 
-  // The menu takes focus when it opens (on the picked shape, else the
-  // first), so the keyboard reaches the shapes wherever the menu sits in
-  // the DOM.
+  // Focus goes to the picked shape (or the first) as it opens.
   const pickedRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    const start = pickedRef.current ?? ref.current?.querySelector<HTMLElement>('[role="menuitem"]');
-    start?.focus({ preventScroll: true });
+    const first = ref.current?.querySelector<HTMLButtonElement>("button");
+    (pickedRef.current ?? first)?.focus({ preventScroll: true });
   }, []);
-
-  const entries = Object.entries(DIAGRAM_SHAPE_KINDS);
 
   return (
     <div
       ref={ref}
+      role="dialog"
+      aria-label="More shapes"
       data-canvas-export-ignore="true"
-      role="menu"
-      aria-label="Diagram shape picker"
-      style={{
-        position: "fixed",
-        left,
-        top,
-        zIndex: BOARD_Z.diagramPicker,
-        background: "rgba(11,15,23,0.98)",
-        border: "1px solid #475569",
-        borderRadius: 8,
-        padding: 6,
-        boxShadow: "0 8px 24px rgba(0,0,0,0.5)",
-        display: "grid",
-        gridTemplateColumns: "repeat(4, 56px)",
-        gap: 4,
-        maxWidth: "calc(100vw - 1.5rem)",
-        maxHeight: "calc(100dvh - 6rem)",
-        overflowY: "auto",
-        overscrollBehavior: "contain",
-      }}
+      className="fixed w-[19rem] max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-surface p-2 text-text shadow-lg"
+      style={{ left, top, maxHeight: "calc(100dvh - 6rem)", zIndex: BOARD_Z.diagramPicker }}
     >
-      {entries.map(([kind, def]) => {
-        const Icon = def.icon;
-        const isPicked = kind === picked;
-        return (
-          <button
-            key={kind}
-            ref={isPicked ? pickedRef : undefined}
-            type="button"
-            role="menuitem"
-            title={def.label}
-            aria-label={def.label}
-            onClick={() => {
-              setPickedDiagramShape(kind);
-              // Switching to the diagram tool means the next canvas
-              // click drops the shape; close the picker so it
-              // doesn't sit over the canvas.
-              setTool("diagramShape");
-              onClose();
-            }}
-            style={{
-              width: 56,
-              height: 56,
-              borderRadius: 6,
-              background: isPicked
-                ? "color-mix(in srgb, var(--accent) 18%, transparent)"
-                : "transparent",
-              border: isPicked ? "1px solid var(--accent)" : "1px solid transparent",
-              color: def.tint,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 2,
-              cursor: "pointer",
-              fontFamily: "ui-sans-serif, system-ui, sans-serif",
-              fontSize: 9,
-              padding: 4,
-            }}
-          >
-            <Icon width={20} height={20} aria-hidden="true" />
-            <span style={{ color: "#cbd5e1", fontWeight: 500 }}>{def.label}</span>
-          </button>
-        );
-      })}
+      <label className="mb-2 flex h-9 items-center gap-2 rounded-md border border-border bg-surface-deep px-2 focus-within:ring-2 focus-within:ring-accent">
+        <Search className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
+        <input
+          ref={searchRef}
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter takes the first shape found.
+            if (e.key === "Enter" && query.trim() && groups[0]) {
+              e.preventDefault();
+              pick(groups[0].items[0]);
+            }
+          }}
+          placeholder="Search shapes"
+          aria-label="Search shapes"
+          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-sub [&::-webkit-search-cancel-button]:hidden"
+        />
+      </label>
+      {groups.map((g) => (
+        <div key={g.id} role="group" aria-label={g.label} className="mb-1 last:mb-0">
+          <div aria-hidden="true" className="px-1 pb-1 text-xs text-sub">
+            {g.label}
+          </div>
+          <div className="grid grid-cols-4 gap-1">
+            {g.items.map((shape) => {
+              const on = shape.pick === picked;
+              return (
+                <button
+                  key={shape.pick}
+                  ref={on ? pickedRef : undefined}
+                  type="button"
+                  title={shape.label}
+                  aria-label={shape.label}
+                  aria-pressed={on}
+                  onClick={() => pick(shape)}
+                  className={cn(
+                    "flex h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-md border px-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
+                    on
+                      ? "border-accent bg-accent/20 text-accent"
+                      : "border-transparent text-text hover:bg-surface-deep"
+                  )}
+                >
+                  <MoreShapeIcon shape={shape} className="h-5 w-5 shrink-0" />
+                  <span className="line-clamp-2 w-full text-center text-xs leading-tight text-sub">
+                    {shape.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+      <p role="status" className={groups.length > 0 ? "sr-only" : "px-1 py-2 text-sm text-sub"}>
+        {groups.length === 0 ? "No shape by that name." : ""}
+      </p>
     </div>
   );
 }

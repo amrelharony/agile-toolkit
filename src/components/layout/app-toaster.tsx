@@ -22,8 +22,7 @@ const SIDES = {
 };
 
 /**
- * Over a compact board's bottom row (its thumb dock, utility pill and
- * status slot): the board publishes the row's height from the screen's
+ * Over a compact board's bottom row (its thumb dock and status slot): the board publishes the row's height from the screen's
  * bottom, home indicator included, as `--board-chrome-bottom` while it's
  * up (canvas hooks/use-board-bottom-row). Unset, this is just 8 px, so
  * each offset below keeps its own floor.

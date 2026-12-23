@@ -65,7 +65,7 @@ export function toMarkdown(rows: readonly RankedRow[], now: Date = new Date()): 
       lines.push(
         `| ${r.rank ?? "—"} | ${cell(r.row.title)} | ${money(r.values.perWeekUsd)} | ${weeks(
           r.values.durationWeeks
-        )} | ${r.result.score === null ? "Not scored" : COST_OF_DELAY.format(r.result.score)} | ${cell(note)} |`
+        )} | ${r.result.score === null ? "Not scored" : COST_OF_DELAY.format(r.result.score, r.extraPlaces)} | ${cell(note)} |`
       );
     }
     lines.push("");

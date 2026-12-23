@@ -320,6 +320,9 @@ describe("an experiment tested as a hypothesis", () => {
       willDo: "Email five leads a digest",
       experiment: "Two weeks",
       toLearn: "Status is rebuilt by hand",
+      // The outcome it serves goes along as context; the success metric is still the team's call.
+      description: "Outcome: Blockers seen sooner.",
+      successMetric: "",
       raisedAt: TODAY,
       sourceRef: { tool: "opportunity-tree", id: "e1", doc: OPPORTUNITY_TREE_ID },
     });
@@ -381,6 +384,7 @@ describe("an experiment tested as a hypothesis", () => {
       willDo: "Email five leads a digest",
       experiment: "Two weeks",
       toLearn: "Status is rebuilt by hand",
+      description: "Outcome: Blockers seen sooner.",
       sourceRef: { tool: "opportunity-tree", id: "e1", doc: OPPORTUNITY_TREE_ID },
     });
     renderPage();
@@ -428,6 +432,32 @@ describe("first run, example and export", () => {
         n.id
       ).toBe(true);
     }
+  });
+
+  it("the example's experiment measures what its outcome measures, and its test carries the outcome", () => {
+    const list = buildExample();
+    const digest = list.find((n) => n.text.startsWith("Email a hand-made digest"))!;
+    // It asked whether leads acted on the email; the outcome is how long cards stay blocked.
+    expect(digest.description).toMatch(/stay blocked/);
+    expect(digest.description).not.toMatch(/acted on it/);
+    // Its hand-off, as from the team's own copy of the tree (examples are never sent).
+    const own = list.map((n) => ({
+      ...n,
+      id: n.id.replace(/^example-/, "own-"),
+      parentId: n.parentId?.replace(/^example-/, "own-") ?? null,
+    }));
+    seed(own);
+    renderPage();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Test as a hypothesis: Email a hand-made digest to five leads for two weeks",
+      })
+    );
+    expect(hypotheses()[0]).toMatchObject({
+      experiment: digest.description,
+      description:
+        "Outcome: Teams spot blocked work within a day. Measured as the median days a card stays blocked.",
+    });
   });
 
   it("exports nested Markdown with the target, evidence, source and test states", () => {

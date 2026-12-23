@@ -7,11 +7,12 @@
 
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import type { Velocity } from "@/lib/sprints/metrics";
-import { effectiveScope, type ResolvedScope } from "./scope-source";
+import type { ResolvedScope } from "./scope-source";
 import type { VelocitySource } from "./velocity-source";
 import {
   chanceWithin,
   deliverableIn,
+  effectiveScope,
   finishDate,
   simulateRelease,
   sprintsUntil,

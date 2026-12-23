@@ -153,6 +153,28 @@ export function formatPoints(n: number): string {
   return Number.isInteger(r) ? String(r) : r.toFixed(1);
 }
 
+/**
+ * How the check gets its answer, with the numbers typed: "Expected = (best +
+ * 4 × likely + worst) ÷ 6 = (2 + 4 × 5 + 13) ÷ 6. The range is a sixth of
+ * the gap …: (13 − 2) ÷ 6 = 1.8." With `roundsUp` (a card shown that fits),
+ * it adds that the card is the next one up, not the nearest.
+ */
+export function threePointWorking(
+  { optimistic: o, likely: m, pessimistic: p }: ThreePointInput,
+  roundsUp: boolean
+): string {
+  const [best, likely, worst] = [o, m, p].map(formatPoints);
+  return [
+    `Expected = (best + 4 × likely + worst) ÷ 6 = (${best} + 4 × ${likely} + ${worst}) ÷ 6.`,
+    `The range is a sixth of the gap between best and worst, either side: (${worst} − ${best}) ÷ 6 = ${formatPoints((p - o) / 6)}.`,
+    roundsUp
+      ? "The card is the smallest on the scale at or above the expected size, so it rounds up."
+      : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export type ThreePointField = keyof ThreePointInput;
 
 /** The three cases as typed (number inputs, or picked cards). */

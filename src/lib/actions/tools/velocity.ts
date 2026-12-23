@@ -17,7 +17,7 @@
  * (every finished sprint), `rollingAverage` (last 3), `trend` (Mann-Kendall),
  * `predictability` (a CV-based CONSISTENCY score, not the page's say/do),
  * `commitmentReliability` (% that met or beat the commitment, pass/fail) and
- * `forecastNext` (Holt). Callers may pass an explicit `velocities` array to
+ * `forecastNext` (lib/analytics/next-value). Callers may pass an explicit `velocities` array to
  * compute ad-hoc (a what-if) without reading the workspace; it carries no
  * commitment or capacity, so those come back null.
  */
@@ -26,7 +26,7 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities } from "../server-store";
-import { forecastBayesianHolt } from "@/lib/analytics/forecasting-bayesian";
+import { nextValue } from "@/lib/analytics/next-value";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import {
   DEFAULT_PREDICTABILITY_WINDOW,
@@ -101,10 +101,12 @@ function computeMetrics(velocities: number[], committed: number[] | null) {
   // Coefficient-of-variation based, clamped to [0, 100].
   const consistency = Math.max(0, Math.min(100, Math.round((1 - cv) * 100)));
   const mk = mannKendall(velocities); // needs ≥5 points, else trend "none"
-  const fc = forecastBayesianHolt(velocities, 1);
-  const forecastNext = fc.length
-    ? { yHat: round1(fc[0].yHat), lower80: round1(fc[0].lower80), upper80: round1(fc[0].upper80) }
-    : null;
+  // No range, no forecast: that takes three sprints.
+  const fc = nextValue(velocities);
+  const forecastNext =
+    fc && fc.low80 !== null && fc.high80 !== null
+      ? { yHat: round1(fc.value), lower80: round1(fc.low80), upper80: round1(fc.high80) }
+      : null;
   return {
     count: n,
     average: round1(average),
@@ -216,7 +218,7 @@ registry.register({
   name: "compute",
   category: "read",
   description:
-    "Velocity as the Velocity page shows it, from the workspace's finished sprints (status completed with pointsCompleted), oldest first by END date — or from an explicit `velocities` array. Params: {velocities?: number[]}. Returns the page's numbers: velocity {average (mean completed points of the last 3 finished sprints by end date; null with none), count, window: 3, sprintIds}; sayDo {perSprint: {sprintId, name, committed, completed, pct, grade: met (90–110%) | close (70–90%) | missed (<70%) | over (>110%)}[], met, close, missed, over, considered, metPct, meanPct, window: 6} over the latest 6 pointed sprints (null for an explicit array); perPersonDay {average (Σ points ÷ Σ available person-days over the last 3 finished sprints that have their own capacity plan, 2 dp; null with none), count, perSprint: {sprintId, points, personDays, perDay}[]} (null for an explicit array). Also the older fields: count, average (every finished sprint), rollingAverage (last 3), trend (up/down/none, Mann-Kendall), trendSignificant, predictability (0-100 velocity CONSISTENCY, coefficient-of-variation based — not the page's say/do), commitmentReliability (0-100, % that met or beat the commitment, pass/fail; null for an explicit array), forecastNext {yHat, lower80, upper80} | null, velocities. Quote averages from 3 sprints, spread from 5, a forecast from 4 and a trend from 6 (MIN_SAMPLE). Read only.",
+    "Velocity as the Velocity page shows it, from the workspace's finished sprints (status completed with pointsCompleted), oldest first by END date — or from an explicit `velocities` array. Params: {velocities?: number[]}. Returns the page's numbers: velocity {average (mean completed points of the last 3 finished sprints by end date; null with none), count, window: 3, sprintIds}; sayDo {perSprint: {sprintId, name, committed, completed, pct, grade: met (90–110%) | close (70–90%) | missed (<70%) | over (>110%)}[], met, close, missed, over, considered, metPct, meanPct, window: 6} over the latest 6 pointed sprints (null for an explicit array); perPersonDay {average (Σ points ÷ Σ available person-days over the last 3 finished sprints that have their own capacity plan, 2 dp; null with none), count, perSprint: {sprintId, points, personDays, perDay}[]} (null for an explicit array). Also the older fields: count, average (every finished sprint), rollingAverage (last 3), trend (up/down/none, Mann-Kendall), trendSignificant, predictability (0-100 velocity CONSISTENCY, coefficient-of-variation based — not the page's say/do), commitmentReliability (0-100, % that met or beat the commitment, pass/fail; null for an explicit array), forecastNext {yHat (mean of the last 6 at most), lower80, upper80 (80% prediction interval)} | null under 3 sprints, velocities. Quote averages from 3 sprints, spread from 5, a forecast from 4 and a trend from 6 (MIN_SAMPLE). Read only.",
   paramsSchema,
   handler: async (params) => {
     if (params.velocities) {

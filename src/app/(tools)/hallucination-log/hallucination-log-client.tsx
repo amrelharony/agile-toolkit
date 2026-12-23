@@ -3,11 +3,13 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
-import { AlertOctagon, Plus, Trash2, CheckCircle2, Beaker } from "lucide-react";
+import { AlertOctagon, Plus, Trash2, CheckCircle2, Beaker, RotateCcw } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,6 +30,9 @@ import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { toast } from "@/lib/utils/toast";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
 import { themed, tint } from "@/lib/utils/theme-color";
+import { formatDate } from "@/lib/utils/formatters";
+import { cutText } from "@/lib/utils/cut-text";
+import { ResolveDialog, resolveActionId } from "./resolve-dialog";
 
 // Lazy-load — keeps the adapter chunks async for users who only paste
 // in hallucinations they spotted in production.
@@ -40,9 +45,7 @@ const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
 
 // Recharts loads with each chart, not the page. The fixed-height boxes
 // around them reserve the space while the chunk loads.
-const chartPlaceholder = () => (
-  <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-);
+const chartPlaceholder = () => <ChartSketch />;
 const SeverityCountsChart = dynamic(() => import("./charts").then((m) => m.SeverityCountsChart), {
   ssr: false,
   loading: chartPlaceholder,
@@ -134,10 +137,21 @@ export function HallucinationLogClient() {
     setRootCause("");
   }
 
-  function resolve(id: string) {
-    const item = list.find((x) => x.id === id);
+  // The incident whose resolve dialog is open.
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const resolving = resolvingId ? (list.find((x) => x.id === resolvingId) ?? null) : null;
+
+  /** The incident as stored now, not as this render saw it. */
+  const stored = (id: string) =>
+    (useWorkspaceStore.getState().hallucinations ?? []).find((x) => x.id === id);
+
+  // Closing takes a note (the resolve dialog), like the agent's
+  // mark_resolved, which requires fixApplied: a bare timestamp said
+  // nothing about what fixed it.
+  function resolve(id: string, fixApplied: string) {
+    const item = stored(id);
     if (!item) return;
-    const next: Hallucination = { ...item, resolvedAt: new Date().toISOString() };
+    const next: Hallucination = { ...item, fixApplied, resolvedAt: new Date().toISOString() };
     upsert(next);
     log(HALLUCINATION_ACTIONS.HALLUCINATION_RESOLVED, { id });
     emitSignal({
@@ -146,6 +160,19 @@ export function HallucinationLogClient() {
       toolId: "hallucination-log",
       payload: next,
     });
+  }
+
+  /** Back to open. The earlier fixApplied stays, shown as the earlier resolution. */
+  function reopen(id: string) {
+    const item = stored(id);
+    if (!item?.resolvedAt) return;
+    const { resolvedAt: _resolvedAt, ...rest } = item;
+    void _resolvedAt;
+    upsert(rest);
+    log(HALLUCINATION_ACTIONS.HALLUCINATION_REOPENED, { id });
+    // Reopen unmounts with the click; focus goes to the check icon that
+    // takes its place (same id) rather than falling to the page.
+    requestAnimationFrame(() => document.getElementById(resolveActionId(id))?.focus());
   }
 
   function remove(id: string) {
@@ -214,6 +241,7 @@ export function HallucinationLogClient() {
       "Actual",
       "Expected",
       "Resolved",
+      "Fix applied",
     ],
     rows: list.map((x) => [
       x.loggedAt.slice(0, 10),
@@ -224,6 +252,7 @@ export function HallucinationLogClient() {
       x.actual,
       x.expected ?? "",
       x.resolvedAt ?? "",
+      x.fixApplied ?? "",
     ]),
   };
 
@@ -246,130 +275,135 @@ export function HallucinationLogClient() {
         </div>
 
         <SectionCard title="Log new hallucination" icon={Plus}>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Feature (optional)"
-              aria-label="Feature (optional)"
-              value={feature}
-              onChange={(e) => setFeature(e.target.value)}
-            />
-            <Select
-              value={severity}
-              onValueChange={(v) => setSeverity(v as Hallucination["severity"])}
-            >
-              <SelectTrigger aria-label="Severity">
-                <SelectValue placeholder="Severity" />
-              </SelectTrigger>
-              <SelectContent>
-                {SEVERITIES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {s}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={rootCause || "unknown"}
-              onValueChange={(v) =>
-                setRootCause(v === "unknown" ? "" : (v as NonNullable<Hallucination["rootCause"]>))
-              }
-            >
-              <SelectTrigger aria-label="Root cause">
-                <SelectValue placeholder="Root cause" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="unknown">Unknown</SelectItem>
-                {CAUSES.map((c) => (
-                  <SelectItem key={c} value={c}>
-                    {c}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <Textarea
-            placeholder="Input (what was sent to the model)"
-            aria-label="Input (what was sent to the model)"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            className="mt-2"
-            rows={2}
-          />
-          {/* Reproduce strip — sits between Input and Actual so the user
-              can run the input through their BYOK provider and have the
-              streamed output autofill the Actual field below. */}
-          <div className="mt-2 flex items-center gap-2 flex-wrap">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setReproduceOpen((v) => !v)}
-              disabled={!llm.isReady || input.trim().length === 0}
-              title={
-                !llm.isReady
-                  ? "Configure an AI provider in settings to reproduce hallucinations"
-                  : input.trim().length === 0
-                    ? "Type the Input above first"
-                    : reproduceOpen
-                      ? "Hide reproduce panel"
-                      : "Run the input through your BYOK provider and auto-fill Actual"
-              }
-              aria-expanded={reproduceOpen}
-              className="gap-1"
-            >
-              <Beaker className="w-3.5 h-3.5" aria-hidden="true" />
-              {reproduceOpen ? "Hide reproduce" : "Reproduce with BYOK"}
-            </Button>
-            {!llm.isReady && (
-              <button
-                type="button"
-                onClick={llm.openSettings}
-                className="text-xs text-sub hover:text-accent underline"
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <Input
+                placeholder="Feature (optional)"
+                aria-label="Feature (optional)"
+                value={feature}
+                onChange={(e) => setFeature(e.target.value)}
+              />
+              <Select
+                value={severity}
+                onValueChange={(v) => setSeverity(v as Hallucination["severity"])}
               >
-                AI settings →
-              </button>
-            )}
-            {llm.isReady && (
-              <span className="text-xs text-sub">
-                Will autofill &ldquo;Actual&rdquo; with the streamed output.
-              </span>
-            )}
-          </div>
-          {reproduceOpen && llm.isReady && input.trim().length > 0 && (
-            <AiRunPanel
-              prompt={input}
-              toolName="Hallucination reproduce"
-              onResult={handleReproduceResult}
+                <SelectTrigger aria-label="Severity">
+                  <SelectValue placeholder="Severity" />
+                </SelectTrigger>
+                <SelectContent>
+                  {SEVERITIES.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Select
+                value={rootCause || "unknown"}
+                onValueChange={(v) =>
+                  setRootCause(
+                    v === "unknown" ? "" : (v as NonNullable<Hallucination["rootCause"]>)
+                  )
+                }
+              >
+                <SelectTrigger aria-label="Root cause">
+                  <SelectValue placeholder="Root cause" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="unknown">Unknown</SelectItem>
+                  {CAUSES.map((c) => (
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <Textarea
+              placeholder="Input (what was sent to the model)"
+              aria-label="Input (what was sent to the model)"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              className="mt-2"
+              rows={2}
             />
-          )}
-          <Textarea
-            placeholder="Actual response (the bad output)"
-            aria-label="Actual response (the bad output)"
-            value={actual}
-            onChange={(e) => setActual(e.target.value)}
-            className="mt-2"
-            rows={2}
-          />
-          <Textarea
-            placeholder="Expected (optional — what should have happened)"
-            aria-label="Expected (optional)"
-            value={expected}
-            onChange={(e) => setExpected(e.target.value)}
-            className="mt-2"
-            rows={2}
-          />
-          {/* BUG-T3-hallucination-log-2: privacy disclosure. The Input
-              and Actual fields end up in localStorage and (for the owner)
-              in Supabase. Customer prompts pasted here become durable PII
-              unless the user knows that. */}
-          <p className="text-xs text-sub mt-2 italic">
-            Logged in this browser{isOwner ? " and synced to your cloud workspace" : ""}.
-            Don&rsquo;t paste customer-identifiable prompts or responses — redact PII first.
-          </p>
-          <Button onClick={add} className="mt-3 gap-1">
-            <Plus className="w-4 h-4" />
-            Log incident
-          </Button>
+            {/* Reproduce strip — sits between Input and Actual so the user
+                can run the input through their BYOK provider and have the
+                streamed output autofill the Actual field below. */}
+            <div className="mt-2 flex items-center gap-2 flex-wrap">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setReproduceOpen((v) => !v)}
+                disabled={!llm.isReady || input.trim().length === 0}
+                title={
+                  !llm.isReady
+                    ? "Configure an AI provider in settings to reproduce hallucinations"
+                    : input.trim().length === 0
+                      ? "Type the Input above first"
+                      : reproduceOpen
+                        ? "Hide reproduce panel"
+                        : "Run the input through your BYOK provider and auto-fill Actual"
+                }
+                aria-expanded={reproduceOpen}
+                className="gap-1"
+              >
+                <Beaker className="w-3.5 h-3.5" aria-hidden="true" />
+                {reproduceOpen ? "Hide reproduce" : "Reproduce with BYOK"}
+              </Button>
+              {!llm.isReady && (
+                <button
+                  type="button"
+                  onClick={llm.openSettings}
+                  className="text-xs text-sub hover:text-accent underline"
+                >
+                  AI settings →
+                </button>
+              )}
+              {llm.isReady && (
+                <span className="text-xs text-sub">
+                  Will autofill &ldquo;Actual&rdquo; with the streamed output.
+                </span>
+              )}
+            </div>
+            {reproduceOpen && llm.isReady && input.trim().length > 0 && (
+              <AiRunPanel
+                prompt={input}
+                toolName="Hallucination reproduce"
+                onResult={handleReproduceResult}
+              />
+            )}
+            <Textarea
+              placeholder="Actual response (the bad output)"
+              aria-label="Actual response (the bad output)"
+              value={actual}
+              onChange={(e) => setActual(e.target.value)}
+              className="mt-2"
+              rows={2}
+            />
+            <Textarea
+              placeholder="Expected (optional — what should have happened)"
+              aria-label="Expected (optional)"
+              value={expected}
+              onChange={(e) => setExpected(e.target.value)}
+              className="mt-2"
+              rows={2}
+            />
+            {/* BUG-T3-hallucination-log-2: privacy disclosure. The Input
+                and Actual fields end up in localStorage and (for the owner)
+                in Supabase. Customer prompts pasted here become durable PII
+                unless the user knows that. */}
+            <p className="text-xs text-sub mt-2 italic">
+              Logged in this browser{isOwner ? " and synced to your cloud workspace" : ""}.
+              Don&rsquo;t paste customer-identifiable prompts or responses — redact PII first.
+            </p>
+            <Button onClick={add} className="mt-3 gap-1">
+              <Plus className="w-4 h-4" />
+              Log incident
+            </Button>
+          </ReadyFieldset>
         </SectionCard>
 
         {open.length > 0 && (
@@ -446,10 +480,24 @@ export function HallucinationLogClient() {
                         )}
                       </span>
                       <span className="flex items-center gap-2 shrink-0">
-                        {!x.resolvedAt && (
-                          <button
+                        {x.resolvedAt ? (
+                          <Button
+                            id={resolveActionId(x.id)}
                             type="button"
-                            onClick={() => resolve(x.id)}
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => reopen(x.id)}
+                            className="min-touch-coarse h-7 gap-1 px-2 text-xs text-sub hover:text-text"
+                            aria-label={`Reopen: ${x.feature || x.input.slice(0, 40)}`}
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                            Reopen
+                          </Button>
+                        ) : (
+                          <button
+                            id={resolveActionId(x.id)}
+                            type="button"
+                            onClick={() => setResolvingId(x.id)}
                             className="text-success hover:text-success min-touch-coarse inline-flex items-center justify-center"
                             aria-label={`Mark resolved: ${x.feature || x.input.slice(0, 40)}`}
                           >
@@ -477,12 +525,29 @@ export function HallucinationLogClient() {
                         Expected: {x.expected.slice(0, 200)}
                       </p>
                     )}
+                    {x.resolvedAt ? (
+                      <p className="text-xs text-sub mt-1 break-words">
+                        <span className="text-text font-medium">
+                          Resolved {formatDate(x.resolvedAt)}
+                          {x.fixApplied ? ":" : ", no fix recorded."}
+                        </span>{" "}
+                        {x.fixApplied && cutText(x.fixApplied, 400)}
+                      </p>
+                    ) : (
+                      x.fixApplied && (
+                        <p className="text-xs text-sub mt-1 break-words">
+                          <span className="text-text font-medium">Earlier resolution:</span>{" "}
+                          {cutText(x.fixApplied, 400)}
+                        </p>
+                      )
+                    )}
                   </li>
                 ))}
             </ul>
           </SectionCard>
         )}
       </div>
+      <ResolveDialog item={resolving} onResolve={resolve} onClose={() => setResolvingId(null)} />
     </ToolPageWrapper>
   );
 }

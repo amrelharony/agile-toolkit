@@ -335,21 +335,19 @@ describe("the typed log", () => {
 });
 
 describe("Advanced analysis", () => {
-  it("holds the trend test until there are enough working days", () => {
+  it("shows the forecast and the pace of each half, and no trend test", () => {
     renderBurnup();
     const details = screen
-      .getByText("Advanced analysis: forecast and pace shifts")
+      .getByText("Advanced analysis: forecast and pace")
       .closest("details") as HTMLDetailsElement;
     expect(details.open).toBe(false);
-    // Six working days sampled (0–4 and 7): a forecast, not yet a trend test or shifts.
+    // Six working days sampled (0–4 and 7): a forecast, and the pace of each half.
     expect(
       within(details).getByRole("figure", { name: "Forecast of the points done" })
     ).toBeInTheDocument();
-    expect(
-      within(details).getByText("Wait for 2 more working days to see pace shifts.")
-    ).toBeInTheDocument();
-    expect(within(details).queryByText(/to see a trend test/)).toBeNull();
-    expect(within(details).getByText(/^Mann-Kendall:/)).toBeInTheDocument();
+    expect(within(details).getByText(/^[\d.]+ points? a day were done over/)).toBeInTheDocument();
+    // Points done only ever rise: a trend test on them says nothing.
+    expect(within(details).queryByText(/Mann-Kendall/)).toBeNull();
   });
 });
 
@@ -360,6 +358,8 @@ describe("the example", () => {
     expect(screen.getByRole("heading", { name: "No sprints yet" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(screen.getByText(/Example data\./)).toBeInTheDocument();
+    // T014: a read-only preview's notice doesn't invite editing.
+    expect(screen.getByText("Example data.").parentElement).not.toHaveTextContent(/\bedit\b/i);
     expect(verdict(container)).toMatch(
       /^Day 5 of 14: 13 of 38 points done \(34%\); the scope grew by 8 and lost 5 points since day 0/
     );

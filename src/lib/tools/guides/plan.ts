@@ -18,7 +18,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Pick the sprint, or click New sprint. With no sprint yet, click Create the sprint, or See an example plan, which saves nothing.",
-      "Under 1. Capacity and commitment, read Team capacity (from the Capacity Planner), Recent velocity and the forecast. Leave Commit to blank for the suggested points, or type your own.",
+      "Under 1. Capacity and commitment, read Team capacity (from the Capacity Planner), Recent velocity and the forecast. Leave Capacity target blank for the suggestion, or type your own.",
       "Under 2. Sprint goal, write one sentence the team can say yes or no to at the review, or word it in the Sprint Goal Builder.",
       "Under 3. Stories, settle anything Left over from a closed sprint: Carry over moves the unfinished stories in, Back to the backlog returns them.",
       "From the last retro lists its open actions and the open impediments. Add to this sprint makes one a story, with Undo; a retro action closes when its story is done.",
@@ -26,12 +26,12 @@ export const GUIDES: ToolGuide[] = [
       "Import from Jira (CSV) adds a Jira Cloud CSV export's issues to the backlog, after a preview. Importing it again updates points only.",
       "Type points in a story's row, or click Estimate N in Planning Poker to queue the unsized ones. Details holds a story's acceptance criteria, notes, ticket key and link.",
       "The bin on a row deletes the story, with Undo. In a running sprint a story can only leave the sprint. Done stories stay, and so does one a started sprint counted.",
-      "Under 4. Commit, read the warnings, then click Start the sprint (Update the commitment once it runs). The Sprint Cockpit opens on it.",
+      "Under 4. Commit, read the warnings, then click Commit N points and start; N is the stories' points. The Sprint Cockpit opens on it.",
     ],
     tips: [
       "Commit to the goal, not the list: a sprint with every story done but the goal missed is not a success.",
       "The suggestion scales velocity by the share of a normal sprint the team has, so holidays and days off lower it.",
-      "A warning shows when the stories are more than 10% over the points you commit to, or some aren't sized or refined.",
+      "A warning shows when the stories are more than 10% over the capacity target, or some aren't sized or refined.",
     ],
     timebox: "Up to two hours for a two-week sprint, less with a refined backlog.",
   },
@@ -88,7 +88,7 @@ export const GUIDES: ToolGuide[] = [
       "On a points scale, done stories with those points appear under Reference stories. Click one to pin it as the reference for that card, up to three per card.",
       "Three-point check: type the best, likely and worst case to see the expected size and, on a points scale, the card it rounds up to.",
       "Click Share to copy a link to the guide, or Export it as Markdown, and keep it open whenever you estimate.",
-      "Every few sprints, pin fresher stories and adjust descriptions that no longer fit.",
+      "Every few sprints, read Do your sizes hold? (from 10 finished stories with points): it shows the days each size took and whether bigger ones take longer. Then pin fresher stories and adjust descriptions that no longer fit.",
     ],
     tips: [
       "Anchor on real, finished stories. People compare against examples far better than against definitions.",
@@ -124,20 +124,21 @@ export const GUIDES: ToolGuide[] = [
     whenToUse: [
       "When stakeholders ask “when will it be done?” about a release or a story-map slice.",
       "Before committing to a date, to see how likely it is.",
-      "When scope changes, to show what that does to the date.",
+      "When scope changes, to see the new date.",
     ],
     steps: [
-      "Under Forecast by, keep Story points, or pick Item count to forecast from items finished a week, with no points.",
+      "Under Forecast by, keep Story points, or pick Item count to forecast from items finished a week.",
       "Under Scope, pick Backlog (open stories' points), Story-map slice (Plan this release in the Story Mapper opens one here) or Type it. Expected scope change adds work not found yet.",
       "Under Velocity, use From completed sprints, or Type them: points per sprint, oldest first.",
       "Under Dates, check the Start and Sprint length, and add a Target date if there is one.",
       "Read the Forecast: the verdict, Coin flip (P50), Commit (P85), the chart and the dates at 50% to 95% confidence; with a target date, the Probability of finishing by then and the Scope we can deliver by then.",
       "In Item count, take Items left from Open backlog stories or Type a number, and the weekly counts under Throughput from the Sprint board, Flow board or Type them, over your Weeks of history. A week with no finish counts as 0. The Forecast adds Safe (P95) and, with a target date, By the target.",
+      "How past forecasts held up replays this forecast at past dates.",
       "Under Features in order, add each feature's Items or pick an epic, and order them. Each shows its coin-flip and commit dates, counting the ones above, and the target date draws the cut line. An epic with nothing left, or off the roadmap, counts 0.",
     ],
     tips: [
       "Commit to the P85 date, not the P50 one (a coin flip), and re-run it every sprint.",
-      "Story points need at least 4 sprints of velocity, completed or typed; Item count, 4 complete weeks with at least one finish. Unpointed stories or cards are left out of a points scope, so estimate them first.",
+      "Story points need at least 4 sprints of velocity, completed or typed; Item count, 4 complete weeks with at least one finish. Unpointed work is left out of a points scope.",
       "If Change in pace (CUSUM) under Advanced analysis says the velocity shifted, forecast from the sprints since the change.",
     ],
     scales: [

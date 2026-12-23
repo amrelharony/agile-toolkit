@@ -48,7 +48,7 @@ import { usePrioritizerStore } from "./use-prioritizer-store";
 import { isExampleBacklogId } from "./example";
 import type { HubMethodId, NewItemValues } from "./hub-form";
 import { toMarkdown } from "./markdown";
-import { HUB_METHODS, itemName, methodText } from "./method-text";
+import { HUB_METHODS, itemName, methodPlaces, methodText } from "./method-text";
 import { rankOf, sameOrder, savedOrder } from "./order";
 import { analyseOrder, orderVerdict } from "./verdict";
 import { AddItemForm } from "./components/add-item-form";
@@ -210,21 +210,20 @@ export function PrioritizerClient() {
   );
   // The CSV reads as the screen: the decided order, each method's result
   // in words ("Not scored" where it hasn't scored the item).
-  const csvData = useMemo(
-    () => ({
+  const csvData = useMemo(() => {
+    const ordered = decidedOrder(items).map((i) => ({ i, all: evaluateItem(i, rows) }));
+    // Each method's scores read with the places the All methods tab gives them.
+    const places = methodPlaces(ordered.map((o) => o.all));
+    return {
       headers: ["Order", "Name", "Description", ...HUB_METHODS.map((id) => method(id).label)],
-      rows: decidedOrder(items).map((i) => {
-        const all = evaluateItem(i, rows);
-        return [
-          rankOf(i) ?? "",
-          i.name,
-          i.description ?? "",
-          ...HUB_METHODS.map((id) => methodText(id, all[id])),
-        ];
-      }),
-    }),
-    [items, rows]
-  );
+      rows: ordered.map(({ i, all }) => [
+        rankOf(i) ?? "",
+        i.name,
+        i.description ?? "",
+        ...HUB_METHODS.map((id) => methodText(id, all[id], places.get(id))),
+      ]),
+    };
+  }, [items, rows]);
 
   return (
     <ToolPageWrapper
@@ -232,6 +231,7 @@ export function PrioritizerClient() {
       title="Backlog Prioritizer"
       description="Your shared backlog: score it with MoSCoW, WSJF, RICE and Value vs Effort here (ICE, Kano and Cost of Delay in their tools), compare every method side by side, and decide the order Sprint Planning imports in."
       category="Sprint Planning & Estimation"
+      nextStep={{ preview: hasExample }}
     >
       <OnSearchParams onChange={openFromUrl} />
       <div ref={exportRef} className="space-y-6">

@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useRef, type RefObject, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject, type MutableRefObject } from "react";
 import { buildSpatialIndex, type SpatialIndex } from "@/lib/whiteboard/snap";
+import { takesCrop } from "@/lib/whiteboard/image-crop";
 import { claimNextZ } from "@/lib/whiteboard/z-order";
+import { withBranches } from "@/lib/whiteboard/mind-map-layout";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { normalizedRect } from "@/lib/geometry/bbox";
@@ -16,14 +18,10 @@ import {
   type ResizeState,
   type RotationState,
 } from "../use-canvas-store";
-import {
-  drawsOverObjects,
-  isSweepTool,
-  placesOnBoard,
-  resetToolAfterUse,
-} from "../lib/tool-catalog";
+import { drawsOverObjects, isSweepTool, placesOnBoard } from "../lib/tool-catalog";
 import { frameCarry, frameMembers, isHoldingFrame, withFrameId } from "../lib/frame-membership";
 import { createGestureStep } from "../lib/gesture-step";
+import { canDragCopies } from "../lib/drag-copies";
 import {
   isLiveContainer,
   isSprintBoard,
@@ -38,11 +36,13 @@ import {
   type ClockChange,
 } from "../lib/widget-use";
 import { isPlainKanban } from "../lib/kanban-columns";
+import { kanbanCarry } from "../lib/kanban-layout";
 import { writeLiveCardEdit } from "../lib/live-card-writer";
 import { clockOf } from "../lib/timer-clock";
 import { TEXT_HEIGHT_STEP, askTextHeight, changesTextHeight } from "../lib/text-height";
+import { alignedX } from "../lib/text-width";
 import type { CanvasUndoEffect, ClockSet, UndoToken } from "../use-undo-stack";
-import { isInlineEditable } from "./use-contextual-shortcuts";
+import { isInlineEditable, openCrop } from "./use-contextual-shortcuts";
 import { useBoardChromeStore } from "./use-board-chrome-store";
 import { useStableCallbacks } from "./use-stable-callbacks";
 import {
@@ -63,8 +63,12 @@ import {
 } from "@/lib/whiteboard/private-writing";
 import { privateFields } from "@/lib/whiteboard/object-author";
 import { isBlankText } from "../lib/fresh-edits";
-import { makeConnector, makeSticky } from "../lib/create-object";
+import { makeSticky } from "../lib/create-object";
+import { contentRects } from "../lib/selection-box";
+import { lineEndAt, withLineEnd, type LineEnd } from "../lib/line-ends";
+import { bentBy, connectorPath, withBend } from "../lib/connector-bend";
 import { nextStickyRect } from "../lib/next-sticky";
+import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { lockedHintOnce, passPressToBoard, pressPassesLocked } from "../lib/locked-background";
 import { isMacContextClick } from "../lib/secondary-click";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -105,6 +109,98 @@ function palmTook(
   return true;
 }
 
+/** One edit's drafts so far (onSaveDraft). */
+interface EditDraft {
+  id: string;
+  /** The text as the edit began, and as its last draft left it. */
+  base: string;
+  saved: string;
+  /** The edit's undo step, taken by its first draft. */
+  step: UndoToken | null;
+  /** The room's note as the edit began: private once written in (withEditText). */
+  claims: boolean;
+}
+
+/** What has one text of its own to draft. A table's and a kanban's editors are of a part of them; a widget's title is set once. */
+const DRAFTED: ReadonlySet<WhiteboardObject["type"]> = new Set<WhiteboardObject["type"]>([
+  "sticky",
+  "text",
+  "rect",
+  "ellipse",
+  "diamond",
+  "triangle",
+  "frame",
+  "card",
+  "connector",
+  "line",
+  "arrow",
+  "mindMapNode",
+  "diagramShape",
+]);
+
+/**
+ * The field an object's own text is in. Sticky/text/shape store editable
+ * text in `content`; frame/kanban/timer use `label`; card uses `title`;
+ * voting uses `question`. Previously a commit always wrote to `content`,
+ * producing a phantom `content: text` field on frame edits that never
+ * rendered anywhere.
+ */
+const EDIT_FIELD: Partial<
+  Record<WhiteboardObject["type"], "content" | "label" | "title" | "question" | "text">
+> = {
+  frame: "label",
+  kanban: "label",
+  timer: "label",
+  card: "title",
+  voting: "question",
+  connector: "label",
+  line: "label",
+  arrow: "label",
+  mindMapNode: "text",
+  diagramShape: "label",
+};
+
+const editField = (o: WhiteboardObject) => EDIT_FIELD[o.type] ?? "content";
+
+function editText(o: WhiteboardObject): string {
+  const raw = (o as unknown as Record<string, unknown>)[editField(o)];
+  return typeof raw === "string" ? raw : "";
+}
+
+/** The object as the workspace has it now. */
+const liveObject = (id: string): WhiteboardObject | undefined =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
+
+/**
+ * `obj` with `text` as its text, one version on.
+ *
+ * A blank sticky written in while private writing is on (a template's
+ * starter note, one made before it began) becomes its writer's, as a new
+ * one would be: its words never leave here until the reveal
+ * (lib/whiteboard/private-writing). One with words already is the room's,
+ * and stays so. Left blank (a letter typed and taken back), it stays the
+ * room's, or goes back to it if a draft had claimed it.
+ */
+function withEditText(
+  obj: WhiteboardObject,
+  text: string,
+  draft: EditDraft | null
+): WhiteboardObject {
+  const next = {
+    ...obj,
+    [editField(obj)]: text,
+    version: obj.version + 1,
+    updatedAt: new Date().toISOString(),
+  } as WhiteboardObject;
+  if (obj.type !== "sticky" || next.type !== "sticky") return next;
+  if (isBlankText(text)) {
+    if (draft?.claims && isBlankText(draft.base)) delete next.privateBy;
+  } else if (obj.privateBy === undefined && isBlankText(obj.content) && !obj.tags?.length) {
+    Object.assign(next, privateFields("sticky", canvasAuthor()));
+  }
+  return next;
+}
+
 /**
  * Object-level event handlers wired into `<ObjectRenderer>`,
  * `<SelectionHandles>`, and `<ConnectorLayer>`.
@@ -128,7 +224,9 @@ function palmTook(
  *  On touch (the touch model), a finger on an unselected frame's or
  *  kanban's body, on an unselected table, or on any object for a
  *  read-only user, is a press on the board (`onBoardPress`, the pointer
- *  machine's): it pans (and its tap selects the table). A second tap on
+ *  machine's): it pans (and its tap selects the table). On a phone so is
+ *  one on anything not selected yet: its tap selects it, its hold picks it
+ *  up (the pointer machine's onPickUp), and selected, a drag moves it. A second tap on
  *  the only selected text-bearing object edits it; on the selected table,
  *  a tap edits the cell under the finger. In Select more
  *  (use-board-chrome-store) a press adds the object to the selection, a
@@ -182,13 +280,10 @@ export function useObjectInteractions(params: {
   upsertMany: (objs: WhiteboardObject[]) => void;
   // Selection + tool
   tool: CanvasTool;
-  setTool: (t: CanvasTool) => void;
   selection: readonly string[];
   setSelection: (ids: string[]) => void;
   toggleSelection: (id: string, additive?: boolean) => void;
   // Ephemeral state
-  pendingConnectorFromId: string | null;
-  setPendingConnectorFromId: (id: string | null) => void;
   setDrag: (d: DragState | null) => void;
   setMarquee: (m: null) => void;
   setResize: (r: ResizeState | null) => void;
@@ -213,17 +308,15 @@ export function useObjectInteractions(params: {
   /** The pointer machine's touch press on the board (see above). */
   onBoardPress?: (e: React.PointerEvent, tap?: BoardTap) => void;
   /**
-   * The pointer machine's press with the Connector tool, for a finger or
-   * a pen: a tap picks, a drag pulls a connector out. A mouse's two
-   * clicks are made here, as before.
+   * The pointer machine's press with the Connector tool: a tap (or a
+   * click) picks, a drag pulls a connector out.
    */
-  onConnectorPress?: (e: React.PointerEvent, id: string) => void;
+  onConnectorPress: (e: React.PointerEvent, id: string) => void;
   /**
-   * Lets go of a parked text box (useFreshEdits settleParked) before a
-   * mouse's connector makes its step, as the pointer machine does for
-   * what it makes.
+   * The Comment tool on an object: starts a thread pinned to it, where it
+   * was pressed. None for someone who can't comment.
    */
-  settleParked?: () => void;
+  onCommentOn?: (id: string, at: Vec2, pointerType: string) => void;
 }) {
   const {
     boardId,
@@ -232,12 +325,9 @@ export function useObjectInteractions(params: {
     upsert,
     upsertMany,
     tool,
-    setTool,
     selection,
     setSelection,
     toggleSelection,
-    pendingConnectorFromId,
-    setPendingConnectorFromId,
     setDrag,
     setMarquee,
     setResize,
@@ -255,7 +345,7 @@ export function useObjectInteractions(params: {
     readOnly,
     onBoardPress,
     onConnectorPress,
-    settleParked,
+    onCommentOn,
   } = params;
 
   /**
@@ -352,9 +442,24 @@ export function useObjectInteractions(params: {
         passPressToBoard(e.nativeEvent);
         return;
       }
+      // The middle button pans over an object too, as on bare board.
+      if (e.button === 1) {
+        passPressToBoard(e.nativeEvent);
+        return;
+      }
       e.stopPropagation();
       if (isPinchFinger(e, multiTouchRef)) return;
       if (palmTook(e, onBoardPress)) return;
+      // The Comment tool pins a comment to the object it's put on, for an
+      // editor and a commenter alike: a finger's tap (its drag pans).
+      if (tool === "comment" && onCommentOn && !presenting && e.button === 0) {
+        const at = clientToWorld(e.clientX, e.clientY);
+        const { pointerType } = e;
+        if (pointerType === "touch" && onBoardPress) {
+          onBoardPress(e, () => onCommentOn(id, at, pointerType));
+        } else onCommentOn(id, at, pointerType);
+        return;
+      }
       // Read-only: allow selection (so viewers can highlight things
       // to talk about in chat) but block every mutating side-effect.
       // A finger pans for them instead, and selects on a tap.
@@ -373,49 +478,16 @@ export function useObjectInteractions(params: {
         return;
       }
 
-      // Connector tool — two-click flow.
+      const rightButton = e.button === 2 || isMacContextClick(e);
+      // Connector tool — two clicks, or a drag from one to the other.
       if (tool === "connector") {
         const target = objectsById.get(id);
         // Acceptable connector endpoints (lib/connector-pick).
         if (!isConnectable(target)) return;
-        // A finger or a pen taps or drags (the pointer machine's press).
-        if ((e.pointerType === "touch" || e.pointerType === "pen") && onConnectorPress) {
-          onConnectorPress(e, id);
-          return;
-        }
-        if (!pendingConnectorFromId) {
-          setPendingConnectorFromId(id);
-          return;
-        }
-        if (pendingConnectorFromId === id) {
-          setPendingConnectorFromId(null);
-          return;
-        }
-        // Re-check that the pending source still exists — the user could
-        // have deleted it while it was pending (Delete works even while
-        // the connector tool is active). Without this we'd persist a
-        // connector with a dangling fromId that the renderer silently
-        // skips, leaving a phantom row in the workspace store.
-        if (!objectsById.has(pendingConnectorFromId)) {
-          setPendingConnectorFromId(null);
-          return;
-        }
-        const connector = makeConnector(
-          { boardId, z: claimNextZ(topZRef), author: canvasAuthor() },
-          { fromId: pendingConnectorFromId, toId: id }
-        );
-        const newId = connector.id;
-        // Its own undo step, as a line's or a Pen stroke's.
-        settleParked?.();
-        pushSnapshot();
-        upsert(connector);
-        log(CANVAS_ACTIONS.OBJECT_ADDED, { id: newId, type: "connector" });
-        setPendingConnectorFromId(null);
-        // An armed Connector (touch and pen) leaves the new one unselected:
-        // the next press picks the next source, not this connector's box.
-        if (resetToolAfterUse(setTool, { tool, pointerType: e.pointerType })) {
-          setSelection([newId]);
-        }
+        // A tap picks the source or joins the two; a drag joins what it
+        // starts on and ends on (the pointer machine's press). The right
+        // button picks nothing.
+        if (!rightButton) onConnectorPress(e, id);
         return;
       }
 
@@ -445,6 +517,13 @@ export function useObjectInteractions(params: {
           onBoardPress(e, id);
           return;
         }
+        // On a phone the objects fill the screen, so nothing that isn't
+        // selected yet comes along with a finger that means to move the
+        // board: a drag pans, a tap selects, and a hold picks it up.
+        if (isCompactBoardViewport() && !selection.includes(id)) {
+          onBoardPress(e, id);
+          return;
+        }
       }
       const groupId = !additive && target?.groupId ? target.groupId : null;
       const groupMembers = groupId
@@ -470,6 +549,11 @@ export function useObjectInteractions(params: {
         } else {
           nextSelection = [...selection, ...own.filter((x) => !selection.includes(x))];
         }
+      } else if (selection.includes(id) && selection.length > (groupMembers?.length ?? 1)) {
+        // One of several selected: a drag takes them all, and a click
+        // that goes nowhere picks this one (or its group) alone.
+        nextSelection = [...selection];
+        if (!rightButton) tap = { only: groupMembers ?? [id] };
       } else if (groupMembers && groupMembers.length > 1) {
         nextSelection = groupMembers;
       } else if (!selection.includes(id)) {
@@ -480,7 +564,9 @@ export function useObjectInteractions(params: {
         // as a double-click does (not a group's member, nor locked); on a
         // table, the cell it lands on (the edit point TableObject reads),
         // unless one of its cells is edited already (TableObject moves it).
-        if (touch && selection.length === 1 && target && !target.groupId && !target.locked) {
+        // A mouse's second click edits a table's cell too, as in a sheet.
+        const press = touch || (target?.type === "table" && !rightButton && !e.altKey);
+        if (press && selection.length === 1 && target && !target.groupId && !target.locked) {
           if (isTextBearing(target)) tap = { edit: id };
           else if (target.type === "table" && useCanvasStore.getState().editingObjectId !== id) {
             tap = { edit: id, at: clientToWorld(e.clientX, e.clientY) };
@@ -488,6 +574,10 @@ export function useObjectInteractions(params: {
         }
       }
       if (nextSelection !== selection) setSelection(nextSelection);
+      // The right button only selects, for the menu it opens as it's let
+      // go. A drag here would hold the pointer to the board, and the menu
+      // would open for the board instead of this object.
+      if (rightButton) return;
       // Start a drag (only with select tool and a non-empty selection).
       if (tool !== "select" || nextSelection.length === 0) return;
       const world = clientToWorld(e.clientX, e.clientY);
@@ -498,6 +588,9 @@ export function useObjectInteractions(params: {
         if (!o) continue;
         // Locked objects skip the drag — still selectable.
         if (o.locked) continue;
+        // A connector follows what it joins. Carried along with others, its
+        // empty box at the board's origin pulled the snapping towards it.
+        if (o.type === "connector" && nextSelection.length > 1) continue;
         anyMovable = true;
         initialRects[sid] = { x: o.x, y: o.y, w: o.w, h: o.h };
       }
@@ -538,6 +631,19 @@ export function useObjectInteractions(params: {
           if (z !== f.z) zAtStart[f.id] = z;
         }
       }
+      // A plain kanban takes its cards along, and whatever else is in it
+      // (lib/kanban-layout), by the same rule: not with Alt.
+      for (const sid of e.altKey ? [] : nextSelection) {
+        if (!initialRects[sid]) continue;
+        for (const c of kanbanCarry(objectsById.get(sid), objects)) {
+          initialRects[c.id] ??= { x: c.x, y: c.y, w: c.w, h: c.h };
+        }
+      }
+      // A topic takes its branch along, what's folded away with it.
+      for (const id of withBranches(Object.keys(initialRects), objects)) {
+        const o = objectsById.get(id);
+        if (o) initialRects[id] ??= { x: o.x, y: o.y, w: o.w, h: o.h };
+      }
       // Snapshot BEFORE the drag starts mutating the store. The
       // pointer-move handler updates positions on every frame, so by
       // pointer-up the store is already at post-drag — snapshot there
@@ -560,17 +666,21 @@ export function useObjectInteractions(params: {
       // set (every non-dragging object) is invariant during the drag;
       // rebuilding per pointer-move is wasteful.
       const draggingSet = new Set(Object.keys(initialRects));
-      const candidateRects: Rect[] = [];
-      for (const o of objects) {
-        if (draggingSet.has(o.id)) continue;
-        candidateRects.push({ x: o.x, y: o.y, w: o.w, h: o.h });
-      }
-      dragSnapIndexRef.current = buildSpatialIndex(candidateRects);
+      dragSnapIndexRef.current = buildSpatialIndex(
+        contentRects(objects.filter((o) => !draggingSet.has(o.id)))
+      );
       setDrag({
         startWorld: world,
         initialRects,
         step,
         ...(tap ? { tap } : {}),
+        // Alt drags copies of what it can, but for a finger, which has no Alt.
+        ...(e.altKey &&
+        !touch &&
+        !additive &&
+        canDragCopies(dragIds, objectsById, canvasAuthor()?.id)
+          ? { copies: "asked" as const }
+          : {}),
         ...(Object.keys(zAtStart).length > 0 ? { zAtStart } : {}),
       });
       viewportRef.current?.setPointerCapture(e.pointerId);
@@ -578,6 +688,7 @@ export function useObjectInteractions(params: {
     [
       onBoardPress,
       onConnectorPress,
+      onCommentOn,
       pickForReconnect,
       tool,
       selection,
@@ -585,22 +696,14 @@ export function useObjectInteractions(params: {
       clientToWorld,
       objectsById,
       setDrag,
-      pendingConnectorFromId,
-      setPendingConnectorFromId,
-      upsert,
-      boardId,
       objects,
-      log,
-      setTool,
       pushSnapshot,
       discardSnapshot,
       upsertMany,
       readOnly,
       viewportRef,
       dragSnapIndexRef,
-      topZRef,
       multiTouchRef,
-      settleParked,
     ]
   );
 
@@ -616,6 +719,13 @@ export function useObjectInteractions(params: {
       // writer opens it, until the reveal.
       if (isHiddenFrom(obj, canvasAuthor()?.id)) {
         sayBoardNote(HIDDEN_EDIT_NOTE);
+        return;
+      }
+      if (takesCrop(obj)) {
+        setDrag(null);
+        setMarquee(null);
+        openCrop(id);
+        if (!(selection.length === 1 && selection[0] === id)) setSelection([id]);
         return;
       }
       // A card's title and a frame's name open too. A table opens the
@@ -637,8 +747,11 @@ export function useObjectInteractions(params: {
         obj.type === "ellipse" ||
         obj.type === "diamond" ||
         obj.type === "triangle" ||
-        // Connectors: double-click anywhere on the path opens label edit.
+        // Connectors, lines and arrows: a double-click anywhere on one
+        // opens its label.
         obj.type === "connector" ||
+        obj.type === "line" ||
+        obj.type === "arrow" ||
         // Mind-map nodes: double-click opens the node's text editor.
         obj.type === "mindMapNode" ||
         // Diagram shapes: double-click edits the label.
@@ -679,11 +792,14 @@ export function useObjectInteractions(params: {
     (id: string): boolean => {
       if (readOnly) return false;
       const obj = objectsById.get(id);
-      if (!obj || obj.locked || !isInlineEditable(obj)) return false;
+      if (!obj || obj.locked) return false;
+      const crops = takesCrop(obj);
+      if (!crops && !isInlineEditable(obj)) return false;
       setDrag(null);
       setMarquee(null);
       useCanvasStore.getState().setEditPoint(null);
-      setEditingObjectId(id);
+      if (crops) openCrop(id);
+      else setEditingObjectId(id);
       if (!(selection.length === 1 && selection[0] === id)) setSelection([id]);
       return true;
     },
@@ -697,6 +813,7 @@ export function useObjectInteractions(params: {
    * its colour, as a chain's next would be (lib/next-sticky), and said.
    * Theirs keeps their words; neither's are dropped.
    */
+  const draftRef = useRef<EditDraft | null>(null);
   const keepBeside = useCallback(
     (taken: WhiteboardSticky, text: string) => {
       const rect = nextStickyRect(taken, "right", objects);
@@ -736,7 +853,10 @@ export function useObjectInteractions(params: {
         endEdit();
         return;
       }
-      const obj = objectsById.get(id);
+      const draft = draftRef.current?.id === id ? draftRef.current : null;
+      draftRef.current = null;
+      // With a draft saved, this render's copy may be from before it.
+      const obj = (draft && liveObject(id)) || objectsById.get(id);
       if (!obj) {
         endEdit();
         return;
@@ -776,63 +896,32 @@ export function useObjectInteractions(params: {
           return;
         }
       }
-      // Pick the right field by type. Sticky/text/shape store editable
-      // text in `content`; frame/kanban/timer use `label`; card uses
-      // `title`; voting uses `question`. Previously this always wrote
-      // to `content`, producing a phantom `content: text` field on
-      // frame edits that never rendered anywhere.
-      const fieldByType: Record<string, "content" | "label" | "title" | "question" | "text"> = {
-        sticky: "content",
-        text: "content",
-        rect: "content",
-        ellipse: "content",
-        diamond: "content",
-        triangle: "content",
-        frame: "label",
-        kanban: "label",
-        timer: "label",
-        card: "title",
-        voting: "question",
-        connector: "label",
-        mindMapNode: "text",
-        diagramShape: "label",
-      };
-      const field = fieldByType[obj.type] ?? "content";
-      const rec = obj as unknown as Record<string, unknown>;
-      const currentRaw = rec[field];
-      const current = typeof currentRaw === "string" ? currentRaw : "";
+      const current = editText(obj);
+      // A teammate wrote in it after this edit's last draft (two editors
+      // open on it at once: lib/board-typing holds the second one shut, but
+      // not one opened in the same breath). Theirs stays; mine goes beside it.
+      if (draft && current !== draft.saved && current !== text && obj.type === "sticky") {
+        if (!isBlankText(text) && text !== draft.base) keepBeside(obj, text);
+        endEdit();
+        return;
+      }
+      const changed = text !== (draft ? draft.base : current);
+      // Typed and taken back: the draft's undo step has nothing to undo.
+      if (draft?.step && !changed) discardSnapshot(draft.step);
       if (current !== text) {
-        pushSnapshot();
+        if (!draft) pushSnapshot();
+        const next = withEditText(obj, text, draft);
         // A text box's foot moves with its text: it saves its height once
         // the new text shows (lib/text-height).
-        if (obj.type === "text") askTextHeight(id, obj.version + 1);
-        // A blank sticky written in while private writing is on (a
-        // template's starter note, one made before it began) becomes its
-        // writer's, as a new one would be: its words never leave here
-        // until the reveal (lib/whiteboard/private-writing). One with
-        // words already is the room's, and stays so.
-        // Left blank (a letter typed and taken back), it stays the room's.
-        const claimed =
-          obj.type === "sticky" &&
-          obj.privateBy === undefined &&
-          isBlankText(obj.content) &&
-          !obj.tags?.length &&
-          !isBlankText(text)
-            ? privateFields("sticky", canvasAuthor())
-            : {};
-        const next = {
-          ...obj,
-          ...claimed,
-          [field]: text,
-          version: obj.version + 1,
-          updatedAt: new Date().toISOString(),
-        } as WhiteboardObject;
+        if (obj.type === "text") askTextHeight(id, next.version);
         upsert(next);
+      }
+      if (changed) {
         log(CANVAS_ACTIONS.OBJECT_UPDATED, { id, action: "edit-text" });
         // Truncate preview to 40 chars so a 5kb sticky doesn't bloat
         // the activity stream. A private note's words stay out of it
         // (lib/whiteboard/private-writing): the line goes to the room.
-        const hidden = privateAuthor(next) !== undefined;
+        const hidden = privateAuthor(liveObject(id) ?? obj) !== undefined;
         const preview = hidden ? "" : text.trim().slice(0, 40);
         logActivity(
           "edited",
@@ -845,8 +934,65 @@ export function useObjectInteractions(params: {
       }
       endEdit();
     },
-    [objectsById, upsert, log, logActivity, pushSnapshot, setEditingObjectId, readOnly, keepBeside]
+    [
+      objectsById,
+      upsert,
+      log,
+      logActivity,
+      pushSnapshot,
+      discardSnapshot,
+      setEditingObjectId,
+      readOnly,
+      keepBeside,
+    ]
   );
+
+  /**
+   * What's typed so far in `id`'s open editor, saved as it goes
+   * (hooks/use-edit-draft): part of the edit its commit ends, so the first
+   * one takes that edit's one undo step, and the activity line waits for
+   * the end. A note a teammate has written in since, a note of theirs in
+   * private writing, and a Sprint board's card (its story's title) wait
+   * for the commit, which knows what to do with each.
+   */
+  const onSaveDraft = useCallback(
+    (id: string, text: string) => {
+      if (readOnly) return;
+      const obj = liveObject(id);
+      if (!obj || !DRAFTED.has(obj.type) || isHiddenFrom(obj, canvasAuthor()?.id)) return;
+      if (obj.type === "card" && liveContainerOf(id, objectsById)) return;
+      const current = editText(obj);
+      let draft = draftRef.current?.id === id ? draftRef.current : null;
+      if (draft ? current !== draft.saved : current === text) return;
+      if (!draft) {
+        const blankRoomNote = obj.type === "sticky" && obj.privateBy === undefined;
+        draft = { id, base: current, saved: current, step: pushSnapshot(), claims: blankRoomNote };
+        draftRef.current = draft;
+      }
+      const next = withEditText(obj, text, draft);
+      if (obj.type === "text") askTextHeight(id, next.version);
+      upsert(next);
+      draft.saved = text;
+    },
+    [readOnly, objectsById, pushSnapshot, upsert]
+  );
+  /** A new note's edit ended blank after all: the drafts of it go, with their step. */
+  const onDropDraft = useCallback(
+    (id: string) => {
+      const draft = draftRef.current;
+      if (draft?.id !== id) return;
+      draftRef.current = null;
+      if (draft.step) discardSnapshot(draft.step);
+      const obj = liveObject(id);
+      if (obj && editText(obj) === draft.saved) upsert(withEditText(obj, draft.base, draft));
+    },
+    [discardSnapshot, upsert]
+  );
+  // An edit that ended with no commit (its object gone, another board).
+  const editingNow = useCanvasStore((s) => s.editingObjectId);
+  useEffect(() => {
+    if (draftRef.current && draftRef.current.id !== editingNow) draftRef.current = null;
+  }, [editingNow]);
 
   const onPatchStyles = useCallback(
     (
@@ -949,15 +1095,16 @@ export function useObjectInteractions(params: {
   // render that measured them is done: a bar's new size on ten boxes is
   // one write. No undo step: the change that moved their feet made one,
   // and its undo puts the old height back with the old text.
-  const measuredRef = useRef<Map<string, number> | null>(null);
+  // An auto box (lib/text-width) gives its width too.
+  const measuredRef = useRef<Map<string, { h: number; w?: number }> | null>(null);
   const onObjectMeasured = useCallback(
-    (id: string, h: number) => {
+    (id: string, h: number, w?: number) => {
       if (readOnly) return;
       if (measuredRef.current) {
-        measuredRef.current.set(id, h);
+        measuredRef.current.set(id, { h, w });
         return;
       }
-      const measured = new Map([[id, h]]);
+      const measured = new Map([[id, { h, w }]]);
       measuredRef.current = measured;
       queueMicrotask(() => {
         measuredRef.current = null;
@@ -966,8 +1113,16 @@ export function useObjectInteractions(params: {
         for (const o of useWorkspaceStore.getState().whiteboardObjects ?? []) {
           const to = measured.get(o.id);
           if (to === undefined || o.type !== "text" || o.locked) continue;
-          if (Math.abs(o.h - to) < TEXT_HEIGHT_STEP) continue;
-          updates.push({ ...o, h: to, version: o.version + 1, updatedAt: now });
+          const w = o.autoWidth && to.w !== undefined ? to.w : o.w;
+          if (w === o.w && Math.abs(o.h - to.h) < TEXT_HEIGHT_STEP) continue;
+          updates.push({
+            ...o,
+            x: alignedX(o, w),
+            w,
+            h: to.h,
+            version: o.version + 1,
+            updatedAt: now,
+          });
         }
         if (updates.length > 0) upsertMany(updates);
       });
@@ -1018,7 +1173,7 @@ export function useObjectInteractions(params: {
   );
 
   const onResizeHandlePointerDown = useCallback(
-    (handle: ResizeHandle, e: React.PointerEvent) => {
+    (handle: ResizeHandle, e: React.PointerEvent, lineEnd?: LineEnd) => {
       if (isPinchFinger(e, multiTouchRef) || selection.length === 0) return;
       if (palmTook(e, onBoardPress)) return;
       // A finger's press on a handle while presenting is a tap or a swipe
@@ -1033,7 +1188,7 @@ export function useObjectInteractions(params: {
       // works for the remaining objects, matching drag / align.
       const objs = selection
         .map((id) => objectsById.get(id))
-        .filter((o): o is WhiteboardObject => !!o && !o.locked);
+        .filter((o): o is WhiteboardObject => !!o && !o.locked && o.type !== "connector");
       if (objs.length === 0) return;
       // initialRects keep the RAW (possibly signed line/arrow) rects —
       // the resize loop scales the signed deltas so arrow direction
@@ -1060,6 +1215,7 @@ export function useObjectInteractions(params: {
       // move past the slop.
       setResize({
         handle,
+        ...(lineEnd ? { lineEnd } : {}),
         startWorld: world,
         initialRect: initialRects[objs[0].id],
         objectId: objs[0].id,
@@ -1087,6 +1243,89 @@ export function useObjectInteractions(params: {
       multiTouchRef,
       onBoardPress,
     ]
+  );
+
+  /** A press on a connector's middle handle (ConnectorBendHandle). */
+  const onBendPointerDown = useCallback(
+    (e: React.PointerEvent) => {
+      if (isPinchFinger(e, multiTouchRef) || selection.length !== 1) return;
+      if (palmTook(e, onBoardPress)) return;
+      if (presentingFinger(e)) {
+        onBoardPress?.(e, null);
+        return;
+      }
+      const c = objectsById.get(selection[0]);
+      if (c?.type !== "connector" || c.locked) return;
+      const axis = connectorPath(c, objectsById)?.bendAxis;
+      if (!axis) return;
+      setResize({
+        // Only for what goes by a handle: the bend is what moves.
+        handle: "se",
+        bend: { axis, from: c.bend ?? 0 },
+        startWorld: clientToWorld(e.clientX, e.clientY),
+        initialRect: { x: c.x, y: c.y, w: c.w, h: c.h },
+        objectId: c.id,
+        step: createGestureStep({
+          press: e,
+          ids: [c.id],
+          pushSnapshot,
+          discardSnapshot,
+          upsertMany,
+        }),
+      });
+      // The handle keeps the pointer, not the board: a double-click whose
+      // second press lands on it is then the handle's, and opens the label.
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    [
+      selection,
+      objectsById,
+      clientToWorld,
+      setResize,
+      pushSnapshot,
+      discardSnapshot,
+      upsertMany,
+      multiTouchRef,
+      onBoardPress,
+    ]
+  );
+
+  /** The arrow keys on it. */
+  const onBendMoveBy = useCallback(
+    (by: Vec2) => {
+      const c = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
+      if (c?.type !== "connector" || c.locked) return;
+      const axis = connectorPath(c, objectsById)?.bendAxis;
+      if (!axis) return;
+      const bend = bentBy(c.bend ?? 0, axis, by);
+      if (bend === (c.bend ?? 0)) return;
+      pushSnapshot();
+      upsert({
+        ...withBend(c, bend),
+        version: c.version + 1,
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [selection, objectsById, upsert, pushSnapshot]
+  );
+
+  /** The arrow keys on a line's end (LineEndHandles). */
+  const onLineEndMoveBy = useCallback(
+    (end: LineEnd, by: Vec2) => {
+      const line = selection.length === 1 ? objectsById.get(selection[0]) : undefined;
+      if (!line || line.locked || (line.type !== "line" && line.type !== "arrow")) return;
+      const at = lineEndAt(line, end);
+      const moved = withLineEnd(line, end, { x: at.x + by.x, y: at.y + by.y });
+      if (!moved) return;
+      pushSnapshot();
+      upsert({
+        ...line,
+        ...moved,
+        version: line.version + 1,
+        updatedAt: new Date().toISOString(),
+      });
+    },
+    [selection, objectsById, upsert, pushSnapshot]
   );
 
   const onRotateByDelta = useCallback(
@@ -1128,7 +1367,7 @@ export function useObjectInteractions(params: {
       }
       const objs = selection
         .map((id) => objectsById.get(id))
-        .filter((o): o is WhiteboardObject => !!o && !o.locked);
+        .filter((o): o is WhiteboardObject => !!o && !o.locked && o.type !== "connector");
       if (objs.length === 0) return;
       // Union centre in world coords.
       let minX = Infinity,
@@ -1186,6 +1425,8 @@ export function useObjectInteractions(params: {
     onObjectPointerDown,
     onObjectDoubleClick,
     onCommitObjectEdit,
+    onSaveDraft,
+    onDropDraft,
     onObjectMutate,
     onObjectUse,
     onObjectMeasured,
@@ -1197,6 +1438,9 @@ export function useObjectInteractions(params: {
     onEditObject,
     onPatchStyles,
     onResizeHandlePointerDown,
+    onLineEndMoveBy,
+    onBendPointerDown,
+    onBendMoveBy,
     onRotateByDelta,
     onRotateStart,
   };

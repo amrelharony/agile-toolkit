@@ -41,12 +41,22 @@ export function sprintRadarText(rows: readonly RadarRow[], series: readonly Seri
     const byAvg = [...scored].sort((a, b) => b.avg - a.avg);
     const best = byAvg[0];
     const worst = byAvg[byAvg.length - 1];
+    // An average over fewer dimensions isn't the same measure: a sprint can
+    // lead only because its weakest dimension has no score. Say how many
+    // each covers, and that they differ.
+    const uneven = new Set(scored.map((a) => a.scored)).size > 1;
+    const over = (a: { scored: number }) => (uneven ? ` over ${a.scored}/${rows.length}` : "");
     summary =
       fmt(best.avg) === fmt(worst.avg)
         ? `${plural(scored.length, "sprint")} compared; all average ${fmt(best.avg)} out of 10.`
         : `${plural(scored.length, "sprint")} compared; ${best.name} has the highest average score (${fmt(
             best.avg
-          )} out of 10) and ${worst.name} the lowest (${fmt(worst.avg)}).`;
+          )} out of 10${uneven ? `${over(best)} dimensions` : ""}) and ${worst.name} the lowest (${fmt(
+            worst.avg
+          )}${over(worst)}).`;
+    if (uneven) {
+      summary += " The averages cover different dimensions, so they don't compare like for like.";
+    }
   }
 
   // The radar keeps all six axes and skips a sprint's unscored ones, so say so.

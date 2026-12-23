@@ -252,12 +252,17 @@ export function FeedbackStudioClient({ crypto }: { crypto?: VoteCrypto | null } 
 
   /* ── Rendering ─────────────────────────────────────────────────────── */
 
+  const hasExample =
+    state.notes.some((n) => isExampleId(n.id)) ||
+    state.asks.some((a) => isExampleId(a.id)) ||
+    (rounds ?? []).some((r) => r.toolId === TOOL_ID && isExampleId(r.id));
   const wrapper = (children: ReactNode) => (
     <ToolPageWrapper
       toolId="feedback-studio"
       title="Feedback Studio"
       description="Write feedback people can use, then ask for it in an upward or 360 round that saves only totals."
       category="Performance & Career"
+      nextStep={{ preview: ready && hasExample }}
     >
       {children}
     </ToolPageWrapper>
@@ -266,11 +271,6 @@ export function FeedbackStudioClient({ crypto }: { crypto?: VoteCrypto | null } 
   const notesMarkdown = useMemo(() => feedbackNotesMarkdown(state.notes), [state.notes]);
 
   if (!ready) return wrapper(<WorkspaceLoading>Loading your feedback…</WorkspaceLoading>);
-
-  const hasExample =
-    state.notes.some((n) => isExampleId(n.id)) ||
-    state.asks.some((a) => isExampleId(a.id)) ||
-    (rounds ?? []).some((r) => r.toolId === TOOL_ID && isExampleId(r.id));
 
   return wrapper(
     <div className="space-y-4">

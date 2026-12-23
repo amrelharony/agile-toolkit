@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { BarChart3, CheckCircle2, ListChecks, Plus, Rocket, Settings2 } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
@@ -93,9 +94,7 @@ import { nextRelease, overallVerdict, releaseVerdict } from "./verdict";
 
 // Recharts loads with the charts, not the page. Each chart sits in a
 // fixed-height box, so the placeholder fills it and the layout holds still.
-const chartPlaceholder = () => (
-  <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-);
+const chartPlaceholder = () => <ChartSketch />;
 const GatePassControlChart = dynamic(() => import("./charts").then((m) => m.GatePassControlChart), {
   ssr: false,
   loading: chartPlaceholder,
@@ -535,7 +534,7 @@ export function ReleaseReadinessClient() {
   }
 
   return (
-    <ToolPageWrapper {...PAGE}>
+    <ToolPageWrapper {...PAGE} nextStep={{ preview }}>
       <div ref={exportRef} className="space-y-6">
         {preview && (
           <div>

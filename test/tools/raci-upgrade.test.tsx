@@ -64,7 +64,7 @@ import { RACIClient } from "@/app/(tools)/raci/raci-client";
 import { buildExample } from "@/app/(tools)/raci/example";
 import { raciMarkdown } from "@/app/(tools)/raci/markdown";
 import { EMPTY_NAME, validateName } from "@/app/(tools)/raci/form";
-import { migrateRaciNow } from "@/app/(tools)/raci/migrate";
+import { migrateRaciNow, raciMigrationSummary } from "@/app/(tools)/raci/migrate";
 import { generateRACIPrompts } from "@/lib/ai-prompts/raci";
 
 /* ── Fixtures ───────────────────────────────────────────────────────── */
@@ -262,6 +262,17 @@ describe("the checks", () => {
       "7 of 8 assigned activities have one Accountable and someone Responsible; “Incident response” has no Accountable (A)."
     );
   });
+
+  // T030: with a row to fix, the blank rows went unmentioned.
+  it("name the blank rows beside one that needs fixing", () => {
+    const doc = matrix(["a", "b"], ["x", "y", "z", "w"], {
+      x: { a: ["A"], b: ["R"] },
+      y: { b: ["R"] },
+    });
+    expect(raciVerdict(doc)).toBe(
+      "1 of 2 assigned activities has one Accountable and someone Responsible (2 activities not assigned yet); “Act y” has no Accountable (A)."
+    );
+  });
 });
 
 describe("removing and restoring", () => {
@@ -340,6 +351,31 @@ describe("the old local store", () => {
     const second = migrateRaciNow(window.localStorage);
     expect(second.report).toBe(null);
     expect(stored().roles).toHaveLength(3);
+  });
+
+  it("says when the old matrix stays in its backup instead of moving", () => {
+    // Audit V3 DATA-10: a matrix the move left out went without a word.
+    seed(matrix(["x"], []));
+    window.localStorage.setItem(
+      RACI_LEGACY_KEY,
+      legacy({ "default:act-0": { "default:role-0": "A" } })
+    );
+    const kept = migrateRaciNow(window.localStorage);
+    expect(kept.report).toEqual({ moved: false, kept: "workspace-has-one" });
+    expect(raciMigrationSummary(kept.report)).toBe(
+      "The RACI matrix saved in this browser wasn't moved: your workspace already has one. A copy is kept in this browser."
+    );
+    seed(null);
+    window.localStorage.setItem(RACI_LEGACY_KEY, "not json");
+    expect(raciMigrationSummary(migrateRaciNow(window.localStorage).report)).toBe(
+      "The RACI matrix saved in this browser couldn't be read, so it wasn't moved. A copy is kept in this browser."
+    );
+    // The old page's untouched defaults aren't the team's: nothing to say.
+    window.localStorage.setItem(RACI_LEGACY_KEY, legacy({}));
+    expect(raciMigrationSummary(migrateRaciNow(window.localStorage).report)).toBeNull();
+    expect(raciMigrationSummary({ moved: true })).toBe(
+      "Moved the RACI matrix saved in this browser into your workspace."
+    );
   });
 
   it("backs up and removes an untouched default without writing it", () => {
@@ -450,6 +486,19 @@ describe("the page", () => {
     fireEvent.click(within(cell()).getByRole("button", { name: "Consulted" }));
     expect(stored().cells).toEqual({ x: { a: ["C"] } });
     expect(screen.getByText("Checks: 2 to look at")).toBeInTheDocument();
+  });
+
+  // T030: the card read "Checks: all clear" while whole rows were still blank.
+  it("titles the checks with the rows not assigned yet, not all clear", () => {
+    seed(matrix(["a", "b"], ["x", "y"], { x: { a: ["A"], b: ["R"] } }));
+    renderPage();
+    expect(screen.queryByText("Checks: all clear")).toBeNull();
+    const title = screen.getByText("Checks: 1 activity not assigned yet");
+    // Not the all-clear tick while rows are blank (T030 review).
+    expect(title.parentElement?.querySelector("svg")?.getAttribute("class")).toMatch(
+      /lucide-circle-dashed/
+    );
+    expect(screen.getByText("Not assigned yet: Act y.")).toBeInTheDocument();
   });
 
   it("deletes a column and an activity with Undo, cells and all", () => {

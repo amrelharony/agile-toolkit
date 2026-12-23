@@ -110,6 +110,13 @@ export function pennyResults(play: PennyPlay): PennyResult[] {
 export const secondsText = (s: number) => `${fmt(s)} s`;
 
 /**
+ * Why the first coins out move far more than all done (under the results,
+ * on the page and in the export): queueing, said once.
+ */
+export const PENNY_QUEUE_NOTE =
+  "Smaller batches bring the first coins out much sooner, because the next station can start as soon as a small batch reaches it. All done falls less: every coin still needs a flip at every station, and coins queue behind the slowest one.";
+
+/**
  * What changed, in a sentence: the smallest batch against the largest.
  * "With batches of 1 the first coins reached the customer after 8 s instead
  * of 160 s, and the whole job took 46 s instead of 160 s." Empty when there

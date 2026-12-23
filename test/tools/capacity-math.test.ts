@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { effectiveHours, planCapacity } from "@/lib/sprints/capacity";
+import { appliedDaysOff, effectiveHours, planCapacity } from "@/lib/sprints/capacity";
+import { generateCapacityPrompts } from "@/lib/ai-prompts/capacity-planner";
 
 const config = { sprintDays: 10, hoursPerDay: 8, focusFactor: 0.8, ceremonyOverhead: 15 };
 
@@ -22,5 +23,25 @@ describe("capacity maths", () => {
     expect(summary.totalHours).toBe(93.6);
     expect(summary.avgAvailability).toBe(90);
     expect(summary.totalDaysOff).toBe(1);
+  });
+
+  it("counts only the days off that fall in a sprint shorter than them", () => {
+    // Audit V3 T008: 2 days off in a 1-day sprint take 1 day, and the total says 1.
+    const plan = {
+      members: [
+        { id: "m1", name: "Ana", role: "Dev", availability: 50, daysOff: 2 },
+        { id: "m2", name: "Bo", role: "QA", availability: 100, daysOff: 0.5 },
+      ],
+      config: { ...config, sprintDays: 1, pointsCommitted: "" },
+    };
+    expect(appliedDaysOff(plan.members[0], plan.config)).toBe(1);
+    expect(appliedDaysOff(plan.members[1], plan.config)).toBe(0.5);
+    expect(planCapacity(plan).totalDaysOff).toBe(1.5);
+    expect(planCapacity(plan).perMember[0].effectiveHours).toBe(0);
+    // The AI prompt reads the same days and hours, never negative ones.
+    const [prompt] = generateCapacityPrompts(plan);
+    expect(prompt.prompt).toContain("| Ana | Dev | 50 | 1 | 0 | — |");
+    expect(prompt.prompt).toContain("| Bo | QA | 100 | 0.5 | 2.7 | — |");
+    expect(prompt.prompt).toContain("Total Effective Hours: 2.7");
   });
 });

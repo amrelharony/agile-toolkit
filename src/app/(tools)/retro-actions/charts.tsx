@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { FollowThroughPoint } from "./follow-through";
 
 const { colors } = chartTheme;
@@ -34,6 +35,7 @@ const SERIES = [
  * much the team took on.
  */
 export function FollowThroughChart({ data }: { data: FollowThroughPoint[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height={220}>
       {/* ChartFigure hides the plot behind its summary and table, so the SVG
@@ -67,6 +69,7 @@ export function FollowThroughChart({ data }: { data: FollowThroughPoint[] }) {
         <Legend wrapperStyle={chartTheme.legendStyle} />
         {SERIES.map((s) => (
           <Bar
+            {...chartMotion}
             key={s.key}
             dataKey={s.key}
             name={s.name}

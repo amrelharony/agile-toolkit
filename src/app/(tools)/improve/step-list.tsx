@@ -228,6 +228,7 @@ function StepRow({
             label="Owner"
             value={step.owner ?? ""}
             onCommit={(owner) => patch({ owner })}
+            offerAddToRoster={!actions.example}
           />
         )}
         {!kata && (
@@ -432,6 +433,7 @@ export function StepList({
                 label="Owner"
                 value={draft.owner}
                 onChange={(owner) => update({ owner: owner.slice(0, TOOL_TEXT_MAX.short) })}
+                offerAddToRoster={!actions.example}
               />
               <Field label="Due" error={errors.due}>
                 {(props) => (

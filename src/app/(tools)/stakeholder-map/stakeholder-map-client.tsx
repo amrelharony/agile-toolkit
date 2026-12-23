@@ -191,6 +191,8 @@ export function StakeholderMapClient() {
   const blockers = stakeholders.filter((s) => s.currentSentiment === "blocker").length;
   const champions = stakeholders.filter((s) => s.currentSentiment === "champion").length;
   const overdueTouches = stakeholders.filter((s) => touchStatus(s, today) === "overdue").length;
+  // Said beside the overdue count, so a zero there doesn't hide nobody planned.
+  const noTouch = stakeholders.filter((s) => touchStatus(s, today) === "none").length;
   const verdict = stakeholderVerdict(stakeholders, today);
   const markdown = stakeholdersToMarkdown(stakeholders, today);
 
@@ -265,6 +267,7 @@ export function StakeholderMapClient() {
       title="Stakeholder Map"
       description="Map stakeholders by Interest × Authority, compare how they feel with how you need them to, and keep up the contact."
       category="Outcomes & Pulse"
+      nextStep={{ preview }}
     >
       <ActionRow>
         <AiPromptGenerator config={promptConfig} />
@@ -354,6 +357,7 @@ export function StakeholderMapClient() {
           icon={CalendarClock}
           label="Touches overdue"
           value={overdueTouches}
+          hint={noTouch > 0 ? `${noTouch} with no touch planned` : undefined}
           tone={overdueTouches > 0 ? "warning" : "default"}
         />
       </KpiGrid>

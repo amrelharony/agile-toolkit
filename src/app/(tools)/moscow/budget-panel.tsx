@@ -7,14 +7,30 @@ import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { SectionCard } from "@/components/shared/section-card";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { BacklogItem } from "@/lib/stores/workspace-types";
-import { MUST_BUDGET_MIN_SIZED, MUST_BUDGET_SHARE } from "@/lib/prioritization/methods/moscow";
+import {
+  MUST_BUDGET_MIN_SIZED,
+  MUST_BUDGET_SHARE,
+  settledInside,
+  settledOver,
+} from "@/lib/prioritization/methods/moscow";
 import type { RankedRow } from "@/lib/prioritization/rank";
 import { cn } from "@/lib/utils";
 import { listAnd, plural } from "@/lib/charts/chart-text";
 import { budgetOf, unsizedPlanned } from "./budget";
-import { LIMIT_TEXT, bucketCounts, budgetLine, excessText, pct, unsizedMustsText } from "./verdict";
+import {
+  LIMIT_TEXT,
+  bucketCounts,
+  budgetLine,
+  excessText,
+  pct,
+  shareText,
+  unsettledText,
+  unsizedMustsText,
+} from "./verdict";
 
 const NO_ITEMS: BacklogItem[] = [];
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The unsized items named in full; past this many, "and 3 more". */
 const MAX_NAMED = 5;
@@ -57,13 +73,14 @@ function MissingEffort({ missing }: { missing: ReturnType<typeof unsizedPlanned>
 /**
  * The Must budget bar: the Musts' share of the planned effort (Must +
  * Should + Could; Won't is out of the plan) against a marker at the ~60%
- * limit, in words as well as width. Over the limit it turns to the danger
- * token and says how much Must effort to move down. It waits for three
- * planned items with an effort (a linked item's job size, else the row's
- * effort) and names the planned items that have none. An unsized Must
- * isn't in the share, so while one is, the share reads as a floor ("at
- * least") and never as inside the limit; with no Must sized there's no
- * bar at all.
+ * limit, in words as well as width. Over the limit for sure it turns to
+ * the danger token and says how much Must effort to move down. It waits
+ * for three planned items with an effort (a linked item's job size, else
+ * the row's effort) and names the planned items that have none. The share
+ * counts sized items only: with only Musts unsized it reads as a floor
+ * ("at least") and never as inside the limit, with only Shoulds or Coulds
+ * unsized as a ceiling ("at most") and never as a move to make, and with
+ * both "so far", neither; with no Must sized there's no bar at all.
  */
 export function MustBudgetPanel({ rows }: { rows: readonly RankedRow[] }) {
   const items = useWorkspaceStore((s) => s.backlogItems) ?? NO_ITEMS;
@@ -72,7 +89,7 @@ export function MustBudgetPanel({ rows }: { rows: readonly RankedRow[] }) {
   const missing = unsizedPlanned(rows, items);
   const share = budget.share;
   const unjudged = share !== null && musts > 0 && budget.unsizedMusts >= musts;
-  const floor = share !== null && !unjudged && budget.unsizedMusts > 0;
+  const over = settledOver(budget);
   const width = share === null ? 0 : Math.min(100, Math.round(share * 100));
 
   return (
@@ -93,7 +110,7 @@ export function MustBudgetPanel({ rows }: { rows: readonly RankedRow[] }) {
           </p>
         ) : (
           <>
-            <p className={cn("text-sm", budget.over ? "text-danger" : "text-text")}>
+            <p className={cn("text-sm", over ? "text-danger" : "text-text")}>
               {budgetLine(budget, musts)}
             </p>
             <div className="relative h-3 rounded-full bg-muted/40">
@@ -103,12 +120,12 @@ export function MustBudgetPanel({ rows }: { rows: readonly RankedRow[] }) {
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(share * 100)}
-                aria-valuetext={`${floor ? "at least " : ""}${pct(share)}, limit ${LIMIT_TEXT}`}
+                aria-valuetext={`${shareText({ ...budget, share })}, limit ${LIMIT_TEXT}`}
                 className={cn(
                   "h-3 rounded-full",
-                  budget.over
+                  over
                     ? "bg-danger"
-                    : floor || share > MUST_BUDGET_SHARE - 0.1
+                    : !settledInside(budget) || share > MUST_BUDGET_SHARE - 0.1
                       ? "bg-warning"
                       : "bg-success"
                 )}
@@ -122,11 +139,16 @@ export function MustBudgetPanel({ rows }: { rows: readonly RankedRow[] }) {
               />
             </div>
             <p className="text-xs text-sub">
-              {budget.over
+              {over
                 ? excessText(budget)
-                : floor
-                  ? `At least ${pct(share)}: ${unsizedMustsText(budget, musts)}, so the share can only rise.`
-                  : `Inside the limit: the Shoulds and Coulds leave room to absorb surprises.`}
+                : budget.over || budget.bound === "provisional"
+                  ? `${capital(shareText({ ...budget, share }))}: ${unsettledText(
+                      budget,
+                      budget.over ? "before moving any Musts down" : "before trusting the budget"
+                    )}.`
+                  : budget.bound === "lower"
+                    ? `At least ${pct(share)}: ${unsizedMustsText(budget, musts)}, so the share can only rise.`
+                    : `Inside the limit: the Shoulds and Coulds leave room to absorb surprises.`}
             </p>
           </>
         )}

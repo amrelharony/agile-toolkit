@@ -11,6 +11,7 @@ import {
   bucketsFor,
   bucketsProblem,
   splitLabels,
+  uniqueTitles,
   type NewItem,
 } from "@/lib/relative-sizing/model";
 import {
@@ -40,6 +41,35 @@ export interface BoardValues {
   items: NewItem[];
   /** Lines past the board's 100 that were left out. */
   dropped: number;
+  /** Pasted lines that repeat an earlier title, left out. */
+  repeated: number;
+}
+
+/** Pasted titles, one per line: a repeat left out, then at most the board's 100. */
+function pastedTitles(text: string): { titles: string[]; dropped: number; repeated: number } {
+  const lines = pastedLines(text, Number.MAX_SAFE_INTEGER).lines.map((t) =>
+    t.slice(0, SIZING_LIMITS.itemTitle)
+  );
+  const { titles, repeated } = uniqueTitles(lines);
+  return {
+    titles: titles.slice(0, SIZING_ITEMS_MAX),
+    dropped: Math.max(0, titles.length - SIZING_ITEMS_MAX),
+    repeated,
+  };
+}
+
+/** What the paste box says under it: repeats and lines past the board's 100 left out. */
+function pastedHint(p: { dropped: number; repeated: number }): string {
+  const parts: string[] = [];
+  if (p.repeated > 0) {
+    parts.push(
+      `${p.repeated} repeated ${p.repeated === 1 ? "line was" : "lines were"} left out: a board has one card per title.`
+    );
+  }
+  if (p.dropped > 0) parts.push(`${leftOutMessage(p.dropped)} A board holds ${SIZING_ITEMS_MAX}.`);
+  return parts.length > 0
+    ? parts.join(" ")
+    : `Up to ${SIZING_ITEMS_MAX}. Add them to the backlog later to save their sizes.`;
 }
 
 type BoardField = "title" | "pasted" | "custom";
@@ -60,14 +90,16 @@ export function validateBoardDraft(
   }
   let items: NewItem[] = [];
   let dropped = 0;
+  let repeated = 0;
   if (d.source === "unsized") {
     items = unsized.slice(0, SIZING_ITEMS_MAX).map((i) => ({ ...i }));
     if (items.length === 0)
       errors.pasted = "The backlog has no unsized stories: paste titles instead.";
   } else {
-    const lines = pastedLines(d.pasted, SIZING_ITEMS_MAX);
-    dropped = lines.dropped;
-    items = lines.lines.map((t) => ({ title: t.slice(0, SIZING_LIMITS.itemTitle) }));
+    const pasted = pastedTitles(d.pasted);
+    dropped = pasted.dropped;
+    repeated = pasted.repeated;
+    items = pasted.titles.map((title) => ({ title }));
     if (items.length === 0) errors.pasted = "Paste at least one story title, one per line.";
   }
   const buckets = bucketsFor(d.bucketSet, d.bucketSet === "custom" ? splitLabels(d.custom) : []);
@@ -76,7 +108,7 @@ export function validateBoardDraft(
   );
   if (problem) errors.custom = problem;
   if (Object.keys(errors).length > 0) return { ok: false, errors };
-  return { ok: true, values: { title, bucketSet: d.bucketSet, buckets, items, dropped } };
+  return { ok: true, values: { title, bucketSet: d.bucketSet, buckets, items, dropped, repeated } };
 }
 
 export function NewBoardForm({
@@ -102,7 +134,7 @@ export function NewBoardForm({
     onSave: onCreate,
   });
   const { draft, update, errors } = form;
-  const pasted = draft.source === "paste" ? pastedLines(draft.pasted, SIZING_ITEMS_MAX) : null;
+  const pasted = draft.source === "paste" ? pastedTitles(draft.pasted) : null;
   return (
     <ItemForm
       form={form}
@@ -135,11 +167,7 @@ export function NewBoardForm({
         <Field
           label="Story titles, one per line"
           error={errors.pasted}
-          hint={
-            pasted && pasted.dropped > 0
-              ? `${leftOutMessage(pasted.dropped)} A board holds ${SIZING_ITEMS_MAX}.`
-              : `Up to ${SIZING_ITEMS_MAX}. Add them to the backlog later to save their sizes.`
-          }
+          hint={pastedHint(pasted ?? { dropped: 0, repeated: 0 })}
         >
           {(props) => (
             <Textarea

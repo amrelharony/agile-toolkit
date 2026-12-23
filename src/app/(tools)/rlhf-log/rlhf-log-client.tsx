@@ -25,7 +25,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RLHF_ACTIONS } from "@/lib/history/event-actions";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
-import { redactPii, looksLikePii } from "@/lib/utils/redact-pii";
+import { redactRlhfText, rlhfPiiFields } from "@/lib/rlhf/redact";
 import { PROVIDER_META, MODELS_BY_PROVIDER, findModel } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
 import { themed, tint } from "@/lib/utils/theme-color";
@@ -63,12 +63,19 @@ export function RlhfLogClient() {
   const [prompt, setPrompt] = useState("");
   const [a, setA] = useState("");
   const [b, setB] = useState("");
-  const [winner, setWinner] = useState<RlhfPair["winner"]>("A");
+  // No winner until the reviewer picks one: an untouched form used to log
+  // an "A wins" nobody chose, even for identical responses (audit E03/T097).
+  const [winner, setWinner] = useState<RlhfPair["winner"] | null>(null);
+  // "Choose the winner." shows after a Log pair that had none.
+  const [winnerMissing, setWinnerMissing] = useState(false);
+  const winnerTriggerRef = useRef<HTMLButtonElement>(null);
   const [reviewer, setReviewer] = useState("");
   const [reason, setReason] = useState("");
   // BUG-T7-rlhf-log-1: opt-in PII redaction. When true, emails, common
   // API key prefixes, phone numbers and credit-card-shaped digits are
-  // stripped from prompt/responses BEFORE persist + export.
+  // stripped from the prompt, responses, reviewer and reason BEFORE
+  // persist + export, the same fields the agent's record_comparison
+  // redacts (lib/rlhf/redact).
   const [redact, setRedact] = useState(true);
 
   // --- BYOK pair generator state ---
@@ -161,15 +168,22 @@ export function RlhfLogClient() {
 
   function add() {
     if (!prompt.trim() || !a.trim() || !b.trim()) return;
-    const maybeRedact = (s: string) => (redact ? redactPii(s) : s);
+    if (winner === null) {
+      setWinnerMissing(true);
+      winnerTriggerRef.current?.focus();
+      return;
+    }
+    const entered = {
+      prompt: prompt.trim(),
+      responseA: a.trim(),
+      responseB: b.trim(),
+      reviewer: reviewer.trim() || undefined,
+      reason: reason.trim() || undefined,
+    };
     const item: RlhfPair = {
       id: crypto.randomUUID(),
-      prompt: maybeRedact(prompt.trim()),
-      responseA: maybeRedact(a.trim()),
-      responseB: maybeRedact(b.trim()),
+      ...(redact ? redactRlhfText(entered).text : entered),
       winner,
-      reviewer: reviewer.trim() || undefined,
-      reason: reason.trim() ? maybeRedact(reason.trim()) : undefined,
       loggedAt: new Date().toISOString(),
     };
     upsert(item);
@@ -179,11 +193,16 @@ export function RlhfLogClient() {
     setB("");
     setReason("");
     setReviewer("");
-    setWinner("A");
+    // The next pair starts with no winner too.
+    setWinner(null);
+    setWinnerMissing(false);
   }
+  // Identical responses have no better one; say so before a win is logged.
+  const sameResponses =
+    a.trim() !== "" && a.trim().replace(/\s+/g, " ") === b.trim().replace(/\s+/g, " ");
   // Inline indicator so the user knows redaction would change something.
   const pendingPii =
-    (prompt && looksLikePii(prompt)) || (a && looksLikePii(a)) || (b && looksLikePii(b));
+    rlhfPiiFields({ prompt, responseA: a, responseB: b, reviewer, reason }).length > 0;
 
   function remove(id: string) {
     removeOne(id);
@@ -350,7 +369,7 @@ export function RlhfLogClient() {
           )}
         </SectionCard>
 
-        <SectionCard title="Log pairwise comparison" icon={Plus}>
+        <SectionCard title="Log pairwise comparison" icon={Plus} gateUntilHydrated>
           <Textarea
             placeholder="Prompt"
             aria-label="Prompt"
@@ -376,16 +395,38 @@ export function RlhfLogClient() {
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
-            <Select value={winner} onValueChange={(v) => setWinner(v as RlhfPair["winner"])}>
-              <SelectTrigger aria-label="Winner">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="A">A wins</SelectItem>
-                <SelectItem value="B">B wins</SelectItem>
-                <SelectItem value="tie">Tie</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="min-w-0">
+              {/* "" shows the placeholder: no winner is chosen yet. */}
+              <Select
+                value={winner ?? ""}
+                onValueChange={(v) => {
+                  setWinner(v as RlhfPair["winner"]);
+                  setWinnerMissing(false);
+                }}
+              >
+                <SelectTrigger
+                  ref={winnerTriggerRef}
+                  aria-label="Winner"
+                  aria-invalid={winnerMissing ? true : undefined}
+                  aria-describedby={winnerMissing ? "rlhf-winner-error" : undefined}
+                >
+                  <SelectValue placeholder="Choose the winner" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="A">A wins</SelectItem>
+                  <SelectItem value="B">B wins</SelectItem>
+                  <SelectItem value="tie">Tie</SelectItem>
+                </SelectContent>
+              </Select>
+              {winnerMissing && (
+                <p id="rlhf-winner-error" className="mt-1 text-xs text-danger" role="alert">
+                  Choose the winner.
+                </p>
+              )}
+              {sameResponses && (
+                <p className="mt-1 text-xs text-sub">A and B are the same text; Tie fits.</p>
+              )}
+            </div>
             <Input
               placeholder="Reviewer (optional)"
               aria-label="Reviewer (optional)"

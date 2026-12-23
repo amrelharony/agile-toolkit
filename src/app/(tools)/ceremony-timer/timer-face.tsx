@@ -143,6 +143,8 @@ export function TimerFace({
   const turnTaking = Boolean(segment?.speakers && speakers);
   const current = speakers?.current ?? null;
   const turnLeft = current ? current.shareSeconds - current.spentSeconds : 0;
+  // Started, not finished, clock stopped: said in words, and Space resumes.
+  const paused = view.started && !view.running && !view.finished;
 
   return (
     <Card
@@ -224,6 +226,11 @@ export function TimerFace({
                       Over time
                     </span>
                   ) : null}
+                  {paused ? (
+                    <span className="rounded-md border border-border bg-surface-hover px-2 py-0.5 text-sm font-semibold uppercase tracking-wider text-text">
+                      Paused
+                    </span>
+                  ) : null}
                   {multi && segment && (
                     <span className="line-clamp-2 text-sm font-medium text-text">
                       {segment.label}
@@ -239,7 +246,9 @@ export function TimerFace({
           <p className="text-center text-sm">
             {current ? (
               <>
-                <span className="text-sub">{view.started ? "Speaking: " : "Up first: "}</span>
+                <span className="text-sub">
+                  {!view.started ? "Up first: " : paused ? "Paused: " : "Speaking: "}
+                </span>
                 <span className="font-medium text-accent">{current.name}</span>
                 <span className="text-sub"> · </span>
                 {turnLeft < 0 ? (
@@ -279,7 +288,7 @@ export function TimerFace({
             size="lg"
             onClick={onToggle}
             disabled={!canStart || view.finished}
-            aria-label={view.running ? "Pause timer" : "Start timer"}
+            aria-label={view.running ? "Pause timer" : paused ? "Resume timer" : "Start timer"}
             aria-keyshortcuts={SHORTCUT_KEYS.toggle}
             data-timer-control=""
             className={cn(

@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { comicHref } from "@/lib/comics/entry";
-import { SITE_URL } from "@/lib/comics/rights";
+import { publicStoryModified, SITE_URL } from "@/lib/comics/rights";
 import { listReleasedWeekly } from "@/lib/comics/store";
 
 /**
@@ -14,6 +14,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const stories = await listReleasedWeekly();
   return stories.map((story) => ({
     url: `${SITE_URL}${comicHref(story.ep)}`,
-    lastModified: story.updatedAt,
+    lastModified: publicStoryModified(story),
   }));
 }

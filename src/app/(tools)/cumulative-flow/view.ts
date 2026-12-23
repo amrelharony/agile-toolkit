@@ -32,6 +32,7 @@ import {
   type LittlesLaw,
 } from "@/lib/flow";
 import { enoughData } from "@/lib/analytics/min-sample";
+import { fmt } from "@/lib/charts/chart-text";
 import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
 import type { KanbanBoard, KanbanCard, Sprint, Story } from "@/lib/stores/workspace-types";
 import type { CfdSource, DataEntry, StatusColumn } from "./types";
@@ -219,6 +220,25 @@ export interface CfdMetrics {
  */
 export function sameDayLeadTime(law: LittlesLaw): LittlesLaw {
   return { ...law, leadTimeDays: law.leadTimeDays + 1 };
+}
+
+/**
+ * What the Little's Law lead time is made of, the added day included:
+ * "3 in progress on average ÷ (1 finished in 29 days), + 1 day: a same-day
+ * item counts as 1". The finished count, not a rounded rate: 1 in 29 days
+ * read "0.03 a day", and 3 ÷ 0.03 + 1 is 101, not the 88 shown.
+ */
+export function littlesLawWorking(law: LittlesLaw): string {
+  const finished = Math.round(law.throughputPerDay * law.days);
+  return `${fmt(law.avgWip, 2)} in progress on average ÷ (${finished} finished in ${daysText(
+    law.days
+  )}), + 1 day: a same-day item counts as 1`;
+}
+
+/** "1 day", "4.5 days": the word that goes with the number as shown. */
+export function daysText(n: number): string {
+  const shown = fmt(n);
+  return `${shown} ${shown === "1" ? "day" : "days"}`;
 }
 
 export function cfdMetrics(view: CfdView): CfdMetrics {

@@ -87,7 +87,7 @@ export function generateRicePrompts(
               n("impact", 2),
               `${n("confidence", 1)}%`,
               n("effort", 2),
-              RICE.format(r.result.score as number),
+              RICE.format(r.result.score as number, r.extraPlaces),
               r.result.warnings.join(" ") || "—",
             ];
           })
@@ -102,7 +102,7 @@ export function generateRicePrompts(
       ? `\n\n## Outliers (recheck inputs)\n\n${outliers
           .map(
             (r) =>
-              `- ${sanitizePromptCell(r.row.title, 120)}: RICE ${RICE.format(r.result.score as number)}`
+              `- ${sanitizePromptCell(r.row.title, 120)}: RICE ${RICE.format(r.result.score as number, r.extraPlaces)}`
           )
           .join("\n")}`
       : "";

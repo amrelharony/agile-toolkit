@@ -163,7 +163,7 @@ export const WSJF: PrioritizationMethod = {
     };
   },
   // Two decimal places always ("8.00"), as WSJF has always read on the hub.
-  format: (score) => (Number.isFinite(score) ? score.toFixed(2) : "—"),
+  format: (score, extra = 0) => (Number.isFinite(score) ? score.toFixed(2 + extra) : "—"),
   owns: ["businessValue", "timeCriticality", "riskReduction", "jobSize"],
   fromBacklog(item) {
     const r = readBacklogItem(item);

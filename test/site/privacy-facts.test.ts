@@ -15,6 +15,8 @@ import { EMPTY_GUESTBOOK_DRAFT } from "@/lib/comics/guestbook";
 import { EMPTY_LICENCE_DRAFT } from "@/lib/comics/licence";
 import { getToolById } from "@/lib/constants/tools";
 import { PROVIDER_IDS, PROVIDER_META } from "@/lib/llm/registry";
+import { DEFAULT_MIN_N, presetMinN } from "@/lib/quick-vote/draft";
+import { QUICK_VOTE_PRESETS } from "@/lib/quick-vote/presets";
 import { ROOM_LENDERS, VISITOR_LIMITS, VISITOR_TOOLS } from "@/lib/realtime/visitor-rooms";
 import { CSP_HOSTS, cspDirective } from "@/lib/site/csp.mjs";
 import {
@@ -282,6 +284,82 @@ describe("each row, against the site", () => {
     );
   });
 
+  it("the RUNBOOK counts anonymous rounds from paper, naming only rounds whose count entry asks for it", () => {
+    // "Turning it off" under the vote rounds: count entry keeps working, an
+    // anonymous round is never a show of hands, and every round it names as
+    // asking for paper passes the kit's paperOnly. Psych Safety's page does
+    // only once PR #301 lands, so until then naming it in that list fails.
+    const runbook = read("RUNBOOK.md");
+    const votes = runbook.slice(runbook.indexOf("\n### Live vote rounds"));
+    const off = votes.split("\n").find((l) => l.startsWith("**Turning it off:**")) ?? "";
+    expect(off).not.toMatch(/count hands or collect paper answers, then type the totals/i);
+    expect(off).toContain("Hands or paper answers are for open votes only.");
+    const list =
+      /An anonymous round is counted from paper slips, never a show of hands: the count entry of (.+?) asks for paper only\./.exec(
+        off
+      )?.[1];
+    expect(list, "the rounds whose count entry asks for paper").toBeDefined();
+    const named = (list ?? "")
+      .replace(/ \([^)]*\)/g, "")
+      .split(/, (?:and )?/)
+      .filter(Boolean);
+    // Psych Safety is counted from slips either way: in a sentence of its own
+    // while its page doesn't pass paperOnly, or in the list once it does
+    // (and then that sentence can go).
+    const ownSentence = off.includes(
+      "Psych Safety's rounds are anonymous too: count them from slips as well."
+    );
+    expect(
+      ownSentence || named.includes("Psych Safety"),
+      "Psych Safety's rounds are counted from slips"
+    ).toBe(true);
+    const tool = (file: string) => path.join("src", "app", "(tools)", file);
+    // A line of code on its own, as Prettier lays these out (`paperOnly` as a
+    // prop, say), so a comment that names it doesn't count.
+    const line = (code: string) =>
+      new RegExp(`^[ \\t]*${code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\r?$`, "m");
+    const asks: Record<string, [file: string, ...says: RegExp[]]> = {
+      "Health Check": [tool("health-check/health-check-client.tsx"), line("paperOnly")],
+      "Mood Tracker": [tool("mood-tracker/mood-tracker-client.tsx"), line("paperOnly")],
+      "Psych Safety": [tool("psych-safety/psych-safety-client.tsx"), line("paperOnly")],
+      Kano: [tool("kano-model/kano-model-client.tsx"), line("paperOnly")],
+      "Buy-a-Feature": [tool("buy-a-feature/buy-a-feature-client.tsx"), line("paperOnly")],
+      "the $100 Test": [
+        tool("hundred-dollar-test/hundred-dollar-test-client.tsx"),
+        line("paperOnly"),
+      ],
+      "the Community of Practice Kit's pulse": [
+        tool("community-of-practice/pulse-room.tsx"),
+        line("paperOnly"),
+      ],
+      "Liberating Structures' STAR": [
+        tool("liberating-structures/run-rooms.tsx"),
+        line('const sensitive = kind === "rating";'),
+        line("paperOnly={sensitive}"),
+      ],
+      "Quick Vote's safety check and ESVP": [
+        tool("quick-vote/run-round.tsx"),
+        line("const anonymous = formatMinN > DEFAULT_MIN_N;"),
+        line("paperOnly: anonymous,"),
+      ],
+      "the sensitive checks": [
+        path.join("src", "components", "assessments", "run-panel.tsx"),
+        line("const sensitive = active.instrument.sensitive === true;"),
+        line("paperOnly={sensitive}"),
+      ],
+    };
+    expect(named.length).toBeGreaterThan(0);
+    for (const name of named) {
+      expect(Object.keys(asks), `"${name}" is a round this test knows`).toContain(name);
+      const [file, ...says] = asks[name];
+      for (const pattern of says) expect(read(file), `${name}: ${file}`).toMatch(pattern);
+    }
+    // Quick Vote's anonymous formats are exactly the two with a raised floor.
+    expect(
+      QUICK_VOTE_PRESETS.filter((p) => presetMinN(p) > DEFAULT_MIN_N).map((p) => p.name)
+    ).toEqual(["ESVP", "Safety check"]);
+  });
+
   it("AI with your own key: the providers by the names AI settings gives them", () => {
     const ownKey = row("own-key");
     expect(ownKeyProviders()).toEqual(PROVIDER_IDS.map((id) => PROVIDER_META[id].name));
@@ -537,7 +615,7 @@ describe("accessibility, in three lines", () => {
       expect(test).toContain(theme);
     expect(test).toContain("4.5");
     expect(accessibilityLines()[0].text).toContain(
-      "a contrast of at least 4.5 to 1 on the surfaces they sit on, in all three themes: Comic, Night and High contrast."
+      "a contrast of at least 4.5 to 1 on the surfaces they sit on, in all three themes: Light, Dark and High contrast."
     );
   });
 
@@ -602,8 +680,8 @@ describe("for your security team", () => {
     }
   });
 
-  // The page names three cases. Every file that can set a cookie belongs to one.
-  it("is right that a cookie is set in three cases only", () => {
+  // The app has three cases, plus the shared site navigation colour preference.
+  it("accounts for all cookie setters, including the shared navigation", () => {
     const CASES: Record<string, "owner" | "book" | "squad"> = {
       "src/app/vip/[key]/route.ts": "book",
       "src/lib/vip/hint.ts": "book",
@@ -620,8 +698,15 @@ describe("for your security team", () => {
       .sort();
     expect(setters).toEqual(Object.keys(CASES).sort());
     expect(new Set(Object.values(CASES))).toEqual(new Set(["owner", "book", "squad"]));
+    const navigation = read("public/amr-network.js");
+    expect(navigation.match(/document\.cookie\s*=/g)).toHaveLength(1);
+    expect(navigation).toContain("amr_theme=");
+    expect(navigation).toContain("31536000");
     expect(securityChecks()[0].text).toContain(
-      "three cases only: the owner signing in, the link printed in the book, and a squad invite code"
+      "owner sign-in, the link printed in the book and squad invites"
+    );
+    expect(securityChecks()[0].text).toContain(
+      "Choosing Light or Dark also saves a colour preference across Amr’s sites for one year"
     );
   });
 

@@ -15,6 +15,8 @@ import { z } from "zod";
 import { nanoid } from "nanoid";
 import { defineCrudActions, type CrudEnv } from "../define-crud";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { nameVersionClash, nameVersionClashMessage } from "@/lib/prompt-registry/versions";
+import { isVectorDim, vectorDimError } from "@/lib/vector-store/dim";
 import {
   AARRR_STAGES,
   AB_DECISIONS,
@@ -233,6 +235,7 @@ import {
 import { strategyMapProblems } from "@/lib/strategy-map/rules";
 import { SCRUM_PATTERN_IDS } from "@/lib/scrum-patterns/ids";
 import { hiringPlanLockProblem } from "@/lib/hiring/lock";
+import { latencyBudgetProblem } from "@/lib/ai-feature-spec/latency";
 import { linkConfirmLine, teamRemoval } from "@/lib/team-topologies/model";
 import { delegationBoardProblems, teamValueSetProblems } from "@/lib/management-kit/rows";
 import { HYPOTHESIS_UNIT_MAX } from "@/lib/hypotheses/model";
@@ -241,7 +244,9 @@ import { isTimeZone } from "@/lib/team-time/zones";
 import { personProblems, pollProblems, rotationProblems, samePerson } from "@/lib/team-time/rows";
 import { RESPONDENT_MAX, VERBATIM_MAX, normalizeTags, tagsProblem } from "@/lib/nps/score";
 import { withMirroredCheckIns } from "@/lib/okrs/progress";
+import { isDashQuarter, isQuarterText } from "@/lib/roadmap/quarters";
 import { targetClashes } from "@/lib/opportunity-tree/model";
+import { renameChangedParticipants } from "@/lib/interviews/model";
 import { isDay } from "@/lib/notebook/model";
 import { savedSession, validateSession } from "@/lib/whiteboard/session";
 import { CATEGORY_MAX, CAUSE_COUNT_MAX } from "@/lib/root-cause/model";
@@ -252,6 +257,8 @@ import { readCommunities } from "@/lib/community/read";
 import { productCanvasWriteProblems } from "@/lib/product-canvas/model";
 import { sourceProblem } from "@/lib/ebm/model";
 import { withRetroCardDefaults } from "@/lib/retro/cards";
+import { modelProblemsText, modelWriteProblems } from "@/lib/metrics/model-entry";
+import { metricProblem } from "@/lib/metrics/validate";
 import {
   STORY_STATUSES,
   STORY_SPRINT_HISTORY_CAP,
@@ -483,6 +490,24 @@ const HandoffLinkSchema = z.object({
   targetId: z.string(),
   at: z.string(),
 });
+// A story-map card's link adds the HandoffLink's `sent` and `seen` notes:
+// only its backlog links carry them (story-mapper/backlog.ts). They stay off
+// the shared schema, which some 30 create schemas use, because a visitor's
+// browser sends each tool's schema whole and the route caps the body.
+const StoryMapCardLinkSchema = HandoffLinkSchema.extend({
+  sent: z
+    .object({ title: z.string(), points: z.number().optional() })
+    .optional()
+    .describe(
+      "What the target took from the item (a story-map card sent to the backlog: the title and points its story got, at the send or since by Update story), so the page can tell the item changed since."
+    ),
+  seen: z
+    .object({ title: z.string(), points: z.number().optional() })
+    .optional()
+    .describe(
+      "What the item held when the user last chose on a change since `sent` (Keep separate, or an Update story that kept a field); the page asks again only once the item differs from this too."
+    ),
+});
 
 // A blocked spell on a story or a Kanban card (workspace-types BlockSpell),
 // stamped by lib/flow/block-stamps when the blocked flag changes. Listed so
@@ -580,7 +605,10 @@ const SavedAt = z
     "ISO timestamp of the last save; stamped by every create and update (a value given is ignored)."
   );
 
-/** The record with `updatedAt` stamped now: what a risk's or tech-debt item's CRUD saves. */
+/**
+ * The record with `updatedAt` stamped now: what a risk's, tech-debt item's
+ * or model card's CRUD saves.
+ */
 function stampUpdatedAt<T extends { updatedAt?: string }>(next: T): T {
   return { ...next, updatedAt: new Date().toISOString() };
 }
@@ -923,19 +951,55 @@ function withCheckInsMirrored(next: Okr, current: Okr | undefined): [Okr, string
 }
 
 /**
- * An OKR's write, judged on the key-result confidences it sets: one that
- * is new, or differs from its key result's stored value, is 0–10 (see
- * "Bounds a write must meet").
+ * Why a quarter a write sets is refused: it isn't exactly one quarter
+ * (isQuarterText), so readers would take "2026 Q14" as 2026 Q1 or free
+ * text as no quarter. Judged on write only (see "Bounds a write must
+ * meet"): a stored label from before the check stays editable around.
+ */
+const quarterProblem = (field: string, value: unknown, example = "2026 Q3") =>
+  `${field}: ${JSON.stringify(value)} isn't a quarter; write one such as "${example}".`;
+
+/**
+ * The quarters a write sets on a document's rows (a DORA scorecard's
+ * samples, a roadmap's epics) that `ok` refuses: on a row new to the
+ * document, or one whose field differs from its stored row's (by id). A
+ * stored row the write leaves alone isn't judged.
+ */
+function rowQuarterProblems<R extends { id: string }>(
+  label: string,
+  next: readonly R[],
+  stored: readonly R[] | undefined,
+  fields: readonly (keyof R & string)[],
+  check: { ok: (q: unknown) => boolean; example: string }
+): string[] {
+  const before = new Map((stored ?? []).map((row) => [row.id, row]));
+  return next.flatMap((row) =>
+    fields
+      .filter((f) => writes(row, before.get(row.id), f) && !check.ok(row[f]))
+      .map((f) => quarterProblem(`${label} ${row.id} ${f}`, row[f], check.example))
+  );
+}
+
+/**
+ * An OKR's write, judged on what it sets: a quarter that is new or changed
+ * is exactly one quarter, and a key-result confidence that is new, or
+ * differs from its key result's stored value, is 0–10 (see "Bounds a write
+ * must meet").
  */
 function okrWriteProblems(next: Okr, current: Okr | undefined): string[] {
+  const quarter =
+    writes(next, current, "quarter") && !isQuarterText(next.quarter)
+      ? [quarterProblem("quarter", next.quarter)]
+      : [];
   const stored = new Map((current?.keyResults ?? []).map((kr) => [kr.id, kr]));
-  return next.keyResults
+  const confidences = next.keyResults
     .filter((kr) => {
       const c = kr.confidence;
       if (c === undefined || !writes(kr, stored.get(kr.id), "confidence")) return false;
       return !(Number.isFinite(c) && c >= 0 && c <= 10);
     })
     .map((kr) => `keyResults ${kr.id}: confidence is from 0 to 10, or left out (not scored).`);
+  return [...quarter, ...confidences];
 }
 
 const OkrSchema = z.object({
@@ -943,7 +1007,13 @@ const OkrSchema = z.object({
   objective: z.string(),
   description: z.string().optional(),
   keyResults: z.array(KeyResultSchema),
-  quarter: z.string(),
+  // Any string here, as stored rows may hold one: a write that sets it is
+  // judged by okrWriteProblems instead.
+  quarter: z
+    .string()
+    .describe(
+      'A quarter, such as "2026 Q3" ("Q3 2026" and "2026-Q3" read the same). A write that sets it must be exactly one quarter.'
+    ),
   owner: z.string().optional(),
 }) as unknown as z.ZodType<Okr>;
 
@@ -1279,6 +1349,7 @@ const LLMEvalSchema = z.object({
   model: z.string(),
   dataset: z.string(),
   score: z.number(),
+  cases: z.number().optional(),
   metricBreakdown: z.record(z.string(), z.number()).optional(),
   recordedAt: z.string(),
   notes: z.string().optional(),
@@ -1347,7 +1418,7 @@ const ModelCardSchema = z.object({
   evaluation: z.string().optional(),
   limitations: z.string().optional(),
   license: z.string().optional(),
-  updatedAt: z.string().optional(),
+  updatedAt: SavedAt,
 }) as unknown as z.ZodType<ModelCard>;
 
 const RedTeamFindingSchema = z.object({
@@ -1372,14 +1443,35 @@ defineCrudActions<LLMEval>({
   generateId: () => `llmEval_${nanoid(8)}`,
 });
 
+/**
+ * One prompt version per name@version, as the Prompt Registry's Save draft
+ * keeps it (lib/prompt-registry/versions). An update that leaves the name and
+ * version as stored is let through, so a pair saved twice before this rule
+ * can still be edited.
+ */
+async function beforePromptVersionWrite(
+  next: PromptVersion,
+  current: PromptVersion | undefined,
+  env: CrudEnv<PromptVersion>
+): Promise<void> {
+  if (current && current.name === next.name && current.version === next.version) return;
+  const clash = nameVersionClash(await env.all(), next);
+  if (clash) {
+    throw new Error(
+      `duplicate_version: ${nameVersionClashMessage(clash)} (${clash.id} has it.) Nothing was saved.`
+    );
+  }
+}
+
 defineCrudActions<PromptVersion>({
   toolId: "workspace.prompt",
-  entityName: "prompt version",
+  entityName: "prompt version (one per name@version)",
   schema: PromptVersionSchema,
   selectAll: () => ws().prompts ?? [],
   upsert: (x) => ws().upsertPrompt(x),
   remove: (id) => ws().removePrompt(id),
   generateId: () => `prompt_${nanoid(8)}`,
+  beforeWrite: beforePromptVersionWrite,
 });
 
 defineCrudActions<Hallucination>({
@@ -1402,14 +1494,31 @@ defineCrudActions<TokenSpend>({
   generateId: () => `tokenSpend_${nanoid(8)}`,
 });
 
+/**
+ * A model's measurements keep the page's rules (lib/metrics/model-entry):
+ * prices and latencies 0 or more, context a whole number above 0, eval 0 to
+ * 1, p95 at least p50. An update is judged only on the values it changes,
+ * so a row stored before the rules can still be edited; one that sets a bad
+ * value is refused and nothing is saved.
+ */
+function checkedModelWrite(next: ModelEntry, current: ModelEntry | undefined): ModelEntry {
+  const problems = modelWriteProblems(next, current);
+  if (Object.keys(problems).length > 0) {
+    throw new Error(`invalid_metric: ${modelProblemsText(problems)} Nothing was saved.`);
+  }
+  return next;
+}
+
 defineCrudActions<ModelEntry>({
   toolId: "workspace.model",
-  entityName: "model entry",
+  entityName:
+    "model entry (prices and latencies 0 or more, whole-number context above 0, evalScore 0 to 1, p95 at least p50)",
   schema: ModelEntrySchema,
   selectAll: () => ws().models ?? [],
   upsert: (x) => ws().upsertModel(x),
   remove: (id) => ws().removeModel(id),
   generateId: () => `model_${nanoid(8)}`,
+  prepare: checkedModelWrite,
   // ModelEntry carries a monotonic `version` and is edited by both the user
   // (the /model-comparison UI's version-guarded upsertModel) and agents
   // (tool.model_registry.* writes server-side via serverVersionedUpdate). The
@@ -1431,6 +1540,9 @@ defineCrudActions<ModelCard>({
   upsert: (x) => ws().upsertModelCard(x),
   remove: (id) => ws().removeModelCard(id),
   generateId: () => `modelCard_${nanoid(8)}`,
+  // The page stamps updatedAt on every save and shows it on the card as
+  // "Updated <date>"; an agent's create and update are saves too.
+  prepare: (next) => stampUpdatedAt(next),
 });
 
 defineCrudActions<RedTeamFinding>({
@@ -1536,14 +1648,31 @@ defineCrudActions<RlhfPair>({
   generateId: () => `rlhfPair_${nanoid(8)}`,
 });
 
+/**
+ * A collection's dimension is a whole number above 0, as the Vector Store
+ * Inventory's Add and add_collection take it (lib/vector-store/dim). An
+ * update that leaves the stored dimension alone goes through, so a row saved
+ * with 0 before this rule can still be edited.
+ */
+async function beforeVectorCollectionWrite(
+  next: VectorCollection,
+  current: VectorCollection | undefined
+): Promise<void> {
+  if (current && current.dim === next.dim) return;
+  if (!isVectorDim(next.dim)) {
+    throw new Error(`invalid_dim: ${vectorDimError(String(next.dim))} Nothing was saved.`);
+  }
+}
+
 defineCrudActions<VectorCollection>({
   toolId: "workspace.vector_collection",
-  entityName: "vector collection",
+  entityName: "vector collection (dim a whole number above 0)",
   schema: VectorCollectionSchema,
   selectAll: () => ws().vectorCollections ?? [],
   upsert: (x) => ws().upsertVectorCollection(x),
   remove: (id) => ws().removeVectorCollection(id),
   generateId: () => `vectorCollection_${nanoid(8)}`,
+  beforeWrite: beforeVectorCollectionWrite,
 });
 
 /* ── S12b singleton-doc tools (ai-feature-spec, ai-safety-checklist,
@@ -1580,14 +1709,30 @@ const ModelMigrationSchema = z.object({
   steps: z.array(z.object({ id: z.string(), text: z.string(), done: z.boolean() })),
 }) as unknown as z.ZodType<ModelMigration>;
 
+/**
+ * A p95 latency budget that starts with a number must be more than 0 ms, as
+ * the AI Feature Spec page and update_spec take it (lib/ai-feature-spec/
+ * latency). An update that leaves the stored budget alone goes through, so a
+ * spec saved with -40 before this rule can still be edited.
+ */
+async function beforeAiFeatureSpecWrite(
+  next: AiFeatureSpec,
+  current: AiFeatureSpec | undefined
+): Promise<void> {
+  if (current && current.latencyBudgetMs === next.latencyBudgetMs) return;
+  const problem = latencyBudgetProblem(next.latencyBudgetMs ?? "");
+  if (problem) throw new Error(`invalid_latency: ${problem} Nothing was saved.`);
+}
+
 defineCrudActions<AiFeatureSpec>({
   toolId: "workspace.ai_feature_spec",
-  entityName: "AI feature spec",
+  entityName: "AI feature spec (a latencyBudgetMs starting with a number must be above 0)",
   schema: AiFeatureSpecSchema,
   selectAll: () => ws().aiFeatureSpecs ?? [],
   upsert: (x) => ws().upsertAiFeatureSpec(x),
   remove: (id) => ws().removeAiFeatureSpec(id),
   generateId: () => `aiFeatureSpec_${nanoid(8)}`,
+  beforeWrite: beforeAiFeatureSpecWrite,
 });
 
 defineCrudActions<AiSafetyChecklist>({
@@ -1658,6 +1803,8 @@ const VulnSchema = z.object({
   slaTargetDays: z.number(),
   owner: z.string().optional(),
   description: z.string().optional(),
+  exploited: z.boolean().optional(),
+  exposed: z.boolean().optional(),
 });
 
 const VulnBurndownSchema = z.object({
@@ -1936,10 +2083,12 @@ defineCrudActions<CodeReviewLog>({
 const DoraSampleSchema = z.object({
   id: z.string(),
   quarter: z.string(),
-  deployFreqPerWeek: z.number(),
-  leadTimeHours: z.number(),
-  changeFailRate: z.number(),
-  mttrHours: z.number(),
+  // null: not measured that quarter (no band, a gap in the trend).
+  deployFreqPerWeek: z.number().nullable(),
+  leadTimeHours: z.number().nullable(),
+  changeFailRate: z.number().nullable(),
+  mttrHours: z.number().nullable(),
+  reworkRate: z.number().nullable().optional(),
   description: z.string().optional(),
   source: z.enum(["manual", "derived"]).optional(),
   derivedFrom: z
@@ -2019,12 +2168,23 @@ const PlatformMaturitySchema = z.object({
 
 defineCrudActions<DoraScorecard>({
   toolId: "workspace.dora_scorecard",
-  entityName: "DORA scorecard (singleton id doraScorecard:current)",
+  entityName:
+    'DORA scorecard (singleton id doraScorecard:current; a sample\'s quarter is "YYYY-Qn", e.g. "2026-Q3")',
   schema: DoraScorecardSchema,
   selectAll: () => ws().doraScorecards ?? [],
   upsert: (x) => ws().upsertDoraScorecard(x),
   remove: (id) => ws().removeDoraScorecard(id),
   generateId: () => `doraScorecard_${nanoid(8)}`,
+  // The scorecard sorts its samples by quarter as text: a sample's quarter
+  // a write sets is the exact dash form its add_sample takes.
+  prepare: (next, current) =>
+    unlessRefused(
+      next,
+      rowQuarterProblems("samples", next.samples, current?.samples, ["quarter"], {
+        ok: isDashQuarter,
+        example: "2026-Q3",
+      })
+    ),
 });
 
 defineCrudActions<SloBuilder>({
@@ -2039,12 +2199,22 @@ defineCrudActions<SloBuilder>({
 
 defineCrudActions<SpacePulse>({
   toolId: "workspace.space_pulse",
-  entityName: "SPACE pulse",
+  entityName: 'SPACE pulse (a score\'s quarter is "YYYY-Qn", e.g. "2026-Q3")',
   schema: SpacePulseSchema,
   selectAll: () => ws().spacePulses ?? [],
   upsert: (x) => ws().upsertSpacePulse(x),
   remove: (id) => ws().removeSpacePulse(id),
   generateId: () => `spacePulse_${nanoid(8)}`,
+  // SPACE Pulse sorts its scores by quarter as text, so the latest pulse is
+  // the last one: a score's quarter a write sets is the exact dash form.
+  prepare: (next, current) =>
+    unlessRefused(
+      next,
+      rowQuarterProblems("scores", next.scores, current?.scores, ["quarter"], {
+        ok: isDashQuarter,
+        example: "2026-Q3",
+      })
+    ),
 });
 
 defineCrudActions<DevexSurvey>({
@@ -2079,9 +2249,14 @@ const CharterRuleCategorySchema = z.enum([
 ]);
 
 // Consent, check-ins and versions are listed so an update keeps them
-// (z.object drops keys it doesn't know).
+// (z.object drops keys it doesn't know). workspace.working_agreement.create
+// is among the biggest tools the signed-out visitor's browser sends, and that
+// request has a byte cap (test/api/agent-visitor-route.test.ts), so the
+// consent fields carry no descriptions here: list_state's description and
+// docs/MCP-AGENTS.md say what they mean. A described schema used twice is
+// described twice, so CharterConsentSchema's name is described on `consent`.
 const CharterConsentSchema = z.object({
-  name: z.string().describe("The roster spelling when the person is on the team."),
+  name: z.string(),
   vote: z.enum(["consent", "concern", "object"]),
   note: z.string().optional(),
   at: z.string(),
@@ -2099,7 +2274,12 @@ const CharterRuleSchema = z.object({
     .union([z.boolean(), z.literal("partly")])
     .optional()
     .describe("The draft of the check-in in progress: true, false or 'partly'."),
-  consent: z.array(CharterConsentSchema).optional().describe("Each person's answer to the rule."),
+  consent: z
+    .array(CharterConsentSchema)
+    .optional()
+    .describe("Each person's answer to the rule (name: the roster spelling when on the team)."),
+  // Answers given to an earlier wording (text); they don't count now.
+  earlierConsent: z.object({ text: z.string(), consent: z.array(CharterConsentSchema) }).optional(),
   sourceRef: HandoffRefSchema.optional().describe("The item it was sent from (a kickoff's rule)."),
   template: z
     .object({
@@ -2218,8 +2398,20 @@ const CharterVersionSchema = z.object({
       category: CharterRuleCategorySchema,
       text: z.string(),
       description: z.string().optional(),
+      // The rule's answers when published, as counts (of: the roster then
+      // plus anyone else who answered). Absent on versions from before
+      // consent was kept, as rosterSize is.
+      consent: z
+        .object({
+          consented: z.number().int().min(0),
+          concerns: z.number().int().min(0),
+          objections: z.number().int().min(0),
+          of: z.number().int().min(0),
+        })
+        .optional(),
     })
   ),
+  rosterSize: z.number().int().min(0).optional(),
 });
 
 const WorkingAgreementSchema = z.object({
@@ -2409,14 +2601,38 @@ defineCrudActions<RiskiestAssumption>({
   prepare: (next, current) => unlessRefused(next, assumptionWriteProblems(next, current)),
 });
 
+/**
+ * A Wardley map's coordinates keep the page's rule (and tool.wardley_map's):
+ * each component's evolution and visibility from 0 to 1. A write is judged
+ * only on the components it adds and the coordinates it changes, so a map
+ * stored with an older value can still be edited; one that sets a bad value
+ * is refused with the page's message and nothing is saved.
+ */
+function checkedWardleyWrite(next: WardleyMap, current: WardleyMap | undefined): WardleyMap {
+  const stored = new Map((current?.components ?? []).map((c) => [c.id, c]));
+  const problems = next.components.flatMap((c) =>
+    (["evolution", "visibility"] as const).flatMap((axis) => {
+      const before = stored.get(c.id);
+      if (before && Object.is(before[axis], c[axis])) return [];
+      const problem = metricProblem("fraction", c[axis]);
+      return problem ? [`components ${c.id} ${axis}: ${problem}`] : [];
+    })
+  );
+  if (problems.length > 0) {
+    throw new Error(`invalid_metric: ${problems.join("; ")} Nothing was saved.`);
+  }
+  return next;
+}
+
 defineCrudActions<WardleyMap>({
   toolId: "workspace.wardley_map",
-  entityName: "Wardley map",
+  entityName: "Wardley map (each component's evolution and visibility from 0 to 1)",
   schema: WardleyMapSchema,
   selectAll: () => ws().wardleyMaps ?? [],
   upsert: (x) => ws().upsertWardleyMap(x),
   remove: (id) => ws().removeWardleyMap(id),
   generateId: () => `wardleyMap_${nanoid(8)}`,
+  prepare: checkedWardleyWrite,
 });
 
 /* ── S5 — Portfolio & Discovery (singleton-doc tools; each wraps a flat array). */
@@ -2425,8 +2641,14 @@ const EpicSchema = z.object({
   id: z.string(),
   title: z.string(),
   description: z.string().optional(),
-  startQuarter: z.string(),
-  endQuarter: z.string(),
+  // Any string here, as stored epics may hold one: the CRUD's prepare
+  // judges a quarter a write sets.
+  startQuarter: z
+    .string()
+    .describe('A quarter, such as "2026 Q3"; a write that sets it must be exactly one quarter.'),
+  endQuarter: z
+    .string()
+    .describe('A quarter, such as "2026 Q4"; a write that sets it must be exactly one quarter.'),
   progress: z.number(),
   owner: z.string().optional(),
   color: z.string().optional(),
@@ -2961,9 +3183,10 @@ const RunbookSchema = z.object({
   name: z.string(),
   owner: z.string().optional(),
   lastReviewedAt: z.string().optional(),
-  freshness: z.number().int().min(1).max(5),
-  completeness: z.number().int().min(1).max(5),
-  testedRecently: z.boolean(),
+  // Absent until scored: a new runbook isn't a 3 / 3 / untested rating.
+  freshness: z.number().int().min(1).max(5).optional(),
+  completeness: z.number().int().min(1).max(5).optional(),
+  testedRecently: z.boolean().optional(),
   description: z.string().optional(),
 });
 
@@ -3058,6 +3281,7 @@ const IncidentSchema = z.object({
   severity: z.enum(["sev1", "sev2", "sev3", "sev4"]),
   status: z.enum(["active", "mitigated", "resolved"]),
   openedAt: z.string(),
+  mitigatedAt: z.string().optional(),
   resolvedAt: z.string().optional(),
   commander: z.string().optional(),
   scribe: z.string().optional(),
@@ -3105,6 +3329,15 @@ defineCrudActions<EpicRoadmap>({
   upsert: (x) => ws().upsertEpicRoadmap(x),
   remove: (id) => ws().removeEpicRoadmap(id),
   generateId: () => `epicRoadmap_${nanoid(8)}`,
+  // An epic's start or end quarter a write sets is exactly one quarter.
+  prepare: (next, current) =>
+    unlessRefused(
+      next,
+      rowQuarterProblems("epics", next.epics, current?.epics, ["startQuarter", "endQuarter"], {
+        ok: isQuarterText,
+        example: "2026 Q3",
+      })
+    ),
 });
 
 defineCrudActions<HypothesisTracker>({
@@ -3125,6 +3358,21 @@ defineCrudActions<UserInterviewLog>({
   upsert: (x) => ws().upsertUserInterviewLog(x),
   remove: (id) => ws().removeUserInterviewLog(id),
   generateId: () => `userInterviewLog_${nanoid(8)}`,
+  // A patch that gives an interview a new participant renames it as the
+  // page does: the old name goes where the new one stands in that
+  // interview's context and quotes and in the tags that hold it, in any
+  // interview, so no anonymised export meets it again (E01). To keep the
+  // text or the tags as typed, and to see which tags change, an agent uses
+  // tool.user_interviews.update_interview (replaceMentions, renameTags).
+  updateNote:
+    "An interview given a new participant also gets the old name replaced with the new one in its context and quotes and in the tags that hold it, in every interview (an ordinary word that is also the name too). To keep either as typed, or to see which tags changed, use tool.user_interviews.update_interview.",
+  prepare: (next, current) =>
+    current
+      ? {
+          ...next,
+          interviews: renameChangedParticipants(next.interviews ?? [], current.interviews ?? []),
+        }
+      : next,
 });
 
 defineCrudActions<PsychSafetyLog>({
@@ -3790,7 +4038,7 @@ const StoryMapSchema = z.object({
             description: z.string(),
             color: z.string(),
             estimate: z.string().optional(),
-            sentTo: z.array(HandoffLinkSchema).optional(),
+            sentTo: z.array(StoryMapCardLinkSchema).optional(),
           })
         )
       ),
@@ -5564,6 +5812,12 @@ const ProductMetricSchema = z.object({
         date: CalendarDay,
         value: z.number().finite(),
         note: z.string().max(TOOL_TEXT_MAX.short).optional(),
+        origin: z
+          .enum(["typed", ...METRIC_SOURCE_IDS])
+          .optional()
+          .describe(
+            "Where it came from: typed (by a person or an agent), or the toolkit source it was read from. Send it back as read, or leave it out: a reading the row holds keeps its stored origin while its day and value stay the same, and one whose day or value you change is stored as typed. A new reading without one is stored as typed. A reading saved before origins were kept has none."
+          ),
       })
     )
     .max(KR_CHECK_IN_CAP)
@@ -5574,13 +5828,42 @@ const ProductMetricSchema = z.object({
   updatedAt: StampedAt,
 }) as unknown as z.ZodType<ProductMetric>;
 
-/** Times stamped, and the readings oldest first, one per day: the later one on a day wins. */
+type MetricReadingRow = ProductMetric["readings"][number];
+
+/**
+ * A written reading's origin. A reading new to the row keeps the origin it
+ * gives, and with none is typed: an agent wrote it. A reading the row holds,
+ * sent back on the same day with the same value, keeps the origin it gives,
+ * and with none the stored one (none for a reading saved before origins were
+ * kept). One whose day or value changed is typed when it gives none or gives
+ * back the origin it holds: the schema asks for that back as read, so it
+ * says nothing about the new number. Another origin it gives is kept.
+ */
+function readingWithOrigin(
+  reading: MetricReadingRow,
+  held: MetricReadingRow | undefined
+): MetricReadingRow {
+  const typed = { ...reading, origin: "typed" as const };
+  if (!held) return reading.origin ? reading : typed;
+  if (held.date === reading.date && held.value === reading.value) {
+    return reading.origin || !held.origin ? reading : { ...reading, origin: held.origin };
+  }
+  return reading.origin && reading.origin !== held.origin ? reading : typed;
+}
+
+/**
+ * Times stamped, and the readings oldest first, one per day: the later one
+ * on a day wins. Each reading's origin as readingWithOrigin gives it.
+ */
 function prepareProductMetric(
   next: ProductMetric,
   current: ProductMetric | undefined
 ): ProductMetric {
-  const byDay = new Map<string, ProductMetric["readings"][number]>();
-  for (const reading of next.readings) byDay.set(reading.date, reading);
+  const held = new Map((current?.readings ?? []).map((r) => [r.id, r]));
+  const byDay = new Map<string, MetricReadingRow>();
+  for (const reading of next.readings) {
+    byDay.set(reading.date, readingWithOrigin(reading, held.get(reading.id)));
+  }
   const readings = Array.from(byDay.values()).sort((a, b) =>
     a.date < b.date ? -1 : a.date > b.date ? 1 : 0
   );
@@ -7228,6 +7511,15 @@ const DelegationBoardSchema = z
             })
             .optional()
             .describe("The last round's totals."),
+          previousRound: z
+            .object({
+              at: IsoTime,
+              source: z.enum(["room", "facilitator"]),
+              responses: Count,
+              counts: z.array(Count).length(7).describe("How many picked each level, 1 first."),
+            })
+            .optional()
+            .describe("The round before the last one, kept when a new round is saved."),
           history: z
             .array(z.object({ at: IsoTime, level: DelegationLevelSchema }))
             .max(MANAGEMENT_KIT_MAX.areaHistory)

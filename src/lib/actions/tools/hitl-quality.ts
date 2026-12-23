@@ -16,7 +16,9 @@
  *   1. list_state      — total, averageRating, ratingDistribution {1..5},
  *                        agreementRate (share where the reviewer agreed with
  *                        the model), byReviewer + byFeature rollups.
- *   2. record_review   — log one human review (loggedAt → now).
+ *   2. record_review   — log one human review (loggedAt → now). Like the
+ *                        page's Log, it needs a feature, reviewer or reason
+ *                        (lib/hitl/review).
  *
  * Entity kind "workspace:hitlReview" (kindFromToolId of
  * "workspace.hitl_review") matches the browser sync engine, so MCP writes
@@ -28,6 +30,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import type { HitlReview } from "@/lib/stores/workspace-types";
+import { REVIEW_CONTEXT_MESSAGE, hasReviewContext } from "@/lib/hitl/review";
 
 const KIND_HITL = "workspace:hitlReview";
 
@@ -110,6 +113,44 @@ registry.register({
   },
 });
 
+const recordParams = z.object({
+  rating: z.number().int().min(1).max(5),
+  agreedWithModel: z.boolean(),
+  feature: z.string().max(200).optional(),
+  reviewer: z.string().max(200).optional(),
+  reason: z.string().max(2000).optional(),
+  loggedAt: z.string().optional().describe("ISO timestamp; defaults to now when omitted."),
+});
+
+/**
+ * The review to store, or why there is none: as on the page's Log, a review
+ * names a feature, a reviewer or a reason, and blank ones are dropped.
+ */
+function newReview(
+  params: z.infer<typeof recordParams>
+):
+  | { ok: true; review: HitlReview }
+  | { ok: false; result: { added: false; reason: "no_context"; message: string } } {
+  if (!hasReviewContext(params)) {
+    return {
+      ok: false,
+      result: { added: false, reason: "no_context", message: REVIEW_CONTEXT_MESSAGE },
+    };
+  }
+  return {
+    ok: true,
+    review: {
+      id: crypto.randomUUID(),
+      rating: params.rating as HitlReview["rating"],
+      agreedWithModel: params.agreedWithModel,
+      feature: params.feature?.trim() || undefined,
+      reviewer: params.reviewer?.trim() || undefined,
+      reason: params.reason?.trim() || undefined,
+      loggedAt: params.loggedAt ?? new Date().toISOString(),
+    },
+  };
+}
+
 // ──────── tool.hitl_quality.record_review ────────
 registry.register({
   id: "tool.hitl_quality.record_review",
@@ -118,39 +159,18 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record one human review of a model output. rating is 1 (poor) … 5 (great); agreedWithModel = whether the reviewer's judgement matched the model's. loggedAt defaults to now. Returns {added: true, id}.",
-  paramsSchema: z.object({
-    rating: z.number().int().min(1).max(5),
-    agreedWithModel: z.boolean(),
-    feature: z.string().max(200).optional(),
-    reviewer: z.string().max(200).optional(),
-    reason: z.string().max(2000).optional(),
-    loggedAt: z.string().optional().describe("ISO timestamp; defaults to now when omitted."),
-  }),
+    "Record one human review of a model output. rating is 1 (poor) … 5 (great); agreedWithModel = whether the reviewer's judgement matched the model's; both are required, never defaulted. As on the page, the review must name at least one of feature, reviewer or reason (blanks don't count; text is trimmed). loggedAt defaults to now. Returns {added: true, id}, or {added: false, reason: 'no_context', message} when it names none.",
+  paramsSchema: recordParams,
   handler: async (params) => {
-    const review: HitlReview = {
-      id: crypto.randomUUID(),
-      rating: params.rating as HitlReview["rating"],
-      agreedWithModel: params.agreedWithModel,
-      feature: params.feature,
-      reviewer: params.reviewer,
-      reason: params.reason,
-      loggedAt: params.loggedAt ?? new Date().toISOString(),
-    };
-    ws().upsertHitlReview(review);
-    return { added: true, id: review.id };
+    const r = newReview(params);
+    if (!r.ok) return r.result;
+    ws().upsertHitlReview(r.review);
+    return { added: true, id: r.review.id };
   },
   mcpHandler: async (params, ctx) => {
-    const review: HitlReview = {
-      id: crypto.randomUUID(),
-      rating: params.rating as HitlReview["rating"],
-      agreedWithModel: params.agreedWithModel,
-      feature: params.feature,
-      reviewer: params.reviewer,
-      reason: params.reason,
-      loggedAt: params.loggedAt ?? new Date().toISOString(),
-    };
-    await serverUpsertEntity<HitlReview>(ctx.userId, KIND_HITL, review);
-    return { added: true, id: review.id };
+    const r = newReview(params);
+    if (!r.ok) return r.result;
+    await serverUpsertEntity<HitlReview>(ctx.userId, KIND_HITL, r.review);
+    return { added: true, id: r.review.id };
   },
 });

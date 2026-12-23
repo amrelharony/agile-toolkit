@@ -60,6 +60,7 @@ import { SampleForm, type SampleDraftText } from "./sample-form";
 import {
   bandChartText,
   hoursText,
+  importBasisText,
   moreToSee,
   scatterText,
   stateText,
@@ -208,6 +209,8 @@ export function CodeReviewMetricsClient() {
   const formRef = useRef<HTMLDivElement>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [confirmDeleteAll, setConfirmDeleteAll] = useState(false);
+  // The rows a CSV check found ready, to say what their working hours count.
+  const [importReady, setImportReady] = useState<readonly PrSample[] | null>(null);
 
   const summary = useMemo(() => reviewSummary(samples, calendar, win), [samples, calendar, win]);
   const rows: Row[] = useMemo(
@@ -218,6 +221,9 @@ export function CodeReviewMetricsClient() {
   // The export works the summary out again from the log: only when it changes.
   const markdown = useMemo(() => reviewMarkdown(doc, calendar), [doc, calendar]);
   const basis = workingBasisLabel(calendar, workingWindow);
+  const describeReady = (ready: readonly PrSample[]) =>
+    importBasisText(ready, calendar, workingWindow);
+  const importBasis = importReady ? describeReady(importReady) : null;
   const h = summary.headline;
   const editing = samples.find((s) => s.id === editingId);
 
@@ -361,6 +367,7 @@ export function CodeReviewMetricsClient() {
       "Comment Count",
       "Lines Changed",
       "Description",
+      "Working hours basis",
     ],
     rows: rows.map(({ sample: s, times: t }) => [
       s.prNumber ?? "",
@@ -375,7 +382,20 @@ export function CodeReviewMetricsClient() {
       s.commentCount,
       s.linesChanged,
       s.description ?? "",
+      basis,
     ]),
+  };
+
+  // The JSON says what its working hours count too (the calendar is the
+  // team's, not the log's): list_state's workingBasis, with the holidays.
+  const jsonData = doc && {
+    ...doc,
+    workingBasis: {
+      label: basis,
+      workingDays: [...calendar.workingDays],
+      holidays: [...calendar.holidays],
+      window: win && workingWindow ? { start: workingWindow.start, end: workingWindow.end } : null,
+    },
   };
 
   /* ── Charts ── */
@@ -506,6 +526,7 @@ export function CodeReviewMetricsClient() {
       title="Code Review Metrics"
       description="Log pull requests by hand or paste a CSV to see time to first review and cycle time in working hours, and how review flows by PR size for the team."
       category="Quality Engineering"
+      nextStep={{ preview }}
     >
       <div ref={exportRef} className="space-y-6">
         {preview && (
@@ -529,7 +550,10 @@ export function CodeReviewMetricsClient() {
             existing={samples}
             newId={newId}
             onImport={importRows}
+            describeReady={describeReady}
+            onChecked={setImportReady}
           />
+          {importBasis && <p className="text-xs text-sub">{importBasis}</p>}
         </SectionCard>
 
         <SectionCard title="Working hours" icon={Clock} contentClassName="space-y-3">
@@ -671,7 +695,7 @@ export function CodeReviewMetricsClient() {
                   <ExportButton
                     filename="code-review-metrics"
                     csvData={csvData}
-                    jsonData={doc}
+                    jsonData={jsonData}
                     markdown={markdown}
                     targetRef={exportRef}
                   />

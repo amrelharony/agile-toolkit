@@ -9,9 +9,9 @@ function daysBefore(today: string, days: number): string {
 }
 
 /**
- * A log a platform team might keep, one record per form: an ADR replaced
- * by a later one, a DACI proposal with its people and options waiting on
- * the Approver, and a RAPID decision taken and written down. The rows
+ * A log a platform team might keep, a record in each form: an ADR replaced
+ * by a later one (so two ADRs), a DACI proposal with its people and options
+ * waiting on the Approver, and a RAPID decision taken and written down. The rows
  * carry `example-` ids and their own numbers, which the team's sequence
  * never counts, and "Clear example" removes exactly them. Days are
  * relative to `today` so the example never reads as stale.
