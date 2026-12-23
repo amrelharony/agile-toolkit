@@ -28,6 +28,8 @@ import {
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RELEASE_PLANNER_ACTIONS } from "@/lib/history/event-actions";
 import { STORY_MAP_ID } from "@/lib/handoffs/poker-writeback";
+import { cadenceCalendar } from "@/lib/sprints/cadence";
+import { sprintCycleDays } from "@/lib/sprints/next-sprint";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { todayIso } from "@/lib/sprints/series";
@@ -52,20 +54,24 @@ import {
   resolveScopeSource,
   shownStoryMap,
   storyMapSlices,
+  sliceLeft,
   type ScopeSource,
 } from "./scope-source";
 import {
+  DEFAULT_SPRINT_WINDOW,
   effectiveStartDate,
   headlineVelocity,
   parseVelocities,
+  replayedSprints,
   resolveVelocitySource,
   sprintEndingBefore,
-  sprintSample,
+  type SprintWindow,
   type VelocitySource,
 } from "./velocity-source";
+import { LengthHint, SprintWindowSelect, StartHint } from "./date-fields";
 import { planRelease, resolveTargetDate, signedPct, type VelocitySample } from "./plan";
 import { releaseNextStep } from "./next-step";
-import { headlineText, unestimatedText } from "./describe";
+import { atLengthText, headlineText, sliceDoneText, unestimatedText } from "./describe";
 import { validateScopeChange, validateScopePoints, validateSprintLength } from "./validate";
 import { DateField, NumberField, VelocityField, inputCls } from "./inputs";
 import { ForecastView } from "./forecast-view";
@@ -83,6 +89,7 @@ import {
   resolveItemsSource,
   resolveThroughputSource,
   throughputSample,
+  usualEpicSize,
   type ForecastMode,
   type ReleaseFeature,
 } from "./throughput";
@@ -102,10 +109,11 @@ const linkCls = "text-accent underline-offset-2 hover:underline";
 export const TYPING_PAUSE_MS = 250;
 
 /** The typed values the item forecast reads. */
-type ItemsTyped = Pick<ReleasePlannerConfig, "itemsCount" | "throughputInput">;
+type ItemsTyped = Pick<ReleasePlannerConfig, "itemsCount" | "throughputInput" | "scopeChangePct">;
 const itemsTyped = (c: ReleasePlannerConfig): ItemsTyped => ({
   itemsCount: c.itemsCount,
   throughputInput: c.throughputInput,
+  scopeChangePct: c.scopeChangePct,
 });
 
 /**
@@ -175,15 +183,20 @@ export function ReleasePlannerClient() {
 
   /* -- Dates ---------------------------------------------------------------- */
   const activeSprint = useMemo(() => selectActiveSprint({ sprints }), [sprints]);
+  const calendar = useMemo(() => cadenceCalendar(cadence), [cadence]);
   const start = useMemo(
-    () => effectiveStartDate(config.startDate, activeSprint),
-    [config.startDate, activeSprint]
+    () => effectiveStartDate(config.startDate, activeSprint, today, calendar),
+    [config.startDate, activeSprint, today, calendar]
   );
-  const lengthDays = config.sprintLengthDays ?? cadence.sprintLengthDays;
-  const target = resolveTargetDate(config, start.date, lengthDays);
+  // Typed, else as the team's sprints have run: a history of three-week
+  // sprints is replayed three weeks at a time whatever the cadence says.
+  const cycle = useMemo(() => sprintCycleDays(sprints, calendar), [sprints, calendar]);
+  const teamLength = cycle ?? cadence.sprintLengthDays;
+  const lengthDays = config.sprintLengthDays ?? teamLength;
+  const target = resolveTargetDate(config, start.date, lengthDays, calendar);
   // The forecast starts once the running sprint is over: that sprint's open
   // stories are its own work, not the release's (see backlogScope).
-  const runningBefore = sprintEndingBefore(activeSprint, start.date);
+  const runningBefore = sprintEndingBefore(activeSprint, start.date, today);
 
   /* -- Scope ---------------------------------------------------------------- */
   const backlog = useMemo(
@@ -191,17 +204,29 @@ export function ReleasePlannerClient() {
     [stories, sprints, runningBefore?.id]
   );
   // The map the Story Mapper shows, its example included while none is saved.
-  const slices = useMemo(() => storyMapSlices(shownStoryMap(storyMap)), [storyMap]);
+  const shownMap = useMemo(() => shownStoryMap(storyMap), [storyMap]);
+  const slices = useMemo(() => storyMapSlices(shownMap), [shownMap]);
   const scopeSource = resolveScopeSource(config, backlog);
+  const slicesLeft = useMemo(
+    () => sliceLeft(slices, shownMap, stories, runningBefore?.id),
+    [slices, shownMap, stories, runningBefore?.id]
+  );
   const scope = useMemo(
-    () => resolveScope(scopeSource, config, backlog, slices),
-    [scopeSource, config, backlog, slices]
+    () => resolveScope(scopeSource, config, backlog, slicesLeft),
+    [scopeSource, config, backlog, slicesLeft]
   );
 
   /* -- Velocity ------------------------------------------------------------- */
   const velocitySource = resolveVelocitySource(config);
   const typed = useMemo(() => parseVelocities(config.velocityInput), [config.velocityInput]);
-  const fromSprints = useMemo(() => sprintSample(sprints), [sprints]);
+  const fromSprints = useMemo(
+    () =>
+      replayedSprints(sprints, config.velocityWindow ?? DEFAULT_SPRINT_WINDOW, {
+        ...cadence,
+        sprintLengthDays: lengthDays,
+      }),
+    [sprints, config.velocityWindow, cadence, lengthDays]
+  );
   const sample = useMemo<VelocitySample>(() => {
     if (velocitySource === "manual") {
       return { points: typed, labels: typed.map((_, i) => `Sprint ${i + 1}`) };
@@ -210,6 +235,8 @@ export function ReleasePlannerClient() {
     return {
       points: fromSprints.points,
       labels: fromSprints.sprintIds.map((id) => names.get(id) ?? id),
+      onFile: fromSprints.onFile,
+      at: fromSprints.at,
     };
   }, [velocitySource, typed, fromSprints, sprints]);
   const headline = useMemo(
@@ -226,8 +253,14 @@ export function ReleasePlannerClient() {
         sample,
         headline,
         lengthDays,
-        lengthFrom: config.sprintLengthDays === null ? "cadence" : "user",
+        lengthFrom:
+          config.sprintLengthDays !== null
+            ? "user"
+            : teamLength === cadence.sprintLengthDays
+              ? "cadence"
+              : "sprints",
         start,
+        calendar,
         targetDate: target.date,
         targetFrom: target.from,
       }),
@@ -239,7 +272,10 @@ export function ReleasePlannerClient() {
       headline,
       lengthDays,
       config.sprintLengthDays,
+      teamLength,
+      cadence.sprintLengthDays,
       start,
+      calendar,
       target.date,
       target.from,
     ]
@@ -284,7 +320,7 @@ export function ReleasePlannerClient() {
     // Every keystroke starts the wait again.
     const timer = window.setTimeout(() => setHeld(null), TYPING_PAUSE_MS);
     return () => window.clearTimeout(timer);
-  }, [held, config.itemsCount, config.throughputInput]);
+  }, [held, config.itemsCount, config.throughputInput, config.scopeChangePct]);
   const forecastTyped = held ?? itemsTyped(config);
   // Each answer's runs are kept until what they read changes (ForecastCache).
   const [forecastCache] = useState(createForecastCache);
@@ -340,9 +376,11 @@ export function ReleasePlannerClient() {
               sample: forecastSample,
               itemsSource,
               items: itemsLeft(itemsSource, backlog, forecastTyped.itemsCount),
+              changePct: forecastTyped.scopeChangePct,
               features,
               start,
               target: target.date || null,
+              calendar,
             },
             forecastCache
           ),
@@ -352,9 +390,11 @@ export function ReleasePlannerClient() {
       itemsSource,
       backlog,
       forecastTyped.itemsCount,
+      forecastTyped.scopeChangePct,
       features,
       start,
       target.date,
+      calendar,
       forecastCache,
     ]
   );
@@ -366,6 +406,14 @@ export function ReleasePlannerClient() {
     const list = useReleasePlannerStore.getState().config.features ?? [];
     updateConfig({ features: movedFeature(list, id, direction) });
   };
+  /** A size for an epic nobody has split into stories yet; null takes it back. */
+  const estimateFeature = (id: string, items: number | null) => {
+    const list = useReleasePlannerStore.getState().config.features ?? [];
+    updateConfig({
+      features: list.map((f) => (f.id === id ? { ...f, items: items ?? undefined } : f)),
+    });
+  };
+  const epicSize = useMemo(() => usualEpicSize(stories), [stories]);
   const removeFeature = (feature: ReleaseFeature) => {
     const name = features.find((f) => f.id === feature.id)?.name ?? feature.name;
     removeWithUndo<ReleaseFeature>({
@@ -529,7 +577,7 @@ export function ReleasePlannerClient() {
                 scope={scope}
                 backlog={backlog}
                 runningBefore={runningBefore}
-                slices={slices}
+                slices={slicesLeft}
                 effective={plan.effective}
                 onSource={(v) => {
                   updateConfig({ scopeSource: v });
@@ -547,7 +595,11 @@ export function ReleasePlannerClient() {
                 source={velocitySource}
                 sample={sample}
                 averageLine={headline.average === null ? null : `${headlineText({ headline })}.`}
+                window={config.velocityWindow ?? DEFAULT_SPRINT_WINDOW}
                 onSource={(v) => updateConfig({ velocitySource: v })}
+                onWindow={(v) =>
+                  updateConfig({ velocityWindow: v === DEFAULT_SPRINT_WINDOW ? undefined : v })
+                }
                 onQuiet={updateConfigQuiet}
                 onCommit={updateConfig}
               />
@@ -564,35 +616,23 @@ export function ReleasePlannerClient() {
                   label="Start"
                   value={start.date}
                   onCommit={(v) => updateConfig({ startDate: v })}
-                  hint={
-                    start.from === "sprint" && activeSprint
-                      ? `The day after ${activeSprint.name} ends.`
-                      : start.from === "today"
-                        ? "Today."
-                        : "Clear it to start after the active sprint, or today."
-                  }
+                  hint={<StartHint start={start} active={activeSprint} />}
                 />
                 {mode === "points" && (
                   <NumberField
                     label="Sprint length"
                     suffix="days"
                     value={config.sprintLengthDays}
-                    placeholder={String(cadence.sprintLengthDays)}
+                    placeholder={String(teamLength)}
                     validate={validateSprintLength}
                     onChange={(v) => updateConfigQuiet({ sprintLengthDays: v })}
                     onCommit={(v) => updateConfig({ sprintLengthDays: v })}
                     hint={
-                      config.sprintLengthDays === null ? (
-                        <>
-                          {plural(cadence.sprintLengthDays, "day")}, from the team&apos;s cadence (
-                          <Link href="/team" className={linkCls}>
-                            Team charter
-                          </Link>
-                          ).
-                        </>
-                      ) : (
-                        `The cadence says ${plural(cadence.sprintLengthDays, "day")}. Clear it to follow the cadence.`
-                      )
+                      <LengthHint
+                        typed={config.sprintLengthDays !== null}
+                        cycle={cycle}
+                        cadence={cadence.sprintLengthDays}
+                      />
                     }
                   />
                 )}
@@ -632,6 +672,8 @@ export function ReleasePlannerClient() {
               onAdd={addFeature}
               onMove={moveFeature}
               onRemove={removeFeature}
+              onEstimate={estimateFeature}
+              epicSize={epicSize}
             />
           </>
         ) : (
@@ -764,6 +806,7 @@ function ScopeCard({
                         <option key={s.id} value={s.id}>
                           {s.name}
                           {isExampleId(s.id) ? " (example)" : ""} · {fmt(s.points)} pts
+                          {s.done ? " left" : ""}
                         </option>
                       ))}
                     </select>
@@ -775,8 +818,15 @@ function ScopeCard({
                       <span className="font-data text-base text-text">
                         {fmt(scope.slice.points)} points
                       </span>{" "}
-                      in {plural(scope.slice.cards, "card")}.
+                      {scope.slice.done ? "left " : ""}in {plural(scope.slice.cards, "card")}.
                     </p>
+                    {scope.slice.done && <p>{sliceDoneText(scope.slice)}.</p>}
+                    {scope.slice.skipped && runningBefore && (
+                      <p>
+                        Leaves out {plural(scope.slice.skipped, "card")} in {runningBefore.name},
+                        which ends before the forecast starts.
+                      </p>
+                    )}
                     {scope.unestimated > 0 && (
                       <p className="text-warning">{unestimatedText(scope)}</p>
                     )}
@@ -837,7 +887,9 @@ function VelocityCard({
   source,
   sample,
   averageLine,
+  window,
   onSource,
+  onWindow,
   onQuiet,
   onCommit,
 }: {
@@ -846,10 +898,15 @@ function VelocityCard({
   sample: VelocitySample;
   /** "21 points per sprint, the average of the last 3 sprints." */
   averageLine: string | null;
+  /** How many finished sprints the forecast replays. */
+  window: SprintWindow;
   onSource: (v: VelocitySource) => void;
+  onWindow: (v: SprintWindow) => void;
   onQuiet: (updates: Partial<ReleasePlannerConfig>) => void;
   onCommit: (updates: Partial<ReleasePlannerConfig>) => void;
 }) {
+  const onFile = sample.onFile ?? sample.points.length;
+  const at = atLengthText(sample);
   return (
     <SectionCard title="Velocity" icon={Gauge}>
       {/* Disabled until hydration: text typed earlier would be lost. */}
@@ -877,12 +934,17 @@ function VelocityCard({
             ) : (
               <div className="space-y-1 text-sm text-sub">
                 <p>
-                  {plural(sample.points.length, "completed sprint")}, oldest first:{" "}
+                  {onFile > sample.points.length
+                    ? `The last ${sample.points.length} of ${onFile} completed sprints`
+                    : plural(sample.points.length, "completed sprint")}
+                  , oldest first:{" "}
                   <span className="font-data text-text">
                     {sample.points.map((p) => fmt(p)).join(", ")}
                   </span>
                 </p>
+                {at && <p>{`${at.charAt(0).toUpperCase()}${at.slice(1)}.`}</p>}
                 {averageLine && <p>{averageLine}</p>}
+                <SprintWindowSelect window={window} onFile={onFile} onWindow={onWindow} />
                 <p>
                   <Link href="/velocity" className={linkCls}>
                     Edit in Velocity

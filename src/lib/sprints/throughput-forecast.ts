@@ -42,8 +42,8 @@
 import { addDays, throughputByWeek, weekOf, type ThroughputPoint } from "@/lib/flow";
 import { createRng } from "@/lib/utils/random";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
-import { isoDayNumber } from "@/lib/sprints/calendar";
-import { addDaysIso } from "@/lib/sprints/release-forecast";
+import { isoDayNumber, type WorkingCalendar } from "@/lib/sprints/calendar";
+import { periodEnd, periodsUntil } from "@/lib/sprints/release-forecast";
 
 export const THROUGHPUT_ITERATIONS = 10_000;
 /** A run still short of the items after this many weeks counts as never finishing (10 years). */
@@ -118,6 +118,12 @@ export function validateWeeklyCounts(text: string): string | null {
   const { invalid } = parseWeeklyCounts(text);
   if (invalid.length === 0) return null;
   return `Each week is a whole number of items, 0 or more (not “${invalid[0]}”).`;
+}
+
+/** A count after the expected change: whole items, 1 at least while any are left. */
+export function itemsAfterChange(items: number, changePct: number | null | undefined): number {
+  const pct = typeof changePct === "number" && Number.isFinite(changePct) ? changePct : 0;
+  return items > 0 ? Math.max(1, Math.round(items * (1 + pct / 100))) : items;
 }
 
 /** A whole number of items, from 1; null when it isn't one. */
@@ -226,17 +232,14 @@ function chanceWithin(sorted: Float64Array, weeks: number): number {
   return Math.floor((done * 1000) / sorted.length) / 1000;
 }
 
-/** Whole weeks from `start` that end on or before `target`; 0 when none fits. */
-export function weeksUntil(start: string, target: string): number {
-  const a = isoDayNumber(start);
-  const b = isoDayNumber(target);
-  if (a === null || b === null || b <= a) return 0;
-  return Math.floor((b - a) / 7);
+/** Whole weeks from `start` whose last working day is on or before `target`; 0 when none fits. */
+export function weeksUntil(start: string, target: string, calendar?: WorkingCalendar): number {
+  return periodsUntil(start, target, 7, calendar);
 }
 
-/** The end of the `weeks`-th week from `start`. */
-export function weekEnd(start: string, weeks: number): string {
-  return addDaysIso(start, weeks * 7);
+/** The last working day of the `weeks`-th week from `start`. */
+export function weekEnd(start: string, weeks: number, calendar?: WorkingCalendar): string {
+  return periodEnd(start, weeks, 7, calendar);
 }
 
 export interface WhenAnswer {
@@ -283,8 +286,15 @@ export interface CutLineRow {
   weeks: WeeksAt;
   p50Date: string | null;
   p85Date: string | null;
-  /** Done by the target in 85% of runs (its commit date fits); null without a target. */
+  /**
+   * Done by the target in 85% of runs (its commit date fits); null without a
+   * target, and where an unknown count leaves it open.
+   */
   inByTarget: boolean | null;
+  /** Its items aren't known yet: no weeks and no dates. */
+  unknown?: true;
+  /** A feature before it isn't known, so its dates are the earliest it can be. */
+  notBefore?: true;
 }
 
 export interface CutLine {
@@ -307,8 +317,14 @@ export interface ThroughputForecastInput {
   start: string;
   /** The date stakeholders ask about, for "How many by then?" and the cut line. */
   target?: string | null;
-  /** Features in order, for the cut line: one row each (an item count that isn't 1 or more counts as 0). */
-  features?: readonly { id?: string; name: string; items: number }[];
+  /**
+   * Features in order, for the cut line: one row each (an item count that
+   * isn't 1 or more counts as 0). `unknown`: nobody has counted it yet, which
+   * isn't the same as nothing left.
+   */
+  features?: readonly { id?: string; name: string; items: number; unknown?: boolean }[];
+  /** The team's working week and holidays, for the day a week ends; Monday to Friday without it. */
+  calendar?: WorkingCalendar;
   iterations?: number;
   seed?: number | string;
 }
@@ -370,8 +386,6 @@ function itemsIn(
   sums.sort();
   return sums;
 }
-
-const dateAt = (start: string, w: number | null) => (w === null ? null : weekEnd(start, w));
 
 /**
  * The runs behind the answers, kept by what they were run on, so a change
@@ -441,7 +455,9 @@ export function throughputForecast(
   if (notEnough) return base;
 
   const target = input.target && isoDayNumber(input.target) !== null ? input.target : null;
-  const targetWeeks = target ? weeksUntil(input.start, target) : null;
+  const targetWeeks = target ? weeksUntil(input.start, target, input.calendar) : null;
+  const dateAt = (w: number | null) =>
+    w === null ? null : weekEnd(input.start, w, input.calendar);
   // What every simulation reads, whatever it answers.
   const drawn = `${opts.seed ?? SEED}|${opts.iterations ?? THROUGHPUT_ITERATIONS}|${samples.join(",")}`;
 
@@ -459,9 +475,9 @@ export function throughputForecast(
       items,
       weeks,
       dates: {
-        p50: dateAt(input.start, weeks.p50),
-        p85: dateAt(input.start, weeks.p85),
-        p95: dateAt(input.start, weeks.p95),
+        p50: dateAt(weeks.p50),
+        p85: dateAt(weeks.p85),
+        p95: dateAt(weeks.p95),
       },
       histogram: countsHistogram(sorted).map(({ value, count }) => ({ weeks: value, count })),
       unfinished,
@@ -490,8 +506,9 @@ export function throughputForecast(
   // feature: one with nothing left adds 0 and is done with the ones before it.
   const features = (input.features ?? []).slice(0, FEATURES_MAX).map((f) => ({
     ...f,
-    items: validItems(f.items) ?? 0,
+    items: f.unknown ? 0 : (validItems(f.items) ?? 0),
   }));
+  const firstUnknown = features.findIndex((f) => f.unknown);
   if (features.length > 0) {
     const cumulative: number[] = [];
     let sum = 0;
@@ -505,16 +522,20 @@ export function throughputForecast(
       () => runThresholds(cumulative, samples, opts).weeks
     );
     const rows: CutLineRow[] = features.map((f, k) => {
-      const weeks = weeksAt(runs[k]);
+      const weeks: WeeksAt = f.unknown ? { p50: null, p85: null, p95: null } : weeksAt(runs[k]);
+      const notBefore = firstUnknown >= 0 && k > firstUnknown && !f.unknown;
+      const fits = targetWeeks !== null && weeks.p85 !== null && weeks.p85 <= targetWeeks;
       return {
         ...(f.id !== undefined ? { id: f.id } : {}),
         name: f.name,
         items: f.items,
         cumulative: cumulative[k],
         weeks,
-        p50Date: dateAt(input.start, weeks.p50),
-        p85Date: dateAt(input.start, weeks.p85),
-        inByTarget: targetWeeks === null ? null : weeks.p85 !== null && weeks.p85 <= targetWeeks,
+        p50Date: dateAt(weeks.p50),
+        p85Date: dateAt(weeks.p85),
+        inByTarget: targetWeeks === null || f.unknown || (notBefore && fits) ? null : fits,
+        ...(f.unknown ? { unknown: true as const } : {}),
+        ...(notBefore ? { notBefore: true as const } : {}),
       };
     });
     base.cutLine = {

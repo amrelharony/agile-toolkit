@@ -10,13 +10,19 @@
  *
  * The headline velocity is the shared definition (`velocity` in
  * lib/sprints/metrics: the latest three sprints), so it matches Velocity,
- * the Sprint Cockpit and the dashboard. The Monte Carlo draws from every
- * sprint in the sample, since a forecast needs the spread, not one average.
+ * the Sprint Cockpit and the dashboard. The Monte Carlo draws from more of
+ * them, since a forecast needs the spread, not one average: the last 10
+ * sprints unless the page says otherwise. It used to be every sprint ever
+ * closed, so a team at 30 points a sprint for its last six, after twelve at
+ * about 10, was told 21 sprints for 300 points; its last ten say 16.
  */
 
 import type { Sprint } from "@/lib/stores/workspace-types";
+import { comparableDays, usualSprintDays, type CeremonyCadence } from "@/lib/sprints/cadence";
+import type { WorkingCalendar } from "@/lib/sprints/calendar";
 import { velocity, type Velocity } from "@/lib/sprints/metrics";
-import { endDateFor, hasSyntheticDates, todayIso } from "@/lib/sprints/series";
+import { pointsAtLength, startAfter } from "@/lib/sprints/next-sprint";
+import { hasSyntheticDates, todayIso } from "@/lib/sprints/series";
 import type { Validation } from "@/lib/utils/form";
 
 export type VelocitySource = "manual" | "sprints";
@@ -82,6 +88,44 @@ export function sprintVelocities(sprints: readonly Sprint[]): number[] {
   return sprintSample(sprints).points;
 }
 
+/** How many finished sprints the page offers to replay, beside all of them. */
+export const SPRINT_WINDOWS = [6, 10, 20] as const;
+export type SprintWindow = (typeof SPRINT_WINDOWS)[number] | "all";
+export const DEFAULT_SPRINT_WINDOW: SprintWindow = 10;
+
+/** The finished sprints a forecast replays, oldest first. */
+export interface ReplayedSprints {
+  /** Points as they are replayed: at the plan's sprint length when the sprints' own differ. */
+  points: number[];
+  sprintIds: string[];
+  /** Finished sprints on file, the ones before the window too. */
+  onFile: number;
+  /** Set when lengths differ: the plan's working days, and the sprints' shortest and longest. */
+  at: { days: number; shortest: number; longest: number } | null;
+}
+
+/**
+ * The latest `window` finished sprints. Sprints of other lengths than the
+ * plan's (`cadence.sprintLengthDays`) are put on its length by their points
+ * per working day, as Velocity does: 15 points in one week are 30 in two.
+ */
+export function replayedSprints(
+  sprints: readonly Sprint[],
+  window: SprintWindow,
+  cadence: Pick<CeremonyCadence, "sprintLengthDays" | "workingDays" | "holidays">
+): ReplayedSprints {
+  const all = sprintSample(sprints);
+  const from = window === "all" ? 0 : Math.max(0, all.points.length - window);
+  const sprintIds = all.sprintIds.slice(from);
+  const byId = new Map(sprints.map((s) => [s.id, s]));
+  const { past } = comparableDays({ past: sprintIds.map((id) => byId.get(id)), sprints }, cadence);
+  const { points, at } = pointsAtLength(
+    all.points.slice(from).map((p, i) => ({ points: p, days: past[i]?.full ?? null })),
+    usualSprintDays(cadence)
+  );
+  return { points, sprintIds, onFile: all.points.length, at };
+}
+
 /** Typed numbers as stand-in sprints, so the shared definition reads them in typed order. */
 function typedSprints(values: readonly number[]): Sprint[] {
   return values.map((pointsCompleted, i) => ({
@@ -119,35 +163,59 @@ export function resolveVelocitySource(config: {
     : "sprints";
 }
 
+export interface PlanStart {
+  date: string;
+  from: "user" | "sprint" | "today";
+  /** The start the user typed, once it has passed: the date is the default one. */
+  expired?: string;
+}
+
 /**
- * The start date to plan from: the one the user set, else the day after the
- * active sprint ends, else today.
+ * The start date to plan from: the one the user set, else the first day
+ * after the running sprint, else today.
+ *
+ * A start set weeks ago isn't one any more. It gave dates counted from then
+ * for the points left now: 80 points left, a start three weeks back, and a
+ * commit date three weeks too early. It passes when it falls before the
+ * running sprint began, or before today with none running. The default is
+ * never in the past either, for a sprint that ended and was never closed.
  */
 export function effectiveStartDate(
   configured: string | undefined,
   activeSprint: Sprint | undefined,
-  today: string = todayIso()
-): { date: string; from: "user" | "sprint" | "today" } {
-  if (configured && /^\d{4}-\d{2}-\d{2}$/.test(configured)) {
-    return { date: configured, from: "user" };
-  }
-  if (activeSprint && !hasSyntheticDates(activeSprint)) {
-    const next = endDateFor(activeSprint.endDate.slice(0, 10), 1);
-    if (next) return { date: next, from: "sprint" };
-  }
-  return { date: today, from: "today" };
+  today: string = todayIso(),
+  calendar?: WorkingCalendar
+): PlanStart {
+  const running = activeSprint && !hasSyntheticDates(activeSprint) ? activeSprint : undefined;
+  const typed = configured && /^\d{4}-\d{2}-\d{2}$/.test(configured) ? configured : undefined;
+  const began = running?.startDate.slice(0, 10);
+  const since = began && began < today ? began : today;
+  if (typed && typed >= since) return { date: typed, from: "user" };
+  const next = running ? startAfter(running, calendar) : null;
+  return {
+    ...(next && next >= today
+      ? { date: next, from: "sprint" as const }
+      : { date: today, from: "today" as const }),
+    ...(typed ? { expired: typed } : {}),
+  };
 }
 
 /**
- * The running sprint, when the forecast starts after it ends (the default
+ * The running sprint, when the forecast starts once it is over (the default
  * start, or a later date): its open stories are its own work, so the
  * backlog scope leaves them out. Undefined when the forecast starts during
- * it, or when its dates can't say when it ends.
+ * it, when its dates can't say when it ends, and once its last day has
+ * passed: what is still open then is left to do.
  */
 export function sprintEndingBefore(
   activeSprint: Sprint | undefined,
-  start: string
+  start: string,
+  today: string = todayIso()
 ): Sprint | undefined {
   if (!activeSprint || hasSyntheticDates(activeSprint)) return undefined;
-  return start > activeSprint.endDate.slice(0, 10) ? activeSprint : undefined;
+  const end = activeSprint.endDate.slice(0, 10);
+  if (end < today) return undefined;
+  const after = startAfter(activeSprint);
+  // A sprint that ends on the weekday it began hands its last day to the next one.
+  return start > end || (start === end && after === end) ? activeSprint : undefined;
 }

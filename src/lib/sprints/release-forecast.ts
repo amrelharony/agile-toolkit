@@ -23,7 +23,13 @@
  */
 
 import { format } from "date-fns";
-import { isoDayNumber, isoFromDayNumber } from "@/lib/sprints/calendar";
+import {
+  DEFAULT_CALENDAR,
+  isWorkingDay,
+  isoDayNumber,
+  isoFromDayNumber,
+  type WorkingCalendar,
+} from "@/lib/sprints/calendar";
 
 export const ITERATIONS = 10_000;
 /** A run still short of the scope after this many sprints counts as never finishing. */
@@ -228,19 +234,69 @@ export function addDaysIso(iso: string, days: number): string {
 }
 
 /**
- * The end of the `sprints`-th sprint from `start`, on the sprints'
- * convention (a sprint of L days ends on start + L, see lib/sprints/series).
+ * The last working day of the `n`-th of the periods (sprints, weeks) that
+ * follow each other every `days` calendar days from `start`: a two-week
+ * sprint that starts on a Monday ends on its second Friday. A period without
+ * a working day ends on its last day.
+ *
+ * The date used to be `start + n × days`, the Monday after. A team asked
+ * about the Friday its fourth sprint ends then heard that three fit, and a
+ * chance of 0% where the Saturday had 72%.
  */
-export function finishDate(start: string, sprints: number, lengthDays: number): string {
-  return addDaysIso(start, sprints * lengthDays);
+export function periodEnd(
+  start: string,
+  n: number,
+  days: number,
+  calendar: WorkingCalendar = DEFAULT_CALENDAR
+): string {
+  const first = isoDayNumber(start);
+  if (first === null) return "";
+  if (!(n >= 1) || !(days >= 1)) return isoFromDayNumber(first);
+  const last = first + Math.round(n) * Math.round(days) - 1;
+  for (let day = last; day > last - Math.round(days); day--) {
+    const iso = isoFromDayNumber(day);
+    if (isWorkingDay(iso, calendar)) return iso;
+  }
+  return isoFromDayNumber(last);
 }
 
-/** Whole sprints that end on or before `target`; 0 when none fits (or a date is missing). */
-export function sprintsUntil(start: string, target: string, lengthDays: number): number {
+/**
+ * How many of those periods are over by the end of `target`: `periodEnd` of
+ * the last one is on or before it. 0 when none is, or a date is missing.
+ */
+export function periodsUntil(
+  start: string,
+  target: string,
+  days: number,
+  calendar: WorkingCalendar = DEFAULT_CALENDAR
+): number {
   const a = isoDayNumber(start);
   const b = isoDayNumber(target);
-  if (a === null || b === null || !(lengthDays >= 1) || b <= a) return 0;
-  return Math.floor((b - a) / lengthDays);
+  if (a === null || b === null || !(days >= 1) || b < a) return 0;
+  const whole = Math.floor((b - a + 1) / Math.round(days));
+  // One more when only days off are left of it.
+  const next = isoDayNumber(periodEnd(start, whole + 1, days, calendar)) as number;
+  return next <= b ? whole + 1 : whole;
+}
+
+/** The last working day of the `sprints`-th sprint from `start`. */
+export function finishDate(
+  start: string,
+  sprints: number,
+  lengthDays: number,
+  calendar?: WorkingCalendar
+): string {
+  return periodEnd(start, sprints, lengthDays, calendar);
+}
+
+/** Whole sprints that are over by the end of `target`; 0 when none fits (or a date is missing). */
+export function sprintsUntil(
+  start: string,
+  target: string,
+  lengthDays: number,
+  calendar?: WorkingCalendar
+): number {
+  return periodsUntil(start, target, lengthDays, calendar);
 }
 
 /** "Jun 7, 2027"; "—" for a missing date. */

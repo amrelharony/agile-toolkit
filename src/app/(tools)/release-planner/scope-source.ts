@@ -18,7 +18,8 @@
  */
 
 import { STORY_MAP_ID, type Sprint, type Story, type StoryMap } from "@/lib/stores/workspace-types";
-import { sliceTotals } from "@/lib/story-map/points";
+import { findLink } from "@/lib/handoffs/links";
+import { estimatePoints, sliceCards, sliceTotals } from "@/lib/story-map/points";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import { buildExampleSlices, buildExampleSteps } from "@/app/(tools)/story-mapper/example";
 
@@ -103,6 +104,12 @@ export interface SliceScope {
   points: number;
   cards: number;
   unestimated: number;
+  /**
+   * What `sliceLeft` took out: cards whose backlog story is done, or is in
+   * the sprint the forecast starts after. Absent when nothing was.
+   */
+  done?: { points: number; cards: number };
+  skipped?: number;
 }
 
 /**
@@ -133,6 +140,46 @@ export function storyMapSlices(map: StoryMap | undefined): SliceScope[] {
       cards: t.cards,
       unestimated: t.cards - t.estimated,
     };
+  });
+}
+
+/**
+ * What is left of each slice. A card sent to the backlog follows its story:
+ * a done one is finished, and one in the sprint the forecast starts after is
+ * that sprint's own work, as in `backlogScope`. A card never sent, or whose
+ * story was deleted, still counts. The forecast used to run on the whole
+ * slice to the end: 24 points for a release with 8 to go.
+ */
+export function sliceLeft(
+  slices: readonly SliceScope[],
+  map: StoryMap | undefined,
+  stories: readonly Story[],
+  skipSprintId?: string
+): SliceScope[] {
+  const byId = new Map(stories.map((s) => [s.id, s]));
+  const raw = new Map((map?.slices ?? []).map((s) => [s.id, s]));
+  return slices.map((slice) => {
+    const cards = raw.get(slice.id);
+    if (!cards) return slice;
+    const left = { ...slice };
+    const done = { points: 0, cards: 0 };
+    let skipped = 0;
+    for (const card of sliceCards(cards, map?.steps ?? [])) {
+      const story = byId.get(findLink(card.sentTo, "backlog-story")?.targetId ?? "");
+      const finished = story?.status === "done";
+      if (!story || (!finished && !(skipSprintId && story.sprintId === skipSprintId))) continue;
+      const points = estimatePoints(card.estimate);
+      left.cards--;
+      if (points === undefined) left.unestimated--;
+      else left.points = round1(left.points - points);
+      if (finished) {
+        done.cards++;
+        done.points = round1(done.points + (points ?? 0));
+      } else skipped++;
+    }
+    if (done.cards > 0) left.done = done;
+    if (skipped > 0) left.skipped = skipped;
+    return left;
   });
 }
 

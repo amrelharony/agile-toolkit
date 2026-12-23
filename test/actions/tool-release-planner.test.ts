@@ -220,7 +220,8 @@ describe("tool.release_planner.forecast matches the page", () => {
       sprintLengthDays: 14,
       targetDate: "2026-12-28",
     });
-    expect(r.finishDates?.p50).toBe("2027-01-11");
+    // The fifth sprint's last working day, a Friday.
+    expect(r.finishDates?.p50).toBe("2027-01-08");
     expect(r.target).toEqual({
       date: "2026-12-28",
       sprints: 4,
@@ -279,5 +280,88 @@ describe("tool.release_planner.forecast takes what the page takes", () => {
     }
     expect(accepts({ scopeBufferPct: 300 })).toBe(true);
     expect(accepts({ scopeBufferPct: 301 })).toBe(false);
+  });
+});
+
+describe("tool.release_planner.throughput_forecast matches the page", () => {
+  type Items = {
+    when: { items: number; dates: { p85: string }; chance: number } | null;
+    cutLine: {
+      rows: {
+        name: string;
+        items: number;
+        p85Date: string | null;
+        inByTarget: boolean | null;
+        unknown?: true;
+        notBefore?: true;
+      }[];
+      above: number;
+    } | null;
+  };
+  const WEEKS = [4, 6, 3, 5, 5, 4, 6, 5];
+  const run = async (input: object) =>
+    (await registry
+      .get("tool.release_planner.throughput_forecast")!
+      .handler(
+        { source: "typed", weeklyThroughput: WEEKS, startDate: "2027-01-04", ...input },
+        ctx()
+      )) as Items;
+
+  it("counts the week the target ends", async () => {
+    // Friday 29 January closes the fourth week: it used to be 2% there and 79% on the Monday.
+    const friday = await run({ items: 18, targetDate: "2027-01-29" });
+    expect(friday.when!.chance).toBeGreaterThan(0.7);
+    expect((await run({ items: 18, targetDate: "2027-02-01" })).when!.chance).toBe(
+      friday.when!.chance
+    );
+  });
+
+  it("takes an expected change of the item counts", async () => {
+    const plain = await run({ items: 40, targetDate: "2027-03-08" });
+    const grown = await run({ items: 40, scopeChangePct: 30, targetDate: "2027-03-08" });
+    expect(plain.when).toMatchObject({ items: 40, dates: { p85: "2027-03-05" } });
+    expect(grown.when).toMatchObject({ items: 52, dates: { p85: "2027-03-26" } });
+    expect(plain.when!.chance).toBeGreaterThan(0.8);
+    expect(grown.when!.chance).toBeLessThan(0.01);
+  });
+
+  it("gives a feature nobody has counted no date, nor the ones after it", async () => {
+    const r = await run({
+      targetDate: "2027-02-01",
+      features: [
+        { name: "Saved cards", items: 8 },
+        { name: "New checkout" },
+        { name: "Refunds", items: 6 },
+      ],
+    });
+    const rows = r.cutLine!.rows;
+    expect(rows[0]).toMatchObject({ name: "Saved cards", inByTarget: true });
+    expect(rows[1]).toMatchObject({ unknown: true, p85Date: null, inByTarget: null });
+    expect(rows[2]).toMatchObject({ notBefore: true, inByTarget: null });
+    expect(rows[2].p85Date).not.toBeNull();
+    expect(r.cutLine!.above).toBe(1);
+  });
+});
+
+describe("tool.release_planner.forecast follows the team's week", () => {
+  it("ends a sprint on its last working day", async () => {
+    const forecast = (input: object) =>
+      registry.get("tool.release_planner.forecast")!.handler(
+        {
+          backlogPoints: 40,
+          velocities: [20, 20, 20, 20],
+          startDate: "2027-01-03",
+          sprintLengthDays: 14,
+          ...input,
+        },
+        ctx()
+      ) as Promise<Forecast>;
+    // Sunday to Thursday, then with that last Thursday off.
+    const workingDays = [0, 1, 2, 3, 4];
+    expect((await forecast({ workingDays })).finishDates?.p85).toBe("2027-01-28");
+    expect((await forecast({ workingDays, holidays: ["2027-01-28"] })).finishDates?.p85).toBe(
+      "2027-01-27"
+    );
+    expect((await forecast({})).finishDates?.p85).toBe("2027-01-29");
   });
 });

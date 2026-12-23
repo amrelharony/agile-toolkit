@@ -152,10 +152,10 @@ describe("the example", () => {
       features: EXAMPLE_FEATURES,
     });
     expect(screen.getByTestId("items-verdict").textContent).toMatch(
-      /^48 items are done by .+ in 85% of runs; the chance by .+ is \d+%\.$/
+      /^55 items \(48 with a \+15% change\) are done by .+ in 85% of runs; the chance by .+ is \d+%\.$/
     );
     expect(
-      screen.getByRole("heading", { name: "When will 48 items be done?" })
+      screen.getByRole("heading", { name: "When will 55 items (48 with a +15% change) be done?" })
     ).toBeInTheDocument();
     expect(document.querySelector("[data-weeks-histogram]")).toHaveAttribute(
       "aria-label",
@@ -401,7 +401,7 @@ describe("the cut line", () => {
       "listitem"
     );
     expect(items[0]).toHaveTextContent(
-      "1. Saved cards8 items · coin flip Nov 30, 2026, commit Nov 30, 2026"
+      "1. Saved cards8 items · coin flip Nov 27, 2026, commit Nov 27, 2026"
     );
     expect(items[2]).toHaveTextContent("below the line");
     // The line sits above the first feature past the date.
@@ -504,7 +504,7 @@ describe("the cut line", () => {
     );
     expect(items[0]).not.toHaveTextContent("coin flip");
     expect(items[1]).toHaveTextContent(
-      "2. Typed10 items · coin flip Dec 7, 2026, commit Dec 7, 2026"
+      "2. Typed10 items · coin flip Dec 4, 2026, commit Dec 4, 2026"
     );
     // Both fit by Dec 28: no line between them, one after the list.
     expect(items[1].querySelector("[data-cut-line]")).toBeNull();
@@ -515,7 +515,7 @@ describe("the cut line", () => {
     // The export lists both, each with its own dates.
     const md = screen.getByTestId("export-markdown").textContent ?? "";
     expect(md).toContain("| 1 | Wallets | 0 | Nothing left | — | Above the line |");
-    expect(md).toContain("| 2 | Typed | 10 | Dec 7, 2026 | Dec 7, 2026 | Above the line |");
+    expect(md).toContain("| 2 | Typed | 10 | Dec 4, 2026 | Dec 4, 2026 | Above the line |");
   });
 
   it("counts nothing for an epic taken off the roadmap, and says so", () => {
@@ -544,10 +544,10 @@ describe("the cut line", () => {
       "listitem"
     );
     expect(items[0]).toHaveTextContent(
-      "1. Wallets2 items · open stories in the epic · coin flip Nov 23, 2026"
+      "1. Wallets2 items · open stories in the epic · coin flip Nov 20, 2026"
     );
     // 25 items take 7 weeks: past the target.
-    expect(items[1]).toHaveTextContent("2. Refunds23 items · coin flip Jan 4, 2027");
+    expect(items[1]).toHaveTextContent("2. Refunds23 items · coin flip Jan 1, 2027");
     expect(items[1]).toHaveTextContent("below the line");
 
     act(() => useWorkspaceStore.setState(roadmap([])));
@@ -559,7 +559,7 @@ describe("the cut line", () => {
     );
     // Refunds' 23 items alone fit in the 6 weeks: its own dates, above the line.
     expect(items[1]).toHaveTextContent(
-      "2. Refunds23 items · coin flip Dec 28, 2026, commit Dec 28, 2026"
+      "2. Refunds23 items · coin flip Dec 25, 2026, commit Dec 25, 2026"
     );
     expect(items[1]).not.toHaveTextContent("below the line");
     expect(items[1].querySelector("[data-cut-line]")).toBeNull();
@@ -613,15 +613,15 @@ describe("the cut line", () => {
     expect(md).toContain("| Items left | 20 (type a number) |");
     expect(md).toContain("| Weekly counts | 4, 4, 4, 4 |");
     expect(md).toContain("## When 20 items are done (10,000 simulated runs)");
-    expect(md).toContain("| 85% | 5 | Dec 21, 2026 |");
+    expect(md).toContain("| 85% | 5 | Dec 18, 2026 |");
     expect(md).toContain("The cut line at Dec 28, 2026: 1 feature done by then in 85% of runs.");
-    expect(md).toContain("| 2 | Refunds | 20 | Jan 4, 2027 | Jan 4, 2027 | Below the line |");
+    expect(md).toContain("| 2 | Refunds | 20 | Jan 1, 2027 | Jan 1, 2027 | Below the line |");
     expect(JSON.parse(screen.getByTestId("export-csv").textContent ?? "{}")).toEqual({
       headers: ["Confidence", "Weeks", "Done by"],
       rows: [
-        ["50%", 5, "Dec 21, 2026"],
-        ["85%", 5, "Dec 21, 2026"],
-        ["95%", 5, "Dec 21, 2026"],
+        ["50%", 5, "Dec 18, 2026"],
+        ["85%", 5, "Dec 18, 2026"],
+        ["95%", 5, "Dec 18, 2026"],
       ],
     });
   });
@@ -653,8 +653,8 @@ describe("the pure parts", () => {
         []
       )
     ).toEqual([
-      { id: "a", name: "Epic", items: 0, epicId: "gone", epicMissing: true },
-      { id: "b", name: "Typed", items: 4, epicMissing: false },
+      { id: "a", name: "Epic", items: 0, epicId: "gone", count: "gone" },
+      { id: "b", name: "Typed", items: 4, count: "typed" },
     ]);
     expect(movedFeature([{ id: "a", name: "A", items: 1 }], "a", -1)).toEqual([
       { id: "a", name: "A", items: 1 },
@@ -697,7 +697,7 @@ describe("the pure parts", () => {
         }),
         itemsSource: "typed",
         items: 16,
-        features: [{ id: "f1", name: "Release", items: 16, epicMissing: false }],
+        features: [{ id: "f1", name: "Release", items: 16, count: "typed" }],
         start: { date: "2026-01-05", from: "user" },
         target: "2026-05-25",
       },
@@ -714,7 +714,8 @@ describe("the pure parts", () => {
 
   it("never shows 85% by the target next to a P85 date after it (CALC-02)", () => {
     // 8,496 of the 10,000 runs make May 25: 84.96%, which rounded to "85%"
-    // while the P85 date was Jun 1. The chance is rounded down now.
+    // while the P85 date was later that week. The chance is rounded down now.
+    vi.setSystemTime(new Date(2026, 0, 5, 9)); // the start: one that has passed gives way to today
     useReleasePlannerStore.setState({
       config: {
         ...EMPTY_CONFIG,
@@ -729,7 +730,7 @@ describe("the pure parts", () => {
     });
     renderPlanner();
     expect(screen.getByTestId("items-verdict")).toHaveTextContent(
-      "16 items are done by Jun 1, 2026 in 85% of runs; the chance by May 25, 2026 is 84%."
+      "16 items are done by May 29, 2026 in 85% of runs; the chance by May 25, 2026 is 84%."
     );
     expect(screen.getByRole("region", { name: "When will 16 items be done?" })).toHaveTextContent(
       "By the target84%May 25, 2026"

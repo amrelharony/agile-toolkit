@@ -23,7 +23,12 @@ import { persist } from "zustand/middleware";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import type { ScopeSource } from "./scope-source";
-import { isStarterVelocityInput, type VelocitySource } from "./velocity-source";
+import {
+  SPRINT_WINDOWS,
+  isStarterVelocityInput,
+  type SprintWindow,
+  type VelocitySource,
+} from "./velocity-source";
 import {
   FEATURE_ITEMS_MAX,
   FEATURES_MAX,
@@ -51,9 +56,11 @@ export interface ReleasePlannerConfig {
   velocitySource?: VelocitySource;
   /** Typed velocities, oldest first: points completed per sprint. */
   velocityInput: string;
+  /** How many finished sprints to replay; absent: the last 10 (DEFAULT_SPRINT_WINDOW). */
+  velocityWindow?: SprintWindow;
   /** Calendar days per sprint; null follows the team's ceremony cadence. */
   sprintLengthDays: number | null;
-  /** First day to plan from (YYYY-MM-DD). Empty: the day after the active sprint ends, else today. */
+  /** First day to plan from (YYYY-MM-DD). Empty, or passed: after the running sprint, else today. */
   startDate: string;
   /** The date stakeholders ask about (YYYY-MM-DD); empty until picked. */
   targetDate: string;
@@ -133,6 +140,7 @@ export function isEmptyConfig(c: ReleasePlannerConfig): boolean {
     c.scopeChangePct === null &&
     c.velocitySource === undefined &&
     c.velocityInput.trim() === "" &&
+    c.velocityWindow === undefined &&
     c.sprintLengthDays === null &&
     c.startDate === "" &&
     c.targetDate === "" &&
@@ -232,6 +240,9 @@ export function normalizeConfig(raw: unknown): ReleasePlannerConfig {
   if (typeof r.sliceId === "string" && r.sliceId) config.sliceId = r.sliceId;
   if (r.velocitySource === "manual" || r.velocitySource === "sprints") {
     config.velocitySource = r.velocitySource;
+  }
+  if (r.velocityWindow === "all" || SPRINT_WINDOWS.some((w) => w === r.velocityWindow)) {
+    config.velocityWindow = r.velocityWindow as SprintWindow;
   }
   const target = text(r.sprintsToReleaseTarget).trim();
   if (target) config.sprintsToReleaseTarget = target;

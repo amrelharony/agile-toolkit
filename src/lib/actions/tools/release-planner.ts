@@ -44,20 +44,35 @@ import {
   FEATURE_ITEMS_MAX,
   FEATURES_MAX,
   MAX_WEEKS,
+  itemsAfterChange,
   throughputForecast,
   weeklyThroughput,
 } from "@/lib/sprints/throughput-forecast";
 import { cardItems, storyItems } from "@/lib/flow";
+import { MAX_HOLIDAYS, normalizeCalendar } from "@/lib/sprints/calendar";
 import { todayIso } from "@/lib/sprints/series";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
+  CEREMONY_CADENCE_ID,
   KANBAN_BOARD_ID,
+  type CeremonyCadenceDoc,
   type KanbanBoard,
   type KanbanCard,
   type Story,
 } from "@/lib/stores/workspace-types";
 
 const IsoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
+
+/** The team's working week, for the day a sprint or a week ends. */
+const CalendarParams = {
+  workingDays: z
+    .array(z.number().int().min(0).max(6))
+    .min(1)
+    .max(7)
+    .optional()
+    .describe("Weekdays the team works, 0 = Sunday … 6 = Saturday (default Monday to Friday)."),
+  holidays: z.array(IsoDay).max(MAX_HOLIDAYS).optional().describe("Team holidays."),
+};
 
 const ForecastParams = z.object({
   backlogPoints: z.number().min(0).describe("Remaining scope in story points."),
@@ -91,7 +106,9 @@ const ForecastParams = z.object({
     .max(50000)
     .optional()
     .describe("Monte-Carlo iterations (default 10000)."),
-  startDate: IsoDay.optional().describe("When the first forecast sprint starts, for dates."),
+  startDate: IsoDay.optional().describe(
+    "When the first forecast sprint starts, for dates: a finish date is the last working day of its sprint."
+  ),
   sprintLengthDays: z
     .number()
     .int()
@@ -104,6 +121,7 @@ const ForecastParams = z.object({
   targetDate: IsoDay.optional().describe(
     "Answer 'by this date?': the chance of finishing and the scope deliverable by then (deliverable.cappedAt is set past 500 sprints: the answers cover only that many)."
   ),
+  ...CalendarParams,
 });
 
 type ForecastInput = z.infer<typeof ForecastParams>;
@@ -133,8 +151,11 @@ export function releaseForecast(params: ForecastInput) {
       };
   const { startDate, sprintLengthDays: length, targetDate } = params;
   const datesKnown = Boolean(startDate && length);
+  const calendar = normalizeCalendar(params);
   const dateAt = (n: number | null) =>
-    datesKnown && n !== null ? finishDate(startDate as string, n, length as number) : null;
+    datesKnown && n !== null
+      ? finishDate(startDate as string, n, length as number, calendar)
+      : null;
 
   let target: {
     date: string;
@@ -143,7 +164,7 @@ export function releaseForecast(params: ForecastInput) {
     deliverable: { p50: number; p85: number; cappedAt?: number } | null;
   } | null = null;
   if (datesKnown && targetDate) {
-    const n = sprintsUntil(startDate as string, targetDate, length as number);
+    const n = sprintsUntil(startDate as string, targetDate, length as number, calendar);
     target = {
       date: targetDate,
       sprints: n,
@@ -186,10 +207,13 @@ registry.register({
 
 const KIND_STORY = "workspace:story";
 const KIND_KANBAN = "workspace:kanbanBoard";
+const KIND_CADENCE = "workspace:ceremonyCadence";
 
 interface BoardRead {
   stories: () => Promise<Story[]>;
   cards: () => Promise<KanbanCard[]>;
+  /** The team's saved working week, for the day a week ends. */
+  cadence: () => Promise<Pick<CeremonyCadenceDoc, "workingDays" | "holidays"> | null>;
 }
 
 const browserBoards: BoardRead = {
@@ -197,12 +221,17 @@ const browserBoards: BoardRead = {
   cards: async () =>
     (useWorkspaceStore.getState().kanbanBoards ?? []).find((b) => b.id === KANBAN_BOARD_ID)
       ?.cards ?? [],
+  cadence: async () =>
+    (useWorkspaceStore.getState().ceremonyCadences ?? []).find(
+      (d) => d.id === CEREMONY_CADENCE_ID
+    ) ?? null,
 };
 
 const serverBoards = (userId: string): BoardRead => ({
   stories: () => serverListEntities<Story>(userId, KIND_STORY),
   cards: async () =>
     (await serverGetEntity<KanbanBoard>(userId, KIND_KANBAN, KANBAN_BOARD_ID))?.cards ?? [],
+  cadence: () => serverGetEntity<CeremonyCadenceDoc>(userId, KIND_CADENCE, CEREMONY_CADENCE_ID),
 });
 
 const ThroughputParams = z.object({
@@ -228,7 +257,9 @@ const ThroughputParams = z.object({
     .max(100_000)
     .optional()
     .describe("Items left to finish: answers 'when will they be done?'."),
-  startDate: IsoDay.optional().describe("The forecast's first day (default today)."),
+  startDate: IsoDay.optional().describe(
+    "The forecast's first day (default today). A date is the last day of its week the team works, on the saved working week."
+  ),
   targetDate: IsoDay.optional().describe(
     "Answers 'how many items by this date?' and draws the features' cut line (howMany.cappedAt is set past 520 weeks: the counts cover only that many)."
   ),
@@ -236,12 +267,28 @@ const ThroughputParams = z.object({
     .array(
       z.object({
         name: z.string().trim().min(1).max(120),
-        items: z.number().int().min(1).max(FEATURE_ITEMS_MAX),
+        items: z
+          .number()
+          .int()
+          .min(1)
+          .max(FEATURE_ITEMS_MAX)
+          .optional()
+          .describe(
+            "Leave out when nobody has counted it yet. Its row is then unknown: true, with no date, and the rows after it are notBefore: true, their dates the earliest possible and inByTarget null unless even that is late."
+          ),
       })
     )
     .max(FEATURES_MAX)
     .optional()
     .describe("Features in build order, each with its item count, for the cut line."),
+  scopeChangePct: z
+    .number()
+    .min(-90)
+    .max(300)
+    .optional()
+    .describe(
+      "Expected change of the item counts, in percent: items split and new ones turn up (default 0, none). The counts in the answer are after it."
+    ),
   iterations: z.number().int().min(100).max(50000).optional().describe("Runs (default 10000)."),
   today: IsoDay.optional().describe(
     "Today, for the boards' complete weeks (the week in progress isn't counted); default the server's today."
@@ -268,12 +315,18 @@ export async function throughputForecastAction(
     source === "typed"
       ? (params.weeklyThroughput ?? []).map((value, i) => ({ label: `Week ${i + 1}`, value }))
       : weeklyThroughput(finished, today, params.weeks ?? DEFAULT_WINDOW);
+  const change = params.scopeChangePct ?? null;
   const forecast = throughputForecast({
     samples: weeks.map((w) => w.value),
-    items: params.items ?? null,
+    items: params.items === undefined ? null : itemsAfterChange(params.items, change),
     start,
     target: params.targetDate ?? null,
-    features: params.features ?? [],
+    features: (params.features ?? []).map((f) => ({
+      name: f.name,
+      items: itemsAfterChange(f.items ?? 0, change),
+      unknown: f.items === undefined,
+    })),
+    calendar: normalizeCalendar(await boards.cadence()),
     ...(params.iterations ? { iterations: params.iterations } : {}),
   });
   // The page's record: a board's whole history, each forecast reading `weeks` of it.
