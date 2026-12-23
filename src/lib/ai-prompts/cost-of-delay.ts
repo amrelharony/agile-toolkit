@@ -8,7 +8,7 @@ import type { RankedRow } from "../prioritization/rank";
 import { todayIso } from "../sprints/series";
 import {
   LANE_HEADING,
-  LANE_ORDER,
+  QUEUE_ORDER_TEXT,
   fixedDateStart,
   laneOf,
   startText,
@@ -28,8 +28,8 @@ interface CostOfDelayData {
 
 /**
  * The AI prompt over the queue as the page shows it: CD3 = cost of delay
- * per week ÷ duration in weeks (the registry's score and rounding), the
- * urgency lanes in the page's order and words (its lane headings) and the
+ * per week ÷ duration in weeks (the registry's score and rounding), each
+ * row's place in the queue, its urgency lane in the page's words and the
  * fixed-date starts. A legacy row (per week × weeks delayed, no duration)
  * reads "Not scored", never a CD3 or a summed total.
  */
@@ -42,12 +42,13 @@ export function generateCostOfDelayPrompts(
   const today = data.today ?? todayIso();
   const context = workspace ? buildWorkspaceContext(workspace) : "";
   const table = formatTable(
-    ["Initiative", "$ per week", "Weeks of work", "CD3", "Lane", "Fixed date"],
+    ["#", "Initiative", "$ per week", "Weeks of work", "CD3", "Lane", "Fixed date"],
     rows.slice(0, 20).map((r) => {
       const start = fixedDateStart(r, today);
       const perWeek = toNumber(r.values.perWeekUsd);
       const weeks = toNumber(r.values.durationWeeks);
       return [
+        r.rank ?? "—",
         r.row.title,
         perWeek === undefined ? "—" : `$${formatNumber(perWeek, 2)}`,
         weeks === undefined ? "—" : formatNumber(weeks, 2),
@@ -70,7 +71,7 @@ export function generateCostOfDelayPrompts(
       prompt:
         buildPreamble(
           "Cost of Delay (CD3)",
-          `It scores each initiative as CD3 = cost of delay per week ÷ duration in weeks, ordered in lanes, first to last, each heading saying what orders it: ${LANE_ORDER.map((id) => LANE_HEADING[id]).join("; ")}.`
+          `It scores each initiative as CD3 = cost of delay per week ÷ duration in weeks. ${QUEUE_ORDER_TEXT}`
         ) +
         `Waiting costs $${formatNumber(perWeek, 2)} per week across ${count} scored initiatives.\n\n## Initiatives\n\n${wrapUserContent(verdict + table + note)}\n` +
         context +

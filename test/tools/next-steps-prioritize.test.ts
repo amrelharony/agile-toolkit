@@ -419,6 +419,50 @@ describe("cost-of-delay", () => {
     expect(ids("cost-of-delay", { prioritizations: [fixed("Later", "2027-01-30")] })).toEqual([]);
   });
 
+  it("names a date that has to start now to leave time for the one after it", () => {
+    // Alone the audit could start until 20 Nov, outside the two weeks.
+    const audit = fixed("Audit", "2026-12-04");
+    expect(ids("cost-of-delay", { prioritizations: [audit] })).toEqual([]);
+    const law = cod("Law", {
+      perWeekUsd: 1000,
+      durationWeeks: 3,
+      urgency: "fixed_date",
+      fixedDate: "2026-12-11",
+    });
+    expect(step("cost-of-delay", { prioritizations: [audit, law] }, "cod-fixed-date")?.detail).toBe(
+      "“Audit” must start by 6 Nov to land by 4 Dec and leave time for “Law”. Pull it into the next sprint."
+    );
+  });
+
+  it("leaves a date that has passed to the page's order", () => {
+    // "should have started by 8 May to land by 5 Jun: it's already late" beside
+    // a page that said to do something else first.
+    const old = fixed("Old audit", "2026-06-05");
+    expect(ids("cost-of-delay", { prioritizations: [old] })).toEqual([]);
+    const due = fixed("Audit", "2026-11-20");
+    expect(
+      step("cost-of-delay", { prioritizations: [old, due] }, "cod-fixed-date")?.detail
+    ).toMatch(/^“Audit” must start by 6 Nov/);
+  });
+
+  it("names the date that can still be made, not a late one that is worth less", () => {
+    // It named “Old launch”: it should have started first, but no order can save its date.
+    const late = fixed("Old launch", "2026-11-05");
+    const audit = cod("Audit", {
+      perWeekUsd: 50000,
+      durationWeeks: 2,
+      urgency: "fixed_date",
+      fixedDate: "2026-11-20",
+    });
+    expect(
+      step("cost-of-delay", { prioritizations: [late, audit] }, "cod-fixed-date")?.detail
+    ).toBe("“Audit” must start by 6 Nov to land by 20 Nov. Pull it into the next sprint.");
+    // Alone, the late one is still named, with the way out.
+    expect(step("cost-of-delay", { prioritizations: [late] }, "cod-fixed-date")?.detail).toMatch(
+      /^“Old launch” should have started by 22 Oct to land by 5 Nov: it's already late/
+    );
+  });
+
   it("links to the next sprint to plan, by name", () => {
     expect(
       step(

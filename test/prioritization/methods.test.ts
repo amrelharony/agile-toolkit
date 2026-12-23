@@ -653,7 +653,7 @@ describe("Cost of Delay", () => {
     });
   });
 
-  it("orders the lanes: expedite, fixed date by latest start, standard by CD3, intangible", () => {
+  it("orders the lanes: expedite, fixed date by its day, standard by CD3, intangible", () => {
     const e = (v: Record<string, string | number>) => COST_OF_DELAY.evaluate(v);
     const list = [
       { id: "intangible", r: e({ perWeekUsd: 9000, durationWeeks: 1, urgency: "intangible" }) },

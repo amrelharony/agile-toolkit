@@ -52,6 +52,37 @@ describe("rankByMethod", () => {
     expect(r.normalized.has("e")).toBe(false);
   });
 
+  it("orders Cost of Delay as its page does: a date far off after the work before it", () => {
+    const cod = (id: string, fields: PrioritizationItem["fields"]): PrioritizationItem => ({
+      id: `cod-${id}`,
+      framework: "cost-of-delay",
+      title: id,
+      fields,
+      backlogItemId: id,
+      updatedAt: STAMP,
+    });
+    const rows = [
+      cod("date", {
+        perWeekUsd: 5000,
+        durationWeeks: 2,
+        urgency: "fixed_date",
+        fixedDate: "2027-10-25",
+      }),
+      cod("fix", { perWeekUsd: 50000, durationWeeks: 2, urgency: "standard" }),
+      cod("same", { perWeekUsd: 50000, durationWeeks: 2, urgency: "standard" }),
+    ];
+    const items = [item("date"), item("fix"), item("same")];
+    const places = (today: string) =>
+      Object.fromEntries(rankByMethod(items, rows, "cost-of-delay", { today })!.position);
+    // Equal CD3s still share their place.
+    expect(places("2026-10-26")).toEqual({ fix: 1.5, same: 1.5, date: 3 });
+    // Three weeks before it must land, it has to start.
+    expect(places("2027-10-04")).toEqual({ date: 1, fix: 2.5, same: 2.5 });
+    expect(
+      rankMethodRows("cost-of-delay", rows, [], { today: "2026-10-26" }).map((r) => r.rank)
+    ).toEqual([1, 1, 2]);
+  });
+
   it("ranks nothing below 2 scored items", () => {
     expect(rankByMethod([item("a", wsjf(8, 1)), item("b")], [], "wsjf")).toBeNull();
     const { used, skipped } = consensusMethods([item("a", wsjf(8, 1)), item("b")], []);

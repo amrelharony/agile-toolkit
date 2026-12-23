@@ -21,6 +21,7 @@
  */
 
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import { linkedItem } from "./binding";
 import {
   HUB_METHOD_IDS,
@@ -62,6 +63,28 @@ function tiedPositions<T>(ordered: readonly T[], equal: (a: T, b: T) => boolean)
   return out;
 }
 
+/** Sort entries into the method's order: unscored last, in stored order. */
+function sortByMethod<T extends { result: MethodScore }>(
+  m: PrioritizationMethod,
+  entries: T[],
+  ctx?: EvalContext
+): void {
+  // Array.prototype.sort is stable: ties keep the stored order.
+  entries.sort((a, b) => compareResults(m, a.result, b.result));
+  if (!m.arrange) return;
+  const scored = entries.filter((e) => e.result.sortKey !== null);
+  const placed = m.arrange(
+    scored.map((e) => e.result),
+    ctx?.today ?? todayLocalISO()
+  );
+  placed.forEach(({ index, extra }, i) => {
+    const e = scored[index];
+    entries[i] = extra
+      ? { ...e, result: { ...e.result, extra: { ...e.result.extra, ...extra } } }
+      : e;
+  });
+}
+
 /** The items a method scored, in its order; null when fewer than 2 are scored. */
 export function rankByMethod(
   items: readonly BacklogItem[],
@@ -74,8 +97,7 @@ export function rankByMethod(
     .map((item) => ({ id: item.id, result: evaluateItemIn(item, rows, id, ctx) }))
     .filter((e) => e.result.sortKey !== null);
   if (scored.length < 2) return null;
-  // Array.prototype.sort is stable: ties keep the stored order.
-  scored.sort((a, b) => compareResults(m, a.result, b.result));
+  sortByMethod(m, scored, ctx);
   const places = tiedPositions(scored, (a, b) => compareResults(m, a.result, b.result) === 0);
   const n = scored.length;
   const position = new Map<string, number>();
@@ -344,7 +366,7 @@ export function rankMethodRows(
         extraPlaces: 0,
       };
     });
-  scoredRows.sort((a, b) => compareResults(m, a.result, b.result));
+  sortByMethod(m, scoredRows, ctx);
   let rank = 0;
   let prev: MethodScore | null = null;
   for (const r of scoredRows) {

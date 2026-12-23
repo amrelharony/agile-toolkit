@@ -2866,32 +2866,42 @@ const RULES: Record<string, NextStepRule<object>> = {
       const { backlog, rows: team } = teamBacklog(items, rows);
       const scored = rankMethodRows("cost-of-delay", team).filter((r) => r.result.score !== null);
       const steps: NextStep[] = [];
-      // The fixed-date item that has to start soonest (or should have started),
-      // until a story for it is planned into a sprint or done.
-      const [fixed] = scored
-        .flatMap((r) => {
-          const start = r.result.extra?.latestStart;
-          const due = r.values.fixedDate;
-          return r.result.bucket === "fixed_date" &&
-            typeof start === "string" &&
-            typeof due === "string" &&
-            start <= soon &&
-            !plannedStory(r.row, linkedItem(r.row, backlog), stories, sprints)
-            ? [{ r, start, due }]
-            : [];
-        })
-        .sort((a, b) => a.start.localeCompare(b.start));
+      // The fixed-date item the page puts first of those that have to start
+      // soon (or should have started), until a story for it is planned into a
+      // sprint or done. One whose date has passed goes by its CD3 on the page,
+      // with the rest.
+      const dates = scored.filter(
+        (r) => r.result.bucket === "fixed_date" && r.result.extra?.missed !== true
+      );
+      const [fixed] = dates.flatMap((r) => {
+        // The day that leaves time for the dates after it too, as on the page.
+        const start = r.result.extra?.startBy ?? r.result.extra?.latestStart;
+        const due = r.values.fixedDate;
+        return typeof start === "string" &&
+          typeof due === "string" &&
+          start <= soon &&
+          !plannedStory(r.row, linkedItem(r.row, backlog), stories, sprints)
+          ? [{ r, start, due }]
+          : [];
+      });
       if (fixed) {
         const what = quote(fixed.r.row.title, "A fixed-date item");
         const next = nextPlannedSprint(sprints);
         const into = next?.name ?? "the next sprint";
+        // Earlier than its own weeks ask for: the date after it needs them.
+        const own = fixed.r.result.extra?.latestStart;
+        const after =
+          typeof own === "string" && fixed.start < own
+            ? dates.slice(dates.indexOf(fixed.r) + 1).find((r) => r.result.extra?.late !== true)
+            : undefined;
+        const leave = after ? ` and leave time for ${quote(after.row.title, "the next one")}` : "";
         steps.push({
           id: "cod-fixed-date",
           label: "Plan the fixed-date work now",
           detail:
             fixed.start < today
               ? `${what} should have started by ${dayLabel(fixed.start)} to land by ${dayLabel(fixed.due)}: it's already late. Pull it into ${into}, or agree a new date.`
-              : `${what} must start by ${dayLabel(fixed.start)} to land by ${dayLabel(fixed.due)}. Pull it into ${into}.`,
+              : `${what} must start by ${dayLabel(fixed.start)} to land by ${dayLabel(fixed.due)}${leave}. Pull it into ${into}.`,
           href: sprintHref("/sprint-planning", next?.id),
         });
       }

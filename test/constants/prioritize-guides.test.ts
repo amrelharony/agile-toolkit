@@ -209,7 +209,9 @@ describe("the hub and the scoring methods quote their scales", () => {
     const lanes = tool("cost-of-delay", "lanes.ts");
     expect(lanes).toContain("Not scored: add a duration");
     expect(text).toContain("Not scored: add a duration");
-    expect(lanes).toContain("Start by ${start} to land by ${land}");
+    // The row's words the guide quotes.
+    expect(lanes).toContain('s.waits ? "Later: start" : "Start"');
+    expect(text).toContain("Later: start by …");
   });
 
   it("Value/Effort: the quadrants, the one value scale and what counts as high", () => {
