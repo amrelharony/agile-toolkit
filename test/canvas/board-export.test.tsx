@@ -153,8 +153,30 @@ describe("the export", () => {
     h.png.mockRejectedValue(new Error("tainted"));
     act(() => result.current("png"));
     await vi.waitFor(() => expect(h.toast.error).toHaveBeenCalled());
+    expect(h.toast.error.mock.calls[0][1].description).toMatch(/^An image on the board/);
     await idle();
     expect(useCanvasStore.getState().selection).toEqual(["in"]);
+  });
+
+  it("says the app didn't load, not that an image is at fault, when the image library can't be fetched", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.doMock("html-to-image", () => {
+      throw new Error("Loading chunk failed");
+    });
+    vi.resetModules();
+    try {
+      const result = run();
+      act(() => result.current("png"));
+      await vi.waitFor(() => expect(h.toast.error).toHaveBeenCalled());
+      expect(h.toast.error.mock.calls[0][1].description).toMatch(/^Part of the app didn’t load/);
+      expect(h.png).not.toHaveBeenCalled();
+      expect(useCanvasStore.getState()).toMatchObject({
+        camera: { x: 5, y: 6, zoom: 1 },
+        selection: ["in"],
+      });
+    } finally {
+      vi.doUnmock("html-to-image");
+    }
   });
 
   it("names the file safely", () => {
