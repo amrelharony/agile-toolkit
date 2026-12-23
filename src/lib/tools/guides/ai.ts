@@ -101,7 +101,7 @@ export const GUIDES: ToolGuide[] = [
       "Under Log new hallucination, set the Feature, the Severity and the Root cause if you know it.",
       "Paste the Input sent to the model and the Actual response, and add Expected if you know the right answer. Remove personal data first.",
       "If you've added your own provider key in AI settings, Reproduce with BYOK reruns the input. An answer you pasted stays, and the rerun is saved beside it as Still wrong or Right this time; with Actual empty, it fills that in. It runs without your assistant's instructions and sources, so a right answer isn't proof of a fix.",
-      "Click Log incident. The Open by severity and By root cause charts show where problems cluster.",
+      "Click Log incident. The Open by severity and Open by root cause charts show where today's problems cluster; closed incidents are a lighter bar beside the open ones.",
       "Review open incidents weekly and fix the most common root cause. Once the fix is live, press the check icon and say what fixed it (with a retest reference if you have one), or mark it an Accepted limitation and say why. Reopen brings an incident back and keeps that note.",
     ],
     scales: [

@@ -1,8 +1,9 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, formatTable, sanitizePromptCell } from "./prompt-utils";
 import { buildAiRecordsContext } from "./ai-records-context";
 import type { Hallucination, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
+import { causeCounts, causesText } from "../hallucinations/causes";
 
 interface Data {
   items: Hallucination[];
@@ -17,6 +18,9 @@ export function generateHallucinationLogPrompts(
   // The open incidents are counted below, so only what the other tools hold.
   const records = buildAiRecordsContext(workspace && { ...workspace, hallucinations: undefined });
   const open = data.items.filter((x) => !x.resolvedAt);
+  // As on the page. A restored backup can hold any text as a cause.
+  const causes = sanitizePromptCell(causesText(causeCounts(data.items)).summary, 400);
+  const byCause = `## By Root Cause\n\n${causes}\n\n`;
 
   // formatTable now sanitizes user-text cells centrally — input,
   // rootCause and feature can all be derived from end-user prompts and
@@ -45,14 +49,14 @@ export function generateHallucinationLogPrompts(
           "Hallucination Log",
           "It tracks AI quality incidents with severity and root cause."
         ) +
-        `## Open Incidents: ${open.length}\n\n## Recent Log\n\n${table}\n` +
+        `## Open Incidents: ${open.length}\n\n${byCause}## Recent Log\n\n${table}\n` +
         context +
         records +
         `\n## Questions\n\n` +
-        `1. What patterns emerge across root causes? Which one to attack first for max ROI?\n` +
+        `1. What patterns emerge across root causes? Which cause of the open incidents to attack first for max ROI?\n` +
         `2. Are certain features over-represented? Why?\n` +
         `3. For the top 3 critical incidents, suggest a concrete eval test that would catch a regression next time.\n` +
-        `4. Recommend a prompt-engineering fix or RAG change for the most common cause category.\n` +
+        `4. Recommend a prompt-engineering fix or RAG change for the most common cause among the open incidents.\n` +
         `5. What proactive monitoring would have flagged these earlier?`,
     },
     {
@@ -61,7 +65,7 @@ export function generateHallucinationLogPrompts(
       description: "Generate a 30-day prevention plan based on the incident history.",
       prompt:
         buildPreamble("Hallucination Log", "Help build a 30-day prevention plan.") +
-        `## Recent Log\n\n${table}\n` +
+        `${byCause}## Recent Log\n\n${table}\n` +
         context +
         records +
         `\n## Questions\n\n` +

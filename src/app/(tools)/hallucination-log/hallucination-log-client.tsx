@@ -6,6 +6,7 @@ import { useShallow } from "zustand/react/shallow";
 import { AlertOctagon, Plus, Trash2, CheckCircle2, Beaker, RotateCcw } from "lucide-react";
 import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import { ChartFigure } from "@/components/shared/chart-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
@@ -23,6 +24,7 @@ import {
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Hallucination, HallucinationRerun, Workspace } from "@/lib/stores/workspace-types";
 import { generateHallucinationLogPrompts } from "@/lib/ai-prompts/hallucination-log";
+import { causeCounts, causesText } from "@/lib/hallucinations/causes";
 import { undoable } from "@/lib/utils/undoable";
 import { RerunAnswer, SavedRerun, rerunResultText } from "./rerun-answer";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -250,14 +252,9 @@ export function HallucinationLogClient() {
     return SEVERITIES.map((s) => ({ severity: s, count: counts[s] }));
   }, [open]);
 
-  const causeCounts = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const x of list) {
-      const c = x.rootCause ?? "unknown";
-      counts[c] = (counts[c] ?? 0) + 1;
-    }
-    return Object.entries(counts).map(([cause, count]) => ({ cause, count }));
-  }, [list]);
+  const causes = useMemo(() => causeCounts(list), [list]);
+  const causesChart = causesText(causes);
+  const causesTitle = open.length > 0 ? "Open by root cause" : "Closed by root cause";
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -478,17 +475,26 @@ export function HallucinationLogClient() {
           </ReadyFieldset>
         </SectionCard>
 
-        {open.length > 0 && (
+        {list.length > 0 && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <SectionCard title="Open by severity" icon={AlertOctagon}>
-              <div className="-mx-2 h-56">
-                <SeverityCountsChart data={severityCounts} />
-              </div>
-            </SectionCard>
-            <SectionCard title="By root cause" icon={AlertOctagon}>
-              <div className="-mx-2 h-56">
-                <CauseCountsChart data={causeCounts} />
-              </div>
+            {open.length > 0 && (
+              <SectionCard title="Open by severity" icon={AlertOctagon}>
+                <div className="-mx-2 h-56">
+                  <SeverityCountsChart data={severityCounts} />
+                </div>
+              </SectionCard>
+            )}
+            {/* Stays when nothing is open: which causes keep coming up is
+                what the log is for. */}
+            <SectionCard title={causesTitle} icon={AlertOctagon}>
+              <ChartFigure
+                label={causesTitle}
+                summary={causesChart.summary}
+                table={causesChart.table}
+                plotClassName="-mx-2 h-56"
+              >
+                <CauseCountsChart data={causes} />
+              </ChartFigure>
             </SectionCard>
           </div>
         )}
