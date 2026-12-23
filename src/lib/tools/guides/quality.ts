@@ -160,11 +160,12 @@ export const GUIDES: ToolGuide[] = [
       "Set Expected pages per week as the team's agreed baseline load.",
       "Each time someone is paged, use Log a page: pick the Severity and note what fired. The page goes to the shift covering today; when shifts overlap, pick who took it (the newest shift is preselected).",
       "Read the Rotation calendar (burnout heatmap): each shift is colored by its pages per 7 days on call, so a short shift and a long one compare fairly.",
-      "Each month, review Per-person paging stats and the Paging frequency by week chart, then rebalance shifts or fix noisy alerts.",
+      "Each month, review Per-person paging stats and the Paging frequency by week chart, then rebalance shifts or fix noisy alerts. The rates for each person and the team cover the last 12 weeks.",
     ],
     tips: [
       "Log pages when they happen. The tool can only assign a page to the shift covering today.",
       "Note false positives in the page description. They're the cheapest pages to remove.",
+      "Planned shifts have no color and count in no average, and amber or red needs 3 pages. The limits are our own rule of thumb: agree what your team can sustain.",
       "Every alert should point to a runbook; the Runbook Maturity Scorer shows which need work.",
     ],
     scales: [
