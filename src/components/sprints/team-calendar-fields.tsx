@@ -12,6 +12,7 @@ import {
   WEEKDAY_LABEL,
   cadenceCalendar,
   pickedSprintLength,
+  withWorkingDays,
   type CeremonyCadence,
 } from "@/lib/sprints/cadence";
 import {
@@ -46,14 +47,16 @@ function breakText({ from, to }: Pick<HolidayBreak, "from" | "to">): string {
   });
 }
 
-/** Seven weekday checkboxes; the last ticked one stays ticked. */
+/** Seven weekday checkboxes; the last ticked one stays ticked. `note` says what a tick doesn't do. */
 export function WeekdayChecks({
   legend,
   days,
+  note,
   onChange,
 }: {
   legend: string;
   days: readonly number[];
+  note?: string;
   onChange: (days: number[]) => void;
 }) {
   const id = useId();
@@ -74,6 +77,7 @@ export function WeekdayChecks({
         className="mt-2 flex flex-wrap gap-3 pointer-coarse:mt-0 pointer-coarse:gap-y-0"
         role="group"
         aria-labelledby={id}
+        aria-describedby={note ? `${id}-note` : undefined}
       >
         {WEEK_ORDER.map((day) => (
           <label
@@ -90,6 +94,11 @@ export function WeekdayChecks({
           </label>
         ))}
       </div>
+      {note ? (
+        <p id={`${id}-note`} className="mt-1.5 text-xs text-text-sub">
+          {note}
+        </p>
+      ) : null}
     </fieldset>
   );
 }
@@ -152,7 +161,7 @@ export function TeamCalendarFields({
       <WeekdayChecks
         legend="The team works on"
         days={calendar.workingDays}
-        onChange={(workingDays) => onChange({ workingDays })}
+        onChange={(workingDays) => onChange(withWorkingDays(cadence, workingDays))}
       />
       <HolidayFields
         calendar={calendar}

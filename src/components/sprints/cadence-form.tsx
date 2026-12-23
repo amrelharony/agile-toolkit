@@ -2,7 +2,7 @@
 
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { WEEKDAY_LABEL, isTime, type CeremonyCadence } from "@/lib/sprints/cadence";
+import { WEEKDAY_LABEL, isTime, worksOn, type CeremonyCadence } from "@/lib/sprints/cadence";
 import {
   SELECT_CLASS,
   TeamCalendarFields,
@@ -31,26 +31,40 @@ export function CadenceForm({
     },
   });
 
+  // A ceremony keeps the day it was given, but there is none on a day the team is off.
+  const off = (days: readonly number[]) =>
+    WEEK_ORDER.filter((day) => days.includes(day) && !worksOn(cadence, day))
+      .map((day) => WEEKDAY_LABEL[day])
+      .join(", ");
+  const noDaily = off(cadence.dailyWeekdays);
+  const noRefinement = cadence.refinement ? off([cadence.refinement.weekday]) : "";
+
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <Field label="Daily Scrum" hint="Local time">
         {(control) => <Input {...control} {...time("dailyTime")} />}
       </Field>
-      <Field label="Sprint Planning" hint="First day of the sprint">
+      <Field label="Sprint Planning" hint="First working day of the sprint">
         {(control) => <Input {...control} {...time("planningTime")} />}
       </Field>
-      <Field label="Sprint Review" hint="Last day of the sprint">
+      <Field label="Sprint Review" hint="Last working day of the sprint">
         {(control) => <Input {...control} {...time("reviewTime")} />}
       </Field>
-      <Field label="Retrospective" hint="Last day, after the review">
+      <Field label="Retrospective" hint="Last working day, after the review">
         {(control) => <Input {...control} {...time("retroTime")} />}
       </Field>
       <WeekdayChecks
         legend="Daily Scrum on"
         days={cadence.dailyWeekdays}
+        note={noDaily ? `None on ${noDaily}: the team is off.` : undefined}
         onChange={(dailyWeekdays) => onChange({ dailyWeekdays })}
       />
-      <Field label="Refinement day" hint="Weekly, during the sprint">
+      <Field
+        label="Refinement day"
+        hint={
+          noRefinement ? `None on ${noRefinement}: the team is off.` : "Weekly, during the sprint"
+        }
+      >
         {(control) => (
           <select
             {...control}

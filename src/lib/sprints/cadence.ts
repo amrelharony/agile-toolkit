@@ -8,13 +8,16 @@
  *
  * The cadence also holds the team's working week and holidays (optional;
  * Monday to Friday and none until set), which the sprint maths count with
- * (`cadenceCalendar`, ./calendar.ts).
+ * (`cadenceCalendar`, ./calendar.ts). No ceremony falls on a day the team
+ * has off: planning is on the sprint's first working day, review and retro
+ * on its last.
  */
 
 import { CEREMONY_CADENCE_ID, type Sprint } from "@/lib/stores/workspace-types";
 import { dayDate, hasSyntheticDates, sprintLengthDays } from "./series";
 import {
   countWorkingDays,
+  DEFAULT_WORKING_DAYS,
   isoDayNumber,
   normalizeCalendar,
   normalizeHolidays,
@@ -94,9 +97,9 @@ export interface CeremonyCadence {
   dailyTime: string;
   /** Weekdays the Daily Scrum runs on: 0 = Sunday … 6 = Saturday. */
   dailyWeekdays: number[];
-  /** Planning is on day 0. */
+  /** Planning is on the sprint's first working day. */
   planningTime: string;
-  /** Review and retro are on the last day. */
+  /** Review and retro are on its last. */
   reviewTime: string;
   retroTime: string;
   /** Weekly refinement, or null when the team folds it into other sessions. */
@@ -145,7 +148,8 @@ export function normalizeCadence(raw: unknown): CeremonyCadence {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<
     Record<keyof CeremonyCadence, unknown>
   >;
-  const length = Number(r.sprintLengthDays);
+  // Said not to be picked: the default, whatever length is still stored.
+  const length = r.sprintLengthSet === false ? NaN : Number(r.sprintLengthDays);
   const weekdays = Array.isArray(r.dailyWeekdays)
     ? Array.from(new Set(r.dailyWeekdays.filter(isWeekday))).sort((a, b) => a - b)
     : DEFAULT_CADENCE.dailyWeekdays;
@@ -192,6 +196,30 @@ export function pickedSprintLength(
   return cadence.sprintLengthSet || cadence.sprintLengthDays !== DEFAULT_CADENCE.sprintLengthDays
     ? cadence.sprintLengthDays
     : null;
+}
+
+/** Whether the team works that weekday; true while it hasn't said which it works. */
+export const worksOn = (
+  { workingDays }: Pick<CeremonyCadence, "workingDays">,
+  weekday: number
+): boolean => workingDays === undefined || workingDays.includes(weekday);
+
+/** The weekdays with a Daily Scrum: the team's own, less any it doesn't work. */
+export const dailyDays = (
+  cadence: Pick<CeremonyCadence, "dailyWeekdays" | "workingDays">
+): number[] => cadence.dailyWeekdays.filter((day) => worksOn(cadence, day));
+
+/**
+ * A new working week. A Daily Scrum on every day the team works moves with
+ * it (a Sunday-to-Thursday team kept one on Friday and had none on Sunday);
+ * on days of its own it stays.
+ */
+export function withWorkingDays(
+  cadence: Pick<CeremonyCadence, "dailyWeekdays" | "workingDays">,
+  workingDays: number[]
+): Pick<CeremonyCadence, "workingDays"> & Partial<Pick<CeremonyCadence, "dailyWeekdays">> {
+  const everyDay = cadenceCalendar(cadence).workingDays.join() === cadence.dailyWeekdays.join();
+  return { workingDays, ...(everyDay ? { dailyWeekdays: workingDays } : {}) };
 }
 
 /** The team's working calendar from its cadence (the default week when unset). */
@@ -373,29 +401,57 @@ export function localDateTime(iso: string, time: string): Date | null {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(t[1]), Number(t[2]), 0, 0);
 }
 
-/** Every ceremony of a sprint, in time order. Empty when the sprint has no real dates. */
+/**
+ * The days of a sprint that the team works, first to last. While it hasn't
+ * said which weekdays those are: Monday to Friday, and any other it starts a
+ * sprint or holds a ceremony on. So Monday-to-Sunday sprints are reviewed on
+ * the Friday, and a team that starts on a Sunday plans on it.
+ */
+function workedDays(sprint: Sprint, cadence: CeremonyCadence): { day: number; weekday: number }[] {
+  const week: readonly (number | null | undefined)[] = cadence.workingDays ?? [
+    ...DEFAULT_WORKING_DAYS,
+    ...cadence.dailyWeekdays,
+    cadence.refinement?.weekday,
+    weekdayOf(sprint.startDate),
+  ];
+  const holidays = new Set(normalizeHolidays(cadence.holidays));
+  const days: { day: number; weekday: number }[] = [];
+  for (let day = 0; day <= sprintLengthDays(sprint); day++) {
+    const date = dayDate(sprint, day);
+    const weekday = date ? weekdayOf(date) : null;
+    if (date && weekday !== null && week.includes(weekday) && !holidays.has(date)) {
+      days.push({ day, weekday });
+    }
+  }
+  return days;
+}
+
+/**
+ * Every ceremony of a sprint, in time order: planning on its first working
+ * day, review and retro on its last. They were on the first and the last
+ * day whatever the team's calendar said, so a sprint that ended on New
+ * Year's Day had its review then. Empty when the sprint has no real dates,
+ * or the team is off all through it.
+ */
 export function ceremonyDates(sprint: Sprint, cadence: CeremonyCadence): CeremonyOccurrence[] {
-  if (hasSyntheticDates(sprint)) return [];
-  const length = sprintLengthDays(sprint);
+  const days = hasSyntheticDates(sprint) ? [] : workedDays(sprint, cadence);
+  if (days.length === 0) return [];
+  const last = days[days.length - 1].day;
   const out: CeremonyOccurrence[] = [];
   const push = (kind: CeremonyKind, day: number, time: string) => {
     const date = dayDate(sprint, day);
     const at = date ? localDateTime(date, time) : null;
     if (at) out.push({ kind, at, day });
   };
-  push("planning", 0, cadence.planningTime);
-  const holidays = new Set(normalizeHolidays(cadence.holidays));
-  for (let day = 1; day <= length; day++) {
-    const date = dayDate(sprint, day);
-    const weekday = date ? localDateTime(date, "00:00")?.getDay() : undefined;
-    if (weekday === undefined || (date && holidays.has(date))) continue;
+  push("planning", days[0].day, cadence.planningTime);
+  for (const { day, weekday } of days.slice(1)) {
     if (cadence.dailyWeekdays.includes(weekday)) push("daily", day, cadence.dailyTime);
-    if (cadence.refinement && day < length && weekday === cadence.refinement.weekday) {
+    if (cadence.refinement && day < last && weekday === cadence.refinement.weekday) {
       push("refinement", day, cadence.refinement.time);
     }
   }
-  push("review", length, cadence.reviewTime);
-  push("retro", length, cadence.retroTime);
+  push("review", last, cadence.reviewTime);
+  push("retro", last, cadence.retroTime);
   return out.sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 

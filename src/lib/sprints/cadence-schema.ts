@@ -38,9 +38,15 @@ export const CeremonyCadenceFields = {
     .array(WeekdaySchema)
     .min(1)
     .describe("Weekdays the Daily Scrum runs on: 0 = Sunday … 6 = Saturday."),
-  planningTime: TimeSchema.describe("Sprint Planning time on day 0, local HH:MM."),
-  reviewTime: TimeSchema.describe("Sprint Review time on the last day, local HH:MM."),
-  retroTime: TimeSchema.describe("Sprint Retrospective time on the last day, local HH:MM."),
+  planningTime: TimeSchema.describe(
+    "Sprint Planning time on the sprint's first working day, local HH:MM."
+  ),
+  reviewTime: TimeSchema.describe(
+    "Sprint Review time on the sprint's last working day, local HH:MM."
+  ),
+  retroTime: TimeSchema.describe(
+    "Sprint Retrospective time on the sprint's last working day, local HH:MM."
+  ),
   refinement: z
     .object({ weekday: WeekdaySchema, time: TimeSchema })
     .nullable()

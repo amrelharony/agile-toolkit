@@ -120,8 +120,49 @@ describe("The team works on", () => {
     for (const day of ["Mon", "Tue", "Wed", "Thu"]) fireEvent.click(box(day));
     expect(stored()?.workingDays).toEqual([4]);
     expect(box("Thu")).toBeChecked();
-    // The Daily Scrum's own weekdays are another setting.
-    expect(stored()?.dailyWeekdays).toEqual([1, 2, 3, 4, 5]);
+    // The Daily Scrum was on every working day, so it moved along.
+    expect(stored()?.dailyWeekdays).toEqual([4]);
+  });
+
+  it("leaves a Daily Scrum on days of its own where it is", () => {
+    show();
+    const daily = screen.getAllByRole("group", { name: "Daily Scrum on" }).at(-1)!;
+    for (const day of ["Tue", "Thu"]) {
+      fireEvent.click(within(daily).getByRole("checkbox", { name: day }));
+    }
+    expect(stored()?.dailyWeekdays).toEqual([1, 3, 5]);
+    fireEvent.click(within(days()).getByRole("checkbox", { name: "Sun" }));
+    expect(stored()).toMatchObject({
+      workingDays: [0, 1, 2, 3, 4, 5],
+      dailyWeekdays: [1, 3, 5],
+    });
+  });
+});
+
+describe("a ceremony on a day the team is off", () => {
+  it("keeps its day, and the form says there is none then", () => {
+    useWorkspaceStore.setState({
+      ceremonyCadences: [
+        {
+          id: CEREMONY_CADENCE_ID,
+          ...DEFAULT_CADENCE,
+          workingDays: [0, 1, 2, 3, 4],
+          dailyWeekdays: [1, 3, 5],
+          refinement: { weekday: 5, time: "11:00" },
+        },
+      ],
+    });
+    show();
+    const daily = screen.getAllByRole("group", { name: "Daily Scrum on" }).at(-1)!;
+    expect(daily).toHaveAccessibleDescription("None on Fri: the team is off.");
+    const refinement = screen.getByLabelText("Refinement day");
+    expect(refinement).toHaveValue("5");
+    expect(refinement).toHaveAccessibleDescription("None on Fri: the team is off.");
+    // On days the team works there is nothing to say.
+    fireEvent.change(refinement, { target: { value: "3" } });
+    expect(refinement).toHaveAccessibleDescription("Weekly, during the sprint");
+    fireEvent.click(within(daily).getByRole("checkbox", { name: "Fri" }));
+    expect(daily).not.toHaveAccessibleDescription();
   });
 });
 

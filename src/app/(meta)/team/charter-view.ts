@@ -17,6 +17,8 @@ import {
   CEREMONY_LABEL,
   WEEKDAY_LABEL,
   cadenceCalendar,
+  dailyDays,
+  pickedSprintLength,
   type CeremonyCadence,
 } from "@/lib/sprints/cadence";
 import { holidayBreaks } from "@/lib/sprints/calendar";
@@ -413,21 +415,23 @@ export function charterCards(docs: CharterDocs): CharterCard[] {
 }
 
 function cadenceLines(c: CeremonyCadence, today: string): string[] {
-  const days = [1, 2, 3, 4, 5, 6, 0]
-    .filter((d) => c.dailyWeekdays.includes(d))
-    .map((d) => WEEKDAY_LABEL[d]);
+  const daily = dailyDays(c);
+  const days = [1, 2, 3, 4, 5, 6, 0].filter((d) => daily.includes(d)).map((d) => WEEKDAY_LABEL[d]);
   const lines = [
     `- ${CEREMONY_LABEL.daily}: ${c.dailyTime}, ${days.join(", ") || "no fixed days"}`,
-    `- ${CEREMONY_LABEL.planning}: ${c.planningTime} on the first day`,
-    `- ${CEREMONY_LABEL.review}: ${c.reviewTime} on the last day`,
-    `- ${CEREMONY_LABEL.retro}: ${c.retroTime} on the last day`,
+    `- ${CEREMONY_LABEL.planning}: ${c.planningTime} on the first working day`,
+    `- ${CEREMONY_LABEL.review}: ${c.reviewTime} on the last working day`,
+    `- ${CEREMONY_LABEL.retro}: ${c.retroTime} on the last working day`,
   ];
   lines.push(
     c.refinement
       ? `- ${CEREMONY_LABEL.refinement}: ${WEEKDAY_LABEL[c.refinement.weekday]} ${c.refinement.time}`
       : `- ${CEREMONY_LABEL.refinement}: no fixed slot`
   );
-  lines.push(`- Sprint length: ${c.sprintLengthDays} days`);
+  const picked = pickedSprintLength(c);
+  lines.push(
+    `- Sprint length: ${picked === null ? "not set, so as long as the last sprints" : `${picked} days`}`
+  );
   if (c.workingDays) {
     const works = [1, 2, 3, 4, 5, 6, 0].filter((d) => c.workingDays?.includes(d));
     lines.push(`- The team works on: ${works.map((d) => WEEKDAY_LABEL[d]).join(", ")}`);
