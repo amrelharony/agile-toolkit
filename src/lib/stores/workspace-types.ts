@@ -976,6 +976,14 @@ export interface PrSample {
    * Phase 8, or still waiting).
    */
   firstReviewAt?: string;
+  /**
+   * Open PRs only: when this row was last saved, local wall-clock
+   * "YYYY-MM-DDTHH:MM". It was still open then, and unreviewed if there's
+   * no firstReviewAt, so its wait counts up to here. Absent once merged,
+   * and on open rows saved before the field existed (their wait can't be
+   * timed).
+   */
+  openAsOf?: string;
 }
 
 /**

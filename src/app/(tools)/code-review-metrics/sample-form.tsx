@@ -144,7 +144,11 @@ export function SampleForm({
           />
           {time("openedAt", "Opened", "When the PR was opened for review", true)}
           {time("firstReviewAt", "First review (optional)", "The first review or comment")}
-          {time("mergedAt", "Merged (optional)", "Blank while it is open")}
+          {time(
+            "mergedAt",
+            "Merged (optional)",
+            "Blank while it is open. Leave out a PR closed without merging."
+          )}
           {COUNT_FIELDS.map(([field, label]) => (
             <Field key={field} label={label} error={errors[field]} required>
               {(props) => (

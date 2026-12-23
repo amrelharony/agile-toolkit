@@ -442,6 +442,14 @@ describe("parseReviewCsv", () => {
   });
 
   it("is empty for an empty paste", () => {
-    expect(parseReviewCsv("")).toEqual({ samples: [], errors: [], duplicates: [], notRead: 0 });
+    expect(parseReviewCsv("")).toEqual({
+      samples: [],
+      updates: 0,
+      closed: 0,
+      removals: [],
+      errors: [],
+      duplicates: [],
+      notRead: 0,
+    });
   });
 });

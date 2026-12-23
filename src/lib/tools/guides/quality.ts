@@ -308,14 +308,15 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "In Log a pull request, enter the Author (from your team), when it was Opened, First review and Merged (both optional), and the Reviewers, Review comments and Lines changed. Press Add PR; times can't be in the future or out of order.",
-      "Or paste rows into Import from CSV and press Check rows: rows with errors are listed by line, and PR numbers already logged are skipped. Press Import to add the rest (Undo in the toast).",
+      "Or paste rows into Import from CSV and press Check rows: rows with errors are listed by line, and merged PRs already logged are skipped. Press Import to add the rest (Undo in the toast). Paste a fresh export each week: it also updates the PRs logged as open.",
       "In Working hours, set Day starts and Day ends and press Save working hours to count only those hours of each working day; leave them blank for whole days, or press Count whole days instead to go back. Working days and holidays come from the ceremony cadence.",
-      "Read the verdict and the cards: Median time to first review and Median cycle time show from 3 PRs, P85 cycle time from 5. The basis is printed under the cards.",
+      "Read the verdict and the cards: Median time to first review and Median cycle time show from 3 PRs, P85 cycle time from 5. Open PRs count too, as waiting up to when each was last saved; while fewer than half are reviewed or merged you see how many are, and the longest wait.",
       "Review flow by PR size compares small, medium and large PRs and flags large ones merged with no comment. The weekly median line draws once two weeks have three merges each.",
       "Edit or delete a PR in the Logged pull requests table. Intervals, control limits and the trend test are in Advanced analysis.",
     ],
     tips: [
       "Look at P85, not just the median. The slow tail is where people wait.",
+      "Delete a PR closed without merging, or it counts as waiting for good. An import with mergedAt and closedAt columns does it for you.",
       "PRs over 400 lines usually wait longer and get fewer comments; splitting them speeds review.",
       "The view is the team's and never ranks authors: numbers used to rate people get gamed.",
     ],

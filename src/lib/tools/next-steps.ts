@@ -271,6 +271,7 @@ import {
   CODE_REVIEW_LOG_ID,
   SIZE_BANDS,
   formatReviewHours,
+  notHalfText,
   reviewSummary,
   windowMinutes,
   workingBasisLabel,
@@ -4495,13 +4496,22 @@ const RULES: Record<string, NextStepRule<object>> = {
       const summary = reviewSummary(samples, calendar, win);
       const steps: NextStep[] = [];
       // Over a working day to a first review: the window's hours, or 24 when whole days count.
-      const wait = summary.headline.medianFirstReviewWorkingH;
+      // The same when fewer than half have had one and the others have waited that long.
+      const { medianWorkingH: wait, notHalf, longestWaitingWorkingH } = summary.toFirstReview;
       const day = win ? (win.endMinute - win.startMinute) / 60 : 24;
-      if (wait !== null && wait > day) {
+      const slow =
+        wait !== null
+          ? wait > day
+            ? `Half of pull requests wait ${formatReviewHours(wait)} working hours or more for a first review (${workingBasisLabel(calendar, log?.workingWindow)}), over a working day`
+            : null
+          : notHalf && (longestWaitingWorkingH ?? 0) > day
+            ? `${notHalfText(summary.toFirstReview, "review")} (${workingBasisLabel(calendar, log?.workingWindow)}), over a working day`
+            : null;
+      if (slow) {
         steps.push({
           id: "code-review-turnaround",
           label: "Agree a review turnaround",
-          detail: `Half of pull requests wait ${formatReviewHours(wait)} working hours or more for a first review (${workingBasisLabel(calendar, log?.workingWindow)}), over a working day. Agree in the working agreement how soon a review starts.`,
+          detail: `${slow}. Agree in the working agreement how soon a review starts.`,
           href: "/working-agreement",
         });
       }

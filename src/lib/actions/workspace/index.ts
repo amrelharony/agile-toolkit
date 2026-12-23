@@ -2001,6 +2001,13 @@ const PrSampleSchema = z
       .describe(
         'When the first review landed, local wall-clock "YYYY-MM-DDTHH:MM", between openedAt and mergedAt.'
       ),
+    openAsOf: z
+      .string()
+      .refine((v) => parseWallClock(v) !== null, 'a local time as "YYYY-MM-DDTHH:MM"')
+      .optional()
+      .describe(
+        "Open PRs only: the local wall-clock time it was last known to be open; its wait counts up to here."
+      ),
   })
   .superRefine((s, ctx) => {
     // Only a first review is checked against the other two: rows from
