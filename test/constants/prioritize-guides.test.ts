@@ -44,7 +44,7 @@ import {
 import { MANY_AGREE, STALE_PROPOSED_DAYS } from "@/lib/decisions/model";
 import { TEMPLATES } from "@/lib/decisions/templates";
 import { DECISION_STATUSES } from "@/lib/stores/workspace-types";
-import { DEFAULT_MATRIX_NAME, TIE_MARGIN } from "@/lib/weighted/model";
+import { DEFAULT_MATRIX_NAME } from "@/lib/weighted/model";
 import { ANSWER_LABEL, DOMAINS, DOMAIN_IDS } from "@/lib/cynefin/model";
 
 /*
@@ -398,9 +398,9 @@ describe("the decision guides follow the one decision record", () => {
     expect(tool("decision-log", "decision-card.tsx")).toContain("Mark carried out");
   });
 
-  it("Weighted Decision Matrix: the tie margin and the default matrix", () => {
+  it("Weighted Decision Matrix: the tie and the default matrix", () => {
     const text = allText(guide("weighted-decision"));
-    expect(text).toContain(`within ${Math.round(TIE_MARGIN * 100)}%`);
+    expect(text).toContain("a tie when scores a point out could change the winner");
     expect(text).toContain(`the ${DEFAULT_MATRIX_NAME}`);
     expect(tool("weighted-decision", "result-card.tsx")).toContain("Decision record (proposed)");
     expect(tool("weighted-decision", "result-card.tsx")).toContain("How sensitive is the result?");

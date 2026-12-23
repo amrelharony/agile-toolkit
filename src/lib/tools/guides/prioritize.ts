@@ -341,7 +341,7 @@ export const GUIDES: ToolGuide[] = [
       "Press New matrix, give it a Matrix name and write What are you deciding? (it becomes the decision record's title), then press Create matrix.",
       "Agree the criteria before discussing options. Add criterion with a name and a weight (relative: 2 counts twice as much as 1; 0 keeps it without counting), and if you like what a score of 1 and of 10 mean.",
       "Add option for each choice, then type a score in each cell; it saves when you leave the cell. Rows keep their place while you score: press Re-sort when it shows.",
-      "Read the Result: the verdict, a tie when the top totals are within 5%, or the weight change that would flip the winner (every criterion under How sensitive is the result?).",
+      "Read the Result: the verdict, a tie when scores a point out could change the winner, or the weight change that would flip the winner (every criterion under How sensitive is the result?).",
       "Use Send to… → Decision record (proposed) to put the result in the Decision Log, with the options ranked and the leader as the recommendation.",
     ],
     tips: [
