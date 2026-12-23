@@ -283,7 +283,7 @@ export function VelocityClient() {
   // One answer for the next sprint: the plan box, this chart and the export
   // quote the same number and range, at the length it would be created with.
   const expected = useMemo(() => {
-    const { start, lengthDays } = nextSprintDates(sprints, cadence.sprintLengthDays);
+    const { start, lengthDays } = nextSprintDates(sprints, cadence);
     return nextSprint(sprints, {
       next: { startDate: start, endDate: endDateFor(start, lengthDays) },
       cadence,
@@ -382,10 +382,7 @@ export function VelocityClient() {
 
   /* -- Plan next sprint -------------------------------------------------- */
 
-  const nextDates = useMemo(
-    () => nextSprintDates(ownSprints, cadence.sprintLengthDays),
-    [ownSprints, cadence.sprintLengthDays]
-  );
+  const nextDates = useMemo(() => nextSprintDates(ownSprints, cadence), [ownSprints, cadence]);
   const suggested = expected === null || preview ? undefined : Math.round(expected.points);
   const [planDraft, setPlanDraft] = useState("");
   const [planError, setPlanError] = useState<string | null>(null);

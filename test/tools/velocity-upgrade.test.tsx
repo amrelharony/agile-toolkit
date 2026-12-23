@@ -6,6 +6,7 @@ import path from "node:path";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { isExampleId } from "@/components/tool-frame/example-data";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 import type { CapacityPlan, Sprint, Story } from "@/lib/stores/workspace-types";
 import { resetSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useSprintMigrationStore } from "@/lib/sprints/migration-status";
@@ -477,9 +478,12 @@ describe("new sprints come only from the New sprint dialog", () => {
   });
 
   it("falls back to the cadence's length when no sprint has real dates", () => {
-    expect(nextSprintDates([], 14, TODAY)).toEqual({ start: TODAY, lengthDays: 14 });
+    expect(nextSprintDates([], DEFAULT_CADENCE, TODAY)).toEqual({ start: TODAY, lengthDays: 14 });
     const [last] = finishedRun([20]);
-    expect(nextSprintDates([last], 14, TODAY)).toEqual({ start: "2026-01-19", lengthDays: 13 });
+    expect(nextSprintDates([last], DEFAULT_CADENCE, TODAY)).toEqual({
+      start: "2026-01-19",
+      lengthDays: 13,
+    });
   });
 });
 

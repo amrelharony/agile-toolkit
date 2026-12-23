@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
-import { byLengthText, nextSprint, nextSprintDates, rangeText } from "@/lib/sprints/next-sprint";
+import {
+  byLengthText,
+  datesAfter,
+  nextSprint,
+  nextSprintDates,
+  pointsAtLength,
+  rangeText,
+  sprintCycleDays,
+  startAfter,
+} from "@/lib/sprints/next-sprint";
 import type { Sprint } from "@/lib/stores/workspace-types";
 
 const day = (n: number) => new Date(Date.UTC(2026, 9, 5 + n)).toISOString().slice(0, 10);
@@ -145,11 +154,164 @@ describe("the range", () => {
   });
 });
 
-describe("nextSprintDates", () => {
-  it("starts the day after the latest sprint, with its length", () => {
-    expect(nextSprintDates(finished([14, 30], [7, 15]), 14, "2026-10-01")).toEqual({
-      start: day(22),
+describe("the next sprint's dates", () => {
+  const dates = (startDate: string, endDate: string) => ({ startDate, endDate });
+
+  it("keeps a two-week sprint two weeks, on its own weekdays", () => {
+    // Monday to Monday (New sprint's default): 5 to 19 October, then
+    // the 19th to 2 November. It used to be the 20th to the 3rd.
+    expect(datesAfter(dates("2026-10-05", "2026-10-19"))).toEqual(
+      dates("2026-10-19", "2026-11-02")
+    );
+    // Monday to Friday: the Monday after, not the Saturday to a Wednesday.
+    expect(datesAfter(dates("2026-10-05", "2026-10-16"))).toEqual(
+      dates("2026-10-19", "2026-10-30")
+    );
+    // Monday to Sunday.
+    expect(datesAfter(dates("2026-10-05", "2026-10-18"))).toEqual(
+      dates("2026-10-19", "2026-11-01")
+    );
+    // Wednesday to Tuesday.
+    expect(datesAfter(dates("2026-10-07", "2026-10-20"))).toEqual(
+      dates("2026-10-21", "2026-11-03")
+    );
+  });
+
+  it("stays on the weekday over ten sprints", () => {
+    let at = dates("2027-01-04", "2027-01-18");
+    for (let i = 1; i < 10; i++) at = datesAfter(at, { cycleDays: 14 })!;
+    // The app used to start the tenth on Wednesday the 19th.
+    expect(at).toEqual(dates("2027-05-10", "2027-05-24"));
+  });
+
+  it("takes the cadence's length when it changed, and the team's own week", () => {
+    expect(datesAfter(dates("2026-10-05", "2026-10-16"), { cycleDays: 7 })).toEqual(
+      dates("2026-10-19", "2026-10-23")
+    );
+    const sundays = { workingDays: [0, 1, 2, 3, 4], holidays: [] };
+    expect(datesAfter(dates("2026-10-04", "2026-10-15"), { calendar: sundays })).toEqual(
+      dates("2026-10-18", "2026-10-29")
+    );
+    // A bank holiday doesn't move the team's Mondays.
+    const holiday = { workingDays: [1, 2, 3, 4, 5], holidays: ["2026-10-19"] };
+    expect(startAfter(dates("2026-10-05", "2026-10-16"), holiday)).toBe("2026-10-19");
+    expect(datesAfter(dates("", ""))).toBeNull();
+  });
+
+  it("suggests them after the latest sprint", () => {
+    expect(nextSprintDates(finished([14, 30], [7, 15]), DEFAULT_CADENCE, "2026-10-01")).toEqual({
+      start: day(21),
       lengthDays: 7,
     });
+    expect(nextSprintDates([], DEFAULT_CADENCE, "2026-10-01")).toEqual({
+      start: "2026-10-01",
+      lengthDays: 14,
+    });
+  });
+});
+
+describe("the days between sprints", () => {
+  const run = (...spans: [start: string, end: string][]): Sprint[] =>
+    spans.map(([startDate, endDate], i) => ({
+      id: `s${i}`,
+      name: `Sprint ${i}`,
+      startDate,
+      endDate,
+      pointsPlanned: 0,
+      status: "completed",
+    }));
+
+  it("are three weeks for three-week sprints, whatever day they end on", () => {
+    expect(
+      sprintCycleDays(
+        run(
+          ["2026-08-03", "2026-08-21"],
+          ["2026-08-24", "2026-09-11"],
+          ["2026-09-14", "2026-10-02"]
+        )
+      )
+    ).toBe(21);
+    // Ending on a Thursday, followed on the Monday.
+    expect(
+      sprintCycleDays(
+        run(
+          ["2026-08-03", "2026-08-13"],
+          ["2026-08-17", "2026-08-27"],
+          ["2026-08-31", "2026-09-10"]
+        )
+      )
+    ).toBe(14);
+  });
+
+  it("read the app's old 15-day spacing as two weeks", () => {
+    expect(
+      sprintCycleDays(
+        run(
+          ["2026-08-03", "2026-08-17"],
+          ["2026-08-18", "2026-09-01"],
+          ["2026-09-02", "2026-09-16"]
+        )
+      )
+    ).toBe(14);
+  });
+
+  it("don't count a long break, or another team's sprints, as the length", () => {
+    expect(
+      sprintCycleDays(
+        run(
+          ["2026-06-01", "2026-06-12"],
+          ["2026-07-06", "2026-07-17"],
+          ["2026-09-07", "2026-09-18"]
+        )
+      )
+    ).toBe(14);
+    expect(
+      sprintCycleDays(
+        run(
+          ["2026-08-03", "2026-08-14"],
+          ["2026-08-10", "2026-08-21"],
+          ["2026-08-17", "2026-08-28"],
+          ["2026-08-24", "2026-09-04"]
+        )
+      )
+    ).toBe(14);
+  });
+
+  it("need three dated sprints", () => {
+    expect(
+      sprintCycleDays(run(["2026-08-03", "2026-08-21"], ["2026-08-24", "2026-09-11"]))
+    ).toBeNull();
+    expect(sprintCycleDays(undated(10, 10, 10))).toBeNull();
+  });
+});
+
+describe("points at one length", () => {
+  it("puts sprints of other lengths on the plan's", () => {
+    // 30, 30 and 15 points in two weeks, two weeks and one, for a two-week plan.
+    const sprints = [
+      { points: 30, days: 10 },
+      { points: 30, days: 10 },
+      { points: 15, days: 5 },
+    ];
+    expect(pointsAtLength(sprints, 10)).toEqual({
+      points: [30, 30, 30],
+      at: { days: 10, shortest: 5, longest: 10 },
+    });
+    // The same history for one-week sprints.
+    expect(pointsAtLength(sprints, 5).points).toEqual([15, 15, 15]);
+  });
+
+  it("leaves them alone when they are alike, or one has no dates", () => {
+    const holiday = [
+      { points: 28, days: 9 },
+      { points: 30, days: 10 },
+    ];
+    expect(pointsAtLength(holiday, 10)).toEqual({ points: [28, 30], at: null });
+    const noDates = [
+      { points: 15, days: 5 },
+      { points: 30, days: null },
+    ];
+    expect(pointsAtLength(noDates, 10)).toEqual({ points: [15, 30], at: null });
+    expect(pointsAtLength([], 10)).toEqual({ points: [], at: null });
   });
 });

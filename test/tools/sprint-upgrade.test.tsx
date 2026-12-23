@@ -1093,11 +1093,13 @@ describe("finding the next sprint", () => {
     expect(nextSprintAfter(S2, [S2, { ...S3, id: "example-preview-sprint-9" }])).toBeUndefined();
   });
 
-  it("creates one named on, starting the day after the end", () => {
+  it("creates one named on, on the same rhythm", () => {
+    // Sprint 2 ran Monday to Sunday; ending on the Monday, 14 days on, made
+    // the one after it start on a Tuesday.
     expect(newSprintAfter(S2, [S1, S2], 14)).toEqual({
       name: "Sprint 3",
       startDate: "2026-10-26",
-      endDate: "2026-11-09",
+      endDate: "2026-11-08",
       pointsPlanned: 0,
       status: "planned",
     });
@@ -1171,7 +1173,7 @@ describe("CloseSprintDialog", () => {
     const { dlg, onConfirm } = dialog({ sprints: [S1, S2], nextLengthDays: 14 });
     const radio = within(dlg).getByRole("radio", { name: "Into a new sprint, Sprint 3" });
     expect(radio).toHaveAccessibleDescription(
-      "There's no next sprint yet: this creates Sprint 3 (26 Oct – 9 Nov 2026) and moves them there."
+      "There's no next sprint yet: this creates Sprint 3 (26 Oct – 8 Nov 2026) and moves them there."
     );
     fireEvent.click(radio);
     fireEvent.change(within(dlg).getByLabelText(/Completed points/), { target: { value: "12" } });

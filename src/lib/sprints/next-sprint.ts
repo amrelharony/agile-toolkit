@@ -21,15 +21,22 @@
 import { NEXT_VALUE_WINDOW, t80 } from "@/lib/analytics/next-value";
 import { enoughData } from "@/lib/analytics/min-sample";
 import type { Sprint } from "@/lib/stores/workspace-types";
-import { comparableDays, DEFAULT_CADENCE, usualSprintDays, type CeremonyCadence } from "./cadence";
-import { DEFAULT_VELOCITY_WINDOW, velocity } from "./metrics";
 import {
-  endDateFor,
-  hasSyntheticDates,
-  sprintLengthDays,
-  sprintsNewestFirst,
-  todayIso,
-} from "./series";
+  DEFAULT_CALENDAR,
+  isoDayNumber,
+  isoFromDayNumber,
+  isWorkingDay,
+  type WorkingCalendar,
+} from "./calendar";
+import {
+  cadenceCalendar,
+  comparableDays,
+  DEFAULT_CADENCE,
+  usualSprintDays,
+  type CeremonyCadence,
+} from "./cadence";
+import { DEFAULT_VELOCITY_WINDOW, velocity } from "./metrics";
+import { hasSyntheticDates, sprintLengthDays, sprintsNewestFirst, todayIso } from "./series";
 
 /** Lengths this close count as one: a holiday in a two-week sprint changes nothing. */
 export const SAME_LENGTH = 0.1;
@@ -67,6 +74,25 @@ export interface NextSprintOptions {
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 const sum = (values: readonly number[]) => values.reduce((a, v) => a + v, 0);
+
+/**
+ * Finished sprints' points at one length: each one's points per working day
+ * times `days`. `at` is null, and the points as they are, when the lengths
+ * and `days` are within a tenth of each other or a sprint has no real dates.
+ */
+export function pointsAtLength(
+  sampled: readonly { points: number; days: number | null }[],
+  days: number
+): { points: number[]; at: { days: number; shortest: number; longest: number } | null } {
+  const lengths = sampled.flatMap((s) => (s.days === null ? [] : [s.days]));
+  const same = { points: sampled.map((s) => s.points), at: null };
+  if (lengths.length < sampled.length || lengths.length === 0) return same;
+  if (spreadOf([...lengths, days]) <= SAME_LENGTH) return same;
+  return {
+    points: sampled.map((s) => round1((s.points * days) / (s.days as number))),
+    at: { days, shortest: Math.min(...lengths), longest: Math.max(...lengths) },
+  };
+}
 
 /** Null without a finished sprint. `sprints` in any order; the ones that count are velocity's. */
 export function nextSprint(
@@ -154,20 +180,112 @@ export function rangeText({ low80, high80 }: Pick<NextSprint, "low80" | "high80"
   return low === high ? null : `between ${low} and ${high} about 4 times in 5`;
 }
 
+/* ── Its dates ───────────────────────────────────────────────────────── */
+
+type SprintDates = Pick<Sprint, "startDate" | "endDate">;
+
+/** The first day and the last of a sprint with real dates, as day numbers. */
+function spanOf(sprint: SprintDates): { first: number; last: number } | null {
+  if (hasSyntheticDates(sprint)) return null;
+  const first = isoDayNumber(sprint.startDate);
+  const last = isoDayNumber(sprint.endDate);
+  return first !== null && last !== null && last > first ? { first, last } : null;
+}
+
 /**
- * Suggested dates for the next sprint: the day after the latest dated
- * sprint ends, with its length; today and the team's cadence length when no
- * sprint has real dates.
+ * The first day of the sprint after this one. One that ends on the weekday
+ * it began (Monday 4 to Monday 18 January, as New sprint suggests) hands
+ * that day over: the next starts on it. After any other it is the next
+ * weekday the team works. Null without real dates.
+ *
+ * It was the day after, always. Two-week sprints then came 15 days apart, a
+ * weekday later each time, and after a sprint that ended on a Friday the
+ * next one started on the Saturday.
+ */
+export function startAfter(
+  sprint: SprintDates,
+  calendar: WorkingCalendar = DEFAULT_CALENDAR
+): string | null {
+  const span = spanOf(sprint);
+  if (!span) return null;
+  if ((span.last - span.first) % 7 === 0) return isoFromDayNumber(span.last);
+  // Holidays are left in: a bank holiday on Monday doesn't move the team's Mondays.
+  const week = { ...calendar, holidays: [] };
+  let day = span.last + 1;
+  while (!isWorkingDay(isoFromDayNumber(day), week)) day++;
+  return isoFromDayNumber(day);
+}
+
+/**
+ * The sprint after this one, on the same rhythm: `startAfter` for its first
+ * day, and a last day that leaves the same gap before the one after it. So a
+ * Monday-to-Friday sprint is followed by another. `cycleDays` is the days
+ * from one start to the next (the cadence's sprint length); this sprint's
+ * own when left out.
+ */
+export function datesAfter(
+  sprint: SprintDates,
+  { cycleDays, calendar }: { cycleDays?: number; calendar?: WorkingCalendar } = {}
+): { startDate: string; endDate: string } | null {
+  const span = spanOf(sprint);
+  const startDate = startAfter(sprint, calendar);
+  if (!span || startDate === null) return null;
+  const start = isoDayNumber(startDate) as number;
+  const cycle = cycleDays ?? start - span.first;
+  const end = start + Math.max(1, cycle - (start - span.last));
+  return { startDate, endDate: isoFromDayNumber(end) };
+}
+
+/** Sprints read for the team's rhythm: the last 8. */
+const CYCLE_SPRINTS = 8;
+/** The longest break between two sprints that still follow each other (Thursday to Monday). */
+const MAX_BREAK = 4;
+
+/**
+ * The days from one sprint's start to the next, as the team has run them:
+ * the median over its last 8 sprints that have finished or are running. A
+ * sprint counts to the start of the one that follows it, or to the next
+ * weekday the team works when none does. In whole weeks when it is a day
+ * off one, since the app itself used to space two-week sprints 15 days
+ * apart. Null under 3 dated sprints.
+ */
+export function sprintCycleDays(
+  sprints: readonly Sprint[],
+  calendar: WorkingCalendar = DEFAULT_CALENDAR
+): number | null {
+  const run = sprints
+    .filter((s) => s.status === "completed" || s.status === "active")
+    .flatMap((s) => {
+      const span = spanOf(s);
+      return span ? [{ ...span, next: isoDayNumber(startAfter(s, calendar)) as number }] : [];
+    })
+    .sort((a, b) => a.first - b.first);
+  if (!enoughData(run.length, "average")) return null;
+  const cycles = run
+    .slice(-CYCLE_SPRINTS)
+    .map(({ first, last, next }) => {
+      const after = run.find((s) => s.first >= last && s.first <= last + MAX_BREAK);
+      return (after?.first ?? next) - first;
+    })
+    .sort((a, b) => a - b);
+  const median = cycles[Math.floor((cycles.length - 1) / 2)];
+  const weeks = Math.round(median / 7) * 7;
+  return weeks > 0 && Math.abs(median - weeks) <= 1 ? weeks : median;
+}
+
+/**
+ * Suggested dates for the next sprint: after the latest dated one, on its
+ * rhythm; today and the team's cadence length when no sprint has real dates.
  */
 export function nextSprintDates(
   sprints: readonly Sprint[],
-  cadenceLengthDays: number,
+  cadence: Cadence,
   today: string = todayIso()
 ): { start: string; lengthDays: number } {
   const latest = sprintsNewestFirst(sprints).find(
     (s) => s.status !== "cancelled" && !hasSyntheticDates(s)
   );
-  if (!latest) return { start: today, lengthDays: cadenceLengthDays };
-  const start = endDateFor(latest.endDate.slice(0, 10), 1);
-  return { start: start || today, lengthDays: sprintLengthDays(latest) };
+  const dates = latest && datesAfter(latest, { calendar: cadenceCalendar(cadence) });
+  if (!dates) return { start: today, lengthDays: cadence.sprintLengthDays };
+  return { start: dates.startDate, lengthDays: sprintLengthDays(dates) };
 }

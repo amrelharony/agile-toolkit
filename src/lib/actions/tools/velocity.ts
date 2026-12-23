@@ -233,7 +233,7 @@ function sharedFromArray(velocities: number[]) {
 function compute(sprints: Sprint[], plans: CapacityPlan[], cadence: CeremonyCadence) {
   const { velocities, committed } = seriesFrom(sprints);
   // The dates the page would create the next sprint with.
-  const { start, lengthDays } = nextSprintDates(sprints, cadence.sprintLengthDays);
+  const { start, lengthDays } = nextSprintDates(sprints, cadence);
   const next = { startDate: start, endDate: endDateFor(start, lengthDays) };
   return {
     ...computeMetrics(velocities, committed, sprints, { next, cadence }),
