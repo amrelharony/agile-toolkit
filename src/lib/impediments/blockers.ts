@@ -29,7 +29,7 @@
 
 import { BLOCKER_CLUSTER_MAX } from "@/lib/stores/workspace-types";
 import type { BlockSide, Impediment, KanbanCard, Story } from "@/lib/stores/workspace-types";
-import { PARETO_CUTOFF, paretoRows } from "@/lib/root-cause/model";
+import { noVitalFewSentence, paretoRows, vitalFew } from "@/lib/root-cause/pareto";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { percentile } from "@/lib/sprints/metrics";
 import { localDay } from "@/lib/sprints/series";
@@ -252,7 +252,7 @@ export interface ClusterRow {
   share: number;
   /** The running share, 0–1. */
   cumulative: number;
-  /** One of the few clusters behind PARETO_CUTOFF of the measure. */
+  /** One of the few clusters that stand out (lib/root-cause/pareto). */
   vital: boolean;
 }
 
@@ -328,7 +328,7 @@ function majoritySide(rows: readonly BlockerRow[]): BlockSide {
 /**
  * Every cluster, most first by item-blocked days (or, with none yet in the
  * window, by impediments raised), through Root Cause's `paretoRows`, with
- * the share each holds and the "vital few" behind PARETO_CUTOFF of it. A
+ * the share each holds and its "vital few" (lib/root-cause/pareto). A
  * cluster with none of the measure (impediments only, while others have
  * blocked days) still counts: it follows the ranked ones with a share of 0,
  * most impediments first, and is never one of the vital few.
@@ -347,7 +347,9 @@ export function clusterPareto(rows: readonly BlockerRow[]): ClusterPareto {
         category: majoritySide(g.rows),
         count: measure === "blocked_days" ? round1(g.days) : g.imps,
       };
-    })
+    }),
+    // Days aren't tallies: the check against chance is for impediments raised.
+    { tallies: measure === "impediments" }
   );
   const row = (
     cluster: string,
@@ -383,26 +385,44 @@ export function clusterPareto(rows: readonly BlockerRow[]): ClusterPareto {
   return { measure, clusters, sentence: paretoSentence(clusters, measure) };
 }
 
-/** "These 3 clusters hold 72% of blocked days." Null with no cluster holding any. */
+/**
+ * "These 3 clusters hold 72% of blocked days.", or why no few stand out.
+ * Null with no cluster holding any.
+ */
 export function paretoSentence(
   clusters: readonly ClusterRow[],
   measure: BlockerMeasure
 ): string | null {
   const ranked = clusters.filter((c) => c.share > 0);
   if (ranked.length === 0) return null;
-  const vital = ranked.filter((c) => c.vital);
-  const share = Math.round((vital[vital.length - 1]?.cumulative ?? 0) * 100);
   const what = measure === "blocked_days" ? "blocked days" : "impediments raised";
   if (ranked.length === 1) {
     return `One cluster holds all the ${what}: ${ranked[0].cluster}.`;
   }
+  const held = (c: ClusterRow) => (measure === "blocked_days" ? c.blockedDays : c.impediments);
+  const few = vitalFew(ranked.map(held), measure === "impediments");
+  if (typeof few !== "number") {
+    return noVitalFewSentence(
+      ranked.map((c) => ({ name: c.cluster, count: held(c), share: c.share })),
+      few,
+      { one: "cluster", many: "clusters", of: what }
+    );
+  }
+  const vital = ranked.slice(0, few);
+  const share = Math.round(vital[few - 1].cumulative * 100);
   return vital.length === 1
     ? `This cluster holds ${share}% of ${what}: ${vital[0].cluster}.`
     : `These ${vital.length} clusters hold ${share}% of ${what}.`;
 }
 
-/** The PARETO_CUTOFF the vital few are drawn against, as a percent. */
-export const PARETO_LINE_PCT = Math.round(PARETO_CUTOFF * 100);
+/** How many clusters are offered to raise when no few stand out. */
+const RAISE_MAX = 3;
+
+/** The clusters worth raising: the vital few or, when none stand out, the biggest three. */
+export function clustersToRaise(pareto: ClusterPareto): ClusterRow[] {
+  const vital = pareto.clusters.filter((c) => c.vital);
+  return vital.length > 0 ? vital : pareto.clusters.filter((c) => c.share > 0).slice(0, RAISE_MAX);
+}
 
 /** The top clusters of one month. */
 export interface MonthBlockers {

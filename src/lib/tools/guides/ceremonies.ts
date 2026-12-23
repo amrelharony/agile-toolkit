@@ -456,7 +456,7 @@ export const GUIDES: ToolGuide[] = [
       "For 5 Whys, ask why it happened and write the answer, then ask why again, usually about five times. Under each answer, check Is this really why? If fixing it wouldn't stop the line above, try another answer.",
       "For a fishbone, add causes under people, process, tools, environment, measurement or your own categories (rename one to change it, or remove an empty one), and count how often each one happens.",
       "For a causal loop, add the things that go up or down, then arrows: + when both move the same way, − when they move opposite ways. Arrows that lead back to the start make a loop: R feeds itself, B holds itself back.",
-      "The Pareto chart puts the causes in order of their count and names the few behind most of the problem.",
+      "The Pareto chart puts the causes in order of their count and names the few behind most of the problem, or says why none stand out yet.",
       "Mark a why, a cause or a thing on the loop as the root cause and write a countermeasure. Send to Retro Actions makes it an action someone owns; under Post-mortem, link the analysis to the incident it came from. Plan and check it in Improve carries it on.",
       "Ask Amr suggests the next why, a category for each cause, the arrows for a loop, or countermeasures with a check of whether each worked. You pick what fits; nothing is added on its own.",
     ],
