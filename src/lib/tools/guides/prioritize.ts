@@ -15,8 +15,8 @@ export const GUIDES: ToolGuide[] = [
       "In Backlog items, press an item's MoSCoW, WSJF, RICE or Value/Effort cell to score it in place, then Save. Clear all leaves that method Not scored.",
       "For ICE, Kano and Cost of Delay, open the All methods tab and follow a cell's Score with link: the method's tool opens with the item picked.",
       "Open Decide order. Read each method's place for every item, the Consensus, Scored in and Agreement (Methods disagree marks items to talk through). Turn a method's chip off to leave it out.",
-      "Under 2. Your order, press Use the consensus. Then drag rows by their grip, or focus the grip and use the arrow keys (Home and End jump to the ends), Move up, Move down or the position menu. Add to the order brings in an item; the X takes one out.",
-      "Press Save order (Undo is in the toast). Sprint Planning imports in this order, and a new item stays Not ordered yet until you save again.",
+      "Under 2. Your order, press Use the consensus: Musts go first (untick to turn that off) and Won'ts stay out. Then drag rows by their grip, or focus the grip and use the arrow keys (Home and End jump to the ends), Move up, Move down or the position menu. Add to the order brings in an item; the X takes one out.",
+      "Press Save order (Undo is in the toast). Sprint Planning imports in this order (without the Won'ts), and a new item stays Not ordered yet until you save again.",
       "In the MoSCoW tab, reorder an ordered item within its bucket: it saves at once, with Undo.",
     ],
     tips: [

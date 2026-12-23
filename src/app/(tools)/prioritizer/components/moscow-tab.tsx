@@ -139,7 +139,13 @@ export function MoSCoWTab({
                     </li>
                   ))}
                 </ul>
-                {onReorder && (
+                {/* Decide order leaves a Won't out: there is no place to go and get. */}
+                {onReorder && category === "wont" && (
+                  <p className="mt-2 text-xs text-sub">
+                    Left out of the order: agreed out for now.
+                  </p>
+                )}
+                {onReorder && category !== "wont" && (
                   <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sub">
                     {ordered.length === 0 ? "Not ordered yet: they" : "They"} get their places
                     against the whole backlog in Decide order.

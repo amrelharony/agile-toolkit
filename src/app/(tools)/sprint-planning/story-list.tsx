@@ -210,7 +210,7 @@ function StoryRow({
     // first, so a row's place reads right even when its score is lower.
     if (isRankedStory(story)) meta.push(`Rank ${story.backlogRank}`);
     meta.push(
-      typeof story.priorityScore === "number" ? `Priority ${story.priorityScore}` : "Not scored"
+      typeof story.priorityScore === "number" ? `Priority ${story.priorityScore}` : "No WSJF score"
     );
   }
   // No bin on this row, and nothing else here would say why.

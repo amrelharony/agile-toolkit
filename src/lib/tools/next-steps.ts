@@ -182,7 +182,7 @@ import {
   mustBudget,
   settledOver,
 } from "@/lib/prioritization/methods/moscow";
-import { consensusMethods, rankMethodRows } from "@/lib/prioritization/rank";
+import { consensusMethods, isWont, rankMethodRows } from "@/lib/prioritization/rank";
 import { eisRows, taskView } from "@/app/(tools)/eisenhower/model";
 import { isExampleBacklogId } from "@/app/(tools)/prioritizer/example";
 import {
@@ -2705,8 +2705,9 @@ const RULES: Record<string, NextStepRule<object>> = {
       }
       // The methods Decide order can use: 2 or more items scored in each.
       const { used } = consensusMethods(backlog, team);
+      // A Won't stays out of the order: it isn't waiting for a place.
       const unordered = backlog.filter(
-        (b) => !isRanked(b) && used.some((m) => m.position.has(b.id))
+        (b) => !isRanked(b) && !isWont(b, team) && used.some((m) => m.position.has(b.id))
       ).length;
       if (unordered > 0) {
         steps.push({
@@ -2779,7 +2780,10 @@ const RULES: Record<string, NextStepRule<object>> = {
       const steps: NextStep[] = [];
       // Decide order ranks a method from 2 scored items.
       const onBacklog = new Set(linked.map((b) => b.id)).size;
-      const unordered = new Set(linked.filter((b) => !isRanked(b)).map((b) => b.id)).size;
+      // A Won't has no place on purpose: Decide order leaves it out.
+      const unordered = new Set(
+        linked.filter((b) => !isRanked(b) && !isWont(b, team)).map((b) => b.id)
+      ).size;
       if (onBacklog >= 2 && unordered > 0) {
         steps.push({
           id: "wsjf-decide-order",
@@ -2914,7 +2918,9 @@ const RULES: Record<string, NextStepRule<object>> = {
           return item ? [[item.id, item] as const] : [];
         })
       );
-      const toPlan = notPulled(Array.from(onBacklog.values()), stories).length;
+      // Not the Won'ts: Sprint Planning's import leaves them out.
+      const wanted = Array.from(onBacklog.values()).filter((b) => isRanked(b) || !isWont(b, team));
+      const toPlan = notPulled(wanted, stories).length;
       if (toPlan > 0) {
         const next = nextPlannedSprint(sprints);
         steps.push({

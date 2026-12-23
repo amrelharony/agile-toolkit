@@ -6,12 +6,13 @@
  *
  * 1. What the methods say: each method's place for every item it scored
  *    (rankByMethod: tied items share the average place, shown as "tied
- *    2–3"), and the Borda consensus (bordaConsensus: the mean normalised
- *    place, with how many of the methods scored each item and whether they
- *    disagree). Only methods with 2 or more scored items take part; the
+ *    2–3"), and the Borda consensus (bordaConsensus: the share of its
+ *    comparisons an item wins, with how many of the methods scored it and
+ *    whether they disagree). Only methods with 2 or more scored items take part; the
  *    rest are named with the reason. Items no method scored are listed
  *    apart, with links to score them.
- * 2. The team's order: "Use the consensus" fills it; drag rows or move
+ * 2. The team's order: "Use the consensus" fills it (suggestedOrder: the
+ *    Musts first, the Won'ts left out); drag rows or move
  *    them with the keyboard (./order-list); "Save order" writes rank 1..N
  *    to the ordered items (and clears it on the rest) in one undoable.
  *    Until then the order is a draft, and the saved one stays in force.
@@ -38,7 +39,7 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
 import { FRAMEWORKS, scoreWithHref } from "@/lib/prioritization/frameworks";
 import { method, type MethodId } from "@/lib/prioritization/methods";
-import { decidedOrder } from "@/lib/prioritization/rank";
+import { decidedOrder, isWont, suggestedOrder } from "@/lib/prioritization/rank";
 import { cn } from "@/lib/utils";
 import { HUB_EDITED, countText, itemName, listText } from "../method-text";
 import {
@@ -69,6 +70,8 @@ export function DecideOrder({
   onDraftChange: setDraft,
   picked,
   onPickedChange: setPicked,
+  mustsFirst,
+  onMustsFirstChange: setMustsFirst,
 }: {
   items: readonly BacklogItem[];
   rows: readonly PrioritizationItem[];
@@ -79,6 +82,9 @@ export function DecideOrder({
   /** The methods picked for the consensus; null: every one that can take part. */
   picked: MethodId[] | null;
   onPickedChange: (picked: MethodId[] | null) => void;
+  /** Put the Musts before everything else in the suggested order. */
+  mustsFirst: boolean;
+  onMustsFirstChange: (on: boolean) => void;
 }) {
   const announce = useAnnounce();
   // Where focus goes once the control that had it has gone.
@@ -120,7 +126,14 @@ export function DecideOrder({
   const dirty = draft !== null && !sameOrder(order, saved);
   const inOrder = new Set(order);
   const notOrdered = decidedOrder(items).filter((i) => !inOrder.has(i.id));
-  const suggested = places.filter((p) => p.place !== null).map((p) => p.row.itemId);
+  // Off once the team takes MoSCoW out of the consensus.
+  const moscow = !picked || picked.includes("moscow");
+  const suggestion = suggestedOrder(analysis.consensus, items, rows, { mustsFirst, moscow });
+  const suggested = suggestion.ids;
+  // A Won't can be in the list below all the same: placed on purpose, or marked after the order was saved.
+  const wontsIn = suggestion.wonts.filter((id) => order.includes(id));
+  const wontsOut = suggestion.wonts.filter((id) => !order.includes(id));
+  const musts = moscow ? suggestedOrder(analysis.consensus, items, rows).musts.length : 0;
 
   const verdict = orderVerdict(analysis, nameOf, { picked: picked !== null });
 
@@ -137,8 +150,9 @@ export function DecideOrder({
       return;
     }
     setDraft(suggested);
+    const left = suggestion.wonts.length;
     announce(
-      `Filled the order from the consensus: ${countText(suggested.length, "item")}. Save order to keep it.`
+      `Filled the order from the consensus: ${countText(suggested.length, "item")}${left > 0 ? `, ${countText(left, "Won't")} left out` : ""}. Save order to keep it.`
     );
   };
   const save = () => {
@@ -323,11 +337,12 @@ export function DecideOrder({
             </div>
             <p className="mb-3 text-xs text-sub">
               Each method&apos;s place for the items it scored (tied items share the places they
-              span), and the consensus: the average place across the methods that scored the item,
-              100 when every one puts it first. Agreement is how far apart its best and worst places
-              are, as a share of the list: over {Math.round(DISAGREE_SPREAD * 100)}% apart, the
-              methods disagree. One method means only one scored it, so there is nothing to compare
-              yet.
+              span), and the consensus: how many of its comparisons with the other items it wins,
+              100 when it is first in every method. An item scored in fewer methods sits nearer the
+              middle, and a method with more items scored counts for more. Agreement is how far
+              apart its best and worst places are, as a share of the list: over{" "}
+              {Math.round(DISAGREE_SPREAD * 100)}% apart, the methods disagree. One method means
+              only one scored it, so there is nothing to compare yet.
               {skippedText.length > 0 && ` Left out: ${listText(skippedText)}.`}
             </p>
             {analysis.used.length === 0 ? (
@@ -401,6 +416,39 @@ export function DecideOrder({
             focus the grip and press the arrow keys.
             {dirty && " Not saved yet: the saved order stays until you save."}
           </p>
+          {(musts > 0 || suggestion.wonts.length > 0) && (
+            <div className="mb-3 space-y-1 text-xs text-sub">
+              {musts > 0 && (
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 pointer-fine:min-h-0">
+                  <input
+                    type="checkbox"
+                    checked={mustsFirst}
+                    onChange={(e) => setMustsFirst(e.target.checked)}
+                    className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+                  />
+                  <span>
+                    The consensus puts {musts === 1 ? "the Must" : `the ${musts} Musts`} first: the
+                    release fails without {musts === 1 ? "it" : "them"}, whatever the scores say.
+                  </span>
+                </label>
+              )}
+              {wontsOut.length > 0 && (
+                <p>
+                  It leaves out {countText(wontsOut.length, "Won't")}, agreed out for now:{" "}
+                  {listText(wontsOut.map((id) => `“${nameOf(id)}”`))}. Add one below to bring it
+                  back.
+                </p>
+              )}
+              {wontsIn.length > 0 && (
+                <p>
+                  Your order has {countText(wontsIn.length, "Won't")}, agreed out for now in MoSCoW:{" "}
+                  {listText(wontsIn.map((id) => `“${nameOf(id)}”`))}. Take{" "}
+                  {wontsIn.length === 1 ? "it" : "them"} out, unless the team wants{" "}
+                  {wontsIn.length === 1 ? "it" : "them"} after all.
+                </p>
+              )}
+            </div>
+          )}
           {order.length === 0 ? (
             <p className="text-sm text-sub">
               Nothing is ordered yet. Use the consensus to start, or add items one by one below.
@@ -441,7 +489,12 @@ export function DecideOrder({
                     key={i.id}
                     className="flex flex-wrap items-center justify-between gap-2 text-sm"
                   >
-                    <span className="min-w-0 break-words text-text">{nameOf(i.id)}</span>
+                    <span className="min-w-0 break-words text-text">
+                      {nameOf(i.id)}
+                      {isWont(i, rows) && (
+                        <span className="ml-2 text-xs text-sub">Won&apos;t have (this time)</span>
+                      )}
+                    </span>
                     <Button
                       type="button"
                       size="sm"

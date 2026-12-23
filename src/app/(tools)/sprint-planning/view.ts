@@ -30,7 +30,7 @@ import {
 } from "@/lib/sprints/plan";
 import { carryOver } from "@/lib/sprints/progress";
 import { evaluateItemIn } from "@/lib/prioritization/methods";
-import { decidedOrder } from "@/lib/prioritization/rank";
+import { decidedOrder, isWont } from "@/lib/prioritization/rank";
 import { sprintsNewestFirst } from "@/lib/sprints/series";
 import {
   countedPlan,
@@ -548,11 +548,48 @@ export function pasteSummary(pasted: PastedStories): string {
 export { BACKLOG_SOURCE_TOOL };
 
 /**
- * Backlog items with no story yet (none pulled from them, none of the same
- * name), in the backlog's decided order: ranked items by rank, then the
- * ones not ordered yet in stored order.
+ * Backlog items to import: with no story yet (none pulled from them, none of
+ * the same name) and not a Won't, in the backlog's decided order: ranked
+ * items by rank, then the ones not ordered yet in stored order.
  */
 export function importCandidates(
+  backlogItems: readonly BacklogItem[],
+  stories: readonly Story[],
+  rows: readonly PrioritizationItem[] = []
+): BacklogItem[] {
+  return notImported(backlogItems, stories).filter((b) => !isLeftOut(b, rows));
+}
+
+/** The Won'ts an import leaves behind, to say so. */
+export function importWonts(
+  backlogItems: readonly BacklogItem[],
+  stories: readonly Story[],
+  rows: readonly PrioritizationItem[] = []
+): BacklogItem[] {
+  return notImported(backlogItems, stories).filter((b) => isLeftOut(b, rows));
+}
+
+/**
+ * The Won'ts an import does bring in, as they have a place in the saved
+ * order: placed on purpose, marked Won't after the order was saved, or in an
+ * order from before Won'ts were left out. Named, so the team decides.
+ */
+export function placedWonts(
+  candidates: readonly BacklogItem[],
+  rows: readonly PrioritizationItem[] = []
+): BacklogItem[] {
+  return candidates.filter((b) => isWont(b, rows));
+}
+
+/**
+ * MoSCoW's "Won't have (this time)", unless it has a place in the decided
+ * order: then it's wanted after all, as far as this can tell (placedWonts).
+ */
+const isLeftOut = (item: BacklogItem, rows: readonly PrioritizationItem[]) =>
+  backlogItemRank(item) === undefined && isWont(item, rows);
+
+/** The items with no story yet, in the decided order. */
+function notImported(
   backlogItems: readonly BacklogItem[],
   stories: readonly Story[]
 ): BacklogItem[] {

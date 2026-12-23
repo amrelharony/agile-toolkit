@@ -306,6 +306,9 @@ describe("wsjf", () => {
     ]);
     const ranked = [item("a", { ...WSJF_PARTS, rank: 2 }), backlogItems[1]];
     expect(steps("wsjf", { prioritizations, backlogItems: ranked })).toEqual([]);
+    // Decide order leaves a Won't out, so one never gets a place: it asked for good.
+    const wont = [item("a", { ...WSJF_PARTS, moscow: "wont" }), backlogItems[1]];
+    expect(steps("wsjf", { prioritizations, backlogItems: wont })).toEqual([]);
     expect(steps("wsjf", { prioritizations: [prioritizations[0]], backlogItems })).toEqual([]);
   });
 
