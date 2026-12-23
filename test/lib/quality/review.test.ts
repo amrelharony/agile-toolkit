@@ -10,11 +10,12 @@
  *   3. workingBasisLabel, reviewVerdict.
  *   4. sampleErrors / sampleFromDraft / toWallClock.
  *   5. parseReviewCsv — header or positional, row errors (never 0),
- *      duplicates, zones, the cap.
+ *      duplicates, zones, whose file it is, the cap.
  */
 
 import { describe, expect, it } from "vitest";
 import {
+  REVIEW_CSV_HEADERS,
   REVIEW_IMPORT_MAX,
   SIZE_BANDS,
   cleanAuthor,
@@ -35,6 +36,7 @@ import {
 } from "@/lib/quality/review";
 import type { PrSample } from "@/lib/stores/workspace-types";
 import { DEFAULT_CALENDAR, type WorkingCalendar } from "@/lib/sprints/calendar";
+import { csvCell } from "@/lib/utils/csv";
 import { CODE_REVIEW_LOG } from "../../stores/phase8-fixtures";
 
 const NINE_TO_FIVE = { startMinute: 9 * 60, endMinute: 17 * 60 };
@@ -439,6 +441,35 @@ describe("parseReviewCsv", () => {
     const r = parseReviewCsv(csv);
     expect(r.samples).toHaveLength(REVIEW_IMPORT_MAX);
     expect(r.notRead).toBe(3);
+  });
+
+  it("keeps GitHub's text as written, and gives back what its own export guarded", () => {
+    const note = "'@types/node' goes to 22";
+    const theirs = `${HEADER},Description\n1,a,2026-10-20T09:00,,,1,1,10,${note}`;
+    expect(parseReviewCsv(theirs).samples[0].description).toBe(note);
+    // The export's header, with the column a later version added or without it.
+    for (const headers of [REVIEW_CSV_HEADERS, [...REVIEW_CSV_HEADERS, "Working hours basis"]]) {
+      const row = (n: string, description: string) =>
+        headers.map(
+          (h) =>
+            ({
+              "PR Number": n,
+              Author: "a",
+              "Opened At": "2026-10-20T09:00",
+              "Reviewer Count": 1,
+              "Comment Count": 1,
+              "Lines Changed": 10,
+              Description: description,
+            })[h] ?? ""
+        );
+      const ours = [headers, row("1", note), row("2", "- drops the users' cache")]
+        .map((cells) => cells.map(csvCell).join(","))
+        .join("\r\n");
+      expect(parseReviewCsv(ours).samples.map((s) => s.description)).toEqual([
+        note,
+        "- drops the users' cache",
+      ]);
+    }
   });
 
   it("is empty for an empty paste", () => {

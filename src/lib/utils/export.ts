@@ -1,5 +1,6 @@
 import { saveAs } from "file-saver";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
+import { csvCell } from "./csv";
 import { BLANK_IMAGE, keepInExport } from "./export-skip";
 
 /**
@@ -13,11 +14,6 @@ function sanitizeFilename(name: string): string {
   const cleaned = name.replace(/[\/\\:*?"<>|\x00-\x1f\x7f]/g, "_");
   return cleaned.replace(/^\.+/, "").slice(0, 200) || "export";
 }
-
-// Cells starting with these characters are interpreted by Excel/Sheets as
-// formulas — including =CMD, =HYPERLINK, =WEBSERVICE, and the leading-tab /
-// leading-CR escapes that some imports flag-check. Prefix with `'` to defang.
-const FORMULA_PREFIX = /^[=+\-@\t\r]/;
 
 // Forward completed exports into the gamification engine. The engine's
 // counter allowlist, xpForEvent, the `export-master` achievement, and the
@@ -47,31 +43,7 @@ export function exportToCSV(headers: string[], rows: (string | number)[][], file
   // Excel opens UTF-8 files incorrectly without a BOM; emoji, accents, and
   // Arabic characters come out as mojibake.  The ﻿ BOM makes it render
   // correctly while staying valid CSV for every other consumer.
-  const escapeCell = (cell: unknown): string => {
-    // Treat null/undefined as empty — stringifying them writes the literal
-    // "null" / "undefined" into the exported file, which then contaminates
-    // downstream analysis tools.
-    if (cell === null || cell === undefined) return "";
-    let str = String(cell);
-    // CSV formula-injection defence: any cell starting with a formula-trigger
-    // character gets a leading single-quote so Excel/Sheets renders it as
-    // literal text. Without this, a user-supplied story title like
-    // `=cmd|'/C calc'!A0` becomes RCE when the CSV opens.
-    if (FORMULA_PREFIX.test(str)) str = `'${str}`;
-    return str.includes(",") ||
-      str.includes('"') ||
-      str.includes("\n") ||
-      str.includes("\r") ||
-      str.includes("\t")
-      ? `"${str.replace(/"/g, '""')}"`
-      : str;
-  };
-
-  const csvContent =
-    "﻿" +
-    [headers.map(escapeCell).join(","), ...rows.map((row) => row.map(escapeCell).join(","))].join(
-      "\r\n"
-    );
+  const csvContent = "﻿" + [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
 
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8" });
   saveAs(blob, `${sanitizeFilename(filename)}.csv`);

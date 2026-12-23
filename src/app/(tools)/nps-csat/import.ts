@@ -36,12 +36,29 @@ import {
   tagsProblem,
   type SurveyKind,
 } from "@/lib/nps/score";
-import { headerKey, parseCsvRows, sniffDelimiter, type CsvDelimiter } from "@/lib/utils/csv";
+import {
+  headerKey,
+  ownRows,
+  parseCsvRows,
+  sniffDelimiter,
+  type CsvDelimiter,
+} from "@/lib/utils/csv";
 import { isIsoDate, parseWallClock } from "@/lib/sprints/calendar";
 import { RESPONDENT_MAX, VERBATIM_MAX } from "./form";
 
 /** Rows read per import; split a bigger file. */
 export const IMPORT_CAP = 1000;
+
+/** The page's own CSV export, which the import knows by them (lib/utils/csv `ownRows`). */
+export const NPS_CSV_HEADERS = [
+  "Date",
+  "Kind",
+  "Score",
+  "Category",
+  "Respondent",
+  "Verbatim",
+  "Tags",
+];
 
 export type ImportColumn = "date" | "kind" | "score" | "respondent" | "verbatim" | "tags";
 
@@ -176,7 +193,7 @@ export function previewImport(
 ): ImportPreview {
   if (!text.trim()) return EMPTY;
   const delimiter = sniffDelimiter(text);
-  const rows = parseCsvRows(text, delimiter);
+  const rows = ownRows(parseCsvRows(text, delimiter), NPS_CSV_HEADERS);
   if (rows.length === 0) return EMPTY;
   const cols = columnsOf(rows[0].cells);
   const width = filledLength(rows[0].cells);
