@@ -399,10 +399,10 @@ describe("his mind, for this tab", () => {
     expect(loadMemory(localStorage)).toMatchObject({ counts: { pat: 2 }, recent: ["ball"] });
   });
 
-  it("waves at someone who's back, cheers a third day running, and leaves a first visit be", () => {
+  it("opens his arms to someone who's back, cheers a third day running, and leaves a first visit be", () => {
     expect(helloFor({ kind: "first" })).toBeNull();
     expect(helloFor({ kind: "same-day" })).toBeNull();
-    expect(helloFor({ kind: "back", daysAway: 5 })).toBe("wave");
+    expect(helloFor({ kind: "back", daysAway: 5 })).toBe("welcome");
     expect(helloFor({ kind: "next-day", streak: 2 })).toBe("wave");
     expect(helloFor({ kind: "next-day", streak: 3 })).toBe("cheer");
     expect(helloFor({ kind: "next-day", streak: 7 })).toBe("cheer");

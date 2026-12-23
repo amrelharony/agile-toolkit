@@ -146,6 +146,7 @@ import { useMuteScene } from "@/lib/agent/mascot/use-mute-scene";
 import { playEventScene } from "@/lib/agent/mascot/event-scenes";
 import { usePanelFocus, type PanelCloseReason } from "@/lib/agent/mascot/use-panel-focus";
 import { useBackCloses } from "@/lib/agent/mascot/use-back-closes";
+import { sayGoodbye } from "@/lib/agent/mascot/drawn-moments";
 import { createClickInteraction } from "./engine/interactions/clicks";
 import { createTouchInteraction, zoneAt, type TouchPoint } from "./engine/interactions/touch";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
@@ -1713,6 +1714,7 @@ export function MascotAssistant({
       panelFocus.willClose(reason);
       backWillClose.current(reason);
       agent.closeSheet();
+      sayGoodbye(reason, agent.streaming);
     },
     [panelFocus]
   );

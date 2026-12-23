@@ -59,9 +59,12 @@ const HELLO_MS = 1600;
 /** His own figure, panel and bubble: a tap there is answered by him. */
 const HIS_OWN = "[data-mascot-hit], [data-agent-sheet-root], [data-amr-bubble]";
 
-/** How he greets someone he knows: a wave, or a cheer on the third and seventh day running. */
+/**
+ * How he greets someone he knows: open arms after days away, a wave the next day,
+ * or a cheer on the third and seventh day running.
+ */
 export function helloFor(arrival: ReturnType<typeof takeArrival>): MascotReaction | null {
-  if (arrival.kind === "back") return "wave";
+  if (arrival.kind === "back") return "welcome";
   if (arrival.kind !== "next-day") return null;
   return arrival.streak === 3 || arrival.streak === 7 ? "cheer" : "wave";
 }
@@ -115,7 +118,7 @@ export function installSenses(opts: SensesOptions): () => void {
 
   const disposePage = installPageSenses({
     act: (r) => {
-      if (r === "downcast") noteTrouble(); // the connection dropped
+      if (r === "offline") noteTrouble(); // the connection dropped
       if (r === "attentive" || r === "consider" || r === "concerned") {
         const m = mascot();
         if (!m.talking && !m.drag && !m.holds.length && !useAgentStore.getState().streaming)

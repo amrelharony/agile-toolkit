@@ -301,7 +301,7 @@ describe("page moments", () => {
       document.dispatchEvent(new Event("submit"));
       window.dispatchEvent(new Event("offline"));
       window.dispatchEvent(new Event("online"));
-      expect(acts).toEqual(["thumbsUp", "yes", "downcast", "yes"]);
+      expect(acts).toEqual(["thumbsUp", "yes", "offline", "online"]);
     });
 
     it("leaves a form that answers its own outcome to it: no fist pump before the server has", () => {
