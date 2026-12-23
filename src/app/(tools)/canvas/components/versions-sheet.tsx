@@ -257,9 +257,13 @@ export default function VersionsSheet({
       {picked ? (
         <div className="space-y-3 p-1">
           {held ? (
-            <TemplateThumbnail detailed objects={held} className="h-[min(48dvh,26rem)] w-full" />
+            <TemplateThumbnail
+              detailed
+              objects={held}
+              className="h-[min((100dvh-var(--shell-notice-h,0px))*0.48,26rem)] w-full"
+            />
           ) : (
-            <div className="flex h-[min(48dvh,26rem)] w-full items-center justify-center rounded-md border border-border text-sm text-sub">
+            <div className="flex h-[min((100dvh-var(--shell-notice-h,0px))*0.48,26rem)] w-full items-center justify-center rounded-md border border-border text-sm text-sub">
               {held === null ? "This version can't be opened any more." : "Opening…"}
             </div>
           )}

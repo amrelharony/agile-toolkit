@@ -1421,6 +1421,8 @@ describe("on the board", () => {
       }
       const radio = within(sheet).getByRole("radio", { name: /^Whole board/ });
       expect(radio.closest("label")).toHaveClass("min-h-11");
+      // It wraps: in a narrow sheet, or large text, More dots was cut off.
+      expect(within(sheet).getByRole("group", { name: "Dots each" })).toHaveClass("flex-wrap");
     });
 
     it("a commenter votes: Voting · Done, then the way back in", async () => {

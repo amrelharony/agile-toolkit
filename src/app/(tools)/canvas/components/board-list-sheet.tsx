@@ -87,6 +87,22 @@ const BAR =
   "inline-flex h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border px-2.5 text-sm text-text hover:bg-surface-deep disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:min-w-11";
 /** The rows a list this long draws only as they're scrolled to. */
 const SKIPS_UNSEEN = "[content-visibility:auto] [contain-intrinsic-size:auto_3.25rem]";
+/**
+ * The room that keeps a row in sight under the search and a section's heading.
+ * In a sheet from the side (a phone held sideways) the field at the foot is over
+ * the rows too.
+ */
+const LEAST = "[--list-least:8.5rem] [[data-sheet-placement=right]_&]:[--list-least:13.5rem]";
+/**
+ * Where those two stay as the rows scroll. With less room than that (100% is
+ * the room) they scroll away with the rows: the place they'd stay is far above
+ * it. On a touch screen the search stays while it's typed in, as the keyboard
+ * makes any sheet short.
+ */
+const SEARCH_STAYS =
+  "sticky top-[min(0px,(100%-var(--list-least))*99)] pointer-coarse:focus-within:top-0";
+const HEADING_STAYS =
+  "sticky top-[min(3.25rem,(100%-var(--list-least))*99)] pointer-coarse:top-[min(3.75rem,(100%-var(--list-least))*99)]";
 
 /** What a row says, worked out once an object, not once a frame. */
 interface RowFacts {
@@ -315,8 +331,8 @@ export default function BoardListSheet({
         )
       }
     >
-      <div ref={bodyRef} className="pb-3">
-        <div className="sticky top-0 z-20 bg-surface p-2">
+      <div ref={bodyRef} className={cn(LEAST, "pb-3")}>
+        <div className={cn(SEARCH_STAYS, "z-20 bg-surface p-2")}>
           <div className="relative">
             <Search
               className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-sub"
@@ -398,7 +414,12 @@ function Group({
   const section = group.key !== OPEN_KEY;
   return (
     <section aria-labelledby={id}>
-      <div className="sticky top-[3.25rem] z-10 flex min-h-9 items-center gap-2 border-b border-border bg-surface pl-3 pr-1.5 pointer-coarse:top-[3.75rem]">
+      <div
+        className={cn(
+          HEADING_STAYS,
+          "z-10 flex min-h-9 items-center gap-2 border-b border-border bg-surface pl-3 pr-1.5"
+        )}
+      >
         <h3
           id={id}
           className="flex min-w-0 flex-1 items-baseline gap-2 text-sm font-semibold text-text"

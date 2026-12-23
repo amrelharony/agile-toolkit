@@ -229,6 +229,14 @@ describe("More shapes", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it("stays below the site header where the app's notices push it to", () => {
+    open();
+    // Moved up to fit the window, its search went under the header, where a press closed it.
+    expect(screen.getByRole("dialog", { name: "More shapes" }).style.maxHeight).toBe(
+      "calc(100dvh - var(--shell-notice-h, 0px) - 6rem)"
+    );
+  });
+
   it("says when nothing is found", () => {
     open();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz" } });
