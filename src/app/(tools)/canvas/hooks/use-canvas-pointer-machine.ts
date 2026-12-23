@@ -707,10 +707,14 @@ export function useCanvasPointerMachine(params: {
     cancelSweeps,
   ]);
 
-  // Native listeners: on the viewport, a pointerdown reaches them before
-  // React's delegated handlers (below, and the object presses), so the
-  // cancel runs first and those handlers already see the latch. Lifts
-  // are tracked on the window, where they arrive wherever the finger is.
+  // Native listeners: a pointerdown reaches them before React's delegated
+  // handlers (below, and the object presses), so the cancel runs first and
+  // those handlers already see the latch. As it's captured, not as it
+  // bubbles: the cancel renders, and @use-gesture binds its listeners to
+  // the viewport again on every render. Beside those, that lost it this
+  // very press, and a pinch that began with a finger on a selected note
+  // never zoomed. Lifts are tracked on the window, where they arrive
+  // wherever the finger is.
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -746,11 +750,11 @@ export function useCanvasPointerMachine(params: {
     const onEnd = (e: PointerEvent) => {
       if (e.pointerType === "touch") ids.delete(e.pointerId);
     };
-    el.addEventListener("pointerdown", onDown);
+    el.addEventListener("pointerdown", onDown, true);
     window.addEventListener("pointerup", onEnd, true);
     window.addEventListener("pointercancel", onEnd, true);
     return () => {
-      el.removeEventListener("pointerdown", onDown);
+      el.removeEventListener("pointerdown", onDown, true);
       window.removeEventListener("pointerup", onEnd, true);
       window.removeEventListener("pointercancel", onEnd, true);
     };
