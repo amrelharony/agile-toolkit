@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
+import { buildPreamble, newestRows, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 import type { HitlReview, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
 import {
@@ -51,16 +51,21 @@ export function generateHitlPrompts(
   );
   // Reviewer-typed reason text is the injection surface here — sanitize
   // each cell, wrap the joined block.
-  const disagreements = wrapUserContent(
-    answered
-      .filter((x) => !x.agreedWithModel)
-      .slice(0, 10)
-      .map(
-        (x) =>
-          `- ${sanitizePromptCell(x.feature ?? "—", 60)}: ${sanitizePromptCell(x.reason ?? "no reason given", 300)}`
-      )
-      .join("\n") || "_none_"
+  const recent = newestRows(
+    answered.filter((x) => !x.agreedWithModel),
+    10,
+    (x) => x.loggedAt
   );
+  const disagreements =
+    recent.note +
+    wrapUserContent(
+      recent.rows
+        .map(
+          (x) =>
+            `- ${sanitizePromptCell(x.feature ?? "—", 60)}: ${sanitizePromptCell(x.reason ?? "no reason given", 300)}`
+        )
+        .join("\n") || "_none_"
+    );
   return [
     {
       id: "hitl-insights",

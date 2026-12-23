@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, formatTable, newestRows } from "./prompt-utils";
 import { buildAiRecordsContext } from "./ai-records-context";
 import type { PromptVersion, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
@@ -10,10 +10,11 @@ export function generatePromptRegistryPrompts(
 ): PromptDefinition[] {
   if (data.items.length === 0) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
-  const rows = [...data.items]
-    .slice(0, 20)
-    .map((p) => [p.name, p.version, p.status, p.changeNote ?? "—"]);
-  const table = formatTable(["Name", "Version", "Status", "Change note"], rows);
+  // A version has no date of its own (publishedAt is only on published ones),
+  // so the newest are the ones added last.
+  const recent = newestRows(data.items, 20, () => undefined);
+  const rows = recent.rows.map((p) => [p.name, p.version, p.status, p.changeNote ?? "—"]);
+  const table = recent.note + formatTable(["Name", "Version", "Status", "Change note"], rows);
 
   return [
     {

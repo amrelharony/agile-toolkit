@@ -1,5 +1,5 @@
 import type { PromptDefinition } from "./types";
-import { buildPreamble, formatTable } from "./prompt-utils";
+import { buildPreamble, formatTable, newestRows } from "./prompt-utils";
 import { buildAiRecordsContext } from "./ai-records-context";
 import type { RedTeamFinding, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
@@ -11,15 +11,14 @@ export function generateAIRedTeamPrompts(
 ): PromptDefinition[] {
   if (data.items.length === 0) return [];
   const context = workspace ? buildWorkspaceContext(workspace) : "";
-  const rows = data.items
-    .slice(0, 25)
-    .map((x) => [
-      x.loggedAt.slice(0, 10),
-      x.attackVector,
-      x.severity,
-      ATTACK_STATE_LABEL[attackState(x)],
-    ]);
-  const table = formatTable(["Date", "Vector", "Sev", "Status"], rows);
+  const recent = newestRows(data.items, 25, (x) => x.loggedAt);
+  const rows = recent.rows.map((x) => [
+    x.loggedAt.slice(0, 10),
+    x.attackVector,
+    x.severity,
+    ATTACK_STATE_LABEL[attackState(x)],
+  ]);
+  const table = recent.note + formatTable(["Date", "Vector", "Sev", "Status"], rows);
   const n = countAttacks(data.items);
   return [
     {

@@ -127,6 +127,23 @@ export function newestFirst<T>(items: readonly T[], dateOf: (item: T) => string 
 }
 
 /**
+ * The newest `max` of a log, newest first, for a prompt that can't send all
+ * of it. `note` says when some are left out ("Newest 30 of 40.", with a blank
+ * line after it) and is empty when none are. Several prompts took the first
+ * rows of a log that grows at the end, so the AI read its start as "recent".
+ */
+export function newestRows<T>(
+  items: readonly T[],
+  max: number,
+  dateOf: (item: T) => string | undefined
+): { rows: T[]; note: string } {
+  return {
+    rows: newestFirst(items, dateOf).slice(0, max),
+    note: items.length > max ? `Newest ${max} of ${items.length}.\n\n` : "",
+  };
+}
+
+/**
  * Limit data size for prompt embedding. Returns a slice and metadata.
  */
 export function truncateData<T>(
