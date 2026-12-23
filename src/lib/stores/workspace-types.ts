@@ -793,9 +793,11 @@ export interface AiFeatureSpec {
 
 export interface AiSafetyChecklist {
   id: string;
-  /** Map of checklist-item id → checked. Item definitions live in the
-   *  client (a fixed catalog); only the checked state is persisted. */
+  /** Map of checklist-item id → checked. The items are a fixed catalog
+   *  (lib/ai-safety/checklist); only the checked state is persisted. */
   checks: Record<string, boolean>;
+  /** Sections marked as not applying to this feature, by id. */
+  notApplicable?: string[];
 }
 
 export interface ModelMigrationStep {

@@ -155,13 +155,13 @@ export const GUIDES: ToolGuide[] = [
   {
     toolId: "ai-safety-checklist",
     summary:
-      "A pre-launch checklist of 20 safety checks for an AI feature, grouped into privacy, security, content, operations and governance. The governance checks follow the four functions of the NIST AI Risk Management Framework.",
+      "A pre-launch checklist of 25 safety checks for an AI feature: privacy, security, what the AI may do and look up, content, operations and governance. Together they cover OWASP's ten risks for AI applications (2026), and the governance checks follow the four functions of the NIST AI Risk Management Framework.",
     whenToUse: [
       "Before launching an AI feature, or opening it to new users or markets.",
       "After a model change, a red-team finding or a serious incident.",
     ],
     steps: [
-      "Go through the five sections with the people who own each area: privacy, security, content policy, operations and governance.",
+      "Go through the sections with the people who own each area: privacy, security, content policy, operations and governance. If the AI can't act or look anything up, tick the box under If the AI can act or look things up.",
       "Tick an item only when there's evidence, such as a test result, a document or a working dashboard.",
       "For the NIST RMF items: Govern names an owner and policies, Map sets out the context and risks, Measure covers evals and monitoring, and Manage plans mitigations and communication.",
       "Watch the Completion bar. Anything still open at launch needs an owned decision to accept the risk.",
@@ -169,6 +169,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     tips: [
       "Back up the prompt-injection and jailbreak items with real attempts logged in the AI Red-Team Session Log. While one there still works, a note beside both items says so and asks if it's about this feature.",
+      "No prompt can stop every injected instruction. Limit the harm instead: what the AI may do is decided by the system it calls, not by its instructions.",
       "Record any risk you accept in the Risk Register, with an owner.",
       "The page keeps a single checklist, so export it before reusing it for another feature.",
     ],

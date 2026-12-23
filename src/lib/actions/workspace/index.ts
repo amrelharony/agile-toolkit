@@ -1712,6 +1712,7 @@ const AiFeatureSpecSchema = z.object({
 const AiSafetyChecklistSchema = z.object({
   id: z.string(),
   checks: z.record(z.string(), z.boolean()),
+  notApplicable: z.array(z.string()).optional(),
 }) as unknown as z.ZodType<AiSafetyChecklist>;
 
 const ModelMigrationSchema = z.object({

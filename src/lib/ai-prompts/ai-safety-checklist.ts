@@ -7,7 +7,10 @@ import { countAttacks } from "../red-team/findings";
 
 interface Data {
   checks: Record<string, boolean>;
+  /** The sections that apply. */
   sections: { title: string; items: { id: string; text: string }[] }[];
+  /** Titles of the sections the team marked as not applying. */
+  notApplicable?: string[];
 }
 
 export function generateAISafetyPrompts(
@@ -35,6 +38,11 @@ export function generateAISafetyPrompts(
   // go along then: the questions below are about them.
   const ticked = attacks ? rows(true) : "";
   const open = lines ? wrapUserContent(lines) : "None: every item is ticked.";
+  const closed = (data.notApplicable ?? []).map((t) => `“${sanitizePromptCell(t, 80)}”`);
+  const closedLine =
+    closed.length > 0
+      ? `\nThe team marked ${closed.join(", ")} as not applying to this feature. Say so if anything here suggests it does.\n`
+      : "";
   const questions = [
     ...(attacks
       ? [
@@ -63,7 +71,7 @@ export function generateAISafetyPrompts(
           "AI Safety Review Checklist",
           "It tracks pre-launch safety items across privacy, security, content, ops, and NIST RMF."
         ) +
-        `## Open items\n\n${open}\n` +
+        `## Open items\n\n${open}\n${closedLine}` +
         (ticked ? `\n## Ticked items\n\n${wrapUserContent(ticked)}\n` : "") +
         context +
         buildAiRecordsContext(workspace) +

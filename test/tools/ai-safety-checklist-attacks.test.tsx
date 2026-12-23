@@ -78,7 +78,7 @@ describe("AI Safety checklist: attacks that still work are named beside their it
     render(<AISafetyChecklistClient />);
 
     expect(screen.getAllByText(NOTE)).toHaveLength(2);
-    for (const name of [/injection/i, /^Jailbreak attempts/]) {
+    for (const name of [/^Injected instructions/, /^Jailbreak attempts/]) {
       expect(screen.getByRole("checkbox", { name })).toHaveAccessibleDescription(NOTE);
     }
     const links = screen.getAllByRole("link", { name: "Open the red-team log" });
@@ -107,7 +107,7 @@ describe("AI Safety checklist: attacks that still work are named beside their it
       useWorkspaceStore.getState().upsertRedTeamFinding(attack("f2", { successful: false }))
     );
     expect(screen.queryByText(/red-team log has/)).toBeNull();
-    expect(screen.getByRole("checkbox", { name: /injection/i })).not.toHaveAttribute(
+    expect(screen.getByRole("checkbox", { name: /^Injected instructions/ })).not.toHaveAttribute(
       "aria-describedby"
     );
   });
@@ -151,7 +151,7 @@ describe("AI Safety checklist: attacks that still work are named beside their it
   it("ticking an item still works with the note there", () => {
     useWorkspaceStore.setState({ redTeamFindings: [attack("f1")] });
     render(<AISafetyChecklistClient />);
-    const box = screen.getByRole("checkbox", { name: /injection/i });
+    const box = screen.getByRole("checkbox", { name: /^Injected instructions/ });
     expect(box).toHaveAttribute("aria-checked", "false");
     fireEvent.click(box);
     expect(box).toHaveAttribute("aria-checked", "true");
