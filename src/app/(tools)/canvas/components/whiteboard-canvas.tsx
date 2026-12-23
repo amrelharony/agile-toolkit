@@ -2147,7 +2147,6 @@ export function WhiteboardCanvas({
 
   const { importImagesAt, importPdfAt } = useCanvasImports({
     boardId,
-    objects,
     upsertMany,
     setSelection,
     pushSnapshot,
@@ -2156,8 +2155,7 @@ export function WhiteboardCanvas({
     readOnly,
     editingObjectId,
     chatComposerScreen,
-    clientToWorld,
-    viewportRectRef,
+    getSafeRect,
   });
 
   const canStartThread = !readOnly || canComment;
@@ -2701,13 +2699,7 @@ export function WhiteboardCanvas({
       editObject: onEditObject,
       mindMapStructural: onMindMapStructural,
       toggleFrameBookmark: onToggleFrameBookmark,
-      importImages: (files, at) => {
-        const rect = viewportRectRef.current;
-        const world =
-          at ??
-          (rect ? clientToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2) : null);
-        if (world) void importImagesAt(Array.from(files), world);
-      },
+      importImages: (files, at) => void importImagesAt(files, at),
       tidyUp: onTidyUp,
       stamp: stampSelection,
       frames: frameActions,

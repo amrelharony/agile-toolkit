@@ -1,120 +1,287 @@
 /**
- * Image import — drag-drop + paste-from-clipboard.
+ * Pictures from a file: the camera, the photo picker, a drop, a paste.
  *
- * Converts a File or Blob into a `WhiteboardImage` object positioned
- * at the supplied world point. Caps payloads at IMAGE_MAX_BYTES so a
- * user can't paste a 50 MB PNG and crash the workspace store / blow
- * past localStorage's 5 MB quota.
+ * Any picture this browser can open goes on the board, at any size: a phone
+ * camera's photo is 3 to 12 MB, and is made smaller first. What the board
+ * keeps is under IMAGE_KEEP_BYTES, for two limits: a browser's storage
+ * takes about 5 million characters for all boards together, and a live
+ * room's message 256 KB on Supabase's free plan (a bigger one is dropped,
+ * and teammates never see the picture).
+ *
+ * A picture is only ever kept as one of KEPT_TYPES or drawn anew here, so
+ * nothing with a script in it (an SVG, a page renamed .png) gets on.
  */
 
+import { aabbIntersect, inflate, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardImage } from "@/lib/stores/workspace-types";
 
-/** Binary cap. After base64 encoding (data URL), the string is ~1.37×
- * the binary size, so a 4 MB binary becomes ~5.5 MB string. A single
- * such image fills localStorage on its own. We cap binary at 2.5 MB so
- * the data URL string stays under ~3.4 MB and three images on one
- * board fit under the 5 MB localStorage quota. */
+/** Most bytes a picture is kept at. As text, a third more: 227,000 characters. */
+export const IMAGE_KEEP_BYTES = 170_000;
+/** Most bytes for one that moves (a GIF): drawing it anew would stop it. */
 export const IMAGE_MAX_BYTES = 2.5 * 1024 * 1024;
-/** Hard cap on the encoded data URL string itself — defends against
- * misreporting of file.size. */
-export const DATA_URL_MAX_LEN = 3.5 * 1024 * 1024;
 
-/** Whitelisted MIME types. Everything else is rejected before we touch
- * the file. Prevents `image/svg+xml` (XSS via embedded scripts) and
- * `application/pdf` (different code path entirely). */
-const ALLOWED_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/gif",
-  "image/avif",
-]);
+/** Longest side, in board units, of a picture put on a board with room for it. */
+export const IMAGE_EDGE = 400;
+
+/** What a picture may be kept as, as it came. */
+const KEPT_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"]);
+
+/** What to try, in turn, until the picture is small enough: longest side in pixels, then quality. */
+export const SHRINK_STEPS: readonly (readonly [edge: number, quality: number])[] = [
+  [1600, 0.8],
+  [1600, 0.65],
+  [1280, 0.65],
+  [1024, 0.65],
+  [800, 0.6],
+  [640, 0.5],
+];
 
 export interface ImageImportResult {
-  src: string;       // data URL
+  /** A data URL. */
+  src: string;
+  /** Its size on the board: its shape, IMAGE_EDGE at most. */
   w: number;
   h: number;
-  alt: string;       // original filename
+  /** The file's name. */
+  alt: string;
   bytes: number;
 }
 
-/** Read a single file → data URL + natural dimensions. Returns null on
- * unsupported MIME or oversized payload. Resolves with a useful error
- * via the `err` field so callers can show a toast. */
-export async function fileToImage(file: File | Blob, name = "image"): Promise<{ ok: true; image: ImageImportResult } | { ok: false; err: string }> {
-  // Reject empty / 0-byte files up front. FileReader resolves them to
-  // an empty data URL which the renderer would happily mount as a
-  // broken image; the natural-dimensions probe then falls back to the
-  // 240×160 default, giving the user a confusing "image" they didn't
-  // intend to drop.
-  if (file.size === 0) {
-    return { ok: false, err: "Image is empty (0 bytes)." };
-  }
-  if (file.size > IMAGE_MAX_BYTES) {
-    return { ok: false, err: `Image is ${(file.size / 1024 / 1024).toFixed(1)} MB — limit is ${(IMAGE_MAX_BYTES / 1024 / 1024).toFixed(1)} MB.` };
-  }
-  // SECURITY: reject empty file.type. Previously the check was
-  // `file.type && !ALLOWED_TYPES.has(...)` — an empty string short-
-  // circuited the guard, letting renamed `evil.html` files with
-  // file.type === "" sneak through as `application/octet-stream`
-  // data URLs. We now REQUIRE a recognised MIME from the allowlist.
-  if (!file.type || !ALLOWED_TYPES.has(file.type)) {
-    return {
-      ok: false,
-      err: file.type
-        ? `Unsupported image type "${file.type}". Allowed: PNG, JPEG, WEBP, GIF, AVIF.`
-        : `Unable to identify image type. Please use a PNG, JPEG, WEBP, GIF, or AVIF file.`,
-    };
-  }
-  // Read as data URL — survives localStorage round-trips and works
-  // offline. (For very large boards we'd want a server-side URL, but
-  // the toolkit is offline-first.)
-  const dataUrl: string = await new Promise((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => res(r.result as string);
-    r.onerror = () => rej(r.error ?? new Error("FileReader failed"));
-    r.readAsDataURL(file);
-  });
-  // Hard cap on the encoded string — defends against misreported
-  // file.size and against extreme base64 expansion (some image
-  // formats encode worse than the typical 1.37× ratio).
-  if (dataUrl.length > DATA_URL_MAX_LEN) {
-    return { ok: false, err: `Encoded image too large (${(dataUrl.length / 1024 / 1024).toFixed(1)} MB). Try a smaller image.` };
-  }
-  // Measure natural dimensions so the canvas can place the image at
-  // its real aspect ratio (clamped to 400 px max edge to keep the
-  // initial drop reasonable).
-  const { w, h } = await new Promise<{ w: number; h: number }>((res) => {
-    const img = new Image();
-    img.onload = () => {
-      const maxEdge = 400;
-      const ratio = img.naturalWidth / img.naturalHeight || 1;
-      let w = img.naturalWidth;
-      let h = img.naturalHeight;
-      if (w > maxEdge || h > maxEdge) {
-        if (ratio >= 1) { w = maxEdge; h = Math.round(maxEdge / ratio); }
-        else { h = maxEdge; w = Math.round(maxEdge * ratio); }
-      }
-      res({ w: Math.max(20, w), h: Math.max(20, h) });
-    };
-    img.onerror = () => res({ w: 240, h: 160 });
-    img.src = dataUrl;
-  });
-  return {
-    ok: true,
-    image: { src: dataUrl, w, h, alt: name, bytes: file.size },
-  };
+export type ImageImport = { ok: true; image: ImageImportResult } | { ok: false; err: string };
+
+/** `w` by `h` with its longest side at most `edge`. */
+export function fitEdge(w: number, h: number, edge: number): { w: number; h: number } {
+  const scale = Math.min(1, edge / Math.max(w, h));
+  return { w: Math.max(1, Math.round(w * scale)), h: Math.max(1, Math.round(h * scale)) };
 }
 
-/** Build a placement-ready WhiteboardImage. Caller fills boardId/id/z. */
-export function imageToObject(image: ImageImportResult, world: { x: number; y: number }): Omit<WhiteboardImage, "id" | "boardId" | "z"> {
+/** Whether a GIF's bytes hold more than one frame. */
+export function gifMoves(bytes: Uint8Array): boolean {
+  let frames = 0;
+  // Each frame of a moving one has its own graphic control block.
+  for (let i = 0; i + 2 < bytes.length; i++) {
+    if (bytes[i] !== 0x21 || bytes[i + 1] !== 0xf9 || bytes[i + 2] !== 0x04) continue;
+    if (++frames > 1) return true;
+  }
+  return false;
+}
+
+/** The first of `steps` that comes out at most `max` bytes, else the last. */
+export async function firstToFit(
+  encode: (edge: number, quality: number) => Promise<Blob | null>,
+  max: number = IMAGE_KEEP_BYTES,
+  steps: readonly (readonly [number, number])[] = SHRINK_STEPS
+): Promise<Blob | null> {
+  let last: Blob | null = null;
+  for (const [edge, quality] of steps) {
+    const blob = await encode(edge, quality);
+    if (blob) last = blob;
+    if (blob && blob.size <= max) break;
+  }
+  return last;
+}
+
+export function readDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error ?? new Error("FileReader failed"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** The picture as this browser reads it (a photo turned the way it was taken), or null. */
+function open(url: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img.naturalWidth > 0 && img.naturalHeight > 0 ? img : null);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+/** `canvas` as a picture: WebP, or JPEG on white where a browser makes none (Safari). */
+export async function encodeCanvas(
+  canvas: HTMLCanvasElement,
+  quality: number
+): Promise<Blob | null> {
+  const webp = await toBlob(canvas, "image/webp", quality);
+  if (webp?.type === "image/webp") return webp;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.globalCompositeOperation = "destination-over";
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return toBlob(canvas, "image/jpeg", quality);
+}
+
+const toBlob = (canvas: HTMLCanvasElement, type: string, quality: number) =>
+  new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
+
+/** Draws `img` at `edge` and encodes it. */
+async function draw(img: HTMLImageElement, edge: number, quality: number): Promise<Blob | null> {
+  const { w, h } = fitEdge(img.naturalWidth, img.naturalHeight, edge);
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  try {
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, w, h);
+    return await encodeCanvas(canvas, quality);
+  } finally {
+    // What gives a phone its memory back.
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+/** Reads one file for the board, made smaller when it's over IMAGE_KEEP_BYTES. */
+export async function fileToImage(file: File | Blob, name = "image"): Promise<ImageImport> {
+  if (file.size === 0) return { ok: false, err: "The file is empty." };
+  // Some phones' pickers give no type; whether it opens decides.
+  if (file.type && !file.type.startsWith("image/")) {
+    return { ok: false, err: `"${file.type}" is not a picture.` };
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await open(url);
+    if (!img) return { ok: false, err: "This browser can't open the picture." };
+    let kept: Blob | null = null;
+    if (KEPT_TYPES.has(file.type)) {
+      if (file.size <= IMAGE_KEEP_BYTES) kept = file;
+      else if (file.type === "image/gif" && file.size <= IMAGE_MAX_BYTES) {
+        if (gifMoves(new Uint8Array(await file.arrayBuffer()))) kept = file;
+      }
+    }
+    kept ??= await firstToFit((edge, quality) => draw(img, edge, quality));
+    if (!kept) return { ok: false, err: "The picture couldn't be made smaller." };
+    const { w, h } = fitEdge(img.naturalWidth, img.naturalHeight, IMAGE_EDGE);
+    return {
+      ok: true,
+      image: {
+        src: await readDataUrl(kept),
+        w: Math.max(20, w),
+        h: Math.max(20, h),
+        alt: name,
+        bytes: kept.size,
+      },
+    };
+  } catch (err) {
+    return { ok: false, err: err instanceof Error ? err.message : "The picture couldn't be read." };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Space between pictures added together, and round them. */
+const GAP = 16;
+
+interface Size {
+  w: number;
+  h: number;
+}
+
+/** `sizes` in rows of `columns`, from 0,0, each row's pictures on its middle line. */
+function inRows(sizes: readonly Size[], columns: number, scale: number) {
+  const places: Rect[] = [];
+  let y = 0;
+  let wide = 0;
+  const rows: Size[][] = [];
+  for (let i = 0; i < sizes.length; i += columns) {
+    rows.push(
+      sizes.slice(i, i + columns).map((s) => ({
+        w: Math.max(20, Math.round(s.w * scale)),
+        h: Math.max(20, Math.round(s.h * scale)),
+      }))
+    );
+  }
+  const widths = rows.map((r) => r.reduce((sum, s) => sum + s.w, GAP * (r.length - 1)));
+  wide = Math.max(...widths);
+  rows.forEach((row, i) => {
+    const tall = Math.max(...row.map((s) => s.h));
+    let x = (wide - widths[i]) / 2;
+    for (const s of row) {
+      places.push({ x, y: y + (tall - s.h) / 2, ...s });
+      x += s.w + GAP;
+    }
+    y += tall + GAP;
+  });
+  return { places, w: wide, h: y - GAP };
+}
+
+/** The place nearest the middle of `view` where `box` covers none of `others`, or null. */
+function clearPlace(box: Size, view: Rect, others: readonly Rect[]): Vec2 | null {
+  const near = others.filter((o) => aabbIntersect(o, view));
+  const room = inflate(view, -GAP);
+  const home = { x: view.x + (view.w - box.w) / 2, y: view.y + (view.h - box.h) / 2 };
+  let best: Vec2 | null = null;
+  let away = Infinity;
+  const steps = 16;
+  for (let i = 0; i <= steps; i++) {
+    for (let j = 0; j <= steps; j++) {
+      const x = room.x + (Math.max(0, room.w - box.w) * i) / steps;
+      const y = room.y + (Math.max(0, room.h - box.h) * j) / steps;
+      const d = Math.hypot(x - home.x, y - home.y);
+      if (d >= away) continue;
+      if (near.some((o) => aabbIntersect(o, inflate({ x, y, ...box }, GAP / 2)))) continue;
+      best = { x, y };
+      away = d;
+    }
+  }
+  return best;
+}
+
+/**
+ * Where pictures added together go: in rows, all of them in `view` (the
+ * part of the board nothing covers). Around `at` when they were dropped
+ * there, else clear of what is on the board (`others`), smaller if that
+ * takes it, or in the middle over it when there's no room at all.
+ */
+export function layOutImages(
+  sizes: readonly Size[],
+  view: Rect,
+  at: Vec2 | null,
+  others: readonly Rect[]
+): Rect[] {
+  if (sizes.length === 0) return [];
+  // The columns that let the pictures be largest.
+  let columns = 1;
+  let scale = 0;
+  for (let c = 1; c <= sizes.length; c++) {
+    const full = inRows(sizes, c, 1);
+    const gaps = Math.ceil(sizes.length / c) - 1;
+    const fit = Math.min(
+      1,
+      Math.max(40, view.w * 0.8 - GAP * (c - 1)) / (full.w - GAP * (c - 1)),
+      Math.max(40, view.h * 0.8 - GAP * gaps) / (full.h - GAP * gaps)
+    );
+    if (fit > scale + 0.001) [columns, scale] = [c, fit];
+  }
+  const put = (rows: ReturnType<typeof inRows>, from: Vec2) =>
+    rows.places.map((p) => ({ ...p, x: Math.round(from.x + p.x), y: Math.round(from.y + p.y) }));
+  const rows = inRows(sizes, columns, scale);
+  const middle = at ?? { x: view.x + view.w / 2, y: view.y + view.h / 2 };
+  if (!at) {
+    for (const less of [1, 0.75, 0.55]) {
+      const smaller = less === 1 ? rows : inRows(sizes, columns, scale * less);
+      const from = clearPlace(smaller, view, others);
+      if (from) return put(smaller, from);
+    }
+  }
+  return put(rows, { x: middle.x - rows.w / 2, y: middle.y - rows.h / 2 });
+}
+
+/** The picture as an object at `at`. The caller fills in boardId, id and z. */
+export function imageToObject(
+  image: ImageImportResult,
+  at: Rect
+): Omit<WhiteboardImage, "id" | "boardId" | "z"> {
   const now = new Date().toISOString();
   return {
     type: "image",
-    x: world.x - image.w / 2,
-    y: world.y - image.h / 2,
-    w: image.w,
-    h: image.h,
+    ...at,
     src: image.src,
     alt: image.alt,
     fit: "contain",
@@ -124,8 +291,33 @@ export function imageToObject(image: ImageImportResult, world: { x: number; y: n
   };
 }
 
+/**
+ * Whether this browser's storage has room for `chars` more: tried, as no
+ * browser says. True where storage is blocked, as the board is then in
+ * memory only, which the site says itself.
+ */
+export function storageHasRoom(chars: number): boolean {
+  const key = "agile-toolkit:room-check";
+  try {
+    if (localStorage.length === 0) return true;
+    localStorage.setItem(key, "x".repeat(chars));
+    return true;
+  } catch (err) {
+    return err instanceof DOMException && err.name === "SecurityError";
+  } finally {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Blocked: nothing was written.
+    }
+  }
+}
+
 /** Extract every image File from a DataTransfer / ClipboardData. */
-export function extractImageFiles(items: DataTransferItemList | null, files: FileList | null): File[] {
+export function extractImageFiles(
+  items: DataTransferItemList | null,
+  files: FileList | null
+): File[] {
   const out: File[] = [];
   if (items) {
     for (let i = 0; i < items.length; i++) {

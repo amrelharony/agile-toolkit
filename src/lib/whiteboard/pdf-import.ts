@@ -23,7 +23,7 @@
  */
 
 import type { WhiteboardImage, WhiteboardObject } from "@/lib/stores/workspace-types";
-import { DATA_URL_MAX_LEN, IMAGE_MAX_BYTES } from "./image-import";
+import { IMAGE_KEEP_BYTES, encodeCanvas, firstToFit, readDataUrl } from "./image-import";
 import { loadPdfjs, PDF_WORKER_SRC, type Pdfjs } from "@/lib/pdf/load-pdfjs";
 
 /** Cap on how many pages we'll rasterise. A 200-page PDF would blow
@@ -76,6 +76,12 @@ export interface PdfImportOpts {
  * localStorage quota on most browsers — we cap well below that so the
  * board still has room for the user's own objects. */
 const PDF_TOTAL_BYTES_BUDGET = 3.5 * 1024 * 1024;
+/** Qualities a page is tried at, at its own size (the edge is unused). */
+const PAGE_STEPS = [
+  [0, 0.85],
+  [0, 0.7],
+  [0, 0.5],
+] as const;
 /** Hard timeout on the initial `getDocument` parse — a malicious or
  * pathological PDF could otherwise hang the worker indefinitely. */
 const PDF_PARSE_TIMEOUT_MS = 30_000;
@@ -234,18 +240,18 @@ export async function pdfToImages(
         err: `PDF page ${pageNumber} render failed: ${err instanceof Error ? err.message : "unknown error"}`,
       };
     }
-    // Use JPEG at quality 0.85 — produces ~3x smaller payload than PNG
-    // for typical text PDFs, with no visible quality loss. Toggle to
-    // PNG below if we ever start producing PDFs with sharp diagrams
-    // where JPEG artefacts would matter.
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
-    if (dataUrl.length > DATA_URL_MAX_LEN) {
+    // At its own size, as sharp as fits a live room's message
+    // (image-import's IMAGE_KEEP_BYTES).
+    const blob = await firstToFit(
+      (_edge, quality) => encodeCanvas(canvas, quality),
+      IMAGE_KEEP_BYTES,
+      PAGE_STEPS
+    );
+    if (!blob) {
       doc.destroy().catch(() => {});
-      return {
-        ok: false,
-        err: `PDF page ${pageNumber} renders too large (${(dataUrl.length / 1024 / 1024).toFixed(1)} MB encoded). Try a smaller PDF or fewer pages.`,
-      };
+      return { ok: false, err: `PDF page ${pageNumber} couldn't be made into a picture.` };
     }
+    const dataUrl = await readDataUrl(blob);
     totalBytes += dataUrl.length;
     if (totalBytes > PDF_TOTAL_BYTES_BUDGET) {
       doc.destroy().catch(() => {});
@@ -379,7 +385,3 @@ export function extractPdfFiles(
   }
   return out;
 }
-
-/** Re-export so the canvas can show a consistent error for over-size
- * payloads regardless of source (image vs PDF). */
-export { IMAGE_MAX_BYTES };

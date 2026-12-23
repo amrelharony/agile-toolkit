@@ -181,8 +181,8 @@ export interface BoardEdits {
   /** Cmd+Shift+B: a frame's quick-jump bookmark. */
   toggleFrameBookmark: (frameId: string) => void;
   /**
-   * Picked photos or images, as a drop puts them: at `at` (a board
-   * point), or the middle of the view. The phone's Board menu has no
+   * Picked photos or images: around `at` (a board point), as a drop puts
+   * them, or in view and clear of the notes. The phone's Board menu has no
    * drag and drop to offer.
    */
   importImages?: (files: readonly File[], at?: Vec2) => void;
