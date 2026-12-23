@@ -534,12 +534,12 @@ describe("the More sheet", () => {
   const find = (id: string) =>
     (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
 
-  it("groups one object's actions, Duplicate among them, with the two switches", () => {
+  it("groups one object's actions, Duplicate among them, with Keep proportions", () => {
     renderBoard();
     select("s1");
     openMore();
     expect(screen.getByRole("dialog", { name: "More actions" })).toBeInTheDocument();
-    expect(groups()).toEqual(["Stamp", "Arrange", "Clipboard", "View", "Send", "AI"]);
+    expect(groups()).toEqual(["Stamp", "Select", "Arrange", "Clipboard", "View", "Send", "AI"]);
     expect(tile("Duplicate")).toBeInTheDocument();
     expect(tile("Cut")).toBeInTheDocument();
     // One step forward or back, as well as all the way.
@@ -557,7 +557,9 @@ describe("the More sheet", () => {
       "aria-checked",
       "false"
     );
-    expect(within(sheet()).getByRole("switch", { name: /Select more/ })).toBeInTheDocument();
+    // Near the top: what's selected is what the rest of it acts on.
+    expect(tile("Select more")).toHaveAttribute("aria-pressed", "false");
+    expect(tile("Select all")).toBeInTheDocument();
   });
 
   it("puts a stamp on the object, and shows it on the next time", () => {
@@ -577,6 +579,7 @@ describe("the More sheet", () => {
     expect(screen.getByRole("dialog", { name: "More actions, 2 selected" })).toBeInTheDocument();
     expect(groups()).toEqual([
       "Stamp",
+      "Select",
       "Arrange",
       "Clipboard",
       "View",
@@ -701,17 +704,26 @@ describe("the More sheet", () => {
     expect(tile("Delete with contents")).toBeDisabled();
   });
 
-  it("switches Keep proportions and Select more, staying open", () => {
+  it("switches Keep proportions, staying open", () => {
     renderBoard();
     select("s1");
     openMore();
     fireEvent.click(within(sheet()).getByRole("switch", { name: /Keep proportions/ }));
-    fireEvent.click(within(sheet()).getByRole("switch", { name: /Select more/ }));
-    expect(useBoardChromeStore.getState()).toMatchObject({
-      keepProportions: true,
-      selectMore: true,
-      sheet: "more",
-    });
+    expect(useBoardChromeStore.getState()).toMatchObject({ keepProportions: true, sheet: "more" });
+  });
+
+  it("goes back to the board to select more, or all of it", () => {
+    renderBoard();
+    select("s1");
+    openMore();
+    fireEvent.click(tile("Select more"));
+    expect(useBoardChromeStore.getState()).toMatchObject({ selectMore: true, sheet: null });
+    expect(useCanvasStore.getState().selection).toEqual(["s1"]);
+    openMore();
+    expect(tile("Select more")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(tile("Select all"));
+    expect(useCanvasStore.getState().selection).toHaveLength(ids().length);
+    expect(useBoardChromeStore.getState().sheet).toBeNull();
   });
 
   it("shows Keep proportions on for a photo on a touch screen, until it's switched off", () => {

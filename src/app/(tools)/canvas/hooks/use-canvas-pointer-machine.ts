@@ -13,6 +13,7 @@ import {
   boundingBoxOfFlatPoints,
   pointInRect,
   rectFromCorners,
+  rotatePoint,
   type Rect,
 } from "@/lib/geometry/bbox";
 import { translateFlatPoints } from "@/lib/whiteboard/freehand";
@@ -1604,8 +1605,8 @@ export function useCanvasPointerMachine(params: {
       // Ctrl or Cmd held: a line's end sticks to nothing.
       free = false
     ) => {
-      const dx = world.x - resize.startWorld.x;
-      const dy = world.y - resize.startWorld.y;
+      let dx = world.x - resize.startWorld.x;
+      let dy = world.y - resize.startWorld.y;
       if (resize.bend) {
         const c = byId.get(resize.objectId);
         if (c?.type !== "connector") return;
@@ -1655,6 +1656,11 @@ export function useCanvasPointerMachine(params: {
         uny = union.y,
         unw = union.w,
         unh = union.h;
+      // One turned object's handles turn with it: the pull is read along
+      // its own sides.
+      const ids = Object.keys(initRects);
+      const turn = ids.length === 1 ? (byId.get(ids[0])?.rotation ?? 0) : 0;
+      if (turn) ({ x: dx, y: dy } = rotatePoint({ x: dx, y: dy }, { x: 0, y: 0 }, -turn));
       // A side never shrinks under 20, nor is it pushed up to 20 when it
       // starts thinner: a thin line or arrow pulled along by a corner
       // (all a small one has) would jump 20 tall and tilt.
@@ -1696,6 +1702,14 @@ export function useCanvasPointerMachine(params: {
           unw = newW;
           unh = newH;
         }
+      }
+      // It turns about its middle, which the resize has moved: put back so
+      // that the side across from the handle stays where it was.
+      if (turn) {
+        const from = { x: union.x + union.w / 2, y: union.y + union.h / 2 };
+        const to = rotatePoint({ x: unx + unw / 2, y: uny + unh / 2 }, from, turn);
+        unx = to.x - unw / 2;
+        uny = to.y - unh / 2;
       }
       const sx = union.w > 0 ? unw / union.w : 1;
       const sy = union.h > 0 ? unh / union.h : 1;

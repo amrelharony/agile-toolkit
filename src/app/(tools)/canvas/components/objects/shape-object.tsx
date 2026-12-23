@@ -162,6 +162,7 @@ export function ShapeObject({
               color={ink}
               fontSize={shapeFontSize}
               align="center"
+              middle
               padding={8}
               onCommitAndNext={
                 onShapeNext ? (text, dir) => onShapeNext(o.id, text, dir) : undefined

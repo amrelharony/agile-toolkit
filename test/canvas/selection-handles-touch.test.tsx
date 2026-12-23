@@ -1140,6 +1140,27 @@ describe("a resize by a finger, with the touch targets", () => {
   });
 });
 
+describe("a turned object's handles", () => {
+  it("turn with it, and pull along its own sides, the far side staying put", () => {
+    stubPointer(true);
+    // 200 x 100 about (200, 150), turned a quarter: 100 across, 200 down.
+    const turned = stickyFixture({ id: "s1", boardId: BOARD, x: 100, y: 100, w: 200, h: 100 });
+    renderBoard([{ ...turned, rotation: 90 } as WhiteboardObject]);
+    select("s1");
+    expect(document.querySelector("[data-selection-turned]")).not.toBeNull();
+    // Its right side is at the bottom, (200, 250): 60 px down is 60 wider.
+    press(document.querySelector('[data-resize-handle="e"]')!, "touch", 200, 250);
+    move("touch", 200, 280);
+    move("touch", 200, 310);
+    lift("touch", 200, 310);
+    const o = find("s1");
+    expect(o).toMatchObject({ w: 260, h: 100, rotation: 90 });
+    // The left side, at the top: where it was, (200, 50).
+    expect(o.x + o.w / 2).toBeCloseTo(200);
+    expect(o.y + o.h / 2 - o.w / 2).toBeCloseTo(50);
+  });
+});
+
 describe("a thin line's corner", () => {
   it("lengthens two arrows, 90 x 8 together, without tilting them, with a mouse", () => {
     // Under 120 px on screen: its four corners, no edges to pull. (One

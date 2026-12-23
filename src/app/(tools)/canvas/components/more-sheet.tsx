@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardPaste,
+  CopyCheck,
   CreditCard,
   Dices,
   Eye,
@@ -408,6 +409,20 @@ export function MoreSheet({
               ))}
             </Section>
           )}
+          {/* Near the top: with no Shift key it's how a finger takes several. */}
+          <Section title="Select">
+            <Tile
+              label="Select more"
+              icon={CopyCheck}
+              pressed={selectMore}
+              onClick={run(() => setSelectMore(!selectMore))}
+            />
+            <Tile
+              label="Select all"
+              icon={SquareDashedMousePointer}
+              onClick={run(edit.selectAll)}
+            />
+          </Section>
           <Section title="Arrange">
             {/* One step (past the next object it overlaps) or all the way. */}
             {[
@@ -425,11 +440,6 @@ export function MoreSheet({
             <Tile label={actions.copy.label} icon={actions.copy.icon} onClick={run(edit.copy)} />
             <Tile label="Cut" icon={Scissors} onClick={run(edit.cut)} />
             <Tile label="Paste" icon={ClipboardPaste} onClick={run(() => edit.paste())} />
-            <Tile
-              label="Select all"
-              icon={SquareDashedMousePointer}
-              onClick={run(edit.selectAll)}
-            />
             <Tile
               label={actions.copyStyle.label}
               icon={actions.copyStyle.icon}
@@ -731,12 +741,6 @@ export function MoreSheet({
               }
               on={keepProportions}
               onChange={setKeepProportions}
-            />
-            <SwitchRow
-              label="Select more"
-              hint="Each tap adds an object to the selection, or takes it out."
-              on={selectMore}
-              onChange={setSelectMore}
             />
           </div>
         </>

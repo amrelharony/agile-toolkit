@@ -3583,6 +3583,7 @@ export function WhiteboardCanvas({
             showResizeHandles={selection.length >= 1}
             handles={shownHandles}
             knobUnder={knobUnder}
+            turned={onlySelected?.rotation ?? 0}
             onHandlePointerDown={onHandlePress}
             onRotateStart={onRotatePress}
             onRotateByDelta={onRotateByDelta}
@@ -3958,7 +3959,9 @@ export function WhiteboardCanvas({
           (not under the world transform) because the components compute
           their own camera projection. Keeps the projection logic local
           to each overlay. */}
-      {showAIPanel && clusters.length > 0 && <ClusterOverlay clusters={clusters} camera={camera} />}
+      {showAIPanel && clusters.length > 0 && (
+        <ClusterOverlay clusters={clusters} camera={camera} viewW={size.w} />
+      )}
       <CommentPins
         threads={presentationFrameIndex === null ? pins : NO_THREADS}
         objectsById={objectsById}

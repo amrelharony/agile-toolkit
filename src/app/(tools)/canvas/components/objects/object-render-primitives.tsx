@@ -12,7 +12,15 @@
  * (sticky/shape/frame/…) can import them directly.
  */
 
-import React, { memo, useEffect, useId, useRef, useState } from "react";
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Lock, StickyNote } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../../lib/touch-text";
@@ -20,6 +28,8 @@ import { cn } from "@/lib/utils";
 import { modKeyName } from "@/lib/whiteboard/keyboard";
 import { cleanRichHtml } from "../../lib/rich-html";
 import { isMacContextClick } from "../../lib/secondary-click";
+
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /**
  * Render a rich-text content string for read-only display. Sanitizes
@@ -104,6 +114,7 @@ export function InlineEditor({
   fontWeight,
   align,
   padding,
+  middle = false,
   maxLength = 50_000,
   onCommitAndNext,
 }: {
@@ -125,6 +136,11 @@ export function InlineEditor({
   fontWeight?: number;
   align?: "left" | "center" | "right";
   padding?: number;
+  /**
+   * Its text stands in the middle of the box, as a shape's does when it
+   * isn't edited: it would jump to the top as the editor opens.
+   */
+  middle?: boolean;
   /** The validator's cap for the field it saves to: a note's text unless a shorter field says. */
   maxLength?: number;
 }) {
@@ -138,6 +154,20 @@ export function InlineEditor({
   // Drawn at `scale`, so the box, its padding and its outline are that
   // much larger to land where the unscaled ones would.
   const s = fit.scale;
+  const pad = (padding ?? 10) / s;
+  // A textarea always starts at its top, so its top padding takes up half
+  // of what its lines leave.
+  const centre = useCallback(() => {
+    const ta = ref.current;
+    if (!ta || !middle) return;
+    const { height } = ta.style;
+    ta.style.paddingTop = `${pad}px`;
+    ta.style.height = "0px";
+    const lines = ta.scrollHeight;
+    ta.style.height = height;
+    ta.style.paddingTop = `${pad + Math.max(0, (ta.clientHeight - lines) / 2)}px`;
+  }, [middle, pad]);
+  useIsomorphicLayoutEffect(centre);
   useEffect(() => {
     const ta = ref.current;
     if (!ta) return;
@@ -170,6 +200,7 @@ export function InlineEditor({
       // Persisting mid-composition causes Backspace to delete the
       // wrong glyph and the IME to drop the candidate menu.
       onChange={(e) => {
+        centre();
         const native = e.nativeEvent as InputEvent;
         if (native && native.isComposing) return;
         valueRef.current = e.target.value;
@@ -250,7 +281,8 @@ export function InlineEditor({
         outline: `${2 / s}px solid var(--accent)`,
         outlineOffset: -1 / s,
         borderRadius: 6 / s,
-        padding: (padding ?? 10) / s,
+        padding: pad,
+        ...(middle ? { lineHeight: 1.2 } : {}),
         boxSizing: "border-box",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
         fontSize: fit.fontSize,
