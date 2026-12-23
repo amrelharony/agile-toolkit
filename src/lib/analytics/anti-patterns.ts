@@ -5,6 +5,13 @@ import { isPointedSprint, velocity } from "../sprints/metrics";
 import { todayIso } from "../sprints/series";
 import { enoughData } from "./min-sample";
 import { mannKendall } from "./trend-test";
+import { listAnd, plural } from "../charts/chart-text";
+import {
+  daysOverdue,
+  impedimentAgeDays,
+  impedimentDueDate,
+  impedimentStatus,
+} from "../impediments/model";
 import { isActiveRisk, isHighRisk } from "../risks/model";
 import { isExampleId } from "../utils/example-id";
 import {
@@ -39,24 +46,48 @@ export interface AntiPatternSignal {
   evidence: string[];
 }
 
+/** Without a date to be cleared by, a serious blocker older than a sprint has waited too long. */
+const STALE_DAYS = 14;
+/** Blockers the alert names; the rest are counted. */
+const STALE_NAMED = 3;
+
+/**
+ * High and critical blockers that have waited too long: past the day they
+ * are due, or older than STALE_DAYS with no such day. It went by age alone,
+ * so it missed a critical blocker 10 days overdue, counted one not due for
+ * another 20 days, and named neither. Example rows aren't the team's.
+ */
 export function detectStaleImpediments(w: Workspace, now = new Date()): AntiPatternSignal | null {
-  const active = selectActiveImpediments(w);
-  const stale = active.filter((i) => {
-    const raisedT = new Date(i.raisedAt).getTime();
-    if (!Number.isFinite(raisedT)) return false; // bad imported date — don't false-positive
-    const age = (now.getTime() - raisedT) / (1000 * 60 * 60 * 24);
-    return age > 14 && (i.severity === "high" || i.severity === "critical");
+  const today = todayIso(now);
+  const late = selectActiveImpediments(w).flatMap((i) => {
+    if (isExampleId(i.id) || (i.severity !== "high" && i.severity !== "critical")) return [];
+    const over = daysOverdue(i, today);
+    if (over > 0) return [{ i, why: `is ${plural(over, "day")} overdue` }];
+    const age = impedimentAgeDays(i, today);
+    return impedimentDueDate(i) === null && age !== null && age > STALE_DAYS
+      ? [{ i, why: `has been open for ${plural(age, "day")}` }]
+      : [];
   });
-  if (stale.length === 0) return null;
+  if (late.length === 0) return null;
+  const named = late.slice(0, STALE_NAMED).map(({ i, why }) => `“${i.title}” ${why}`);
+  const more = late.length - named.length;
+  const escalated = late.filter(({ i }) => impedimentStatus(i) === "escalated").length;
   return {
     id: "STALE_IMPEDIMENT",
-    title: `${stale.length} aging impediment${stale.length > 1 ? "s" : ""}`,
+    title:
+      late.length === 1
+        ? "1 serious blocker has waited too long"
+        : `${late.length} serious blockers have waited too long`,
     severity: "critical",
-    description: `High/critical impediments open >14 days — they're compounding sprint risk.`,
+    description: `${listAnd(more > 0 ? [...named, `${more} more`] : named)}.`,
     recommendation:
-      "Escalate each stale impediment by name at the next standup. Assign a named owner and a resolve-by date.",
+      escalated === late.length
+        ? `${late.length === 1 ? "It is" : "They are"} escalated already: ask for a date.`
+        : `Agree who clears each one and by when, and escalate what the team can't clear itself.${
+            escalated > 0 ? ` ${escalated} of them already ${escalated === 1 ? "is" : "are"}.` : ""
+          }`,
     relatedTools: ["impediments", "standup"],
-    evidence: stale.map((i) => `${i.title} (${i.severity})`).slice(0, 5),
+    evidence: late.map(({ i, why }) => `${i.title} (${i.severity}) ${why}`).slice(0, 5),
   };
 }
 

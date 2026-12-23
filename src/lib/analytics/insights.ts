@@ -1,10 +1,10 @@
-import type { Workspace } from "../stores/workspace-types";
+import type { Sprint, Workspace } from "../stores/workspace-types";
 import { selectCompletedSprints } from "../stores/workspace-store";
 import { runAntiPatternRules, sortBySeverity, type AntiPatternSignal } from "./anti-patterns";
 import { cadenceOf } from "../sprints/cadence";
 import { countsForVelocity } from "../sprints/metrics";
 import { byLengthText, comingSprint, nextSprint, rangeText } from "../sprints/next-sprint";
-import { zScoreAnomalies } from "./anomaly";
+import { fmt } from "../charts/chart-text";
 
 export interface Insight {
   id: string;
@@ -13,6 +13,35 @@ export interface Insight {
   body: string;
   severity: "info" | "warn" | "critical";
   relatedTools: string[];
+}
+
+const points = (n: number) => (n === 1 ? "1 point" : `${fmt(n)} points`);
+
+/** Sprints before the last one that say what is usual, and the fewest that do. */
+const USUAL_SPRINTS = 6;
+const USUAL_MIN = 3;
+
+/**
+ * The last finished sprint, when it did less than half or more than twice
+ * the middle of the up to 6 before it: a caution beside a forecast that
+ * averages it in. It used to flag any sprint in the whole history two
+ * standard deviations out, which 72% of steady teams have after 24 sprints,
+ * kept showing it for good, and called Sprint 41 "Sprint 2".
+ */
+function unusualSprint(
+  finished: readonly Sprint[]
+): { id: string; name: string; points: number; usual: number; low: boolean } | null {
+  const last = finished[finished.length - 1];
+  const before = finished
+    .slice(-1 - USUAL_SPRINTS, -1)
+    .map((s) => s.pointsCompleted ?? 0)
+    .sort((a, b) => a - b);
+  if (!last || before.length < USUAL_MIN) return null;
+  const mid = before.length / 2;
+  const usual = (before[Math.ceil(mid) - 1] + before[Math.floor(mid)]) / 2;
+  const done = last.pointsCompleted ?? 0;
+  if (!(usual > 0) || (done >= usual / 2 && done <= usual * 2)) return null;
+  return { id: last.id, name: last.name, points: done, usual, low: done < usual };
 }
 
 export function workspaceInsights(w: Workspace): Insight[] {
@@ -32,7 +61,6 @@ export function workspaceInsights(w: Workspace): Insight[] {
 
   const completed = selectCompletedSprints(w).filter(countsForVelocity);
   if (completed.length >= 3) {
-    const velocitySeries = completed.map((s) => s.pointsCompleted ?? 0);
     // The Velocity page's own forecast, so its banner and its chart agree.
     const cadence = cadenceOf(w);
     const coming = comingSprint(w.sprints, cadence);
@@ -54,17 +82,14 @@ export function workspaceInsights(w: Workspace): Insight[] {
       });
     }
 
-    const anomalies = zScoreAnomalies(velocitySeries, 2);
-    if (anomalies.length > 0) {
-      const last = anomalies[anomalies.length - 1];
+    const odd = unusualSprint(completed);
+    if (odd) {
       insights.push({
-        id: `anomaly-velocity-${last.index}`,
+        id: `outlier-velocity-${odd.id}`,
         kind: "anomaly",
-        title: `Velocity outlier detected`,
-        body: `Sprint ${last.index + 1} logged ${last.value} pts — z-score ${last.zScore.toFixed(
-          2
-        )} (${last.direction}).`,
-        severity: last.severity === "extreme" ? "warn" : "info",
+        title: `${odd.name} finished ${points(odd.points)}, ${odd.low ? "less than half" : "more than twice"} the usual ${fmt(odd.usual)}`,
+        body: "The forecast counts it like any other sprint. If something out of the ordinary happened, expect the next one nearer the usual.",
+        severity: "info",
         relatedTools: ["velocity", "sprint-compare"],
       });
     }

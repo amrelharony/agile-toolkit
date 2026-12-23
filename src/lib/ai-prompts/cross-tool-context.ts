@@ -37,7 +37,7 @@ export function buildWorkspaceContext(w: Workspace | undefined | null): string {
     parts.push(`Active sprint: "${safeName}" (${planned} pts planned)`);
   }
 
-  const activeImpediments = selectActiveImpediments(w);
+  const activeImpediments = selectActiveImpediments(w).filter((i) => !isExampleId(i.id));
   if (activeImpediments.length > 0) {
     const critical = activeImpediments.filter(
       (i) => i.severity === "critical" || i.severity === "high"
@@ -47,7 +47,7 @@ export function buildWorkspaceContext(w: Workspace | undefined | null): string {
     );
   }
 
-  // Example rows (the Risk Register's "Load an example") aren't the team's risks.
+  // Example rows ("Load an example" on a page) aren't the team's, here and below.
   const openRisks = selectOpenRisks(w).filter((r) => !isExampleId(r.id));
   if (openRisks.length > 0) {
     parts.push(`Open risks: ${openRisks.length}`);
@@ -61,7 +61,9 @@ export function buildWorkspaceContext(w: Workspace | undefined | null): string {
   // The old DACI and RAPID rows stay behind as backups once their record
   // is saved, so they're read through allDecisions (a record with the same
   // id wins) rather than added on top, which counted them twice.
-  const records = allDecisions(w.decisions, w.daciDecisions, w.rapidDecisions);
+  const records = allDecisions(w.decisions, w.daciDecisions, w.rapidDecisions).filter(
+    (d) => !isExampleId(d.id)
+  );
   if (records.length > 0) {
     const byTemplate: Record<DecisionTemplate, number> = { adr: 0, daci: 0, rapid: 0 };
     for (const d of records) byTemplate[templateOf(d)] += 1;
