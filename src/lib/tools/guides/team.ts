@@ -212,7 +212,7 @@ export const GUIDES: ToolGuide[] = [
       "Under Add a new joiner, pick their Name from the team (or type it and choose Add to the team), their Role, an optional Buddy and their Start date (backdating is fine), then click Add onboardee.",
       "Tick a milestone when it's reached. It records today; change Reached on to the day it really happened.",
       "Click a milestone's name to rename it, or change its target days, for that person only. Add a note when something helped or got in the way.",
-      "Check weekly. A milestone is “at risk” once more than half its target time has passed, and “overdue” after the target.",
+      "Check weekly. A milestone is “due soon” in the last fifth of the days from the target before it to its own, and “overdue” after its target.",
       "Read the KPIs: each average shows once 3 people have reached that milestone.",
       "Under Milestone template, rename, retarget, add or remove (with Undo) the milestones new joiners start with, and set KPI to mark which one counts as the First PR or as Productive. Use the built-ins goes back to the six defaults.",
     ],

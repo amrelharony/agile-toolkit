@@ -51,6 +51,7 @@ import {
   STORAGE_KEY,
   TEMPLATES_KEY,
   markOf,
+  milestoneStatus,
   milestonesFrom,
   normalizeOnboardees,
   normalizeTemplates,
@@ -306,8 +307,63 @@ describe("KPIs and the ramp", () => {
     );
     const done = person("Cleo", 10, [{ completedAt: ago(1) }]);
     expect(onboardingVerdict([done], TODAY)).toBe("Cleo has reached every milestone.");
-    const risky = person("Dev", 6, [{ targetDays: 10 }]);
-    expect(onboardingVerdict([risky], TODAY)).toBe("No milestone is overdue; 1 is at risk.");
+    const soon = person("Dev", 9, [{ targetDays: 10 }]);
+    expect(onboardingVerdict([soon], TODAY)).toBe("Dev is on track; 1 milestone is due soon.");
+    // Overdue and due soon at once: both are counted, and nobody is called two things.
+    expect(onboardingVerdict([late, soon], TODAY)).toBe(
+      "Ana has 2 milestones overdue; Dev is on track; 1 more milestone is due soon."
+    );
+    // After a list of people "1 more" alone would read as a person.
+    const cas = person("Cas", 9, [{ targetDays: 10 }, { targetDays: 60 }]);
+    expect(onboardingVerdict([late, soon, cas], TODAY)).toBe(
+      "Ana has 2 milestones overdue; Dev and Cas are on track; 2 more milestones are due soon."
+    );
+    expect(onboardingVerdict([fine, soon], TODAY)).toBe(
+      "All 2 new joiners are on track; 1 milestone is due soon."
+    );
+  });
+
+  // Half of a target, counted from the start date, used to be "at risk".
+  it("calls nobody late or at risk who keeps the plan, and says due soon only near a target", () => {
+    /** Somebody with the built-in plan on day `day`, each milestone reached on `at` of its target. */
+    const keeping = (day: number, at: (target: number) => number) =>
+      person("Ana", day, [], {
+        milestones: milestonesFrom(BUILT_IN_TEMPLATES, () => crypto.randomUUID()).map((m) =>
+          at(m.targetDays) <= day ? { ...m, completedAt: reachedOn(day, at(m.targetDays)) } : m
+        ),
+      });
+    const days = (at: (target: number) => number) =>
+      Array.from({ length: 90 }, (_, i) => onboardingStats([keeping(i + 1, at)], TODAY));
+    const onPlan = days((t) => t);
+    expect(onPlan.filter((s) => s.overdue > 0)).toHaveLength(0);
+    // Days 13, 27 to 29, 55 to 59 and 85 to 89.
+    expect(onPlan.filter((s) => s.dueSoon > 0)).toHaveLength(14);
+    expect(days((t) => Math.round(t * 0.8)).filter((s) => s.dueSoon > 0)).toHaveLength(0);
+    expect(onboardingVerdict([keeping(31, (t) => t)], TODAY)).toBe("Ana is on track.");
+  });
+
+  it("counts a milestone's step from the target before it", () => {
+    const plan = [{ targetDays: 7 }, { targetDays: 7 }, { targetDays: 14 }];
+    const on = (day: number, m: Partial<Milestone> & { targetDays: number }) =>
+      milestoneStatus(day, m, plan);
+    expect([12, 13, 14, 15].map((d) => on(d, { targetDays: 14 }))).toEqual([
+      "on-track",
+      "due-soon",
+      "due-soon",
+      "overdue",
+    ]);
+    // The first step, and two milestones on one day, count from day 0.
+    expect([5, 6, 7, 8].map((d) => on(d, { targetDays: 7 }))).toEqual([
+      "on-track",
+      "due-soon",
+      "due-soon",
+      "overdue",
+    ]);
+    expect(on(60, { targetDays: 14, completedAt: TODAY })).toBe("done");
+    // No target, or a start that is still ahead: neither late nor soon.
+    for (const targetDays of [0, -3, Number.NaN]) expect(on(400, { targetDays })).toBe("on-track");
+    expect(on(-5, { targetDays: 7 })).toBe("on-track");
+    expect(milestoneStatus(1, { targetDays: 1 }, [])).toBe("due-soon");
   });
 
   it("labels a future start", () => {
@@ -325,7 +381,7 @@ describe("KPIs and the ramp", () => {
       finished: 0,
       upcoming: 1,
       overdue: 0,
-      atRisk: 0,
+      dueSoon: 0,
     });
     expect(onboardingStats([ana], TODAY).firstPr.n).toBe(0);
     expect(onboardingVerdict([ana], TODAY)).toBe("Ana starts later: no milestone is due yet.");

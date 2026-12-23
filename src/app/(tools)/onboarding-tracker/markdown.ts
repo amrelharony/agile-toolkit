@@ -21,7 +21,7 @@ const row = (cells: (string | number)[]) => `| ${cells.map(cell).join(" | ")} |`
 const STATUS_TEXT = {
   done: "done",
   overdue: "overdue",
-  "at-risk": "at risk",
+  "due-soon": "due soon",
   "on-track": "on track",
 } as const;
 
@@ -76,7 +76,7 @@ export function onboardingToMarkdown(people: readonly Onboardee[], today: string
   const lines = ["# Onboarding", "", `> ${oneLine(onboardingVerdict(people, today))}`, ""];
   lines.push(
     `- Active: ${stats.active}${activeAside(stats) ? ` (${activeAside(stats)})` : ""}`,
-    `- Overdue / at risk: ${stats.overdue} / ${stats.atRisk}`,
+    `- Overdue / due soon: ${stats.overdue} / ${stats.dueSoon}`,
     `- Time to first PR: ${markStatText(stats.firstPr)}`,
     `- Time to productivity: ${markStatText(stats.productive)}`,
     ""
@@ -110,7 +110,7 @@ export function onboardingToMarkdown(people: readonly Onboardee[], today: string
           m.targetDays,
           m.completedAt ?? NO_VALUE,
           daysToComplete(p, m) ?? NO_VALUE,
-          STATUS_TEXT[milestoneStatus(day ?? 0, m)],
+          STATUS_TEXT[milestoneStatus(day ?? 0, m, p.milestones)],
         ])
       ),
       ""

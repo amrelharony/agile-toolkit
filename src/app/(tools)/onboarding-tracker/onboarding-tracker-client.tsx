@@ -266,7 +266,7 @@ export function OnboardingTrackerClient() {
   const markdown = onboardingToMarkdown(onboardees, today);
 
   // The people as listed, and today: the prompt counts statuses and KPIs
-  // with the page's own definitions (overdue and at risk apart; no average
+  // with the page's own definitions (overdue and due soon apart; no average
   // below MIN_SAMPLE.average people).
   const promptConfig = useMemo(
     () => ({
@@ -367,32 +367,20 @@ export function OnboardingTrackerClient() {
         <StatCard
           variant="compact"
           icon={AlertTriangle}
-          label="Overdue / at-risk milestones"
-          value={`${stats.overdue} / ${stats.atRisk}`}
-          hint="past target / over half its time used"
-          tone={stats.overdue > 0 ? "danger" : stats.atRisk > 0 ? "warning" : "default"}
+          label="Overdue / due-soon milestones"
+          value={`${stats.overdue} / ${stats.dueSoon}`}
+          hint="past its target day / in the last fifth of its time"
+          tone={stats.overdue > 0 ? "danger" : "default"}
         />
       </KpiGrid>
 
       {onboardees.length > 0 && <p className="mb-4 text-sm font-medium text-text">{verdict}</p>}
 
-      {(stats.overdue > 0 || stats.atRisk > 0) && (
-        <CalloutAlert tone={stats.overdue > 0 ? "danger" : "warning"} className="mb-4">
-          {stats.overdue > 0 && (
-            <>
-              <strong>{stats.overdue}</strong>{" "}
-              {plural(stats.overdue, "milestone is", "milestones are")} overdue: past the target day
-              without completion.{" "}
-            </>
-          )}
-          {stats.atRisk > 0 && (
-            <>
-              <strong>{stats.atRisk}</strong>{" "}
-              {plural(stats.atRisk, "milestone is", "milestones are")} at risk: more than half the
-              target time has passed without completion.{" "}
-            </>
-          )}
-          Consider a check-in.
+      {/* Due soon is no reason for a check-in: it comes round for everyone on plan. */}
+      {stats.overdue > 0 && (
+        <CalloutAlert tone="danger" className="mb-4">
+          <strong>{stats.overdue}</strong> {plural(stats.overdue, "milestone is", "milestones are")}{" "}
+          overdue: past the target day without completion. Consider a check-in.
         </CalloutAlert>
       )}
 
