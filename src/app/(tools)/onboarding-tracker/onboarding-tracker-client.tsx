@@ -30,7 +30,13 @@ import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { buildExample } from "./example";
-import { activeAside, markStatText, onboardingToMarkdown, rampText } from "./markdown";
+import {
+  activeAside,
+  markStatText,
+  onboardingToMarkdown,
+  rampText,
+  stillWaitingText,
+} from "./markdown";
 import {
   STORAGE_KEY,
   TEMPLATES_KEY,
@@ -69,12 +75,16 @@ function plural(n: number, one: string, many: string): string {
 
 /** An average KPI's value: the mean once MIN_SAMPLE.average people reached it. */
 const avgValue = (s: MarkStat) => (s.avg !== null ? `${s.avg.toFixed(1)}d` : "—");
-const avgHint = (s: MarkStat) =>
-  s.avg !== null
-    ? `${s.n} people`
-    : s.n === 0
-      ? "no one yet"
-      : `${s.n} of ${MIN_SAMPLE.average} needed`;
+/** How many it is from, and who is still waiting: they aren't in the mean. */
+const avgHint = (s: MarkStat) => {
+  const from =
+    s.avg !== null
+      ? `${s.n} people`
+      : s.n === 0
+        ? "no one yet"
+        : `${s.n} of ${MIN_SAMPLE.average} needed`;
+  return [from, stillWaitingText(s)].filter(Boolean).join("; ");
+};
 
 /**
  * Onboarding Speed Tracker: each new joiner's milestones from an editable

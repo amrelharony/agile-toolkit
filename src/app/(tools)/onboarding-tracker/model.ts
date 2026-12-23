@@ -298,13 +298,22 @@ export function daysToComplete(
   return d === null ? null : Math.max(0, d);
 }
 
-/** A KPI over people: how many reached it, and the mean once MIN_SAMPLE.average did. */
+/**
+ * A KPI over people: how many reached it, and the mean once
+ * MIN_SAMPLE.average did. The mean is of those who got there, so it is at its
+ * best while slow starters are still on their way: it never goes without how
+ * many are still waiting, and for how long.
+ */
 export interface MarkStat {
   n: number;
   /** Mean days, from MIN_SAMPLE.average people; null below. */
   avg: number | null;
   /** Each person's days, in people order. */
   values: { name: string; days: number }[];
+  /** People who have started, with the milestone on their plan and not reached. */
+  waiting: number;
+  /** The most days any of them has been waiting since their start; null with nobody. */
+  longestWait: number | null;
 }
 
 export interface OnboardingStats {
@@ -319,21 +328,28 @@ export interface OnboardingStats {
   productive: MarkStat;
 }
 
-function markStat(people: readonly Onboardee[], mark: MilestoneMark): MarkStat {
+function markStat(people: readonly Onboardee[], mark: MilestoneMark, today: string): MarkStat {
   const values: { name: string; days: number }[] = [];
+  const waits: number[] = [];
   for (const p of people) {
     // The earliest reached milestone with the mark, if a person has two.
-    const days = p.milestones
-      .filter((m) => markOf(m) === mark)
-      .map((m) => daysToComplete(p, m))
-      .filter((d): d is number => d !== null);
+    const marked = p.milestones.filter((m) => markOf(m) === mark);
+    const days = marked.map((m) => daysToComplete(p, m)).filter((d): d is number => d !== null);
+    const since = dayOf(p, today);
     if (days.length > 0) values.push({ name: p.name, days: Math.min(...days) });
+    else if (marked.some((m) => !m.completedAt) && since !== null && since >= 0) waits.push(since);
   }
   const avg =
     values.length >= MIN_SAMPLE.average
       ? values.reduce((s, v) => s + v.days, 0) / values.length
       : null;
-  return { n: values.length, avg, values };
+  return {
+    n: values.length,
+    avg,
+    values,
+    waiting: waits.length,
+    longestWait: waits.length > 0 ? Math.max(...waits) : null,
+  };
 }
 
 export function onboardingStats(people: readonly Onboardee[], today: string): OnboardingStats {
@@ -358,8 +374,8 @@ export function onboardingStats(people: readonly Onboardee[], today: string): On
     upcoming: people.length - started.length,
     overdue,
     dueSoon,
-    firstPr: markStat(started, "first-pr"),
-    productive: markStat(started, "productive"),
+    firstPr: markStat(started, "first-pr", today),
+    productive: markStat(started, "productive", today),
   };
 }
 

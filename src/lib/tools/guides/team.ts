@@ -213,7 +213,7 @@ export const GUIDES: ToolGuide[] = [
       "Tick a milestone when it's reached. It records today; change Reached on to the day it really happened.",
       "Click a milestone's name to rename it, or change its target days, for that person only. Add a note when something helped or got in the way.",
       "Check weekly. A milestone is “due soon” in the last fifth of the days from the target before it to its own, and “overdue” after its target.",
-      "Read the KPIs: each average shows once 3 people have reached that milestone.",
+      "Read the KPIs: each average shows once 3 people have reached that milestone. It leaves out anyone still waiting for it, so it says how many there are and how long the longest has waited.",
       "Under Milestone template, rename, retarget, add or remove (with Undo) the milestones new joiners start with, and set KPI to mark which one counts as the First PR or as Productive. Use the built-ins goes back to the six defaults.",
     ],
     scales: [

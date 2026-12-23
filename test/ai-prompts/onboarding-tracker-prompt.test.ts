@@ -72,7 +72,10 @@ describe("generateOnboardingTrackerPrompts", () => {
     const two = [BEN, CLEO];
     const [few] = generateOnboardingTrackerPrompts({ onboardees: two, today: TODAY });
     expect(few.prompt).toContain("Time to first PR: not enough data (2 of 3 people).");
-    expect(few.prompt).toContain("Time to productivity: no one yet.");
+    // Neither is productive yet: the prompt says so, and how long it has been.
+    expect(few.prompt).toContain(
+      "Time to productivity: no one yet; 2 are still waiting, the longest 60 days so far."
+    );
 
     const dan = joiner("Dan", "2026-09-06", {
       "first-commit": "2026-09-07",
