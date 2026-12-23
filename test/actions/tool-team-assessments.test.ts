@@ -254,6 +254,16 @@ describe("tool.team_assessments.get_instrument", () => {
     expect(out.scoring).toMatch(/first one under 3.5/);
   });
 
+  const scoring = async (instrument: string) =>
+    (await run<{ scoring: string }>("get_instrument", { instrument })).scoring;
+
+  it("says that one sign of harm is enough for the top levels, as log_conflict_view reads it", async () => {
+    // It said "the highest one whose signals score 2 or more" alone.
+    const harm = "one signal of removing or harming someone";
+    expect(await scoring("conflict-level")).toContain(harm);
+    expect(registry.get("tool.team_assessments.list_state")!.description).toContain(harm);
+  });
+
   it("says a sensitive check is counted from paper only, as log_round does", async () => {
     const sensitive = await run<{ sensitive: boolean }>("get_instrument", {
       instrument: "five-layers",

@@ -161,7 +161,7 @@ export function signalBands(s: VoteScale, present: Move): AssessmentBand[] {
       min,
       max: 2,
       label: "Not clear",
-      meaning: "These signals are rare or absent.",
+      meaning: "On average, these signals show less than now and then.",
     },
     {
       min: 2,

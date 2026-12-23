@@ -7,7 +7,8 @@
  * the Culture check leans to a band; the Manifesto check names its lowest
  * statement; the stakeholders' Zombie Scrum set names its weakest area
  * "from outside"; Levels of conflict names the highest level whose signals
- * show; the rest name their lowest dimension. Scores print as the
+ * show, or the one signal of harm that reaches it; the rest name their
+ * lowest dimension. Scores print as the
  * engine's views print them ("3.25 of 5"), and ties fall to dimension
  * order.
  *
@@ -19,7 +20,7 @@ import type { DimensionScore, RoundScore } from "@/lib/assessments/score";
 import { ASSESSMENT_NOTHING_TO_READ } from "@/lib/assessments/summary";
 import type { AssessmentInstrument } from "@/lib/assessments/types";
 import { FLUENT_LABEL } from "@/lib/assessments/instruments/team-common";
-import { conflictLevel } from "./conflict";
+import { conflictLevel, conflictWarning, inSentence } from "./conflict";
 
 /** Said beside the Culture check's verdict, always. */
 export const CULTURE_BANDS_NOTE = "The bands are a rough guide of ours, not a published cut-off.";
@@ -29,7 +30,7 @@ export interface Verdict {
   text: string;
   /** The dimension the sentence is about, or null when it names none (or several). */
   dimensionId: string | null;
-  /** Said under the sentence (the Culture check's bands note). */
+  /** Said under the sentence (the Culture check's bands note, a conflict's warning signal). */
   note?: string;
 }
 
@@ -161,9 +162,16 @@ export function verdictLine(inst: AssessmentInstrument, score: RoundScore): Verd
     }
     case "conflict-level": {
       const level = conflictLevel(inst, score);
-      return level
-        ? { text: `Signals reach level ${level.n}: ${level.name}.`, dimensionId: level.id }
-        : { text: "No level shows clear signals.", dimensionId: null };
+      const warning = conflictWarning(inst, score);
+      return {
+        text: level
+          ? level.signal
+            ? `One level ${level.n} signal shows often: ${inSentence(level.signal)}`
+            : `Signals reach level ${level.n}: ${level.name}.`
+          : "No level shows clear signals.",
+        dimensionId: level?.id ?? null,
+        ...(warning ? { note: warning } : {}),
+      };
     }
     case "manifesto": {
       // The lowest statement that shows, ties to the first in dimension order.
