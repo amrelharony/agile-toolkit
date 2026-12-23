@@ -142,7 +142,7 @@ export const GUIDES: ToolGuide[] = [
       "Runs made with your own provider key anywhere in the toolkit are added automatically as “BYOK: …” rows. Delete any you don't want counted. A run on a model without a price in the table is shown as cost unknown and left out of the totals until you type what those runs cost on the note and press Set their cost.",
       "Check Projected next 30d: your average day over the last 30 days, times 30. A new log, or one with hardly any spend in the 30 days before, counts from the day its use began. It turns red, with a warning, when it's over budget.",
       "Read the line under it, which sets the last 7 days beside what your budget allows per day: a jump shows there first. It needs spend on at least 4 of those days, and cents beside an invoice don't count.",
-      "Each week, use Daily spend (with its daily budget line) and By feature to find the biggest spenders.",
+      "Each week, use Daily spend (with its daily budget line) and By feature to find the biggest spenders. By feature covers the last 30 days, as the budget does; All time adds older spend.",
     ],
     tips: [
       "Log on a steady rhythm, e.g. daily per feature. Days with no entries pull the projection down.",

@@ -131,6 +131,28 @@ export function firstDayCounted(
   return isoFromDayNumber(days[tests < DAILY_MIN_DAYS ? tests : 0].day);
 }
 
+export interface Projection {
+  /** What the last 30 days cost. */
+  spentUsd: number;
+  /** The days up to today that the average is over; 0 without a known cost. */
+  daysCounted: number;
+  /** The average day times 30: the page's "Projected next 30d". */
+  projectedUsd: number;
+}
+
+export function projectSpend(
+  rows: readonly TokenSpend[],
+  today: string = todayLocalISO()
+): Projection {
+  const spentUsd = costOf(rowsInWindow(rows, WINDOW_DAYS, today));
+  const first = firstDayCounted(rows, today);
+  if (first === null) return { spentUsd, daysCounted: 0, projectedUsd: spentUsd };
+  const daysCounted = isoDayNumber(today)! - isoDayNumber(first)! + 1;
+  // Only what those days cost: a pilot before them is spent, but isn't their rate.
+  const counted = costOf(rowsInWindow(rows, daysCounted, today));
+  return { spentUsd, daysCounted, projectedUsd: (counted / daysCounted) * WINDOW_DAYS };
+}
+
 /**
  * What the last 7 days cost per day, or null when that isn't a rate: the days
  * the projection counts start among them, so it already is about them, or fewer

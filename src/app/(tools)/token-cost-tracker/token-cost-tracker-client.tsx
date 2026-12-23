@@ -11,16 +11,19 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { TokenSpend, Workspace } from "@/lib/stores/workspace-types";
 import { generateTokenCostPrompts } from "@/lib/ai-prompts/token-cost-tracker";
 import { addSpendNotes } from "@/lib/ai-prompts/token-cost-notes";
 import { isCostUnknown, runsText } from "@/lib/token-cost/spend";
 import {
-  firstDayCounted,
   isOverBudget,
+  projectSpend,
   recentDailySpend,
   recentSpendText,
+  rowsInWindow,
+  WINDOW_DAYS,
 } from "@/lib/token-cost/window";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { TOKEN_COST_ACTIONS } from "@/lib/history/event-actions";
@@ -292,24 +295,34 @@ export function TokenCostTrackerClient() {
     return Object.values(byDay).sort((a, b) => a.date.localeCompare(b.date));
   }, [list]);
 
+  // By feature covers the days the budget and the projection cover: added up
+  // over all time, a feature that was switched off long ago can lead the list
+  // while the one that breaks the budget sits below it.
+  const [featureSpan, setFeatureSpan] = useState<"window" | "all">("window");
+  const windowRows = useMemo(() => rowsInWindow(list, WINDOW_DAYS), [list]);
+  const hasOlder = list.length > windowRows.length;
+  const allTime = hasOlder && featureSpan === "all";
+  const featureRows = allTime ? list : windowRows;
   const featureBreakdown = useMemo(() => {
     const m: Record<string, number> = {};
-    for (const x of list) {
-      if (!isCostUnknown(x)) m[x.feature] = (m[x.feature] ?? 0) + x.costUsd;
+    for (const x of featureRows) {
+      if (!isCostUnknown(x) && Number.isFinite(x.costUsd)) {
+        m[x.feature] = (m[x.feature] ?? 0) + x.costUsd;
+      }
     }
     return Object.entries(m)
       .map(([feature, cost]) => ({ feature, cost }))
       .sort((a, b) => b.cost - a.cost);
-  }, [list]);
+  }, [featureRows]);
 
   // Runs whose cost isn't known: counted beside the amounts, not in them.
   const unknownByFeature = useMemo(() => {
     const m = new Map<string, number>();
-    for (const x of list) {
+    for (const x of featureRows) {
       if (isCostUnknown(x)) m.set(x.feature, (m.get(x.feature) ?? 0) + 1);
     }
     return Array.from(m, ([feature, runs]) => ({ feature, runs })).sort((a, b) => b.runs - a.runs);
-  }, [list]);
+  }, [featureRows]);
 
   // Guard against NaN in totals: a corrupted persisted entry with non-finite
   // costUsd would otherwise poison every downstream KPI and the budget badge.
@@ -334,69 +347,11 @@ export function TokenCostTrackerClient() {
       .filter((x) => x.date >= cutoff && x.date <= today)
       .reduce((s, x) => s + (Number.isFinite(x.costUsd) ? x.costUsd : 0), 0);
   }, [list]);
-  // BUG-T9-token-cost-tracker-5: scale `projected` to a full 30-day
-  // window. The prior `projected = last30Spend` reported raw observed
-  // spend, so a user tracking for only 5 days at $50/day saw projected
-  // = $250 — comfortably under a $1000 monthly budget — even though
-  // the actual annualised burn would be ~$1500. Compute days-observed
-  // from the earliest entry in the window (capped at 30), and
-  // extrapolate per-day-rate × 30. `daysObserved` goes out with it so the
-  // KPI can say what the projection rests on (audit E07 / T090: one day of
-  // spend times 30 looked like a month's evidence).
-  const { projected, daysObserved } = useMemo((): {
-    projected: number;
-    daysObserved: number | null;
-  } => {
-    if (last30Spend === 0) return { projected: 0, daysObserved: null };
-    // BUG-RD3-token-cost-tracker-3a: use the SAME local-day string
-    // filter as `last30Spend` above. The prior code switched to
-    // `Date.parse(x.date)` UTC milliseconds vs `cutoffDate.getTime()`
-    // (a local-now-minus-30d ms), so the two filters disagreed near
-    // the boundary — `dates.length===0` could be true while
-    // `last30Spend>0`, silently returning the un-annualised fallback
-    // and under-reporting projected burn.
-    // BUG-RD3-token-cost-tracker-3b: replace `Math.min(...dates)` with
-    // a reduce. Spreading a large array hits the V8 arg-count cap and
-    // throws `RangeError`, killing the projection memo (and the whole
-    // page) once the user accumulates a few thousand auto-logged rows.
-    const today = todayLocalISO();
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - 29);
-    const cutoff = todayLocalISO(cutoffDate);
-    // A run of unknown cost is left out of the days as well: one, three weeks
-    // back, would spread three days of real spend over 21.
-    const dateStrings = list
-      .filter((x) => Number.isFinite(x.costUsd) && x.date >= cutoff && x.date <= today)
-      .filter((x) => !isCostUnknown(x))
-      .map((x) => x.date);
-    if (dateStrings.length === 0) return { projected: last30Spend, daysObserved: null };
-    const earliestStr = dateStrings.reduce((min, d) => (d < min ? d : min), dateStrings[0]);
-    // Parse the earliest local date string as a local Date (not UTC), then
-    // compare against local "today" so the day-count is in the user's wall
-    // clock. A log in use before the window counts all of its 30 days, and
-    // daily use that began again counts from that day (firstDayCounted): from
-    // the first entry inside it, one $600 invoice a month was projected at
-    // $6,000.
-    const from = firstDayCounted(list, today) ?? earliestStr;
-    const [ey, em, ed] = from.split("-").map(Number);
-    const earliestMs = new Date(ey, em - 1, ed).getTime();
-    // `earliestMs` is local MIDNIGHT of the earliest entry, so the elapsed
-    // span is already a partial day. `Math.ceil` rounded that partial up to 1
-    // and the `+ 1` then added a second day, overstating days-observed by one
-    // at every moment except exactly midnight — which HALVES the projection on
-    // day one. A user who logs $50 today against a $1000 budget should project
-    // $1500 and trip the over-budget banner; instead they saw $750 and no
-    // warning. Inclusive day count is `floor(elapsed) + 1`.
-    const daysObserved = Math.min(
-      30,
-      Math.max(1, Math.floor((Date.now() - earliestMs) / (1000 * 60 * 60 * 24)) + 1)
-    );
-    // Only what the counted days cost: a pilot before them isn't part of it.
-    const counted = list
-      .filter((x) => Number.isFinite(x.costUsd) && x.date >= from && x.date <= today)
-      .reduce((s, x) => s + x.costUsd, 0);
-    return { projected: (counted / daysObserved) * 30, daysObserved };
-  }, [last30Spend, list]);
+  // The average day times 30, so five days at $50 are $1,500 a month and not
+  // $250. The agent and the AI prompt take it from the same function. The KPI
+  // says how many days it rests on (audit E07 / T090: one day of spend times 30
+  // looked like a month's evidence).
+  const { projectedUsd: projected, daysCounted } = useMemo(() => projectSpend(list), [list]);
   const overBudget = isOverBudget(projected, cfg.monthlyBudgetUsd);
   // The projection averages 30 days, so it trails behind a jump. What last
   // week cost is stated beside it as a fact, not as a second forecast.
@@ -429,7 +384,8 @@ export function TokenCostTrackerClient() {
           { items: list, monthlyBudgetUsd: cfg.monthlyBudgetUsd },
           workspace
         ),
-        list
+        list,
+        cfg.monthlyBudgetUsd
       ),
     }),
     [list, cfg.monthlyBudgetUsd, workspace]
@@ -468,8 +424,8 @@ export function TokenCostTrackerClient() {
             label="Projected next 30d"
             value={formatSignedCostUsd(projected)}
             note={
-              daysObserved !== null
-                ? `based on ${daysObserved} ${daysObserved === 1 ? "day" : "days"}`
+              projected !== 0
+                ? `based on ${daysCounted} ${daysCounted === 1 ? "day" : "days"}`
                 : undefined
             }
             tone={overBudget ? "danger" : "default"}
@@ -490,7 +446,7 @@ export function TokenCostTrackerClient() {
         )}
 
         <UnknownCostNote
-          rows={list}
+          rows={windowRows}
           onSet={(runs, costUsd) => log(TOKEN_COST_ACTIONS.COST_SET, { runs, costUsd })}
         />
 
@@ -607,8 +563,29 @@ export function TokenCostTrackerClient() {
           </SectionCard>
         )}
 
-        {(featureBreakdown.length > 0 || unknownByFeature.length > 0) && (
-          <SectionCard title="By feature" icon={CircleDollarSign}>
+        {list.length > 0 && (
+          <SectionCard
+            title={allTime ? "By feature, all time" : `By feature, last ${WINDOW_DAYS} days`}
+            icon={CircleDollarSign}
+          >
+            {hasOlder && (
+              <ToggleGroup
+                label="Period for By feature"
+                size="sm"
+                className="mb-3"
+                options={[
+                  { value: "window", label: `Last ${WINDOW_DAYS} days` },
+                  { value: "all", label: "All time" },
+                ]}
+                value={featureSpan}
+                onValueChange={setFeatureSpan}
+              />
+            )}
+            {featureRows.length === 0 && (
+              <p className="text-sm text-sub">
+                No spend was logged in the last {WINDOW_DAYS} days. All time shows the rest.
+              </p>
+            )}
             <ul className="space-y-1 text-sm">
               {featureBreakdown.map((f) => (
                 <li key={f.feature} className="flex justify-between">

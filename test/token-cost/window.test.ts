@@ -9,6 +9,7 @@ import type { TokenSpend } from "@/lib/stores/workspace-types";
 import {
   firstDayCounted,
   isOverBudget,
+  projectSpend,
   recentDailySpend,
   recentSpendText,
   rowsInWindow,
@@ -214,6 +215,52 @@ describe("the first day the projection counts", () => {
   it("isn't moved by a broken date or a broken cost", () => {
     expect(firstDayCounted([row(3, 5), row(0, 5, { date: "" })], TODAY)).toBe(ago(3));
     expect(firstDayCounted([row(3, 5), row(9, NaN)], TODAY)).toBe(ago(3));
+  });
+});
+
+describe("the projection", () => {
+  it("is the average day of the days counted, times 30", () => {
+    expect(projectSpend([row(2, 600), row(32, 600)], TODAY)).toEqual({
+      spentUsd: 600,
+      daysCounted: 30,
+      projectedUsd: 600,
+    });
+    expect(projectSpend(days(0, 4, 50), TODAY)).toEqual({
+      spentUsd: 250,
+      daysCounted: 5,
+      projectedUsd: 1500,
+    });
+    expect(projectSpend([row(0, 50)], TODAY)).toMatchObject({ daysCounted: 1, projectedUsd: 1500 });
+  });
+
+  it("isn't spread over the month by one tiny old entry", () => {
+    expect(projectSpend([...days(0, 2, 50), row(45, 0.002)], TODAY)).toEqual({
+      spentUsd: 150,
+      daysCounted: 3,
+      projectedUsd: 1500,
+    });
+  });
+
+  it("leaves out what was spent before the days it counts", () => {
+    // $5 a day for five days, 18 days of nothing, and $50 a day for three.
+    expect(projectSpend([...days(0, 2, 50), ...days(21, 25, 5)], TODAY)).toEqual({
+      spentUsd: 175,
+      daysCounted: 3,
+      projectedUsd: 1500,
+    });
+    // A refund of an earlier bill, and the same three days.
+    expect(projectSpend([...days(0, 2, 50), row(20, -150)], TODAY)).toEqual({
+      spentUsd: 0,
+      daysCounted: 3,
+      projectedUsd: 1500,
+    });
+  });
+
+  it("is nothing without a known cost in those days", () => {
+    const none = { spentUsd: 0, daysCounted: 0, projectedUsd: 0 };
+    expect(projectSpend([], TODAY)).toEqual(none);
+    expect(projectSpend([row(45, 900), row(-2, 5)], TODAY)).toEqual(none);
+    expect(projectSpend([row(3, 0, { costUnknown: true })], TODAY)).toEqual(none);
   });
 });
 

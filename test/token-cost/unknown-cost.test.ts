@@ -3,7 +3,7 @@
  * put into words, and what the agent and the AI prompt are told about them.
  */
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import "@/lib/actions/tools/token-cost-tracker";
 import { addSpendNotes } from "@/lib/ai-prompts/token-cost-notes";
@@ -160,6 +160,15 @@ describe("the sentence", () => {
       "Cost unknown for 16 runs: 10 on a, 3 on b and 3 on 2 other models."
     );
   });
+
+  it("says when, right behind the runs", () => {
+    const text = (rows: TokenSpend[]) =>
+      unknownCostText(unknownCosts(rows)!, undefined, " in the last 30 days");
+    expect(text(many(2, "a"))).toBe("Cost unknown for 2 runs on a in the last 30 days.");
+    expect(text([...many(2, "a"), row({ model: "b" })])).toBe(
+      "Cost unknown for 3 runs in the last 30 days: 2 on a and 1 on b."
+    );
+  });
 });
 
 describe("what the agent is told", () => {
@@ -192,20 +201,32 @@ describe("what the agent is told", () => {
 
 describe("what the AI prompt is told", () => {
   const prompts = (items: TokenSpend[]) =>
-    addSpendNotes(generateTokenCostPrompts({ items, monthlyBudgetUsd: 50 }), items);
+    addSpendNotes(generateTokenCostPrompts({ items, monthlyBudgetUsd: 50 }), items, 50);
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 23, 12));
+  });
+  afterEach(() => vi.useRealTimers());
 
   it("puts the runs without a cost above the questions", () => {
     const [p] = prompts(many(1_200, "my-model"));
-    expect(p.prompt).toContain("Cost unknown for 1,200 runs on my-model.");
+    expect(p.prompt).toContain("Cost unknown for 1,200 runs on my-model in the last 30 days.");
     expect(p.prompt).toContain("they weren't free");
     expect(p.prompt.indexOf("Cost unknown")).toBeLessThan(p.prompt.indexOf("## Questions"));
   });
 
-  it("is unchanged when every cost is known, and empty when nothing is logged", () => {
-    const known = [row({ costUsd: 1 })];
-    expect(prompts(known)).toEqual(
-      generateTokenCostPrompts({ items: known, monthlyBudgetUsd: 50 })
+  it("says which of them are older, because its totals cover all time", () => {
+    const may = Array.from({ length: 6 }, () => row({ date: "2026-05-04" }));
+    expect(prompts(may)[0].prompt).toContain(
+      "Cost unknown for 6 runs on my-model, not in the last 30 days."
     );
+    expect(prompts([...may, ...many(2, "my-model")])[0].prompt).toContain(
+      "Cost unknown for 8 runs on my-model, 2 of them in the last 30 days."
+    );
+  });
+
+  it("says nothing about them when every cost is known, and is empty when nothing is logged", () => {
+    expect(prompts([row({ costUsd: 1 })])[0].prompt).not.toContain("Known Cost");
     expect(prompts([])).toEqual([]);
   });
 });

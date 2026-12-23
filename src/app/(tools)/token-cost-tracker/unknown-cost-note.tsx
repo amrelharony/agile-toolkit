@@ -14,6 +14,7 @@ import {
   unknownCosts,
   unknownCostText,
 } from "@/lib/token-cost/spend";
+import { WINDOW_DAYS } from "@/lib/token-cost/window";
 import { undoable } from "@/lib/utils/undoable";
 
 /** The table's amount as somebody would type it: in cents, or in three digits under a dollar. */
@@ -34,7 +35,7 @@ function hint(inTable: boolean, one: boolean): string {
 /**
  * Says which runs have no known cost, and takes it: one amount for all of them,
  * filled in when the price table has their model by now. From then on they
- * count like any other row.
+ * count like any other row. `rows` are those of the days the budget covers.
  */
 export function UnknownCostNote({
   rows,
@@ -106,8 +107,8 @@ export function UnknownCostNote({
     >
       {done && <p className="mb-2">{done}</p>}
       <p>
-        {unknownCostText(unknown)} The totals, the chart and the projection leave{" "}
-        {unknown.runs === 1 ? "it" : "them"} out.
+        {unknownCostText(unknown, undefined, ` in the last ${WINDOW_DAYS} days`)} The totals, the
+        chart and the projection leave {unknown.runs === 1 ? "it" : "them"} out.
       </p>
       <form noValidate onSubmit={save} className="mt-3">
         <label htmlFor={`${id}-cost`} className="text-xs">

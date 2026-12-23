@@ -55,10 +55,6 @@ const row = (id: string, p: Partial<TokenSpend> = {}): TokenSpend => ({
   costUsd: 0,
   ...p,
 });
-const card = (title: string) => {
-  const heading = screen.getByText(title);
-  return heading.closest("section, [class*='card'], .rounded-lg, .rounded-xl") as HTMLElement;
-};
 const show = (rows: TokenSpend[]) => {
   useWorkspaceStore.setState({ tokenSpend: rows });
   return render(<TokenCostTrackerClient />);
@@ -76,7 +72,7 @@ describe("Token-Cost Tracker: runs without a known cost", () => {
     show(rows);
     expect(
       screen.getByText(
-        "Cost unknown for 1,200 runs on claude-opus-5-6. The totals, the chart and the projection leave them out."
+        "Cost unknown for 1,200 runs on claude-opus-5-6 in the last 30 days. The totals, the chart and the projection leave them out."
       )
     ).toBeInTheDocument();
     expect(screen.getByText("1,200 runs, cost unknown")).toBeInTheDocument();
@@ -86,7 +82,9 @@ describe("Token-Cost Tracker: runs without a known cost", () => {
     // Saved rows are read differently, not rewritten.
     expect(useWorkspaceStore.getState().tokenSpend).toEqual(rows);
     expect(seen.csv.rows[0].slice(-1)).toEqual(["unknown"]);
-    expect(seen.prompts[0].prompt).toContain("Cost unknown for 1,200 runs on claude-opus-5-6.");
+    expect(seen.prompts[0].prompt).toContain(
+      "Cost unknown for 1,200 runs on claude-opus-5-6 in the last 30 days."
+    );
   }, 15_000);
 
   it("keeps known amounts apart from them", () => {
@@ -95,9 +93,11 @@ describe("Token-Cost Tracker: runs without a known cost", () => {
       row("b", { model: "my-model", costUnknown: true }),
       row("c", { model: "glm-4.5-flash" }),
     ]);
-    expect(screen.getByText(/^Cost unknown for 1 run on my-model\./)).toBeInTheDocument();
-    const list = within(card("By feature"));
-    expect(list.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+    expect(
+      screen.getByText(/^Cost unknown for 1 run on my-model in the last 30 days\./)
+    ).toBeInTheDocument();
+    // By feature is the page's only list.
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       "Chat$12.00",
       expect.stringMatching(/^BYOK: LLM Eval Tracker\$0(\.00)?$/), // the free model's run
       "BYOK: LLM Eval Tracker1 run, cost unknown",
@@ -207,6 +207,26 @@ describe("Token-Cost Tracker: setting what those runs cost", () => {
     ]);
   });
 
+  it("covers the days the projection covers, and leaves older runs alone", () => {
+    const may = Array.from({ length: 6 }, (_, i) =>
+      row(`may${i}`, { model: "my-old-model", date: "2026-05-04" })
+    );
+    // The first day of the 30, and the last one before them.
+    const first = row("first", { model: "my-model", date: "2026-11-24" });
+    const before = row("before", { model: "my-model", date: "2026-11-23" });
+    show(may);
+    expect(screen.queryByText(/Cost unknown/)).toBeNull();
+    act(() => useWorkspaceStore.setState({ tokenSpend: [...may, before, first] }));
+    expect(
+      screen.getByText(/^Cost unknown for 1 run on my-model in the last 30 days\./)
+    ).toBeInTheDocument();
+    fireEvent.change(field(), { target: { value: "9" } });
+    save("Set its cost");
+    expect(rows().slice(0, 7)).toEqual([...may, before]);
+    expect(rows()[7].costUsd).toBe(9);
+    expect(tile("Last 30d")).toBe("$9.00");
+  });
+
   it("puts a changed amount in place of the table's", () => {
     show([row("a"), row("b", { inputTokens: 16_000, outputTokens: 2_000 })]);
     expect(field().value).toBe("0.156"); // 0.052 + 0.104
@@ -235,7 +255,7 @@ describe("Token-Cost Tracker: setting what those runs cost", () => {
   it("settles free runs with a 0", () => {
     show([row("a", { model: "my-own-server" })]);
     expect(
-      screen.getByText(/^Cost unknown for 1 run on my-own-server\. .* leave it out\.$/)
+      screen.getByText(/^Cost unknown for 1 run on my-own-server in .* leave it out\.$/)
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Cost in USD of this run")).toBe(field());
     expect(field()).toHaveAccessibleDescription(
@@ -258,7 +278,7 @@ describe("Token-Cost Tracker: setting what those runs cost", () => {
     save();
     const note = screen.getByText("The cost of 3 runs is set: $0.156.");
     expect(note.parentElement).toHaveFocus();
-    expect(note.parentElement).toHaveTextContent("Cost unknown for 2 runs on my-model.");
+    expect(note.parentElement).toHaveTextContent("Cost unknown for 2 runs on my-model in the");
     // Not the amount of the runs before.
     expect(field()).toHaveAccessibleName("Cost in USD of these 2 runs");
     expect(field().value).toBe("");

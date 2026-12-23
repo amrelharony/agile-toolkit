@@ -16,7 +16,8 @@
  *
  *   1. list_state                — totals + byFeature/byModel rollups in one
  *                                  round-trip ("what are we spending and
- *                                  where?").
+ *                                  where?"), for all time and for the last
+ *                                  30 days.
  *   2. compute_monthly_projection — pure: linear month-end forecast from
  *                                  spend-so-far + days-elapsed, optionally
  *                                  vs a budget. No persistence — lets the
@@ -36,7 +37,15 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
 import { isCostUnknown } from "@/lib/token-cost/spend";
-import { isOverBudget } from "@/lib/token-cost/window";
+import {
+  isOverBudget,
+  projectSpend,
+  recentDailySpend,
+  rowsInWindow,
+  WINDOW_DAYS,
+  windowStart,
+} from "@/lib/token-cost/window";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 const KIND_TOKEN_SPEND = "workspace:tokenSpend";
 
@@ -100,6 +109,28 @@ function summarize(items: TokenSpend[]) {
   };
 }
 
+/**
+ * The state for an agent: all time, and the last 30 days with the page's own
+ * projection. The monthly budget isn't here: it lives in the page's settings
+ * in the browser, not in the workspace.
+ */
+function spendState(items: TokenSpend[]) {
+  const today = todayLocalISO();
+  const { daysCounted, projectedUsd } = projectSpend(items, today);
+  const recent = recentDailySpend(items, today);
+  return {
+    ...summarize(items),
+    last30Days: {
+      from: windowStart(WINDOW_DAYS, today),
+      to: today,
+      daysCounted,
+      projectedNext30DaysUsd: round4(projectedUsd),
+      last7DaysPerDayUsd: recent === null ? null : round4(recent),
+      ...summarize(rowsInWindow(items, WINDOW_DAYS, today)),
+    },
+  };
+}
+
 // ──────── tool.token_cost_tracker.list_state ────────
 registry.register({
   id: "tool.token_cost_tracker.list_state",
@@ -107,12 +138,12 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise token spend. Returns {totalEntries, totalCostUsd, unknownCostEntries, totalInputTokens, totalOutputTokens, byFeature: {name, costUsd, inputTokens, outputTokens, entries, unknownCostEntries}[], byModel: same[]}. byFeature/byModel are sorted by cost descending. unknownCostEntries counts runs whose cost isn't known; costUsd leaves them out, so say how many there are and never call them free.",
+    "Summarise token spend, over all time and for the last 30 days, which is what a monthly budget covers. Returns {totalEntries, totalCostUsd, unknownCostEntries, totalInputTokens, totalOutputTokens, byFeature: {name, costUsd, inputTokens, outputTokens, entries, unknownCostEntries}[], byModel: same[], last30Days: {from, to, daysCounted, projectedNext30DaysUsd, last7DaysPerDayUsd, and the same totals for those days}}. projectedNext30DaysUsd averages only the last daysCounted days, from the day the present use began, so don't work it out from totalCostUsd. byFeature/byModel are sorted by cost descending. unknownCostEntries counts runs whose cost isn't known; costUsd leaves them out, so say how many there are and never call them free. last7DaysPerDayUsd is null when a week makes no daily rate. The budget is only on the page: ask for it and compare it with projectedNext30DaysUsd.",
   paramsSchema: z.object({}),
-  handler: async () => summarize(ws().tokenSpend ?? []),
+  handler: async () => spendState(ws().tokenSpend ?? []),
   mcpHandler: async (_params, ctx) => {
     const items = await serverListEntities<TokenSpend>(ctx.userId, KIND_TOKEN_SPEND);
-    return summarize(items);
+    return spendState(items);
   },
 });
 
@@ -127,7 +158,7 @@ registry.register({
   name: "compute_monthly_projection",
   category: "read",
   description:
-    "Linear month-end cost projection from spend-so-far. Given spentUsd over daysElapsed, returns {dailyRateUsd, projectedMonthEndUsd}. When monthlyBudgetUsd is supplied, also returns {pctOfBudget (0..1+), overBudget}. daysInMonth defaults to 30. Pure — no persistence.",
+    "Linear month-end cost projection from spend-so-far. Given spentUsd over daysElapsed, returns {dailyRateUsd, projectedMonthEndUsd}. When monthlyBudgetUsd is supplied, also returns {pctOfBudget (0..1+), overBudget}. daysInMonth defaults to 30. For the logged spend, list_state's last30Days.projectedNext30DaysUsd already is the page's own projection: to hold it against a budget, pass it as spentUsd with daysElapsed 30. Pure — no persistence.",
   paramsSchema: z.object({
     spentUsd: z.number().min(0),
     daysElapsed: z.number().positive().describe("Days of spend so far in the period (> 0)."),
@@ -176,7 +207,7 @@ registry.register({
       inputTokens: params.inputTokens,
       outputTokens: params.outputTokens,
       costUsd: params.costUsd,
-      date: params.date ?? new Date().toISOString().slice(0, 10),
+      date: params.date ?? todayLocalISO(),
     };
     ws().upsertTokenSpend(entry);
     return { added: true, id: entry.id };
@@ -189,7 +220,7 @@ registry.register({
       inputTokens: params.inputTokens,
       outputTokens: params.outputTokens,
       costUsd: params.costUsd,
-      date: params.date ?? new Date().toISOString().slice(0, 10),
+      date: params.date ?? todayLocalISO(),
     };
     await serverUpsertEntity<TokenSpend>(ctx.userId, KIND_TOKEN_SPEND, entry);
     return { added: true, id: entry.id };

@@ -128,12 +128,16 @@ export function runsText(n: number): string {
 /** The text names this many models and counts the rest. */
 const NAMED_MODELS = 3;
 
-/** "1,200 runs on my-model", or with each model's share when there are several. */
+/**
+ * "1,200 runs on my-model", or with each model's share when there are several.
+ * `when` goes right behind the runs, e.g. " in the last 30 days".
+ */
 export function runsOnText(
   { runs, models }: UnknownCosts,
-  show: (model: string) => string = (m) => m
+  show: (model: string) => string = (m) => m,
+  when = ""
 ): string {
-  if (models.length === 1) return `${runsText(runs)} on ${show(models[0].model)}`;
+  if (models.length === 1) return `${runsText(runs)} on ${show(models[0].model)}${when}`;
   const named = models.length > NAMED_MODELS ? models.slice(0, NAMED_MODELS - 1) : models;
   const rest = models.slice(named.length);
   const parts = named.map((m) => `${m.runs.toLocaleString("en-US")} on ${show(m.model)}`);
@@ -141,10 +145,14 @@ export function runsOnText(
     const n = rest.reduce((sum, m) => sum + m.runs, 0);
     parts.push(`${n.toLocaleString("en-US")} on ${rest.length} other models`);
   }
-  return `${runsText(runs)}: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+  return `${runsText(runs)}${when}: ${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
-/** "Cost unknown for 1,200 runs on my-model." */
-export function unknownCostText(unknown: UnknownCosts, show?: (model: string) => string): string {
-  return `Cost unknown for ${runsOnText(unknown, show)}.`;
+/** "Cost unknown for 1,200 runs on my-model.", with `show` and `when` as in runsOnText. */
+export function unknownCostText(
+  unknown: UnknownCosts,
+  show?: (model: string) => string,
+  when?: string
+): string {
+  return `Cost unknown for ${runsOnText(unknown, show, when)}.`;
 }
