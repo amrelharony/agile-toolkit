@@ -779,6 +779,7 @@ export const GUIDES: ToolGuide[] = [
     tips: [
       "Write who it's for as roles and teams, not names.",
       "Members come from many teams: type a name that isn't on your team list.",
+      "With few answers a pulse can drop just because of who answered. How it's going says when that can be the reason.",
     ],
     timebox: "An hour to start a community; ten minutes after each session.",
   },

@@ -938,8 +938,50 @@ describe("how it's going, deep links and the export", () => {
     seed([c], ss);
     renderPage();
     tab("Pulse");
-    expect(screen.getByText("3.1 of 5, down 0.6 since the pulse before")).toBeInTheDocument();
+    expect(screen.getByText("2.4 of 5, down 1.3 since the pulse before")).toBeInTheDocument();
     expect(screen.getAllByText(/no change since the pulse before/).length).toBe(4);
+  });
+
+  it("says when who answered can explain a move, in the list and under How it's going", () => {
+    const pulse = (id: string, at: string, use: number[]): CommunityPulse => ({
+      id,
+      at,
+      source: "room",
+      responses: 5,
+      counts: { ...pulseCounts([0, 0, 0, 5, 0]), use },
+    });
+    const pulses = [
+      pulse("p1", "2026-09-01", [0, 0, 1, 3, 1]),
+      pulse("p2", "2026-10-01", [0, 0, 3, 2, 0]),
+    ];
+    seed([community({ pulses })]);
+    renderPage();
+    tab("Pulse");
+    expect(
+      screen.getByText("3.4 of 5, down 0.6 since the pulse before, which can be who answered")
+    ).toBeInTheDocument();
+    tab("How it's going");
+    expect(
+      screen.getByText(
+        "“I've used something from here in my own team's work.” was lower than last time (4, then 3.4). With 5 answers each time, that can be who happened to answer."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/fell from/)).toBeNull();
+
+    // Its five members all answered, both times: they moved it, so both say so.
+    const members = ["Ana", "Bo", "Cas", "Dev", "Eli"].map((name, i) => ({
+      id: name,
+      name,
+      role: i < 2 ? ("core" as const) : ("regular" as const),
+    }));
+    act(() => seed([community({ pulses, members })]));
+    expect(
+      screen.getByText(
+        "“I've used something from here in my own team's work.” fell from 4 to 3.4 since the pulse before."
+      )
+    ).toBeInTheDocument();
+    tab("Pulse");
+    expect(screen.getByText("3.4 of 5, down 0.6 since the pulse before")).toBeInTheDocument();
   });
 
   it("links a session's format to the tool that runs it", () => {

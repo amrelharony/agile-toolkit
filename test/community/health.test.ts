@@ -3,7 +3,8 @@
  * How it's going (lib/community/health): plain lines from a community's own
  * rows, no AI: a late session against the rhythm, falling attendance (6
  * counted sessions needed), fewer than 2 core members, a topic waiting over
- * 90 days and a pulse statement that fell 0.5 or more.
+ * 90 days and a pulse statement 0.5 or more lower, which "fell" only when
+ * who happened to answer can't explain it.
  */
 
 import { describe, expect, it } from "vitest";
@@ -123,10 +124,133 @@ describe("communityHealth", () => {
     ).toEqual([]);
   });
 
-  it("gives the example one line to show", () => {
+  // Five of eight members answer each time and nobody changes their view: a
+  // statement still "fell" in nearly half of the pulses.
+  it.each<[string, number[], number[], string]>([
+    [
+      "five answers, 0.6 lower",
+      [0, 0, 1, 3, 1],
+      [0, 0, 3, 2, 0],
+      "was lower than last time (4, then 3.4). With 5 answers each time, that can be who happened to answer.",
+    ],
+    [
+      "four answers, one person from 4 to 2",
+      [0, 0, 0, 4, 0],
+      [0, 1, 0, 3, 0],
+      "was lower than last time (4, then 3.5). With 4 answers each time, that can be who happened to answer.",
+    ],
+    [
+      "three equal answers a step lower",
+      [0, 0, 0, 3, 0],
+      [0, 0, 3, 0, 0],
+      "was lower than last time (4, then 3). With 3 answers each time, that can be who happened to answer.",
+    ],
+    [
+      "another number of answers",
+      [0, 0, 1, 3, 1],
+      [0, 1, 4, 4, 0],
+      "was lower than last time (4, then 3.3). With 5 answers, then 9, that can be who happened to answer.",
+    ],
+    [
+      "the same drop from many answers",
+      [0, 4, 8, 18, 10],
+      [2, 8, 14, 12, 4],
+      "fell from 3.9 to 3.2 since the pulse before.",
+    ],
+    [
+      "a big drop from few answers",
+      [0, 0, 0, 0, 3],
+      [3, 0, 0, 0, 0],
+      "fell from 5 to 1 since the pulse before.",
+    ],
+  ])("says a statement fell only when the drop is clear: %s", (_, before, after, said) => {
+    const at = (id: string, day: string, c: number[]): CommunityPulse => ({
+      id,
+      at: day,
+      source: "room",
+      responses: c.reduce((a, b) => a + b, 0),
+      counts: counts(c),
+    });
+    const pulses = [at("a", "2026-09-01", before), at("b", "2026-11-01", after)];
+    expect(communityHealth(community({ pulses }), [], TODAY)[0]).toBe(
+      `“Our sessions are worth the time I give them.” ${said}`
+    );
+  });
+
+  it("says it fell when every member answered both times: nobody was missing", () => {
+    const at = (id: string, day: string, c: number[]): CommunityPulse => ({
+      id,
+      at: day,
+      source: "room",
+      responses: c.reduce((a, b) => a + b, 0),
+      counts: counts(c),
+    });
+    const said = (members: number, before: number[], after: number[]) =>
+      communityHealth(
+        community({
+          members: Array.from({ length: members }, (_, i) => ({
+            id: `m${i}`,
+            name: `M${i}`,
+            role: i < 2 ? ("core" as const) : ("regular" as const),
+          })),
+          pulses: [at("a", "2026-09-01", before), at("b", "2026-11-01", after)],
+        }),
+        [],
+        TODAY
+      )[0];
+    const [before, after] = [
+      [0, 0, 1, 5, 2],
+      [0, 1, 3, 3, 1],
+    ];
+    expect(said(8, before, after)).toBe(
+      "“Our sessions are worth the time I give them.” fell from 4.1 to 3.5 since the pulse before."
+    );
+    // Others could have answered: 12 of 20 didn't, or one of the eight the second time.
+    expect(said(20, before, after)).toMatch(
+      /was lower than last time \(4\.1, then 3\.5\)\. With 8 answers each time, that can be who happened to answer\.$/
+    );
+    // One of the eight missing can't explain it: the lowest seven of the first pulse average 4.
+    expect(said(8, before, [0, 1, 2, 3, 1])).toBe(
+      "“Our sessions are worth the time I give them.” fell from 4.1 to 3.6 since the pulse before."
+    );
+    // Seven of eight each time: one new answer of 1 and the lowest six give 3.3 at least.
+    expect(said(8, [0, 1, 1, 3, 2], [1, 1, 3, 2, 0])).toMatch(/fell from 3\.9 to 2\.9 since/);
+    // Three of eight didn't answer before, so five others could have given this.
+    expect(said(8, [0, 0, 1, 2, 2], [0, 1, 2, 1, 1])).toMatch(
+      /was lower than last time \(4\.2, then 3\.4\)\. With 5 answers each time, that can be who/
+    );
+    // More answers than members: somebody else answered too.
+    expect(said(6, before, after)).toMatch(/that can be who happened to answer\.$/);
+  });
+
+  it("puts a clear fall before a bigger drop that can be who answered", () => {
+    const pulse = (id: string, day: string, use: number[], voice: number[]): CommunityPulse => ({
+      id,
+      at: day,
+      source: "room",
+      responses: 12,
+      counts: { ...counts([0, 0, 0, 12, 0]), use, voice },
+    });
+    const lines = communityHealth(
+      community({
+        pulses: [
+          // "use" has 12 answers and is 1 lower; "voice" has 3 and is 1.3 lower.
+          pulse("a", "2026-09-01", [0, 0, 0, 12, 0], [0, 0, 1, 1, 1]),
+          pulse("b", "2026-11-01", [0, 0, 12, 0, 0], [0, 1, 2, 0, 0]),
+        ],
+      }),
+      [],
+      TODAY
+    );
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/fell from 4 to 3 since the pulse before\.$/);
+    expect(lines[1]).toMatch(/was lower than last time \(4, then 2\.7\)/);
+  });
+
+  it("gives the example one line to show, a real fall", () => {
     const { community: c, sessions } = buildExample(new Date("2026-11-20T12:00:00Z"));
     expect(communityHealth(c, sessions, TODAY)).toEqual([
-      "“I've used something from here in my own team's work.” fell from 3.7 to 3.1 since the pulse before.",
+      "“I've used something from here in my own team's work.” fell from 3.7 to 2.4 since the pulse before.",
     ]);
   });
 });
