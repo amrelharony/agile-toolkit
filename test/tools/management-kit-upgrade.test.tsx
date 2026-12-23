@@ -1273,7 +1273,8 @@ describe("motivators", () => {
     ).toBeInTheDocument();
     const team = (ws().motivatorSorts ?? []).find((s) => s.kind === "team");
     expect(team).toMatchObject({ source: "sorts", ballots: 3 });
-    expect(JSON.stringify(team)).not.toMatch(/Ana|Bo|Cy|person/);
+    // Its id is random, so it can hold "Bo" or "Cy" by chance: look at everything but the id.
+    expect(JSON.stringify({ ...team, id: "" })).not.toMatch(/Ana|Bo|Cy|person/);
     expect(logged(MANAGEMENT_KIT_ACTIONS.ROUND_SAVED)).toEqual([
       { action: "round_saved", payload: { practice: "motivators", ballots: 3, source: "sorts" } },
     ]);
