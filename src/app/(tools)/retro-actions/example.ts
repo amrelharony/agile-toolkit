@@ -8,6 +8,8 @@ export interface RetroActionsExample {
   boards: RetroBoard[];
   /** Example hand-off targets that are finished (an impediment resolved). */
   doneTargets: ReadonlySet<string>;
+  /** The day each of those finished, by target id. */
+  doneTargetOn: Readonly<Record<string, string>>;
   /** Sprint names for the example boards' `sprintId`s. */
   sprintNames: Readonly<Record<string, string>>;
 }
@@ -72,11 +74,12 @@ function board(key: string, format: RetroFormat, archivedAt: string, cards: Retr
 /**
  * A checkout team's last three retros, two weeks apart, so the page has a
  * follow-through to show. Sprint 12 got three of four actions done (one by
- * a copy carried into Sprint 13); Sprint 13 also three of four, one of them
- * closed when the impediment it was sent to was resolved, and one carried
- * on into Sprint 14; Sprint 14's retro was three days ago and only one of
- * its four is done yet, one already overdue. It is the retro being followed
- * up, so it isn't rated yet: 6 of 8 for the two before it.
+ * a copy carried into Sprint 13, which counts for Sprint 12 alone); Sprint
+ * 13 also three of its own four, one of them closed when the impediment it
+ * was sent to was resolved, and one carried on into Sprint 14; Sprint 14's
+ * retro was three days ago and only one of its actions is done yet, one
+ * already overdue. It is the retro being followed up, so it isn't rated
+ * yet: 6 of 8 for the two before it.
  *
  * Each retro also raised flaky tests and staging, so Recurring themes has
  * two to show, and flaky tests came back after Sprint 12's pairing on them
@@ -134,6 +137,11 @@ export function buildExample(now: Date = new Date()): RetroActionsExample {
       sentTo: [impediment],
     }),
     action("13-4", fourLs, "Rotate the release captain each sprint", { assignee: "Alex" }),
+    action("13-5", fourLs, "Rename the confusing board columns", {
+      assignee: "Dev",
+      done: true,
+      doneAt: at(14, 10),
+    }),
     topic("13-a", "lacked", "Flaky tests came back on the payment page", 2),
     topic("13-b", "lacked", "Staging data was out of date", 1),
   ]);
@@ -159,6 +167,7 @@ export function buildExample(now: Date = new Date()): RetroActionsExample {
   return {
     boards: [sprint12, sprint13, sprint14],
     doneTargets: new Set([impediment.targetId]),
+    doneTargetOn: { [impediment.targetId]: day(9) },
     sprintNames: {
       [exampleId("sprint-12")]: "Sprint 12",
       [exampleId("sprint-13")]: "Sprint 13",

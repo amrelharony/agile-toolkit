@@ -1458,6 +1458,36 @@ describe("the last retro, in the facts and in the panel", () => {
     expect(facts()).toHaveTextContent("0 of 1 action from the last retro done (0%), 1 still open.");
   });
 
+  it("gives no rate of its own for a retro with actions carried into it", () => {
+    // "2 of 4 actions from the last retro done (50%)" linked to Retro Actions,
+    // which rates that retro 0%: the two done were the retro before's.
+    const before = board("retro:2026-01-05T09:00:00.000Z", {
+      archivedAt: "2026-01-05T09:00:00.000Z",
+      phase: "actions",
+      cards: [
+        card("z1", "start", { text: "Write a runbook", isActionItem: true }),
+        card("z2", "start", { text: "Book a room", isActionItem: true }),
+      ],
+    });
+    const copy = (id: string, from: string) =>
+      card(id, "start", { text: from, isActionItem: true, done: true, carriedFrom: from });
+    const last = lastRetro();
+    const own = [
+      card("n1", "start", { isActionItem: true }),
+      card("n2", "stop", { isActionItem: true }),
+    ];
+    seedBoards(
+      before,
+      { ...last, cards: [...own, copy("y1", "z1"), copy("y2", "z2")] },
+      board("retro:current", { sprintId: "s1", previousRetroId: last.id })
+    );
+    renderPage();
+    expect(facts()).toHaveTextContent(
+      "2 of 4 actions on the last retro's board done, 2 still open. 2 came from an earlier retro, and count there in Retro Actions."
+    );
+    expect(facts()).not.toHaveTextContent("50%");
+  });
+
   it("offers no Carry over for an action that got done", () => {
     seedBoards(lastRetro(), board("retro:current", { previousRetroId: lastRetro().id }));
     renderPage();

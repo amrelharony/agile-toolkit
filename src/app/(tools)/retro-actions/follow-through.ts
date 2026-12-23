@@ -1,13 +1,18 @@
 /**
  * Follow-through per retro, as the chart, its text alternative and the
  * Markdown export read it. Pure: the counts come from
- * lib/retro/actions followThroughByRetro, the sprint names from the caller.
+ * lib/retro/actions rateRetros, the sprint names from the caller.
  */
 
 import type { RetroFollowThrough } from "@/lib/retro/actions";
-import type { RetroBoard } from "@/lib/stores/workspace-types";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { NO_VALUE, listAnd, type ChartText } from "@/lib/charts/chart-text";
+
+export { settleRetros } from "@/lib/retro/actions";
+
+/** What to know before reading the bars side by side. */
+export const FOLLOW_THROUGH_NOTE =
+  "Older retros have had longer to get their actions done. A carried action counts once, on the retro that agreed it.";
 
 /** Fewer rated retros than this and a "per retro" chart is one bar: the verdict says it better. */
 export const CHART_MIN_RETROS = 2;
@@ -16,25 +21,8 @@ export const CHART_MIN_RETROS = 2;
 export type SprintNameOf = (sprintId: string | undefined) => string | undefined;
 
 /** Retros that agreed at least one action: the only ones with a rate. */
-export function ratedRetros(rows: readonly RetroFollowThrough[]): RetroFollowThrough[] {
+export function ratedRetros<T extends RetroFollowThrough>(rows: readonly T[]): T[] {
   return rows.filter((r) => r.agreed > 0);
-}
-
-/**
- * The retros that can be rated, and the one still being followed up: the
- * board quick add files to (quickAddBoard). That is the current retro while
- * there is one, which isn't in `rows` at all, else the newest archive, whose
- * actions may be a day old: rating it would pull the rate down for actions
- * that have barely started. A retro is rated once the next one starts.
- */
-export function settleRetros(
-  rows: readonly RetroFollowThrough[],
-  followingUp: Pick<RetroBoard, "id" | "archivedAt"> | undefined
-): { settled: RetroFollowThrough[]; pending?: RetroFollowThrough } {
-  const pending = followingUp?.archivedAt
-    ? rows.find((r) => r.boardId === followingUp.id)
-    : undefined;
-  return pending ? { settled: rows.filter((r) => r !== pending), pending } : { settled: [...rows] };
 }
 
 /** "58%"; NO_VALUE when nothing was agreed. */
@@ -87,8 +75,8 @@ export function totals(rows: readonly RetroFollowThrough[]): { agreed: number; d
 
 /**
  * The summary and table behind the chart. The table has every rated retro,
- * oldest first, with what happened to its actions; the summary reads the
- * rates in order so a screen reader hears the shape of the bars.
+ * oldest first, with what happened to its actions. The summary reads a few
+ * rates in order, and gives more of them as their lowest and highest.
  */
 export function followThroughText(
   rows: readonly RetroFollowThrough[],
@@ -113,11 +101,17 @@ export function followThroughText(
   }
   const rates = rated.map((r) => pct(r.rate));
   const { agreed, done } = totals(rated);
-  // A first-to-last range reads as a trend, so below MIN_SAMPLE.trend
-  // retros every rate is listed instead.
-  const shape = enoughData(rated.length, "trend")
-    ? `Share of each retro's actions done, oldest first: from ${rates[0]} to ${rates[rates.length - 1]} across ${rated.length} retros.`
-    : `Share of each retro's actions done, oldest first: ${listAnd(rates)}.`;
+  const values = rated.map((r) => r.rate ?? 0);
+  const low = pct(Math.min(...values));
+  const high = pct(Math.max(...values));
+  // Never from the first to the last: an older retro has had longer, so a
+  // steady team would read as "from 100% to 50%". The verdict compares them
+  // at the same age.
+  const shape = !enoughData(rated.length, "trend")
+    ? `Share of each retro's actions done, oldest first: ${listAnd(rates)}.`
+    : low === high
+      ? `${low} of each retro's actions done so far, across ${rated.length} retros.`
+      : `Between ${low} and ${high} of a retro's actions done so far, across ${rated.length} retros.`;
   return {
     // Over these retros only (the window above), not every action ever agreed.
     summary: `${shape} ${done} of ${agreed} ${agreed === 1 ? "action" : "actions"} done in ${

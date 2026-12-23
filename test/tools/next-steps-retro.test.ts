@@ -159,6 +159,8 @@ describe("retro-actions", () => {
         archived(7, [action("a1"), action("a2", { done: true })]),
         archived(8, [action("b1"), action("b2")]),
         archived(9, [action("c1", { dueDate: "2026-10-01" }), action("c2")]),
+        // The next retro has started, so all three are rated.
+        board("retro:current", []),
       ],
     });
     expect(out.map((s) => s.id)).toEqual([

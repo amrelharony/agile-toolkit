@@ -5,7 +5,7 @@ export const GUIDES: ToolGuide[] = [
   {
     toolId: "retro-actions",
     summary:
-      "Retro Actions follows up every action your retros agreed, this one and the past ones, until it's really done, shows whether the team does what it agrees, and finds the problems that keep coming back.",
+      "Retro Actions follows up every action your retros agreed until it's really done, shows whether the team does what it agrees, and finds the problems that keep coming back.",
     whenToUse: [
       "Between retros, to chase the actions the team agreed and keep them visible.",
       "Before the next retro, to see which actions are still open and carry them over.",
@@ -22,8 +22,8 @@ export const GUIDES: ToolGuide[] = [
     ],
     tips: [
       "If follow-through stays under half, agree fewer actions, each with an owner, at the next retro.",
-      "A retro isn't rated until the next one starts, so its actions have time to get done. The chart needs two past retros with actions.",
-      "On an empty page, Load an example shows a checkout team's last three retros. Nothing in it is saved, and Clear example removes it.",
+      "A retro is rated once the next one starts. A carried action counts once, where it was agreed, and overall retros aren't rated. The chart needs two past retros with actions.",
+      "On an empty page, Load an example shows a checkout team's last three retros. Nothing in it is saved.",
       "The Sprint Cockpit's retro card shows how many actions are open and overdue.",
     ],
     timebox: "Five minutes a week, and the first five minutes of every retro.",
