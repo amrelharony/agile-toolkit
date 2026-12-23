@@ -10,15 +10,16 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { editorFontFit } from "../../lib/touch-text";
 import { DRAG_SLOP_PX, pastDragSlop } from "../../lib/gesture-constants";
 import { drawsOverObjects, isSweepTool } from "../../lib/tool-catalog";
-import {
-  addTableColumn,
-  addTableRow,
-  canRemoveTableColumn,
-  canRemoveTableRow,
-  removeTableColumn,
-  removeTableRow,
-  tableFractions,
-} from "../../lib/table-edit";
+import { cellColor, tableFractions } from "../../lib/table-edit";
+import { contrastRatio } from "@/lib/whiteboard/color-contrast";
+
+/** The table's text on a coloured cell: dark on a light one, light on a dark one. */
+const DARK_INK = "#0b0f17";
+const LIGHT_INK = "#f8fafc";
+const readableInk = (color: string) =>
+  (contrastRatio(DARK_INK, color) ?? 1) >= (contrastRatio(LIGHT_INK, color) ?? 1)
+    ? DARK_INK
+    : LIGHT_INK;
 
 /** The table's text size, px: its cells', and their editor's. */
 const TABLE_FONT_PX = 12;
@@ -31,20 +32,25 @@ const TABLE_FONT_PX = 12;
  *     `headerRow: false` on the object.
  *   - Per-column width: `columnFractions[i]` is i'th column's share
  *     of total width. Defaults to even distribution.
- *   - Double-click any cell to edit (or press Enter on the selected
- *     table to start at the first cell, or double-tap a cell): an
- *     `<input>` overlays the cell, Enter / Tab / blur commits, Esc
- *     cancels.
+ *   - A click on a cell of the selected table edits it (as does a
+ *     double-click on any table's, or Enter on the selected one, which
+ *     starts at the first cell): an `<input>` overlays the cell, Enter /
+ *     Tab / Esc / blur commit. While one is edited, a click on another
+ *     goes on there. A new table opens in its first cell. A press on a
+ *     cell selects the table and drags it, as on any object.
  *   - Tab during edit moves to the next cell (wraps to next row);
  *     Shift+Tab moves backwards. Enter without Shift moves to the
  *     row below same column (Excel-style).
- *   - Column-resize handles between columns: drag to change
- *     `columnFractions`. Locked objects skip the resize handle. A finger
+ *   - Column-resize handles between columns, the table's whole height:
+ *     drag to change `columnFractions`, one undo step a drag. Locked
+ *     objects skip the resize handle. A finger
  *     steps a column's width in the More sheet (a phone's) or the hold
  *     menu (a tablet's) instead.
- *   - Add / remove a row or a column: buttons on the selected table's
- *     edges (a mouse's or a pen's), and the More sheet's Table group or
- *     the hold menu (a finger's), all through lib/table-edit.
+ *   - Rows and columns: the + strips at the selected table's edges
+ *     (components/table-edge-add), the property bar's Row, Column and
+ *     Cell colour, for the cell last pressed (outlined), and the More
+ *     sheet's Table group or the hold menu (a finger's), all through
+ *     lib/table-edit.
  *
  * By touch (the touch model): a finger on an unselected table pans the
  * board and its tap selects the table (use-object-interactions). On the
@@ -80,8 +86,17 @@ export function TableObject({
   const rows = object.rows ?? [];
   const numCols = rows[0]?.length ?? 0;
 
-  // Per-column width fractions — defaults to even distribution.
-  const fractions = tableFractions(object);
+  // Per-column width fractions — defaults to even distribution. A column
+  // being dragged shows its new width here and is saved as it's let go:
+  // one change, one undo step.
+  const [liveFractions, setLiveFractions] = useState<number[] | null>(null);
+  const saved = tableFractions(object);
+  const fractions = liveFractions?.length === numCols ? liveFractions : saved;
+  // The cell last pressed or edited, outlined while the table is selected:
+  // the one the bar's Row, Column and Cell colour work on.
+  const active = useCanvasStore((s) =>
+    selected && !readOnly && s.tableCell?.id === object.id ? s.tableCell : null
+  );
 
   const showHeader = object.headerRow !== false && rows.length > 0;
   const dataRows = showHeader ? rows.slice(1) : rows;
@@ -197,22 +212,6 @@ export function TableObject({
     setEditing({ row: nextRows.length - 1, col });
   };
 
-  // ── Row / column add + remove ───────────────────────────────────
-  // Affordances only visible when the table is selected and writable.
-  // Add a row of empty cells matching the current column count;
-  // remove the last row (but keep at least 1 data row when there's
-  // a header so the table doesn't visually collapse to just headers).
-  // The patches are lib/table-edit's, which the More sheet's use too.
-  const mutate = (patch: Partial<WhiteboardObject> | null) => {
-    if (patch) onMutate(object.id, patch);
-  };
-  const canRemoveRow = canRemoveTableRow(object);
-  const canRemoveCol = canRemoveTableColumn(object);
-  const addRow = () => mutate(addTableRow(object));
-  const removeRow = () => mutate(removeTableRow(object));
-  const addCol = () => mutate(addTableColumn(object));
-  const removeCol = () => mutate(removeTableColumn(object));
-
   // ── A finger on the cells ───────────────────────────────────────
   // The cell last pressed, for the More sheet's column-width stepper, and
   // the one edited, for the keyboard reveal (useCanvasStore.tableCell).
@@ -224,8 +223,9 @@ export function TableObject({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing?.row, editing?.col]);
 
-  // While a cell is edited, a finger's tap on another cell moves the
-  // editor there (the keyboard staying up), and its drag scrolls the rows.
+  // While a cell is edited, a click or a finger's tap on another cell moves
+  // the editor there (the keyboard staying up), and a finger's drag scrolls
+  // the rows.
   const cellPressRef = useRef<{
     pointerId: number;
     x: number;
@@ -247,7 +247,6 @@ export function TableObject({
   const onCellPointerDown = (row: number, col: number, e: React.PointerEvent) => {
     // A finger on a cell while none is edited is the table's: on to its
     // press (use-object-interactions), which taps, pans, drags or edits.
-    // A mouse or a pen double-clicks into a cell, as it always did.
     if (e.pointerType === "touch" && editing === null) {
       noteCell(row, col);
       // On the selected table a tap opens the cell's editor: no
@@ -257,9 +256,14 @@ export function TableObject({
       return;
     }
     if (drawsOver(e)) return;
+    // A mouse's press is the table's too: it selects it and drags it, and
+    // on the selected one a click opens the cell (use-object-interactions).
+    if (editing === null) {
+      noteCell(row, col);
+      return;
+    }
     e.stopPropagation();
-    if (editing === null) noteCell(row, col);
-    if (e.pointerType !== "touch" || readOnly || object.locked) return;
+    if (e.button !== 0 || readOnly || object.locked) return;
     // Focus stays in the cell's field until the tap moves it on.
     e.preventDefault();
     cellPressRef.current = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, row, col };
@@ -337,10 +341,14 @@ export function TableObject({
     const next = [...r.startFractions];
     next[r.colIdx] = newLeft;
     next[r.colIdx + 1] = newRight;
-    onMutate(object.id, { columnFractions: next } as Partial<WhiteboardObject>);
+    setLiveFractions(next);
   };
   const onResizePointerUp = (e: React.PointerEvent) => {
     if (!resizeRef.current) return;
+    if (liveFractions) {
+      onMutate(object.id, { columnFractions: liveFractions } as Partial<WhiteboardObject>);
+      setLiveFractions(null);
+    }
     // Guard the release: if the user alt-tabbed / switched desktops
     // mid-drag the browser fires `pointercancel` and drops capture
     // before pointer-up arrives. Calling release on a pointer we
@@ -363,7 +371,9 @@ export function TableObject({
   // unrelated column. Listen on document so we always clear the ref.
   useEffect(() => {
     const onDocUp = () => {
-      if (resizeRef.current) resizeRef.current = null;
+      if (!resizeRef.current) return;
+      resizeRef.current = null;
+      setLiveFractions(null);
     };
     document.addEventListener("pointerup", onDocUp);
     document.addEventListener("pointercancel", onDocUp);
@@ -395,13 +405,13 @@ export function TableObject({
         overflow: "auto",
         touchAction: rowsScroll ? "pan-x pan-y" : "none",
         ...(rowsScroll ? { overscrollBehavior: "contain" } : {}),
-        background: "rgba(15, 23, 42, 0.95)",
+        background: "var(--wb-panel, rgba(15, 23, 42, 0.95))",
         border: `${selected ? 2 : 1}px solid ${selected ? "var(--accent)" : borderColor}`,
         borderRadius: 4,
         boxShadow: selected
           ? "0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
           : "0 1px 3px rgba(0,0,0,0.3)",
-        color: "#e5e7eb",
+        color: "var(--wb-ink, #e5e7eb)",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
         fontSize: TABLE_FONT_PX,
         cursor: object.locked ? "default" : "move",
@@ -452,6 +462,9 @@ export function TableObject({
                   onResizePointerMove={onResizePointerMove}
                   onResizePointerUp={onResizePointerUp}
                   borderColor={borderColor}
+                  color={cellColor(object, { row: 0, col: colIdx })}
+                  active={active?.row === 0 && active.col === colIdx}
+                  clickEdits={selected}
                 />
               ))}
             </tr>
@@ -484,13 +497,14 @@ export function TableObject({
                     onCellPointerDown={(e) => onCellPointerDown(rowIdx, colIdx, e)}
                     onCellPointerUp={onCellPointerUp}
                     onCellPointerCancel={onCellPointerCancel}
-                    showResizeHandle={
-                      !showHeader && colIdx < numCols - 1 && !readOnly && !object.locked
-                    }
+                    showResizeHandle={colIdx < numCols - 1 && !readOnly && !object.locked}
                     onResizePointerDown={(e) => onResizePointerDown(colIdx, e)}
                     onResizePointerMove={onResizePointerMove}
                     onResizePointerUp={onResizePointerUp}
                     borderColor={borderColor}
+                    color={cellColor(object, { row: rowIdx, col: colIdx })}
+                    active={active?.row === rowIdx && active.col === colIdx}
+                    clickEdits={selected}
                   />
                 ))}
               </tr>
@@ -498,136 +512,7 @@ export function TableObject({
           })}
         </tbody>
       </table>
-      {selected && !readOnly && !object.locked && (
-        <TableEditAffordances
-          canRemoveRow={canRemoveRow}
-          canRemoveCol={canRemoveCol}
-          onAddRow={addRow}
-          onRemoveRow={removeRow}
-          onAddCol={addCol}
-          onRemoveCol={removeCol}
-        />
-      )}
     </div>
-  );
-}
-
-/**
- * Add / remove row + column affordances. Visible only when the
- * table is selected (and writable). The buttons live inside the
- * outer `<div>` so they scroll with the table when it overflows,
- * but they sit at the bottom + right edges so they don't visually
- * intrude on cells.
- *
- * Each button stops pointer-down propagation so clicks don't
- * initiate a drag on the parent table object.
- *
- * Not on a coarse pointer: there they sit under the s and e resize
- * handles' 44 px targets, which take a finger's tap, so they'd be drawn
- * but dead. A finger has the More sheet's Table group and the hold menu.
- */
-function TableEditAffordances({
-  canRemoveRow,
-  canRemoveCol,
-  onAddRow,
-  onRemoveRow,
-  onAddCol,
-  onRemoveCol,
-}: {
-  canRemoveRow: boolean;
-  canRemoveCol: boolean;
-  onAddRow: () => void;
-  onRemoveRow: () => void;
-  onAddCol: () => void;
-  onRemoveCol: () => void;
-}) {
-  const btnStyle: React.CSSProperties = {
-    fontSize: 10,
-    fontFamily: "ui-monospace, SF Mono, monospace",
-    width: 18,
-    height: 18,
-    borderRadius: 4,
-    border: "1px solid color-mix(in srgb, var(--accent) 50%, transparent)",
-    background: "rgba(11, 15, 23, 0.95)",
-    color: "var(--accent)",
-    cursor: "pointer",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    lineHeight: 1,
-  };
-  return (
-    <>
-      {/* Bottom-edge row controls */}
-      <div
-        className="flex pointer-coarse:hidden"
-        style={{
-          position: "absolute",
-          left: "50%",
-          bottom: -10,
-          transform: "translateX(-50%)",
-          gap: 4,
-          zIndex: 2,
-        }}
-        onPointerDown={(e) => e.stopPropagation()}
-      >
-        <button
-          type="button"
-          title="Add row"
-          aria-label="Add row"
-          onClick={onAddRow}
-          style={btnStyle}
-        >
-          +
-        </button>
-        {canRemoveRow && (
-          <button
-            type="button"
-            title="Remove last row"
-            aria-label="Remove last row"
-            onClick={onRemoveRow}
-            style={btnStyle}
-          >
-            −
-          </button>
-        )}
-      </div>
-      {/* Right-edge column controls */}
-      <div
-        className="flex pointer-coarse:hidden"
-        style={{
-          position: "absolute",
-          right: -10,
-          top: "50%",
-          transform: "translateY(-50%)",
-          flexDirection: "column",
-          gap: 4,
-          zIndex: 2,
-        }}
-        onPointerDown={(e) => e.stopPropagation()}
-      >
-        <button
-          type="button"
-          title="Add column"
-          aria-label="Add column"
-          onClick={onAddCol}
-          style={btnStyle}
-        >
-          +
-        </button>
-        {canRemoveCol && (
-          <button
-            type="button"
-            title="Remove last column"
-            aria-label="Remove last column"
-            onClick={onRemoveCol}
-            style={btnStyle}
-          >
-            −
-          </button>
-        )}
-      </div>
-    </>
   );
 }
 
@@ -660,6 +545,12 @@ interface CellProps {
   onResizePointerMove: (e: React.PointerEvent) => void;
   onResizePointerUp: (e: React.PointerEvent) => void;
   borderColor: string;
+  /** Its background, null for none. */
+  color: string | null;
+  /** The cell the bar's Row, Column and Cell colour work on: outlined. */
+  active: boolean;
+  /** A click opens it: the table is selected. */
+  clickEdits: boolean;
 }
 
 function TableHeaderCell(props: CellProps) {
@@ -689,6 +580,9 @@ function CellBase({
   onResizePointerMove,
   onResizePointerUp,
   borderColor,
+  color,
+  active,
+  clickEdits,
   headerStyle = false,
 }: CellProps & { as: "th" | "td"; headerStyle?: boolean }) {
   const Tag = as;
@@ -713,8 +607,13 @@ function CellBase({
         verticalAlign: "top",
         textAlign: "left",
         fontWeight: headerStyle ? 600 : 400,
-        background: headerStyle ? "rgba(30, 41, 59, 0.7)" : "transparent",
-        cursor: readOnly ? "default" : "text",
+        background:
+          color ?? (headerStyle ? "var(--wb-head, rgba(30, 41, 59, 0.7))" : "transparent"),
+        ...(color ? { color: readableInk(color) } : {}),
+        ...(active && !isEditing
+          ? { outline: `1px dashed ${color ? "currentColor" : "var(--accent)"}`, outlineOffset: -2 }
+          : {}),
+        cursor: !readOnly && clickEdits ? "text" : "inherit",
         // wrap long cell content; overflow scrolls inside the outer
         // <div> rather than the cell itself for predictable layout.
         wordBreak: "break-word",

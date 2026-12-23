@@ -8,15 +8,17 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
 import type { RefFor } from "@/hooks/use-return-focus";
 import type { DoraDerivedFrom, DoraSample } from "@/lib/stores/workspace-types";
-import {
-  DORA_METRICS,
-  DORA_METRIC_LABEL,
-  doraBand,
-  formatMetric,
-  type DoraBand,
-} from "@/lib/dora/bands";
+import { DORA_METRICS, DORA_METRIC_LABEL, formatMetric, type DoraBand } from "@/lib/dora/bands";
 import { isDashQuarter } from "@/lib/roadmap/quarters";
-import { loggedQuarters, sampleCoverage } from "@/lib/dora/samples";
+import {
+  REWORK_LABEL,
+  loggedQuarters,
+  measuredValue,
+  reworkRateOf,
+  reworkText,
+  sampleBands,
+  sampleCoverage,
+} from "@/lib/dora/samples";
 import { sampleOrigin, sampleSourceText, type DoraDerivation } from "@/lib/dora/derive";
 import { localDay } from "@/lib/sprints/series";
 import { cn } from "@/lib/utils";
@@ -192,6 +194,8 @@ export function SampleRow({
   const label = sample.quarter || "Undated sample";
   const origin = sampleOrigin(sample);
   const coverage = coverageText(sample, today);
+  const bands = sampleBands(sample);
+  const rework = reworkRateOf(sample);
   return (
     <li className="rounded-lg border border-border bg-card p-3" aria-label={label}>
       {editing ? (
@@ -245,12 +249,12 @@ export function SampleRow({
           </div>
           <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
             {DORA_METRICS.map((m) => {
-              const band = doraBand(m, sample[m]);
+              const band = bands[m];
               return (
                 <div key={m} className="min-w-0">
                   <dt className="text-xs text-sub">{DORA_METRIC_LABEL[m]}</dt>
                   <dd className="font-data text-sm text-text">
-                    {formatMetric(m, sample[m])}{" "}
+                    {formatMetric(m, measuredValue(sample, m))}{" "}
                     {band && (
                       <span className={cn("text-xs font-medium", BAND_TEXT[band])}>{band}</span>
                     )}
@@ -258,6 +262,12 @@ export function SampleRow({
                 </div>
               );
             })}
+            {rework !== null && (
+              <div className="min-w-0">
+                <dt className="text-xs text-sub">{REWORK_LABEL}</dt>
+                <dd className="font-data text-sm text-text">{reworkText(rework)}</dd>
+              </div>
+            )}
           </dl>
           {sample.description && (
             <p className="mt-2 whitespace-pre-wrap break-words text-xs text-sub">

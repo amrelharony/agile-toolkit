@@ -4,7 +4,6 @@ import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
-import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { useCanvasStore } from "../use-canvas-store";
 import { readBoardSafeRect } from "../lib/board-safe-rect";
 import { noteFits, noteName, sayBoardNote } from "../lib/board-note";
@@ -98,7 +97,7 @@ export function useUndoFeedback(params: {
     const box = selectionBox(restored, byId);
     if (!box) return;
     const ids = restored.map((o) => o.id);
-    const safe = readBoardSafeRect(viewport, size, isCompactBoardViewport());
+    const safe = readBoardSafeRect(viewport, size);
     const next = panRectIntoView(s.camera, box, safe, { oversize: "keep" });
     if (next === s.camera) return;
     s.setCamera(next);

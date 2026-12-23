@@ -43,6 +43,8 @@ interface SelectionHandlesProps {
   /** True on touch/stylus devices: each handle is a 12 px dot in a 44 px
    * target, and the rotation knob sits further out (lib/handle-subset). */
   isCoarse?: boolean;
+  /** Degrees the box is turned, about its middle: the one object selected's own turn. */
+  turned?: number;
   /** The rotation knob hangs under the bottom edge instead of over the
    * top one, as far out (lib/handle-subset knobGoesUnder: a finger's knob
    * the board's top chrome would cover). */
@@ -71,6 +73,7 @@ function SelectionHandlesImpl({
   currentRotationDeg,
   onRotateByDelta,
   isCoarse,
+  turned = 0,
   knobUnder = false,
 }: SelectionHandlesProps) {
   // On touch devices a transparent 44 px target is drawn around each
@@ -87,7 +90,10 @@ function SelectionHandlesImpl({
   const h = bbox.h * camera.zoom;
   // The knob's centre, rotateOffset px out of the top edge or the bottom.
   const knobY = knobUnder ? y + h + rotateOffset : y - rotateOffset;
-  return (
+  // Turned, each side pulls the way it faces on screen.
+  const cursorOf = (i: number, own: string) =>
+    turned ? HANDLES[(((i + Math.round(turned / 45)) % 8) + 8) % 8].cursor : own;
+  const box = (
     <>
       <div
         aria-hidden="true"
@@ -105,64 +111,66 @@ function SelectionHandlesImpl({
         }}
       />
       {showResizeHandles &&
-        HANDLES.filter(({ id }) => handles.includes(id)).map(({ id, cursor, pos }) => {
-          const p = pos({ x, y, w, h });
-          // Wrapper carries the pointer event + the inflated hit area on
-          // touch devices; the visible dot is a centered child. On
-          // desktop the wrapper IS the visual.
-          const outerSize = dot + hitPad * 2;
-          return (
-            <div
-              key={id}
-              data-resize-handle={id}
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                onHandlePointerDown(id, e);
-              }}
-              // R11-fix: drop invalid `role="slider"`. WAI-ARIA requires
-              // sliders to be focusable AND expose aria-valuenow/min/max.
-              // Resize handles are decorative pointer-only affordances
-              // (no keyboard support yet); the role announced a slider
-              // that AT couldn't operate. The rotation handle below is
-              // the only legitimate slider (focusable + keyboard + value).
-              // Mark decorative so SR users aren't bounced through 8
-              // un-actionable elements per selected object.
-              role="presentation"
-              aria-hidden="true"
-              style={{
-                position: "absolute",
-                left: p.x - outerSize / 2,
-                top: p.y - outerSize / 2,
-                width: outerSize,
-                height: outerSize,
-                background: hitPad === 0 ? "#0b0f17" : "transparent",
-                border: hitPad === 0 ? "1.5px solid var(--accent)" : "none",
-                borderRadius: 2,
-                cursor,
-                zIndex: BOARD_Z.handles,
-                touchAction: "none",
-                display: hitPad === 0 ? "block" : "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              {hitPad > 0 && (
-                <div
-                  aria-hidden="true"
-                  data-handle-dot=""
-                  style={{
-                    width: dot,
-                    height: dot,
-                    background: "#0b0f17",
-                    border: "1.5px solid var(--accent)",
-                    borderRadius: "50%",
-                    pointerEvents: "none",
-                  }}
-                />
-              )}
-            </div>
-          );
-        })}
+        HANDLES.map((handle, i) => ({ ...handle, cursor: cursorOf(i, handle.cursor) }))
+          .filter(({ id }) => handles.includes(id))
+          .map(({ id, cursor, pos }) => {
+            const p = pos({ x, y, w, h });
+            // Wrapper carries the pointer event + the inflated hit area on
+            // touch devices; the visible dot is a centered child. On
+            // desktop the wrapper IS the visual.
+            const outerSize = dot + hitPad * 2;
+            return (
+              <div
+                key={id}
+                data-resize-handle={id}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  onHandlePointerDown(id, e);
+                }}
+                // R11-fix: drop invalid `role="slider"`. WAI-ARIA requires
+                // sliders to be focusable AND expose aria-valuenow/min/max.
+                // Resize handles are decorative pointer-only affordances
+                // (no keyboard support yet); the role announced a slider
+                // that AT couldn't operate. The rotation handle below is
+                // the only legitimate slider (focusable + keyboard + value).
+                // Mark decorative so SR users aren't bounced through 8
+                // un-actionable elements per selected object.
+                role="presentation"
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  left: p.x - outerSize / 2,
+                  top: p.y - outerSize / 2,
+                  width: outerSize,
+                  height: outerSize,
+                  background: hitPad === 0 ? "#0b0f17" : "transparent",
+                  border: hitPad === 0 ? "1.5px solid var(--accent)" : "none",
+                  borderRadius: 2,
+                  cursor,
+                  zIndex: BOARD_Z.handles,
+                  touchAction: "none",
+                  display: hitPad === 0 ? "block" : "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                {hitPad > 0 && (
+                  <div
+                    aria-hidden="true"
+                    data-handle-dot=""
+                    style={{
+                      width: dot,
+                      height: dot,
+                      background: "#0b0f17",
+                      border: "1.5px solid var(--accent)",
+                      borderRadius: "50%",
+                      pointerEvents: "none",
+                    }}
+                  />
+                )}
+              </div>
+            );
+          })}
 
       {/* Rotation handle — circle anchored rotateOffset px (24, or 36 on
           touch) above the top-centre, or below the bottom-centre when the
@@ -265,6 +273,24 @@ function SelectionHandlesImpl({
         />
       )}
     </>
+  );
+  if (!turned) return box;
+  return (
+    <div
+      data-selection-turned=""
+      style={{
+        position: "absolute",
+        left: 0,
+        top: 0,
+        width: 0,
+        height: 0,
+        transform: `rotate(${turned}deg)`,
+        transformOrigin: `${x + w / 2}px ${y + h / 2}px`,
+        zIndex: BOARD_Z.handles,
+      }}
+    >
+      {box}
+    </div>
   );
 }
 

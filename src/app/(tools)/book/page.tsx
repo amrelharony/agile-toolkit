@@ -12,11 +12,20 @@ import {
   COVER_SMALL_URL,
   COVER_URL,
 } from "@/lib/book/art";
-import { BOOK, BOOK_PATH, KINDLE_URL, bookJsonLd } from "@/lib/book/book";
+import { BOOK, BOOK_PATH, KINDLE_ISBN, KINDLE_URL, bookJsonLd } from "@/lib/book/book";
 import { BOOK_EPISODES } from "@/lib/comics/book-episodes";
 import { COMICS_ROUTE } from "@/lib/comics/entry";
 import { SITE_URL, jsonLdScript } from "@/lib/comics/rights";
-import { AGILE_SERIES_URL, COMMUNITY_URL, SITE_OWNER } from "@/lib/site/owner";
+import {
+  AGILE_SERIES_URL,
+  AGILE_VOLUME_TWO_URL,
+  ARABIC_PROFILE_URL,
+  BANKING_BOOKS_URL,
+  COMMUNITY_URL,
+  SITE_OWNER,
+  SPEAKING_URL,
+  TEAM_EXERCISE_URL,
+} from "@/lib/site/owner";
 import { comicMetadata } from "../comics/comic-metadata";
 import { bookArt } from "@/lib/ink/drawings/pages/book";
 import { BookPreview } from "./book-preview";
@@ -45,7 +54,7 @@ export default function BookPage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdScript(bookJsonLd()) }}
       />
-      <div className="toolkit-book space-y-6">
+      <div id="book" className="toolkit-book space-y-6">
         <Card className="grid overflow-hidden md:grid-cols-[minmax(0,22rem)_1fr]">
           <div className="min-w-0">
             {/* Plain <img>: the cover is already sized, at two widths. */}
@@ -96,7 +105,9 @@ export default function BookPage() {
             <p className="text-sm text-sub">
               Have the print edition? Scan the QR code inside it to open the tools for its readers.
             </p>
-            <p className="text-sm text-sub">ISBN {BOOK.isbn}</p>
+            <p className="text-sm text-sub">
+              Print ISBN {BOOK.isbn} · Kindle ISBN {KINDLE_ISBN}
+            </p>
             <a
               href={AGILE_SERIES_URL}
               className="inline-flex min-h-11 items-center text-sm font-medium text-text underline underline-offset-4"
@@ -133,26 +144,84 @@ export default function BookPage() {
           </Card>
         </section>
 
+        <section aria-labelledby="next-volume" className="space-y-3">
+          <Eyebrow>Agile at Work · Volume 2</Eyebrow>
+          <h2 id="next-volume" className="font-display text-xl font-semibold text-text">
+            Who Invited AI to the Standup?
+          </h2>
+          <p className="max-w-3xl text-sub">
+            An AI meeting assistant says the team agreed to release on Friday. Half the room
+            remembers a suggestion. Who can confirm the date? Compare notes, rewrite the summary
+            together and name the person who will check it.
+          </p>
+          <div className="flex flex-wrap gap-x-5 text-sm font-medium text-accent">
+            <a
+              className="inline-flex min-h-11 items-center underline underline-offset-4"
+              href={AGILE_VOLUME_TWO_URL}
+            >
+              Explore Volume 2
+            </a>
+            <a
+              className="inline-flex min-h-11 items-center underline underline-offset-4"
+              href={TEAM_EXERCISE_URL}
+            >
+              Try the 15-minute team exercise
+            </a>
+            <Link
+              className="inline-flex min-h-11 items-center underline underline-offset-4"
+              href="/decision-log"
+              prefetch={false}
+            >
+              Open the Decision Log
+            </Link>
+          </div>
+        </section>
+
         <section aria-labelledby="author-heading" className="space-y-3">
           <h2 id="author-heading" className="font-display text-lg font-semibold text-text">
             About the author
           </h2>
           <Card>
             <CardContent className="space-y-1 p-4 sm:p-6">
-              <a
-                href={SITE_OWNER.url}
-                rel="author"
-                className="inline-flex min-h-11 items-center font-semibold text-text underline underline-offset-4"
-              >
-                {BOOK.author}
-              </a>
+              <div className="flex flex-wrap items-center gap-x-5">
+                <a
+                  href={SITE_OWNER.url}
+                  rel="author"
+                  className="inline-flex min-h-11 items-center font-semibold text-text underline underline-offset-4"
+                >
+                  {BOOK.author}
+                </a>
+                <a
+                  href={ARABIC_PROFILE_URL}
+                  lang="ar"
+                  dir="rtl"
+                  hrefLang="ar"
+                  className="inline-flex min-h-11 items-center text-text underline underline-offset-4"
+                >
+                  نبذة عن عمرو الحاروني
+                </a>
+              </div>
               <p className="text-sub">{BOOK.authorBio}</p>
-              <a
-                href={COMMUNITY_URL}
-                className="inline-flex min-h-11 items-center text-sm font-medium text-text underline underline-offset-4"
-              >
-                Read Fintech Bilinguals
-              </a>
+              <div className="flex flex-wrap gap-x-5">
+                <a
+                  href={COMMUNITY_URL}
+                  className="inline-flex min-h-11 items-center text-sm font-medium text-text underline underline-offset-4"
+                >
+                  Read Fintech Bilinguals
+                </a>
+                <a
+                  href={BANKING_BOOKS_URL}
+                  className="inline-flex min-h-11 items-center text-sm font-medium text-text underline underline-offset-4"
+                >
+                  The Bilingual Executive books
+                </a>
+                <a
+                  href={SPEAKING_URL}
+                  className="inline-flex min-h-11 items-center text-sm font-medium text-text underline underline-offset-4"
+                >
+                  Amr’s talks and panels
+                </a>
+              </div>
             </CardContent>
           </Card>
         </section>

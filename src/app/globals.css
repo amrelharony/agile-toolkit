@@ -45,12 +45,6 @@
     --surface-deep: #0a1b20;
     --surface-hover: #233d45;
     --sidebar-w: 260px;
-    /* The header (components/layout/header): a 56 px row (3.5rem, so it follows
-       the reader's font size like the row's h-14 did) under the top safe area,
-       which is non-zero only when the page draws under the status bar. Amr's top
-       corner on phones hangs from it. */
-    --header-h: calc(3.5rem + env(safe-area-inset-top, 0px));
-
     /* Line weights. Tailwind's plain `border` reads --line-w (colour tokens can't
        set a width); panels, the framed things with a shadow, read --panel-w.
        1.5px is 1 device pixel on a 1× screen and 3 on a 2× phone. */
@@ -118,6 +112,15 @@
     --neon-magenta: #f6a5c4;
   }
 
+  :root {
+    /* Not in the block above: a board's stage sets that again, and this follows
+       the page. The header (components/layout/header): a 56 px row (3.5rem, so it follows
+       the reader's font size like the row's h-14 did) under the top safe area,
+       which is non-zero only when the page draws under the status bar. Amr's top
+       corner on phones hangs from it. */
+    --header-h: calc(3.5rem + env(safe-area-inset-top, 0px));
+  }
+
   * {
     border-color: var(--border);
   }
@@ -167,6 +170,7 @@
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 @layer base {
+  html[data-board-paper="light"]:not(.hc) .board-stage,
   .light,
   [data-theme="light"] {
     color-scheme: light;
@@ -1908,6 +1912,44 @@ body:has(dialog[open]) [data-sonner-toaster] {
   body {
     overscroll-behavior-y: none;
   }
+
+  /* Rich text on the whiteboard (a sticky's, a text box's), typed in or
+     drawn. The reset takes every mark of a list, a heading or a quote away. */
+  .wb-rich :is(ul, ol) {
+    padding-left: 1.4em;
+    text-align: left;
+  }
+  .wb-rich ul {
+    list-style: disc;
+  }
+  .wb-rich ul ul {
+    list-style: circle;
+  }
+  .wb-rich ol {
+    list-style: decimal;
+  }
+  .wb-rich ol ol {
+    list-style: lower-alpha;
+  }
+  .wb-rich :is(h1, h2, h3) {
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .wb-rich h1 {
+    font-size: 1.6em;
+  }
+  .wb-rich h2 {
+    font-size: 1.3em;
+  }
+  .wb-rich blockquote {
+    border-left: 3px solid currentColor;
+    padding-left: 0.6em;
+    opacity: 0.85;
+  }
+  .wb-rich a {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
 }
 
 @layer utilities {
@@ -2291,25 +2333,129 @@ html[data-presenting="true"] [data-chrome] {
   display: none !important;
 }
 
+/* A board that is the whole page (tool-page-wrapper's BOARD_PAGE_ATTR; the
+   canvas), from the first paint: the row of sites above it goes, and the
+   page keeps no room under it. Where :has() isn't known the board still
+   scrolls up under the header (use-board-fill-screen). */
+html:has([data-board-page]) [data-chrome="network"] {
+  display: none !important;
+}
+html:has([data-board-page]) #main-content {
+  padding-bottom: 0;
+}
+/* Its bottom-right bar, or a phone's dock, has a button to Amr
+   (canvas/components/ask-amr), so his figure doesn't stand over the board:
+   he comes with his chat. */
+html:has([data-board-page]) [data-amr-button]:not([aria-expanded="true"]),
+html:has([data-board-page]):not(:has([data-agent-sheet-root])) [data-amr-bubble-region] {
+  display: none;
+}
+/* On a phone, upright or on its side (COMPACT_BOARD_MEDIA, or forced), the
+   board has the whole screen: the site's header goes too, its menu button in
+   the board's own bar, and nothing keeps room for Amr (he sets his bands on
+   <html> itself, hence !important). */
+@media (max-width: 639px), (pointer: coarse) and (max-height: 540px) {
+  html:has([data-board-page]) {
+    --header-h: env(safe-area-inset-top, 0px);
+    --amr-band-top: 0px !important;
+    --amr-band-bottom: env(safe-area-inset-bottom, 0px) !important;
+  }
+  html:has([data-board-page]) [data-chrome="header"] {
+    display: none !important;
+  }
+}
+html[data-board-compact] {
+  --header-h: env(safe-area-inset-top, 0px);
+  --amr-band-top: 0px !important;
+  --amr-band-bottom: env(safe-area-inset-bottom, 0px) !important;
+}
+html[data-board-compact] [data-chrome="header"] {
+  display: none !important;
+}
+
+/* A light board (canvas/hooks/use-board-paper): the light theme's colours, set
+   with the theme above, and what the objects drawn on it take in place of
+   the dark ones written in them as `var(--wb-…, dark)`. On a dark page the
+   tokens made of other tokens hold the page's colours, so they're made again. */
+html[data-board-paper="light"]:not(.hc) .board-stage {
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card-foreground: var(--text);
+  --popover: var(--bg2);
+  --popover-foreground: var(--text);
+  --secondary: var(--bg2);
+  --secondary-foreground: var(--text);
+  --muted: var(--bg2);
+  --muted-foreground: var(--sub);
+  --accent-foreground: var(--text);
+  --ring: var(--accent);
+  --shadow-1: 0 1px 2px rgb(var(--shadow-color) / 0.025);
+  --shadow-2: 0 2px 6px rgb(var(--shadow-color) / 0.035);
+  --shadow-3: 0 3px 12px rgb(var(--shadow-color) / 0.045);
+  --shadow-4: 0 6px 19px rgb(var(--shadow-color) / 0.08);
+  --shadow-6: 0 14px 48px rgb(var(--shadow-color) / 0.14);
+  --wb-ground: #ffffff;
+  --wb-card: #ffffff;
+  --wb-panel: #ffffff;
+  --wb-head: #e9eeed;
+  --wb-line: #7b8a90;
+  --wb-frame: #8d9ba0;
+  --wb-frame-wash: rgba(255, 255, 255, 0.55);
+  --wb-ink: #17242a;
+  --wb-soft: #52626a;
+  --wb-green: #166534;
+  --wb-red: #b91c1c;
+  --wb-amber: #854d0e;
+  --wb-violet: #6d28d9;
+  --wb-blue: #1d4ed8;
+}
+
+/* A board's frames presented (canvas/hooks/use-present-full-screen): the
+   board has the whole window, and Amr is out of the slides until they end.
+   With the mouse at rest its pointer goes, as the bar does. */
+html[data-board-presenting] {
+  font-size: 100%;
+}
+/* The stage's own dark theme says the header's height again. */
+html[data-board-presenting],
+html[data-board-presenting] .board-stage {
+  --header-h: 0px;
+}
+html[data-board-presenting]
+  :is([data-amr-button], [data-amr-bubble-region], [data-agent-sheet-root]) {
+  display: none !important;
+}
+html[data-board-presenting="idle"] [data-canvas-board],
+html[data-board-presenting="idle"] [data-canvas-board] * {
+  cursor: none !important;
+}
+
 /* A compact board is the whole page (canvas-client's BOARD_COMPACT_ATTR):
    on a landscape phone at md and wider the sidebar's rail would sit beside
    it, so it goes, and the page keeps the left safe area the rail held.
    Below md the sidebar is the header's drawer, left as it is. */
 @media (min-width: 768px) {
-  html[data-board-compact] [data-chrome="sidebar"] {
+  html[data-board-compact] [data-chrome="sidebar"]:not([data-drawer-open]) {
     display: none !important;
+  }
+  /* The board's own menu button opens it as the drawer it is below md. */
+  html[data-board-compact] [data-chrome="sidebar"][data-drawer-open] {
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 100%;
+  }
+  html[data-board-compact] [data-sidebar-scrim] {
+    display: block;
   }
   html[data-board-compact] #main-content {
     padding-left: env(safe-area-inset-left);
   }
 }
 
-/* It holds the page still (use-board-fill-screen), and its dock and pill
-   stand in Amr's bottom band, clear of him only sideways (amr-reserve). The
-   page's room for him above (Amr's space on phones) would make the browser
-   scroll the locked page to bring a focused dock slot or the pill out of
-   that band, as focus comes back from a popover or a sheet: the board
-   would slide under the header. Nothing on it needs that room. */
+/* It holds the page still (use-board-fill-screen): room kept for a focused
+   control elsewhere would make the browser scroll the locked page to bring a
+   dock slot out of it, sliding the board up. Nothing on it needs that room. */
 html[data-board-compact] {
   scroll-padding: 0;
 }

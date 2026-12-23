@@ -1,26 +1,23 @@
 import type { Camera, Rect } from "@/lib/geometry/bbox";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { keyboardHeight } from "@/lib/layout/use-visible-area";
-import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 
 /**
  * The part of the board nothing covers: the viewport less the chrome that
- * floats over its edges (a compact board's top bar and bottom row, and the
- * tool rail while it shows there), Amr standing over its corner, and the
- * on-screen keyboard. Everything that brings a place into view (Fit, the
+ * floats over its edges (its top bars, the tool rail and the bottom bar;
+ * a compact board's top bar and bottom row), and the on-screen keyboard.
+ * Everything that brings a place into view (Fit, the
  * double-tap fit, a Find jump, the frames and comments lists, Follow,
  * Bring all here, the edge auto-pan) fits or pans against it, so what it
- * shows never lands under a bar or under Amr.
+ * shows never lands under a bar.
  *
- * Only a compact board counts its chrome: there the board is the page and
- * its bars float over it. On wider screens the page layout keeps the
- * desktop's fits as they were (the whole viewport), less a keyboard.
+ * The board is the whole page at every width, its bars over it. Amr is a
+ * button on the bottom bar, or a phone's dock, until his chat is open, and
+ * that doesn't move the board.
  */
 
 /** Marks chrome over the board, with the edge it hugs (use-stage-chrome-insets). */
 export const SAFE_RECT_CHROME = "[data-board-chrome]";
-/** Amr's figure (mascot-assistant), counted over a compact board. */
-export const SAFE_RECT_AMR = "[data-mascot-hit]";
 
 /** How far the chrome reaches in from each of the board's edges, px. */
 export interface BoardInsets {
@@ -139,16 +136,6 @@ function edgeOf(el: Element): ChromePiece["edge"] {
   return v === "bottom" || v === "left" || v === "right" ? v : "top";
 }
 
-/** Amr's figure over the board: the edge of the board he stands at. */
-function amrPiece(viewport: ScreenBox): ChromePiece | null {
-  const el = document.querySelector(SAFE_RECT_AMR);
-  if (!el) return null;
-  const box = el.getBoundingClientRect();
-  if (box.width <= 0 || box.height <= 0 || !overlaps(box, viewport)) return null;
-  const middle = (box.top + box.bottom) / 2;
-  return { box, edge: middle >= (viewport.top + viewport.bottom) / 2 ? "bottom" : "top" };
-}
-
 /** The visual viewport's top while iOS has panned the page under it (not pinch-zoomed), or null. */
 function pannedTop(vv: VisualViewport | null): number | null {
   if (!vv || Math.abs((vv.scale ?? 1) - 1) > 0.01 || !(vv.offsetTop > 0)) return null;
@@ -157,23 +144,15 @@ function pannedTop(vv: VisualViewport | null): number | null {
 
 /**
  * The chrome's insets into the board viewport `viewport`, read from the
- * page now: on a compact board its chrome (BOARD_CHROME_ATTR) and Amr, on
- * any board the keyboard, and the top of the page while iOS has panned it
- * out of sight above the keyboard.
+ * page now: its chrome (BOARD_CHROME_ATTR), the keyboard, and the top of the page while iOS has panned it out of sight
+ * above the keyboard.
  */
-export function readBoardInsets(
-  viewport: HTMLElement,
-  compact: boolean = isCompactBoardViewport()
-): BoardInsets {
+export function readBoardInsets(viewport: HTMLElement): BoardInsets {
   const box = viewport.getBoundingClientRect();
   const chrome: ChromePiece[] = [];
-  if (compact) {
-    document.querySelectorAll(SAFE_RECT_CHROME).forEach((el) => {
-      chrome.push({ box: el.getBoundingClientRect(), edge: edgeOf(el) });
-    });
-    const amr = amrPiece(box);
-    if (amr) chrome.push(amr);
-  }
+  document.querySelectorAll(SAFE_RECT_CHROME).forEach((el) => {
+    chrome.push({ box: el.getBoundingClientRect(), edge: edgeOf(el) });
+  });
   const vv = typeof window === "undefined" ? null : window.visualViewport;
   const layoutH = document.documentElement.clientHeight || window.innerHeight;
   const kb = keyboardHeight(layoutH, vv);
@@ -220,20 +199,16 @@ export function afterBoardChromeSettles(then: () => void): () => void {
 /** The board's safe rect now, in its viewport's px, for a viewport of `size`. */
 export function readBoardSafeRect(
   viewport: HTMLElement | null,
-  size: { w: number; h: number },
-  compact?: boolean
+  size: { w: number; h: number }
 ): Rect {
   if (!viewport) return { x: 0, y: 0, w: size.w, h: size.h };
-  return safeRectFromInsets(size, readBoardInsets(viewport, compact));
+  return safeRectFromInsets(size, readBoardInsets(viewport));
 }
 
 /** The same rect on screen (client px), for the edge auto-pan. */
-export function readBoardSafeClientRect(viewport: HTMLElement, compact?: boolean): ScreenBox {
+export function readBoardSafeClientRect(viewport: HTMLElement): ScreenBox {
   const box = viewport.getBoundingClientRect();
-  const safe = safeRectFromInsets(
-    { w: box.width, h: box.height },
-    readBoardInsets(viewport, compact)
-  );
+  const safe = safeRectFromInsets({ w: box.width, h: box.height }, readBoardInsets(viewport));
   return {
     left: box.left + safe.x,
     top: box.top + safe.y,

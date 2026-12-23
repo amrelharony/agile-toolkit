@@ -10,6 +10,7 @@
 
 import { describe, it, expect } from "vitest";
 import { registry } from "@/lib/actions/registry";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 import "@/lib/actions/tools/estimation-guide";
 
@@ -48,5 +49,34 @@ describe("tool.estimation_guide.get_reference", () => {
     const action = registry.get("tool.estimation_guide.get_reference");
     const r = (await action!.handler({ scale: "nope" }, ctx())) as Ref;
     expect(r.scales.length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("tool.estimation_guide.get_size_check", () => {
+  it("reads the finished stories as the page does, and says nothing with none", async () => {
+    useWorkspaceStore.setState({ stories: [] });
+    const run = () => registry.get("tool.estimation_guide.get_size_check")!.handler({}, ctx());
+    expect(await run()).toEqual({
+      n: 0,
+      sizes: [],
+      link: null,
+      blurred: [],
+      minStories: 10,
+      verdict: null,
+    });
+    const stories = [1, 1, 1, 1, 1, 8, 8, 8, 8, 8].map((points, i) => ({
+      id: `s${i}`,
+      title: `Story ${i}`,
+      status: "done" as const,
+      points,
+      startedAt: "2026-10-05T09:00:00",
+      doneAt: points === 1 ? "2026-10-06T09:00:00" : `2026-10-${12 + i}T09:00:00`,
+    }));
+    useWorkspaceStore.setState({ stories });
+    expect(await run()).toMatchObject({
+      n: 10,
+      link: { biggerSlower: 1, clear: true },
+      verdict: expect.stringMatching(/^The sizes hold/),
+    });
   });
 });

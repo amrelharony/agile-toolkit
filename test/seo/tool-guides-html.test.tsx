@@ -48,6 +48,9 @@ describe("a tool's guide in the server's HTML", () => {
       expect(details, guide.toolId).not.toBeNull();
       // Collapsed: the tool stays right under its title, as before.
       expect(details, guide.toolId).not.toHaveAttribute("open");
+      const byline = details!.querySelector('a[rel="author"]');
+      expect(byline?.textContent, guide.toolId).toBe("Amr Elharony");
+      expect(byline?.getAttribute("href"), guide.toolId).toBe("https://amrelharony.com/");
       const text = details!.textContent ?? "";
       expect(text, guide.toolId).toContain("When to use it");
       expect(text, guide.toolId).toContain("How to run it");

@@ -78,6 +78,34 @@ describe("tool.slo_builder.add_slo + record_burn + list_state", () => {
     expect(r.perSlo[0].budgetBurnedPct).toBe(0.23); // 100/432
   });
 
+  it("a zero budget (target 1) reads all burned once a minute is logged, as the page says", async () => {
+    // It read 0, i.e. nothing burned, while the page read "Budget burned".
+    const list = async () =>
+      (
+        (await registry.get("tool.slo_builder.list_state")!.handler({}, ctx())) as {
+          perSlo: { budgetMinutes: number; burnedMinutes: number; budgetBurnedPct: number }[];
+        }
+      ).perSlo[0];
+    const added = (await registry
+      .get("tool.slo_builder.add_slo")!
+      .handler({ name: "ledger", sliDescription: "2xx", target: 1, windowDays: 30 }, ctx())) as {
+      id: string;
+    };
+    expect(await list()).toMatchObject({ budgetMinutes: 0, burnedMinutes: 0, budgetBurnedPct: 0 });
+
+    await registry
+      .get("tool.slo_builder.record_burn")!
+      .handler({ sloId: added.id, errorMinutes: 0.5 }, ctx());
+    expect(await list()).toMatchObject({
+      budgetMinutes: 0,
+      burnedMinutes: 0.5,
+      budgetBurnedPct: 1,
+    });
+    expect(registry.get("tool.slo_builder.list_state")?.description).toMatch(
+      /zero budget \(target 1\) it is 1 once any minute is burned/
+    );
+  });
+
   it("refuses a burn against an unknown SLO", async () => {
     await registry
       .get("tool.slo_builder.add_slo")!
@@ -86,5 +114,39 @@ describe("tool.slo_builder.add_slo + record_burn + list_state", () => {
       .get("tool.slo_builder.record_burn")!
       .handler({ sloId: "ghost", errorMinutes: 10 }, ctx())) as { added: boolean };
     expect(r.added).toBe(false);
+  });
+});
+
+describe("tool.slo_builder reads the rolling window, as the page does", () => {
+  const run = (verb: string, params: Record<string, unknown>) =>
+    registry.get(`tool.slo_builder.${verb}`)!.handler(params, ctx());
+
+  it("REGRESSION: burns older than the window no longer count", async () => {
+    useWorkspaceStore.setState({
+      sloBuilders: [
+        {
+          id: "sloBuilder:current",
+          slos: [{ id: "s", name: "API", sliDescription: "2xx", target: 0.99, windowDays: 30 }],
+          burns: [{ id: "old", sloId: "s", date: "2020-01-01", errorMinutes: 400 }],
+        },
+      ],
+    });
+    await run("record_burn", { sloId: "s", errorMinutes: 100 });
+    const { perSlo } = (await run("list_state", {})) as { perSlo: Record<string, unknown>[] };
+    expect(perSlo[0]).toMatchObject({
+      burnedMinutes: 100,
+      budgetRemainingMinutes: 332,
+      burnedMinutesAllTime: 500,
+      burnRate7d: 0.99, // 100 ÷ 7 days, against 14.4 a day
+      burnRateWindow: 0.23,
+      runsOutOn: null,
+      recoversOn: null,
+    });
+  });
+
+  it("refuses a date no window could ever count", () => {
+    const schema = registry.get("tool.slo_builder.record_burn")!.paramsSchema;
+    const at = (date: string) => schema.safeParse({ sloId: "s", errorMinutes: 1, date }).success;
+    expect([at("2026-12-01"), at("yesterday"), at("2026-02-31")]).toEqual([true, false, false]);
   });
 });

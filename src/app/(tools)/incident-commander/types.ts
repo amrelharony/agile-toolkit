@@ -22,6 +22,7 @@ export interface Incident {
   severity: Severity;
   status: IncidentStatus;
   openedAt: string;
+  mitigatedAt?: string;
   resolvedAt?: string;
   commander?: string;
   scribe?: string;

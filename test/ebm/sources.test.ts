@@ -99,6 +99,14 @@ describe("the DORA sources", () => {
     expect(doraChangeFail(data, TODAY)?.value).toBe(12.5);
   });
 
+  it("reads no change failure rate for a quarter not measuring it or with 0 deploys (E04)", () => {
+    expect(doraChangeFail({ dora: doc([{ ...sample, changeFailRate: null }]) }, TODAY)).toBeNull();
+    // An older sample typed a rate beside 0 deploys: there was no deploy to fail.
+    const none = { dora: doc([{ ...sample, deployFreqPerWeek: 0, changeFailRate: 1 }]) };
+    expect(doraChangeFail(none, TODAY)).toBeNull();
+    expect(doraDeploys(none, TODAY)?.value).toBe(0);
+  });
+
   it("dates this quarter's sample today, and leaves the example's out", () => {
     const now = { dora: doc([{ ...sample, quarter: "2026-Q4" }]) };
     expect(doraLeadTime(now, TODAY)?.date).toBe(TODAY);

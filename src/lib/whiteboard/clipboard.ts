@@ -11,10 +11,11 @@
  * browsers in incognito with permissions denied).
  */
 
-import type { WhiteboardObject, WhiteboardSticky } from "@/lib/stores/workspace-types";
+import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { isValidObject } from "./object-validator";
 import { translateFlatPoints } from "./freehand";
 import { withAuthor, type ObjectAuthor } from "./object-author";
+import { restickCopy } from "@/lib/whiteboard/stuck-line";
 
 const SCHEMA = "agile-toolkit/canvas-clipboard/v1";
 /** How far a paste or a duplicate lands from its original, each way. */
@@ -107,14 +108,15 @@ function isSafeUrl(url: string): boolean {
 }
 
 /**
- * `o` without a dot vote's stamped count (`dotVotes`, lib/whiteboard/
- * dot-vote): a copy (a paste, a duplicate, a saved template) starts with
- * no votes, as the room voted on the original, not on it.
+ * `o` without what the room put on it: a dot vote's stamped count
+ * (`dotVotes`, lib/whiteboard/dot-vote) and people's stamps
+ * (lib/whiteboard/stamps). A copy (a paste, a duplicate, a saved
+ * template) starts with neither, as they were for the original.
  */
-export function withoutDotVotes<T extends WhiteboardObject>(o: T): T {
-  if (o.type !== "sticky" || (o as WhiteboardSticky).dotVotes === undefined) return o;
+export function withoutMarks<T extends WhiteboardObject>(o: T): T {
   const next = { ...o } as T & { dotVotes?: number };
-  delete next.dotVotes;
+  delete next.stamps;
+  if (next.type === "sticky") delete next.dotVotes;
   return next;
 }
 
@@ -308,6 +310,7 @@ function placeCopies(
   // continue to land on their pasted copies (not the originals).
   const idMap = new Map<string, string>();
   for (const o of objects) idMap.set(o.id, wbId());
+  const own = ownGroups(objects, idMap);
 
   const now = new Date().toISOString();
   return objects
@@ -328,10 +331,12 @@ function placeCopies(
       // has a numeric `points` field.
       const next: WhiteboardObject = withAuthor(
         o.type === "freehand"
-          ? { ...o, ...stamp, points: translateFlatPoints(o.points, dx, dy) }
-          : withoutDotVotes({ ...o, ...stamp }),
+          ? withoutMarks({ ...o, ...stamp, points: translateFlatPoints(o.points, dx, dy) })
+          : withoutMarks({ ...o, ...stamp }),
         options.author
       );
+      own(next);
+      restickCopy(next, (id) => idMap.get(id));
       if (next.type === "connector") {
         const mappedFrom = idMap.get(next.fromId);
         const mappedTo = idMap.get(next.toId);
@@ -346,23 +351,54 @@ function placeCopies(
 }
 
 /**
- * Synchronous duplicate — used by Cmd+D. Bypasses the system clipboard.
- * The copies are `author`'s, as a paste's are, with no stamped votes.
+ * Gives a copy the groups its set makes, in place: copies of a group are a
+ * group of their own (sharing the original's, a click on either picked up
+ * both), a mind map copied with its root is a map of its own, and a
+ * copied node hangs from its parent's copy when that was copied too.
+ */
+function ownGroups(
+  objects: readonly WhiteboardObject[],
+  idMap: ReadonlyMap<string, string>
+): (copy: WhiteboardObject) => void {
+  const groups = new Map<string, string>();
+  const maps = new Map<string, string>();
+  for (const o of objects) {
+    if (o.type === "mindMapNode" && !o.parentNodeId) maps.set(o.mindMapId, wbId());
+  }
+  return (copy) => {
+    if (copy.groupId) {
+      const own = groups.get(copy.groupId) ?? wbId();
+      groups.set(copy.groupId, own);
+      copy.groupId = own;
+    }
+    if (copy.type === "mindMapNode") {
+      copy.mindMapId = maps.get(copy.mindMapId) ?? copy.mindMapId;
+      if (copy.parentNodeId) copy.parentNodeId = idMap.get(copy.parentNodeId) ?? copy.parentNodeId;
+    }
+  };
+}
+
+/**
+ * Synchronous duplicate — used by Cmd+D, and by Alt-drag with no
+ * `offset`. Bypasses the system clipboard. The copies are `author`'s, as a
+ * paste's are, with no stamped votes.
  */
 export function duplicateObjects(
   objects: readonly WhiteboardObject[],
   targetBoardId: string,
-  author?: ObjectAuthor | null
+  author?: ObjectAuthor | null,
+  offset: number = PASTE_OFFSET
 ): WhiteboardObject[] {
   const idMap = new Map<string, string>();
   for (const o of objects) idMap.set(o.id, wbId());
+  const own = ownGroups(objects, idMap);
   const now = new Date().toISOString();
   return objects.map((o) => {
     const stamp = {
       id: idMap.get(o.id)!,
       boardId: targetBoardId,
-      x: o.x + PASTE_OFFSET,
-      y: o.y + PASTE_OFFSET,
+      x: o.x + offset,
+      y: o.y + offset,
       version: 1,
       createdAt: now,
       updatedAt: now,
@@ -371,10 +407,12 @@ export function duplicateObjects(
     // readClipboardObjects above.
     const next: WhiteboardObject = withAuthor(
       o.type === "freehand"
-        ? { ...o, ...stamp, points: translateFlatPoints(o.points, PASTE_OFFSET, PASTE_OFFSET) }
-        : withoutDotVotes({ ...o, ...stamp }),
+        ? withoutMarks({ ...o, ...stamp, points: translateFlatPoints(o.points, offset, offset) })
+        : withoutMarks({ ...o, ...stamp }),
       author
     );
+    own(next);
+    restickCopy(next, (id) => idMap.get(id));
     if (next.type === "connector") {
       const mappedFrom = idMap.get(next.fromId) ?? next.fromId;
       const mappedTo = idMap.get(next.toId) ?? next.toId;

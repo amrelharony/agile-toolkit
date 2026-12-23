@@ -8,10 +8,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { isValidObject } from "@/lib/whiteboard/object-validator";
-import {
-  ShapeObject,
-  SHAPE_TEXT_DEFAULT,
-} from "@/app/(tools)/canvas/components/objects/shape-object";
+import { SHAPE_TEXT_DEFAULT } from "@/lib/whiteboard/paper-ink";
+import { ShapeObject } from "@/app/(tools)/canvas/components/objects/shape-object";
 import { shapeFixture } from "./object-fixtures";
 
 afterEach(cleanup);

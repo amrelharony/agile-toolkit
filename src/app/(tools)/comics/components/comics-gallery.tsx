@@ -96,6 +96,13 @@ function ThisWeek({ story }: { story: StorySummary }) {
             </Button>
             <OwnerPortalLink />
           </div>
+          <Link
+            href={`${comicHref(story.ep)}#team-exercise`}
+            prefetch={false}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline underline-offset-4"
+          >
+            Try this story’s 15-minute team exercise
+          </Link>
         </div>
       </Card>
     </section>
@@ -452,6 +459,26 @@ export function ComicsGallery({
             )}
             {rest > 0 ? (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                {/* All released stories stay reachable as plain links before JS loads.
+                    No additional panel images or automatic route prefetches. */}
+                <details className="w-full">
+                  <summary className="cursor-pointer py-3 text-sm font-medium text-accent">
+                    Browse older stories by title
+                  </summary>
+                  <div className="grid sm:grid-cols-2">
+                    {shown.slice(limit).map(({ ep, title }) => (
+                      <Link
+                        key={ep}
+                        href={comicHref(ep)}
+                        prefetch={false}
+                        className="flex min-h-11 items-center gap-2 py-1 text-sm underline underline-offset-4"
+                      >
+                        <span className="text-sub">{ep}</span>
+                        {title}
+                      </Link>
+                    ))}
+                  </div>
+                </details>
                 <Button
                   type="button"
                   variant="outline"

@@ -15,7 +15,7 @@ import {
   contrastRatio,
   parseHexColor,
   readableOnAll,
-} from "@/app/(tools)/canvas/lib/color-contrast";
+} from "@/lib/whiteboard/color-contrast";
 import {
   AUTO_STICKY_INK,
   STICKY_COLORS,

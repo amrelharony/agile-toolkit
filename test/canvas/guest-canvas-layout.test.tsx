@@ -15,7 +15,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
  * rendered while presenting (the presentation is inside the board, under
  * the chrome).
  *
- * A compact guest board gets the thumb dock and the utility pill (PR 8),
+ * A compact guest board gets the thumb dock (PR 8),
  * across the board's full width: Amr isn't on this bare route, so there's
  * no reserve for him. With no app header either, --header-h is 0 here.
  * A guest editor's selection swaps the dock for the selection bar, and
@@ -187,25 +187,21 @@ describe("guest board on a compact screen", () => {
 
   const row = () => document.querySelector(`[${DOCK_ROW_ATTR}]`) as HTMLElement | null;
 
-  it("has the thumb dock and the utility pill on one row, the board's full width", async () => {
+  it("has the thumb dock along the bottom, the board's full width, with no Amr to put in it", async () => {
     renderGuest();
     const board = await screen.findByTestId("whiteboard");
     const dock = await screen.findByRole("toolbar", { name: "Board tools" });
-    const pill = screen.getByTestId("utility-pill");
     expect(row()).toContainElement(dock);
-    expect(row()).toContainElement(pill);
-    // No Amr here: no reserve, and the row keeps no side for him.
-    expect(row()).toHaveAttribute("data-amr-side", "none");
+    expect(dock.querySelector('[data-dock-slot="amr"]')).toBeNull();
     const box = board.closest(".relative") as HTMLElement;
-    expect(box.style.getPropertyValue("--board-amr-reserve")).toBe("0px");
     // The page is fixed to the whole screen, so the row counts the safe
     // areas itself (the home indicator; the notch, held sideways), once,
     // and the dock's column held sideways (its room unset otherwise).
     expect(box.style.getPropertyValue("--board-row-left")).toBe(
-      "calc(0.5rem + env(safe-area-inset-left, 0px) + var(--board-dock-col-left, 0px))"
+      "calc(0.5rem + env(safe-area-inset-left, 0px) + var(--board-dock-col, 0px))"
     );
     expect(box.style.getPropertyValue("--board-row-right")).toBe(
-      "calc(0.5rem + env(safe-area-inset-right, 0px) + var(--board-dock-col-right, 0px))"
+      "calc(0.5rem + env(safe-area-inset-right, 0px))"
     );
     // The size container the dock's and the edit bar's height queries read.
     expect(box).toHaveClass(
@@ -216,14 +212,17 @@ describe("guest board on a compact screen", () => {
       "calc(0.5rem + env(safe-area-inset-bottom, 0px))"
     );
     expect(box.closest(".fixed")).not.toHaveClass("pb-safe");
-    // Over the board, in the click-through chrome box.
-    expect(row()!.closest(".inset-0")).toHaveClass("pointer-events-none", BOARD_Z.guestChrome);
+    // Over the board, in the click-through chrome box, in the board's colours.
+    expect(row()!.closest(".inset-0")).toHaveClass(
+      "pointer-events-none",
+      "board-stage",
+      BOARD_Z.guestChrome
+    );
   });
 
-  it("gives a viewer the zoom alone, and a commenter the commenting dock", async () => {
+  it("gives a viewer no dock, and a commenter the commenting dock", async () => {
     renderGuest("viewer");
     await screen.findByTestId("whiteboard");
-    await screen.findByTestId("utility-pill");
     expect(screen.queryByRole("toolbar", { name: "Board tools" })).toBeNull();
     cleanup();
     renderGuest("commenter");
@@ -267,7 +266,6 @@ describe("guest board on a compact screen", () => {
       await selectOne("editor");
       const bar = screen.getByRole("toolbar", { name: "Selection" });
       expect(row()).toContainElement(bar);
-      expect(row()).toContainElement(screen.getByTestId("utility-pill"));
       expect(screen.queryByRole("toolbar", { name: "Board tools" })).toBeNull();
       fireEvent.click(within(bar).getByRole("button", { name: "Style" }));
       expect(useBoardChromeStore.getState().sheet).toBe("style");
@@ -303,14 +301,15 @@ describe("guest board on a compact screen", () => {
     expect(alert).toHaveClass(
       "compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+0.5rem)]"
     );
-    // The empty board's hint and the touch tips stand over the bottom row
-    // too: they keep above the alert by the room its box says it takes
-    // (more than the alert's own height and gap), not on top of it.
+    // The empty board's hint stands over the bottom row too: it keeps above
+    // the alert by the room its box says it takes (more than the alert's
+    // own height and gap), not on top of it.
     expect(alert.parentElement!.className).toContain(`[${BOARD_BOTTOM_NOTE_VAR}:`);
     const overAlert =
       "bottom-[calc(var(--board-chrome-bottom,0px)+var(--board-bottom-note,0px)+0.5rem)]";
     expect(EMPTY_HINT_COMPACT.split(" ")).toContain(`compact-board:!${overAlert}`);
-    expect(TOUCH_TIPS_COMPACT.split(" ")).toContain(`compact-board:!${overAlert}`);
+    // The touch tips are across the board from both, under the top bar.
+    expect(TOUCH_TIPS_COMPACT).toContain("compact-board:!top-");
   });
 });
 

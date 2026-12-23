@@ -136,12 +136,3 @@ describe("weather", () => {
     expect(widget).toContain("themed(resolveAccent(");
   });
 });
-
-describe("Amr's phone strip", () => {
-  it("keeps Canvas's AI Insights panel clear of it, at either end of the screen", () => {
-    // Same z-index as the strip, which is mounted later and would paint over it.
-    const panel = read("app/(tools)/canvas/components/ai-insights-panel.tsx");
-    expect(panel).toContain("bottom-[calc(0.75rem+var(--amr-band-bottom,0px))]");
-    expect(panel).toContain("top-[calc(5rem+var(--amr-band-top,0px))]");
-  });
-});

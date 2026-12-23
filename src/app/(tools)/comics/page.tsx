@@ -19,13 +19,13 @@ import { BookIntro } from "./components/intro/book-intro";
  */
 export const revalidate = 600;
 
-const GALLERY_TITLE = "Agile at Work — workplace comics";
+const GALLERY_TITLE = "Agile at Work comics by Amr Elharony";
 const GALLERY_URL = `${SITE_URL}${COMICS_ROUTE}`;
 
 export const metadata: Metadata = comicMetadata({
   title: GALLERY_TITLE,
   description:
-    "Capable colleagues, familiar workplace habits, and small choices that make work better.",
+    "Read a weekly workplace comic by Amr Elharony. Try a 15-minute team exercise in your next retrospective, then use the Decision Log to record what you agreed.",
   canonical: COMICS_ROUTE,
 });
 
@@ -67,6 +67,7 @@ export default async function ComicsPage() {
             // Match the gallery sitemap: only public weekly stories, never book episodes.
             hasPart: stories.map(({ ep, title }) => ({
               "@type": "ComicStory",
+              "@id": `${SITE_URL}${comicHref(ep)}#story`,
               name: title,
               url: `${SITE_URL}${comicHref(ep)}`,
             })),

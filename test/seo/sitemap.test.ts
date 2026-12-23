@@ -2,6 +2,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { metadata as history } from "@/app/(meta)/history/layout";
+import { metadata as insights } from "@/app/(meta)/insights/layout";
 import robots from "@/app/robots";
 import { tools } from "@/lib/constants/tools";
 
@@ -70,6 +72,16 @@ describe("sitemap", () => {
     for (const page of ["/history", "/insights", "/settings", "/vip"]) {
       expect(urls.filter((url) => url.startsWith(`${BASE}${page}`))).toEqual([]);
     }
+  });
+
+  it.each([
+    ["/history", history],
+    ["/insights", insights],
+  ] as const)("lets crawlers read the noindex directive on %s", (route, metadata) => {
+    expect(metadata.robots).toEqual({ index: false, follow: true });
+    const rules = [robots().rules].flat().find((rule) => rule.userAgent === "*");
+    expect(rules).toBeDefined();
+    expect([rules?.disallow ?? []].flat().some((prefix) => route.startsWith(prefix))).toBe(false);
   });
 
   it("gives no dates: the registry holds none, and a made-up one is worse than none", async () => {

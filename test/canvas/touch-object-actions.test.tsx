@@ -121,7 +121,7 @@ describe("useCanvasShortcuts object actions", () => {
     expect(readOnly.removeMany).not.toHaveBeenCalled();
     ro.unmount();
 
-    const dragging = shortcutParams({ drag: { startWorld: { x: 0, y: 0 } } });
+    const dragging = shortcutParams({ drag: { startWorld: { x: 0, y: 0 }, initialRects: {} } });
     const dr = renderHook(() => useCanvasShortcuts(dragging));
     act(() => dr.result.current.undo());
     expect(dragging.undo).not.toHaveBeenCalled();
@@ -249,7 +249,7 @@ describe("ZoomControls Undo / Redo", () => {
     const params = shortcutParams();
     const { unmount } = render(
       <>
-        <ZoomControls />
+        <ZoomControls undoRedo />
         <ShortcutsHarness params={params} />
       </>
     );
@@ -257,28 +257,23 @@ describe("ZoomControls Undo / Redo", () => {
     expect(bar).toHaveClass("hidden", "pointer-coarse:flex");
     const undo = within(bar).getByRole("button", { name: "Undo" });
     const redo = within(bar).getByRole("button", { name: "Redo" });
-    for (const b of [undo, redo]) expect(b).toHaveClass("w-11", "h-11");
+    for (const b of [undo, redo]) {
+      expect(b).toHaveClass("pointer-coarse:min-w-11", "pointer-coarse:h-11");
+    }
     fireEvent.click(undo);
     fireEvent.click(redo);
     expect(params.undo).toHaveBeenCalledTimes(1);
     expect(params.redo).toHaveBeenCalledTimes(1);
-    // The zoom bar itself is untouched.
-    const zoomBar = screen.getByRole("toolbar", { name: "Zoom controls" });
-    // In the touch row (with Focus board, where the page has one), beside
-    // the zoom bar. Nothing below sm: a board that narrow is compact, and
-    // a compact board has none of this.
-    const wrapper = zoomBar.parentElement!;
-    const touchRow = bar.parentElement!;
-    expect(touchRow).toHaveClass("hidden", "pointer-coarse:flex");
-    expect(touchRow.parentElement).toBe(wrapper);
+    // Beside the zoom bar, on touch only. Nothing below sm: a board that
+    // narrow is compact, and a compact board has none of this.
+    const wrapper = screen.getByRole("toolbar", { name: "Zoom controls" }).parentElement!;
+    expect(bar.parentElement).toBe(wrapper);
     expect(wrapper).toHaveClass("flex", "items-end");
     expect(wrapper.className).not.toMatch(/flex-col|(^|\s)sm:/);
-    expect(wrapper.firstElementChild).toBe(touchRow);
-    expect(touchRow.firstElementChild).toBe(bar);
     unmount();
 
     // Board closed: no stale buttons.
-    render(<ZoomControls />);
+    render(<ZoomControls undoRedo />);
     expect(screen.queryByRole("toolbar", { name: "Undo and redo" })).not.toBeInTheDocument();
   });
 
@@ -290,15 +285,13 @@ describe("ZoomControls Undo / Redo", () => {
       join(process.cwd(), "src/app/(guest)/guest/canvas/[boardId]/guest-canvas-client.tsx"),
       "utf8"
     );
-    expect(src).toMatch(
-      /<div className=\{`pointer-events-none absolute inset-0 \$\{BOARD_Z\.guestChrome\}`\}>\s*<ZoomControls\b/
-    );
+    expect(src).toMatch(/<div className=\{GUEST_CHROME\}>\s*<ZoomControls\s+undoRedo\b/);
   });
 
   it("has no Undo / Redo on a read-only board", () => {
     render(
       <>
-        <ZoomControls />
+        <ZoomControls undoRedo />
         <ShortcutsHarness params={shortcutParams({ readOnly: true })} />
       </>
     );

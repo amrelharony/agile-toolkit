@@ -1,33 +1,39 @@
 /**
- * Canvas export — PNG, SVG, JSON.
+ * Canvas export — PNG, JPG, PDF, SVG, JSON.
  *
- * - PNG export piggy-backs the existing `html-to-image` helper used by
- *   `ExportButton`. Caller passes the DOM node containing the rendered
- *   canvas; we set CSS to ignore current transforms so the exported image
- *   shows the natural object positions.
+ * - PNG, JPG and PDF are pictures of the DOM node containing the rendered
+ *   canvas (`html-to-image`), or of a part of it: a frame, the selection.
  * - SVG export builds a fresh SVG document by walking the object list.
  *   No DOM dependency — runs server-side too. Hand-rolled so we can control
  *   the cyberpunk palette and embed text faithfully.
  * - JSON export is straight serialisation of (board, objects, comments).
  */
 
-import { toPng, toJpeg } from "html-to-image";
+import { toCanvas } from "html-to-image";
+import { cropWindow, isImageCrop } from "./image-crop";
+import { stampsLine } from "./stamps";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
+import { BLANK_IMAGE } from "@/lib/utils/export-skip";
 import { objectText } from "./search";
 import type {
   Whiteboard,
   WhiteboardObject,
+  WhiteboardText,
   WhiteboardCommentThread,
 } from "@/lib/stores/workspace-types";
-import { boundingBoxOfFlatPoints, boundingBoxOfPoints } from "@/lib/geometry/bbox";
+import { boundingBoxOfFlatPoints, boundingBoxOfPoints, type Rect } from "@/lib/geometry/bbox";
+import { pdfOfImages, type PdfPage } from "@/lib/whiteboard/pdf-file";
 import { routeConnector, arrowheadPoints } from "@/lib/geometry/path-routing";
 import { flatPointsToPath } from "@/lib/whiteboard/freehand";
+import { plainLines } from "@/lib/whiteboard/plain-lines";
+import { LIGHT_PAPER, onPaper, type BoardPaper } from "@/lib/whiteboard/paper-ink";
+import { isShapeObject, isShapeVariant, opacityOf, shapePath } from "@/lib/whiteboard/shape-kinds";
 
 /**
  * Escape a user-controlled string for safe interpolation into HTML markup
  * (NOT XML/SVG — see `escapeXml` for that). Maps the five HTML-significant
- * characters to entity references. Used by `exportPdf` and `exportPptx`
- * where board names / filenames flow into `<title>`, `<h1>`, and `alt`
+ * characters to entity references. Used by `exportPptx`
+ * where the board's name flows into `<title>`, `<h1>`, and `alt`
  * attributes; without escaping, a board named `<img onerror=...>` would
  * inject runnable HTML when the exported document is opened in a browser.
  */
@@ -58,103 +64,141 @@ function escapeHtml(s: string): string {
  */
 function bgColor(): string {
   if (typeof document === "undefined") return THEME_COLORS.dark;
+  if (paperNow() === "light") return LIGHT_PAPER;
   return document.documentElement.classList.contains("hc") ? THEME_COLORS.hc : THEME_COLORS.dark;
 }
 
-/**
- * Export `node` (typically the canvas viewport) as a PNG.
- *
- * NOTE: this captures whatever's CURRENTLY rendered — the viewport's CSS
- * transform (pan/zoom) is preserved, so the PNG matches what the user sees
- * on screen at call time. Callers that want the whole board (not just the
- * visible viewport) should temporarily fit the camera to all objects
- * BEFORE invoking this; canvas-client.tsx's `exportFullBoard` wraps the
- * fit-and-restore dance so individual export buttons (PNG/JPG/PDF) all
- * capture the entire board with a 10% margin.
- *
- * `pixelRatio: 2` doubles resolution so the PNG looks crisp on Retina
- * displays. `cacheBust` defeats cross-origin image caching that can leave
- * stale frames in screenshots after a hot reload.
- *
- * The `filter` callback removes any element flagged with the
- * `data-canvas-export-ignore` attribute — toolbars, zoom controls, the
- * minimap, comment-drawer, etc. — so the exported PNG looks like the
- * board, not the whole UI shell.
- */
-export async function exportPng(node: HTMLElement, filename = "canvas.png"): Promise<void> {
-  const dataUrl = await toPng(node, {
-    cacheBust: true,
-    pixelRatio: 2,
-    backgroundColor: bgColor(),
-    filter: (n) => {
-      if (!(n instanceof HTMLElement)) return true;
-      return !n.hasAttribute("data-canvas-export-ignore");
-    },
-  });
-  triggerDownload(dataUrl, filename);
+/** The paper the board shows on now (canvas/hooks/use-board-paper): an export has the same. */
+function paperNow(): BoardPaper {
+  if (typeof document === "undefined") return "dark";
+  return document.documentElement.getAttribute("data-board-paper") === "light" ? "light" : "dark";
+}
+
+/** The drawn SVG's own colours on each paper, as globals.css has them for the board. */
+const SVG_COLORS = {
+  dark: {
+    page: "#0b0f17",
+    ground: "#0b0f17",
+    card: "#1e293b",
+    line: "#475569",
+    ink: "#e5e7eb",
+    soft: "#94a3b8",
+    blue: "#60a5fa",
+  },
+  light: {
+    page: LIGHT_PAPER,
+    ground: "#ffffff",
+    card: "#ffffff",
+    line: "#7b8a90",
+    ink: "#17242a",
+    soft: "#52626a",
+    blue: "#1d4ed8",
+  },
+} as const;
+
+/** Which part of the board a picture takes, and how. */
+export interface CaptureOptions {
+  /** Only this part of `node`, px from its top left; all of it without. */
+  crop?: Rect;
+  /** Only these objects (by id), and the board under them; all without. */
+  only?: ReadonlySet<string>;
+  /** Pixels to a px on screen: 2 by default, for a crisp picture on any screen. */
+  pixelRatio?: number;
 }
 
 /**
- * JPG export — same html-to-image pipeline as PNG but with lossy
- * compression. Smaller file, slightly less crisp text. Good for
- * sharing snapshots over Slack / email.
+ * `node` (the canvas viewport) as a picture.
+ *
+ * NOTE: this captures whatever's CURRENTLY rendered: the viewport's
+ * camera (pan/zoom) is as it is on screen. Callers that want the whole
+ * board, a frame or the selection fit the camera to it first
+ * (hooks/use-board-export) and say where it then is (`crop`).
+ *
+ * `cacheBust` defeats cross-origin image caching that can leave stale
+ * frames in screenshots after a hot reload. Anything flagged with the
+ * `data-canvas-export-ignore` attribute (toolbars, zoom controls, the
+ * minimap, comment pins, etc.) stays out, so the picture is the board and
+ * not the whole UI shell.
  */
-export async function exportJpg(node: HTMLElement, filename = "canvas.jpg"): Promise<void> {
-  const dataUrl = await toJpeg(node, {
+async function capture(node: HTMLElement, opts: CaptureOptions = {}): Promise<HTMLCanvasElement> {
+  const { crop, only, pixelRatio = 2 } = opts;
+  const whole = await toCanvas(node, {
     cacheBust: true,
-    pixelRatio: 2,
+    pixelRatio,
     backgroundColor: bgColor(),
-    quality: 0.92,
+    // A picture that can't be fetched is left blank, and the rest is exported.
+    imagePlaceholder: BLANK_IMAGE,
     filter: (n) => {
-      if (!(n instanceof HTMLElement)) return true;
-      return !n.hasAttribute("data-canvas-export-ignore");
+      if (!(n instanceof Element)) return true;
+      if (n.hasAttribute("data-canvas-export-ignore")) return false;
+      const id = only && n.getAttribute("data-canvas-object-id");
+      return !id || only.has(id);
     },
   });
-  triggerDownload(dataUrl, filename);
+  if (!crop) return whole;
+  // As drawn: a very large picture is drawn smaller than asked.
+  const k = whole.width / Math.max(1, node.clientWidth);
+  const part = document.createElement("canvas");
+  part.width = Math.max(1, Math.round(crop.w * k));
+  part.height = Math.max(1, Math.round(crop.h * k));
+  const ctx = part.getContext("2d");
+  if (!ctx) return whole;
+  ctx.fillStyle = bgColor();
+  ctx.fillRect(0, 0, part.width, part.height);
+  ctx.drawImage(whole, -Math.round(crop.x * k), -Math.round(crop.y * k));
+  return part;
+}
+
+export async function exportPng(
+  node: HTMLElement,
+  filename = "canvas.png",
+  opts?: CaptureOptions
+): Promise<void> {
+  downloadBlob(await blobOf(await capture(node, opts), "image/png"), filename);
 }
 
 /**
- * PDF export — single-page; renders the same html-to-image PNG and
- * wraps it in a minimal PDF document (no external dep). For multi-
- * page output the caller should fit-to-content + present mode first.
+ * JPG export: the same picture as the PNG but with lossy compression.
+ * Smaller file, slightly less crisp text. Good for sharing snapshots over
+ * Slack / email.
  */
-export async function exportPdf(node: HTMLElement, filename = "canvas.pdf"): Promise<void> {
-  // Reuse the PNG path so we get the same toolbar-stripping behaviour.
-  const pngDataUrl = await toPng(node, {
-    cacheBust: true,
-    pixelRatio: 2,
-    backgroundColor: bgColor(),
-    filter: (n) => {
-      if (!(n instanceof HTMLElement)) return true;
-      return !n.hasAttribute("data-canvas-export-ignore");
-    },
-  });
-  // Use the browser's print pipeline as a no-dependency PDF route:
-  // open a hidden iframe with the image at full bleed, then trigger
-  // print → user picks "Save as PDF". This avoids shipping a 200 KB
-  // PDF library for a feature most users will rarely touch.
-  if (typeof window === "undefined") return;
-  const win = window.open("", "_blank", "width=900,height=700");
-  if (!win) return;
-  // SECURITY: `filename` is user-controlled (board name → filename),
-  // so we map HTML-significant chars to entities instead of stripping
-  // them (stripping silently mangles names like "AT&T plan"). The
-  // escaped value is safe in both <title> and attribute contexts.
-  const escName = escapeHtml(filename);
-  win.document.write(`<!doctype html>
-<html><head><title>${escName}</title>
-<style>
-  html, body { margin: 0; padding: 0; background: #0b0f17; }
-  img { display: block; width: 100%; height: auto; }
-  @media print { @page { margin: 0; } body { background: #0b0f17; } }
-</style>
-</head><body><img src="${pngDataUrl}" alt="Canvas"/></body></html>`);
-  win.document.close();
-  // Give the image time to decode before triggering print.
-  setTimeout(() => {
-    win.focus();
-    win.print();
-  }, 400);
+export async function exportJpg(
+  node: HTMLElement,
+  filename = "canvas.jpg",
+  opts?: CaptureOptions
+): Promise<void> {
+  downloadBlob(await blobOf(await capture(node, opts), "image/jpeg"), filename);
+}
+
+/** One page of a PDF: the picture `opts` takes of `node` (pdf-file). */
+export async function capturePdfPage(node: HTMLElement, opts?: CaptureOptions): Promise<PdfPage> {
+  const canvas = await capture(node, opts);
+  const jpeg = new Uint8Array(await (await blobOf(canvas, "image/jpeg")).arrayBuffer());
+  return { jpeg, width: canvas.width, height: canvas.height };
+}
+
+/** Saves `pages` as one PDF file. */
+export function exportPdf(pages: readonly PdfPage[], filename = "canvas.pdf"): void {
+  const file = pdfOfImages(pages, filename.replace(/\.pdf$/, ""));
+  downloadBlob(new Blob([file as BlobPart], { type: "application/pdf" }), filename);
+}
+
+/** The canvas as a file; it fails, rather than saving nothing, on a picture too large to draw. */
+function blobOf(canvas: HTMLCanvasElement, type: "image/png" | "image/jpeg"): Promise<Blob> {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("The picture is too large"))),
+      type,
+      0.92
+    )
+  );
+}
+
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  triggerDownload(url, filename);
+  // Once the browser has taken it.
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /**
@@ -186,8 +230,7 @@ export function exportPptx(
   // download, but inline here for brevity.
   // SECURITY: board.name is user-controlled (and interpolated into
   // <title>, <h1>, and the <img alt=…> attribute below). Use the
-  // shared `escapeHtml` helper rather than an ad-hoc inline map so the
-  // mapping stays consistent with `exportPdf`.
+  // shared `escapeHtml` helper.
   const escName = escapeHtml(board.name || "Canvas");
   // Use the SVG export internals — we duplicate the bbox/walker logic
   // rather than refactor because the export.ts SVG path writes directly
@@ -196,6 +239,7 @@ export function exportPptx(
   // produce an HTML wrapper that references it would be cross-origin.
   // Inline it here directly:
   const dataUrl = svgDataUrlOf(board, objects);
+  const colors = SVG_COLORS[paperNow()];
   const html = `<!doctype html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
       xmlns:w="urn:schemas-microsoft-com:office:word"
@@ -207,14 +251,14 @@ export function exportPptx(
   <meta name="Generator" content="agile-toolkit canvas" />
   <title>${escName}</title>
   <style>
-    body { margin: 0; background: #0b0f17; }
+    body { margin: 0; background: ${colors.page}; }
     img { max-width: 100%; display: block; margin: 0 auto; }
   </style>
 </head>
 <body>
-  <h1 style="font-family: ui-sans-serif, system-ui, sans-serif; color: #e5e7eb; padding: 20px;">${escName}</h1>
+  <h1 style="font-family: ui-sans-serif, system-ui, sans-serif; color: ${colors.ink}; padding: 20px;">${escName}</h1>
   <img src="${dataUrl}" alt="${escName}" />
-  <p style="font-family: ui-sans-serif, system-ui, sans-serif; color: #94a3b8; padding: 20px; font-size: 12px;">
+  <p style="font-family: ui-sans-serif, system-ui, sans-serif; color: ${colors.soft}; padding: 20px; font-size: 12px;">
     Open this file with PowerPoint or import via "Insert → Picture" to embed the canvas as a slide.
   </p>
 </body>
@@ -248,11 +292,12 @@ function svgDataUrlOf(
   const offY = -bbox.y + pad;
   const elems: string[] = [];
   const objectById = new Map(objects.map((o) => [o.id, o]));
-  const ordered = [...objects].sort((a, b) => a.z - b.z);
-  for (const o of ordered) elems.push(svgForObject(o, offX, offY, objectById));
+  const paper = paperNow();
+  const ordered = [...onPaper(objects, paper)].sort((a, b) => a.z - b.z);
+  for (const o of ordered) elems.push(svgForObject(o, offX, offY, objectById, paper));
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-<rect x="0" y="0" width="${W}" height="${H}" fill="#0b0f17"/>
+<rect x="0" y="0" width="${W}" height="${H}" fill="${SVG_COLORS[paper].page}"/>
 <title>${escapeXml(board.name)}</title>
 ${elems.join("\n")}
 </svg>`;
@@ -378,14 +423,15 @@ export function exportSvg(
   const objectById = new Map(objects.map((o) => [o.id, o]));
 
   // Render in z-order — back to front.
-  const ordered = [...objects].sort((a, b) => a.z - b.z);
+  const paper = paperNow();
+  const ordered = [...onPaper(objects, paper)].sort((a, b) => a.z - b.z);
   for (const o of ordered) {
-    elems.push(svgForObject(o, offX, offY, objectById));
+    elems.push(svgForObject(o, offX, offY, objectById, paper));
   }
 
   const svg = `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
-<rect x="0" y="0" width="${W}" height="${H}" fill="#0b0f17"/>
+<rect x="0" y="0" width="${W}" height="${H}" fill="${SVG_COLORS[paper].page}"/>
 <title>${escapeXml(board.name)}</title>
 ${elems.join("\n")}
 </svg>`;
@@ -397,7 +443,29 @@ function svgForObject(
   o: WhiteboardObject,
   offX: number,
   offY: number,
-  byId: Map<string, WhiteboardObject>
+  byId: Map<string, WhiteboardObject>,
+  paper: BoardPaper
+): string {
+  const svg = opaqueSvgForObject(o, offX, offY, byId, SVG_COLORS[paper]);
+  const opacity = isShapeObject(o) || o.type === "image" ? opacityOf(o) : 1;
+  const drawn = svg && opacity < 1 ? `<g opacity="${opacity}">${svg}</g>` : svg;
+  return drawn + stampsSvg(o, offX, offY);
+}
+
+/** The stamps people left on `o`, along its foot (the board's stamp-badges). */
+function stampsSvg(o: WhiteboardObject, offX: number, offY: number): string {
+  const line = stampsLine(o);
+  if (!line) return "";
+  return `<text x="${o.x + offX + 6}" y="${o.y + offY + o.h + 14}" fill="#64748b" font-family="sans-serif" font-size="13" xml:space="preserve">${escapeXml(line)}</text>`;
+}
+
+/** An object's SVG before its opacity (a shape's or an image's) goes round it. */
+function opaqueSvgForObject(
+  o: WhiteboardObject,
+  offX: number,
+  offY: number,
+  byId: Map<string, WhiteboardObject>,
+  c: (typeof SVG_COLORS)[BoardPaper]
 ): string {
   const x = o.x + offX;
   const y = o.y + offY;
@@ -422,16 +490,19 @@ function svgForObject(
       // legacy data that pre-dates the validator.
       return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.color)}" rx="6" />
 <foreignObject x="${x}" y="${y}" width="${o.w}" height="${o.h}">
-  <div xmlns="http://www.w3.org/1999/xhtml" style="font:14px sans-serif;color:${safeStyleColor(o.textColor, "#0b0f17")};padding:10px;box-sizing:border-box;white-space:pre-wrap;word-wrap:break-word;">${escapeXml(o.content)}</div>
+  <div xmlns="http://www.w3.org/1999/xhtml" style="font:14px sans-serif;color:${safeStyleColor(o.textColor, "#0b0f17")};padding:10px;box-sizing:border-box;white-space:pre-wrap;word-wrap:break-word;">${escapeXml(plainLines(o.content).join("\n"))}</div>
 </foreignObject></g>`;
     case "rect":
-      return `<rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? "#475569")}" stroke-width="${o.strokeWidth ?? 1}" />`;
+      if (isShapeVariant(o.variant)) {
+        return `<path d="${shapePath(o.variant, x, y, o.w, o.h)}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? c.line)}" stroke-width="${o.strokeWidth ?? 1}" />`;
+      }
+      return `<rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? c.line)}" stroke-width="${o.strokeWidth ?? 1}" />`;
     case "ellipse":
-      return `<ellipse cx="${x + o.w / 2}" cy="${y + o.h / 2}" rx="${o.w / 2}" ry="${o.h / 2}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? "#475569")}" stroke-width="${o.strokeWidth ?? 1}" />`;
+      return `<ellipse cx="${x + o.w / 2}" cy="${y + o.h / 2}" rx="${o.w / 2}" ry="${o.h / 2}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? c.line)}" stroke-width="${o.strokeWidth ?? 1}" />`;
     case "diamond":
-      return `<polygon points="${x + o.w / 2},${y} ${x + o.w},${y + o.h / 2} ${x + o.w / 2},${y + o.h} ${x},${y + o.h / 2}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? "#475569")}" stroke-width="${o.strokeWidth ?? 1}" />`;
+      return `<polygon points="${x + o.w / 2},${y} ${x + o.w},${y + o.h / 2} ${x + o.w / 2},${y + o.h} ${x},${y + o.h / 2}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? c.line)}" stroke-width="${o.strokeWidth ?? 1}" />`;
     case "triangle":
-      return `<polygon points="${x + o.w / 2},${y} ${x + o.w},${y + o.h} ${x},${y + o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? "#475569")}" stroke-width="${o.strokeWidth ?? 1}" />`;
+      return `<polygon points="${x + o.w / 2},${y} ${x + o.w},${y + o.h} ${x},${y + o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${escapeAttr(o.stroke ?? c.line)}" stroke-width="${o.strokeWidth ?? 1}" />`;
     case "line":
     case "arrow": {
       const x2 = x + o.w;
@@ -439,12 +510,16 @@ function svgForObject(
       const dash = o.dashed ? `stroke-dasharray="6 4"` : "";
       const stroke = escapeAttr(o.stroke);
       let s = `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="${stroke}" stroke-width="${o.strokeWidth}" ${dash} />`;
+      const way = unitVec(x2 - x, y2 - y);
+      const size = Math.max(8, o.strokeWidth * 3);
       if (o.type === "arrow") {
-        const tangent = unitVec(x2 - x, y2 - y);
-        const pts = arrowheadPoints({ x: x2, y: y2 }, tangent, Math.max(8, o.strokeWidth * 3));
-        s += `<polygon points="${pts}" fill="${stroke}" />`;
+        s += `<polygon points="${arrowheadPoints({ x: x2, y: y2 }, way, size)}" fill="${stroke}" />`;
       }
-      return s;
+      if (o.arrowStart) {
+        const back = { x: -way.x, y: -way.y };
+        s += `<polygon points="${arrowheadPoints({ x, y }, back, size)}" fill="${stroke}" />`;
+      }
+      return s + lineLabelSvg(o.label, { x: (x + x2) / 2, y: (y + y2) / 2 }, stroke, c.ground);
     }
     case "connector": {
       const from = byId.get(o.fromId);
@@ -455,7 +530,8 @@ function svgForObject(
         { x: to.x + offX, y: to.y + offY, w: to.w, h: to.h },
         o.routing,
         o.fromAnchor,
-        o.toAnchor
+        o.toAnchor,
+        o.bend
       );
       const dash = o.dashed ? `stroke-dasharray="6 4"` : "";
       const stroke = escapeAttr(o.stroke);
@@ -465,14 +541,13 @@ function svgForObject(
         s += `<polygon points="${pts}" fill="${stroke}" />`;
       }
       if (o.arrowStart) {
-        const tan = { x: -path.endTangent.x, y: -path.endTangent.y };
-        const pts = arrowheadPoints(path.start, tan, Math.max(8, o.strokeWidth * 3));
+        const pts = arrowheadPoints(path.start, path.startTangent, Math.max(8, o.strokeWidth * 3));
         s += `<polygon points="${pts}" fill="${stroke}" />`;
       }
-      return s;
+      return s + lineLabelSvg(o.label, path.middle, stroke, c.ground);
     }
     case "text":
-      return `<text x="${x}" y="${y + o.fontSize}" font-size="${o.fontSize}" fill="${escapeAttr(o.color)}" font-weight="${o.fontWeight ?? 400}" text-anchor="${o.align === "center" ? "middle" : o.align === "right" ? "end" : "start"}">${escapeXml(o.content)}</text>`;
+      return textSvg(o, x, y);
     case "freehand": {
       // Translate the freehand points by the offset. `points` is always
       // stride-2; the optional parallel `pressures` array, when present
@@ -514,13 +589,20 @@ function svgForObject(
       // out of the attribute and execute arbitrary SVG/HTML when the exported
       // file is opened in a browser. We also reject javascript:/vbscript: URIs
       // outright — they have no legitimate use in our image src.
+      if (o.crop && isImageCrop(o.crop)) {
+        // The part shown, as a window on the whole picture: the inner svg
+        // is as wide as the picture's own shape, and clips to the part.
+        const { crop } = o;
+        const win = cropWindow(crop, o.w, o.h);
+        return `<svg x="${x + win.x}" y="${y + win.y}" width="${win.w}" height="${win.h}" viewBox="${crop.x * crop.r} ${crop.y} ${crop.w * crop.r} ${crop.h}" preserveAspectRatio="none" overflow="hidden"><image x="0" y="0" width="${crop.r}" height="1" href="${escapeAttr(sanitizeUrl(o.src))}" preserveAspectRatio="none" /></svg>`;
+      }
       return `<image x="${x}" y="${y}" width="${o.w}" height="${o.h}" href="${escapeAttr(sanitizeUrl(o.src))}" preserveAspectRatio="${o.fit === "cover" ? "xMidYMid slice" : "xMidYMid meet"}" />`;
     case "frame":
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="#475569" stroke-dasharray="4 4" rx="8" />
-<text x="${x + 12}" y="${y + 20}" font-size="14" fill="#94a3b8">${escapeXml(o.label)}</text></g>`;
+      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${escapeAttr(o.fill ?? "none")}" stroke="${c.line}" stroke-dasharray="4 4" rx="8" />
+<text x="${x + 12}" y="${y + 20}" font-size="14" fill="${c.soft}">${escapeXml(o.label)}</text></g>`;
     case "embed":
-      return `<rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="#1e293b" stroke="#475569" />
-<text x="${x + o.w / 2}" y="${y + o.h / 2}" font-size="12" fill="#94a3b8" text-anchor="middle">${escapeXml(o.kind)}: ${escapeXml((o.src ?? "").slice(0, 40))}</text>`;
+      return `<rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.card}" stroke="${c.line}" />
+<text x="${x + o.w / 2}" y="${y + o.h / 2}" font-size="12" fill="${c.soft}" text-anchor="middle">${escapeXml(o.kind)}: ${escapeXml((o.src ?? "").slice(0, 40))}</text>`;
     case "timer": {
       // Static snapshot of the timer's current remaining seconds. The
       // exported SVG won't tick — exports are point-in-time.
@@ -531,18 +613,18 @@ function svgForObject(
       const m = Math.floor(remaining / 60);
       const s = Math.floor(remaining % 60);
       const label = `${m}:${s.toString().padStart(2, "0")}`;
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="#0b0f17" stroke="#475569" stroke-width="2" rx="10" />
-<text x="${x + o.w / 2}" y="${y + o.h / 2 + 6}" font-size="${Math.min(36, o.h * 0.45)}" fill="#e5e7eb" text-anchor="middle" font-family="ui-monospace, monospace" font-weight="700">${label}</text>
-${o.label ? `<text x="${x + o.w / 2}" y="${y + 14}" font-size="11" fill="#94a3b8" text-anchor="middle">${escapeXml(o.label)}</text>` : ""}</g>`;
+      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.ground}" stroke="${c.line}" stroke-width="2" rx="10" />
+<text x="${x + o.w / 2}" y="${y + o.h / 2 + 6}" font-size="${Math.min(36, o.h * 0.45)}" fill="${c.ink}" text-anchor="middle" font-family="ui-monospace, monospace" font-weight="700">${label}</text>
+${o.label ? `<text x="${x + o.w / 2}" y="${y + 14}" font-size="11" fill="${c.soft}" text-anchor="middle">${escapeXml(o.label)}</text>` : ""}</g>`;
     }
     case "voting": {
       // Render the question + option list. Tallies only shown if revealed.
       const total = Object.keys(o.votes).length;
       const optsText = o.options.slice(0, 8).join(" · ");
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="#0b0f17" stroke="#475569" stroke-width="2" rx="10" />
-<text x="${x + 10}" y="${y + 20}" font-size="13" fill="#f1f5f9" font-weight="600">${escapeXml((o.question || "Untitled vote").slice(0, 40))}</text>
-<text x="${x + 10}" y="${y + 40}" font-size="11" fill="#94a3b8">${escapeXml(optsText)}</text>
-<text x="${x + 10}" y="${y + o.h - 10}" font-size="10" fill="#94a3b8">${total} vote${total === 1 ? "" : "s"}${o.revealed ? "" : " (hidden)"}</text></g>`;
+      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.ground}" stroke="${c.line}" stroke-width="2" rx="10" />
+<text x="${x + 10}" y="${y + 20}" font-size="13" fill="${c.ink}" font-weight="600">${escapeXml((o.question || "Untitled vote").slice(0, 40))}</text>
+<text x="${x + 10}" y="${y + 40}" font-size="11" fill="${c.soft}">${escapeXml(optsText)}</text>
+<text x="${x + 10}" y="${y + o.h - 10}" font-size="10" fill="${c.soft}">${total} vote${total === 1 ? "" : "s"}${o.revealed ? "" : " (hidden)"}</text></g>`;
     }
     case "card": {
       // Static card snapshot: title + chips for assignee/due/points.
@@ -552,30 +634,81 @@ ${o.label ? `<text x="${x + o.w / 2}" y="${y + 14}" font-size="11" fill="#94a3b8
       if (typeof o.points === "number") chips.push(`${o.points}pt`);
       if (o.status) chips.push(o.status.replace("_", " "));
       const chipText = chips.join(" · ");
-      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="#1e293b" stroke="#475569" stroke-width="1" rx="6" />
+      return `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="${c.card}" stroke="${c.line}" stroke-width="1" rx="6" />
 <rect x="${x}" y="${y}" width="4" height="${o.h}" fill="${cardColor}" />
-<text x="${x + 10}" y="${y + 18}" font-size="13" fill="#f1f5f9" font-weight="600">${escapeXml((o.title || "Card").slice(0, 50))}</text>
-${o.description ? `<text x="${x + 10}" y="${y + 36}" font-size="11" fill="#94a3b8">${escapeXml(o.description.slice(0, 60))}</text>` : ""}
-${chipText ? `<text x="${x + 10}" y="${y + o.h - 10}" font-size="10" fill="#94a3b8">${escapeXml(chipText)}</text>` : ""}</g>`;
+<text x="${x + 10}" y="${y + 18}" font-size="13" fill="${c.ink}" font-weight="600">${escapeXml((o.title || "Card").slice(0, 50))}</text>
+${o.description ? `<text x="${x + 10}" y="${y + 36}" font-size="11" fill="${c.soft}">${escapeXml(o.description.slice(0, 60))}</text>` : ""}
+${chipText ? `<text x="${x + 10}" y="${y + o.h - 10}" font-size="10" fill="${c.soft}">${escapeXml(chipText)}</text>` : ""}</g>`;
     }
     case "kanban": {
       // Render the frame outline + column dividers + headers.
       const cols = o.columns;
       const colWidth = o.w / cols.length;
       let segments = `<g><rect x="${x}" y="${y}" width="${o.w}" height="${o.h}" fill="rgba(96, 165, 250, 0.05)" stroke="#60a5fa" stroke-width="1.5" stroke-dasharray="6 4" rx="8" />
-<text x="${x + 12}" y="${y - 6}" font-size="14" fill="#60a5fa">▣ ${escapeXml(o.label)}</text>`;
+<text x="${x + 12}" y="${y - 6}" font-size="14" fill="${c.blue}">▣ ${escapeXml(o.label)}</text>`;
       for (let i = 0; i < cols.length; i++) {
         if (i > 0) {
           segments += `<line x1="${x + i * colWidth}" y1="${y}" x2="${x + i * colWidth}" y2="${y + o.h}" stroke="rgba(96, 165, 250, 0.3)" />`;
         }
         const label = (o.columnLabels?.[i] ?? cols[i]).replace(/_/g, " ").toUpperCase();
-        segments += `<text x="${x + i * colWidth + 8}" y="${y + 18}" font-size="10" fill="#60a5fa" letter-spacing="0.5">${escapeXml(label)}</text>`;
+        segments += `<text x="${x + i * colWidth + 8}" y="${y + 18}" font-size="10" fill="${c.blue}" letter-spacing="0.5">${escapeXml(label)}</text>`;
       }
       return segments + "</g>";
     }
     default:
       return "";
   }
+}
+
+/** A letter's usual width, in ems: enough to say where a line would wrap. */
+const LETTER_EM = 0.52;
+
+/**
+ * A text box as SVG text, a line each: SVG wraps nothing itself. A line too
+ * long for the box is broken at a space, about where the board breaks it,
+ * unless the box is no taller than its lines (then none of them wrapped).
+ */
+function textSvg(o: WhiteboardText, x: number, y: number): string {
+  const lineHeight = o.fontSize * 1.5;
+  const lines = plainLines(o.content);
+  const wraps = Math.round(o.h / lineHeight) > lines.length;
+  const most = Math.max(1, Math.floor(o.w / (o.fontSize * LETTER_EM)));
+  const drawn = wraps ? lines.flatMap((line) => wrapLine(line, most)) : lines;
+  const [at, anchor] =
+    o.align === "center"
+      ? [x + o.w / 2, "middle"]
+      : o.align === "right"
+        ? [x + o.w, "end"]
+        : [x, "start"];
+  const spans = drawn
+    .map(
+      (line, i) =>
+        `<tspan x="${at}" y="${y + o.fontSize + i * lineHeight}">${escapeXml(line)}</tspan>`
+    )
+    .join("");
+  return `<text font-size="${o.fontSize}" fill="${escapeAttr(o.color)}" font-weight="${o.fontWeight ?? 400}" text-anchor="${anchor}" xml:space="preserve">${spans}</text>`;
+}
+
+/** `line` in pieces of at most `most` letters, broken at spaces (a longer word stays whole). */
+function wrapLine(line: string, most: number): string[] {
+  const out = [""];
+  for (const word of line.split(" ")) {
+    const last = out[out.length - 1];
+    if (last && last.length + 1 + word.length > most) out.push(word);
+    else out[out.length - 1] = last ? `${last} ${word}` : word;
+  }
+  return out;
+}
+
+/** A line's or a connector's label over the middle of it, as the board draws it. */
+function lineLabelSvg(
+  label: string | undefined,
+  at: { x: number; y: number },
+  color: string,
+  ground: string
+): string {
+  if (!label) return "";
+  return `<text x="${at.x}" y="${at.y - 4}" font-size="12" font-family="sans-serif" fill="${color}" text-anchor="middle" stroke="${ground}" stroke-width="3" paint-order="stroke">${escapeXml(label)}</text>`;
 }
 
 function unitVec(dx: number, dy: number): { x: number; y: number } {
