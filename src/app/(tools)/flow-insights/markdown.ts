@@ -6,7 +6,12 @@
  */
 
 import { WORK_TYPE_LABEL } from "@/lib/flow/work-types";
-import { FAILURE_WHY_LABEL, FLOW_TREND_MIN, type FlowInsights } from "@/lib/flow/distribution";
+import {
+  FAILURE_WHY_LABEL,
+  FLOW_TREND_MIN,
+  trendPeriods,
+  type FlowInsights,
+} from "@/lib/flow/distribution";
 
 /** A table cell: one line, pipes escaped. */
 function md(v: unknown): string {
@@ -62,11 +67,12 @@ export function toMarkdown(x: FlowInsights, today: string): string {
   }
 
   lines.push("", "## Failure demand", "");
-  const finished = x.all.filter((p) => p.failurePct !== null).length;
+  // This week, still under way, never counts towards the trend.
+  const finished = trendPeriods(x.all).length;
   lines.push(
     x.trend
       ? x.trend.sentence
-      : `A trend needs ${FLOW_TREND_MIN} ${unit.toLowerCase()}s with finished work; there are ${finished}.`
+      : `A trend needs ${FLOW_TREND_MIN} ${x.board === "sprint" ? "sprints" : "full weeks"} with finished work; there are ${finished}.`
   );
   const latest = [...x.periods].reverse().find((p) => p.finished > 0);
   const repeat = latest ? latest.items.filter((it) => it.failure) : [];

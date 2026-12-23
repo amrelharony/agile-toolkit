@@ -38,7 +38,7 @@ export function toMarkdown(rows: readonly RankedRow[], now: Date = new Date()): 
         `| ${r.rank ?? "—"} | ${md(r.row.title)} | ${score(r.values.impact)} | ${score(
           r.values.confidence
         )} | ${score(r.values.ease)} | ${
-          r.result.score === null ? "Not scored" : ICE.format(r.result.score)
+          r.result.score === null ? "Not scored" : ICE.format(r.result.score, r.extraPlaces)
         } |`
     ),
     "",

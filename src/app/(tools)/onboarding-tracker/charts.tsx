@@ -12,6 +12,7 @@ import {
   Tooltip,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { plottedPoints, type RampPoint } from "./model";
 
 /**
@@ -19,6 +20,7 @@ import { plottedPoints, type RampPoint } from "./model";
  * day too few people have reached has no point (a gap, not a dip).
  */
 export function RampCurveChart({ data }: { data: RampPoint[] }) {
+  const chartMotion = useChartMotion();
   // A single point (only day 0 has enough people yet) makes no segment, so
   // it is drawn as a dot; a line needs none.
   const dot = plottedPoints(data) === 1 ? { r: 4, fill: chartTheme.colors.cyan } : false;
@@ -49,6 +51,7 @@ export function RampCurveChart({ data }: { data: RampPoint[] }) {
           formatter={(v) => [typeof v === "number" ? `${v.toFixed(1)}%` : String(v), "% complete"]}
         />
         <Line
+          {...chartMotion}
           type="monotone"
           dataKey="avgPct"
           stroke={chartTheme.colors.cyan}

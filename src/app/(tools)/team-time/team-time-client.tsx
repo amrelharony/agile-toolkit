@@ -262,7 +262,12 @@ export function TeamTimeClient() {
   }
 
   return (
-    <ToolPageWrapper toolId="team-time" title={TITLE} description={DESCRIPTION}>
+    <ToolPageWrapper
+      toolId="team-time"
+      title={TITLE}
+      description={DESCRIPTION}
+      nextStep={{ preview }}
+    >
       <div className="space-y-4">
         {preview && (
           <div>

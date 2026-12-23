@@ -5,6 +5,7 @@ import { Users, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useHydrated } from "@/hooks/use-hydrated";
 import { parseNumber } from "@/lib/utils/form";
 import type { BuyAFeatureGame } from "@/lib/stores/workspace-types";
 import { allocationAmount } from "@/lib/realtime/vote-room/allocation";
@@ -133,8 +134,10 @@ export function GameSettings({
   const problem = check ? budgetProblem(check, unit) : null;
   const suggested = suggestedBudget;
 
+  // Disabled until hydration too, as ReadyFieldset is: text typed earlier would be lost.
+  const hydrated = useHydrated();
   return (
-    <fieldset disabled={readOnly} className="min-w-0 space-y-3">
+    <fieldset disabled={readOnly || !hydrated} className="min-w-0 space-y-3">
       <legend className="sr-only">Game settings</legend>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <SettingNumber

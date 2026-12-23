@@ -10,7 +10,9 @@
  *
  *   1. list_state          — post-mortems + status tallies + open/overdue actions.
  *   2. add_postmortem      — create a draft (stamps createdAt).
- *   3. set_status          — draft/review/published (publish stamps publishedAt).
+ *   3. set_status          — draft/review/published (publish stamps publishedAt;
+ *                            answers what a published one still lacks, the
+ *                            page's note: lib/post-mortem/readiness).
  *   4. add_factor          — append a contributing factor.
  *   5. add_action          — add an action item (status open).
  *   6. update_action       — patch an action's status/owner/dueDate.
@@ -31,6 +33,7 @@ import type {
   PostMortemAction,
   PostMortemTimelineEntry,
 } from "@/lib/stores/workspace-types";
+import { publishGaps } from "@/lib/post-mortem/readiness";
 
 const KIND_PM = "workspace:postMortem";
 // MUST match PM_ID in post-mortem-client.tsx.
@@ -150,20 +153,20 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Set a post-mortem's status. Moving to 'published' stamps publishedAt (now) if unset. Returns {updated: false} when the id is unknown.",
+    "Set a post-mortem's status. Moving to 'published' stamps publishedAt (now) if unset. Publishing is never refused, as on the page; a published post-mortem's answer carries gaps: what it still lacks, the note its page shows ('summary' when it has none, 'factors' when it has no contributing factor, 'actions' when it has no action item; [] when complete). Returns {updated: false} when the id is unknown, else {updated: true, gaps?}.",
   paramsSchema: statusParams,
   handler: async (params) => {
     const next = applyStatus(browserDoc(), params);
     if (!next) return { updated: false };
     ws().upsertPostMortemLog(next);
-    return { updated: true };
+    return statusResult(next, params);
   },
   mcpHandler: async (params, ctx) => {
     const base = await serverGetEntity<PostMortemLog>(ctx.userId, KIND_PM, PM_ID);
     const next = applyStatus(base ?? null, params);
     if (!next) return { updated: false };
     await serverUpsertEntity<PostMortemLog>(ctx.userId, KIND_PM, next);
-    return { updated: true };
+    return statusResult(next, params);
   },
 });
 
@@ -352,6 +355,13 @@ function applyStatus(
     if (params.status === "published" && !pm.publishedAt) patch.publishedAt = nowISO();
     return { ...pm, ...patch };
   });
+}
+
+/** set_status's answer: a published post-mortem says what it still lacks. */
+function statusResult(doc: PostMortemLog, params: z.infer<typeof statusParams>) {
+  if (params.status !== "published") return { updated: true };
+  const pm = doc.postmortems.find((p) => p.id === params.postmortemId);
+  return { updated: true, gaps: pm ? publishGaps(pm) : [] };
 }
 
 function applyFactor(

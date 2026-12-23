@@ -114,6 +114,8 @@ describe("Health check example", () => {
     expect(notice()).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(notice()).toBeInTheDocument();
+    // The preview is read-only, so its notice doesn't invite editing.
+    expect(notice()?.parentElement).not.toHaveTextContent(/\bedit\b/i);
     expect(useWorkspaceStore.getState().healthChecks).toEqual([]);
     // Every example dimension is rated, greens included.
     expect(score()).toHaveTextContent("72%");

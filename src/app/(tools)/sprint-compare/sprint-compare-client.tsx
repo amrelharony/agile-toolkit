@@ -47,6 +47,7 @@ import {
   MIN_RATING,
   UNPINNED_COLOR,
   buildRows,
+  coverage,
   isFinishedSprint,
   pointsDone,
   radarData,
@@ -541,6 +542,7 @@ export function SprintCompareClient() {
       title="Sprint Comparison"
       description="Compare sprints on six scores read from your data: velocity, predictability, goal, scope stability, happiness and quality."
       category="Metrics & Dashboards"
+      nextStep={{ preview: example !== null }}
     >
       {children}
       {newSprintDialog}
@@ -584,7 +586,7 @@ export function SprintCompareClient() {
     <div ref={exportRef} className="space-y-6">
       {example && (
         <div>
-          <ExampleNotice onClear={() => setExample(null)} />
+          <ExampleNotice onClear={() => setExample(null)} readOnly />
           <div className="-mt-2 flex flex-wrap items-center gap-2 text-xs text-sub">
             <span>
               Example: four finished sprints and one running, with goals, check-ins and health
@@ -748,7 +750,9 @@ export function SprintCompareClient() {
                 <div className="min-w-0 flex-1">
                   <p className="text-sm text-text">{sprintLabel(s)}</p>
                   <p className="text-xs text-sub">
-                    {avg !== null ? `Average score ${avg.toFixed(1)}` : "Not scored"}
+                    {avg !== null && sc
+                      ? `Average score ${avg.toFixed(1)} (${coverage(sc)} scored)`
+                      : "Not scored"}
                     {done ? ` · Velocity: ${done}` : ""}
                   </p>
                 </div>
@@ -861,6 +865,15 @@ function ComparisonTable({ rows }: { rows: CompareRow[] }) {
               style={{ color: r.color }}
             >
               {r.average !== null ? r.average.toFixed(1) : "—"}
+              {/* An average over fewer dimensions isn't the same measure: say how many it covers. */}
+              {r.average !== null && (
+                <>
+                  {" "}
+                  <span className="block text-xs font-normal text-sub">
+                    {coverage(r.scores)} scored
+                  </span>
+                </>
+              )}
             </td>
           ))}
         </tr>

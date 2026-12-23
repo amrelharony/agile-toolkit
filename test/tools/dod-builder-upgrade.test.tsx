@@ -286,7 +286,7 @@ describe("adherence", () => {
     expect(adherenceTrend(points)).not.toBe(null); // 6 = MIN_SAMPLE.trend
     expect(adherenceTrend(points.slice(0, 5))).toBe(null);
     expect(adherenceChartText(points).summary).toBe(
-      "Done stories meeting the DoD rose from 50% in Sprint 20 to 67% in Sprint 25 (6 sprints)."
+      "Done stories meeting the DoD rose from 50% in Sprint 20 to 67% in Sprint 25 (6 sprints, each scored against today's required criteria)."
     );
     // The example never reaches the team's numbers.
     expect(adherenceBySprint(ex.stories, ex.sprints, ex.doc)).toEqual([]);
@@ -694,5 +694,18 @@ describe("the example and the export", () => {
     expect(md).toContain("0 of 1 done story meets the DoD (0%).");
     expect(md).toContain("| Sprint 1 | 1 | 0 | 0% |");
     expect(dodMarkdown({ items: [] })).toContain("Not written yet.");
+  });
+
+  it("says the past sprints are scored against today's criteria, on the chart and in the export (T043)", () => {
+    const ex = buildExample(TODAY);
+    const rows = adherenceBySprint(ex.stories, ex.sprints, ex.doc, { examples: true });
+    // The table and its summary say on which criteria every sprint is scored.
+    expect(dodMarkdown(ex.doc, { bySprint: rows })).toContain(
+      "## Adherence by sprint\n\nEach sprint is scored against today's required criteria, so a criterion added or made required later counts against earlier sprints too.\n\n| Sprint |"
+    );
+    const one = adherencePoints(rows).slice(-1);
+    expect(adherenceChartText(one).summary).toBe(
+      "Sprint 25: 2 of 3 done stories met the DoD (scored against today's required criteria)."
+    );
   });
 });

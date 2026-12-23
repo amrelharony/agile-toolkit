@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import Link from "@/components/motion/transition-link";
 import { useId, useMemo, useRef, useState } from "react";
 import { BarChart3, MessageSquareQuote, Plus, Tags, Upload, X } from "lucide-react";
@@ -71,9 +72,7 @@ import { surveyVerdict, thinPeriodWarning } from "./verdict";
 // matches the chart's fixed 240px height so the card doesn't jump.
 const ScoreTrendChart = dynamic(() => import("./charts").then((m) => m.ScoreTrendChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-[240px] w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch className="h-[240px]" />,
 });
 
 /** The period grouping, remembered per viewer on this device. */
@@ -363,6 +362,7 @@ function NpsCsatTracker() {
       title="NPS / CSAT Tracker"
       description="Net Promoter Score and CSAT (% satisfied) per week or month, with each period's response count, imports from CSV and theme tags on what customers wrote."
       category="Outcomes & Pulse"
+      nextStep={{ preview: hasExampleItems(responses) }}
     >
       {hasExampleItems(responses) && <ExampleNotice onClear={clearExample} />}
       <ActionRow>
@@ -567,7 +567,8 @@ function NpsCsatTracker() {
                   </ChartFigure>
                   <p className="mt-2 text-xs text-sub">
                     A hollow dot is a {by} with fewer than {MIN_SAMPLE.surveyPeriod} responses of
-                    its kind: one answer moves it by 100 ÷ n points.
+                    its kind: one changed answer can move NPS by up to 200 ÷ n points and CSAT by up
+                    to 100 ÷ n percentage points.
                   </p>
                 </>
               ) : (

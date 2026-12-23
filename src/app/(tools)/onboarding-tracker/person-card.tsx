@@ -251,8 +251,10 @@ export function PersonCard({
                 {p.role && <span className="text-sub font-normal ml-2">· {p.role}</span>}
               </div>
               <div className="text-xs text-sub mt-0.5">
-                {p.startDate ? `Started ${p.startDate}` : "No start date"} · {dayLabel(day)} ·{" "}
-                {completedCount}/{p.milestones.length} milestones
+                {p.startDate
+                  ? `${day !== null && day < 0 ? "Starts" : "Started"} ${p.startDate}`
+                  : "No start date"}{" "}
+                · {dayLabel(day)} · {completedCount}/{p.milestones.length} milestones
                 {p.buddy && ` · buddy ${p.buddy}`}
               </div>
               {p.description && (

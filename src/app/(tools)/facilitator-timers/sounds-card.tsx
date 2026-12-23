@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { SectionCard } from "@/components/shared/section-card";
 import {
   SoundboardButtons,
@@ -70,56 +71,59 @@ export function FocusSoundsCard({
 
   return (
     <SectionCard title="Focus sounds" icon={Headphones} titleSize="sm">
-      <div className="flex flex-col gap-4">
-        <ToggleGroup<FocusSound>
-          label="Focus sound"
-          size="sm"
-          options={FOCUS_SOUNDS.map((s) => ({ value: s, label: FOCUS_SOUND_LABEL[s] }))}
-          value={sound}
-          onValueChange={(s) => {
-            onSound(s);
-            if (playing) start(s);
-          }}
-        />
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={volumeId} className="text-sm text-text">
-            Volume
-          </Label>
-          <input
-            id={volumeId}
-            type="range"
-            min={0}
-            max={100}
-            step={5}
-            value={Math.round(volume * 100)}
-            aria-valuetext={`${Math.round(volume * 100)}%`}
-            onChange={(e) => {
-              const v = Number(e.target.value) / 100;
-              onVolume(v);
-              handleRef.current?.setVolume(v);
+      {/* Disabled until hydration: text typed earlier would be lost. */}
+      <ReadyFieldset>
+        <div className="flex flex-col gap-4">
+          <ToggleGroup<FocusSound>
+            label="Focus sound"
+            size="sm"
+            options={FOCUS_SOUNDS.map((s) => ({ value: s, label: FOCUS_SOUND_LABEL[s] }))}
+            value={sound}
+            onValueChange={(s) => {
+              onSound(s);
+              if (playing) start(s);
             }}
-            className="h-11 w-full accent-[var(--accent)]"
           />
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={volumeId} className="text-sm text-text">
+              Volume
+            </Label>
+            <input
+              id={volumeId}
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={Math.round(volume * 100)}
+              aria-valuetext={`${Math.round(volume * 100)}%`}
+              onChange={(e) => {
+                const v = Number(e.target.value) / 100;
+                onVolume(v);
+                handleRef.current?.setVolume(v);
+              }}
+              className="h-11 w-full accent-[var(--accent)]"
+            />
+          </div>
+          <Button
+            type="button"
+            variant={playing ? "outline" : "default"}
+            className="gap-1.5 self-start"
+            aria-pressed={playing}
+            onClick={() => (playing ? stop() : start(sound))}
+          >
+            {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+            {playing
+              ? `Stop ${FOCUS_SOUND_LABEL[sound].toLowerCase()}`
+              : `Play ${FOCUS_SOUND_LABEL[sound].toLowerCase()}`}
+          </Button>
+          <p className="text-xs text-sub" role="status">
+            {note ??
+              (playing
+                ? "Playing while this page is open."
+                : "Made in your browser, so nothing downloads. Off until you press Play.")}
+          </p>
         </div>
-        <Button
-          type="button"
-          variant={playing ? "outline" : "default"}
-          className="gap-1.5 self-start"
-          aria-pressed={playing}
-          onClick={() => (playing ? stop() : start(sound))}
-        >
-          {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-          {playing
-            ? `Stop ${FOCUS_SOUND_LABEL[sound].toLowerCase()}`
-            : `Play ${FOCUS_SOUND_LABEL[sound].toLowerCase()}`}
-        </Button>
-        <p className="text-xs text-sub" role="status">
-          {note ??
-            (playing
-              ? "Playing while this page is open."
-              : "Made in your browser, so nothing downloads. Off until you press Play.")}
-        </p>
-      </div>
+      </ReadyFieldset>
     </SectionCard>
   );
 }

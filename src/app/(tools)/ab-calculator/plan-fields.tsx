@@ -1,13 +1,13 @@
 "use client";
 
 /**
- * Plan: the current rate, the smallest change worth finding (a share of
- * the rate or points), confidence, power, one- or two-sided, and visitors
- * a day. The answer updates as you type: people each version needs, the
- * total, the days and whole weeks it runs, and the smallest effect the
- * traffic could find in 1 to 4 weeks. lib/experiments' validatePlan checks
- * the fields, for the page and the agent alike; a blank field waits
- * quietly until "Save" asks for it.
+ * Plan: the current rate, how the change is counted (a share of the rate
+ * or points) and the smallest change worth finding, confidence, power,
+ * one- or two-sided, and visitors a day. The answer updates as you type:
+ * people each version needs, the total, the days and whole weeks it runs,
+ * and the smallest effect the traffic could find in 1 to 4 weeks.
+ * lib/experiments' validatePlan checks the fields, for the page and the
+ * agent alike; a blank field waits quietly until "Save" asks for it.
  */
 
 import { Field } from "@/components/ui/field";
@@ -94,12 +94,17 @@ export function PlanFields({
 
   return (
     <div className="space-y-4">
+      {/* The rate, then how the change is counted, then the change: the
+          toggle comes before the field it relabels, for reading and for Tab.
+          From sm the rate holds the left column; the change's two controls
+          stack on the right. */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field
           label="Current conversion rate (%)"
           hint="Of the people who see the step today, the share who convert."
           error={errors.baselinePct}
           required
+          className="sm:row-span-2"
         >
           {(props) => (
             <Input
@@ -111,6 +116,15 @@ export function PlanFields({
             />
           )}
         </Field>
+        <ToggleField
+          label="Count the change as"
+          value={draft.mdeMode}
+          onChange={(mdeMode) => onChange({ mdeMode })}
+          options={[
+            { value: "relative", label: "% of the rate" },
+            { value: "absolute", label: "Points" },
+          ]}
+        />
         <Field
           label={
             relative
@@ -138,15 +152,6 @@ export function PlanFields({
       </div>
 
       <div className="flex flex-wrap gap-x-5 gap-y-3">
-        <ToggleField
-          label="Count the change as"
-          value={draft.mdeMode}
-          onChange={(mdeMode) => onChange({ mdeMode })}
-          options={[
-            { value: "relative", label: "% of the rate" },
-            { value: "absolute", label: "Points" },
-          ]}
-        />
         <ToggleField
           label="Confidence"
           value={draft.confidence}

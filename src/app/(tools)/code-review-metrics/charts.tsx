@@ -18,6 +18,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { ControlLimits } from "@/lib/analytics/control-chart";
 
 /** ChartCard's ResponsiveContainer injects these. */
@@ -34,6 +35,7 @@ export function BandChart({
 }: {
   data: Array<{ band: string; firstReview: number | null; cycle: number | null }>;
 }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={data} margin={{ top: 8, right: 12, left: -8, bottom: 0 }}>
@@ -43,12 +45,14 @@ export function BandChart({
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
         <Legend wrapperStyle={chartTheme.legendStyle} />
         <Bar
+          {...chartMotion}
           dataKey="firstReview"
           name="Median first review (working h)"
           fill={chartTheme.colors.cyan}
           radius={[4, 4, 0, 0]}
         />
         <Bar
+          {...chartMotion}
           dataKey="cycle"
           name="Median cycle (working h)"
           fill={chartTheme.colors.purple}
@@ -70,6 +74,7 @@ export function WeeklyMedianChart({
   data: Array<{ week: string; median: number | null }>;
   control?: ControlLimits | null;
 }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <LineChart data={data} margin={{ top: 8, right: 16, left: -8, bottom: 0 }}>
@@ -98,6 +103,7 @@ export function WeeklyMedianChart({
           </>
         )}
         <Line
+          {...chartMotion}
           type="monotone"
           dataKey="median"
           name="Median cycle (working h)"
@@ -118,6 +124,7 @@ export function PrSizeScatterChart({
 }: SizeProps & {
   data: Array<{ linesChanged: number; cycleWorkingH: number; label: string }>;
 }) {
+  const chartMotion = useChartMotion();
   return (
     <ScatterChart
       width={width}
@@ -143,7 +150,7 @@ export function PrSizeScatterChart({
         tickLine={false}
       />
       <Tooltip cursor={{ strokeDasharray: "3 3" }} contentStyle={chartTheme.tooltipStyle} />
-      <Scatter data={data} fill={chartTheme.colors.cyan} />
+      <Scatter {...chartMotion} data={data} fill={chartTheme.colors.cyan} />
     </ScatterChart>
   );
 }

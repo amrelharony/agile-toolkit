@@ -10,14 +10,20 @@
  *   there would name its poster). Save round adds the posts to the picked
  *   section, most upvoted first, duplicates merged as "(also: …)", cut to
  *   the line cap and to the room the section has left (the page says how
- *   many didn't fit), with the kit's Undo. While it is live it registers
- *   with Amr's live-wall registry, counts only.
+ *   many didn't fit), with the kit's Undo. A round saved again (it changed
+ *   since) updates its own lines, as Kickoff's does (`roundSave`); with
+ *   nothing to change, it is saved. Saved again into another section, its
+ *   lines move there as room allows and the rest stay where they were.
+ *   While it is live it registers with
+ *   Amr's live-wall registry, counts only.
  * - "Vote in the room": Quick Vote's room. A dot vote on up to 12 of a
  *   section's lines (the Lightning Decision Jam), Now, How or Wow on each
  *   idea (How-Now-Wow), or a strength from 1 to 5 on each force or quality
- *   (Force Field, STAR: STAR's shows from 5 answers). Every option and
- *   question is the line's own id, so the totals come back by id; Save
- *   round writes them into the run, with Undo.
+ *   (Force Field, STAR: STAR's shows from 5 answers, so nobody's rating
+ *   stands out, and so it is counted from paper slips, never a show of
+ *   hands, and asked once). Every option and question is the line's own id,
+ *   so the totals come back by id; Save round writes them into the run,
+ *   with Undo.
  *
  * Each tells the panel while its room is open (and while results or posts
  * aren't saved), with the signed end, so the page can ask before taking the
@@ -54,11 +60,26 @@ import {
   roomIn,
   shortText,
   withAddedLines,
+  withSectionItems,
 } from "@/lib/liberating-structures/runs";
 import type { ChoiceSheet } from "@/lib/realtime/vote-room/choice";
 import type { Questionnaire } from "@/lib/realtime/vote-room/protocol";
 import type { VoteCrypto } from "@/lib/realtime/vote-room/crypto";
-import { linesFromPosts } from "@/lib/realtime/wall-room/collect";
+import {
+  NO_ROUND_LINES,
+  changedLines,
+  lineFromPost,
+  linesAfterSave,
+  linesAfterUndo,
+  linesOfRound,
+  listsOfSave,
+  plainLineNow,
+  resaveWords,
+  roundSave,
+  savedIds,
+  unsaveLines,
+  type RoundLines,
+} from "@/lib/realtime/wall-room/collect";
 import type { WallRoundResult } from "@/lib/realtime/wall-room/protocol";
 import type { WallRoom } from "@/lib/realtime/wall-room/use-wall-room";
 import { STAR_ROOM_NOTE } from "@/lib/site/workshop-disclosure";
@@ -101,6 +122,8 @@ export function RunCollectRoom({
   const [roundUnsaved, setRoundUnsaved] = useState(false);
   const roomChange = useRef(onRoomChange);
   roomChange.current = onRoomChange;
+  // The lines this round's saves put in, so a round saved again updates them.
+  const kept = useRef<RoundLines>(NO_ROUND_LINES);
 
   useEffect(() => {
     // A hidden round's posts aren't in the session's own test.
@@ -129,57 +152,130 @@ export function RunCollectRoom({
       setNote(RUN_GONE);
       return false;
     }
+    const before = linesOfRound(kept.current, result.roundId);
     const current = itemsOf(cur, def.id);
-    const { texts, left } = linesFromPosts(
-      result.posts,
-      current.map((i) => i.text),
-      roomIn(cur, def),
-      WORKSHOP_ITEM_MAX
-    );
-    if (texts.length === 0) {
-      setProblem(
-        roomIn(cur, def) === 0
-          ? `“${def.label}” is full. Delete a line there, or pick another section.`
-          : "No new posts to add from this round."
-      );
+    const plan = roundSave(result.posts, {
+      kept: before,
+      list: def.id,
+      items: current,
+      now: (l) =>
+        plainLineNow(
+          itemsOf(cur, l.list).find((i) => i.id === l.id),
+          l
+        ),
+      room: roomIn(cur, def),
+      line: (p) => lineFromPost(p, WORKSHOP_ITEM_MAX),
+    });
+    const changed = new Map(changedLines(plan).map((c) => [c.line.id, c.text] as const));
+    const { left, stayed } = plan;
+    // Not one new post fits: refuse, whatever else the save would change (a
+    // hide or a merge takes a line out), so the round stays unsaved and New
+    // round, End room and the agent still ask before its posts go.
+    if (plan.add.length === 0 && left > 0) {
+      setProblem(`“${def.label}” is full. Delete a line there, or pick another section.`);
       return false;
     }
+    if (plan.add.length === 0 && plan.drop.length === 0 && changed.size === 0) {
+      // Every post has its line already, as it reads now (saved before,
+      // say, or left where it was for want of room): the round is kept,
+      // so it counts as saved.
+      setProblem(null);
+      setNote(
+        stayed > 0
+          ? `“${def.label}” is full, so this round's posts stay where they were.`
+          : `Every post from this round is in “${def.label}” already.`
+      );
+      return;
+    }
+    const dropped = new Set(plan.drop.map((l) => l.id));
+    // The sections it changes: the picked one, and any an earlier save of the round used.
+    const lists = listsOfSave(plan, def.id);
+    const was = new Map(lists.map((id) => [id, itemsOf(cur, id)] as const));
     let added: string[] = [];
+    let wrote: { id: string; text: string }[] = [];
     const w = write((c, now) => {
+      const base = lists.reduce(
+        (acc, id) =>
+          withSectionItems(
+            acc,
+            id,
+            itemsOf(acc, id)
+              .filter((i) => !dropped.has(i.id))
+              .map((i) => {
+                const text = changed.get(i.id);
+                return text === undefined ? i : { ...i, text };
+              }),
+            now
+          ),
+        c
+      );
       const out = withAddedLines(
-        c,
+        base,
         def.id,
-        texts.map((text) => ({ text })),
+        plan.add.map((a) => ({ text: a.text })),
         now
       );
       added = out.added;
-      return out.added.length > 0 ? out.run : null;
+      wrote = itemsOf(out.run, def.id).filter((i) => out.added.includes(i.id));
+      // A line it takes out may have moved here: every planned line goes in, or nothing changes.
+      if (out.added.length < plan.add.length) return null;
+      return out.added.length > 0 || dropped.size > 0 || changed.size > 0 ? out.run : null;
     });
     if (!w.ok) {
       setProblem(w.message ?? "The posts couldn't be added.");
       return false;
     }
+    kept.current = linesAfterSave(before, plan, def.id, wrote);
     const ids = new Set(added);
-    log(LIBERATING_STRUCTURES_ACTIONS.ITEMS_COLLECTED, {
-      structureId: run.structureId,
-      section: def.id,
-      count: added.length,
-    });
+    const touched = savedIds(plan, added);
+    if (added.length > 0) {
+      log(LIBERATING_STRUCTURES_ACTIONS.ITEMS_COLLECTED, {
+        structureId: run.structureId,
+        section: def.id,
+        count: added.length,
+      });
+    }
+    const words = resaveWords(plan, changed.size);
     setProblem(null);
     setNote(
-      left > 0
-        ? `${left} ${left === 1 ? "post" : "posts"} didn't fit: “${def.label}” holds ${def.max}.`
-        : null
+      [
+        words ? `Updated this round's posts: ${words}.` : "",
+        left > 0
+          ? `${left} ${left === 1 ? "post" : "posts"} didn't fit: “${def.label}” holds ${def.max}.`
+          : "",
+        stayed > 0
+          ? `${stayed} ${stayed === 1 ? "post stays where it was" : "posts stay where they were"}: “${def.label}” holds ${def.max}.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" ") || null
     );
     announce(
-      `Added ${added.length} ${added.length === 1 ? "post" : "posts"} from the room to “${def.label}”.`
+      added.length > 0
+        ? `Added ${added.length} ${added.length === 1 ? "post" : "posts"} from the room to “${def.label}”.`
+        : `Updated this round's posts in “${def.label}”.`
     );
     return () => {
-      write((c, now) => ({
-        ...c,
-        sections: { ...c.sections, [def.id]: itemsOf(c, def.id).filter((i) => !ids.has(i.id)) },
-        updatedAt: now,
-      }));
+      write((c, now) =>
+        lists.reduce(
+          (acc, id) =>
+            withSectionItems(
+              acc,
+              id,
+              unsaveLines(itemsOf(acc, id), was.get(id) ?? [], {
+                added: ids,
+                changed: new Set(changed.keys()),
+                dropped,
+              }),
+              now
+            ),
+          c
+        )
+      );
+      const after = read();
+      kept.current = linesAfterUndo(kept.current, before, touched, (id) =>
+        Boolean(after && lists.some((l) => itemsOf(after, l).some((i) => i.id === id)))
+      );
     };
   };
 
@@ -380,7 +476,12 @@ export function RunVoteRoom({
 
   if (!def) return null;
   const live = snapshot !== null;
-  const minN = kind === "rating" ? MIN_SAMPLE.psychSafety : undefined;
+  // STAR rates how the group's own people get on: from 5 answers, as the
+  // sensitive checks do, counted from paper slips, never a show of hands,
+  // and asked once, so a second round with the same people can't single
+  // anyone's rating out. Force Field and How-Now-Wow are open votes.
+  const sensitive = kind === "rating";
+  const minN = sensitive ? MIN_SAMPLE.psychSafety : undefined;
 
   /** Write a round's totals, with an undo that puts the section's marks back. */
   const saveWith = (
@@ -521,6 +622,8 @@ export function RunVoteRoom({
           toolName="Quick Vote"
           questionnaire={snapshot?.questionnaire ?? questionnaire}
           minN={minN}
+          paperOnly={sensitive}
+          askOnce={sensitive}
           onLiveChange={onLiveChange}
           onRoomEndedChange={onRoomEndedChange}
           endRoomRef={endRoomRef}

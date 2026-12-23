@@ -3,7 +3,9 @@
 /**
  * A test's details for saving: its name, the question it answers, the
  * metric it moves (typed, or one of Product Metrics' own), the hypothesis
- * it tests and its status. view.ts' validateDetails checks them.
+ * it tests and its status. view.ts' validateDetails checks them. A metric
+ * or hypothesis from another page's example is marked "(example)", so it
+ * isn't taken for the team's own.
  */
 
 import type { ItemFormState } from "@/components/shared/item-form";
@@ -13,6 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Hypothesis, ProductMetric } from "@/lib/stores/workspace-types";
 import { AB_TEST_STATUSES, TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
 import { STATUS_LABEL } from "@/lib/experiments/model";
+import { isExampleId } from "@/lib/utils/example-id";
 import { ToggleField } from "./plan-fields";
 import type { DetailsDraft, DetailsField } from "./view";
 
@@ -87,7 +90,7 @@ export function DetailsFields({
               {lostMetric && <option value={draft.metricId}>Metric removed</option>}
               {metrics.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {short(m.name)}
+                  {`${short(m.name)}${isExampleId(m.id) ? " (example)" : ""}`}
                 </option>
               ))}
             </select>
@@ -105,7 +108,7 @@ export function DetailsFields({
               {lostHypothesis && <option value={draft.hypothesisId}>Hypothesis removed</option>}
               {hypotheses.map((h) => (
                 <option key={h.id} value={h.id}>
-                  {short(h.believe || "Untitled hypothesis")}
+                  {`${short(h.believe || "Untitled hypothesis")}${isExampleId(h.id) ? " (example)" : ""}`}
                 </option>
               ))}
             </select>

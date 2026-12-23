@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { fullWeeks, weeklyThroughput } from "@/app/(tools)/kanban/flow-view";
+import { fullWeeks, throughputWeeks } from "@/app/(tools)/kanban/flow-view";
 import { analyseRisks } from "@/app/(tools)/risk-register/analysis";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { fullWeeksNewFlakies } from "@/lib/quality/flaky";
@@ -32,7 +32,8 @@ const cards = (counts: number[], today: number) => [
 describe("full weeks", () => {
   it("leaves this week out, so a steady team isn't falling on Monday", () => {
     const list = cards([6, 5, 6, 5, 5, 4, 5], 1);
-    expect(weeklyThroughput(list).map((w) => w.value)).toEqual([6, 5, 6, 5, 5, 4, 5, 1]);
+    // This week shows on the chart apart, as so far.
+    expect(throughputWeeks(list, NOW).open?.value).toBe(1);
     const full = fullWeeks(list, NOW).map((w) => w.value);
     expect(full).toEqual([6, 5, 6, 5, 5, 4, 5]);
     expect(mannKendall([...full, 1]).significant).toBe(true);

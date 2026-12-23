@@ -1,52 +1,86 @@
 "use client";
 
-import { AlertTriangle, Download, X } from "lucide-react";
+import { AlertTriangle, Download, RotateCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useStorageHealth } from "@/lib/stores/storage-health";
 import { downloadBackup } from "@/lib/data/download-backup";
+import { PAGE_SYNC_HELD, RESTORE_HELD } from "@/lib/sync/restore-account";
+import { useHeldUntilReload } from "@/lib/sync/use-held-until-reload";
+
+const ROW =
+  "flex flex-wrap items-center gap-3 border-b border-warning/40 bg-warning/10 px-4 py-2.5 text-sm text-text backdrop-blur";
 
 /**
  * Shown when the browser stops saving (storage full or blocked). The work
  * still exists in memory at this point, so offer the backup right here —
  * after a reload it would be gone.
  *
- * Note: collectBackup reads localStorage, so it captures what was saved up
- * to the failure; in-memory state newer than that is exported per tool.
+ * The backup holds what was saved plus every change that failed to save
+ * (lib/stores/storage-health keeps those), so the file has the work as the
+ * page holds it. If the storage can't be read at all, the file is partial
+ * and the download says so.
+ *
+ * Also shown, for as long as the page lasts, once a restore has changed the
+ * owner's account and the page stopped syncing until it reloads
+ * (lib/sync/restore-account.ts). The Your data dialog said so once, and
+ * then only when opened again: an owner who closed it and kept working lost
+ * those changes on the reload, or sent them over the restore.
  */
 export function StorageHealthBanner() {
   const writeFailed = useStorageHealth((s) => s.writeFailed);
   const dismissed = useStorageHealth((s) => s.dismissed);
   const dismiss = useStorageHealth((s) => s.dismiss);
-  if (!writeFailed || dismissed) return null;
+  const held = useHeldUntilReload();
+  const notSaving = writeFailed && !dismissed;
+  if (!notSaving && !held) return null;
 
   const download = () => {
     downloadBackup();
   };
 
   return (
-    <div
-      role="alert"
-      className="sticky top-0 z-[60] flex flex-wrap items-center gap-3 border-b border-warning/40 bg-warning/10 px-4 py-2.5 text-sm text-text backdrop-blur"
-    >
-      <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-      <p className="min-w-0 flex-1">
-        <span className="font-semibold">This browser stopped saving your work.</span> Its storage is
-        full or blocked, so changes will be lost when you close or reload the page. Download a
-        backup now, then free up space or use another browser.
-      </p>
-      <Button type="button" size="sm" onClick={download} className="gap-1.5">
-        <Download aria-hidden="true" />
-        Download backup
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        onClick={dismiss}
-        aria-label="Dismiss storage warning"
-      >
-        <X aria-hidden="true" />
-      </Button>
+    <div className="sticky top-0 z-[60]">
+      {held && (
+        <div role="alert" className={ROW}>
+          <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+          <p className="min-w-0 flex-1">
+            <span className="font-semibold">{PAGE_SYNC_HELD}</span> {RESTORE_HELD}
+          </p>
+          {/* No dismiss: the page stays this way until it reloads. */}
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => window.location.reload()}
+            className="gap-1.5"
+          >
+            <RotateCw aria-hidden="true" />
+            Reload page
+          </Button>
+        </div>
+      )}
+      {notSaving && (
+        <div role="alert" className={ROW}>
+          <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+          <p className="min-w-0 flex-1">
+            <span className="font-semibold">This browser stopped saving your work.</span> Its
+            storage is full or blocked, so changes will be lost when you close or reload the page.
+            Download a backup now, then free up space or use another browser.
+          </p>
+          <Button type="button" size="sm" onClick={download} className="gap-1.5">
+            <Download aria-hidden="true" />
+            Download backup
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={dismiss}
+            aria-label="Dismiss storage warning"
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

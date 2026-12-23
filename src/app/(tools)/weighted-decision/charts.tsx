@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 export interface TotalBar {
   /** "1. LaunchDarkly": the rank keeps two similar names apart on the axis. */
@@ -27,6 +28,7 @@ export interface TotalBar {
  * say the same in words.
  */
 export function WeightedScoreChart({ data }: { data: TotalBar[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       {/* ChartFigure hides the plot behind its summary and table, so the SVG
@@ -53,7 +55,7 @@ export function WeightedScoreChart({ data }: { data: TotalBar[] }) {
           tickLine={false}
         />
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
-        <Bar dataKey="total" name="Total" maxBarSize={28}>
+        <Bar {...chartMotion} dataKey="total" name="Total" maxBarSize={28}>
           {data.map((d) => (
             <Cell key={d.name} fill={d.leader ? chartTheme.colors.green : chartTheme.colors.cyan} />
           ))}

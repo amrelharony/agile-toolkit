@@ -603,6 +603,27 @@ describe("Premortem: act", () => {
     expect(storedCauses().map((c) => c.sentTo ?? [])).toEqual([[], [], [], []]);
   });
 
+  it("says how the top 3 are picked, and where another cause is sent from", () => {
+    seed(
+      pm({
+        phase: "act",
+        causes: [
+          cause("a", "Alpha", { votes: 3, likelihood: 4, impact: 4 }),
+          cause("b", "Bravo", { votes: 2, likelihood: 3, impact: 2 }),
+          cause("c", "Charlie", { votes: 1, likelihood: 2, impact: 2 }),
+          // The highest score, but no votes: not in the top 3.
+          cause("d", "Delta", { likelihood: 5, impact: 5 }),
+        ],
+      })
+    );
+    renderPremortem();
+    expect(
+      screen.getByText(
+        "Ranked by votes, then by likelihood × impact. To send a different cause, use Send to… on its row."
+      )
+    ).toBeInTheDocument();
+  });
+
   it("doesn't send a cause twice: one already in the register is skipped", () => {
     const existing = { id: "r-a", title: "Alpha" };
     localStorage.setItem(RISK_KEY, JSON.stringify([existing]));

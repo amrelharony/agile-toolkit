@@ -7,8 +7,8 @@ import type { ModelEntry } from "@/lib/stores/workspace-types";
 /**
  * Model Comparison:
  *  - an empty latency showed as "—ms"; it shows "—";
- *  - re-adding a model by name silently replaced its row; the form now
- *    warns while the name matches, and the replace can be undone.
+ *  - re-adding a model silently replaced its row; the form now warns while
+ *    the name and vendor match, and the replace can be undone.
  */
 
 const undo = vi.hoisted(() => ({
@@ -64,11 +64,13 @@ describe("Model Comparison: latency cells", () => {
 });
 
 describe("Model Comparison: re-adding a model by name", () => {
-  it("warns while the name matches an existing model", () => {
+  it("warns while the name and vendor match an existing model", () => {
     render(<ModelComparisonClient />);
     expect(screen.getByRole("button", { name: /Add model/ })).toBeInTheDocument();
 
     type("Model name", "gpt-x");
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    type("Vendor", "OpenAI");
     expect(screen.getByRole("status")).toHaveTextContent(
       "gpt-x is already in the table. Adding it again replaces that row with these values"
     );

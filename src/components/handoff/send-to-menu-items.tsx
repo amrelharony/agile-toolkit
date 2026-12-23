@@ -32,8 +32,12 @@ export interface SendToProps {
   item: HandoffSource;
   /** Where the item was already sent. */
   sentTo: readonly HandoffLink[] | undefined;
-  /** Record a change to the item's links (the send, or its Undo). */
-  onLinksChange: (update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]) => void;
+  /**
+   * Record a change to the item's links (the send, or its Undo). Return false
+   * when the write was refused: the send then takes back what it made and
+   * says it couldn't send (lib/handoffs/send).
+   */
+  onLinksChange: (update: (links: readonly HandoffLink[] | undefined) => HandoffLink[]) => unknown;
   /** Read the item's freshest links; defaults to `sentTo`. */
   getLinks?: () => readonly HandoffLink[] | undefined;
   /** Whether the item can hold one more link (asked before anything is made); defaults to yes. */

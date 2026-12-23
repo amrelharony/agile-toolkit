@@ -194,10 +194,32 @@ export function pairSizes(people: number, odd: OddPolicy): { sizes: number[]; si
   return { sizes, sitOut: 0 };
 }
 
-/** "Group 3", "Pair 3", "Table 3": a group's label by its place, counting from 1. */
-export function groupLabel(mode: MixMode, index: number): string {
-  const word = mode === "pairs" ? "Pair" : mode === "cafe" ? "Table" : "Group";
+/**
+ * "Group 3", "Pair 3", "Table 3": a group's label by its place, counting
+ * from 1. In pairs, `size` is the group's number of people: one that isn't
+ * two (a group of 3 with an odd number) is a "Group", never a "Pair".
+ */
+export function groupLabel(mode: MixMode, index: number, size?: number): string {
+  const pair = mode === "pairs" && (size === undefined || size === 2);
+  const word = pair ? "Pair" : mode === "cafe" ? "Table" : "Group";
   return `${word} ${index + 1}`;
+}
+
+/**
+ * A round's groups in words, by their sizes: "3 groups", "3 pairs", and in
+ * pairs with a group that isn't two, "1 pair and a group of 3" (as the
+ * settings' preview says it).
+ */
+export function roundGroupsText(mode: "groups" | "pairs", sizes: readonly number[]): string {
+  if (mode !== "pairs") return plural(sizes.length, "group");
+  const pairs = sizes.filter((n) => n === 2).length;
+  const rest = sizes.filter((n) => n !== 2);
+  if (rest.length === 0) return plural(pairs, "pair");
+  const of = Array.from(new Set(rest))
+    .sort((a, b) => a - b)
+    .join(" or ");
+  const others = rest.length === 1 ? `a group of ${of}` : `${rest.length} groups of ${of}`;
+  return pairs > 0 ? `${plural(pairs, "pair")} and ${others}` : others;
 }
 
 /** A role or skill as a key: trimmed, case-insensitive; "" for none. */

@@ -12,7 +12,8 @@ import { currentQuarterIndex, dashQuarter } from "@/lib/roadmap/quarters";
  * rate, and a cleared rate never blocks it); a side of the split with
  * nothing entered reads "Not entered" and exports a blank cell, never $0;
  * the hours toggle is a plain action (no aria-pressed beside a name that
- * flips) whose name holds its visible text; focus has somewhere to go
+ * flips) whose name holds its visible text, and an amount switched to
+ * hours with none typed is never dropped unsaid; focus has somewhere to go
  * after a delete or a clear; and the AI prompts name a category that
  * wasn't entered as unknown, never as $0.
  */
@@ -46,7 +47,9 @@ vi.mock("@/app/(tools)/quality-cost/charts", () => ({
 
 import { QualityCostClient } from "@/app/(tools)/quality-cost/quality-cost-client";
 import {
+  amountLeftBehind,
   draftFromPeriod,
+  emptyPeriodDraft,
   keptHoursCost,
   validatePeriod,
 } from "@/app/(tools)/quality-cost/period-form";
@@ -149,6 +152,54 @@ describe("an edited quarter keeps the price of its hours", () => {
     fireEvent.click(within(panel).getByRole("button", { name: `Save ${q(2)}` }));
     await waitFor(() => expect(screen.queryByRole("heading", { name: `Edit ${q(2)}` })).toBeNull());
     expect(blob().periods[0].costs.prevention).toBe(15000);
+  });
+});
+
+describe("an amount switched to hours with none typed", () => {
+  const LEFT = "Enter the hours, or press “Enter an amount” to keep";
+
+  it("is refused on a new quarter, naming the amount, and saves once it's back", () => {
+    const draft = emptyPeriodDraft();
+    draft.period = q(1);
+    draft.amounts.prevention = "$1,200";
+    draft.amounts.internalFailure = "500";
+    draft.byHours.prevention = true;
+    expect(amountLeftBehind(draft, "prevention", undefined)).toBe(1200);
+    const v = validatePeriod(draft, [], 80);
+    expect(v.ok).toBe(false);
+    if (!v.ok) expect(v.errors["hours-prevention"]).toBe(`${LEFT} $1,200.`);
+    // Back to the amount: it saves as typed.
+    draft.byHours.prevention = false;
+    const back = validatePeriod(draft, [], 80);
+    expect(back.ok && back.values.costs).toEqual({ prevention: 1200, internalFailure: 500 });
+  });
+
+  it("is refused on a saved amount, which stays as it was", async () => {
+    seed({ hourlyRate: 80, periods: [PRICED] });
+    renderPage();
+    fireEvent.click((await screen.findAllByRole("button", { name: `Edit ${q(2)}` }))[0]);
+    const panel = screen.getByRole("heading", { name: `Edit ${q(2)}` })
+      .parentElement as HTMLElement;
+    fireEvent.click(
+      within(panel).getByRole("button", { name: "Work out Internal failure as hours × rate" })
+    );
+    fireEvent.click(within(panel).getByRole("button", { name: `Save ${q(2)}` }));
+    expect(await within(panel).findByText(`${LEFT} $5,000.`)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: `Edit ${q(2)}` })).toBeInTheDocument();
+    expect(blob().periods[0].costs).toEqual({ prevention: 15000, internalFailure: 5000 });
+  });
+
+  it("lets cleared hours take their own cost away, and a blank category stay blank", () => {
+    // Prevention's $15,000 was worked out from its 200 hours: clearing them removes it.
+    const draft = draftFromPeriod(PRICED);
+    draft.hours.prevention = "";
+    expect(amountLeftBehind(draft, "prevention", PRICED)).toBeUndefined();
+    const v = validatePeriod(draft, [PRICED], 80, PRICED.id, PRICED);
+    expect(v.ok && v.values.costs).toEqual({ internalFailure: 5000 });
+    // Nothing typed either way: not entered, no error.
+    draft.byHours.detection = true;
+    expect(amountLeftBehind(draft, "detection", PRICED)).toBeUndefined();
+    expect(validatePeriod(draft, [PRICED], 80, PRICED.id, PRICED).ok).toBe(true);
   });
 });
 

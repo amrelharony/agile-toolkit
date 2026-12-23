@@ -22,6 +22,7 @@ import {
 } from "recharts";
 import { CausalLine, type CausalAnnotationData } from "@/components/charts/causal-annotation";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { SayDoGrade } from "@/lib/sprints/metrics";
 
 const { colors } = chartTheme;
@@ -203,6 +204,7 @@ function SprintAxis({ names }: { names: readonly string[] }) {
 
 /** Committed and completed by sprint, with the rolling velocity (and the trend once there's enough). */
 export function VelocityChart({ data, width, height }: VelocityChartProps) {
+  const chartMotion = useChartMotion();
   const legend = useMemo(() => velocityLegendPayload(data), [data]);
   // Stable between renders: Recharts renders `content` as a component.
   const legendContent = useMemo(
@@ -236,6 +238,7 @@ export function VelocityChart({ data, width, height }: VelocityChartProps) {
         content={legendContent}
       />
       <Bar
+        {...chartMotion}
         dataKey="committed"
         name="Committed"
         fill={colors.cyan}
@@ -246,6 +249,7 @@ export function VelocityChart({ data, width, height }: VelocityChartProps) {
         maxBarSize={60}
       />
       <Bar
+        {...chartMotion}
         dataKey="completed"
         name="Completed"
         fill={colors.cyan}
@@ -258,6 +262,7 @@ export function VelocityChart({ data, width, height }: VelocityChartProps) {
       </Bar>
       {hasRolling && (
         <Line
+          {...chartMotion}
           dataKey="rollingAvg"
           name="Velocity (last 3)"
           stroke={colors.magenta}
@@ -269,6 +274,7 @@ export function VelocityChart({ data, width, height }: VelocityChartProps) {
       {/* Drawn only once there's a trend, so the legend never names an empty line. */}
       {hasTrend && (
         <Line
+          {...chartMotion}
           dataKey="trend"
           name="Trend"
           stroke={colors.amber}
@@ -311,6 +317,7 @@ function ForecastPlot({
   width,
   height,
 }: ForecastChartProps & { width?: number; height?: number }) {
+  const chartMotion = useChartMotion();
   return (
     <ComposedChart
       width={width}
@@ -335,6 +342,7 @@ function ForecastPlot({
         isAnimationActive={false}
       />
       <Line
+        {...chartMotion}
         dataKey="completed"
         name="Completed"
         stroke={colors.cyan}
@@ -342,6 +350,7 @@ function ForecastPlot({
         connectNulls
       />
       <Line
+        {...chartMotion}
         dataKey="forecast"
         name="Forecast"
         stroke={colors.cyan}

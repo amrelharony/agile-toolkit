@@ -13,7 +13,7 @@
 
 import { ChartFigure } from "@/components/shared/chart-card";
 import { EBM_VALUE_AREAS, type EbmValueArea } from "@/lib/stores/workspace-types";
-import { AREA_LABEL, scoreText } from "@/lib/ebm/model";
+import { AREA_LABEL, AREA_PROGRESS_BASIS, scoreText } from "@/lib/ebm/model";
 
 /** The drawing's box and the diamond in it, in viewBox units. */
 export const RADAR_BOX = { width: 360, height: 280, cx: 180, cy: 140, radius: 85 } as const;
@@ -80,7 +80,7 @@ export function EbmRadar({ scores }: { scores: Partial<Record<EbmValueArea, numb
     measured.length === 0
       ? "No area is measured yet: add a measure with a reading and a target."
       : EBM_VALUE_AREAS.map((a) => `${AREA_LABEL[a]} ${scoreText(scores[a])}`).join(", ") +
-        ". Area progress is a guide, not a grade.";
+        `. Area progress is a guide, not a grade: each is an ${AREA_PROGRESS_BASIS}.`;
   return (
     <ChartFigure
       label="Area progress"

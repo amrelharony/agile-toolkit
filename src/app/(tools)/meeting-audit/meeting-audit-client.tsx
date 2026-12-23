@@ -326,6 +326,7 @@ export function MeetingAuditClient() {
       title="Meeting Audit"
       description="Audit your recurring meetings: what each one costs in time and people, whether it earns its place, keep, change or drop."
       category="Continuous Improvement"
+      nextStep={{ preview: hasExample }}
     >
       {!hydrated ? (
         <p

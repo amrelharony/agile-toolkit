@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ZodType } from "zod";
 import type { ActionCategory, AnyToolAction, ToolAction } from "./types";
+import { isDestructiveAction } from "./destructive";
 
 /**
  * Singleton registry of all callable actions. Populated by side-effect
@@ -137,27 +138,61 @@ class ToolActionRegistry {
   /**
    * Serialise the registry as MCP tool definitions. MCP's `tools/list`
    * response wants `name`, `description`, and `inputSchema` (note the
-   * camelCase — different from Anthropic's snake_case).
+   * camelCase — different from Anthropic's snake_case), plus the
+   * `annotations` (mcpToolAnnotations).
    */
   toMcpTools(): Array<{
     name: string;
     description: string;
     inputSchema: Record<string, unknown>;
+    annotations: McpToolAnnotations;
   }> {
     const tools: Array<{
       name: string;
       description: string;
       inputSchema: Record<string, unknown>;
+      annotations: McpToolAnnotations;
     }> = [];
     this.actions.forEach((a) => {
       tools.push({
         name: a.id, // MCP names tolerate dots — keep the human-readable id
         description: a.description,
         inputSchema: zodToJsonSchema(a.paramsSchema),
+        annotations: mcpToolAnnotations(a),
       });
     });
     return tools;
   }
+}
+
+/**
+ * An MCP tool's `annotations` (MCP's ToolAnnotations): the hints a client
+ * uses to decide which tools it may run without asking, or side by side.
+ */
+export interface McpToolAnnotations {
+  readOnlyHint: boolean;
+  destructiveHint?: true;
+}
+
+/**
+ * The annotations for one action, from what it already declares, never a
+ * hand list:
+ *
+ * - `readOnlyHint` is true for a `read` action, the actions a read-only PAT
+ *   may call (lib/mcp/capability.ts), and false for writes and intents.
+ * - `destructiveHint` is true for a write or intent that deletes, removes,
+ *   resets, clears or archives (isDestructiveAction, the rule that makes the
+ *   in-app agent always ask). Other writes leave it out: MCP reads a missing
+ *   `destructiveHint` as "may be destructive", while `false` would promise
+ *   only additive changes, which an update that overwrites a field is not.
+ */
+export function mcpToolAnnotations(
+  action: Pick<AnyToolAction, "name" | "category">
+): McpToolAnnotations {
+  if (action.category === "read") return { readOnlyHint: true };
+  return isDestructiveAction(action)
+    ? { readOnlyHint: false, destructiveHint: true }
+    : { readOnlyHint: false };
 }
 
 export const registry = new ToolActionRegistry();

@@ -22,7 +22,7 @@
  *     the kudos to the parent to save and broadcast; "link" (a signed-out
  *     visitor) keeps it private: Send makes a link that holds the card and
  *     a card image, and the parent keeps a copy on the device only when
- *     "Keep a copy on this device" is ticked.
+ *     "Keep a copy in this browser" is ticked.
  *
  * The cards are the printed Agile at Work ones (lib/kudos/card-designs),
  * picked with CardPicker: a theme (the four habits, or Open), then one of
@@ -46,6 +46,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { SectionCard } from "@/components/shared/section-card";
 import { PersonPicker } from "@/components/team/person-picker";
 import { findRosterMember, useTeamRoster } from "@/lib/team/use-team-roster";
@@ -104,7 +105,7 @@ interface Props {
   /** Called when the user clicks Send AND all validations pass. The
    *  parent is responsible for upserting + broadcasting; the form
    *  only builds the Kudos shape. With "link" delivery, `keep` says
-   *  whether to keep a copy on this device. */
+   *  whether to keep a copy in this browser. */
   onSubmit: (kudos: Kudos, options: { keep: boolean }) => Promise<void> | void;
   /** Called when the user clicks Download. The parent invokes
    *  `exportPng` against the live-preview card; the form passes the
@@ -411,266 +412,270 @@ export function KudosForm({
       {sent ? (
         <KudosSent key={sent.kudos.id} kudos={sent.kudos} kept={sent.kept} onDone={writeAnother} />
       ) : null}
-      <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
-        {fairnessHintSlot}
-        <SectionCard
-          title="Compose kudos"
-          className="border-border bg-surface"
-          headerClassName="pb-3"
-          contentClassName="flex flex-col gap-4"
-        >
-          <p className="rounded-md border border-border bg-surface-deep px-3 py-2 text-sm text-text">
-            First names and general thanks only. No customer names or internal details.
-          </p>
-          {/* The printed cards: a theme, then one of its cards. */}
-          <CardPicker
-            design={design}
-            remindsOf={remindsOf}
-            onDesignChange={setDesign}
-            onRemindsOfChange={setRemindsOf}
-          />
+      {/* Disabled until hydration: text typed earlier would be lost. */}
+      <ReadyFieldset>
+        <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+          {fairnessHintSlot}
+          <SectionCard
+            title="Compose kudos"
+            className="border-border bg-surface"
+            headerClassName="pb-3"
+            contentClassName="flex flex-col gap-4"
+          >
+            <p className="rounded-md border border-border bg-surface-deep px-3 py-2 text-sm text-text">
+              First names and general thanks only. No customer names or internal details.
+            </p>
+            {/* The printed cards: a theme, then one of its cards. */}
+            <CardPicker
+              design={design}
+              remindsOf={remindsOf}
+              onDesignChange={setDesign}
+              onRemindsOfChange={setRemindsOf}
+            />
 
-          {/* Recipient. A visitor types a name; everyone else picks from the
-            squad profiles + team members, with a "Type a name…" fallback.
-            data-kudos-to: the page's "Send your own" starts here too. */}
-          <div ref={recipientRef} data-kudos-to>
-            {plainRecipient ? (
-              <Field label="To" error={errors.to}>
+            {/* Recipient. A visitor types a name; everyone else picks from the
+              squad profiles + team members, with a "Type a name…" fallback.
+              data-kudos-to: the page's "Send your own" starts here too. */}
+            <div ref={recipientRef} data-kudos-to>
+              {plainRecipient ? (
+                <Field label="To" error={errors.to}>
+                  {(props) => (
+                    <Input
+                      {...props}
+                      placeholder="Their first name"
+                      value={freeRecipient}
+                      onChange={(e) => setFreeRecipient(e.target.value)}
+                      maxLength={RECIPIENT_MAX}
+                      className="bg-surface-deep border-border text-text"
+                    />
+                  )}
+                </Field>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  <Field label="To" error={toError}>
+                    {(props) => (
+                      <select
+                        {...props}
+                        value={recipientId}
+                        onChange={(e) => setRecipientId(e.target.value)}
+                        className={SELECT_CLASS}
+                      >
+                        <option value="">
+                          {recipients.length === 0 ? "No teammates yet" : "Pick a recipient…"}
+                        </option>
+                        {squad.length > 0 && (
+                          <optgroup label="Squad">
+                            {squad.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.displayName}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {team.length > 0 && (
+                          <optgroup label="Team members">
+                            {team.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.displayName}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        <option value="free">— Type a name…</option>
+                      </select>
+                    )}
+                  </Field>
+                  {suggested && (
+                    <p className="flex flex-wrap items-center gap-2 text-xs text-sub">
+                      <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                      <span>Suggested:</span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setRecipientId(suggested.id)}
+                      >
+                        {suggested.displayName}
+                      </Button>
+                    </p>
+                  )}
+                  {recipientId === "free" &&
+                    (rosterRecipients ? (
+                      <PersonPicker
+                        label="Recipient name"
+                        value={freeRecipient}
+                        onChange={setFreeRecipient}
+                        error={freeError}
+                        placeholder="Recipient name"
+                      />
+                    ) : (
+                      <Field label="Recipient name" error={freeError}>
+                        {(props) => (
+                          <Input
+                            {...props}
+                            placeholder="Recipient name"
+                            value={freeRecipient}
+                            onChange={(e) => setFreeRecipient(e.target.value)}
+                            maxLength={RECIPIENT_MAX}
+                            autoFocus
+                            className="bg-surface-deep border-border text-text"
+                          />
+                        )}
+                      </Field>
+                    ))}
+                </div>
+              )}
+            </div>
+
+            {/* Message + live word counter. */}
+            <div className="flex flex-col gap-2">
+              <Field
+                label="Thank you for"
+                error={errors.message}
+                hint={
+                  <span
+                    className={`block text-right ${
+                      messageWords > KUDOS_WORD_LIMITS.message ? "font-semibold text-danger" : ""
+                    }`}
+                  >
+                    {messageWords}/{KUDOS_WORD_LIMITS.message} words · Ctrl+Enter sends
+                  </span>
+                }
+              >
                 {(props) => (
-                  <Input
+                  <Textarea
                     {...props}
-                    placeholder="Their first name"
-                    value={freeRecipient}
-                    onChange={(e) => setFreeRecipient(e.target.value)}
-                    maxLength={RECIPIENT_MAX}
-                    className="bg-surface-deep border-border text-text"
+                    ref={messageRef}
+                    maxLength={MESSAGE_CHAR_MAX}
+                    placeholder="What they did, in a few words"
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    onKeyDown={onMessageKeyDown}
+                    rows={4}
+                    className={
+                      "bg-surface-deep border-border resize-none text-sm text-text" +
+                      (messageWords > KUDOS_WORD_LIMITS.message ? " border-danger/60" : "")
+                    }
                   />
                 )}
               </Field>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <Field label="To" error={toError}>
-                  {(props) => (
-                    <select
-                      {...props}
-                      value={recipientId}
-                      onChange={(e) => setRecipientId(e.target.value)}
-                      className={SELECT_CLASS}
-                    >
-                      <option value="">
-                        {recipients.length === 0 ? "No teammates yet" : "Pick a recipient…"}
-                      </option>
-                      {squad.length > 0 && (
-                        <optgroup label="Squad">
-                          {squad.map((r) => (
-                            <option key={r.id} value={r.id}>
-                              {r.displayName}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                      {team.length > 0 && (
-                        <optgroup label="Team members">
-                          {team.map((r) => (
-                            <option key={r.id} value={r.id}>
-                              {r.displayName}
-                            </option>
-                          ))}
-                        </optgroup>
-                      )}
-                      <option value="free">— Type a name…</option>
-                    </select>
-                  )}
-                </Field>
-                {suggested && (
-                  <p className="flex flex-wrap items-center gap-2 text-xs text-sub">
-                    <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                    <span>Suggested:</span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setRecipientId(suggested.id)}
-                    >
-                      {suggested.displayName}
-                    </Button>
-                  </p>
-                )}
-                {recipientId === "free" &&
-                  (rosterRecipients ? (
-                    <PersonPicker
-                      label="Recipient name"
-                      value={freeRecipient}
-                      onChange={setFreeRecipient}
-                      error={freeError}
-                      placeholder="Recipient name"
-                    />
-                  ) : (
-                    <Field label="Recipient name" error={freeError}>
-                      {(props) => (
-                        <Input
-                          {...props}
-                          placeholder="Recipient name"
-                          value={freeRecipient}
-                          onChange={(e) => setFreeRecipient(e.target.value)}
-                          maxLength={RECIPIENT_MAX}
-                          autoFocus
-                          className="bg-surface-deep border-border text-text"
-                        />
-                      )}
-                    </Field>
-                  ))}
-              </div>
-            )}
-          </div>
-
-          {/* Message + live word counter. */}
-          <div className="flex flex-col gap-2">
-            <Field
-              label="Thank you for"
-              error={errors.message}
-              hint={
-                <span
-                  className={`block text-right ${
-                    messageWords > KUDOS_WORD_LIMITS.message ? "font-semibold text-danger" : ""
-                  }`}
+              {/* Phase 3 — backhanded warning. Advisory only; the Send
+                button stays enabled so the user can override the model. */}
+              {sentiment?.label === "backhanded" && (
+                <div
+                  role="status"
+                  className="flex items-start gap-2 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning"
                 >
-                  {messageWords}/{KUDOS_WORD_LIMITS.message} words · Ctrl+Enter sends
-                </span>
-              }
-            >
-              {(props) => (
-                <Textarea
-                  {...props}
-                  ref={messageRef}
-                  maxLength={MESSAGE_CHAR_MAX}
-                  placeholder="What they did, in a few words"
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  onKeyDown={onMessageKeyDown}
-                  rows={4}
-                  className={
-                    "bg-surface-deep border-border resize-none text-sm text-text" +
-                    (messageWords > KUDOS_WORD_LIMITS.message ? " border-danger/60" : "")
-                  }
-                />
+                  <Sparkles className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    This reads as sarcastic — send anyway?
+                    {sentiment.tone.length > 0 && (
+                      <span className="text-warning"> (tone: {sentiment.tone.join(", ")})</span>
+                    )}
+                  </span>
+                </div>
               )}
-            </Field>
-            {/* Phase 3 — backhanded warning. Advisory only; the Send
-              button stays enabled so the user can override the model. */}
-            {sentiment?.label === "backhanded" && (
+            </div>
+
+            {/* Sender — read-only display, or a visitor's own name. */}
+            <div className="flex flex-col gap-2">
+              {onFromNameChange ? (
+                <>
+                  <Label htmlFor="kudos-from" className="text-sub text-sm">
+                    From
+                  </Label>
+                  <Input
+                    id="kudos-from"
+                    placeholder={fromPlaceholder}
+                    value={defaultFromName}
+                    onChange={(e) => onFromNameChange(e.target.value)}
+                    maxLength={48}
+                    className="bg-surface-deep border-border text-text"
+                  />
+                </>
+              ) : (
+                <>
+                  <Label htmlFor="kudos-from" className="text-sub text-sm">
+                    From
+                  </Label>
+                  <Input
+                    id="kudos-from"
+                    value={defaultFromName}
+                    readOnly
+                    className="bg-surface-deep border-border text-text/80"
+                  />
+                </>
+              )}
+              {!fromOk && <p className="text-xs text-sub">Long names render small on the card.</p>}
+            </div>
+
+            {aiSuggestSlot && <div>{aiSuggestSlot}</div>}
+
+            {delivery === "link" ? (
+              <div className="flex flex-col gap-1">
+                <label className="flex items-center gap-2 text-sm text-text pointer-coarse:min-h-11">
+                  <input
+                    type="checkbox"
+                    checked={keepCopy}
+                    onChange={(e) => setKeepCopy(e.target.checked)}
+                    className="h-4 w-4 accent-accent"
+                  />
+                  Keep a copy in this browser
+                </label>
+                <p className="text-xs text-sub">
+                  Send gives you a link and a card image to pass on. The card travels in the link
+                  itself, so nothing is saved anywhere unless you keep a copy here. Whoever gets the
+                  link can keep the card, whether or not you do.
+                </p>
+              </div>
+            ) : null}
+
+            {error && (
               <div
-                role="status"
-                className="flex items-start gap-2 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning"
+                role="alert"
+                className="flex items-center gap-2 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger"
               >
-                <Sparkles className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  This reads as sarcastic — send anyway?
-                  {sentiment.tone.length > 0 && (
-                    <span className="text-warning"> (tone: {sentiment.tone.join(", ")})</span>
-                  )}
-                </span>
+                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{error}</span>
               </div>
             )}
-          </div>
 
-          {/* Sender — read-only display, or a visitor's own name. */}
-          <div className="flex flex-col gap-2">
-            {onFromNameChange ? (
-              <>
-                <Label htmlFor="kudos-from" className="text-sub text-sm">
-                  From
-                </Label>
-                <Input
-                  id="kudos-from"
-                  placeholder={fromPlaceholder}
-                  value={defaultFromName}
-                  onChange={(e) => onFromNameChange(e.target.value)}
-                  maxLength={48}
-                  className="bg-surface-deep border-border text-text"
-                />
-              </>
-            ) : (
-              <>
-                <Label htmlFor="kudos-from" className="text-sub text-sm">
-                  From
-                </Label>
-                <Input
-                  id="kudos-from"
-                  value={defaultFromName}
-                  readOnly
-                  className="bg-surface-deep border-border text-text/80"
-                />
-              </>
-            )}
-            {!fromOk && <p className="text-xs text-sub">Long names render small on the card.</p>}
-          </div>
-
-          {aiSuggestSlot && <div>{aiSuggestSlot}</div>}
-
-          {delivery === "link" ? (
-            <div className="flex flex-col gap-1">
-              <label className="flex items-center gap-2 text-sm text-text pointer-coarse:min-h-11">
-                <input
-                  type="checkbox"
-                  checked={keepCopy}
-                  onChange={(e) => setKeepCopy(e.target.checked)}
-                  className="h-4 w-4 accent-accent"
-                />
-                Keep a copy on this device
-              </label>
-              <p className="text-xs text-sub">
-                Send gives you a link and a card image to pass on. The card travels in the link
-                itself, so nothing is saved anywhere unless you keep a copy here.
-              </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Button
+                type="submit"
+                disabled={submitting}
+                className="flex-1 bg-accent text-bg hover:bg-accent/80 font-semibold gap-2"
+              >
+                {submitting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                )}
+                Send kudos
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleDownload}
+                disabled={!checked.ok}
+                className="border-border text-sub hover:text-text gap-2"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Download PNG
+              </Button>
             </div>
-          ) : null}
+          </SectionCard>
 
-          {error && (
-            <div
-              role="alert"
-              className="flex items-center gap-2 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger"
-            >
-              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          <div className="flex flex-col sm:flex-row gap-2">
-            <Button
-              type="submit"
-              disabled={submitting}
-              className="flex-1 bg-accent text-bg hover:bg-accent/80 font-semibold gap-2"
-            >
-              {submitting ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Send className="h-4 w-4" aria-hidden="true" />
-              )}
-              Send kudos
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleDownload}
-              disabled={!checked.ok}
-              className="border-border text-sub hover:text-text gap-2"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              Download PNG
-            </Button>
-          </div>
-        </SectionCard>
-
-        <SectionCard
-          title="Live preview"
-          className="border-border bg-surface"
-          headerClassName="pb-3"
-          contentClassName="flex justify-center"
-        >
-          <KudosCard ref={cardRef} kudos={preview} />
-        </SectionCard>
-      </form>
+          <SectionCard
+            title="Live preview"
+            className="border-border bg-surface"
+            headerClassName="pb-3"
+            contentClassName="flex justify-center"
+          >
+            <KudosCard ref={cardRef} kudos={preview} />
+          </SectionCard>
+        </form>
+      </ReadyFieldset>
     </div>
   );
 }

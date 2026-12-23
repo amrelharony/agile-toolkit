@@ -28,7 +28,7 @@ export default function SignInPage() {
             the optimizer keeps the deploy footprint smaller. */}
         <div className="flex items-end gap-3">
           {/* The owner's door, left ajar: the one way in that needs a key. */}
-          <InkArt drawing={doorArt} boil className="h-[4.5rem] w-[4.5rem]" />
+          <InkArt drawing={doorArt} boil rich className="h-24 w-24" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/AT.svg"

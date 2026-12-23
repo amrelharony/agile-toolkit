@@ -41,6 +41,11 @@ interface ExportButtonProps {
   filename: string;
   clipboardText?: string;
   csvData?: { headers: string[]; rows: (string | number)[][] };
+  /** Menu text and download name for the CSV, when it holds less than the
+   *  other formats (e.g. only a checklist): left out, "Export CSV" and
+   *  `filename`. */
+  csvLabel?: string;
+  csvFilename?: string;
   jsonData?: unknown;
   /** The tool's content as Markdown, for pasting into a wiki, ticket or chat.
    *  Also enables "Copy share link" (a read-only snapshot at /s). */
@@ -74,6 +79,8 @@ export function ExportButton({
   filename,
   clipboardText,
   csvData,
+  csvLabel,
+  csvFilename,
   jsonData,
   markdown,
   shareState,
@@ -93,6 +100,9 @@ export function ExportButton({
   // Controlled so the alignment is worked out in the same update that opens
   // the menu; the first frame already sits on the right side.
   const handleOpenChange = (next: boolean) => {
+    // Export PNG loads its library on first use (lib/utils/export): fetch it
+    // as the menu opens, so the click doesn't wait for it.
+    if (next && targetRef) void import("html-to-image").catch(() => undefined);
     if (next && !align && triggerRef.current) {
       setAutoAlign(menuAlignFor(triggerRef.current.getBoundingClientRect(), window.innerWidth));
     }
@@ -109,7 +119,7 @@ export function ExportButton({
 
   const handleCSV = () => {
     if (csvData) {
-      exportToCSV(csvData.headers, csvData.rows, filename);
+      exportToCSV(csvData.headers, csvData.rows, csvFilename ?? filename);
       flash("CSV exported", "exported");
     }
   };
@@ -207,7 +217,7 @@ export function ExportButton({
         {csvData && (
           <DropdownMenuItem onClick={handleCSV} className="gap-2 cursor-pointer">
             <FileSpreadsheet className="w-4 h-4" />
-            Export CSV
+            {csvLabel ?? "Export CSV"}
           </DropdownMenuItem>
         )}
         {jsonData !== undefined && (

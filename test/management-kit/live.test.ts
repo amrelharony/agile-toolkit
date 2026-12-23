@@ -19,6 +19,7 @@ import {
   delegationQuestionnaire,
   goneAreas,
 } from "@/lib/management-kit/live";
+import { delegationMarkdown } from "@/app/(tools)/management-kit/delegation-markdown";
 import { DELEGATION_LEVELS } from "@/lib/management-kit/decks";
 import type { VoteRoundResult } from "@/lib/realtime/vote-room/aggregate";
 import {
@@ -246,6 +247,23 @@ describe("saving a round", () => {
     // Totals only: nothing per person, no names, no member ids.
     expect(Object.keys(r.board.areas[0].lastRound!).sort()).toEqual(
       ["at", "counts", "responses", "source"].sort()
+    );
+  });
+
+  // T160: a new round wrote over the last one's totals, so a split the team
+  // had agreed a level on was gone once the next round came in.
+  it("keeps the round it replaces as the round before", () => {
+    const b = board([area("a1", "A", { lastRound: old }), area("a2", "B")]);
+    const r = applyDelegationResult(b, result(), LATER)!;
+    expect(r.board.areas[0].lastRound?.counts).toEqual([0, 0, 1, 3, 1, 0, 0]);
+    expect(r.board.areas[0].previousRound).toBe(old);
+    expect(r.board.areas[1]).not.toHaveProperty("previousRound");
+    // The same round saved again keeps the round before it, not a copy of itself.
+    const again = applyDelegationResult(r.board, result(), LATER)!;
+    expect(again.board.areas[0].previousRound).toBe(old);
+    // The Markdown gives it beside the last round.
+    expect(delegationMarkdown(r.board, { today: "2026-11-26" })).toContain(
+      "- A: 1:0 2:0 3:1 4:3 5:1 6:0 7:0 (5 answered, 25 Nov 2026); round before: 1:0 2:0 3:0 4:4 5:0 6:0 7:0 (4 answered, 20 Nov 2026)"
     );
   });
 

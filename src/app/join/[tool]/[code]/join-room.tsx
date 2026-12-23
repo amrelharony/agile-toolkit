@@ -324,7 +324,7 @@ function OutsideRoom({
   return (
     <main className="min-h-screen-dvh flex items-center justify-center px-4">
       <section className="ink-host w-full max-w-md rounded-xl border border-border bg-surface p-6 flex flex-col gap-4">
-        <InkArt drawing={art} boil className="h-16 w-16" />
+        <InkArt drawing={art} boil rich className="h-24 w-24" />
         <h1 ref={headingRef} tabIndex={-1} className="text-lg font-semibold text-text outline-none">
           {title}
         </h1>

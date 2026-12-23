@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cutText } from "@/lib/utils/cut-text";
 
@@ -32,6 +33,7 @@ const { colors } = chartTheme;
  * the rest muted. The figure around it says the same in words and a table.
  */
 export function BlockersParetoChart({ data, unit }: { data: ClusterBar[]; unit: string }) {
+  const chartMotion = useChartMotion();
   const height = Math.max(160, data.length * 34 + 40);
   // Names cut to about 23 characters on a phone; a wider axis, and more of each name, from sm.
   const wide = useMediaQuery("(min-width: 640px)");
@@ -63,7 +65,7 @@ export function BlockersParetoChart({ data, unit }: { data: ClusterBar[]; unit: 
           tickLine={false}
         />
         <Tooltip contentStyle={chartTheme.tooltipStyle} formatter={(v) => [`${v} ${unit}`, ""]} />
-        <Bar dataKey="value" name={unit} radius={[0, 3, 3, 0]}>
+        <Bar {...chartMotion} dataKey="value" name={unit} radius={[0, 3, 3, 0]}>
           {data.map((d) => (
             <Cell
               key={d.name}

@@ -125,8 +125,9 @@ export function retroActionItems(board: RetroBoard): RetroCard[] {
 /**
  * A carried-over copy of a previous retro's action: a new action item on the
  * current board, in the same column when this format has it (else the first
- * column). It keeps the assignee and where the action was already sent, so
- * it isn't sent to the same tool twice.
+ * column). It keeps the assignee, where the action was already sent, so
+ * it isn't sent to the same tool twice, and the item another tool sent it
+ * from (a parked point), so its link back stays.
  */
 export function carriedOverCard(
   action: RetroCard,
@@ -145,6 +146,7 @@ export function carriedOverCard(
     assignee: action.assignee,
     discussing: false,
     ...(action.sentTo && action.sentTo.length > 0 ? { sentTo: action.sentTo } : {}),
+    ...(action.sourceRef ? { sourceRef: action.sourceRef } : {}),
     carriedFrom: action.id,
   };
 }

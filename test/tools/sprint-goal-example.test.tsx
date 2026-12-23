@@ -71,7 +71,7 @@ beforeEach(() => {
 });
 
 describe("Sprint Goal toMarkdown", () => {
-  it("puts the goal first, then the objective, the criteria with SMART checks, and notes", () => {
+  it("puts the goal first, then the objective, the criteria with their checks, and notes", () => {
     const md = toMarkdown(
       {
         businessObjective: "Grow repeat orders",
@@ -92,12 +92,12 @@ describe("Sprint Goal toMarkdown", () => {
     expect(lines[0]).toBe("# Sprint Goal — 18 Oct 2026");
     expect(lines).toContain("> Shoppers can reorder in one tap by end of sprint");
     expect(lines.indexOf("## Sprint goal")).toBeLessThan(lines.indexOf("## Business objective"));
-    expect(lines).toContain("| # | Criterion | SMART |");
+    expect(lines).toContain("| # | Criterion | Checks |");
     expect(lines).toContain(
       "| 1 | Reorder button shows for 100% of past orders by end of sprint | 5/5 |"
     );
     expect(lines).toContain(
-      "| 2 | Make it better | 0/5, missing Specific, Measurable, Achievable, Relevant, Time-bound |"
+      "| 2 | Make it better | 0/5, missing Specific, Measurable, Concise, Relevant, Time-bound |"
     );
     expect(lines).toContain("## Key-result notes");
     expect(lines).toContain("- 10% of orders are reorders");

@@ -29,8 +29,11 @@ interface LegacyToolMigration {
   id: string;
   /** Cheap synchronous check for the old key. */
   has: () => boolean;
-  /** Run the move; resolves to a toast, or null for none. */
-  run: () => Promise<string | null>;
+  /**
+   * Run the move; resolves to a toast (`moved`: a success, else a warning
+   * that something stayed behind), or null for none.
+   */
+  run: () => Promise<{ text: string; moved: boolean } | null>;
 }
 
 const MIGRATIONS: readonly LegacyToolMigration[] = [
@@ -41,21 +44,22 @@ const MIGRATIONS: readonly LegacyToolMigration[] = [
       const { runLegacyImpedimentMigration, impedimentMigrationSummary } =
         await import("@/lib/impediments/migrate-legacy");
       const result = await runLegacyImpedimentMigration();
-      return impedimentMigrationSummary(result.report);
+      const text = impedimentMigrationSummary(result.report);
+      return text ? { text, moved: (result.report?.added ?? 0) > 0 } : null;
     },
   },
   {
     // The RACI tool's old local-only store. The move fills the workspace
     // only when it has no matrix, and skips the old store's untouched
-    // defaults; either way the old key is backed up and removed.
+    // defaults; either way the old key is backed up and removed, and a
+    // matrix of the team's that stays behind is named.
     id: "raci",
     has: () => hasLegacyRaci(),
     run: async () => {
-      const { runRaciMigration } = await import("@/app/(tools)/raci/migrate");
+      const { runRaciMigration, raciMigrationSummary } = await import("@/app/(tools)/raci/migrate");
       const result = await runRaciMigration();
-      return result.report?.moved
-        ? "Moved the RACI matrix saved in this browser into your workspace."
-        : null;
+      const text = raciMigrationSummary(result.report);
+      return text ? { text, moved: result.report?.moved === true } : null;
     },
   },
 ];
@@ -82,7 +86,8 @@ export function LegacyToolMigrations() {
       for (const m of pending) {
         try {
           const summary = await m.run();
-          if (summary) toast.success(summary);
+          if (summary?.moved) toast.success(summary.text);
+          else if (summary) toast.warning(summary.text);
         } catch (err) {
           // The old key stays; the next load tries again.
           // eslint-disable-next-line no-console

@@ -13,6 +13,7 @@ import { cell, fmt, type ChartTable } from "@/lib/charts/chart-text";
 import { useVisibilityTick } from "@/lib/hooks/use-visibility-tick";
 import { runChartData, runTakeaway } from "@/lib/flow-games/model";
 import {
+  PENNY_QUEUE_NOTE,
   pennyResults,
   pennySchedule,
   pennySettingsDraft,
@@ -47,7 +48,8 @@ export const STOPWATCH_RUNNING =
 /**
  * The penny game: its settings, the page's simulation (a timeline per
  * station, the figures, a chart and what changed), and a stopwatch for
- * playing each batch size with real coins, "Yours" beside "Simulated".
+ * playing each batch size with real coins: each figure says whether it's
+ * simulated or yours, as the export does.
  */
 export function PennyView({
   run,
@@ -320,11 +322,12 @@ function ResultsTable({ run }: { run: RunOf<"penny"> }) {
   const table: ChartTable = {
     caption: "Seconds, by batch size",
     columns: [
+      // As the export heads them: simulated, and yours where you played it.
       "Batch size",
-      "First coins out",
-      "All done",
-      "Waiting, all stations",
-      ...(real ? ["Yours: first out", "Yours: all done"] : []),
+      "First coins out, simulated",
+      "All done, simulated",
+      "Waiting, all stations, simulated",
+      ...(real ? ["First coins out, yours", "All done, yours"] : []),
     ],
     rows: results.map((r) => [
       r.batch,
@@ -337,6 +340,7 @@ function ResultsTable({ run }: { run: RunOf<"penny"> }) {
   return (
     <div className="min-w-0 space-y-2">
       <ChartDataTable table={table} />
+      <p className="text-xs text-sub">{PENNY_QUEUE_NOTE}</p>
     </div>
   );
 }

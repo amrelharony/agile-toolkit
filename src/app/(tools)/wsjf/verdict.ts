@@ -35,7 +35,7 @@ export function wsjfVerdict(rows: readonly RankedRow[]): string {
   }
   const waiting =
     unscored > 0 ? ` ${plural(unscored, "feature")} not scored yet: score them by column.` : "";
-  const score = WSJF.format(top[0].result.score as number);
+  const score = WSJF.format(top[0].result.score as number, top[0].extraPlaces);
   const names = listAnd(top.map((r) => `“${shortName(r.row.title)}”`));
   let lead: string;
   if (top.length === 1) {

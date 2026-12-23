@@ -141,6 +141,7 @@ export function DesignSprintClient() {
       title={TITLE}
       description={DESCRIPTION}
       category={CATEGORY}
+      nextStep={{ preview: plan !== null && hasExampleItems([plan]) }}
     >
       {plan ? (
         <SprintView

@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { PersonPicker } from "@/components/team/person-picker";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { BLOCKER_DRI_MAX, FORMAT_LABELS, formatOf } from "@/lib/standup/entries";
 import type { StandupEntry, StandupFormat } from "@/lib/stores/workspace-types";
@@ -245,6 +246,7 @@ export function EntryForm({
   format = "classic",
   onFormatChange,
   handoff,
+  offerAddToRoster = true,
 }: {
   form: ItemFormState<EntryDraft, EntryField>;
   today: string;
@@ -259,10 +261,12 @@ export function EntryForm({
   format?: StandupFormat;
   onFormatChange?: (format: StandupFormat) => void;
   handoff?: HandoffOffer;
+  /** Offer "Add to the team" for a member not on it (never for an example person). */
+  offerAddToRoster?: boolean;
 }) {
   const { draft, update, errors } = form;
   const shown: StandupFormat = asyncMode ? format : "classic";
-  return (
+  const entryForm = (
     <ItemForm
       form={form}
       submitLabel={submitLabel}
@@ -287,6 +291,7 @@ export function EntryForm({
           error={errors.member}
           placeholder="Pick or type a name"
           required
+          offerAddToRoster={offerAddToRoster}
         />
         <Field
           label="Day"
@@ -316,6 +321,8 @@ export function EntryForm({
       />
     </ItemForm>
   );
+  // Disabled until hydration: text typed earlier would be lost.
+  return <ReadyFieldset>{entryForm}</ReadyFieldset>;
 }
 
 /**

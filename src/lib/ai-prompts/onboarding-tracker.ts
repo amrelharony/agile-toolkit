@@ -53,7 +53,16 @@ export function generateOnboardingTrackerPrompts(
   late.sort((a, b) => Number(a.status === "at-risk") - Number(b.status === "at-risk"));
 
   const personTable = formatTable(
-    ["Name", "Role", "Buddy", "Started", "Today", "Milestones", "Overdue / at risk", "Description"],
+    [
+      "Name",
+      "Role",
+      "Buddy",
+      "Start date",
+      "Today",
+      "Milestones",
+      "Overdue / at risk",
+      "Description",
+    ],
     onboardees.slice(0, 15).map((p) => {
       const completed = p.milestones.filter((m) => m.completedAt).length;
       const mine = late.filter((l) => l.p === p);
@@ -89,7 +98,10 @@ export function generateOnboardingTrackerPrompts(
 
   const people =
     `${stats.active} active onboardee${stats.active === 1 ? "" : "s"}` +
-    (stats.finished > 0 ? ` (${stats.finished} more finished every milestone)` : "");
+    (stats.finished > 0 ? ` (${stats.finished} more finished every milestone)` : "") +
+    (stats.upcoming > 0
+      ? `, and ${stats.upcoming} ${stats.upcoming === 1 ? "joiner who hasn't" : "joiners who haven't"} started yet`
+      : "");
 
   return [
     {

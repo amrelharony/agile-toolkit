@@ -18,6 +18,7 @@ import {
   FEATURES_MAX,
   THROUGHPUT_ITERATIONS,
   THROUGHPUT_WINDOWS,
+  cappedWeeksNote,
   parseWeeklyCounts,
   perWeekText,
   throughputForecast,
@@ -331,7 +332,12 @@ export function sampleLine(sample: ThroughputSample): string {
   }`;
 }
 
-const pct = (chance: number) => `${Math.round(chance * 100)}%`;
+/**
+ * The item forecast's chance as a whole percent, rounded down as the chance
+ * itself is: "85%" only when the P85 date is on or before the target.
+ * Counted in thousandths first, so float error never turns 0.29 into 28%.
+ */
+export const chanceText = (chance: number) => `${Math.floor(Math.round(chance * 1000) / 10)}%`;
 
 /** The one sentence over the item forecast. */
 export function itemsVerdict(plan: ItemsPlan): string {
@@ -349,15 +355,16 @@ export function itemsVerdict(plan: ItemsPlan): string {
       : `${plural(when.items, "item")} aren't done within ten years in 15% of runs or more`;
     const chance =
       when.chance !== null && plan.target
-        ? `; the chance by ${formatDay(plan.target)} is ${pct(when.chance)}`
+        ? `; the chance by ${formatDay(plan.target)} is ${chanceText(when.chance)}`
         : "";
     return `${lead}${chance}.`;
   }
   if (f.howMany) {
-    return `By ${formatDay(f.howMany.target)} the team finishes at least ${plural(
-      f.howMany.p85,
-      "item"
-    )} in 85% of runs.`;
+    const { target, cappedAt } = f.howMany;
+    const atLeast = `the team finishes at least ${plural(f.howMany.p85, "item")} in 85% of runs.`;
+    return cappedAt !== undefined
+      ? `The forecast stops at ${cappedAt} weeks, before ${formatDay(target)}: in those weeks ${atLeast}`
+      : `By ${formatDay(target)} ${atLeast}`;
   }
   return `The team finishes about ${perWeekText(f.average ?? 0)}. Set the items left or a target date to see a forecast.`;
 }
@@ -416,7 +423,7 @@ export function itemsMarkdown(plan: ItemsPlan, now: Date = new Date()): string {
       ""
     );
     if (w.chance !== null && plan.target) {
-      lines.push(`Chance of finishing by ${formatDay(plan.target)}: ${pct(w.chance)}.`, "");
+      lines.push(`Chance of finishing by ${formatDay(plan.target)}: ${chanceText(w.chance)}.`, "");
     }
   }
   if (f.howMany) {
@@ -424,6 +431,7 @@ export function itemsMarkdown(plan: ItemsPlan, now: Date = new Date()): string {
     lines.push(
       `## How many items by ${formatDay(h.target)} (${plural(h.weeks, "week")})`,
       "",
+      ...(h.cappedAt !== undefined ? [cappedWeeksNote(h.cappedAt), ""] : []),
       `- Coin flip (P50): at least ${fmt(h.p50, 0)} items in half the runs`,
       `- Commit (P85): at least ${fmt(h.p85, 0)} items in 85% of runs`,
       `- Safe (P95): at least ${fmt(h.p95, 0)} items in 95% of runs`,

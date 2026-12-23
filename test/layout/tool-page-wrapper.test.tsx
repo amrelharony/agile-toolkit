@@ -7,6 +7,7 @@ import { BOARD_PAGE_ATTR, ToolPageWrapper } from "@/components/layout/tool-page-
 import { ToolGuideProvider } from "@/components/tool-frame/tool-guide-context";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getGuide } from "@/lib/tools/guides";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 describe("ToolPageWrapper's first download", () => {
   // Only a tool page (toolId) shows them, and they import most tools' stores:
@@ -77,6 +78,27 @@ describe("ToolPageWrapper on a tool's page", () => {
     expect(header.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(details.compareDocumentPosition(board) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it("hands the page's nextStep to the card under the tool (T020)", async () => {
+    // No saved health check: Team Dashboard's rule asks for one.
+    useWorkspaceStore.setState({ healthChecks: [], healthDashboards: [] });
+    render(
+      <TooltipProvider>
+        <ToolPageWrapper
+          title="Team Dashboard"
+          description="Team KPIs"
+          toolId="health-dashboard"
+          showInsights={false}
+          nextStep={{ preview: true }}
+        >
+          <p>Board</p>
+        </ToolPageWrapper>
+      </TooltipProvider>
+    );
+    // The card loads on the client only (next/dynamic), so it comes a moment later.
+    const eyebrow = await screen.findByText("Next step for your own data", {}, { timeout: 15_000 });
+    expect(eyebrow.closest("aside")).toHaveAccessibleName("Run a squad health check");
+  }, 20_000);
 });
 
 describe("ToolPageWrapper server render", () => {

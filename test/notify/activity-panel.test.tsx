@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 /**
  * The Activity panel and its entry points: rows grouped by day, the
@@ -219,6 +219,125 @@ describe("ActivityPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /Trophies & challenges/ }));
     expect(useActivityUiStore.getState()).toMatchObject({ activityOpen: false, trophyOpen: true });
     expect(useInboxStore.getState().items[0].read).toBe(true);
+  });
+});
+
+/**
+ * Where focus goes when the panel closes (audit V3 S05 class, review note on
+ * the trophy case fix). The popover has no trigger of its own, and the phone
+ * sheet skipped the shared dialog's focus return, so closing either dropped
+ * focus to <body> and the next Tab started again at "Skip to content". Now
+ * the sheet goes back to what opened it (an account menu item hands it to the
+ * menu's button), and either goes to what opens Activity when that has gone:
+ * the XP bar, or the account menu's button where no XP bar shows.
+ */
+describe("ActivityPanel: focus after closing", () => {
+  /** The header's right cluster: the XP bar (not on phones) and the account menu. */
+  function Page({ xpBar }: { xpBar: boolean }) {
+    return (
+      <>
+        <a href="#main">Skip to content</a>
+        {xpBar && <XpBar />}
+        <UserMenu />
+        <p>Page text</p>
+        <ActivityPanel />
+      </>
+    );
+  }
+
+  /** Radix moves focus on close in a setTimeout(0) after the panel leaves the page. */
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 20)));
+  const accountTrigger = () => screen.getByRole("button", { name: /^Visitor menu/ });
+  const xpBarButton = () => screen.getByRole("button", { name: /Open Activity/ });
+  const panel = () => screen.getByRole("dialog", { name: "Activity" });
+
+  /** Opens the account menu from the keyboard and picks an item with Enter. */
+  async function pickFromAccountMenu(item: RegExp) {
+    const trigger = accountTrigger();
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    await settle();
+    const row = await screen.findByRole("menuitem", { name: item });
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: "Enter" });
+  }
+
+  async function focusInPanel() {
+    await screen.findByRole("dialog", { name: "Activity" });
+    await waitFor(() => expect(panel()).toContainElement(document.activeElement as HTMLElement));
+    await settle();
+  }
+
+  async function closeWithEscape() {
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Activity" })).toBeNull());
+    await settle();
+  }
+
+  it("larger screens: opened from the XP bar, goes back to the bar", async () => {
+    render(<Page xpBar />);
+    const bar = xpBarButton();
+    bar.focus();
+    fireEvent.click(bar, { detail: 0 });
+    await focusInPanel();
+    expect(screen.getByTestId("activity-popover")).toBeInTheDocument();
+    await closeWithEscape();
+    expect(document.activeElement).toBe(xpBarButton());
+  });
+
+  it("larger screens: opened by something that has gone (a moment chip), goes to the XP bar", async () => {
+    render(<Page xpBar />);
+    openPanel();
+    await focusInPanel();
+    await closeWithEscape();
+    expect(document.activeElement).toBe(xpBarButton());
+  });
+
+  it("larger screens with the XP bar off: goes to the account menu's button", async () => {
+    act(() => useNotificationPrefsStore.setState({ showXpBar: false }));
+    render(<Page xpBar />);
+    expect(screen.queryByRole("button", { name: /Open Activity/ })).toBeNull();
+    await pickFromAccountMenu(/^Activity/);
+    await screen.findByTestId("activity-popover");
+    await settle();
+    // The menu's close hands focus to its button; Tab back into the panel.
+    act(() => within(panel()).getByRole("link", { name: "Notification settings" }).focus());
+    await closeWithEscape();
+    expect(document.activeElement).toBe(accountTrigger());
+  });
+
+  it("larger screens: a press outside keeps focus where it put it, as Radix does", async () => {
+    render(<Page xpBar />);
+    const bar = xpBarButton();
+    bar.focus();
+    fireEvent.click(bar, { detail: 0 });
+    await focusInPanel();
+    fireEvent.pointerDown(screen.getByText("Page text"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Activity" })).toBeNull());
+    await settle();
+    // Plain text takes no focus, so the press leaves it on <body>, not on the bar.
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("phones: opened from the account menu, goes back to the menu's button", async () => {
+    h.phone = true;
+    render(<Page xpBar={false} />);
+    await pickFromAccountMenu(/^Activity/);
+    await focusInPanel();
+    expect(screen.getByTestId("activity-sheet")).toBeInTheDocument();
+    await closeWithEscape();
+    expect(document.activeElement).toBe(accountTrigger());
+  });
+
+  it("phones: opened by something that has gone, goes to the account menu's button", async () => {
+    h.phone = true;
+    render(<Page xpBar={false} />);
+    openPanel();
+    await focusInPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Close Activity" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Activity" })).toBeNull());
+    await settle();
+    expect(document.activeElement).toBe(accountTrigger());
   });
 });
 

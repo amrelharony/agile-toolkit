@@ -4,6 +4,12 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 const api = vi.hoisted(() => ({
   edit: null as { patchStyles: ReturnType<typeof vi.fn> } | null,
   view: { fitRect: vi.fn() },
+  preload: vi.fn(),
+}));
+// Opening the panel starts fetching the image library (lib/whiteboard/export).
+vi.mock("@/lib/whiteboard/export", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/whiteboard/export")>()),
+  preloadImageExport: api.preload,
 }));
 vi.mock("@/app/(tools)/canvas/hooks/use-canvas-shortcuts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/(tools)/canvas/hooks/use-canvas-shortcuts")>()),
@@ -48,6 +54,7 @@ async function pick(row: string, item: string) {
 beforeEach(() => {
   api.edit = { patchStyles: vi.fn() };
   api.view.fitRect.mockClear();
+  api.preload.mockClear();
   onClose.mockClear();
   onExport.mockClear();
   useCanvasStore.setState({
@@ -131,6 +138,14 @@ describe("the Frames panel", () => {
     expect(onExport).toHaveBeenLastCalledWith("png", { kind: "frame", id: "f2" });
     fireEvent.click(screen.getByRole("button", { name: "PDF" }));
     expect(onExport).toHaveBeenLastCalledWith("frames");
+  });
+
+  it("starts fetching the image library as it opens with frames to export", () => {
+    panel([sticky]);
+    expect(api.preload).not.toHaveBeenCalled();
+    cleanup();
+    panel();
+    expect(api.preload).toHaveBeenCalledTimes(1);
   });
 
   it("Escape in the name keeps the old one, and the panel open", async () => {

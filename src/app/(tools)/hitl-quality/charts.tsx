@@ -12,6 +12,7 @@ import {
   Tooltip,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 
 export interface HitlTrendPoint {
   date: string;
@@ -21,6 +22,7 @@ export interface HitlTrendPoint {
 }
 
 export function HitlMeanRatingChart({ data }: { data: HitlTrendPoint[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       <LineChart data={data}>
@@ -28,7 +30,13 @@ export function HitlMeanRatingChart({ data }: { data: HitlTrendPoint[] }) {
         <XAxis dataKey="date" stroke={chartTheme.axisColor} fontSize={11} />
         <YAxis domain={[1, 5]} stroke={chartTheme.axisColor} fontSize={11} />
         <Tooltip contentStyle={chartTheme.tooltipStyle} />
-        <Line dataKey="mean" stroke={chartTheme.colors.cyan} strokeWidth={2} dot={{ r: 3 }} />
+        <Line
+          {...chartMotion}
+          dataKey="mean"
+          stroke={chartTheme.colors.cyan}
+          strokeWidth={2}
+          dot={{ r: 3 }}
+        />
       </LineChart>
     </ResponsiveContainer>
   );

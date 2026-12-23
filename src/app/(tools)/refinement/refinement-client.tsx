@@ -707,6 +707,7 @@ export function RefinementClient() {
       title="Refinement Checklist"
       description="Walk the backlog stories that aren't ready yet: tick the Definition of Ready, queue unsized ones for Planning Poker, and mark them ready for Sprint Planning."
       category="Ceremonies"
+      nextStep={{ preview: exampleStories.length > 0 }}
     >
       {/* `?session=<id>`: a dependency's way back opens its session, then the link is dropped. */}
       <OnSearchParams

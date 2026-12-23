@@ -75,6 +75,21 @@ function sayDoLine(f: RetroFacts): Omit<FactLine, "href" | "tool"> {
   if (f.committed <= 0) {
     return { ...base, sentence: `No points were committed to ${f.sprintName}.`, missing: true };
   }
+  // The commitment is the one recorded on the sprint; stories added or
+  // dropped since change the scope, which is said beside it.
+  const scope =
+    f.fromStories && f.scope !== f.committed ? ` (its stories hold ${fmt(f.scope)} now)` : "";
+  if (!f.ended) {
+    // Still running: open work isn't missed yet, so nothing is graded.
+    const sofar = f.fromStories
+      ? `${fmt(f.completed)} of ${plural(f.committed, "committed point")} done so far${scope}`
+      : `${plural(f.committed, "point")} committed`;
+    return {
+      ...base,
+      sentence: `${sofar}; say/do is graded once ${f.sprintName} ends.`,
+      missing: false,
+    };
+  }
   if (!f.sayDo) {
     return {
       ...base,
@@ -86,7 +101,7 @@ function sayDoLine(f: RetroFacts): Omit<FactLine, "href" | "tool"> {
   const source = f.fromStories ? "" : " (as recorded on the sprint)";
   return {
     ...base,
-    sentence: `${fmt(f.completed)} of ${plural(f.committed, "committed point")} done${source}: say/do ${f.sayDo.pct}%, ${SAY_DO_GRADE_LABEL[f.sayDo.grade].toLowerCase()}.`,
+    sentence: `${fmt(f.completed)} of ${plural(f.committed, "committed point")} done${source}${scope}: say/do ${f.sayDo.pct}%, ${SAY_DO_GRADE_LABEL[f.sayDo.grade].toLowerCase()}.`,
     missing: false,
   };
 }

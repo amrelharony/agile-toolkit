@@ -236,9 +236,42 @@ describe("one-sided plans", () => {
     close(one.p, two.p / 2, 10);
     expect(intervalLevel(0.95, "one")).toBeCloseTo(0.9, 12);
     expect(one.level).toBeCloseTo(0.9, 12);
-    // The interval's lower end is above 0 exactly when the one-sided p is below α.
-    expect(one.differenceInterval[0] > 0).toBe(one.p < 0.05);
+    // The intervals are the two-sided ones at 1 − 2α (90%), so the lower end
+    // is the one-sided bound at the test's α.
+    const ninety = analyzeConversion(a, b, { confidence: 0.9, sided: "two" });
+    expect(one.differenceInterval).toEqual(ninety.differenceInterval);
+    expect(one.liftInterval).toEqual(ninety.liftInterval);
     close(criticalZ(0.95, "one"), 1.6449);
+  });
+
+  it("can put p and the interval either side of α on its edge: they are different methods", () => {
+    // p is the pooled z test's, the difference interval Newcombe's score
+    // interval, which doesn't invert that test. Away from α they agree...
+    const opts = { confidence: 0.95, sided: "one" } as const;
+    const miss = analyzeConversion(
+      { visitors: 1000, conversions: 100 },
+      { visitors: 1000, conversions: 120 },
+      opts
+    );
+    expect(miss.p).toBeGreaterThan(0.06);
+    expect(miss.differenceInterval[0]).toBeLessThan(0);
+    const clear = analyzeConversion(
+      { visitors: 1000, conversions: 100 },
+      { visitors: 1000, conversions: 140 },
+      opts
+    );
+    expect(clear.p).toBeLessThan(0.01);
+    expect(clear.differenceInterval[0]).toBeGreaterThan(0);
+    // ...but with p just below α the interval can still reach 0 (CALC-05).
+    const edge = analyzeConversion(
+      { visitors: 200, conversions: 20 },
+      { visitors: 200, conversions: 31 },
+      opts
+    );
+    expect(edge.p).toBeGreaterThan(0.049);
+    expect(edge.p).toBeLessThan(0.05);
+    expect(edge.significant).toBe(true);
+    expect(edge.differenceInterval[0]).toBeLessThanOrEqual(0);
   });
 
   it("words a one-sided miss as not shown better", () => {

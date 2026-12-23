@@ -63,6 +63,9 @@ export function dodMarkdown(
     lines.push(
       "## Adherence by sprint",
       "",
+      // The basis travels with the table: a reader of the export never sees the page's note.
+      "Each sprint is scored against today's required criteria, so a criterion added or made required later counts against earlier sprints too.",
+      "",
       "| Sprint | Done stories | Meeting the DoD | Adherence |",
       "| --- | --- | --- | --- |",
       ...bySprint.map((r) => `| ${cell(r.name)} | ${r.done} | ${r.meeting} | ${pctCell(r.pct)} |`),

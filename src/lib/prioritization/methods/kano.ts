@@ -475,7 +475,7 @@ export const KANO: PrioritizationMethod = {
     }
     return notScored(["functional", "dysfunctional"]);
   },
-  format: (score) => formatNumber(score, 2),
+  format: (score, extra = 0) => formatNumber(score, 2 + extra),
 };
 
 /** A row's Kano category, or null (not answered, or too few answers). */

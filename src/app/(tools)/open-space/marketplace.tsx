@@ -378,7 +378,8 @@ function MergeForm({
         </p>
       ) : (
         <p id={`${id}-hint`} className="text-xs text-sub">
-          The higher Going stays, and this title joins the other&apos;s detail.
+          The higher Going stays. This title and its detail join the other&apos;s detail, and its
+          convener is kept.
         </p>
       )}
       <div className="flex flex-wrap gap-2">

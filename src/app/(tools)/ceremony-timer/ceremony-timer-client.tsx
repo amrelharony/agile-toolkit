@@ -770,6 +770,7 @@ export function CeremonyTimerClient() {
       title="Ceremony Timer"
       description="Run a ceremony to its agenda: a time-box for each segment, fair turns for every speaker, and planned against actual at the end."
       category="Ceremonies"
+      nextStep={{ preview: hasExampleItems(speakers) }}
     >
       {hasExampleItems(speakers) && <ExampleNotice onClear={clearExample} />}
       <ActionRow>

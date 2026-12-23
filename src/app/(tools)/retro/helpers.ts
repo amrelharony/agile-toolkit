@@ -205,18 +205,38 @@ export function buildExportJson(
 }
 
 /**
- * What the board's share link carries (Export's "Copy link"): the format, a
- * custom one included, the cards and Votes each, and an overall retro's
- * teams, so the copy someone imports (lib/share/snapshot-import's
- * readRetro) keeps them all.
+ * What the board's share link carries (Export's "Copy link") beside its
+ * Markdown, for the copy someone imports (lib/share/snapshot-import's
+ * readRetro): the format, a custom one included, Votes each, an overall
+ * retro's teams, and each card with only what the link's page shows of it
+ * (toMarkdown): its column, text, votes and group, whether it is an action
+ * and an action's owner, with a sprint day on an Emotional Seismograph board
+ * and a team on an overall retro, as the JSON export has them. Where a card
+ * was sent, what it came from or was carried over from, its due day and
+ * whether it is done stay in this browser. Links made before carry whole
+ * cards, and readRetro still takes them.
  */
 export function buildShareState(
   state: Pick<BoardState, "format" | "cards" | "votesPerPerson" | "teams">
 ) {
+  const days = isSeismograph(state);
   const teams = boardTeams(state);
   return {
     format: state.format,
-    cards: state.cards,
+    cards: state.cards.map((c) => {
+      const team = teams ? teamIn(c, teams) : undefined;
+      return {
+        id: c.id,
+        columnKey: c.columnKey,
+        text: c.text,
+        votes: c.votes,
+        groupedWith: c.groupedWith,
+        isActionItem: c.isActionItem,
+        ...(c.isActionItem && c.assignee ? { assignee: c.assignee } : {}),
+        ...(days && isCardDay(c.day) ? { day: c.day } : {}),
+        ...(team ? { team } : {}),
+      };
+    }),
     votesPerPerson: retroVotes(state),
     ...(teams ? { teams } : {}),
   };

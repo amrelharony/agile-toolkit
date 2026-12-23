@@ -170,6 +170,9 @@ function VisitorMenu({
         <DropdownMenuTrigger asChild>
           <button
             type="button"
+            // Where the trophy case hands focus back when the Activity
+            // panel it opened from has closed and no XP bar shows.
+            data-account-menu-trigger=""
             className="relative min-touch-coarse w-9 h-9 rounded-full flex items-center justify-center text-sub ring-1 ring-border hover:text-accent hover:ring-accent/40 transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={withUnread(sessionUnverified ? "Account menu" : "Visitor menu", unread)}
             title={title}
@@ -333,6 +336,7 @@ function OwnerMenu() {
         <DropdownMenuTrigger asChild>
           <button
             type="button"
+            data-account-menu-trigger=""
             className="relative min-touch-coarse w-9 h-9 rounded-full ring-1 ring-border hover:ring-accent/40 transition-all duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             aria-label={withUnread(`Account menu for ${displayName}`, unread)}
           >

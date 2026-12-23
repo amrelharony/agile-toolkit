@@ -235,7 +235,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Save a survey round as totals only (answers counted by hand or on paper), as the page's count entry does. Params: {name (≤80), date?: YYYY-MM-DD (not in the future; default today; pass the user's local date: over MCP the default is the server's (UTC) day, and the day after it is still accepted), sprintId? (an existing sprint), counts: {q1..q7: [n1, n2, n3, n4, n5]} (how many answered 1-5, raw), responses? (people who answered; default the most answers any question has)}. Needs at least 5 people (so no one's answers can be singled out) and no question with more answers than people; a question with fewer than 5 answers is kept as unanswered. Returns {added: true, id, teamScore, withheld} or {added: false, reason}.",
+    "Save a survey round as totals only, as the page's count entry does: answers counted from paper slips, never a show of hands, so nobody's answer is seen. Params: {name (≤80), date?: YYYY-MM-DD (not in the future; default today; pass the user's local date: over MCP the default is the server's (UTC) day, and the day after it is still accepted), sprintId? (an existing sprint), counts: {q1..q7: [n1, n2, n3, n4, n5]} (how many answered 1-5, raw), responses? (people who answered; default the most answers any question has)}. Needs at least 5 people (so no one's answers can be singled out) and no question with more answers than people; a question with fewer than 5 answers is kept as unanswered. Returns {added: true, id, teamScore, withheld} or {added: false, reason}.",
   paramsSchema: logRoundParams,
   handler: (params) => logRound(browserStore, params, false),
   mcpHandler: (params, ctx) => logRound(serverStore(ctx.userId), params, true),

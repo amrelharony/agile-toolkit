@@ -4,16 +4,23 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { Brain, Plus, Trash2, AlertTriangle, TrendingDown, Beaker, Sparkles } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { LLMEval, Workspace } from "@/lib/stores/workspace-types";
-import { detectRegressions } from "@/lib/analytics/eval-regression";
+import {
+  CONSTANT_RUNS_NOTE,
+  SERIES_BOUNDARY_NOTE,
+  detectRegressions,
+  modelChangeLabel,
+} from "@/lib/analytics/eval-regression";
 import { generateLLMEvalPrompts } from "@/lib/ai-prompts/llm-eval-tracker";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { LLM_EVAL_ACTIONS } from "@/lib/history/event-actions";
@@ -33,9 +40,7 @@ const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
 // Recharts loads with the score chart, not the page.
 const ScoreOverTimeChart = dynamic(() => import("./charts").then((m) => m.ScoreOverTimeChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 export function LLMEvalTrackerClient() {
@@ -127,11 +132,13 @@ export function LLMEvalTrackerClient() {
   }
 
   // Group eval samples by `${prompt}|${dataset}` so detectRegressions works.
+  // The model rides along only to label a drop that crosses a model change.
   const regressionFindings = useMemo(() => {
     const samples = evals.map((e) => ({
       group: `${e.promptVersion ?? "default"}|${e.dataset}`,
       score: e.score,
       recordedAt: e.recordedAt,
+      model: e.model,
     }));
     return detectRegressions(samples, { minSamples: 3, recentWindow: 3, minConfidence: 0.7 });
   }, [evals]);
@@ -300,23 +307,34 @@ export function LLMEvalTrackerClient() {
         {regressionFindings.length > 0 && (
           <SectionCard title="Detected regressions" icon={TrendingDown} iconClassName="text-danger">
             <ul className="space-y-2 text-sm">
-              {regressionFindings.map((f) => (
-                <li
-                  key={f.group}
-                  className="flex items-center justify-between border border-danger/30 bg-danger/5 rounded p-2"
-                >
-                  <span className="text-text">
-                    <span className="font-mono text-xs text-sub">{f.group}</span>
-                    {" — "}
-                    {(f.baselineMean * 100).toFixed(1)}% → {(f.recentMean * 100).toFixed(1)}%
-                  </span>
-                  <span className="text-xs text-danger">
-                    Δ {(f.delta * 100).toFixed(1)} pts · t={f.tStat.toFixed(2)} ·{" "}
-                    {(f.confidence * 100).toFixed(0)}% conf
-                  </span>
-                </li>
-              ))}
+              {regressionFindings.map((f) => {
+                const modelChange = modelChangeLabel(f);
+                return (
+                  <li
+                    key={f.group}
+                    className="flex items-center justify-between border border-danger/30 bg-danger/5 rounded p-2"
+                  >
+                    <span className="text-text">
+                      <span className="font-mono text-xs text-sub">{f.group}</span>
+                      {modelChange && <span className="text-xs text-sub"> ({modelChange})</span>}
+                      {" — "}
+                      {(f.baselineMean * 100).toFixed(1)}% → {(f.recentMean * 100).toFixed(1)}%
+                    </span>
+                    <span className="text-xs text-danger">
+                      Δ {(f.delta * 100).toFixed(1)} pts ·{" "}
+                      {f.tStat === null || f.confidence === null
+                        ? CONSTANT_RUNS_NOTE
+                        : `t=${f.tStat.toFixed(2)} · ${(f.confidence * 100).toFixed(0)}% conf`}
+                    </span>
+                  </li>
+                );
+              })}
             </ul>
+            {/* Grouping without the model is the documented design (guide:
+                "log a new prompt version when you switch models"); say so
+                where the drop is read, so a model switch isn't mistaken for
+                a same-model slide. */}
+            <p className="mt-2 text-xs text-sub">{SERIES_BOUNDARY_NOTE}</p>
           </SectionCard>
         )}
 
@@ -407,39 +425,42 @@ export function LLMEvalTrackerClient() {
 
         {/* Add new eval */}
         <SectionCard title="Log eval run" icon={Plus}>
-          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
-            <Input
-              placeholder="Model (e.g. gpt-5)"
-              aria-label="Model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-            />
-            <Input
-              placeholder="Dataset (e.g. faithfulness-v2)"
-              aria-label="Dataset"
-              value={dataset}
-              onChange={(e) => setDataset(e.target.value)}
-            />
-            <Input
-              placeholder="Prompt version (optional)"
-              aria-label="Prompt version (optional)"
-              value={promptVersion}
-              onChange={(e) => setPromptVersion(e.target.value)}
-            />
-            <Input
-              type="number"
-              step="0.001"
-              min="0"
-              max="1"
-              placeholder="Score 0–1"
-              aria-label="Score 0–1"
-              value={score}
-              onChange={(e) => setScore(e.target.value)}
-            />
-            <Button onClick={addEval} className="gap-1">
-              <Plus className="w-4 h-4" /> Log
-            </Button>
-          </div>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+              <Input
+                placeholder="Model (e.g. gpt-5)"
+                aria-label="Model"
+                value={model}
+                onChange={(e) => setModel(e.target.value)}
+              />
+              <Input
+                placeholder="Dataset (e.g. faithfulness-v2)"
+                aria-label="Dataset"
+                value={dataset}
+                onChange={(e) => setDataset(e.target.value)}
+              />
+              <Input
+                placeholder="Prompt version (optional)"
+                aria-label="Prompt version (optional)"
+                value={promptVersion}
+                onChange={(e) => setPromptVersion(e.target.value)}
+              />
+              <Input
+                type="number"
+                step="0.001"
+                min="0"
+                max="1"
+                placeholder="Score 0–1"
+                aria-label="Score 0–1"
+                value={score}
+                onChange={(e) => setScore(e.target.value)}
+              />
+              <Button onClick={addEval} className="gap-1">
+                <Plus className="w-4 h-4" /> Log
+              </Button>
+            </div>
+          </ReadyFieldset>
         </SectionCard>
 
         {/* Chart */}

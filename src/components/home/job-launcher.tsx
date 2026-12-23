@@ -6,12 +6,20 @@ import { getToolById } from "@/lib/constants/tools";
 import { SECTION_TONE } from "@/lib/ink/drawings/section-tone";
 import { cn } from "@/lib/utils";
 import { TOUCH_ROW, TOUCH_ROW_LINK } from "@/components/ui/touch-target";
+import { LazyDrawing } from "@/components/ink/lazy-drawing";
 import { ToneIcon } from "@/components/ink/tone-icon";
+
+/** Together about 5 KB, so they come as one file and stay out of home's HTML. */
+const jobScenes = () => import("@/lib/ink/drawings/jobs").then((m) => m.JOB_ART);
 
 /**
  * "What do you need to do?" — eight common jobs, each leading to the tool
- * that fits best, with alternatives and when to pick them. The tool's icon sits
- * on its section's wash, as it does on the tool cards further down.
+ * that fits best, with alternatives and when to pick them.
+ *
+ * Each card carries a scene of its job (JOB_ART): across the top from 640 px,
+ * beside the words on a phone, where eight pictures in a column would double
+ * the scroll. The scenes load as the cards come near the screen; until then a
+ * card shows its tool's icon on the section's wash, in the same box.
  */
 export function JobLauncher() {
   return (
@@ -32,26 +40,28 @@ export function JobLauncher() {
               // The frame a page change grows into the tool's header; the
               // Other options links below change the page without it.
               data-vt-card=""
-              className="panel group relative flex flex-col gap-2 p-4 transition-[transform,box-shadow] hover:-translate-x-px hover:-translate-y-px hover:shadow-xl"
+              className="job-card panel ink-host group relative flex flex-col gap-2 p-4 transition-[transform,box-shadow] hover:-translate-x-px hover:-translate-y-px hover:shadow-xl"
             >
-              <div className="flex items-center gap-2">
-                {tone ? (
-                  <ToneIcon tone={tone} seedKey={primary.id} className="-my-1 h-7 w-7">
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                  </ToneIcon>
-                ) : (
-                  <Icon className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                )}
-                <h3 className="text-sm font-semibold text-text">
-                  <Link
-                    href={primary.path}
-                    frame
-                    className="after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent"
-                  >
-                    {job.title}
-                  </Link>
-                </h3>
+              <div className="job-plate" aria-hidden="true">
+                <LazyDrawing from={jobScenes} id={job.id} className="job-scene">
+                  {tone ? (
+                    <ToneIcon tone={tone} seedKey={primary.id} className="h-12 w-12">
+                      <Icon className="h-6 w-6" aria-hidden="true" />
+                    </ToneIcon>
+                  ) : (
+                    <Icon className="h-6 w-6 shrink-0 text-accent" aria-hidden="true" />
+                  )}
+                </LazyDrawing>
               </div>
+              <h3 className="text-sm font-semibold text-text">
+                <Link
+                  href={primary.path}
+                  frame
+                  className="after:absolute after:inset-0 after:rounded-xl after:content-[''] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent"
+                >
+                  {job.title}
+                </Link>
+              </h3>
               <p className="text-sm text-sub">{job.description}</p>
               <p className="flex items-center gap-1 text-xs font-medium text-accent">
                 {primary.name}

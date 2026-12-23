@@ -422,8 +422,13 @@ export function VotePanel({
 
 /* ── Act ─────────────────────────────────────────────────────────────── */
 
+/** How the top causes are picked, beside the button that sends them. */
+const TOP_RANKING_NOTE =
+  "Ranked by votes, then by likelihood × impact. To send a different cause, use Send to… on its row.";
+
 /**
- * "Send the top 3 to the Risk Register": one toast, one Undo. Held back,
+ * "Send the top 3 to the Risk Register": one toast, one Undo, with how the
+ * top is ranked and where another cause is sent from. Held back,
  * with the reason beside it, until each unsent top cause is rated (the
  * register would otherwise fill a missing rating with a silent 3) and
  * written (a risk needs a title; the old Add Cause saved some blank).
@@ -478,9 +483,12 @@ export function SendTop({
         <ShieldAlert aria-hidden="true" />
         {`Send ${label} to the Risk Register`}
       </Button>
-      <p id={reasonId} className="text-xs text-sub">
-        {reason}
-      </p>
+      <div className="flex min-w-0 flex-col gap-1">
+        <p id={reasonId} className="text-xs text-sub">
+          {reason}
+        </p>
+        <p className="text-xs text-sub">{TOP_RANKING_NOTE}</p>
+      </div>
     </div>
   );
 }

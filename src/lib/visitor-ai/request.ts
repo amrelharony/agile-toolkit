@@ -15,7 +15,12 @@
 import "server-only";
 import { getToolById } from "@/lib/constants/tools";
 import { isVipHidden } from "@/lib/tools/catalog";
-import { VISITOR_LIMITS, type VisitorWireMessage, type VisitorWireTool } from "./contract";
+import {
+  VISITOR_LIMITS,
+  cutToolDescription,
+  type VisitorWireMessage,
+  type VisitorWireTool,
+} from "./contract";
 
 /**
  * Every limit the browser also keeps is VISITOR_LIMITS' own value, so raising
@@ -43,8 +48,8 @@ export const REQUEST_LIMITS = {
   totalChars: VISITOR_LIMITS.totalChars,
   /** Tools offered in one request. */
   tools: VISITOR_LIMITS.maxTools,
-  /** A tool's description; a longer one is cut, not refused. */
-  toolDescriptionChars: 1_024,
+  /** A tool's description; a longer one is cut (cutToolDescription), not refused. */
+  toolDescriptionChars: VISITOR_LIMITS.toolDescriptionChars,
   /**
    * How deeply a tool's `parameters` schema may nest (objects and arrays).
    * The registry's deepest is far below it; a deeper one is refused here,
@@ -184,7 +189,8 @@ function parseTool(raw: unknown): VisitorWireTool {
   const description = raw.function.description;
   if (description !== undefined && description !== null) {
     if (typeof description !== "string") fail();
-    fn.description = description.slice(0, REQUEST_LIMITS.toolDescriptionChars);
+    // The browser has already cut it the same way; this holds for any sender.
+    fn.description = cutToolDescription(description);
   }
   const parameters = raw.function.parameters;
   if (parameters !== undefined && parameters !== null) {

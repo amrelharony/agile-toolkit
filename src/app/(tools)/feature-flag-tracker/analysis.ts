@@ -63,8 +63,8 @@ export function ageChartText(
   const over90 = buckets.slice(3).reduce((a, b) => a + b.count, 0);
   const summary =
     live === 0
-      ? "No live flags."
-      : `${plural(live, "live flag")}; ${over90 === 0 ? "none is" : `${over90} ${over90 === 1 ? "is" : "are"}`} over 90 days old${
+      ? "Every flag is retired or has no created day."
+      : `${plural(live, "flag")} not retired; ${over90 === 0 ? "none is" : `${over90} ${over90 === 1 ? "is" : "are"}`} over 90 days old${
           oldest
             ? `. The oldest is ${oldest.f.name || "an unnamed flag"}, at ${plural(oldest.age, "day")}`
             : ""
@@ -72,7 +72,7 @@ export function ageChartText(
   return {
     summary,
     table: {
-      columns: ["Age", "Live flags", ...FLAG_PURPOSES.map((p) => PURPOSE_LABEL[p])],
+      columns: ["Age", "Flags not retired", ...FLAG_PURPOSES.map((p) => PURPOSE_LABEL[p])],
       rows: buckets.map((b) => [b.bucket, b.count, ...FLAG_PURPOSES.map((p) => b.byPurpose[p])]),
     },
   };

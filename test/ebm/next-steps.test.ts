@@ -163,6 +163,22 @@ describe("ebmSteps", () => {
     expect(step?.href).toBe("/hypothesis-tracker?metric=ttm");
   });
 
+  it("asks for an experiment on the area furthest from its targets, and none when all reached them", () => {
+    const at = (values: number[]) =>
+      [
+        measure("cv", "current-value", values[0]),
+        measure("uv", "unrealized-value", values[1]),
+        measure("ttm", "time-to-market", values[2]),
+        measure("ai", "ability-to-innovate", values[3]),
+      ].map((m) => ({ ...m, target: 1000 }));
+    const step = (values: number[]) =>
+      ebmSteps({ boards: recent, metrics: at(values), goals: [goal], trackers: [] }, TODAY).find(
+        (s) => s.id === "ebm-experiment"
+      );
+    expect(step([1000, 996, 1000, 1000])?.label).toBe("Run an experiment for Unrealized Value");
+    expect(step([1000, 1000, 1000, 1000])).toBeUndefined();
+  });
+
   it("leaves the example's measures and reviews out", () => {
     const ex = buildEbmExample(TODAY, NOW);
     const steps = ids({

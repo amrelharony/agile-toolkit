@@ -7,6 +7,7 @@ import {
   shortName,
   type MethodToolConfig,
 } from "@/components/prioritization/method-tool";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NotEnoughData } from "@/components/shared/not-enough-data";
@@ -23,6 +24,7 @@ import {
   reachPerQuarter,
 } from "@/lib/prioritization/methods/rice";
 import type { RankedRow } from "@/lib/prioritization/rank";
+import { leadSentence, leaders, sameRank } from "@/lib/prioritization/ties";
 import { OUTLIER_MIN, outliersOf, scoredRows } from "./analysis";
 import { buildExample } from "./example";
 import { toMarkdown } from "./markdown";
@@ -33,9 +35,7 @@ import { riceVerdict } from "./verdict";
 // chart's fixed-height box while it does.
 const RiceScoreChart = dynamic(() => import("./charts").then((m) => m.RiceScoreChart), {
   ssr: false,
-  loading: () => (
-    <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-  ),
+  loading: () => <ChartSketch />,
 });
 
 /** The chart shows this many initiatives, highest first. */
@@ -44,14 +44,22 @@ const CHART_TOP = 10;
 /** A number for a CSV cell: rounded, never a display string ("2,133.3" sorts as text). */
 const csvNumber = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
 
-/** The chart's summary sentence and its rows as a table. */
-function chartText(top: readonly RankedRow[]): ChartText {
-  const [first, second] = top;
+/**
+ * The chart's summary sentence and its rows as a table. Every initiative
+ * that ties for first (the same rank) is named, never just the first one
+ * stored; the runner-up only when the chart shows it.
+ */
+function chartText(scored: readonly RankedRow[], top: readonly RankedRow[]): ChartText {
   const name = (r: RankedRow) => `“${shortName(r.row.title)}”`;
-  const at = (r: RankedRow) => RICE.format(r.result.score as number);
-  const summary = second
-    ? `${name(first)} leads at RICE ${at(first)}; ${name(second)} follows at ${at(second)}.`
-    : `${name(first)} scores RICE ${at(first)}.`;
+  const at = (r: RankedRow) => RICE.format(r.result.score as number, r.extraPlaces);
+  const { lead, next } = leaders(scored, sameRank);
+  const shown = next && lead.length < top.length ? { name: name(next), at: at(next) } : null;
+  const summary = leadSentence(
+    lead.map(name),
+    at(lead[0]),
+    { one: "leads at RICE", tie: "tie at RICE" },
+    shown
+  );
   return {
     summary,
     table: {
@@ -68,7 +76,7 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
   const top = scored.slice(0, CHART_TOP);
   const outliers = outliersOf(rows);
   const flagged = outliers ? scored.filter((r) => outliers.has(r.row.id)) : [];
-  const text = top.length >= 2 ? chartText(top) : null;
+  const text = top.length >= 2 ? chartText(scored, top) : null;
   return (
     <>
       <SectionCard title={`Top ${CHART_TOP} by RICE`} icon={Calculator}>
@@ -87,7 +95,7 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
                 const t = r.row.title.length > 16 ? `${r.row.title.slice(0, 16)}…` : r.row.title;
                 return {
                   title: `#${r.rank} ${t}`,
-                  score: Number((r.result.score as number).toFixed(1)),
+                  score: Number((r.result.score as number).toFixed(1 + r.extraPlaces)),
                 };
               })}
             />
@@ -126,7 +134,7 @@ function RicePanels({ rows }: { rows: readonly RankedRow[] }) {
               {flagged.map((r) => (
                 <li key={r.row.id}>
                   <span className="text-text">{r.row.title}</span>: RICE{" "}
-                  {RICE.format(r.result.score as number)}
+                  {RICE.format(r.result.score as number, r.extraPlaces)}
                 </li>
               ))}
             </ul>
@@ -154,7 +162,7 @@ function csvRow(r: RankedRow): (string | number)[] {
     r.values.impact ?? "",
     r.values.confidence ?? "",
     r.values.effort ?? "",
-    r.result.score === null ? "" : csvNumber(r.result.score, 1),
+    r.result.score === null ? "" : csvNumber(r.result.score, 1 + r.extraPlaces),
   ];
 }
 

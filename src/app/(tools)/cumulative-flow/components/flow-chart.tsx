@@ -8,6 +8,7 @@
 
 import { useMemo } from "react";
 import dynamic from "next/dynamic";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { ChartFigure } from "@/components/shared/chart-card";
 import type { FlowDay, FlowStage } from "@/lib/flow";
 import { flowChartText } from "../chart-text";
@@ -18,9 +19,7 @@ const CumulativeFlowAreaChart = dynamic(
   () => import("../charts").then((m) => m.CumulativeFlowAreaChart),
   {
     ssr: false,
-    loading: () => (
-      <div className="h-[400px] w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-    ),
+    loading: () => <ChartSketch className="h-[400px]" />,
   }
 );
 

@@ -29,7 +29,9 @@ import { readSheetId } from "@/lib/quick-vote/sheets";
 import { isPresetId, presetById, type PresetId } from "@/lib/quick-vote/presets";
 import { pinnedOnLine } from "@/lib/quick-vote/backdrop-ids";
 import {
+  blockLine,
   choiceLeaders,
+  consentBlockLine,
   gridLayoutOf,
   normalizeRoundResult,
   pairRoundLine,
@@ -119,7 +121,13 @@ export function savedFromRound(
   return saved;
 }
 
-/** A short headline for a result, as a sentence: "Average 3.4 of 5", "Most picked: Cafe (4)". */
+/**
+ * A short headline for a result, as a sentence: "Average 3.4 of 5", "Most
+ * picked: Cafe (4)". A fist of five with anyone under 3 leads with its
+ * blocks and votes under 3: "1 block · 2 full support · average 3.3 of 5";
+ * gradients of agreement with anyone below "I can live with it" with its
+ * blocks and those votes: "1 block · most picked: Fully in favour (2)".
+ */
 export function resultHeadline(saved: SavedResult): string {
   const r = saved.result;
   switch (resultKind(r)) {
@@ -127,16 +135,25 @@ export function resultHeadline(saved: SavedResult): string {
       const s = r as StoredScaleResult;
       const mean = scaleMean(s);
       const top = s.scale.points[s.scale.points.length - 1]?.value;
-      return mean === null
-        ? "Too few answers to show"
-        : `Average ${Math.round(mean * 10) / 10} of ${top}`;
+      if (mean === null) return "Too few answers to show";
+      const average = `${Math.round(mean * 10) / 10} of ${top}`;
+      const d = s.questions[0]?.distribution ?? [];
+      const block = blockLine(saved.presetId, s.scale.points, d);
+      return block ? `${block} · average ${average}` : `Average ${average}`;
     }
     case "choice": {
-      const { texts, total } = choiceLeaders(r as StoredChoiceResult);
+      const c = r as StoredChoiceResult;
+      const { texts, total } = choiceLeaders(c);
       if (texts.length === 0) return "Nothing picked";
-      return texts.length === 1
-        ? `Most picked: ${texts[0]} (${total})`
-        : `Tied: ${texts.join(", ")} (${total} each)`;
+      const block = consentBlockLine(
+        saved.presetId,
+        c.options.map((o) => o.total)
+      );
+      const top =
+        texts.length === 1
+          ? `most picked: ${texts[0]} (${total})`
+          : `tied: ${texts.join(", ")} (${total} each)`;
+      return block ? `${block} · ${top}` : `${top[0].toUpperCase()}${top.slice(1)}`;
     }
     case "rank": {
       const k = r as StoredRankResult;

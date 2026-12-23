@@ -3,6 +3,14 @@ import { fmt, plural } from "@/lib/charts/chart-text";
 import { formatDay, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
 import { signedPct, type ReleasePlan, type TargetAnswer } from "./plan";
 
+/**
+ * Under the target date's answers when its sprints are past the cap
+ * (Deliverable.cappedAt), on the page and in the export.
+ */
+export function cappedSprintsNote(cappedAt: number, sprints: number): string {
+  return `The forecast stops at ${cappedAt} sprints: these answers are for the first ${cappedAt} of the ${sprints}.`;
+}
+
 /** "an 8%", "a 64%": the article English uses before the spoken number. */
 function aPct(n: number): string {
   const an = n === 8 || n === 11 || n === 18 || (n >= 80 && n <= 89);

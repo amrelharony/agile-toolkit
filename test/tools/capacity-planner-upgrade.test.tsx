@@ -27,10 +27,17 @@ vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+// The prompts and the clipboard text ride on attributes, out of the page's text.
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => (
+    <div data-testid="ai-prompts" data-prompts={config.prompts.map((p) => p.prompt).join("\n")} />
+  ),
+}));
 vi.mock("@/components/shared/export-button", () => ({
-  ExportButton: ({ markdown }: { markdown?: string }) => (
-    <pre data-testid="export-markdown">{markdown}</pre>
+  ExportButton: ({ markdown, clipboardText }: { markdown?: string; clipboardText?: string }) => (
+    <pre data-testid="export-markdown" data-clipboard={clipboardText}>
+      {markdown}
+    </pre>
   ),
 }));
 vi.mock("@/lib/history/use-history-logger", () => ({
@@ -501,6 +508,47 @@ describe("Markdown", () => {
     expect(
       toMarkdown({ members: [member("a", "Ann")], config: config(), committed: "24" })
     ).toContain("**Points committed:** 24");
+  });
+
+  it("reports the days off a sprint shorter than them actually takes", () => {
+    // Audit V3 T008: 2 days off in a 1-day sprint deduct 1 day, and every line says 1.
+    const md = toMarkdown(
+      { members: [member("a", "Ana", 50, 2)], config: config({ sprintDays: 1 }) },
+      new Date(2026, 9, 18)
+    );
+    expect(md).toContain("| Days off (1 day) | −8 |");
+    expect(md).toContain("| Ana | Developer | 50% | 1 | 0 |  |");
+  });
+});
+
+describe("days off in a sprint shorter than them", () => {
+  it("shows the days actually taken on the tile and the person's card", () => {
+    useWorkspaceStore.setState({
+      capacityPlans: [
+        {
+          id: S2_PLAN,
+          sprintId: "s2",
+          members: [member("a", "Ana", 50, 2), member("b", "Bo", 100, 0)],
+          config: config({ sprintDays: 1 }),
+        },
+      ],
+    });
+    render(<CapacityPlannerClient />);
+    const tile = screen.getByText("Total Days Off").closest("div.p-4") as HTMLElement;
+    expect(tile).toHaveTextContent(/^Total Days Off1day$/);
+    const card = screen.getByRole("progressbar", { name: "Ana: share of a full sprint" })
+      .parentElement as HTMLElement;
+    expect(card).toHaveTextContent("1 day off");
+    expect(screen.getByTestId("export-markdown").textContent).toContain(
+      "| Ana | Developer | 50% | 1 | 0 |  |"
+    );
+    // The clipboard and the AI prompt say the same (review of T008).
+    expect(screen.getByTestId("export-markdown").getAttribute("data-clipboard")).toContain(
+      "Ana (Developer) - 50% avail, 1 day off => 0h"
+    );
+    const prompts = screen.getByTestId("ai-prompts").getAttribute("data-prompts") ?? "";
+    expect(prompts).toContain("| Ana | Developer | 50 | 1 | 0 |");
+    expect(prompts).not.toContain("-2.7");
   });
 });
 

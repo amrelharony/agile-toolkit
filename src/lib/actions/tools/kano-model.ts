@@ -393,7 +393,7 @@ const RecordRoundSchema = z
       .enum(["room", "tally"])
       .optional()
       .describe(
-        "Where the totals came from: 'room' (a live vote round) or 'tally' (default: counted by hand or in another survey tool)"
+        "Where the totals came from: 'room' (a live vote round) or 'tally' (default: counted from paper answers, never a show of hands, or in another survey tool)"
       ),
     roundId: z.string().min(1).max(64).optional().describe("The round's id, kept on the feature"),
     at: z

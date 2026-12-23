@@ -614,6 +614,7 @@ export function FacilitatorTimersClient() {
       title="Facilitator Timers"
       description="Pomodoro, break screens, Crazy 8s and a meeting cost ticker."
       category="Ceremonies"
+      nextStep={{ preview: hasExampleItems(agenda.segments) }}
     >
       {!stage && hasExampleItems(agenda.segments) && <ExampleNotice onClear={clearExample} />}
       <ActionRow className={offStage}>

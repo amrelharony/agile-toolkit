@@ -471,7 +471,8 @@ export function raciVerdict(doc: RaciMatrix): string {
         : `${assigned === n ? `${plural(n, "activity", "activities")}, each` : `${assigned} assigned activities, each`} with one Accountable and someone Responsible`
       : `${ok} of ${plural(assigned, "assigned activity", "assigned activities")} ${ok === 1 ? "has" : "have"} one Accountable and someone Responsible`;
   const parts = [head];
-  if (unassigned > 0 && withIssue === 0) {
+  // Blank rows are named whether or not an assigned row needs fixing.
+  if (unassigned > 0) {
     parts[0] += ` (${plural(unassigned, "activity", "activities")} not assigned yet)`;
   }
   const first = issues[0] ?? warnings[0];
@@ -497,6 +498,29 @@ export function isUntouchedDefault(doc: RaciMatrix): boolean {
     JSON.stringify(names(doc.roles)) === JSON.stringify(DEFAULT_ROLE_NAMES) &&
     JSON.stringify(names(doc.activities)) === JSON.stringify(DEFAULT_ACTIVITY_NAMES)
   );
+}
+
+/**
+ * Why the one-time move leaves the old store's matrix in its backup though
+ * it holds the team's work: the workspace already has a matrix (never
+ * written over), or the store can't be read. Null when it moves, or holds
+ * nothing of the team's (no rows, or only its untouched defaults).
+ */
+export function raciMoveKept(
+  raw: string | undefined,
+  existing: RaciMatrix | undefined
+): "workspace-has-one" | "unreadable" | null {
+  if (raw === undefined) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return "unreadable";
+  }
+  const doc = normalizeRaci(parsed);
+  if (doc.roles.length === 0 && doc.activities.length === 0) return null;
+  if (isUntouchedDefault(doc)) return null;
+  return existing ? "workspace-has-one" : null;
 }
 
 /**

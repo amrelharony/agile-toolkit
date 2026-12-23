@@ -2,13 +2,14 @@ import type { PromptDefinition } from "./types";
 import { buildPreamble, truncateData, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 import type { Interview, Workspace } from "../stores/workspace-types";
 import { buildWorkspaceContext } from "./cross-tool-context";
-import { participantCount, themeCounts } from "../interviews/model";
-import { interviewsVerdict } from "@/app/(tools)/user-interviews/view";
+import { participantCount } from "../interviews/model";
+import { logView } from "@/app/(tools)/user-interviews/view";
 
 /**
- * The log as the User Interviews page exports it: the interviews as
- * forExport gives them (anonymised when the page's toggle is on, so the
- * prompt follows it), and whether they are.
+ * The log as stored, and whether the page's Anonymise toggle is on: the
+ * prompt then reads the log through the same view as the exports
+ * (logView), so pseudonyms, redacted text, tags and theme names match
+ * them, and the themes keep the counts the page shows.
  */
 interface InterviewsData {
   interviews: readonly Interview[];
@@ -30,18 +31,21 @@ const dayOf = (i: Pick<Interview, "date">) => String(i.date ?? "").slice(0, 10) 
  * theme counted per participant ("3 of 5 participants"), not per quote,
  * the strongest theme in the page's verdict, each interview's context,
  * and the quotes with their tags. With the toggle on, everything is the
- * anonymised copy the exports take: "Participant N" pseudonyms, and
- * context and quotes through redactPii and the participant's own name.
+ * anonymised copy the exports take: "Participant N" pseudonyms, context
+ * and quotes through redactPii and the participant's own name, and tags,
+ * theme names and the verdict through redactPii and every participant's
+ * name.
  */
 export function generateUserInterviewsPrompts(
   data: InterviewsData,
   workspace?: Workspace | null
 ): PromptDefinition[] {
-  const { interviews } = data;
-  if (interviews.length === 0) return [];
+  if (data.interviews.length === 0) return [];
+  const view = logView(data.interviews, data.anonymised);
+  const interviews = view.rows;
   const wsContext = workspace ? buildWorkspaceContext(workspace) : "";
-  const people = participantCount(interviews);
-  const themes = themeCounts(interviews);
+  const people = participantCount(data.interviews);
+  const themes = view.themes;
   const who = (i: Interview) =>
     sanitizePromptCell(i.participant ?? "", 60) || "Unnamed participant";
 
@@ -84,9 +88,9 @@ export function generateUserInterviewsPrompts(
               `- ${sanitizePromptCell(t.tag, 30)}: ${t.participants} of ${plural(people, "participant")} (${plural(t.quotes, "quote")})`
           )
           .join("\n")}${themesMore}`;
-  const verdict = `Verdict: ${sanitizePromptCell(interviewsVerdict(interviews), 400)}`;
+  const verdict = `Verdict: ${sanitizePromptCell(view.verdict, 400)}`;
   const privacy = data.anonymised
-    ? " Participants are anonymised as “Participant N”, with contact details and their own names redacted from the text."
+    ? " Participants are anonymised as “Participant N”, with contact details and their own names redacted from the text, the tags and the themes."
     : "";
   const context = `${plural(interviews.length, "interview")} with ${plural(people, "participant")}. Themes are counted per participant: one person who tags a theme on five quotes is one voice.${privacy}`;
   // Names, context, quotes and tags are user-typed.

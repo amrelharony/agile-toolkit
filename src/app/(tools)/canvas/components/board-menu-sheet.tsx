@@ -43,6 +43,7 @@ import type { BoardInsight } from "@/lib/analytics/board-insights";
 import { FavoriteButton } from "@/components/tool-frame/favorite-button";
 import { SavedChip } from "@/components/data/saved-chip";
 import { ToolHistoryDrawer } from "@/components/history/tool-history-drawer";
+import { preloadImageExport } from "@/lib/whiteboard/export";
 import { startingFrame } from "../lib/starting-frame";
 import { useCanvasStore } from "../use-canvas-store";
 import { useBoardManagement } from "../hooks/use-board-management";
@@ -123,14 +124,22 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Disclosure({
   icon: Icon,
   label,
+  onOpen,
   children,
 }: {
   icon: LucideIcon;
   label: string;
+  /** Called each time the section opens. */
+  onOpen?: () => void;
   children: ReactNode;
 }) {
   return (
-    <details className="group rounded-lg">
+    <details
+      className="group rounded-lg"
+      onToggle={(e) => {
+        if (e.currentTarget.open) onOpen?.();
+      }}
+    >
       <summary className={cn(ROW, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
         <Icon className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
         <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -616,11 +625,12 @@ export function BoardMenuSheet({
 
 /**
  * Export, opening to the formats: the desktop Export menu's own list
- * (BOARD_EXPORT_FORMATS), so the two can't drift apart.
+ * (BOARD_EXPORT_FORMATS), so the two can't drift apart. Like that menu, it
+ * starts fetching the image library as it opens.
  */
 function ExportRows({ onExport }: { onExport: (format: BoardExportFormat) => void }) {
   return (
-    <Disclosure icon={BOARD_EXPORT_FORMATS[0].icon} label="Export">
+    <Disclosure icon={BOARD_EXPORT_FORMATS[0].icon} label="Export" onOpen={preloadImageExport}>
       <div role="group" aria-label="Export formats" data-testid="board-menu-export-formats">
         {BOARD_EXPORT_FORMATS.map(({ id, label, icon: Icon, hint }) => (
           <button key={id} type="button" title={hint} className={ROW} onClick={() => onExport(id)}>

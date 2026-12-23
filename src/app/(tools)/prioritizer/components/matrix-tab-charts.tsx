@@ -14,6 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { BucketTone } from "@/lib/prioritization/methods";
 import { FIBONACCI_VALUES } from "@/lib/prioritization/methods/fibonacci";
 import { VE_LABEL, VE_QUADRANTS } from "@/lib/prioritization/methods/value-effort";
@@ -58,6 +59,7 @@ function MatrixTooltip({
 }
 
 export function ValueEffortScatter({ points }: { points: MatrixPoint[] }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height="100%">
       {/* ChartFigure gives the summary and table, so the SVG isn't a tab stop. */}
@@ -99,6 +101,7 @@ export function ValueEffortScatter({ points }: { points: MatrixPoint[] }) {
         <ReferenceLine y={VALUE_SPLIT_AT} stroke={chartTheme.axisColor} strokeOpacity={0.4} />
         {VE_QUADRANTS.map((q) => (
           <Scatter
+            {...chartMotion}
             key={q}
             name={VE_LABEL[q]}
             data={points.filter((p) => p.quadrant === q)}

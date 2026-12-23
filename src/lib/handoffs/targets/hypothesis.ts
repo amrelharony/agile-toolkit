@@ -5,8 +5,9 @@
  * (`hypothesisTracker:current`), newest first as the tracker adds its own:
  * the item's title fills the "We believe" line (the tracker's label holds
  * the words), its description the "To learn" line, and `src.hypothesis`
- * what we'll do, the experiment and the success metric when the source
- * has them (a riskiest assumption's test idea, an experiment's text). The
+ * what we'll do, the experiment, the success metric and the Context line
+ * when the source has them (a riskiest assumption's test idea, an
+ * experiment's text, the outcome it serves). The
  * tracker asks for the rest ("Needs detail"). Keeps `sourceRef` (a
  * riskiest assumption, a complex Cynefin item, an experiment on the
  * opportunity tree, a Design Sprint finding).

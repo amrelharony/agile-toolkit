@@ -190,7 +190,7 @@ describe("Sprint Planning", () => {
 
   it("sets the interrupt buffer as a share of the points planned, and shows it as a share after", () => {
     wrap(<SprintPlanning />);
-    fireEvent.change(screen.getByLabelText("Commit to"), { target: { value: "30" } });
+    fireEvent.change(screen.getByLabelText("Capacity target"), { target: { value: "30" } });
     fireEvent.change(screen.getByLabelText("Buffer share (%)"), {
       target: { value: "20" },
     });

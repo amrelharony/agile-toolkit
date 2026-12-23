@@ -97,9 +97,23 @@ export function a11yFixTimeText({ read, medianDays }: FixTime): string {
     : `Log ${plural(MIN_SAMPLE.distribution - read, "more issue")} to see a typical fix time.`;
 }
 
-/** What an issue is called in a toast and in its row's Edit button. */
-export function issueLabel(i: Pick<A11yIssue, "component" | "wcagCriterion">): string {
-  const name = Array.from(i.component);
-  const short = name.length > 40 ? `${name.slice(0, 39).join("").trimEnd()}…` : i.component;
-  return `${short}, WCAG ${i.wcagCriterion}`;
+/** The text on one line, cut to 40 characters. */
+function short(text: string): string {
+  const chars = Array.from(text.replace(/\s+/g, " ").trim());
+  return chars.length > 40 ? `${chars.slice(0, 39).join("").trimEnd()}…` : chars.join("");
+}
+
+/**
+ * What an issue is called in its toasts and in its row's Status, Edit and
+ * Remove controls: its component and criterion, then the start of its
+ * description when it has one, "Header, WCAG 1.4.3: Grey nav links on
+ * white". Component and criterion alone gave two issues on one component and
+ * criterion, such as two contrast failures on the header, one name.
+ */
+export function issueLabel(
+  i: Pick<A11yIssue, "component" | "wcagCriterion" | "description">
+): string {
+  const name = `${short(i.component)}, WCAG ${i.wcagCriterion}`;
+  const about = short(i.description ?? "");
+  return about ? `${name}: ${about}` : name;
 }

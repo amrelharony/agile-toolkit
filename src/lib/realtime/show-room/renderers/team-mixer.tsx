@@ -14,6 +14,7 @@
 
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
+import { groupLabel, roundGroupsText } from "@/lib/team-mixer/model";
 import { cn } from "@/lib/utils";
 import {
   TEAM_MIXER_FRAME_KINDS,
@@ -100,10 +101,16 @@ export function GroupsFrameView({
   const phone = surface === "phone";
   const finds = phone && interactive;
   const find = useFind(finds);
-  const word = payload.unit === "pair" ? "Pair" : "Group";
-  const label = (i: number) => payload.groups[i].name || `${word} ${i + 1}`;
-  const count = payload.groups.length;
-  const heading = `Round ${payload.round}: ${count} ${word.toLowerCase()}${count === 1 ? "" : "s"}`;
+  // By each group's size, as the host's page says it: in pairs, a group of
+  // 3 is "Group 1" and the round "1 pair and a group of 3", never a pair.
+  // A frame carries every name, so its sizes are the round's.
+  const mode = payload.unit === "pair" ? "pairs" : "groups";
+  const label = (i: number) =>
+    payload.groups[i].name || groupLabel(mode, i, payload.groups[i].people.length);
+  const heading = `Round ${payload.round}: ${roundGroupsText(
+    mode,
+    payload.groups.map((g) => g.people.length)
+  )}`;
   const matches: string[] = [];
   payload.groups.forEach((g, i) =>
     g.people.filter(find.hit).forEach((p) => matches.push(`${p} is in ${label(i)}.`))

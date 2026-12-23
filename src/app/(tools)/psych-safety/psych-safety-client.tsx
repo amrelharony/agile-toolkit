@@ -81,8 +81,9 @@ const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${fmt(Math.abs
 
 /**
  * Psychological Safety: Edmondson's seven statements, answered in
- * anonymous rounds (a live round on people's phones, or counts from paper)
- * and kept only as counts per statement. A round's results show from five
+ * anonymous rounds (a live round on people's phones, asked once, or counts
+ * from paper slips, never a show of hands) and kept only as counts per
+ * statement. A round's results show from five
  * responses; two rounds compare statement by statement, and a statement
  * whose score falls by more than half a point is flagged. The example is a
  * read-only preview.
@@ -324,10 +325,11 @@ export function PsychSafetyClient() {
       title={title}
       description={description}
       category="Team Health & Maturity"
+      nextStep={{ preview }}
     >
       {preview && (
         <div>
-          <ExampleNotice onClear={() => setExample(null)} />
+          <ExampleNotice onClear={() => setExample(null)} readOnly />
           <p className="-mt-2 mb-4 text-xs text-sub">
             Example: a product team&apos;s two rounds, the second after an incident. It&apos;s a
             read-only preview: nothing is saved.
@@ -408,11 +410,17 @@ export function PsychSafetyClient() {
                   </div>
                 )}
               </div>
+              {/* Anonymous, as the line above promises: counted from paper
+                  slips, never a show of hands, and a live round asked once,
+                  so a second round with the same people can't single anyone
+                  out. The sensitive team checks run the same way. */}
               <VoteRoundPanel
                 tool="psych-safety"
                 toolName="Psych Safety"
                 questionnaire={QUESTIONNAIRE}
                 minN={PSYCH_SAFETY_MIN_RESPONSES}
+                paperOnly
+                askOnce
                 onSave={saveRound}
               />
             </>

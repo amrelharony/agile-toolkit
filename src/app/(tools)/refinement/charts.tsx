@@ -13,6 +13,7 @@ import {
   YAxis,
 } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import type { ControlLines } from "./analysis";
 
 export interface PassRatePoint {
@@ -37,6 +38,7 @@ export function PassRateTrendChart({
   /** p-chart limits; null when there are too few checks to draw them. */
   control: ControlLines | null;
 }) {
+  const chartMotion = useChartMotion();
   return (
     <ResponsiveContainer width="100%" height={220}>
       {/* ChartFigure hides the plot behind its summary and table, so the SVG
@@ -113,6 +115,7 @@ export function PassRateTrendChart({
           </>
         )}
         <Line
+          {...chartMotion}
           type="monotone"
           dataKey="passRate"
           name="Pass rate"

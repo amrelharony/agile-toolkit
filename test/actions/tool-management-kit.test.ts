@@ -231,6 +231,40 @@ describe("tool.management_kit.list_state", () => {
     expect(a2).toMatchObject({ level: null, overdue: false, lastRound: null, sentTo: [] });
   });
 
+  // T160: the round before the last one, kept when a new round is saved, reads as well.
+  it("gives an area's round before beside its last round", async () => {
+    useWorkspaceStore.setState({
+      delegationBoards: [
+        board("dlg_1", [
+          area("a1", "Training budget", {
+            level: 4,
+            agreedAt: AT,
+            lastRound: { at: AT, source: "room", responses: 3, counts: [0, 0, 0, 3, 0, 0, 0] },
+            previousRound: {
+              at: AT,
+              source: "facilitator",
+              responses: 4,
+              counts: [2, 0, 0, 0, 0, 0, 2],
+            },
+          }),
+        ]),
+      ],
+    });
+    const out = await run<{
+      boards: { areas: Record<string, unknown>[] }[];
+    }>("tool.management_kit.list_state");
+    expect(out.boards[0].areas[0]).toMatchObject({
+      lastRound: { responses: 3, spread: { low: 4, high: 4 }, talkAbout: false },
+      previousRound: {
+        responses: 4,
+        counts: [2, 0, 0, 0, 0, 0, 2],
+        spread: { low: 1, high: 7 },
+        talkAbout: true,
+        source: "facilitator",
+      },
+    });
+  });
+
   it("counts personal sorts and never returns a name, a teammate's id or one person's order", async () => {
     useWorkspaceStore.setState({
       ...sorts(),

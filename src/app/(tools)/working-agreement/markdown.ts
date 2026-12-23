@@ -16,6 +16,7 @@ import {
   draftRules,
   lastCheckIn,
   latestVersion,
+  versionConsentWords,
   type VersionDiff,
 } from "@/lib/working-agreement/model";
 import { CATEGORIES } from "./catalog";
@@ -149,7 +150,11 @@ export function agreementMarkdown(
   if (versions.length > 0) {
     lines.push("## Versions", "");
     for (const v of [...versions].reverse()) {
-      lines.push(`- v${v.version}, ${dayLabel(v.publishedAt, true)}: ${v.rules.length} rules`);
+      // As the page lists it: a proposal or agreed, when the version kept its consent.
+      const words = versionConsentWords(v);
+      lines.push(
+        `- v${v.version}, ${dayLabel(v.publishedAt, true)}: ${v.rules.length} rules${words ? ` (${words})` : ""}`
+      );
     }
     lines.push("");
   }

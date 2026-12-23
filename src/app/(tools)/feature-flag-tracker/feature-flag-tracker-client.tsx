@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Activity, AlertTriangle, Archive, Clock, Plus, ToggleLeft } from "lucide-react";
+import { ChartSketch } from "@/components/charts/chart-sketch";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ActionRow } from "@/components/shared/action-row";
@@ -71,9 +72,7 @@ import { flagVerdict } from "./verdict";
 
 // Recharts loads with each chart, not the page. The fixed-height boxes
 // around them reserve the space while the chunk loads.
-const chartPlaceholder = () => (
-  <div className="h-full w-full animate-pulse rounded-lg bg-muted/30" aria-hidden="true" />
-);
+const chartPlaceholder = () => <ChartSketch />;
 const FlagSurvivalChart = dynamic(() => import("./charts").then((m) => m.FlagSurvivalChart), {
   ssr: false,
   loading: chartPlaceholder,
@@ -327,7 +326,7 @@ export function FeatureFlagTrackerClient() {
   }
 
   return (
-    <ToolPageWrapper {...PAGE}>
+    <ToolPageWrapper {...PAGE} nextStep={{ preview }}>
       <div ref={exportRef} className="space-y-6">
         {preview && (
           <div>
@@ -398,7 +397,7 @@ export function FeatureFlagTrackerClient() {
               <StatCard
                 variant="compact"
                 icon={ToggleLeft}
-                label="Live"
+                label="Not retired"
                 value={summary.live}
                 hint={`${summary.on} on · ${summary.off} off`}
                 valueClassName="text-accent"
@@ -432,8 +431,8 @@ export function FeatureFlagTrackerClient() {
               {summary.noOwner > 0 && (
                 <p className="text-xs text-sub">
                   {summary.noOwner === 1
-                    ? "1 live flag has no owner. Somebody has to remove it: pick one with Edit."
-                    : `${summary.noOwner} live flags have no owner. Somebody has to remove them: pick an owner with Edit.`}
+                    ? "1 flag not retired has no owner. Somebody has to remove it: pick one with Edit."
+                    : `${summary.noOwner} flags not retired have no owner. Somebody has to remove them: pick an owner with Edit.`}
                 </p>
               )}
             </div>
@@ -464,12 +463,12 @@ export function FeatureFlagTrackerClient() {
             </section>
 
             {summary.live > 0 && (
-              <SectionCard title="Live flags by age" icon={Clock} titleSize="lg">
+              <SectionCard title="Flags not retired, by age" icon={Clock} titleSize="lg">
                 <ChartFigure
-                  label="Live flags by age"
+                  label="Flags not retired, by age"
                   summary={ageText.summary}
                   table={ageText.table}
-                  caption="Live flags by age"
+                  caption="Flags not retired, by age"
                   plotClassName="h-56"
                 >
                   <FlagAgeChart data={buckets} />

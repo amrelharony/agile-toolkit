@@ -135,7 +135,7 @@ describe("a store that takes a phone long to write", () => {
     const s = make();
     s.setItem("w", value(1));
     s.setItem("w", value(2));
-    forgetLocalDataInMemory();
+    forgetLocalDataInMemory("cleared");
     map.set("w", JSON.stringify(value(9)));
     pass(MAX_WAIT_MS);
     visibility("hidden");

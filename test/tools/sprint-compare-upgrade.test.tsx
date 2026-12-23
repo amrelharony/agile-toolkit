@@ -630,6 +630,13 @@ describe("the page", () => {
     expect(happiness).toHaveAttribute("placeholder", "7.8");
   });
 
+  it("shows how many dimensions each average covers, in the table and the picker (T019)", () => {
+    render(<SprintCompareClient />);
+    // Sprint 3 has Velocity, Predictability and Team Happiness: 3 of 6.
+    expect(screen.getByRole("row", { name: "Average 9.0 3/6 scored" })).toBeInTheDocument();
+    expect(screen.getByText(/^Average score 9\.0 \(3\/6 scored\) · Velocity/)).toBeInTheDocument();
+  });
+
   it("puts the verdict and the sources in the Markdown", () => {
     render(<SprintCompareClient />);
     const md = screen.getByTestId("export-markdown").textContent ?? "";
@@ -745,6 +752,8 @@ describe("first run", () => {
     render(<SprintCompareClient />);
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(screen.getByText("Example data.")).toBeInTheDocument();
+    // A read-only preview's notice doesn't invite editing.
+    expect(screen.getByText("Example data.").parentElement).not.toHaveTextContent(/\bedit\b/i);
     for (const chip of [
       "From Velocity",
       "From Sprint Goal",

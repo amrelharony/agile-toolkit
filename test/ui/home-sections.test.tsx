@@ -42,13 +42,19 @@ describe("home: tools by job", () => {
       ).toBe(shown);
     }
     expect(summaries.some((t) => t?.includes("AI product management"))).toBe(false);
-    expect(screen.queryByRole("link", { name: "WSJF Calculator" })).toBeNull();
+    // Closed, a section holds only a plain link per tool, hidden (S16), and
+    // no card.
+    const wsjfCard = /Weighted Shortest Job First/;
+    expect(screen.queryByText(wsjfCard)).toBeNull();
+    const plain = screen.getByRole("link", { name: "WSJF Calculator" });
+    expect(plain.closest("ul")).toHaveClass("group-open:hidden");
 
     const prioritize = Array.from(container.querySelectorAll("details")).find((d) =>
       d.querySelector("summary")?.textContent?.includes("Prioritize & decide")
     )!;
     prioritize.open = true;
     fireEvent(prioritize, new Event("toggle"));
+    expect(screen.getByText(wsjfCard)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "WSJF Calculator" })).toHaveAttribute("href", "/wsjf");
   });
 });

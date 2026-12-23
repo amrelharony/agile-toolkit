@@ -114,6 +114,9 @@ export const QUIZ_IDLE_NOTE =
 /** The speed switch's words, and why it's off without a time limit. */
 export const QUIZ_SPEED_LABEL = "Faster answers score more";
 export const QUIZ_SPEED_NEEDS_LIMIT = "Needs a time limit";
+/** The speed rule with "+10 s": the bonus is scored against the question's own limit. */
+export const QUIZ_SPEED_RULE =
+  "Speed points count down over each question's own time limit: seconds added during it give more time to answer, not more speed points.";
 
 const BOARD_CHOICES: { value: QuizBoardMode; label: string; hint: string }[] = [
   {
@@ -207,6 +210,7 @@ export function HostQuizRoom({
   const secondsName = useId();
   const speedId = useId();
   const speedHintId = useId();
+  const speedRuleId = useId();
   const panelRef = useRef<HTMLElement>(null);
   const stepRef = useRef<HTMLHeadingElement>(null);
   const closedRef = useRef<HTMLHeadingElement>(null);
@@ -542,7 +546,7 @@ export function HostQuizRoom({
           id={speedId}
           checked={speed && !speedOff}
           disabled={speedOff}
-          aria-describedby={speedOff ? speedHintId : undefined}
+          aria-describedby={speedOff ? speedHintId : speed ? speedRuleId : undefined}
           onCheckedChange={setSpeed}
         />
         <Label htmlFor={speedId} className="text-sm text-text">
@@ -554,6 +558,11 @@ export function HostQuizRoom({
           </span>
         )}
       </div>
+      {speed && !speedOff && (
+        <p id={speedRuleId} className="text-xs text-sub">
+          {QUIZ_SPEED_RULE}
+        </p>
+      )}
       {startError && (
         <p role="alert" className="text-sm text-danger">
           {startError}

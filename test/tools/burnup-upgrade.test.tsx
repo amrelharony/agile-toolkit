@@ -358,6 +358,8 @@ describe("the example", () => {
     expect(screen.getByRole("heading", { name: "No sprints yet" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(screen.getByText(/Example data\./)).toBeInTheDocument();
+    // T014: a read-only preview's notice doesn't invite editing.
+    expect(screen.getByText("Example data.").parentElement).not.toHaveTextContent(/\bedit\b/i);
     expect(verdict(container)).toMatch(
       /^Day 5 of 14: 13 of 38 points done \(34%\); the scope grew by 8 and lost 5 points since day 0/
     );

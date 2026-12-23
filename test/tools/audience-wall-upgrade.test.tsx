@@ -248,6 +248,29 @@ describe("a saved wall", () => {
     expect(rows[0]).toHaveTextContent("4.4 average, 5 scores");
   });
 
+  it("counts merged answers in the word cloud, and says how many words used once it leaves out (T122)", async () => {
+    const wall: WallSession = {
+      ...OWN,
+      id: "wall_cloud",
+      kind: "answers",
+      prompt: "What slows us down?",
+      posts: [
+        // Three people wrote "Delay"; the host merged two into the first.
+        { id: "p1", text: "Delay", votes: 0, merged: ["Delay", "delay"] },
+        { id: "p2", text: "Quality", votes: 0, merged: [] },
+      ],
+    };
+    useAudienceWallStore.setState({ sessions: [wall] });
+    await mount();
+    const c = await openCard(wall.prompt);
+    await act(async () => {
+      fireEvent.click(within(c).getByRole("button", { name: "Word cloud" }));
+    });
+    const cloud = within(c).getByRole("list", { name: /Word cloud of/ });
+    expect(within(cloud).getByRole("listitem")).toHaveTextContent("delay: 3 posts");
+    expect(within(c).getByText("1 word used in only one post isn't shown.")).toBeInTheDocument();
+  });
+
   it("moves focus to the next wall after a delete", async () => {
     const second: WallSession = { ...OWN, id: "wall_two", prompt: "What slows us down?" };
     useAudienceWallStore.setState({ sessions: [OWN, second] });

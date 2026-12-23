@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { InkArt } from "@/components/ink/ink-art";
 import { InkScribble } from "@/components/ink/ink-scribble";
+import { LOADING_BOARD } from "@/lib/ink/drawings/marks";
 
 /**
  * Below tablet width (phones) the placeholder holds about a phone screen's
@@ -32,6 +34,22 @@ export const WORKSPACE_LOADING_RESERVE = "max-md:min-h-[60svh]";
 export const WORKSPACE_LOADING_RESERVE_TALL = "md:min-h-[100svh]";
 
 /**
+ * What a tall placeholder is keeping room for, sketched under its line: a
+ * screen-high empty card reads as a page that failed. It inks in once, a
+ * moment late, so a workspace that loads at once never shows it.
+ */
+function ComingBoard() {
+  return (
+    <InkArt
+      drawing={LOADING_BOARD}
+      delay={350}
+      pace={1500}
+      className="mt-6 aspect-[320/150] w-full max-w-xl opacity-70"
+    />
+  );
+}
+
+/**
  * "Loading …" while this browser's saved workspace loads: one line in a card
  * under a pen that writes, rests and lifts off (InkScribble), announced as a
  * status, that reserves the tool's room on phones (see
@@ -57,7 +75,7 @@ export function WorkspaceLoading({
   about?: ReactNode;
 }) {
   const card = cn(
-    "flex flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 py-10 text-center text-sm text-sub",
+    "flex flex-col items-center justify-center gap-2 rounded-xl border border-rule bg-card px-4 py-10 text-center text-sm text-sub",
     WORKSPACE_LOADING_RESERVE,
     tall && WORKSPACE_LOADING_RESERVE_TALL,
     className
@@ -67,6 +85,7 @@ export function WorkspaceLoading({
       <p role="status" className={card}>
         <InkScribble />
         <span>{children}</span>
+        {tall && <ComingBoard />}
       </p>
     );
   }
@@ -77,6 +96,7 @@ export function WorkspaceLoading({
         <InkScribble />
         <span>{children}</span>
       </p>
+      {tall && <ComingBoard />}
     </div>
   );
 }

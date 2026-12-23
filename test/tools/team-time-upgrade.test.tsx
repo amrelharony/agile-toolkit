@@ -389,6 +389,37 @@ describe("Shared hours", () => {
     ).toBeInTheDocument();
   });
 
+  // T149: the core-hours link followed an all-but-one window without saying who it leaves out.
+  it("names who the core hours would fall outside of, beside the link", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [london, newYork, tokyo] });
+    await renderPage("shared");
+    const link = await screen.findByRole("link", { name: "Make these your core hours" });
+    expect(link.closest("p")).toHaveTextContent(
+      "Make these your core hours in the Working Agreement. They fall outside Taro's working hours."
+    );
+  });
+
+  it("names nobody when everyone shares the hours", async () => {
+    useWorkspaceStore.setState({ teamTimePeople: [london, newYork] });
+    await renderPage("shared");
+    const link = await screen.findByRole("link", { name: "Make these your core hours" });
+    expect(link.closest("p")).toHaveTextContent(
+      /^Make these your core hours in the Working Agreement\.$/
+    );
+  });
+
+  it("doesn't offer the example's hours as your core hours", async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    tab("Shared hours");
+    expect(
+      await screen.findByText(
+        new RegExp(`All but Lee \\(iOS\\): 13:00–14:00 ${UTC_CLOCK}, Mon–Thu`)
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Make these your core hours" })).toBeNull();
+  });
+
   it("draws the charter's core hours when the template is applied", async () => {
     const agreement = {
       id: WORKING_AGREEMENT_ID,

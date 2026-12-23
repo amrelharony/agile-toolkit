@@ -51,7 +51,7 @@ export function generateCostOfDelayPrompts(
         r.row.title,
         perWeek === undefined ? "—" : `$${formatNumber(perWeek, 2)}`,
         weeks === undefined ? "—" : formatNumber(weeks, 2),
-        r.result.score === null ? "—" : COST_OF_DELAY.format(r.result.score),
+        r.result.score === null ? "—" : COST_OF_DELAY.format(r.result.score, r.extraPlaces),
         // The heading of the lane the page lists the row under.
         LANE_HEADING[laneOf(r)],
         start ? startText(start, today) : "",

@@ -198,8 +198,9 @@ export function TestPyramidClient() {
   // Nothing to share out and no snapshots is the first run. The old page
   // wrote {unit: 0, integration: 0, e2e: 0} as soon as a count field was
   // left, so a document alone doesn't mean the suite was counted: those
-  // users still get the empty state and the example.
-  const firstRun = !doc || (layerShares(doc) === null && snapshots.length === 0);
+  // users still get the empty state and the example. A save stamps
+  // updatedOn, so counts saved as 0, 0 and 0 were counted: the dashboard.
+  const firstRun = !doc || (layerShares(doc) === null && snapshots.length === 0 && !doc.updatedOn);
 
   /* ── Changes ── */
 
@@ -325,7 +326,10 @@ export function TestPyramidClient() {
   );
 
   const csvData = {
-    headers: ["Layer", "Tests", "Share of tests (%)", "Relative run cost", "Minutes"],
+    // The current counts only (the snapshots are in the JSON and the
+    // Markdown), so each row says when the pyramid was last saved, as
+    // the page does: Save minutes stamps the day too.
+    headers: ["Layer", "Tests", "Share of tests (%)", "Relative run cost", "Minutes", "Last saved"],
     rows: doc
       ? TEST_LAYERS.map((l) => [
           TEST_LAYER_LABEL[l],
@@ -333,6 +337,7 @@ export function TestPyramidClient() {
           countPct ? countPct[l] : "",
           runCost(doc)?.byLayer[l] ?? "",
           typeof doc.runtime?.[l] === "number" ? (doc.runtime[l] as number) : "",
+          doc.updatedOn ?? "",
         ])
       : [],
   };
@@ -386,6 +391,7 @@ export function TestPyramidClient() {
       title="Test Pyramid Analyzer"
       description="Enter your test counts per layer to see the shape they make (pyramid, ice-cream cone, hourglass or diamond), what a run costs, and how the shape changes across snapshots."
       category="Quality Engineering"
+      nextStep={{ preview }}
     >
       <div ref={exportRef} className="space-y-6">
         {preview && (

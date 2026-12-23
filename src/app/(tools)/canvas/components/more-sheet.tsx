@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import {
   ArrowLeftToLine,
   ArrowRightToLine,
@@ -41,6 +41,7 @@ import type {
   WhiteboardVoting,
 } from "@/lib/stores/workspace-types";
 import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
+import { preloadImageExport } from "@/lib/whiteboard/export";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import {
@@ -326,6 +327,12 @@ export function MoreSheet({
   onOpenAi?: () => void;
 }) {
   const open = useBoardChromeStore((s) => s.sheet === "more");
+  // With Export as PNG among its tiles, the image library starts loading as
+  // the sheet opens, so the tile's tap doesn't wait for it.
+  const offersExport = Boolean(onExportPng);
+  useEffect(() => {
+    if (open && offersExport) preloadImageExport();
+  }, [open, offersExport]);
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
   const keepChoice = useBoardChromeStore((s) => s.keepProportions);
   const setKeepProportions = useBoardChromeStore((s) => s.setKeepProportions);

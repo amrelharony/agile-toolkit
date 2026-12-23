@@ -20,6 +20,7 @@ import { keepBoardFocus, shortcutLabel } from "@/lib/whiteboard/keyboard";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { SavedChip, YourDataDialog } from "@/components/data/saved-chip";
 import { ToolHistoryDrawer } from "@/components/history/tool-history-drawer";
+import { preloadImageExport } from "@/lib/whiteboard/export";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -200,7 +201,13 @@ export function BoardBar({
                 </MenuRow>
               </>
             )}
-            <DropdownMenuSub>
+            <DropdownMenuSub
+              // Export starts fetching the image library as it opens, so a
+              // picture format's click doesn't wait for the download.
+              onOpenChange={(open) => {
+                if (open) preloadImageExport();
+              }}
+            >
               <DropdownMenuSubTrigger className="cursor-pointer gap-2.5 text-text">
                 <Download className="text-sub" aria-hidden="true" />
                 Export

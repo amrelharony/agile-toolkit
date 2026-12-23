@@ -5,7 +5,8 @@
  * instrument isn't imported for them.
  *
  * The pulse runs as a scale round in Quick Vote's room (the kit borrows it)
- * or from counted hands: `pulseRound` builds the questionnaire, whose id
+ * or from counted paper slips, never a show of hands, since its answers stay
+ * anonymous: `pulseRound` builds the questionnaire, whose id
  * names the community it was opened on, so Save round writes to that one
  * (`communityFromRoundId`) whatever the page shows by then. A saved pulse
  * keeps totals only, never anyone's answers, and a statement's mean shows

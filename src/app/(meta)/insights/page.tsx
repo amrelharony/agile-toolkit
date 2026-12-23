@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { chartTheme } from "@/components/charts/chart-theme";
+import { useChartMotion } from "@/components/charts/use-chart-motion";
 import { ChartCard } from "@/components/shared/chart-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { Activity, Sparkles, Trophy, Flame, Target, Calendar } from "lucide-react";
@@ -13,14 +14,17 @@ import { tools as ALL_TOOLS } from "@/lib/constants/tools";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { generateHistoryInsightPrompts } from "@/lib/ai-prompts/history-insights";
 import { useAuth } from "@/lib/auth/auth-provider";
+import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { cn } from "@/lib/utils";
 import { lightbulbArt } from "@/lib/ink/drawings/pages/lightbulb";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 const HEATMAP_DAYS = 35;
 const ACCENT = "var(--chart-1)";
 
+/** The reader's own day (local time), so an evening's work counts on that evening. */
 function dayKey(d: Date): string {
-  return d.toISOString().slice(0, 10);
+  return todayLocalISO(d);
 }
 
 function generateDayKeys(daysBack: number): string[] {
@@ -35,8 +39,19 @@ function generateDayKeys(daysBack: number): string[] {
 }
 
 export default function InsightsPage() {
-  const { profile, status } = useAuth();
+  const chartMotion = useChartMotion();
+  const { profile } = useAuth();
+  const { isOwner, visitor } = useOwnerState();
   const { events } = useHistory({ limit: 5000 });
+  // A signed-in owner's history syncs from every browser on the account
+  // (HistorySyncProvider); a visitor's stays in this one. While auth is
+  // loading, or an owner's session awaits its re-check (and may already
+  // hold events from other browsers), it names neither.
+  const where = isOwner
+    ? " on your account, from every browser you've signed in on"
+    : visitor
+      ? " in this browser"
+      : "";
 
   const stats = useMemo(() => {
     const total = events.length;
@@ -47,7 +62,9 @@ export default function InsightsPage() {
     const countsByDay = new Map<string, number>();
     for (const k of dayKeys) countsByDay.set(k, 0);
     for (const e of events) {
-      const k = e.occurredAt.slice(0, 10);
+      const at = new Date(e.occurredAt);
+      if (Number.isNaN(at.getTime())) continue;
+      const k = dayKey(at);
       if (countsByDay.has(k)) {
         countsByDay.set(k, (countsByDay.get(k) ?? 0) + 1);
       }
@@ -117,13 +134,19 @@ export default function InsightsPage() {
       {/* Header */}
       <div className="panel ink-host mb-6 flex items-start justify-between gap-3 flex-wrap px-4 py-4 sm:px-6 sm:py-5">
         <div className="flex items-start gap-3 sm:gap-4">
-          <InkArt drawing={lightbulbArt} boil className="h-11 w-11 shrink-0 sm:h-16 sm:w-16" />
+          <InkArt
+            drawing={lightbulbArt}
+            boil
+            rich
+            className="h-14 w-14 shrink-0 sm:h-[5.5rem] sm:w-[5.5rem]"
+          />
           <div>
             <h1 className="text-fluid-h2 font-display font-bold text-text leading-tight">
               {greeting} activity
             </h1>
             <p className="text-fluid-body text-sub mt-1">
-              Cross-tool analytics, streaks, and AI-powered digests.
+              What you&apos;ve done across the tools{where}, counted by day in your time zone. It
+              counts actions, not performance.
             </p>
           </div>
         </div>
@@ -131,7 +154,7 @@ export default function InsightsPage() {
       </div>
 
       {events.length === 0 ? (
-        <EmptyState visitor={status !== "authenticated" && status !== "loading"} />
+        <EmptyState visitor={visitor} />
       ) : (
         <>
           {/* KPI cards.
@@ -190,7 +213,7 @@ export default function InsightsPage() {
                 cursor={{ fill: chartTheme.gridColor }}
                 contentStyle={chartTheme.tooltipStyle}
               />
-              <Bar dataKey="events" fill={ACCENT} radius={[4, 4, 0, 0]} />
+              <Bar {...chartMotion} dataKey="events" fill={ACCENT} radius={[4, 4, 0, 0]} />
             </BarChart>
           </ChartCard>
 
@@ -223,7 +246,7 @@ export default function InsightsPage() {
                   cursor={{ fill: chartTheme.gridColor }}
                   contentStyle={chartTheme.tooltipStyle}
                 />
-                <Bar dataKey="events" fill={ACCENT} radius={[0, 4, 4, 0]} />
+                <Bar {...chartMotion} dataKey="events" fill={ACCENT} radius={[0, 4, 4, 0]} />
               </BarChart>
             </ChartCard>
 
@@ -305,6 +328,7 @@ export default function InsightsPage() {
                 contentStyle={chartTheme.tooltipStyle}
               />
               <Line
+                {...chartMotion}
                 type="monotone"
                 dataKey="events"
                 stroke={ACCENT}

@@ -166,10 +166,13 @@ function persistedState(key: string): Record<string, unknown> | null | undefined
 
 /**
  * The same question asked of localStorage, which every tab shares. This
- * tab's in-memory stores can be stale — the history store never re-reads
- * another tab's writes — so a tab opened before a visitor worked in
- * another one would otherwise see "nothing to merge" and drop the marker.
- * Unreadable storage counts as data: ask rather than merge silently.
+ * tab's in-memory stores can be stale: the history store takes another
+ * tab's writes only when their `storage` event arrives
+ * (stores/follow-other-tabs.ts), which a tab frozen in the background
+ * misses, and the workspace store waits a moment first. A tab opened before
+ * a visitor worked in another one would otherwise see "nothing to merge"
+ * and drop the marker. Unreadable storage counts as data: ask rather than
+ * merge silently.
  */
 function hasPersistedVisitorData(): boolean {
   const history = persistedState(HISTORY_STORE_KEY);
@@ -297,8 +300,10 @@ export function useVisitorDataTracker(): void {
         if (WORKSPACE_DATA_KEYS.some((k) => curr[k] !== before[k])) mark();
       }),
       // Only `events` — sync status, cursors and the client id change
-      // without the visitor doing anything.
+      // without the visitor doing anything. Another tab's log read back
+      // here (a rehydrate) is that tab's write, not this one's.
       useHistoryStore.subscribe((s, prev) => {
+        if (!useHistoryStore.persist.hasHydrated()) return;
         if (s.events !== prev.events) mark();
       }),
       // usePersisted tools and other blob stores (UI preferences aside).

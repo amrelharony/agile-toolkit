@@ -561,6 +561,7 @@ export function StrategyTreeClient() {
       toolId="strategy-tree"
       title="Strategy Tree"
       description="DIBB, a Lean Value Tree or Hoshin Kanri, from the vision to bets and owners."
+      nextStep={{ preview: hasExampleItems(trees) }}
     >
       <OnSearchParams
         onChange={(search) => {

@@ -3,10 +3,11 @@
 /**
  * The pulse round: the five statements as one scale round, run in Quick
  * Vote's own room (people join through /join and see Quick Vote there) or
- * counted on one screen, through the vote kit's `VoteRoundPanel`. Anonymous,
- * totals only: the kit holds the results back until 3 people have answered,
- * and Save round keeps only the counts per statement, with the kit's Undo.
- * No AI touches the answers.
+ * counted on one screen from paper slips, never a show of hands, through
+ * the vote kit's `VoteRoundPanel` (`paperOnly`). Anonymous, as the tab
+ * promises, and totals only: the kit holds the results back until 3 people
+ * have answered, and Save round keeps only the counts per statement, with
+ * the kit's Undo. No AI touches the answers.
  *
  * The round's questionnaire id names the community it was opened on
  * (`pulseRound`), and the round is held from the moment the room opens, so a
@@ -100,6 +101,7 @@ export function PulseRoom({
         questionnaire={round?.questionnaire ?? null}
         minN={round?.minN}
         blockedReason={round ? null : "This community's id can't name a live round."}
+        paperOnly
         onSave={save}
         onLiveChange={(room) => {
           const opened = room !== null && !wasOpen.current;
