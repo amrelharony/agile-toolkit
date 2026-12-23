@@ -4,7 +4,7 @@
  */
 
 import { fmt, listAnd, plural } from "@/lib/charts/chart-text";
-import { formatDay } from "@/lib/sprints/release-forecast";
+import { formatDay, type DaysOff } from "@/lib/sprints/release-forecast";
 import type { ResolvedScope, SliceScope } from "./scope-source";
 import type { ReleasePlan, VelocitySample } from "./plan";
 import type { PlanStart } from "./velocity-source";
@@ -78,12 +78,22 @@ export function atLengthText({ at }: Pick<VelocitySample, "at">): string | null 
   return `each counted at ${plural(at.days, "working day")}; they ran ${ran}`;
 }
 
+/** "sprint", or "sprint of 10 working days" when the points were put on that length. */
+export function perSprintText({ at }: Pick<VelocitySample, "at">): string {
+  return at ? `sprint of ${plural(at.days, "working day")}` : "sprint";
+}
+
 /** "21 points per sprint, the average of the last 3 sprints". */
-export function headlineText(plan: Pick<ReleasePlan, "headline">): string {
+export function headlineText(plan: Pick<ReleasePlan, "headline" | "sample">): string {
   const v = plan.headline;
   if (v.average === null) return "Not enough data";
   const over = v.count === 1 ? "the last sprint" : `the average of the last ${v.count} sprints`;
-  return `${fmt(v.average)} points per sprint, ${over}`;
+  return `${fmt(v.average)} points per ${perSprintText(plan.sample)}, ${over}`;
+}
+
+/** "Holidays ahead are taken out: 7 working days (Dec 24, 2026 to Jan 1, 2027)." or null. */
+export function daysOffLine(off: DaysOff | null): string | null {
+  return off && `Holidays ahead are taken out: ${off.text}.`;
 }
 
 const LENGTH_FROM = {

@@ -8,15 +8,18 @@
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import type { Velocity } from "@/lib/sprints/metrics";
 import type { ResolvedScope } from "./scope-source";
-import type { PlanStart, ReplayedSprints, VelocitySource } from "./velocity-source";
+import type { PaceChange, PlanStart, ReplayedSprints, VelocitySource } from "./velocity-source";
 import type { WorkingCalendar } from "@/lib/sprints/calendar";
 import {
   chanceWithin,
+  daysOffAhead,
   deliverableIn,
   effectiveScope,
   finishDate,
+  periodShares,
   simulateRelease,
   sprintsUntil,
+  type DaysOff,
   type Deliverable,
   type SimulationOptions,
   type SprintForecast,
@@ -31,6 +34,14 @@ export interface VelocitySample {
   onFile?: number;
   /** Set when the points were put on the plan's sprint length (velocity-source). */
   at?: ReplayedSprints["at"];
+  /**
+   * From completed sprints: the lasting change in pace the Velocity card
+   * warns of, looked for in all of them; null when there is none. Typed
+   * numbers have only themselves to look in (advanced's paceChange).
+   */
+  change?: PaceChange | null;
+  /** The name of the first sprint at the new pace. */
+  changedAt?: string;
 }
 
 export interface ReleasePlanInput {
@@ -44,7 +55,10 @@ export interface ReleasePlanInput {
   /** Typed, as the team's own sprints ran, or the cadence's. */
   lengthFrom: "user" | "sprints" | "cadence";
   start: PlanStart;
-  /** The team's working week and holidays, for the day a sprint ends; Monday to Friday without it. */
+  /**
+   * The team's working week and holidays: the day a sprint ends, and the days
+   * off ahead. Monday to Friday without it.
+   */
   calendar?: WorkingCalendar;
   /** The target date, or "" when none is set. */
   targetDate: string;
@@ -90,12 +104,18 @@ export interface ReleasePlan extends ReleasePlanInput {
   forecast: SprintForecast | null;
   rows: ConfidenceRow[];
   target: TargetAnswer | null;
+  /** How much of a full sprint each one ahead is, the team's holidays out (release-forecast). */
+  shares: number[];
+  /** The holidays taken out, up to the last date answered here; null when none falls there. */
+  daysOff: DaysOff | null;
 }
 
 const PCTS = [50, 75, 85, 95] as const;
 
 /** The forecast and its answers, or the reason there aren't any yet. */
-export function planRelease(input: ReleasePlanInput, options: SimulationOptions = {}): ReleasePlan {
+export function planRelease(input: ReleasePlanInput, given: SimulationOptions = {}): ReleasePlan {
+  const shares = periodShares(input.start.date, input.lengthDays, input.calendar);
+  const options = { ...given, shares };
   const effective = effectiveScope(input.scope.points, input.scopeChangePct);
   const n = input.sample.points.length;
   const blocked: Blocked | null =
@@ -149,6 +169,8 @@ export function planRelease(input: ReleasePlanInput, options: SimulationOptions 
     };
   }
 
+  const dates = [...rows.map((r) => r.date), target?.date ?? ""].filter(Boolean).sort();
+  const until = dates[dates.length - 1];
   return {
     ...input,
     effective,
@@ -156,6 +178,8 @@ export function planRelease(input: ReleasePlanInput, options: SimulationOptions 
     forecast,
     rows,
     target,
+    shares,
+    daysOff: until ? daysOffAhead(input.start.date, until, input.calendar) : null,
   };
 }
 

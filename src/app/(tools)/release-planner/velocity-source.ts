@@ -178,13 +178,24 @@ function typedSprints(values: readonly number[]): Sprint[] {
   }));
 }
 
-/** The headline velocity: the shared definition over the sprints, or the typed list (oldest first). */
+/**
+ * The headline velocity: the shared definition over the sprints, or the typed
+ * list (oldest first). When the forecast counts its sprints at the plan's
+ * length (`replayed.at`), so does this: a team that moved to one-week sprints
+ * read "15 points per sprint" beside a date that runs on 30.
+ */
 export function headlineVelocity(
   source: VelocitySource,
   sprints: readonly Sprint[],
-  typed: readonly number[]
+  typed: readonly number[],
+  replayed?: Pick<ReplayedSprints, "points" | "at">
 ): Velocity {
-  return source === "sprints" ? velocity(sprints) : velocity(typedSprints(typed));
+  if (source !== "sprints") return velocity(typedSprints(typed));
+  const last = velocity(sprints);
+  if (!replayed?.at || last.count === 0) return last;
+  const points = replayed.points.slice(-last.count);
+  const total = points.reduce((a, b) => a + b, 0);
+  return { ...last, points, average: Math.round((total / points.length) * 10) / 10 };
 }
 
 /** The source in use: the user's choice, else typed numbers if there are any, else the sprints. */
@@ -215,8 +226,9 @@ export interface PlanStart {
  * A start set weeks ago isn't one any more. It gave dates counted from then
  * for the points left now: 80 points left, a start three weeks back, and a
  * commit date three weeks too early. It passes when it falls before the
- * running sprint began, or before today with none running. The default is
- * never in the past either, for a sprint that ended and was never closed.
+ * running sprint began, or before today with none running. A sprint that
+ * ended and was never closed isn't running: a start inside it has passed, and
+ * the default is never in the past either.
  */
 export function effectiveStartDate(
   configured: string | undefined,
@@ -226,7 +238,8 @@ export function effectiveStartDate(
 ): PlanStart {
   const running = activeSprint && !hasSyntheticDates(activeSprint) ? activeSprint : undefined;
   const typed = configured && /^\d{4}-\d{2}-\d{2}$/.test(configured) ? configured : undefined;
-  const began = running?.startDate.slice(0, 10);
+  const began =
+    running && running.endDate.slice(0, 10) >= today ? running.startDate.slice(0, 10) : undefined;
   const since = began && began < today ? began : today;
   if (typed && typed >= since) return { date: typed, from: "user" };
   const next = running ? startAfter(running, calendar) : null;

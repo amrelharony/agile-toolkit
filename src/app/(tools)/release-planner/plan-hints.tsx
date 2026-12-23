@@ -38,22 +38,22 @@ export function StartHint({ start, active }: { start: PlanStart; active: Sprint 
 /** Under Sprint length: whose length it is when none is typed, and what clearing it goes back to. */
 export function LengthHint({
   typed,
-  cycle,
+  team,
   cadence,
 }: {
   typed: boolean;
-  /** The days from one sprint's start to the next, as the team ran them. */
-  cycle: number | null;
+  /** The days from one sprint's start to the next: the length picked, else as they have run. */
+  team: number;
   /** The cadence's sprint length. */
   cadence: number;
 }) {
   if (typed) {
-    return cycle === null
+    return team === cadence
       ? `The cadence says ${plural(cadence, "day")}. Clear it to follow the cadence.`
-      : `Your sprints start ${plural(cycle, "day")} apart. Clear it to follow them.`;
+      : `Your sprints start ${plural(team, "day")} apart. Clear it to follow them.`;
   }
-  if (cycle !== null && cycle !== cadence) {
-    return `${plural(cycle, "day")}, as your sprints have run. The cadence says ${cadence}.`;
+  if (team !== cadence) {
+    return `${plural(team, "day")}, as your sprints have run. The cadence says ${cadence}.`;
   }
   return (
     <>

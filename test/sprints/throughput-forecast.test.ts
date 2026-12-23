@@ -57,6 +57,24 @@ describe("weeklyThroughput", () => {
     expect(weeks[weeks.length - 1]).toEqual({ label: "2026-W45", value: 1 });
   });
 
+  it("leaves out a week the team was off from end to end", () => {
+    // Off from Monday 26 October to Tuesday 3 November: all of W44, two days of W45.
+    const calendar = {
+      workingDays: [1, 2, 3, 4, 5],
+      holidays: ["26", "27", "28", "29", "30"].map((d) => `2026-10-${d}`).concat("2026-11-03"),
+    };
+    const list = done("2026-10-13", "2026-10-20", "2026-11-05");
+    const labels = (finished: typeof list, window = 12) =>
+      weeklyThroughput(finished, TODAY, window, calendar).map((w) => `${w.label} ${w.value}`);
+    expect(labels(list)).toEqual(["2026-W42 1", "2026-W43 1", "2026-W45 1"]);
+    // The window still holds that many weeks, one further back.
+    expect(labels(list, 2)).toEqual(["2026-W43 1", "2026-W45 1"]);
+    // Somebody finished something: then it was worked.
+    expect(labels([...list, ...done("2026-10-28")])).toContain("2026-W44 1");
+    // Without a calendar it is a quiet week, as before.
+    expect(weeklyThroughput(list, TODAY)).toHaveLength(4);
+  });
+
   it("is empty without a finish before this week", () => {
     expect(weeklyThroughput(done("2026-11-10"), TODAY)).toEqual([]);
     expect(weeklyThroughput([], TODAY)).toEqual([]);

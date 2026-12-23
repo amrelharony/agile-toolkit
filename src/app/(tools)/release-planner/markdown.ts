@@ -1,3 +1,4 @@
+import { coverageText } from "@/lib/analytics/min-sample";
 import { fmt } from "@/lib/charts/chart-text";
 import { formatDay, ITERATIONS } from "@/lib/sprints/release-forecast";
 import { signedPct, type ReleasePlan } from "./plan";
@@ -37,6 +38,7 @@ export function toMarkdown(plan: ReleasePlan, now: Date = new Date()): string {
     `| Simulation sample | ${md(sampleText(plan))} |`,
     `| Sprint length | ${md(lengthText(plan))} |`,
     `| Start | ${startText(plan.start)} |`,
+    ...(plan.daysOff ? [`| Holidays ahead | ${plan.daysOff.text}, taken out |`] : []),
     ""
   );
 
@@ -52,6 +54,8 @@ export function toMarkdown(plan: ReleasePlan, now: Date = new Date()): string {
       ),
       ""
     );
+    const coverage = coverageText(plan.sample.points.length, ["sprint", "sprints"]);
+    if (coverage) lines.push(coverage, "");
   }
 
   const t = plan.target;

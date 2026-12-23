@@ -149,6 +149,10 @@ export function storyMapSlices(map: StoryMap | undefined): SliceScope[] {
  * that sprint's own work, as in `backlogScope`. A card never sent, or whose
  * story was deleted, still counts. The forecast used to run on the whole
  * slice to the end: 24 points for a release with 8 to go.
+ *
+ * Its size follows the story too, once that has points: the team refined it
+ * there. By the card's old estimate a slice had 3 points left where the
+ * backlog, on the same page, had 21 for the same two stories.
  */
 export function sliceLeft(
   slices: readonly SliceScope[],
@@ -166,9 +170,15 @@ export function sliceLeft(
     let skipped = 0;
     for (const card of sliceCards(cards, map?.steps ?? [])) {
       const story = byId.get(findLink(card.sentTo, "backlog-story")?.targetId ?? "");
-      const finished = story?.status === "done";
-      if (!story || (!finished && !(skipSprintId && story.sprintId === skipSprintId))) continue;
-      const points = estimatePoints(card.estimate);
+      if (!story) continue;
+      const typed = estimatePoints(card.estimate);
+      const points = isEstimated(story) ? (story.points as number) : typed;
+      if (points !== typed) {
+        left.points = round1(left.points - (typed ?? 0) + (points ?? 0));
+        if (typed === undefined) left.unestimated--;
+      }
+      const finished = story.status === "done";
+      if (!finished && !(skipSprintId && story.sprintId === skipSprintId)) continue;
       left.cards--;
       if (points === undefined) left.unestimated--;
       else left.points = round1(left.points - points);

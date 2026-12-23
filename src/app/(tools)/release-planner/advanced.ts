@@ -29,7 +29,12 @@ export interface P85Range {
  * at 12, 28, 20, 9, 31, 22, 18, 25 it said 33 sprints (20 to 45) beside a
  * simulated 21, and called that a cross-check. This says 19 to 25.
  */
-export function p85Range(scope: number, samples: readonly number[]): P85Range | null {
+export function p85Range(
+  scope: number,
+  samples: readonly number[],
+  /** How much of a full sprint each one ahead is (release-forecast's periodShares). */
+  shares?: readonly number[]
+): P85Range | null {
   const total = samples.reduce((a, b) => a + b, 0);
   if (!(scope > 0) || !(total > 0) || !enoughData(samples.length, "forecast")) return null;
   const rng = createRng("release-planner:p85-range");
@@ -37,7 +42,7 @@ export function p85Range(scope: number, samples: readonly number[]): P85Range | 
   const iterations = Math.max(100, Math.min(RUNS, Math.round(DRAWS / sprints)));
   const answers = Array.from({ length: HISTORIES }, (_, h) => {
     const history = samples.map(() => samples[Math.floor(rng() * samples.length)]);
-    return simulateRelease(scope, history, { iterations, seed: h + 1 })?.p85 ?? Infinity;
+    return simulateRelease(scope, history, { iterations, seed: h + 1, shares })?.p85 ?? Infinity;
   }).sort((a, b) => a - b);
   const at = (share: number) => {
     const v = answers[Math.round(share * (HISTORIES - 1))];

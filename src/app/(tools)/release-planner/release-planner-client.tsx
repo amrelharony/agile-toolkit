@@ -29,7 +29,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { RELEASE_PLANNER_ACTIONS } from "@/lib/history/event-actions";
 import { STORY_MAP_ID } from "@/lib/handoffs/poker-writeback";
 import { cadenceCalendar } from "@/lib/sprints/cadence";
-import { sprintCycleDays } from "@/lib/sprints/next-sprint";
+import { teamCycleDays } from "@/lib/sprints/next-sprint";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { todayIso } from "@/lib/sprints/series";
@@ -189,10 +189,13 @@ export function ReleasePlannerClient() {
     () => effectiveStartDate(config.startDate, activeSprint, today, calendar),
     [config.startDate, activeSprint, today, calendar]
   );
-  // Typed, else as the team's sprints have run: a history of three-week
-  // sprints is replayed three weeks at a time whatever the cadence says.
-  const cycle = useMemo(() => sprintCycleDays(sprints, calendar), [sprints, calendar]);
-  const teamLength = cycle ?? cadence.sprintLengthDays;
+  // Typed, else the length the team picked, else as its sprints have run: a
+  // history of three-week sprints is replayed three weeks at a time while
+  // the cadence still has the two weeks it came with.
+  const teamLength = useMemo(
+    () => teamCycleDays(sprints, cadence, today),
+    [sprints, cadence, today]
+  );
   const lengthDays = config.sprintLengthDays ?? teamLength;
   const target = resolveTargetDate(config, start.date, lengthDays, calendar);
   // The forecast starts once the running sprint is over: that sprint's open
@@ -233,16 +236,19 @@ export function ReleasePlannerClient() {
       return { points: typed, labels: typed.map((_, i) => `Sprint ${i + 1}`) };
     }
     const names = new Map(sprints.map((s) => [s.id, s.name]));
+    const { change } = fromSprints;
     return {
       points: fromSprints.points,
       labels: fromSprints.sprintIds.map((id) => names.get(id) ?? id),
       onFile: fromSprints.onFile,
       at: fromSprints.at,
+      change,
+      ...(change ? { changedAt: names.get(change.sprintId) ?? "that sprint" } : {}),
     };
   }, [velocitySource, typed, fromSprints, sprints]);
   const headline = useMemo(
-    () => headlineVelocity(velocitySource, sprints, typed),
-    [velocitySource, sprints, typed]
+    () => headlineVelocity(velocitySource, sprints, typed, fromSprints),
+    [velocitySource, sprints, typed, fromSprints]
   );
 
   const plan = useMemo(
@@ -343,8 +349,9 @@ export function ReleasePlannerClient() {
         typed: config.throughputInput ?? "",
         window: config.throughputWeeks,
         today,
+        calendar,
       }),
-    [throughputSource, finished, config.throughputInput, config.throughputWeeks, today]
+    [throughputSource, finished, config.throughputInput, config.throughputWeeks, today, calendar]
   );
   const forecastInput = forecastTyped.throughputInput;
   const forecastSample = useMemo(
@@ -356,6 +363,7 @@ export function ReleasePlannerClient() {
             typed: forecastInput ?? "",
             window: config.throughputWeeks,
             today,
+            calendar,
           }),
     [
       forecastInput,
@@ -365,6 +373,7 @@ export function ReleasePlannerClient() {
       finished,
       config.throughputWeeks,
       today,
+      calendar,
     ]
   );
   // Only the item count mode forecasts items: the points mode runs none of it.
@@ -465,8 +474,8 @@ export function ReleasePlannerClient() {
   const recordWeeks = useMemo(() => {
     if (mode !== "items") return [];
     if (forecastSample.source === "typed") return forecastSample.weeks;
-    return weeklyThroughput(finished[forecastSample.source], today, RECORD_HISTORY_WEEKS);
-  }, [mode, forecastSample, finished, today]);
+    return weeklyThroughput(finished[forecastSample.source], today, RECORD_HISTORY_WEEKS, calendar);
+  }, [mode, forecastSample, finished, today, calendar]);
 
   const markdown = useMemo(
     () =>
@@ -595,12 +604,12 @@ export function ReleasePlannerClient() {
                 config={config}
                 source={velocitySource}
                 sample={sample}
-                averageLine={headline.average === null ? null : `${headlineText({ headline })}.`}
+                averageLine={
+                  headline.average === null ? null : `${headlineText({ headline, sample })}.`
+                }
                 window={config.velocityWindow ?? DEFAULT_SPRINT_WINDOW}
                 change={fromSprints.change}
-                changedAt={
-                  sprints.find((s) => s.id === fromSprints.change?.sprintId)?.name ?? "that sprint"
-                }
+                changedAt={sample.changedAt ?? "that sprint"}
                 onSource={(v) => updateConfig({ velocitySource: v })}
                 onWindow={(v) =>
                   updateConfig({ velocityWindow: v === DEFAULT_SPRINT_WINDOW ? undefined : v })
@@ -635,7 +644,7 @@ export function ReleasePlannerClient() {
                     hint={
                       <LengthHint
                         typed={config.sprintLengthDays !== null}
-                        cycle={cycle}
+                        team={teamLength}
                         cadence={cadence.sprintLengthDays}
                       />
                     }

@@ -21,6 +21,12 @@
  * loop, seeded (lib/utils/random), so the same inputs give the same dates
  * on every render.
  *
+ * A week ahead that loses days to the team's holidays finishes fewer: each
+ * item drawn for it stays with the share of the week that is left, so a
+ * closed week finishes none. A closed week behind isn't drawn at all, or the
+ * same break would count twice; one that lost a day or two stays as counted,
+ * which makes the forecast a little careful.
+ *
  * Every answer is read from the same runs. Run i draws its weeks from its
  * own seed (`<seed>:<i>`), so its path is the same whichever question reads
  * it and however far: the week it reaches N items ("when"), the items it
@@ -42,8 +48,14 @@
 import { addDays, throughputByWeek, weekOf, type ThroughputPoint } from "@/lib/flow";
 import { createRng } from "@/lib/utils/random";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
-import { isoDayNumber, type WorkingCalendar } from "@/lib/sprints/calendar";
-import { periodEnd, periodsUntil } from "@/lib/sprints/release-forecast";
+import { countWorkingDays, isoDayNumber, type WorkingCalendar } from "@/lib/sprints/calendar";
+import {
+  daysOffAhead,
+  periodEnd,
+  periodShares,
+  periodsUntil,
+  type DaysOff,
+} from "@/lib/sprints/release-forecast";
 
 export const THROUGHPUT_ITERATIONS = 10_000;
 /** A run still short of the items after this many weeks counts as never finishing (10 years). */
@@ -67,12 +79,14 @@ type Done = { doneOn: string | null };
 /**
  * Items finished per complete ISO week, oldest first: the `window` weeks
  * before today's week, never before the week of the first finish. Quiet
- * weeks count as 0; the week in progress isn't counted yet.
+ * weeks count as 0; the week in progress isn't counted yet, nor is one the
+ * team had off from end to end (`calendar`), unless something was finished.
  */
 export function weeklyThroughput(
   finished: readonly Done[],
   today: string,
-  window: number = DEFAULT_WINDOW
+  window: number = DEFAULT_WINDOW,
+  calendar?: WorkingCalendar
 ): ThroughputPoint[] {
   const current = weekOf(today);
   if (!current || !(window >= 1)) return [];
@@ -84,11 +98,19 @@ export function weeklyThroughput(
   if (series.length === 0) return [];
   const counts = new Map(series.map((p) => [p.label, p.value]));
   const first = series[0].label;
+  const day = isoDayNumber(today) as number;
+  // 1 January 1970 was a Thursday, so day 4 a Monday.
+  const monday = day - ((day + 3) % 7);
+  const closed = (k: number) =>
+    calendar !== undefined &&
+    calendar.holidays.length > 0 &&
+    countWorkingDays(monday - 7 * k, monday - 7 * k + 7, calendar) === 0;
   const out: ThroughputPoint[] = [];
   for (let k = 1; out.length < window && k <= MAX_WEEKS; k++) {
     const label = weekOf(addDays(today, -7 * k));
     if (!label || label < first) break;
-    out.unshift({ label, value: counts.get(label) ?? 0 });
+    const value = counts.get(label) ?? 0;
+    if (value > 0 || !closed(k)) out.unshift({ label, value });
   }
   return out;
 }
@@ -126,6 +148,28 @@ export function itemsAfterChange(items: number, changePct: number | null | undef
   return items > 0 ? Math.max(1, Math.round(items * (1 + pct / 100))) : items;
 }
 
+/**
+ * Each feature's items after the change, in order, so that they add up to
+ * what the whole changes to. Rounded one by one a feature of three never
+ * grew at +15% (3.45 is 3 again): ten of them stayed at 26 items under a
+ * headline of 30, and the cut line promised all ten by a date the headline
+ * gave a 34% chance.
+ */
+export function featuresAfterChange(
+  items: readonly number[],
+  changePct: number | null | undefined
+): number[] {
+  let before = 0;
+  let after = 0;
+  return items.map((n) => {
+    before += n;
+    const upTo = itemsAfterChange(before, changePct);
+    const own = upTo - after;
+    after = upTo;
+    return own;
+  });
+}
+
 /** A whole number of items, from 1; null when it isn't one. */
 export function validItems(n: unknown): number | null {
   return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 100_000 ? n : null;
@@ -160,6 +204,21 @@ export interface SimulationOptions {
   iterations?: number;
   seed?: number | string;
   maxWeeks?: number;
+  /** How much of a full week each one ahead is (`periodShares`); whole without it. */
+  shares?: readonly number[];
+}
+
+/** Past this many items the share itself says enough, without asking each one. */
+const COUNTED_ONE_BY_ONE = 200;
+
+/** What a drawn week finishes when only `share` of it is worked. */
+function finishedIn(items: number, share: number, rng: () => number): number {
+  if (share >= 1 || items <= 0) return items;
+  if (share <= 0) return 0;
+  if (items > COUNTED_ONE_BY_ONE) return Math.round(items * share);
+  let finished = 0;
+  for (let i = 0; i < items; i++) if (rng() < share) finished++;
+  return finished;
 }
 
 /** Weeks needed at a confidence; null when that share of runs never finishes. */
@@ -183,7 +242,12 @@ interface Runs {
 function runThresholds(
   thresholds: readonly number[],
   samples: readonly number[],
-  { iterations = THROUGHPUT_ITERATIONS, seed = SEED, maxWeeks = MAX_WEEKS }: SimulationOptions
+  {
+    iterations = THROUGHPUT_ITERATIONS,
+    seed = SEED,
+    maxWeeks = MAX_WEEKS,
+    shares = [],
+  }: SimulationOptions
 ): Runs {
   const draws = usable(samples);
   const n = Math.max(1, Math.floor(iterations));
@@ -197,7 +261,7 @@ function runThresholds(
     // The thresholds already reached in this run.
     const reached: number[] = thresholds.map((t) => (t <= 0 ? 0 : -1));
     while (done < top && week < maxWeeks && !neverDone) {
-      done += draws[Math.floor(rng() * draws.length)];
+      done += finishedIn(draws[Math.floor(rng() * draws.length)], shares[week] ?? 1, rng);
       week++;
       for (let k = 0; k < thresholds.length; k++) {
         if (reached[k] < 0 && done >= thresholds[k]) reached[k] = week;
@@ -323,7 +387,10 @@ export interface ThroughputForecastInput {
    * isn't the same as nothing left.
    */
   features?: readonly { id?: string; name: string; items: number; unknown?: boolean }[];
-  /** The team's working week and holidays, for the day a week ends; Monday to Friday without it. */
+  /**
+   * The team's working week and holidays: the day a week ends, and the days
+   * off ahead. Monday to Friday without it.
+   */
   calendar?: WorkingCalendar;
   iterations?: number;
   seed?: number | string;
@@ -341,6 +408,8 @@ export interface ThroughputForecast {
   when: WhenAnswer | null;
   howMany: HowManyAnswer | null;
   cutLine: CutLine | null;
+  /** The holidays taken out, up to the last date answered; null when none falls there. */
+  daysOff: DaysOff | null;
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
@@ -370,7 +439,7 @@ function countsHistogram(values: ArrayLike<number>): { value: number; count: num
 function itemsIn(
   samples: readonly number[],
   weeks: number,
-  { iterations = THROUGHPUT_ITERATIONS, seed = SEED }: SimulationOptions
+  { iterations = THROUGHPUT_ITERATIONS, seed = SEED, shares = [] }: SimulationOptions
 ): Float64Array {
   const draws = usable(samples);
   const n = Math.max(1, Math.floor(iterations));
@@ -380,7 +449,9 @@ function itemsIn(
   for (let i = 0; i < n; i++) {
     const rng = runRng(seed, i);
     let sum = 0;
-    for (let k = 0; k < w; k++) sum += draws[Math.floor(rng() * draws.length)];
+    for (let k = 0; k < w; k++) {
+      sum += finishedIn(draws[Math.floor(rng() * draws.length)], shares[k] ?? 1, rng);
+    }
     sums[i] = sum;
   }
   sums.sort();
@@ -432,7 +503,9 @@ export function throughputForecast(
   cache?: ForecastCache
 ): ThroughputForecast {
   const samples = usable(input.samples);
+  const shares = periodShares(input.start, 7, input.calendar);
   const opts: SimulationOptions = {
+    shares,
     ...(input.iterations ? { iterations: input.iterations } : {}),
     ...(input.seed !== undefined ? { seed: input.seed } : {}),
   };
@@ -451,6 +524,7 @@ export function throughputForecast(
     when: null,
     howMany: null,
     cutLine: null,
+    daysOff: null,
   };
   if (notEnough) return base;
 
@@ -459,7 +533,7 @@ export function throughputForecast(
   const dateAt = (w: number | null) =>
     w === null ? null : weekEnd(input.start, w, input.calendar);
   // What every simulation reads, whatever it answers.
-  const drawn = `${opts.seed ?? SEED}|${opts.iterations ?? THROUGHPUT_ITERATIONS}|${samples.join(",")}`;
+  const drawn = `${opts.seed ?? SEED}|${opts.iterations ?? THROUGHPUT_ITERATIONS}|${samples.join(",")}|${shares.join(",")}`;
 
   const items = validItems(input.items ?? null);
   if (items !== null) {
@@ -543,6 +617,14 @@ export function throughputForecast(
       rows,
       above: targetWeeks === null ? null : rows.filter((r) => r.inByTarget).length,
     };
+  }
+  const answered = [
+    base.when?.dates.p95 ?? base.when?.dates.p85,
+    base.howMany?.target,
+    ...(base.cutLine?.rows ?? []).map((r) => r.p85Date),
+  ].filter((d): d is string => Boolean(d));
+  if (answered.length > 0) {
+    base.daysOff = daysOffAhead(input.start, answered.sort()[answered.length - 1], input.calendar);
   }
   return base;
 }

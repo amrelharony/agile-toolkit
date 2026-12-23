@@ -12,6 +12,13 @@
  * zero draws, which is right for throughput counts but makes a release
  * forecast optimistic), so this module runs its own loop.
  *
+ * A sprint ahead that loses days to the team's holidays delivers that much
+ * less of what was drawn (`periodShares`). Past ones are put on a full
+ * sprint (next-sprint's pointsAtLength), so without it a closure before the
+ * target cost the team in its history and nothing in its plan: with 24
+ * December to 1 January off, 200 points at 30 a sprint were "very likely" by
+ * a Friday that no run can make.
+ *
  * Shared by the Release Planner and tool.release_planner.forecast, so an
  * agent gets the page's numbers.
  *
@@ -23,11 +30,15 @@
  */
 
 import { format } from "date-fns";
+import { listAnd, plural } from "@/lib/charts/chart-text";
 import {
   DEFAULT_CALENDAR,
+  countWorkingDays,
+  holidayBreaks,
   isWorkingDay,
   isoDayNumber,
   isoFromDayNumber,
+  normalizeHolidays,
   type WorkingCalendar,
 } from "@/lib/sprints/calendar";
 
@@ -51,6 +62,8 @@ export interface SimulationOptions {
   iterations?: number;
   seed?: number;
   maxSprints?: number;
+  /** How much of a full sprint each one ahead is (`periodShares`); whole without it, and past its end. */
+  shares?: readonly number[];
 }
 
 /** mulberry32: a small, fast seeded generator, plenty for resampling. */
@@ -125,7 +138,12 @@ export interface SprintForecast {
 export function simulateRelease(
   scope: number,
   samples: readonly number[],
-  { iterations = ITERATIONS, seed = SEED, maxSprints = MAX_SPRINTS }: SimulationOptions = {}
+  {
+    iterations = ITERATIONS,
+    seed = SEED,
+    maxSprints = MAX_SPRINTS,
+    shares = [],
+  }: SimulationOptions = {}
 ): SprintForecast | null {
   const draws = usable(samples);
   if (!(scope > 0) || draws.length === 0 || iterations < 1) return null;
@@ -143,7 +161,7 @@ export function simulateRelease(
     let left = scope;
     let sprints = 0;
     while (left > margin && sprints < maxSprints) {
-      left -= draws[Math.floor(rng() * draws.length)];
+      left -= draws[Math.floor(rng() * draws.length)] * (shares[sprints] ?? 1);
       sprints++;
     }
     if (left > margin) {
@@ -203,7 +221,12 @@ export interface Deliverable {
 export function deliverableIn(
   samples: readonly number[],
   sprints: number,
-  { iterations = ITERATIONS, seed = SEED, maxSprints = MAX_SPRINTS }: SimulationOptions = {}
+  {
+    iterations = ITERATIONS,
+    seed = SEED,
+    maxSprints = MAX_SPRINTS,
+    shares = [],
+  }: SimulationOptions = {}
 ): Deliverable | null {
   const draws = usable(samples);
   const asked = Math.floor(sprints);
@@ -213,7 +236,9 @@ export function deliverableIn(
   const sums = new Float64Array(iterations);
   for (let i = 0; i < iterations; i++) {
     let sum = 0;
-    for (let s = 0; s < n; s++) sum += draws[Math.floor(rng() * draws.length)];
+    for (let s = 0; s < n; s++) {
+      sum += draws[Math.floor(rng() * draws.length)] * (shares[s] ?? 1);
+    }
     sums[i] = sum;
   }
   sums.sort();
@@ -277,6 +302,66 @@ export function periodsUntil(
   // One more when only days off are left of it.
   const next = isoDayNumber(periodEnd(start, whole + 1, days, calendar)) as number;
   return next <= b ? whole + 1 : whole;
+}
+
+/**
+ * How much of a full period each of the ones ahead is, once the team's
+ * holidays are taken out: 0.3 for a two-week sprint that loses seven of its
+ * ten working days, 0 for one that is all holiday. In order from the first;
+ * the periods after the last in the list are whole.
+ */
+export function periodShares(
+  start: string,
+  days: number,
+  calendar: WorkingCalendar = DEFAULT_CALENDAR
+): number[] {
+  const first = isoDayNumber(start);
+  const length = Math.round(days);
+  if (first === null || !(length >= 1)) return [];
+  const week = { ...calendar, holidays: [] };
+  const lost: number[] = [];
+  for (const day of normalizeHolidays(calendar.holidays)) {
+    const n = isoDayNumber(day) as number;
+    if (n < first || !isWorkingDay(day, week)) continue;
+    const k = Math.floor((n - first) / length);
+    while (lost.length <= k) lost.push(0);
+    lost[k]++;
+  }
+  return lost.map((off, k) => {
+    const from = first + k * length;
+    return off === 0 ? 1 : 1 - off / countWorkingDays(from, from + length, week);
+  });
+}
+
+/** What the team's holidays take out of a forecast, in days and in words. */
+export interface DaysOff {
+  /** Working days lost. */
+  days: number;
+  /** "7 working days (Dec 24, 2026 to Jan 1, 2027)". */
+  text: string;
+}
+
+/** Breaks named before the rest are only counted. */
+const BREAKS_NAMED = 3;
+
+/** The holidays from `from` to `until`, both included, that fall on a working day; null when none does. */
+export function daysOffAhead(
+  from: string,
+  until: string,
+  calendar: WorkingCalendar = DEFAULT_CALENDAR
+): DaysOff | null {
+  const inside = normalizeHolidays(calendar.holidays).filter((day) => day >= from && day <= until);
+  const breaks = holidayBreaks({ ...calendar, holidays: inside }).filter((b) => b.workingDays > 0);
+  const days = breaks.reduce((n, b) => n + b.workingDays, 0);
+  if (days === 0) return null;
+  const names = breaks
+    .slice(0, BREAKS_NAMED)
+    .map((b) =>
+      b.from === b.to ? formatDay(b.from) : `${formatDay(b.from)} to ${formatDay(b.to)}`
+    );
+  const more = breaks.length - names.length;
+  if (more > 0) names.push(plural(more, "more break", "more breaks"));
+  return { days, text: `${plural(days, "working day")} (${listAnd(names)})` };
 }
 
 /** The last working day of the `sprints`-th sprint from `start`. */

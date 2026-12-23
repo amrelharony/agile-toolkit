@@ -41,11 +41,11 @@ import {
   cappedWeeksNote,
   perWeekText,
   validateWeeklyCounts,
-  itemsAfterChange,
   type ThroughputWindow,
 } from "@/lib/sprints/throughput-forecast";
 import type { Epic } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
+import { daysOffLine } from "./describe";
 import { NumberField, inputCls } from "./inputs";
 import { signedPct } from "./plan";
 import type { BacklogScope } from "./scope-source";
@@ -310,7 +310,7 @@ export function ThroughputCard({
             <p className="text-xs">
               Finished so far: {plural(finished.stories, "story", "stories")} on the Sprint board,{" "}
               {plural(finished.cards, "card")} on the Flow board. The week in progress counts once
-              it ends.
+              it ends; one that was all holidays doesn&apos;t.
             </p>
             <div className="flex flex-wrap items-center gap-2">
               <label htmlFor={windowId} className="text-sm text-text">
@@ -393,6 +393,7 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
   const how = f.howMany;
   const typed = plan.sample.source === "typed";
   const coverage = coverageText(f.weeksUsed, ["week", "weeks"]);
+  const daysOff = daysOffLine(f.daysOff);
   return (
     <SectionCard title="Forecast" icon={Calendar} titleSize="lg">
       <div className="space-y-5" ref={plotRef}>
@@ -487,6 +488,8 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
             </div>
           </section>
         )}
+
+        {daysOff && <p className="text-xs text-sub">{daysOff}</p>}
 
         {f.enough && !when && !how && (
           <p className="text-sm text-sub">
@@ -623,9 +626,9 @@ export function CutLineCard({
                         {i + 1}. {name}
                       </p>
                       <p className="text-xs text-sub">
-                        {row && countText(row, plan.changePct)}
+                        {row && countText(row, at?.items ?? row.items, plan.changePct)}
                         {at && !at.unknown
-                          ? at.items === 0
+                          ? row?.items === 0
                             ? " · nothing left to count"
                             : ` · ${at.notBefore ? "not before: " : ""}coin flip ${
                                 at.p50Date ? formatDay(at.p50Date) : "—"
@@ -659,23 +662,24 @@ export function CutLineCard({
                         onClick={() => remove(feature, i)}
                       />
                     </div>
-                    {row && (isUnknown(row) || row.count === "estimate") && (
-                      <NumberField
-                        label={`Stories ${name} may need`}
-                        suffix="stories"
-                        value={feature.items ?? null}
-                        placeholder={`e.g. ${epicSize?.stories ?? 8}`}
-                        validate={validateItemCount}
-                        onChange={() => {}}
-                        onCommit={(v) => onEstimate(feature.id, v)}
-                        hint={
-                          epicSize
-                            ? `Your ${epicSize.epics} finished epics took ${plural(epicSize.stories, "story", "stories")} (the median). Used until this one has stories.`
-                            : "Used until the epic has stories."
-                        }
-                        className="basis-full sm:max-w-sm"
-                      />
-                    )}
+                    {row &&
+                      (isUnknown(row) || row.count === "estimate" || row.count === "part") && (
+                        <NumberField
+                          label={`Stories ${name} may need`}
+                          suffix="stories"
+                          value={feature.items ?? null}
+                          placeholder={`e.g. ${epicSize?.stories ?? 8}`}
+                          validate={validateItemCount}
+                          onChange={() => {}}
+                          onCommit={(v) => onEstimate(feature.id, v)}
+                          hint={
+                            epicSize
+                              ? `Your ${epicSize.epics} finished epics took ${plural(epicSize.stories, "story", "stories")} (the median). Used until this one has that many.`
+                              : "Used until the epic has that many stories."
+                          }
+                          className="basis-full sm:max-w-sm"
+                        />
+                      )}
                   </div>
                 </li>
               );
@@ -764,19 +768,23 @@ export function CutLineCard({
   );
 }
 
-/** A feature's count, and where it comes from: "8 items, 10 with the +30% change · open stories in the epic". */
-function countText(row: FeatureRow, changePct: number | null): string {
+/**
+ * A feature's count, and where it comes from: "8 items, 10 with the +30%
+ * change · open stories in the epic". `after` is its share of the change.
+ */
+function countText(row: FeatureRow, after: number, changePct: number | null): string {
   if (isUnknown(row)) {
     return "No stories in the epic yet, so it can't be dated, nor can the ones after it";
   }
-  const after = itemsAfterChange(row.items, changePct);
+  const unwritten = row.unwritten ?? 0;
   const items = `${plural(row.items, "item")}${
     after === row.items ? "" : `, ${fmt(after)} with the ${signedPct(changePct)} change`
   }`;
   const from = {
     typed: "",
     open: " · open stories in the epic",
-    estimate: " · your estimate, until the epic has stories",
+    estimate: " · your estimate, until the epic has that many stories",
+    part: ` · ${plural(row.items - unwritten, "open story", "open stories")}, and ${fmt(unwritten)} more by your estimate`,
     gone: " · its epic is no longer on the roadmap, so nothing is counted",
     unsplit: "",
   }[row.count];

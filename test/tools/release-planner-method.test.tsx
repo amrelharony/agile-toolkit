@@ -1,16 +1,23 @@
 /**
  * Release Planner: what the forecast is read from. The date a sprint ends,
- * the sprints replayed, what is left of a story-map slice, an epic nobody has
- * split, a start that has passed and the expected change of an item count.
+ * the sprints replayed, the team's days off ahead, what is left of a
+ * story-map slice, an epic nobody has split, a start that has passed and the
+ * expected change of an item count.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+const prompted = vi.hoisted(() => ({ prompts: [] as { prompt: string }[] }));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => {
+    prompted.prompts = config.prompts;
+    return null;
+  },
+}));
 vi.mock("@/components/shared/export-button", () => ({
   ExportButton: ({ markdown }: { markdown: string }) => (
     <pre data-testid="export-markdown">{markdown}</pre>
@@ -26,20 +33,31 @@ import {
   normalizeConfig,
   useReleasePlannerStore,
 } from "@/app/(tools)/release-planner/store";
-import { sliceLeft, storyMapSlices } from "@/app/(tools)/release-planner/scope-source";
+import {
+  backlogScope,
+  sliceLeft,
+  storyMapSlices,
+} from "@/app/(tools)/release-planner/scope-source";
 import { featureRows, usualEpicSize } from "@/app/(tools)/release-planner/throughput";
-import { replayedSprints } from "@/app/(tools)/release-planner/velocity-source";
+import { effectiveStartDate, replayedSprints } from "@/app/(tools)/release-planner/velocity-source";
 import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
 import { datesAfter } from "@/lib/sprints/next-sprint";
 import {
   addDaysIso,
   chanceWithin,
+  daysOffAhead,
+  deliverableIn,
   finishDate,
+  periodShares,
   simulateRelease,
   sprintsUntil,
 } from "@/lib/sprints/release-forecast";
-import { throughputForecast, weeksUntil } from "@/lib/sprints/throughput-forecast";
-import { emptyWorkspace } from "@/lib/stores/workspace-types";
+import {
+  featuresAfterChange,
+  throughputForecast,
+  weeksUntil,
+} from "@/lib/sprints/throughput-forecast";
+import { CEREMONY_CADENCE_ID, emptyWorkspace } from "@/lib/stores/workspace-types";
 import type { Sprint, Story, StoryMap } from "@/lib/stores/workspace-types";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
@@ -316,6 +334,229 @@ describe("the sprints it replays", () => {
   });
 });
 
+/** The team's cadence as the workspace keeps it. */
+const week = (patch: Partial<typeof DEFAULT_CADENCE>) => ({
+  ceremonyCadences: [{ id: CEREMONY_CADENCE_ID, ...DEFAULT_CADENCE, ...patch }],
+});
+/** The working days from `from` to `to`, both included. */
+const off = (from: string, to: string) => {
+  const days: string[] = [];
+  for (let d = from; d <= to; d = addDaysIso(d, 1)) {
+    if (![0, 6].includes(new Date(`${d}T12:00:00Z`).getUTCDay())) days.push(d);
+  }
+  return days;
+};
+const CLOSED = off("2026-12-24", "2027-01-01");
+
+/**
+ * A past sprint that lost days to a holiday is put on a full sprint, so a
+ * closure ahead has to come out of the plan. It did not: 200 points were
+ * "very likely" by a date the calendar leaves 63 working days for.
+ */
+describe("the team's days off ahead", () => {
+  /** Ten two-week sprints from Monday 15 June 2026; the one in August had five days off. */
+  const TEN = [30, 28, 31, 29, 16, 30, 28, 31, 29, 32].map(
+    (p, i): Sprint => ({
+      ...sprints([p])[0],
+      id: `t${i + 1}`,
+      name: `Sprint ${i + 1}`,
+      startDate: addDaysIso("2026-06-15", i * 14),
+      endDate: addDaysIso("2026-06-15", i * 14 + 11),
+    })
+  );
+  const holidays = [...off("2026-08-10", "2026-08-14"), ...CLOSED];
+  const plan = (patch: object = {}) => {
+    vi.setSystemTime(new Date(2026, 10, 2, 9));
+    return show(
+      {
+        scopeSource: "typed",
+        backlogSize: 200,
+        startDate: "2026-11-02",
+        targetDate: "2027-02-05",
+        ...patch,
+      },
+      { sprints: TEN, ...week({ holidays }) }
+    );
+  };
+
+  it("take their share out of the sprints they fall in", () => {
+    // 21 December to 3 January loses seven of ten days, and later ones are whole.
+    expect(
+      periodShares("2026-11-23", 14, { workingDays: [1, 2, 3, 4, 5], holidays: CLOSED })
+    ).toEqual([1, 1, expect.closeTo(0.3, 10)]);
+    // Days off before the start, or on a weekend, take nothing.
+    expect(
+      periodShares("2027-01-04", 14, {
+        workingDays: [1, 2, 3, 4, 5],
+        holidays: [...CLOSED, "2027-01-09"],
+      })
+    ).toEqual([]);
+    // Two weeks nobody works deliver nothing and still pass.
+    const shut = { workingDays: [1, 2, 3, 4, 5], holidays: off("2027-01-04", "2027-01-15") };
+    expect(periodShares("2027-01-04", 14, shut)).toEqual([0]);
+    const f = simulateRelease(40, [20, 20, 20, 20], { shares: [0] })!;
+    expect([f.p50, f.p95]).toEqual([3, 3]);
+    // Parts of a sprint add up: 12 less 12 × 0.7 and 12 × 0.3 leaves 2e-15, not a third sprint.
+    expect(simulateRelease(12, [12, 12, 12, 12], { shares: [0.7, 0.3] })!.p95).toBe(2);
+    // What fits before a date loses the same share.
+    expect(deliverableIn([20, 20, 20, 20], 3, { shares: [1, 0.3] })).toEqual({ p50: 46, p85: 46 });
+  });
+
+  it("make a date the closure rules out unlikely, and say what they took", () => {
+    plan();
+    expect(screen.getByTestId("release-verdict")).toHaveTextContent(
+      "Very unlikely: almost no run finishes all 200 points by Feb 5, 2027; to be 85% sure, plan for Feb 19, 2027"
+    );
+    expect(markdown()).toMatch(/\| 85% \| 8 \| Feb 19, 2027 \|/);
+    const note = "Holidays ahead are taken out: 7 working days (Dec 24, 2026 to Jan 1, 2027).";
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(markdown()).toContain(
+      "| Holidays ahead | 7 working days (Dec 24, 2026 to Jan 1, 2027), taken out |"
+    );
+    expect(prompted.prompts[0].prompt).toContain(note);
+  });
+
+  it("leave a plan without any as it was", () => {
+    vi.setSystemTime(new Date(2026, 10, 2, 9));
+    show(
+      {
+        scopeSource: "typed",
+        backlogSize: 200,
+        startDate: "2026-11-02",
+        targetDate: "2027-02-05",
+      },
+      { sprints: TEN, ...week({ holidays: off("2026-08-10", "2026-08-14") }) }
+    );
+    expect(screen.getByTestId("release-verdict")).toHaveTextContent(/^Very likely/);
+    expect(screen.queryByText(/^Holidays ahead/)).toBeNull();
+    expect(markdown()).not.toContain("Holidays ahead");
+  });
+
+  it("count in weeks as well: a closed week finishes nothing", () => {
+    const by = (calendarHolidays: string[]) =>
+      throughputForecast({
+        samples: [4, 6, 3, 5, 5, 4, 6, 5],
+        items: 18,
+        start: "2026-12-07",
+        target: "2027-01-15",
+        calendar: { workingDays: [1, 2, 3, 4, 5], holidays: calendarHolidays },
+      });
+    const [open, shut] = [by([]), by(CLOSED)];
+    // Two of the third week's five days, then all of the fourth.
+    expect(open.when!.dates.p85).toBe("2027-01-08");
+    expect(shut.when!.dates.p85).toBe("2027-01-15");
+    expect(open.howMany!.p50 - shut.howMany!.p50).toBeGreaterThanOrEqual(6);
+    expect(open.daysOff).toBeNull();
+    expect(shut.daysOff).toEqual({
+      days: 7,
+      text: "7 working days (Dec 24, 2026 to Jan 1, 2027)",
+    });
+  });
+
+  it("are named, up to three breaks", () => {
+    const calendar = {
+      workingDays: [1, 2, 3, 4, 5],
+      holidays: [...CLOSED, "2027-02-01", "2027-02-15", "2027-03-01", "2027-03-15"],
+    };
+    expect(daysOffAhead("2026-12-01", "2027-02-01", calendar)?.text).toBe(
+      "8 working days (Dec 24, 2026 to Jan 1, 2027 and Feb 1, 2027)"
+    );
+    expect(daysOffAhead("2026-12-01", "2027-04-01", calendar)?.text).toBe(
+      "11 working days (Dec 24, 2026 to Jan 1, 2027, Feb 1, 2027, Feb 15, 2027 and 2 more breaks)"
+    );
+    expect(daysOffAhead("2027-01-02", "2027-01-31", calendar)).toBeNull();
+    // A holiday on a Saturday takes nothing, so it isn't named.
+    const saturday = { workingDays: [1, 2, 3, 4, 5], holidays: ["2027-01-23", "2027-02-01"] };
+    expect(daysOffAhead("2027-01-04", "2027-02-28", saturday)?.text).toBe(
+      "1 working day (Feb 1, 2027)"
+    );
+  });
+});
+
+describe("what the page says of its own numbers", () => {
+  /** Seven two-week sprints of about 30, then three of one week at about 15. */
+  const SHORTER = [30, 28, 31, 29, 32, 30, 31, 15, 14, 16].map((p, i): Sprint => {
+    const from = i < 7 ? i * 14 : 98 + (i - 7) * 7;
+    return {
+      ...sprints([p])[0],
+      id: `m${i + 1}`,
+      name: `Sprint ${i + 1}`,
+      startDate: addDaysIso("2026-07-06", from),
+      endDate: addDaysIso("2026-07-06", from + (i < 7 ? 11 : 4)),
+    };
+  });
+
+  it("counts the velocity at the length the forecast runs on", () => {
+    vi.setSystemTime(new Date(2026, 10, 2, 9));
+    show(
+      { scopeSource: "typed", backlogSize: 150, startDate: "2026-11-02", sprintLengthDays: 14 },
+      { sprints: SHORTER }
+    );
+    // The last three finished 15, 14 and 16 in a week each: 30 in two.
+    expect(
+      screen.getByText(
+        "30 points per sprint of 10 working days, the average of the last 3 sprints."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText("per sprint of 10 working days, last 3 sprints")).toBeInTheDocument();
+    expect(markdown()).toContain("| Velocity | 30 points per sprint of 10 working days, the");
+    expect(prompted.prompts[0].prompt).toContain(
+      "Average Velocity: 30 pts/sprint (the last 3 sprints, each counted as a sprint of 10 working days, as the Release Planner shows it)"
+    );
+  });
+
+  it("warns of the same change in pace on the card and in the analysis", () => {
+    const points = [28, 29, 33, 21, 32, 29, 26, 38, 29, 29, 37, 23, 31, 18, 20, 19, 23, 21];
+    show(
+      { scopeSource: "typed", backlogSize: 80, startDate: "2027-01-04" },
+      { sprints: sprints(points) }
+    );
+    const pace = "fell from about 29.6 to 20.2 points a sprint";
+    expect(screen.getByText(/^The pace fell from about/)).toHaveTextContent(
+      `The pace ${pace} at Sprint 14, and this replays the sprints before it too.`
+    );
+    const analysis = screen.getByRole("heading", { name: "Change in pace" }).parentElement!;
+    expect(analysis).toHaveTextContent(
+      `At Sprint 14 the pace ${pace}, so the forecast mixes the old pace with the new one.`
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Replay only the 5 since" }));
+    expect(analysis).toHaveTextContent(
+      `At Sprint 14 the pace ${pace}. The forecast replays only the sprints since.`
+    );
+  });
+
+  it("passes on how rough a short history is, wherever it is shared", () => {
+    show({
+      scopeSource: "typed",
+      backlogSize: 80,
+      velocitySource: "manual",
+      velocityInput: "20, 21, 20, 22",
+      startDate: "2027-01-04",
+      targetDate: "2027-03-01",
+    });
+    const note =
+      "With 4 sprints of history, the next one has about a 60% chance of falling within what you've seen, so treat the 85% and 95% answers as rough.";
+    expect(screen.getByText(note)).toBeInTheDocument();
+    expect(markdown()).toContain(note);
+    expect(prompted.prompts[0].prompt).toContain(note);
+
+    act(() =>
+      useReleasePlannerStore.setState({
+        config: {
+          ...EMPTY_CONFIG,
+          mode: "items",
+          throughputSource: "typed",
+          throughputInput: "4, 6, 3, 5",
+          itemsSource: "typed",
+          itemsCount: 20,
+          startDate: "2027-01-04",
+        },
+      })
+    );
+    expect(markdown()).toContain(note.replace("4 sprints", "4 weeks"));
+  });
+});
+
 describe("a start that has passed", () => {
   it("gives way to today, and the page says so", () => {
     vi.setSystemTime(new Date(2027, 0, 25, 9));
@@ -335,6 +576,29 @@ describe("a start that has passed", () => {
     expect(markdown()).toContain(
       "| Start | Jan 25, 2027 (today; the start set for Jan 4, 2027 has passed) |"
     );
+  });
+});
+
+describe("a start inside a sprint that ended and was never closed", () => {
+  const open: Sprint = {
+    ...sprints([20])[0],
+    id: "open",
+    startDate: "2026-11-02",
+    endDate: "2026-11-13",
+    status: "active",
+  };
+
+  it("has passed too", () => {
+    const start = (today: string) => effectiveStartDate("2026-11-04", open, today);
+    // While it runs, a start inside it is a choice; the day after it isn't.
+    expect(start("2026-11-13")).toEqual({ date: "2026-11-04", from: "user" });
+    expect(start("2026-11-14")).toMatchObject({ expired: "2026-11-04" });
+    // On 23 December it planned from 2 November, for dates already gone.
+    expect(start("2026-12-23")).toEqual({
+      date: "2026-12-23",
+      from: "today",
+      expired: "2026-11-04",
+    });
   });
 });
 
@@ -407,6 +671,40 @@ describe("a story-map slice", () => {
     expect(slices[0]).toMatchObject({ points: 24, cards: 4 });
   });
 
+  it("goes by the points the team gave the story, once it has some", () => {
+    // Search was a 3 on the map and is 13 since refinement; Track had no number and is 8.
+    const map: StoryMap = {
+      ...MAP,
+      slices: [
+        {
+          ...MAP.slices[0],
+          cards: { a: [sent("Search", "3", "s"), sent("Pay", "5", "p"), sent("Track", "?", "t")] },
+        },
+      ],
+    };
+    const stories = [
+      story("s", { points: 13 }),
+      story("p", { points: 5, status: "done" }),
+      story("t", { points: 8 }),
+    ];
+    const [left] = sliceLeft(storyMapSlices(map), map, stories);
+    expect(left).toMatchObject({
+      points: 21,
+      cards: 2,
+      unestimated: 0,
+      done: { points: 5, cards: 1 },
+    });
+    // The same two stories as the backlog counts them.
+    expect(left.points).toBe(backlogScope(stories, []).points);
+    // Without points on the story, the card's own number still counts.
+    const plain = stories.map((s) => ({ ...s, points: undefined }));
+    expect(sliceLeft(storyMapSlices(map), map, plain)[0]).toMatchObject({
+      points: 3,
+      cards: 2,
+      unestimated: 1,
+    });
+  });
+
   it("says when nothing is left", () => {
     const all = ["st1", "st2", "st3"].map((id) => story(id, { status: "done" }));
     const map = {
@@ -466,7 +764,7 @@ describe("an epic nobody has split", () => {
     );
   });
 
-  it("is dated from a size you type, until it has stories", () => {
+  it("is dated from a size you type, until it has that many stories", () => {
     show(cfg, workspace(STORIES));
     const size = within(rows()[1]).getByLabelText("Stories New checkout may need");
     fireEvent.change(size, { target: { value: "2.5" } });
@@ -476,16 +774,40 @@ describe("an epic nobody has split", () => {
     fireEvent.blur(size);
     expect(config().features?.[1].items).toBe(4);
     expect(rows()[1]).toHaveTextContent(
-      "4 items · your estimate, until the epic has stories · coin flip"
+      "4 items · your estimate, until the epic has that many stories · coin flip"
     );
     expect(rows()[2]).not.toHaveTextContent("not before");
-    // Its own stories win once there are some.
+    // Its own stories win once there are as many.
     const row = (stories: Story[]) => featureRows(config().features, stories, EPICS)[1];
+    const c = (n: number, extra: Partial<Story> = {}) =>
+      Array.from({ length: n }, (_, i) => story(`c${i}`, { epicId: "e2", ...extra }));
     expect(row(STORIES)).toMatchObject({ items: 4, count: "estimate" });
-    expect(row([...STORIES, story("c1", { epicId: "e2" })])).toMatchObject({
-      items: 1,
-      count: "open",
-    });
+    expect(row([...STORIES, ...c(4)])).toMatchObject({ items: 4, count: "open" });
+    expect(row([...STORIES, ...c(5)])).toMatchObject({ items: 5, count: "open" });
+  });
+
+  it("isn't a story long because its first one is written", () => {
+    const sized = {
+      ...cfg,
+      targetDate: "2027-02-05",
+      features: cfg.features.map((f, i) => (i === 1 ? { ...f, items: 8 } : f)),
+    };
+    const { unmount } = show(sized, workspace(STORIES));
+    const commit = (i: number) => /commit (\w+ \d+, \d+)/.exec(rows()[i].textContent ?? "")?.[1];
+    const before = [commit(1), commit(2)];
+    unmount();
+    // One written and none done: still 8 to go, and the same dates.
+    show(sized, workspace([...STORIES, story("c1", { epicId: "e2" })]));
+    expect(rows()[1]).toHaveTextContent(
+      "8 items · 1 open story, and 7 more by your estimate · coin flip"
+    );
+    expect([commit(1), commit(2)]).toEqual(before);
+    expect(within(rows()[1]).getByLabelText("Stories New checkout may need")).toHaveValue("8");
+    // Done ones come off: three of the eight are finished, one is open.
+    const three = ["c2", "c3", "c4"].map((id) => story(id, { epicId: "e2", status: "done" }));
+    expect(
+      featureRows(sized.features, [...STORIES, story("c1", { epicId: "e2" }), ...three], EPICS)[1]
+    ).toMatchObject({ items: 5, count: "part", unwritten: 4 });
   });
 
   it("isn't an epic whose stories are all done", () => {
@@ -505,7 +827,7 @@ describe("an epic nobody has split", () => {
     show(cfg, workspace(three));
     expect(
       screen.getByText(
-        "Your 3 finished epics took 7 stories (the median). Used until this one has stories."
+        "Your 3 finished epics took 7 stories (the median). Used until this one has that many."
       )
     ).toBeInTheDocument();
   });
@@ -558,6 +880,35 @@ describe("the expected change of an item count", () => {
     );
     expect(screen.queryByText(/^No new or split items/)).toBeNull();
     expect(markdown()).toContain("| Expected scope change | +30% |");
+  });
+
+  it("adds up over the features to what the headline counts", () => {
+    // Each of these rounds back to itself at +15%: together they are 26, not 30.
+    const items = [3, 2, 3, 3, 2, 3, 3, 1, 3, 3];
+    show({
+      ...cfg,
+      itemsCount: 26,
+      scopeChangePct: 15,
+      targetDate: "2027-02-12",
+      features: items.map((n, i) => ({ id: `f${i}`, name: `Feature ${i + 1}`, items: n })),
+    });
+    const md = markdown();
+    expect(md).toContain(
+      "30 items (26 with a +15% change) are done by Feb 19, 2027 in 85% of runs"
+    );
+    expect(md).toContain("The cut line at Feb 12, 2027: 9 features done by then in 85% of runs.");
+    // The last one is done when the whole is.
+    expect(md).toMatch(/\| 10 \| Feature 10 \| 4 \| [^|]+ \| Feb 19, 2027 \| Below the line \|/);
+    const counts = md.match(/\| \d+ \| Feature \d+ \| (\d+) \|/g)!.map((r) => +r.split("|")[3]);
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(30);
+    // A cut can take a small feature's last item; it still isn't "nothing left".
+    expect(featuresAfterChange([1, 1, 1, 1], -50)).toEqual([1, 0, 1, 0]);
+    expect(featuresAfterChange([8, 5], null)).toEqual([8, 5]);
+  });
+
+  it("agrees with itself when one item is left", () => {
+    show({ ...cfg, itemsCount: 1 });
+    expect(screen.getByTestId("items-verdict")).toHaveTextContent(/^1 item is done by Jan 8, 2027/);
   });
 
   it("is applied to every feature", () => {

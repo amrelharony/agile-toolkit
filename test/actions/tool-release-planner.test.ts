@@ -17,6 +17,9 @@ import { registry } from "@/lib/actions/registry";
 import { planRelease } from "@/app/(tools)/release-planner/plan";
 import { validateScopeChange, validateSprintLength } from "@/app/(tools)/release-planner/validate";
 import { velocity } from "@/lib/sprints/metrics";
+import { DEFAULT_CADENCE } from "@/lib/sprints/cadence";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { CEREMONY_CADENCE_ID } from "@/lib/stores/workspace-types";
 
 import "@/lib/actions/tools/release-planner";
 
@@ -38,6 +41,8 @@ type Forecast = {
     chance: number;
     deliverable: { p50: number; p85: number };
   } | null;
+  daysOff: { days: number; text: string } | null;
+  note: string | null;
 };
 
 describe("tool.release_planner.forecast", () => {
@@ -359,9 +364,76 @@ describe("tool.release_planner.forecast follows the team's week", () => {
     // Sunday to Thursday, then with that last Thursday off.
     const workingDays = [0, 1, 2, 3, 4];
     expect((await forecast({ workingDays })).finishDates?.p85).toBe("2027-01-28");
-    expect((await forecast({ workingDays, holidays: ["2027-01-28"] })).finishDates?.p85).toBe(
-      "2027-01-27"
-    );
+    // 38 points fit now, so one point fewer than the 39 asked for: two left out of 40.
+    expect(
+      (await forecast({ workingDays, holidays: ["2027-01-28"], backlogPoints: 38 })).finishDates
+        ?.p85
+    ).toBe("2027-01-27");
     expect((await forecast({})).finishDates?.p85).toBe("2027-01-29");
+  });
+
+  it("reads the saved week and holidays when the caller leaves them out, as the page does", async () => {
+    useWorkspaceStore.setState({
+      ceremonyCadences: [
+        {
+          id: CEREMONY_CADENCE_ID,
+          ...DEFAULT_CADENCE,
+          workingDays: [0, 1, 2, 3, 4],
+          holidays: ["2027-01-11", "2027-01-12"],
+        },
+      ],
+    });
+    const input = {
+      backlogPoints: 40,
+      velocities: [20, 20, 20, 20],
+      startDate: "2027-01-03",
+      sprintLengthDays: 14,
+      targetDate: "2027-01-28",
+    };
+    const forecast = (extra: object = {}) =>
+      registry
+        .get("tool.release_planner.forecast")!
+        .handler({ ...input, ...extra }, ctx()) as Promise<Forecast>;
+    // Two of the first sprint's ten days off: 36 points by the target, a third sprint for the rest.
+    expect(await forecast()).toMatchObject({
+      finishDates: { p85: "2027-02-11" },
+      target: { sprints: 2, chance: 0, deliverable: { p50: 36, p85: 36 } },
+      daysOff: { days: 2, text: "2 working days (Jan 11, 2027 to Jan 12, 2027)" },
+    });
+    // The caller's own win, one at a time; [] is no holidays.
+    expect(await forecast({ holidays: [] })).toMatchObject({
+      finishDates: { p85: "2027-01-28" },
+      target: { sprints: 2, chance: 1 },
+      daysOff: null,
+    });
+    // Monday to Friday, with the saved holidays.
+    expect((await forecast({ workingDays: [1, 2, 3, 4, 5] })).target).toMatchObject({ sprints: 1 });
+    useWorkspaceStore.setState({ ceremonyCadences: [] });
+  });
+
+  it("says how rough a short history is", async () => {
+    const forecast = (velocities: number[]) =>
+      registry
+        .get("tool.release_planner.forecast")!
+        .handler({ backlogPoints: 80, velocities }, ctx()) as Promise<Forecast>;
+    expect((await forecast([20, 21, 20, 22])).note).toMatch(/^With 4 sprints of history/);
+    expect((await forecast(Array(10).fill(20))).note).toBeNull();
+  });
+
+  it("grows the features of an item forecast to what the whole grows to", async () => {
+    const r = (await registry.get("tool.release_planner.throughput_forecast")!.handler(
+      {
+        weeklyThroughput: [4, 6, 3, 5, 5, 4, 6, 5],
+        items: 26,
+        scopeChangePct: 15,
+        startDate: "2027-01-04",
+        targetDate: "2027-02-12",
+        features: [3, 2, 3, 3, 2, 3, 3, 1, 3, 3].map((items, i) => ({ name: `F${i}`, items })),
+      },
+      ctx()
+    )) as { when: { items: number }; cutLine: { rows: { cumulative: number }[]; above: number } };
+    expect(r.when.items).toBe(30);
+    expect(r.cutLine.rows[9].cumulative).toBe(30);
+    expect(r.cutLine.above).toBe(9);
   });
 });

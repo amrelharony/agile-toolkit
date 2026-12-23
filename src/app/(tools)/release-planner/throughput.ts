@@ -10,7 +10,7 @@
 
 import type { Epic, KanbanCard, Sprint, Story } from "@/lib/stores/workspace-types";
 import { cardItems, storyItems, type ThroughputPoint } from "@/lib/flow";
-import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
+import { MIN_SAMPLE, coverageText } from "@/lib/analytics/min-sample";
 import { fmt, listAnd, plural } from "@/lib/charts/chart-text";
 import type { WorkingCalendar } from "@/lib/sprints/calendar";
 import { formatDay } from "@/lib/sprints/release-forecast";
@@ -21,6 +21,7 @@ import {
   THROUGHPUT_ITERATIONS,
   THROUGHPUT_WINDOWS,
   cappedWeeksNote,
+  featuresAfterChange,
   parseWeeklyCounts,
   perWeekText,
   throughputForecast,
@@ -122,6 +123,8 @@ export function throughputSample(
     typed: string;
     window?: ThroughputWindow;
     today: string;
+    /** The team's working week and holidays: a week it had off isn't one of the weeks. */
+    calendar?: WorkingCalendar;
   }
 ): ThroughputSample {
   const window = input.window ?? DEFAULT_WINDOW;
@@ -137,7 +140,8 @@ export function throughputSample(
   const weeks = weeklyThroughput(
     source === "stories" ? input.finished.stories : input.finished.cards,
     input.today,
-    window
+    window,
+    input.calendar
   );
   return { source, window, weeks, values: weeks.map((w) => w.value) };
 }
@@ -167,12 +171,15 @@ export function itemsLeft(
 /**
  * Where a feature's count comes from. "typed": its own number. "open": the
  * epic's open stories (0: every one is done). "estimate": a number typed for
- * an epic that has no stories yet. "unsplit": the same with no number, so
+ * an epic that has no stories yet. "part": that number still, once the epic
+ * has some stories but fewer: the open ones, and those still to write. Its
+ * first story used to stand for the whole epic, so describing work brought
+ * the release two weeks forward. "unsplit": no stories and no number, so
  * nobody knows how big it is; it used to count as nothing left to do, and an
  * epic nobody had split was "done by the target in 85% of runs". "gone": the
  * epic is off the roadmap, so nothing is counted for it, and the page says so.
  */
-export type FeatureCount = "typed" | "open" | "estimate" | "unsplit" | "gone";
+export type FeatureCount = "typed" | "open" | "estimate" | "part" | "unsplit" | "gone";
 
 export interface FeatureRow {
   id: string;
@@ -181,6 +188,8 @@ export interface FeatureRow {
   items: number;
   count: FeatureCount;
   epicId?: string;
+  /** Of `items`, the stories still to write ("part"). */
+  unwritten?: number;
 }
 
 /** Whether nobody has counted the feature yet: it can't be dated. */
@@ -215,15 +224,20 @@ export function openStoriesByEpic(
   return out;
 }
 
-/** The epics that have a story, done ones and any sprint's too; the example's don't count. */
-function epicsWithStories(stories: readonly Story[]): Set<string> {
-  return new Set(stories.flatMap((s) => (s.epicId && !isExampleId(s.id) ? [s.epicId] : [])));
+/** Stories written for each epic, done ones and any sprint's too; the example's don't count. */
+function storiesByEpic(stories: readonly Story[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const s of stories) {
+    if (s.epicId && !isExampleId(s.id)) out.set(s.epicId, (out.get(s.epicId) ?? 0) + 1);
+  }
+  return out;
 }
 
 /**
  * The features as the cut line reads them: an epic's count is live, and a
  * typed one is its own. An epic nobody has split into stories has no count,
- * unless the feature carries an estimate for it.
+ * unless the feature carries an estimate for it, which holds until the epic
+ * has that many stories.
  */
 export function featureRows(
   features: readonly ReleaseFeature[] | undefined,
@@ -232,7 +246,7 @@ export function featureRows(
   rules: OpenStoryRules = {}
 ): FeatureRow[] {
   const open = openStoriesByEpic(stories, rules);
-  const split = epicsWithStories(stories);
+  const written = storiesByEpic(stories);
   const byId = new Map(epics.map((e) => [e.id, e]));
   return (features ?? []).slice(0, FEATURES_MAX).map((f): FeatureRow => {
     if (!f.epicId) {
@@ -241,7 +255,14 @@ export function featureRows(
     const epic = byId.get(f.epicId);
     const row = { id: f.id, name: f.name.trim() || epic?.title || "Epic", epicId: f.epicId };
     if (!epic) return { ...row, items: 0, count: "gone" };
-    if (split.has(f.epicId)) return { ...row, items: open.get(f.epicId) ?? 0, count: "open" };
+    const stories = written.get(f.epicId) ?? 0;
+    if (stories > 0) {
+      const left = open.get(f.epicId) ?? 0;
+      const unwritten = Math.max(0, (f.items ?? 0) - stories);
+      return unwritten > 0
+        ? { ...row, items: left + unwritten, count: "part", unwritten }
+        : { ...row, items: left, count: "open" };
+    }
     return f.items
       ? { ...row, items: f.items, count: "estimate" }
       : { ...row, items: 0, count: "unsplit" };
@@ -362,6 +383,10 @@ export function planItems(
   cache?: ForecastCache
 ): ItemsPlan {
   const { calendar, changePct = null, ...plan } = input;
+  const own = featuresAfterChange(
+    input.features.map((f) => f.items),
+    changePct
+  );
   return {
     ...plan,
     changePct,
@@ -371,10 +396,10 @@ export function planItems(
         items: input.items === null ? null : itemsAfterChange(input.items, changePct),
         start: input.start.date,
         target: input.target,
-        features: input.features.map((f) => ({
+        features: input.features.map((f, i) => ({
           id: f.id,
           name: f.name,
-          items: itemsAfterChange(f.items, changePct),
+          items: own[i],
           unknown: isUnknown(f),
         })),
         ...(calendar ? { calendar } : {}),
@@ -420,9 +445,10 @@ export function itemsVerdict(plan: ItemsPlan): string {
   const when = f.when;
   if (when) {
     const at85 = when.dates.p85;
+    const one = when.items === 1;
     const lead = at85
-      ? `${itemsText(plan)} are done by ${formatDay(at85)} in 85% of runs`
-      : `${itemsText(plan)} aren't done within ten years in 15% of runs or more`;
+      ? `${itemsText(plan)} ${one ? "is" : "are"} done by ${formatDay(at85)} in 85% of runs`
+      : `${itemsText(plan)} ${one ? "isn't" : "aren't"} done within ten years in 15% of runs or more`;
     const chance =
       when.chance !== null && plan.target
         ? `; the chance by ${formatDay(plan.target)} is ${chanceText(when.chance)}`
@@ -473,8 +499,10 @@ export function itemsMarkdown(plan: ItemsPlan, now: Date = new Date()): string {
     `| Expected scope change | ${plan.changePct ? signedPct(plan.changePct) : "None included"} |`,
     `| Start | ${startText(plan.start)} |`,
     `| Target date | ${plan.target ? formatDay(plan.target) : "—"} |`,
+    ...(f.daysOff ? [`| Holidays ahead | ${f.daysOff.text}, taken out |`] : []),
     "",
   ];
+  const coverage = coverageText(f.weeksUsed, ["week", "weeks"]);
   if (f.when) {
     const w = f.when;
     lines.push(
@@ -485,7 +513,8 @@ export function itemsMarkdown(plan: ItemsPlan, now: Date = new Date()): string {
       `| 50% | ${w.weeks.p50 ?? "—"} | ${dayOr(w.dates.p50)} |`,
       `| 85% | ${w.weeks.p85 ?? "—"} | ${dayOr(w.dates.p85)} |`,
       `| 95% | ${w.weeks.p95 ?? "—"} | ${dayOr(w.dates.p95)} |`,
-      ""
+      "",
+      ...(coverage ? [coverage, ""] : [])
     );
     if (w.chance !== null && plan.target) {
       lines.push(`Chance of finishing by ${formatDay(plan.target)}: ${chanceText(w.chance)}.`, "");
@@ -508,6 +537,9 @@ export function itemsMarkdown(plan: ItemsPlan, now: Date = new Date()): string {
     lines.push("## Features in order", "");
     const gone = new Set(plan.features.filter((r) => r.count === "gone").map((r) => r.id));
     const isGone = (id: string | undefined) => id !== undefined && gone.has(id);
+    // Of the feature itself: a cut can leave one of its last items to another.
+    const empty = new Set(plan.features.filter((r) => r.items === 0).map((r) => r.id));
+    const isEmpty = (id: string | undefined) => id !== undefined && empty.has(id);
     if (cut.target && cut.above !== null) {
       const fits = cut.rows.filter((r) => r.inByTarget && !isGone(r.id)).length;
       const unknown = cut.rows.filter((r) => r.unknown).map((r) => md(r.name));
@@ -535,10 +567,10 @@ export function itemsMarkdown(plan: ItemsPlan, now: Date = new Date()): string {
         ? "Off the roadmap"
         : r.unknown
           ? "Not counted yet"
-          : r.items === 0
+          : isEmpty(r.id)
             ? "Nothing left"
             : `${not}${dayOr(r.p50Date)}`;
-      const p85 = r.items === 0 ? "—" : `${not}${dayOr(r.p85Date)}`;
+      const p85 = isEmpty(r.id) ? "—" : `${not}${dayOr(r.p85Date)}`;
       const line = cut.target === null || isGone(r.id) ? "—" : "Not known";
       lines.push(
         `| ${i + 1} | ${md(r.name)} | ${r.unknown ? "—" : r.items} | ${p50} | ${p85} | ${

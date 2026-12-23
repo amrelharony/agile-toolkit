@@ -130,7 +130,7 @@ export const GUIDES: ToolGuide[] = [
       "Under Forecast by, keep Story points, or pick Item count to forecast from items finished a week.",
       "Under Scope, pick Backlog (open stories' points), Story-map slice (Plan this release in the Story Mapper opens one here) or Type it. Expected scope change adds work not found yet. A slice counts its cards that aren't done.",
       "Under Velocity, use From completed sprints (the last 10; Sprints to replay changes it), or Type them: points per sprint, oldest first.",
-      "Under Dates, check the Start and Sprint length, and add a Target date if there is one.",
+      "Under Dates, check the Start, Sprint length and any Target date. Holidays ahead are taken out.",
       "Read the Forecast: the verdict, Coin flip (P50), Commit (P85), the chart and the dates at 50% to 95% confidence; with a target date, the Probability of finishing by then and the Scope we can deliver by then.",
       "In Item count, take Items left from Open backlog stories or Type a number, and the weekly counts under Throughput from the Sprint board, Flow board or Type them, over your Weeks of history. A week with no finish counts as 0.",
       "How past forecasts held up replays this forecast at past dates.",
@@ -138,7 +138,7 @@ export const GUIDES: ToolGuide[] = [
     ],
     tips: [
       "Commit to the P85 date, not the P50 one, and re-run it every sprint.",
-      "Story points need at least 4 sprints of velocity, completed or typed; Item count, 4 complete weeks with at least one finish. Unpointed work is left out of a points scope.",
+      "Story points need at least 4 sprints of velocity, completed or typed; Item count, 4 complete weeks with a finish. Unpointed work is left out of a points scope.",
       "If the Velocity card says the pace changed, replay only the sprints since.",
     ],
     scales: [

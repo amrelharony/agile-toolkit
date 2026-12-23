@@ -11,12 +11,12 @@ import { DataTable, type DataTableColumn } from "@/components/shared/data-table"
 import { NotEnoughData } from "@/components/shared/not-enough-data";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
 import { changeText } from "@/lib/analytics/changepoint";
-import { coverageText } from "@/lib/analytics/min-sample";
+import { coverageText, enoughData } from "@/lib/analytics/min-sample";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { simulationHistogramText } from "./chart-text";
 import { finishDate, formatDay, ITERATIONS, MAX_SPRINTS } from "@/lib/sprints/release-forecast";
 import { p85Range, paceChange, type P85Range } from "./advanced";
-import { sampleText } from "./describe";
+import { daysOffLine, perSprintText, sampleText } from "./describe";
 import type { ConfidenceRow, ReleasePlan, TargetAnswer } from "./plan";
 import { cappedSprintsNote, releaseVerdict } from "./verdict";
 
@@ -127,6 +127,30 @@ function rangeText(plan: ReleasePlan, { low, high }: P85Range): string {
     : `${made} puts the 85% answer between ${low} and ${plural(high, "sprint")} 8 times in 10: ${on(low)} to ${on(high)}.`;
 }
 
+/**
+ * Whether the pace changed among the sprints replayed, or null with too few
+ * to tell. From completed sprints it is the change the Velocity card found in
+ * all of them: looked for again in the last ten alone, a fall the card warned
+ * of was "no clear lasting change" here for one team in four.
+ */
+function paceText({ sample, velocitySource }: ReleasePlan): string | null {
+  const n = sample.points.length;
+  const none = `No clear lasting change over these ${n} sprints. On a history this short, only a large one would show.`;
+  if (velocitySource === "sprints") {
+    if (!enoughData(sample.onFile ?? n, "changePoint")) return null;
+    const change = sample.change;
+    if (!change) return none;
+    const pace = `At ${sample.changedAt ?? "one of them"} the pace ${changeText(change)} points a sprint`;
+    return change.since === n
+      ? `${pace}. The forecast replays only the sprints since.`
+      : `${pace}, so the forecast mixes the old pace with the new one. The Velocity card has which sprints it replays.`;
+  }
+  const change = paceChange(sample.points);
+  if (change === undefined) return null;
+  if (change === null) return none;
+  return `At ${sample.labels[change.index] ?? `sprint ${change.index + 1}`} the pace ${changeText(change)} points a sprint, so the forecast mixes the old pace with the new one. If the new one is here to stay, type only the sprints since.`;
+}
+
 /** The forecast: verdict, headline dates, the target-date answers, chart, table and extras. */
 export function ForecastView({
   plan,
@@ -160,11 +184,12 @@ export function ForecastView({
   const range = useMemo(
     () =>
       advanced && showForecast && plan.effective
-        ? p85Range(plan.effective, plan.sample.points)
+        ? p85Range(plan.effective, plan.sample.points, plan.shares)
         : null,
-    [advanced, showForecast, plan.effective, plan.sample.points]
+    [advanced, showForecast, plan.effective, plan.sample.points, plan.shares]
   );
-  const shift = useMemo(() => paceChange(plan.sample.points), [plan.sample.points]);
+  const pace = useMemo(() => paceText(plan), [plan]);
+  const daysOff = daysOffLine(plan.daysOff);
   const coverage = coverageText(plan.sample.points.length, ["sprint", "sprints"]);
   const p50 = plan.rows.find((r) => r.pct === 50);
   const p85 = plan.rows.find((r) => r.pct === 85);
@@ -233,7 +258,7 @@ export function ForecastView({
                 value={plan.headline.average === null ? "—" : `${fmt(plan.headline.average)} pts`}
                 hint={
                   plan.headline.count > 0
-                    ? `per sprint, last ${plural(plan.headline.count, "sprint")}`
+                    ? `per ${perSprintText(plan.sample)}, last ${plural(plan.headline.count, "sprint")}`
                     : undefined
                 }
               />
@@ -270,6 +295,7 @@ export function ForecastView({
               {ITERATIONS.toLocaleString("en-US")} simulated runs, each replaying random sprints
               from {sampleText(plan)}. A sprint that delivered 0 counts like any other.
             </p>
+            {daysOff && <p className="text-xs text-sub">{daysOff}</p>}
             {coverage && <p className="text-xs text-sub">{coverage}</p>}
           </>
         )}
@@ -287,26 +313,16 @@ export function ForecastView({
           </div>
           <div className="space-y-2 text-sm">
             <h3 className="font-medium text-text">Change in pace</h3>
-            {shift === undefined ? (
+            {pace === null ? (
               <NotEnoughData
-                have={plan.sample.points.length}
+                have={plan.sample.onFile ?? plan.sample.points.length}
                 need="changePoint"
                 unit={unit}
                 action={plan.velocitySource === "sprints" ? "Close" : "Type"}
                 what="whether the pace has changed"
               />
-            ) : shift ? (
-              <p className="text-sub">
-                {`At ${plan.sample.labels[shift.index] ?? `sprint ${shift.index + 1}`} the pace ${changeText(shift)} points a sprint, so the forecast mixes the old pace with the new one. `}
-                {plan.velocitySource === "manual"
-                  ? "If the new one is here to stay, type only the sprints since."
-                  : "The Velocity card has which sprints it replays."}
-              </p>
             ) : (
-              <p className="text-sub">
-                No clear lasting change over these {plan.sample.points.length} sprints. On a history
-                this short, only a large one would show.
-              </p>
+              <p className="text-sub">{pace}</p>
             )}
           </div>
         </AdvancedAnalysis>
