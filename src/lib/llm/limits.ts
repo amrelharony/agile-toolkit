@@ -24,6 +24,17 @@ export const OLD_DEFAULT_OUTPUT_TOKENS = 1_024;
 export const MAX_OUTPUT_TOKENS = 64_000;
 
 /**
+ * True for an error text in which a vendor refuses our output limit. Each names
+ * the field: max_tokens, max_completion_tokens or maxOutputTokens. "Unsupported"
+ * is about the field itself, not about how high it is.
+ */
+export function refusesLimit(errorText: string): boolean {
+  return (
+    /max_?(?:completion_?|output_?)?tokens/i.test(errorText) && !/unsupported/i.test(errorText)
+  );
+}
+
+/**
  * Added to the limit of a call that wants only a line or two of JSON back, so
  * a model that thinks first still has room to write it.
  */

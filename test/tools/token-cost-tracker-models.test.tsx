@@ -75,6 +75,12 @@ describe("Token-Cost Tracker: prices and their date", () => {
     expect(screen.queryByText(/not an estimate/)).toBeNull();
   });
 
+  it("names the AI calls that add no row", () => {
+    expect(screen.getByText("Live auto-tracking is on.").closest("div")).toHaveTextContent(
+      "Every finished BYOK run in a tool appends a BYOK: … row here automatically, except the AI checks on the Kudos Wall."
+    );
+  });
+
   it("says that older rows keep their price, which can hold the budget warning up", () => {
     // 30 days of Opus 4.7, logged while the table had three times its price.
     const rows = Array.from({ length: 30 }, (_, i) => ({
@@ -136,6 +142,19 @@ describe("Token-Cost Tracker: which models it can cost", () => {
     log("claude-haiku-5-5", "2026-12-20");
     // 10M in at $0.10 and 2M out at $0.50, not the price of a 10M-token prompt.
     expect(spend()[0].costUsd).toBeCloseTo(2, 9);
+  });
+
+  it("costs a dated snapshot as its model", () => {
+    log("claude-haiku-4-5-20251001", "2026-12-20", "1000000", "1000000");
+    expect(spend()[0]).toMatchObject({ model: "claude-haiku-4-5-20251001", costUsd: 6 });
+  });
+
+  it("doesn't cost a snapshot that ended before its model at the model's price", () => {
+    log("gpt-4o-2024-05-13", "2026-12-20");
+    expect(spend()).toHaveLength(0);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "OpenAI shut gpt-4o-2024-05-13 down on 23 October 2026. The price table no longer has gpt-4o-2024-05-13, so type the Cost in USD."
+    );
   });
 
   it("uses the price of the day the tokens were used", () => {

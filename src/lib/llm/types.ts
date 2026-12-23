@@ -147,13 +147,29 @@ export class LlmModelError extends Error {
   }
 }
 
+/**
+ * The provider refused the output limit sent: the model takes fewer tokens, or
+ * the limit and the prompt together don't fit. The table knows the caps of its
+ * own rows; a model typed by hand can have a lower one.
+ */
+export class LlmLimitError extends Error {
+  readonly code = "limit" as const;
+  readonly limit: number;
+  constructor(limit: number, message = "Output limit too high") {
+    super(message);
+    this.name = "LlmLimitError";
+    this.limit = limit;
+  }
+}
+
 export type LlmError =
   | LlmAuthError
   | LlmRateLimitError
   | LlmCorsError
   | LlmAbortError
   | LlmNetworkError
-  | LlmModelError;
+  | LlmModelError
+  | LlmLimitError;
 
 /** Type-guard helper — adapters throw `Error` so the UI needs to test the
  *  `code` field instead of `instanceof` checks (which break across HMR
@@ -162,7 +178,7 @@ export function isLlmError(e: unknown): e is LlmError {
   return (
     e instanceof Error &&
     typeof (e as Error & { code?: unknown }).code === "string" &&
-    ["auth", "rate_limit", "cors", "abort", "network", "model"].includes(
+    ["auth", "rate_limit", "cors", "abort", "network", "model", "limit"].includes(
       (e as Error & { code: string }).code
     )
   );

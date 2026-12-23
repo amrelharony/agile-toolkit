@@ -16,9 +16,13 @@ import { detectDuplicate } from "@/lib/kudos/llm/dedup";
 import { computeFairness } from "@/lib/kudos/llm/fairness";
 import { analyseSentiment } from "@/lib/kudos/llm/sentiment";
 import { suggestRecipients } from "@/lib/kudos/llm/suggest-recipient";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Kudos } from "@/lib/stores/workspace-types";
 
-beforeEach(() => call.mockClear());
+beforeEach(() => {
+  call.mockClear();
+  useWorkspaceStore.setState({ tokenSpend: [] });
+});
 
 describe("kudos calls leave room to think", () => {
   it.each([
@@ -59,5 +63,7 @@ describe("kudos calls leave room to think", () => {
     await ask();
     expect(call).toHaveBeenCalledTimes(1);
     expect(call).toHaveBeenCalledWith(expect.anything(), expect.anything(), limit);
+    // The Token-Cost Tracker's notice and guide say so: change them when this does.
+    expect(useWorkspaceStore.getState().tokenSpend).toEqual([]);
   });
 });

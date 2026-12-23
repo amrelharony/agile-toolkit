@@ -20,12 +20,14 @@ import {
   LlmAuthError,
   LlmCallParams,
   LlmCallResult,
+  LlmLimitError,
   LlmModelError,
   LlmRateLimitError,
   LlmNetworkError,
   ProviderConfig,
 } from "../types";
 import { MODELS_BY_PROVIDER, DEFAULT_MODEL_BY_PROVIDER, outputLimitFor } from "../pricing";
+import { refusesLimit } from "../limits";
 import { pumpSseStream, safeFetch } from "../stream-sse";
 
 const ENDPOINT = "https://api.anthropic.com/v1/messages";
@@ -88,7 +90,11 @@ async function readAnthropicErrorMessage(response: Response): Promise<string> {
   }
 }
 
-async function raiseHttpError(response: Response, model: string): Promise<never> {
+async function raiseHttpError(
+  response: Response,
+  model: string,
+  outputLimit: number
+): Promise<never> {
   const msg = await readAnthropicErrorMessage(response);
   if (response.status === 401 || response.status === 403) {
     throw new LlmAuthError(msg || "Anthropic rejected the API key");
@@ -96,6 +102,7 @@ async function raiseHttpError(response: Response, model: string): Promise<never>
   // Our URL is fixed, so a 404 (not_found_error) is always about the model: a
   // retired one, a mistyped one, or one this key's organization can't use.
   if (response.status === 404) throw new LlmModelError(model, msg);
+  if (response.status === 400 && refusesLimit(msg)) throw new LlmLimitError(outputLimit, msg);
   if (response.status === 429) {
     throw new LlmRateLimitError(parseRetryAfter(response.headers), msg || "Anthropic rate limited");
   }
@@ -120,9 +127,10 @@ export const anthropicAdapter: LlmAdapter = {
     cfg: ProviderConfig,
     maxOutputTokens: number
   ): Promise<LlmCallResult> {
+    const outputLimit = outputLimitFor("anthropic", cfg.model, maxOutputTokens);
     const body = {
       model: cfg.model,
-      max_tokens: outputLimitFor("anthropic", cfg.model, maxOutputTokens),
+      max_tokens: outputLimit,
       stream: true,
       ...(params.system ? { system: params.system } : {}),
       messages: [{ role: "user", content: params.prompt }],
@@ -135,7 +143,7 @@ export const anthropicAdapter: LlmAdapter = {
       signal: params.signal,
     });
 
-    if (!response.ok) await raiseHttpError(response, cfg.model);
+    if (!response.ok) await raiseHttpError(response, cfg.model, outputLimit);
 
     let inputTokens = -1;
     let outputTokens = -1;
@@ -189,7 +197,7 @@ export const anthropicAdapter: LlmAdapter = {
         messages: [{ role: "user", content: "ping" }],
       }),
     });
-    if (!response.ok) await raiseHttpError(response, cfg.model);
+    if (!response.ok) await raiseHttpError(response, cfg.model, 1);
     // Drain the body so the connection can be reused.
     try {
       await response.text();

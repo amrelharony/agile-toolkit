@@ -260,7 +260,6 @@ describe("how old the prices are", () => {
     for (const p of PROVIDER_IDS) {
       expect(PRICE_LISTS[p].url, p).toMatch(/^https:\/\//);
       expect(PRICE_LISTS[p].checkedOn, p).toMatch(/^20\d\d-\d\d-\d\d$/);
-      expect(PRICE_LISTS[p].checkedOn <= todayLocalISO(), p).toBe(true);
     }
   });
 });

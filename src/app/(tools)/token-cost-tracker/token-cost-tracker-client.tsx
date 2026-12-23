@@ -36,7 +36,7 @@ import type { ProviderId } from "@/lib/llm/types";
 import { modelStatus } from "@/lib/llm/model-status";
 import { pricesCheckedText } from "@/lib/llm/price-note";
 import { PriceNote } from "@/components/ai/price-note";
-import { PROVIDER_META } from "@/lib/llm/registry";
+import { PROVIDER_IDS, PROVIDER_META, rowFor } from "@/lib/llm/registry";
 import { answeredInstead, retiredModel } from "@/lib/llm/retired-models";
 import { UnknownCostNote } from "./unknown-cost-note";
 
@@ -70,12 +70,10 @@ function findModelEverywhere(
 ): { provider: ProviderId; modelId: string } | null {
   if (!needle.trim()) return null;
   const want = needle.trim().toLowerCase();
-  for (const [provider, models] of Object.entries(MODELS_BY_PROVIDER) as Array<
-    [ProviderId, ReadonlyArray<{ id: string }>]
-  >) {
-    for (const m of models) {
-      if (m.id.toLowerCase() === want) return { provider, modelId: m.id };
-    }
+  // A dated snapshot ("claude-haiku-4-5-20251001") costs what its model does.
+  for (const provider of PROVIDER_IDS) {
+    const row = rowFor(provider, want);
+    if (row) return { provider, modelId: row.id };
   }
   const retired = findRetired(want);
   if (retired) return answeredInstead(retired.provider, retired.modelId, on) ? retired : null;
@@ -93,7 +91,7 @@ function findModelEverywhere(
 
 /** The provider that used to serve this exact id, when it no longer does. */
 function findRetired(want: string): { provider: ProviderId; modelId: string } | null {
-  for (const provider of Object.keys(MODELS_BY_PROVIDER) as ProviderId[]) {
+  for (const provider of PROVIDER_IDS) {
     if (retiredModel(provider, want)) return { provider, modelId: want };
   }
   return null;
@@ -457,11 +455,11 @@ export function TokenCostTrackerClient() {
         <div className="rounded border border-accent/20 bg-accent/5 p-3 text-sm text-text flex items-start gap-2">
           <Sparkles className="w-4 h-4 text-accent shrink-0 mt-0.5" />
           <span>
-            <strong>Live auto-tracking is on.</strong> Every BYOK run anywhere in the toolkit
-            appends a <span className="font-mono text-xs">BYOK: …</span> row here automatically.
-            Token counts come from the provider, prices from our table ({pricesCheckedText()}). Rows
-            logged before that day keep the price they had then. Remove individual rows below to
-            exclude specific runs from your totals.
+            <strong>Live auto-tracking is on.</strong> Every finished BYOK run in a tool appends a{" "}
+            <span className="font-mono text-xs">BYOK: …</span> row here automatically, except the AI
+            checks on the Kudos Wall. Token counts come from the provider, prices from our table (
+            {pricesCheckedText()}). Rows logged before that day keep the price they had then. Remove
+            individual rows below to exclude specific runs from your totals.
           </span>
         </div>
 

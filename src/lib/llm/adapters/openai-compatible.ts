@@ -21,6 +21,7 @@ import {
   LlmAuthError,
   LlmCallParams,
   LlmCallResult,
+  LlmLimitError,
   LlmModelError,
   LlmNetworkError,
   LlmRateLimitError,
@@ -28,6 +29,7 @@ import {
   ProviderId,
 } from "../types";
 import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER, outputLimitFor } from "../pricing";
+import { refusesLimit } from "../limits";
 import { pumpSseStream, safeFetch } from "../stream-sse";
 
 /** `finish_reason`: OpenAI's, and the last two GLM's own. */
@@ -120,7 +122,12 @@ function errorCode(body: string): string {
   }
 }
 
-async function raiseHttpError(provider: string, response: Response, model: string): Promise<never> {
+async function raiseHttpError(
+  provider: string,
+  response: Response,
+  model: string,
+  outputLimit: number
+): Promise<never> {
   let body = "";
   try {
     body = await response.text();
@@ -138,6 +145,9 @@ async function raiseHttpError(provider: string, response: Response, model: strin
   if (response.status === 429) {
     throw new LlmRateLimitError(parseRetryAfter(response.headers), `${provider} rate limited`);
   }
+  if (response.status === 400 && refusesLimit(body)) {
+    throw new LlmLimitError(outputLimit, `${provider} refused the output limit`);
+  }
   throw new LlmNetworkError(
     `${provider} ${response.status}: ${body.slice(0, 300) || response.statusText}`,
     response.status
@@ -145,9 +155,9 @@ async function raiseHttpError(provider: string, response: Response, model: strin
 }
 
 /**
- * True for the 400 a reasoning model can give a 1-token probe: it ran out of
- * room before its first word. The key and the model are fine then. (Reported
- * for OpenAI models on Azure; OpenAI's own pages don't mention it.)
+ * True for the 400 a reasoning model can give when it runs out of room before
+ * its first word, as on a 1-token probe. The key and the model are fine then.
+ * (Reported for OpenAI models on Azure; OpenAI's own pages don't mention it.)
  */
 async function ranOutOfRoom(response: Response): Promise<boolean> {
   if (response.status !== 400) return false;
@@ -184,6 +194,7 @@ function createOpenAiCompatible(
       if (params.system) messages.push({ role: "system", content: params.system });
       messages.push({ role: "user", content: params.prompt });
 
+      const outputLimit = outputLimitFor(providerId, cfg.model, maxOutputTokens);
       const response = await safeFetch(endpoint, {
         method: "POST",
         headers: {
@@ -200,13 +211,16 @@ function createOpenAiCompatible(
           // (the OpenAI API returns HTTP 400 for `max_tokens` on these
           // models). Older chat models still expect `max_tokens`. Pick at
           // request time so the same adapter handles both families.
-          ...tokenLimitField(cfg.model, outputLimitFor(providerId, cfg.model, maxOutputTokens)),
+          ...tokenLimitField(cfg.model, outputLimit),
           messages,
         }),
         signal: params.signal,
       });
 
-      if (!response.ok) await raiseHttpError(displayName, response, cfg.model);
+      if (await ranOutOfRoom(response)) {
+        return { inputTokens: -1, outputTokens: -1, ending: "cut_off" };
+      }
+      if (!response.ok) await raiseHttpError(displayName, response, cfg.model, outputLimit);
 
       let inputTokens = -1;
       let outputTokens = -1;
@@ -275,7 +289,7 @@ function createOpenAiCompatible(
         }),
       });
       if (await ranOutOfRoom(response)) return;
-      if (!response.ok) await raiseHttpError(displayName, response, cfg.model);
+      if (!response.ok) await raiseHttpError(displayName, response, cfg.model, 1);
       try {
         await response.text();
       } catch {

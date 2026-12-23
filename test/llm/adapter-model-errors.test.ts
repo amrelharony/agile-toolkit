@@ -130,6 +130,59 @@ describe("a model the vendor doesn't serve", () => {
   });
 });
 
+describe("a refused output limit", () => {
+  const cases: [string, LlmAdapter, string][] = [
+    [
+      "Claude",
+      anthropicAdapter,
+      "max_tokens: 64000 > 8192, which is the maximum allowed number of output tokens",
+    ],
+    [
+      "OpenAI",
+      openaiAdapter,
+      "max_tokens is too large: 64000. This model supports at most 16384 completion tokens.",
+    ],
+    [
+      "Gemini",
+      geminiAdapter,
+      "The request has a maxOutputTokens value of 64000 but the supported range is from 1 to 8193.",
+    ],
+    ["GLM", glmAdapter, "max_tokens 参数非法"],
+  ];
+  it.each(cases)("from %s has an error of its own", async (_name, adapter, message) => {
+    fails(400, { error: { message } });
+    await expect(run(adapter, "my-model", 64_000)).rejects.toMatchObject({
+      code: "limit",
+      limit: 64_000,
+    });
+  });
+
+  it("isn't seen in a field the model doesn't know, or in another 400", async () => {
+    fails(400, {
+      error: {
+        message:
+          "Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.",
+      },
+    });
+    await expect(run(openaiAdapter, "my-model")).rejects.toMatchObject({ code: "network" });
+    fails(400, { error: { type: "invalid_request_error", message: "Your credit is too low." } });
+    await expect(run(anthropicAdapter, "my-model")).rejects.toMatchObject({ code: "network" });
+  });
+});
+
+describe("a run that runs out of room before its first word", () => {
+  it("counts as cut off, not as a failure", async () => {
+    fails(400, {
+      error: { message: "Could not finish: max_tokens or model output limit was reached." },
+    });
+    await expect(run(openaiAdapter, "gpt-6-luna", 64)).resolves.toEqual({
+      inputTokens: -1,
+      outputTokens: -1,
+      ending: "cut_off",
+    });
+  });
+});
+
 describe("the 1-token key test", () => {
   it("passes when a reasoning model runs out of room before its first word", async () => {
     fails(400, {

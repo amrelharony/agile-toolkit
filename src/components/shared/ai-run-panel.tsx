@@ -410,9 +410,11 @@ export default function AiRunPanel({
       } catch {
         /* swallow — the run itself succeeded */
       }
-      // Auto-log spend into token-cost-tracker. Every BYOK run anywhere in
-      // the app produces a TokenSpend row, so the cost dashboard reflects
-      // real usage without the user having to log anything manually.
+      // Auto-log spend into token-cost-tracker. Every finished BYOK run of
+      // this panel produces a TokenSpend row, so the cost dashboard reflects
+      // real usage without the user having to log anything manually. The
+      // calls that don't come through here leave none: the checks in
+      // lib/kudos/llm, and the assistant's chat on the owner's own GLM key.
       //
       // Done OUTSIDE the React render loop via `getState().upsertTokenSpend`
       // so we don't subscribe AiRunPanel to the workspace store (which
@@ -453,12 +455,13 @@ export default function AiRunPanel({
       if ((isLlmError(err) && err.code === "abort") || controller.signal.aborted) {
         // already torn down via the abort signal
       } else {
-        const aboutModel = isLlmError(err) && err.code === "model";
-        const message = aboutModel
-          ? `${modelRefusedText(providerId, modelId)} Pick another model in AI settings.`
-          : describeError(err);
+        const code = isLlmError(err) ? err.code : null;
+        const message =
+          code === "model"
+            ? `${modelRefusedText(providerId, modelId)} Pick another model in AI settings.`
+            : describeError(err);
         setError(message);
-        setErrorInSettings(aboutModel || (isLlmError(err) && err.code === "auth"));
+        setErrorInSettings(code === "model" || code === "auth" || code === "limit");
         toast.error(`AI run failed: ${message}`);
       }
     } finally {
@@ -701,6 +704,8 @@ function describeError(err: unknown): string {
         return err.status ? `Provider returned HTTP ${err.status}` : "Network error";
       case "abort":
         return "Aborted";
+      case "limit":
+        return `The provider refused a limit of ${err.limit.toLocaleString("en-US")} output tokens for this model. Lower it in AI settings and run again.`;
     }
   }
   if (err instanceof Error) return err.message.slice(0, 200);

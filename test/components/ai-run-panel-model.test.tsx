@@ -74,6 +74,20 @@ describe("AiRunPanel: a refused key", () => {
   });
 });
 
+describe("AiRunPanel: a refused output limit", () => {
+  it("names the limit, and the way to lower it", async () => {
+    setup("openai", "ft:gpt-4o-mini:team::x", 400, {
+      error: { message: "max_tokens is too large: 16000." },
+    });
+    expect(
+      await screen.findByText(
+        "The provider refused a limit of 16,000 output tokens for this model. Lower it in AI settings and run again."
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open AI settings" })).toBeInTheDocument();
+  });
+});
+
 describe("AiRunPanel: any other failure", () => {
   it("doesn't send people to AI settings", async () => {
     setup("openai", "gpt-6-luna", 500, {});

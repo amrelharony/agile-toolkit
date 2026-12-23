@@ -15,6 +15,7 @@ export {
   MODELS_BY_PROVIDER,
   DEFAULT_MODEL_BY_PROVIDER,
   offeredModels,
+  rowFor,
 } from "./pricing";
 
 export const PROVIDER_IDS: readonly ProviderId[] = [
