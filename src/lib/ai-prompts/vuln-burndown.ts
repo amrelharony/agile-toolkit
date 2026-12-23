@@ -1,4 +1,5 @@
 import type { PromptDefinition } from "./types";
+import { fixTimeText, vulnVerdict, type VulnSummary } from "@/lib/vulns/burndown";
 import { buildPreamble, formatTable } from "./prompt-utils";
 
 interface VulnData {
@@ -8,21 +9,32 @@ interface VulnData {
   ageDays: number;
   slaTargetDays: number;
   slaBreached: boolean;
+  exploited?: boolean;
+  exposed?: boolean;
   owner?: string;
   description?: string;
 }
 
 export function generateVulnPrompts(data: {
   vulns: VulnData[];
-  totalOpen: number;
-  slaBreaches: number;
-  avgResolveDays: number | null;
+  summary: VulnSummary;
   criticalHigh: number;
 }): PromptDefinition[] {
   if (data.vulns.length === 0) return [];
 
   const table = formatTable(
-    ["CVE", "Severity", "Status", "Age (d)", "SLA (d)", "Breach?", "Owner", "Description"],
+    [
+      "CVE",
+      "Severity",
+      "Status",
+      "Age (d)",
+      "SLA (d)",
+      "Breach?",
+      "Exploited",
+      "Internet-facing",
+      "Owner",
+      "Description",
+    ],
     data.vulns
       .slice(0, 25)
       .map((v) => [
@@ -32,15 +44,19 @@ export function generateVulnPrompts(data: {
         v.ageDays.toFixed(0),
         v.slaTargetDays,
         v.slaBreached ? "YES" : "no",
+        v.exploited ? "YES" : "no",
+        v.exposed ? "YES" : "no",
         v.owner ?? "—",
         (v.description ?? "—").slice(0, 80),
       ])
   );
 
-  const avgLine =
-    data.avgResolveDays !== null
-      ? `Avg time-to-resolve: ${data.avgResolveDays.toFixed(1)}d.`
-      : "No vulns resolved yet — no MTTR available.";
+  const { deadlines } = data.summary;
+  const fixLine = `${fixTimeText(data.summary.fixTime)}${
+    deadlines.due > 0
+      ? ` ${deadlines.kept} of the ${deadlines.due} whose deadline has passed were fixed in time.`
+      : ""
+  }`;
 
   return [
     {
@@ -51,7 +67,7 @@ export function generateVulnPrompts(data: {
       prompt:
         buildPreamble(
           "Vulnerability Burn-Down",
-          `${data.totalOpen} open vuln(s); ${data.slaBreaches} SLA breach(es); ${data.criticalHigh} critical+high open. ${avgLine}`
+          `${vulnVerdict(data.summary)} ${data.criticalHigh} critical+high open. ${fixLine}`
         ) +
         `## Open vulns\n\n${table}\n\n## Questions\n\n1. List vulns currently in SLA breach and the ones within 25% of their SLA target.\n2. Are breaches concentrated by severity, owner, or component? Surface the pattern.\n3. Suggest one process change that would prevent the next batch of breaches.`,
     },
@@ -63,7 +79,7 @@ export function generateVulnPrompts(data: {
       prompt:
         buildPreamble(
           "Vulnerability Burn-Down",
-          `${data.totalOpen} open vuln(s), ${data.criticalHigh} critical+high.`
+          `${vulnVerdict(data.summary)} ${data.criticalHigh} critical+high open.`
         ) +
         `## Vulns\n\n${table}\n\n## Questions\n\n1. Recommend a triage queue order: which vulns ship first this sprint and why?\n2. Are any vulns better moved to "accepted" with a documented compensating control?\n3. Estimate weekly throughput needed to clear the backlog in 90 days.`,
     },

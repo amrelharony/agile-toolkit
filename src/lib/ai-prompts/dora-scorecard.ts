@@ -1,13 +1,23 @@
 import type { PromptDefinition } from "./types";
 import { buildPreamble, formatTable } from "./prompt-utils";
+import { NOT_MEASURED, type DoraMetric } from "@/lib/dora/bands";
+import { measuredValue, reworkRateOf, reworkText } from "@/lib/dora/samples";
 
 interface DoraSampleData {
   quarter: string;
-  deployFreqPerWeek: number;
-  leadTimeHours: number;
-  changeFailRate: number;
-  mttrHours: number;
+  /** null: not measured that quarter. */
+  deployFreqPerWeek: number | null;
+  leadTimeHours: number | null;
+  changeFailRate: number | null;
+  mttrHours: number | null;
+  reworkRate?: number | null;
   description?: string;
+}
+
+/** A metric as the prompt writes it, or "not measured", as the page reads it (never a 0). */
+function metricText(s: DoraSampleData, m: DoraMetric, text: (v: number) => string): string {
+  const v = measuredValue(s, m);
+  return v === null ? NOT_MEASURED : text(v);
 }
 
 /**
@@ -17,28 +27,22 @@ interface DoraSampleData {
  * 1. "Where do we sit on the Accelerate banding?" (assessment)
  * 2. "What should we work on next quarter to climb?" (roadmap)
  */
-export function generateDoraPrompts(data: {
-  samples: DoraSampleData[];
-}): PromptDefinition[] {
+export function generateDoraPrompts(data: { samples: DoraSampleData[] }): PromptDefinition[] {
   if (data.samples.length === 0) return [];
   const latest = data.samples[data.samples.length - 1];
   const sampleTable = formatTable(
-    [
-      "Quarter",
-      "Deploy/wk",
-      "Lead (h)",
-      "CFR",
-      "MTTR (h)",
-      "Description",
-    ],
-    data.samples.slice(-12).map((s) => [
-      s.quarter,
-      s.deployFreqPerWeek.toFixed(2),
-      s.leadTimeHours.toFixed(1),
-      `${(s.changeFailRate * 100).toFixed(1)}%`,
-      s.mttrHours.toFixed(1),
-      (s.description ?? "—").slice(0, 80),
-    ])
+    ["Quarter", "Deploy/wk", "Lead (h)", "CFR", "MTTR (h)", "Rework", "Description"],
+    data.samples
+      .slice(-12)
+      .map((s) => [
+        s.quarter,
+        metricText(s, "deployFreqPerWeek", (v) => v.toFixed(2)),
+        metricText(s, "leadTimeHours", (v) => v.toFixed(1)),
+        metricText(s, "changeFailRate", (v) => `${(v * 100).toFixed(1)}%`),
+        metricText(s, "mttrHours", (v) => v.toFixed(1)),
+        reworkText(reworkRateOf(s)),
+        (s.description ?? "—").slice(0, 80),
+      ])
   );
 
   return [
@@ -50,9 +54,9 @@ export function generateDoraPrompts(data: {
       prompt:
         buildPreamble(
           "DORA Scorecard",
-          `Latest sample (${latest.quarter}): deploy ${latest.deployFreqPerWeek.toFixed(2)}/wk, lead ${latest.leadTimeHours.toFixed(1)}h, change-fail ${(latest.changeFailRate * 100).toFixed(1)}%, MTTR ${latest.mttrHours.toFixed(1)}h.`
+          `Latest sample (${latest.quarter}): deploy ${metricText(latest, "deployFreqPerWeek", (v) => `${v.toFixed(2)}/wk`)}, lead ${metricText(latest, "leadTimeHours", (v) => `${v.toFixed(1)}h`)}, change-fail ${metricText(latest, "changeFailRate", (v) => `${(v * 100).toFixed(1)}%`)}, MTTR ${metricText(latest, "mttrHours", (v) => `${v.toFixed(1)}h`)}.`
         ) +
-        `## Samples (last ${Math.min(12, data.samples.length)} quarters)\n\n${sampleTable}\n\n## Questions\n\n1. Place each metric in its Accelerate band (Elite / High / Medium / Low) and justify briefly.\n2. Which metric is the team's strongest signal? Which is the weakest?\n3. Are the constraints upstream (lead time, deploy frequency) or downstream (CFR, MTTR)?`,
+        `## Samples (last ${Math.min(12, data.samples.length)} quarters)\n\n${sampleTable}\n\n## Questions\n\n1. Place each metric in its Accelerate band (Elite / High / Medium / Low) and justify briefly. A metric marked "not measured" has no band: say so rather than guess one.\n2. Which metric is the team's strongest signal? Which is the weakest?\n3. Are the constraints upstream (lead time, deploy frequency) or downstream (CFR, MTTR)?`,
     },
     {
       id: "dora-roadmap",

@@ -168,7 +168,8 @@ export function FeatureFlagTrackerClient() {
   const ageText = ageChartText(buckets, flags, today);
   const survival = useMemo(() => flagSurvival(flags, today), [flags, today]);
   const retiredDated = retiredWithDays(flags, today);
-  const weeks = useMemo(() => createdPerWeek(flags, today), [flags, today]);
+  // Without the week still running: its few days so far would look like a fall.
+  const weeks = useMemo(() => createdPerWeek(flags, today).slice(0, -1), [flags, today]);
   const trend = creationTrend(weeks);
   const markdown = toMarkdown(flags, today, releaseName);
 

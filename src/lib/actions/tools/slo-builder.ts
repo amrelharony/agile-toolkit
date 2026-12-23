@@ -22,6 +22,9 @@ import { registry } from "../registry";
 import { countWords, detailLine, percentWords, quotedWords } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
+import { budgetMinutes, budgetState } from "@/lib/slo/budget";
+import { isIsoDate } from "@/lib/sprints/calendar";
+import { todayLocalISO } from "@/lib/utils/formatters";
 import type { SloBuilder, SloDefinition, SloBurn } from "@/lib/stores/workspace-types";
 
 const KIND_SLO = "workspace:sloBuilder";
@@ -31,12 +34,6 @@ const SB_ID = "sloBuilder:current";
 const ws = () => useWorkspaceStore.getState();
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
-
-/** Error-budget minutes = allowed unavailability over the window =
- *  (1 - target) × windowDays × 24h × 60m. */
-function budgetMinutes(target: number, windowDays: number): number {
-  return (1 - target) * windowDays * 24 * 60;
-}
 
 function emptyDoc(): SloBuilder {
   return { id: SB_ID, slos: [], burns: [] };
@@ -49,18 +46,29 @@ function browserDoc(): SloBuilder | null {
 function summarize(doc: SloBuilder | null) {
   const slos = doc?.slos ?? [];
   const burns = doc?.burns ?? [];
+  const today = todayLocalISO();
+  // The page's own numbers (lib/slo/budget): errors older than the rolling
+  // window no longer count. This used to add up every burn ever logged, so
+  // an agent read a budget as burned long after the page had it back.
   const perSlo = slos.map((slo) => {
-    const budget = budgetMinutes(slo.target, slo.windowDays);
-    const burned = burns.filter((b) => b.sloId === slo.id).reduce((a, b) => a + b.errorMinutes, 0);
+    const s = budgetState(slo, burns, today);
     return {
       sloId: slo.id,
       name: slo.name,
       target: slo.target,
       windowDays: slo.windowDays,
-      budgetMinutes: round2(budget),
-      burnedMinutes: round2(burned),
-      budgetRemainingMinutes: round2(budget - burned),
-      budgetBurnedPct: budget > 0 ? round2(burned / budget) : 0,
+      budgetMinutes: round2(s.budget),
+      burnedMinutes: round2(s.used),
+      budgetRemainingMinutes: round2(s.left),
+      // A fraction of the budget (1 = all of it). A zero budget (target 1)
+      // has no room for errors, so any burned minute burns all of it (the
+      // page reads "Budget burned"); it read 0 here, i.e. nothing burned.
+      budgetBurnedPct: s.budget > 0 ? round2(s.used / s.budget) : s.burned ? 1 : 0,
+      burnedMinutesAllTime: round2(s.usedAllTime),
+      burnRate7d: s.recent.rate === null ? null : round2(s.recent.rate),
+      burnRateWindow: s.average.rate === null ? null : round2(s.average.rate),
+      runsOutOn: s.runsOutOn,
+      recoversOn: s.recoversOn,
     };
   });
   return {
@@ -79,7 +87,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise SLOs + error-budget burn. Returns {exists, sloCount, burnCount, slos, perSlo: {sloId, name, target, windowDays, budgetMinutes, burnedMinutes, budgetRemainingMinutes, budgetBurnedPct}[]}.",
+    "Summarise SLOs + error-budget burn. Returns {exists, sloCount, burnCount, slos, perSlo: {sloId, name, target, windowDays, budgetMinutes, burnedMinutes, budgetRemainingMinutes, budgetBurnedPct, burnedMinutesAllTime, burnRate7d, burnRateWindow, runsOutOn, recoversOn}[]}. burnedMinutes counts the SLO's rolling window only (the last windowDays days), as the page does; burnedMinutesAllTime counts everything. A burn rate of 1 uses the whole budget in one window; runsOutOn is the date the budget runs out at the last 7 days' pace (null when it lasts), recoversOn the date a burned budget has room again with no new errors. budgetBurnedPct is burnedMinutes / budgetMinutes as a fraction (0.5 = half, above 1 = overspent); with a zero budget (target 1) it is 1 once any minute is burned, else 0.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {
@@ -102,7 +110,7 @@ registry.register({
     windowDays: z.number().positive(),
   }),
   handler: async (params) => ({
-    budgetMinutes: round2(budgetMinutes(params.target, params.windowDays)),
+    budgetMinutes: round2(budgetMinutes(params)),
   }),
   // No mcpHandler — pure compute runs identically on server and client.
 });
@@ -172,11 +180,15 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record error-minutes against an existing SLO (date defaults to today). Returns {added: false} when the sloId is unknown, else {added: true, id}.",
+    "Record error-minutes against an existing SLO (date defaults to today). For a partial outage, send minutes × the share of requests that failed: 30 minutes at 20% is 6. Returns {added: false} when the sloId is unknown, else {added: true, id}.",
   paramsSchema: z.object({
     sloId: z.string(),
     errorMinutes: z.number().min(0),
-    date: z.string().optional().describe("YYYY-MM-DD; defaults to today."),
+    date: z
+      .string()
+      .refine(isIsoDate, "Use a real date as YYYY-MM-DD.")
+      .optional()
+      .describe("YYYY-MM-DD; defaults to today."),
   }),
   handler: async (params) => {
     const base = browserDoc();
@@ -203,6 +215,6 @@ function newBurn(params: { sloId: string; errorMinutes: number; date?: string })
     id: crypto.randomUUID(),
     sloId: params.sloId,
     errorMinutes: params.errorMinutes,
-    date: params.date ?? new Date().toISOString().slice(0, 10),
+    date: params.date ?? todayLocalISO(),
   };
 }
