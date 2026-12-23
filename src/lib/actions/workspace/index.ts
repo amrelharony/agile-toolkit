@@ -3195,8 +3195,20 @@ const RunbookScorerSchema = z.object({
   runbooks: z.array(RunbookSchema),
 }) as unknown as z.ZodType<RunbookScorer>;
 
+const ReleasePlansSchema = z
+  .array(z.object({ date: z.string(), on: z.string().optional() }))
+  .optional()
+  .describe("The days it was planned for, first to last, each with the day it was set.");
+const ReleaseFixesSchema = z
+  .string()
+  .optional()
+  .describe("The id of the earlier release this one is an unplanned fix for (a hotfix).");
+
 const ReleaseShipSchema = z.object({
   shippedDate: z.string(),
+  plannedDate: z.string().optional(),
+  plans: ReleasePlansSchema,
+  fixes: ReleaseFixesSchema,
   rolledBackAt: z.string().optional(),
   gateIds: z.array(z.string()).optional(),
   gates: z.record(z.string(), z.boolean()).optional(),
@@ -3220,6 +3232,8 @@ const ReleaseSchema = z.object({
   gateIds: z.array(z.string()).optional().describe("Gates that applied, frozen at ship."),
   rolledBackAt: z.string().optional(),
   previousShips: z.array(ReleaseShipSchema).optional(),
+  plans: ReleasePlansSchema,
+  fixes: ReleaseFixesSchema,
   storyIds: z.array(z.string()).optional(),
   releaseNotes: z
     .object({

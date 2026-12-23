@@ -8,7 +8,7 @@
  * Enter alone never ships; Enter in the date field confirms.
  */
 
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,6 +24,7 @@ import { useItemForm } from "@/components/shared/item-form";
 import type { Release } from "@/lib/stores/workspace-types";
 import { rollbackDateError, shipDateError, type GateResult } from "@/lib/releases/auto-gates";
 import { plural } from "@/lib/charts/chart-text";
+import { FixesField, type FixableRelease } from "./release-fields";
 import { nameOf } from "./text";
 
 interface DayDialogProps {
@@ -42,7 +43,8 @@ interface DayDialogProps {
   /** "destructive" for a step that undoes a ship. */
   confirmVariant?: "default" | "destructive";
   onConfirm: (day: string) => void;
-  children?: ReactNode;
+  /** What goes under the day, for the day picked so far. */
+  children?: (day: string) => ReactNode;
 }
 
 function DayDialog({ open, onOpenChange, ...props }: DayDialogProps) {
@@ -112,7 +114,7 @@ function DayForm({
           />
         )}
       </Field>
-      {children}
+      {children?.(draft.day)}
       <DialogFooter className="gap-2 sm:gap-0">
         <Button ref={cancelRef} type="button" variant="outline" onClick={onClose}>
           Cancel
@@ -125,7 +127,10 @@ function DayForm({
   );
 }
 
-/** Ship `release`: on a day up to today, listing what is still open: gates and why, stories not done. */
+/**
+ * Ship `release`: on a day up to today, listing what is still open (gates and
+ * why, stories not done), and whether it was an unplanned fix.
+ */
 export function ShipDialog({
   release,
   open,
@@ -133,6 +138,7 @@ export function ShipDialog({
   today,
   openGates,
   unfinished,
+  fixable,
   onShip,
 }: {
   release: Release;
@@ -142,13 +148,23 @@ export function ShipDialog({
   openGates: readonly GateResult[];
   /** "2 of its 10 stories aren't done: …", or null. */
   unfinished: string | null;
-  onShip: (day: string) => void;
+  /** The earlier releases it may have been a fix for; none hides the question. */
+  fixable: readonly FixableRelease[];
+  onShip: (day: string, fixes?: string) => void;
 }) {
   const name = nameOf(release);
+  const [fixes, setFixes] = useState(release.fixes ?? "");
+  // Moving the day back past the release it fixed takes that answer back.
+  const fixesOn = (day: string) =>
+    fixable.some((r) => r.id === fixes && r.since > day) ? "" : fixes;
   return (
     <DayDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(o) => {
+        // The next opening starts from what the release says, not an abandoned pick.
+        if (!o) setFixes(release.fixes ?? "");
+        onOpenChange(o);
+      }}
       title={`Ship ${name}?`}
       description={
         openGates.length === 0
@@ -164,20 +180,27 @@ export function ShipDialog({
           ? `Ship ${name}${unfinished ? " anyway" : ""}`
           : `Ship with ${plural(openGates.length, "gate")} open`
       }
-      onConfirm={onShip}
+      onConfirm={(day) => onShip(day, fixesOn(day) || undefined)}
     >
-      {openGates.length > 0 && (
-        <div className="space-y-1">
-          <p className="text-sm font-medium text-text">Still open</p>
-          <ul className="list-disc space-y-0.5 pl-5 text-sm text-sub">
-            {openGates.map((g) => (
-              <li key={g.id}>
-                <span className="text-text">{g.label}</span>
-                {g.check?.passed === false && <span>: {g.check.detail}</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
+      {(day) => (
+        <>
+          {fixable.some((r) => r.since <= day) && (
+            <FixesField value={fixesOn(day)} onChange={setFixes} releases={fixable} day={day} />
+          )}
+          {openGates.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-text">Still open</p>
+              <ul className="list-disc space-y-0.5 pl-5 text-sm text-sub">
+                {openGates.map((g) => (
+                  <li key={g.id}>
+                    <span className="text-text">{g.label}</span>
+                    {g.check?.passed === false && <span>: {g.check.detail}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
       )}
     </DayDialog>
   );

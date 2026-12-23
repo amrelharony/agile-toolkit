@@ -11,7 +11,18 @@ import type { ReleaseStats } from "@/lib/releases/model";
 import { linkedStoriesOf } from "@/lib/releases/notes";
 import { MIN_SAMPLE, enoughData, needMore } from "@/lib/analytics/min-sample";
 import { listAnd, plural } from "@/lib/charts/chart-text";
-import { dayLabel, nameOf, plannedWhen, shipTiming } from "./text";
+import { planMoves } from "@/lib/releases/plans";
+import { dayLabel, daysBetween, nameOf, plannedWhen, shipTiming } from "./text";
+
+/** "8 of 10 done" over the stories a release links, for the exports; null with none. */
+export function storiesDoneText(
+  r: Pick<Release, "storyIds">,
+  stories: readonly Story[]
+): string | null {
+  const { done, notDone } = linkedStoriesOf(r, stories);
+  const all = done.length + notDone.length;
+  return all === 0 ? null : `${done.length} of ${all} done`;
+}
 
 /**
  * "2 of its 10 stories aren't done: “Login” and “Search”", or null when the
@@ -68,7 +79,14 @@ export function releaseVerdict(
     const gates = `${what} on ${name}, ${plannedWhen(r.plannedDate, today)}: ${listAnd(open.map((g) => g.label))}.`;
     return unfinished ? `${gates} ${sentence(unfinished)}` : gates;
   }
-  const timing = shipTiming(r.shippedDate, r.plannedDate);
+  const { first, moves } = planMoves(r, r.shippedDate);
+  const slip = moves > 0 ? daysBetween(first, r.shippedDate) : null;
+  const timing = [
+    shipTiming(r.shippedDate, r.plannedDate),
+    slip !== null && slip > 0 ? `${plural(slip, "day")} after the first date planned` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
   const gates =
     results.length === 0
       ? ""
@@ -87,6 +105,30 @@ export function nextRelease(releases: readonly Release[]): Release | undefined {
   return releases
     .filter((r) => r.status === "planning")
     .sort((a, b) => (a.plannedDate || "9999").localeCompare(b.plannedDate || "9999"))[0];
+}
+
+/**
+ * "The date moved on all 4: by the first one planned, 0 of 4 were on time, 21
+ * days late on average." "" when no planned date moved. A date moved with
+ * everyone's agreement isn't a slip, so this stands beside the rate, not in
+ * its place.
+ */
+export function firstDateText(
+  stats: Pick<ReleaseStats, "shipped" | "moved" | "onTimeFirst" | "avgDaysPastFirst">
+): string {
+  if (stats.moved === 0) return "";
+  const n = stats.shipped;
+  const late = n - stats.onTimeFirst;
+  const days = Math.round((stats.avgDaysPastFirst ?? 0) * 10) / 10;
+  const by = `${plural(days, "day")} late${late > 1 ? " on average" : ""}`;
+  const tail =
+    late === 0
+      ? ""
+      : late === n
+        ? `, ${by}`
+        : `; the other ${late === 1 ? "one was" : `${late} were`} ${by}`;
+  const which = stats.moved === n ? (n === 1 ? "it" : `all ${n}`) : `${stats.moved} of them`;
+  return `The date moved on ${which}: by the first one planned, ${stats.onTimeFirst} of ${n} were on time${tail}.`;
 }
 
 /**
@@ -123,9 +165,10 @@ export function overallVerdict({
       : stats.rolledBack === 1
         ? "1 was rolled back"
         : `${stats.rolledBack} were rolled back`;
+  const hotfixes = stats.fixed > 0 ? ` and ${stats.fixed} needed a hotfix` : "";
   const top = stats.skippedByGate.find((g) => g.skipped > 0);
   const skipped = top ? `${labelOf(top.gateId)} is skipped most` : "no gate was skipped";
-  return `${onTime}; ${rolledBack}; ${skipped}.`;
+  return `${onTime}; ${rolledBack}${hotfixes}; ${skipped}. ${firstDateText(stats)}`.trim();
 }
 
 /** Shown with the % on time while it's hidden. */

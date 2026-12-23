@@ -12,6 +12,7 @@ import {
   onTimeRate,
   releaseStats,
   shipEvents,
+  shipFailed,
   shippedBetween,
   wentOut,
 } from "@/lib/releases/model";
@@ -105,11 +106,69 @@ describe("ship events", () => {
       shipped: 3,
       onTime: 2,
       rolledBack: 2,
+      fixed: 0,
+      // No planned date moved: the first one is the one it has.
+      moved: 0,
+      onTimeFirst: 2,
+      avgDaysPastFirst: 2,
     });
     const stats = releaseStats(doc);
     expect(stats.shipped).toBe(3);
     expect(stats.avgGatesOpen).toBeCloseTo((2 + 0 + 9) / 3);
     expect(stats.skippedByGate[0]).toEqual({ gateId: "a11y_audit", skipped: 2, of: 3 });
     expect(onTimeRate([])).toMatchObject({ pct: null, shipped: 0 });
+  });
+});
+
+describe("a release fixed by a later one", () => {
+  const shipped = (id: string, shippedDate: string, over: Partial<Release> = {}) =>
+    release({ id, name: id, status: "shipped", shippedDate, plannedDate: shippedDate, ...over });
+  const eventsOf = (...releases: Release[]) =>
+    shipEvents({ id: "releaseReadiness:current", releases });
+  const failed = (events: ReturnType<typeof shipEvents>) =>
+    events.filter(shipFailed).map((e) => `${e.releaseId} ${e.shippedDate}`);
+
+  it("failed, as one rolled back did, and once however often it was fixed", () => {
+    const events = eventsOf(
+      shipped("v1", "2026-10-01"),
+      shipped("v1.1", "2026-10-02", { fixes: "v1" }),
+      shipped("v1.2", "2026-10-03", { fixes: "v1" }),
+      shipped("v2", "2026-10-10", { status: "rolled_back", rolledBackAt: "2026-10-11" }),
+      shipped("v2.1", "2026-10-12", { fixes: "v2" }),
+      shipped("v3", "2026-10-20")
+    );
+    expect(failed(events)).toEqual(["v1 2026-10-01", "v2 2026-10-10"]);
+    expect(events[0].fixedBy).toEqual({
+      releaseId: "v1.1",
+      name: "v1.1",
+      shippedDate: "2026-10-02",
+    });
+    // v2 was rolled back as well: it counts there, not twice.
+    expect(onTimeRate(events)).toMatchObject({ shipped: 6, rolledBack: 1, fixed: 1 });
+  });
+
+  it("is the ship the fix came after, for a release that went out twice", () => {
+    const events = eventsOf(
+      shipped("v1", "2026-10-20", {
+        previousShips: [{ shippedDate: "2026-10-01", rolledBackAt: "2026-10-02" }],
+      }),
+      shipped("fix", "2026-10-21", { fixes: "v1" })
+    );
+    expect(events.map((e) => [e.shippedDate, Boolean(e.fixedBy)])).toEqual([
+      ["2026-10-01", false],
+      ["2026-10-20", true],
+      ["2026-10-21", false],
+    ]);
+  });
+
+  it("isn't one that went out later, the fix itself, or one deleted since", () => {
+    const events = eventsOf(
+      shipped("early", "2026-10-01", { fixes: "late" }),
+      shipped("late", "2026-10-05", { fixes: "late" }),
+      shipped("orphan", "2026-10-06", { fixes: "deleted" })
+    );
+    expect(failed(events)).toEqual([]);
+    // Still an unplanned fix, whatever became of what it fixed.
+    expect(events.map((e) => e.fixes)).toEqual(["late", undefined, "deleted"]);
   });
 });

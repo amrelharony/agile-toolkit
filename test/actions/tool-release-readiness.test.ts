@@ -91,6 +91,75 @@ describe("tool.release_readiness.list_state — stories not done", () => {
   });
 });
 
+describe("tool.release_readiness — hotfixes and moved dates", () => {
+  type Row = Listed["releases"][number] & {
+    fixes?: string;
+    fixedBy?: string;
+    firstPlannedDate: string;
+    timesMoved: number;
+  };
+  const rowOf = async (id: string) =>
+    (await list()).releases.find((r) => r.id === id) as unknown as Row;
+
+  it("marks the release a ship fixed, at ship or later, and refuses one it can't be", async () => {
+    useWorkspaceStore.setState({ releaseReadinesses: [] });
+    const v1 = await add("v1", on(-9));
+    const v2 = await add("v2", on(-5));
+    const shipIt = (id: string, shippedDate: string, fixes?: string) =>
+      run<{ shipped: boolean; reason?: string }>("ship_release", {
+        releaseId: id,
+        shippedDate,
+        ...(fixes ? { fixes } : {}),
+      });
+    expect(await shipIt(v2.id, on(-5), v1.id)).toMatchObject({
+      shipped: false,
+      reason: "fixes must be the id of a release that went out.",
+    });
+    expect(await shipIt(v1.id, on(-9), v1.id)).toMatchObject({
+      shipped: false,
+      reason: "A release can't be a fix for itself.",
+    });
+    await shipIt(v1.id, on(-4));
+    expect(await shipIt(v2.id, on(-5), v1.id)).toMatchObject({
+      shipped: false,
+      reason: "The release it fixes went out after it.",
+    });
+    expect(await shipIt(v2.id, on(-3), v1.id)).toMatchObject({ shipped: true });
+    expect(await rowOf(v2.id)).toMatchObject({ fixes: v1.id });
+    expect(await rowOf(v1.id)).toMatchObject({ fixedBy: v2.id });
+    expect((await list()).stats).toMatchObject({ shipped: 2, rolledBack: 0, fixed: 1 });
+
+    const update = (fixes: string) =>
+      run<{ updated: boolean }>("update_release", { releaseId: v2.id, fixes });
+    expect((await update("")).updated).toBe(true);
+    expect((await rowOf(v2.id)).fixes).toBeUndefined();
+    expect((await update(v1.id)).updated).toBe(true);
+    expect((await rowOf(v1.id)).fixedBy).toBe(v2.id);
+  });
+
+  it("keeps the first planned date when update_release moves it", async () => {
+    useWorkspaceStore.setState({
+      releaseReadinesses: [
+        {
+          id: RELEASE_DOC_ID,
+          releases: [{ id: "r1", name: "v1", plannedDate: on(2), status: "planning", gates: {} }],
+        },
+      ],
+    });
+    await run("update_release", { releaseId: "r1", plannedDate: on(9) });
+    expect(await rowOf("r1")).toMatchObject({
+      plannedDate: on(9),
+      firstPlannedDate: on(2),
+      timesMoved: 1,
+    });
+    // One it adds starts its log, and a change the same day is a correction.
+    const { id } = await add("v2", on(4));
+    await run("update_release", { releaseId: id, plannedDate: on(6) });
+    expect(await rowOf(id)).toMatchObject({ firstPlannedDate: on(6), timesMoved: 0 });
+    useWorkspaceStore.setState({ releaseReadinesses: [] });
+  });
+});
+
 describe("tool.release_readiness — registration", () => {
   it("read/write categories + write hardening", () => {
     expect(registry.get("tool.release_readiness.list_state")?.category).toBe("read");

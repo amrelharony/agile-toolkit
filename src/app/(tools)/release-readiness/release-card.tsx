@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import type { FeatureFlag, HandoffLink, Release } from "@/lib/stores/workspace-types";
 import type { GateResult } from "@/lib/releases/auto-gates";
+import { wentOut, type ShipEvent } from "@/lib/releases/model";
 import { RELEASE_DOC_ID } from "@/lib/releases/gates";
 import { PURPOSE_LABEL, STATUS_LABEL as FLAG_STATUS_LABEL } from "@/lib/flags/model";
 import { cn } from "@/lib/utils";
@@ -29,9 +30,9 @@ import {
   type ReleaseField,
   type ReleaseValues,
 } from "./form";
-import { ReleaseFields } from "./release-fields";
+import { ReleaseFields, type FixableRelease } from "./release-fields";
 import { RollbackDialog, ShipDialog } from "./ship-dialog";
-import { STATUS_LABEL, dayLabel, nameOf, plannedWhen, shipTiming } from "./text";
+import { STATUS_LABEL, dayLabel, movedText, nameOf, plannedWhen, shipTiming } from "./text";
 
 const STATUS_BADGE: Record<Release["status"], string> = {
   planning: "bg-warning/10 text-warning border-warning/30",
@@ -52,6 +53,10 @@ export interface ReleaseCardProps {
   unfinished: string | null;
   /** Flags in the Feature Flag Tracker that ship behind this release. */
   linkedFlags: readonly FeatureFlag[];
+  /** The other releases that went out: the ones this may have been a fix for. */
+  fixable: readonly FixableRelease[];
+  /** The later release that was an unplanned fix for this one. */
+  fixedBy?: ShipEvent["fixedBy"];
   today: string;
   /** The example is on screen: nothing is sent to another tool. */
   preview: boolean;
@@ -59,7 +64,7 @@ export interface ReleaseCardProps {
   retroLinks: readonly HandoffLink[];
   getRetroLinks: () => readonly HandoffLink[];
   onToggleGate: (r: Release, gateId: string, passed: boolean) => void;
-  onShip: (r: Release, day: string) => void;
+  onShip: (r: Release, day: string, fixes?: string) => void;
   onRollBack: (r: Release, day: string) => void;
   onReopen: (r: Release) => void;
   onSave: (r: Release, values: ReleaseValues) => void;
@@ -76,6 +81,8 @@ export function ReleaseCard({
   verdict,
   unfinished,
   linkedFlags,
+  fixable,
+  fixedBy,
   today,
   preview,
   retroLinks,
@@ -101,6 +108,12 @@ export function ReleaseCard({
   const open = results.filter((g) => !g.passed);
   const pct = results.length === 0 ? 0 : (passed / results.length) * 100;
   const planning = r.status === "planning";
+  const when = [planning ? plannedWhen(r.plannedDate, today) : null, movedText(r)]
+    .filter(Boolean)
+    .join("; ");
+  const fixes = r.fixes
+    ? (fixable.find((x) => x.id === r.fixes)?.label ?? "a release no longer listed")
+    : null;
 
   useEffect(() => {
     if (editing || !returnTo.current) return;
@@ -112,6 +125,7 @@ export function ReleaseCard({
     return (
       <ReleaseEditor
         release={r}
+        fixable={fixable}
         onSave={(values) => {
           onSave(r, values);
           returnTo.current = "edit";
@@ -169,7 +183,7 @@ export function ReleaseCard({
       <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-sub">
         <Meta term="Planned">
           {dayLabel(r.plannedDate, true)}
-          {planning && <span className="text-sub"> ({plannedWhen(r.plannedDate, today)})</span>}
+          {when && <span className="text-sub"> ({when})</span>}
         </Meta>
         {r.shippedDate && (
           <Meta term="Shipped">
@@ -180,6 +194,13 @@ export function ReleaseCard({
         {r.status === "rolled_back" && (
           <Meta term="Rolled back">
             {r.rolledBackAt ? dayLabel(r.rolledBackAt, true) : "Day not recorded"}
+          </Meta>
+        )}
+        {fixes && !planning && <Meta term="Unplanned fix for">{fixes}</Meta>}
+        {fixedBy && (
+          <Meta term="Needed a hotfix">
+            {nameOf(fixedBy)}
+            <span className="text-sub"> ({dayLabel(fixedBy.shippedDate, true)})</span>
           </Meta>
         )}
       </dl>
@@ -338,9 +359,10 @@ export function ReleaseCard({
         today={today}
         openGates={open}
         unfinished={unfinished}
-        onShip={(day) => {
+        fixable={fixable}
+        onShip={(day, fixed) => {
           returnTo.current = "action";
-          onShip(r, day);
+          onShip(r, day, fixed);
         }}
       />
       {r.status === "shipped" && (
@@ -449,10 +471,12 @@ function FrozenGate({ gate: g }: { gate: GateResult }) {
 /** Edit in place: the add form's fields with this release's values. Enter saves, Escape cancels. */
 function ReleaseEditor({
   release,
+  fixable,
   onSave,
   onCancel,
 }: {
   release: Release;
+  fixable: readonly FixableRelease[];
   onSave: (values: ReleaseValues) => void;
   onCancel: () => void;
 }) {
@@ -469,7 +493,12 @@ function ReleaseEditor({
   return (
     <div className="rounded-lg border border-accent/40 bg-card p-3 sm:p-4">
       <ItemForm form={form} submitLabel="Save" onCancel={onCancel}>
-        <ReleaseFields form={form} label={`Edit ${nameOf(release)}`} />
+        <ReleaseFields
+          form={form}
+          label={`Edit ${nameOf(release)}`}
+          fixable={wentOut(release) ? fixable : []}
+          shippedOn={release.shippedDate?.slice(0, 10)}
+        />
       </ItemForm>
     </div>
   );

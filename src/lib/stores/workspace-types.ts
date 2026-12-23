@@ -1454,8 +1454,21 @@ export interface ReleaseGateDef {
 }
 
 /** An earlier ship of a release that was reopened, kept so the stats still count it. */
+/** A day a release was planned for, and the day that was set. */
+export interface ReleasePlan {
+  date: string;
+  /** Local "YYYY-MM-DD"; absent on the date a release had before plans were kept. */
+  on?: string;
+}
+
 export interface ReleaseShip {
   shippedDate: string;
+  /** The day it was planned for when it went out. */
+  plannedDate?: string;
+  /** Release.plans as it stood when it went out. */
+  plans?: ReleasePlan[];
+  /** The release it was an unplanned fix for (Release.fixes). */
+  fixes?: string;
   rolledBackAt?: string;
   /** The gates that applied, frozen at ship. */
   gateIds?: string[];
@@ -1482,6 +1495,13 @@ export interface Release {
   rolledBackAt?: string;
   /** Earlier ships, oldest first, kept when a shipped release is reopened. */
   previousShips?: ReleaseShip[];
+  /**
+   * The days it was planned for, first to last (lib/releases/plans). Absent:
+   * only `plannedDate` is known. Empty: reopened, so the next date is a new plan.
+   */
+  plans?: ReleasePlan[];
+  /** The earlier release this one is an unplanned fix for (a hotfix): that ship failed. */
+  fixes?: string;
   /** Stories it ships, for an exact DORA lead time. */
   storyIds?: string[];
   /** Its release notes, for customers or for the team (text at most TOOL_TEXT_MAX.releaseNotes). */

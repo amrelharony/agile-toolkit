@@ -4,7 +4,7 @@ import type { ReleaseStats } from "@/lib/releases/model";
 import { enoughData, MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { NO_VALUE, fmt } from "@/lib/charts/chart-text";
 import type { SkippedRow } from "./analysis";
-import { STATUS_LABEL, dayLabel, nameOf } from "./text";
+import { STATUS_LABEL, dayLabel, failedText, movedText, nameOf } from "./text";
 
 /** A table cell: one line, pipes escaped. */
 function md(v: unknown): string {
@@ -19,7 +19,12 @@ const orDash = (v: string | undefined) => md(v) || NO_VALUE;
 export interface ReleaseMarkdownInput {
   today: string;
   verdict: string;
-  releases: readonly { release: Release; results: readonly GateResult[] }[];
+  releases: readonly {
+    release: Release;
+    results: readonly GateResult[];
+    /** Its linked stories, "8 of 10 done" (storiesDoneText); null with none linked. */
+    stories?: string | null;
+  }[];
   stats: ReleaseStats;
   skipped: readonly SkippedRow[];
   gates: readonly ReleaseGateDef[];
@@ -44,6 +49,7 @@ export function toMarkdown(input: ReleaseMarkdownInput): string {
   const rate = quotable
     ? `${fmt(stats.pct ?? 0, 0)}% (${stats.onTime} of ${stats.shipped})`
     : notYet;
+  const failed = failedText(stats);
   const avgOpen = quotable && stats.avgGatesOpen !== null ? fmt(stats.avgGatesOpen) : notYet;
   // Days with their year: a release review thread outlives the year it started in.
   const day = (v: string | undefined) => dayLabel(v, true);
@@ -54,20 +60,24 @@ export function toMarkdown(input: ReleaseMarkdownInput): string {
     "",
     "## Stats",
     "",
-    `- Went out: ${stats.shipped}${stats.rolledBack > 0 ? ` (${stats.rolledBack} rolled back)` : ""}`,
+    `- Went out: ${stats.shipped}${failed ? ` (${failed})` : ""}`,
     `- On time: ${rate}`,
+    ...(quotable && stats.moved > 0
+      ? [`- On time by the first date planned: ${stats.onTimeFirst} of ${stats.shipped}`]
+      : []),
     `- Average gates open at ship: ${avgOpen}`,
     "",
     "## Releases",
     "",
-    "| Release | Status | Planned | Shipped | Rolled back | Gates passed | Open gates |",
-    "|---|---|---|---|---|---:|---|",
-    ...releases.map(({ release: r, results }) => {
+    "| Release | Status | Planned | Shipped | Rolled back | Stories | Gates passed | Open gates |",
+    "|---|---|---|---|---|---|---:|---|",
+    ...releases.map(({ release: r, results, stories }) => {
       const open = results.filter((g) => !g.passed).map((g) => g.label);
       const passed = results.length - open.length;
-      return `| ${md(nameOf(r))} | ${STATUS_LABEL[r.status]} | ${day(r.plannedDate)} | ${day(
+      const moved = movedText(r, true);
+      return `| ${md(nameOf(r))} | ${STATUS_LABEL[r.status]} | ${day(r.plannedDate)}${moved ? ` (${moved})` : ""} | ${day(
         r.shippedDate
-      )} | ${day(r.rolledBackAt)} | ${passed} / ${results.length} | ${orDash(open.join(", "))} |`;
+      )} | ${day(r.rolledBackAt)} | ${stories ?? NO_VALUE} | ${passed} / ${results.length} | ${orDash(open.join(", "))} |`;
     }),
   ];
 

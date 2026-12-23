@@ -25,8 +25,25 @@ vi.mock("@/lib/utils/toast", () => ({ toast: toastSpy }));
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
-vi.mock("@/components/shared/export-button", () => ({ ExportButton: () => null }));
+// What the page last gave its export menu and its AI prompts.
+const given = vi.hoisted(() => ({
+  markdown: "",
+  csv: null as { headers: string[]; rows: (string | number)[][] } | null,
+  prompts: [] as { prompt: string }[],
+}));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { prompt: string }[] } }) => {
+    given.prompts = config.prompts;
+    return null;
+  },
+}));
+vi.mock("@/components/shared/export-button", () => ({
+  ExportButton: ({ markdown, csvData }: { markdown: string; csvData: typeof given.csv }) => {
+    given.markdown = markdown;
+    given.csv = csvData;
+    return null;
+  },
+}));
 vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: () => {} }),
 }));
@@ -83,9 +100,7 @@ import {
   shipDateError,
   shipRelease,
   storedGates,
-  withShipPlans,
   withTeamGates,
-  type PlannedShip,
 } from "@/lib/releases/auto-gates";
 import { dayLabel } from "@/app/(tools)/release-readiness/text";
 import { BUILT_IN_GATES, DOD_GATE, RELEASE_DOC_ID, gatesOf, teamGates } from "@/lib/releases/gates";
@@ -412,7 +427,7 @@ describe("the release form", () => {
 
   it("takes a planned day in the past (a release logged late)", () => {
     expect(
-      validateRelease({ name: " v3 \n hotfix ", plannedDate: on(-40), description: "" })
+      validateRelease({ ...EMPTY_RELEASE, name: " v3 \n hotfix ", plannedDate: on(-40) })
     ).toEqual({
       ok: true,
       values: { name: "v3 hotfix", plannedDate: on(-40) },
@@ -421,10 +436,9 @@ describe("the release form", () => {
 
   it("leaves an unchanged release as it is, and clears an emptied description", () => {
     const r = release({ description: "Scope" });
-    expect(applyRelease(r, { name: "v1", plannedDate: r.plannedDate, description: "Scope" })).toBe(
-      r
-    );
-    const next = applyRelease(r, { name: "v1.1", plannedDate: r.plannedDate });
+    const same = { name: "v1", plannedDate: r.plannedDate, description: "Scope" };
+    expect(applyRelease(r, same, TODAY)).toBe(r);
+    const next = applyRelease(r, { name: "v1.1", plannedDate: r.plannedDate }, TODAY);
     expect(next).toMatchObject({ name: "v1.1", id: "r1" });
     expect(next.description).toBeUndefined();
   });
@@ -670,6 +684,177 @@ describe("the page", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Ship v1 anyway" }));
     expect(releases()[0].status).toBe("shipped");
     useWorkspaceStore.setState({ stories: [] });
+  });
+
+  it("counts the stories done in the exports and the prompt, where a go/no-go is decided", () => {
+    useWorkspaceStore.setState({
+      stories: Array.from({ length: 10 }, (_, i) => ({
+        id: `s${i}`,
+        title: `Story ${i}`,
+        status: i < 8 ? ("done" as const) : ("in_progress" as const),
+      })),
+    });
+    seed({
+      releases: [
+        release({
+          name: "v3.4",
+          gates: allPassed,
+          storyIds: Array.from({ length: 10 }, (_, i) => `s${i}`),
+        }),
+        release({ id: "r2", name: "v3.5" }),
+      ],
+    });
+    renderPage();
+    // Each showed "9 / 9" gates and nothing of the two stories in progress.
+    const row = given.markdown.split("\n").find((l) => l.startsWith("| v3.4 "));
+    expect(given.markdown).toContain("| Rolled back | Stories | Gates passed |");
+    expect(row).toContain("| 8 of 10 done | 9 / 9 |");
+    expect(given.markdown.split("\n").find((l) => l.startsWith("| v3.5 "))).toContain(
+      "| — | — | — | 0 / 9 |"
+    );
+    expect(given.prompts[0].prompt).toMatch(/\| v3\.4 \|.*\| 8 of 10 done \| 9 \/ 9 \|/);
+    const column = given.csv!.headers.indexOf("Stories");
+    expect(given.csv!.rows.map((r) => r[column])).toEqual(["8 of 10 done", ""]);
+    useWorkspaceStore.setState({ stories: [] });
+  });
+
+  it("asks at Ship whether it's an unplanned fix, and marks the release it fixed", () => {
+    seed({
+      releases: [
+        release({ id: "r2", name: "v1.1", plannedDate: TODAY, gates: allPassed }),
+        release({ status: "shipped", shippedDate: on(-3), plannedDate: on(-3), gates: allPassed }),
+      ],
+    });
+    renderPage();
+    const open = () => {
+      fireEvent.click(within(card("v1.1")).getByRole("button", { name: "Ship v1.1" }));
+      return within(screen.getByRole("dialog"));
+    };
+    const pick = (dialog: ReturnType<typeof open>) =>
+      dialog.getByRole("combobox", { name: "Unplanned fix for an earlier release?" });
+    let dialog = open();
+    expect(
+      within(pick(dialog))
+        .getAllByRole("option")
+        .map((o) => o.textContent)
+    ).toEqual(["No", `Yes, for v1 (${dayLabel(on(-3))})`]);
+    // A pick left behind by Cancel isn't there the next time.
+    fireEvent.change(pick(dialog), { target: { value: "r1" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    dialog = open();
+    expect(pick(dialog)).toHaveValue("");
+    fireEvent.change(pick(dialog), { target: { value: "r1" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Ship v1.1" }));
+
+    expect(releases().find((r) => r.id === "r2")).toMatchObject({ status: "shipped", fixes: "r1" });
+    expect(card("v1.1")).toHaveTextContent(`Unplanned fix for:v1 (${dayLabel(on(-3))})`);
+    expect(card("v1")).toHaveTextContent(/Needed a hotfix:v1\.1/);
+    expect(screen.getByText("incl. 1 needed a hotfix")).toBeInTheDocument();
+  });
+
+  it("offers only releases that were out on the day picked", () => {
+    seed({
+      releases: [
+        release({ id: "r2", name: "v4.9", plannedDate: TODAY, gates: allPassed }),
+        release({ id: "r5", name: "v5.0", status: "shipped", shippedDate: on(-3) }),
+        // Out on two days: a fix can be for the first of them.
+        release({
+          id: "r3",
+          name: "v3",
+          status: "shipped",
+          shippedDate: on(-2),
+          previousShips: [{ shippedDate: on(-20), plannedDate: on(-20), rolledBackAt: on(-19) }],
+        }),
+      ],
+    });
+    renderPage();
+    fireEvent.click(within(card("v4.9")).getByRole("button", { name: "Ship v4.9" }));
+    const dialog = within(screen.getByRole("dialog"));
+    const day = (value: string) =>
+      fireEvent.change(dialog.getByLabelText(/^Shipped on/), { target: { value } });
+    const field = () =>
+      dialog.queryByRole("combobox", { name: "Unplanned fix for an earlier release?" });
+    const offered = () =>
+      within(field()!)
+        .getAllByRole("option")
+        .map((o) => (o as HTMLOptionElement).value);
+    expect(offered()).toEqual(["", "r3", "r5"]);
+    fireEvent.change(field()!, { target: { value: "r5" } });
+    // Out before v5.0 was: it can't have been a fix for it (the agent refuses it too).
+    day(on(-10));
+    expect(offered()).toEqual(["", "r3"]);
+    expect(field()).toHaveValue("");
+    day(on(-30));
+    expect(field()).toBeNull();
+    day(on(-3));
+    expect(field()).toHaveValue("r5");
+    day(on(-10));
+    fireEvent.click(dialog.getByRole("button", { name: "Ship v4.9" }));
+    expect(releases().find((r) => r.id === "r2")).toMatchObject({ shippedDate: on(-10) });
+    expect(releases().find((r) => r.id === "r2")).not.toHaveProperty("fixes");
+
+    // One saved that way before isn't offered again, nor dropped unseen.
+    act(() =>
+      seed({
+        releases: [
+          release({ id: "r2", name: "v4.9", status: "shipped", shippedDate: on(-10), fixes: "r5" }),
+          release({ id: "r5", name: "v5.0", status: "shipped", shippedDate: on(-3) }),
+        ],
+      })
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Edit v4.9" }));
+    const edit = screen.getByRole("combobox", { name: "Unplanned fix for an earlier release?" });
+    expect(edit).toHaveValue("r5");
+    expect(within(edit).getAllByRole("option").at(-1)).toHaveTextContent(
+      `Yes, for v5.0 (${dayLabel(on(-3))}), which went out later`
+    );
+  });
+
+  it("marks one that already went out in its editor, and doesn't ask while it's planned", () => {
+    seed({
+      releases: [
+        release({ id: "r3", name: "v2", plannedDate: on(9) }),
+        release({ id: "r2", name: "v1.1", status: "shipped", shippedDate: on(-2) }),
+        release({ status: "shipped", shippedDate: on(-3), plannedDate: on(-3) }),
+      ],
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit v2" }));
+    const label = "Unplanned fix for an earlier release?";
+    expect(screen.queryByRole("combobox", { name: label })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit v1.1" }));
+    fireEvent.change(screen.getByRole("combobox", { name: label }), { target: { value: "r1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(releases().find((r) => r.id === "r2")?.fixes).toBe("r1");
+    fireEvent.click(screen.getByRole("button", { name: "Edit v1.1" }));
+    fireEvent.change(screen.getByRole("combobox", { name: label }), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(releases().find((r) => r.id === "r2")).not.toHaveProperty("fixes");
+  });
+
+  it("says when a planned date moved, and gives both on-time figures without a colour", () => {
+    const moved = (id: string) =>
+      release({
+        id,
+        name: id,
+        status: "shipped",
+        shippedDate: on(-1),
+        plannedDate: on(-1),
+        gates: allPassed,
+        plans: [
+          { date: on(-22), on: on(-50) },
+          { date: on(-1), on: on(-23) },
+        ],
+      });
+    seed({ releases: ["a", "b", "c"].map(moved) });
+    renderPage();
+    expect(screen.getByText("by the last date planned; 0 of 3 by the first")).toBeInTheDocument();
+    expect(screen.getByText("100%")).not.toHaveClass("text-success");
+    expect(card("a")).toHaveTextContent(`first ${dayLabel(on(-22))}, moved once`);
+    expect(
+      screen.getByText(/The date moved on all 3: by the first one planned, 0 of 3 were on time/)
+    ).toBeInTheDocument();
   });
 
   it("ships through a dated dialog listing the open gates, rejects a future day, and freezes the gates", () => {
@@ -958,16 +1143,14 @@ describe("each ship judged against the plan it went out against", () => {
     const reopened = reopenRelease(rollBackRelease(first, on(-15)));
     expect(reopened.previousShips?.[0]).toMatchObject({ plannedDate: on(-20) });
     // Re-planned for the next try, and shipped by the new plan.
-    const replanned = applyRelease(reopened, { name: "v1", plannedDate: on(-2) });
+    const replanned = applyRelease(reopened, { name: "v1", plannedDate: on(-2) }, on(-14));
     const second = shipRelease(replanned, undefined, {}, on(-3));
     const d: ReleaseReadiness = { id: RELEASE_DOC_ID, releases: [second] };
-    expect(releaseStats(withShipPlans(d))).toMatchObject({ shipped: 2, onTime: 1, rolledBack: 1 });
-    expect(shipEvents(withShipPlans(d)).map((e) => e.plannedDate)).toEqual([on(-20), on(-2)]);
-    // lib/releases/model alone reads both ships against today's plan.
-    expect(releaseStats(d).onTime).toBe(2);
+    expect(releaseStats(d)).toMatchObject({ shipped: 2, onTime: 1, rolledBack: 1, moved: 0 });
+    expect(shipEvents(d).map((e) => e.plannedDate)).toEqual([on(-20), on(-2)]);
   });
 
-  it("leaves a document with nothing re-planned as it is, and reads an old kept ship by the current plan", () => {
+  it("reads a ship kept before plans were by the current plan", () => {
     const d: ReleaseReadiness = {
       id: RELEASE_DOC_ID,
       releases: [
@@ -977,15 +1160,7 @@ describe("each ship judged against the plan it went out against", () => {
         }),
       ],
     };
-    expect(withShipPlans(d)).toBe(d);
-    expect(withShipPlans(undefined)).toBeUndefined();
-    const kept: PlannedShip = { shippedDate: on(-12), plannedDate: on(-10), gates: {} };
-    const same: ReleaseReadiness = {
-      ...d,
-      releases: [{ ...d.releases[0], previousShips: [kept] }],
-    };
-    expect(withShipPlans(same)).toBe(same);
-    expect(releaseStats(withShipPlans(d))).toMatchObject({ shipped: 1, onTime: 1 });
+    expect(releaseStats(d)).toMatchObject({ shipped: 1, onTime: 1 });
   });
 
   it("gives the agent the same on-time count as the page", async () => {
@@ -1010,7 +1185,7 @@ describe("each ship judged against the plan it went out against", () => {
       releases: { id: string; previousShips: { plannedDate: string }[] }[];
     }>("list_state", {});
     expect(state.stats).toMatchObject({ shipped: 3, onTime: 2 });
-    expect(state.stats.onTime).toBe(releaseStats(withShipPlans(d)).onTime);
+    expect(state.stats.onTime).toBe(releaseStats(d).onTime);
     expect(state.releases.find((r) => r.id === "r1")?.previousShips[0].plannedDate).toBe(on(-20));
   });
 });
