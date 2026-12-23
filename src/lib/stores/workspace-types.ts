@@ -615,6 +615,8 @@ export interface LLMEval {
   metricBreakdown?: Record<string, number>;
   recordedAt: ISODateString;
   notes?: string;
+  /** Answers graded one after another in Live Eval Run, not a run of the whole dataset. */
+  gradedByHand?: boolean;
 }
 
 export interface PromptVersion {

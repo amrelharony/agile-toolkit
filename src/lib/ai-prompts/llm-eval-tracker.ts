@@ -9,6 +9,7 @@ import {
 } from "../analytics/eval-regression";
 import { compareEntries, comparisonText, evalEntries } from "../evals/compare";
 import { buildWorkspaceContext } from "./cross-tool-context";
+import { comparableRuns, leftOutText } from "../evals/runs";
 
 interface Data {
   evals: LLMEval[];
@@ -22,6 +23,10 @@ export function generateLLMEvalPrompts(
   if (data.evals.length === 0) return [];
 
   const context = workspace ? buildWorkspaceContext(workspace) : "";
+  // The dataset's name is user text, so it is sanitized as in the table.
+  const leftOutNote = leftOutText(comparableRuns(data.evals).leftOut, (name) =>
+    sanitizePromptCell(name, 80)
+  );
 
   const recent = [...data.evals]
     .sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime())
@@ -87,6 +92,7 @@ export function generateLLMEvalPrompts(
         (data.regressions.length > 0
           ? `## Detected Regressions\n\n${SERIES_BOUNDARY_NOTE}\n\n${regressionLines}\n\n`
           : `## Detected Regressions\n\n_No statistically significant regressions in the current window._\n\n`) +
+        (leftOutNote ? `${leftOutNote}\n` : "") +
         context +
         `\n## Questions\n\n` +
         `1. For each regression, what is the most likely root cause (model upgrade, prompt change, dataset shift, infra change)?\n` +

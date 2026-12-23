@@ -1355,6 +1355,7 @@ const LLMEvalSchema = z.object({
   metricBreakdown: z.record(z.string(), z.number()).optional(),
   recordedAt: z.string(),
   notes: z.string().optional(),
+  gradedByHand: z.boolean().optional(),
 }) as unknown as z.ZodType<LLMEval>;
 
 const PromptVersionSchema = z.object({

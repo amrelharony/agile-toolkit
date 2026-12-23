@@ -40,6 +40,7 @@ export const GUIDES: ToolGuide[] = [
       "Before you ship a new version, read Compare versions: it says whether the gap is real or too close to call, and about how many cases would settle it.",
     ],
     tips: [
+      "Answers graded in a row in Live Eval Run are saved as one run, with their number. Beside full runs, a few of them count for little and stay out of the regression check.",
       "Keep each dataset fixed. If you change the test cases, give it a new name, or the trend means nothing.",
       "Regressions are grouped by prompt version and dataset, not by model, so log a new prompt version when you switch models.",
       "Write down what counts as better before the run. Try enough versions and one looks better by luck.",

@@ -117,11 +117,12 @@ describe("tool.llm_eval_tracker — registration", () => {
   });
 });
 
+type Bucket = { count: number; avgScore: number; cases: number | null; fullRuns: number };
 type ListStateResult = {
   total: number;
-  byModel: Record<string, { count: number; latestScore: number; avgScore: number }>;
-  byDataset: Record<string, { count: number; avgScore: number }>;
-  byPromptVersion: Record<string, { count: number; avgScore: number }>;
+  byModel: Record<string, Bucket & { latestScore: number }>;
+  byDataset: Record<string, Bucket>;
+  byPromptVersion: Record<string, Bucket>;
   items: LLMEval[];
 };
 
@@ -175,11 +176,15 @@ describe("tool.llm_eval_tracker.list_state — grouped summary", () => {
       count: 2,
       latestScore: 0.9,
       avgScore: 0.8,
+      cases: null, // no run says how many
+      fullRuns: 2,
     });
     expect(result.byModel["claude-opus-4-7"]).toEqual({
       count: 1,
       latestScore: 0.85,
       avgScore: 0.85,
+      cases: null,
+      fullRuns: 1,
     });
   });
 
@@ -197,10 +202,14 @@ describe("tool.llm_eval_tracker.list_state — grouped summary", () => {
     expect(result.byDataset["faithfulness-v2"]).toEqual({
       count: 2,
       avgScore: 0.7, // (0.8 + 0.6) / 2
+      cases: null,
+      fullRuns: 2,
     });
     expect(result.byDataset["mmlu"]).toEqual({
       count: 1,
       avgScore: 0.9,
+      cases: null,
+      fullRuns: 1,
     });
   });
 
@@ -218,10 +227,14 @@ describe("tool.llm_eval_tracker.list_state — grouped summary", () => {
     expect(result.byPromptVersion["greet@1.0.0"]).toEqual({
       count: 2,
       avgScore: 0.75,
+      cases: null,
+      fullRuns: 2,
     });
     expect(result.byPromptVersion["(unversioned)"]).toEqual({
       count: 1,
       avgScore: 0.6,
+      cases: null,
+      fullRuns: 1,
     });
   });
 
