@@ -10,7 +10,12 @@
  * on paper, and `revealAllocation` from 3 slips. Results are each person's
  * points and share in name order, never ranked (the Kudos decision of
  * 2026-11-07 removed per-person counts). An optional pool is split by the
- * points with largest remainders, in cents, so the parts add up exactly.
+ * shares with largest remainders, in cents, so the parts add up exactly.
+ *
+ * A slip leaves its writer out, so somebody who hands none in could be named
+ * on one slip more than the rest and would get a bigger share for it. With
+ * fewer slips than people the page asks who handed one in, and a share is
+ * then a person's points per slip that could name them.
  *
  * Pure and server-safe: no store, no React.
  */
@@ -145,8 +150,10 @@ export function meritSlipLine(round: Pick<MeritRound, "budget" | "unit">): strin
 export interface MeritResult {
   name: string;
   points: number;
-  /** Of every slip's points, 0 to 1. */
+  /** Of everyone's points, 0 to 1: the points per slip that could name the person. */
   share: number;
+  /** The share as a whole number, to split a pool by. Left out: the points themselves. */
+  weight?: number;
 }
 
 /** Names in alphabetical order, ignoring case and accents; never by points. */
@@ -154,20 +161,73 @@ const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, "en", { sensitivity: "base" });
 
 /**
- * Each person's points and share, in name order, from MERIT_MIN_SLIPS slips;
- * null under that. Backers and bands are never read.
+ * Who handed in a slip, for each of the round's people: everyone when there
+ * are as many slips as people or more; with fewer, the ones ticked, once
+ * their number is the number of slips. Null until then: it isn't known.
  */
-export function meritResults(round: MeritRound, tally: AllocationTally): MeritResult[] | null {
+export function meritWriters(
+  round: MeritRound,
+  slips: number,
+  ticked: readonly string[]
+): boolean[] | null {
+  if (slips >= round.recipients.length) return round.recipients.map(() => true);
+  const wrote = round.recipients.map((name) => ticked.includes(name));
+  return wrote.filter(Boolean).length === slips ? wrote : null;
+}
+
+/**
+ * Each person's points and share, in name order, from MERIT_MIN_SLIPS slips;
+ * null under that. `ticked` is who handed in a slip; while it isn't known
+ * (`meritWriters`) the shares are of the points alone. Backers and bands are
+ * never read.
+ */
+export function meritResults(
+  round: MeritRound,
+  tally: AllocationTally,
+  ticked: readonly string[] = []
+): MeritResult[] | null {
   const revealed = revealAllocation(tally, MERIT_MIN_SLIPS);
   if (!revealed || revealed.length !== round.recipients.length) return null;
-  const all = revealed.reduce((sum, r) => sum + r.total, 0);
+  const slips = tally.ballots;
+  const wrote = meritWriters(round, slips, ticked);
+  // A writer could be named on every slip but their own, anybody else on all
+  // of them. Both are multiplied by slips × (slips - 1), so they stay whole.
+  const weights = revealed.map((r, i) => r.total * (wrote && !wrote[i] ? slips - 1 : slips));
+  const all = weights.reduce((a, b) => a + b, 0);
   return round.recipients
     .map((name, i) => ({
       name,
       points: revealed[i].total,
-      share: all > 0 ? revealed[i].total / all : 0,
+      share: all > 0 ? weights[i] / all : 0,
+      weight: weights[i],
     }))
     .sort(byName);
+}
+
+/**
+ * What fewer slips than people means for the shares, or null when everyone
+ * handed one in. Before the page knows who did, it says whose share reads
+ * high; after, how the shares allow for it.
+ */
+export function meritSlipNote(
+  round: MeritRound,
+  slips: number,
+  ticked: readonly string[]
+): string | null {
+  const people = round.recipients.length;
+  if (slips >= people) return null;
+  return meritWriters(round, slips, ticked)
+    ? `${slips} of ${people} people handed in a slip. Each share goes by the points per slip that could name the person: ${slips - 1} slips for someone who wrote one, ${slips} for someone who didn't.`
+    : `${slips} slips for ${people} people. The share of anyone who didn't hand one in reads high: all ${slips} slips could name them, and only ${slips - 1} could name anybody else.`;
+}
+
+/** Under the ticks: how many are left to tick, or that the shares allow for it now. */
+export function meritTickLine(slips: number, ticked: number): string {
+  if (ticked === 0) return `Tick the ${slips} who did, and the shares and the pool allow for it.`;
+  if (ticked < slips) return `${ticked} ticked, ${slips - ticked} more to tick.`;
+  if (ticked > slips)
+    return `${ticked} ticked, but there were ${slips} slips: untick ${ticked - slips}.`;
+  return `${ticked} ticked. The shares and the pool now allow for it.`;
 }
 
 /** A share as a whole percentage: "23%". */
@@ -191,10 +251,11 @@ export function poolCents(text: string): number | null {
 }
 
 /**
- * A pool split by the points, in cents, with largest remainders: each part
- * is its exact share rounded down, and the cents left over go one each to
- * the largest remainders (a tie to the earlier person), so the parts add
- * up to the pool exactly. With no points at all, every part is 0.
+ * A pool split by the points (or the shares' weights), in cents, with
+ * largest remainders: each part is its exact share rounded down, and the
+ * cents left over go one each to the largest remainders (a tie to the
+ * earlier person), so the parts add up to the pool exactly. With no points
+ * at all, every part is 0.
  */
 export function poolSplit(points: readonly number[], cents: number): number[] {
   const total = points.reduce((a, b) => a + Math.max(0, b), 0);
@@ -227,16 +288,37 @@ export function centsText(cents: number): string {
 export const slipsText = (n: number) => `${n} ${n === 1 ? "slip" : "slips"}`;
 
 /**
+ * The pool's parts, in the results' order, in cents; null with no pool, or
+ * while fewer slips than people came in and who wrote them isn't known.
+ */
+export function meritPool(
+  round: MeritRound,
+  results: readonly MeritResult[],
+  slips: number,
+  pool: number | null,
+  ticked: readonly string[]
+): number[] | null {
+  if (pool === null || pool <= 0 || !meritWriters(round, slips, ticked)) return null;
+  return poolSplit(
+    results.map((r) => r.weight ?? r.points),
+    pool
+  );
+}
+
+/**
  * The totals as Markdown: "Person | Points | Share" in name order, the slip
- * count, the pool split when there is one, and the practice's credit
- * (`credit`: one line, from the page).
+ * count and what a missing slip means, the pool split when there is one, and
+ * the practice's credit (`credit`: one line, from the page). `ticked`, who
+ * handed in a slip, is never written out, and once the shares allow for it
+ * nor are the points: 75 at 20% beside 85 at 17% would show it.
  */
 export function meritMarkdown(
   round: MeritRound,
   results: readonly MeritResult[],
   slips: number,
   pool: number | null,
-  credit: string
+  credit: string,
+  ticked: readonly string[] = []
 ): string {
   const cell = (v: string) => oneLine(v).replace(/\|/g, "\\|");
   // The practice's name as credit.ts holds it, so a fallback rename (Decision D4) reaches it.
@@ -246,22 +328,36 @@ export function meritMarkdown(
     `${meritSlipLine(round)} ${slipsText(slips)} counted.`,
     "",
   ];
-  const split =
-    pool !== null && pool > 0
-      ? poolSplit(
-          results.map((r) => r.points),
-          pool
-        )
-      : null;
+  const note = meritSlipNote(round, slips, ticked);
+  const noPoints = note !== null && meritWriters(round, slips, ticked) !== null;
+  if (note) {
+    const why = " The points are left out here: beside these shares they would show who didn't.";
+    lines.push(noPoints ? note + why : note, "");
+  }
+  const split = meritPool(round, results, slips, pool, ticked);
+  const shown = (name: string, points: string, share: string, part: string) => [
+    name,
+    ...(noPoints ? [] : [points]),
+    share,
+    ...(split ? [part] : []),
+  ];
   lines.push(
-    split ? "| Person | Points | Share | Of the pool |" : "| Person | Points | Share |",
-    split ? "|---|---:|---:|---:|" : "|---|---:|---:|"
+    `| ${shown("Person", "Points", "Share", "Of the pool").join(" | ")} |`,
+    `|${shown("---", "---:", "---:", "---:").join("|")}|`
   );
   results.forEach((r, i) => {
-    const row = `| ${cell(r.name)} | ${cell(allocationAmount(r.points, round.unit))} | ${shareText(r.share)} |`;
-    lines.push(split ? `${row} ${centsText(split[i])} |` : row);
+    const points = cell(allocationAmount(r.points, round.unit));
+    const part = split ? centsText(split[i]) : "";
+    lines.push(`| ${shown(cell(r.name), points, shareText(r.share), part).join(" | ")} |`);
   });
-  if (split && pool !== null) lines.push("", `Pool: ${centsText(pool)}, split by the points.`);
+  if (pool !== null && pool > 0) {
+    lines.push(
+      "",
+      split
+        ? `Pool: ${centsText(pool)}, split by the ${note ? "shares" : "points"}.`
+        : `Pool: ${centsText(pool)}, not split: who handed in a slip wasn't ticked.`
+    );
+  }
   lines.push("", credit, "");
   return lines.join("\n");
 }

@@ -20,9 +20,13 @@ export const AREAS_AI_LINE =
 export const BEHAVIOURS_AI_LINE =
   "Ask Amr sends the values you agreed, their meanings, this set's note and the lines it already has, and suggests what each value looks like at work. Nothing is added until you accept it.";
 
+/** Under the ticks for who handed in a Merit Money slip, asked when fewer came in than people. */
+export const MERIT_WRITERS_NOTE =
+  "Only who handed one in, never what they gave. It's never saved, and the export leaves the points out: beside the shares they would show it.";
+
 /** Under Merit Money's pool. */
 export const MERIT_POOL_NOTE =
-  "This splits a number by the points, for example a bonus pool. Whether it means money is your team's call; the toolkit pays no one.";
+  "This splits a number by the shares, for example a bonus pool. Whether it means money is your team's call; the toolkit pays no one.";
 
 /** Above Merit Money's boxes. */
 export const MERIT_SLIPS_NOTE =
