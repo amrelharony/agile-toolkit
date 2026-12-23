@@ -724,15 +724,33 @@ describe("verdict", () => {
   it("compares the newest sprint with the one before", () => {
     const scores = scoresBySprint(SPRINTS, { stories: [] });
     const rows = buildRows(["s2", "s3"], SPRINTS, scores);
-    // Velocity 9.7 → 10 and Predictability 8.8 → 9.1: a tie goes to the first.
+    // Velocity 9.7 → 10 and Predictability 8.8 → 9.1: no two sprints score alike.
     expect(compareVerdict(rows)).toBe(
-      "Against Sprint 2, Sprint 3 improved most on Velocity (+0.3)."
+      "Sprint 3 scored about the same as Sprint 2: nothing moved by 2 points or more."
     );
     expect(weakestDimension(rows)).toEqual({
       sprint: "Sprint 3",
       dim: "Predictability",
       value: 9.1,
     });
+    // A tie goes to the first; a drop is named beside a rise.
+    const row = (name: string, velocity: number, predictability: number) => ({
+      name,
+      scores: {
+        ...rows[0].scores,
+        Velocity: { ...rows[0].scores.Velocity, value: velocity },
+        Predictability: { ...rows[0].scores.Predictability, value: predictability },
+      },
+    });
+    expect(compareVerdict([row("A", 5, 5), row("B", 7, 7)])).toBe(
+      "Against A, B improved most on Velocity (+2)."
+    );
+    expect(compareVerdict([row("A", 5, 9), row("B", 8.1, 4)])).toBe(
+      "Against A, B improved most on Velocity (+3.1) and slipped most on Predictability (−5)."
+    );
+    expect(compareVerdict([row("A", 5, 5), row("B", 5, 5)])).toBe(
+      "B scored the same as A on every shared dimension."
+    );
     expect(compareVerdict([])).toBe("Pin a sprint to compare it.");
     const none = scoresBySprint([sprint(4, { status: "planned", pointsCompleted: undefined })], {
       stories: [],

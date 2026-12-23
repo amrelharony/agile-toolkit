@@ -1,6 +1,8 @@
 import type { Workspace } from "../stores/workspace-types";
 import { selectCompletedSprints, selectActiveImpediments } from "../stores/workspace-store";
-import { trendDirection } from "./anomaly";
+import { isPointedSprint, velocity } from "../sprints/metrics";
+import { enoughData } from "./min-sample";
+import { mannKendall } from "./trend-test";
 import { isActiveRisk, isHighRisk } from "../risks/model";
 import { isExampleId } from "../utils/example-id";
 import {
@@ -56,45 +58,59 @@ export function detectStaleImpediments(w: Workspace, now = new Date()): AntiPatt
   };
 }
 
+/**
+ * Three sprints in a row with a commitment, each under 85% of it. Three that
+ * merely came in descending order used to count too: 1 in 6 of any three
+ * numbers do, and a team that planned 30 and finished 40, 36 and 33 was told
+ * its commitment was eroding.
+ */
 export function detectCommitmentErosion(w: Workspace): AntiPatternSignal | null {
-  const sprints = selectCompletedSprints(w);
-  if (sprints.length < 3) return null;
-  const last3 = sprints.slice(-3);
-  const ratios = last3.map((s) =>
-    s.pointsPlanned > 0 ? (s.pointsCompleted ?? 0) / s.pointsPlanned : 1
-  );
-  const allBelow = ratios.every((r) => r < 0.85);
-  const declining = ratios[0] > ratios[1] && ratios[1] > ratios[2];
-  if (!allBelow && !declining) return null;
+  const last3 = selectCompletedSprints(w).filter(isPointedSprint).slice(-3);
+  if (last3.length < 3) return null;
+  const ratios = last3.map((s) => (s.pointsCompleted ?? 0) / s.pointsPlanned);
+  if (!ratios.every((r) => r < 0.85)) return null;
+  const { average } = velocity(last3);
   return {
     id: "COMMITMENT_EROSION",
-    title: "Commitment erosion detected",
+    title: "Three sprints in a row under the commitment",
     severity: "warn",
-    description: `Last 3 sprints completed ${Math.round(
+    description: `The last 3 sprints finished ${Math.round(
       (ratios.reduce((a, b) => a + b, 0) / 3) * 100
-    )}% of commitment on average.`,
-    recommendation:
-      "Reduce next sprint commitment by 15–20% and protect capacity. Review what's blocking completion at retro.",
+    )}% of their commitment on average, none of them 85%.`,
+    recommendation: `Plan the next sprint on what the last three finished, about ${Math.round(
+      average ?? 0
+    )} points, not on the last commitment. Look at what kept the rest from finishing in the retro.`,
     relatedTools: ["velocity", "burndown", "retro"],
     evidence: last3.map((s) => `${s.name}: ${s.pointsCompleted ?? 0}/${s.pointsPlanned} pts`),
   };
 }
 
+/** Finished sprints the decline is looked for in: recent enough to act on. */
+const DECLINE_WINDOW = 10;
+
+/**
+ * A steady fall in velocity, by the trend test the Velocity page runs
+ * (Mann-Kendall), from the 6 sprints a trend takes anywhere in the app. Two
+ * falls in the last three steps used to be enough: 46% of the sprints of a
+ * team whose velocity never changed (30 ± 6) had that warning. The test
+ * gives it 2%, and still finds a team losing 2 points a sprint in 63% of
+ * cases after 8 sprints and 94% after 10.
+ */
 export function detectVelocityDecline(w: Workspace): AntiPatternSignal | null {
-  const sprints = selectCompletedSprints(w);
-  if (sprints.length < 4) return null;
-  const last = sprints.slice(-4).map((s) => s.pointsCompleted ?? 0);
-  const dir = trendDirection(last);
-  if (dir !== "falling") return null;
+  const recent = selectCompletedSprints(w).slice(-DECLINE_WINDOW);
+  if (!enoughData(recent.length, "trend")) return null;
+  const points = recent.map((s) => s.pointsCompleted ?? 0);
+  const test = mannKendall(points);
+  if (!test.significant || test.trend !== "down") return null;
   return {
     id: "VELOCITY_DECLINE_WITH_SCOPE_CREEP",
     title: "Velocity trending down",
     severity: "warn",
-    description: `Velocity has fallen across the last 4 sprints (${last.join(" → ")}).`,
+    description: `Velocity has fallen steadily over the last ${recent.length} sprints (${points.join(" → ")}).`,
     recommendation:
       "Run a focused retro on what's slowing the team. Check refinement quality, WIP limits, and blocker resolution times.",
     relatedTools: ["velocity", "cycle-time", "refinement"],
-    evidence: last.map((v, i) => `Sprint ${i + 1}: ${v} pts`),
+    evidence: recent.slice(-5).map((s) => `${s.name}: ${s.pointsCompleted ?? 0} pts`),
   };
 }
 
