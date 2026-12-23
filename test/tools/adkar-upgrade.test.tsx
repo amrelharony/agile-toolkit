@@ -68,7 +68,14 @@ vi.mock("@/lib/history/use-history-logger", () => ({
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
   ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
-vi.mock("@/components/shared/ai-prompt-generator", () => ({ AiPromptGenerator: () => null }));
+// What the page hands the AI prompts, to check them against its cards.
+const promptData = vi.hoisted(() => ({ last: [] as { id: string; prompt: string }[] }));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: ({ config }: { config: { prompts: { id: string; prompt: string }[] } }) => {
+    promptData.last = config.prompts;
+    return null;
+  },
+}));
 vi.mock("@/components/shared/export-button", () => ({
   ExportButton: ({ markdown }: { markdown?: string }) => (
     <pre data-testid="export-markdown">{markdown}</pre>
@@ -660,6 +667,19 @@ describe("the page", () => {
     expect(stored()?.initiatives[0].groups).toEqual([]);
     undoLast();
     expect(stored()?.initiatives[0].groups?.map((x) => x.name)).toEqual(["Support"]);
+  });
+
+  it("copies the page's barrier and its sentence into the prompts", () => {
+    seed([initiative({ groups: [group("g1", "Support", { awareness: 4, desire: 2 })] })]);
+    renderPage();
+    expect(screen.getByText("Barrier: Desire (2/5)")).toBeInTheDocument();
+    const sentence =
+      "1 of 1 initiative is held up: Trunk-based development at Desire (Support scored 2).";
+    const said = new RegExp(sentence.replace(/[().]/g, "\\$&"));
+    expect(screen.getByText(said, { selector: "p" })).toBeInTheDocument();
+    expect(promptData.last.map((p) => p.id)).toEqual(["adkar-stuck", "adkar-reinforcement"]);
+    for (const { prompt } of promptData.last) expect(prompt).toContain("Barrier: Desire (2/5)");
+    expect(promptData.last[0].prompt).toContain(sentence);
   });
 
   it("edits in place, the start date moving the first stage's day", () => {

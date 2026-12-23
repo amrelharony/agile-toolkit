@@ -103,6 +103,8 @@ export function generateOnboardingTrackerPrompts(
       ? `, and ${stats.upcoming} ${stats.upcoming === 1 ? "joiner who hasn't" : "joiners who haven't"} started yet`
       : "");
 
+  const buddies = onboardees.filter((p) => p.buddy?.trim()).length;
+
   return [
     {
       id: "onboarding-bottleneck",
@@ -122,7 +124,7 @@ export function generateOnboardingTrackerPrompts(
       prompt:
         buildPreamble(
           "Onboarding Speed Tracker",
-          "Mentorship is the highest-leverage variable in time-to-productivity."
+          `${people}. ${buddies} of ${onboardees.length} ${buddies === 1 ? "has" : "have"} a buddy. Time to productivity: ${markStatText(stats.productive)}.`
         ) +
         `## People\n\n${personTable}${wsContext}\n\n## Questions\n\n1. Which onboardees would benefit most from a dedicated mentor right now?\n2. What pairing patterns (PR review buddies, shadow rotations, codebase tours) fit each person's stage?\n3. Suggest a 4-week mentorship cadence and the specific milestones it should support.`,
     },

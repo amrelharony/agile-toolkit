@@ -105,6 +105,17 @@ describe("generateOnboardingTrackerPrompts", () => {
     expect(bottleneck.prompt).not.toContain("Eve is on track");
   });
 
+  it("opens the mentorship prompt with the team's own numbers, not a claim about mentoring", () => {
+    const [, mentorship] = generateOnboardingTrackerPrompts({
+      onboardees: [{ ...ANA, buddy: "Ben" }, BEN],
+      today: TODAY,
+    });
+    expect(mentorship.prompt).toContain(
+      "2 active onboardees. 1 of 2 has a buddy. Time to productivity: no one yet; 2 are still waiting"
+    );
+    expect(mentorship.prompt).not.toMatch(/highest-leverage/);
+  });
+
   it("has no prompts without a joiner", () => {
     expect(generateOnboardingTrackerPrompts({ onboardees: [], today: TODAY })).toEqual([]);
   });
