@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ComponentProps } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { Cpu, Plus, Trash2, Beaker, Sparkles } from "lucide-react";
@@ -23,12 +23,28 @@ import type { ModelEntry, Workspace } from "@/lib/stores/workspace-types";
 import { generateModelComparisonPrompts } from "@/lib/ai-prompts/model-comparison";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { MODEL_COMPARISON_ACTIONS } from "@/lib/history/event-actions";
-import { emitSignal } from "@/lib/signals/signal-bus";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
 import { PROVIDER_META, findModel } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
 import { undoable } from "@/lib/utils/undoable";
+import { toast } from "@/lib/utils/toast";
+import { focusFirstInvalid, hasErrors, parseNumber } from "@/lib/utils/form";
+import {
+  MODEL_METRIC_FIELDS,
+  MODEL_METRIC_LABELS,
+  modelMetricProblems,
+  modelRowProblems,
+  type ModelMetricField,
+  type ModelMetricProblems,
+} from "@/lib/metrics/model-entry";
+import {
+  changedSince,
+  replacementRow,
+  rowToReplace,
+  undoReplacementRow,
+  type ModelFormFields,
+} from "./replace";
 
 // Lazy-load the run panel so the OpenAI/Anthropic/Gemini/GLM adapter chunks
 // stay out of the eager bundle for users who never touch Live Compare.
@@ -40,6 +56,55 @@ const AiRunPanel = dynamic(() => import("@/components/shared/ai-run-panel"), {
 });
 
 const STATUSES: ModelEntry["status"][] = ["production", "evaluation", "experimental", "deprecated"];
+
+/**
+ * A measurement field of Add model: a number input with its message under it.
+ * `onUnreadable` hears, on every input event, whether the browser can't read
+ * the text as a number (validity.badInput: "1e", "--3", "0.8.9"). The field
+ * then shows the text while its value is "", which would otherwise pass for
+ * a blank "not measured"; React's onChange may not even fire, as the value
+ * stays "". Only badInput counts, not :invalid, which a valid 12.7 in a field
+ * without a step would also match (stepMismatch).
+ */
+function MetricInput({
+  error,
+  onUnreadable,
+  ...props
+}: ComponentProps<typeof Input> & {
+  error?: string;
+  onUnreadable: (unreadable: boolean) => void;
+}) {
+  const errorId = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <Input
+        type="number"
+        min="0"
+        {...props}
+        onInput={(e) => onUnreadable(e.currentTarget.validity.badInput)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+      />
+      {error && (
+        <p id={errorId} className="text-xs text-danger" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "Not ranked: check input cost and eval score." for a row whose values
+ * break a rule; a p95 below its p50 reads "check p50 and p95".
+ */
+function notRankedNote(problems: ModelMetricProblems): string | null {
+  const labels = MODEL_METRIC_FIELDS.filter((f) => problems[f]).map((f) => MODEL_METRIC_LABELS[f]);
+  if (labels.length === 0) return null;
+  const list =
+    labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
+  return `Not ranked: check ${list}.`;
+}
 
 export function ModelComparisonClient() {
   const list = useWorkspaceStore((s) => s.models ?? []);
@@ -57,6 +122,29 @@ export function ModelComparisonClient() {
   const [latencyP95, setLatencyP95] = useState("");
   const [evalScore, setEvalScore] = useState("");
   const [status, setStatus] = useState<ModelEntry["status"]>("evaluation");
+  // Failed Add attempts: from the first one, each measurement shows why it
+  // can't be saved, and the messages follow the typing.
+  const [attempt, setAttempt] = useState(0);
+  const addFormRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (attempt > 0) focusFirstInvalid(addFormRef.current);
+  }, [attempt]);
+  // Fields holding text the browser can't read as a number (see MetricInput).
+  const [unreadable, setUnreadable] = useState<Partial<Record<ModelMetricField, boolean>>>({});
+  const trackUnreadable = (f: ModelMetricField) => (bad: boolean) =>
+    setUnreadable((u) => (Boolean(u[f]) === bad ? u : { ...u, [f]: bad }));
+  // A blank field is "not measured"; text that isn't a number, including
+  // text the browser can't read (its value is ""), is NaN, an error.
+  const read = (f: ModelMetricField, raw: string) => (unreadable[f] ? NaN : parseNumber(raw));
+  const metrics = {
+    inputCostPer1k: read("inputCostPer1k", inputCost),
+    outputCostPer1k: read("outputCostPer1k", outputCost),
+    contextWindow: read("contextWindow", contextWin),
+    latencyP50Ms: read("latencyP50Ms", latencyP50),
+    latencyP95Ms: read("latencyP95Ms", latencyP95),
+    evalScore: read("evalScore", evalScore),
+  };
+  const metricErrors: ModelMetricProblems = attempt > 0 ? modelMetricProblems(metrics) : {};
 
   // --- Live Compare state ---
   // Read configured providers from BYOK store. Shallow so we re-render only
@@ -112,61 +200,78 @@ export function ModelComparisonClient() {
   const [runCounter, setRunCounter] = useState(0);
 
   function add() {
+    // The shared rules (lib/metrics/model-entry), as add_model and
+    // workspace.model.* apply them: nothing is saved while a measurement
+    // breaks one, and what was typed stays so it can be fixed. A blank field
+    // is not measured, and 0 (a free model, equal percentiles) is a value.
+    if (hasErrors(modelMetricProblems(metrics))) {
+      setAttempt((a) => a + 1);
+      return;
+    }
     if (!name.trim() || !vendor.trim()) return;
-    // Use `Number.isFinite(parsed) ? parsed : undefined` rather than the
-    // `parsed || undefined` shortcut so a legitimate zero (free-tier model,
-    // sub-millisecond latency benchmark) doesn't get coerced to "missing".
-    const parseFloatField = (s: string): number | undefined => {
-      const n = parseFloat(s);
-      return Number.isFinite(n) ? n : undefined;
+    const fields: ModelFormFields = {
+      name: name.trim(),
+      vendor: vendor.trim(),
+      ...metrics,
+      status,
     };
-    const parseIntField = (s: string): number | undefined => {
-      const n = parseInt(s, 10);
-      return Number.isFinite(n) ? n : undefined;
-    };
-    const trimmedName = name.trim();
-    // Match by name (the existing dedup signal) so re-entering an existing
-    // model genuinely triggers `model.upgraded` AND replaces the prior row.
+    // Re-entering a model (same name and vendor) replaces its row, so
+    // re-entering it genuinely triggers `model.upgraded`.
     // BUG-RD3-model-comparison-1: the previous code minted a fresh UUID
     // unconditionally, so `upsert(item)` always appended — leaving two
     // rows with the same name in the catalog every time a user "edited"
-    // a model by re-entering it. Reuse `prior.id` when one exists.
-    // The replace used to be silent; the form now warns while the name
-    // matches (see `existing` below) and the replace can be undone.
-    const prior = list.find((m) => m.name === trimmedName);
-    const item: ModelEntry = {
-      id: prior?.id ?? crypto.randomUUID(),
-      name: trimmedName,
-      vendor: vendor.trim(),
-      inputCostPer1k: parseFloatField(inputCost),
-      outputCostPer1k: parseFloatField(outputCost),
-      contextWindow: parseIntField(contextWin),
-      latencyP50Ms: parseIntField(latencyP50),
-      latencyP95Ms: parseIntField(latencyP95),
-      evalScore: parseFloatField(evalScore),
-      status,
-    };
+    // a model by re-entering it. The form warns while the row matches (see
+    // `existing` below), and the replace can be undone.
+    // FLOW-08: the replace keeps what the form doesn't hold (an agent's
+    // notes), and neither it nor its Undo overwrites a change it didn't see.
+    const prior = rowToReplace(list, fields.name, fields.vendor);
+    const item: ModelEntry = prior
+      ? replacementRow(prior, fields)
+      : { id: crypto.randomUUID(), ...fields };
     if (prior) {
+      const stored = () =>
+        (useWorkspaceStore.getState().models ?? []).find((m) => m.id === prior.id);
+      const now = stored();
+      if (changedSince(prior, now)) {
+        // The row moved on after this render (an agent, another device):
+        // upsertModel would refuse the write, or bring back a row that was
+        // removed. What was typed stays.
+        toast.error(`Couldn't replace ${prior.name}`, {
+          description: now
+            ? "It changed while you were typing. Check the table, then replace it again."
+            : "It was removed while you were typing. Check the table, then add it again.",
+        });
+        return;
+      }
+      let wrote: ModelEntry | undefined;
       undoable({
         label: `Replaced ${prior.name}`,
         description: "Its row now holds the values you just entered.",
-        apply: () => upsert(item),
-        // Without `version` the store takes this as a plain write; with the
-        // old version it would drop it as stale (upsertModel's guard).
-        revert: () => upsert({ ...prior, version: undefined }),
+        apply: () => {
+          upsert(item);
+          wrote = stored();
+        },
+        revert: () => {
+          const now = stored();
+          const back = wrote ? undoReplacementRow(prior, wrote, now) : null;
+          if (!back) {
+            toast.error(`Couldn't put back ${prior.name}`, {
+              description: now
+                ? "It changed after the replace, so it keeps the newer values."
+                : "It was removed after the replace.",
+            });
+            return;
+          }
+          upsert(back);
+        },
       });
     } else {
       upsert(item);
     }
     log(MODEL_COMPARISON_ACTIONS.MODEL_ADDED, { name: item.name });
-    if (prior) {
-      emitSignal({
-        kind: "model.upgraded",
-        at: new Date().toISOString(),
-        toolId: "model-comparison",
-        payload: { name: item.name },
-      });
-    }
+    // FLOW-09: `model.upgraded` comes from the store bridge alone (a model
+    // moving into production), as for set_status; a price edit or a
+    // demotion isn't an upgrade.
     setName("");
     setVendor("");
     setInputCost("");
@@ -175,10 +280,11 @@ export function ModelComparisonClient() {
     setLatencyP50("");
     setLatencyP95("");
     setEvalScore("");
+    setAttempt(0);
   }
 
-  // The model the typed name would replace, if any.
-  const existing = name.trim() ? list.find((m) => m.name === name.trim()) : undefined;
+  // The model the typed name and vendor would replace, if any.
+  const existing = rowToReplace(list, name, vendor);
   const replaceNoteId = useId();
 
   function remove(id: string) {
@@ -213,10 +319,18 @@ export function ModelComparisonClient() {
     });
   }
 
-  const sorted = useMemo(
-    () => [...list].sort((a, b) => (b.evalScore ?? 0) - (a.evalScore ?? 0)),
-    [list]
-  );
+  // Sorted by eval score. A row with a value that breaks its rule (stored
+  // before Add model checked, or imported) is kept and shown, but listed
+  // after the ranked rows with a note, never ranked on that value.
+  const problemsById = useMemo(() => new Map(list.map((m) => [m.id, modelRowProblems(m)])), [list]);
+  const sorted = useMemo(() => {
+    const ranked = (m: ModelEntry) => !hasErrors(problemsById.get(m.id) ?? {});
+    return [...list].sort((a, b) => {
+      const ra = ranked(a);
+      if (ra !== ranked(b)) return ra ? -1 : 1;
+      return ra ? (b.evalScore ?? 0) - (a.evalScore ?? 0) : 0;
+    });
+  }, [list, problemsById]);
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -381,8 +495,8 @@ export function ModelComparisonClient() {
           )}
         </SectionCard>
 
-        <SectionCard title="Add model" icon={Plus}>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
+        <SectionCard title="Add model" icon={Plus} gateUntilHydrated>
+          <div ref={addFormRef} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2">
             <Input
               placeholder="Model name"
               aria-label="Model name"
@@ -395,50 +509,59 @@ export function ModelComparisonClient() {
               value={vendor}
               onChange={(e) => setVendor(e.target.value)}
             />
-            <Input
-              type="number"
+            <MetricInput
               step="0.001"
               placeholder="Input $/1k tok"
               aria-label="Input cost ($ per 1k tokens)"
               value={inputCost}
               onChange={(e) => setInputCost(e.target.value)}
+              onUnreadable={trackUnreadable("inputCostPer1k")}
+              error={metricErrors.inputCostPer1k}
             />
-            <Input
-              type="number"
+            <MetricInput
               step="0.001"
               placeholder="Output $/1k tok"
               aria-label="Output cost ($ per 1k tokens)"
               value={outputCost}
               onChange={(e) => setOutputCost(e.target.value)}
+              onUnreadable={trackUnreadable("outputCostPer1k")}
+              error={metricErrors.outputCostPer1k}
             />
-            <Input
-              type="number"
+            <MetricInput
+              min="1"
+              step="1"
               placeholder="Context window"
               aria-label="Context window (tokens)"
               value={contextWin}
               onChange={(e) => setContextWin(e.target.value)}
+              onUnreadable={trackUnreadable("contextWindow")}
+              error={metricErrors.contextWindow}
             />
-            <Input
-              type="number"
+            <MetricInput
               placeholder="Latency p50 ms"
               aria-label="Latency p50 (ms)"
               value={latencyP50}
               onChange={(e) => setLatencyP50(e.target.value)}
+              onUnreadable={trackUnreadable("latencyP50Ms")}
+              error={metricErrors.latencyP50Ms}
             />
-            <Input
-              type="number"
+            <MetricInput
               placeholder="Latency p95 ms"
               aria-label="Latency p95 (ms)"
               value={latencyP95}
               onChange={(e) => setLatencyP95(e.target.value)}
+              onUnreadable={trackUnreadable("latencyP95Ms")}
+              error={metricErrors.latencyP95Ms}
             />
-            <Input
-              type="number"
+            <MetricInput
               step="0.001"
+              max="1"
               placeholder="Eval score 0-1"
               aria-label="Eval score (0-1)"
               value={evalScore}
               onChange={(e) => setEvalScore(e.target.value)}
+              onUnreadable={trackUnreadable("evalScore")}
+              error={metricErrors.evalScore}
             />
             <Select value={status} onValueChange={(v) => setStatus(v as ModelEntry["status"])}>
               <SelectTrigger aria-label="Status">
@@ -504,41 +627,49 @@ export function ModelComparisonClient() {
                   </tr>
                 </thead>
                 <tbody>
-                  {sorted.map((m) => (
-                    <tr key={m.id} className="border-t border-border">
-                      <td className="p-2 font-mono text-xs">{m.name}</td>
-                      <td className="p-2">{m.vendor}</td>
-                      <td className="p-2 text-right font-mono text-xs">
-                        {m.inputCostPer1k != null ? `$${m.inputCostPer1k}` : "—"}
-                      </td>
-                      <td className="p-2 text-right font-mono text-xs">
-                        {m.outputCostPer1k != null ? `$${m.outputCostPer1k}` : "—"}
-                      </td>
-                      <td className="p-2 text-right font-mono text-xs">
-                        {m.contextWindow?.toLocaleString() ?? "—"}
-                      </td>
-                      <td className="p-2 text-right font-mono text-xs">
-                        {m.latencyP50Ms != null ? `${m.latencyP50Ms}ms` : "—"}
-                      </td>
-                      <td className="p-2 text-right font-mono text-xs">
-                        {m.latencyP95Ms != null ? `${m.latencyP95Ms}ms` : "—"}
-                      </td>
-                      <td className="p-2 text-right font-mono">
-                        {m.evalScore != null ? `${(m.evalScore * 100).toFixed(0)}%` : "—"}
-                      </td>
-                      <td className="p-2 text-xs text-sub">{m.status}</td>
-                      <td className="p-2">
-                        <button
-                          type="button"
-                          onClick={() => remove(m.id)}
-                          aria-label={`Remove ${m.name}`}
-                          className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
-                        >
-                          <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {sorted.map((m) => {
+                    const note = notRankedNote(problemsById.get(m.id) ?? {});
+                    return (
+                      <tr key={m.id} className="border-t border-border">
+                        <td className="p-2 font-mono text-xs">
+                          {m.name}
+                          {note && (
+                            <span className="block font-sans text-xs text-warning">{note}</span>
+                          )}
+                        </td>
+                        <td className="p-2">{m.vendor}</td>
+                        <td className="p-2 text-right font-mono text-xs">
+                          {m.inputCostPer1k != null ? `$${m.inputCostPer1k}` : "—"}
+                        </td>
+                        <td className="p-2 text-right font-mono text-xs">
+                          {m.outputCostPer1k != null ? `$${m.outputCostPer1k}` : "—"}
+                        </td>
+                        <td className="p-2 text-right font-mono text-xs">
+                          {m.contextWindow?.toLocaleString() ?? "—"}
+                        </td>
+                        <td className="p-2 text-right font-mono text-xs">
+                          {m.latencyP50Ms != null ? `${m.latencyP50Ms}ms` : "—"}
+                        </td>
+                        <td className="p-2 text-right font-mono text-xs">
+                          {m.latencyP95Ms != null ? `${m.latencyP95Ms}ms` : "—"}
+                        </td>
+                        <td className="p-2 text-right font-mono">
+                          {m.evalScore != null ? `${(m.evalScore * 100).toFixed(0)}%` : "—"}
+                        </td>
+                        <td className="p-2 text-xs text-sub">{m.status}</td>
+                        <td className="p-2">
+                          <button
+                            type="button"
+                            onClick={() => remove(m.id)}
+                            aria-label={`Remove ${m.name}`}
+                            className="text-sub hover:text-danger min-touch-coarse inline-flex items-center justify-center"
+                          >
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -26,7 +26,7 @@ interface ChatComposerProps {
   /** Viewport rect — used to translate `screen` to local-relative
    * positioning inside the absolute-positioned canvas. */
   viewportRect: { left: number; top: number };
-  /** How far the stage's chrome (board toolbar, tag row, tool rail)
+  /** How far the stage's chrome (top bars, tag row, tool rail)
    * reaches into the board, px (useStageChromeInsets). */
   chromeInsets?: ChromeInsets;
   /**

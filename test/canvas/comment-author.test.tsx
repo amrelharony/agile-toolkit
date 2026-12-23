@@ -36,8 +36,10 @@ const live = () =>
   useWorkspaceStore.getState().whiteboardCommentThreads?.find((t) => t.id === "t1");
 
 function reply(text: string) {
-  fireEvent.change(screen.getByRole("textbox", { name: "Reply" }), { target: { value: text } });
-  fireEvent.click(screen.getByRole("button", { name: /^Reply$/ }));
+  fireEvent.change(screen.getByRole("textbox", { name: /^(Comment|Reply)$/ }), {
+    target: { value: text },
+  });
+  fireEvent.click(screen.getByRole("button", { name: /^(Comment|Reply)$/ }));
 }
 
 describe("a reply's writer", () => {

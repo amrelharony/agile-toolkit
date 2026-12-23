@@ -14,6 +14,7 @@ import {
   HEALTH_NOTE_MAX,
   DIMENSION_NAME_MAX,
   isSplit,
+  lightFromVotes,
   trendFor,
   votesTotal,
   type HealthDimensionInfo,
@@ -164,6 +165,9 @@ export function DimensionRow({
   onRename,
   onArchive,
 }: DimensionRowProps) {
+  // A light set by hand after the votes gave another one (too few votes give none).
+  const voted = lightFromVotes(score?.votes);
+  const changedByHand = light !== null && voted !== null && voted !== light;
   return (
     <li className="border-b border-border py-3 last:border-0" data-dimension={dim.key}>
       <div className="flex flex-col gap-2 md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,11rem)] md:items-center md:gap-3">
@@ -198,6 +202,9 @@ export function DimensionRow({
       {score?.votes && votesTotal(score.votes) > 0 && (
         <div className="mt-2">
           <VotesBar votes={score.votes} />
+          {changedByHand && (
+            <p className="mt-1 text-xs text-warning">Changed by hand: the votes gave {voted}.</p>
+          )}
         </div>
       )}
       <div className="mt-2 flex items-center gap-2">

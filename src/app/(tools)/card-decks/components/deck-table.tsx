@@ -10,6 +10,7 @@ import { ToggleGroup } from "@/components/ui/toggle-group";
 import {
   CARD_DECK_LIMITS,
   cardKey,
+  dealSize,
   type Deck,
   type DeckCard,
   type Marks,
@@ -137,6 +138,8 @@ export function DeckTable({
   status,
 }: DeckTableProps) {
   const done = progress.left === 0;
+  // The last hand of a round says the cards it will really hold.
+  const dealing = dealSize(handSize, progress.left);
   const rootRef = useRef<HTMLElement>(null);
   const focusAfter = useFocusAfter(rootRef);
   const { inPlay } = progress;
@@ -181,12 +184,12 @@ export function DeckTable({
             aria-disabled={done || undefined}
             className={cn("gap-1.5", done && "opacity-60")}
           >
-            {handSize === 1 ? (
+            {dealing === 1 ? (
               <WalletCards className="h-4 w-4" aria-hidden="true" />
             ) : (
               <Layers className="h-4 w-4" aria-hidden="true" />
             )}
-            {handSize === 1 ? "Deal a card" : `Deal ${handSize} cards`}
+            {dealing === 1 ? "Deal a card" : `Deal ${dealing} cards`}
           </Button>
           <Button
             type="button"

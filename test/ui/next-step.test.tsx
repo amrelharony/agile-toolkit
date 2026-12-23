@@ -64,6 +64,19 @@ describe("NextStepCard", () => {
     expect(screen.getByRole("link", { name: /Go/ })).toHaveAttribute("href", "/rice-scoring");
   });
 
+  it("says its step is for your own data while the page shows an example of its own (T020)", () => {
+    act(() => useWorkspaceStore.setState({ prioritizations: [ice("a"), ice("b"), ice("c")] }));
+    const { rerender } = render(<NextStepCard toolId="ice-score" page={{ preview: true }} />);
+    const card = screen.getByRole("complementary", { name: "Check the front-runners with RICE" });
+    expect(card).toHaveTextContent(/^Next step for your own data/);
+    expect(card).toHaveTextContent("This step reads what you've saved, not the example.");
+
+    // No example on screen: the card as ever.
+    rerender(<NextStepCard toolId="ice-score" page={{ preview: false }} />);
+    expect(card).toHaveTextContent(/^Next stepCheck the front-runners/);
+    expect(card).not.toHaveTextContent(/not the example/);
+  });
+
   it("loads a phase 1 tool's model with its own card only, then shows its step", async () => {
     const point: ParkingLotItem = {
       id: "p1",

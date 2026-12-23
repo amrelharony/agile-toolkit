@@ -26,7 +26,7 @@ import { testFixHref } from "@/lib/product-metrics/next-steps";
 import {
   AREA_LABEL,
   EBM_REVIEW_DAYS,
-  areaScores,
+  areaProgressByArea,
   daysSinceReview,
   experimentsFor,
   hypothesesOf,
@@ -106,8 +106,8 @@ export function ebmSteps(s: EbmStepsInput, today: string): NextStep[] {
       href: info.href,
     });
   }
-  const scores = areaScores(byArea);
-  const measured = EBM_VALUE_AREAS.filter((a) => scores[a] !== undefined).length;
+  const progress = areaProgressByArea(byArea);
+  const measured = EBM_VALUE_AREAS.filter((a) => progress[a] !== undefined).length;
   const board = readBoard(s.boards);
   const real = board
     ? { ...board, reviews: board.reviews.filter((r) => !r.id.startsWith("example-")) }
@@ -124,7 +124,8 @@ export function ebmSteps(s: EbmStepsInput, today: string): NextStep[] {
       href: "/ebm-dashboard",
     });
   }
-  const weakest = weakestArea(scores);
+  // Null with every measured area at its targets: no experiment to ask for.
+  const weakest = weakestArea(progress);
   if (weakest) {
     const measures = byArea[weakest];
     const running = experimentsFor(

@@ -479,6 +479,7 @@ export function MeddlersClient() {
       toolId="meddlers"
       title="Team Structure Game"
       description="Team structures played out against real challenges, then the move planned."
+      nextStep={{ preview: example }}
     >
       <OnSearchParams onChange={openFromUrl} />
       {!hydrated ? (

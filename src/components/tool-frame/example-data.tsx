@@ -34,8 +34,19 @@ export function LoadExampleButton({
   );
 }
 
-/** Shown while example rows are on screen; "Clear example" removes only them. */
-export function ExampleNotice({ onClear }: { onClear: () => void }) {
+/**
+ * Shown while example rows are on screen; "Clear example" removes only them.
+ * A read-only preview (nothing in it can be changed) is never offered for
+ * editing: its notice says explore it or clear it, nothing more.
+ */
+export function ExampleNotice({
+  onClear,
+  readOnly = false,
+}: {
+  onClear: () => void;
+  /** The example is a read-only preview: leave "edit it" out (default false). */
+  readOnly?: boolean;
+}) {
   return (
     <div
       role="status"
@@ -44,8 +55,10 @@ export function ExampleNotice({ onClear }: { onClear: () => void }) {
       <FlaskConical className="h-4 w-4 shrink-0 text-info" aria-hidden="true" />
       {/* A real basis: in a narrow card, Clear example wraps under the text rather than squeeze it. */}
       <p className="min-w-0 flex-1 basis-56">
-        <span className="font-medium">Example data.</span> Explore it, edit it, or clear it and
-        start with your own.
+        <span className="font-medium">Example data.</span>{" "}
+        {readOnly
+          ? "Explore it, or clear it and start with your own."
+          : "Explore it, edit it, or clear it and start with your own."}
       </p>
       <Button type="button" size="sm" variant="ghost" onClick={onClear}>
         <X aria-hidden="true" />

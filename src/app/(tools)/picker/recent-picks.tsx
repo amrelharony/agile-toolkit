@@ -9,6 +9,7 @@
 import { CaseUpper, Coins, Dices, Disc3, Eraser, Hash, HelpCircle, UserCheck } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { isExampleId } from "@/components/tool-frame/example-data";
 import { timeAgo, type PickKind, type PickerRecent } from "@/lib/picker/model";
 import { byId, focusSoon } from "./focus";
 
@@ -87,6 +88,8 @@ export function RecentPicks({
                     {r.detail && <span className="text-sub"> · {r.detail}</span>}
                   </p>
                 </div>
+                {/* The example's picks aren't the team's: they go with Clear example. */}
+                {isExampleId(r.id) && <span className="shrink-0 text-xs text-info">Example</span>}
                 <span className="shrink-0 text-xs text-sub">{timeAgo(r.at, now)}</span>
               </li>
             );

@@ -20,7 +20,6 @@ import {
 } from "@/app/(tools)/canvas/components/canvas-sheet";
 import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-host";
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
-import { useMascotStore } from "@/lib/agent/mascot/store";
 import { AMR_SHEET_ATTR, AMR_SHEET_CLOSE_EVENT } from "@/lib/layout/amr-sheet";
 import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
 import {
@@ -50,9 +49,7 @@ function mockMedia(matching: string[]) {
 const phonePortrait = () => mockMedia([COMPACT_BOARD_MEDIA]);
 const phoneLandscape = () => mockMedia([COMPACT_BOARD_MEDIA, "(orientation: landscape)"]);
 
-beforeEach(() => {
-  useMascotStore.setState({ corner: "bottomRight" });
-});
+beforeEach(() => {});
 
 afterEach(() => {
   cleanup();
@@ -91,17 +88,14 @@ function AmrLauncher({ onClick }: { onClick: () => void }) {
 }
 
 describe("sheetPlacement and the bottom edge", () => {
-  it("is the side panel on a wider screen, a bottom sheet in portrait, a side sheet away from Amr in landscape", () => {
-    expect(sheetPlacement(false, false, "bottomRight")).toBe("panel");
-    expect(sheetPlacement(false, true, "bottomRight")).toBe("panel");
-    expect(sheetPlacement(true, false, "bottomRight")).toBe("bottom");
-    expect(sheetPlacement(true, true, "bottomRight")).toBe("left");
-    expect(sheetPlacement(true, true, "topRight")).toBe("left");
-    expect(sheetPlacement(true, true, "bottomLeft")).toBe("right");
-    expect(sheetPlacement(true, true, "topLeft")).toBe("right");
+  it("is the side panel on a wider screen, a bottom sheet in portrait, a side sheet in landscape", () => {
+    expect(sheetPlacement(false, false)).toBe("panel");
+    expect(sheetPlacement(false, true)).toBe("panel");
+    expect(sheetPlacement(true, false)).toBe("bottom");
+    expect(sheetPlacement(true, true)).toBe("right");
   });
 
-  it("stops above Amr's band, or above the keyboard if that's higher", () => {
+  it("stops above the page's own foot, or above the keyboard if that's higher", () => {
     expect(sheetBottom(0)).toBe(`max(${SHEET_BOTTOM}, 0px)`);
     expect(sheetBottom(312.4)).toBe(`max(${SHEET_BOTTOM}, 312px)`);
   });
@@ -179,19 +173,14 @@ describe("CanvasSheet on a wider screen", () => {
 });
 
 describe("CanvasSheet on a phone", () => {
-  it("opens from the bottom in portrait, and from the side away from Amr in landscape", () => {
+  it("opens from the bottom in portrait, and from the right in landscape", () => {
     phonePortrait();
     const { unmount } = render(<Sheet />);
     expect(screen.getByRole("dialog")).toHaveAttribute("data-sheet-placement", "bottom");
     unmount();
 
+    // Across from the dock, a column down the board's left there.
     phoneLandscape();
-    useMascotStore.setState({ corner: "bottomRight" });
-    const second = render(<Sheet />);
-    expect(screen.getByRole("dialog")).toHaveAttribute("data-sheet-placement", "left");
-    second.unmount();
-
-    useMascotStore.setState({ corner: "topLeft" });
     render(<Sheet />);
     expect(screen.getByRole("dialog")).toHaveAttribute("data-sheet-placement", "right");
   });
@@ -363,20 +352,21 @@ describe("a side sheet on a landscape phone (812x375)", () => {
   it("has no handle row: its header takes the swipe", () => {
     phonePortrait();
     const { unmount } = render(<Sheet />);
-    expect(document.querySelector("[data-sheet-grab] .h-11")).not.toBeNull();
+    const handle = "[data-sheet-grab] > [aria-hidden='true']";
+    expect(document.querySelector(handle)).not.toBeNull();
     unmount();
 
     phoneLandscape();
     const onOpenChange = vi.fn();
     render(<Sheet onOpenChange={onOpenChange} />);
     const sheet = screen.getByRole("dialog");
-    expect(sheet).toHaveAttribute("data-sheet-placement", "left");
+    expect(sheet).toHaveAttribute("data-sheet-placement", "right");
     const grab = sheet.querySelector<HTMLElement>("[data-sheet-grab]")!;
-    expect(grab.querySelector(".h-11")).toBeNull();
+    expect(document.querySelector(handle)).toBeNull();
     expect(within(grab).getByRole("heading", { name: "Thread" })).toBeInTheDocument();
-    // A swipe left across the header closes it.
-    grab.dispatchEvent(touchPointer("pointerdown", { clientX: 200, clientY: 80 }));
-    grab.dispatchEvent(touchPointer("pointerup", { clientX: 60, clientY: 80 }));
+    // A swipe right across the header closes it.
+    grab.dispatchEvent(touchPointer("pointerdown", { clientX: 500, clientY: 80 }));
+    grab.dispatchEvent(touchPointer("pointerup", { clientX: 640, clientY: 80 }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 

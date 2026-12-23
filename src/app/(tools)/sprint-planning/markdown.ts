@@ -80,7 +80,7 @@ export function planToMarkdown({
     `**Dates:** ${sprint.startDate.slice(0, 10)} → ${sprint.endDate.slice(0, 10)}  `,
     `**Commitment:** ${totalStoryPoints(stories)} points in ${stories.length} ${
       stories.length === 1 ? "story" : "stories"
-    }${targetPoints !== null ? ` (target ${targetPoints})` : ""}  `
+    }${targetPoints !== null ? ` (capacity target ${targetPoints})` : ""}  `
   );
   if (capacityHours !== null) {
     lines.push(

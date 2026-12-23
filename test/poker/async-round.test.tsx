@@ -72,7 +72,11 @@ import { AsyncRoundCard } from "@/app/(tools)/planning-poker/async/async-round-c
 import { PlanningPokerClient } from "@/app/(tools)/planning-poker/planning-poker-client";
 import { sendHandoff } from "@/lib/handoffs/send";
 import { STORY_MAP_ID, takeQueuedStoriesById } from "@/lib/handoffs/poker-writeback";
-import { POKER_LOG_ID } from "@/lib/handoffs/targets/poker-queue";
+import {
+  POKER_LOG_ID,
+  pokerQueueRoute,
+  storyQueueSource,
+} from "@/lib/handoffs/targets/poker-queue";
 import { PLANNING_POKER_ACTIONS } from "@/lib/history/event-actions";
 import { dueDayLabel } from "@/app/(tools)/planning-poker/async/day-label";
 import {
@@ -394,12 +398,141 @@ describe("accepting an estimate after Reveal", () => {
     expect(queue()).toEqual([]);
     expect(rounds()[0].stories[0].finalEstimate).toBe("5");
     expect(article().textContent).toContain("Agreed: 5");
+    expect(article().textContent).toContain("Saved 5 on “Search products” where it came from.");
     expect(h.log).toHaveBeenCalledWith(PLANNING_POKER_ACTIONS.ESTIMATE_COMMITTED, {
       storyId: taken.id,
       title: "Search products",
       value: "5",
       via: "async",
     });
+  });
+
+  /**
+   * A revealed round whose one story came from the queue, both replies on
+   * `card`. Its scale is Fibonacci for the default deck and T-Shirt for any
+   * other, unless `scaleType` says (a custom deck needs "custom").
+   */
+  function queuedRound(
+    storyId: string,
+    title: string,
+    card: string,
+    deck = FIB,
+    scaleType = deck === FIB ? "fibonacci" : "tshirt"
+  ) {
+    return round({
+      status: "revealed",
+      scaleType,
+      deck: [...deck],
+      stories: [{ id: storyId, title }],
+      replies: [
+        { id: "a", name: "Ana", votes: [{ storyId, card }], at: "x" },
+        { id: "b", name: "Bo", votes: [{ storyId, card }], at: "x" },
+      ],
+    });
+  }
+
+  it("says a size agreed for a queued workspace story isn't its points", () => {
+    useWorkspaceStore.setState({
+      stories: [{ id: "st-refund", title: "Refund", status: "todo", sprintId: "sp1" }],
+    });
+    const q = pokerQueueRoute.send(storyQueueSource({ id: "st-refund", title: "Refund" }));
+    const [taken] = takeQueuedStoriesById([q]);
+    const TSHIRT = ["XS", "S", "M", "L", "XL", "XXL", "?"];
+    useWorkspaceStore.setState({
+      pokerAsyncRounds: [queuedRound(taken.id, "Refund", "M", TSHIRT)],
+    });
+    render(<AsyncRoundsPanel hostName="Priya" />);
+    fireEvent.click(within(article()).getByRole("button", { name: "Accept M" }));
+
+    expect(ws().stories[0].points).toBeUndefined();
+    expect(queue()).toEqual([]);
+    expect(article().textContent).toContain(
+      "Agreed M for “Refund”, which still needs points. A story's points take a plain number, like 3 or 0.5."
+    );
+  });
+
+  it("says a size agreed for a queued story that already has points keeps them", () => {
+    useWorkspaceStore.setState({
+      stories: [{ id: "st-refund", title: "Refund", status: "todo", sprintId: "sp1" }],
+    });
+    const q = pokerQueueRoute.send(storyQueueSource({ id: "st-refund", title: "Refund" }));
+    const [taken] = takeQueuedStoriesById([q]);
+    const TSHIRT = ["XS", "S", "M", "L", "XL", "XXL", "?"];
+    // Sized elsewhere while the round ran.
+    useWorkspaceStore.setState({
+      stories: [{ ...ws().stories[0], points: 5 }],
+      pokerAsyncRounds: [queuedRound(taken.id, "Refund", "M", TSHIRT)],
+    });
+    render(<AsyncRoundsPanel hostName="Priya" />);
+    fireEvent.click(within(article()).getByRole("button", { name: "Accept M" }));
+
+    expect(ws().stories[0].points).toBe(5);
+    expect(queue()).toEqual([]);
+    expect(article().textContent).toContain(
+      "Agreed M for “Refund”, which keeps its 5 points. A story's points take a plain number, like 3 or 0.5."
+    );
+    expect(article().textContent).not.toContain("still needs points");
+  });
+
+  it("says how to write a ½ card from a custom deck as points, not that only a number can be", () => {
+    useWorkspaceStore.setState({
+      stories: [{ id: "st-refund", title: "Refund", status: "todo", sprintId: "sp1" }],
+    });
+    const q = pokerQueueRoute.send(storyQueueSource({ id: "st-refund", title: "Refund" }));
+    const [taken] = takeQueuedStoriesById([q]);
+    useWorkspaceStore.setState({
+      pokerAsyncRounds: [queuedRound(taken.id, "Refund", "½", ["½", "1", "2", "3", "?"], "custom")],
+    });
+    render(<AsyncRoundsPanel hostName="Priya" />);
+    expect(article().textContent).toContain("Custom deck");
+    fireEvent.click(within(article()).getByRole("button", { name: "Accept ½" }));
+
+    expect(ws().stories[0].points).toBeUndefined();
+    expect(
+      ws()
+        .pokerEstimationLogs?.find((d) => d.id === POKER_LOG_ID)
+        ?.estimates?.find((e) => e.storyTitle === "Refund")
+    ).toMatchObject({ finalEstimate: "½", scaleType: "custom" });
+    expect(article().textContent).toContain(
+      "Agreed ½ for “Refund”, which still needs points. A story's points take a plain number, like 3 or 0.5."
+    );
+    expect(article().textContent).not.toContain("only a number");
+  });
+
+  it("says nothing was saved for a queued card deleted before Accept", () => {
+    const q = queueCard("c1", "Search products");
+    const [taken] = takeQueuedStoriesById([q]);
+    useWorkspaceStore.setState({
+      storyMaps: [],
+      pokerAsyncRounds: [queuedRound(taken.id, "Search products", "5")],
+    });
+    render(<AsyncRoundsPanel hostName="Priya" />);
+    fireEvent.click(within(article()).getByRole("button", { name: "Accept 5" }));
+
+    expect(queue()).toEqual([]);
+    expect(article().textContent).toContain(
+      "Agreed 5 for “Search products”, but it's gone, so nothing was saved where it came from."
+    );
+  });
+
+  it("says a story queued from a tool Poker can't write to wasn't saved there", () => {
+    // An agent can queue from any tool; the Kanban card may still be there.
+    const q = pokerQueueRoute.send({
+      title: "Export CSV",
+      sourceRef: { tool: "kanban", id: "k1" },
+    });
+    const [taken] = takeQueuedStoriesById([q]);
+    useWorkspaceStore.setState({
+      pokerAsyncRounds: [queuedRound(taken.id, "Export CSV", "5")],
+    });
+    render(<AsyncRoundsPanel hostName="Priya" />);
+    fireEvent.click(within(article()).getByRole("button", { name: "Accept 5" }));
+
+    expect(queue()).toEqual([]);
+    expect(article().textContent).toContain(
+      "Agreed 5 for “Export CSV”. Planning Poker saves estimates only to story-map cards and stories, so nothing was saved where it came from."
+    );
+    expect(article().textContent).not.toContain("gone");
   });
 
   it("saves a typed story to the backlog with its points, with Undo", () => {

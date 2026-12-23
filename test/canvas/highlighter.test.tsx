@@ -162,16 +162,13 @@ describe("a highlighter stroke's bar", () => {
         />
       </BoardPortalHost>
     );
-    const widths = screen.getByRole("group", { name: "Stroke width" });
+    const widths = screen.getByRole("radiogroup", { name: "Stroke width" });
     const names = Array.from(widths.querySelectorAll("button")).map((b) =>
       b.getAttribute("aria-label")
     );
     expect(names).toEqual(HIGHLIGHTER_WIDTHS.map((w) => `Stroke width ${w}`));
-    expect(screen.getByRole("button", { name: "Stroke width 20" })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Stroke width 32" }));
+    expect(screen.getByRole("radio", { name: "Stroke width 20" })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: "Stroke width 32" }));
     expect(onPatch).toHaveBeenCalledWith([{ id: "hl", patch: { strokeWidth: 32 } }]);
     const bar = screen.getByRole("toolbar", { name: "Object properties" });
     const stops = bar.querySelectorAll('button:not([tabindex="-1"]), [tabindex="0"]');
@@ -219,7 +216,7 @@ describe("the Highlighter on the board", () => {
     useCanvasStore.setState({ tool: "select" });
   });
 
-  it("is armed by I, and a mouse's stroke is see-through, selected, and back to Select", () => {
+  it("is armed by I, and a mouse's stroke is see-through, unselected, and leaves it on", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => board().focus());
     fireEvent.keyDown(board(), { key: "i" });
@@ -231,10 +228,7 @@ describe("the Highlighter on the board", () => {
       stroke: "#facc15",
       strokeWidth: 20,
     });
-    expect(useCanvasStore.getState()).toMatchObject({
-      tool: "select",
-      selection: [strokes()[0].id],
-    });
+    expect(useCanvasStore.getState()).toMatchObject({ tool: "highlighter", selection: [] });
   });
 
   it("marks a sticky's text from a mouse's press on it, never selecting or moving the sticky", () => {
@@ -253,12 +247,8 @@ describe("the Highlighter on the board", () => {
     expect(strokes()[0]).toMatchObject({ opacity: 0.35, strokeWidth: 20 });
     const after = useWorkspaceStore.getState().whiteboardObjects!.find((o) => o.id === "note")!;
     expect({ x: after.x, y: after.y }).toEqual({ x: 80, y: 80 });
-    // A mouse's Highlighter is one-shot, as the Pen is: back on Select,
-    // with the new mark (not the sticky) selected.
-    expect(useCanvasStore.getState()).toMatchObject({
-      tool: "select",
-      selection: [strokes()[0].id],
-    });
+    // It stays on for the next mark, as the Pen does, neither selected.
+    expect(useCanvasStore.getState()).toMatchObject({ tool: "highlighter", selection: [] });
   });
 
   it("marks a table row from a mouse's or a stylus's press on a cell, never selecting or opening it", () => {
@@ -278,13 +268,9 @@ describe("the Highlighter on the board", () => {
     across("mouse", 150);
     expect(strokes()).toHaveLength(1);
     expect(strokes()[0]).toMatchObject({ opacity: 0.35, strokeWidth: 20 });
-    // The mouse's is one-shot: back on Select, with its mark selected.
-    expect(useCanvasStore.getState()).toMatchObject({
-      tool: "select",
-      selection: [strokes()[0].id],
-    });
-    // A stylus's stays on, and marks the next row the same way.
-    act(() => useCanvasStore.setState({ tool: "highlighter", selection: [] }));
+    // It stays on, its mark unselected.
+    expect(useCanvasStore.getState()).toMatchObject({ tool: "highlighter", selection: [] });
+    // A stylus's marks the next row the same way.
     across("pen", 170);
     expect(strokes()).toHaveLength(2);
     expect(useCanvasStore.getState()).toMatchObject({ tool: "highlighter", selection: [] });

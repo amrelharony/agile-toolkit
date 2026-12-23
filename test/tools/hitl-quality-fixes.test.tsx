@@ -1,13 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HitlReview } from "@/lib/stores/workspace-types";
 
 /**
- * HITL Quality: the KPI counts reviews where the reviewer agreed with the
- * model, so it's labelled "Reviewer–model agreement", not "Agreement rate"
- * (which reads as agreement between reviewers).
+ * HITL Quality:
+ * - The KPI counts reviews where the reviewer agreed with the model, so
+ *   it's labelled "Reviewer–model agreement", not "Agreement rate" (which
+ *   reads as agreement between reviewers), and shows the count behind it.
+ * - Audit E16/T096: the form started at rating 3 and "agreed", so a Log
+ *   with only Feature + Reviewer stored a judgment nobody made. Rating and
+ *   agreement now start unanswered, Log asks for both, and the next form
+ *   starts unanswered again.
  */
 
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
@@ -42,17 +47,106 @@ const review = (id: string, agreedWithModel: boolean): HitlReview => ({
   loggedAt: "2026-10-01T09:00:00.000Z",
 });
 
-beforeEach(() => {
-  useWorkspaceStore.setState({
-    hitlReviews: [review("r1", true), review("r2", true), review("r3", true), review("r4", false)],
-  });
-});
+const stored = () => useWorkspaceStore.getState().hitlReviews ?? [];
+const kpi = (label: string) => screen.getByText(label).parentElement!;
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const ratingSelect = () => screen.getByLabelText("Reviewer rating, 1 to 5") as HTMLSelectElement;
+const agreement = () =>
+  screen.getByRole("radiogroup", { name: "Did the reviewer agree with the model output?" });
+const clickLog = () => fireEvent.click(screen.getByRole("button", { name: /^Log$/ }));
+
+function logReview(reviewer: string, rating: string, choice: string) {
+  type("Feature", "Translation");
+  type("Reviewer", reviewer);
+  fireEvent.change(ratingSelect(), { target: { value: rating } });
+  fireEvent.click(within(agreement()).getByRole("radio", { name: choice }));
+  clickLog();
+}
 
 describe("HITL Quality: agreement KPI label", () => {
-  it("labels the share of reviews that agreed with the model", () => {
+  beforeEach(() => {
+    useWorkspaceStore.setState({
+      hitlReviews: [
+        review("r1", true),
+        review("r2", true),
+        review("r3", true),
+        review("r4", false),
+      ],
+    });
+  });
+
+  it("labels the share of reviews that agreed with the model, with its count", () => {
     render(<HitlQualityClient />);
     const label = screen.getByText("Reviewer–model agreement");
     expect(label.parentElement).toHaveTextContent("75%");
+    expect(label.parentElement).toHaveTextContent("3 of 4 reviews");
     expect(screen.queryByText("Agreement rate")).not.toBeInTheDocument();
+  });
+});
+
+describe("HITL Quality: no judgment the reviewer didn't make (E16/T096)", () => {
+  beforeEach(() => {
+    useWorkspaceStore.setState({ hitlReviews: [] });
+  });
+
+  it("starts with rating and agreement unanswered", () => {
+    render(<HitlQualityClient />);
+    expect(ratingSelect().value).toBe("");
+    for (const radio of within(agreement()).getAllByRole("radio")) {
+      expect(radio).toHaveAttribute("aria-checked", "false");
+    }
+  });
+
+  it("a Log with only Feature + Reviewer saves nothing and says what's missing", () => {
+    render(<HitlQualityClient />);
+    type("Feature", "Translation");
+    type("Reviewer", "Demo-1");
+    clickLog();
+    expect(stored()).toEqual([]);
+    expect(screen.getByText("Choose a rating.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Choose whether the reviewer agreed with the model.")
+    ).toBeInTheDocument();
+    expect(ratingSelect()).toHaveAttribute("aria-invalid", "true");
+    expect(ratingSelect()).toHaveFocus();
+    // Nothing logged, so no metric moved.
+    expect(screen.queryByText("Mean rating")?.parentElement).toHaveTextContent("0.00");
+  });
+
+  it("4/agreed + 2/disagreed gives mean 3.00 and agreement 1 of 2", () => {
+    render(<HitlQualityClient />);
+    logReview("Demo-1", "4", "Agreed with the model");
+    logReview("Demo-2", "2", "Disagreed with the model");
+    expect(stored().map((r) => [r.reviewer, r.rating, r.agreedWithModel])).toEqual([
+      ["Demo-1", 4, true],
+      ["Demo-2", 2, false],
+    ]);
+    expect(kpi("Mean rating")).toHaveTextContent("3.00");
+    expect(kpi("Reviewer–model agreement")).toHaveTextContent("50%");
+    expect(kpi("Reviewer–model agreement")).toHaveTextContent("1 of 2 reviews");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("the next review starts unanswered again after a save", () => {
+    render(<HitlQualityClient />);
+    logReview("Demo-2", "1", "Disagreed with the model");
+    expect(stored()).toHaveLength(1);
+    expect(ratingSelect().value).toBe("");
+    for (const radio of within(agreement()).getAllByRole("radio")) {
+      expect(radio).toHaveAttribute("aria-checked", "false");
+    }
+    // Logging the untouched next form adds nothing.
+    type("Feature", "Translation");
+    clickLog();
+    expect(stored()).toHaveLength(1);
+  });
+
+  it("an empty form saves nothing and asks for something to trace it by", () => {
+    render(<HitlQualityClient />);
+    clickLog();
+    expect(stored()).toEqual([]);
+    expect(screen.getByText("Add a feature, reviewer or reason.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Feature")).toHaveFocus();
   });
 });

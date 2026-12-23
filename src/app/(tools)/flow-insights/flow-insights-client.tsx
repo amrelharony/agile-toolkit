@@ -18,6 +18,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { ChartColumnStacked } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import {
+  useNextStepPreview,
+  type NextStepPreviewProps,
+} from "@/components/tool-frame/next-step-preview";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
@@ -34,6 +38,7 @@ import {
   WEEK_WINDOWS,
   defaultBoard,
   flowInsights,
+  fullPeriods,
   unsortedItems,
   type FlowBoard,
   type MixItem,
@@ -131,18 +136,21 @@ const short = (t: string, max = 40) => {
 };
 
 export function FlowInsightsClient() {
+  // The tool holds its example; the next step says it reads your own data while it shows.
+  const [preview, setPreview] = useState(false);
   return (
     <ToolPageWrapper
       toolId="flow-insights"
       title="Flow Insights"
       description="The mix of work you finish against your target, the repeat work, and how stable the team is."
+      nextStep={{ preview }}
     >
-      <FlowInsightsBody />
+      <FlowInsightsBody onPreviewChange={setPreview} />
     </ToolPageWrapper>
   );
 }
 
-function FlowInsightsBody() {
+function FlowInsightsBody({ onPreviewChange }: NextStepPreviewProps = {}) {
   const hydrated = useWorkspaceHydrated();
   const stories = useWorkspaceStore((s) => s.stories) ?? NO_STORIES;
   const sprints = useWorkspaceStore((s) => s.sprints) ?? NO_SPRINTS;
@@ -166,6 +174,7 @@ function FlowInsightsBody() {
     : DEFAULT_PREFS;
 
   const [example, setExampleState] = useState<FlowData | null>(null);
+  useNextStepPreview(example !== null, onPreviewChange);
   const exampleRef = useRef<FlowData | null>(null);
   const setExample = useCallback((next: FlowData | null) => {
     exampleRef.current = next;
@@ -398,11 +407,26 @@ function FlowInsightsBody() {
 
   const windows = board === "sprint" ? SPRINT_WINDOWS : WEEK_WINDOWS;
   const unitWord = board === "sprint" ? "sprints" : "weeks";
-  const overWindow =
-    x.periods.length === 1
+  // The rate per week reads whole weeks only: this week, still under way,
+  // would pull it down.
+  const full = fullPeriods(x.periods);
+  const overFull =
+    full.length === 1
       ? `Over the last ${board === "sprint" ? "sprint" : "week"}`
-      : `Over the last ${x.periods.length} ${unitWord}`;
-  const perPeriod = x.periods.length > 0 ? x.totals.finished / x.periods.length : null;
+      : `Over the last ${full.length} ${unitWord}`;
+  // What every other figure reads: this week too, said apart as the verdict does.
+  const overWindow = !x.periods.some((p) => p.open)
+    ? overFull
+    : full.length === 0
+      ? "This week so far"
+      : `${overFull} and this week so far`;
+  const perPeriod = full.length > 0 ? full.reduce((n, p) => n + p.finished, 0) / full.length : null;
+  const perNote =
+    board === "sprint"
+      ? overWindow
+      : full.length === 0
+        ? "Needs a full week"
+        : `Over the last ${full.length === 1 ? "full week" : `${full.length} full weeks`}`;
   const latestStability = [...x.stability.rows].reverse().find((r) => r.pct !== null);
 
   return (
@@ -466,7 +490,7 @@ function FlowInsightsBody() {
         <Tile
           term={`Finished per ${board === "sprint" ? "sprint" : "week"}`}
           value={perPeriod === null ? "—" : String(Math.round(perPeriod * 10) / 10)}
-          note={overWindow}
+          note={perNote}
         />
         <Tile
           term="Cycle time P85"

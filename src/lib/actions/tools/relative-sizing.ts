@@ -245,7 +245,7 @@ registry.register({
   name: "create_board",
   category: "write",
   requiresConfirmation: false,
-  description: `Start a Relative Sizing board: titles to size (up to 100), or the backlog's unsized stories (fromUnsizedBacklog), and a set of buckets. Every card starts not placed, and the board opens on the page. Returns {created: true, boardId, items, buckets} or {created: false, reason} (20 boards at most). ${DIRTY_TAB}`,
+  description: `Start a Relative Sizing board: titles to size (up to 100; a repeated title makes one card), or the backlog's unsized stories (fromUnsizedBacklog), and a set of buckets. Every card starts not placed, and the board opens on the page. Returns {created: true, boardId, items, buckets} or {created: false, reason} (20 boards at most). ${DIRTY_TAB}`,
   paramsSchema: CreateParams,
   handler: (p) => createBoard(browserStore, p),
   mcpHandler: (p, ctx) => createBoard(serverStore(ctx.userId), p),

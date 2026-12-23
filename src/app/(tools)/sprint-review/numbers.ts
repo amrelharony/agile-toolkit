@@ -31,8 +31,13 @@ export function notDoneSummary(stories: readonly Story[]): string {
 /** Where the numbers came from, in a line under them. */
 export function sourceNote(n: ReviewNumbers, sprintName: string | undefined): string {
   switch (n.source) {
-    case "stories":
-      return `From the ${n.storyCount === 1 ? "story" : `${n.storyCount} stories`} planned into ${sprintName}.`;
+    case "stories": {
+      const from = `From the ${n.storyCount === 1 ? "story" : `${n.storyCount} stories`} planned into ${sprintName}.`;
+      // Stories added or dropped after the plan change the scope, not the commitment.
+      return n.scope === undefined
+        ? from
+        : `${from} Committed is the ${pointsLabel(n.committed)} recorded on the sprint; its stories hold ${pointsLabel(n.scope)} now.`;
+    }
     case "typed":
       if (!sprintName) return "Typed here.";
       return `Typed here, because ${sprintName} has no pointed stories.${

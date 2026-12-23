@@ -430,13 +430,66 @@ describe("the read", () => {
     seed({ kanbanBoards: [board([card("c1", { workType: "debt" })])] });
     renderPage();
     fireEvent.click(await screen.findByRole("radio", { name: "Flow board" }));
+    // Done two days ago: last week or this one, by the day of the week.
     expect(
-      (await screen.findAllByText(/^1 item finished over the last \d+ weeks?/))[0].tagName
+      (
+        await screen.findAllByText(
+          /^1 item finished (over the last \d+ weeks? and )?this week so far/
+        )
+      )[0].tagName
     ).toBe("P");
     expect(useFlowInsightsPrefs.getState().board).toBe("flow");
     expect(
       screen.getByRole("list", { name: "Work mix per week, newest first" })
     ).toBeInTheDocument();
+  });
+
+  it("reads the Flow board's week still under way as so far, out of the rate and the trend", async () => {
+    /** A local time on `d`, so the day holds in any time zone. */
+    const at = (d: string, hour: number) => {
+      const [y, m, dd] = d.split("-").map(Number);
+      return new Date(y, m - 1, dd, hour).toISOString();
+    };
+    const doneOn = (id: string, d: string, hour = 12) =>
+      card(id, {
+        createdAt: addDays(d, -3) as string,
+        startedAt: at(addDays(d, -2) as string, 9),
+        completedAt: at(d, hour),
+      });
+    // Two cards in each of the two weeks before this one, one so far this week.
+    seed({
+      sprints: [],
+      kanbanBoards: [
+        board([
+          doneOn("a", day(-14)),
+          doneOn("b", day(-14)),
+          doneOn("c", day(-7)),
+          doneOn("d", day(-7)),
+          doneOn("e", TODAY, 0),
+        ]),
+      ],
+    });
+    renderPage();
+    // It read "5 items finished over the last 3 weeks", 1.7 a week.
+    expect(
+      (
+        await screen.findAllByText(/^5 items finished over the last 2 weeks and this week so far/)
+      )[0].tagName
+    ).toBe("P");
+    const glance = document.querySelector<HTMLElement>('dl[aria-label="At a glance"]')!;
+    const rate = within(glance).getByText("Finished per week").parentElement!;
+    expect(within(rate).getByText("2")).toBeInTheDocument();
+    expect(within(rate).getByText("Over the last 2 full weeks")).toBeInTheDocument();
+    // The P85 reads this week's items too, and says so as the verdict does.
+    const p85 = within(glance).getByText("Cycle time P85").parentElement!;
+    expect(
+      within(p85).getByText("Over the last 2 weeks and this week so far, this board only")
+    ).toBeInTheDocument();
+    const bars = screen.getByRole("list", { name: "Work mix per week, newest first" });
+    const items = within(bars).getAllByRole("listitem");
+    expect(items[0]).toHaveTextContent(/W\d{2} \(so far\)/);
+    expect(items[1]).not.toHaveTextContent("so far");
+    expect(screen.getByText(/4 more full weeks to see a trend in repeat work/)).toBeInTheDocument();
   });
 
   it("reads a shorter window", async () => {
@@ -482,7 +535,12 @@ describe("the target mix", () => {
       payload: { feature: 60, defect: 15, debt: 15, risk: 10 },
     });
     const gaps = await screen.findByRole("list", { name: "Against the target" });
-    expect(within(gaps).getByText("Risk 25% vs 10% target")).toBeInTheDocument();
+    // Each chip says what its share is of (the 4 sorted items; "d" isn't)
+    // and how much of it is a guess (T146).
+    expect(within(gaps).getByText("Risk 1 of 4 sorted (25%) vs 10% target")).toBeInTheDocument();
+    expect(
+      within(gaps).getByText("Debt 1 of 4 sorted (25%: 0 set, 1 guessed) vs 15% target")
+    ).toBeInTheDocument();
     undoLast();
     expect(targetSplitOf(ws().workflowDefinitions?.[0])).toBeNull();
   });

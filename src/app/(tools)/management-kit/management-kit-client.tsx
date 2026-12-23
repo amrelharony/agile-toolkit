@@ -388,6 +388,7 @@ export function ManagementKitClient() {
       toolId="management-kit"
       title="Management Kit"
       description="Agree who decides what, see what drives each person, share out peer points and pick the values the team works by."
+      nextStep={{ preview: example }}
     >
       <OnSearchParams onChange={fromUrl} />
       {!hydrated ? (

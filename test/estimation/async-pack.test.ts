@@ -598,6 +598,10 @@ describe("a new round", () => {
     );
     expect(asyncDeckProblem(Array.from({ length: 17 }, (_, i) => String(i)))).toMatch(/16/);
     expect(asyncDeckProblem(asyncDeckFor("custom", "1, 2, 2"))).toMatch(/twice/);
+    // Audit V3 T006: every repeat is named, as in the lobby, so one edit fixes them all.
+    expect(asyncDeckProblem(asyncDeckFor("custom", "1, 2, 1, 3, 3"))).toBe(
+      "“1” and “3” are each on the deck more than once."
+    );
     expect(asyncDeckProblem(asyncDeckFor("tshirt"))).toBeNull();
   });
 

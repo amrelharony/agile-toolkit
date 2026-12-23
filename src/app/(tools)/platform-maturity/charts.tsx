@@ -6,7 +6,8 @@ import { RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Tooltip 
 import { chartTheme } from "@/components/charts/chart-theme";
 
 interface PlatformMaturityRadarProps {
-  data: { subject: string; value: number; fullMark: number }[];
+  /** value is null for a dimension not assessed yet (drawn at the centre). */
+  data: { subject: string; value: number | null; fullMark: number }[];
   /** Injected by ChartCard's ResponsiveContainer. */
   width?: number;
   height?: number;

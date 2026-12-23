@@ -9,6 +9,7 @@ import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -86,11 +87,23 @@ const STATUS_OPTIONS: { value: Status; label: string }[] = [
   { value: "verified", label: "Verified" },
 ];
 
-/** One line under a done control. Verified has passed audit; Implemented is waiting for it. */
-const STATUS_NOTE: Partial<Record<Status, string>> = {
-  implemented: "Implemented & ready for audit review.",
-  verified: "Verified: audited, evidence checked.",
-};
+/**
+ * One line under a done control. Implemented is waiting for audit; Verified
+ * has passed it. The status menu sets Verified on its own, so a Verified
+ * control says "evidence checked" only when it has evidence attached, and
+ * says plainly that it has none otherwise.
+ */
+function statusNote(
+  c: Pick<Control, "status" | "evidenceLinks">
+): { text: string; className: string } | null {
+  if (c.status === "implemented") {
+    return { text: "Implemented & ready for audit review.", className: "text-success" };
+  }
+  if (c.status !== "verified") return null;
+  return c.evidenceLinks.length > 0
+    ? { text: "Verified: audited, evidence checked.", className: "text-success" }
+    : { text: "Marked verified, no evidence attached.", className: "text-warning" };
+}
 
 /* ── Local draft hook ───────────────────────────────────────────────────── */
 
@@ -206,6 +219,8 @@ function ControlRow({
     });
     logUpdate(c.id, ["evidenceLinks"]);
   };
+
+  const note = statusNote(c);
 
   return (
     <Card className="bg-surface border-border">
@@ -324,9 +339,7 @@ function ControlRow({
             </Button>
           </div>
         </div>
-        {STATUS_NOTE[c.status] && (
-          <div className="text-xs text-success">{STATUS_NOTE[c.status]}</div>
-        )}
+        {note && <div className={`text-xs ${note.className}`}>{note.text}</div>}
       </CardContent>
     </Card>
   );
@@ -403,6 +416,15 @@ export function ControlMapClient() {
     [state.controls]
   );
   const pctVerified = totalControls === 0 ? 0 : (verifiedCount / totalControls) * 100;
+  // Verified is a menu pick, not a check: this counts the Verified controls
+  // that also have evidence attached, so a bare Verified shows on the
+  // "Verified with evidence" tile. Open gaps still counts only Not started
+  // and In progress.
+  const verifiedWithEvidence = useMemo(
+    () =>
+      state.controls.filter((c) => c.status === "verified" && c.evidenceLinks.length > 0).length,
+    [state.controls]
+  );
 
   const evidenceCount = useMemo(
     () => state.controls.reduce((acc, c) => acc + c.evidenceLinks.length, 0),
@@ -514,7 +536,7 @@ export function ControlMapClient() {
         />
       </ActionRow>
 
-      <KpiGrid cols={4}>
+      <KpiGrid cols={5}>
         <StatCard
           variant="compact"
           icon={ShieldCheck}
@@ -527,6 +549,13 @@ export function ControlMapClient() {
           label="% verified"
           value={`${pctVerified.toFixed(0)}%`}
           tone={pctVerified >= 80 ? "success" : pctVerified >= 50 ? "warning" : "default"}
+        />
+        <StatCard
+          variant="compact"
+          label="Verified with evidence"
+          value={verifiedWithEvidence}
+          hint={`of ${verifiedCount} verified`}
+          tone={verifiedWithEvidence < verifiedCount ? "warning" : "default"}
         />
         <StatCard
           variant="compact"
@@ -568,101 +597,104 @@ export function ControlMapClient() {
       )}
 
       <SectionCard title="New control" icon={ShieldCheck} className="mb-6 bg-surface border-border">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="cm-control-id" className="text-xs text-sub">
-              Control ID
-            </Label>
-            <Input
-              id="cm-control-id"
-              value={controlId}
-              onChange={(e) => setControlId(e.target.value)}
-              placeholder="CC6.1, A.9.4.2..."
-              className="bg-bg border-border font-data"
-            />
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="cm-control-id" className="text-xs text-sub">
+                Control ID
+              </Label>
+              <Input
+                id="cm-control-id"
+                value={controlId}
+                onChange={(e) => setControlId(e.target.value)}
+                placeholder="CC6.1, A.9.4.2..."
+                className="bg-bg border-border font-data"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="cm-framework" className="text-xs text-sub">
+                Framework
+              </Label>
+              <Select value={framework} onValueChange={(v) => setFramework(v as Framework)}>
+                <SelectTrigger id="cm-framework" className="bg-bg border-border">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {FRAMEWORK_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="cm-title" className="text-xs text-sub">
+                Title
+              </Label>
+              <Input
+                id="cm-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Logical access removal on termination"
+                className="bg-bg border-border"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="cm-owner" className="text-xs text-sub">
+                Owner (optional)
+              </Label>
+              <Input
+                id="cm-owner"
+                value={owner}
+                onChange={(e) => setOwner(e.target.value)}
+                placeholder="Security team, IT-ops..."
+                className="bg-bg border-border"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="cm-status" className="text-xs text-sub">
+                Initial status
+              </Label>
+              <Select value={status} onValueChange={(v) => setStatus(v as Status)}>
+                <SelectTrigger id="cm-status" className="bg-bg border-border capitalize">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="cm-description" className="text-xs text-sub">
+                Description (optional)
+              </Label>
+              <Textarea
+                id="cm-description"
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="What the control does, who it protects..."
+                className="bg-bg border-border text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
+              <Button
+                onClick={addControl}
+                disabled={!controlId.trim() || !title.trim()}
+                className="gap-2 bg-accent text-bg hover:bg-accent/90 disabled:opacity-40"
+              >
+                <Plus className="w-4 h-4" />
+                Add control
+              </Button>
+            </div>
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="cm-framework" className="text-xs text-sub">
-              Framework
-            </Label>
-            <Select value={framework} onValueChange={(v) => setFramework(v as Framework)}>
-              <SelectTrigger id="cm-framework" className="bg-bg border-border">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {FRAMEWORK_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1 sm:col-span-2">
-            <Label htmlFor="cm-title" className="text-xs text-sub">
-              Title
-            </Label>
-            <Input
-              id="cm-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Logical access removal on termination"
-              className="bg-bg border-border"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="cm-owner" className="text-xs text-sub">
-              Owner (optional)
-            </Label>
-            <Input
-              id="cm-owner"
-              value={owner}
-              onChange={(e) => setOwner(e.target.value)}
-              placeholder="Security team, IT-ops..."
-              className="bg-bg border-border"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="cm-status" className="text-xs text-sub">
-              Initial status
-            </Label>
-            <Select value={status} onValueChange={(v) => setStatus(v as Status)}>
-              <SelectTrigger id="cm-status" className="bg-bg border-border capitalize">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {STATUS_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1 sm:col-span-2">
-            <Label htmlFor="cm-description" className="text-xs text-sub">
-              Description (optional)
-            </Label>
-            <Textarea
-              id="cm-description"
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="What the control does, who it protects..."
-              className="bg-bg border-border text-sm"
-            />
-          </div>
-          <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
-            <Button
-              onClick={addControl}
-              disabled={!controlId.trim() || !title.trim()}
-              className="gap-2 bg-accent text-bg hover:bg-accent/90 disabled:opacity-40"
-            >
-              <Plus className="w-4 h-4" />
-              Add control
-            </Button>
-          </div>
-        </div>
+        </ReadyFieldset>
       </SectionCard>
 
       <div className="space-y-2">

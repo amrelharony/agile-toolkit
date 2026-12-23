@@ -122,7 +122,8 @@ function settingsDoc(): MoodTrackerDoc | undefined {
 /**
  * Team Mood Tracker: check-ins by name (each person, or the facilitator
  * for them, for today or a missed day) or, in the anonymous mode, team
- * pulses only; pulses from a live round or counted hands work in both.
+ * pulses only; pulses from a live round or counted paper slips (never a
+ * show of hands, so nobody's face is seen) work in both.
  * The headline average is the one the retro and Sprint Comparison quote,
  * a low-mood run can go to the retro as a topic (never naming anyone), and
  * the statistics wait for enough days. The example is a read-only preview.
@@ -384,10 +385,11 @@ export function MoodTrackerClient() {
       title={title}
       description={description}
       category="Outcomes & Pulse"
+      nextStep={{ preview }}
     >
       {preview && (
         <div>
-          <ExampleNotice onClear={() => setExample(null)} />
+          <ExampleNotice onClear={() => setExample(null)} readOnly />
           <p className="-mt-2 mb-4 text-xs text-sub">
             Example: two weeks of anonymous pulses from a team of six, ending in three low days.
             It&apos;s a read-only preview: nothing is saved or sent.
@@ -517,8 +519,12 @@ export function MoodTrackerClient() {
           ) : (
             <>
               <p className="text-sm text-sub">
-                Everyone picks a face on their own phone, or you count hands. Only how many picked
-                each face is kept, from {MIN_SAMPLE.anonymous} answers.
+                Everyone picks a face on their own phone, or on a paper slip you count. Only how
+                many picked each face is kept, from {MIN_SAMPLE.anonymous} answers.
+              </p>
+              <p className="text-xs text-sub">
+                If everyone picks the same face, the totals show what each person chose: keep that
+                in mind before you share them.
               </p>
               <div data-focus-key="pulse-day">
                 <DayField
@@ -529,11 +535,14 @@ export function MoodTrackerClient() {
                   onChange={setPulseDay}
                 />
               </div>
+              {/* Anonymous, as this card's title says: counted from paper
+                  slips, never a show of hands. */}
               <VoteRoundPanel
                 tool="mood-tracker"
                 toolName="Mood Tracker"
                 questionnaire={QUESTIONNAIRE}
                 minN={MIN_SAMPLE.anonymous}
+                paperOnly
                 onSave={savePulse}
               />
             </>

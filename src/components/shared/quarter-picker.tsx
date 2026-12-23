@@ -18,8 +18,9 @@ const written = (index: number, format: QuarterFormat, space: string) =>
  * "next spring" and then drew nothing. The current quarter is marked, and a
  * stored quarter outside the usual years stays listed. `value` and the
  * quarter `onChange` gets are in `format`; `marked` tags quarters that
- * already hold something ("2026-Q2 · logged"), and `latest` leaves out the
- * quarters after it (a quarter that hasn't started can't be measured).
+ * already hold something ("2026-Q2 · logged"), `latest` leaves out the
+ * quarters after it (a quarter that hasn't started can't be measured), and
+ * `earliest` the quarters before it (an epic can't end before it starts).
  * `yearsBack` reaches further back than the usual two years (history to
  * backdate), and `currentLabel` names the current quarter ("in progress").
  */
@@ -33,6 +34,7 @@ export function QuarterPicker({
   marked,
   markLabel = "logged",
   latest,
+  earliest,
   yearsBack,
   currentLabel = "this quarter",
   selectRef,
@@ -54,6 +56,8 @@ export function QuarterPicker({
   markLabel?: string;
   /** The last quarter offered, in either format; later ones are left out. */
   latest?: string;
+  /** The first quarter offered, in either format; earlier ones are left out. */
+  earliest?: string;
   /** Years before this one to offer (default 2). */
   yearsBack?: number;
   /** The note on the current quarter's option. */
@@ -65,12 +69,13 @@ export function QuarterPicker({
   className?: string;
 }) {
   const last = latest ? quarterIndex(latest) : 0;
+  const first = earliest ? quarterIndex(earliest) : 0;
   const thisQuarter = quarterIndex(currentQuarter(now));
   const options = quarterOptions(now, [value, ...also], { yearsBack })
     .map((q) => ({ index: quarterIndex(q), space: q }))
-    .filter((o) => last === 0 || o.index <= last)
+    .filter((o) => (last === 0 || o.index <= last) && (first === 0 || o.index >= first))
     .map((o) => ({ index: o.index, value: written(o.index, format, o.space) }));
-  // A stored value the list leaves out (after `latest`) still shows as picked.
+  // A stored value the list leaves out (after `latest`, before `earliest`) still shows as picked.
   if (value && !options.some((o) => o.value === value)) {
     const index = quarterIndex(value);
     if (index !== 0) options.push({ index, value });

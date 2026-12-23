@@ -176,6 +176,7 @@ export function ScrumGuideClient({ reader }: { reader: ReactNode }) {
       toolId={TOOL_ID}
       title="Scrum Guide & Patterns"
       description="The 2020 Scrum Guide to read, and Scrum patterns to try."
+      nextStep={{ preview: hydrated && hasExample }}
     >
       <OnSearchParams onChange={openFromUrl} />
       <div className="min-w-0 space-y-4">

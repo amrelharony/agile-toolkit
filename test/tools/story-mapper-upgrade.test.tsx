@@ -331,9 +331,16 @@ describe("Story Mapper: send a slice to the backlog", () => {
       { title: "Refund", points: undefined, status: "backlog" },
     ]);
     expect(stories()[0].sourceRef).toEqual({ tool: "story-mapper", id: "c1", doc: SM_ID });
+    // The link notes what was sent, so a later edit to the card shows.
     expect(cardById("c1")?.sentTo).toEqual([
-      { route: "backlog-story", targetId: stories()[0].id, at: expect.any(String) },
+      {
+        route: "backlog-story",
+        targetId: stories()[0].id,
+        at: expect.any(String),
+        sent: { title: "Browse", points: 3 },
+      },
     ]);
+    expect(cardById("c3")?.sentTo?.[0].sent).toEqual({ title: "Refund" });
     expect(toastSpy).toHaveBeenCalledTimes(1);
     expect(toastSpy.mock.calls[0][0]).toBe("Added 3 stories to the backlog");
     expect(toastSpy.mock.calls[0][1].description).toBe("From “Release 1”");

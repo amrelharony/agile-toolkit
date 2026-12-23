@@ -528,7 +528,7 @@ describe("the status, the map and the decision", () => {
     expect(cheers).toEqual([["reteaming", "done"]]);
   });
 
-  it("applies a done change to the team map, and one Undo puts every team back", () => {
+  it("applies a done change to the team map, and one Undo puts every team back", async () => {
     useWorkspaceStore.setState({
       orgTeams: [team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam"] })],
     });
@@ -544,6 +544,13 @@ describe("the status, the map and the decision", () => {
     );
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    // It asks first, listing the moves (T164).
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Apply to the team map" }));
+    // Apply is gone once applied: focus lands on its section, not the page (review).
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: "Apply to the team map" })).toHaveFocus()
+    );
     const teams = ws().orgTeams ?? [];
     expect(teams.map((t) => [t.name, t.members])).toEqual([
       ["Payments", ["Sam"]],
@@ -558,6 +565,37 @@ describe("the status, the map and the decision", () => {
       ["Payments", ["Ana", "Sam"]],
     ]);
     expect(byId("reteam_1").appliedAt).toBeUndefined();
+  });
+
+  // T164: Apply changed the team map in one click, without showing the moves first.
+  it("lists the moves before applying, and Cancel changes nothing", async () => {
+    const teams = [team({ id: "orgteam_1", name: "Payments", members: ["Ana", "Sam", "Kim"] })];
+    useWorkspaceStore.setState({ orgTeams: teams });
+    seed(
+      change({
+        status: "done",
+        date: TODAY,
+        people: [
+          { id: "p1", label: "Ana", from: "Payments", to: "Cards" },
+          { id: "p2", label: "Sam", from: "Payments", to: "Payments" },
+          { id: "p3", label: "Kim", from: "Payments", to: "Refunds" },
+        ],
+      })
+    );
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Apply to the team map" }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Apply to the team map?" });
+    expect(dialog).toHaveTextContent(
+      "Ana: Payments → Cards; Kim: Payments → Refunds. Undo puts every team back."
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(ws().orgTeams).toEqual(teams);
+    expect(byId("reteam_1").appliedAt).toBeUndefined();
+    expect(actions(RETEAMING_ACTIONS.MAP_APPLIED)).toEqual([]);
+    // Focus goes back to Apply, not to the page (review).
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Apply to the team map" })).toHaveFocus()
+    );
   });
 
   it("can't apply while Team Types' example is on the map, and says why", () => {

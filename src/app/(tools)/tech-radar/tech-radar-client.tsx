@@ -8,6 +8,7 @@ import { ActionRow } from "@/components/shared/action-row";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { StatCard } from "@/components/shared/stat-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,6 +28,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { themed, tint } from "@/lib/utils/theme-color";
+import { toast } from "@/lib/utils/toast";
 
 type Ring = "adopt" | "trial" | "assess" | "hold";
 type Quadrant = "languages_frameworks" | "tools" | "platforms" | "techniques";
@@ -37,6 +39,8 @@ interface Blip {
   ring: Ring;
   quadrant: Quadrant;
   movedAt: string; // ISO
+  /** ISO, when it was added: a blip whose movedAt is still this hasn't moved. Absent on older blips. */
+  addedAt?: string;
   description?: string;
 }
 
@@ -198,14 +202,24 @@ export function TechRadarClient() {
 
   const addBlip = () => {
     if (!name.trim()) return;
+    // One blip per technology: "kite" is the "Kite" already on the radar.
+    const key = name.trim().toLowerCase();
+    const same = blips.find((b) => b.name.trim().toLowerCase() === key);
+    if (same) {
+      const where = RINGS.find((r) => r.id === same.ring)?.label ?? same.ring;
+      toast.error(`“${same.name}” is already on the radar, in ${where}.`);
+      return;
+    }
     const id = crypto.randomUUID();
     const desc = description.trim();
+    const now = new Date().toISOString();
     const blip: Blip = {
       id,
       name: name.trim(),
       ring,
       quadrant,
-      movedAt: new Date().toISOString(),
+      movedAt: now,
+      addedAt: now,
       description: desc.length > 0 ? desc : undefined,
     };
     setBlips((s) => [...s, blip]);
@@ -273,9 +287,11 @@ export function TechRadarClient() {
   const recentlyMoved = useMemo(
     // R5: also require `d >= 0` — a future `movedAt` (typo or imported
     // bad data) returned a negative daysSince which `<= 30` accepted,
-    // inflating the "recently moved" count.
+    // inflating the "recently moved" count. A blip not moved since it was
+    // added (movedAt is still its addedAt) hasn't moved at all.
     () =>
       blips.filter((b) => {
+        if (b.addedAt !== undefined && b.movedAt === b.addedAt) return false;
         const d = daysSince(b.movedAt);
         return d >= 0 && d <= 30;
       }).length,
@@ -358,57 +374,60 @@ export function TechRadarClient() {
 
       <div className="rounded-lg border border-border bg-surface p-4 mb-4">
         <div className="text-xs uppercase tracking-wider text-sub mb-3">Add blip</div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Name (e.g. Bun, RSC, Postgres)"
-            className="bg-bg border-border text-sm"
-            aria-label="Blip name"
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
+            <Input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Name (e.g. Bun, RSC, Postgres)"
+              className="bg-bg border-border text-sm"
+              aria-label="Blip name"
+            />
+            <Select value={ring} onValueChange={(v) => setRing(v as Ring)}>
+              <SelectTrigger className="bg-bg border-border text-sm" aria-label="Ring">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RINGS.map((r) => (
+                  <SelectItem key={r.id} value={r.id}>
+                    {r.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={quadrant} onValueChange={(v) => setQuadrant(v as Quadrant)}>
+              <SelectTrigger className="bg-bg border-border text-sm" aria-label="Quadrant">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {QUADRANTS.map((q) => (
+                  <SelectItem key={q.id} value={q.id}>
+                    {q.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <Textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Description / rationale (optional)..."
+            rows={2}
+            className="bg-bg border-border text-sm resize-none mb-2"
+            aria-label="Description"
           />
-          <Select value={ring} onValueChange={(v) => setRing(v as Ring)}>
-            <SelectTrigger className="bg-bg border-border text-sm" aria-label="Ring">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {RINGS.map((r) => (
-                <SelectItem key={r.id} value={r.id}>
-                  {r.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={quadrant} onValueChange={(v) => setQuadrant(v as Quadrant)}>
-            <SelectTrigger className="bg-bg border-border text-sm" aria-label="Quadrant">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {QUADRANTS.map((q) => (
-                <SelectItem key={q.id} value={q.id}>
-                  {q.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <Textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Description / rationale (optional)..."
-          rows={2}
-          className="bg-bg border-border text-sm resize-none mb-2"
-          aria-label="Description"
-        />
-        <div className="flex justify-end">
-          <Button
-            onClick={addBlip}
-            disabled={!name.trim()}
-            className="gap-2 bg-accent text-bg hover:bg-accent/90"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            Add blip
-          </Button>
-        </div>
+          <div className="flex justify-end">
+            <Button
+              onClick={addBlip}
+              disabled={!name.trim()}
+              className="gap-2 bg-accent text-bg hover:bg-accent/90"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Add blip
+            </Button>
+          </div>
+        </ReadyFieldset>
       </div>
 
       {blips.length === 0 ? (

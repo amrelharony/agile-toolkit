@@ -458,7 +458,7 @@ function reportOn(p: ReportParts): MixReport {
   const n = people.length;
   const groupOf = new Map<number, number>();
   groupSeats.forEach((g, gi) => g.forEach((i) => groupOf.set(i, gi)));
-  const label = (g: number) => groupLabel(mode, g);
+  const label = (g: number) => groupLabel(mode, g, groupSeats[g]?.length);
 
   const issues: MixIssue[] = [];
   let broken = 0;

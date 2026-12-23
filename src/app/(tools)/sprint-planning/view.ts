@@ -280,6 +280,21 @@ export function skippedText(fill: Pick<FillPlan, "tooBig" | "unestimated">): str
   return parts.length > 0 ? parts.join(" ") : undefined;
 }
 
+/**
+ * "Not refined yet: “Story b” and “Story c”." Fill to capacity takes the
+ * backlog in its order, refined or not; for a team that checks readiness,
+ * the toast names the stories it added that aren't ready, so the plan isn't
+ * kept without knowing. Nothing when they all are, or the team doesn't check.
+ */
+export function notRefinedText(
+  selected: readonly Story[],
+  checkReadiness: boolean
+): string | undefined {
+  if (!checkReadiness) return undefined;
+  const notReady = selected.filter((s) => !isReady(s));
+  return notReady.length > 0 ? `Not refined yet: ${named(notReady, false)}.` : undefined;
+}
+
 /* ── Capacity forecast ───────────────────────────────────────────────── */
 
 export interface CapacityRead {
@@ -365,14 +380,14 @@ export function forecastText(read: CapacityRead, velocity: number | null): strin
         ? "The capacity plan has nobody in it yet"
         : "The capacity plan's settings leave no working hours";
     return velocity === null
-      ? `${why}, and no finished sprint has points yet. Type the points to commit to.`
+      ? `${why}, and no finished sprint has points yet. Type a capacity target.`
       : `${why}, so the suggestion is plain velocity: about ${pointsCount(velocity)}.`;
   }
   if (read.ratio === 0) {
     return "Nobody is available this sprint (0% of a normal sprint), so there is no room to plan.";
   }
   if (velocity === null) {
-    return `Capacity is ${pct(read.ratio)} of a normal sprint, but no finished sprint has points yet, so there's no velocity to scale. Type the points to commit to.`;
+    return `Capacity is ${pct(read.ratio)} of a normal sprint, but no finished sprint has points yet, so there's no velocity to scale. Type a capacity target.`;
   }
   return `Capacity is ${pct(read.ratio)} of ${normalSprintText(read.normal)}${
     read.normal?.from === "past"
@@ -388,7 +403,7 @@ export function forecastText(read: CapacityRead, velocity: number | null): strin
 /* ── Typed points ────────────────────────────────────────────────────── */
 
 /**
- * Why a typed "Commit to" can't be used, or undefined. Blank is fine (the
+ * Why a typed "Capacity target" can't be used, or undefined. Blank is fine (the
  * suggestion is used); anything else must be a number, 0 or more, and says
  * so instead of quietly dropping the comparison. `badInput` is the field's
  * own verdict: a number field reports "3e" or "-" as blank.
@@ -587,7 +602,7 @@ export interface PlanWarning {
 export interface PlanCheckInput {
   sprint: Sprint;
   stories: readonly Story[];
-  /** Points the team means to commit to (typed, or the suggestion). */
+  /** The capacity target: typed, or the suggestion (the commitment is the stories' points). */
   targetPoints: number | null;
   otherActive: readonly Sprint[];
   /** Flag open stories that aren't ready (only for teams that check readiness). */

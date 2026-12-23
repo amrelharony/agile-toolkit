@@ -1,5 +1,6 @@
 import { normalizedRect, type Rect, type Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { hiddenTopics } from "@/lib/whiteboard/mind-map-layout";
 import { isHoldingFrame } from "./frame-membership";
 
 /**
@@ -175,8 +176,9 @@ export function objectAtPoint(
   selection: readonly string[] = []
 ): WhiteboardObject | null {
   let top: WhiteboardObject | null = null;
+  const hidden = hiddenTopics(objects).ids;
   for (const o of objects) {
-    if (!hitsObject(o, world)) continue;
+    if (hidden.has(o.id) || !hitsObject(o, world)) continue;
     if (top === null || o.z >= top.z) top = o;
   }
   if (!top) return null;

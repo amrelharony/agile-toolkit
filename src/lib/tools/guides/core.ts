@@ -135,7 +135,7 @@ export const CORE_GUIDES: ToolGuide[] = [
     steps: [
       "Pick the sprint under Goal for. One goal per sprint.",
       "Business Objective: write the outcome you want for users or the business, not a list of tasks.",
-      "Sprint Goal: write the one sentence. The SMART badges show whether it reads as Specific, Measurable, Achievable, Relevant and Time-bound.",
+      "Sprint Goal: write the one sentence. The badges check it is Specific, Measurable, Concise (20–300 characters) and Time-bound, with an objective linked. Whether it's achievable and relevant is the team's call.",
       "Acceptance Criteria: click Add criterion for each thing you'll check at the review, and tick the ones that serve the goal.",
       "Key Results: link the OKRs this sprint moves forward, or set them up in the OKR Tracker first.",
       "Check the Preview, then plan the sprint around the goal in Sprint Planning.",
@@ -256,7 +256,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "Down the side, click Add slice for each release. The first slice is the smallest version that works end to end.",
       "In each cell, click Add card, type the story and press Enter. Edit a card to add a description, its Points and a colour; drag cards to reorder or move them.",
       "Use a card's Send or move menu to move it to another slice, Estimate in Planning Poker, or Add to the backlog.",
-      "Read each slice's total at its foot. Send N to backlog makes a backlog story per card, with its points.",
+      "Read each slice's total at its foot. Send N to backlog makes a backlog story per card, with its points. A sent card whose title or points you change says Changed since sent: Update story copies it over, Keep separate leaves the story as it is.",
       "Click Plan this release to open the Release Planner on that slice and see when it can ship.",
     ],
     tips: [
@@ -372,7 +372,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "Under Current check, pick the Sprint this check is for, or type a Check name. Change Taken on to enter an earlier check.",
       "Talk each dimension through and press Green, Yellow or Red. Type what the team said in its note.",
       "To vote anonymously, press Run a live round under Vote anonymously, give your name, tick the consent, then share the link with Copy link or Show QR code. People answer on their phones; you see only how many have. Press Reveal results once 3 have answered, then Save round: the votes set each light, which you can still change.",
-      "Counting hands or paper on one screen? Press Enter counts (where live rounds aren't available, the count boxes show on their own), type how many picked each light, then Show totals and Save round.",
+      "No phones? Collect paper slips, never a show of hands, so nobody's vote is seen. Press Enter counts (where live rounds aren't available, the count boxes show on their own), type how many picked each light, then Show totals and Save round.",
       "Each row's trend, Up, Same or Down, comes from the previous saved check. Health over time charts the saved checks from 2.",
       "Press Save check. It saves once every dimension is rated, and names any still missing.",
       "Under Saved checks, Send reds to retro puts each red dimension on the retro board as a topic. Under Your own dimensions, Add dimension adds one; archive it to leave it out of new checks.",

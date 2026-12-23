@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
 /**
  * Premortem: "Load an example" adds an example premortem of its own (never
@@ -162,6 +163,31 @@ describe("Premortem example", () => {
       phase: "write",
       causes: [],
     });
+  });
+
+  // The example's owners are sample names, and "Add to the team" beside
+  // them wrote them into the real roster.
+  it("never offers the example's owners to the team", () => {
+    useWorkspaceStore.setState({ teamMembers: [] });
+    renderPremortem();
+    fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
+    expect(screen.getByText("“Diego (iOS)” isn’t on the team.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add to the team" })).toBeNull();
+    expect(useWorkspaceStore.getState().teamMembers).toEqual([]);
+  });
+
+  it("still offers the owner of the user's own cause to the team", () => {
+    useWorkspaceStore.setState({ teamMembers: [] });
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        version: 2,
+        premortems: [premortem({ causes: [{ id: "c1", text: "Scope creep", owner: "Dana" }] })],
+      })
+    );
+    renderPremortem();
+    fireEvent.click(screen.getByRole("button", { name: "Add to the team" }));
+    expect(useWorkspaceStore.getState().teamMembers.map((m) => m.name)).toEqual(["Dana"]);
   });
 
   it("goes away entirely when nothing in it was the user's", () => {

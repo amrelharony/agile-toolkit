@@ -8,7 +8,7 @@
 import type { BacklogItem, PrioritizationItem } from "@/lib/stores/workspace-types";
 import { decidedOrder } from "@/lib/prioritization/rank";
 import { evaluateItem, method } from "@/lib/prioritization/methods";
-import { HUB_METHODS, countText, listText, methodText } from "./method-text";
+import { HUB_METHODS, countText, listText, methodPlaces, methodText } from "./method-text";
 import { consensusPlaces, consensusScore, placeText, rankOf } from "./order";
 import type { OrderAnalysis } from "./verdict";
 
@@ -26,9 +26,14 @@ function table(headers: string[], rows: (string | number)[][]): string {
 
 const METHOD_HEADERS = HUB_METHODS.map((id) => method(id).label);
 
-function scoresRow(item: BacklogItem, rows: readonly PrioritizationItem[]): string[] {
-  const all = evaluateItem(item, rows);
-  return HUB_METHODS.map((id) => methodText(id, all[id]));
+/** Each item's results, and the places each method's scores read with across them all. */
+function scoresOf(items: readonly BacklogItem[], rows: readonly PrioritizationItem[]) {
+  const results = new Map(items.map((i) => [i.id, evaluateItem(i, rows)]));
+  const places = methodPlaces(Array.from(results.values()));
+  return (item: BacklogItem): string[] => {
+    const all = results.get(item.id) ?? evaluateItem(item, rows);
+    return HUB_METHODS.map((id) => methodText(id, all[id], places.get(id)));
+  };
 }
 
 export function toMarkdown(input: {
@@ -42,6 +47,8 @@ export function toMarkdown(input: {
   const ranked = ordered.filter((i) => rankOf(i) !== undefined);
   const unranked = ordered.filter((i) => rankOf(i) === undefined);
   const nameOf = (id: string) => items.find((i) => i.id === id)?.name.trim() || "Untitled item";
+  // One ranking per method across both tables, as the All methods tab reads it.
+  const scoresRow = scoresOf(ordered, rows);
 
   const out: string[] = ["# Backlog Prioritizer", "", verdict, "", "## Decided order", ""];
   out.push(
@@ -49,7 +56,7 @@ export function toMarkdown(input: {
       ? "No order decided yet."
       : table(
           ["#", "Item", ...METHOD_HEADERS],
-          ranked.map((i) => [rankOf(i) as number, nameOf(i.id), ...scoresRow(i, rows)])
+          ranked.map((i) => [rankOf(i) as number, nameOf(i.id), ...scoresRow(i)])
         )
   );
 
@@ -59,7 +66,7 @@ export function toMarkdown(input: {
       ? "Every item is ordered."
       : table(
           ["Item", ...METHOD_HEADERS],
-          unranked.map((i) => [nameOf(i.id), ...scoresRow(i, rows)])
+          unranked.map((i) => [nameOf(i.id), ...scoresRow(i)])
         )
   );
 

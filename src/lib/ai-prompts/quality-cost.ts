@@ -122,7 +122,7 @@ export function generateQualityCostPrompts(
       description: "Interpret the conformance vs non-conformance ratio in plain language.",
       prompt:
         buildPreamble("Cost of Quality Calculator", context) +
-        `${quarters}${wsContext}\n\n## Questions\n\n1. Is the conformance/non-conformance ratio healthy? (Mature orgs: ~70/30 or better.) Is the failure share moving the right way across the quarters?\n2. Where are the heaviest non-conformance costs? What does that imply about the engineering or QA process?\n3. Apply the rule of thumb "$1 in prevention saves ~$100 in failure" to the specific numbers — what's the ROI of a small reallocation?`,
+        `${quarters}${wsContext}\n\n## Questions\n\n1. Is the conformance/non-conformance ratio healthy? (A common rule of thumb, not a benchmark: failure under about 30% of quality spend.) Is the failure share moving the right way across the quarters?\n2. Where are the heaviest non-conformance costs? What does that imply about the engineering or QA process?\n3. Apply the rule of thumb "$1 in prevention saves ~$100 in failure" to the specific numbers — what's the ROI of a small reallocation?`,
     },
     {
       id: "coq-investment",

@@ -60,11 +60,14 @@ vi.stubGlobal(
 
 import { SprintGoalClient } from "@/app/(tools)/sprint-goal/sprint-goal-client";
 import {
+  GOAL_LABELS,
+  SMART_LABELS,
   goalSmart,
   hasVagueWord,
   isMeasurable,
   isTimeBound,
   smartCheck,
+  smartMissing,
   validateSmart,
 } from "@/app/(tools)/sprint-goal/smart";
 import {
@@ -337,6 +340,34 @@ describe("SMART checks match whole words", () => {
     expect(goalSmart(goal, { id: "s1" }).timeBound).toBe(true);
     expect(goalSmart({ ...goal, goal: "Make checkout better" }).specific).toBe(false);
   });
+
+  it("names what each check reads, and never claims a goal achievable or relevant (T012)", () => {
+    // The length check is "Concise"; the goal's link is "Objective linked".
+    expect(SMART_LABELS.achievable).toBe("Concise");
+    expect(GOAL_LABELS.relevant).toBe("Objective linked");
+    expect(SMART_LABELS.relevant).toBe("Relevant"); // a criterion's own tick
+    // An absurd goal passes every check, and the verdict says only that.
+    const asteroids = {
+      goal: "Move 5000 asteroids to Mars by 2027",
+      businessObjective: "Faster checkout",
+      criteria: [],
+      keyResults: [],
+      okrIds: [],
+    };
+    const verdict = goalVerdict(asteroids);
+    expect(verdict).toBe("The goal passes all five checks, but it has no acceptance criteria yet.");
+    expect(verdict).not.toMatch(/SMART|achievable|relevant/i);
+    expect(smartMissing(goalSmart({ goal: "A", businessObjective: "" }), GOAL_LABELS)).toEqual([
+      "Specific",
+      "Measurable",
+      "Concise",
+      "Objective linked",
+      "Time-bound",
+    ]);
+    const md = toMarkdown(asteroids, new Date(2026, 9, 23));
+    expect(md).toContain("Checks: 5/5");
+    expect(md).not.toMatch(/SMART|Achievable|Relevant/);
+  });
 });
 
 // ─── The goal document ──────────────────────────────────────────────────────
@@ -500,19 +531,19 @@ describe("results", () => {
     );
     const goal = goalDoc("x", { goal: "Shoppers reorder in one tap", businessObjective: "Grow" });
     expect(goalVerdict(goal, sprint("s2"))).toBe(
-      "The goal meets all five SMART checks, but it has no acceptance criteria yet."
+      "The goal passes all five checks, but it has no acceptance criteria yet."
     );
     expect(goalVerdict({ ...goal, criteria }, sprint("s2"))).toBe(
-      "The goal meets all five SMART checks, and 1 of 2 acceptance criteria passes every check."
+      "The goal passes all five checks, and 1 of 2 acceptance criteria passes every check."
     );
     expect(goalVerdict({ ...goal, criteria: [criteria[1]] })).toBe(
-      "The goal meets 4 of 5 SMART checks (missing Time-bound), but its acceptance criterion doesn't pass every check yet."
+      "The goal passes 4 of 5 checks (missing Time-bound), but its acceptance criterion doesn't pass every check yet."
     );
     expect(goalVerdict({ ...goal, criteria: [criteria[0], criteria[0]] }, sprint("s2"))).toBe(
-      "The goal meets all five SMART checks, and both acceptance criteria pass every check."
+      "The goal passes all five checks, and both acceptance criteria pass every check."
     );
     expect(goalVerdict({ ...goal, criteria: [criteria[1], criteria[1], criteria[1]] })).toBe(
-      "The goal meets 4 of 5 SMART checks (missing Time-bound), but none of its 3 acceptance criteria passes every check yet."
+      "The goal passes 4 of 5 checks (missing Time-bound), but none of its 3 acceptance criteria passes every check yet."
     );
   });
 
@@ -520,11 +551,11 @@ describe("results", () => {
     // The criteria pass all five checks; the goal only three.
     const partial = goalDoc("x", { goal: "Ship the checkout page", criteria: [criteria[0]] });
     expect(goalVerdict(partial, sprint("s2"))).toBe(
-      "The goal meets 3 of 5 SMART checks (missing Measurable and Relevant), and its acceptance criterion passes every check."
+      "The goal passes 3 of 5 checks (missing Measurable and Objective linked), and its acceptance criterion passes every check."
     );
     const three = { ...partial, criteria: [criteria[0], criteria[0], criteria[0]] };
     expect(goalVerdict(three, sprint("s2"))).toBe(
-      "The goal meets 3 of 5 SMART checks (missing Measurable and Relevant), and all 3 acceptance criteria pass every check."
+      "The goal passes 3 of 5 checks (missing Measurable and Objective linked), and all 3 acceptance criteria pass every check."
     );
   });
 
@@ -543,7 +574,7 @@ describe("results", () => {
     ).toBe("40 of 120 sign-ups");
   });
 
-  it("exports the sprint, the goal's SMART line, linked OKRs, notes and the verdict", () => {
+  it("exports the sprint, the goal's checks line, linked OKRs, notes and the verdict", () => {
     const md = toMarkdown(
       goalDoc("x", {
         goal: "Shoppers reorder in one tap",
@@ -557,7 +588,7 @@ describe("results", () => {
     );
     const lines = md.split("\n");
     expect(lines[0]).toBe("# Sprint Goal — Sprint 2 · 23 Oct 2026");
-    expect(lines).toContain("SMART: 5/5");
+    expect(lines).toContain("Checks: 5/5");
     expect(lines).toContain("## Linked OKRs");
     // The old intent's "Q4 2026" reads as the OKR page's "2026 Q4", as the step shows it.
     expect(lines).toContain("- **Grow repeat orders** (2026 Q4, 50% of the way)");
@@ -566,7 +597,7 @@ describe("results", () => {
     expect(lines).toContain("- Old note");
     expect(md).not.toContain("gone");
     expect(lines.at(-2)).toBe(
-      "**The goal meets all five SMART checks, and 1 of 2 acceptance criteria passes every check.**"
+      "**The goal passes all five checks, and 1 of 2 acceptance criteria passes every check.**"
     );
   });
 
@@ -629,14 +660,25 @@ describe("Sprint Goal on the shared sprint", () => {
     expect(docById("sprint-goal:sprint:s2")?.goal).toBe(
       "Shoppers filter search results by size in one tap"
     );
-    // The SMART checks run on the goal sentence too, and each badge says
+    // The checks run on the goal sentence too, and each badge says
     // how to pass in its accessible text, not only in a hover title.
     expect(screen.getByText("Measurable").textContent).toBe(
       "Measurable (met: Contains a number or a quantity)"
     );
-    expect(screen.getByText("Relevant").textContent).toBe(
-      "Relevant (not met: Write the business objective or link an OKR)"
+    // The goal's link to an objective is a fact, never a claim that it's relevant.
+    expect(screen.getByText("Objective linked").textContent).toBe(
+      "Objective linked (not met: Write the business objective or link an OKR)"
     );
+    expect(screen.getByText("Concise").textContent).toBe(
+      "Concise (met: Short enough to remember: one sentence of 20–300 characters)"
+    );
+    expect(screen.queryByText("Achievable")).toBeNull();
+    expect(screen.queryByText("Relevant")).toBeNull();
+    expect(
+      screen.getByText(
+        "The checks read the wording and the links. Whether the goal is achievable and serves the objective is the team's call."
+      )
+    ).toBeInTheDocument();
   });
 
   it("shows the goal Planning wrote over a stored blank one, and says so everywhere", () => {
@@ -688,7 +730,7 @@ describe("Sprint Goal on the shared sprint", () => {
     const button = screen.getByRole("button", { name: "Use the sprint's goal here" });
     button.focus();
     fireEvent.click(button);
-    await waitFor(() => expect(screen.getByText(/^The goal meets/)).toHaveFocus());
+    await waitFor(() => expect(screen.getByText(/^The goal passes/)).toHaveFocus());
   });
 
   it("keeps each sprint's goal apart", () => {
@@ -767,7 +809,7 @@ describe("Sprint Goal on the shared sprint", () => {
     renderGoal();
     expect(
       screen.getByText(
-        "The goal meets 2 of 5 SMART checks (missing Measurable, Achievable and Relevant), but it has no acceptance criteria yet."
+        "The goal passes 2 of 5 checks (missing Measurable, Concise and Objective linked), but it has no acceptance criteria yet."
       )
     ).toBeInTheDocument();
   });
@@ -962,7 +1004,7 @@ describe("Sprint Goal draft", () => {
     );
     expect(docById(DRAFT_GOAL_ID)).toBeUndefined();
     expect(screen.queryByRole("button", { name: "Open draft" })).toBeNull();
-    await waitFor(() => expect(screen.getByText(/^The goal meets/)).toHaveFocus());
+    await waitFor(() => expect(screen.getByText(/^The goal passes/)).toHaveFocus());
     undoLast();
     expect(docById(DRAFT_GOAL_ID)).toEqual(legacyDraft);
   });
@@ -1074,6 +1116,18 @@ describe("Sprint Goal criteria and key results", () => {
     // Relevance is the user's tick, never a default.
     fireEvent.click(screen.getByRole("checkbox", { name: "Criterion 1 serves the sprint goal" }));
     expect(docById("sprint-goal:sprint:s2")?.criteria[0].relevantChecked).toBe(true);
+  });
+
+  it("says which checks a number and a deadline pass, never that they make it SMART (T012)", () => {
+    renderGoal();
+    openStep("Acceptance Criteria");
+    const step = screen.getByRole("heading", { name: "Acceptance Criteria" }).parentElement!;
+    expect(
+      within(step).getByText(
+        "Something you can check at the review. A number and a deadline make it measurable and time-bound."
+      )
+    ).toBeInTheDocument();
+    expect(step.textContent).not.toMatch(/SMART/);
   });
 
   it("deletes the last criterion too, with Undo", () => {

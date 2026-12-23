@@ -51,6 +51,7 @@ import {
 } from "@/lib/sprints/progress";
 import { DRAFT_REVIEW_ID, reviewDocId, reviewHasContent } from "@/lib/sprints/review-doc";
 import { isExampleSprintId } from "@/lib/sprints/example";
+import { isReady } from "@/lib/refinement/story-state";
 import { isExampleId } from "@/lib/utils/example-id";
 import {
   dayOf,
@@ -116,6 +117,12 @@ export interface CockpitInput {
   sprintStories: readonly Story[];
   /** Backlog stories (no sprint) without points. */
   backlogUnestimated: number;
+  /**
+   * Whether the team checks readiness: any story has been through
+   * Refinement's Definition of Ready (Sprint Planning's `usesReadiness`).
+   * Absent reads as not tracked.
+   */
+  readinessTracked?: boolean;
   standup: StandupToday;
   /** Unresolved impediments in the sprint's way (`sprintImpediments`). */
   openImpediments: readonly Impediment[];
@@ -272,11 +279,25 @@ export function flowCards(input: CockpitInput): FlowCard[] {
       cta: "Refine the backlog",
     };
   } else if (counts.total > 0) {
+    // Sized isn't refined: a story is ready when it passed the Definition of
+    // Ready (lib/refinement/story-state), as Sprint Planning's badges read it.
+    // A team that never checks readiness is told it's unchecked, not done.
+    const sized = `All ${plural(counts.total, "sprint story", "sprint stories")} sized`;
+    const open = sprintStories.filter((s) => s.status !== "done");
+    const ready = open.filter(isReady).length;
+    const tracked = input.readinessTracked === true;
     refinement = {
       kind: "refinement",
       label: CEREMONY_LABEL.refinement,
-      state: "done",
-      line: `All ${plural(counts.total, "sprint story", "sprint stories")} sized`,
+      state: open.length === 0 || (tracked && ready === open.length) ? "done" : "doing",
+      line:
+        open.length === 0
+          ? sized
+          : !tracked
+            ? `${sized} · readiness unchecked`
+            : ready === open.length
+              ? `${sized} and ready`
+              : `${ready} of ${plural(open.length, "open sprint story", "open sprint stories")} ready`,
       href: CEREMONY_HREF.refinement,
       cta: "Check readiness",
     };
@@ -1017,6 +1038,7 @@ export function gatherCockpitData(src: CockpitSources): CockpitData {
     status: sprintStatus(sprint, series, { calendar: src.calendar }),
     sprintStories,
     backlogUnestimated,
+    readinessTracked: stories.some((s) => s.readiness),
     standup: { posted, members: teamMembers.length, blockers },
     openImpediments: open,
     review: {

@@ -5,6 +5,8 @@
  * tagging "pricing" on five quotes is one voice): each is a toggle that
  * shows the quotes behind it across interviews, with who said them (a
  * pseudonym while anonymising is on) and a way to open that interview.
+ * A theme is counted and toggled by its tag as stored, and named through
+ * `label` (the anonymised copy's reading of it while anonymising is on).
  */
 
 import { useState } from "react";
@@ -21,16 +23,21 @@ export const THEMES_SHOWN = 24;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+const asStored = (tag: string) => tag;
+
 export function ThemePanel({
   themes,
   people,
   active,
+  label = asStored,
   onToggle,
 }: {
   themes: readonly ThemeCount[];
   /** Distinct participants across every interview. */
   people: number;
   active: string | null;
+  /** A theme's name as shown. */
+  label?: (tag: string) => string;
   onToggle: (tag: string) => void;
 }) {
   const [all, setAll] = useState(false);
@@ -50,7 +57,7 @@ export function ThemePanel({
                 type="button"
                 aria-pressed={on}
                 // The visible text, plus the quote count it leaves out.
-                aria-label={`${t.tag} · ${themeBadge(t, people)} (${plural(t.quotes, "quote")})`}
+                aria-label={`${label(t.tag)} · ${themeBadge(t, people)} (${plural(t.quotes, "quote")})`}
                 onClick={() => onToggle(t.tag)}
                 className={cn(
                   "min-touch-coarse inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
@@ -59,7 +66,7 @@ export function ThemePanel({
                     : "border-accent/30 bg-accent/5 text-accent hover:bg-accent/10"
                 )}
               >
-                <span className="font-medium">{t.tag}</span>
+                <span className="font-medium">{label(t.tag)}</span>
                 <span>· {themeBadge(t, people)}</span>
               </button>
             </li>
@@ -84,12 +91,15 @@ export function ThemePanel({
 /** The quotes tagged `tag`, across interviews, as the page shows them (anonymised or not). */
 export function TaggedQuotes({
   tag,
+  label = asStored,
   interviews,
   shownAs,
   onOpen,
   onClear,
 }: {
   tag: string;
+  /** The theme's name as shown. */
+  label?: (tag: string) => string;
   interviews: readonly Interview[];
   /** How each interview reads here: anonymised while the toggle is on. */
   shownAs: (i: Interview) => Interview;
@@ -97,14 +107,15 @@ export function TaggedQuotes({
   onClear: () => void;
 }) {
   const found = quotesTagged(interviews, tag);
+  const name = label(tag);
   return (
     <section
-      aria-label={`Quotes tagged ${tag}`}
+      aria-label={`Quotes tagged ${name}`}
       className="space-y-3 rounded-lg border border-accent/30 bg-card p-3 sm:p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold text-text">
-          Quotes tagged “{tag}” ({found.length})
+          Quotes tagged “{name}” ({found.length})
         </h2>
         <Button type="button" size="sm" variant="ghost" className="gap-1" onClick={onClear}>
           <X aria-hidden="true" />

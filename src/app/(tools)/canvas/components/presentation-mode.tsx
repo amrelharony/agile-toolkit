@@ -3,10 +3,12 @@
 /**
  * Presentation mode — frame-by-frame walkthrough.
  *
- * Enters when `presentationFrameIndex !== null`. Renders an overlay
- * that dims the surround and a control bar at the bottom for
- * Previous / Next / Exit. Arrow keys + Esc are wired at the canvas
- * level so the keyboard works without focus inside this component.
+ * Enters when `presentationFrameIndex !== null`, and takes the whole
+ * screen (hooks/use-present-full-screen). Renders an overlay that shades
+ * everything but the frame and a control bar at the bottom for Previous /
+ * Next / Notes / Exit, which goes while the mouse rests. Arrow keys + Esc
+ * are wired at the canvas level so the keyboard works without focus inside
+ * this component.
  *
  * The actual camera pan happens at the canvas level via fitToRects
  * around the current frame's bbox. This component is the lightbox, the
@@ -14,19 +16,19 @@
  * through the frames (usePresentationSwipe).
  *
  * The control bar and the speaker notes keep to the board's bottom row
- * box (--board-row-left / -right / -bottom, useBoardBottomRow): on a
- * compact board that stops at Amr's reserve on his side, so Exit is never
- * under him whichever corner he's parked in; elsewhere it's the board's
- * width less 0.5rem, and the bar is centred where it always was.
+ * box (--board-row-left / -right / -bottom, useBoardBottomRow): the
+ * board's width less 0.5rem a side, the bar centred in it.
  */
 
-import { memo, useEffect, useRef, type CSSProperties, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useGesture } from "@use-gesture/react";
-import { ChevronLeft, ChevronRight, X, PlayCircle, WandSparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, NotebookPen, PlayCircle, WandSparkles, X } from "lucide-react";
+import type { Rect } from "@/lib/geometry/bbox";
 import type { WhiteboardFrame } from "@/lib/stores/workspace-types";
 import { controlOwnsKey } from "@/lib/whiteboard/keyboard";
 import { cn } from "@/lib/utils";
 import { BOARD_Z } from "../lib/layers";
+import { usePresentIdle } from "../hooks/use-present-full-screen";
 import { DRAG_SLOP_PX } from "../lib/gesture-constants";
 import { ignoresTouch } from "../lib/palm-rejection";
 
@@ -146,6 +148,10 @@ function EdgeZone({ edge, can }: { edge: "prev" | "next"; can: boolean }) {
 interface PresentationModeProps {
   frames: readonly WhiteboardFrame[];
   index: number;
+  /** The frame's box on screen, the viewport's px: the rest of the board is shaded. */
+  slide?: Rect;
+  /** With no frame to present, arms the Frame tool; none for a viewer. */
+  onDrawFrame?: () => void;
   onPrev: () => void;
   onNext: () => void;
   onExit: () => void;
@@ -178,8 +184,8 @@ const BAR_BOX =
 
 /**
  * The frame's name and place sit in the bar between Next and Previous
- * where the box is 20rem wide or more. In a narrower one (a phone's row,
- * which stops at Amr's reserve) the buttons alone take up most of it, so
+ * where the box is 20rem wide or more. In a narrower one (a 320 px
+ * phone's, or at a large text size) the buttons take up most of it, so
  * they stand on a line of their own over the bar instead (`chip`), the
  * name cut short before the place is.
  */
@@ -228,6 +234,8 @@ function FramePlace({ index, count }: { index: number; count: number }) {
 function PresentationModeImpl({
   frames,
   index,
+  slide,
+  onDrawFrame,
   onPrev,
   onNext,
   onExit,
@@ -237,6 +245,12 @@ function PresentationModeImpl({
 }: PresentationModeProps) {
   // No frames, nothing to step through.
   usePresentationSwipe(frames.length > 0 ? viewportRef : undefined, onPrev, onNext, laserOn);
+
+  // Everyone watching the screen would read the speaker's notes, so they
+  // show only when asked for.
+  const [notesShown, setNotesShown] = useState(false);
+  const barRef = useRef<HTMLDivElement>(null);
+  const idle = usePresentIdle(barRef, notesShown);
 
   // Window-level keys are handled in whiteboard-canvas.tsx; here we
   // also handle them as a safety net in case focus is inside the
@@ -295,16 +309,27 @@ function PresentationModeImpl({
           <PlayCircle className="w-10 h-10 text-accent mx-auto mb-3" />
           <h3 className="text-text font-semibold mb-2">No frames to present</h3>
           <p className="text-sm text-sub mb-4">
-            Create frames around the content you want to walk through, then re-enter presentation
-            mode.
+            Each frame is a slide. Draw one round each part of the board you want to walk through,
+            then press Present again.
           </p>
-          <button
-            type="button"
-            onClick={onExit}
-            className="min-touch-coarse bg-accent text-bg font-medium px-4 py-1.5 rounded text-sm hover:bg-accent/80"
-          >
-            Exit
-          </button>
+          <div className="flex justify-center gap-2">
+            <button
+              type="button"
+              onClick={onExit}
+              className="min-touch-coarse rounded border border-border px-4 py-1.5 text-sm text-text hover:bg-surface-deep"
+            >
+              {onDrawFrame ? "Not now" : "Close"}
+            </button>
+            {onDrawFrame && (
+              <button
+                type="button"
+                onClick={onDrawFrame}
+                className="min-touch-coarse rounded bg-accent px-4 py-1.5 text-sm font-medium text-bg hover:bg-accent/80"
+              >
+                Draw a frame
+              </button>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -328,14 +353,25 @@ function PresentationModeImpl({
         inset: 0,
         zIndex: BOARD_Z.presentation,
         pointerEvents: "none",
-        // Lightbox: dim everything outside the focused frame. Since
-        // the frame is inside the world-transform div and we can't
-        // easily punch a hole in CSS, we just darken the WHOLE canvas
-        // edges via a radial gradient that fades out where the focused
-        // frame is — a soft attention cue rather than a strict mask.
-        background: "radial-gradient(circle at center, transparent 40%, rgba(0,0,0,0.55) 100%)",
+        overflow: "hidden",
       }}
     >
+      {/* The rest of the board, shaded: a shadow all round the frame's box. */}
+      {slide && (
+        <div
+          aria-hidden="true"
+          data-testid="presentation-shade"
+          style={{
+            position: "absolute",
+            left: slide.x,
+            top: slide.y,
+            width: slide.w,
+            height: slide.h,
+            borderRadius: 4,
+            boxShadow: "0 0 0 200vmax rgba(6, 10, 16, 0.92)",
+          }}
+        />
+      )}
       {/* A finger's way to step, beside the swipe: a tap down either side.
           Not while the Laser is on: a finger there points, as it does
           anywhere on the board (the strips would take its press, and step
@@ -347,13 +383,17 @@ function PresentationModeImpl({
         </>
       )}
 
-      {/* Control bar at the bottom-centre, clear of Amr (BAR_BOX) */}
-      <div className={BAR_BOX} data-testid="presentation-bar-box">
+      {/* Control bar at the bottom-centre (BAR_BOX) */}
+      <div
+        ref={barRef}
+        className={cn(BAR_BOX, "transition-opacity duration-200", idle && "opacity-0")}
+        data-testid="presentation-bar-box"
+      >
         {/* Presenter notes pane — only renders when the current slide
-            has notes set. Over the bar at its left, 16 px in from the
+            has notes set and they're asked for. Over the bar at its left, 16 px in from the
             board's side. pointerEvents:auto so the notes can scroll if
             they're long. */}
-        {cur.presenterNotes && (
+        {notesShown && cur.presenterNotes && (
           <div
             data-testid="presentation-notes"
             style={{
@@ -451,6 +491,21 @@ function PresentationModeImpl({
           >
             <ChevronRight className={BAR_ICON} />
           </button>
+          {frames.some((f) => f.presenterNotes) && (
+            <button
+              type="button"
+              onClick={() => setNotesShown((on) => !on)}
+              aria-label="Speaker notes"
+              aria-pressed={notesShown}
+              title="Speaker notes: anyone who sees this screen sees them"
+              className={cn(
+                BAR_BUTTON,
+                notesShown ? "bg-accent/20 text-accent" : "text-sub hover:text-text"
+              )}
+            >
+              <NotebookPen className={BAR_ICON} />
+            </button>
+          )}
           {onLaserToggle && (
             <button
               type="button"

@@ -327,7 +327,7 @@ export function FeatureFlagTrackerClient() {
   }
 
   return (
-    <ToolPageWrapper {...PAGE}>
+    <ToolPageWrapper {...PAGE} nextStep={{ preview }}>
       <div ref={exportRef} className="space-y-6">
         {preview && (
           <div>
@@ -398,7 +398,7 @@ export function FeatureFlagTrackerClient() {
               <StatCard
                 variant="compact"
                 icon={ToggleLeft}
-                label="Live"
+                label="Not retired"
                 value={summary.live}
                 hint={`${summary.on} on · ${summary.off} off`}
                 valueClassName="text-accent"
@@ -432,8 +432,8 @@ export function FeatureFlagTrackerClient() {
               {summary.noOwner > 0 && (
                 <p className="text-xs text-sub">
                   {summary.noOwner === 1
-                    ? "1 live flag has no owner. Somebody has to remove it: pick one with Edit."
-                    : `${summary.noOwner} live flags have no owner. Somebody has to remove them: pick an owner with Edit.`}
+                    ? "1 flag not retired has no owner. Somebody has to remove it: pick one with Edit."
+                    : `${summary.noOwner} flags not retired have no owner. Somebody has to remove them: pick an owner with Edit.`}
                 </p>
               )}
             </div>
@@ -464,12 +464,12 @@ export function FeatureFlagTrackerClient() {
             </section>
 
             {summary.live > 0 && (
-              <SectionCard title="Live flags by age" icon={Clock} titleSize="lg">
+              <SectionCard title="Flags not retired, by age" icon={Clock} titleSize="lg">
                 <ChartFigure
-                  label="Live flags by age"
+                  label="Flags not retired, by age"
                   summary={ageText.summary}
                   table={ageText.table}
-                  caption="Live flags by age"
+                  caption="Flags not retired, by age"
                   plotClassName="h-56"
                 >
                   <FlagAgeChart data={buckets} />

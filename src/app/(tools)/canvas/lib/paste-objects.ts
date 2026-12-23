@@ -3,7 +3,6 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { rowsToTable } from "@/lib/whiteboard/csv-to-table";
 import { gridLayout, TIDY_GAP } from "@/lib/whiteboard/layout";
 import { embedKindOf, stickyContent, type PastedText } from "@/lib/whiteboard/paste-text";
-import { STICKY_DEFAULT } from "../constants";
 import {
   asNewObject,
   CARD_DEFAULT,
@@ -16,7 +15,7 @@ import {
   type CreateContext,
 } from "./create-object";
 import { embedIframeUrl } from "./object-render-utils";
-import type { StickyStyle } from "./tool-styles";
+import { stickySize, type StickyStyle } from "./tool-styles";
 
 /** What a paste of plain text made, and what to say about it. */
 export interface PastedObjects {
@@ -66,7 +65,7 @@ export function objectsFromPaste(
       const n = paste.lines.length;
       const cols = Math.ceil(Math.sqrt(n));
       const rows = Math.ceil(n / cols);
-      const { w, h } = STICKY_DEFAULT;
+      const { w, h } = stickySize(sticky);
       const spots = gridLayout(
         paste.lines.map((_, i) => ({ id: String(i), w, h })),
         {

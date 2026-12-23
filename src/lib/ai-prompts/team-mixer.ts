@@ -1,3 +1,4 @@
+import { plural, roundGroupsText } from "@/lib/team-mixer/model";
 import type { PromptDefinition } from "./types";
 import { sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 
@@ -13,6 +14,11 @@ export interface TeamMixerPromptInput {
   people: number;
   /** Groups or pairs in the newest round, or café tables. */
   groups: number;
+  /**
+   * In pairs, each group's size (the newest round's, or the split the
+   * settings make), so a group of 3 is said as a group, not as a pair.
+   */
+  sizes?: readonly number[];
   /** World Café rounds. */
   rounds?: number;
   /** What the groups are for, as the facilitator typed it. */
@@ -47,6 +53,9 @@ export function generateTeamMixerPrompts(input: TeamMixerPromptInput): PromptDef
   }
 
   if (input.mode === "pairs") {
+    const pairsText = input.sizes?.length
+      ? roundGroupsText("pairs", input.sizes)
+      : plural(input.groups, "pair");
     return [
       {
         id: "team-mixer-pair-starters",
@@ -54,7 +63,7 @@ export function generateTeamMixerPrompts(input: TeamMixerPromptInput): PromptDef
         description: "Starters for coffee chats or a pair rotation, light to deeper.",
         prompt:
           coach +
-          `We pair ${input.people} colleagues for 15-minute conversations (${input.groups} ${input.groups === 1 ? "pair" : "pairs"}), with new partners every round.\n` +
+          `We pair ${input.people} colleagues for 15-minute conversations (${pairsText}), with new partners every round.\n` +
           purpose +
           "\nSuggest 10 conversation starters, from light to deeper, that help people who don't usually work together find out how they could help each other. None should ask for anything private.",
       },

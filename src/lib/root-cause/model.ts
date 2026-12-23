@@ -416,6 +416,15 @@ export function rootCauseVerdict(
 }
 
 /**
+ * Whether a countermeasure says how the team will know it worked: a line
+ * starting "Check:" with words after it, as Ask Amr's suggestions write it.
+ * Without one, the page nudges before it goes to Retro Actions.
+ */
+export function hasCountermeasureCheck(text: string | undefined): boolean {
+  return /^[ \t]*check[ \t]*:[ \t]*\S/im.test(text ?? "");
+}
+
+/**
  * What a countermeasure sends to Retro Actions: the action itself (its
  * first line) and, as the description, the problem and root cause it
  * answers.

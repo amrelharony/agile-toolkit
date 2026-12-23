@@ -1,8 +1,12 @@
 /**
  * tool.user_interviews.* after Phase 8, on both transports: themes counted
  * per participant (lib/interviews), add_interview dated by a day and put
- * first, and a quote raised as an opportunity under a picked node (redacted,
- * no name, once while that node exists, never an example).
+ * first, update_interview and the generic workspace update renaming as the
+ * page does (the old name replaced in the context, quotes and tags unless
+ * replaceMentions is false), and a quote raised as an opportunity under a
+ * picked node (redacted, the participant's name in it read as "the
+ * participant", a former name too once a rename has replaced it, once
+ * while that node exists, never an example).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -29,10 +33,16 @@ import type {
   TreeNode,
   UserInterviewLog,
 } from "@/lib/stores/workspace-types";
-import { UI_ID, quoteOpportunitySource, themeCounts } from "@/lib/interviews/model";
+import {
+  UI_ID,
+  anonymiseInterviews,
+  quoteOpportunitySource,
+  themeCounts,
+} from "@/lib/interviews/model";
 import { OPPORTUNITY_TREE_ID, opportunityFromSource } from "@/lib/opportunity-tree/model";
 
 import "@/lib/actions/tools/user-interviews";
+import "@/lib/actions/workspace";
 
 type Path = "handler" | "mcpHandler";
 const TRANSPORTS: Path[] = ["handler", "mcpHandler"];
@@ -114,11 +124,25 @@ afterEach(() => {
 });
 
 describe("registration", () => {
-  it("adds send_quote_to_opportunity as a write with a server path", () => {
-    const action = registry.get("tool.user_interviews.send_quote_to_opportunity");
-    expect(action?.category).toBe("write");
-    expect(action?.mcpHandler).toBeTypeOf("function");
-    expect(action?.requiresConfirmation).toBe(false);
+  it("adds send_quote_to_opportunity and update_interview as writes with a server path", () => {
+    for (const verb of ["send_quote_to_opportunity", "update_interview"]) {
+      const action = registry.get(`tool.user_interviews.${verb}`);
+      expect(action?.category, verb).toBe("write");
+      expect(action?.mcpHandler, verb).toBeTypeOf("function");
+      expect(action?.requiresConfirmation, verb).toBe(false);
+    }
+  });
+
+  it("documents that update_interview replaces the old name unless told not to", () => {
+    const action = registry.get("tool.user_interviews.update_interview")!;
+    expect(action.description).toContain("replaceMentions: false keeps them as typed");
+    expect(action.description).toContain("renameTags: false keeps them as typed");
+    expect(action.description).toContain("renamedTags");
+    expect(action.paramsSchema.parse({ interviewId: "n" })).toEqual({ interviewId: "n" });
+    // The generic update says it renames too, and where to choose.
+    const generic = registry.get("workspace.user_interview_log.update")!;
+    expect(generic.description).toContain("in the tags that hold it, in every interview");
+    expect(generic.description).toContain("use tool.user_interviews.update_interview");
   });
 });
 
@@ -254,6 +278,170 @@ describe.each(TRANSPORTS)("%s", (path) => {
       text: "The participant here. The participant wants it weekly",
     });
     expect(JSON.stringify(nodesOf(path))).not.toMatch(/Ana|Silva/);
+  });
+
+  // Logged under the real name, notes in first names, then pseudonymised.
+  const NORA: Interview = {
+    id: "n",
+    date: "2026-10-20",
+    participant: "Nora Orbit",
+    context: "Nora Orbit runs the pilot; mail nora@example.com",
+    quotes: [{ id: "qn", text: "Nora said the export is slow.", tags: ["exports"] }],
+  };
+
+  it("update_interview renames, carrying the new name into the context and quotes", async () => {
+    seed(path, [NORA], TREE);
+    expect(
+      await run(path, "update_interview", { interviewId: "n", participant: " Customer 3 " })
+    ).toEqual({ updated: true, id: "n", replaced: 2, renamedTags: [] });
+    expect(interviewsOf(path)[0]).toEqual({
+      ...NORA,
+      participant: "Customer 3",
+      context: "Customer 3 runs the pilot; mail nora@example.com",
+      quotes: [{ ...NORA.quotes[0], text: "Customer 3 said the export is slow." }],
+    });
+    // The old name is kept nowhere, so the opportunity can't carry it.
+    expect(JSON.stringify(interviewsOf(path))).not.toMatch(/Nora|Orbit/);
+    const sent = await run(path, "send_quote_to_opportunity", { interviewId: "n", quoteId: "qn" });
+    expect(sent).toMatchObject({ sent: true, text: "The participant said the export is slow." });
+    expect(JSON.stringify(nodesOf(path))).not.toMatch(/Nora|Orbit|Customer/);
+  });
+
+  it("update_interview keeps the text as typed with replaceMentions false", async () => {
+    seed(path, [NORA]);
+    expect(
+      await run(path, "update_interview", {
+        interviewId: "n",
+        participant: "Customer 3",
+        replaceMentions: false,
+      })
+    ).toEqual({ updated: true, id: "n", replaced: 0, renamedTags: [] });
+    expect(interviewsOf(path)[0]).toEqual({ ...NORA, participant: "Customer 3" });
+  });
+
+  it("update_interview edits the day and context as the page does, and refuses as it does", async () => {
+    seed(path, [NORA]);
+    const update = (p: Record<string, unknown>) =>
+      run(path, "update_interview", { interviewId: "n", ...p });
+    expect(await update({ date: "2026-10-01", context: "  " })).toEqual({
+      updated: true,
+      id: "n",
+      replaced: 0,
+      renamedTags: [],
+    });
+    expect(interviewsOf(path)[0]).toEqual({
+      id: "n",
+      date: "2026-10-01",
+      participant: "Nora Orbit",
+      quotes: NORA.quotes,
+    });
+    expect(await update({ participant: "   " })).toEqual({ updated: false, reason: "blank" });
+    expect(await update({ date: "2026-10-29" })).toEqual({
+      updated: false,
+      reason: "future_day",
+    });
+    expect(await update({ date: "2026-02-30" })).toEqual({ updated: false, reason: "not_a_day" });
+    expect(await run(path, "update_interview", { interviewId: "gone" })).toEqual({
+      updated: false,
+      reason: "not_found",
+    });
+    expect(interviewsOf(path)[0].participant).toBe("Nora Orbit");
+  });
+
+  // Her name as a tag too, on her quote and on another participant's.
+  const TAGGED: Interview[] = [
+    { ...NORA, quotes: [{ ...NORA.quotes[0], tags: ["exports", "nora orbit", "nora"] }] },
+    {
+      id: "b",
+      date: "2026-10-21",
+      participant: "Ben",
+      quotes: [{ id: "qb", text: "Same here.", tags: ["nora orbit"] }],
+    },
+  ];
+  const RENAMED: Interview = {
+    ...NORA,
+    participant: "Customer 3",
+    context: "Customer 3 runs the pilot; mail nora@example.com",
+    quotes: [
+      {
+        ...NORA.quotes[0],
+        text: "Customer 3 said the export is slow.",
+        tags: ["exports", "customer 3"],
+      },
+    ],
+  };
+
+  it("update_interview replaces the old name in her tags and in other interviews' tags", async () => {
+    seed(path, TAGGED);
+    expect(
+      await run(path, "update_interview", { interviewId: "n", participant: "Customer 3" })
+    ).toEqual({
+      updated: true,
+      id: "n",
+      replaced: 2,
+      // Each tag it renamed, for the agent to tell the user.
+      renamedTags: [
+        { from: "nora orbit", to: "customer 3", quotes: 2 },
+        { from: "nora", to: "customer 3", quotes: 1 },
+      ],
+    });
+    const [n, b] = interviewsOf(path);
+    expect(n).toEqual(RENAMED);
+    expect(b.quotes[0].tags).toEqual(["customer 3"]);
+    expect(JSON.stringify(anonymiseInterviews(interviewsOf(path)))).not.toMatch(/nora|orbit/i);
+  });
+
+  it("update_interview keeps every tag as typed with renameTags false", async () => {
+    // "summer" is a first name and, in Ben's tag, an ordinary word.
+    const log: Interview[] = [
+      {
+        id: "u",
+        date: "2026-10-20",
+        participant: "Summer Lee",
+        quotes: [{ id: "qu", text: "Slow in summer.", tags: ["exports"] }],
+      },
+      {
+        id: "b",
+        date: "2026-10-21",
+        participant: "Ben",
+        quotes: [{ id: "qb", text: "Pricey.", tags: ["summer sale"] }],
+      },
+    ];
+    seed(path, log);
+    expect(
+      await run(path, "update_interview", {
+        interviewId: "u",
+        participant: "Customer 3",
+        renameTags: false,
+      })
+    ).toEqual({ updated: true, id: "u", replaced: 1, renamedTags: [] });
+    expect(interviewsOf(path)).toEqual([
+      {
+        ...log[0],
+        participant: "Customer 3",
+        quotes: [{ ...log[0].quotes[0], text: "Slow in Customer 3." }],
+      },
+      log[1],
+    ]);
+  });
+
+  it("the generic workspace update renames a participant as update_interview does", async () => {
+    const update = (patch: Record<string, unknown>) => {
+      const action = registry.get("workspace.user_interview_log.update")!;
+      return action[path]!(action.paramsSchema.parse({ id: UI_ID, patch }), ctx);
+    };
+    seed(path, TAGGED);
+    const rename = TAGGED.map((i) => (i.id === "n" ? { ...i, participant: "Customer 3" } : i));
+    expect(await update({ interviews: rename })).toEqual({ updated: true });
+    const [n, b] = interviewsOf(path);
+    expect(n).toEqual(RENAMED);
+    expect(b.quotes[0].tags).toEqual(["customer 3"]);
+    expect(JSON.stringify(anonymiseInterviews(interviewsOf(path)))).not.toMatch(/nora|orbit/i);
+    // Control: a patch that keeps every name leaves the text as typed.
+    seed(path, TAGGED);
+    const edit = TAGGED.map((i) => (i.id === "n" ? { ...i, context: "Nora Orbit, again." } : i));
+    expect(await update({ interviews: edit })).toEqual({ updated: true });
+    expect(interviewsOf(path)).toEqual(edit);
   });
 
   it("never sends an example, an unknown quote, or under a node that can't hold it", async () => {

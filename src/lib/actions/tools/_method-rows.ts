@@ -85,7 +85,9 @@ export function serverStore(userId: string): MethodStore {
     item: async (id) => (await serverGetEntity<BacklogItem>(userId, KIND_BACKLOG, id)) ?? undefined,
     putRows: async (rows) => {
       if (rows.length === 1) await serverUpsertEntity(userId, KIND_PRIORITIZATION, rows[0]);
-      // One round-trip for a batch: much faster for a backlog of 50+ items.
+      // Outside an MCP call, one round-trip for a batch: much faster for a
+      // backlog of 50+ items. Inside one (FLOW-01) the rows are kept until
+      // the handler returns, then saved one at a time, each only if unchanged.
       else if (rows.length > 1) await serverBulkUpsertEntities(userId, KIND_PRIORITIZATION, rows);
     },
     putItem: (item) => serverUpsertEntity(userId, KIND_BACKLOG, item),

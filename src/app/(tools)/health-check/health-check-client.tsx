@@ -477,10 +477,14 @@ export function HealthCheckClient() {
       title="Squad Health Check"
       description="Rate each dimension green, yellow or red, by hand or by anonymous vote, and watch the trend from check to check."
       category="Team Health & Maturity"
+      nextStep={{ preview: preview || legacyExamples }}
     >
       {(preview || legacyExamples) && (
         <div>
-          <ExampleNotice onClear={preview ? () => setExample(null) : clearLegacyExamples} />
+          <ExampleNotice
+            onClear={preview ? () => setExample(null) : clearLegacyExamples}
+            readOnly={preview}
+          />
           {preview && (
             <p className="-mt-2 mb-4 text-xs text-sub">
               Example: a checkout squad&apos;s last three checks and this sprint&apos;s, three
@@ -646,11 +650,15 @@ export function HealthCheckClient() {
                 ½ and red 0: green when the votes average ¾ or more, red below ¼, yellow in between.
                 You can still change it by hand.
               </p>
+              {/* Anonymous, as this card's title says: counted from paper
+                  slips, never a show of hands. Talking a dimension through
+                  in the open is Green, Yellow or Red under Current check. */}
               <VoteRoundPanel
                 tool="health-check"
                 toolName="Health Check"
                 questionnaire={questionnaire}
                 minN={MIN_SAMPLE.anonymous}
+                paperOnly
                 onSave={saveRound}
               />
             </>

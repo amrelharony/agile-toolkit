@@ -161,11 +161,24 @@ export function enoughForPeriod(n: number): boolean {
 
 /**
  * How many points one answer moves a score read from `n` responses:
- * round(100 / n), quoted in the small-sample warning ("Only 6 NPS
- * responses: one answer moves NPS by 17 points"). Null with none.
+ * round(100 / n), quoted in the small-sample warning for CSAT, in
+ * percentage points ("only 6 CSAT responses: one changed answer can move it
+ * by up to 17 percentage points"; 4 to 5 moves it 0). NPS quotes
+ * npsAnswerSwing. Null with none.
  */
 export function answerSwing(n: number): number | null {
   return n > 0 ? Math.round(100 / n) : null;
+}
+
+/**
+ * The most one changed answer moves NPS read from `n` responses: a
+ * detractor turned promoter (or back) moves both shares, so round(200 / n).
+ * One step (detractor to passive, passive to promoter) moves it
+ * answerSwing(n). Three answers of 0, 8 and 10 read 0; the 0 made a 10
+ * reads +67. Null with none.
+ */
+export function npsAnswerSwing(n: number): number | null {
+  return n > 0 ? Math.round(200 / n) : null;
 }
 
 /* ── Tags ───────────────────────────────────────────────────────────── */

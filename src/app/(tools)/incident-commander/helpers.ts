@@ -3,7 +3,7 @@
  * guarded. No React.
  */
 
-import type { Incident } from "./types";
+import type { Incident, IncidentStatus } from "./types";
 
 export function formatDuration(ms: number): string {
   // Guard NaN as well as negative: a malformed `openedAt`/`resolvedAt`
@@ -23,6 +23,27 @@ export function mttrHours(i: Incident): number | null {
   const ms = new Date(i.resolvedAt).getTime() - new Date(i.openedAt).getTime();
   if (!Number.isFinite(ms) || ms < 0) return null;
   return ms / 3_600_000;
+}
+
+/**
+ * The email's promise of the next update, by the severity matrix: SEV-1
+ * and SEV-2 within 30 minutes, SEV-3 in business hours, SEV-4 when it
+ * changes; and no time until a commander is named to keep it.
+ */
+export function nextUpdateLine(i: Pick<Incident, "severity" | "commander">): string {
+  if (!i.commander) return "We will follow up once an incident commander is named.";
+  if (i.severity === "sev1" || i.severity === "sev2") {
+    return "We will follow up with another update within 30 minutes or sooner if status changes.";
+  }
+  if (i.severity === "sev3") {
+    return "We will follow up during business hours, or sooner if status changes.";
+  }
+  return "We will follow up when the status changes.";
+}
+
+/** The timeline note a status change adds, on the page and from the agents. */
+export function statusEntryText(status: IncidentStatus): string {
+  return `Status set to ${status}.`;
 }
 
 /** An ISO time as a datetime-local input holds it: local, to the minute. */

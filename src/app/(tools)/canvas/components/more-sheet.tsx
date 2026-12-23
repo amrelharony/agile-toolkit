@@ -1,14 +1,7 @@
 "use client";
 
+import { useEffect } from "react";
 import {
-  AlignCenterHorizontal,
-  AlignCenterVertical,
-  AlignEndHorizontal,
-  AlignEndVertical,
-  AlignHorizontalDistributeCenter,
-  AlignStartHorizontal,
-  AlignStartVertical,
-  AlignVerticalDistributeCenter,
   ArrowLeftToLine,
   ArrowRightToLine,
   BetweenHorizontalEnd,
@@ -18,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardPaste,
+  CopyCheck,
   CreditCard,
   Dices,
   Eye,
@@ -47,17 +41,20 @@ import type {
   WhiteboardVoting,
 } from "@/lib/stores/workspace-types";
 import type { AlignOp, DistributeOp } from "@/lib/whiteboard/align";
+import { preloadImageExport } from "@/lib/whiteboard/export";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
 import {
   FRAME_STICKY_CHOICES,
   NO_SELECTION_ACTIONS,
-  frameMenuOptions,
+  STAMP_ACTIONS,
+  selectionMenuOptions,
   objectMenuFacts,
   useSelectionActions,
 } from "../hooks/use-selection-actions";
 import { isHoldingFrame } from "../lib/frame-membership";
 import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
+import { ALIGN_CHOICES, DISTRIBUTE_CHOICES } from "../lib/align-ops";
 import { isSendable } from "../lib/canvas-handoffs";
 import { newRoundPatch } from "../lib/vote-stats";
 import { useNewRoundTooSoon } from "../hooks/use-new-round-guard";
@@ -67,20 +64,6 @@ import { useTableEdit } from "../hooks/use-table-edit";
 import { CanvasSheet } from "./canvas-sheet";
 import { Section } from "./section";
 import { PeekSwatch, TILE, TILE_NAME, TILE_ON } from "./tools-sheet";
-
-const ALIGN_TILES: readonly { op: AlignOp; label: string; icon: LucideIcon }[] = [
-  { op: "align-left", label: "Align left", icon: AlignStartVertical },
-  { op: "align-center-x", label: "Align centre", icon: AlignCenterVertical },
-  { op: "align-right", label: "Align right", icon: AlignEndVertical },
-  { op: "align-top", label: "Align top", icon: AlignStartHorizontal },
-  { op: "align-center-y", label: "Align middle", icon: AlignCenterHorizontal },
-  { op: "align-bottom", label: "Align bottom", icon: AlignEndHorizontal },
-];
-
-const DISTRIBUTE_TILES: readonly { op: DistributeOp; label: string; icon: LucideIcon }[] = [
-  { op: "distribute-h", label: "Space across", icon: AlignHorizontalDistributeCenter },
-  { op: "distribute-v", label: "Space down", icon: AlignVerticalDistributeCenter },
-];
 
 function Tile({
   label,
@@ -303,7 +286,7 @@ function SwitchRow({
  * proportions and Select more; a random sticky's pick, Send to… (for
  * stickies and cards) and the AI insights where they are offered. Each
  * tile runs the board's own handler (the
- * edit API, the align bar's) and closes the sheet; the switches, and the
+ * edit API, the Align menu's) and closes the sheet; the switches, and the
  * table's tiles (taken one after another), leave it open.
  */
 export function MoreSheet({
@@ -316,6 +299,8 @@ export function MoreSheet({
   onSendTo,
   onPinTimer,
   onDotVote,
+  onComment,
+  onExportPng,
   onOpenAi,
 }: {
   boardId: string;
@@ -332,10 +317,20 @@ export function MoreSheet({
   onPinTimer?: () => void;
   /** Dot vote… on the selected stickies or frames (the board's facilitators only). */
   onDotVote?: () => void;
+  /** Starts a comment pinned to the one object selected. */
+  onComment?: () => void;
+  /** Saves the selection as a picture. */
+  onExportPng?: () => void;
   /** The AI insights (not on the guest board). */
   onOpenAi?: () => void;
 }) {
   const open = useBoardChromeStore((s) => s.sheet === "more");
+  // With Export as PNG among its tiles, the image library starts loading as
+  // the sheet opens, so the tile's tap doesn't wait for it.
+  const offersExport = Boolean(onExportPng);
+  useEffect(() => {
+    if (open && offersExport) preloadImageExport();
+  }, [open, offersExport]);
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
   const keepChoice = useBoardChromeStore((s) => s.keepProportions);
   const setKeepProportions = useBoardChromeStore((s) => s.setKeepProportions);
@@ -353,7 +348,7 @@ export function MoreSheet({
   const allLocked = selection.length > 0 && selection.every((o) => o.locked);
   const actions = useSelectionActions(edit ?? NO_SELECTION_ACTIONS, {
     allLocked,
-    ...frameMenuOptions(selection),
+    ...selectionMenuOptions(selection),
   });
   const close = () => closeSheet("more");
   // Closed first, in the same update: the sheet gives focus back as it
@@ -406,6 +401,36 @@ export function MoreSheet({
     >
       {edit && (
         <>
+          {facts.stamps && (
+            <Section title="Stamp" bodyClassName="flex gap-1">
+              {STAMP_ACTIONS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={actions[id].label}
+                  aria-pressed={actions[id].pressed}
+                  onClick={run(actions[id].run)}
+                  className={cn(TILE, "flex-1 text-xl", actions[id].pressed && TILE_ON)}
+                >
+                  <span aria-hidden="true">{actions[id].glyph}</span>
+                </button>
+              ))}
+            </Section>
+          )}
+          {/* Near the top: with no Shift key it's how a finger takes several. */}
+          <Section title="Select">
+            <Tile
+              label="Select more"
+              icon={CopyCheck}
+              pressed={selectMore}
+              onClick={run(() => setSelectMore(!selectMore))}
+            />
+            <Tile
+              label="Select all"
+              icon={SquareDashedMousePointer}
+              onClick={run(edit.selectAll)}
+            />
+          </Section>
           <Section title="Arrange">
             {/* One step (past the next object it overlaps) or all the way. */}
             {[
@@ -424,11 +449,6 @@ export function MoreSheet({
             <Tile label="Cut" icon={Scissors} onClick={run(edit.cut)} />
             <Tile label="Paste" icon={ClipboardPaste} onClick={run(() => edit.paste())} />
             <Tile
-              label="Select all"
-              icon={SquareDashedMousePointer}
-              onClick={run(edit.selectAll)}
-            />
-            <Tile
               label={actions.copyStyle.label}
               icon={actions.copyStyle.icon}
               onClick={run(actions.copyStyle.run)}
@@ -440,6 +460,15 @@ export function MoreSheet({
               onClick={run(actions.pasteStyle.run)}
             />
           </Section>
+          {facts.crop && (
+            <Section title="Picture">
+              <Tile
+                label={actions.crop.label}
+                icon={actions.crop.icon}
+                onClick={run(actions.crop.run)}
+              />
+            </Section>
+          )}
           <Section title="View">
             {hasLink && (
               <Tile
@@ -453,6 +482,17 @@ export function MoreSheet({
               icon={actions.zoomToSelection.icon}
               onClick={run(actions.zoomToSelection.run)}
             />
+            {onExportPng && (
+              <Tile
+                label="Export as PNG"
+                icon={actions.exportPng.icon}
+                onClick={run(onExportPng)}
+              />
+            )}
+            {onComment && facts.comment && (
+              // Takes the board's one sheet slot from this one.
+              <Tile label={actions.comment.label} icon={actions.comment.icon} onClick={onComment} />
+            )}
           </Section>
           {(selection.length >= 2 || grouped) && (
             <Section title="Group">
@@ -464,16 +504,16 @@ export function MoreSheet({
           )}
           {selection.length >= 2 && (
             <Section title="Align">
-              {ALIGN_TILES.map((t) => (
+              {ALIGN_CHOICES.map((t) => (
                 <Tile key={t.op} label={t.label} icon={t.icon} onClick={run(() => onAlign(t.op))} />
               ))}
-              {/* A grid in reading order, a group as one: the align bar's. */}
+              {/* A grid in reading order, a group as one: the Align menu's. */}
               <Tile label="Tidy up" icon={Grid2x2Check} onClick={run(edit.tidyUp)} />
             </Section>
           )}
           {selection.length >= 3 && (
             <Section title="Distribute">
-              {DISTRIBUTE_TILES.map((t) => (
+              {DISTRIBUTE_CHOICES.map((t) => (
                 <Tile
                   key={t.op}
                   label={t.label}
@@ -709,12 +749,6 @@ export function MoreSheet({
               }
               on={keepProportions}
               onChange={setKeepProportions}
-            />
-            <SwitchRow
-              label="Select more"
-              hint="Each tap adds an object to the selection, or takes it out."
-              on={selectMore}
-              onChange={setSelectMore}
             />
           </div>
         </>

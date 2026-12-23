@@ -5,7 +5,7 @@ import { SAY_DO_GRADE_LABEL } from "@/lib/sprints/metrics";
 import { storyPoints } from "@/lib/sprints/plan";
 import { fmt } from "@/lib/charts/chart-text";
 import { CATEGORY_HEADINGS, FEEDBACK_CATEGORIES } from "./constants";
-import { demoLength, demoMinutes } from "./doc";
+import { demoLength, demoLengthText, demoMinutes } from "./doc";
 import {
   notDoneSummary,
   pointsLabel,
@@ -88,13 +88,7 @@ export function toMarkdown(
   }
 
   // ── Demo script ──
-  const { minutes, untimed } = demoLength(doc.features);
-  const length = [
-    minutes > 0 ? `${fmt(minutes)} min` : "",
-    untimed > 0 ? `${untimed} not timed` : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const length = demoLengthText(demoLength(doc.features), ", ");
   lines.push("", `## Demo script${length ? ` (${length})` : ""}`, "");
   if (doc.features.length === 0) {
     lines.push("_Nothing on the demo script._");
@@ -202,8 +196,15 @@ export function demoScript(doc: SprintReview, sprintName?: string): string {
   const name = sprintName ?? (oneLine(doc.sprintName) || null);
   const { minutes, untimed } = demoLength(doc.features);
   const lines = [name ? `# Demo script — ${oneLine(name)}` : "# Demo script", ""];
+  // While an item isn't timed, the minutes are only a lower bound.
+  const total =
+    untimed === 0
+      ? `${fmt(minutes)} min`
+      : minutes > 0
+        ? `at least ${fmt(minutes)} min`
+        : "not known yet";
   lines.push(
-    `Estimated length: ${fmt(minutes)} min${
+    `Estimated length: ${total}${
       untimed > 0 ? ` (${untimed} ${untimed === 1 ? "item" : "items"} not timed)` : ""
     }`
   );

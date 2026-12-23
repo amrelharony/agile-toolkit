@@ -306,6 +306,15 @@ export interface DealResult {
 }
 
 /**
+ * How many cards a deal of `handSize` will hold with `left` still to deal:
+ * the last hand holds what is left. With none left (the round is done, the
+ * button says why) it stays the hand size.
+ */
+export function dealSize(handSize: number, left: number): number {
+  return left > 0 ? Math.min(handSize, left) : handSize;
+}
+
+/**
  * Deal `count` cards (1 to CARD_DECK_LIMITS.hand) at random from what the
  * round can still deal. Fewer come when fewer are left; none when the round
  * is done. Pure: `rng` decides.

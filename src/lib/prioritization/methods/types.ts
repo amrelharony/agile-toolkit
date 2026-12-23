@@ -170,8 +170,12 @@ export interface PrioritizationMethod {
    * Delay's urgency lanes). Absent: `sortKey` descending.
    */
   compare?(a: MethodScore, b: MethodScore): number;
-  /** A score for display (RICE to 1 decimal place, the others to 2). */
-  format(score: number): string;
+  /**
+   * A score for display (RICE to 1 decimal place, the others to 2), with
+   * `extra` more places where two different scores would otherwise read
+   * the same (rankMethodRows works out how many).
+   */
+  format(score: number, extra?: number): string;
   /** The BacklogItem fields this method owns (embedded methods only). */
   owns?: readonly (keyof BacklogItem)[];
   /** The method's inputs as the backlog item holds them (old defaults cleared, legacy value read). */

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { ExportButton } from "@/components/shared/export-button";
@@ -14,8 +14,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Slider } from "@/components/ui/slider";
+import { ScalePicker, type ScaleStep } from "@/components/shared/scale-picker";
 import { Plus, Trash2, Activity, MessageSquare, Brain } from "lucide-react";
+import { focusFirstInvalid, type FormErrors } from "@/lib/utils/form";
 import { generateDevexPrompts } from "@/lib/ai-prompts/devex-survey";
 import { devexChangeText, readDevexSurvey, type DevexDimension } from "@/lib/devex/rounds";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -57,12 +58,15 @@ function useDevexSurvey(): [DevexState, (u: DevexState | ((p: DevexState) => Dev
   return [state, setState];
 }
 
+type Question = "flowState" | "feedbackLoops" | "cognitiveLoad";
+
 interface DraftState {
   respondent: string;
   date: string;
-  flowState: number;
-  feedbackLoops: number;
-  cognitiveLoad: number;
+  /** null until the respondent answers; never a default 3 (audit T055). */
+  flowState: number | null;
+  feedbackLoops: number | null;
+  cognitiveLoad: number | null;
   comments: string;
 }
 
@@ -70,25 +74,55 @@ function makeDraft(): DraftState {
   return {
     respondent: "",
     date: todayLocalISO(),
-    flowState: 3,
-    feedbackLoops: 3,
-    cognitiveLoad: 3,
+    flowState: null,
+    feedbackLoops: null,
+    cognitiveLoad: null,
     comments: "",
   };
+}
+
+const SCORE_STEPS: ScaleStep[] = [1, 2, 3, 4, 5].map((value) => ({ value }));
+
+const QUESTIONS: { id: Question; label: string; hint: string }[] = [
+  {
+    id: "flowState",
+    label: "Flow state",
+    hint: "1 = constantly interrupted, 5 = uninterrupted deep work",
+  },
+  { id: "feedbackLoops", label: "Feedback loops", hint: "1 = slow / stale, 5 = fast and trusted" },
+  { id: "cognitiveLoad", label: "Cognitive load", hint: "1 = low (good), 5 = overwhelming (bad)" },
+];
+
+const isScore = (v: number | null): v is number =>
+  v !== null && Number.isInteger(v) && v >= 1 && v <= 5;
+
+/** A message for each question not answered yet. */
+function unansweredErrors(d: DraftState): FormErrors<Question> {
+  const errors: FormErrors<Question> = {};
+  for (const q of QUESTIONS) if (!isScore(d[q.id])) errors[q.id] = `Answer ${q.label}.`;
+  return errors;
 }
 
 export function DevexSurveyClient() {
   const [state, setState] = useDevexSurvey();
   const [draft, setDraft] = useState<DraftState>(makeDraft);
   const { log } = useHistoryLogger("devex-survey");
+  // Messages show after the first Submit that couldn't save, then stay live.
+  const [attempt, setAttempt] = useState(0);
+  const formRef = useRef<HTMLDivElement>(null);
+  const errors = attempt > 0 ? unansweredErrors(draft) : {};
+  useEffect(() => {
+    if (attempt > 0) focusFirstInvalid(formRef.current);
+  }, [attempt]);
 
   const addResponse = () => {
-    // Clamp slider values into 1..5 before persisting. The Slider component
-    // normally enforces this, but a corrupted shared-link / persisted draft
-    // could land an out-of-range value in the draft state — that would then
-    // contaminate averages and break the distribution chart's bucket logic.
-    const clampScore = (v: number): number =>
-      Number.isFinite(v) ? Math.max(1, Math.min(5, Math.round(v))) : 3;
+    // Every question must be answered: an untouched form used to submit
+    // 3/3/3, indistinguishable from three deliberate midpoint answers.
+    const { flowState, feedbackLoops, cognitiveLoad } = draft;
+    if (!isScore(flowState) || !isScore(feedbackLoops) || !isScore(cognitiveLoad)) {
+      setAttempt((n) => n + 1);
+      return;
+    }
     // Fall back to today if the date field was wiped (the type="date" input
     // accepts an empty string when the user clears it).  Without this the
     // entry sorts to the very top of the list and the date column shows
@@ -98,9 +132,9 @@ export function DevexSurveyClient() {
       id: crypto.randomUUID(),
       respondent: draft.respondent.trim().slice(0, 120),
       date: safeDate,
-      flowState: clampScore(draft.flowState),
-      feedbackLoops: clampScore(draft.feedbackLoops),
-      cognitiveLoad: clampScore(draft.cognitiveLoad),
+      flowState,
+      feedbackLoops,
+      cognitiveLoad,
       comments: draft.comments.trim().slice(0, 4000) || undefined,
     };
     setState((s) => ({ responses: [...s.responses, response] }));
@@ -113,7 +147,9 @@ export function DevexSurveyClient() {
       cognitiveLoad: response.cognitiveLoad,
       comments: response.comments,
     });
+    // The next response starts unanswered again.
     setDraft(makeDraft());
+    setAttempt(0);
   };
 
   const removeResponse = (id: string) => {
@@ -269,7 +305,7 @@ export function DevexSurveyClient() {
       </KpiGrid>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <SectionCard title="Log a response" icon={Plus} titleSize="lg">
+        <SectionCard title="Log a response" icon={Plus} titleSize="lg" gateUntilHydrated>
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
@@ -297,24 +333,21 @@ export function DevexSurveyClient() {
                 />
               </div>
             </div>
-            <SliderRow
-              label="Flow state"
-              hint="1 = constantly interrupted, 5 = uninterrupted deep work"
-              value={draft.flowState}
-              onChange={(v) => setDraft((d) => ({ ...d, flowState: v }))}
-            />
-            <SliderRow
-              label="Feedback loops"
-              hint="1 = slow / stale, 5 = fast and trusted"
-              value={draft.feedbackLoops}
-              onChange={(v) => setDraft((d) => ({ ...d, feedbackLoops: v }))}
-            />
-            <SliderRow
-              label="Cognitive load"
-              hint="1 = low (good), 5 = overwhelming (bad)"
-              value={draft.cognitiveLoad}
-              onChange={(v) => setDraft((d) => ({ ...d, cognitiveLoad: v }))}
-            />
+            {/* Not answered until picked; Clear takes an answer back. */}
+            <div ref={formRef} className="space-y-4">
+              {QUESTIONS.map((q) => (
+                <ScalePicker
+                  key={q.id}
+                  label={q.label}
+                  steps={SCORE_STEPS}
+                  value={draft[q.id]}
+                  onValueChange={(v) => setDraft((d) => ({ ...d, [q.id]: v }))}
+                  onClear={() => setDraft((d) => ({ ...d, [q.id]: null }))}
+                  hint={q.hint}
+                  error={errors[q.id]}
+                />
+              ))}
+            </div>
             <div>
               <Label htmlFor="devex-comments" className="text-xs text-sub">
                 Comments (optional)
@@ -392,40 +425,5 @@ export function DevexSurveyClient() {
         </SectionCard>
       )}
     </ToolPageWrapper>
-  );
-}
-
-function SliderRow({
-  label,
-  hint,
-  value,
-  onChange,
-}: {
-  label: string;
-  hint: string;
-  value: number;
-  onChange: (v: number) => void;
-}) {
-  const hintId = useId();
-  return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-medium text-text">{label}</span>
-        <span className="text-xs font-data text-accent">{value} / 5</span>
-      </div>
-      <Slider
-        min={1}
-        max={5}
-        step={1}
-        value={[value]}
-        onValueChange={([v]) => onChange(v)}
-        className="w-full"
-        aria-label={label}
-        thumbProps={{ "aria-valuetext": `${value} of 5`, "aria-describedby": hintId }}
-      />
-      <p id={hintId} className="text-xs text-sub">
-        {hint}
-      </p>
-    </div>
   );
 }

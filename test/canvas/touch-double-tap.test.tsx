@@ -12,6 +12,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import {
   cardFixture,
   frameFixture,
+  embedFixture,
   imageFixture,
   stickyFixture,
   tableFixture,
@@ -289,10 +290,18 @@ describe("a double-tap on the board edits", () => {
   });
 
   it("nothing for an object with no editor, and no fit either", () => {
+    renderBoard([embedFixture({ id: "e", boardId: BOARD, x: 100, y: 100, w: 100, h: 100 })]);
+    const before = useCanvasStore.getState().camera;
+    tapTwice(objectEl("embed"), 150, 150);
+    expect(useCanvasStore.getState().editingObjectId).toBeNull();
+    expect(useCanvasStore.getState().camera).toBe(before);
+  });
+
+  it("a picture's crop, with no keyboard raised for it", () => {
     renderBoard([imageFixture({ id: "i", boardId: BOARD, x: 100, y: 100, w: 100, h: 100 })]);
     const before = useCanvasStore.getState().camera;
     tapTwice(objectEl("image"), 150, 150);
-    expect(useCanvasStore.getState().editingObjectId).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: /^Crop the picture/ }));
     expect(useCanvasStore.getState().camera).toBe(before);
   });
 });

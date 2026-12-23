@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { Users, Plus, Trash2, Beaker, Sparkles } from "lucide-react";
@@ -11,6 +11,7 @@ import { ExportButton } from "@/components/shared/export-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { HitlReview, Workspace } from "@/lib/stores/workspace-types";
 import { generateHitlPrompts } from "@/lib/ai-prompts/hitl-quality";
@@ -18,6 +19,8 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HITL_ACTIONS } from "@/lib/history/event-actions";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
 import { themed } from "@/lib/utils/theme-color";
+import { focusFirstInvalid, hasErrors, type FormErrors } from "@/lib/utils/form";
+import { hasReviewContext, REVIEW_CONTEXT_MESSAGE } from "@/lib/hitl/review";
 
 // Lazy-load — keep adapter chunks out of the eager bundle for users who
 // only manually log reviewer ratings.
@@ -36,6 +39,37 @@ const HitlMeanRatingChart = dynamic(() => import("./charts").then((m) => m.HitlM
   ),
 });
 
+type Agreement = "agreed" | "disagreed";
+
+const AGREEMENT_OPTIONS: ToggleOption<Agreement>[] = [
+  { value: "agreed", label: "Agreed with the model" },
+  { value: "disagreed", label: "Disagreed with the model" },
+];
+
+type ReviewField = "feature" | "rating" | "agreed";
+
+/**
+ * What a review still needs before Log saves it. Rating and agreement start
+ * unanswered and must be chosen: an untouched form used to log a 3/5 and
+ * "agreed" the reviewer never gave, which pulled the mean towards 3 and the
+ * agreement rate towards 100% (audit E16/T096).
+ */
+function reviewErrors(d: {
+  feature: string;
+  reviewer: string;
+  reason: string;
+  rating: HitlReview["rating"] | null;
+  agreed: boolean | null;
+}): FormErrors<ReviewField> {
+  const errors: FormErrors<ReviewField> = {};
+  // At least one identifying field, or the row can't be traced back. Same
+  // rule and message as the agent's record_review (lib/hitl/review).
+  if (!hasReviewContext(d)) errors.feature = REVIEW_CONTEXT_MESSAGE;
+  if (d.rating === null) errors.rating = "Choose a rating.";
+  if (d.agreed === null) errors.agreed = "Choose whether the reviewer agreed with the model.";
+  return errors;
+}
+
 export function HitlQualityClient() {
   const list = useWorkspaceStore((s) => s.hitlReviews ?? []);
   const upsert = useWorkspaceStore((s) => s.upsertHitlReview);
@@ -45,9 +79,19 @@ export function HitlQualityClient() {
 
   const [feature, setFeature] = useState("");
   const [reviewer, setReviewer] = useState("");
-  const [rating, setRating] = useState<HitlReview["rating"]>(3);
-  const [agreed, setAgreed] = useState(true);
+  // Unanswered until chosen: null is "not yet answered", never a default.
+  const [rating, setRating] = useState<HitlReview["rating"] | null>(null);
+  const [agreed, setAgreed] = useState<boolean | null>(null);
   const [reason, setReason] = useState("");
+  // Messages show after the first Log that couldn't save, then stay live.
+  const [attempt, setAttempt] = useState(0);
+  const formRef = useRef<HTMLDivElement>(null);
+  const errorId = useId();
+  const errors = reviewErrors({ feature, reviewer, reason, rating, agreed });
+  const shown: FormErrors<ReviewField> = attempt > 0 ? errors : {};
+  useEffect(() => {
+    if (attempt > 0) focusFirstInvalid(formRef.current);
+  }, [attempt]);
 
   // --- BYOK generate-first-pass state ---
   // Lets reviewers run a candidate prompt through their active provider
@@ -58,35 +102,33 @@ export function HitlQualityClient() {
   const [livePrompt, setLivePrompt] = useState("");
 
   function add() {
-    // Require at least one identifying field — feature, reviewer, or reason.
-    // Otherwise the table fills up with rows showing only "anon" + rating,
-    // which is rarely useful and impossible to associate back to context.
-    if (!feature.trim() && !reviewer.trim() && !reason.trim()) return;
-    // Defensive bound on rating in case the casted Select value somehow
-    // landed outside 1..5 (e.g. a corrupt persisted draft that bypassed the
-    // dropdown).
-    const safeRating = (
-      Number.isFinite(rating) && rating >= 1 && rating <= 5 ? rating : 3
-    ) as HitlReview["rating"];
+    // Nothing is saved until the review is complete (see reviewErrors); a
+    // failed Log shows what's missing and focuses it.
+    if (hasErrors(errors) || rating === null || agreed === null) {
+      setAttempt((n) => n + 1);
+      return;
+    }
     const item: HitlReview = {
       id: crypto.randomUUID(),
       feature: feature.trim() || undefined,
       reviewer: reviewer.trim() || undefined,
-      rating: safeRating,
+      rating,
       agreedWithModel: agreed,
       reason: reason.trim().slice(0, 4000) || undefined,
       loggedAt: new Date().toISOString(),
     };
     upsert(item);
-    log(HITL_ACTIONS.REVIEW_LOGGED, { rating: safeRating, agreed });
+    log(HITL_ACTIONS.REVIEW_LOGGED, { rating, agreed });
     // BUG-T3-hitl-quality-2: reset every draft field, not just reason.
     // Carrying stale feature/reviewer/rating/agreed into the next log
-    // silently attaches them to the wrong row.
+    // silently attaches them to the wrong row. The next review starts
+    // unanswered again, not pre-rated.
     setReason("");
     setFeature("");
     setReviewer("");
-    setRating(3);
-    setAgreed(true);
+    setRating(null);
+    setAgreed(null);
+    setAttempt(0);
   }
 
   function remove(id: string) {
@@ -116,10 +158,11 @@ export function HitlQualityClient() {
   );
   const meanRating =
     validList.length === 0 ? 0 : validList.reduce((s, x) => s + x.rating, 0) / validList.length;
+  // Agreement over the reviews that answered it, shown with its own count.
+  const agreementAnswered = validList.filter((x) => typeof x.agreedWithModel === "boolean");
+  const agreedCount = agreementAnswered.filter((x) => x.agreedWithModel).length;
   const agreementRate =
-    validList.length === 0
-      ? 0
-      : Math.round((validList.filter((x) => x.agreedWithModel).length / validList.length) * 100);
+    agreementAnswered.length === 0 ? 0 : Math.round((agreedCount / agreementAnswered.length) * 100);
 
   // Per-day rolling
   const trendData = useMemo(() => {
@@ -206,6 +249,7 @@ export function HitlQualityClient() {
           <KPI
             label="Reviewer–model agreement"
             value={`${agreementRate}%`}
+            detail={`${agreedCount} of ${agreementAnswered.length} reviews`}
             tone={agreementRate > 80 ? "ok" : "default"}
           />
         </div>
@@ -252,40 +296,78 @@ export function HitlQualityClient() {
           )}
         </SectionCard>
 
-        <SectionCard title="Log review" icon={Plus}>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Feature"
-              aria-label="Feature"
-              value={feature}
-              onChange={(e) => setFeature(e.target.value)}
-            />
+        <SectionCard title="Log review" icon={Plus} gateUntilHydrated>
+          <div ref={formRef} className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className="min-w-0">
+              <Input
+                placeholder="Feature"
+                aria-label="Feature"
+                value={feature}
+                onChange={(e) => setFeature(e.target.value)}
+                aria-invalid={shown.feature ? true : undefined}
+                aria-describedby={shown.feature ? `${errorId}-feature` : undefined}
+              />
+              {shown.feature && (
+                <p id={`${errorId}-feature`} className="mt-1 text-xs text-danger" role="alert">
+                  {shown.feature}
+                </p>
+              )}
+            </div>
             <Input
               placeholder="Reviewer"
               aria-label="Reviewer"
               value={reviewer}
               onChange={(e) => setReviewer(e.target.value)}
             />
-            <select
-              aria-label="Reviewer rating, 1 to 5"
-              className="rounded-md border border-border bg-surface px-3 py-2 text-sm"
-              value={rating}
-              onChange={(e) => setRating(parseInt(e.target.value, 10) as HitlReview["rating"])}
+            <div className="min-w-0">
+              <select
+                aria-label="Reviewer rating, 1 to 5"
+                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-sm"
+                value={rating ?? ""}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  setRating(
+                    e.target.value !== "" && n >= 1 && n <= 5 ? (n as HitlReview["rating"]) : null
+                  );
+                }}
+                aria-invalid={shown.rating ? true : undefined}
+                aria-describedby={shown.rating ? `${errorId}-rating` : undefined}
+              >
+                <option value="">Choose a rating</option>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <option key={n} value={n}>
+                    Rating {n}/5
+                  </option>
+                ))}
+              </select>
+              {shown.rating && (
+                <p id={`${errorId}-rating`} className="mt-1 text-xs text-danger" role="alert">
+                  {shown.rating}
+                </p>
+              )}
+            </div>
+            <div
+              className="col-span-2 sm:col-span-3 flex flex-wrap items-center gap-2"
+              data-scale-invalid={shown.agreed ? "true" : undefined}
             >
-              {[1, 2, 3, 4, 5].map((n) => (
-                <option key={n} value={n}>
-                  Rating {n}/5
-                </option>
-              ))}
-            </select>
-            <label className="flex items-center gap-2 text-sm sm:col-span-3">
-              <input
-                type="checkbox"
-                checked={agreed}
-                onChange={(e) => setAgreed(e.target.checked)}
+              {/* The radio group carries the same name; this is the visible label. */}
+              <span className="text-sm text-text" aria-hidden="true">
+                Did the reviewer agree with the model output?
+              </span>
+              <ToggleGroup
+                label="Did the reviewer agree with the model output?"
+                size="sm"
+                options={AGREEMENT_OPTIONS}
+                value={agreed === null ? null : agreed ? "agreed" : "disagreed"}
+                onValueChange={(v) => setAgreed(v === "agreed")}
+                aria-describedby={shown.agreed ? `${errorId}-agreed` : undefined}
               />
-              <span>Reviewer agreed with the model output</span>
-            </label>
+              {shown.agreed && (
+                <p id={`${errorId}-agreed`} className="w-full text-xs text-danger" role="alert">
+                  {shown.agreed}
+                </p>
+              )}
+            </div>
           </div>
           <Textarea
             placeholder="Reason / notes (optional)"
@@ -377,10 +459,13 @@ export function HitlQualityClient() {
 function KPI({
   label,
   value,
+  detail,
   tone = "default",
 }: {
   label: string;
   value: string;
+  /** The count behind a rate, e.g. "3 of 4 reviews". */
+  detail?: string;
   tone?: "default" | "ok" | "danger";
 }) {
   const colorClass =
@@ -389,6 +474,7 @@ function KPI({
     <div className="rounded-md border border-border bg-surface-deep p-3">
       <div className="text-xs text-sub uppercase tracking-wider">{label}</div>
       <div className={`text-xl font-semibold mt-1 font-data ${colorClass}`}>{value}</div>
+      {detail && <div className="text-xs text-sub mt-0.5">{detail}</div>}
     </div>
   );
 }

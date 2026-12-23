@@ -1,5 +1,6 @@
 import type { CapacityConfig, CapacityMember } from "@/lib/stores/workspace-types";
 import {
+  appliedDaysOff,
   countedPlan,
   forecastHint,
   planCapacity,
@@ -81,7 +82,7 @@ export function toMarkdown(
     "| | Hours |",
     "|---|---:|",
     `| Full time (${b.people} × ${fmt(b.sprintDays)} days × ${fmt(b.hoursPerDay)} h) | ${fmt(b.fullTime)} |`,
-    `| Days off (${fmt(b.daysOff)} days) | −${fmt(b.daysOffHours)} |`,
+    `| Days off (${fmt(b.daysOff)} ${b.daysOff === 1 ? "day" : "days"}) | −${fmt(b.daysOffHours)} |`,
     `| Time away from the team (availability) | −${fmt(b.availabilityHours)} |`,
     `| Scrum events (${config.ceremonyOverhead}%) | −${fmt(b.ceremonyHours)} |`,
     `| ${interruptionLabel(config.focusFactor)} | −${fmt(b.interruptionHours)} |`,
@@ -93,7 +94,7 @@ export function toMarkdown(
     "|---|---|---:|---:|---:|---|",
     ...plan.members.map(
       (m, i) =>
-        `| ${cell(m.name) || "(unnamed)"} | ${cell(m.role)} | ${m.availability}% | ${m.daysOff} | ${
+        `| ${cell(m.name) || "(unnamed)"} | ${cell(m.role)} | ${m.availability}% | ${fmt(appliedDaysOff(m, plan.config))} | ${
           summary.perMember[i].effectiveHours
         } | ${cell(m.description)} |`
     ),

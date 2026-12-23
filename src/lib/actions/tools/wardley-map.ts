@@ -20,6 +20,7 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverUpsertEntity } from "../server-store";
+import { metricSchema } from "@/lib/metrics/validate";
 import type { WardleyMap, WardleyComponent, WardleyLink } from "@/lib/stores/workspace-types";
 
 const KIND_WM = "workspace:wardleyMap";
@@ -63,6 +64,8 @@ registry.register({
 });
 
 // ──────── tool.wardley_map.add_component ────────
+// The page's rule (lib/metrics/validate "fraction"): a coordinate outside
+// 0–1 is refused with the page's message, never clamped; 0 and 1 are values.
 registry.register({
   id: "tool.wardley_map.add_component",
   toolId: "tool.wardley_map",
@@ -73,8 +76,8 @@ registry.register({
     "Place a component. evolution is 0 (Genesis) … 1 (Commodity); visibility is 0 (invisible to user) … 1 (highly visible). Creates the map if absent. Returns {added: true, id}.",
   paramsSchema: z.object({
     name: z.string().min(1).max(200),
-    evolution: z.number().min(0).max(1),
-    visibility: z.number().min(0).max(1),
+    evolution: metricSchema("fraction"),
+    visibility: metricSchema("fraction"),
     description: z.string().max(2000).optional(),
   }),
   handler: async (params) => {

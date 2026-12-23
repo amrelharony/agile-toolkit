@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import dynamic from "next/dynamic";
 import { Atom, Plus, Trash2 } from "lucide-react";
@@ -8,6 +8,7 @@ import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { SectionCard } from "@/components/shared/section-card";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { ExportButton } from "@/components/shared/export-button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -17,6 +18,8 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { STACEY_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { themed } from "@/lib/utils/theme-color";
+import { focusFirstInvalid, parseNumber } from "@/lib/utils/form";
+import { isMetric, metricProblem } from "@/lib/metrics/validate";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
 // chart's fixed-height box while it does.
@@ -27,11 +30,17 @@ const StaceyScatterChart = dynamic(() => import("./charts").then((m) => m.Stacey
   ),
 });
 
-/** Parse a 0–1 scale field, clamping into range. Falls back to 0.5 only when
- *  the input is not a number at all — never for a legitimate `0`. */
-function clamp01(raw: string, fallback = 0.5): number {
-  const n = parseFloat(raw);
-  return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : fallback;
+/**
+ * Why a 0–1 axis as typed can't be plotted, or null when it can (0 and 1
+ * included): blank asks for a value, anything else outside 0–1 gets the
+ * shared rule's message (lib/metrics/validate). Never a clamp or a 0.5
+ * stand-in: 7 on a 1–10 scale was stored as 1, a blank as 0.5, and the
+ * item landed in a region nobody chose.
+ */
+function axisError(raw: string): string | null {
+  const n = parseNumber(raw);
+  if (n === undefined) return "Enter a number from 0 to 1.";
+  return metricProblem("fraction", n);
 }
 
 function regionOf(agreement: number, certainty: number): StaceyItem["region"] {
@@ -66,15 +75,30 @@ export function StaceyMatrixClient() {
   const [title, setTitle] = useState("");
   const [agreement, setAgreement] = useState("0.5");
   const [certainty, setCertainty] = useState("0.5");
+  // Failed Plot attempts: from the first one, each axis shows why it can't be
+  // plotted, the messages follow the typing, and the first such axis has focus.
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (attempt > 0) focusFirstInvalid(exportRef.current);
+  }, [attempt]);
+  const errors =
+    attempt > 0
+      ? { agreement: axisError(agreement), certainty: axisError(certainty) }
+      : { agreement: null, certainty: null };
+  const errorId = useId();
 
   function add() {
+    // 0 is a value, the chaotic corner, never a blank (`parseFloat("0") ||
+    // 0.5` once moved it to the centre). Nothing is plotted, logged or
+    // signalled while an axis is blank or outside 0–1, and what was typed
+    // stays to be fixed.
+    const a = parseNumber(agreement);
+    const c = parseNumber(certainty);
+    if (!isMetric("fraction", a) || !isMetric("fraction", c)) {
+      setAttempt((n) => n + 1);
+      return;
+    }
     if (!title.trim()) return;
-    // `parseFloat("0") || 0.5` yields 0.5 — 0 is falsy but is a perfectly
-    // valid end of the documented 0–1 scale. That silently relocated the
-    // textbook chaotic case (agreement 0, certainty 0) to the dead centre of
-    // the matrix and classified it "complex". Test for finiteness, not truth.
-    const a = clamp01(agreement);
-    const c = clamp01(certainty);
     const item: StaceyItem = {
       id: crypto.randomUUID(),
       title: title.trim(),
@@ -94,6 +118,7 @@ export function StaceyMatrixClient() {
     setTitle("");
     setAgreement("0.5");
     setCertainty("0.5");
+    setAttempt(0);
   }
 
   const scatter = list.map((it) => ({
@@ -159,38 +184,55 @@ export function StaceyMatrixClient() {
     >
       <div ref={exportRef} className="space-y-4">
         <SectionCard title="Plot item" icon={Plus}>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <Input
-              placeholder="Item / problem"
-              aria-label="Item or problem"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            <Input
-              type="number"
-              step="0.05"
-              min="0"
-              max="1"
-              placeholder="Agreement 0-1"
-              aria-label="Agreement (0–1)"
-              value={agreement}
-              onChange={(e) => setAgreement(e.target.value)}
-            />
-            <Input
-              type="number"
-              step="0.05"
-              min="0"
-              max="1"
-              placeholder="Certainty 0-1"
-              aria-label="Certainty (0–1)"
-              value={certainty}
-              onChange={(e) => setCertainty(e.target.value)}
-            />
-          </div>
-          <Button onClick={add} className="mt-3 gap-1">
-            <Plus className="w-4 h-4" />
-            Plot
-          </Button>
+          {/* Disabled until hydration: values typed earlier would be lost. */}
+          <ReadyFieldset>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <Input
+                placeholder="Item / problem"
+                aria-label="Item or problem"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+              <Input
+                type="number"
+                step="0.05"
+                min="0"
+                max="1"
+                placeholder="Agreement 0-1"
+                aria-label="Agreement (0–1)"
+                value={agreement}
+                onChange={(e) => setAgreement(e.target.value)}
+                aria-invalid={errors.agreement ? true : undefined}
+                aria-describedby={errors.agreement ? `${errorId}-agreement` : undefined}
+              />
+              <Input
+                type="number"
+                step="0.05"
+                min="0"
+                max="1"
+                placeholder="Certainty 0-1"
+                aria-label="Certainty (0–1)"
+                value={certainty}
+                onChange={(e) => setCertainty(e.target.value)}
+                aria-invalid={errors.certainty ? true : undefined}
+                aria-describedby={errors.certainty ? `${errorId}-certainty` : undefined}
+              />
+            </div>
+            {errors.agreement && (
+              <p id={`${errorId}-agreement`} className="mt-1 text-xs text-danger" role="alert">
+                Agreement: {errors.agreement}
+              </p>
+            )}
+            {errors.certainty && (
+              <p id={`${errorId}-certainty`} className="mt-1 text-xs text-danger" role="alert">
+                Certainty: {errors.certainty}
+              </p>
+            )}
+            <Button onClick={add} className="mt-3 gap-1">
+              <Plus className="w-4 h-4" />
+              Plot
+            </Button>
+          </ReadyFieldset>
         </SectionCard>
 
         {scatter.length > 0 && (

@@ -13,6 +13,8 @@
 import { useEffect, useId, useRef } from "react";
 import { ChartFigure } from "@/components/shared/chart-card";
 import { NO_VALUE, listAnd } from "@/lib/charts/chart-text";
+import { consentBlockLine } from "@/lib/quick-vote/results";
+import { readSheetId } from "@/lib/quick-vote/sheets";
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
 import {
   choiceShare,
@@ -38,7 +40,13 @@ function pct(share: number | null): string {
   return share === null ? NO_VALUE : `${Math.round(share * 100)}%`;
 }
 
-/** "Most picked Option A (5 of 8, 63%)." / "Tied: A and B (3 each)." / "A has the most dots (9 of 20)." */
+/**
+ * "Most picked Option A (5 of 8, 63%)." / "Tied: A and B (3 each)." / "A
+ * has the most dots (9 of 20)." Quick Vote's gradients of agreement
+ * (`qv:consent`) with anyone below "I can live with it" leads with its
+ * blocks and those votes, "1 block.", so a block is never just one bar
+ * under a headline of support.
+ */
 export function choiceSummary(
   sheet: ChoiceSheet,
   revealed: readonly RevealedChoice[],
@@ -54,9 +62,12 @@ export function choiceSummary(
       ? `${leaders[0]} has the most dots (${top} of ${base}, ${pct(choiceShare(top, base))}).`
       : `Tied for the most dots: ${listAnd(leaders)} (${top} each, of ${base}).`;
   }
-  return leaders.length === 1
-    ? `Most picked ${leaders[0]} (${top} of ${base}, ${pct(choiceShare(top, base))}).`
-    : `Tied: ${listAnd(leaders)} (${top} each, of ${base}).`;
+  const most =
+    leaders.length === 1
+      ? `Most picked ${leaders[0]} (${top} of ${base}, ${pct(choiceShare(top, base))}).`
+      : `Tied: ${listAnd(leaders)} (${top} each, of ${base}).`;
+  const block = consentBlockLine(readSheetId(sheet.id).presetId, totals);
+  return block ? `${block}. ${most}` : most;
 }
 
 export function ChoiceResults({

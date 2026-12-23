@@ -120,16 +120,20 @@ function snippetOf(text: string, stems: ReadonlySet<string>, phrase: string): st
 }
 
 /**
- * The parts that match `query`, best first, at most GUIDE_SEARCH_MAX. A part
- * matches when its heading or text has one of the query's words; parts with
- * more of them come first, then the whole query as a phrase, then the
+ * The parts that match `query`, best first, at most GUIDE_SEARCH_MAX, and how
+ * many parts match in all (`total`, which can be more than are listed). A
+ * part matches when its heading or text has one of the query's words; parts
+ * with more of them come first, then the whole query as a phrase, then the
  * heading, then how often the words come up. A query with no word worth
  * matching ("the", "a") finds nothing.
  */
-export function searchGuide(sections: readonly GuideSearchSection[], query: string): GuideMatch[] {
+export function findInGuide(
+  sections: readonly GuideSearchSection[],
+  query: string
+): { matches: GuideMatch[]; total: number } {
   const q = query.slice(0, GUIDE_QUERY_MAX);
   const wanted = new Set(guideWords(q));
-  if (wanted.size === 0) return [];
+  if (wanted.size === 0) return { matches: [], total: 0 };
   const phrase = squash(q).toLowerCase();
   const scored: { section: GuideSearchSection; hits: number; score: number; order: number }[] = [];
   sections.forEach((section, order) => {
@@ -156,9 +160,15 @@ export function searchGuide(sections: readonly GuideSearchSection[], query: stri
     scored.push({ section, hits, score, order });
   });
   scored.sort((a, b) => b.hits - a.hits || b.score - a.score || a.order - b.order);
-  return scored.slice(0, GUIDE_SEARCH_MAX).map(({ section }) => ({
+  const matches = scored.slice(0, GUIDE_SEARCH_MAX).map(({ section }) => ({
     sectionId: section.id,
     title: section.title,
     snippet: snippetOf(section.text, wanted, wanted.size > 1 ? phrase : ""),
   }));
+  return { matches, total: scored.length };
+}
+
+/** The parts that match `query`, best first, at most GUIDE_SEARCH_MAX (see findInGuide). */
+export function searchGuide(sections: readonly GuideSearchSection[], query: string): GuideMatch[] {
+  return findInGuide(sections, query).matches;
 }

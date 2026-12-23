@@ -920,6 +920,29 @@ describe("running a Daily Scrum", () => {
     expect(exported.markdown).toContain("| 3 | Cy | 05:40 | skipped |");
   });
 
+  // T025: paused, the control read "Start timer" and the speaker line still said Speaking.
+  it("says Paused and offers Resume while the clock is stopped, keeping the time spent", () => {
+    renderTimer();
+    pick(/^Daily Scrum/);
+    key(" ");
+    tick(2);
+    fireEvent.click(screen.getByRole("button", { name: "Pause timer" }));
+    expect(screen.getByRole("button", { name: "Resume timer" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start timer" })).toBeNull();
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+    expect(screen.getByText("Paused:")).toBeInTheDocument();
+    expect(screen.queryByText("Speaking:")).toBeNull();
+    tick(10);
+    expect(timer()).toBe("14:58");
+
+    fireEvent.click(screen.getByRole("button", { name: "Resume timer" }));
+    expect(screen.getByRole("button", { name: "Pause timer" })).toBeInTheDocument();
+    expect(screen.queryByText("Paused")).toBeNull();
+    expect(screen.getByText("Speaking:")).toBeInTheDocument();
+    tick(1);
+    expect(timer()).toBe("14:57");
+  });
+
   it("chimes only when the team turned the chime on", () => {
     useTimerSettings.setState({ chime: true });
     renderTimer();
@@ -1141,7 +1164,8 @@ describe("coming back to the page", () => {
       },
     });
     renderTimer();
-    expect(screen.getByRole("button", { name: "Start timer" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resume timer" })).toBeInTheDocument();
+    expect(screen.getByText("Paused")).toBeInTheDocument();
     expect(timer()).toBe("05:00");
   });
 
@@ -1210,7 +1234,7 @@ describe("stepping through the meeting", () => {
     expect(fireEvent.keyDown(next, { key: " " })).toBe(false);
     expect(fireEvent.keyUp(next, { key: " " })).toBe(false);
     expect(sessionRun()).toMatchObject({ index: 1, since: null });
-    expect(screen.getByRole("button", { name: "Start timer" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resume timer" })).toBeInTheDocument();
     expect(announced()).toBe("Timer paused. Gather data: 30:00 left.");
 
     key(" ");

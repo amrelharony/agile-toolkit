@@ -776,7 +776,7 @@ describe("a write too big to save says so", () => {
 });
 
 describe("the pulse", () => {
-  it("counts hands into a round, saves totals with Undo, and logs it", async () => {
+  it("counts paper slips into a round, saves totals with Undo, and logs it", async () => {
     seed([community()]);
     renderPage();
     tab("Pulse");

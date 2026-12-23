@@ -384,6 +384,22 @@ describe("Value Stream page", () => {
     expect(logs.map((l) => l.action)).toContain("stage_added");
   });
 
+  it("says how the rolled %C/A tile is worked out", () => {
+    // Audit V3 T046: the tile gave no word on what it multiplies.
+    useWorkspaceStore.setState({
+      valueStreamStages: [
+        stage("Analysis", 1, 3, { order: 0, completeAccurate: 90 }),
+        stage("Dev", 3, 5, { order: 1, completeAccurate: 80 }),
+      ],
+    });
+    renderPage();
+    expect(
+      screen.getByText(
+        "Each stage's %C/A multiplied: the share of work that gets through every stage without rework"
+      )
+    ).toBeInTheDocument();
+  });
+
   it("marks the bottleneck and has no IQR outlier callout on a short map", () => {
     useWorkspaceStore.setState({
       valueStreamStages: [

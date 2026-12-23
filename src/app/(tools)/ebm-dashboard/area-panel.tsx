@@ -31,6 +31,7 @@ import {
 import {
   AREA_LABEL,
   AREA_MEANING,
+  AREA_PROGRESS_BASIS,
   areaProgress,
   scoreText,
   sourcesFor,
@@ -132,6 +133,9 @@ export function AreaPanel({
         </div>
         <p className="text-sm text-text">
           Area progress: <span className="font-data font-semibold">{scoreText(progress)}</span>
+          {progress !== null && (
+            <span className="block text-xs text-sub">{AREA_PROGRESS_BASIS}</span>
+          )}
         </p>
       </div>
 

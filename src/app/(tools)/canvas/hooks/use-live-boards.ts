@@ -6,6 +6,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { syncEngine } from "@/lib/sync/engine";
 import { useCanvasStore } from "../use-canvas-store";
+import { withStuckEnds } from "../lib/stuck-ends";
 import { isLiveContainer, reconcileLiveBoards, type LivePlan } from "../lib/live-boards";
 
 /** How long the board waits after a change before catching up (coalesces bursts). */
@@ -19,9 +20,14 @@ export const LIVE_RECONCILE_MS = 150;
  */
 export function applyLivePlan(plan: LivePlan): void {
   const ws = useWorkspaceStore.getState();
-  if (plan.upsert.length > 0) ws.upsertWhiteboardObjects(plan.upsert);
-  // Before the remove, which deletes the threads pinned to what it removes:
-  // a kept card's threads move to its plain copy.
+  if (plan.upsert.length > 0) {
+    // The lines stuck to a card go where its board puts it.
+    const boardId = plan.upsert[0].boardId;
+    const board = (ws.whiteboardObjects ?? []).filter((o) => o.boardId === boardId);
+    ws.upsertWhiteboardObjects(withStuckEnds(plan.upsert, board));
+  }
+  // Before the remove, which takes the pins on what it removes off the
+  // board: a kept card's threads move to its plain copy.
   if (plan.rehome && plan.rehome.length > 0) {
     const to = new Map(plan.rehome.map((r) => [r.from, r.to]));
     for (const t of useWorkspaceStore.getState().whiteboardCommentThreads ?? []) {

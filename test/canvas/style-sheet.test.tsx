@@ -71,7 +71,7 @@ afterEach(() => {
 function Row() {
   const styleOpen = useBoardChromeStore((s) => s.sheet === "style");
   return (
-    <BoardBottomRow side="right" hidden={styleOpen}>
+    <BoardBottomRow hidden={styleOpen}>
       <BottomRowBar role="editor" />
     </BoardBottomRow>
   );
@@ -277,7 +277,6 @@ describe("the touch reveal", () => {
     expect(useCanvasStore.getState().selection).toEqual(["r1"]);
     expect(useCanvasStore.getState().camera).toEqual({ x: 0, y: 0, zoom: 1 });
     // A finger's drag of it, along the row: the drag moves it itself.
-    act(() => useCanvasStore.getState().setSelection([]));
     fireEvent(objectEl("r1"), pointerAt("pointerdown", "touch", 450, 500));
     fireEvent(board(), pointerAt("pointermove", "touch", 480, 500));
     fireEvent(board(), pointerAt("pointermove", "touch", 520, 500));

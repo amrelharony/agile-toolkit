@@ -5,8 +5,9 @@ import type { VoiceInput } from "@/app/(tools)/canvas/hooks/use-voice-input";
 
 /**
  * A compact board's top bar (mobile-first Canvas PR 7): the board
- * switcher, who else is here, the mic, AI and the Board menu, in one
- * 44 px row across the top of the stage.
+ * switcher, who else is here, Undo and Redo, the mic and the Board menu, in
+ * one 44 px row across the top of the stage. The site's menu too: a phone's
+ * board has the header's place.
  */
 
 const h = vi.hoisted(() => ({
@@ -22,6 +23,7 @@ vi.mock("@/app/(tools)/canvas/hooks/use-board-presence", () => ({
 }));
 
 import { BoardTopBar, TOP_BAR_AVATARS } from "@/app/(tools)/canvas/components/board-top-bar";
+import { OPEN_SITE_MENU_EVENT } from "@/lib/layout/site-menu";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 
 const IDLE = { connecting: false, listening: false, liveText: "", interim: "", error: null };
@@ -85,10 +87,10 @@ describe("BoardTopBar", () => {
     const stack = within(bar()).getByRole("button", { name: "People on this board: 5" });
     // Avatars where the bar has room, a count where it hasn't.
     const [avatars, count] = Array.from(stack.children) as HTMLElement[];
-    expect(avatars).toHaveClass("hidden", "@[22rem]:flex");
+    expect(avatars).toHaveClass("hidden", "@[26rem]:flex");
     expect(avatars.children).toHaveLength(TOP_BAR_AVATARS + 1);
     expect(avatars.lastElementChild).toHaveTextContent("+2");
-    expect(count).toHaveClass("@[22rem]:hidden");
+    expect(count).toHaveClass("@[26rem]:hidden");
     expect(count).toHaveTextContent("5");
     fireEvent.click(stack);
     expect(useBoardChromeStore.getState().sheet).toBe("people");
@@ -107,32 +109,37 @@ describe("BoardTopBar", () => {
     expect(within(bar()).queryByRole("button", { name: /voice input/ })).toBeNull();
   });
 
-  it("opens the AI insights and the Board menu, each a 44 px button", () => {
+  it("opens the Board menu, a 44 px button, which has the AI insights", () => {
     render(<BoardTopBar mode="editor" voice={voice()} />);
-    const ai = within(bar()).getByRole("button", { name: "AI insights" });
-    expect(ai).toHaveAttribute("aria-pressed", "false");
-    expect(ai).toHaveClass("h-11", "min-w-11");
-    fireEvent.click(ai);
-    expect(useBoardChromeStore.getState().sheet).toBe("ai");
-    expect(ai).toHaveAttribute("aria-pressed", "true");
-
     const menu = within(bar()).getByRole("button", { name: "Board menu" });
     expect(menu).toHaveClass("h-11", "min-w-11");
     fireEvent.click(menu);
     expect(useBoardChromeStore.getState().sheet).toBe("board");
+    expect(within(bar()).queryByRole("button", { name: "AI insights" })).toBeNull();
+  });
+
+  it("opens the site's menu, for everyone: there's no header over a phone's board", () => {
+    const opened = vi.fn();
+    document.addEventListener(OPEN_SITE_MENU_EVENT, opened);
+    try {
+      render(<BoardTopBar mode="viewer" voice={voice()} />);
+      const menu = within(bar()).getByRole("button", { name: "Open navigation" });
+      expect(menu).toHaveClass("h-11", "min-w-11");
+      fireEvent.click(menu);
+      expect(opened).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener(OPEN_SITE_MENU_EVENT, opened);
+    }
   });
 
   it.each([
     ["viewer", "Read-only"],
     ["commenter", "Commenter"],
-  ] as const)("shows a %s their role instead of the switcher, with no mic or AI", (mode, label) => {
+  ] as const)("shows a %s their role instead of the switcher, with no mic", (mode, label) => {
     render(<BoardTopBar mode={mode} voice={voice()} />);
     expect(within(bar()).getByText(label)).toBeInTheDocument();
     expect(within(bar()).queryByRole("button", { name: /Switch board/ })).toBeNull();
     expect(within(bar()).queryByRole("button", { name: /voice input/ })).toBeNull();
-    // What the AI makes can't be added to a read-only board (the board
-    // toolbar, editors only, is where wider screens have it).
-    expect(within(bar()).queryByRole("button", { name: "AI insights" })).toBeNull();
     // The Board menu is theirs too (its Page and Export sections).
     expect(within(bar()).getByRole("button", { name: "Board menu" })).toBeInTheDocument();
   });

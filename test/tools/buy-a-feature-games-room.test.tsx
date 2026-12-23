@@ -106,6 +106,18 @@ async function settle(done: () => boolean) {
 
 beforeAll(() => import("@/components/collab/wall-room/host-wall-room"));
 
+/** The host merges the post `from` into the post `into`, on the wall's own controls. */
+async function mergeInto(from: string, into: string) {
+  const merge = screen.getByRole("button", { name: `Merge: ${from}` });
+  const pick = merge.parentElement!.querySelector("select")!;
+  const target = Array.from(pick.options).find((o) => o.text === into)!;
+  fireEvent.change(pick, { target: { value: target.value } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: `Merge: ${from}` }));
+  });
+  await tick(600);
+}
+
 type State = WallStateBody & { sig: string };
 const states = (ch: FakeChannel) => ch.sent(WALL_ROOM_EVENTS.state) as State[];
 
@@ -231,6 +243,240 @@ describe("collecting a tree's ideas from the room", () => {
     const undo = [...toastSpy.mock.calls].reverse().find((c) => c[0] === "Saved the round");
     act(() => undo![1].action.onClick());
     expect((row("pgame_t").leaves ?? []).map((l) => l.text)).toEqual(["Saved cards"]);
+  });
+
+  it("saves a round again as one leaf per post: a merge changes its leaf, Undo puts both back, a repeat adds nothing", async () => {
+    const crypto = fakeVoteCrypto();
+    const sessions: ({ live: boolean; unsaved: boolean } | null)[] = [];
+    wrap(
+      <CollectRoom
+        handle={handleFor("pgame_t")}
+        crypto={crypto}
+        onSessionChange={(s) => sessions.push(s ? { live: s.live, unsaved: s.unsaved } : null)}
+      />
+    );
+    await flush();
+    const ch = await openRoom();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const round = states(ch).at(-1)!.round!.id;
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_pg000011",
+      text: "Pay by voice",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await send(ch, crypto, B.id, {
+      t: "post",
+      r: round,
+      pid: "pid_pg000012",
+      text: "Voice payments",
+      lock: lockOf("keyB_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    const texts = () => (row("pgame_t").leaves ?? []).map((l) => l.text);
+    expect([...texts()].sort()).toEqual(["Pay by voice", "Saved cards", "Voice payments"]);
+    const voice = (row("pgame_t").leaves ?? []).find((l) => l.text === "Pay by voice")!.id;
+
+    // Merged after the save: unsaved again, and saving keeps one leaf for the one post.
+    await mergeInto("Voice payments", "Pay by voice");
+    expect(sessions.at(-1)).toEqual({ live: true, unsaved: true });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(texts()).toEqual(["Saved cards", "Pay by voice (also: Voice payments)"]);
+    expect((row("pgame_t").leaves ?? [])[1].id).toBe(voice);
+    expect(
+      screen.getByText("Updated this round's posts: 1 changed, 1 taken out.")
+    ).toBeInTheDocument();
+    expect(sessions.at(-1)).toEqual({ live: true, unsaved: false });
+
+    // Undo of that save: both leaves as the first save left them, in Not placed yet.
+    const undo = [...toastSpy.mock.calls].reverse().find((c) => c[0] === "Saved the round");
+    act(() => undo![1].action.onClick());
+    await flush();
+    expect([...texts()].sort()).toEqual(["Pay by voice", "Saved cards", "Voice payments"]);
+    expect((row("pgame_t").leaves ?? []).every((l) => l.col === null)).toBe(true);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(texts()).toEqual(["Saved cards", "Pay by voice (also: Voice payments)"]);
+
+    // A post the tree held before the round: nothing to add, so the round is saved as it is.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Take posts again" }));
+    });
+    await tick(5_000);
+    await send(ch, crypto, B.id, {
+      t: "post",
+      r: round,
+      pid: "pid_pg000013",
+      text: "saved  cards",
+      lock: lockOf("keyB3_0123456789abcd"),
+    });
+    expect(sessions.at(-1)).toEqual({ live: true, unsaved: true });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(texts()).toEqual(["Saved cards", "Pay by voice (also: Voice payments)"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByText("Every post from this round is on the tree already.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    expect(sessions.at(-1)).toEqual({ live: true, unsaved: false });
+  });
+
+  /** The tree holding "Saved cards" and `more` other leaves, all in Not placed yet. */
+  const treeOf = (more: number) => {
+    let n = 0;
+    const ideas = Array.from({ length: more }, (_, i) => `Idea ${i + 1}`);
+    useWorkspaceStore.setState({
+      productGames: [
+        addLeaves(
+          newProductGame("tree", { id: "pgame_t", title: "Checkout app", now: AT }),
+          ["Saved cards", ...ideas],
+          { makeId: () => `leaf${n++}` }
+        ).game,
+      ],
+    });
+  };
+
+  /**
+   * "Pay by voice" saved from the room, then, after Take posts again, Bea
+   * posts "Gift cards" and upvotes "Pay by voice": the round is unsaved again.
+   */
+  async function saveThenPostAgain(handle: GameHandle) {
+    const crypto = fakeVoteCrypto();
+    const sessions: ({ live: boolean; unsaved: boolean } | null)[] = [];
+    wrap(
+      <CollectRoom
+        handle={handle}
+        crypto={crypto}
+        onSessionChange={(s) => sessions.push(s ? { live: s.live, unsaved: s.unsaved } : null)}
+      />
+    );
+    await flush();
+    const ch = await openRoom();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const round = states(ch).at(-1)!.round!.id;
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_pg000021",
+      text: "Pay by voice",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(sessions.at(-1)).toEqual({ live: true, unsaved: false });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Take posts again" }));
+    });
+    await tick(5_000);
+    await send(ch, crypto, B.id, {
+      t: "post",
+      r: round,
+      pid: "pid_pg000022",
+      text: "Gift cards",
+      lock: lockOf("keyB_0123456789abcdef"),
+    });
+    await send(ch, crypto, B.id, {
+      t: "vote",
+      r: round,
+      pid: "pid_pg000021",
+      lock: lockOf("keyB2_0123456789abcd"),
+    });
+    expect(sessions.at(-1)).toEqual({ live: true, unsaved: true });
+    return sessions;
+  }
+
+  const leaf = (text: string) => (row("pgame_t").leaves ?? []).find((l) => l.text === text);
+
+  it("refuses a save again into a full tree when no new post fits, though an upvote changed since", async () => {
+    treeOf(118);
+    const sessions = await saveThenPostAgain(handleFor("pgame_t"));
+    expect(row("pgame_t").leaves).toHaveLength(120);
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    // Refused: nothing is written, not even the upvote, and the round stays unsaved.
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "A tree holds 120 leaves. Remove some first."
+    );
+    expect(row("pgame_t").leaves).toHaveLength(120);
+    expect(leaf("Gift cards")).toBeUndefined();
+    expect(leaf("Pay by voice")?.votes).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Save round" })).toBeEnabled();
+    expect(sessions.at(-1)).toEqual({ live: true, unsaved: true });
+    expect(liveWall()?.status()).toMatchObject({ unsaved: true });
+
+    // With a leaf removed, saving again adds the new post and its upvote goes in.
+    const t = row("pgame_t");
+    act(() =>
+      ws().upsertProductGame({
+        ...t,
+        leaves: (t.leaves ?? []).filter((l) => l.text !== "Idea 1"),
+      })
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(row("pgame_t").leaves).toHaveLength(120);
+    expect(leaf("Gift cards")).toBeDefined();
+    expect(leaf("Pay by voice")?.votes).toBe(1);
+    expect(sessions.at(-1)).toEqual({ live: true, unsaved: false });
+  });
+
+  it("writes nothing when the tree turns the new post away at the write, so the round stays unsaved", async () => {
+    treeOf(117);
+    // A leaf that lands just before the save writes (a sync, say) fills the tree.
+    let late = false;
+    const base = handleFor("pgame_t");
+    const handle: GameHandle = {
+      ...base,
+      write: (change) => {
+        if (late) {
+          late = false;
+          ws().upsertProductGame(
+            addLeaves(row("pgame_t"), ["Late idea"], { makeId: () => "leaf_late" }).game
+          );
+        }
+        return base.write(change);
+      },
+    };
+    const sessions = await saveThenPostAgain(handle);
+    expect(row("pgame_t").leaves).toHaveLength(119);
+    late = true;
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "A tree holds 120 leaves. Remove some first."
+    );
+    expect(row("pgame_t").leaves).toHaveLength(120);
+    expect(leaf("Gift cards")).toBeUndefined();
+    expect(leaf("Pay by voice")?.votes).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Save round" })).toBeEnabled();
+    expect(sessions.at(-1)).toEqual({ live: true, unsaved: true });
   });
 });
 

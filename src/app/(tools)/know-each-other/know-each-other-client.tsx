@@ -533,6 +533,7 @@ export function KnowEachOtherClient() {
       toolId="know-each-other"
       title="Know Each Other"
       description={PAGE_DESCRIPTION}
+      nextStep={{ preview: example }}
     >
       <OnSearchParams onChange={fromUrl} />
       {!hydrated ? (

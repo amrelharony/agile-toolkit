@@ -139,7 +139,8 @@ describe("Sprint Planning", () => {
       "1 story · 8 points against 19 points of capacity (42%)"
     );
     expect(screen.getByRole("list", { name: "Things to check" })).toHaveTextContent("no goal yet");
-    expect(screen.getByRole("button", { name: "Start the sprint" })).toBeInTheDocument();
+    // The button says what it saves: the stories' points.
+    expect(screen.getByRole("button", { name: "Commit 8 points and start" })).toBeInTheDocument();
   });
 
   it("saves the goal on blur", () => {
@@ -213,7 +214,7 @@ describe("Sprint Planning", () => {
   it("starts the sprint with the planned points and opens the cockpit", () => {
     renderPlanning();
     fireEvent.click(screen.getByLabelText("Add to sprint: Remove a saved card"));
-    fireEvent.click(screen.getByRole("button", { name: "Start the sprint" }));
+    fireEvent.click(screen.getByRole("button", { name: "Commit 13 points and start" }));
     expect(state().sprints.find((s) => s.id === "s2")).toMatchObject({
       status: "active",
       pointsPlanned: 13,
@@ -227,11 +228,26 @@ describe("Sprint Planning", () => {
     });
   });
 
+  it("names the typed number a capacity target and saves the stories' points (J04)", () => {
+    renderPlanning();
+    // The field only sets the warnings and Fill to capacity: it isn't the commitment.
+    fireEvent.change(screen.getByLabelText("Capacity target"), { target: { value: "24" } });
+    expect(document.querySelector('[data-field="commitment"]')?.textContent).toContain(
+      "1 story · 8 points against 24 points of capacity (33%)"
+    );
+    // The button names what is saved, and that is what is saved.
+    fireEvent.click(screen.getByRole("button", { name: "Commit 8 points and start" }));
+    expect(state().sprints.find((s) => s.id === "s2")).toMatchObject({
+      status: "active",
+      pointsPlanned: 8,
+    });
+  });
+
   it("exports the plan as Markdown", () => {
     renderPlanning();
     const md = screen.getByTestId("export-markdown").textContent ?? "";
     expect(md).toContain("# Sprint 2 — plan");
-    expect(md).toContain("**Commitment:** 8 points in 1 story (target 19)");
+    expect(md).toContain("**Commitment:** 8 points in 1 story (capacity target 19)");
     expect(md).toContain("| Pay with a saved card | 8 | todo |  |");
   });
 

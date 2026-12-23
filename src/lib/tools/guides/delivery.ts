@@ -254,7 +254,7 @@ export const GUIDES: ToolGuide[] = [
       "Keep each flag's status current with On and Off on its card. Edit changes any field, including the dates, and Delete offers Undo.",
       "When the flag leaves the code, click Retire, pick the Retired on day (today unless you move it back) and click Retire flag. A day in this quarter counts toward Retired this quarter. Undo puts it back, and Bring back turns a retired flag On again.",
       "Every sprint or two, read the verdict, the tiles and the cards, most overdue first (after a change, Re-sort puts them back in order). Each stale card says why; use Send to… to add a backlog story that plans its removal.",
-      "Live flags by age shows how old your flags are. Once five flags are retired with their days, Advanced analysis shows how long flags usually live. Export the list as Markdown or CSV.",
+      "The Flags not retired, by age chart shows how old the on and off flags are. Once five flags are retired with their days, Advanced analysis shows how long flags usually live. Export the list as Markdown or CSV.",
     ],
     tips: [
       "Kill switches are meant to stay, so they are never stale. Give a permission flag a removal date only if it should go.",

@@ -32,6 +32,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { UserMenu } from "@/components/auth/user-menu";
+import { LlmSettingsDialog } from "@/components/ai/llm-settings-dialog";
+import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
 import { OWNER_SEEN_KEY } from "@/lib/auth/use-is-owner";
 import { OWNER_UNVERIFIED } from "@/lib/auth/owner-check";
 import { useOwnerSyncGateStore } from "@/lib/sync/owner-sync-gate";
@@ -106,6 +108,64 @@ describe("UserMenu for visitors", () => {
     openMenu("Visitor menu");
     fireEvent.click(screen.getByText("Clear data on this browser…"));
     expect(screen.getByRole("dialog", { name: "Clear data on this browser?" })).toBeVisible();
+  });
+});
+
+/**
+ * A menu closes as one of its items opens a dialog, so the item is gone by
+ * the time the dialog closes: focus goes to the menu's button, not <body>
+ * (audit V3 S05, review note on the shared focus return). An item still on
+ * the page keeps first claim.
+ */
+describe("UserMenu: focus after the dialogs it opens close", () => {
+  /** Radix moves focus on close in a setTimeout(0) after the box leaves the page. */
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 20)));
+
+  /** Opens the menu from the keyboard and picks `item` with Enter. */
+  async function pick(item: RegExp) {
+    const trigger = screen.getByRole("button", { name: "Visitor menu" });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: "Enter" });
+    // The menu's popper places it after a tick.
+    await settle();
+    const row = await screen.findByRole("menuitem", { name: item });
+    // A Radix item notes its own focus in state.
+    act(() => row.focus());
+    fireEvent.keyDown(row, { key: "Enter" });
+    return trigger;
+  }
+
+  async function closeWithEscape(name: string | RegExp) {
+    const dialog = await screen.findByRole("dialog", { name });
+    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+    await settle();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name })).toBeNull());
+    await settle();
+  }
+
+  it("Clear data goes back to the account menu's button", async () => {
+    render(<UserMenu />);
+    const trigger = await pick(/Clear data on this browser/);
+    await closeWithEscape("Clear data on this browser?");
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("AI settings, whose item keeps the menu open under it, goes back to that item", async () => {
+    // The item prevents the menu's close on select, and a modal Radix menu
+    // ignores focus moving out to the dialog, so the menu is still open
+    // when the dialog closes: its item, not the menu's button, takes focus.
+    act(() => useLlmUiStore.setState({ settingsOpen: false }));
+    render(
+      <>
+        <UserMenu />
+        <LlmSettingsDialog />
+      </>
+    );
+    await pick(/AI settings/);
+    await closeWithEscape(/Bring your own AI key/);
+    expect(useLlmUiStore.getState().settingsOpen).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: /AI settings/ }));
   });
 });
 

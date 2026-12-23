@@ -29,6 +29,7 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import type { HistoryEvent } from "@/lib/history/types";
 import { hourglassArt } from "@/lib/ink/drawings/pages/hourglass";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 
 const RANGE_PRESETS = [
   { id: "7d", label: "7 days", days: 7 },
@@ -151,22 +152,25 @@ export default function HistoryPage() {
 
       {/* Filters bar */}
       <div className="bg-[var(--card)] border border-border rounded-lg p-3 sm:p-4 mb-4 grid gap-3 sm:grid-cols-[1fr_auto_auto] items-center">
-        <div className="relative">
-          <Search
-            className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-sub pointer-events-none"
-            aria-hidden="true"
-          />
-          <Input
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(0);
-            }}
-            placeholder="Search action, payload, tool…"
-            className="pl-9 bg-surface-deep"
-            aria-label="Search history"
-          />
-        </div>
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="relative">
+            <Search
+              className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-sub pointer-events-none"
+              aria-hidden="true"
+            />
+            <Input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
+              placeholder="Search action, payload, tool…"
+              className="pl-9 bg-surface-deep"
+              aria-label="Search history"
+            />
+          </div>
+        </ReadyFieldset>
 
         <Select
           value={toolFilter}

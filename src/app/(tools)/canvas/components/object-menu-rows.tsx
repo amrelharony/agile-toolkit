@@ -16,6 +16,7 @@ import type {
   SelectionAction,
   SelectionActionId,
 } from "../hooks/use-selection-actions";
+import { cn } from "@/lib/utils";
 import { BOARD_Z } from "../lib/layers";
 import { useBoardPortal } from "./board-portal-host";
 
@@ -67,10 +68,29 @@ export function ObjectMenuRow({ action }: { action: SelectionAction }) {
   );
 }
 
+/** A stamp, one of six in a row: on or off, as the menu's checkbox rows are. */
+function GlyphItem({ action }: { action: SelectionAction }) {
+  return (
+    <DropdownMenuItem
+      role="menuitemcheckbox"
+      aria-checked={action.pressed ?? false}
+      aria-label={action.label}
+      title={action.label}
+      onSelect={action.run}
+      className={cn(
+        "flex-1 justify-center px-1 text-base pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+        action.pressed && "bg-accent/20"
+      )}
+    >
+      <span aria-hidden="true">{action.glyph}</span>
+    </DropdownMenuItem>
+  );
+}
+
 /**
- * One group of the object menu (objectMenuGroups): its rows, or one row
- * that opens them (Arrange ▸), whose submenu stands over the board's
- * layers as its menu does.
+ * One group of the object menu (objectMenuGroups): its rows, one row with
+ * them side by side (the stamps), or one row that opens them (Arrange ▸),
+ * whose submenu stands over the board's layers as its menu does.
  */
 export function ObjectMenuGroupRows({
   group,
@@ -80,11 +100,24 @@ export function ObjectMenuGroupRows({
   items: Record<SelectionActionId, SelectionAction>;
 }) {
   const host = useBoardPortal();
+  if (group.inline) {
+    return (
+      <div role="group" aria-label={group.inline} className="flex">
+        {group.ids.map((id) => (
+          <GlyphItem key={id} action={items[id]} />
+        ))}
+      </div>
+    );
+  }
   const rows = group.ids.map((id) => <ObjectMenuRow key={id} action={items[id]} />);
   if (!group.submenu) return <>{rows}</>;
-  const Icon = group.submenu.icon;
+  const { icon: Icon, onOpen } = group.submenu;
   return (
-    <DropdownMenuSub>
+    <DropdownMenuSub
+      onOpenChange={(open) => {
+        if (open) onOpen?.();
+      }}
+    >
       <DropdownMenuSubTrigger className={OBJECT_MENU_ITEM}>
         <Icon aria-hidden="true" />
         {group.submenu.label}

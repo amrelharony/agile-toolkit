@@ -11,6 +11,7 @@ import type { MetricReading, ProductMetric } from "@/lib/stores/workspace-types"
 import {
   EMPTY_METRIC_DRAFT,
   READINGS_MAX,
+  changeText,
   emptyFunnelDraft,
   funnelView,
   heartView,
@@ -18,8 +19,10 @@ import {
   isMetricsExample,
   isStale,
   latestReading,
+  latestText,
   metricChange,
   metricProgress,
+  progressText,
   metricRuleErrors,
   metricRuleProblems,
   metricTrend,
@@ -28,6 +31,8 @@ import {
   northStarWrites,
   parseReadingsPaste,
   pointsText,
+  readingOriginText,
+  readingSource,
   sortedReadings,
   trendText,
   validateFunnelPeriod,
@@ -55,6 +60,24 @@ const metric = (over: Partial<ProductMetric> = {}): ProductMetric => ({
 });
 
 describe("readings", () => {
+  // T145: a typed reading and a toolkit one must be told apart.
+  it("says where a reading came from beside a metric that reads a toolkit source", () => {
+    const linked = { source: "nps-90d" as const };
+    const typed = { origin: "typed" as const };
+    const fromNps = { origin: "nps-90d" as const };
+    expect(readingSource(fromNps)).toBe("nps-90d");
+    expect(readingSource(typed)).toBeNull();
+    expect(readingSource({})).toBeNull();
+    expect(readingSource({ origin: "toString" as never })).toBeNull();
+    expect(readingOriginText(linked, typed)).toBe("typed");
+    expect(readingOriginText(linked, fromNps)).toBe("from NPS & CSAT");
+    expect(readingOriginText(linked, {})).toBe("origin not recorded");
+    // No source on the metric: its readings are typed, nothing to tell apart.
+    expect(readingOriginText({}, typed)).toBeNull();
+    expect(readingOriginText({}, {})).toBeNull();
+    expect(readingOriginText({}, fromNps)).toBe("from NPS & CSAT");
+  });
+
   it("sorts oldest first, keeps one per day (the later one) and drops unreadable ones", () => {
     const m = metric({
       readings: [
@@ -114,6 +137,44 @@ describe("readings", () => {
       metricChange(metric({ readings: [r("2026-11-01", 4), r("2026-11-08", 4)] }))?.better
     ).toBe(null);
     expect(metricChange(metric({ readings: [r("2026-11-01", 4)] }))).toBeNull();
+  });
+
+  it("reads a change under a hundredth as a change, and still tidies float noise (CALC-09)", () => {
+    const two = (a: number, b: number, over: Partial<ProductMetric> = {}) =>
+      metric({ readings: [r("2026-11-01", a), r("2026-11-08", b)], ...over });
+    // A rate kept as a fraction, or a percent of a percent.
+    expect(metricChange(two(0.001, 0.004, { unit: "%" }))).toEqual({ delta: 0.003, better: true });
+    expect(changeText(two(0.001, 0.004, { unit: "%" }))).toBe("up 0.003%");
+    expect(latestText(two(0.001, 0.004, { unit: "%" }))).toBe("0.004%");
+    expect(changeText(two(0.023, 0.027))).toBe("up 0.004");
+    expect(metricChange(two(0.012, 0.009, { direction: "decrease" }))).toEqual({
+      delta: -0.003,
+      better: true,
+    });
+    // 0.3 − 0.1 is 0.19999999999999998 in floating point, and 2.7 − 2.3 0.40000000000000036.
+    expect(metricChange(two(0.1, 0.3))?.delta).toBe(0.2);
+    expect(changeText(two(2.3, 2.7, { unit: "%" }))).toBe("up 0.4%");
+    expect(changeText(two(0.3, 0.3))).toBe("no change");
+  });
+
+  it("keeps the change to the readings' own decimals beside a large value (CALC-09)", () => {
+    const two = (a: number, b: number, over: Partial<ProductMetric> = {}) =>
+      metric({ readings: [r("2026-11-01", a), r("2026-11-08", b)], ...over });
+    // 12345.68 − 12345.67 is 0.010000000001673 in floating point.
+    expect(metricChange(two(12345.67, 12345.68))).toEqual({ delta: 0.01, better: true });
+    expect(changeText(two(12345.67, 12345.68))).toBe("up 0.01");
+    expect(metricChange(two(250000.05, 250000.07))?.delta).toBe(0.02);
+    expect(metricChange(two(250000.07, 250000.05))).toEqual({ delta: -0.02, better: false });
+    // A reading written with an exponent keeps its places.
+    expect(metricChange(two(1e-9, 3e-9))?.delta).toBe(2e-9);
+  });
+
+  it("reads progress short of the target as 99% at most, never 100%", () => {
+    expect(progressText(0.996)).toBe("99%");
+    expect(progressText(0.995)).toBe("99%");
+    expect(progressText(1)).toBe("100%");
+    expect(progressText(0.424)).toBe("42%");
+    expect(progressText(null)).toBe("not measured");
   });
 
   it("is stale with no reading in 30 days", () => {

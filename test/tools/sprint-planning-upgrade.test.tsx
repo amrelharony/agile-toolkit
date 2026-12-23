@@ -268,7 +268,7 @@ describe("capacity forecast", () => {
     );
     expect(suggestedPoints(none, 26)).toBe(26);
     expect(forecastText(none, null)).toBe(
-      "There's no capacity plan for this sprint, and no finished sprint has points yet. Type the points to commit to."
+      "There's no capacity plan for this sprint, and no finished sprint has points yet. Type a capacity target."
     );
     expect(suggestedPoints(none, null)).toBeNull();
 
@@ -391,7 +391,7 @@ describe("capacity forecast", () => {
 });
 
 describe("typed points", () => {
-  it("explains a Commit to value it can't use", () => {
+  it("explains a capacity target it can't use", () => {
     expect(targetError("")).toBeUndefined();
     expect(targetError("0")).toBeUndefined();
     expect(targetError("27.5")).toBeUndefined();
@@ -543,7 +543,7 @@ describe("Sprint Planning page", () => {
     );
     expect(container.querySelector('[data-field="capacity-hours"]')?.textContent).toBe("103.7 h");
     expect(screen.getByText(/2 people, from Sprint 2's plan/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Commit to")).toHaveAttribute("placeholder", "27");
+    expect(screen.getByLabelText("Capacity target")).toHaveAttribute("placeholder", "27");
   });
 
   it("says what a lower availability does to the forecast, on the page and in the export", () => {
@@ -633,8 +633,7 @@ describe("Sprint Planning page", () => {
     );
 
     // A closed sprint isn't started again: that would drop it from velocity.
-    expect(screen.queryByRole("button", { name: "Start the sprint" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Update the commitment" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Commit / })).toBeNull();
     expect(container.querySelector('[data-field="closed-commit"]')?.textContent).toBe(
       "Sprint 2 is closed, so it can't be started again: its commitment stays at 0 points."
     );
@@ -687,9 +686,9 @@ describe("Sprint Planning page", () => {
     expect(screen.getByRole("heading", { name: /^Backlog/ })).toHaveFocus();
   });
 
-  it("says why a Commit to value isn't used", () => {
+  it("says why a capacity target isn't used", () => {
     const { container } = renderPlanning();
-    const field = screen.getByLabelText("Commit to");
+    const field = screen.getByLabelText("Capacity target");
     fireEvent.change(field, { target: { value: "-5" } });
     expect(field).toHaveAttribute("aria-invalid", "true");
     expect(
@@ -813,14 +812,15 @@ describe("Sprint Planning page", () => {
     expect(story("b2")?.sprintId).toBeUndefined();
     const [label, opts] = toastSpy.mock.calls.at(-1)!;
     expect(label).toBe("1 story added to Sprint 2");
+    // The team checks readiness (Pay with a saved card was refined): say which aren't (T007).
     expect(opts.description).toBe(
-      "5 points, highest priority first. Too big for the points left: “Apple Pay” (13). Not estimated: “Fraud checks”."
+      "5 points, highest priority first. Not refined yet: “Remove a saved card”. Too big for the points left: “Apple Pay” (13). Not estimated: “Fraud checks”."
     );
   });
 
   it("explains an empty fill with the skipped stories", () => {
     renderPlanning();
-    fireEvent.change(screen.getByLabelText("Commit to"), { target: { value: "13" } });
+    fireEvent.change(screen.getByLabelText("Capacity target"), { target: { value: "13" } });
     fireEvent.click(screen.getByRole("button", { name: "Fill to capacity" }));
     expect(toastSpy.info).toHaveBeenCalledWith("No sized backlog story fits in the points left.", {
       description:
@@ -1026,7 +1026,7 @@ describe("the example plan", () => {
     // Nothing reached the workspace, and the example can't start a sprint.
     expect(state().sprints).toEqual([]);
     expect(state().stories).toEqual([]);
-    expect(screen.queryByRole("button", { name: "Start the sprint" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Commit / })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Clear example" }));
     expect(screen.getByRole("heading", { name: "No sprint to plan yet" })).toBeInTheDocument();

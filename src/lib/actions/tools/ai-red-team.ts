@@ -100,8 +100,9 @@ function summarize(items: RedTeamFinding[]) {
     resolvedCount,
     successfulCount,
     // Share of all logged findings where the attack actually succeeded.
-    // 0 when there are no findings (avoids NaN).
-    successRate: items.length ? Math.round((successfulCount / items.length) * 100) / 100 : 0,
+    // null when there are no findings: no attack tried isn't a 0% rate, and
+    // the page shows a dash (T095).
+    successRate: items.length ? Math.round((successfulCount / items.length) * 100) / 100 : null,
     dueForRetestCount,
     items,
   };
@@ -114,7 +115,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List all red-team findings with summary breakdowns. Returns {total, bySeverity: {low, medium, high, critical}, openCount, resolvedCount, successfulCount, successRate (0..1, share of findings where the attack succeeded), dueForRetestCount (open findings whose retestDueAt is in the past), items}.",
+    "List all red-team findings with summary breakdowns. Returns {total, bySeverity: {low, medium, high, critical}, openCount, resolvedCount, successfulCount, successRate (0..1, share of findings where the attack succeeded; null when none are logged), dueForRetestCount (open findings whose retestDueAt is in the past), items}.",
   paramsSchema: z.object({}),
   handler: async () => summarize(ws().redTeamFindings ?? []),
   mcpHandler: async (_params, ctx) => {

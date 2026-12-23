@@ -21,6 +21,12 @@ describe("tool.burnup.compute", () => {
     expect(registry.get("tool.burnup.compute")?.category).toBe("read");
   });
 
+  it("says its forecast day is rounded up to a tenth", () => {
+    expect(registry.get("tool.burnup.compute")?.description).toMatch(
+      /forecastDoneDay \([^)]*rounded up to a tenth/
+    );
+  });
+
   it("computes progress + a forecast meet-day for a steady burnup", async () => {
     const action = registry.get("tool.burnup.compute");
     const r = (await action!.handler(
@@ -33,8 +39,9 @@ describe("tool.burnup.compute", () => {
     expect(r.percentComplete).toBe(90);
     expect(r.scopeCreep).toBe(0);
     expect(r.completedPerDay).toBe(15);
-    // completed line: y = 15x → meets 50 at x ≈ 3.33
-    expect(r.forecastDoneDay).toBeCloseTo(3.33, 1);
+    // completed line: y = 15x → meets 50 at x = 3.33…, rounded up to a
+    // tenth (never before the line gets there).
+    expect(r.forecastDoneDay).toBe(3.4);
   });
 
   it("surfaces scope creep", async () => {

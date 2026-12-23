@@ -9,6 +9,8 @@
  * from them.
  */
 
+import { LAST_BACKUP_KEY, LAST_RESTORE_KEY } from "@/lib/data/backup-meta";
+import { unsavedStorageValues } from "@/lib/stores/storage-health";
 import { forgetLocalDataInMemory, LEGACY_APP_KEYS } from "@/lib/utils/clear-local-data";
 
 export const BACKUP_FORMAT = "agile-toolkit-backup";
@@ -37,6 +39,9 @@ const EXCLUDED_KEYS = new Set([
   // Which loves the server counted from this device: restored elsewhere, one
   // love could be taken back from the count once per device.
   "agile-toolkit:comics:counted",
+  // A newer build's workspace kept aside (lib/stores/newer-copy): it has its
+  // own download, it isn't this build's data, and a restore leaves it.
+  "agile-toolkit:workspace:newer-copy",
 ]);
 const EXCLUDED_PREFIXES = [
   "agile-toolkit:sync:",
@@ -50,6 +55,29 @@ const EXCLUDED_PREFIXES = [
 
 /** Preferences stored outside the `agile-toolkit:` prefix that are worth keeping. */
 const EXTRA_KEYS = ["ae-theme"];
+
+/**
+ * Keys under the prefix whose value is plain text, not JSON: the sprint the
+ * sprint tools last showed (lib/sprints/use-selected-sprint), the size of Amr's
+ * panel (mascot-assistant) and the canvas dock's last tool
+ * (canvas/hooks/use-recent-tool). Every other key under the prefix holds a
+ * store's JSON, so a file whose value for one of them isn't JSON is damaged
+ * there. A legacy key's backup (`<key>:migrated`, lib/data/migrate-legacy-key)
+ * holds whatever the old key held, so it can be anything too.
+ */
+const PLAIN_TEXT_KEYS: readonly string[] = [
+  "agile-toolkit:sprint-metrics:selected",
+  "agile-toolkit:amr-panel-size",
+  "agile-toolkit:canvas-recent-tool",
+];
+const LEGACY_KEY_COPY = /:migrated(:\d+)?$/;
+
+/** Whether the toolkit only ever stores JSON under `key`. */
+function holdsJson(key: string): boolean {
+  return (
+    key.startsWith(APP_KEY_PREFIX) && !PLAIN_TEXT_KEYS.includes(key) && !LEGACY_KEY_COPY.test(key)
+  );
+}
 
 /**
  * Keys a restore leaves alone when the file doesn't have them. What Amr
@@ -70,9 +98,36 @@ export interface BackupFileV1 {
   version: typeof BACKUP_VERSION;
   createdAt: string;
   keys: Record<string, string>;
+  /**
+   * Set when the browser's storage couldn't be read while backing up: the
+   * file holds only what the page knew without it (what had failed to
+   * save). A key it lacks is unknown, not deleted, so restoring it changes
+   * only the keys it holds.
+   */
+  partial?: true;
+  /**
+   * Keys the file has whose value can't be read: not text, or not the JSON
+   * the toolkit stores there. Set by parseBackup, never written to a file.
+   * The file can't speak for them, so a restore leaves this browser's copy
+   * of them (and the owner's account's) as it is.
+   */
+  unreadable?: string[];
 }
 
-export type ParseResult = { ok: true; backup: BackupFileV1 } | { ok: false; error: string };
+/** An entry of the file that a restore leaves out. */
+export interface SkippedEntry {
+  key: string;
+  /**
+   * "unreadable": toolkit data the file holds damaged (`unreadable` above).
+   * "not-restored": not the toolkit's to restore: another site's key, or one
+   * that each browser keeps for itself (API keys, identity, consents).
+   */
+  reason: "unreadable" | "not-restored";
+}
+
+export type ParseResult =
+  | { ok: true; backup: BackupFileV1; skipped: SkippedEntry[] }
+  | { ok: false; error: string };
 
 /** Whether `key` belongs in a backup. */
 export function isBackupKey(key: string): boolean {
@@ -113,17 +168,41 @@ function withoutDeviceMarks(key: string, value: string): string {
   }
 }
 
-/** Snapshot every backup-eligible key in `storage`. */
-export function collectBackup(
-  storage: Storage = window.localStorage,
-  now = new Date()
-): BackupFileV1 {
+/**
+ * Snapshot every backup-eligible key in `storage`. Without a `storage`, this
+ * browser's: its localStorage, with what failed to save on top
+ * (storage-health), since that is newer and lives only in memory. If the
+ * storage can't be read, the file holds what was read before that plus
+ * those values, and is marked partial.
+ */
+export function collectBackup(storage?: Storage, now = new Date()): BackupFileV1 {
   const keys: Record<string, string> = {};
-  for (const key of listKeys(storage)) {
-    const value = storage.getItem(key);
-    if (value !== null) keys[key] = withoutDeviceMarks(key, value);
+  let partial = false;
+  try {
+    const from = storage ?? window.localStorage;
+    for (const key of listKeys(from)) {
+      const value = from.getItem(key);
+      if (value !== null) keys[key] = withoutDeviceMarks(key, value);
+    }
+  } catch {
+    // Blocked (site data off, a locked-down browser): this page can't tell
+    // what else the browser holds.
+    partial = true;
   }
-  return { format: BACKUP_FORMAT, version: BACKUP_VERSION, createdAt: now.toISOString(), keys };
+  if (storage === undefined) {
+    unsavedStorageValues().forEach((value, key) => {
+      if (!isBackupKey(key)) return;
+      if (value === null) delete keys[key];
+      else keys[key] = withoutDeviceMarks(key, value);
+    });
+  }
+  return {
+    format: BACKUP_FORMAT,
+    version: BACKUP_VERSION,
+    createdAt: now.toISOString(),
+    keys,
+    ...(partial ? { partial: true as const } : {}),
+  };
 }
 
 /** The backup as a file body, pretty enough to diff by hand. */
@@ -146,15 +225,30 @@ function safeReviver(key: string, value: unknown): unknown {
 }
 
 /**
- * Re-serialise a stored value through the safe reviver when it is JSON, so a
- * crafted file can't smuggle `__proto__` into a store's rehydration.
+ * A file's value for `key` as a restore writes it: re-serialised through the
+ * safe reviver when it is JSON, so a crafted file can't smuggle `__proto__`
+ * into a store's rehydration. Null when it can't be read: not text, or not
+ * JSON where the toolkit only ever stores JSON (the store would fail to load
+ * it, and start empty).
  */
-function sanitizeValue(value: string): string {
+function readValue(key: string, value: unknown): string | null {
+  if (typeof value !== "string") return null;
   try {
     return JSON.stringify(JSON.parse(value, safeReviver));
   } catch {
-    return value; // plain string preference (e.g. ae-theme)
+    return holdsJson(key) ? null : value; // plain text (e.g. ae-theme)
   }
+}
+
+/** Why a file whose format isn't this one can't be read: only a higher number is from a newer toolkit. */
+function versionError(version: unknown): string {
+  if (typeof version === "number" && Number.isInteger(version) && version > BACKUP_VERSION) {
+    return `This backup is from a newer version of the toolkit (format ${version}).`;
+  }
+  if (version === undefined || version === null) {
+    return "This backup is damaged: it doesn't say which format it is in.";
+  }
+  return `This backup's format (${String(version)}) isn't one the toolkit can read.`;
 }
 
 /** Validate a file the user picked. Never throws. */
@@ -172,19 +266,32 @@ export function parseBackup(text: string): ParseResult {
   if (!obj || typeof obj !== "object" || obj.format !== BACKUP_FORMAT) {
     return { ok: false, error: "This file isn't an Agile Toolkit backup." };
   }
-  if (obj.version !== BACKUP_VERSION) {
-    return {
-      ok: false,
-      error: `This backup is from a newer version of the toolkit (format ${String(obj.version)}).`,
-    };
-  }
+  if (obj.version !== BACKUP_VERSION) return { ok: false, error: versionError(obj.version) };
   if (!obj.keys || typeof obj.keys !== "object" || Array.isArray(obj.keys)) {
     return { ok: false, error: "This backup is damaged: it has no data section." };
   }
   const keys: Record<string, string> = {};
+  const skipped: SkippedEntry[] = [];
   for (const [key, value] of Object.entries(obj.keys)) {
-    if (!isBackupKey(key) || typeof value !== "string") continue;
-    keys[key] = withoutDeviceMarks(key, sanitizeValue(value));
+    if (!isBackupKey(key)) {
+      skipped.push({ key, reason: "not-restored" });
+      continue;
+    }
+    const read = readValue(key, value);
+    if (read === null) skipped.push({ key, reason: "unreadable" });
+    else keys[key] = withoutDeviceMarks(key, read);
+  }
+  const unreadable = skipped.filter((s) => s.reason === "unreadable").map((s) => s.key);
+  // Entries, and none of them to restore: restoring it would only empty this
+  // browser. (A file with no entries at all is still one: it empties it.)
+  if (skipped.length > 0 && Object.keys(keys).length === 0) {
+    return {
+      ok: false,
+      error:
+        unreadable.length > 0
+          ? "This backup is damaged: none of its data can be read."
+          : "This file holds no toolkit data to restore.",
+    };
   }
   return {
     ok: true,
@@ -193,34 +300,190 @@ export function parseBackup(text: string): ParseResult {
       version: BACKUP_VERSION,
       createdAt: typeof obj.createdAt === "string" ? obj.createdAt : "",
       keys,
+      ...(obj.partial === true ? { partial: true as const } : {}),
+      ...(unreadable.length > 0 ? { unreadable } : {}),
     },
+    skipped,
   };
+}
+
+/**
+ * Whether restoring `backup` leaves this browser's `key` as it is though the
+ * file doesn't hold it: the file is partial, the key is one a file may
+ * predate (KEPT_WHEN_MISSING), or the file's value for it can't be read.
+ */
+export function restoreKeeps(backup: BackupFileV1, key: string): boolean {
+  if (key in backup.keys) return false;
+  return (
+    backup.partial === true ||
+    KEPT_WHEN_MISSING.includes(key) ||
+    (backup.unreadable?.includes(key) ?? false)
+  );
+}
+
+/**
+ * Whether restoring `backup` leaves this browser holding only what the file
+ * holds (KEPT_WHEN_MISSING aside): it isn't partial, and every value in it
+ * can be read.
+ */
+function wholeFile(backup: BackupFileV1): boolean {
+  return !backup.partial && !backup.unreadable?.length;
+}
+
+/**
+ * A restore whose write to this browser failed. `intact`: every key it
+ * touched went back as it was, so this browser holds what it held before.
+ * Otherwise some keys may hold the backup's value and others the old one.
+ */
+export class RestoreWriteError extends Error {
+  readonly intact: boolean;
+
+  constructor(intact: boolean, cause: unknown) {
+    super(
+      intact
+        ? "Writing the backup to this browser failed; nothing was changed."
+        : "Writing the backup to this browser failed, and not every key went back as it was.",
+      { cause }
+    );
+    this.name = "RestoreWriteError";
+    this.intact = intact;
+  }
 }
 
 /**
  * Replace this browser's toolkit data with the backup's. Keys the backup
  * doesn't have are removed, so the result matches the backed-up browser
- * (KEPT_WHEN_MISSING aside). Excluded keys (API keys, identity, sync state)
+ * (KEPT_WHEN_MISSING aside), unless the file is partial: then only the keys
+ * it holds change. Keys whose value in the file can't be read (`unreadable`)
+ * keep this browser's copy. Excluded keys (API keys, identity, sync state)
  * are left alone. The caller must reload afterwards so in-memory stores pick
- * the data up. What a lazily loaded module holds is forgotten first (today
- * Amr's mind), so it isn't saved over the restored data before that reload.
+ * the data up. What a lazily loaded module holds (today Amr's mind) is
+ * forgotten once the data is written, so it isn't saved over it before that
+ * reload.
+ *
+ * "Last backup" moves with the data: it says how new the restored data is
+ * (lastBackupAfter), not when this browser last downloaded a file, and
+ * never a time later than `now`. The backup reminder counts from `now`
+ * instead when the file is whole (LAST_RESTORE_KEY): everything here is
+ * then in a file the visitor holds, however old its date. Counted from that
+ * date, it asked for a backup as soon as a two-week-old file was restored.
+ * A partial file, or one with a key it can't read, leaves the rest as it
+ * was, no newer than before, so it leaves that time alone.
+ *
+ * All or nothing: when a write fails part way (storage full, most likely),
+ * every key it touched is put back as it was and RestoreWriteError is
+ * thrown. The page, which isn't reloaded then, still matches its storage.
  */
 export function restoreBackup(
   backup: BackupFileV1,
-  storage: Storage = window.localStorage
+  storage: Storage = window.localStorage,
+  now: Date = new Date()
 ): { written: number; removed: number } {
-  forgetLocalDataInMemory();
-  let removed = 0;
-  for (const key of listKeys(storage)) {
-    if (!(key in backup.keys) && !KEPT_WHEN_MISSING.includes(key)) {
-      storage.removeItem(key);
-      removed++;
+  // Every key this may touch, as it is now. Read before anything changes:
+  // storage that can't be read fails here, with nothing changed.
+  let present: string[];
+  const before = new Map<string, string>();
+  try {
+    present = listKeys(storage);
+    const keys = [...present, ...Object.keys(backup.keys), LAST_BACKUP_KEY, LAST_RESTORE_KEY];
+    for (const key of Array.from(new Set(keys))) {
+      const value = storage.getItem(key);
+      if (value !== null) before.set(key, value);
     }
+  } catch (err) {
+    throw new RestoreWriteError(true, err);
   }
+  const touched: string[] = [];
+  let removed = 0;
   let written = 0;
-  for (const [key, value] of Object.entries(backup.keys)) {
-    storage.setItem(key, value);
-    written++;
+  try {
+    for (const key of present) {
+      if (!(key in backup.keys) && !restoreKeeps(backup, key)) {
+        touched.push(key);
+        storage.removeItem(key);
+        removed++;
+      }
+    }
+    for (const [key, value] of Object.entries(backup.keys)) {
+      touched.push(key);
+      storage.setItem(key, value);
+      written++;
+    }
+    const last = lastBackupAfter(backup, before.get(LAST_BACKUP_KEY) ?? null, now.getTime());
+    touched.push(LAST_BACKUP_KEY);
+    if (last === null) storage.removeItem(LAST_BACKUP_KEY);
+    else storage.setItem(LAST_BACKUP_KEY, last);
+    if (wholeFile(backup)) {
+      touched.push(LAST_RESTORE_KEY);
+      storage.setItem(LAST_RESTORE_KEY, now.toISOString());
+    }
+  } catch (err) {
+    throw new RestoreWriteError(putBack(storage, touched, before), err);
   }
+  forgetLocalDataInMemory("restored");
   return { written, removed };
+}
+
+/**
+ * "Last backup" (LAST_BACKUP_KEY) once `backup` is restored over a browser
+ * whose last backup was `current`. It said when this browser's data was last
+ * downloaded, and a restore replaces that data, so it says how new the
+ * restored data is: the file's date. When the file changed only part of it
+ * (partial, or a key it couldn't read kept as it was), the rest is still
+ * only as new as `current`, so the earlier of the two. Null, for no backup,
+ * when the file's date can't be read, or when nothing here was backed up.
+ *
+ * A file dated after `now` counts as made now. Its date comes from the
+ * file, not this browser's clock: edited by hand, or written on a computer
+ * whose clock ran ahead, it can be in the future, and taken as it was it
+ * said "Last backup: today" and kept the backup reminder quiet until then.
+ */
+function lastBackupAfter(backup: BackupFileV1, current: string | null, now: number): string | null {
+  const dated = Date.parse(backup.createdAt);
+  if (Number.isNaN(dated)) return null;
+  const at = Math.min(dated, now);
+  const restored = new Date(at).toISOString();
+  if (wholeFile(backup)) return restored;
+  const was = current === null ? NaN : Date.parse(current);
+  if (Number.isNaN(was)) return null;
+  return at < was ? restored : current;
+}
+
+/**
+ * Put each of `touched` back as `before` has it. Never by removing a key
+ * that had a value, which a failed write could then lose: the keys the
+ * restore added are removed, then each changed key's old value is written
+ * over its new one, the ones that shrink first. Together they take the
+ * space they took before the restore, so they fit again. A key whose write
+ * failed still holds its old value and is left as it is. Whether all of
+ * them went back.
+ */
+function putBack(
+  storage: Storage,
+  touched: readonly string[],
+  before: ReadonlyMap<string, string>
+): boolean {
+  let intact = true;
+  const attempt = (fn: () => void) => {
+    try {
+      fn();
+    } catch {
+      intact = false;
+    }
+  };
+  const changed: Array<{ key: string; value: string; growth: number }> = [];
+  for (const key of touched) {
+    const value = before.get(key);
+    if (value === undefined) {
+      attempt(() => storage.removeItem(key));
+      continue;
+    }
+    attempt(() => {
+      const now = storage.getItem(key);
+      if (now !== value) changed.push({ key, value, growth: value.length - (now?.length ?? 0) });
+    });
+  }
+  changed.sort((a, b) => a.growth - b.growth);
+  for (const { key, value } of changed) attempt(() => storage.setItem(key, value));
+  return intact;
 }

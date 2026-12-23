@@ -181,6 +181,25 @@ describe("the groups view", () => {
     expect(screen.getByText("Round 1: 1 pair")).toBeInTheDocument();
   });
 
+  it("calls a group of 3 in pairs a group, never a pair, as the host's page does", () => {
+    renderFrame(
+      frameOf("groups", {
+        round: 1,
+        unit: "pair",
+        groups: [{ people: ["Ana", "Bo", "Cy"] }, { people: ["Dee", "Eve"] }],
+        sitOut: [],
+      })
+    );
+    expect(screen.getByText("Round 1: 1 pair and a group of 3")).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Group 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Pair 1" })).toBeNull();
+    expect(screen.getByRole("list", { name: "Pair 2" })).toBeInTheDocument();
+    const box = screen.getByLabelText("Find your name");
+    fireEvent.change(box, { target: { value: "cy" } });
+    expect(screen.getByText("Cy is in Group 1.")).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: "" } });
+  });
+
   it("finds a name and says which group it's in", () => {
     renderFrame(frameOf("groups", GROUPS));
     const box = screen.getByLabelText("Find your name");

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { AlertTriangle, TrendingUp, Activity, Sparkles, X } from "lucide-react";
-import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { hydrateWorkspace, useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { insightsForTool, topInsights, type Insight } from "@/lib/analytics/insights";
 import type { Workspace } from "@/lib/stores/workspace-types";
 import { usePersisted } from "@/lib/utils/use-persisted";
@@ -41,12 +41,14 @@ export function InsightsEngine({ toolId, limit = 3, compact = false }: InsightsE
   const dismissed = useMemo(() => new Set(dismissedArr), [dismissedArr]);
 
   useEffect(() => {
-    // rehydrate() can return Promise<void> on async storages; wait for it
-    // before mounting so the first render reads the persisted workspace,
-    // not the empty default. Otherwise users see a "no insights" flash
-    // followed by a re-render once the store hydrates.
+    // Wait for the saved workspace before mounting so the first render reads
+    // it, not the empty default. Otherwise users see a "no insights" flash
+    // followed by a re-render once the store hydrates. Every tool page
+    // mounts this: a store that has already loaded is left as it is, or a
+    // move to another tool would put the saved copy over work the browser
+    // couldn't save (storage full).
     let cancelled = false;
-    void Promise.resolve(useWorkspaceStore.persist.rehydrate()).then(() => {
+    void hydrateWorkspace().then(() => {
       if (!cancelled) setMounted(true);
     });
     return () => {

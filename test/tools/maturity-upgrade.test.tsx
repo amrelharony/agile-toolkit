@@ -508,6 +508,17 @@ describe("the page", () => {
     ).toBeInTheDocument();
   });
 
+  // T029: the overall percentage had no stated mapping from levels 1 to 5.
+  it("says how the overall percentage comes from the levels, worked for the latest", () => {
+    seed(doc([entry("a", "2026-10-01", { ...all(2), "agile-culture": 3, "scrum-practices": 3 })]));
+    renderPage();
+    expect(
+      screen.getByText(
+        "Overall maturity is how far the average level sits from 1 to 5: all 1s is 0%, all 3s 50%, all 5s 100%. The latest assessment averages level 2.25, so 31%."
+      )
+    ).toBeInTheDocument();
+  });
+
   it("deletes a saved assessment with Undo, the level following the latest left", async () => {
     seed(doc([entry("a", "2026-05-01", all(4)), entry("b", "2026-10-01", all(2))]), {
       maturityLevel: 2,

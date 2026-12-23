@@ -1,5 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { getNextStepRule, loadAllNextStepRules } from "@/lib/tools/next-steps";
+import {
+  getNextStepRule,
+  loadAllNextStepRules,
+  type ReleasePlannerNextStepPage,
+} from "@/lib/tools/next-steps";
 import { currentQuarter } from "@/lib/roadmap/quarters";
 import type {
   CapacityPlan,
@@ -391,6 +395,23 @@ describe("release-planner, jtbd-mapper and epic-roadmap", () => {
       sprint({ id: `c${i}`, status: "completed", pointsCompleted: 0 })
     );
     expect(ids("release-planner", { sprints: four, stories: [story()] })).toEqual([]);
+  });
+
+  it("release-planner: the page's own step wins, none included (J02, T013)", () => {
+    const rule = getNextStepRule("release-planner")!;
+    // No completed sprints and an unsized story: the workspace alone asks for both.
+    const ws: Partial<Workspace> = { sprints: [], stories: [story({ points: undefined })] };
+    const slices = rule.select(ws as Workspace);
+    const cut = {
+      id: "release-cut-scope",
+      label: "Decide what to cut",
+      detail: "The target date is a long shot.",
+      href: "/moscow",
+    };
+    const page: ReleasePlannerNextStepPage = { step: cut };
+    expect(rule.steps(slices, page)).toEqual([cut]);
+    // The page's forecast needs nothing (four typed velocities, a typed scope).
+    expect(rule.steps(slices, { step: null } satisfies ReleasePlannerNextStepPage)).toEqual([]);
   });
 
   it("jtbd-mapper: size stories from jobs, else choose jobs to build", () => {

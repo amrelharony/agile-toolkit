@@ -152,6 +152,20 @@ describe("/join/[tool]/[code] page", () => {
     expect(h.client.channel).not.toHaveBeenCalled();
   });
 
+  it.each(["quick-vote", "health-check", "psych-safety", "mood-tracker"])(
+    "with the flag off, a %s link asks for paper slips, never a show of hands",
+    (tool) => {
+      // Anonymous rounds (Health Check, Psych Safety, Mood, a safety check)
+      // are counted from paper slips: a show of hands lets the room see them.
+      vi.stubEnv("NEXT_PUBLIC_VISITOR_ROOMS", "");
+      renderPage(tool, CODE);
+      expect(document.body.textContent).toContain(
+        "You can still run the tools on one shared screen, or ask the host to collect paper slips."
+      );
+      expect(document.body.textContent).not.toMatch(/count hands|show of hands/i);
+    }
+  );
+
   it("is kept out of search indexes", () => {
     expect(metadata.robots).toEqual({ index: false, follow: false });
   });

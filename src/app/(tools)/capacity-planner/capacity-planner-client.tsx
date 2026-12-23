@@ -16,6 +16,10 @@ import {
   Zap,
 } from "lucide-react";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
+import {
+  useNextStepPreview,
+  type NextStepPreviewProps,
+} from "@/components/tool-frame/next-step-preview";
 import { ExportButton } from "@/components/shared/export-button";
 import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { AdvancedAnalysis } from "@/components/shared/advanced-analysis";
@@ -54,6 +58,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import {
   CAPACITY_PLAN_ID,
+  appliedDaysOff,
   capacityPlanIdFor,
   countedPlan,
   effectiveHours,
@@ -126,8 +131,19 @@ function shortName(name: string, max = 40): string {
   return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t;
 }
 
+/**
+ * The rows kept at a capacity the Team page no longer gives: "Kept as
+ * planned, though the Team page differs: Delta 50% (Team page 80%)." Empty
+ * when none differ.
+ */
+function differsText(differs: RosterSyncResult["differs"]): string {
+  if (differs.length === 0) return "";
+  const rows = differs.map((d) => `${d.name} ${d.planned}% (Team page ${d.roster}%)`);
+  return `Kept as planned, though the Team page differs: ${rows.join(", ")}.`;
+}
+
 /** "Synced 3 people from the team", with what happened to which rows. */
-function syncToastText({ added, changed }: RosterSyncResult): {
+function syncToastText({ added, changed, differs }: RosterSyncResult): {
   label: string;
   description: string;
 } {
@@ -143,7 +159,7 @@ function syncToastText({ added, changed }: RosterSyncResult): {
   }
   return {
     label: `Synced ${n} ${n === 1 ? "person" : "people"} from the team`,
-    description: `${parts.join(", ")}.`,
+    description: [`${parts.join(", ")}.`, differsText(differs)].filter(Boolean).join(" "),
   };
 }
 
@@ -153,15 +169,18 @@ function syncToastText({ added, changed }: RosterSyncResult): {
 
 export function CapacityPlannerClient() {
   const hydrated = useWorkspaceHydrated();
+  // The plan's editor holds the example; the next step says it reads your own data while it shows.
+  const [preview, setPreview] = useState(false);
   return (
     <ToolPageWrapper
       toolId={TOOL_ID}
       title="Sprint Capacity Planner"
       description="Calculate your team's effective sprint capacity based on availability, time off, ceremony overhead, and focus factor."
       category="Sprint Planning & Estimation"
+      nextStep={{ preview }}
     >
       {hydrated ? (
-        <CapacityPlanner />
+        <CapacityPlanner onPreviewChange={setPreview} />
       ) : (
         <WorkspaceLoading tall>Loading the capacity plan…</WorkspaceLoading>
       )}
@@ -178,7 +197,7 @@ export function CapacityPlannerClient() {
  * (tool.capacity_planner.*), so it must be visible and editable. A sprint
  * without a plan asks how to start; nothing is created until the user picks.
  */
-function CapacityPlanner() {
+function CapacityPlanner({ onPreviewChange }: NextStepPreviewProps) {
   const { sprints, selected, select } = useSelectedSprint();
   const [cadence] = useCeremonyCadence();
   const plans = useWorkspaceStore((s) => s.capacityPlans) ?? NO_PLANS;
@@ -268,6 +287,7 @@ function CapacityPlanner() {
           length={length}
           velocity={velocity.average}
           forecast={forecast}
+          onPreviewChange={onPreviewChange}
         />
       )}
 
@@ -453,7 +473,8 @@ function PlanEditor({
   length,
   velocity,
   forecast,
-}: {
+  onPreviewChange,
+}: NextStepPreviewProps & {
   /** The stored plan, or the general plan's unsaved default. */
   plan: CapacityPlan;
   sprint: Sprint | undefined;
@@ -464,6 +485,7 @@ function PlanEditor({
   forecast: ForecastContext;
 }) {
   const { members, config } = plan;
+  useNextStepPreview(hasExampleItems(members), onPreviewChange);
   const { log } = useHistoryLogger(TOOL_ID);
   const roster = useTeamRoster();
   const exportRef = useRef<HTMLDivElement>(null);
@@ -572,14 +594,19 @@ function PlanEditor({
   };
 
   // "Sync from team": a row for everyone on the Team page that has none yet,
-  // matched by teamMemberId or name. Never removes a row; a second run is a
+  // matched by teamMemberId or name. Never removes a row or changes a planned
+  // capacity (it names those the Team page differs on); a second run is a
   // no-op. One Undo takes back the whole sync (see revertRosterSync).
   const syncFromTeam = () => {
     holdOrder();
     const before = current();
     const result = syncFromRoster(before.members, useWorkspaceStore.getState().teamMembers ?? []);
     if (result.added.length === 0 && result.changed.length === 0) {
-      toast("Everyone on the team already has a row.");
+      toast(
+        ["Everyone on the team already has a row.", differsText(result.differs)]
+          .filter(Boolean)
+          .join(" ")
+      );
       return;
     }
     const { label, description } = syncToastText(result);
@@ -611,6 +638,8 @@ function PlanEditor({
     [summary]
   );
   const hoursOf = (m: CapacityMember) => hoursById.get(m.id) ?? 0;
+  // The days off the hours take: none past the end of a sprint shortened under them.
+  const daysOffOf = (m: CapacityMember) => appliedDaysOff(m, config);
   const fullMemberHours = effectiveHours({ availability: 100, daysOff: 0 }, config);
   // A sprint's commitment is the one Sprint Planning records on the sprint.
   const committed = sprint ? committedPoints(sprint) : null;
@@ -625,7 +654,7 @@ function PlanEditor({
         m.role || "(no role)",
         m.description ?? "",
         m.availability,
-        m.daysOff,
+        appliedDaysOff(m, counted.config),
         hoursById.get(m.id) ?? 0,
       ]),
     }),
@@ -641,7 +670,7 @@ function PlanEditor({
         role: m.role || "(no role)",
         description: m.description,
         availability: m.availability,
-        daysOff: m.daysOff,
+        daysOff: appliedDaysOff(m, counted.config),
         effectiveHours: hoursById.get(m.id) ?? 0,
       })),
       totalCapacityHours: summary.totalHours,
@@ -655,10 +684,10 @@ function PlanEditor({
         sprint ? `Sprint Capacity Planner — ${sprint.name}` : "Sprint Capacity Planner",
         `Sprint: ${config.sprintDays} days | Ceremony: ${config.ceremonyOverhead}% | Focus: ${config.focusFactor} | Hours/day: ${config.hoursPerDay}`,
         "",
-        ...counted.members.map(
-          (m) =>
-            `${m.name || "(unnamed)"} (${m.role || "N/A"}) - ${m.availability}% avail, ${m.daysOff} days off => ${hoursById.get(m.id) ?? 0}h`
-        ),
+        ...counted.members.map((m) => {
+          const off = appliedDaysOff(m, counted.config);
+          return `${m.name || "(unnamed)"} (${m.role || "N/A"}) - ${m.availability}% avail, ${fmt(off)} ${off === 1 ? "day" : "days"} off => ${hoursById.get(m.id) ?? 0}h`;
+        }),
         "",
         `Total Capacity: ${summary.totalHours} hours`,
       ].join("\n"),
@@ -680,8 +709,12 @@ function PlanEditor({
   );
 
   const promptConfig = useMemo(
-    () => ({ toolName: "Capacity Planner", prompts: generateCapacityPrompts({ members, config }) }),
-    [members, config]
+    // The counted plan, as the cards and exports read it.
+    () => ({
+      toolName: "Capacity Planner",
+      prompts: generateCapacityPrompts({ members: counted.members, config: counted.config }),
+    }),
+    [counted]
   );
 
   // Team Members and the per-person breakdown: after the settings, or first
@@ -774,6 +807,7 @@ function PlanEditor({
               .filter((m) => m.name)
               .map((m) => {
                 const hours = hoursOf(m);
+                const off = daysOffOf(m);
                 // Share of what a fully available person with no days off gets.
                 const pct = fullMemberHours > 0 ? (hours / fullMemberHours) * 100 : 0;
                 return (
@@ -809,7 +843,7 @@ function PlanEditor({
                       <div className="mt-1.5 flex items-center justify-between text-xs text-sub">
                         <span>{m.availability}% avail</span>
                         <span>
-                          {m.daysOff} day{m.daysOff !== 1 ? "s" : ""} off
+                          {fmt(off)} day{off !== 1 ? "s" : ""} off
                         </span>
                       </div>
                     </CardContent>
@@ -854,7 +888,7 @@ function PlanEditor({
           <SummaryCard
             label="Total Days Off"
             value={fmt(summary.totalDaysOff)}
-            unit="days"
+            unit={summary.totalDaysOff === 1 ? "day" : "days"}
             icon={Clock}
           />
         </div>

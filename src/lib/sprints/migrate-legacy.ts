@@ -891,18 +891,34 @@ function listJoin(items: string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-/** The one toast line, or null when nothing moved. */
+/**
+ * The one toast line, or null when nothing moved and nothing was left out.
+ * An old store that couldn't be read is named, even when nothing else
+ * moved: it is left only in its `:migrated` backup.
+ */
 export function migrationSummary(report: MigrationReport | null): string | null {
   if (!report) return null;
   const count = report.created.length + report.updated.length;
-  if (count === 0) return null;
-  const from = (Object.keys(LEGACY_SOURCE_LABELS) as LegacySprintSource[])
+  const sources = Object.keys(LEGACY_SOURCE_LABELS) as LegacySprintSource[];
+  const unreadable = sources
+    .filter((s) => report.sources[s].unreadable)
+    .map((s) => LEGACY_SOURCE_LABELS[s]);
+  const lost =
+    unreadable.length > 0
+      ? `What ${listJoin(unreadable)} saved${
+          count === 0 ? " in this browser" : ""
+        } couldn't be read, so it wasn't moved; a copy is kept in this browser.`
+      : null;
+  if (count === 0) return lost;
+  const from = sources
     .filter((s) => report.sources[s].moved > 0)
     .map((s) => LEGACY_SOURCE_LABELS[s]);
   const what = `${count} sprint${count === 1 ? "" : "s"}`;
-  return from.length > 0
-    ? `Moved ${what} from ${listJoin(from)} into shared sprints`
-    : `Moved ${what} into shared sprints`;
+  const moved =
+    from.length > 0
+      ? `Moved ${what} from ${listJoin(from)} into shared sprints`
+      : `Moved ${what} into shared sprints`;
+  return lost ? `${moved}. ${lost}` : moved;
 }
 
 /* -------------------------------------------------------------------------- */

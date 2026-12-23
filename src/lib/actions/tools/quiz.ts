@@ -207,7 +207,7 @@ registry.register({
   visitor: false,
   confirmLabel: ({ seconds }) => `Add ${seconds ?? 10} seconds`,
   description:
-    "Live quiz: more seconds on the open question's timer (10 unless given, at most 120). Refused for a question with no time limit or once it has closed.",
+    "Live quiz: more seconds on the open question's timer (10 unless given, at most 120). Refused for a question with no time limit or once it has closed. Speed points still count down over the question's own time limit: the added seconds give more time to answer, not more speed points.",
   paramsSchema: z.object({
     seconds: z.number().int().min(1).max(120).optional().describe("Seconds to add (default 10)."),
   }),

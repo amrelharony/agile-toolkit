@@ -58,7 +58,7 @@ import {
   type KeyResultValues,
   type ObjectiveValues,
 } from "./forms";
-import { toMarkdown } from "./markdown";
+import { toMarkdown, toShareState } from "./markdown";
 import { OBJECTIVE_DELETE_SELECTOR, ObjectiveCard, addKrSelector } from "./objective-card";
 import { ObjectiveForm } from "./objective-form";
 import {
@@ -163,6 +163,8 @@ function OkrTracker() {
     () => toMarkdown(shown, now, { sprintGoals: goals, sprints }),
     [shown, now, goals, sprints]
   );
+  // The share link's copy holds what its Markdown shows: this quarter's objectives, no more.
+  const shareState = useMemo(() => toShareState(shown), [shown]);
   const promptConfig = useMemo(
     () => ({
       toolName: "OKR Tracker",
@@ -432,6 +434,7 @@ function OkrTracker() {
       title="OKR Tracker"
       description="Quarterly Objectives and Key Results, each measured from its baseline to its target through dated check-ins with a confidence score."
       category="Outcomes & Pulse"
+      nextStep={{ preview: hasExampleItems(okrs) }}
     >
       {hasExampleItems(okrs) && <ExampleNotice onClear={clearExample} />}
       <ActionRow>
@@ -476,7 +479,7 @@ function OkrTracker() {
           }}
           jsonData={okrs}
           markdown={markdown}
-          shareState={okrs}
+          shareState={shareState}
         />
         <Button
           ref={newRef}

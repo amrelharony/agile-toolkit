@@ -332,11 +332,35 @@ export const HANDOFF_ROUTE_IDS = [
 
 export type HandoffRouteId = (typeof HANDOFF_ROUTE_IDS)[number];
 
+/**
+ * An item's title and points as its link keeps them, so the source can
+ * tell when the item has changed since (a story-map card sent to the
+ * backlog: its title and the points a story takes from it, absent when it
+ * has none to give, 0 included).
+ */
+export interface HandoffSentSnapshot {
+  title: string;
+  points?: number;
+}
+
 /** Where an item was sent. */
 export interface HandoffLink {
   route: HandoffRouteId;
   targetId: string;
   at: ISODateString;
+  /**
+   * What the target took from the item (Story Mapper's backlog sends): at
+   * the send, or since through "Update story", field by field. Absent on
+   * links sent before, or by other tools.
+   */
+  sent?: HandoffSentSnapshot;
+  /**
+   * What the item held when the user last chose on a change since `sent`
+   * ("Keep separate", or an "Update story" that kept a field): the item
+   * asks again only once it differs from this too. Absent while that
+   * matches `sent`.
+   */
+  seen?: HandoffSentSnapshot;
 }
 
 /** A 1–5 rating (a risk's probability or impact, before or after mitigation). */
@@ -1108,6 +1132,12 @@ export interface CharterConsent {
   at: ISODateString;
 }
 
+/** Answers given to an earlier wording of a rule, and that wording. */
+export interface CharterEarlierConsent {
+  text: string;
+  consent: CharterConsent[];
+}
+
 export interface CharterRule {
   id: string;
   category: CharterRuleCategory;
@@ -1122,6 +1152,10 @@ export interface CharterRule {
   stillWorking?: boolean | "partly";
   /** Each person's answer; the source of truth for `agreedBy` once present. */
   consent?: CharterConsent[];
+  /** Answers given to an earlier wording. A hand edit that rewords the
+   *  rule moves its answers here, so they stop counting as consent to the
+   *  new text; rewording it back brings them back (model `withRuleText`). */
+  earlierConsent?: CharterEarlierConsent;
   /** The item it was sent from (a kickoff's rule). */
   sourceRef?: HandoffRef;
   /** The charter template that wrote it, and which of its lines (slot, at most 40 characters). */
@@ -1153,12 +1187,23 @@ export interface CharterCheckIn {
   note?: string;
 }
 
+/** How the team had answered a rule when its version was published: counts, no names. */
+export interface CharterVersionConsent {
+  consented: number;
+  concerns: number;
+  objections: number;
+  /** Who it needed an answer from: the roster then, plus anyone else who answered. */
+  of: number;
+}
+
 /** A rule as it read in a published version. */
 export interface CharterVersionRule {
   id: string;
   category: CharterRuleCategory;
   text: string;
   description?: string;
+  /** Its answers when published; absent on versions published before they were kept. */
+  consent?: CharterVersionConsent;
 }
 
 /** A published version of the agreement, kept so versions can be compared. */
@@ -1168,6 +1213,8 @@ export interface CharterVersion {
   teamName?: string;
   description?: string;
   rules: CharterVersionRule[];
+  /** The roster's size when published; absent on versions published before consent was kept. */
+  rosterSize?: number;
 }
 
 export interface WorkingAgreement {
@@ -1348,9 +1395,13 @@ export interface Runbook {
   name: string;
   owner?: string;
   lastReviewedAt?: string;
-  freshness: ScoreValue;
-  completeness: ScoreValue;
-  testedRecently: boolean;
+  /**
+   * The three hygiene answers are absent until someone gives them: a new
+   * runbook is "not scored", not a 3 / 3 / untested rating (audit E20/T062).
+   */
+  freshness?: ScoreValue;
+  completeness?: ScoreValue;
+  testedRecently?: boolean;
   description?: string;
 }
 
@@ -2032,6 +2083,19 @@ export type WhiteboardObjectKind =
   | "mindMapNode"
   | "diagramShape";
 
+/** One person's stamps on an object (lib/whiteboard/stamps). */
+export interface StampSlot {
+  /** The emoji they have on it now; none once they took their last off. */
+  e: string[];
+  /** Which change of theirs to it this is: of two copies, the higher is the later. */
+  at: number;
+  /** Their name as they stamped it, at most 40 characters. */
+  n?: string;
+}
+
+/** An object's stamps, by the person's room id. */
+export type ObjectStamps = Record<string, StampSlot>;
+
 export interface WhiteboardObjectBase {
   id: string;
   boardId: string;
@@ -2063,6 +2127,8 @@ export interface WhiteboardObjectBase {
   createdAt: ISODateString;
   /** Optional back-reference to another tool's entity. */
   sourceRef?: { tool: string; entityId: string };
+  /** The stamps people left on it (lib/whiteboard/stamps). */
+  stamps?: ObjectStamps;
 }
 
 export interface WhiteboardSticky extends WhiteboardObjectBase {
@@ -2088,6 +2154,14 @@ export interface WhiteboardSticky extends WhiteboardObjectBase {
 
 export interface WhiteboardShape extends WhiteboardObjectBase {
   type: "rect" | "ellipse" | "diamond" | "triangle";
+  /**
+   * What a rectangle is drawn as instead ("star", "document": see
+   * lib/whiteboard/shape-kinds). A client from before it draws the
+   * rectangle.
+   */
+  variant?: string;
+  /** How opaque it is, words and all, 0.1 to 1 (unset: 1). */
+  opacity?: number;
   fill?: string;
   stroke?: string;
   strokeWidth?: number;
@@ -2099,10 +2173,24 @@ export interface WhiteboardShape extends WhiteboardObjectBase {
 }
 
 export interface WhiteboardLine extends WhiteboardObjectBase {
+  /** An arrow has a head at its end; a line, none. */
   type: "line" | "arrow";
+  /** A head at its start too. */
+  arrowStart?: boolean;
   stroke: string;
   strokeWidth: number;
   dashed?: boolean;
+  /** Words over the middle of it. */
+  label?: string;
+  /**
+   * What its start (`from`) and its end (`to`) are stuck to, and where on
+   * that: across and down its box, 0 to 1, before its turn. The end goes
+   * where that object goes; the line's own place is still what is drawn.
+   */
+  fromId?: string;
+  fromAt?: [number, number];
+  toId?: string;
+  toAt?: [number, number];
 }
 
 export type ConnectorAnchor = "top" | "right" | "bottom" | "left" | "auto";
@@ -2121,6 +2209,12 @@ export interface WhiteboardConnector extends WhiteboardObjectBase {
   strokeWidth: number;
   label?: string;
   dashed?: boolean;
+  /**
+   * How far its middle was dragged from where the routing puts it, in board
+   * px: across a straight or curved one, along an elbow's middle leg
+   * (RoutedPath's bendAxis). None: where the routing puts it.
+   */
+  bend?: number;
 }
 
 export interface WhiteboardText extends WhiteboardObjectBase {
@@ -2132,6 +2226,11 @@ export interface WhiteboardText extends WhiteboardObjectBase {
   align?: "left" | "center" | "right";
   /** Optional font family override. Defaults to ui-sans-serif when unset. */
   fontFamily?: string;
+  /**
+   * As wide as its text, `w` holding the width it measured (the canvas's
+   * lib/text-width). Unset: `w` wide, its text wrapping in it.
+   */
+  autoWidth?: boolean;
 }
 
 export interface WhiteboardFreehand extends WhiteboardObjectBase {
@@ -2157,11 +2256,30 @@ export interface WhiteboardFreehand extends WhiteboardObjectBase {
   opacity?: number;
 }
 
+/** The part of a picture an image shows (lib/whiteboard/image-crop). */
+export interface ImageCrop {
+  /** Its left, top, width and height, 0 to 1 of the whole picture's. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** The whole picture's own width over its height. */
+  r: number;
+}
+
 export interface WhiteboardImage extends WhiteboardObjectBase {
   type: "image";
   src: string;
   alt?: string;
   fit?: "cover" | "contain";
+  /**
+   * The part of the picture shown, its shape kept whatever `fit` says
+   * (unset: all of it). A client from before it draws all of the picture
+   * in the same box.
+   */
+  crop?: ImageCrop;
+  /** How opaque it is, 0.1 to 1 (unset: 1). */
+  opacity?: number;
 }
 
 export interface WhiteboardFrame extends WhiteboardObjectBase {
@@ -2178,6 +2296,9 @@ export interface WhiteboardFrame extends WhiteboardObjectBase {
    * frames have none, and its stickies keep the tool's colour.
    */
   stickyColor?: string;
+  /** Its place among the board's frames, from 0, once they've been put in
+   * an order (lib/whiteboard/frame-order); reading order without. */
+  order?: number;
 }
 
 export interface WhiteboardEmbed extends WhiteboardObjectBase {
@@ -2204,9 +2325,9 @@ export interface WhiteboardCard extends WhiteboardObjectBase {
   color?: string;
 }
 
-/** Phase 26 — Kanban frame: a frame that auto-layouts contained Cards
- * into named columns. Children are positioned by the canvas based on
- * their `status`. */
+/** Phase 26 — Kanban frame: a frame of named columns, whose cards the
+ * canvas stacks in theirs (canvas/lib/kanban-layout). A card's column is
+ * its `status`. */
 export interface WhiteboardKanbanFrame extends WhiteboardObjectBase {
   type: "kanban";
   label: string;
@@ -2214,6 +2335,8 @@ export interface WhiteboardKanbanFrame extends WhiteboardObjectBase {
   columns: string[];
   /** Optional column display labels (defaults to the status keys). */
   columnLabels?: string[];
+  /** Work-in-progress limits: the most cards a column should hold, by its key. */
+  limits?: Record<string, number>;
 }
 
 /** Phase 25 — facilitation timer. */
@@ -2237,7 +2360,7 @@ export interface WhiteboardTimer extends WhiteboardObjectBase {
  *
  * Cell content is plain text (no Tiptap per cell — would compound
  * the React tree depth). Rendered as <table>; cells are
- * double-click-to-edit, Tab/Enter navigate between cells. Column
+ * click-to-edit once the table is selected, Tab/Enter navigate between cells. Column
  * widths are proportional fractions of the object's width — if
  * unset, evenly distributed across columns. The first row is treated
  * as a header (rendered <th>) when `headerRow !== false`.
@@ -2259,6 +2382,10 @@ export interface WhiteboardTable extends WhiteboardObjectBase {
   /** Optional border colour; defaults to the canvas's standard
    * border colour. */
   borderColor?: string;
+  /** Cells' background colours as `cellColors[rowIndex][colIndex]`, ""
+   * for none. Read cell by cell (lib/table-edit's cellColor), never by its
+   * shape: a client that doesn't know it adds rows without it. */
+  cellColors?: string[][];
 }
 
 /**
@@ -2289,9 +2416,13 @@ export interface WhiteboardMindMapNode extends WhiteboardObjectBase {
   mindMapId: string;
   /** When true, hide descendants. */
   collapsed?: boolean;
-  /** Optional accent colour for the node border + edge stroke.
-   * Defaults to the canvas accent. */
+  /** Its colour, for its border and the line to it, and for everything
+   * under it with none of its own (lib/whiteboard/mind-map-layout). */
   color?: string;
+  /** A root's: the way its map grows. Right when left out. */
+  layout?: "right" | "left" | "both" | "down";
+  /** A first-level topic's, in a map that grows both ways: right when left out. */
+  side?: "left" | "right";
 }
 
 /**
@@ -2394,6 +2525,8 @@ export interface WhiteboardCommentThread {
   boardId: string;
   /** When pinned to an object. */
   objectId?: string;
+  /** Where on that object, as shares of its size (lib/whiteboard/comment-pin). */
+  spot?: { x: number; y: number };
   /** Anchor point in world coords. */
   x: number;
   y: number;
@@ -4548,14 +4681,26 @@ export const METRIC_SOURCE_IDS = [
 ] as const;
 export type MetricSourceId = (typeof METRIC_SOURCE_IDS)[number];
 
+/**
+ * Where a metric's reading came from: "typed" (by a person, a paste or an
+ * agent's add_reading) or the toolkit source it was read from.
+ */
+export type MetricReadingOrigin = "typed" | MetricSourceId;
+
 /** One dated reading of a product metric. */
 export interface MetricReading {
   id: string;
-  /** YYYY-MM-DD. */
+  /** YYYY-MM-DD: the day it reads (a source's own day for a toolkit reading). */
   date: string;
   value: number;
   /** At most "short". */
   note?: string;
+  /**
+   * Where it came from. The pages and the agent verbs write one on every
+   * new reading; a reading saved before readings kept their origin has
+   * none, and where it came from isn't known.
+   */
+  origin?: MetricReadingOrigin;
 }
 
 /** A number the product lives by (Product Metrics), or an EBM measure (`kva`). */
@@ -6304,6 +6449,8 @@ export interface DelegationArea {
   /** At most "text". */
   note?: string;
   lastRound?: DelegationRound;
+  /** The round before lastRound, kept when a new round is saved over it. */
+  previousRound?: DelegationRound;
   /** At most MANAGEMENT_KIT_MAX.areaHistory. */
   history?: { at: ISODateString; level: DelegationLevel }[];
   sentTo?: HandoffLink[];

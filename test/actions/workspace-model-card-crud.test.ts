@@ -24,7 +24,7 @@
  *      resolve.
  */
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { kindFromToolId } from "@/lib/actions/server-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -130,6 +130,59 @@ describe("workspace.model_card — CRUD moves the modelCards collection", () => 
     const result = (await del!.handler({ id: "mc1" }, ctx())) as { deleted: boolean };
     expect(result.deleted).toBe(true);
     expect(useWorkspaceStore.getState().modelCards ?? []).toEqual([]);
+  });
+});
+
+/**
+ * The page shows each card's updatedAt as "Updated <date>" and puts it in
+ * the CSV (audit V3 E14). The page stamps it on every save; an agent's
+ * create and update are saves too. They stamped nothing: an agent-made card
+ * had no date, an agent's edit kept the old one, and a date the agent sent
+ * ("2026-12-15", UTC midnight: the day before, west of UTC) was shown as
+ * the save time.
+ */
+describe("workspace.model_card — every agent save stamps updatedAt", () => {
+  const NOW = "2026-12-20T09:30:00.000Z";
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(NOW));
+    useWorkspaceStore.setState({ modelCards: [], models: [] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const stored = (id: string) =>
+    (useWorkspaceStore.getState().modelCards ?? []).find((c) => c.id === id);
+
+  it("create stamps the time of the save on a card sent without one", async () => {
+    const create = registry.get("workspace.model_card.create");
+    const { id } = (await create!.handler({ entity: { modelName: "Orion" } }, ctx())) as {
+      id: string;
+    };
+    expect(stored(id)?.updatedAt).toBe(NOW);
+  });
+
+  it("create keeps no date the caller sent", async () => {
+    const create = registry.get("workspace.model_card.create");
+    await create!.handler(
+      { entity: { id: "mc1", modelName: "Orion", updatedAt: "2026-12-15" } },
+      ctx()
+    );
+    expect(stored("mc1")?.updatedAt).toBe(NOW);
+  });
+
+  it("update stamps the time of the save, so the card's date moves with its edit", async () => {
+    useWorkspaceStore.getState().upsertModelCard({
+      id: "mc1",
+      modelName: "Atlas-B",
+      evaluation: "84%",
+      updatedAt: "2026-01-01T10:00:00.000Z",
+    });
+    const update = registry.get("workspace.model_card.update");
+    await update!.handler({ id: "mc1", patch: { evaluation: "91%" } }, ctx());
+    expect(stored("mc1")).toMatchObject({ evaluation: "91%", updatedAt: NOW });
   });
 });
 

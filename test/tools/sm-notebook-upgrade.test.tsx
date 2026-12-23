@@ -9,6 +9,7 @@ import { todayLocalISO } from "@/lib/utils/formatters";
 import { isExampleId } from "@/lib/utils/example-id";
 import { SUMMARY_TAG, formatDay, shiftDay, weekStartOf } from "@/lib/notebook/model";
 import { getToolById } from "@/lib/constants/tools";
+import { usePresentation } from "@/components/presentation/presentation-mode";
 
 /**
  * Scrum Master Notebook (tools plan, phase 1, N76): fast capture with
@@ -17,7 +18,8 @@ import { getToolById } from "@/lib/constants/tools";
  * timeline by week; edit, delete with Undo, and a note sent on as an
  * impediment; the week's counts and Amr's read of it, kept as a note only
  * when the person chooses, with only real tools linked; the privacy line;
- * an example, a Markdown export and the history kept free of note text.
+ * an example, a Markdown export and the history kept free of note text;
+ * and, while presenting, notes shown only by day, event and tags (T131).
  */
 
 const h = vi.hoisted(() => ({
@@ -66,6 +68,10 @@ import {
   validateNote,
 } from "@/app/(tools)/sm-notebook/form";
 import { validateSummary } from "@/app/(tools)/sm-notebook/week-view";
+import {
+  FORM_HIDDEN_WHILE_PRESENTING,
+  READ_HIDDEN_WHILE_PRESENTING,
+} from "@/app/(tools)/sm-notebook/note-card";
 import { NOTE_TEMPLATES } from "@/lib/notebook/templates";
 import { loadSendToMenuItems } from "@/components/handoff/send-to-menu";
 
@@ -916,5 +922,109 @@ describe("the week", () => {
     expect(body.task).toBe("sm-notebook.weekly_summary");
     expect(body.input.notes).toHaveLength(3);
     expect(stored().some((e) => e.tags.includes(SUMMARY_TAG))).toBe(false);
+  });
+});
+
+/* ── While presenting (T131) ───────────────────────────────────────── */
+
+describe("while presenting", () => {
+  const present = (on: boolean) => act(() => usePresentation.getState().set(on));
+  const QUIET = "Two people didn't speak at the Daily Scrum.";
+  afterEach(() => present(false));
+
+  it("shows each note's day, event and tags only, with no form, exports or prompts", () => {
+    seed(THREE);
+    present(true);
+    renderPage();
+    for (const n of THREE) expect(screen.queryByText(n.body)).not.toBeInTheDocument();
+    expect(screen.queryByText("Quiet standup")).not.toBeInTheDocument();
+    expect(screen.queryByText("Retro experiment")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^About:/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Edit note/ })).not.toBeInTheDocument();
+    // The counts and the tags stay.
+    expect(screen.getByText("3 notes")).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: "Tag participation: show notes with it" })
+    ).toHaveLength(2);
+    expect(screen.getAllByRole("heading", { name: /Daily Scrum$/, level: 4 })).toHaveLength(2);
+    // The form is out of sight; the exports and AI prompts (every note's text) are gone.
+    expect(newNote().getByText(FORM_HIDDEN_WHILE_PRESENTING)).toBeInTheDocument();
+    expect(newNote().queryByRole("textbox")).not.toBeInTheDocument();
+    expect(newNote().queryByRole("button", { name: "Save note" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("export-markdown")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ai-prompt")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Show the note" })).toHaveLength(3);
+  });
+
+  it("shows one note on request and hides it again, focus on the button that swaps in", () => {
+    seed(THREE);
+    present(true);
+    renderPage();
+    fireEvent.click(screen.getAllByRole("button", { name: "Show the note" })[0]);
+    expect(THREE.filter((n) => screen.queryByText(n.body))).toHaveLength(1);
+    const hide = screen.getByRole("button", { name: "Hide the note" });
+    expect(hide).toHaveAttribute("aria-expanded", "true");
+    expect(document.activeElement).toBe(hide);
+    // Shown, it is the note as ever.
+    expect(screen.getAllByRole("button", { name: /^Edit note/ })).toHaveLength(1);
+    fireEvent.click(hide);
+    for (const n of THREE) expect(screen.queryByText(n.body)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Show the note" })).toHaveLength(3);
+    expect(document.activeElement).toHaveTextContent("Show the note");
+    expect(document.activeElement).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("hides every note again the next time, and keeps a draft typed before", () => {
+    seed(THREE);
+    renderPage();
+    type("Note", "Half a thought");
+    present(true);
+    fireEvent.click(screen.getAllByRole("button", { name: "Show the note" })[0]);
+    expect(screen.getAllByRole("button", { name: "Show the note" })).toHaveLength(2);
+    present(false);
+    expect(screen.getByText(QUIET)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^(Show|Hide) the note$/ })
+    ).not.toBeInTheDocument();
+    expect((newNote().getByLabelText("Note", { exact: false }) as HTMLTextAreaElement).value).toBe(
+      "Half a thought"
+    );
+    present(true);
+    expect(screen.getAllByRole("button", { name: "Show the note" })).toHaveLength(3);
+  });
+
+  it("keeps an edit open when presenting starts out of sight, with its draft", () => {
+    seed(THREE);
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Edit note: Quiet standup" }));
+    const group = screen.getByRole("group", { name: "Edit note: Quiet standup" });
+    type("Note", "Said in the 1:1 only", within(group));
+    present(true);
+    expect(group).not.toBeVisible();
+    expect(screen.queryByRole("group", { name: /^Edit note/ })).not.toBeInTheDocument();
+    present(false);
+    expect(group).toBeVisible();
+    expect(
+      (within(group).getByLabelText("Note", { exact: false }) as HTMLTextAreaElement).value
+    ).toBe("Said in the 1:1 only");
+  });
+
+  it("keeps the week's counts, with Ask Amr and its read out of sight", () => {
+    seed(THREE);
+    renderPage();
+    openWeek();
+    fireEvent.click(screen.getByRole("button", { name: "Sum up this week" }));
+    expect(screen.getByTestId("weekly-review")).toBeVisible();
+    present(true);
+    expect(
+      within(screen.getByRole("region", { name: "By tag" })).getByText("participation")
+    ).toBeInTheDocument();
+    expect(screen.getByText(READ_HIDDEN_WHILE_PRESENTING)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sum up this week" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("weekly-review")).not.toBeVisible();
+    expect(screen.queryByText(QUIET)).not.toBeInTheDocument();
+    present(false);
+    // The read is still there, as it was.
+    expect(screen.getByTestId("weekly-review")).toBeVisible();
   });
 });

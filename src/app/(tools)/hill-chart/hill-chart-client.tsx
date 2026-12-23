@@ -504,6 +504,7 @@ export function HillChartClient() {
       title={PAGE.title}
       description={PAGE.description}
       category={PAGE.category}
+      nextStep={{ preview: hasExample }}
     >
       <OnSearchParams onChange={onParams} />
       <div className="space-y-4">

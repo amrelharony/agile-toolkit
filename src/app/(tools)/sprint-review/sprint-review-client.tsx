@@ -96,6 +96,7 @@ export function SprintReviewClient() {
       title="Sprint Review Kit"
       description="Build each sprint's review from its goal and done stories, run the demo script, capture stakeholder feedback and check you're ready to show."
       category="Ceremonies"
+      nextStep={{ preview: example !== null }}
     >
       {!hydrated ? (
         // Tall: the review is taller than a desktop screen, so "More in Run

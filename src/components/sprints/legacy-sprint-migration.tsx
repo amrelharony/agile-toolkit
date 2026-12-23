@@ -69,8 +69,14 @@ export function LegacySprintMigration() {
         const { runLegacySprintMigration, migrationSummary } =
           await import("@/lib/sprints/migrate-legacy");
         const result = await runLegacySprintMigration();
-        const summary = migrationSummary(result.report);
-        if (summary) toast.success(summary);
+        const { report } = result;
+        const summary = migrationSummary(report);
+        // Only an old store that couldn't be read, nothing moved: a warning.
+        if (summary && report && report.created.length + report.updated.length > 0) {
+          toast.success(summary);
+        } else if (summary) {
+          toast.warning(summary);
+        }
       } catch (err) {
         // The old keys stay; the next load tries again.
         // eslint-disable-next-line no-console

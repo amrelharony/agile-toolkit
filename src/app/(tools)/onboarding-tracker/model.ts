@@ -242,6 +242,16 @@ export function dayOf(person: Pick<Onboardee, "startDate">, today: string): numb
   return daysBetween(person.startDate, today);
 }
 
+/**
+ * Not started yet: the start date is still ahead. Such a joiner is upcoming,
+ * not an active onboardee: left out of the counts, the averages and the
+ * verdict until their first day.
+ */
+export function isUpcoming(person: Pick<Onboardee, "startDate">, today: string): boolean {
+  const day = dayOf(person, today);
+  return day !== null && day < 0;
+}
+
 export type MilestoneStatus = "done" | "overdue" | "at-risk" | "on-track";
 
 /**
@@ -289,8 +299,11 @@ export interface MarkStat {
 }
 
 export interface OnboardingStats {
+  /** Started and not finished. */
   active: number;
   finished: number;
+  /** Not started yet (isUpcoming): in no other count, and out of the averages. */
+  upcoming: number;
   overdue: number;
   atRisk: number;
   firstPr: MarkStat;
@@ -318,7 +331,10 @@ export function onboardingStats(people: readonly Onboardee[], today: string): On
   let overdue = 0;
   let atRisk = 0;
   let finished = 0;
-  for (const p of people) {
+  // A joiner who hasn't started isn't onboarding yet: a milestone ticked
+  // ahead of the start would otherwise count as reached on day 0.
+  const started = people.filter((p) => !isUpcoming(p, today));
+  for (const p of started) {
     if (isFinished(p)) finished++;
     const elapsed = dayOf(p, today) ?? 0;
     for (const m of p.milestones) {
@@ -328,12 +344,13 @@ export function onboardingStats(people: readonly Onboardee[], today: string): On
     }
   }
   return {
-    active: people.length - finished,
+    active: started.length - finished,
     finished,
+    upcoming: people.length - started.length,
     overdue,
     atRisk,
-    firstPr: markStat(people, "first-pr"),
-    productive: markStat(people, "productive"),
+    firstPr: markStat(started, "first-pr"),
+    productive: markStat(started, "productive"),
   };
 }
 
@@ -411,10 +428,23 @@ function names(list: readonly string[]): string {
 
 /**
  * The one sentence over the people: who has milestones overdue, else what
- * is at risk, else that everyone is on track.
+ * is at risk, else that everyone is on track. Joiners who haven't started
+ * are named apart ("Ana starts later"), never called on track.
  */
 export function onboardingVerdict(people: readonly Onboardee[], today: string): string {
   if (people.length === 0) return "No new joiners yet.";
+  const upcoming = people.filter((p) => isUpcoming(p, today)).map((p) => p.name);
+  const later =
+    upcoming.length > 0
+      ? `${names(upcoming)} ${plural(upcoming.length, "starts", "start")} later`
+      : "";
+  const started = people.filter((p) => !isUpcoming(p, today));
+  if (started.length === 0) return `${later}: no milestone is due yet.`;
+  return later ? `${startedVerdict(started, today)} ${later}.` : startedVerdict(started, today);
+}
+
+/** onboardingVerdict over the joiners who have started. */
+function startedVerdict(people: readonly Onboardee[], today: string): string {
   const active = people.filter((p) => !isFinished(p));
   if (active.length === 0) {
     return people.length === 1

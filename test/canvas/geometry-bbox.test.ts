@@ -8,6 +8,7 @@ import {
   aabbIntersect,
   aabbContains,
   inflate,
+  rotatePoint,
   rotateRect,
   boundingBoxOfPoints,
   boundingBoxOfFlatPoints,
@@ -188,5 +189,14 @@ describe("polygon predicates", () => {
 
   it("rectOverlapsPolygon: false when fully disjoint", () => {
     expect(rectOverlapsPolygon({ x: 100, y: 100, w: 10, h: 10 }, square)).toBe(false);
+  });
+
+  it("rotatePoint: turns clockwise on screen, and back", () => {
+    const quarter = rotatePoint({ x: 10, y: 0 }, { x: 0, y: 0 }, 90);
+    expect(quarter.x).toBeCloseTo(0);
+    expect(quarter.y).toBeCloseTo(10);
+    const back = rotatePoint(rotatePoint({ x: 7, y: 3 }, { x: 2, y: 2 }, 33), { x: 2, y: 2 }, -33);
+    expect(back.x).toBeCloseTo(7);
+    expect(back.y).toBeCloseTo(3);
   });
 });

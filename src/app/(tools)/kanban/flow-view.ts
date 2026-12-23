@@ -9,12 +9,12 @@ import type { KanbanCard, KanbanColumnId } from "@/lib/stores/workspace-types";
 import { DAY_MS, finishedCards, type CycleStats } from "@/lib/kanban/flow";
 import { cycleDays, lastDaysText } from "@/lib/flow/cycle";
 import {
-  throughputByWeek,
   throughputLastWeek as flowThroughputLastWeek,
+  weekOf,
   type ThroughputPoint,
 } from "@/lib/flow/throughput";
 import { localDay, todayIso } from "@/lib/sprints/series";
-import { weeklyThroughput as completeWeeks } from "@/lib/sprints/throughput-forecast";
+import { MAX_WEEKS, weeklyThroughput as completeWeeks } from "@/lib/sprints/throughput-forecast";
 import { enoughData, needMore } from "@/lib/analytics/min-sample";
 import { fmt, move, plural, type ChartText } from "@/lib/charts/chart-text";
 import type { Validation } from "@/lib/utils/form";
@@ -148,12 +148,39 @@ export function throughputLastWeek(cards: readonly KanbanCard[], now: Date): num
 /** "2026-W42" and the cards finished that week. */
 export type WeekPoint = ThroughputPoint;
 
+/** The Flow board's weeks: the complete ones, and this week so far. */
+export interface FlowWeeks {
+  /**
+   * Cards finished per complete ISO week, oldest first: from the week of
+   * the first finish through last week, quiet weeks as 0, as the Release
+   * Planner counts the same board (lib/sprints/throughput-forecast). The
+   * chart's line and its sentence read these; the forecast, the trend test
+   * and the control limits read the latest of them (`fullWeeks`).
+   */
+  complete: WeekPoint[];
+  /**
+   * This week, still under way, and the cards finished in it so far (0 when
+   * none yet); null before any card has finished. A day or two into a week
+   * reads low, so it's shown as "so far" and never counted as a week.
+   */
+  open: WeekPoint | null;
+}
+
 /**
- * Cards completed per ISO week, gaps as 0 (lib/flow throughputByWeek, which
- * says why). Only cards in Done count (`finishedCards`).
+ * The Flow board's weeks on `now`'s local day. Only cards in Done count
+ * (`finishedCards`); a finish dated after today (another device's clock)
+ * counts in this week.
  */
-export function weeklyThroughput(cards: readonly KanbanCard[]): WeekPoint[] {
-  return throughputByWeek(doneDays(cards));
+export function throughputWeeks(cards: readonly KanbanCard[], now: Date): FlowWeeks {
+  const today = todayIso(now);
+  const current = weekOf(today);
+  const finished = doneDays(cards).filter((f) => weekOf(f.doneOn) !== null);
+  if (!current || finished.length === 0) return { complete: [], open: null };
+  const soFar = finished.filter((f) => (weekOf(f.doneOn) as string) >= current).length;
+  return {
+    complete: completeWeeks(finished, today, MAX_WEEKS),
+    open: { label: current, value: soFar },
+  };
 }
 
 /** The weeks the statistics read: the latest half year. */
@@ -169,22 +196,35 @@ export function fullWeeks(cards: readonly KanbanCard[], now: Date): WeekPoint[] 
   return completeWeeks(doneDays(cards), todayIso(now), STAT_WEEKS);
 }
 
-/** The throughput chart's summary sentence and its data as a table. */
-export function throughputChartText(series: readonly WeekPoint[]): ChartText {
-  const total = series.reduce((sum, p) => sum + p.value, 0);
-  const first = series[0];
-  const last = series[series.length - 1];
+/** The week under way as the chart and its table name it: "2026-W51 (so far)". */
+export const soFarLabel = (week: string) => `${week} (so far)`;
+
+/**
+ * The throughput chart's summary sentence and its data as a table. The
+ * direction reads the complete weeks only; this week so far (`open`) is
+ * said apart and listed last.
+ */
+export function throughputChartText(
+  complete: readonly WeekPoint[],
+  open: WeekPoint | null = null
+): ChartText {
+  const total = complete.reduce((sum, p) => sum + p.value, 0) + (open?.value ?? 0);
+  const first = complete[0];
+  const last = complete[complete.length - 1];
+  const thisWeek = open
+    ? open.value === 0
+      ? "none this week yet"
+      : `${fmt(open.value)} this week so far`
+    : null;
   const summary =
-    series.length < 2
-      ? `${plural(total, "card")} finished so far.`
-      : `Cards finished per week ${move(first.value, last.value)} over ${plural(series.length, "week")}; ${plural(total, "card")} finished in all.`;
+    complete.length < 2
+      ? `${plural(total, "card")} finished${thisWeek ? `, ${thisWeek}` : " so far"}.`
+      : `Cards finished per week ${move(first.value, last.value)} over ${plural(complete.length, "week")}; ${plural(total, "card")} finished in all${thisWeek ? `, ${thisWeek}` : ""}.`;
+  const rows: (string | number)[][] = complete.map((p) => [p.label, p.value]);
+  if (open) rows.push([soFarLabel(open.label), open.value]);
   return {
     summary,
-    table: {
-      columns: ["Week", "Cards finished"],
-      rows: series.map((p) => [p.label, p.value]),
-      caption: "Cards finished per week",
-    },
+    table: { columns: ["Week", "Cards finished"], rows, caption: "Cards finished per week" },
   };
 }
 

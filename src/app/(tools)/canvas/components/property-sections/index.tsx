@@ -14,8 +14,11 @@
  *
  * What's editable per type:
  *   sticky    → color (pastels), textColor ("A"), fontSize (Auto/S–XL), fontFamily
- *   shape     → fill, stroke (None too), strokeWidth, dashed, contentColor ("A")
- *   text      → color, fontSize (S–XL), fontWeight, align, fontFamily
+ *   shape     → which shape, fill, stroke (None too), strokeWidth, dashed,
+ *               opacity, contentColor ("A")
+ *   image     → opacity
+ *   text      → a heading or body look, color, fontSize (S–XL), fontWeight,
+ *               align, fontFamily, a width that fits its text
  *   line/arrow→ stroke, strokeWidth, dashed
  *   connector → stroke, strokeWidth, dashed, routing, arrowStart, arrowEnd
  *   freehand  → stroke, strokeWidth
@@ -23,6 +26,8 @@
  *   card      → accent, details
  *   timer / kanban → presets
  *   voting    → Reveal / New round, scale (presets or a comma list)
+ *   table     → row, column and cell colour, at the cell last pressed
+ *   mind map  → a topic's colour (its branch's too), and the way the map grows
  *   embed     → (no style)
  * Tags are common to everything but embeds.
  *
@@ -41,7 +46,7 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { CanvasObjectActions } from "../../hooks/use-canvas-shortcuts";
 import {
   NO_SELECTION_ACTIONS,
-  frameMenuOptions,
+  selectionMenuOptions,
   useSelectionActions,
 } from "../../hooks/use-selection-actions";
 import { Section } from "../section";
@@ -63,11 +68,15 @@ import {
   type BarMenuPopoverSlot,
 } from "./bar-menu";
 import {
+  ArrowheadSection,
   ConnectorSection,
   DashedToggle,
   FrameFillSection,
+  FrameSizeSection,
+  OpacitySection,
   ShapeFillSection,
   ShapeInkSection,
+  ShapeKindSection,
   StrokeColorSection,
   StrokeWidthSection,
 } from "./paint-sections";
@@ -77,10 +86,19 @@ import {
   FontMenuRows,
   SizeSection,
   TextColorSection,
+  TextPresetSection,
   TextStyleSection,
 } from "./text-sections";
 import {
   CardAccentSection,
+  CardAssigneeSection,
+  CardColumnSection,
+  CardDueSection,
+  CardPointsSection,
+  sharedColumns,
+  type CardEdit,
+} from "./card-sections";
+import {
   CardDetailsSection,
   EmbedNote,
   KanbanSection,
@@ -88,8 +106,11 @@ import {
   VoteRoundSection,
   VotingSection,
 } from "./widget-sections";
+import { MapLayoutSection, TopicColorSection } from "./mind-map-sections";
+import { TableCellColorSection, TableColumnSection, TableRowSection } from "./table-sections";
 import { TagsEditor, TagsMenuRow, TagsPopover } from "./tags-editor";
 
+export type { CardEdit } from "./card-sections";
 export { groupSelection, type PatchStyles, type SelectionGroups } from "./shared";
 export {
   BarOverflowMenu,
@@ -120,6 +141,8 @@ export interface SectionContext {
   onOpenCardDetail?: (cardId: string) => void;
   /** A plain kanban column's "+ Add card": Edit columns has one per column. */
   onAddKanbanCard?: (kanbanId: string, col: number) => void;
+  /** Cards' quick fields: their chips show only with it. */
+  cardEdit?: CardEdit;
 }
 
 export interface SectionRenderProps {
@@ -158,6 +181,8 @@ const hasText = (s: SelectionGroups) => s.stickies.length + s.texts.length > 0;
 const only = (s: SelectionGroups, type: WhiteboardObject["type"]) =>
   s.types.size === 1 && s.types.has(type);
 
+const oneTable = (s: SelectionGroups) => s.tables.length === 1 && s.all.length === 1;
+
 /** Every section, in the bar's order. */
 export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
   {
@@ -166,6 +191,13 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     title: (s) => (s.types.size === 1 ? "Colour" : "Sticky colour"),
     when: (s) => s.stickies.length > 0,
     render: (p) => <StickyColorSection {...p} />,
+  },
+  {
+    id: "shapeKind",
+    group: "shapeKind",
+    title: () => "Shape",
+    when: (s) => s.shapes.length > 0,
+    render: (p) => <ShapeKindSection {...p} />,
   },
   {
     id: "fill",
@@ -196,11 +228,32 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     render: (p) => <DashedToggle {...p} />,
   },
   {
+    id: "opacity",
+    group: "strokeStyle",
+    title: () => "Opacity",
+    when: (s) => s.shapes.length + s.images.length > 0,
+    render: (p) => <OpacitySection {...p} />,
+  },
+  {
     id: "connector",
     group: "connector",
     title: () => "Connector",
     when: (s) => s.connectors.length > 0,
     render: (p) => <ConnectorSection {...p} />,
+  },
+  {
+    id: "arrowheads",
+    group: "connector",
+    title: () => "Arrowheads",
+    when: (s) => s.lines.length + s.connectors.length > 0,
+    render: (p) => <ArrowheadSection {...p} />,
+  },
+  {
+    id: "textPreset",
+    group: "textPreset",
+    title: () => "Heading or body",
+    when: (s) => only(s, "text"),
+    render: (p) => <TextPresetSection {...p} />,
   },
   {
     id: "textColor",
@@ -247,6 +300,13 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     render: (p) => <TextStyleSection {...p} />,
   },
   {
+    id: "frameSize",
+    group: "frameSize",
+    title: () => "Shape",
+    when: (s) => s.frames.length > 0 && only(s, "frame"),
+    render: (p) => <FrameSizeSection {...p} />,
+  },
+  {
     id: "frameFill",
     group: "frameFill",
     title: () => "Background",
@@ -259,6 +319,35 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     title: () => "Accent",
     when: (s) => s.cards.length > 0,
     render: (p) => <CardAccentSection {...p} />,
+  },
+  {
+    id: "cardColumn",
+    group: "cardFields",
+    title: () => "Column",
+    when: (s, ctx) =>
+      s.cards.length > 0 && !!ctx.cardEdit && sharedColumns(s.cards, ctx.cardEdit) !== null,
+    render: (p) => <CardColumnSection sel={p.sel} edit={p.ctx.cardEdit!} />,
+  },
+  {
+    id: "cardAssignee",
+    group: "cardFields",
+    title: () => "Assignee",
+    when: (s, ctx) => s.cards.length > 0 && !!ctx.cardEdit,
+    render: (p) => <CardAssigneeSection sel={p.sel} edit={p.ctx.cardEdit!} />,
+  },
+  {
+    id: "cardDue",
+    group: "cardFields",
+    title: () => "Due date",
+    when: (s, ctx) => s.cards.length > 0 && !!ctx.cardEdit,
+    render: (p) => <CardDueSection sel={p.sel} edit={p.ctx.cardEdit!} />,
+  },
+  {
+    id: "cardPoints",
+    group: "cardFields",
+    title: () => "Points",
+    when: (s, ctx) => s.cards.length > 0 && !!ctx.cardEdit,
+    render: (p) => <CardPointsSection sel={p.sel} edit={p.ctx.cardEdit!} />,
   },
   {
     id: "cardDetails",
@@ -300,6 +389,42 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
     render: (p) => <KanbanSection {...p} onAddCard={p.ctx.onAddKanbanCard} />,
   },
   {
+    // One table's: each works on the cell last pressed in it.
+    id: "tableRow",
+    group: "table",
+    title: () => "Rows",
+    when: oneTable,
+    render: (p) => <TableRowSection {...p} />,
+  },
+  {
+    id: "tableColumn",
+    group: "table",
+    title: () => "Columns",
+    when: oneTable,
+    render: (p) => <TableColumnSection {...p} />,
+  },
+  {
+    id: "tableColor",
+    group: "table",
+    title: () => "Cell colour",
+    when: oneTable,
+    render: (p) => <TableCellColorSection {...p} />,
+  },
+  {
+    id: "topicColor",
+    group: "topicColor",
+    title: () => "Topic colour",
+    when: (s) => only(s, "mindMapNode"),
+    render: (p) => <TopicColorSection {...p} />,
+  },
+  {
+    id: "mapLayout",
+    group: "mapLayout",
+    title: () => "Map layout",
+    when: (s) => only(s, "mindMapNode") && new Set(s.topics.map((t) => t.mindMapId)).size === 1,
+    render: (p) => <MapLayoutSection {...p} />,
+  },
+  {
     id: "embed",
     group: "embed",
     title: () => "Embed",
@@ -337,21 +462,23 @@ export const PROPERTY_SECTIONS: readonly PropertySectionDef[] = [
  * test holds each bar to it, so a new control takes another's place or
  * goes in a menu, and a number only goes down. A sticky's is the compact
  * bar: colour, size, custom size, text colour, the pick and ⋯. The stroke
- * is one ring chip for every stroked kind; the rest are what they are
- * today: one per swatch (the next rounds fold those into chips).
+ * is one ring chip for every stroked kind, its width one radiogroup; the
+ * rest are what they are today: one per swatch (the next rounds fold those
+ * into chips).
  */
 export const BAR_BUDGET = {
   sticky: 6,
-  shape: 20,
-  text: 17,
-  line: 9,
-  connector: 14,
-  freehand: 8,
+  shape: 10,
+  text: 10,
+  line: 8,
+  connector: 11,
+  freehand: 5,
   frame: 13,
-  card: 13,
+  card: 9,
   timer: 8,
   voting: 6,
   kanban: 6,
+  table: 9,
   embed: 2,
   image: 3,
 } as const;
@@ -369,6 +496,7 @@ export interface SectionPlanOptions {
   liveIds?: ReadonlySet<string>;
   onOpenCardDetail?: (cardId: string) => void;
   onAddKanbanCard?: (kanbanId: string, col: number) => void;
+  cardEdit?: CardEdit;
 }
 
 export interface SectionPlan {
@@ -399,6 +527,7 @@ export function planSections(
     liveIds,
     onOpenCardDetail,
     onAddKanbanCard,
+    cardEdit,
   }: SectionPlanOptions = {}
 ): SectionPlan {
   const isLocked = (o: WhiteboardObject) => (lockedIds ? lockedIds.has(o.id) : !!o.locked);
@@ -413,8 +542,15 @@ export function planSections(
     editable && lockedCount > 0 ? selection.filter((o) => !isLocked(o)) : selection
   );
   const usableSel = mode === "edit" && lockedCount > 0 ? groupSelection(selection) : sel;
-  const compact = layout === "bar" && editable && sel.stickies.length > 0;
-  const ctx: SectionContext = { layout, mode, compact, onOpenCardDetail, onAddKanbanCard };
+  const compact = layout === "bar" && editable && (sel.stickies.length > 0 || only(sel, "image"));
+  const ctx: SectionContext = {
+    layout,
+    mode,
+    compact,
+    onOpenCardDetail,
+    onAddKanbanCard,
+    cardEdit,
+  };
   const shown = PROPERTY_SECTIONS.filter((d) =>
     d.usableWhenLocked && mode === "edit"
       ? d.when(usableSel, ctx)
@@ -543,24 +679,28 @@ function LockNotice({
  * separator between) or the sheet (titled rows, wrapping 44 px controls).
  * On a sticky's compact bar, Font and Tags go into the ⋯ menu, with the
  * selection's actions (`actions`); `extraGroups` (the bar's own: Reconnect,
- * the random pick) go before it.
+ * the random pick) go before it. `leadGroups` (Align) start the bar, so a
+ * mixed selection's long bar never scrolls them out of view.
  */
 export function PropertySections({
   selection,
   onPatch,
   onOpenCardDetail,
   onAddKanbanCard,
+  cardEdit,
   layout = "bar",
   mode = "edit",
   lockedIds,
   liveIds,
   actions,
+  leadGroups = [],
   extraGroups = [],
 }: {
   selection: readonly WhiteboardObject[];
   onPatch: PatchStyles;
   onOpenCardDetail?: (cardId: string) => void;
   onAddKanbanCard?: (kanbanId: string, col: number) => void;
+  cardEdit?: CardEdit;
   layout?: BarLayout;
   mode?: PropertyBarMode;
   lockedIds?: ReadonlySet<string>;
@@ -568,6 +708,7 @@ export function PropertySections({
   liveIds?: ReadonlySet<string>;
   /** The board's handlers: the ⋯ menu's actions and Unlock. Left out in read-only views. */
   actions?: CanvasObjectActions;
+  leadGroups?: readonly BarGroup[];
   extraGroups?: readonly BarGroup[];
 }) {
   const plan = planSections(selection, {
@@ -577,10 +718,11 @@ export function PropertySections({
     liveIds,
     onOpenCardDetail,
     onAddKanbanCard,
+    cardEdit,
   });
   const menuActions = useSelectionActions(actions ?? NO_SELECTION_ACTIONS, {
     allLocked: plan.allLocked,
-    ...frameMenuOptions(selection),
+    ...selectionMenuOptions(selection),
   });
   const props: SectionRenderProps = { sel: plan.sel, onPatch, ctx: plan.ctx };
   const usableProps: SectionRenderProps = { ...props, sel: plan.usableSel };
@@ -611,7 +753,7 @@ export function PropertySections({
     );
   }
 
-  const groups: BarGroup[] = [];
+  const groups: BarGroup[] = [...leadGroups];
   if (notice) groups.push({ id: "locked", node: notice });
   for (const d of plan.bar) {
     const last = groups[groups.length - 1];

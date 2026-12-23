@@ -8,8 +8,10 @@ import { resetToolAfterUse } from "../lib/tool-catalog";
 import { canvasAuthor } from "../lib/canvas-author";
 import { makeForTool } from "../lib/create-object";
 import { withKanbanColumn } from "../lib/kanban-columns";
+import { settledNew } from "../lib/kanban-layout";
 import { placedNew } from "../lib/frame-membership";
 import type { UndoToken } from "../use-undo-stack";
+import { useBoardChromeStore } from "./use-board-chrome-store";
 
 /**
  * Click-to-create factory: spawns a tool-appropriate object at the
@@ -57,12 +59,8 @@ export function useAddObjectAt(params: {
    * (hooks/use-fresh-edits), with `token` the step that made it.
    */
   markFresh?: (id: string, token: UndoToken | null) => void;
-  /**
-   * Lets go of a mouse's new text box left selected and blank (parked,
-   * hooks/use-fresh-edits) before this one is made: it goes with its own
-   * step, not in one after this one's.
-   */
-  settleParked?: () => void;
+  /** An object was just placed, selected: what's typed next goes into it (useTypeAfterPlacing). */
+  markPlaced?: (id: string) => void;
 }) {
   const {
     boardId,
@@ -76,7 +74,7 @@ export function useAddObjectAt(params: {
     pushSnapshot,
     logActivity,
     markFresh,
-    settleParked,
+    markPlaced,
   } = params;
 
   return useCallback(
@@ -104,18 +102,20 @@ export function useAddObjectAt(params: {
         // hook does. `undo()` restores the whole board slice, so a
         // click-created widget with no snapshot of its own meant Cmd+Z
         // rolled the board back past the previous edit as well.
-        settleParked?.();
         const token = pushSnapshot();
-        upsert(obj);
+        // A card made in a kanban's column joins its stack (lib/kanban-layout).
+        for (const o of settledNew(obj, board)) upsert(o);
         logActivity("added", `Created ${obj.type}`);
         if (obj.type === "sticky" || obj.type === "text") {
           markFresh?.(obj.id, typeof token === "number" ? token : null);
         }
         // Revert to select so we don't keep spawning more.
-        if (!kind) resetToolAfterUse(setTool, { tool });
+        const oneShot = kind !== undefined || resetToolAfterUse(setTool, { tool });
         // Auto-enter edit mode for text-bearing objects so the user
-        // can type immediately after creation (Miro/Figma convention).
+        // can type immediately after creation (Miro/Figma convention). A
+        // table opens in its first cell.
         if (
+          obj.type === "table" ||
           obj.type === "sticky" ||
           obj.type === "text" ||
           obj.type === "card" ||
@@ -123,6 +123,13 @@ export function useAddObjectAt(params: {
         ) {
           setSelection([obj.id]);
           setEditingObjectId(obj.id);
+        } else if (oneShot) {
+          // Selected as a drawn shape is, its bar and handles to hand. A
+          // kept tool leaves what it made unselected.
+          setSelection([obj.id]);
+          markPlaced?.(obj.id);
+          // It asks what kind of vote it is (objects/voting-object).
+          if (obj.type === "voting") useBoardChromeStore.getState().setVoteSetupId(obj.id);
         }
       }
     },
@@ -139,7 +146,7 @@ export function useAddObjectAt(params: {
       pushSnapshot,
       logActivity,
       markFresh,
-      settleParked,
+      markPlaced,
       topZRef,
       pickedDiagramShape,
     ]

@@ -576,6 +576,18 @@ describe("what a game shows", () => {
     expect(runMarkdown(penny)).toContain("| 20 | 160 | 160 | 74 | 74 |");
   });
 
+  // T162: the export's figures didn't say which were simulated and which were timed,
+  // nor why the first coins out moved so much more than all done.
+  it("labels each exported figure as simulated or yours, and says why first out moves more", () => {
+    const md = runMarkdown(penny);
+    expect(md).toContain(
+      "| Batch size | First coins out, simulated (s) | All done, simulated (s) | First coins out, yours (s) | All done, yours (s) |"
+    );
+    expect(md).toContain(
+      "Smaller batches bring the first coins out much sooner, because the next station can start as soon as a small batch reaches it. All done falls less: every coin still needs a flip at every station, and coins queue behind the slowest one."
+    );
+  });
+
   it("sends the AI numbers and typed notes, never a player's name", () => {
     const input = debriefInputFor(penny)!;
     expect(input.game).toBe("penny");

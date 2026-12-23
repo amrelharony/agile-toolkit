@@ -7,6 +7,10 @@ import { CalendarRange, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExampleNotice, LoadExampleButton } from "@/components/tool-frame/example-data";
+import {
+  useNextStepPreview,
+  type NextStepPreviewProps,
+} from "@/components/tool-frame/next-step-preview";
 import { nextSprintName } from "@/components/sprints/sprint-picker";
 import { NewSprintDialog } from "@/components/sprints/new-sprint-dialog";
 import { LoadingSprints } from "@/components/sprints/start";
@@ -56,7 +60,7 @@ export const PLANNING_ABOUT =
  * cockpit, Burndown and the agent see the same plan. With no sprint yet it
  * offers to create one, or to look around an example plan held in memory.
  */
-export function SprintPlanning() {
+export function SprintPlanning({ onPreviewChange }: NextStepPreviewProps = {}) {
   const hydrated = useWorkspaceHydrated();
   const { sprints, selected, select } = useSelectedSprint();
   const stories = useWorkspaceStore((s) => s.stories) ?? NO_STORIES;
@@ -77,6 +81,7 @@ export function SprintPlanning() {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [example, setExample] = useState<PlanningExample | null>(null);
+  useNextStepPreview(example !== null, onPreviewChange);
 
   if (!hydrated) return <LoadingSprints about={PLANNING_ABOUT} />;
 

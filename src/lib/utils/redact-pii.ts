@@ -7,7 +7,7 @@
  * manually before paste.
  *
  * Used by:
- *   - `src/app/(tools)/rlhf-log/rlhf-log-client.tsx`        (BUG-T7-rlhf-log-1)
+ *   - `src/lib/rlhf/redact.ts` (the RLHF page and record_comparison) (BUG-T7-rlhf-log-1)
  *   - `src/app/(tools)/user-interviews/user-interviews-client.tsx` (BUG-T9-user-interviews-1)
  *   - `src/app/(tools)/hallucination-log/hallucination-log-client.tsx` (BUG-T3-hallucination-log-2)
  */

@@ -3,7 +3,7 @@
  *
  * - `gridLayout`  — pack N items into a regular grid (cols × rows).
  *                   Cheap, deterministic, good for templates.
- * - `tidyUp`      — the selection's Tidy up (the align bar, the phone's
+ * - `tidyUp`      — the selection's Tidy up (the Align menu, the phone's
  *                   More sheet): a grid in reading order, 16 px apart.
  * - `treeLayout`  — recursive layered tree (root at top, children below).
  *                   Used by the OKR import + mind-map template.
