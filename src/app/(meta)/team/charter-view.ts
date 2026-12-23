@@ -13,7 +13,13 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { activeGoal, targetText } from "@/lib/product-goal/model";
 import { teamPurpose } from "@/lib/kickoff/purpose";
-import { CEREMONY_LABEL, WEEKDAY_LABEL, type CeremonyCadence } from "@/lib/sprints/cadence";
+import {
+  CEREMONY_LABEL,
+  WEEKDAY_LABEL,
+  cadenceCalendar,
+  type CeremonyCadence,
+} from "@/lib/sprints/cadence";
+import { holidayBreaks } from "@/lib/sprints/calendar";
 import { isExampleSprintId } from "@/lib/sprints/example";
 import { sprintsByEndDate } from "@/lib/sprints/metrics";
 import { scales } from "@/lib/constants/scales";
@@ -406,7 +412,7 @@ export function charterCards(docs: CharterDocs): CharterCard[] {
   return [agreement, dod, dor, estimation];
 }
 
-function cadenceLines(c: CeremonyCadence): string[] {
+function cadenceLines(c: CeremonyCadence, today: string): string[] {
   const days = [1, 2, 3, 4, 5, 6, 0]
     .filter((d) => c.dailyWeekdays.includes(d))
     .map((d) => WEEKDAY_LABEL[d]);
@@ -422,6 +428,16 @@ function cadenceLines(c: CeremonyCadence): string[] {
       : `- ${CEREMONY_LABEL.refinement}: no fixed slot`
   );
   lines.push(`- Sprint length: ${c.sprintLengthDays} days`);
+  if (c.workingDays) {
+    const works = [1, 2, 3, 4, 5, 6, 0].filter((d) => c.workingDays?.includes(d));
+    lines.push(`- The team works on: ${works.map((d) => WEEKDAY_LABEL[d]).join(", ")}`);
+  }
+  // Past breaks still count in the forecasts, but nobody plans around them.
+  const ahead = holidayBreaks(cadenceCalendar(c)).filter((b) => b.to >= today);
+  if (ahead.length > 0) {
+    const dates = ahead.map(({ from, to }) => (from === to ? from : `${from} to ${to}`));
+    lines.push(`- Team holidays: ${dates.join(", ")}`);
+  }
   return lines;
 }
 
@@ -468,7 +484,7 @@ export function charterMarkdown(docs: CharterDocs, today: string): string {
     }
   }
 
-  lines.push("", "## Ceremonies", "", ...cadenceLines(docs.cadence));
+  lines.push("", "## Ceremonies", "", ...cadenceLines(docs.cadence, today));
 
   lines.push("", "## Working agreement", "");
   const rules = docs.agreement?.rules ?? [];
