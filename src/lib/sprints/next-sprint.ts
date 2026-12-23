@@ -129,7 +129,7 @@ export function nextSprint(
   const used = lengths.slice(-count).filter((d): d is number => d !== null);
   // One without real dates can't be put on a pace: then they are averaged as they are.
   const known = used.length === count;
-  const days = known ? (measured.sprint?.full ?? usualOf(used, dated, cadence)) : null;
+  const days = known ? (measured.sprint?.full ?? usualOf(used, dated, sprints, cadence)) : null;
   const longest = Math.max(...used);
   const shortest = Math.min(...used);
   const differ = days !== null && spreadOf([...used, days]) > SAME_LENGTH;
@@ -167,13 +167,38 @@ function spreadOf(days: readonly number[]): number {
 }
 
 /**
- * No dates given: the length the team picked, else the one the sprints
- * averaged share, else the middle one of all that were looked at.
+ * No dates given: the length the team picked, else its last two sprints' when
+ * they agree (the team is on it now, as in `teamCycleDays`), else the middle
+ * one of all that were looked at.
  */
-function usualOf(used: readonly number[], dated: readonly number[], cadence: Cadence): number {
-  if (pickedSprintLength(cadence) !== null) return usualSprintDays(cadence);
-  if (spreadOf(used) <= SAME_LENGTH) return used[used.length - 1];
+function usualOf(
+  used: readonly number[],
+  dated: readonly number[],
+  sprints: readonly Sprint[],
+  cadence: Cadence
+): number {
+  if (pickedSprintLength(cadence) !== null) return teamSprintDays(sprints, cadence);
+  if (spreadOf(used.slice(-2)) <= SAME_LENGTH) return used[used.length - 1];
   return enoughData(dated.length, "average") ? lowerMedian(dated) : usualSprintDays(cadence);
+}
+
+/**
+ * The working days in a sprint of the cadence's length, the way this team
+ * runs its sprints: one that ends on Thursdays has 4 in a week, not the 5 of
+ * its calendar. No holidays: it is about the usual sprint. The calendar's
+ * count (`usualSprintDays`) while no sprint has dates.
+ */
+export function teamSprintDays(sprints: readonly Sprint[], cadence: Cadence): number {
+  const plain = { ...cadence, holidays: [] };
+  const ran = sprints
+    .filter((s) => (s.status === "completed" || s.status === "active") && spanOf(s) !== null)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const cycles = cyclesOf(ran, cadenceCalendar(plain));
+  const perWeek = comparableDays({ past: ran, sprints }, plain)
+    .past.map((d, i) => ((d?.full ?? 0) * 7) / wholeWeeks(cycles[i]))
+    .slice(-CYCLE_SPRINTS);
+  if (perWeek.length === 0) return usualSprintDays(cadence);
+  return Math.max(1, Math.round((cadence.sprintLengthDays * lowerMedian(perWeek)) / 7));
 }
 
 function lowerMedian(values: readonly number[]): number {

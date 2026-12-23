@@ -162,6 +162,61 @@ describe("the next sprint", () => {
     expect(suggested(weekly, "capacity-planner", "pointsCommitted")).toBe(15);
   });
 
+  describe("for the capacity plan of no sprint in particular", () => {
+    /** Sprints back to back up to 20 December, each `weeks` long and `days` from first to last. */
+    const team = (...rows: [weeks: number, points: number, days?: number][]): Sprint[] => {
+      let at = -7 * rows.reduce((n, [weeks]) => n + weeks, 0);
+      return rows.map(([weeks, points, days = 7 * weeks - 1], i) => {
+        const start = at;
+        at += 7 * weeks;
+        return {
+          ...finished([0])[0],
+          id: `m${i}`,
+          name: `Sprint ${i + 1}`,
+          startDate: day(start),
+          endDate: day(start + days),
+          pointsCompleted: points,
+        } as Sprint;
+      });
+    };
+    const offered = (sprints: Sprint[], cadence: object = {}) => {
+      const w = workspace(sprints);
+      const doc = { ...w.ceremonyCadences![0], ...cadence };
+      return suggested(
+        { ...w, ceremonyCadences: [doc] } as Workspace,
+        "capacity-planner",
+        "pointsCommitted"
+      );
+    };
+    const next = (sprints: Sprint[]) =>
+      Math.round(forecastNextSprint(sprints, cadenceOf(workspace(sprints)))!.points);
+
+    it("follows a team that started running shorter or longer sprints", () => {
+      // No length picked. It offered 30, for two weeks, beside 15 on every other page.
+      const shorter = team([2, 30], [2, 31], [2, 29], [2, 30], [1, 15], [1, 14]);
+      expect([offered(shorter), next(shorter)]).toEqual([15, 15]);
+      // And 15 beside 30.
+      const longer = team([1, 15], [1, 15], [1, 15], [1, 15], [2, 30], [2, 30]);
+      expect([offered(longer), next(longer)]).toEqual([30, 30]);
+      // One short sprint is an exception, here too.
+      const once = team([2, 30], [2, 30], [2, 30], [2, 30], [1, 15]);
+      expect([offered(once), next(once)]).toEqual([30, 30]);
+    });
+
+    it("counts the days this team has in a week, not its calendar's", () => {
+      // Monday to Thursday, one week picked: 15 points a sprint. It was 19, for five days.
+      const thursdays = team([1, 15, 3], [1, 15, 3], [1, 15, 3], [1, 15, 3]);
+      const week = { sprintLengthDays: 7, sprintLengthSet: true };
+      expect(offered(thursdays, week)).toBe(15);
+      expect(offered(thursdays)).toBe(15);
+      // Twice as long, twice the points: 8 days.
+      expect(offered(thursdays, { sprintLengthDays: 14, sprintLengthSet: true })).toBe(30);
+      // A sprint that stopped early doesn't change a Friday team's week.
+      const fridays = team([1, 15, 4], [1, 15, 4], [1, 15, 4], [1, 9, 2]);
+      expect(offered(fridays, week)).toBe(15);
+    });
+  });
+
   it("says in the card why it is lower", () => {
     const w = workspace(finished([28, 32, 30, 30]), HOLIDAYS);
     expect(workspaceInsights(w).find((i) => i.id === "forecast-velocity")!.body).toMatch(
