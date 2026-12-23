@@ -89,6 +89,13 @@ const GUEST_ROW_BOX = {
   "--board-row-bottom": "calc(0.5rem + env(safe-area-inset-bottom, 0px))",
 } as CSSProperties;
 
+/**
+ * The chrome's box over the board. `board-stage`, as /canvas has its own
+ * inside the stage: on the board's ground, the board's colours, whatever
+ * the page's theme.
+ */
+const GUEST_CHROME = `board-stage pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`;
+
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 interface Props {
@@ -268,7 +275,7 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
             bottom-2 on phones, a 100% cap from sm) nothing to measure, so
             the rail collapsed. Presses pass through to the board. */}
           {!readOnly && !presenting && (
-            <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
+            <div className={GUEST_CHROME}>
               <ToolbarLeft />
             </div>
           )}
@@ -278,7 +285,7 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
             Redo bar stacked over it landed off-screen. Clicks pass
             through: ZoomControls only takes them on its own bars. */}
           {!presenting && (
-            <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
+            <div className={GUEST_CHROME}>
               <ZoomControls
                 undoRedo
                 onFit={onFit}
@@ -293,7 +300,7 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
             selection's Style peek takes the row's place, and the edit bar
             while an object's text is edited. */}
           {compact && !presenting && (
-            <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
+            <div className={GUEST_CHROME}>
               <BoardBottomRow column={bottomRow.column} hidden={styleOpen || editingText}>
                 <BottomRowBar role={role} />
               </BoardBottomRow>
@@ -322,9 +329,9 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
           {!realtimeOn && (
             <div
               role="alert"
-              className={`absolute left-1/2 bottom-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] ${REALTIME_ALERT_COMPACT} -translate-x-1/2 flex items-center gap-2 border border-warning/40 bg-warning/10 rounded px-3 py-1.5 text-xs text-warning shadow-lg max-w-[calc(100vw-1rem)]`}
+              className={`board-stage absolute left-1/2 bottom-[max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))] ${REALTIME_ALERT_COMPACT} -translate-x-1/2 flex w-max items-center gap-2 border border-warning/40 bg-surface rounded px-3 py-1.5 text-xs text-warning shadow-lg max-w-[calc(100vw-1rem)]`}
             >
-              <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               Realtime is not configured. You won&apos;t see other participants&apos; edits.
             </div>
           )}

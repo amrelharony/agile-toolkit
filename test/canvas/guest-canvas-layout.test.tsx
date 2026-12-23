@@ -212,8 +212,12 @@ describe("guest board on a compact screen", () => {
       "calc(0.5rem + env(safe-area-inset-bottom, 0px))"
     );
     expect(box.closest(".fixed")).not.toHaveClass("pb-safe");
-    // Over the board, in the click-through chrome box.
-    expect(row()!.closest(".inset-0")).toHaveClass("pointer-events-none", BOARD_Z.guestChrome);
+    // Over the board, in the click-through chrome box, in the board's colours.
+    expect(row()!.closest(".inset-0")).toHaveClass(
+      "pointer-events-none",
+      "board-stage",
+      BOARD_Z.guestChrome
+    );
   });
 
   it("gives a viewer no dock, and a commenter the commenting dock", async () => {

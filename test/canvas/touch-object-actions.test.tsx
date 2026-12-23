@@ -285,9 +285,7 @@ describe("ZoomControls Undo / Redo", () => {
       join(process.cwd(), "src/app/(guest)/guest/canvas/[boardId]/guest-canvas-client.tsx"),
       "utf8"
     );
-    expect(src).toMatch(
-      /<div className=\{`pointer-events-none absolute inset-0 \$\{BOARD_Z\.guestChrome\}`\}>\s*<ZoomControls\s+undoRedo\b/
-    );
+    expect(src).toMatch(/<div className=\{GUEST_CHROME\}>\s*<ZoomControls\s+undoRedo\b/);
   });
 
   it("has no Undo / Redo on a read-only board", () => {
