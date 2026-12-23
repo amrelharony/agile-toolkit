@@ -208,7 +208,7 @@ export interface UndoAvailability {
 const NOTHING_TO_UNDO: UndoAvailability = Object.freeze({ canUndo: false, canRedo: false });
 
 // Undo / Redo availability for each open board, kept beside `openBoards`
-// for buttons rendered outside the canvas (the phone's utility pill): the
+// for buttons rendered outside the canvas (a phone's top bar): the
 // stacks are refs, which re-render nothing. Each board's entry belongs to
 // the canvas that last opened it; like `openBoards`, only that one can
 // change or clear it.

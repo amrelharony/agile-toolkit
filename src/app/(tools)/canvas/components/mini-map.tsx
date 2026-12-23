@@ -122,8 +122,8 @@ function MiniMapImpl({ objects, camera, viewportSize, onPan }: MiniMapProps) {
 
   return (
     <div
-      // A compact board has no mini-map: its bottom row (the dock and the
-      // utility pill) has the board's bottom corners.
+      // A compact board has no mini-map: its dock has the board's
+      // bottom edge.
       className={`absolute ${MINI_MAP_PLACE} ${BOARD_Z.miniMap} select-none compact-board:!hidden`}
       data-canvas-export-ignore="true"
     >

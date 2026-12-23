@@ -1875,7 +1875,7 @@ export function WhiteboardCanvas({
           // A compact board's measured chrome; the page layout's sizes
           // elsewhere.
           viewportRef.current && isCompactBoardViewport()
-            ? boardMenuPadding(readBoardInsets(viewportRef.current, true))
+            ? boardMenuPadding(readBoardInsets(viewportRef.current))
             : undefined,
           // A facilitator's has Session timer…, Dot vote… and Private
           // writing… too.
@@ -2771,8 +2771,11 @@ export function WhiteboardCanvas({
   // handles aren't counted: moving what is in view would take it from
   // under a second tap (a double-tap, a tap again to edit), and a knob the
   // top bar would cover goes under the selection instead (useHandleSubset).
+  // `placed`: a tap has just put it on the board. Then one larger than the
+  // room (a kanban, a table, a frame: all wider than a phone) is zoomed out
+  // to, whole, rather than left running off the screen.
   const revealSelection = useCallback(
-    (ids: readonly string[] | undefined, oversize: OversizeReveal) => {
+    (ids: readonly string[] | undefined, oversize: OversizeReveal, placed = false) => {
       const viewport = viewportRef.current;
       if (!viewport || !isCompactBoardViewport()) return;
       const s = useCanvasStore.getState();
@@ -2792,12 +2795,16 @@ export function WhiteboardCanvas({
         bbox = bbox ? rectUnion(bbox, box) : box;
       }
       if (!bbox) return;
-      const next = panRectIntoView(s.camera, bbox, readBoardSafeRect(viewport, size, true), {
-        oversize,
-      });
+      const safe = readBoardSafeRect(viewport, size);
+      const { zoom } = s.camera;
+      if (placed && (bbox.w * zoom > safe.w || bbox.h * zoom > safe.h)) {
+        boardView.fitRect(bbox, 0.05, zoom);
+        return;
+      }
+      const next = panRectIntoView(s.camera, bbox, safe, { oversize });
       if (next !== s.camera) setCamera(next);
     },
-    [viewportRef, size, setCamera]
+    [viewportRef, size, setCamera, boardView]
   );
   // A tap: a finger that went down and up in place and added to the
   // selection, or chose another. What it added is revealed, not the rest:
@@ -2809,7 +2816,14 @@ export function WhiteboardCanvas({
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!compactBoard || !viewport) return;
-    let press: { id: number; x: number; y: number; selection: readonly string[] } | null = null;
+    let press: {
+      id: number;
+      x: number;
+      y: number;
+      selection: readonly string[];
+      /** What the board had as the finger landed. */
+      board: ReadonlyMap<string, WhiteboardObject>;
+    } | null = null;
     let frame = 0;
     const onDown = (e: PointerEvent) => {
       if (e.pointerType !== "touch") return;
@@ -2820,6 +2834,7 @@ export function WhiteboardCanvas({
             x: e.clientX,
             y: e.clientY,
             selection: useCanvasStore.getState().selection,
+            board: objectsByIdRef.current,
           };
     };
     const onUp = (e: PointerEvent) => {
@@ -2832,7 +2847,8 @@ export function WhiteboardCanvas({
       frame = requestAnimationFrame(() => {
         const before = new Set(p.selection);
         const added = useCanvasStore.getState().selection.filter((id) => !before.has(id));
-        if (added.length > 0) revealSelection(added, "keep");
+        const placed = added.length > 0 && added.every((id) => !p.board.has(id));
+        if (added.length > 0) revealSelection(added, "keep", placed);
       });
     };
     viewport.addEventListener("pointerdown", onDown, true);
@@ -2939,10 +2955,10 @@ export function WhiteboardCanvas({
         const h = Math.min(r.h, (cell?.y ?? 0) + (cell?.h ?? 0)) - y;
         if (cell && w > 0 && h > 0) box = localBoxToWorld(o, { x, y, w, h });
       }
-      const next = panRectIntoView(s.camera, box, readBoardSafeRect(viewport, size, compactBoard));
+      const next = panRectIntoView(s.camera, box, readBoardSafeRect(viewport, size));
       if (next !== s.camera) setCamera(next);
     },
-    [viewportRef, size, compactBoard, setCamera]
+    [viewportRef, size, setCamera]
   );
   const revealEditingAgainRef = useRef<(() => void) | null>(null);
   // The edited table's cell, which the reveal follows from cell to cell.

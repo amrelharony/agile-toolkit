@@ -297,7 +297,7 @@ describe("a finger drags a connector out", () => {
 describe("tap, then tap", () => {
   it("rings the source and asks for a second object, with a 44 px Cancel", () => {
     renderBoard({ compact: true, tool: "connector" });
-    expect(slot()).toHaveTextContent("Tap the source object, then the target");
+    expect(slot()).toHaveTextContent("Tap the first object");
     tap(objectEl("a"), "touch", 150, 150);
     expect(state().pendingConnectorFromId).toBe("a");
     expect(ring()).not.toBeNull();

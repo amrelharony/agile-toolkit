@@ -379,6 +379,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
           of the accessibility tree. */}
       <div
         role="presentation"
+        data-sidebar-scrim=""
         className={cn(
           "md:hidden fixed inset-0 z-[101] bg-bg/70 transition-opacity duration-medium",
           mobileOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
@@ -393,6 +394,9 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
         aria-label="Primary navigation"
         // The open phone menu changes pages instantly (lib/motion/page-transition).
         data-vt-instant={mobileOpen ? "" : undefined}
+        // A page can open the drawer from md too, where it has the screen to
+        // itself (a landscape phone's Canvas board: globals.css).
+        data-drawer-open={mobileOpen ? "" : undefined}
         // Auto-hide reveal: when the persisted state is collapsed (rail
         // mode), hovering the rail temporarily expands the tree as an
         // overlay. Leaving the area collapses back to the rail. We don't
@@ -444,7 +448,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
         )}
       >
         {/* Brand */}
-        <div className="flex items-center gap-3 px-4 py-4 md:py-5 border-b border-border pt-safe md:pt-4">
+        <div className="flex items-center gap-3 px-4 py-4 md:py-5 border-b border-border pt-[max(1rem,env(safe-area-inset-top))]">
           <Link
             href="/"
             onClick={handleNavClick}

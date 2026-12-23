@@ -160,7 +160,7 @@ export function filterShortcuts(
  * The board's keyboard shortcuts ("?", the Board menu with a mouse): a
  * searchable list made from the keymap and the tool catalog, so it can't
  * name a key the board doesn't have. A CanvasSheet: on wider screens the
- * side panel; on a compact board, a sheet clear of Amr.
+ * side panel; on a compact board, a sheet.
  */
 export function ShortcutsSheet() {
   const open = useBoardChromeStore((s) => s.sheet === "shortcuts");

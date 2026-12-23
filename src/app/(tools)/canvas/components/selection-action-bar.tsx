@@ -25,7 +25,14 @@ import { useIsFacilitator } from "../hooks/use-board-session";
 import { isInlineEditable } from "../hooks/use-contextual-shortcuts";
 import { DOCK_SLOT_REM, dockWidthRem } from "../lib/thumb-dock-layout";
 import { isUserLocked } from "../lib/locked-background";
-import { BOTTOM_BAR, DOCK_SLOT_CLASSES as S, ThumbDock } from "./thumb-dock";
+import { SelectionStrip } from "./tool-strip";
+import {
+  BOTTOM_BAR,
+  BOTTOM_BAR_WIDE,
+  BarStack,
+  DOCK_SLOT_CLASSES as S,
+  ThumbDock,
+} from "./thumb-dock";
 
 /** One of the bar's slots. */
 export type SelectionBarSlot = "style" | "edit" | "duplicate" | "addChild" | "more" | "delete";
@@ -80,8 +87,8 @@ export const SELECTION_SHOW_FROM = {
 /**
  * When each slot that can go shows: from the row's width (it is the
  * container, as for the dock), SELECTION_SHOW_FROM written out so the
- * content scan sees the classes. Duplicate or Add child goes first (a
- * 375 px phone beside Amr keeps four slots), then Edit; both are a tap
+ * content scan sees the classes. Duplicate or Add child goes first (at a
+ * large text size), then Edit; both are a tap
  * away still (a double tap edits; More has Duplicate and Add child).
  * Style, More and Delete always show.
  */
@@ -140,17 +147,24 @@ export function useSelectionBarShown(): boolean {
  * now: the selection bar while an editor has something selected, else the
  * thumb dock (a commenter's Pan and Comment); a viewer has neither.
  */
-export function BottomRowBar({ role }: { role: "editor" | "commenter" | "viewer" }) {
+export function BottomRowBar({
+  role,
+  amr = false,
+}: {
+  role: "editor" | "commenter" | "viewer";
+  /** Amr is on the page: his head ends the dock. */
+  amr?: boolean;
+}) {
   const selecting = useSelectionBarShown();
   if (role === "viewer") return null;
   if (role === "editor" && selecting) return <SelectionActionBar />;
-  return <ThumbDock commenter={role === "commenter"} />;
+  return <ThumbDock commenter={role === "commenter"} amr={amr} />;
 }
 
 /**
  * A compact board's selection bar: in the thumb dock's place on the
- * bottom row (BoardBottomRow) while something is selected, clear of Amr
- * as the dock is, and a roving toolbar of 44 px named slots as the dock
+ * bottom row (BoardBottomRow) while something is selected, as wide as the
+ * dock is, and a roving toolbar of 44 px named slots as the dock
  * is. Style opens the selection's style peek (StyleSheet), More the rest
  * of what can be done to it (MoreSheet); Edit, Duplicate, Add child and
  * Delete run the board's own handlers, the ones their keys run. The status
@@ -186,7 +200,7 @@ export function SelectionActionBar() {
     : SELECTION_SLOT_SHOW.middleNoEdit;
   const toggle = (id: "style" | "more") => (sheet === id ? closeSheet(id) : openSheet(id));
 
-  return (
+  const bar = (
     <div
       ref={ref}
       role="toolbar"
@@ -199,7 +213,7 @@ export function SelectionActionBar() {
       // Fits keep above it (board-safe-rect); the toasts go over it.
       data-board-chrome="bottom"
       data-canvas-export-ignore="true"
-      className={BOTTOM_BAR}
+      className={cn(BOTTOM_BAR, BOTTOM_BAR_WIDE)}
     >
       {slots.map((slot) => {
         switch (slot) {
@@ -288,6 +302,12 @@ export function SelectionActionBar() {
         }
       })}
     </div>
+  );
+  return (
+    <BarStack>
+      <SelectionStrip objects={objects} />
+      {bar}
+    </BarStack>
   );
 }
 

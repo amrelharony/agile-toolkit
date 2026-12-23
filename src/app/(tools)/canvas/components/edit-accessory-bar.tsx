@@ -24,7 +24,6 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { useEditSessionStore } from "../hooks/use-edit-session";
 import { mindMapActionChangesTree, type MindMapAction } from "../hooks/use-mind-map-structural";
 import { BOARD_Z } from "../lib/layers";
-import { SAFE_RECT_AMR } from "../lib/board-safe-rect";
 import { measureChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOTTOM_BAR, DOCK_SLOT_CLASSES as S } from "./thumb-dock";
 
@@ -114,27 +113,11 @@ export const EDIT_BAR_NAMES_FROM: Readonly<Record<EditBarKeySet, { name: string;
   };
 
 /**
- * Amr stands wholly under the on-screen keyboard: he's fixed to the
- * bottom of the layout viewport, which the keyboard covers (iOS, and
- * Chrome on Android by default), so the room kept for him beside the
- * bottom row is free above it. Not while he's in a top corner, or the
- * keyboard is a short one that leaves part of him in view.
- */
-export function amrUnderKeyboard(
-  amr: { top: number; height: number } | null | undefined,
-  keyboardTop: number,
-  keyboardUp: boolean
-): boolean {
-  return keyboardUp && !!amr && amr.height > 0 && amr.top >= keyboardTop - 1;
-}
-
-/**
  * A compact board's bar while an object's text is being edited: in the
- * bottom row's place (the dock or the selection bar, the utility pill and
- * the status slot step aside), standing just above the on-screen
+ * bottom row's place (the dock or the selection bar and the status slot
+ * step aside), standing just above the on-screen
  * keyboard and moving with it (the visual viewport's resize and scroll),
- * never out past the board's top bar (editBarMaxLift), clear of Amr as the row is (or the full width while he's under the
- * keyboard). A touch keyboard has no Shift+Return, no Tab and no Esc:
+ * never out past the board's top bar (editBarMaxLift). A touch keyboard has no Shift+Return, no Tab and no Esc:
  * [Done] finishes the edit and [Style] opens the selection's style peek;
  * between them, rich text has [B] [I] [List] (bold, italic, bullets), a sticky [Next]
  * before them (its Tab: a new sticky below, typed into at once), a mind-map node
@@ -177,7 +160,6 @@ export function EditAccessoryBar({
   const probeRef = useRef<HTMLSpanElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const [lift, setLift] = useState<number | null>(null);
-  const [overAmr, setOverAmr] = useState(false);
 
   // Placed before it paints, and again a frame after the keyboard moves:
   // then in the page at once (flushSync), not a render later, so what reads
@@ -202,12 +184,7 @@ export function EditAccessoryBar({
               editBarMaxLift(viewport.clientHeight, measureChromeInsets(viewport).top, bar)
             )
           : lifted;
-      const amr = document.querySelector(SAFE_RECT_AMR)?.getBoundingClientRect();
-      const wide = amrUnderKeyboard(amr, clientHeight - area.kb, area.keyboardUp);
-      const place = () => {
-        setLift((prev) => (prev === next ? prev : next));
-        setOverAmr(wide);
-      };
+      const place = () => setLift((prev) => (prev === next ? prev : next));
       if (now) flushSync(place);
       else place();
     };
@@ -235,8 +212,8 @@ export function EditAccessoryBar({
   }, [lift]);
 
   const box: CSSProperties = {
-    left: overAmr ? "0.5rem" : "var(--board-row-left, 0.5rem)",
-    right: overAmr ? "0.5rem" : "var(--board-row-right, 0.5rem)",
+    left: "var(--board-row-left, 0.5rem)",
+    right: "var(--board-row-right, 0.5rem)",
     bottom:
       lift === null
         ? "var(--board-row-bottom, 0.5rem)"
@@ -296,7 +273,7 @@ export function EditAccessoryBar({
         data-testid="edit-accessory-bar"
         // Fits and the edit's own reveal keep above it (board-safe-rect).
         data-board-chrome="bottom"
-        className={cn(BOTTOM_BAR, "max-w-full flex-wrap")}
+        className={cn(BOTTOM_BAR, "mx-auto max-w-full flex-wrap")}
       >
         <BarButton label="Done" icon={Check} fit={fit} onPress={onDone} />
         {mindMap ? (

@@ -458,7 +458,7 @@ describe("on the board", () => {
       <BoardPortalHost>
         <WhiteboardCanvas boardId={BOARD} />
         {/* A compact board's bottom row, as the canvas page mounts it. */}
-        <BoardBottomRow side="right">
+        <BoardBottomRow>
           <BottomRowBar role="editor" />
         </BoardBottomRow>
       </BoardPortalHost>
@@ -578,7 +578,7 @@ describe("on the board", () => {
       }
     });
 
-    it("the Style sheet has the round and the scale as titled rows, 44 px, beside Amr", () => {
+    it("the Style sheet has the round and the scale as titled rows, 44 px", () => {
       setBoard([vote], ["v"]);
       renderBoard();
       act(() => useBoardChromeStore.getState().openSheet("style"));

@@ -692,7 +692,7 @@ describe("Send to… on a phone", () => {
   function Row() {
     const styleOpen = useBoardChromeStore((s) => s.sheet === "style");
     return (
-      <BoardBottomRow side="right" hidden={styleOpen}>
+      <BoardBottomRow hidden={styleOpen}>
         <BottomRowBar role="editor" />
       </BoardBottomRow>
     );
@@ -761,7 +761,7 @@ describe("guests and viewers", () => {
     render(
       <BoardPortalHost>
         <WhiteboardCanvas boardId={BOARD} isGuest />
-        <BoardBottomRow side="right" hidden={false}>
+        <BoardBottomRow hidden={false}>
           <BottomRowBar role="editor" />
         </BoardBottomRow>
       </BoardPortalHost>

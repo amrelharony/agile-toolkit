@@ -1516,7 +1516,7 @@ describe("on a phone, 375 x 812", () => {
     stubMedia((q) => q === "(pointer: coarse)");
   });
 
-  it("sits under the compact top bar, clear of Amr's band; its controls are in its sheet", () => {
+  it("sits under the compact top bar; its controls are in its sheet", () => {
     asOwner();
     act(() => void startBoardTimer(300_000, "Silent writing"));
     // The top bar: 8 px down, 44 tall (Amr's top band is above the board).
@@ -1744,7 +1744,7 @@ describe("on a phone held sideways, 812 x 375", () => {
     stubMedia((q) => q === "(pointer: coarse)" || q === "(orientation: landscape)");
   });
 
-  it("the pill keeps the same room both sides (clear of Amr's corner); the sheet opens beside the board", () => {
+  it("the pill keeps the same room both sides (clear of the dock's column); the sheet opens beside the board", () => {
     asOwner();
     act(() => void startBoardTimer(300_000, "Silent writing"));
     // The board is wider than tall: its dock is a column (use-board-bottom-row).

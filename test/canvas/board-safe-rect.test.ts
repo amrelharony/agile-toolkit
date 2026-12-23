@@ -14,7 +14,7 @@ import type { Rect } from "@/lib/geometry/bbox";
 /**
  * The board's safe rect (mobile-first Canvas PR 7): the part of the board
  * no chrome covers. Every fit and pan that brings a place into view aims
- * at it, so what it shows never lands under a bar or under Amr.
+ * at it, so what it shows never lands under a bar.
  */
 
 /** A 375 x 700 board whose top-left is 20 px down the screen (under a header). */
@@ -115,7 +115,7 @@ describe("fitRectsInto", () => {
     const rand = rng(7);
     for (let n = 0; n < 200; n++) {
       // A compact board's chrome, sized at random: the top bar, the bottom
-      // row, sometimes the rail and Amr at the bottom right.
+      // row, sometimes the rail and something standing at the bottom right.
       const topH = 44 + Math.round(rand() * 60);
       const bottomH = 44 + Math.round(rand() * 120);
       const chrome: ChromePiece[] = [
@@ -206,22 +206,13 @@ describe("readBoardInsets", () => {
     const bar = document.createElement("div");
     bar.setAttribute("data-board-chrome", "top");
     place(bar, box(8, 28, 359, 44));
-    const amr = document.createElement("div");
-    amr.setAttribute("data-mascot-hit", "");
-    place(amr, box(275, 600, 100, 110));
-    document.body.append(viewport, bar, amr);
+    document.body.append(viewport, bar);
     return viewport;
   }
 
-  it("counts the chrome and Amr on a compact board", () => {
+  it("counts the chrome alone: Amr is a button on the board's own bar", () => {
     const viewport = setup();
-    // Amr stands over the bottom half: he takes the bottom edge.
-    expect(readBoardInsets(viewport, true)).toEqual({ top: 52, right: 0, bottom: 120, left: 0 });
-  });
-
-  it("counts the chrome alone on a wider one, where Amr is a button on its bar", () => {
-    const viewport = setup();
-    expect(readBoardInsets(viewport, false)).toEqual({ ...NO_INSETS, top: 52 });
+    expect(readBoardInsets(viewport)).toEqual({ ...NO_INSETS, top: 52 });
   });
 
   describe("with an on-screen keyboard up", () => {
@@ -245,8 +236,7 @@ describe("readBoardInsets", () => {
       clientHeight(720);
       // A 320 px keyboard: the visible part ends at 400.
       vv(400, 0);
-      expect(readBoardInsets(viewport, false)).toEqual({ ...NO_INSETS, top: 52, bottom: 320 });
-      expect(readBoardInsets(viewport, true).bottom).toBe(320);
+      expect(readBoardInsets(viewport)).toEqual({ ...NO_INSETS, top: 52, bottom: 320 });
     });
 
     it("and the top iOS has panned out of view", () => {
@@ -254,14 +244,14 @@ describe("readBoardInsets", () => {
       clientHeight(720);
       // Panned 100 px down to show a field: the board's top 80 px are above the screen.
       vv(300, 100);
-      expect(readBoardInsets(viewport, false)).toEqual({ ...NO_INSETS, top: 80, bottom: 320 });
+      expect(readBoardInsets(viewport)).toEqual({ ...NO_INSETS, top: 80, bottom: 320 });
     });
 
     it("but nothing while pinch-zoomed (the viewport follows the zoom)", () => {
       const viewport = setup();
       clientHeight(720);
       vv(300, 100, 2);
-      expect(readBoardInsets(viewport, false)).toEqual({ ...NO_INSETS, top: 52 });
+      expect(readBoardInsets(viewport)).toEqual({ ...NO_INSETS, top: 52 });
     });
   });
 });

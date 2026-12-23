@@ -356,11 +356,12 @@ describe("on a phone (375 x 812)", () => {
     expect(slot().firstElementChild).toHaveTextContent(/^1 selected · by you$/);
   });
 
-  it("says only the count where the board hides authors", () => {
+  it("says nothing of one note where the board hides authors", () => {
     renderBoard();
     act(() => void setShowAuthors(false));
     act(() => useCanvasStore.getState().setSelection(["sam-note"]));
-    expect(slot().firstElementChild).toHaveTextContent(/^1 selected$/);
+    // Its selection bar says it's selected.
+    expect(screen.queryByTestId("board-status-slot")).toBeNull();
   });
 });
 

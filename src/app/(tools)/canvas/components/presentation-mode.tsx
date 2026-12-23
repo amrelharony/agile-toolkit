@@ -16,10 +16,8 @@
  * through the frames (usePresentationSwipe).
  *
  * The control bar and the speaker notes keep to the board's bottom row
- * box (--board-row-left / -right / -bottom, useBoardBottomRow): on a
- * compact board that stops at Amr's reserve on his side, so Exit is never
- * under him whichever corner he's parked in; elsewhere it's the board's
- * width less 0.5rem, and the bar is centred where it always was.
+ * box (--board-row-left / -right / -bottom, useBoardBottomRow): the
+ * board's width less 0.5rem a side, the bar centred in it.
  */
 
 import { memo, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
@@ -186,8 +184,8 @@ const BAR_BOX =
 
 /**
  * The frame's name and place sit in the bar between Next and Previous
- * where the box is 20rem wide or more. In a narrower one (a phone's row,
- * which stops at Amr's reserve) the buttons alone take up most of it, so
+ * where the box is 20rem wide or more. In a narrower one (a 320 px
+ * phone's, or at a large text size) the buttons take up most of it, so
  * they stand on a line of their own over the bar instead (`chip`), the
  * name cut short before the place is.
  */
@@ -385,7 +383,7 @@ function PresentationModeImpl({
         </>
       )}
 
-      {/* Control bar at the bottom-centre, clear of Amr (BAR_BOX) */}
+      {/* Control bar at the bottom-centre (BAR_BOX) */}
       <div
         ref={barRef}
         className={cn(BAR_BOX, "transition-opacity duration-200", idle && "opacity-0")}

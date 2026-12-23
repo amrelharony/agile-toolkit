@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   Check,
+  Contrast,
   Copy,
   EyeOff,
   Frame,
@@ -12,9 +13,15 @@ import {
   Keyboard,
   Magnet,
   MessageCircle,
+  Mic,
+  Minus,
+  Moon,
   Pencil,
   PlayCircle,
   Plus,
+  Search,
+  Settings,
+  Sparkles,
   Sun,
   Tag,
   Timer,
@@ -24,12 +31,14 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import Link from "@/components/motion/transition-link";
 import { cn } from "@/lib/utils";
+import { openSiteSearch } from "@/lib/layout/site-menu";
+import { setThemePreference, useAppliedTheme } from "@/lib/theme/theme";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { BoardInsight } from "@/lib/analytics/board-insights";
 import { FavoriteButton } from "@/components/tool-frame/favorite-button";
-import { PresentButton } from "@/components/presentation/presentation-mode";
 import { SavedChip } from "@/components/data/saved-chip";
 import { ToolHistoryDrawer } from "@/components/history/tool-history-drawer";
 import { startingFrame } from "../lib/starting-frame";
@@ -44,7 +53,9 @@ import {
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { openDotVoteSheet } from "../hooks/use-dot-vote";
 import { openPrivateWritingSheet } from "../hooks/use-private-writing";
-import { useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
+import { useAiPanel } from "../hooks/use-ai-panel";
+import { useBoardViewApi, useOpenCanvasActions } from "../hooks/use-canvas-shortcuts";
+import type { VoiceInput } from "../hooks/use-voice-input";
 import type { BoardAction, BoardActionId } from "../hooks/use-board-actions";
 import { BOARD_EXPORT_FORMATS, type BoardExportFormat } from "../lib/export-formats";
 import { useBoardTags } from "./tag-filter-row";
@@ -140,29 +151,103 @@ export interface BoardMenuSheetProps {
   insights: readonly BoardInsight[];
   toolId: string;
   toolName: string;
+  /** The board's dictation, for Dictate on a narrow phone. */
+  voice?: VoiceInput;
 }
+
+/** A quick tile: what a phone's board is opened for most, two rows of four. */
+function Tile({
+  icon: Icon,
+  label,
+  name,
+  disabled,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  /** An accessible name, where the label says less. */
+  name?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={name}
+      className="flex min-h-[4.25rem] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl bg-surface-deep px-1 py-2 text-xs text-text hover:bg-accent/10 disabled:opacity-40 disabled:hover:bg-surface-deep"
+    >
+      <Icon className="h-5 w-5 text-accent" aria-hidden="true" />
+      <span className="max-w-full truncate">{label}</span>
+    </button>
+  );
+}
+
+/** Zoom out, the zoom (its tap goes to 100%), Zoom in and Fit, in a row. */
+function ZoomRow({ fit }: { fit: BoardAction }) {
+  const zoom = useCanvasStore((s) => s.camera.zoom);
+  const view = useBoardViewApi();
+  const step =
+    "inline-flex h-11 min-w-11 items-center justify-center rounded-lg px-2 text-text hover:bg-surface-deep disabled:opacity-40";
+  return (
+    <div role="group" aria-label="Zoom" className="flex min-h-11 items-center gap-1 pl-3 text-sm">
+      <Search className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
+      <span className="flex-1 pl-2 text-text">Zoom</span>
+      <button type="button" aria-label="Zoom out" className={step} onClick={view?.zoomOut}>
+        <Minus className="h-4 w-4" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label={`Zoom ${Math.round(zoom * 100)}%, back to 100%`}
+        className={cn(step, "min-w-14 font-mono text-xs")}
+        onClick={view?.resetZoom}
+      >
+        {Math.round(zoom * 100)}%
+      </button>
+      <button type="button" aria-label="Zoom in" className={step} onClick={view?.zoomIn}>
+        <Plus className="h-4 w-4" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        aria-label={fit.label}
+        title={fit.label}
+        disabled={fit.disabled}
+        className={step}
+        onClick={fit.run}
+      >
+        <fit.icon className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+const THEME_NAME = { light: "Light", dark: "Dark", hc: "High contrast" } as const;
 
 /**
  * A compact board's Board menu (the top bar's "..."): everything the page
- * layout spreads over the board's bars, the tag row and
- * the page around the board, in one sheet of 44 px rows.
+ * layout spreads over the board's bars, the tag row and the page around
+ * the board, in one sheet: what's used most as tiles, the rest in 44 px
+ * rows.
  *
- *  - Board: Rename, New, Duplicate, Delete (asks first), Templates, Import, Export,
- *    Share, Activity, a photo or image from the device, the session timer,
- *    the dot vote and private writing (its facilitators': session-timer-
- *    sheet, dot-vote-sheet, private-writing-sheet), and (the owner's alone,
- *    the board session's setting) Show who wrote stickies.
- *  - View: snapping, the grid, Fit, Find, the keyboard shortcuts (with a
- *    mouse or trackpad), Present frames, and
- *    the Frames and Comments panels (frames-panel, comments-panel). No
- *    mini-map: it doesn't show on a compact board, where the dock and the
- *    utility pill have the board's bottom corners.
+ *  - The tiles: AI insights, Templates, a photo or image from the device,
+ *    Share; Find, the Frames and Comments panels (frames-panel,
+ *    comments-panel) and Present.
+ *  - Run a session, for its facilitators: the session timer, the dot vote
+ *    and private writing (session-timer-sheet, dot-vote-sheet, private-
+ *    writing-sheet), and (the owner's alone) Show who wrote stickies.
+ *  - View: the zoom, the light board, the grid, snapping, and the keyboard
+ *    shortcuts (with a mouse or trackpad). No mini-map: it doesn't show on
+ *    a compact board.
  *  - Filter by tag: the tag row's chips.
- *  - Page: Favorite, Present page, Saved, the page's history, and About
- *    (How this works, insights, the next step, related tools).
+ *  - Board: Rename, New, Duplicate, Dictate (where the top bar has no room
+ *    for its mic), Import, Export, Activity, Delete (asks first).
+ *  - Agile Toolkit: search, the theme and the settings, which the site's
+ *    header has on every other page; Favorite, Saved, the page's history,
+ *    and About (How this works, insights, the next step, related tools).
  *
- * A viewer or commenter gets View (without the editing toggles), Find,
- * Export, Present and the Page section.
+ * A viewer or commenter gets the tiles that change nothing, View (without
+ * the editing toggles), Export and the last section.
  */
 export function BoardMenuSheet({
   open,
@@ -175,6 +260,7 @@ export function BoardMenuSheet({
   insights,
   toolId,
   toolName,
+  voice,
 }: BoardMenuSheetProps) {
   const editor = mode === "editor";
   const { board, createBoard, duplicateBoard, renameBoard, deleteBoard } = useBoardManagement();
@@ -199,6 +285,9 @@ export function BoardMenuSheet({
   // A mouse or a trackpad (a narrow window, a tablet's keyboard cover):
   // the board's keys are worth listing, as a finger has none.
   const finePointer = useMediaQuery("(pointer: fine)");
+  const ai = useAiPanel();
+  const theme = useAppliedTheme();
+  const nextTheme = theme === "light" ? "dark" : theme === "dark" ? "hc" : "light";
 
   const frames = objects.filter((o) => o.type === "frame").length;
   const threads = comments.filter((t) => !t.resolved).length;
@@ -243,6 +332,156 @@ export function BoardMenuSheet({
         data-testid="board-menu-sheet"
         bodyClassName="px-2 pb-4"
       >
+        <div role="group" aria-label="Quick actions" className="grid grid-cols-4 gap-2 px-1 pt-3">
+          {editor && <Tile icon={Sparkles} label="AI insights" onClick={then(ai.toggle)} />}
+          {editor && (
+            <Tile
+              icon={actions.templates.icon}
+              label={actions.templates.label}
+              onClick={run("templates")}
+            />
+          )}
+          {editor && (
+            <Tile
+              icon={ImagePlus}
+              label="Photo"
+              name="Photo or image"
+              disabled={!edit}
+              onClick={() => fileRef.current?.click()}
+            />
+          )}
+          {editor && (
+            <Tile
+              icon={actions.share.icon}
+              label={actions.share.label}
+              disabled={actions.share.disabled}
+              onClick={run("share")}
+            />
+          )}
+          <Tile icon={actions.find.icon} label={actions.find.label} onClick={run("find")} />
+          <Tile
+            icon={Frame}
+            label={frames > 0 ? `Frames (${frames})` : "Frames"}
+            onClick={then(() => useBoardChromeStore.getState().openSheet("frames"))}
+          />
+          <Tile
+            icon={MessageCircle}
+            label={threads > 0 ? `Comments (${threads})` : "Comments"}
+            onClick={then(() => useBoardChromeStore.getState().openSheet("commentList"))}
+          />
+          <Tile
+            icon={PlayCircle}
+            label="Present"
+            name="Present frames"
+            disabled={frames === 0}
+            onClick={then(() => setPresentationFrameIndex(startingFrame()))}
+          />
+        </div>
+        {editor && (
+          <ImagePickerInput ref={fileRef} onPicked={onClose} data-testid="board-menu-image-input" />
+        )}
+
+        {(facilitator || (editor && boardOwner)) && (
+          <Section title="Run a session">
+            {facilitator && (
+              <Row
+                icon={Timer}
+                label="Session timer…"
+                onClick={then(() => useBoardChromeStore.getState().openSheet("sessionTimer"))}
+              />
+            )}
+            {facilitator && <Row icon={Vote} label="Dot vote…" onClick={then(openDotVoteSheet)} />}
+            {facilitator && (
+              <Row icon={EyeOff} label="Private writing…" onClick={then(openPrivateWritingSheet)} />
+            )}
+            {boardOwner && (
+              <Row
+                icon={UserRound}
+                label="Show who wrote stickies"
+                pressed={showAuthors}
+                onClick={() => setShowAuthors(!showAuthors)}
+              />
+            )}
+          </Section>
+        )}
+
+        <Section title="View">
+          <ZoomRow fit={actions.fit} />
+          <Row
+            icon={Sun}
+            label="Light board"
+            pressed={lightBoard}
+            onClick={() => setLightBoard(!lightBoard)}
+          />
+          <Row
+            icon={Grid3X3}
+            label="Show grid"
+            pressed={showGrid}
+            onClick={() => setShowGrid(!showGrid)}
+          />
+          {editor && (
+            <>
+              <Row
+                icon={Grid3X3}
+                label="Snap to grid"
+                pressed={snapToGrid}
+                onClick={() => setSnapToGrid(!snapToGrid)}
+              />
+              <Row
+                icon={Magnet}
+                label="Snap to objects"
+                pressed={snapToObjects}
+                onClick={() => setSnapToObjects(!snapToObjects)}
+              />
+            </>
+          )}
+          {finePointer && (
+            <Row
+              icon={Keyboard}
+              label="Keyboard shortcuts"
+              onClick={then(() => useBoardChromeStore.getState().openSheet("shortcuts"))}
+            />
+          )}
+          {!editor && <ExportRows onExport={(f) => then(() => onExport(f))()} />}
+        </Section>
+
+        {tags.length > 0 && (
+          <Section title="Filter by tag">
+            <div className="flex flex-wrap gap-2 px-3" role="group" aria-label="Filter by tag">
+              {tags.map(([t, n]) => {
+                const on = tagFilter.includes(t);
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => toggleTagFilter(t)}
+                    className={cn(
+                      "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-mono",
+                      on
+                        ? "border-accent/50 bg-accent/20 text-accent"
+                        : "border-border bg-surface-deep text-sub hover:text-text"
+                    )}
+                  >
+                    <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t}
+                    <span className="text-sub">{n}</span>
+                  </button>
+                );
+              })}
+              {tagFilter.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setTagFilter([])}
+                  className="inline-flex min-h-11 items-center rounded-full px-3 text-xs text-sub hover:text-text"
+                >
+                  Clear filter
+                </button>
+              )}
+            </div>
+          </Section>
+        )}
+
         {editor && (
           <Section title="Board">
             {renaming && board ? (
@@ -298,26 +537,14 @@ export function BoardMenuSheet({
               disabled={!board}
               onClick={then(duplicateBoard)}
             />
-            <Row
-              icon={Trash2}
-              label="Delete board…"
-              disabled={!board}
-              className="text-danger"
-              onClick={() => setConfirmingDelete(true)}
-            />
-            <Row
-              icon={actions.templates.icon}
-              label={actions.templates.label}
-              onClick={run("templates")}
-            />
+            {voice?.supported && (
+              // The top bar's mic, for a phone too narrow for it there.
+              <div className="xs:hidden">
+                <Row icon={Mic} label="Dictate" onClick={then(voice.start)} />
+              </div>
+            )}
             <Row icon={actions.import.icon} label={actions.import.label} onClick={run("import")} />
             <ExportRows onExport={(f) => then(() => onExport(f))()} />
-            <Row
-              icon={actions.share.icon}
-              label={actions.share.label}
-              disabled={actions.share.disabled}
-              onClick={run("share")}
-            />
             <Row
               icon={actions.activity.icon}
               label={actions.activity.label}
@@ -325,141 +552,29 @@ export function BoardMenuSheet({
               onClick={run("activity")}
             />
             <Row
-              icon={ImagePlus}
-              label="Photo or image"
-              disabled={!edit}
-              onClick={() => fileRef.current?.click()}
+              icon={Trash2}
+              label="Delete board…"
+              disabled={!board}
+              className="text-danger"
+              onClick={() => setConfirmingDelete(true)}
             />
-            <ImagePickerInput
-              ref={fileRef}
-              onPicked={onClose}
-              data-testid="board-menu-image-input"
-            />
-            {facilitator && (
-              <Row
-                icon={Timer}
-                label="Session timer…"
-                onClick={then(() => useBoardChromeStore.getState().openSheet("sessionTimer"))}
-              />
-            )}
-            {facilitator && <Row icon={Vote} label="Dot vote…" onClick={then(openDotVoteSheet)} />}
-            {facilitator && (
-              <Row icon={EyeOff} label="Private writing…" onClick={then(openPrivateWritingSheet)} />
-            )}
-            {boardOwner && (
-              <Row
-                icon={UserRound}
-                label="Show who wrote stickies"
-                pressed={showAuthors}
-                onClick={() => setShowAuthors(!showAuthors)}
-              />
-            )}
           </Section>
         )}
 
-        <Section title="View">
-          {editor && (
-            <>
-              <Row
-                icon={Grid3X3}
-                label="Snap to grid"
-                pressed={snapToGrid}
-                onClick={() => setSnapToGrid(!snapToGrid)}
-              />
-              <Row
-                icon={Magnet}
-                label="Snap to objects"
-                pressed={snapToObjects}
-                onClick={() => setSnapToObjects(!snapToObjects)}
-              />
-            </>
-          )}
+        <Section title="Agile Toolkit">
+          <Row icon={Search} label="Search tools…" onClick={then(openSiteSearch)} />
           <Row
-            icon={Grid3X3}
-            label="Show grid"
-            pressed={showGrid}
-            onClick={() => setShowGrid(!showGrid)}
+            icon={theme === "light" ? Sun : theme === "dark" ? Moon : Contrast}
+            label={`Theme: ${THEME_NAME[theme]}`}
+            name={`Switch to ${THEME_NAME[nextTheme]} theme (currently ${THEME_NAME[theme]})`}
+            onClick={() => setThemePreference(nextTheme)}
           />
-          <Row
-            icon={Sun}
-            label="Light board"
-            pressed={lightBoard}
-            onClick={() => setLightBoard(!lightBoard)}
-          />
-          <Row
-            icon={actions.fit.icon}
-            label={actions.fit.label}
-            disabled={actions.fit.disabled}
-            onClick={run("fit")}
-          />
-          <Row icon={actions.find.icon} label={actions.find.label} onClick={run("find")} />
-          {finePointer && (
-            <Row
-              icon={Keyboard}
-              label="Keyboard shortcuts"
-              onClick={then(() => useBoardChromeStore.getState().openSheet("shortcuts"))}
-            />
-          )}
-          {!editor && <ExportRows onExport={(f) => then(() => onExport(f))()} />}
-          <Row
-            icon={PlayCircle}
-            label="Present frames"
-            disabled={frames === 0}
-            onClick={then(() => setPresentationFrameIndex(startingFrame()))}
-          />
-          <Row
-            icon={Frame}
-            label={frames > 0 ? `Frames (${frames})…` : "Frames…"}
-            onClick={then(() => useBoardChromeStore.getState().openSheet("frames"))}
-          />
-          <Row
-            icon={MessageCircle}
-            label={threads > 0 ? `Comments (${threads})…` : "Comments…"}
-            onClick={then(() => useBoardChromeStore.getState().openSheet("commentList"))}
-          />
-        </Section>
-
-        {tags.length > 0 && (
-          <Section title="Filter by tag">
-            <div className="flex flex-wrap gap-2 px-3" role="group" aria-label="Filter by tag">
-              {tags.map(([t, n]) => {
-                const on = tagFilter.includes(t);
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => toggleTagFilter(t)}
-                    className={cn(
-                      "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-mono",
-                      on
-                        ? "border-accent/50 bg-accent/20 text-accent"
-                        : "border-border bg-surface-deep text-sub hover:text-text"
-                    )}
-                  >
-                    <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-                    {t}
-                    <span className="text-sub">{n}</span>
-                  </button>
-                );
-              })}
-              {tagFilter.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setTagFilter([])}
-                  className="inline-flex min-h-11 items-center rounded-full px-3 text-xs text-sub hover:text-text"
-                >
-                  Clear filter
-                </button>
-              )}
-            </div>
-          </Section>
-        )}
-
-        <Section title="Page">
+          <Link href="/settings/appearance" className={ROW}>
+            <Settings className="h-4 w-4 shrink-0 text-sub" aria-hidden="true" />
+            Settings
+          </Link>
           <div className="flex flex-wrap items-center gap-2 px-3 py-1 [&_button]:min-h-11">
             <FavoriteButton toolId={toolId} toolName={toolName} />
-            <PresentButton />
             <SavedChip />
             <ToolHistoryDrawer toolId={toolId} />
           </div>

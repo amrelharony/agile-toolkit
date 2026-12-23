@@ -65,7 +65,7 @@ describe("EmptyCanvasHint", () => {
     expect(EMPTY_HINT_COMPACT).toContain(
       "compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+var(--board-bottom-note,0px)+0.5rem)]"
     );
-    // No wider than the row, so a one-line row's hint keeps out of Amr's corner.
+    // No wider than the row.
     expect(EMPTY_HINT_COMPACT).toContain("compact-board:!left-[var(--board-row-left,0.5rem)]");
     expect(EMPTY_HINT_COMPACT).toContain("compact-board:!right-[var(--board-row-right,0.5rem)]");
     for (const c of EMPTY_HINT_COMPACT.split(" "))

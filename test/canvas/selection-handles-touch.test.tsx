@@ -1073,7 +1073,7 @@ describe("the targets and the board's chrome", () => {
   function Row() {
     const styleOpen = useBoardChromeStore((s) => s.sheet === "style");
     return (
-      <BoardBottomRow side="right" hidden={styleOpen}>
+      <BoardBottomRow hidden={styleOpen}>
         <BottomRowBar role="editor" />
       </BoardBottomRow>
     );
@@ -1092,6 +1092,8 @@ describe("the targets and the board's chrome", () => {
       </BoardPortalHost>
     );
     select("s");
+    // Something for the status slot to say.
+    act(() => useCanvasStore.setState({ tagFilter: ["risk"] }));
     const viewport = board();
     expect(viewport).toHaveClass("isolate");
     const targets = [...handleEls(), knob()];

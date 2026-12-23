@@ -42,7 +42,7 @@ export const BOARD_Z = {
   tagFilter: "z-10",
   /** The bottom-right bar: View, zoom, Help and Amr. */
   zoomControls: "z-10",
-  /** A compact board's bottom row: the thumb dock and the utility pill. */
+  /** A compact board's bottom row: the thumb dock or the selection bar. */
   bottomRow: "z-10",
   /** A compact board's top bar (board-top-bar), over the rail and its tips. */
   topBar: "z-20",
@@ -159,7 +159,7 @@ export const BOARD_Z = {
   objectMenu: 10000,
   /** The board's long-press menu (Paste, Add sticky here, Fit …). */
   boardMenu: 10000,
-  /** The utility pill's zoom menu and a tablet rail's tool flyouts. */
+  /** A phone's zoom menu and a tablet rail's tool flyouts. */
   chromeMenu: 10000,
   /**
    * The property bar's popovers and its ⋯ menu (colour, text colour, size,

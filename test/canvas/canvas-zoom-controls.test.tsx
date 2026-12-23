@@ -98,7 +98,7 @@ describe("ZoomControls", () => {
   });
 
   it("hides on a compact board, where the bottom row takes over", () => {
-    // Mobile-first Canvas PR 8: the utility pill has Undo, Redo and the
+    // Mobile-first Canvas PR 8: the phone's own bars have Undo, Redo and the
     // zoom menu there, and a commenter's dock has Comment. Important, so a
     // pointer or width variant's display can't bring it back.
     render(<ZoomControls onFit={() => {}} commenter />);

@@ -17,7 +17,6 @@ import type { Workspace } from "@/lib/stores/workspace-types";
 import { ToolPageWrapper } from "@/components/layout/tool-page-wrapper";
 import { Button } from "@/components/ui/button";
 import { useCompactBoard } from "@/hooks/use-compact-board";
-import { useMascotStore } from "@/lib/agent/mascot/store";
 import { generateCanvasPrompts } from "@/lib/ai-prompts/canvas";
 import { boardInsights, boardInsightsCross } from "@/lib/analytics/board-insights";
 import { clusterObjects } from "@/lib/whiteboard/cluster-bridge";
@@ -36,6 +35,9 @@ import { ViewMenu } from "./components/view-menu";
 import { HelpMenu, HelpSheets } from "./components/help-menu";
 import { AskAmr } from "./components/ask-amr";
 import { ZoomControls } from "./components/zoom-controls";
+import { orderedFrames } from "@/lib/whiteboard/frame-order";
+import { firstFrameToRead } from "./lib/frame-to-read";
+import { FramePager } from "./components/frame-pager";
 import { TemplateGallery } from "./components/template-gallery";
 import { ImportModal } from "./components/import-modal";
 import { FindBar } from "./components/find-bar";
@@ -50,7 +52,7 @@ import { PeopleSheet } from "./components/people-sheet";
 import { BoardMenuSheet } from "./components/board-menu-sheet";
 import { BOARD_SIZE_CONTAINER, BoardBottomRow } from "./components/thumb-dock";
 import { BottomRowBar } from "./components/selection-action-bar";
-import { UtilityPill } from "./components/utility-pill";
+import { ZoomChip } from "./components/zoom-chip";
 import { useBoardBottomRow } from "./hooks/use-board-bottom-row";
 import { useBoardChromeStore } from "./hooks/use-board-chrome-store";
 import { useBoardViewApi } from "./hooks/use-canvas-shortcuts";
@@ -93,8 +95,8 @@ export const BOARD_COMPACT_ATTR = "data-board-compact";
  * padding on short (landscape) ones.
  *
  * A compact board has neither rail nor view bar: the card centres between
- * its top bar (8 px in, 44 px tall) and its bottom row (the dock, the pill
- * and the status slot, as the stage publishes their room in
+ * its top bar (8 px in, 44 px tall) and its bottom row (the dock and the
+ * status slot, as the stage publishes their room in
  * --board-chrome-bottom), across the board's width.
  */
 const EMPTY_CARD_ROOM =
@@ -666,19 +668,16 @@ export function CanvasClient() {
     root.setAttribute(BOARD_COMPACT_ATTR, "");
     return () => root.removeAttribute(BOARD_COMPACT_ATTR);
   }, [compact]);
-  // Amr's parked corner: a compact board's bottom row (the thumb dock and
-  // the utility pill) stops short of him on his side (lib/amr-reserve).
-  const amrCorner = useMascotStore((s) => s.corner);
   const bottomRow = useBoardBottomRow(canvasViewportRef, {
     compact,
     active: !presenting && !!activeBoardId,
-    corner: amrCorner,
-    mounted: true,
   });
   const sheet = useBoardChromeStore((s) => s.sheet);
   // While an object's text is edited, the board's edit bar has the bottom
   // row's place (edit-accessory-bar).
   const editingText = useCanvasStore((s) => s.editingObjectId !== null);
+  // A tool that does something where it's put (not Select or Pan) is on.
+  const toolArmed = useCanvasStore((s) => s.tool !== "select" && s.tool !== "hand");
   const closeSheet = useBoardChromeStore((s) => s.closeSheet);
   const boardView = useBoardViewApi();
 
@@ -713,10 +712,8 @@ export function CanvasClient() {
         <div
           ref={canvasViewportRef}
           // BOARD_VH gives the height 100vh where 100dvh is unknown, so the
-          // board can't collapse there. --board-amr-reserve: the room a
-          // compact board's bottom row keeps for Amr on his side, and the
-          // row's box (--board-row-*), from useBoardBottomRow; none
-          // elsewhere. His corner is data-amr-corner. A compact board's
+          // board can't collapse there. --board-row-*: a compact board's
+          // bottom row's box, from useBoardBottomRow. A compact board's
           // stage is the `board` size container (BOARD_SIZE_CONTAINER) its
           // dock and edit bar follow.
           className={cn(
@@ -732,7 +729,6 @@ export function CanvasClient() {
               ...bottomRow.vars,
             } as CSSProperties
           }
-          data-amr-corner={amrCorner}
         >
           {activeBoardId ? (
             <WhiteboardCanvas
@@ -790,21 +786,20 @@ export function CanvasClient() {
           )}
           {/* A compact board's bottom row, in place of the tool rail and
             the zoom bars: the thumb dock, or the selection bar while an
-            editor has something selected (none for a viewer), and the
-            utility pill. The selection's Style peek takes its place, and
-            the edit bar while an object's text is edited. */}
+            editor has something selected (none for a viewer). The
+            selection's Style peek takes its place, and the edit bar while
+            an object's text is edited. The zoom shows over it as it
+            changes. */}
           {compact && !presenting && activeBoardId && (
-            <BoardBottomRow
-              side={bottomRow.side}
-              column={bottomRow.column}
-              hidden={sheet === "style" || editingText}
-            >
-              <BottomRowBar role={mode} />
-              <UtilityPill
-                boardId={activeBoardId}
-                className={bottomRow.side === "left" ? "mr-auto" : "ml-auto"}
-              />
+            <BoardBottomRow column={bottomRow.column} hidden={sheet === "style" || editingText}>
+              <BottomRowBar role={mode} amr />
             </BoardBottomRow>
+          )}
+          {compact && !presenting && activeBoardId && !editingText && (
+            <>
+              <FramePager objects={objects} viewportSize={viewportSize} />
+              <ZoomChip objects={objects} viewportSize={viewportSize} />
+            </>
           )}
           {panels.find && !presenting && (
             <FindBar
@@ -824,10 +819,9 @@ export function CanvasClient() {
             the user can still see "I can also just press N". Hidden in
             read-only and commenter modes since those viewers can't
             create objects anyway.
-            Only its two buttons take touches: the rest of the card lets a
-            tap through to the board, so an armed tool (Sticky, say) still
-            places its object under the card's middle. */}
-          {!readOnly && !presenting && activeBoardId && objects.length === 0 && (
+            It leaves while a tool is armed: the next press places
+            something, wherever on the board it lands. */}
+          {!readOnly && !presenting && activeBoardId && objects.length === 0 && !toolArmed && (
             <div
               className={cn(
                 "absolute inset-0 flex items-center justify-center pointer-events-none",
@@ -892,8 +886,19 @@ export function CanvasClient() {
               boardId={activeBoardId}
               onClose={() => closePanel("templates")}
               // Into the board's safe rect (lib/board-safe-rect), at 100% at
-              // most: a small saved template isn't blown up past it.
-              onApplied={(rect) => boardView?.fitRect(rect, 0.1, 1)}
+              // most: a small saved template isn't blown up past it. A phone
+              // opens a retro on its first column, large enough to write
+              // in, with the pager to the rest (FramePager).
+              onApplied={(rect) => {
+                const all = useWorkspaceStore.getState().whiteboardObjects ?? [];
+                const first = compact
+                  ? firstFrameToRead(
+                      orderedFrames(all.filter((o) => o.boardId === activeBoardId)),
+                      rect
+                    )
+                  : null;
+                boardView?.fitRect(first ?? rect, first ? 0.05 : 0.1, 1);
+              }}
             />
           )}
           {panels.import && activeBoardId && (
@@ -940,6 +945,7 @@ export function CanvasClient() {
               insights={insights}
               toolId="canvas"
               toolName="Canvas"
+              voice={voice}
             />
           )}
         </div>

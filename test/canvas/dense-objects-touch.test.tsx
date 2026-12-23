@@ -172,7 +172,7 @@ afterEach(() => {
 function Row() {
   const editing = useCanvasStore((s) => s.editingObjectId !== null);
   return (
-    <BoardBottomRow side="right" hidden={editing}>
+    <BoardBottomRow hidden={editing}>
       <BottomRowBar role="editor" />
     </BoardBottomRow>
   );

@@ -49,7 +49,9 @@ import {
 import { BOARD_SIZE_CONTAINER, BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
-import { UtilityPill } from "@/app/(tools)/canvas/components/utility-pill";
+import { UndoRedo } from "@/app/(tools)/canvas/components/undo-redo";
+import { FramePager } from "@/app/(tools)/canvas/components/frame-pager";
+import { ZoomChip } from "@/app/(tools)/canvas/components/zoom-chip";
 import { useBoardBottomRow } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { isRealtimeAvailable } from "@/lib/realtime/supabase-client";
@@ -66,9 +68,9 @@ const REALTIME_ALERT_ROOM =
   "[--board-bottom-note:calc(max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))+1.875rem)] max-sm:[--board-bottom-note:calc(max(1rem,calc(env(safe-area-inset-bottom)+0.5rem))+2.875rem)]";
 
 /**
- * The alert on a compact board: over its bottom row (the thumb dock, the
- * utility pill and the status slot, whose room the board's box publishes
- * as --board-chrome-bottom), not under it.
+ * The alert on a compact board: over its bottom row (the thumb dock and
+ * the status slot, whose room the board's box publishes as
+ * --board-chrome-bottom), not under it.
  */
 const REALTIME_ALERT_COMPACT =
   "compact-board:!bottom-[calc(var(--board-chrome-bottom,0px)+0.5rem)]";
@@ -77,16 +79,13 @@ const REALTIME_ALERT_COMPACT =
  * The compact bottom row's box on this page, the screen's safe areas
  * counted once. The page is fixed to the whole screen, so the board's box
  * runs under the home indicator and, held sideways, the notch; /canvas's
- * stage stops short of them (its fill height, the page's side padding).
- * Amr isn't on this route, so the row has no side of his to keep; on a
- * landscape board the dock's column takes the left (use-board-bottom-row's
- * dockColumnRoomVar, unset otherwise).
+ * stage stops short of them (its fill height, the page's side padding). On
+ * a landscape board the dock's column takes the left (use-board-bottom-row's
+ * DOCK_COLUMN_VAR, unset otherwise).
  */
 const GUEST_ROW_BOX = {
-  "--board-row-left":
-    "calc(0.5rem + env(safe-area-inset-left, 0px) + var(--board-dock-col-left, 0px))",
-  "--board-row-right":
-    "calc(0.5rem + env(safe-area-inset-right, 0px) + var(--board-dock-col-right, 0px))",
+  "--board-row-left": "calc(0.5rem + env(safe-area-inset-left, 0px) + var(--board-dock-col, 0px))",
+  "--board-row-right": "calc(0.5rem + env(safe-area-inset-right, 0px))",
   "--board-row-bottom": "calc(0.5rem + env(safe-area-inset-bottom, 0px))",
 } as CSSProperties;
 
@@ -118,8 +117,8 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
   // The board's chrome isn't rendered while presenting, as on /canvas:
   // the presentation is a lightbox inside the board, under it.
   const presenting = useCanvasStore((s) => s.presentationFrameIndex !== null);
-  // A compact board's bottom row, as on /canvas: Amr isn't on this bare
-  // route, so it runs the board's full width. The board's box mounts once
+  // A compact board's bottom row, as on /canvas (Amr isn't on this bare
+  // route, nor in its dock). The board's box mounts once
   // the session is ready, so it's held in state for the row's measures.
   const compact = useCompactBoard();
   const [boardBox, setBoardBox] = useState<HTMLDivElement | null>(null);
@@ -130,8 +129,6 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
   const bottomRow = useBoardBottomRow(boardBoxRef, {
     compact,
     active: !presenting,
-    corner: "bottomRight",
-    mounted: false,
   });
   // No app header here: the board's sheets, which stop under the header
   // elsewhere (--header-h), start at the top.
@@ -250,6 +247,7 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
             </div>
           </div>
           <div className="flex items-center gap-1.5 text-xs text-sub">
+            {compact && !presenting && <UndoRedo boardId={boardId} className="-my-2" />}
             <Users className="w-3 h-3" aria-hidden="true" />
             {realtimeOn ? "Live" : "Local-only"}
           </div>
@@ -290,20 +288,21 @@ export function GuestCanvasClient({ boardId, role, profile, ownerId }: Props) {
             </div>
           )}
           {/* A compact board's thumb dock (the selection bar while a guest
-            editor has something selected) and utility pill, in place of
+            editor has something selected) and its zoom, in place of
             the rail and the zoom bars (hidden there by CSS). The
             selection's Style peek takes the row's place, and the edit bar
             while an object's text is edited. */}
           {compact && !presenting && (
             <div className={`pointer-events-none absolute inset-0 ${BOARD_Z.guestChrome}`}>
-              <BoardBottomRow
-                side={bottomRow.side}
-                column={bottomRow.column}
-                hidden={styleOpen || editingText}
-              >
+              <BoardBottomRow column={bottomRow.column} hidden={styleOpen || editingText}>
                 <BottomRowBar role={role} />
-                <UtilityPill boardId={boardId} className="ml-auto" />
               </BoardBottomRow>
+              {!editingText && (
+                <>
+                  <FramePager objects={objects} viewportSize={viewportSize} />
+                  <ZoomChip objects={objects} viewportSize={viewportSize} />
+                </>
+              )}
             </div>
           )}
           {/* The touch floor, as /canvas's stage has it: an object's editor

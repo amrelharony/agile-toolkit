@@ -91,8 +91,6 @@ import {
 import { BOARD_Z } from "@/app/(tools)/canvas/lib/layers";
 import { BOARD_FILL_H, BOARD_VH } from "@/app/(tools)/canvas/hooks/use-board-fill-screen";
 import { COMPACT_BOARD_MEDIA } from "@/lib/layout/breakpoints";
-import { useMascotStore } from "@/lib/agent/mascot/store";
-import { amrReserve } from "@/app/(tools)/canvas/lib/amr-reserve";
 import { DOCK_ROW_HIDDEN_ATTR } from "@/app/(tools)/canvas/hooks/use-board-bottom-row";
 
 const realScrollTo = window.scrollTo;
@@ -756,51 +754,29 @@ describe("CanvasClient on a compact board", () => {
     document.documentElement.removeAttribute(BOARD_COMPACT_ATTR);
   });
 
-  it("keeps room for Amr at his corner", async () => {
-    render(<CanvasClient />);
-    const stage = await findStage();
-    // The room the bottom row keeps for him (lib/amr-reserve).
-    const corner = useMascotStore.getState().corner;
-    expect(stage.style.getPropertyValue("--board-amr-reserve")).toBe(
-      amrReserve({
-        width: window.innerWidth,
-        height: window.innerHeight,
-        compact: true,
-        corner,
-        mounted: true,
-      }).css
-    );
-  });
-
-  it("has the thumb dock and the utility pill in place of the rail and zoom bars", async () => {
+  it("has the thumb dock along its bottom edge in place of the rail and zoom bars", async () => {
     render(<CanvasClient />);
     const stage = await findStage();
     const dock = within(stage).getByRole("toolbar", { name: "Board tools" });
-    // (Its Undo and Redo come with the board's edit API, which the stubbed
-    // board doesn't register: test/canvas/utility-pill.test.tsx has those.)
-    const pill = within(stage).getByTestId("utility-pill");
-    // One row, along the board's bottom edge, stopping at Amr's reserve.
-    const row = dock.parentElement!;
-    expect(row).toBe(pill.parentElement);
-    expect(row).toHaveAttribute("data-board-dock-row");
+    const row = dock.closest<HTMLElement>("[data-board-dock-row]")!;
     expect(row.style.right).toBe("var(--board-row-right, 0.5rem)");
     expect(row.style.left).toBe("var(--board-row-left, 0.5rem)");
-    // Amr parks bottom-right by default: the row's right end is his reserve.
-    expect(stage.style.getPropertyValue("--board-row-right")).toBe("var(--board-amr-reserve)");
+    // The board's full width: Amr is in the dock, not standing beside it.
+    expect(stage.style.getPropertyValue("--board-row-right")).toBe("0.5rem");
     expect(stage.style.getPropertyValue("--board-row-left")).toBe("0.5rem");
     expect(stage.style.getPropertyValue("--board-row-bottom")).toBe("0.5rem");
-    for (const bar of [dock, pill]) expect(bar).toHaveAttribute("data-board-chrome", "bottom");
+    expect(dock).toHaveAttribute("data-board-chrome", "bottom");
+    expect(dock.querySelector('[data-dock-slot="amr"]')).not.toBeNull();
   });
 
-  it("gives a viewer the pill's zoom alone, and no dock", async () => {
+  it("gives a viewer no dock, and nothing over the board until it's of use", async () => {
     window.history.replaceState(null, "", "/canvas?view=readonly");
     try {
       render(<CanvasClient />);
       const stage = await findStage();
       expect(within(stage).queryByRole("toolbar", { name: "Board tools" })).toBeNull();
-      const pill = within(stage).getByRole("toolbar", { name: "Zoom" });
-      expect(within(pill).queryByRole("button", { name: "Undo" })).toBeNull();
-      expect(within(pill).getByRole("button", { name: /^Zoom, \d+%$/ })).toBeInTheDocument();
+      expect(within(stage).queryByRole("button", { name: "Undo" })).toBeNull();
+      expect(within(stage).queryByTestId("zoom-chip")).toBeNull();
     } finally {
       window.history.replaceState(null, "", "/");
     }
@@ -812,17 +788,10 @@ describe("CanvasClient on a compact board", () => {
       render(<CanvasClient />);
       await findStage();
       expect(screen.queryByTestId("thumb-dock")).toBeNull();
-      expect(screen.queryByTestId("utility-pill")).toBeNull();
+      expect(screen.queryByTestId("frame-pager")).toBeNull();
     } finally {
       act(() => useCanvasStore.setState({ presentationFrameIndex: null }));
     }
-  });
-
-  it("says which corner Amr stands in", async () => {
-    render(<CanvasClient />);
-    const stage = await findStage();
-    const corner = useMascotStore.getState().corner;
-    expect(stage).toHaveAttribute("data-amr-corner", corner);
   });
 
   it("has the app's sidebar step aside only while it is compact", async () => {
@@ -848,11 +817,11 @@ describe("CanvasClient on a compact board", () => {
     expect(css).toMatch(/\nhtml\[data-board-compact\] \{\s*scroll-padding: 0;\s*\}/);
   });
 
-  it("takes the sidebar's rail away while it is the page, on wider screens only", () => {
-    // Below md the sidebar is the header's drawer, left as it was.
+  it("takes the sidebar's rail away while it is the page, but for the drawer its menu opens", () => {
+    // Below md the sidebar is that drawer already, left as it was.
     const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
     expect(css).toMatch(
-      /@media \(min-width: 768px\) \{\s*html\[data-board-compact\] \[data-chrome="sidebar"\] \{\s*display: none !important;/
+      /@media \(min-width: 768px\) \{\s*html\[data-board-compact\] \[data-chrome="sidebar"\]:not\(\[data-drawer-open\]\) \{\s*display: none !important;/
     );
     expect(BOARD_COMPACT_ATTR).toBe("data-board-compact");
   });
@@ -863,8 +832,9 @@ describe("CanvasClient on a compact board", () => {
     // would cover its Done, B, I and Style.
     render(<CanvasClient />);
     const stage = await findStage();
-    const row = within(stage).getByRole("toolbar", { name: "Board tools" }).parentElement!;
-    expect(row).toHaveAttribute("data-board-dock-row");
+    const row = within(stage)
+      .getByRole("toolbar", { name: "Board tools" })
+      .closest("[data-board-dock-row]")!;
     expect(row).toHaveClass("flex");
     try {
       act(() => useCanvasStore.setState({ editingObjectId: "s-edit" }));
@@ -899,9 +869,7 @@ describe("CanvasClient on a compact board", () => {
         useCanvasStore.setState({ selection: ["s-stage"], tool: "select" });
       });
       const bar = within(stage).getByRole("toolbar", { name: "Selection" });
-      const row = bar.parentElement!;
-      expect(row).toHaveAttribute("data-board-dock-row");
-      expect(row).toContainElement(within(stage).getByTestId("utility-pill"));
+      const row = bar.closest("[data-board-dock-row]")!;
       expect(within(stage).queryByRole("toolbar", { name: "Board tools" })).toBeNull();
       fireEvent.click(within(bar).getByRole("button", { name: "Style" }));
       expect(row).toHaveClass("hidden");

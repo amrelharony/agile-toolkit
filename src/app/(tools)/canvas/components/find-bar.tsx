@@ -31,7 +31,6 @@ import { searchObjects, type SearchHit } from "@/lib/whiteboard/search";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { Camera } from "@/lib/geometry/bbox";
-import { useMascotStore } from "@/lib/agent/mascot/store";
 import { useCompactBoard } from "@/hooks/use-compact-board";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { useBoardViewApi } from "../hooks/use-canvas-shortcuts";
@@ -113,8 +112,7 @@ export function topChromeBottom(stage: HTMLElement, self: Element | null): numbe
 
 /**
  * findBarPlace for the bar in `barRef`, kept current as a sheet opens or
- * closes (the board's one sheet), moves (a landscape phone's side sheet
- * goes to the side away from Amr) or changes size, and as the stage does.
+ * closes (the board's one sheet) or changes size, and as the stage does.
  * With it, the bar's top: under the stage's top chrome (null until that
  * is measured, when its classes place it under the toolbar).
  */
@@ -123,7 +121,6 @@ function useFindBarPlace(barRef: RefObject<HTMLElement | null>): {
   top: number | null;
 } {
   const sheet = useBoardChromeStore((s) => s.sheet);
-  const amrCorner = useMascotStore((s) => s.corner);
   const [place, setPlace] = useState<FindBarPlace>(FIND_BAR_HOME);
   const [top, setTop] = useState<number | null>(null);
   // Before paint, so the bar doesn't show under a sheet for a frame.
@@ -173,7 +170,7 @@ function useFindBarPlace(barRef: RefObject<HTMLElement | null>): {
         el.removeEventListener("transitionend", settle);
       }
     };
-  }, [barRef, sheet, amrCorner]);
+  }, [barRef, sheet]);
   return { place, top };
 }
 

@@ -38,8 +38,8 @@ interface ZoomControlsProps {
  *   [View] | [-] 100% [+] [Fit] | [Help] [Amr]
  *
  * The guest board, with no page around it, has the zoom alone. A compact
- * board has none of it: its bottom row (thumb-dock) has the utility pill
- * (Undo, Redo, the zoom menu) and a commenter's Comment toggle.
+ * board has none of it: Undo and Redo are in its top bar, the zoom comes
+ * up as it changes (zoom-chip), and its dock has a commenter's Comment.
  */
 export function ZoomControls({
   onFit,

@@ -11,10 +11,10 @@ import {
 
 /**
  * A compact board's thumb dock (mobile-first Canvas PR 8): Select, Sticky,
- * Text, Pen and Tools along the board's bottom edge, in a thumb's reach,
- * stopping short of Amr. Which slots fit follows the room beside him and
- * the text size (lib/thumb-dock-layout, mirrored by the dock's container
- * queries); the rest are in Tools. A roving toolbar, as the rail is: the
+ * Text, Pen, the last tool picked, Tools and Amr along the board's bottom
+ * edge, its full width, in a thumb's reach. Which slots fit follows the
+ * board's width and the text size (lib/thumb-dock-layout, mirrored by the
+ * dock's container queries); the rest are in Tools. A roving toolbar, as the rail is: the
  * arrows move along it, and each slot is a Tab stop of its own.
  */
 
@@ -35,7 +35,6 @@ import {
   DOCK_SLOT_H_REM,
   DOCK_SLOTS,
   dockColumnSlotsFor,
-  dockPlacement,
   dockSlotsFor,
   dockWidthRem,
 } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
@@ -43,15 +42,9 @@ import { useBoardBottomRow } from "@/app/(tools)/canvas/hooks/use-board-bottom-r
 import { useBoardChromeStore } from "@/app/(tools)/canvas/hooks/use-board-chrome-store";
 import { PEN_DEFAULTS, useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { PEN_KIT_GRID, PEN_WIDTHS, TILE_GRID } from "@/app/(tools)/canvas/components/tools-sheet";
-import type { AmrCorner } from "@/components/agent/mascot/amr-geometry";
 
-const phone = (width: number, height: number, corner: AmrCorner = "bottomRight") => ({
-  width,
-  height,
-  compact: true,
-  corner,
-  mounted: true,
-});
+/** The dock's room on a board `width` px wide: 0.5rem in from either edge. */
+const slotsAt = (width: number, rem = 16) => dockSlotsFor(width - rem, rem);
 
 beforeEach(() => {
   useCanvasStore.setState({
@@ -72,47 +65,25 @@ afterEach(() => {
 
 describe("which slots fit", () => {
   it("sizes the dock in rem: 44 px slots, a hairline gap, its padding and border", () => {
+    expect(dockWidthRem(6)).toBe(17.75);
     expect(dockWidthRem(5)).toBe(14.875);
     expect(dockWidthRem(4)).toBe(12);
-    expect(dockWidthRem(3)).toBe(9.125);
-    // Text goes first, then Pen, then Sticky; Select and Tools always stay.
-    expect(DOCK_DROP_ORDER).toEqual(["text", "freehand", "sticky"]);
-    expect(DOCK_SHOW_FROM).toEqual({ text: 14.875, freehand: 12, sticky: 9.125 });
-    expect(dockSlotsFor(0, 16)).toEqual(["select", "tools"]);
+    // The last picked goes first, then Text, then Pen, then Sticky; Select,
+    // Tools and Amr always stay.
+    expect(DOCK_DROP_ORDER).toEqual(["recent", "text", "freehand", "sticky"]);
+    expect(DOCK_SHOW_FROM).toEqual({ recent: 21.375, text: 17.75, freehand: 14.875, sticky: 12 });
+    expect(dockSlotsFor(0, 16)).toEqual(["select", "tools", "amr"]);
   });
 
-  it("drops Text into Tools at 360 px, beside Amr", () => {
-    // 360 - 8 (the board's edge) - 120 (Amr's reserve) = 232 px = 14.5rem.
-    const at = dockPlacement(360, 16, phone(360, 640));
-    expect(at).toMatchObject({ lifted: false, beside: true, containerPx: 232 });
-    expect(at.slots).toEqual(["select", "sticky", "freehand", "tools"]);
+  it("has all seven from 360 px, and all but the last picked at 320", () => {
+    for (const w of [360, 375, 390, 430]) expect(slotsAt(w)).toEqual(DOCK_SLOTS);
+    expect(slotsAt(320)).toEqual(["select", "sticky", "text", "freehand", "tools", "amr"]);
   });
 
-  it("has all five at 375 and 390 px", () => {
-    for (const [w, h] of [
-      [375, 667],
-      [390, 844],
-    ]) {
-      const at = dockPlacement(w, 16, phone(w, h));
-      expect(at.lifted).toBe(false);
-      expect(at.slots).toEqual(DOCK_SLOTS);
-    }
-  });
-
-  it("goes up over Amr's spot at 200% text, the full width, with three slots", () => {
-    // The plate widens to 216 px: beside him is 146 px = 4.6rem, too few.
-    for (const w of [360, 375, 390]) {
-      const at = dockPlacement(w, 32, phone(w, 800));
-      expect(at.lifted).toBe(true);
-      expect(at.containerPx).toBe(w - 32);
-      expect(at.slots).toEqual(["select", "sticky", "tools"]);
-    }
-  });
-
-  it("keeps all five beside him on a landscape phone (812 x 375)", () => {
-    const at = dockPlacement(812, 16, phone(812, 375));
-    expect(at).toMatchObject({ lifted: false, beside: true, containerPx: 812 - 8 - 144 });
-    expect(at.slots).toEqual(DOCK_SLOTS);
+  it("keeps what fits at 200% text", () => {
+    expect(slotsAt(320, 32)).toEqual(["select", "tools", "amr"]);
+    expect(slotsAt(390, 32)).toEqual(["select", "tools", "amr"]);
+    expect(slotsAt(430, 32)).toEqual(["select", "sticky", "tools", "amr"]);
   });
 
   it("shows the same slots by container query, from the same widths", () => {
@@ -123,76 +94,50 @@ describe("which slots fit", () => {
   });
 });
 
-describe("the bottom row at each corner", () => {
-  const realW = window.innerWidth;
-  const realH = window.innerHeight;
-  function rowVars(corner: AmrCorner, w: number, h: number) {
-    window.innerWidth = w;
-    window.innerHeight = h;
+describe("the bottom row", () => {
+  function rowOn(w: number, h: number) {
     const stage = document.createElement("div");
     Object.defineProperty(stage, "clientWidth", { value: w });
+    Object.defineProperty(stage, "clientHeight", { value: h });
     document.body.appendChild(stage);
     const { result, unmount } = renderHook(() =>
-      useBoardBottomRow({ current: stage }, { compact: true, active: false, corner, mounted: true })
+      useBoardBottomRow({ current: stage }, { compact: true, active: false })
     );
     const out = result.current;
     unmount();
     stage.remove();
     return out;
   }
-  afterEach(() => {
-    window.innerWidth = realW;
-    window.innerHeight = realH;
-  });
 
-  it("stops at Amr's reserve on his side, and mirrors for bottom-left", () => {
-    const right = rowVars("bottomRight", 390, 844);
-    expect(right.side).toBe("right");
-    expect(right.vars).toMatchObject({
-      "--board-row-left": "0.5rem",
-      "--board-row-right": "var(--board-amr-reserve)",
-      "--board-row-bottom": "0.5rem",
+  it("takes the board's full width, and is a column down its left on its side", () => {
+    expect(rowOn(390, 780)).toEqual({
+      column: false,
+      vars: {
+        "--board-row-left": "0.5rem",
+        "--board-row-right": "0.5rem",
+        "--board-row-bottom": "0.5rem",
+      },
     });
-    const left = rowVars("bottomLeft", 390, 844);
-    expect(left.side).toBe("left");
-    expect(left.vars).toMatchObject({
-      "--board-row-left": "var(--board-amr-reserve)",
+    // What stands on the row keeps clear of the column.
+    const side = rowOn(844, 390);
+    expect(side.column).toBe(true);
+    expect(side.vars).toMatchObject({
+      "--board-row-left": "calc(0.5rem + var(--board-dock-col, 0px))",
       "--board-row-right": "0.5rem",
     });
   });
 
-  it("takes the full width with Amr at the top of a phone held upright", () => {
-    for (const corner of ["topLeft", "topRight"] as const) {
-      const row = rowVars(corner, 390, 844);
-      expect(row.side).toBeNull();
-      expect(row.vars).toMatchObject({
-        "--board-amr-reserve": "0px",
-        "--board-row-left": "0.5rem",
-        "--board-row-right": "0.5rem",
-      });
-    }
-    // A landscape phone is short: his top spot reaches the row's height.
-    expect(rowVars("topRight", 812, 375).side).toBe("right");
-  });
-
-  it("lays the dock first and the pill at Amr's end, mirrored on the left", () => {
-    const { rerender } = render(
-      <BoardBottomRow side="right">
+  it("lays the dock out in it, the board between its slots still the finger's", () => {
+    render(
+      <BoardBottomRow>
         <span>dock</span>
       </BoardBottomRow>
     );
-    const row = screen.getByText("dock").parentElement!;
-    expect(row).toHaveAttribute("data-board-dock-row");
-    expect(row).toHaveClass("@container", "flex", "flex-wrap-reverse", "pointer-events-none");
-    expect(row).not.toHaveClass("flex-row-reverse");
+    const row = screen.getByText("dock").closest<HTMLElement>("[data-board-dock-row]")!;
+    expect(row).toHaveClass("@container", "pointer-events-none");
     expect(row.style.left).toBe("var(--board-row-left, 0.5rem)");
+    expect(row.style.right).toBe("var(--board-row-right, 0.5rem)");
     expect(row.style.bottom).toBe("var(--board-row-bottom, 0.5rem)");
-    rerender(
-      <BoardBottomRow side="left">
-        <span>dock</span>
-      </BoardBottomRow>
-    );
-    expect(row).toHaveClass("flex-row-reverse");
   });
 });
 
@@ -210,15 +155,20 @@ describe("ThumbDock", () => {
       "Sticky",
       "Text",
       "Pen",
+      // The last tool picked from Tools: a shape to begin with.
+      "Shape: Rectangle",
       "Tools",
     ]);
     for (const b of buttons) {
       // 44 px wide (what lib/thumb-dock-layout counts), its name shown
       // under its icon: a first-time user can read what each one is, and
       // touch shows no tooltip.
-      expect(b).toHaveClass("w-11", "h-12", "shrink-0", "flex-col");
+      expect(b).toHaveClass("h-12", "shrink-0", "flex-col");
+      // The last picked's is wider, for names such as Comment.
+      const recent = b.getAttribute("data-dock-slot") === "recent";
+      expect(b).toHaveClass(recent ? "w-14" : "w-11");
       const name = b.querySelector("span")!;
-      expect(name).toHaveTextContent(b.getAttribute("aria-label")!);
+      if (!recent) expect(name).toHaveTextContent(b.getAttribute("aria-label")!);
       expect(name).toHaveAttribute("aria-hidden", "true");
       expect(name).toHaveClass("text-xs");
       // On a short board (a landscape phone's, by the stage's own height
@@ -233,14 +183,15 @@ describe("ThumbDock", () => {
     expect(slot("Tools")).toHaveAttribute("aria-haspopup", "dialog");
     expect(slot("Tools")).toHaveAttribute("aria-expanded", "false");
     // Droppable slots show by container query.
-    expect(slot("Text")).toHaveClass("hidden", "@[14.875rem]:flex");
-    expect(slot("Pen")).toHaveClass("hidden", "@[12rem]:flex");
-    expect(slot("Sticky")).toHaveClass("hidden", "@[9.125rem]:flex");
+    expect(slot("Text")).toHaveClass("hidden", "@[17.75rem]:flex");
+    expect(slot("Pen")).toHaveClass("hidden", "@[14.875rem]:flex");
+    expect(slot("Sticky")).toHaveClass("hidden", "@[12rem]:flex");
+    expect(slot("Shape: Rectangle")).toHaveClass("hidden", "@[21.375rem]:flex");
     expect(slot("Select")).toHaveClass("flex");
   });
 
   it("keeps each slot a Tab stop of its own, in the dock's order", () => {
-    render(<ThumbDock />);
+    render(<ThumbDock amr />);
     const buttons = within(dock()).getAllByRole("button");
     // No roving tabindex (as on the rail): Tab goes slot by slot.
     for (const b of buttons) expect(b.tabIndex).toBe(0);
@@ -341,9 +292,9 @@ describe("ThumbDock", () => {
     expect(useCanvasStore.getState().tool).toBe("laser");
     expect(peek).toHaveTextContent("Two fingers move the board");
     expect(slot(/^Pen tools/)).toHaveAccessibleName("Pen tools (Laser on)");
-    // The dock keeps its five slots: nothing new by Amr's corner, and
+    // The dock keeps its slots: nothing new in it, and
     // Tools doesn't light up for a tool the Pen's slot shows.
-    expect(within(dock()).getAllByRole("button")).toHaveLength(5);
+    expect(within(dock()).getAllByRole("button")).toHaveLength(6);
     expect(slot(/^Tools/)).toHaveAccessibleName("Tools");
     // Its tap closes the peek, and the Laser stays on.
     fireEvent.click(slot(/^Pen tools/));
@@ -454,9 +405,7 @@ describe("ThumbDock", () => {
 
   it("opens the Pen's colour and width from Tools, for when the dock has no Pen", () => {
     // At 200% text (a 32 px root) on a phone, the row is too narrow for Pen.
-    for (const w of [360, 375, 390]) {
-      expect(dockPlacement(w, 32, phone(w, 667)).slots).not.toContain("freehand");
-    }
+    for (const w of [360, 375, 390]) expect(slotsAt(w, 32)).not.toContain("freehand");
     render(<ThumbDock />);
     fireEvent.click(slot("Tools"));
     const way = within(screen.getByTestId("tools-sheet")).getByRole("button", {

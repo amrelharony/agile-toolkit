@@ -379,10 +379,9 @@ export const EMPTY_HINT_TOUCH_PLACE =
 
 /**
  * On a compact board, with no rail or zoom bars: centred over its bottom
- * row (the dock, the utility pill and the status slot, whose room the
- * stage publishes as --board-chrome-bottom), no wider than the row (its
- * box, --board-row-left / -right), so it keeps out of Amr's corner when
- * the row is one low line; and above a page's note there
+ * row (the dock and the status slot, whose room the stage publishes as
+ * --board-chrome-bottom), no wider than the row (its box,
+ * --board-row-left / -right); and above a page's note there
  * (BOARD_BOTTOM_NOTE_VAR). Important: the touch and width placements above
  * set the same properties.
  */

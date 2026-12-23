@@ -90,7 +90,7 @@ export function useHandleSubset({
   const [safe, setSafe] = useState<Rect | null>(null);
   useIsomorphicLayoutEffect(() => {
     if (!reads) return;
-    const read = () => setSafe(readBoardSafeRect(viewportRef.current, { w, h }, true));
+    const read = () => setSafe(readBoardSafeRect(viewportRef.current, { w, h }));
     read();
     return afterBoardChromeSettles(read);
   }, [reads, w, h, sheet, selectionKey, viewportRef]);

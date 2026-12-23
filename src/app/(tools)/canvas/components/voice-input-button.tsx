@@ -33,7 +33,6 @@ import { useVoiceInputState, type VoiceInput } from "../hooks/use-voice-input";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { measureChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
-import { SAFE_RECT_AMR } from "../lib/board-safe-rect";
 import { BoardSurface } from "./board-portal-host";
 import { SESSION_TIMER_PILL_ATTR } from "./session-timer-pill";
 
@@ -101,7 +100,7 @@ export function voiceSpotInStage(
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** What a board's top stands under: its open panel, the Find bar, and Amr. */
-const SPOT_AVOID = `[data-sheet-placement="panel"], [data-find-bar], ${SAFE_RECT_AMR}`;
+const SPOT_AVOID = `[data-sheet-placement="panel"], [data-find-bar], [data-mascot-hit]`;
 
 /**
  * The pill's spot in the stage while `on` (voiceSpotInStage), as inline

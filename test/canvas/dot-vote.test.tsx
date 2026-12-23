@@ -810,7 +810,7 @@ describe("on the board", () => {
           <WhiteboardCanvas boardId={BOARD} />
         )}
         {opts.bottomRow && (
-          <BoardBottomRow side="right">
+          <BoardBottomRow>
             <BottomRowBar
               role={
                 me === "owner" || me === "eve" ? "editor" : me === "cora" ? "commenter" : "viewer"
