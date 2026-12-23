@@ -358,9 +358,10 @@ Both pages chart one shared sprint with the same model, `lib/sprints/burn`.
 
 - `tool.burndown.status` / `tool.burnup.status` `{sprintId?, today?, source?}`: the page's numbers for a sprint. `sprintId` defaults to the active sprint, else the newest. They return:
   - `source` and what each source holds;
-  - `remaining`, `done`, `scopeNow`, `scopeAdded`, `scopeRemoved`;
+  - `committed` (0: no commitment recorded), `remaining`, `done`, `scopeNow`, `scopeAdded`, `scopeRemoved`;
   - `idealRemaining`, `gap` and `gapLabel`;
-  - `projectedFinishDay` / `projectedMeetDay` (calendar days, possibly past the end);
+  - `projectedFinishDay` / `projectedMeetDay` (one calendar day in each page's words, possibly past the end; two only when a log's points left and done don't add up to its scope), with `willFinishOnTime` / `willMeetOnTime`. The pace is the points done, and any cut from the plan; points added since day 0 are more work, not a slower pace;
+  - `noProjection` `{why, days}` when a running sprint has no such day: `early`, `unstarted`, `stalled` or `stale` (nothing logged for `days` working days: three or more, or fewer once the day the pace led to has passed or while it is too early for a pace). Say that; it is not a miss;
   - `cantTell` (open stories without points);
   - `caveats`, the `verdict` (burndown) and `scopeVerdict` (burnup);
   - `days[]`, one entry per calendar day with `working`/`off`.

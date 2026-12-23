@@ -9,7 +9,7 @@
 
 import type { BurnSeries, BurnStatus } from "@/lib/sprints/burn";
 import { fmt } from "@/lib/sprints/hub-view";
-import { noProjectionWords } from "@/lib/sprints/metrics";
+import { endedWords, noProjectionWords } from "@/lib/sprints/metrics";
 import { dayDate } from "@/lib/sprints/series";
 import type { Sprint } from "@/lib/stores/workspace-types";
 
@@ -66,13 +66,15 @@ export function projectionTile(
   burn: BurnSeries,
   day: number | null,
   onTime: boolean | null,
-  { cantTell, noProjection }: Pick<BurnStatus, "cantTell" | "noProjection">,
+  { cantTell, noProjection, settled }: Pick<BurnStatus, "cantTell" | "noProjection" | "settled">,
   noTrend: string
 ): BurnTile {
+  if (settled && !cantTell && day === null && burn.remaining !== null && burn.remaining > 0) {
+    return { id, label, ...endedWords(burn.remaining), tone: "default" };
+  }
   if (noProjection && burn.lastDay !== null && burn.lastDay >= 1) {
-    const { value, hint } = noProjectionWords(noProjection);
-    const stalled = noProjection.why === "stalled";
-    return { id, label, value, hint, tone: stalled ? "warning" : "default", empty: !stalled };
+    const { value, hint, warn } = noProjectionWords(noProjection);
+    return { id, label, value, hint, tone: warn ? "warning" : "default", empty: !warn };
   }
   if (cantTell) {
     return { id, label, value: "Can't tell yet", hint: CANT_TELL, tone: "default", empty: true };

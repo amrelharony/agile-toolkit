@@ -14,12 +14,11 @@ import { burndownMarkdown } from "@/app/(tools)/burndown/markdown";
 import { burnupMarkdown } from "@/app/(tools)/burnup/markdown";
 
 /**
- * Burndown and Burnup project different days for the same sprint once its
- * scope has moved, by design: Burndown carries on the pace of the points
- * left, scope changes included; Burnup carries on the pace of the points done
- * until it meets today's scope, held fixed. Neither said so (audit V3 T014, T015, J06). Each chart now
- * names its forecast and its scope assumption under its tiles and in its
- * Markdown, and says the other's day can differ when the scope moved.
+ * Burndown and Burnup named different days for the same sprint once its
+ * scope had moved, and first neither said so, then each did (audit V3 T014,
+ * T015, J06). They carry on one pace now, so they name one day. Each chart
+ * says under its tiles and in its Markdown how it is worked out and what it
+ * takes the scope to do.
  */
 
 vi.mock("@/components/layout/tool-page-wrapper", () => ({
@@ -93,32 +92,91 @@ function steadyRead() {
 }
 
 describe("forecastNote", () => {
-  it("Burndown: the pace of the points left to 0, with the scope's moves so far in it", () => {
+  it("Burndown: down to 0, with the points added since day 0 as more work", () => {
     const { burn, status } = exampleRead();
     expect(forecastNote(burn, status, "finish")).toBe(
-      "the pace of the points left on each working day so far (a straight line fitted to them), " +
-        "carried on from what is left now down to 0. Any scope added or removed is part of that " +
-        "pace, so it assumes the scope keeps moving as it has so far. Burnup holds the current " +
-        "scope of 38 points fixed instead, so its day can differ."
+      "the pace of the points done on each working day so far (a straight line fitted to them), " +
+        "carried on from what is left now down to 0. It assumes no more scope is added or " +
+        "removed. Points added since day 0 are more work, not a slower pace."
     );
   });
 
-  it("Burnup: the pace of the points done until it meets today's scope, held as it is", () => {
+  it("Burnup: the same pace up to today's scope, so both name the same day", () => {
     const { burn, status } = exampleRead();
     expect(forecastNote(burn, status, "meet")).toBe(
       "the pace of the points done on each working day so far (a straight line fitted to them), " +
         "carried on from what is done now until it meets the current scope of 38 points. It " +
-        "assumes no more scope is added or removed. Burndown counts the scope's moves so far in " +
-        "its pace instead, so its day can differ."
+        "assumes no more scope is added or removed. Points added since day 0 are more work, not " +
+        "a slower pace."
     );
+    expect([burn.scopeAdded, burn.scopeRemoved]).toEqual([8, 5]);
+    expect(status.projectedFinishDay).toBe(12);
+    expect(status.projectedMeetDay).toBe(12);
   });
 
-  it("leaves out the other chart when the scope hasn't moved: both then name the same day", () => {
+  it("says nothing about added or cut points when the scope hasn't moved", () => {
     const { burn, status } = steadyRead();
     expect(burn.scopeAdded + burn.scopeRemoved).toBe(0);
     expect(status.projectedFinishDay).toBe(status.projectedMeetDay);
-    expect(forecastNote(burn, status, "finish")).not.toMatch(/Burnup/);
-    expect(forecastNote(burn, status, "meet")).not.toMatch(/Burndown/);
+    for (const kind of ["finish", "meet"] as const) {
+      expect(forecastNote(burn, status, kind)).toMatch(/no more scope is added or removed\.$/);
+    }
+  });
+
+  it("says that points cut from the plan count in the pace", () => {
+    const days = [40, 40, 34, 34].map((scope, day) => ({ day, scope, completed: 4 * (day + 1) }));
+    const burn = burnSeries({
+      sprint: STEADY,
+      series: { id: "s1", days },
+      stories: [],
+      calendar: DEFAULT_CALENDAR,
+      today: "2026-10-08",
+    });
+    const status = burnStatus(burn, STEADY);
+    expect(status.projectedFinishDay).toBe(status.projectedMeetDay);
+    for (const kind of ["finish", "meet"] as const) {
+      expect(forecastNote(burn, status, kind)).toMatch(
+        /\. It assumes no more scope is added\. Points cut from the plan count in the pace, like points done\.$/
+      );
+    }
+  });
+
+  it("says why the other chart names another day: numbers typed on both that don't add up", () => {
+    // 26 of 32 left on Burndown, and 5 done on Burnup.
+    const left = [32, 28, 25, 26];
+    const done = [0, 5, 5, 5];
+    const read = (typed: { remaining?: number; completed?: number; scope?: number }[]) => {
+      const sprint = { ...STEADY, pointsPlanned: 32 };
+      const burn = burnSeries({
+        sprint,
+        series: { id: "s1", days: typed.map((t, day) => ({ day, ...t })) },
+        stories: [],
+        calendar: DEFAULT_CALENDAR,
+        today: "2026-10-08",
+      });
+      return { burn, status: burnStatus(burn, sprint) };
+    };
+    const { burn, status } = read(
+      left.map((remaining, i) => ({ remaining, completed: done[i], scope: 32 }))
+    );
+    const [down, up] = [status.projectedFinishDay, status.projectedMeetDay];
+    expect(down).not.toBe(up);
+    expect(forecastNote(burn, status, "finish")).toMatch(
+      new RegExp(
+        ` Burnup says day ${up}: the points left and done in the log don't add up to its scope\\.$`
+      )
+    );
+    expect(forecastNote(burn, status, "meet")).toMatch(
+      new RegExp(` Burndown says day ${down}: the points left and done in the log don't add up`)
+    );
+    // The same days typed on one page only.
+    for (const one of [
+      read(left.map((remaining) => ({ remaining }))),
+      read(done.map((completed) => ({ completed, scope: 32 }))),
+    ]) {
+      expect(forecastNote(one.burn, one.status, "finish")).toMatch(/added or removed\.$/);
+      expect(one.status.projectedFinishDay).toBe(one.status.projectedMeetDay);
+    }
   });
 
   it("names the day of the typed log's last reading when it isn't today", () => {
@@ -156,14 +214,14 @@ describe("the Markdown exports", () => {
   it("Burndown names its forecast under the projected finish", () => {
     const md = burndownMarkdown(exampleRead(), new Date(2026, 11, 15));
     expect(md).toMatch(
-      /\*\*Projected finish:\*\* .*\n\*\*How the finish is projected:\*\* the pace of the points left/
+      /\*\*Projected finish:\*\* Day 12 .*\n\*\*How the finish is projected:\*\* the pace of the points done/
     );
   });
 
   it("Burnup names its forecast under the projected done day", () => {
     const md = burnupMarkdown(exampleRead(), new Date(2026, 11, 15));
     expect(md).toMatch(
-      /\*\*Projected done:\*\* .*\n\*\*How the done day is projected:\*\* the pace of the points done/
+      /\*\*Projected done:\*\* Day 12 .*\n\*\*How the done day is projected:\*\* the pace of the points done/
     );
   });
 });
@@ -179,6 +237,9 @@ describe("the pages", () => {
     return () => vi.useRealTimers();
   });
 
+  /** The tile with this label: its value and hint. */
+  const tile = (label: string) => screen.getByText(label).closest("[data-tile]") as HTMLElement;
+
   it("Burndown says how its finish is projected, under the tiles", () => {
     window.history.replaceState(null, "", "/burndown");
     render(
@@ -188,8 +249,9 @@ describe("the pages", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(screen.getByText(/^How the finish is projected:/)).toHaveTextContent(
-      /points left on each working day so far .*carried on from what is left now down to 0/
+      /points done on each working day so far .*carried on from what is left now down to 0/
     );
+    expect(tile("Projected finish")).toHaveTextContent("Day 12");
   });
 
   it("Burnup says how its done day is projected, under the tiles", () => {
@@ -203,5 +265,6 @@ describe("the pages", () => {
     expect(screen.getByText(/^How the done day is projected:/)).toHaveTextContent(
       /meets the current scope of 38 points/
     );
+    expect(tile("Projected done")).toHaveTextContent("Day 12");
   });
 });

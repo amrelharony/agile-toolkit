@@ -274,28 +274,25 @@ describe("the typed log", () => {
     expect(container.textContent).not.toMatch(/0 ?%/);
   });
 
-  it("gives the projected tile a neutral tone and a reason when there is no trend", () => {
+  it.each([
+    // The first day's five, and none since.
+    [
+      "nothing more is finished",
+      [5, 5, 5, 5, 5, 5],
+      "Stalled",
+      "Nothing finished for 4 working days",
+    ],
+    ["nothing is finished at all", [0, 0, 0, 0, 0, 0], "Nothing finished yet", "5 working days in"],
+  ])("says so on the projected tile when %s", (_when, completed, value, hint) => {
     useWorkspaceStore.setState({
       stories: [],
-      sprintSeries: [
-        {
-          id: "s1",
-          days: [
-            { day: 0, completed: 5 },
-            { day: 1, completed: 5 },
-            { day: 2, completed: 5 },
-            { day: 3, completed: 5 },
-            { day: 4, completed: 5 },
-            { day: 5, completed: 5 },
-          ],
-        },
-      ],
+      sprintSeries: [{ id: "s1", days: completed.map((c, day) => ({ day, completed: c })) }],
     });
     const { container } = renderBurnup();
     const meet = tile(container, "meet");
-    expect(meet).toHaveTextContent("No trend yet");
-    expect(meet).toHaveTextContent("The points done aren't climbing");
-    expect(meet.innerHTML).not.toMatch(/destructive|danger|warning/);
+    expect(meet).toHaveTextContent(value);
+    expect(meet).toHaveTextContent(hint);
+    expect(meet.innerHTML).toMatch(/warning/);
   });
 
   it("refuses a bad number and notes a falling running total", () => {
@@ -344,11 +341,13 @@ describe("Advanced analysis", () => {
       .getByText("Advanced analysis: forecast and pace")
       .closest("details") as HTMLDetailsElement;
     expect(details.open).toBe(false);
-    // Six working days sampled (0–4 and 7): a forecast, and the pace of each half.
+    // Five working days over (0–4; today, day 7, isn't): a forecast, not yet the pace of each half.
     expect(
       within(details).getByRole("figure", { name: "Forecast of the points done" })
     ).toBeInTheDocument();
-    expect(within(details).getByText(/^[\d.]+ points? a day were done over/)).toBeInTheDocument();
+    expect(
+      within(details).getByText("Wait for 1 more working day to see how the pace is changing.")
+    ).toBeInTheDocument();
     // Points done only ever rise: a trend test on them says nothing.
     expect(within(details).queryByText(/Mann-Kendall/)).toBeNull();
   });

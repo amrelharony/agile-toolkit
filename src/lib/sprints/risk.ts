@@ -4,8 +4,8 @@
  * give the same answer with the same reasons:
  *
  *   - the pace: the burn's projected finish lands after the last day, the
- *     points left sit well above the ideal line, or nothing is done yet
- *     well into the sprint (lib/sprints/burn `burnStatus`);
+ *     points left sit well above the ideal line, nothing is done yet well
+ *     into the sprint, or nothing lately (lib/sprints/burn `burnStatus`);
  *   - the scope grew a lot since day 0;
  *   - stories blocked on the board;
  *   - open impediments that are severe, escalated or overdue;
@@ -100,7 +100,7 @@ export interface SprintRiskFacts {
     | "unpointedOpen"
   >;
   status: Pick<BurnStatus, "gap" | "projectedFinishDay" | "willFinishOnTime" | "cantTell"> &
-    Partial<Pick<BurnStatus, "noProjection" | "closeCall">>;
+    Partial<Pick<BurnStatus, "noProjection" | "closeCall" | "headedLate">>;
   /** Open stories in the sprint flagged as blocked. */
   blockedStories: number;
   impediments: ImpedimentCounts;
@@ -169,6 +169,8 @@ function reasonsFor(f: SprintRiskFacts): RiskReason[] {
   const length = burn.lengthDays;
   const into = length > 0 ? day / length : 0;
   const left = burn.remaining;
+  /** How far the points left sit above the ideal line, as a share of the scope. */
+  const behind = burn.scopeNow > 0 ? (status.gap ?? 0) / burn.scopeNow : 0;
 
   // The pace: one reason at most, the strongest the numbers give.
   if (burn.source === "none" || burn.done === null || left === null) {
@@ -202,28 +204,49 @@ function reasonsFor(f: SprintRiskFacts): RiskReason[] {
         tryThis:
           "Agree with the Product Owner what to drop or split, so the part that meets the goal lands.",
       });
-    } else if (burn.done === 0 && into >= STALL_WATCH_SHARE) {
+    } else if (status.noProjection?.why === "stale") {
+      const missed = plural(status.noProjection.days, "working day");
+      // A sprint that was late doesn't get better by going unlogged.
+      const late = status.headedLate || behind >= BEHIND_RISK_SHARE;
+      out.push({
+        id: "no-data",
+        level: late ? "at_risk" : "watch",
+        text: `Nothing has been logged for ${missed}, ${
+          late ? "and the sprint was running late before that" : "so the pace can't be read"
+        }.`,
+        tryThis: "Log the points left today, or point the stories and let the sprint board count.",
+      });
+    } else if (
+      burn.done === 0 &&
+      into >= STALL_WATCH_SHARE &&
+      // A log with more left than its scope reads 0 done; its pace knows better.
+      status.projectedFinishDay === null &&
+      status.noProjection?.why !== "stalled"
+    ) {
       out.push({
         id: "no-progress",
-        level: into >= STALL_RISK_SHARE ? "at_risk" : "watch",
+        // Never below what the gap alone says: "at risk" on day 3 with
+        // nothing done became "worth watching" on day 4.
+        level: into >= STALL_RISK_SHARE || behind >= BEHIND_RISK_SHARE ? "at_risk" : "watch",
         text: `Nothing is done yet on day ${day} of ${length}.`,
         tryThis: "Swarm on the top story together to get one thing to Done.",
       });
     } else if (status.noProjection?.why === "stalled") {
       out.push({
         id: "no-progress",
-        level: into >= STALL_RISK_SHARE ? "at_risk" : "watch",
+        // Work that stopped is no better a sign than the slow work it was a
+        // day ago: before the middle of the sprint it is at risk too, unless
+        // the pace it had, idle days and all, still gets there.
+        level: into >= STALL_RISK_SHARE || status.headedLate ? "at_risk" : "watch",
         text: `Nothing has been finished for ${plural(status.noProjection.days, "working day")}, with ${pointsText(left)} still to do.`,
         tryThis: "Ask what the open stories are waiting for, and swarm on the one closest to Done.",
       });
     } else {
-      const scope = burn.scopeNow > 0 ? burn.scopeNow : 0;
-      const gap = status.gap;
-      if (gap !== null && gap > 0 && scope > 0 && gap / scope >= BEHIND_WATCH_SHARE) {
+      if (behind >= BEHIND_WATCH_SHARE) {
         out.push({
           id: "behind",
-          level: gap / scope >= BEHIND_RISK_SHARE ? "at_risk" : "watch",
-          text: `The points left are ${pointsText(gap)} above the ideal line on day ${day}.`,
+          level: behind >= BEHIND_RISK_SHARE ? "at_risk" : "watch",
+          text: `The points left are ${pointsText(status.gap ?? 0)} above the ideal line on day ${day}.`,
           tryThis: "Finish the stories already started before pulling in new ones.",
         });
       }

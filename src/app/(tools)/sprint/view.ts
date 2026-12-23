@@ -25,6 +25,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import {
   completionPct,
+  endedWords,
   noProjectionWords,
   sprintStatus,
   type SprintStatus,
@@ -747,6 +748,58 @@ export function validateDayLog(
 const FROM_BOARD = "From the sprint board";
 
 /**
+ * "Projected finish", for the board and the typed log, from the burn status
+ * that Burndown and the goal check read. The hub's own reading of the log
+ * isn't told what day it is: it named day 4 on day 9, from a log that
+ * stopped on day 3, and a finish for a sprint that was over.
+ */
+function finishTile(sprint: Sprint, burndown: CockpitBurndown): Tile {
+  const { burn, burnStatus: status, unpointedOpen: n } = burndown;
+  const tile = { id: "finish", label: "Projected finish" } as const;
+  const board = burn.source === "stories";
+  const left = burndown.remaining.remaining ?? 0;
+  if (left <= 0) {
+    return n > 0
+      ? { ...tile, value: "Can't tell yet", hint: noPointsLine(n), tone: "default", empty: true }
+      : {
+          ...tile,
+          value: "Finished",
+          hint: board ? "Every pointed story is done" : `All done by day ${burn.lastDay}`,
+          tone: "success",
+        };
+  }
+  const readings = burndown.rows.filter((r) => typeof r.actual === "number").length;
+  if (readings === 0) {
+    const value = hasSyntheticDates(sprint) ? "No dates set" : "Not started yet";
+    return { ...tile, value, tone: "default", empty: true };
+  }
+  const finish = status.projectedFinishDay;
+  if (finish === null) {
+    const why = readings >= 2 ? status.noProjection : null;
+    const words = status.settled
+      ? { ...endedWords(left), warn: false }
+      : why && noProjectionWords(why);
+    const another = board
+      ? "Move a story to Done tomorrow to see a trend"
+      : "Log another day to see a trend";
+    return {
+      ...tile,
+      value: words?.value ?? "No trend yet",
+      hint: words?.hint ?? (readings < 2 ? another : "The points left aren't going down"),
+      tone: words?.warn ? "warning" : "default",
+      empty: !status.settled && !words?.warn,
+    };
+  }
+  const from = n > 0 ? "pointed stories" : board ? "board" : "daily log";
+  return {
+    ...tile,
+    value: `Day ${Math.ceil(finish)}`,
+    hint: `Trend of the ${from} · last day is day ${burndown.length}`,
+    tone: finish > burndown.length ? "warning" : n > 0 ? "default" : "success",
+  };
+}
+
+/**
  * The hub tiles that the board answers, read off the stories. While open
  * stories have no points the board's "left" is only a floor: the tiles say
  * so and never show a success tone, and with every pointed story done the
@@ -764,14 +817,6 @@ function boardTiles(
   const open = p.count - p.doneCount;
   const n = burndown.unpointedOpen;
   const unpointed = n > 0 ? ` · ${plural(n, "story", "stories")} without points` : "";
-  const unknown = (id: "gap" | "finish", label: string): Tile => ({
-    id,
-    label,
-    value: "Can't tell yet",
-    hint: noPointsLine(n),
-    tone: "default",
-    empty: true,
-  });
   const tiles: Partial<Record<TileId, Tile>> = {
     scope: {
       id: "scope",
@@ -819,7 +864,14 @@ function boardTiles(
     const g = status.gap;
     tiles.gap =
       n > 0 && p.remaining <= 0
-        ? unknown("gap", "Pace vs ideal")
+        ? {
+            id: "gap",
+            label: "Pace vs ideal",
+            value: "Can't tell yet",
+            hint: noPointsLine(n),
+            tone: "default",
+            empty: true,
+          }
         : {
             id: "gap",
             label: "Pace vs ideal",
@@ -837,54 +889,7 @@ function boardTiles(
     };
   }
 
-  const trend = burndown.rows.filter((r) => typeof r.actual === "number");
-  if (p.remaining <= 0) {
-    tiles.finish =
-      n > 0
-        ? unknown("finish", "Projected finish")
-        : {
-            id: "finish",
-            label: "Projected finish",
-            value: "Finished",
-            hint: "Every pointed story is done",
-            tone: "success",
-          };
-  } else if (trend.length === 0) {
-    tiles.finish = {
-      id: "finish",
-      label: "Projected finish",
-      value: dated ? "Not started yet" : "No dates set",
-      tone: "default",
-      empty: true,
-    };
-  } else {
-    const finish = status.projectedFinishDay;
-    const why = trend.length >= 2 ? status.noProjection : null;
-    const words = why && noProjectionWords(why);
-    tiles.finish =
-      finish === null
-        ? {
-            id: "finish",
-            label: "Projected finish",
-            value: words?.value ?? "No trend yet",
-            hint:
-              words?.hint ??
-              (trend.length < 2
-                ? "Move a story to Done tomorrow to see a trend"
-                : "The points left aren't going down"),
-            tone: why?.why === "stalled" ? "warning" : "default",
-            empty: why?.why !== "stalled",
-          }
-        : {
-            id: "finish",
-            label: "Projected finish",
-            value: `Day ${Math.ceil(finish)}`,
-            hint: `Trend of the ${n > 0 ? "pointed stories" : "board"} · last day is day ${
-              burndown.length
-            }`,
-            tone: finish > burndown.length ? "warning" : n > 0 ? "default" : "success",
-          };
-  }
+  tiles.finish = finishTile(sprint, burndown);
   return tiles;
 }
 
@@ -916,7 +921,9 @@ export function cockpitTiles(
   const overrides: Partial<Record<TileId, Tile>> =
     data.burndown.source === "stories"
       ? boardTiles(sprint, data.progress, data.burndown, today)
-      : {};
+      : data.burndown.source === "log"
+        ? { finish: finishTile(sprint, data.burndown) }
+        : {};
   if (sprint.status === "completed" && typeof sprint.pointsCompleted === "number") {
     overrides.done = {
       id: "done",

@@ -266,16 +266,16 @@ describe("sprintStatus with a working calendar", () => {
   const series: SprintSeries = {
     id: "s1",
     days: [
-      { day: 0, remaining: 45 },
+      { day: 0, remaining: 41 },
       { day: 5, remaining: 25 }, // Saturday: Mon–Fri done
-      { day: 7, remaining: 25 }, // Monday morning
+      { day: 7, remaining: 21 }, // the end of Monday
     ],
   };
 
   it("measures the gap against the working-day ideal", () => {
     const status = sprintStatus(sprint, series, { calendar: DEFAULT_CALENDAR });
     expect(status.idealRemaining).toBe(20);
-    expect(status.gap).toBe(5);
+    expect(status.gap).toBe(1);
     expect(status.onTrack).toBe(false);
     // Calendar days: the ideal on day 7 is 45 × 4/11.
     expect(sprintStatus(sprint, series).idealRemaining).toBe(16.4);
@@ -283,8 +283,8 @@ describe("sprintStatus with a working calendar", () => {
 
   it("projects the finish on working days and maps it back to a calendar day", () => {
     const status = sprintStatus(sprint, series, { calendar: DEFAULT_CALENDAR });
-    // 20 points in the 5 working days behind us is 4 a day; the 25 left on
-    // Monday morning take 6.25 more, so Tuesday 20 Oct, calendar day 15
+    // 24 points in the 6 working days behind us is 4 a day; the 21 left at
+    // the end of Monday take 5.25 more, so Tuesday 20 Oct, calendar day 15
     // (past the end, day 11). The days nobody logged don't slow the pace.
     expect(status.projectedFinishDay).toBe(15);
     expect(status.willFinishOnTime).toBe(false);

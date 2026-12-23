@@ -1,7 +1,15 @@
 import type { Sprint } from "@/lib/stores/workspace-types";
 import { churnLine, forecastNote, type BurnSeries, type BurnStatus } from "@/lib/sprints/burn";
 import { fmt } from "@/lib/sprints/hub-view";
-import { dayAndDate, mdCell, mdDate, mdIsoDate, noDay, sourceLine } from "../burndown/markdown";
+import {
+  dayAndDate,
+  mdCell,
+  mdDate,
+  mdIsoDate,
+  noDay,
+  sourceLine,
+  sprintLine,
+} from "../burndown/markdown";
 
 const OFF = { weekend: "Weekend", holiday: "Holiday" } as const;
 
@@ -24,9 +32,7 @@ export function burnupMarkdown(
   const lines = [
     title,
     "",
-    `**Sprint:** ${mdCell(sprint.name)}: ${fmt(burn.committed)} points committed over ${
-      burn.lengthDays
-    } days (${burn.workingDays} working days), starting ${mdIsoDate(sprint.startDate)}`,
+    sprintLine(sprint, burn),
     `**Source:** ${sourceLine(burn.source)}`,
     "",
     status.scopeVerdict,
@@ -53,7 +59,7 @@ export function burnupMarkdown(
             }`
     }`
   );
-  // Which forecast that is, and what it assumes about the scope (Burndown's differs).
+  // How that day is worked out, and what it assumes about the scope.
   const how = forecastNote(burn, status, "meet");
   if (how) lines.push(`**How the done day is projected:** ${how}`);
 

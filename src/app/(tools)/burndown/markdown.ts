@@ -2,7 +2,7 @@ import type { Sprint } from "@/lib/stores/workspace-types";
 import type { BurnSeries, BurnStatus } from "@/lib/sprints/burn";
 import { churnLine, forecastNote } from "@/lib/sprints/burn";
 import { fmt } from "@/lib/sprints/hub-view";
-import { noProjectionWords } from "@/lib/sprints/metrics";
+import { endedWords, noProjectionWords } from "@/lib/sprints/metrics";
 import { dayDate, hasSyntheticDates } from "@/lib/sprints/series";
 
 /** The burndown's shapes from before the burn model, kept for the AI prompts and the daily log. */
@@ -58,10 +58,26 @@ export function dayAndDate(sprint: Pick<Sprint, "startDate" | "endDate">, day: n
   return date ? `Day ${d} (${mdIsoDate(date)})` : `Day ${d}`;
 }
 
+/**
+ * The export's first line: the sprint, its commitment and its days. A plan of
+ * 0 points is none: an imported sprint has no record of what was promised.
+ */
+export function sprintLine(sprint: Sprint, burn: BurnSeries): string {
+  const days = `${burn.lengthDays} days (${burn.workingDays} working days)`;
+  const plan =
+    burn.committed > 0
+      ? `${fmt(burn.committed)} points committed over ${days}`
+      : `no commitment recorded, ${days}`;
+  return `**Sprint:** ${mdCell(sprint.name)}: ${plan}, starting ${mdIsoDate(sprint.startDate)}`;
+}
+
 /** What the export says in place of a projected day, with the page's reason. */
 export function noDay(burn: BurnSeries, status: BurnStatus): string {
-  if (!status.noProjection) return "No trend yet";
-  const { value, hint } = noProjectionWords(status.noProjection);
+  const ended = status.settled && burn.remaining !== null && burn.remaining > 0;
+  if (!ended && !status.noProjection) return "No trend yet";
+  const { value, hint } = status.noProjection
+    ? noProjectionWords(status.noProjection)
+    : endedWords(burn.remaining ?? 0);
   return `${value} (${hint.charAt(0).toLowerCase()}${hint.slice(1)})`;
 }
 
@@ -83,9 +99,7 @@ export function burndownMarkdown(
   const lines = [
     title,
     "",
-    `**Sprint:** ${mdCell(sprint.name)}: ${fmt(burn.committed)} points committed over ${
-      burn.lengthDays
-    } days (${burn.workingDays} working days), starting ${mdIsoDate(sprint.startDate)}`,
+    sprintLine(sprint, burn),
     `**Source:** ${sourceLine(burn.source)}`,
     "",
     status.verdict,
@@ -111,7 +125,7 @@ export function burndownMarkdown(
               }`
       }`
     );
-    // Which forecast that is, and what it assumes about the scope (Burnup's differs).
+    // How that day is worked out, and what it assumes about the scope.
     const how = forecastNote(burn, status, "finish");
     if (how) lines.push(`**How the finish is projected:** ${how}`);
   }
