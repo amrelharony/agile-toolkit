@@ -28,13 +28,7 @@ import {
   type Velocity,
 } from "@/lib/sprints/metrics";
 import { velocityPerPersonDay, type VelocityPerPersonDay } from "@/lib/sprints/capacity";
-import {
-  endDateFor,
-  hasSyntheticDates,
-  sprintLengthDays,
-  sprintsNewestFirst,
-  todayIso,
-} from "@/lib/sprints/series";
+import { hasSyntheticDates, todayIso } from "@/lib/sprints/series";
 
 export interface VelocityRow {
   id: string;
@@ -189,23 +183,8 @@ export function shouldOfferClose(
   return end < today;
 }
 
-/**
- * Suggested dates for the next sprint: the day after the latest dated
- * sprint ends, with its length; today and the team's cadence length when no
- * sprint has real dates.
- */
-export function nextSprintDates(
-  sprints: readonly Sprint[],
-  cadenceLengthDays: number,
-  today: string = todayIso()
-): { start: string; lengthDays: number } {
-  const latest = sprintsNewestFirst(sprints).find(
-    (s) => s.status !== "cancelled" && !hasSyntheticDates(s)
-  );
-  if (!latest) return { start: today, lengthDays: cadenceLengthDays };
-  const start = endDateFor(latest.endDate.slice(0, 10), 1);
-  return { start: start || today, lengthDays: sprintLengthDays(latest) };
-}
+// With the forecast it is made for, in lib/sprints/next-sprint.
+export { nextSprintDates } from "@/lib/sprints/next-sprint";
 
 const STATUS_LABEL: Record<Sprint["status"], string> = {
   planned: "Planned",

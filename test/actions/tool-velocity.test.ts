@@ -21,6 +21,8 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
   return {
     ...actual,
     serverListEntities: vi.fn(async (_u: string, kind: string) => rows.get(kind) ?? []),
+    // The team's cadence (its working week), for the next sprint's length.
+    serverGetEntity: vi.fn(async (_u: string, kind: string) => rows.get(kind)?.[0] ?? null),
   };
 });
 

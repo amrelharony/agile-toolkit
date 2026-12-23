@@ -17,7 +17,7 @@
  * (every finished sprint), `rollingAverage` (last 3), `trend` (Mann-Kendall),
  * `predictability` (a CV-based CONSISTENCY score, not the page's say/do),
  * `commitmentReliability` (% that met or beat the commitment, pass/fail) and
- * `forecastNext` (lib/analytics/next-value). Callers may pass an explicit `velocities` array to
+ * `forecastNext`, the page's own forecast (lib/sprints/next-sprint). Callers may pass an explicit `velocities` array to
  * compute ad-hoc (a what-if) without reading the workspace; it carries no
  * commitment or capacity, so those come back null.
  */
@@ -25,8 +25,7 @@
 import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { serverListEntities } from "../server-store";
-import { nextValue } from "@/lib/analytics/next-value";
+import { serverGetEntity, serverListEntities } from "../server-store";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import {
   DEFAULT_PREDICTABILITY_WINDOW,
@@ -36,12 +35,21 @@ import {
   velocity,
   type SayDoGrade,
 } from "@/lib/sprints/metrics";
+import { normalizeCadence, type CeremonyCadence } from "@/lib/sprints/cadence";
 import { velocityPerPersonDay, type PerPersonDay } from "@/lib/sprints/capacity";
-import type { CapacityPlan, Sprint } from "@/lib/stores/workspace-types";
+import { nextSprint, nextSprintDates } from "@/lib/sprints/next-sprint";
+import { endDateFor } from "@/lib/sprints/series";
+import {
+  CEREMONY_CADENCE_ID,
+  type CapacityPlan,
+  type CeremonyCadenceDoc,
+  type Sprint,
+} from "@/lib/stores/workspace-types";
 
 const KIND_SPRINT = "workspace:sprint";
 /** MUST match registerCollection("capacityPlan", …) in workspace-store.ts. */
 const KIND_CAPACITY = "workspace:capacityPlan";
+const KIND_CADENCE = "workspace:ceremonyCadence";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -75,7 +83,26 @@ function reliabilityOf(velocities: number[], committed: number[] | null): number
   return considered > 0 ? Math.round((met / considered) * 100) : 0;
 }
 
-function computeMetrics(velocities: number[], committed: number[] | null) {
+/** An explicit `velocities` array as finished sprints, oldest first, without dates. */
+const sprintsFromArray = (velocities: number[]): Sprint[] =>
+  velocities.map((p, i) => ({
+    id: `v${i + 1}`,
+    name: `Sprint ${i + 1}`,
+    startDate: "",
+    endDate: "",
+    pointsPlanned: 0,
+    pointsCompleted: p,
+    status: "completed",
+  }));
+
+type NextSprintDates = Pick<Sprint, "startDate" | "endDate">;
+
+function computeMetrics(
+  velocities: number[],
+  committed: number[] | null,
+  sprints: Sprint[],
+  { next, cadence }: { next?: NextSprintDates; cadence?: CeremonyCadence } = {}
+) {
   const n = velocities.length;
   const commitmentReliability = reliabilityOf(velocities, committed);
   if (n === 0) {
@@ -87,7 +114,7 @@ function computeMetrics(velocities: number[], committed: number[] | null) {
       trendSignificant: false,
       predictability: 0,
       commitmentReliability,
-      forecastNext: null as null | { yHat: number; lower80: number; upper80: number },
+      forecastNext: null as null | ForecastOut,
       velocities,
     };
   }
@@ -101,11 +128,17 @@ function computeMetrics(velocities: number[], committed: number[] | null) {
   // Coefficient-of-variation based, clamped to [0, 100].
   const consistency = Math.max(0, Math.min(100, Math.round((1 - cv) * 100)));
   const mk = mannKendall(velocities); // needs ≥5 points, else trend "none"
-  // No range, no forecast: that takes three sprints.
-  const fc = nextValue(velocities);
-  const forecastNext =
+  // No range, no forecast: that takes four sprints, as on the page.
+  const fc = nextSprint(sprints, { next, cadence });
+  const forecastNext: ForecastOut | null =
     fc && fc.low80 !== null && fc.high80 !== null
-      ? { yHat: round1(fc.value), lower80: round1(fc.low80), upper80: round1(fc.high80) }
+      ? {
+          yHat: fc.points,
+          lower80: fc.low80,
+          upper80: fc.high80,
+          pointsPerWorkingDay: fc.byLength ? Math.round(fc.byLength.perDay * 100) / 100 : null,
+          workingDays: fc.byLength ? fc.byLength.days : null,
+        }
       : null;
   return {
     count: n,
@@ -118,6 +151,15 @@ function computeMetrics(velocities: number[], committed: number[] | null) {
     forecastNext,
     velocities,
   };
+}
+
+interface ForecastOut {
+  yHat: number;
+  lower80: number;
+  upper80: number;
+  /** Set when the sprints' lengths differ: yHat is this pace times `workingDays`. */
+  pointsPerWorkingDay: number | null;
+  workingDays: number | null;
 }
 
 interface SayDoOut {
@@ -175,16 +217,7 @@ function sharedNumbers(sprints: Sprint[], plans: CapacityPlan[]) {
 
 /** For an explicit array: the shared velocity over it (oldest first), no say/do or capacity. */
 function sharedFromArray(velocities: number[]) {
-  const sprints: Sprint[] = velocities.map((p, i) => ({
-    id: `v${i + 1}`,
-    name: `Sprint ${i + 1}`,
-    startDate: "",
-    endDate: "",
-    pointsPlanned: 0,
-    pointsCompleted: p,
-    status: "completed",
-  }));
-  const v = velocity(sprints, { window: DEFAULT_VELOCITY_WINDOW });
+  const v = velocity(sprintsFromArray(velocities), { window: DEFAULT_VELOCITY_WINDOW });
   return {
     velocity: {
       average: v.average,
@@ -197,10 +230,21 @@ function sharedFromArray(velocities: number[]) {
   };
 }
 
-function compute(sprints: Sprint[], plans: CapacityPlan[]) {
+function compute(sprints: Sprint[], plans: CapacityPlan[], cadence: CeremonyCadence) {
   const { velocities, committed } = seriesFrom(sprints);
-  return { ...computeMetrics(velocities, committed), ...sharedNumbers(sprints, plans) };
+  // The dates the page would create the next sprint with.
+  const { start, lengthDays } = nextSprintDates(sprints, cadence.sprintLengthDays);
+  const next = { startDate: start, endDate: endDateFor(start, lengthDays) };
+  return {
+    ...computeMetrics(velocities, committed, sprints, { next, cadence }),
+    ...sharedNumbers(sprints, plans),
+  };
 }
+
+const computeFromArray = (velocities: number[]) => ({
+  ...computeMetrics(velocities, null, sprintsFromArray(velocities)),
+  ...sharedFromArray(velocities),
+});
 
 const paramsSchema = z.object({
   velocities: z
@@ -218,23 +262,28 @@ registry.register({
   name: "compute",
   category: "read",
   description:
-    "Velocity as the Velocity page shows it, from the workspace's finished sprints (status completed with pointsCompleted), oldest first by END date — or from an explicit `velocities` array. Params: {velocities?: number[]}. Returns the page's numbers: velocity {average (mean completed points of the last 3 finished sprints by end date; null with none), count, window: 3, sprintIds}; sayDo {perSprint: {sprintId, name, committed, completed, pct, grade: met (90–110%) | close (70–90%) | missed (<70%) | over (>110%)}[], met, close, missed, over, considered, metPct, meanPct, window: 6} over the latest 6 pointed sprints (null for an explicit array); perPersonDay {average (Σ points ÷ Σ available person-days over the last 3 finished sprints that have their own capacity plan, 2 dp; null with none), count, perSprint: {sprintId, points, personDays, perDay}[]} (null for an explicit array). Also the older fields: count, average (every finished sprint), rollingAverage (last 3), trend (up/down/none, Mann-Kendall), trendSignificant, predictability (0-100 velocity CONSISTENCY, coefficient-of-variation based — not the page's say/do), commitmentReliability (0-100, % that met or beat the commitment, pass/fail; null for an explicit array), forecastNext {yHat (mean of the last 6 at most), lower80, upper80 (80% prediction interval)} | null under 3 sprints, velocities. Quote averages from 3 sprints, spread from 5, a forecast from 4 and a trend from 6 (MIN_SAMPLE). Read only.",
+    "Velocity as the Velocity page shows it, from the workspace's finished sprints (status completed with pointsCompleted), oldest first by END date — or from an explicit `velocities` array. Params: {velocities?: number[]}. Returns the page's numbers: velocity {average (mean completed points of the last 3 finished sprints by end date; null with none), count, window: 3, sprintIds}; sayDo {perSprint: {sprintId, name, committed, completed, pct, grade: met (90–110%) | close (70–90%) | missed (<70%) | over (>110%)}[], met, close, missed, over, considered, metPct, meanPct, window: 6} over the latest 6 pointed sprints (null for an explicit array); perPersonDay {average (Σ points ÷ Σ available person-days over the last 3 finished sprints that have their own capacity plan, 2 dp; null with none), count, perSprint: {sprintId, points, personDays, perDay}[]} (null for an explicit array). Also the older fields: count, average (every finished sprint), rollingAverage (last 3), trend (up/down/none, Mann-Kendall), trendSignificant, predictability (0-100 velocity CONSISTENCY, coefficient-of-variation based — not the page's say/do), commitmentReliability (0-100, % that met or beat the commitment, pass/fail; null for an explicit array), forecastNext {yHat (the page's forecast: the velocity, or, when sprint lengths differ by more than a tenth, points per working day × the next sprint's working days), lower80, upper80 (80% prediction interval, from the spread of the last 6 at most), pointsPerWorkingDay, workingDays (both null when lengths are alike)} | null under 4 sprints, velocities. Quote averages from 3 sprints, spread from 5, a forecast from 4 and a trend from 6 (MIN_SAMPLE). Read only.",
   paramsSchema,
   handler: async (params) => {
     if (params.velocities) {
-      return { ...computeMetrics(params.velocities, null), ...sharedFromArray(params.velocities) };
+      return computeFromArray(params.velocities);
     }
     const ws = useWorkspaceStore.getState();
-    return compute(ws.sprints ?? [], ws.capacityPlans ?? []);
+    return compute(
+      ws.sprints ?? [],
+      ws.capacityPlans ?? [],
+      normalizeCadence((ws.ceremonyCadences ?? []).find((d) => d.id === CEREMONY_CADENCE_ID))
+    );
   },
   mcpHandler: async (params, ctx) => {
     if (params.velocities) {
-      return { ...computeMetrics(params.velocities, null), ...sharedFromArray(params.velocities) };
+      return computeFromArray(params.velocities);
     }
-    const [sprints, plans] = await Promise.all([
+    const [sprints, plans, cadence] = await Promise.all([
       serverListEntities<Sprint>(ctx.userId, KIND_SPRINT),
       serverListEntities<CapacityPlan>(ctx.userId, KIND_CAPACITY),
+      serverGetEntity<CeremonyCadenceDoc>(ctx.userId, KIND_CADENCE, CEREMONY_CADENCE_ID),
     ]);
-    return compute(sprints, plans);
+    return compute(sprints, plans, normalizeCadence(cadence));
   },
 });

@@ -2,7 +2,7 @@
 
 import { mean, quantile } from "../analytics/anomaly";
 import { bayesianForecastConfidence } from "../analytics/forecasting-bayesian";
-import { nextValue } from "../analytics/next-value";
+import { nextSprint } from "../sprints/next-sprint";
 import { bootstrapQuantile } from "../analytics/bootstrap";
 import { registerPredictor } from "./registry";
 import { registerRecipientPredictor } from "@/lib/kudos/llm/suggest-recipient";
@@ -34,26 +34,26 @@ export function bootstrapPredictions(): void {
   // by end date, whatever order they were added in.
   registerPredictor<number>("velocity", "nextSprintPlan", (ctx) => {
     const series = finishedPoints(ctx.workspace.sprints);
-    const next = nextValue(series);
+    const next = nextSprint(ctx.workspace.sprints);
     if (!next) return { value: 0, confidence: "none" };
     return {
-      value: Math.round(next.value),
+      value: Math.round(next.points),
       ...(next.low80 !== null && next.high80 !== null
         ? { ciLow: Math.round(next.low80), ciHigh: Math.round(next.high80) }
         : {}),
       confidence: bayesianForecastConfidence(series),
-      source: `average of the last ${next.n} finished sprints`,
+      source: `average of the last ${next.count} finished sprints`,
     };
   });
 
   registerPredictor<number>("capacity-planner", "pointsCommitted", (ctx) => {
     const series = finishedPoints(ctx.workspace.sprints);
-    const next = nextValue(series);
+    const next = nextSprint(ctx.workspace.sprints);
     if (!next) return { value: 0, confidence: "none" };
     return {
-      value: Math.round(next.value),
+      value: Math.round(next.points),
       confidence: bayesianForecastConfidence(series),
-      source: `average of the last ${next.n} finished sprints`,
+      source: `average of the last ${next.count} finished sprints`,
     };
   });
 

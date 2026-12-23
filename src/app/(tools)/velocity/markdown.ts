@@ -1,6 +1,7 @@
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { SAY_DO_GRADE_LABEL } from "@/lib/sprints/metrics";
 import { fmt } from "@/lib/sprints/hub-view";
+import { byLengthText, rangeText, type NextSprint } from "@/lib/sprints/next-sprint";
 import {
   finishedRows,
   perDayText,
@@ -56,9 +57,12 @@ export function toMarkdown(
   {
     summary,
     verdict,
+    next,
   }: {
     summary?: Pick<VelocitySummary, "velocity" | "sayDo" | "perPersonDay">;
     verdict?: string;
+    /** What the page suggests for the next sprint. */
+    next?: NextSprint | null;
   } = {}
 ): string {
   const title = `# Velocity — ${mdDate(now)}`;
@@ -89,6 +93,16 @@ export function toMarkdown(
         v.count === 1 ? "finished sprint" : plural(v.count, "finished sprint")
       } by end date (${sprintSpan(v.sprintIds, rows)})`
     );
+    if (next) {
+      const byLength = byLengthText(next);
+      const range = rangeText(next);
+      lines.push(
+        "",
+        `**Next sprint:** about ${fmt(Math.round(next.points))} points${
+          byLength ? ` (${byLength})` : ""
+        }${range ? `, ${range}` : ""}`
+      );
+    }
     const sd = s.sayDo;
     lines.push(
       "",

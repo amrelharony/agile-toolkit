@@ -1,7 +1,8 @@
-import type { Workspace } from "../stores/workspace-types";
+import { CEREMONY_CADENCE_ID, type Workspace } from "../stores/workspace-types";
 import { selectCompletedSprints } from "../stores/workspace-store";
 import { runAntiPatternRules, sortBySeverity, type AntiPatternSignal } from "./anti-patterns";
-import { nextValue } from "./next-value";
+import { normalizeCadence } from "../sprints/cadence";
+import { byLengthText, nextSprint, rangeText } from "../sprints/next-sprint";
 import { zScoreAnomalies } from "./anomaly";
 
 export interface Insight {
@@ -32,17 +33,23 @@ export function workspaceInsights(w: Workspace): Insight[] {
   if (completed.length >= 3) {
     const velocitySeries = completed.map((s) => s.pointsCompleted ?? 0);
     // The Velocity page's own forecast, so its banner and its chart agree.
-    const f = nextValue(velocitySeries);
+    const f = nextSprint(completed, {
+      cadence: normalizeCadence(
+        (w.ceremonyCadences ?? []).find((c) => c.id === CEREMONY_CADENCE_ID)
+      ),
+    });
     if (f) {
-      const range =
-        f.low80 === null || f.high80 === null
-          ? ""
-          : ` It lands between ${Math.round(f.low80)} and ${Math.round(f.high80)} about 4 times in 5.`;
+      const byLength = byLengthText(f);
+      const range = rangeText(f);
       insights.push({
         id: "forecast-velocity",
         kind: "forecast",
-        title: `Next-sprint velocity forecast: ${Math.round(f.value)} pts`,
-        body: `The average of the last ${f.n} finished sprints.${range}`,
+        title: `Next-sprint velocity forecast: ${Math.round(f.points)} pts`,
+        body: `${
+          byLength
+            ? `${byLength[0].toUpperCase()}${byLength.slice(1)}.`
+            : `The average of the last ${f.count} finished sprints.`
+        }${range ? ` It lands ${range}.` : ""}`,
         severity: "info",
         relatedTools: ["velocity", "release-planner"],
       });
