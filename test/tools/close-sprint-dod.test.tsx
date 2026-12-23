@@ -11,7 +11,13 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useRef } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { DodCriterion, Sprint, Story } from "@/lib/stores/workspace-types";
-import { DOD_DOC_ID, doneWithoutDod } from "@/lib/dod/model";
+import {
+  DOD_DOC_ID,
+  dodAppliesTo,
+  doneWithoutDod,
+  normalizeDefinitionOfDone,
+  withRequired,
+} from "@/lib/dod/model";
 
 const toastSpy = vi.hoisted(() =>
   Object.assign(vi.fn(), {
@@ -219,5 +225,123 @@ describe("who sees it", () => {
     expect(doneWithoutDod(BOARD, DOD as never).map((s) => s.id)).toEqual(["refunds", "receipts"]);
     expect(doneWithoutDod([], DOD as never)).toEqual([]);
     expect(doneWithoutDod([BOARD[0]], DOD as never)).toEqual([]);
+  });
+
+  it("counts only ticks of what the team requires today", () => {
+    // The one tick is of a criterion since removed, or of an optional one:
+    // that team doesn't tick its cards either.
+    const only = (id: string) => [
+      story("card", "Pay by card", 8, ticked(id)),
+      story("refunds", "Refunds", 8),
+    ];
+    const doc = { items: [...DOD.items, need("c9", "Demo recorded", false)] };
+    expect(doneWithoutDod(only("gone"), doc as never)).toEqual([]);
+    expect(doneWithoutDod(only("c9"), doc as never)).toEqual([]);
+    expect(doneWithoutDod(only("c1"), doc as never)).toHaveLength(2);
+  });
+
+  it("holds today's Definition of Done against open sprints and the last to close", () => {
+    const at = (id: string, status: Sprint["status"], endDate: string): Sprint => ({
+      id,
+      name: id,
+      startDate: "2026-11-01",
+      endDate,
+      pointsPlanned: 10,
+      status,
+    });
+    const sprints = [
+      at("open", "active", "2026-12-18"),
+      at("last", "completed", "2026-12-04"),
+      at("older", "completed", "2026-11-20"),
+    ];
+    expect(sprints.map((s) => dodAppliesTo(s, sprints))).toEqual([true, true, false]);
+  });
+});
+
+describe("a criterion that became required after the stories were done", () => {
+  const S12: Sprint = {
+    ...S7,
+    id: "s12",
+    name: "Sprint 12",
+    startDate: "2026-11-23",
+    endDate: "2026-12-04",
+    status: "completed",
+    pointsCompleted: 15,
+  };
+  const done = (title: string, doneAt?: string) =>
+    story(title, title, 5, { sprintId: "s12", doneAt, ...ticked("c1", "c2") });
+  const DONE = [
+    done("Card payments", "2026-12-01T13:00:00.000Z"),
+    done("Refunds", "2026-12-02T13:00:00.000Z"),
+    done("Receipts", "2026-12-04T13:00:00.000Z"),
+  ];
+  const ALL = ["Card payments", "Refunds", "Receipts"];
+  /** Whose cards miss "Accessibility checked", required since then. */
+  const missing = (since?: string, stories: Story[] = DONE, sprint: Sprint = S12) =>
+    doneWithoutDod(
+      stories,
+      { items: [...DOD.items, { ...need("a11y", "Accessibility checked"), since }] },
+      sprint
+    ).map((s) => s.title);
+
+  it("isn't held against a closed sprint, whose own retro added it", () => {
+    expect(missing("2026-12-07T09:00:00.000Z")).toEqual([]);
+    // On the day it closed, an hour after the last story was done.
+    expect(missing("2026-12-04T14:00:00.000Z")).toEqual([]);
+    expect(missing("2026-12-04T14:00:00.000Z", DONE, { ...S12, status: "cancelled" })).toEqual([]);
+  });
+
+  it("is held against the stories done after it", () => {
+    expect(missing("2026-12-02T09:00:00.000Z")).toEqual(["Refunds", "Receipts"]);
+    expect(missing("2026-12-04T12:59:00.000Z")).toEqual(["Receipts"]);
+    expect(missing("2026-11-20T09:00:00.000Z")).toEqual(ALL);
+  });
+
+  it("counts as it did in an open sprint, and when nothing says since when", () => {
+    for (const status of ["active", "planned"] as const) {
+      expect(missing("2026-12-07T09:00:00.000Z", DONE, { ...S12, status })).toEqual(ALL);
+    }
+    expect(missing(undefined)).toEqual(ALL);
+    expect(missing("last Friday")).toEqual(ALL);
+  });
+
+  it("goes by the moment, whatever the clock it was written on", () => {
+    // 15:00 in Athens is 13:00 UTC, before 14:00; 10:00 in New York is after.
+    const at = (doneAt: string) => missing("2026-12-04T14:00:00.000Z", [done("Refunds", doneAt)]);
+    expect(at("2026-12-04T15:00:00.000+02:00")).toEqual([]);
+    expect(at("2026-12-04T10:00:00.000-05:00")).toEqual(["Refunds"]);
+  });
+
+  it("goes by the sprint's last day, on the team's clock, for a story that doesn't say when", () => {
+    const old = [done("Refunds")];
+    expect(missing("2026-12-03T09:00:00.000Z", old)).toEqual(["Refunds"]);
+    expect(missing("2026-12-07T09:00:00.000Z", old)).toEqual([]);
+    // Half past eleven at night, UTC, on the last day: the next day in Athens.
+    const late = "2026-12-04T23:30:00.000Z";
+    const before = process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    try {
+      process.env.TZ = "Europe/Athens";
+      expect(missing(late, old)).toEqual([]);
+      process.env.TZ = "America/New_York";
+      expect(missing(late, old)).toEqual(["Refunds"]);
+    } finally {
+      process.env.TZ = before;
+    }
+    // A sprint without real dates has no last day to go by.
+    expect(missing("2026-12-07T09:00:00.000Z", old, { ...S12, endDate: "" })).toEqual(["Refunds"]);
+  });
+
+  it("says since when only while it is required", () => {
+    const docs = need("c3", "Docs", false);
+    const required = withRequired(docs, true, "2026-12-04T14:00:00.000Z");
+    expect(required).toEqual({ ...docs, required: true, since: "2026-12-04T14:00:00.000Z" });
+    // Required already: the first moment stays, and an old one gets none.
+    expect(withRequired(required, true, "2026-12-09T09:00:00.000Z")).toBe(required);
+    expect(withRequired(DOD.items[0], true, "2026-12-09T09:00:00.000Z")).toBe(DOD.items[0]);
+    expect(withRequired(required, false, "2026-12-09T09:00:00.000Z")).toEqual(docs);
+    const read = (c: object) => normalizeDefinitionOfDone({ items: [c] }).items[0].since;
+    expect(read(required)).toBe("2026-12-04T14:00:00.000Z");
+    expect(read({ ...required, required: false })).toBeUndefined();
+    expect(read({ ...required, since: "last Friday" })).toBeUndefined();
   });
 });

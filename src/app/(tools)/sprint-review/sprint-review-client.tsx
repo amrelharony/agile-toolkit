@@ -22,7 +22,6 @@ import { generateSprintReviewPrompts } from "@/lib/ai-prompts/sprint-review";
 import { useHistoryStore } from "@/lib/history/history-store";
 import { selectEvents } from "@/lib/history/selectors";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
-import { DOD_DOC_ID, doneWithoutDod } from "@/lib/dod/model";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { SprintReview } from "@/lib/stores/workspace-types";
 import { useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -45,6 +44,7 @@ import {
   useExampleReview,
   useLiveReview,
 } from "./use-sprint-review-store";
+import { useMissingDod } from "./use-missing-dod";
 import { reviewVerdict } from "./verdict";
 import { DemoScriptTab } from "./components/demo-script-tab";
 import { FeedbackTab } from "./components/feedback-tab";
@@ -282,16 +282,7 @@ function ReviewScreen({
   );
   const verdict = reviewVerdict({ doc, sprint, facts, numbers });
   const storyTitle = (id: string) => source.stories.find((s) => s.id === id)?.title;
-  const criteria = useWorkspaceStore((s) =>
-    (s.definitionsOfDone ?? []).find((d) => d.id === DOD_DOC_ID)
-  );
-  const missingDod =
-    sprint && criteria && !example
-      ? doneWithoutDod(
-          source.stories.filter((s) => s.sprintId === sprint.id),
-          criteria
-        ).map((s) => s.title)
-      : [];
+  const missingDod = useMissingDod(source).map((m) => m.story.title);
   const markdown = toMarkdown(doc, {
     sprint,
     facts,

@@ -31,9 +31,7 @@ import { SPRINT_REVIEW_ACTIONS } from "@/lib/history/event-actions";
 import { storyPoints } from "@/lib/sprints/plan";
 import { sprintHref } from "@/lib/sprints/use-selected-sprint";
 import { fmt, listAnd } from "@/lib/charts/chart-text";
-import { DOD_DOC_ID, doneWithoutDod, openCriteria } from "@/lib/dod/model";
 import { removeWithUndo } from "@/lib/utils/undoable";
-import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Story } from "@/lib/stores/workspace-types";
 import {
   demoCandidates,
@@ -47,6 +45,7 @@ import {
 import { byData, focusMoved, focusSoon } from "../focus";
 import { demoScript } from "../markdown";
 import type { DemoFeature, ReviewSource } from "../types";
+import { useMissingDod } from "../use-missing-dod";
 import { DemoAddForm, DemoEditor, type DemoValues } from "./demo-form";
 
 const pts = (s: Story) =>
@@ -64,17 +63,7 @@ export function DemoScriptTab({ source }: { source: ReviewSource }) {
 
   const candidates = facts ? demoCandidates(facts.done, features) : [];
   // What each done story still needs to meet the Definition of Done.
-  const criteria = useWorkspaceStore((s) =>
-    (s.definitionsOfDone ?? []).find((d) => d.id === DOD_DOC_ID)
-  );
-  const stillNeeds = new Map(
-    sprint && criteria && !example
-      ? doneWithoutDod(
-          source.stories.filter((s) => s.sprintId === sprint.id),
-          criteria
-        ).map((s) => [s.id, openCriteria(s, criteria).map((c) => c.label)] as const)
-      : []
-  );
+  const stillNeeds = new Map(useMissingDod(source).map((m) => [m.story.id, m.needs] as const));
   const waiting = candidates.filter((c) => !c.inDemo).map((c) => c.story);
   const length = demoLength(features);
 

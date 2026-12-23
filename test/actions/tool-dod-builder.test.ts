@@ -9,7 +9,7 @@
  *   6. the MCP path, and tool.release_readiness reading the workspace DoD first.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The MCP path talks to the server store: an in-memory row per kind + id,
 // and the user_state blobs by key.
@@ -157,6 +157,48 @@ describe("criteria", () => {
       reason: "not_found",
     });
   });
+});
+
+describe("since when a criterion is required", () => {
+  const AT = "2026-10-15T09:00:00.000Z";
+  const LATER = "2026-10-29T09:00:00.000Z";
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(AT));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["the browser", call, () => doc()],
+    ["MCP", callMcp, () => rows.get(`${DOD_KIND}/${DOD_DOC_ID}`) as DefinitionOfDone],
+  ] as const)(
+    "%s notes it when one is added or made required, and list_state says so",
+    async (_, on, stored) => {
+      const add = (label: string, required?: boolean) =>
+        on<{ id: string }>("add_criterion", { label, category: "code", required });
+      await add("Code reviewed");
+      const docs = await add("Docs", false);
+      const since = () => stored()?.items.map((i) => i.since);
+      expect(since()).toEqual([AT, undefined]);
+
+      vi.setSystemTime(new Date(LATER));
+      await on("update_criterion", { id: docs.id, required: true });
+      expect(since()).toEqual([AT, LATER]);
+      const listed = await on<{ criteria: { since?: string }[] }>("list_state");
+      expect(listed.criteria.map((c) => c.since)).toEqual([AT, LATER]);
+      // New words, or Required once more, don't move it; optional drops it.
+      await on("update_criterion", {
+        id: stored()!.items[0].id,
+        label: "Reviewed",
+        required: true,
+      });
+      expect(since()).toEqual([AT, LATER]);
+      await on("update_criterion", { id: docs.id, required: false });
+      expect(since()).toEqual([AT, undefined]);
+    }
+  );
 });
 
 describe("ticks and adherence", () => {
