@@ -181,6 +181,56 @@ describe("intent.plan_sprint", () => {
       expect(r.selected.map((s) => s.id)).toEqual(["b0", "b1", "b2"]);
     });
 
+    it("takes the buffer off once when the capacity is the velocity, as the page does", async () => {
+      // Three sprints of 24, each with 6 points of interrupts beside its
+      // stories: the velocity is 24 because of those. The page fills 24; the
+      // agent took the 6 off again and planned 18.
+      seed([], { interruptBuffer: { points: 6 } });
+      const past = [1, 2, 3].map((n) =>
+        sprint({
+          id: `d${n}`,
+          name: `Done ${n}`,
+          startDate: `2025-1${n - 1}-01`,
+          endDate: `2025-1${n - 1}-12`,
+          pointsPlanned: 24,
+          pointsCompleted: 24,
+          status: "completed",
+        })
+      );
+      useWorkspaceStore.setState((s) => ({
+        sprints: [...s.sprints, ...past],
+        interruptItems: past.map((p) => ({
+          id: `i-${p.id}`,
+          sprintId: p.id,
+          title: "Outage",
+          kind: "production",
+          size: 6,
+          emergency: false,
+          loggedAt: "2025-10-02T09:00:00.000Z",
+        })) as never,
+      }));
+      const run = (fromVelocity?: boolean) =>
+        registry.get("intent.plan_sprint")!.handler(
+          {
+            sprintId: "sp1",
+            capacityPoints: 24,
+            ...(fromVelocity === undefined ? {} : { fromVelocity }),
+          },
+          ctx()
+        ) as Promise<Plan & { hint?: string }>;
+      expect(await run(true)).toMatchObject({ keptForInterrupts: 6, pointsLeft: 24 });
+      const typed = await run(false);
+      expect(typed).toMatchObject({ keptForInterrupts: 6, pointsLeft: 18 });
+      expect(typed.hint).toBeUndefined();
+      // Not said either way: the smaller plan, and what would change it.
+      const unsaid = await run();
+      expect(unsaid.pointsLeft).toBe(18);
+      expect(unsaid.hint).toMatch(
+        /^Recent sprints handled 6 points of interrupts .*fromVelocity=true/
+      );
+      useWorkspaceStore.setState({ interruptItems: [] });
+    });
+
     it("picks nothing for a full sprint, and says why", async () => {
       seed([13, 13, 8]);
       expect(await plan(30)).toMatchObject({ selected: [], plannedPoints: 34, pointsLeft: 0 });
