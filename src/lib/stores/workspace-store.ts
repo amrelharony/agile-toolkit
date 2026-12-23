@@ -188,6 +188,7 @@ import type {
 } from "./workspace-types";
 import { emptyWorkspace, weightedMatrixRemoval } from "./workspace-types";
 import { parseKudos } from "@/lib/kudos/parse";
+import { threadsAfterDelete } from "@/lib/whiteboard/comment-pin";
 import { rowsUnlinkedFrom } from "@/lib/prioritization/binding";
 import { readAsyncRounds } from "@/lib/estimation/async-read";
 
@@ -1556,10 +1557,10 @@ export const useWorkspaceStore = create<Workspace & WorkspaceActions>()(
           }
           return {
             whiteboardObjects: nextObjects,
-            // Keep threads where (a) the thread isn't pinned to an object,
-            // or (b) the pinned object is not being removed.
-            whiteboardCommentThreads: (s.whiteboardCommentThreads ?? []).filter(
-              (t) => !t.objectId || !removeSet.has(t.objectId)
+            whiteboardCommentThreads: threadsAfterDelete(
+              s.whiteboardCommentThreads ?? [],
+              removeSet,
+              objects
             ),
           };
         });

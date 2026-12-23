@@ -5,7 +5,8 @@
  * `case "text"` — rich-text aware, with a Tiptap editor while editing.
  * After a change made here that moves its foot, it saves the height its
  * text takes as `h` (lib/text-height), so handles, connectors and culling
- * use the box you see.
+ * use the box you see. One as wide as its text (`autoWidth`) saves its
+ * width too, and widens as it's typed in (lib/text-width).
  */
 
 import React, { useEffect, useLayoutEffect, useRef } from "react";
@@ -14,6 +15,7 @@ import { TiptapInlineEditor } from "../tiptap-inline-editor";
 import { isRichHtml } from "../../lib/object-render-utils";
 import { isBlankText } from "../../lib/fresh-edits";
 import { measuredTextHeight, naturalTextHeight, takeTextHeightAsk } from "../../lib/text-height";
+import { autoTextMax, autoWidthStyle, measuredTextBox, naturalTextBox } from "../../lib/text-width";
 import { RichContent, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
 
@@ -29,8 +31,8 @@ export function TextObject({
   onMeasured,
 }: ObjectViewBaseProps & {
   object: WhiteboardText;
-  /** Saves the height its text takes, as `h` (the board's onObjectMeasured). */
-  onMeasured?: (id: string, h: number) => void;
+  /** Saves the height its text takes, as `h`, and an auto box's width (the board's onObjectMeasured). */
+  onMeasured?: (id: string, h: number, w?: number) => void;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
   // Once the version a change made here asked for shows (its text
@@ -43,6 +45,12 @@ export function TextObject({
     const fit = takeTextHeightAsk(o.id, o.version);
     const el = rootRef.current;
     if (!fit || !el) return;
+    if (o.autoWidth) {
+      const box = naturalTextBox(el, o.fontSize);
+      const next = box && measuredTextBox(o, box, fit);
+      if (next) onMeasured(o.id, next.h, next.w);
+      return;
+    }
     const natural = naturalTextHeight(el);
     const h = natural === null ? null : measuredTextHeight(o.h, natural, fit);
     if (h !== null) onMeasured(o.id, h);
@@ -60,6 +68,16 @@ export function TextObject({
       }
     : undefined;
 
+  // An auto box whose text is centred, or set to the right, widens from there.
+  const widens =
+    !editing || !o.autoWidth
+      ? ""
+      : o.align === "center"
+        ? ` translateX(${o.w / 2}px) translateX(-50%)`
+        : o.align === "right"
+          ? ` translateX(${o.w}px) translateX(-100%)`
+          : "";
+
   return (
     // Pointer surface only: keyboard users select objects with Tab and
     // edit with Enter on the board (role="application"), which announces
@@ -75,8 +93,8 @@ export function TextObject({
         position: "absolute",
         left: 0,
         top: 0,
-        transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
-        width: o.w,
+        transform: `translate3d(${o.x}px, ${o.y}px, 0)${widens}${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
+        ...(o.autoWidth ? autoWidthStyle(o, editing ? o.fontSize : o.w) : { width: o.w }),
         minHeight: o.h,
         color: o.color,
         fontSize: o.fontSize,
@@ -102,6 +120,7 @@ export function TextObject({
           fontWeight={o.fontWeight ?? 400}
           align={o.align ?? "left"}
           padding={0}
+          growsParent={o.autoWidth ? { maxWidth: autoTextMax(o.fontSize) } : true}
         />
       ) : isBlankText(o.content) ? (
         // Also for an editor's empty paragraph ("<p></p>"), which shows nothing.

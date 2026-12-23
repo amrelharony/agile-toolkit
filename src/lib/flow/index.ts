@@ -47,12 +47,21 @@ export {
   type LittlesLaw,
   type ThroughputPoint,
 } from "./throughput";
+export {
+  itemPaces,
+  paceText,
+  stageExits,
+  type ItemPace,
+  type PaceBand,
+  type StageExit,
+} from "./pace";
 export { MAX_RANGE_DAYS, addDays, dayRange } from "./days";
 export {
   DEFAULT_WAITING,
   STAGE_LABEL,
   STAGE_ORDER,
   cleanStageIds,
+  cycleStints,
   isStageId,
   itemEfficiency,
   itemStageTimes,

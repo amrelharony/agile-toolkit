@@ -3,7 +3,12 @@
 import { memo, useMemo, useRef } from "react";
 import type { WhiteboardObject, WhiteboardConnector } from "@/lib/stores/workspace-types";
 import { routeConnector, arrowheadPoints, type RoutedPath } from "@/lib/geometry/path-routing";
-import { aabbIntersect, type Rect } from "@/lib/geometry/bbox";
+import { anchorMidpoint } from "@/lib/geometry/anchors";
+import { aabbIntersect, rectCenter, type Rect } from "@/lib/geometry/bbox";
+import type { Side } from "../lib/next-shape";
+import { inkOnLight } from "@/lib/whiteboard/paper-ink";
+import { useBoardPaper } from "../hooks/use-board-paper";
+import { LineLabel } from "./line-label";
 import { THIN_HIT_WIDTH_CLASS, thinHitStyle } from "../lib/thin-stroke-hit";
 
 interface ConnectorLayerProps {
@@ -11,7 +16,7 @@ interface ConnectorLayerProps {
   /** Active selection — selected connectors render thicker. */
   selectedIds: readonly string[];
   /** Optional pending-connector preview: from-object-id + cursor world point. */
-  preview?: { fromId: string; toWorld: { x: number; y: number } } | null;
+  preview?: { fromId: string; toWorld: { x: number; y: number; side?: Side } } | null;
   /** Called when the user clicks a connector path. Wires connector
    * selection. Without this the connector layer is purely cosmetic. */
   onConnectorPointerDown?: (id: string, e: React.PointerEvent) => void;
@@ -103,8 +108,16 @@ function ConnectorLayerImpl({
     return ids;
   }, [connectors]);
   void activeIdsKey;
+  const paper = useBoardPaper();
 
   const previewSource = preview ? byId.get(preview.fromId) : null;
+  // From the side it was pulled out of, else from the middle.
+  const previewFrom =
+    preview && previewSource
+      ? preview.toWorld.side
+        ? anchorMidpoint(previewSource, preview.toWorld.side)
+        : rectCenter(previewSource)
+      : null;
 
   return (
     <svg
@@ -141,7 +154,14 @@ function ConnectorLayerImpl({
           const minY = Math.min(from.y, to.y);
           const maxX = Math.max(from.x + from.w, to.x + to.w);
           const maxY = Math.max(from.y + from.h, to.y + to.h);
-          const aabb = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+          // A bend can take its middle out past both ends.
+          const out = Math.abs(c.bend ?? 0);
+          const aabb = {
+            x: minX - out,
+            y: minY - out,
+            w: maxX - minX + out * 2,
+            h: maxY - minY + out * 2,
+          };
           if (!aabbIntersect(aabb, viewportWorld)) return null;
         }
 
@@ -152,7 +172,7 @@ function ConnectorLayerImpl({
         // ~80 bytes per connector per render but trades for a typically
         // 200-byte path-d allocation and a 30-loop SVG-path-routing
         // function call.
-        const cacheKey = `${from.x}:${from.y}:${from.w}:${from.h}|${to.x}:${to.y}:${to.w}:${to.h}|${c.routing}|${c.fromAnchor ?? ""}|${c.toAnchor ?? ""}`;
+        const cacheKey = `${from.x}:${from.y}:${from.w}:${from.h}|${to.x}:${to.y}:${to.w}:${to.h}|${c.routing}|${c.fromAnchor ?? ""}|${c.toAnchor ?? ""}|${c.bend ?? 0}`;
         const cached = pathCacheRef.current.get(c.id);
         let path: RoutedPath;
         if (cached && cached.key === cacheKey) {
@@ -163,13 +183,15 @@ function ConnectorLayerImpl({
             { x: to.x, y: to.y, w: to.w, h: to.h },
             c.routing,
             c.fromAnchor,
-            c.toAnchor
+            c.toAnchor,
+            c.bend
           );
           pathCacheRef.current.set(c.id, { key: cacheKey, path });
         }
 
         const selected = selectedSet.has(c.id);
-        const stroke = selected ? "var(--accent)" : c.stroke;
+        const ink = paper === "light" ? inkOnLight(c.stroke) : c.stroke;
+        const stroke = selected ? "var(--accent)" : ink;
         const strokeWidth = selected ? c.strokeWidth + 1 : c.strokeWidth;
         const interactive = !!onConnectorPointerDown;
         return (
@@ -216,43 +238,32 @@ function ConnectorLayerImpl({
               <polygon
                 points={arrowheadPoints(
                   path.start,
-                  { x: -path.endTangent.x, y: -path.endTangent.y },
+                  path.startTangent,
                   Math.max(8, strokeWidth * 3)
                 )}
                 fill={stroke}
               />
             )}
-            {editingConnectorId === c.id ? (
-              <ConnectorLabelEditor
-                cx={(path.start.x + path.end.x) / 2}
-                cy={(path.start.y + path.end.y) / 2 - 4}
-                initial={c.label ?? ""}
-                onCommit={(text) => onCommitConnectorLabel?.(c.id, text)}
-              />
-            ) : c.label ? (
-              <text
-                data-canvas-object-id={c.id}
-                x={(path.start.x + path.end.x) / 2}
-                y={(path.start.y + path.end.y) / 2 - 4}
-                fontSize={12}
-                fill={stroke}
-                textAnchor="middle"
-                style={{ paintOrder: "stroke", stroke: "#0b0f17", strokeWidth: 3 }}
-                onDoubleClick={() => onConnectorDoubleClick?.(c.id)}
-              >
-                {c.label}
-              </text>
-            ) : null}
+            <LineLabel
+              id={c.id}
+              name="Connector"
+              at={path.middle}
+              label={c.label}
+              color={stroke}
+              editing={editingConnectorId === c.id}
+              onEdit={() => onConnectorDoubleClick?.(c.id)}
+              onCommit={(text) => onCommitConnectorLabel?.(c.id, text)}
+            />
           </g>
         );
       })}
 
       {/* In-progress connector preview — dashed line from source object
           centre to the current pointer position. */}
-      {preview && previewSource && (
+      {preview && previewFrom && (
         <line
-          x1={previewSource.x + previewSource.w / 2}
-          y1={previewSource.y + previewSource.h / 2}
+          x1={previewFrom.x}
+          y1={previewFrom.y}
           x2={preview.toWorld.x}
           y2={preview.toWorld.y}
           stroke="var(--accent)"
@@ -266,94 +277,3 @@ function ConnectorLayerImpl({
 }
 
 export const ConnectorLayer = memo(ConnectorLayerImpl);
-
-/**
- * Inline-edit textbox for a connector label.
- *
- * Lives inside an SVG `<foreignObject>` so the HTML input scales with
- * the world transform (a connector label at zoom 2.0 looks twice the
- * normal size). Auto-focuses + selects on mount; commits on Enter /
- * blur, cancels on Esc.
- *
- * Sized at 140×24 world units so the box reads at typical zoom
- * without being overwhelming on highly-zoomed boards. The label
- * commits even when blank — empty string clears the label, matching
- * how stickies/text handle clearing.
- */
-function ConnectorLabelEditor({
-  cx,
-  cy,
-  initial,
-  onCommit,
-}: {
-  cx: number;
-  cy: number;
-  initial: string;
-  onCommit: (text: string) => void;
-}) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  // Focus + select-all on mount so the user can immediately overwrite
-  // the existing label. Matches the InlineEditor pattern used for
-  // stickies / text / shapes.
-  const handleRef = (el: HTMLInputElement | null) => {
-    inputRef.current = el;
-    if (el) {
-      el.focus();
-      el.select();
-    }
-  };
-  const commit = () => {
-    const text = inputRef.current?.value ?? "";
-    onCommit(text);
-  };
-  return (
-    <foreignObject
-      x={cx - 70}
-      y={cy - 12}
-      width={140}
-      height={24}
-      // Block pointer events from reaching the SVG hit path beneath —
-      // otherwise clicking inside the input deselects the connector.
-      style={{ overflow: "visible" }}
-    >
-      <input
-        ref={handleRef}
-        type="text"
-        aria-label="Connector label"
-        defaultValue={initial}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === "Enter") {
-            e.preventDefault();
-            commit();
-          } else if (e.key === "Escape") {
-            e.preventDefault();
-            // Esc cancels — commit the ORIGINAL value so the
-            // editingObjectId clears without mutating the label.
-            onCommit(initial);
-          }
-        }}
-        onBlur={commit}
-        onPointerDown={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => e.stopPropagation()}
-        maxLength={200}
-        // Inline styles because this lives inside SVG — Tailwind
-        // classes apply but the host is foreignObject and we want
-        // predictable rendering at any zoom level.
-        style={{
-          width: "100%",
-          height: "100%",
-          fontSize: 12,
-          textAlign: "center",
-          padding: "0 4px",
-          border: "1px solid var(--accent)",
-          borderRadius: 3,
-          background: "#0b0f17",
-          color: "#e5e7eb",
-          fontFamily: "ui-sans-serif, system-ui, sans-serif",
-          outline: "none",
-        }}
-      />
-    </foreignObject>
-  );
-}

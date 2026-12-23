@@ -9,8 +9,8 @@
  *
  * Two parts, so the trigger can sit where each layout wants it while
  * what an open mic shows stays mounted in one place:
- *  - VoiceTrigger, the mic button: in the board toolbar's view group on
- *    wider screens, in the top bar on a compact board. One per layout.
+ *  - VoiceTrigger, the mic button: in the session's card on wider
+ *    screens, in the top bar on a compact board. One per layout.
  *  - VoiceStatus, rendered once by the page: the live region, the
  *    Listening pill and the error notice.
  */
@@ -33,7 +33,6 @@ import { useVoiceInputState, type VoiceInput } from "../hooks/use-voice-input";
 import { useBoardChromeStore } from "../hooks/use-board-chrome-store";
 import { measureChromeInsets } from "../hooks/use-stage-chrome-insets";
 import { BOARD_Z } from "../lib/layers";
-import { SAFE_RECT_AMR } from "../lib/board-safe-rect";
 import { BoardSurface } from "./board-portal-host";
 import { SESSION_TIMER_PILL_ATTR } from "./session-timer-pill";
 
@@ -101,7 +100,7 @@ export function voiceSpotInStage(
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /** What a board's top stands under: its open panel, the Find bar, and Amr. */
-const SPOT_AVOID = `[data-sheet-placement="panel"], [data-find-bar], ${SAFE_RECT_AMR}`;
+const SPOT_AVOID = `[data-sheet-placement="panel"], [data-find-bar], [data-mascot-hit]`;
 
 /**
  * The pill's spot in the stage while `on` (voiceSpotInStage), as inline

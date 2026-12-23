@@ -8,12 +8,14 @@
  * this card is a live projection of the corresponding `Story` in
  * the workspace store. The canvas's cross-tool-sync layer handles
  * the bidirectional update on title/description/assignee/etc.; we
- * just render and provide inline-edit for the title.
+ * just render and provide inline-edit for the title. The chips are set
+ * from the property bar while the card is selected (card-sections).
  */
 
 import { memo, useEffect, useRef } from "react";
 import { User, Calendar, Tag as TagIcon } from "lucide-react";
 import type { WhiteboardCard } from "@/lib/stores/workspace-types";
+import { dueLabel, isOverdue } from "../../lib/card-due";
 
 interface CardObjectProps {
   object: WhiteboardCard;
@@ -41,15 +43,8 @@ function CardObjectImpl({
   }, [editing]);
 
   const accentColor = o.color ?? "#00f0ff";
-  const formatDate = (d?: string) => {
-    if (!d) return null;
-    try {
-      const dt = new Date(d);
-      return dt.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-    } catch {
-      return null;
-    }
-  };
+  const due = dueLabel(o.due);
+  const late = isOverdue(o);
 
   return (
     // Pointer surface only: keyboard users select objects with Tab and
@@ -68,11 +63,11 @@ function CardObjectImpl({
         transform: `translate3d(${o.x}px, ${o.y}px, 0)${o.rotation ? ` rotate(${o.rotation}deg)` : ""}`,
         width: o.w,
         height: o.h,
-        background: "#1e293b",
+        background: "var(--wb-card, #1e293b)",
         borderLeft: `4px solid ${accentColor}`,
-        borderTop: "1px solid #475569",
-        borderRight: "1px solid #475569",
-        borderBottom: "1px solid #475569",
+        borderTop: "1px solid var(--wb-line, #475569)",
+        borderRight: "1px solid var(--wb-line, #475569)",
+        borderBottom: "1px solid var(--wb-line, #475569)",
         borderRadius: 6,
         boxShadow: selected
           ? "0 0 0 2px var(--accent), 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent)"
@@ -85,7 +80,7 @@ function CardObjectImpl({
         flexDirection: "column",
         padding: 8,
         boxSizing: "border-box",
-        color: "#e5e7eb",
+        color: "var(--wb-ink, #e5e7eb)",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
       }}
     >
@@ -113,7 +108,7 @@ function CardObjectImpl({
             background: "transparent",
             border: "none",
             outline: "2px solid var(--accent)",
-            color: "#e5e7eb",
+            color: "var(--wb-ink, #e5e7eb)",
             fontSize: 13,
             fontWeight: 600,
             fontFamily: "ui-sans-serif, system-ui, sans-serif",
@@ -127,7 +122,7 @@ function CardObjectImpl({
             style={{
               fontSize: 13,
               fontWeight: 600,
-              color: "#f1f5f9",
+              color: "var(--wb-ink, #f1f5f9)",
               marginBottom: 4,
               lineHeight: 1.3,
               wordWrap: "break-word",
@@ -139,7 +134,7 @@ function CardObjectImpl({
             <div
               style={{
                 fontSize: 11,
-                color: "#94a3b8",
+                color: "var(--wb-soft, #94a3b8)",
                 marginBottom: 6,
                 lineHeight: 1.3,
                 overflow: "hidden",
@@ -159,7 +154,7 @@ function CardObjectImpl({
               gap: 6,
               marginTop: "auto",
               fontSize: 10,
-              color: "#94a3b8",
+              color: "var(--wb-soft, #94a3b8)",
             }}
           >
             {o.assignee && (
@@ -177,7 +172,7 @@ function CardObjectImpl({
                 {o.assignee}
               </span>
             )}
-            {o.due && (
+            {due && (
               <span
                 style={{
                   display: "inline-flex",
@@ -185,11 +180,13 @@ function CardObjectImpl({
                   gap: 3,
                   padding: "2px 6px",
                   borderRadius: 10,
-                  background: "rgba(245,158,11,0.1)",
+                  background: late ? "rgba(248,113,113,0.2)" : "rgba(245,158,11,0.1)",
+                  ...(late ? { color: "var(--wb-red, #fca5a5)", fontWeight: 700 } : null),
                 }}
+                title={late ? "Overdue" : undefined}
               >
                 <Calendar style={{ width: 9, height: 9 }} />
-                {formatDate(o.due)}
+                {due}
               </span>
             )}
             {typeof o.points === "number" && (
@@ -200,7 +197,7 @@ function CardObjectImpl({
                   padding: "2px 6px",
                   borderRadius: 10,
                   background: "rgba(167,139,250,0.15)",
-                  color: "#c4b5fd",
+                  color: "var(--wb-violet, #c4b5fd)",
                   fontWeight: 700,
                 }}
               >
@@ -230,7 +227,7 @@ function CardObjectImpl({
                   padding: "2px 6px",
                   borderRadius: 10,
                   background: "rgba(52,211,153,0.1)",
-                  color: "#6ee7b7",
+                  color: "var(--wb-green, #6ee7b7)",
                 }}
               >
                 <TagIcon style={{ width: 9, height: 9 }} />
@@ -247,7 +244,7 @@ function CardObjectImpl({
                 top: 4,
                 right: 4,
                 fontSize: 8,
-                color: "#64748b",
+                color: "var(--wb-soft, #64748b)",
                 textTransform: "uppercase",
                 letterSpacing: 0.5,
               }}

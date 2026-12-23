@@ -4,22 +4,21 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import { TagFilterRow } from "@/app/(tools)/canvas/components/tag-filter-row";
 
 /**
- * The tag filter row under the board toolbar (mobile audit #19). On touch
- * the toolbar is 54 px tall (44 px controls), ending at 62 px below `sm`
- * and 66 px from `sm` up, so at top-14 (56 px) the row, later in the DOM
- * at the same z, covered the bottom of its controls. Below `sm` it also
- * starts right of the tool rail, which runs in the same band.
+ * The tag filter row under the board's top bars (mobile audit #19), which
+ * end at 58 px with a mouse and, with 44 px controls, at 66 px on touch:
+ * the row is later in the DOM at the same z, so any higher it would cover
+ * the bottom of their controls.
  */
 
 const tagged = [{ id: "o1", tags: ["risk"] }] as unknown as WhiteboardObject[];
 const row = () => screen.getByLabelText("Filter objects by tag");
 
 describe("TagFilterRow position", () => {
-  it("sits centred at top-14 with a mouse and clears the 66 px touch toolbar", () => {
+  it("sits centred, clear of the top bars with a mouse and on touch", () => {
     render(<TagFilterRow objects={tagged} />);
     expect(row()).toHaveClass(
-      "top-14",
-      "pointer-coarse:top-[4.5rem]",
+      "top-[4.125rem]",
+      "pointer-coarse:top-[4.625rem]",
       "left-1/2",
       "-translate-x-1/2",
       "max-w-[80vw]"

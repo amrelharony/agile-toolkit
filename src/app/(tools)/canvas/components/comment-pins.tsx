@@ -2,26 +2,14 @@
 
 import { memo } from "react";
 import { MessageCircle, CheckCircle2 } from "lucide-react";
-import type { Camera, Vec2 } from "@/lib/geometry/bbox";
+import type { Camera } from "@/lib/geometry/bbox";
 import type { WhiteboardCommentThread, WhiteboardObject } from "@/lib/stores/workspace-types";
+import { pinWorldPoint } from "@/lib/whiteboard/comment-pin";
 import { BOARD_Z } from "../lib/layers";
 import { PIN_TOUCH_HIT_CLASS } from "../lib/touch-hit";
 
 /** A pin's size, px on screen at every zoom. */
 export const PIN_PX = 24;
-
-/**
- * Where a thread's pin points, world px: its object's bottom-right corner
- * (4 px in, so the pin doesn't overlap the object's content area) while
- * the object is there, else the thread's own point.
- */
-export function pinWorldPoint(
-  t: Pick<WhiteboardCommentThread, "x" | "y" | "objectId">,
-  objectsById: ReadonlyMap<string, WhiteboardObject>
-): Vec2 {
-  const obj = t.objectId ? objectsById.get(t.objectId) : undefined;
-  return obj ? { x: obj.x + obj.w - 4, y: obj.y + obj.h - 4 } : { x: t.x, y: t.y };
-}
 
 interface Props {
   threads: readonly WhiteboardCommentThread[];
@@ -52,8 +40,6 @@ function CommentPinsImpl({ threads, objectsById, camera, activeThreadId, onPinCl
   return (
     <>
       {threads.map((t, idx) => {
-        // Resolve pin world position: object's bottom-right corner if
-        // pinned, else the thread's static point.
         const world = pinWorldPoint(t, objectsById);
         const x = (world.x - camera.x) * camera.zoom;
         const y = (world.y - camera.y) * camera.zoom;
@@ -65,6 +51,8 @@ function CommentPinsImpl({ threads, objectsById, camera, activeThreadId, onPinCl
             // Board content, which moves with the camera: Amr doesn't step
             // aside for it (canvas-world-layer).
             data-amr-pass=""
+            // Talk about the board, not part of its picture.
+            data-canvas-export-ignore=""
             // 44 px to a finger, the pin drawn where and as it is.
             className={PIN_TOUCH_HIT_CLASS}
             onClick={(e) => {

@@ -17,8 +17,9 @@ import type {
   WhiteboardTimer,
   WhiteboardVoting,
 } from "@/lib/stores/workspace-types";
-import { wbId, withoutDotVotes } from "@/lib/whiteboard/clipboard";
+import { wbId, withoutMarks } from "@/lib/whiteboard/clipboard";
 import { MIND_MAP_NODE_DEFAULT } from "@/lib/whiteboard/mind-map-layout";
+import { NEW_FRAME_LABEL } from "@/lib/whiteboard/frame-order";
 import {
   authorFields,
   privateFields,
@@ -26,11 +27,15 @@ import {
   type ObjectAuthor,
 } from "@/lib/whiteboard/object-author";
 import type { CanvasTool } from "../use-canvas-store";
+import { isShapeVariant, shapeKindFields, type ShapeKindId } from "@/lib/whiteboard/shape-kinds";
 import { DIAGRAM_SHAPE_DEFAULT, DIAGRAM_SHAPE_KINDS } from "../components/objects/diagram-shape";
-import { STICKY_DEFAULT, SHAPE_DEFAULT, TEXT_DEFAULT } from "../constants";
+import { SHAPE_DEFAULT } from "../constants";
+import { clickedTextBox } from "./text-width";
+import { plainShapeOf, shapeSize } from "./more-shapes";
 import {
   DEFAULT_TOOL_STYLES,
   HIGHLIGHTER_OPACITY,
+  stickySize,
   type HighlighterStyle,
   type LineStyle,
   type PenStyle,
@@ -129,13 +134,14 @@ export type ShapeKind = WhiteboardShape["type"];
 /** A rectangle, ellipse, diamond or triangle in `style`. */
 export function makeShape(
   ctx: CreateContext,
-  kind: ShapeKind,
+  kind: ShapeKindId,
   rect: Rect,
   style: ShapeStyle = DEFAULT_TOOL_STYLES.shape
 ): WhiteboardShape {
   return {
     ...objectBase(ctx),
-    type: kind,
+    type: shapeKindFields(kind).type,
+    ...(isShapeVariant(kind) ? { variant: kind } : {}),
     ...rect,
     stroke: style.stroke,
     strokeWidth: style.strokeWidth,
@@ -148,7 +154,13 @@ export function makeShape(
 export function makeText(
   ctx: CreateContext,
   rect: Rect,
-  opts: { content?: string; style?: TextStyle; align?: WhiteboardText["align"] } = {}
+  opts: {
+    content?: string;
+    style?: TextStyle;
+    align?: WhiteboardText["align"];
+    /** As wide as its text (lib/text-width). */
+    autoWidth?: boolean;
+  } = {}
 ): WhiteboardText {
   const style = opts.style ?? DEFAULT_TOOL_STYLES.text;
   return {
@@ -157,8 +169,10 @@ export function makeText(
     ...rect,
     content: opts.content ?? "",
     fontSize: style.fontSize,
+    ...(style.fontWeight ? { fontWeight: style.fontWeight } : {}),
     color: style.color,
     align: opts.align ?? "left",
+    ...(opts.autoWidth ? { autoWidth: true } : {}),
   };
 }
 
@@ -228,7 +242,7 @@ export const FRAME_DEFAULT = { w: 640, h: 400 } as const;
 export function makeFrame(
   ctx: CreateContext,
   rect: Rect,
-  label = "Frame",
+  label = NEW_FRAME_LABEL,
   fill?: string
 ): WhiteboardFrame {
   return { ...objectBase(ctx), type: "frame", ...rect, label, ...(fill ? { fill } : {}) };
@@ -278,7 +292,9 @@ function definedOnly<T extends object>(o: T): Partial<T> {
 export function makeMindMapNode(
   ctx: CreateContext,
   at: Vec2,
-  opts: { text?: string; parentNodeId?: string; mindMapId?: string } = {}
+  opts: Partial<
+    Pick<WhiteboardMindMapNode, "text" | "parentNodeId" | "mindMapId" | "side" | "color">
+  > = {}
 ): WhiteboardMindMapNode {
   const base = objectBase(ctx);
   return {
@@ -290,6 +306,8 @@ export function makeMindMapNode(
     h: MIND_MAP_NODE_DEFAULT.h,
     text: opts.text ?? "",
     ...(opts.parentNodeId ? { parentNodeId: opts.parentNodeId } : {}),
+    ...(opts.side ? { side: opts.side } : {}),
+    ...(opts.color ? { color: opts.color } : {}),
     // A root's map is named by the root's own id, stable if it's re-parented.
     mindMapId: opts.mindMapId ?? base.id,
   };
@@ -319,7 +337,7 @@ export function makeConnector(
 }
 
 /** A timer's box, and the length a new one counts down from (5 minutes). */
-export const TIMER_DEFAULT = { w: 140, h: 100 } as const;
+export const TIMER_DEFAULT = { w: 180, h: 130 } as const;
 export const TIMER_DEFAULT_SEC = 300;
 
 /** A stopped timer centred on `at`, full at `durationSec`, under `label`. */
@@ -344,6 +362,7 @@ export function makeTimer(
 export const VOTE_DEFAULT = { w: 280, h: 180 } as const;
 export const VOTE_DEFAULT_QUESTION = "How would you estimate this?";
 export const VOTE_DEFAULT_OPTIONS: readonly string[] = ["1", "2", "3", "5", "8", "13", "?", "☕"];
+export const VOTE_T_SHIRT_OPTIONS: readonly string[] = ["XS", "S", "M", "L", "XL"];
 
 /** A vote centred on `at`, nobody's choice in yet and hidden until revealed. */
 export function makeVote(
@@ -438,7 +457,8 @@ export function makeWidget(
 }
 
 /**
- * What a click with `tool` places at `at`, centred there, in the tool's
+ * What a click with `tool` places at `at`, centred there (a text starts
+ * there), in the tool's
  * style: null for a tool that places nothing (Select, Pan, the drawing
  * tools, Comment, Connector). `diagramKind`: the diagram picker's choice.
  */
@@ -451,7 +471,7 @@ export function makeForTool(
 ): WhiteboardObject | null {
   switch (tool) {
     case "sticky":
-      return makeSticky(ctx, centredRect(at, STICKY_DEFAULT), { style: styles.sticky });
+      return makeSticky(ctx, centredRect(at, stickySize(styles.sticky)), { style: styles.sticky });
     case "rect":
     case "ellipse":
     case "diamond":
@@ -460,11 +480,11 @@ export function makeForTool(
     case "text":
       // Empty, its editor open: nothing to type over, and the faint "Text"
       // shows only while it's left blank (a new one left blank goes again).
-      return makeText(
-        ctx,
-        { x: at.x - TEXT_DEFAULT.w / 2, y: at.y, w: TEXT_DEFAULT.w, h: TEXT_DEFAULT.h },
-        { style: styles.text }
-      );
+      // Its caret at the pointer, the box widening as it's typed in.
+      return makeText(ctx, clickedTextBox(at, styles.text.fontSize), {
+        style: styles.text,
+        autoWidth: true,
+      });
     case "frame":
       return makeFrame(ctx, centredRect(at, FRAME_DEFAULT));
     case "card":
@@ -474,8 +494,20 @@ export function makeForTool(
     case "voting":
     case "table":
       return makeWidget(ctx, tool, at);
-    case "diagramShape":
+    case "diagramShape": {
+      // More shapes' tool: a plain shape (a star) in the shapes' style, or
+      // a diagram shape.
+      const plain = plainShapeOf(opts.diagramKind);
+      if (plain) {
+        return makeShape(
+          ctx,
+          plain,
+          centredRect(at, shapeSize(plain, SHAPE_DEFAULT)),
+          styles.shape
+        );
+      }
       return makeWidget(ctx, "diagramShape", at, { diagramKind: opts.diagramKind });
+    }
     case "mindMap":
       return makeMindMapNode(ctx, {
         x: at.x - MIND_MAP_NODE_DEFAULT.w / 2,
@@ -488,6 +520,18 @@ export function makeForTool(
 
 /** The tools whose drag draws the object's box (a click gives the default size). */
 export type DragCreateTool = "sticky" | ShapeKind | "text" | "frame" | "card";
+
+/**
+ * What a drag with `tool` draws, or null for a tool whose drag draws no
+ * box: the tool's own object, or the plain shape More shapes has picked.
+ */
+export function dragCreates(
+  tool: CanvasTool,
+  pick: string | undefined
+): DragCreateTool | ShapeKindId | null {
+  if (isDragCreateTool(tool)) return tool;
+  return tool === "diagramShape" ? plainShapeOf(pick) : null;
+}
 
 export function isDragCreateTool(tool: CanvasTool): tool is DragCreateTool {
   return (
@@ -508,7 +552,7 @@ export function isDragCreateTool(tool: CanvasTool): tool is DragCreateTool {
  */
 export function makeDragDraft(
   ctx: CreateContext,
-  tool: DragCreateTool,
+  tool: DragCreateTool | ShapeKindId,
   at: Vec2,
   styles: ToolStyles = DEFAULT_TOOL_STYLES
 ): WhiteboardObject {
@@ -530,11 +574,11 @@ export function makeDragDraft(
 /**
  * `o` as a new object: a copy (paste, a saved template) placed by
  * `ctx.author`, with the context's id, board, z and timestamps, version 1,
- * and the copy's maker in place of the original's. A sticky's stamped
- * votes stay with the original.
+ * and the copy's maker in place of the original's. The votes and
+ * the stamps stay with the original.
  */
 export function asNewObject<T extends WhiteboardObject>(o: T, ctx: CreateContext): T {
-  return withAuthor(withoutDotVotes({ ...o, ...objectBase(ctx) }), ctx.author);
+  return withAuthor(withoutMarks({ ...o, ...objectBase(ctx) }), ctx.author);
 }
 
 /**

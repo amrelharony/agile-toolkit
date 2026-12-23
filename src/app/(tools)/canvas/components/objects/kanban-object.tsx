@@ -8,12 +8,15 @@
  * double-click on its name tab or body renames the kanban, one on a
  * column's name renames that column (the board passes the point, and a
  * finger's double-tap on the names' band does too: lib/kanban-columns).
- * Each column ends in "+ Add card", which makes a card in it with its
- * title open. A Sprint board's name, columns and cards are its sprint's
- * (lib/live-boards): it gets none of these.
+ * Each column says how many cards it holds, against its limit when it has
+ * one ("4/3", marked once over: lib/kanban-layout), and ends in "+ Add
+ * card", which makes a card in it with its title open. A Sprint board's
+ * name, columns and cards are its sprint's (lib/live-boards): it counts
+ * its cards, and gets none of the rest.
  */
 
 import React, { useEffect, useRef, useState } from "react";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { WhiteboardKanbanFrame, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { MAX_SHORT_LEN, MAX_TITLE_LEN } from "@/lib/whiteboard/object-validator";
 import { KANBAN_HEADER_HIT_CLASS, WORLD_ROW_TOUCH_HIT_CLASS } from "../../lib/touch-hit";
@@ -25,6 +28,7 @@ import {
   kanbanPartAt,
   renameColumnPatch,
 } from "../../lib/kanban-columns";
+import { columnCounts, columnLimit } from "../../lib/kanban-layout";
 import { useCanvasStore } from "../../use-canvas-store";
 import { InlineEditor, LockBadge } from "./object-render-primitives";
 import type { ObjectViewBaseProps } from "./object-view-shared";
@@ -54,6 +58,13 @@ export function KanbanObject({
   const plain = isPlainKanban(o);
   const n = o.columns.length;
   const colW = columnWidth(o);
+  // As one string, so a change elsewhere on the board draws nothing here.
+  const counts = useWorkspaceStore((s) =>
+    columnCounts(
+      o,
+      (s.whiteboardObjects ?? []).filter((x) => x.type === "card" && x.boardId === o.boardId)
+    ).join()
+  ).split(",");
   const selectionStyle = selected
     ? {
         boxShadow:
@@ -135,9 +146,9 @@ export function KanbanObject({
           top: -22,
           left: 6,
           fontSize: 12,
-          color: "#60a5fa",
+          color: "var(--wb-blue, #60a5fa)",
           fontFamily: "ui-sans-serif, system-ui, sans-serif",
-          background: "#0b0f17",
+          background: "var(--wb-ground, #0b0f17)",
           padding: "1px 6px",
           borderRadius: 3,
           ...(editingName ? { minWidth: 140, minHeight: 20 } : null),
@@ -150,8 +161,8 @@ export function KanbanObject({
             onCommit={commitName}
             label="Kanban name"
             maxLength={MAX_TITLE_LEN}
-            background="#0b0f17"
-            color="#e5e7eb"
+            background="var(--wb-ground, #0b0f17)"
+            color="var(--wb-ink, #e5e7eb)"
             fontSize={12}
             padding={2}
           />
@@ -163,109 +174,160 @@ export function KanbanObject({
           labels are a 10 px line it would mostly miss (lib/touch-hit). */}
       <div data-canvas-title-tab={o.id} aria-hidden="true" className={KANBAN_HEADER_HIT_CLASS} />
       {/* Column dividers — visual cue for users to drop cards into. */}
-      {o.columns.map((_key, i) => (
-        <React.Fragment key={i}>
-          {i > 0 && (
-            <div
-              aria-hidden="true"
-              style={{
-                position: "absolute",
-                left: (i / n) * o.w,
-                top: 0,
-                width: 1,
-                height: o.h,
-                background: "rgba(96, 165, 250, 0.3)",
-              }}
-            />
-          )}
-          {/* A pointer surface, as the kanban is: from the keyboard, the
-              bar's Edit columns renames a column. */}
-          {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
-          <div
-            // The column's name, and its band to double-click (a plain
-            // kanban's): part of the name tab to a finger, as the band
-            // under it is.
-            data-canvas-title-tab={o.id}
-            data-kanban-column={i}
-            onDoubleClick={
-              plain
-                ? (e) => {
-                    e.stopPropagation();
-                    onDoubleClick?.(o.id, {
-                      x: o.x + (i + 0.5) * colW,
-                      y: o.y + KANBAN_HEADER_PX / 2,
-                    });
-                  }
-                : undefined
-            }
-            onPointerDown={editingColumn === i ? stop : undefined}
-            style={{
-              position: "absolute",
-              left: i * colW,
-              top: 0,
-              width: colW,
-              height: KANBAN_HEADER_PX,
-              padding: "8px 6px 0",
-              boxSizing: "border-box",
-              fontSize: 10,
-              lineHeight: "12px",
-              color: "#60a5fa",
-              fontFamily: "ui-sans-serif, system-ui, sans-serif",
-              textTransform: "uppercase",
-              letterSpacing: 0.5,
-              whiteSpace: "nowrap",
-              overflow: editingColumn === i ? "visible" : "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {editingColumn === i ? (
-              <InlineEditor
-                initialText={columnLabel(o, i)}
-                onCommit={(text) => commitColumn(i, text)}
-                label="Column name"
-                maxLength={MAX_SHORT_LEN}
-                background="#0b0f17"
-                color="#e5e7eb"
-                fontSize={12}
-                padding={4}
+      {o.columns.map((_key, i) => {
+        const count = Number(counts[i]) || 0;
+        const limit = plain ? columnLimit(o, i) : null;
+        const over = limit !== null && count > limit;
+        return (
+          <React.Fragment key={i}>
+            {over && (
+              <div
+                aria-hidden="true"
+                data-kanban-over={i}
+                style={{
+                  position: "absolute",
+                  left: i * colW,
+                  top: 0,
+                  width: colW,
+                  height: o.h,
+                  background: "rgba(251, 191, 36, 0.08)",
+                  pointerEvents: "none",
+                }}
               />
-            ) : (
-              columnLabel(o, i)
             )}
-          </div>
-          {plain && !readOnly && onAddCard && (
-            <button
-              type="button"
-              data-board-control
-              data-canvas-export-ignore="true"
-              className={`${WORLD_ROW_TOUCH_HIT_CLASS} opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100`}
-              aria-label={`Add card to ${columnLabel(o, i)}`}
-              title="Add card"
-              onPointerDown={stop}
-              onDoubleClick={stop}
-              onClick={() => onAddCard(o.id, i)}
+            {i > 0 && (
+              <div
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  left: (i / n) * o.w,
+                  top: 0,
+                  width: 1,
+                  height: o.h,
+                  background: "rgba(96, 165, 250, 0.3)",
+                }}
+              />
+            )}
+            {/* A pointer surface, as the kanban is: from the keyboard, the
+              bar's Edit columns renames a column. */}
+            {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
+            <div
+              // The column's name, and its band to double-click (a plain
+              // kanban's): part of the name tab to a finger, as the band
+              // under it is.
+              data-canvas-title-tab={o.id}
+              data-kanban-column={i}
+              onDoubleClick={
+                plain
+                  ? (e) => {
+                      e.stopPropagation();
+                      onDoubleClick?.(o.id, {
+                        x: o.x + (i + 0.5) * colW,
+                        y: o.y + KANBAN_HEADER_PX / 2,
+                      });
+                    }
+                  : undefined
+              }
+              onPointerDown={editingColumn === i ? stop : undefined}
               style={{
                 position: "absolute",
-                left: i * colW + 6,
-                // Its finger's hit area reaches this far under it, and no
-                // further (WORLD_ROW_TOUCH_HIT_CLASS): the kanban's edge.
-                bottom: 6,
-                width: Math.max(0, colW - 12),
-                height: 24,
-                border: "1px dashed rgba(96, 165, 250, 0.5)",
-                borderRadius: 6,
-                background: "transparent",
-                color: "#93c5fd",
-                fontSize: 12,
+                left: i * colW,
+                top: 0,
+                width: colW,
+                height: KANBAN_HEADER_PX,
+                padding: "8px 6px 0",
+                boxSizing: "border-box",
+                fontSize: 11,
+                lineHeight: "12px",
+                fontWeight: 600,
+                color: "var(--wb-blue, #dbeafe)",
                 fontFamily: "ui-sans-serif, system-ui, sans-serif",
-                cursor: "pointer",
+                letterSpacing: 0.5,
+                ...(editingColumn === i ? null : { display: "flex", gap: 6 }),
               }}
             >
-              + Add card
-            </button>
-          )}
-        </React.Fragment>
-      ))}
+              {editingColumn === i ? (
+                <InlineEditor
+                  initialText={columnLabel(o, i)}
+                  onCommit={(text) => commitColumn(i, text)}
+                  label="Column name"
+                  maxLength={MAX_SHORT_LEN}
+                  background="var(--wb-ground, #0b0f17)"
+                  color="var(--wb-ink, #e5e7eb)"
+                  fontSize={12}
+                  padding={4}
+                />
+              ) : (
+                <>
+                  <span
+                    style={{
+                      minWidth: 0,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      textTransform: "uppercase",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {columnLabel(o, i)}
+                  </span>
+                  <span
+                    data-kanban-count={i}
+                    title={
+                      limit === null
+                        ? `${count} card${count === 1 ? "" : "s"}`
+                        : `${count} of ${limit} at most${over ? ": over its limit" : ""}`
+                    }
+                    style={{
+                      flexShrink: 0,
+                      height: 14,
+                      marginTop: -1,
+                      padding: "0 5px",
+                      borderRadius: 7,
+                      lineHeight: "14px",
+                      fontVariantNumeric: "tabular-nums",
+                      background: over ? "#fbbf24" : "rgba(96, 165, 250, 0.22)",
+                      color: over ? "#1f1300" : "var(--wb-blue, #dbeafe)",
+                    }}
+                  >
+                    {limit === null ? count : `${count}/${limit}`}
+                  </span>
+                </>
+              )}
+            </div>
+            {plain && !readOnly && onAddCard && (
+              <button
+                type="button"
+                data-board-control
+                data-canvas-export-ignore="true"
+                className={`${WORLD_ROW_TOUCH_HIT_CLASS} opacity-60 transition-opacity hover:opacity-100 focus-visible:opacity-100`}
+                aria-label={`Add card to ${columnLabel(o, i)}`}
+                title="Add card"
+                onPointerDown={stop}
+                onDoubleClick={stop}
+                onClick={() => onAddCard(o.id, i)}
+                style={{
+                  position: "absolute",
+                  left: i * colW + 6,
+                  // Its finger's hit area reaches this far under it, and no
+                  // further (WORLD_ROW_TOUCH_HIT_CLASS): the kanban's edge.
+                  bottom: 6,
+                  width: Math.max(0, colW - 12),
+                  height: 24,
+                  border: "1px dashed rgba(96, 165, 250, 0.5)",
+                  borderRadius: 6,
+                  background: "transparent",
+                  color: "var(--wb-blue, #93c5fd)",
+                  fontSize: 12,
+                  fontFamily: "ui-sans-serif, system-ui, sans-serif",
+                  cursor: "pointer",
+                }}
+              >
+                + Add card
+              </button>
+            )}
+          </React.Fragment>
+        );
+      })}
       {o.locked && !editing && <LockBadge z={o.z} />}
     </div>
   );

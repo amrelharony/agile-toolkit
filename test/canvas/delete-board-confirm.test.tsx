@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { boardActions, openMenu, pickRow } from "./board-bars-harness";
 
 /**
  * Deleting a board asks first, on every screen size (mobile-first PR 7).
  * The board toolbar's old trash armed on a first press and deleted on a
  * second within 3 s: a phone's double tap deleted a board outright. The
- * Board menu's Delete opens an alert dialog now, and only its Delete
+ * board menu's Delete opens an alert dialog now, and only its Delete
  * board button deletes.
  */
 
@@ -13,7 +14,7 @@ vi.mock("@/lib/history/use-history-logger", () => ({
   useHistoryLogger: () => ({ log: vi.fn() }),
 }));
 
-import { ToolbarTop } from "@/app/(tools)/canvas/components/toolbar-top";
+import { BoardBar } from "@/app/(tools)/canvas/components/board-bar";
 import { useCanvasStore } from "@/app/(tools)/canvas/use-canvas-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 
@@ -35,22 +36,16 @@ afterEach(() => {
 
 const boardIds = () => (useWorkspaceStore.getState().whiteboards ?? []).map((b) => b.id);
 
-/** Opens the Board menu and picks Delete board…. */
+/** Opens the board's menu and picks Delete board…. */
 async function askToDelete() {
-  fireEvent.pointerDown(screen.getByRole("button", { name: "Board" }), {
-    button: 0,
-    pointerType: "mouse",
-  });
-  const item = screen.getByRole("menuitem", { name: /Delete board/ });
-  act(() => {
-    fireEvent.click(item);
-  });
+  openMenu(/Board menu$/);
+  await pickRow(/Delete board/);
   return screen.findByRole("alertdialog");
 }
 
 describe("Deleting a board", () => {
   it("never deletes on the menu pick alone, however fast the presses", async () => {
-    render(<ToolbarTop />);
+    render(<BoardBar mode="editor" actions={boardActions()} onExport={vi.fn()} />);
     const dialog = await askToDelete();
     expect(dialog).toHaveTextContent('Delete "Retro"?');
     expect(dialog).toHaveTextContent("can't be undone");
@@ -58,7 +53,7 @@ describe("Deleting a board", () => {
   });
 
   it("keeps the board on Cancel", async () => {
-    render(<ToolbarTop />);
+    render(<BoardBar mode="editor" actions={boardActions()} onExport={vi.fn()} />);
     await askToDelete();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
@@ -67,7 +62,7 @@ describe("Deleting a board", () => {
   });
 
   it("deletes the open board on Delete board, and opens another", async () => {
-    render(<ToolbarTop />);
+    render(<BoardBar mode="editor" actions={boardActions()} onExport={vi.fn()} />);
     await askToDelete();
     fireEvent.click(screen.getByRole("button", { name: "Delete board" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());

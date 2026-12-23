@@ -3,15 +3,16 @@
 import { useCallback } from "react";
 import { fitToRects } from "@/lib/whiteboard/canvas-transform";
 import { useCanvasStore } from "../use-canvas-store";
+import { contentRects } from "../lib/selection-box";
 import { useBoardViewApi } from "./use-canvas-shortcuts";
 
-type RectLike = { x: number; y: number; w: number; h: number };
+type RectLike = { type?: string; x: number; y: number; w: number; h: number };
 
 /**
  * The board's "Fit to content": pan and zoom so every object fits the
  * viewport, with the same 10% margin as Cmd+1. For ZoomControls' Fit
  * button on both the /canvas page and the guest board (which had no Fit
- * at all, as it never passed one), and the action bar's and Board menu's
+ * at all, as it never passed one), and the bars' and Board menu's
  * Fit. Does nothing on an empty board or before the viewport has been
  * measured.
  *
@@ -33,8 +34,7 @@ export function useFitToContent(
       view.fitToContent();
       return;
     }
-    const rects = objects.map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
-    const camera = fitToRects(rects, w, h, 0.1);
+    const camera = fitToRects(contentRects(objects), w, h, 0.1);
     if (camera) setCamera(camera);
   }, [objects, w, h, setCamera, view]);
 }

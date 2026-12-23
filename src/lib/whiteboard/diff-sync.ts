@@ -38,6 +38,7 @@
 
 import type { WhiteboardObject, WhiteboardVoting } from "@/lib/stores/workspace-types";
 import { MAX_VERSION } from "./object-validator";
+import { mergeStamps, withStamps } from "./stamps";
 
 export interface WhiteboardPatch {
   /** Objects fully replaced (new objects use the same array). */
@@ -214,8 +215,10 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
         // A cascade's change goes too if mine to it hasn't yet; so does a
         // vote whose teammate's ballot merged in with mine still waiting
         // (mergeVoting keeps my slot): a receiver takes only my slot from
-        // it. A revealed vote's tally is frozen, so it stays settled.
-        if (!written.has(o) || openVoteMerge(old, o)) {
+        // it. A revealed vote's tally is frozen, so it stays settled. A
+        // stamp of mine still waiting is in the merge too (stamps.ts), and
+        // the teammate's copy that won hasn't got it.
+        if (!written.has(o) || openVoteMerge(old, o) || (old?.stamps && o.stamps)) {
           const base = prevById.get(id);
           if (old && (base === undefined || base.version !== old.version)) return;
         }
@@ -320,6 +323,9 @@ export function voteRound(o: { round?: number }): number {
  *   - Take a higher round whatever its version, and never a lower one
  *     (nextRound): those rules hold within one round.
  *
+ * Any object's `stamps` merge person by person, whichever copy wins
+ * (stamps.ts).
+ *
  * Pure function, deterministic given the inputs.
  */
 export function applyPatch(
@@ -357,8 +363,7 @@ export function applyPatch(
     updatedBy: patch.by,
     createdBy: existing?.createdBy ?? o.createdBy ?? patch.by,
   });
-  for (const incoming of patch.upserted) {
-    const existing = map.get(incoming.id);
+  const take = (incoming: WhiteboardObject, existing: WhiteboardObject | undefined) => {
     if (!existing) {
       // First sight of this id. For voting, we still restrict incoming
       // votes to the sender's own slot — preserves the invariant
@@ -368,7 +373,7 @@ export function applyPatch(
       } else {
         map.set(incoming.id, stamp(incoming));
       }
-      continue;
+      return;
     }
     if (incoming.type === "voting" && existing.type === "voting") {
       // A round decides before the version: the new round's ballots go
@@ -376,11 +381,11 @@ export function applyPatch(
       // than ballots it hadn't seen yet), and an older round is never
       // taken back (an old client's frozen reveal, a late echo).
       const ahead = voteRound(incoming) - voteRound(existing);
-      if (ahead < 0) continue;
+      if (ahead < 0) return;
       if (ahead > 0) {
         const prior = opts.priorBallots?.get(incoming.id);
         map.set(incoming.id, stamp(nextRound(existing, incoming, patch.by, prior), existing));
-        continue;
+        return;
       }
     }
     if (incoming.version > existing.version) {
@@ -405,6 +410,15 @@ export function applyPatch(
       }
       // Otherwise keep existing — both sides reach the same conclusion.
     }
+  };
+  for (const incoming of patch.upserted) {
+    const existing = map.get(incoming.id);
+    take(incoming, existing);
+    // Stamps are each person's own, whoever's copy won (stamps.ts).
+    const held = map.get(incoming.id);
+    if (!existing || !held) continue;
+    const stamps = mergeStamps(existing.stamps, incoming.stamps);
+    if (held.stamps !== stamps) map.set(incoming.id, withStamps(held, stamps));
   }
   // patch.removed needs an ownership check. Without one, a hostile
   // peer can broadcast `{removed: ["every-id-they've-ever-seen"]}`
@@ -457,7 +471,7 @@ export interface InboundMerge {
   merged: WhiteboardObject[];
   /**
    * The objects new or changed: their version moved, or a vote took a
-   * ballot at the same version (mergeVoting).
+   * ballot, or an object a stamp, at the same version.
    */
   upserted: WhiteboardObject[];
   /** The ids gone. */
@@ -493,8 +507,10 @@ export function mergeInbound(
     // A vote's ballots merge at the same version (a teammate's vote cast
     // from the same copy, a ballot a joiner asked for): applyPatch hands
     // back a new copy only when its ballots or its reveal changed.
-    const ballots = was !== undefined && was !== o && o.type === "voting";
-    if (!was || was.version !== o.version || ballots) upserted.push(o);
+    // A stamp does too (stamps.ts).
+    const merged =
+      was !== undefined && was !== o && (o.type === "voting" || o.stamps !== was.stamps);
+    if (!was || was.version !== o.version || merged) upserted.push(o);
   }
   const removed = local.filter((o) => !kept.has(o.id)).map((o) => o.id);
   return { merged, upserted, removed };

@@ -84,7 +84,7 @@ describe("pickStatus on a compact board", () => {
 
   it("gives each a 1-word action with a name that says what it does", () => {
     expect(pickStatus({ ...NONE, connector: { from: false } }, compact)).toMatchObject({
-      text: "Tap the source object, then the target",
+      text: "Tap the first object",
       action: { label: "Cancel", name: "Cancel the connector" },
     });
     // The source is ringed on the board (PR 12): what's left is the second.
@@ -115,9 +115,8 @@ describe("pickStatus on a compact board", () => {
     expect(pickStatus({ ...NONE, selectionCount: 2, selectionAuthor: "Sam" }, compact)?.text).toBe(
       "2 selected"
     );
-    expect(pickStatus({ ...NONE, selectionCount: 1, selectionAuthor: null }, compact)?.text).toBe(
-      "1 selected"
-    );
+    // One with nobody to name: its selection bar says it's selected.
+    expect(pickStatus({ ...NONE, selectionCount: 1, selectionAuthor: null }, compact)).toBeNull();
     expect(pickStatus({ ...NONE, armedTool: "Pen" }, compact)).toMatchObject({
       text: "Pen on",
       action: { label: "Done", name: "Done, put Pen away" },
@@ -170,7 +169,7 @@ describe("pickStatus on a compact board", () => {
     );
     expect(pickStatus({ ...NONE, following: "Sam" }, compact)?.announce).toBe("Following Sam");
     // The board announcer speaks the selection, the mic its own region.
-    expect(pickStatus({ ...NONE, selectionCount: 1 }, compact)?.announce).toBeNull();
+    expect(pickStatus({ ...NONE, selectionCount: 2 }, compact)?.announce).toBeNull();
     expect(pickStatus({ ...NONE, voice: "listening" }, compact)?.announce).toBeNull();
   });
 
@@ -219,7 +218,7 @@ describe("pickStatus on a touch screen that isn't compact (a tablet)", () => {
     const tablet = { compact: false, coarse: true };
     expect(pickStatus({ ...NONE, connector: { from: false } }, tablet)).toMatchObject({
       id: "connector",
-      text: "Tap the source object, then the target",
+      text: "Tap the first object",
       action: { label: "Cancel", name: "Cancel the connector" },
     });
     expect(pickStatus({ ...NONE, connector: { from: true } }, tablet)?.text).toBe(
@@ -655,7 +654,7 @@ describe("pickStatus for a dot vote (Canvas round 2, PR 15)", () => {
     const done = { ...voter, voting: false };
     const waiting = { id: "dotVote", text: "Dot vote on", action: { label: "Vote" } };
     expect(pickStatus({ ...NONE, dotVote: done }, compact)).toMatchObject(waiting);
-    expect(pickStatus({ ...NONE, dotVote: done, selectionCount: 1 }, compact)?.id).toBe(
+    expect(pickStatus({ ...NONE, dotVote: done, selectionCount: 2 }, compact)?.id).toBe(
       "selection"
     );
     expect(pickStatus({ ...NONE, dotVote: done, armedTool: "Pen" }, compact)?.id).toBe("tool");

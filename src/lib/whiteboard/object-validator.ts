@@ -19,6 +19,8 @@
 
 import type { WhiteboardObject, WhiteboardObjectKind } from "@/lib/stores/workspace-types";
 import { hasControlOrBidi } from "@/lib/realtime/sanitize";
+import { isImageCrop } from "./image-crop";
+import { MAX_STAMP_PEOPLE, MAX_STAMPS_EACH } from "./stamps";
 
 /** Whitelist of valid WhiteboardObjectKind values. Hostile peers can
  * send any string for `type`; without this set, a "type: 'pwned'"
@@ -96,6 +98,10 @@ const optStrNonEmpty = (v: unknown, cap = MAX_SHORT_LEN): boolean =>
   v === undefined || (typeof v === "string" && v.length > 0 && v.length <= cap);
 
 /** Helper: validate an optional finite-number with optional bounds. */
+/** Absent, or a place on an object's box: across and down it, 0 to 1. */
+const optSpot = (v: unknown): boolean =>
+  v === undefined ||
+  (Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number" && n >= 0 && n <= 1));
 const optNum = (v: unknown, min = -MAX_COORD, max = MAX_COORD): boolean =>
   v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= min && v <= max);
 
@@ -130,6 +136,34 @@ const optColor = (v: unknown): boolean => {
   if (v.length > MAX_COLOR_LEN) return false;
   return SAFE_CSS_COLOR_RE.test(v.trim());
 };
+
+/** A stamp's emoji: a few characters, so a newer client's own passes too. */
+const MAX_STAMP_LEN = 16;
+
+/** Stamps by person (lib/whiteboard/stamps): few enough people, each with a few emoji, a count and maybe a name. */
+function isStamps(v: unknown): boolean {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const people = Object.entries(v as Record<string, unknown>);
+  if (people.length > MAX_STAMP_PEOPLE) return false;
+  return people.every(([id, slot]) => {
+    if (id.length === 0 || id.length > MAX_ID_LEN || id === "__proto__") return false;
+    if (!slot || typeof slot !== "object" || Array.isArray(slot)) return false;
+    const { e, at, n } = slot as Record<string, unknown>;
+    if (typeof at !== "number" || !Number.isInteger(at) || at < 0 || at > MAX_VERSION) return false;
+    if (!Array.isArray(e) || e.length > MAX_STAMPS_EACH) return false;
+    if (e.some((x) => typeof x !== "string" || x.length === 0 || x.length > MAX_STAMP_LEN)) {
+      return false;
+    }
+    // A name by the maker's rules (createdByName).
+    if (n === undefined) return true;
+    return (
+      typeof n === "string" &&
+      n.length > 0 &&
+      n.length <= MAX_AUTHOR_NAME_LEN &&
+      !hasControlOrBidi(n)
+    );
+  });
+}
 
 /** Kinds where w/h represent endpoint deltas rather than bbox size. For
  * line/arrow, dx/dy may be 0 (vertical line of zero horizontal span);
@@ -236,6 +270,7 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
     if (!optStrNonEmpty(sr.tool, MAX_SHORT_LEN) || !optStrNonEmpty(sr.entityId, MAX_ID_LEN))
       return false;
   }
+  if (r.stamps !== undefined && !isStamps(r.stamps)) return false;
   // SECURITY: every CSS color field flows into an inline `style={{ ... }}`
   // declaration in object-renderer.tsx — without the strict whitelist a
   // hostile realtime peer could inject extra CSS properties (background-
@@ -285,6 +320,7 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
       break;
     case "text":
       // content was already validated above.
+      if (r.autoWidth !== undefined && typeof r.autoWidth !== "boolean") return false;
       break;
     case "timer":
       if (
@@ -376,6 +412,17 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
         )
           return false;
       }
+      // Its columns' limits: a plain object, as a vote's ballots must be.
+      if (r.limits !== undefined) {
+        if (typeof r.limits !== "object" || r.limits === null || Array.isArray(r.limits))
+          return false;
+        const limits = Object.entries(r.limits as Record<string, unknown>);
+        if (limits.length > 20) return false;
+        for (const [key, n] of limits) {
+          if (key.length > MAX_SHORT_LEN) return false;
+          if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 999) return false;
+        }
+      }
       break;
     case "connector":
       if (typeof r.fromId !== "string" || r.fromId.length === 0 || r.fromId.length > MAX_ID_LEN)
@@ -407,6 +454,7 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
       // renderer which has no switch-default and silently produces an
       // empty path.
       if (typeof r.routing !== "string" || !VALID_CONNECTOR_ROUTING.has(r.routing)) return false;
+      if (!optNum(r.bend, -10_000, 10_000)) return false;
       break;
     case "freehand":
       if (!Array.isArray(r.points)) return false;
@@ -443,6 +491,8 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
       }
       if (!optStr(r.alt, MAX_TITLE_LEN)) return false;
       if (r.fit !== undefined && r.fit !== "cover" && r.fit !== "contain") return false;
+      if (!optNum(r.opacity, 0.1, 1)) return false;
+      if (r.crop !== undefined && !isImageCrop(r.crop)) return false;
       if (r.type === "embed") {
         // Embed kind must be a known value (used to route iframe normalisation).
         if (
@@ -459,14 +509,22 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
       if (!optStr(r.label, MAX_TITLE_LEN)) return false;
       // The colour its new stickies take: inline style, so the whitelist.
       if (!optColor(r.stickyColor)) return false;
+      if (!optNum(r.order)) return false;
       break;
-    case "line":
-    case "arrow":
     case "rect":
     case "ellipse":
     case "diamond":
     case "triangle":
-      // All optional style fields validated above.
+      // A variant this version doesn't know draws as its rectangle, so any
+      // short word will do.
+      if (!optStr(r.variant, 32)) return false;
+      if (!optNum(r.opacity, 0.1, 1)) return false;
+      break;
+    case "line":
+    case "arrow":
+      if (!optStr(r.label, MAX_TITLE_LEN)) return false;
+      if (!optStr(r.fromId, MAX_ID_LEN) || !optStr(r.toId, MAX_ID_LEN)) return false;
+      if (!optSpot(r.fromAt) || !optSpot(r.toAt)) return false;
       break;
     case "table":
       // `rows` is a 2D string grid; require rectangular shape (same
@@ -495,6 +553,18 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
         }
       }
       if (r.headerRow !== undefined && typeof r.headerRow !== "boolean") return false;
+      // Not held to the text's shape: a client that doesn't know the
+      // colours adds rows and columns without them.
+      if (r.cellColors !== undefined) {
+        if (!Array.isArray(r.cellColors) || r.cellColors.length > 500) return false;
+        for (const row of r.cellColors as unknown[]) {
+          if (!Array.isArray(row) || row.length > 50) return false;
+          for (const c of row as unknown[]) {
+            if (typeof c !== "string" || c.length > MAX_COLOR_LEN) return false;
+            if (c.length > 0 && !SAFE_CSS_COLOR_RE.test(c.trim())) return false;
+          }
+        }
+      }
       if (r.borderColor !== undefined) {
         if (typeof r.borderColor !== "string" || r.borderColor.length > MAX_COLOR_LEN) return false;
         if (r.borderColor.length > 0 && !SAFE_CSS_COLOR_RE.test(r.borderColor.trim())) return false;
@@ -522,6 +592,8 @@ export function isValidObject(o: unknown): o is WhiteboardObject {
         if (r.parentNodeId === r.id) return false;
       }
       if (r.collapsed !== undefined && typeof r.collapsed !== "boolean") return false;
+      // One this version doesn't know lays out to the right, so any name passes.
+      if (!optStr(r.layout, 32) || !optStr(r.side, 32)) return false;
       // `color` was validated above by the shared optColor pass.
       break;
     case "diagramShape":
