@@ -36,6 +36,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import type { TokenSpend } from "@/lib/stores/workspace-types";
 import { isCostUnknown } from "@/lib/token-cost/spend";
+import { isOverBudget } from "@/lib/token-cost/window";
 
 const KIND_TOKEN_SPEND = "workspace:tokenSpend";
 
@@ -144,7 +145,7 @@ registry.register({
     return {
       ...base,
       pctOfBudget: round4(projectedMonthEndUsd / params.monthlyBudgetUsd),
-      overBudget: projectedMonthEndUsd > params.monthlyBudgetUsd,
+      overBudget: isOverBudget(projectedMonthEndUsd, params.monthlyBudgetUsd),
     };
   },
   // No mcpHandler — pure compute runs identically on server and client.

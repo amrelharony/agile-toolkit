@@ -16,6 +16,12 @@ import type { TokenSpend, Workspace } from "@/lib/stores/workspace-types";
 import { generateTokenCostPrompts } from "@/lib/ai-prompts/token-cost-tracker";
 import { addSpendNotes } from "@/lib/ai-prompts/token-cost-notes";
 import { isCostUnknown, runsText } from "@/lib/token-cost/spend";
+import {
+  firstDayCounted,
+  isOverBudget,
+  recentDailySpend,
+  recentSpendText,
+} from "@/lib/token-cost/window";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { TOKEN_COST_ACTIONS } from "@/lib/history/event-actions";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -367,8 +373,12 @@ export function TokenCostTrackerClient() {
     const earliestStr = dateStrings.reduce((min, d) => (d < min ? d : min), dateStrings[0]);
     // Parse the earliest local date string as a local Date (not UTC), then
     // compare against local "today" so the day-count is in the user's wall
-    // clock.
-    const [ey, em, ed] = earliestStr.split("-").map(Number);
+    // clock. A log in use before the window counts all of its 30 days, and
+    // daily use that began again counts from that day (firstDayCounted): from
+    // the first entry inside it, one $600 invoice a month was projected at
+    // $6,000.
+    const from = firstDayCounted(list, today) ?? earliestStr;
+    const [ey, em, ed] = from.split("-").map(Number);
     const earliestMs = new Date(ey, em - 1, ed).getTime();
     // `earliestMs` is local MIDNIGHT of the earliest entry, so the elapsed
     // span is already a partial day. `Math.ceil` rounded that partial up to 1
@@ -381,9 +391,16 @@ export function TokenCostTrackerClient() {
       30,
       Math.max(1, Math.floor((Date.now() - earliestMs) / (1000 * 60 * 60 * 24)) + 1)
     );
-    return { projected: (last30Spend / daysObserved) * 30, daysObserved };
+    // Only what the counted days cost: a pilot before them isn't part of it.
+    const counted = list
+      .filter((x) => Number.isFinite(x.costUsd) && x.date >= from && x.date <= today)
+      .reduce((s, x) => s + x.costUsd, 0);
+    return { projected: (counted / daysObserved) * 30, daysObserved };
   }, [last30Spend, list]);
-  const overBudget = projected > cfg.monthlyBudgetUsd;
+  const overBudget = isOverBudget(projected, cfg.monthlyBudgetUsd);
+  // The projection averages 30 days, so it trails behind a jump. What last
+  // week cost is stated beside it as a fact, not as a second forecast.
+  const recentPerDay = useMemo(() => recentDailySpend(list), [list]);
 
   const workspace = useWorkspaceStore(
     useShallow(
@@ -466,6 +483,10 @@ export function TokenCostTrackerClient() {
             Projected spend {formatSignedCostUsd(projected)} exceeds monthly budget{" "}
             {formatSignedCostUsd(cfg.monthlyBudgetUsd)}.
           </div>
+        )}
+
+        {recentPerDay !== null && (
+          <p className="text-sm text-text">{recentSpendText(recentPerDay, cfg.monthlyBudgetUsd)}</p>
         )}
 
         <UnknownCostNote

@@ -124,6 +124,20 @@ describe("tool.token_cost_tracker.compute_monthly_projection", () => {
     expect(r.overBudget).toBe(true);
   });
 
+  it("is over budget from one cent on, as on the page", async () => {
+    const over = async (spentUsd: number) =>
+      (
+        (await registry
+          .get("tool.token_cost_tracker.compute_monthly_projection")!
+          .handler({ spentUsd, daysElapsed: 30, monthlyBudgetUsd: 500 }, ctx())) as {
+          overBudget: boolean;
+        }
+      ).overBudget;
+    expect(await over(500)).toBe(false);
+    expect(await over(500.004)).toBe(false);
+    expect(await over(500.01)).toBe(true);
+  });
+
   it("omits budget fields when no budget supplied; defaults daysInMonth to 30", async () => {
     const r = (await registry
       .get("tool.token_cost_tracker.compute_monthly_projection")!
