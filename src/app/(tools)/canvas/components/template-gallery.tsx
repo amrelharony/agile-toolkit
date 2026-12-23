@@ -21,7 +21,7 @@ import { wbId } from "@/lib/whiteboard/clipboard";
 import { claimPanelEscape, escapeTakenAbove } from "@/lib/whiteboard/keyboard";
 import type { ObjectAuthor } from "@/lib/whiteboard/object-author";
 import type { Rect } from "@/lib/geometry/bbox";
-import { undoable } from "@/lib/utils/undoable";
+import { cn } from "@/lib/utils";
 import {
   isLiveContainer,
   liveChildrenOf,
@@ -32,6 +32,7 @@ import { canvasAuthorInPublic } from "../lib/canvas-author";
 import { asNewObject } from "../lib/create-object";
 import { askTextHeights } from "../lib/text-height";
 import { templateDefaultsStep } from "../hooks/use-board-session";
+import { boardUndoable } from "../lib/board-undoable";
 import { pushBoardSnapshot, takeBackBoardStep } from "../use-undo-stack";
 import { LiveBoardTemplates, matchingLiveBoards } from "./live-board-templates";
 import { useCompactBoard } from "@/hooks/use-compact-board";
@@ -174,6 +175,48 @@ function savedTemplateObjects(
     .filter((x): x is WhiteboardObject => x !== null);
 }
 
+/** A phone's category filter: a line of 44 px chips, scrolled sideways, in place of the menu. */
+function CategoryChips({
+  value,
+  onPick,
+  custom,
+}: {
+  value: Filter;
+  onPick: (f: Filter) => void;
+  /** The team has saved templates. */
+  custom: boolean;
+}) {
+  const chips: { id: Filter; label: string }[] = [
+    { id: "all", label: "All" },
+    ...TEMPLATE_CATEGORIES,
+    ...(custom ? [{ id: "custom" as const, label: "Custom" }] : []),
+  ];
+  return (
+    <div
+      role="group"
+      aria-label="Category"
+      className="-mx-4 flex gap-2 overflow-x-auto overscroll-x-contain px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {chips.map((c) => (
+        <button
+          key={c.id}
+          type="button"
+          aria-pressed={value === c.id}
+          onClick={() => onPick(c.id)}
+          className={cn(
+            "min-h-11 shrink-0 rounded-full border px-4 text-sm",
+            value === c.id
+              ? "border-accent bg-accent/15 text-accent"
+              : "border-border text-text hover:bg-surface-deep"
+          )}
+        >
+          {c.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
  * The template gallery: the built-in templates by category (Retro,
  * Planning, Refinement, Discovery, Diagrams), each with a thumbnail drawn
@@ -182,7 +225,8 @@ function savedTemplateObjects(
  * Applying one adds it beside what the board already has (livePlacement,
  * as a live board goes), as one step Cmd+Z takes back, with an
  * "Added Starfish · Undo" toast, and the canvas fits the view to it. A
- * compact board shows it as a full sheet of one column.
+ * compact board shows it as a full sheet, two across by their pictures,
+ * with the categories as chips and the live boards last.
  */
 export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
   // Stable callback ref so the keydown effect doesn't re-register on
@@ -317,7 +361,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
     // The canvas's Cmd+Z takes the template away too (and only it), and
     // the toast's Undo is that same step.
     const token = pushBoardSnapshot(boardId, settings ?? undefined);
-    undoable({
+    boardUndoable({
       label: `Added ${entry.name}`,
       apply: () => {
         // Its text boxes take the height their text sets on this screen
@@ -358,6 +402,19 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
   // On wider screens; a compact board's sheet has a trap of its own.
   useFocusTrap(dialogRef, { active: !compact });
 
+  // First on wider screens; last on a phone, where its pickers and notes
+  // would take the whole first screen, and nothing to add for most boards.
+  const live = showLive ? (
+    <LiveBoardTemplates
+      boardId={boardId}
+      query={search}
+      onAdded={(rect) => {
+        onApplied?.(rect);
+        onClose();
+      }}
+    />
+  ) : null;
+
   const optionLabel = (f: Filter, label: string) => `${label} (${counts.get(f) ?? 0})`;
 
   return (
@@ -377,17 +434,17 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
       >
         <X className="w-5 h-5" />
       </button>
-      <h2 className="text-lg font-semibold text-text flex items-center gap-2 mb-1">
+      <h2 className="text-lg font-semibold text-text flex items-center gap-2 mb-1 compact-board:hidden">
         <Sparkles className="w-5 h-5 text-accent" />
         Templates
       </h2>
-      <p className="text-sm text-sub mb-3">
+      <p className="text-sm text-sub mb-3 compact-board:hidden">
         Pick a template to add it to the board. It goes beside anything already there, and Undo
         takes it back.
       </p>
 
       {/* Search + category filter (Phase 31). 44 px on a touch screen. */}
-      <div className="flex items-center gap-2 mb-3">
+      <div className="flex items-center gap-2 mb-3 compact-board:flex-col compact-board:items-stretch">
         <div className="relative flex-1">
           <Search
             className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-sub"
@@ -406,7 +463,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
           value={filter}
           onChange={(e) => setFilter(e.target.value as Filter)}
           aria-label="Filter by category"
-          className="bg-surface-deep border border-border rounded px-2 py-1.5 pointer-coarse:min-h-11 text-xs text-text focus:outline-none focus:border-accent"
+          className="compact-board:hidden bg-surface-deep border border-border rounded px-2 py-1.5 pointer-coarse:min-h-11 text-xs text-text focus:outline-none focus:border-accent"
         >
           <option value="all">{optionLabel("all", "All")}</option>
           {TEMPLATE_CATEGORIES.map((c) => (
@@ -416,18 +473,16 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
           ))}
           <option value="custom">{optionLabel("custom", "Custom")}</option>
         </select>
+        {compact && (
+          <CategoryChips
+            value={filter}
+            onPick={setFilter}
+            custom={(counts.get("custom") ?? 0) > 0}
+          />
+        )}
       </div>
 
-      {showLive && (
-        <LiveBoardTemplates
-          boardId={boardId}
-          query={search}
-          onAdded={(rect) => {
-            onApplied?.(rect);
-            onClose();
-          }}
-        />
-      )}
+      {!compact && live}
 
       {/* Only when the live boards above don't match either. */}
       {sections.length === 0 && liveMatches === 0 && (
@@ -444,10 +499,11 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
             <h3 id={headingId} className="text-sm font-semibold text-text mb-2">
               {section.label}
             </h3>
-            {/* One column on a phone, whatever its width (a landscape phone is sm+). */}
+            {/* Two across on a phone held upright, by what they look like; as
+              many as fit on its side. */}
             <div
               data-template-grid=""
-              className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 compact-board:!grid-cols-1 gap-3"
+              className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 compact-board:!grid-cols-[repeat(auto-fill,minmax(8.25rem,1fr))] gap-3"
             >
               {section.entries.map((t) => {
                 const descId = `${cardId}-${section.id}-${t.id}`;
@@ -460,15 +516,17 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
                     aria-describedby={descId}
                     // The whole description on hover, past its clamp.
                     title={t.description}
-                    className="text-left border border-border rounded-lg p-3 min-h-11 bg-surface-deep hover:border-accent/40 hover:bg-accent/5 transition-colors flex flex-col gap-2 compact-board:flex-row compact-board:items-center"
+                    className="text-left border border-border rounded-lg p-3 min-h-11 bg-surface-deep hover:border-accent/40 hover:bg-accent/5 transition-colors flex flex-col gap-2 compact-board:p-2"
                   >
                     <TemplateThumbnail
                       objects={t.def ? templatePreview(t.def) : (t.saved?.objects ?? [])}
-                      className="w-full h-24 compact-board:w-24 compact-board:h-16 shrink-0"
+                      className="w-full h-24 shrink-0"
                     />
                     <span className="flex flex-col gap-1 min-w-0">
                       <span className="font-semibold text-sm text-text flex items-center gap-1.5 min-w-0">
-                        <span className="truncate">{t.name}</span>
+                        <span className="truncate compact-board:whitespace-normal compact-board:line-clamp-2">
+                          {t.name}
+                        </span>
                         {t.kind === "saved" && (
                           <span className="text-xs uppercase font-bold text-accent bg-accent/10 px-1.5 py-0.5 rounded shrink-0">
                             Custom
@@ -477,7 +535,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
                       </span>
                       <span
                         id={descId}
-                        className="text-xs text-sub line-clamp-3 compact-board:line-clamp-2"
+                        className="text-xs text-sub line-clamp-3 compact-board:sr-only"
                       >
                         {t.description}
                       </span>
@@ -489,6 +547,7 @@ export function TemplateGallery({ boardId, onClose, onApplied }: Props) {
           </section>
         );
       })}
+      {compact && live}
     </BoardDialogFrame>
   );
 }
