@@ -6,7 +6,22 @@ import type { Camera, Rect } from "@/lib/geometry/bbox";
 import { rectUnion } from "@/lib/geometry/bbox";
 import type { SimplePresence } from "@/lib/realtime/use-presence";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { shortName } from "../lib/board-typing";
 import { BOARD_Z } from "../lib/layers";
+
+/** A name on an outline: above its top left corner, one line. */
+const TAG_STYLE: React.CSSProperties = {
+  position: "absolute",
+  left: -2,
+  bottom: "calc(100% + 4px)",
+  color: "#0b0f17",
+  fontSize: 11,
+  lineHeight: "16px",
+  fontWeight: 600,
+  padding: "1px 6px",
+  borderRadius: 4,
+  whiteSpace: "nowrap",
+};
 
 interface CursorOverlayProps {
   members: readonly SimplePresence[];
@@ -58,7 +73,8 @@ function useNowTick(intervalMs = 250, active = true): number {
  * Render remote pointers + remote selection boxes.
  *
  * - Pointer + nameplate at the peer's world cursor (projected to screen).
- * - Per-peer selection outline in their presence color, computed from the
+ * - Per-peer selection outline in their presence color, with their name on
+ *   it when they're typing in it or have no pointer (a finger), computed from the
  *   union bbox of their declared selection IDs (filtered to objects we
  *   actually have — peers might select ids we haven't synced yet, in
  *   which case the box just shrinks).
@@ -111,10 +127,12 @@ function CursorOverlayImpl({ members, selfId, camera, objectsById }: CursorOverl
           );
         }
 
-        // Selection outline rendered first so the cursor sits on top.
-        if (m.selection && m.selection.length > 0) {
+        // Selection outline rendered first so the cursor sits on top. What
+        // they're typing in comes before what they have selected.
+        const holds = m.editing ? [m.editing] : (m.selection ?? []);
+        if (holds.length > 0) {
           let bbox: Rect | null = null;
-          for (const id of m.selection) {
+          for (const id of holds) {
             const o = objectsById.get(id);
             if (!o) continue;
             const r = { x: o.x, y: o.y, w: o.w, h: o.h };
@@ -135,13 +153,20 @@ function CursorOverlayImpl({ members, selfId, camera, objectsById }: CursorOverl
                   top: y - 1,
                   width: w + 2,
                   height: h + 2,
-                  border: `1.5px solid ${m.color}`,
+                  outline: `2px solid ${m.color}`,
                   pointerEvents: "none",
                   zIndex: BOARD_Z.remoteSelection,
-                  opacity: 0.7,
-                  borderRadius: 4,
+                  borderRadius: 6,
                 }}
-              />
+              >
+                {/* Whose it is. A mouse's pointer says it already, unless
+                    they're typing; a finger has none. */}
+                {(m.editing || !m.cursor) && (
+                  <div data-remote-tag="" style={{ ...TAG_STYLE, background: m.color }}>
+                    {m.editing ? `${shortName(m.name)} is typing` : shortName(m.name)}
+                  </div>
+                )}
+              </div>
             );
           }
         }

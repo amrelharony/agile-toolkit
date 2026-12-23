@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 // NOTE: do NOT import @tiptap/extension-link here — StarterKit v3 bundles
@@ -18,6 +18,7 @@ import {
   useEditSession,
   type EditSession,
 } from "../hooks/use-edit-session";
+import { useDraftSource } from "../hooks/use-edit-draft";
 import { isBlankText } from "../lib/fresh-edits";
 
 /**
@@ -116,13 +117,12 @@ export function TiptapInlineEditor({
   // Track the most recent value so blur reads the latest text even
   // if a fresh keystroke arrives in the same tick as blur.
   const latestRef = useRef(initialText);
-  // Track the original initialText (immutable for the editor lifetime)
-  // so the unmount-commit gate can compare "has the content actually
-  // changed since mount?". React Strict Mode's simulated unmount
-  // happens before any user input — at that point latestRef equals
-  // initialRef and we skip the commit, preventing the parent from
-  // clearing editingObjectId and tearing the editor down for good.
-  const initialRef = useRef(initialText);
+  // Whether anything was typed, for the unmount-commit gate. React Strict
+  // Mode's simulated unmount happens before any user input, and skips the
+  // commit, preventing the parent from clearing editingObjectId and
+  // tearing the editor down for good. Not "is the text what it was": typed
+  // and taken back, a draft of it may be what the board has.
+  const typedRef = useRef(false);
   // The callbacks as last rendered: the editor's key handler is set once,
   // as it mounts, and a commit must never reach a stale one.
   const onCommitRef = useRef(onCommit);
@@ -150,6 +150,15 @@ export function TiptapInlineEditor({
     const ended = onCommitAndNextRef.current?.(sanitizeRichHtml(raw), dir) ?? false;
     if (!ended) sentRef.current = before;
   };
+  // Saved as it's typed too (hooks/use-edit-draft). The editor keeps the
+  // text it opened with as its content: a saved draft comes back in as
+  // `initialText`, and is what's typed here already.
+  const [openedWith] = useState(initialText);
+  const readDraft = useCallback(
+    () => (typedRef.current ? sanitizeRichHtml(latestRef.current) : null),
+    []
+  );
+  useDraftSource(readDraft);
   const [empty, setEmpty] = useState(() => isBlankText(initialText));
   const canNext = chains && !(nextNeedsText && empty);
   const coarse = useMediaQuery("(pointer: coarse)");
@@ -197,7 +206,7 @@ export function TiptapInlineEditor({
         },
       }),
     ],
-    content: initialText,
+    content: openedWith,
     autofocus: "end",
     editorProps: {
       attributes: {
@@ -293,6 +302,7 @@ export function TiptapInlineEditor({
       // update and trim by walking back to the last 50k chars of
       // sanitized HTML. Cheap to skip when under the cap.
       const html = ed.getHTML();
+      typedRef.current = true;
       if (html.length > 50_000) {
         latestRef.current = html.slice(0, 50_000);
       } else {
@@ -389,14 +399,19 @@ export function TiptapInlineEditor({
   // Auto-select on mount. Tiptap's autofocus: "end" gives us focus
   // but doesn't select existing content. Mirror the textarea behaviour
   // where placeholder text ("Sticky note") gets replaced by the
-  // first keystroke.
+  // first keystroke. Not under a finger, where there are words: a phone's
+  // first letter would wipe the note it was meant to add to, so the caret
+  // goes to their end.
   useEffect(() => {
     if (!editor) return;
     // Defer one tick so the editor has mounted its DOM.
     const t = window.setTimeout(() => {
-      editor.chain().focus().selectAll().run();
+      if (coarse && !isBlankText(openedWith)) editor.chain().focus("end").run();
+      else editor.chain().focus().selectAll().run();
     }, 0);
     return () => window.clearTimeout(t);
+    // As it opens only: not again if a mouse is plugged in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor]);
 
   // Final commit on unmount, gated on "the user actually changed the
@@ -406,12 +421,12 @@ export function TiptapInlineEditor({
   // The parent's commit handler then calls setEditingObjectId(null),
   // and by the time the strict-mode re-mount happens `editing` is
   // already false — so the editor never appears to the user in dev.
-  // Comparing latestRef against initialRef catches both:
-  //   - Strict-mode dry-run unmount (no input → latest === initial → skip)
-  //   - Real unmount with edits (latest !== initial → commit normally)
+  // typedRef tells both apart:
+  //   - Strict-mode dry-run unmount (no input → skip)
+  //   - Real unmount with edits (commit normally)
   useEffect(() => {
     return () => {
-      if (latestRef.current === initialRef.current) return;
+      if (!typedRef.current) return;
       commit(latestRef.current);
     };
     // commit reads refs only: unmount-only semantics here, not "commit

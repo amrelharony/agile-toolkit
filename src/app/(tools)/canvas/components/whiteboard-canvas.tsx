@@ -64,6 +64,8 @@ import { DragGuidesLayer } from "./drag-guides-layer";
 import { CanvasModals } from "./canvas-modals";
 import { useRemoteFocusReceiver } from "../hooks/use-remote-focus-receiver";
 import { useViewportSize } from "../hooks/use-viewport-size";
+import { useEditDraft } from "../hooks/use-edit-draft";
+import { publishTypists } from "../lib/board-typing";
 import { useFollowMode } from "../hooks/use-follow-mode";
 import { usePublishBoardPresence } from "../hooks/use-board-presence";
 import { announceOnBoard, useBoardAnnouncer } from "../hooks/use-board-announcer";
@@ -788,6 +790,7 @@ export function WhiteboardCanvas({
     if (roomUserId !== self.id) publish({ roomId: roomUserId });
   }, [publish, roomUserId, self.id]);
   usePublishBoardPeople(members, { ...self, roomId: roomUserId });
+  useEffect(() => publishTypists(members, self.id), [members, self.id]);
   undoFeedbackRef.current = useUndoFeedback({
     boardId,
     viewportRef,
@@ -2192,6 +2195,8 @@ export function WhiteboardCanvas({
     onObjectDoubleClick,
     onEditObject,
     onCommitObjectEdit,
+    onSaveDraft,
+    onDropDraft,
     onPatchStyles,
     onObjectMutate,
     onObjectUse,
@@ -2394,14 +2399,21 @@ export function WhiteboardCanvas({
   const commitObjectEdit = useCallback(
     (id: string, text: string) => {
       if (fresh.dropsCommit(id, text)) {
+        onDropDraft(id);
         if (useCanvasStore.getState().editingObjectId === id) setEditingObjectId(null);
         fresh.settle(id);
         return;
       }
       onCommitObjectEdit(id, text);
     },
-    [fresh, onCommitObjectEdit, setEditingObjectId]
+    [fresh, onCommitObjectEdit, onDropDraft, setEditingObjectId]
   );
+  // Saved as it's typed too, and teammates see who is typing where.
+  useEditDraft({
+    editingObjectId,
+    onSaveDraft,
+    onTyping: (id) => publish({ editing: id ?? undefined }),
+  });
   // A chain of stickies (hooks/use-sticky-chain): from a sticky's editor
   // (Tab, Shift+Tab, Mod+Enter, the edit bar's Next) and its + buttons.
   const chainSticky = useStickyChain({

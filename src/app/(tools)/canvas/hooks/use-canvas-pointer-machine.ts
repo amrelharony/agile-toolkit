@@ -498,6 +498,8 @@ export function useCanvasPointerMachine(params: {
 
   // Pan latches
   const isPanningRef = useRef(false);
+  /** Teammates see this finger's pointer (published by its last move). */
+  const fingerShownRef = useRef(false);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   // Drag-to-create origin: pointer-down world point so the move
   // handler can re-derive the rect even when the user drags up/left
@@ -1950,6 +1952,7 @@ export function useCanvasPointerMachine(params: {
       // Broadcast cursor to peers (throttled inside useCanvasPresence to
       // ~16 fps to stay under Supabase's 10-events/sec budget).
       publish({ cursor: world });
+      if (e.pointerType === "touch") fingerShownRef.current = true;
 
       // ─── The Eraser's or the Laser's drag ────────────────────────────
       const sweep = sweepOf(e.pointerId);
@@ -2244,6 +2247,12 @@ export function useCanvasPointerMachine(params: {
   // ─── Pointer up ──────────────────────────────────────────────────────
   const onCanvasPointerUp = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      // A finger lifted points at nothing: its pointer goes from teammates'
+      // screens, once what the lift itself does (the Laser's) is told.
+      if (e.pointerType === "touch" && fingerShownRef.current) {
+        fingerShownRef.current = false;
+        queueMicrotask(() => publish({ cursor: undefined }));
+      }
       // A palm under a pen lifting ends what a finger began, never the
       // pen's gesture: its stroke isn't committed under it, nor its pan
       // or edge pan stopped (lib/palm-rejection).
@@ -2929,6 +2938,7 @@ export function useCanvasPointerMachine(params: {
       wetInkApiRef,
       topZRef,
       sweepOf,
+      publish,
     ]
   );
 

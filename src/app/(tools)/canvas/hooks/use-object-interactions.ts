@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, type RefObject, type MutableRefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject, type MutableRefObject } from "react";
 import { buildSpatialIndex, type SpatialIndex } from "@/lib/whiteboard/snap";
 import { takesCrop } from "@/lib/whiteboard/image-crop";
 import { claimNextZ } from "@/lib/whiteboard/z-order";
@@ -107,6 +107,98 @@ function palmTook(
   if (!fingerOnlyPans(e.pointerType)) return false;
   onBoardPress?.(e, null);
   return true;
+}
+
+/** One edit's drafts so far (onSaveDraft). */
+interface EditDraft {
+  id: string;
+  /** The text as the edit began, and as its last draft left it. */
+  base: string;
+  saved: string;
+  /** The edit's undo step, taken by its first draft. */
+  step: UndoToken | null;
+  /** The room's note as the edit began: private once written in (withEditText). */
+  claims: boolean;
+}
+
+/** What has one text of its own to draft. A table's and a kanban's editors are of a part of them; a widget's title is set once. */
+const DRAFTED: ReadonlySet<WhiteboardObject["type"]> = new Set<WhiteboardObject["type"]>([
+  "sticky",
+  "text",
+  "rect",
+  "ellipse",
+  "diamond",
+  "triangle",
+  "frame",
+  "card",
+  "connector",
+  "line",
+  "arrow",
+  "mindMapNode",
+  "diagramShape",
+]);
+
+/**
+ * The field an object's own text is in. Sticky/text/shape store editable
+ * text in `content`; frame/kanban/timer use `label`; card uses `title`;
+ * voting uses `question`. Previously a commit always wrote to `content`,
+ * producing a phantom `content: text` field on frame edits that never
+ * rendered anywhere.
+ */
+const EDIT_FIELD: Partial<
+  Record<WhiteboardObject["type"], "content" | "label" | "title" | "question" | "text">
+> = {
+  frame: "label",
+  kanban: "label",
+  timer: "label",
+  card: "title",
+  voting: "question",
+  connector: "label",
+  line: "label",
+  arrow: "label",
+  mindMapNode: "text",
+  diagramShape: "label",
+};
+
+const editField = (o: WhiteboardObject) => EDIT_FIELD[o.type] ?? "content";
+
+function editText(o: WhiteboardObject): string {
+  const raw = (o as unknown as Record<string, unknown>)[editField(o)];
+  return typeof raw === "string" ? raw : "";
+}
+
+/** The object as the workspace has it now. */
+const liveObject = (id: string): WhiteboardObject | undefined =>
+  (useWorkspaceStore.getState().whiteboardObjects ?? []).find((o) => o.id === id);
+
+/**
+ * `obj` with `text` as its text, one version on.
+ *
+ * A blank sticky written in while private writing is on (a template's
+ * starter note, one made before it began) becomes its writer's, as a new
+ * one would be: its words never leave here until the reveal
+ * (lib/whiteboard/private-writing). One with words already is the room's,
+ * and stays so. Left blank (a letter typed and taken back), it stays the
+ * room's, or goes back to it if a draft had claimed it.
+ */
+function withEditText(
+  obj: WhiteboardObject,
+  text: string,
+  draft: EditDraft | null
+): WhiteboardObject {
+  const next = {
+    ...obj,
+    [editField(obj)]: text,
+    version: obj.version + 1,
+    updatedAt: new Date().toISOString(),
+  } as WhiteboardObject;
+  if (obj.type !== "sticky" || next.type !== "sticky") return next;
+  if (isBlankText(text)) {
+    if (draft?.claims && isBlankText(draft.base)) delete next.privateBy;
+  } else if (obj.privateBy === undefined && isBlankText(obj.content) && !obj.tags?.length) {
+    Object.assign(next, privateFields("sticky", canvasAuthor()));
+  }
+  return next;
 }
 
 /**
@@ -721,6 +813,7 @@ export function useObjectInteractions(params: {
    * its colour, as a chain's next would be (lib/next-sticky), and said.
    * Theirs keeps their words; neither's are dropped.
    */
+  const draftRef = useRef<EditDraft | null>(null);
   const keepBeside = useCallback(
     (taken: WhiteboardSticky, text: string) => {
       const rect = nextStickyRect(taken, "right", objects);
@@ -760,7 +853,10 @@ export function useObjectInteractions(params: {
         endEdit();
         return;
       }
-      const obj = objectsById.get(id);
+      const draft = draftRef.current?.id === id ? draftRef.current : null;
+      draftRef.current = null;
+      // With a draft saved, this render's copy may be from before it.
+      const obj = (draft && liveObject(id)) || objectsById.get(id);
       if (!obj) {
         endEdit();
         return;
@@ -800,65 +896,32 @@ export function useObjectInteractions(params: {
           return;
         }
       }
-      // Pick the right field by type. Sticky/text/shape store editable
-      // text in `content`; frame/kanban/timer use `label`; card uses
-      // `title`; voting uses `question`. Previously this always wrote
-      // to `content`, producing a phantom `content: text` field on
-      // frame edits that never rendered anywhere.
-      const fieldByType: Record<string, "content" | "label" | "title" | "question" | "text"> = {
-        sticky: "content",
-        text: "content",
-        rect: "content",
-        ellipse: "content",
-        diamond: "content",
-        triangle: "content",
-        frame: "label",
-        kanban: "label",
-        timer: "label",
-        card: "title",
-        voting: "question",
-        connector: "label",
-        line: "label",
-        arrow: "label",
-        mindMapNode: "text",
-        diagramShape: "label",
-      };
-      const field = fieldByType[obj.type] ?? "content";
-      const rec = obj as unknown as Record<string, unknown>;
-      const currentRaw = rec[field];
-      const current = typeof currentRaw === "string" ? currentRaw : "";
+      const current = editText(obj);
+      // A teammate wrote in it after this edit's last draft (two editors
+      // open on it at once: lib/board-typing holds the second one shut, but
+      // not one opened in the same breath). Theirs stays; mine goes beside it.
+      if (draft && current !== draft.saved && current !== text && obj.type === "sticky") {
+        if (!isBlankText(text) && text !== draft.base) keepBeside(obj, text);
+        endEdit();
+        return;
+      }
+      const changed = text !== (draft ? draft.base : current);
+      // Typed and taken back: the draft's undo step has nothing to undo.
+      if (draft?.step && !changed) discardSnapshot(draft.step);
       if (current !== text) {
-        pushSnapshot();
+        if (!draft) pushSnapshot();
+        const next = withEditText(obj, text, draft);
         // A text box's foot moves with its text: it saves its height once
         // the new text shows (lib/text-height).
-        if (obj.type === "text") askTextHeight(id, obj.version + 1);
-        // A blank sticky written in while private writing is on (a
-        // template's starter note, one made before it began) becomes its
-        // writer's, as a new one would be: its words never leave here
-        // until the reveal (lib/whiteboard/private-writing). One with
-        // words already is the room's, and stays so.
-        // Left blank (a letter typed and taken back), it stays the room's.
-        const claimed =
-          obj.type === "sticky" &&
-          obj.privateBy === undefined &&
-          isBlankText(obj.content) &&
-          !obj.tags?.length &&
-          !isBlankText(text)
-            ? privateFields("sticky", canvasAuthor())
-            : {};
-        const next = {
-          ...obj,
-          ...claimed,
-          [field]: text,
-          version: obj.version + 1,
-          updatedAt: new Date().toISOString(),
-        } as WhiteboardObject;
+        if (obj.type === "text") askTextHeight(id, next.version);
         upsert(next);
+      }
+      if (changed) {
         log(CANVAS_ACTIONS.OBJECT_UPDATED, { id, action: "edit-text" });
         // Truncate preview to 40 chars so a 5kb sticky doesn't bloat
         // the activity stream. A private note's words stay out of it
         // (lib/whiteboard/private-writing): the line goes to the room.
-        const hidden = privateAuthor(next) !== undefined;
+        const hidden = privateAuthor(liveObject(id) ?? obj) !== undefined;
         const preview = hidden ? "" : text.trim().slice(0, 40);
         logActivity(
           "edited",
@@ -871,8 +934,65 @@ export function useObjectInteractions(params: {
       }
       endEdit();
     },
-    [objectsById, upsert, log, logActivity, pushSnapshot, setEditingObjectId, readOnly, keepBeside]
+    [
+      objectsById,
+      upsert,
+      log,
+      logActivity,
+      pushSnapshot,
+      discardSnapshot,
+      setEditingObjectId,
+      readOnly,
+      keepBeside,
+    ]
   );
+
+  /**
+   * What's typed so far in `id`'s open editor, saved as it goes
+   * (hooks/use-edit-draft): part of the edit its commit ends, so the first
+   * one takes that edit's one undo step, and the activity line waits for
+   * the end. A note a teammate has written in since, a note of theirs in
+   * private writing, and a Sprint board's card (its story's title) wait
+   * for the commit, which knows what to do with each.
+   */
+  const onSaveDraft = useCallback(
+    (id: string, text: string) => {
+      if (readOnly) return;
+      const obj = liveObject(id);
+      if (!obj || !DRAFTED.has(obj.type) || isHiddenFrom(obj, canvasAuthor()?.id)) return;
+      if (obj.type === "card" && liveContainerOf(id, objectsById)) return;
+      const current = editText(obj);
+      let draft = draftRef.current?.id === id ? draftRef.current : null;
+      if (draft ? current !== draft.saved : current === text) return;
+      if (!draft) {
+        const blankRoomNote = obj.type === "sticky" && obj.privateBy === undefined;
+        draft = { id, base: current, saved: current, step: pushSnapshot(), claims: blankRoomNote };
+        draftRef.current = draft;
+      }
+      const next = withEditText(obj, text, draft);
+      if (obj.type === "text") askTextHeight(id, next.version);
+      upsert(next);
+      draft.saved = text;
+    },
+    [readOnly, objectsById, pushSnapshot, upsert]
+  );
+  /** A new note's edit ended blank after all: the drafts of it go, with their step. */
+  const onDropDraft = useCallback(
+    (id: string) => {
+      const draft = draftRef.current;
+      if (draft?.id !== id) return;
+      draftRef.current = null;
+      if (draft.step) discardSnapshot(draft.step);
+      const obj = liveObject(id);
+      if (obj && editText(obj) === draft.saved) upsert(withEditText(obj, draft.base, draft));
+    },
+    [discardSnapshot, upsert]
+  );
+  // An edit that ended with no commit (its object gone, another board).
+  const editingNow = useCanvasStore((s) => s.editingObjectId);
+  useEffect(() => {
+    if (draftRef.current && draftRef.current.id !== editingNow) draftRef.current = null;
+  }, [editingNow]);
 
   const onPatchStyles = useCallback(
     (
@@ -1305,6 +1425,8 @@ export function useObjectInteractions(params: {
     onObjectPointerDown,
     onObjectDoubleClick,
     onCommitObjectEdit,
+    onSaveDraft,
+    onDropDraft,
     onObjectMutate,
     onObjectUse,
     onObjectMeasured,

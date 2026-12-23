@@ -14,6 +14,8 @@ export interface SimplePresence {
   viewport?: { x: number; y: number; zoom: number; w: number; h: number };
   selection?: string[]; // object IDs the peer has selected
   tool?: string; // current toolbar choice ("select", "sticky", ...)
+  /** Canvas only: the object this peer is typing in (canvas lib/board-typing). */
+  editing?: string;
   // Phase 23 — ephemeral expressive presence:
   /** Cursor-chat bubble. Renders next to the cursor; expires at the
    * given epoch-ms (sender clears it client-side after a few seconds

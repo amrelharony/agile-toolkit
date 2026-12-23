@@ -138,6 +138,9 @@ export function sanitizeCanvasPresence(v: unknown): SimplePresence | null {
     }
     out.selection = ids;
   }
+  if (typeof r.editing === "string" && r.editing.length > 0 && r.editing.length < 500) {
+    out.editing = r.editing;
+  }
   if (typeof r.tool === "string" && r.tool.length > 0 && r.tool.length < 50) out.tool = r.tool;
   if (
     typeof r.roomId === "string" &&
@@ -406,6 +409,9 @@ export function useCanvasPresence(
     if (patch.cursor !== undefined) {
       throttledTrackRef.current?.(stateRef.current);
     } else {
+      // This has the latest cursor too: one still waiting its turn is older,
+      // and would bring back one just cleared (a finger lifted).
+      throttledTrackRef.current?.cancel();
       void trackRef.current(stateRef.current);
     }
   }, []);
