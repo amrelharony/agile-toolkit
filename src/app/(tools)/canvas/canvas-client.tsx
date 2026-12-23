@@ -49,6 +49,7 @@ import { VoiceStatus } from "./components/voice-input-button";
 import { BoardTopBar } from "./components/board-top-bar";
 import { BoardsSheet } from "./components/boards-sheet";
 import { PeopleSheet } from "./components/people-sheet";
+import { SharedInSheet } from "./components/shared-in-sheet";
 import { BoardMenuSheet } from "./components/board-menu-sheet";
 import { BOARD_SIZE_CONTAINER, BoardBottomRow } from "./components/thumb-dock";
 import { BottomRowBar } from "./components/selection-action-bar";
@@ -936,6 +937,7 @@ export function CanvasClient() {
               onClose={() => closeSheet("frames")}
             />
           )}
+          <SharedInSheet ready={hydrated && activeBoardId !== null && !readOnly} />
           {sheet === "list" && activeBoardId && (
             <BoardListSheet
               key={activeBoardId}
