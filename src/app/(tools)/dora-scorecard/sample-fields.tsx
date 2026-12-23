@@ -8,12 +8,18 @@ import { QuarterPicker } from "@/components/shared/quarter-picker";
 import type { ItemFormState } from "@/components/shared/item-form";
 import { DORA_DESCRIPTION_MAX } from "@/lib/dora/samples";
 import { currentQuarterIndex, dashQuarter } from "@/lib/roadmap/quarters";
-import type { DoraDraft, DoraDraftField } from "./form";
+import { NOT_MEASURED_FIELD, isNotMeasured, type DoraDraft, type DoraDraftField } from "./form";
 
 /** How many years back the quarter picker reaches. */
 export const DORA_YEARS_BACK = 6;
 
-/** One numeric field: text with a decimal keypad, so a typed "1." isn't snapped away mid-edit. */
+/**
+ * One numeric field: text with a decimal keypad, so a typed "1." isn't
+ * snapped away mid-edit, and a "Not measured" box under it for a quarter
+ * with nothing to measure (no incident to time): ticked, the field is off
+ * and the metric saves as null, with no band, never as a 0 that would band
+ * Elite. Unticking clears the field for a number.
+ */
 function NumberField({
   form,
   field,
@@ -27,21 +33,35 @@ function NumberField({
   hint: ReactNode;
   placeholder: string;
 }) {
+  const off = isNotMeasured(form.draft[field]);
+  const set = (value: string) => form.update({ [field]: value } as Partial<DoraDraft>);
   return (
-    <Field label={label} hint={hint} error={form.errors[field]} required>
-      {(props) => (
-        <Input
-          {...props}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          value={form.draft[field]}
-          onChange={(e) => form.update({ [field]: e.target.value } as Partial<DoraDraft>)}
-          placeholder={placeholder}
-          className="font-data"
+    <div>
+      <Field label={label} hint={hint} error={form.errors[field]} required={!off}>
+        {(props) => (
+          <Input
+            {...props}
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
+            value={off ? "" : form.draft[field]}
+            onChange={(e) => set(e.target.value)}
+            placeholder={off ? "Not measured" : placeholder}
+            disabled={off}
+            className="font-data"
+          />
+        )}
+      </Field>
+      <label className="mt-1 flex min-h-9 w-fit items-center gap-2 text-xs text-sub">
+        <input
+          type="checkbox"
+          className="h-4 w-4 accent-[var(--accent)]"
+          checked={off}
+          onChange={(e) => set(e.target.checked ? NOT_MEASURED_FIELD : "")}
         />
-      )}
-    </Field>
+        Not measured <span className="sr-only">({label})</span>
+      </label>
+    </div>
   );
 }
 
@@ -120,16 +140,40 @@ export function SampleFields({
           form={form}
           field="changeFailRatePct"
           label="Change failure rate (%)"
-          hint={note("changeFailRatePct", "Deployments that needed a fix or a rollback.")}
+          hint={note(
+            "changeFailRatePct",
+            "Deployments that needed a fix or a rollback; with no deploys, tick Not measured."
+          )}
           placeholder="e.g. 12"
         />
         <NumberField
           form={form}
           field="mttrHours"
           label="Time to restore (hours)"
-          hint={note("mttrHours", "From a failure in production to service restored.")}
+          hint={note(
+            "mttrHours",
+            "From a failure in production to service restored; with no incident, tick Not measured."
+          )}
           placeholder="e.g. 3"
         />
+        <Field
+          label="Deployment rework rate (%, optional)"
+          hint="Unplanned deployments made to fix an incident in production, as a share of all."
+          error={form.errors.reworkRatePct}
+        >
+          {(props) => (
+            <Input
+              {...props}
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              value={form.draft.reworkRatePct}
+              onChange={(e) => form.update({ reworkRatePct: e.target.value })}
+              placeholder="e.g. 8"
+              className="font-data"
+            />
+          )}
+        </Field>
       </div>
       <Field label="What changed this quarter (optional)" error={form.errors.description}>
         {(props) => (

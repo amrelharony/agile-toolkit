@@ -60,6 +60,7 @@ import {
   useCycleTimeStore,
 } from "@/app/(tools)/cycle-time/use-cycle-time-store";
 import {
+  ageingPaces,
   ageingRows,
   boardRows,
   cycleStats,
@@ -373,6 +374,34 @@ describe("the verdict", () => {
       "| Wallet payments on Android (blocked) | In progress | Chloé | 13 days | Yes |"
     );
     expect(md).toContain("| Accessibility audit fixes | Typed |");
+  });
+
+  it("exports each ageing item's pace and its odds of making the target", () => {
+    const ex = buildExample(TODAY);
+    const rows = rowsFrom(
+      [...boardRows([], ex.cards, { includeExamples: true }), ...typedRows(ex.items)],
+      ALL
+    );
+    const stats = cycleStats(rows);
+    const ageing = ageingRows([], ex.cards, TODAY, stats.summary.p85, { includeExamples: true });
+    const paces = ageingPaces(ageing, rows, 10, [], ex.cards, ALL, { includeExamples: true });
+    const md = cycleTimeToMarkdown({
+      today: TODAY,
+      rows,
+      sources: ALL,
+      stats,
+      ageing,
+      sle: { pct: 85, days: 10 },
+      goalDays: 10,
+      paces,
+    });
+    expect(md).toContain("| Over the P85 | Pace in this stage | Finish within 10 days? |");
+    // 13 days in progress, when 85% had moved on to Review by day 4.
+    expect(md).toContain(
+      "| 13 days | Yes | Behind: 85% had left In progress by day 4 | No, already past it |"
+    );
+    // Not late yet, but older than half were when they left Review.
+    expect(md).toMatch(/\| 6 days \| No \| .*Review by day \d+ \| 2 of 4 that got this old did \|/);
   });
 });
 

@@ -4,14 +4,12 @@ import {
   createContext,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   type CSSProperties,
   type ReactNode,
 } from "react";
 import { LayoutGrid, Lock, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { AmrSide } from "@/components/agent/mascot/amr-geometry";
 import {
   ROVING_TOOLBAR_ATTR,
   keepBoardFocus,
@@ -23,24 +21,27 @@ import {
   DOCK_COLUMN_ATTR,
   DOCK_ROW_ATTR,
   DOCK_ROW_HIDDEN_ATTR,
-  dockColumnRoomVar,
+  DOCK_COLUMN_VAR,
 } from "../hooks/use-board-bottom-row";
 import { useBottomBarFocus } from "../hooks/use-bottom-bar-focus";
 import { BOARD_Z } from "../lib/layers";
 import { PEN_KIT, isCreationTool, isPenKitTool, toolDef } from "../lib/tool-catalog";
 import type { DockSlotId } from "../lib/thumb-dock-layout";
+import { useRecentTool } from "../hooks/use-recent-tool";
+import { AskAmr } from "./ask-amr";
+import { ToolStrip } from "./tool-strip";
 import { PenPeekSheet, StickyPeekSheet, ToolsSheet } from "./tools-sheet";
 
 /**
  * When each droppable slot shows: from the dock's container width in
- * lib/thumb-dock-layout's DOCK_SHOW_FROM (Text with all five slots, Pen
- * with four, Sticky with three), written out so the content scan sees
- * them. A dropped tool is still in Tools.
+ * lib/thumb-dock-layout's DOCK_SHOW_FROM, written out so the content scan
+ * sees them. A dropped tool is still in Tools.
  */
-export const DOCK_SLOT_SHOW: Readonly<Record<"text" | "freehand" | "sticky", string>> = {
-  text: "hidden @[14.875rem]:flex",
-  freehand: "hidden @[12rem]:flex",
-  sticky: "hidden @[9.125rem]:flex",
+export const DOCK_SLOT_SHOW: Readonly<Record<"recent" | "text" | "freehand" | "sticky", string>> = {
+  recent: "hidden @[21.375rem]:flex",
+  text: "hidden @[17.75rem]:flex",
+  freehand: "hidden @[14.875rem]:flex",
+  sticky: "hidden @[12rem]:flex",
 };
 
 /**
@@ -48,16 +49,18 @@ export const DOCK_SLOT_SHOW: Readonly<Record<"text" | "freehand" | "sticky", str
  * lib/thumb-dock-layout's DOCK_COLUMN_SHOW_FROM, by the stage's own height
  * queries (`board-from-`).
  */
-export const DOCK_COLUMN_SHOW: Readonly<Record<"text" | "freehand" | "sticky", string>> = {
-  text: "hidden board-from-[19.125rem]:flex",
-  freehand: "hidden board-from-[16.25rem]:flex",
-  sticky: "hidden board-from-[13.375rem]:flex",
-};
+export const DOCK_COLUMN_SHOW: Readonly<Record<"recent" | "text" | "freehand" | "sticky", string>> =
+  {
+    recent: "hidden board-from-[26.625rem]:flex",
+    text: "hidden board-from-[22rem]:flex",
+    freehand: "hidden board-from-[19.125rem]:flex",
+    sticky: "hidden board-from-[16.25rem]:flex",
+  };
 
 /**
  * A dock slot: its icon over its name, in rem, so it grows with the text
  * size (lib/thumb-dock-layout's DOCK_SLOT_H_REM tall). On a short
- * landscape board (a phone on its side, about 330 px tall or less: the
+ * landscape board (a phone on its side, under about 380 px tall: the
  * stage's own query, `board-short:`) the names go, leaving a 44 px square
  * named by its aria-label.
  */
@@ -67,6 +70,13 @@ const SLOT =
 const SLOT_W = "w-11";
 /** A commenter's two slots: as wide as "Comment" needs, 44 px at least. */
 const SLOT_W_WIDE = "min-w-11 px-1.5";
+/** Tools goes unlit from where the last picked's slot shows (DOCK_SLOT_SHOW, DOCK_COLUMN_SHOW). */
+const UNLIT_BY_RECENT = {
+  row: "@[21.375rem]:bg-transparent @[21.375rem]:text-sub",
+  column: "board-from-[26.625rem]:bg-transparent board-from-[26.625rem]:text-sub",
+} as const;
+/** The last picked's slot: 56 px, as lib/thumb-dock-layout counts it. */
+const SLOT_W_RECENT = "w-14";
 /** A slot's name, under its icon (the slot's aria-label says it too). */
 const SLOT_NAME = "text-xs leading-none whitespace-nowrap board-short:hidden";
 const SLOT_ON = "bg-accent/20 text-accent";
@@ -89,22 +99,24 @@ export const DOCK_SLOT_CLASSES = {
 export const BOARD_SIZE_CONTAINER =
   "compact-board:[container-type:size] compact-board:[container-name:board]";
 
-/** The dock's and the pill's bar. */
+/** The dock's bar, and the selection's and the edit's in its place. */
 export const BOTTOM_BAR =
   "pointer-events-auto flex items-center gap-0.5 rounded-xl border border-border bg-surface/95 p-1 shadow-lg backdrop-blur-sm";
+/** Along the board's whole width, its slots spread out (a phone's; a wide window's stops at 28rem). */
+export const BOTTOM_BAR_WIDE = "w-full max-w-[28rem] justify-between";
 /**
  * The dock as a column, standing on the row's bottom edge (the board's,
- * 0.5rem up) and reaching up: out of the row's flow, so the pill keeps
- * the row to itself, and its slots as wide as the widest.
+ * 0.5rem up) and reaching up, its slots as wide as the widest.
  */
 export const DOCK_COLUMN = "absolute bottom-0 flex-col items-stretch";
 
-/** What the row tells the dock in it: a column or a row, and Amr's side. */
-interface BottomRowShape {
-  column: boolean;
-  side: AmrSide | null;
+/** The bottom row's bar with a strip over it (tool-strip): both the row's width, the bar at its foot. */
+export function BarStack({ children }: { children: ReactNode }) {
+  return <div className="flex w-full min-w-0 flex-col items-center gap-2">{children}</div>;
 }
-const BottomRowContext = createContext<BottomRowShape>({ column: false, side: null });
+
+/** What the row tells the dock in it: a column or a row. */
+const DockColumnContext = createContext(false);
 
 /** The tools the dock has a slot for: the Pen's holds its whole kit (PEN_KIT). */
 const DOCK_TOOLS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
@@ -115,31 +127,21 @@ const DOCK_TOOLS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
 ]);
 
 /**
- * A compact board's bottom row: the thumb dock and the utility pill, along
- * the board's bottom edge. It stops at Amr's reserve on his side (the
- * stage's --board-amr-reserve, lib/amr-reserve), so he never stands over
- * it or steps aside for it; mirrored when he is parked bottom-left, and
- * the board's full width when he's at the top or not on the page. With
- * too little room beside him (large text) it goes up over his spot. The
- * stage publishes the box (useBoardBottomRow's --board-row-*). The dock
- * comes first; the pill goes at the end by him, on the same line where
- * both fit, else on a line above (flex-wrap-reverse). The row is the
+ * A compact board's bottom row: the thumb dock, or the selection's bar in
+ * its place, along the board's bottom edge and its whole width (the stage
+ * publishes the box, useBoardBottomRow's --board-row-*). The row is the
  * dock's container, so the slots that show follow its width.
  *
- * On a landscape board (`column`) the dock is a column instead, on the
- * side away from Amr (the left with no Amr), standing on the board's
- * bottom edge, and the row is the pill's: the stage moves the row's edge
- * on that side past the column (useBoardBottomRow's dockColumnRoomVar),
- * and the column steps back out to the board's edge by as much.
+ * On a landscape board (`column`) the dock is a column instead, down the
+ * left side and standing on the board's bottom edge: the stage moves the
+ * row's left edge past it (useBoardBottomRow's DOCK_COLUMN_VAR), for what
+ * keeps to the row's box, and the column steps back out by as much.
  */
 export function BoardBottomRow({
-  side,
   column = false,
   hidden = false,
   children,
 }: {
-  /** The side Amr stands at (useBoardBottomRow's `side`), or null. */
-  side: AmrSide | null;
   /** The dock is a column (useBoardBottomRow's `column`). */
   column?: boolean;
   /**
@@ -152,25 +154,22 @@ export function BoardBottomRow({
   hidden?: boolean;
   children: ReactNode;
 }) {
-  const shape = useMemo(() => ({ column, side }), [column, side]);
   return (
-    <BottomRowContext.Provider value={shape}>
+    <DockColumnContext.Provider value={column}>
       <div
         {...{ [DOCK_ROW_ATTR]: "" }}
         {...{ [DOCK_ROW_HIDDEN_ATTR]: hidden ? "" : undefined }}
-        data-amr-side={side ?? "none"}
         data-canvas-export-ignore="true"
         className={cn(
-          "@container pointer-events-none absolute flex-wrap-reverse items-end gap-2",
+          "@container pointer-events-none absolute items-end justify-center",
           hidden ? "hidden" : "flex",
-          side === "left" && "flex-row-reverse",
           BOARD_Z.bottomRow
         )}
         style={ROW_BOX}
       >
         {children}
       </div>
-    </BottomRowContext.Provider>
+    </DockColumnContext.Provider>
   );
 }
 
@@ -181,10 +180,19 @@ const ROW_BOX: CSSProperties = {
   bottom: "var(--board-row-bottom, 0.5rem)",
 };
 
+/** The last picked's name where its own is too long for the slot. */
+const SHORT_NAME: Partial<Record<CanvasTool, string>> = {
+  rect: "Shape",
+  diagramShape: "Shape",
+  connector: "Connect",
+};
+
 /**
- * The thumb dock: Select, Sticky, Text, Pen and Tools, in reach of a thumb
- * (Text, then Pen, then Sticky go into Tools when the row is narrow:
- * DOCK_SLOT_SHOW). A roving toolbar, as the tool rail is: the arrows move
+ * The thumb dock: Select, Sticky, Text, Pen, the last tool picked from
+ * Tools (use-recent-tool; a shape to begin with), Tools and Amr, in reach
+ * of a thumb (the last picked, then Text, Pen and Sticky go into Tools when
+ * the row is narrow: DOCK_SLOT_SHOW). A roving toolbar, as the tool rail
+ * is: the arrows move
  * along it, past the slots the row has no room for, and each slot is still
  * a Tab stop of its own (no roving tabindex: Tab cycling on touch waits,
  * by plan). Pen stays armed between strokes; a tap on it while it's
@@ -201,8 +209,16 @@ const ROW_BOX: CSSProperties = {
  * A commenter gets [Pan] [Comment]: a finger pans the board, and with
  * Comment on, a tap drops a comment there. A viewer has no dock.
  */
-export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
-  const { column } = useContext(BottomRowContext);
+export function ThumbDock({
+  commenter = false,
+  amr = false,
+}: {
+  commenter?: boolean;
+  /** Amr is on the page (not on the guest board): his head ends the dock. */
+  amr?: boolean;
+}) {
+  const column = useContext(DockColumnContext);
+  const recent = useRecentTool();
   const tool = useCanvasStore((s) => s.tool);
   const setTool = useCanvasStore((s) => s.setTool);
   const sheet = useBoardChromeStore((s) => s.sheet);
@@ -245,11 +261,12 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
           title={commenting ? "Stop commenting" : "Tap the board to comment"}
           onClick={() => setTool(commenting ? "select" : "comment")}
         />
+        {amr && <AmrSlot />}
       </Dock>
     );
   }
 
-  const toolSlot = (id: Exclude<DockSlotId, "tools">) => {
+  const toolSlot = (id: "select" | "sticky" | "text" | "freehand") => {
     const def = toolDef(id);
     // The Pen's slot is armed with any of its kit, and shows that one.
     const kit = id === "freehand" && isPenKitTool(tool) ? tool : null;
@@ -283,16 +300,34 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
   };
   const toolsOpen = sheet === "tools";
   // Pan included: picked from Tools by mistake, it's why taps stop selecting.
+  // The last picked counts too: where its own slot has no room, Tools says
+  // it's on.
   const elsewhere = !DOCK_TOOLS.has(tool);
+  const recentDef = toolDef(recent);
+  const recentName = SHORT_NAME[recent];
+  const recentOn = tool === recent;
   const elsewhereLocked = elsewhere && kept && isCreationTool(tool);
 
   return (
-    <>
-      <Dock label="Board tools">
+    <BarStack>
+      <ToolStrip />
+      <Dock label="Board tools" wide>
         {toolSlot("select")}
         {toolSlot("sticky")}
         {toolSlot("text")}
         {toolSlot("freehand")}
+        <Slot
+          id="recent"
+          // Its name starts with what it shows (WCAG 2.5.3).
+          label={recentName === "Shape" ? `Shape: ${recentDef.label}` : recentDef.label}
+          name={recentName}
+          icon={recentDef.icon}
+          pressed={recentOn}
+          locked={recentOn && kept && isCreationTool(recent)}
+          width={column ? undefined : SLOT_W_RECENT}
+          className={(column ? DOCK_COLUMN_SHOW : DOCK_SLOT_SHOW).recent}
+          onClick={() => setTool(recentOn ? "select" : recent)}
+        />
         <button
           type="button"
           data-dock-slot="tools"
@@ -306,7 +341,14 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
           aria-expanded={toolsOpen}
           onMouseDown={keepBoardFocus}
           onClick={() => (toolsOpen ? closeSheet("tools") : openSheet("tools"))}
-          className={cn("relative flex", SLOT, SLOT_W, toolsOpen || elsewhere ? SLOT_ON : SLOT_OFF)}
+          className={cn(
+            "relative flex",
+            SLOT,
+            SLOT_W,
+            toolsOpen || elsewhere ? SLOT_ON : SLOT_OFF,
+            // The last picked's own slot is lit instead, where it has room.
+            !toolsOpen && recentOn && (column ? UNLIT_BY_RECENT.column : UNLIT_BY_RECENT.row)
+          )}
         >
           <LayoutGrid className="h-5 w-5" aria-hidden="true" />
           <span aria-hidden="true" className={SLOT_NAME}>
@@ -314,20 +356,28 @@ export function ThumbDock({ commenter = false }: { commenter?: boolean }) {
           </span>
           {elsewhereLocked && <LockMark />}
         </button>
+        {amr && <AmrSlot />}
       </Dock>
       <ToolsSheet />
       <PenPeekSheet />
       <StickyPeekSheet />
-    </>
+    </BarStack>
   );
 }
 
-function Dock({ label, children }: { label: string; children: ReactNode }) {
+function Dock({
+  label,
+  wide = false,
+  children,
+}: {
+  label: string;
+  /** Along the whole row (an editor's), not as wide as its slots. */
+  wide?: boolean;
+  children: ReactNode;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   useBottomBarFocus(ref);
-  const { column, side } = useContext(BottomRowContext);
-  // A column goes on the side away from Amr.
-  const edge = side === "left" ? "right" : "left";
+  const column = useContext(DockColumnContext);
   return (
     <div
       ref={ref}
@@ -341,15 +391,37 @@ function Dock({ label, children }: { label: string; children: ReactNode }) {
       data-testid="thumb-dock"
       // Fits keep above it, or beside it as a column (board-safe-rect);
       // the toasts go over it.
-      data-board-chrome={column ? edge : "bottom"}
-      {...{ [DOCK_COLUMN_ATTR]: column ? edge : undefined }}
+      data-board-chrome={column ? "left" : "bottom"}
+      {...{ [DOCK_COLUMN_ATTR]: column ? "" : undefined }}
       data-canvas-export-ignore="true"
-      className={cn(BOTTOM_BAR, column && DOCK_COLUMN)}
+      className={cn(BOTTOM_BAR, column ? DOCK_COLUMN : wide && BOTTOM_BAR_WIDE)}
       // Out to the board's edge, past the room the row keeps for it.
-      style={column ? { [edge]: `calc(-1 * var(${dockColumnRoomVar(edge)}, 0px))` } : undefined}
+      style={column ? { left: `calc(-1 * var(${DOCK_COLUMN_VAR}, 0px))` } : undefined}
     >
       {children}
     </div>
+  );
+}
+
+/**
+ * Amr's slot, at the dock's end. A column too short for him too (large
+ * text on a phone on its side: DOCK_COLUMN_AMR_FROM) leaves him for when
+ * the phone is upright, clear of the top bar.
+ */
+function AmrSlot() {
+  const column = useContext(DockColumnContext);
+  return (
+    <AskAmr
+      slot={{
+        button: cn(
+          "relative text-sub hover:bg-surface-deep",
+          column ? "hidden board-from-[13.375rem]:flex" : "flex",
+          SLOT,
+          SLOT_W
+        ),
+        name: SLOT_NAME,
+      }}
+    />
   );
 }
 
@@ -382,6 +454,8 @@ function Slot({
   dot,
   className,
   wide = false,
+  name: shortName,
+  width,
   onClick,
 }: {
   id?: string;
@@ -399,6 +473,10 @@ function Slot({
   className?: string;
   /** As wide as its name needs (the commenter's dock), not 44 px. */
   wide?: boolean;
+  /** Its name under the icon, where the label is too long for it. */
+  name?: string;
+  /** Its width class, when not 44 px. */
+  width?: string;
   onClick: () => void;
 }) {
   const name = popup?.label ?? label;
@@ -417,13 +495,13 @@ function Slot({
         className ?? "flex",
         "relative",
         SLOT,
-        wide ? SLOT_W_WIDE : SLOT_W,
+        width ?? (wide ? SLOT_W_WIDE : SLOT_W),
         pressed ? SLOT_ON : SLOT_OFF
       )}
     >
       <Icon className="h-5 w-5" aria-hidden="true" />
       <span aria-hidden="true" className={SLOT_NAME}>
-        {label}
+        {shortName ?? label}
       </span>
       {dot && (
         <span

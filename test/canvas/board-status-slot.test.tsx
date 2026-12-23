@@ -48,6 +48,7 @@ import {
   NOTE_MS,
   dismissBoardNote,
   getBoardNote,
+  NOTE_LINE_CHARS,
   noteLines,
   sayBoardNote,
   type BoardNoteAction,
@@ -60,6 +61,8 @@ import {
   closedSprintNote,
   keptLiveNote,
 } from "@/app/(tools)/canvas/lib/live-boards";
+import { CROP_UNREADABLE_NOTE } from "@/app/(tools)/canvas/components/image-cropper";
+import { NO_FRAMES_NOTE } from "@/app/(tools)/canvas/hooks/use-board-export";
 import { STORY_TITLE_KEPT_NOTE } from "@/app/(tools)/canvas/lib/live-card-writer";
 import {
   LOCKED_HINT_NOTE,
@@ -74,7 +77,7 @@ import {
   HIDDEN_EDIT_NOTE,
   WROTE_FIRST_NOTE,
 } from "@/app/(tools)/canvas/hooks/use-private-writing";
-import { DOCK_EDGE_REM, dockPlacement } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
+import { DOCK_EDGE_REM } from "@/app/(tools)/canvas/lib/thumb-dock-layout";
 import { undoStepText } from "@/app/(tools)/canvas/hooks/use-undo-feedback";
 import { TIMER_FINISHED, timerRemaining } from "@/app/(tools)/canvas/lib/timer-clock";
 import type { WhiteboardTimer } from "@/lib/stores/workspace-types";
@@ -138,12 +141,15 @@ function tap(el: Element, x: number, y: number) {
   fireEvent(board(), pointerAt("pointerup", "touch", x, y));
 }
 
+/** Both stickies selected: one alone has no line of its own. */
+const pickBoth = () => act(() => useCanvasStore.setState({ selection: ["a", "b"] }));
+
 describe("the status slot on a compact board", () => {
   it("stays inside the board on touch, however long it gets", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useCanvasStore.getState().setTool("connector"));
     const el = slot()!;
-    expect(el).toHaveTextContent("Tap the source object, then the target");
+    expect(el).toHaveTextContent("Tap the first object");
     const classes = el.className.split(/\s+/);
     // On touch it starts past the tool rail and ends 0.75rem (right-3) from
     // the board's right edge...
@@ -160,7 +166,7 @@ describe("the status slot on a compact board", () => {
     expect(button).toHaveClass("shrink-0", "min-h-11", "min-w-11");
   });
 
-  it("stands over the dock and the utility pill, as wide as their row", () => {
+  it("stands over the dock, as wide as its row", () => {
     // Mobile-first Canvas PR 8: no tool rail to clear; the stage measures
     // the room the row takes (--board-dock-room) and publishes its box.
     render(<WhiteboardCanvas boardId={BOARD} />);
@@ -194,15 +200,15 @@ describe("the status slot on a compact board", () => {
 
   it("says a status again when it comes back after it went", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
-    act(() => useCanvasStore.getState().setTool("freehand"));
-    expect(liveRegion()).toHaveTextContent("Pen on");
-    fireEvent.click(within(slot()!).getByRole("button", { name: "Done, put Pen away" }));
+    act(() => useCanvasStore.getState().setTool("rect"));
+    expect(liveRegion()).toHaveTextContent("Rectangle on");
+    fireEvent.click(within(slot()!).getByRole("button", { name: "Done, put Rectangle away" }));
     // Its words go with it (not back to the selection's, which hasn't
     // changed)...
     expect(liveRegion()).toHaveTextContent(/^$/);
     // ...so the same words coming back are a change the region speaks.
-    act(() => useCanvasStore.getState().setTool("freehand"));
-    expect(liveRegion()).toHaveTextContent("Pen on");
+    act(() => useCanvasStore.getState().setTool("rect"));
+    expect(liveRegion()).toHaveTextContent("Rectangle on");
   });
 
   it("says a status again when it gave way to the selection's count and comes back", () => {
@@ -210,8 +216,8 @@ describe("the status slot on a compact board", () => {
     tap(stickyEl(0), 150, 150);
     act(() => useBoardChromeStore.getState().setSelectMore(true));
     expect(liveRegion()).toHaveTextContent(SELECT_MORE_ANNOUNCEMENT);
-    // Done: the slot shows "1 selected", which has nothing to say, so the
-    // instruction's words stay in the region.
+    // Done: one object has nothing in the slot, so the instruction's words
+    // stay in the region.
     act(() => useBoardChromeStore.getState().setSelectMore(false));
     const before = liveRegion().textContent;
     act(() => useBoardChromeStore.getState().setSelectMore(true));
@@ -247,9 +253,9 @@ describe("the status slot on a compact board", () => {
     act(() => useCanvasStore.setState({ tagFilter: ["Ideas"] }));
     const first = liveRegion().textContent;
     expect(first).toBe("Filtered by Ideas");
-    // A sticky selected, then edited: the edit bar takes the slot's place.
-    act(() => useCanvasStore.setState({ selection: ["a"] }));
-    expect(slot()).toHaveTextContent("1 selected");
+    // Stickies selected, then one edited: the edit bar takes the slot's place.
+    act(() => useCanvasStore.setState({ selection: ["a", "b"] }));
+    expect(slot()).toHaveTextContent("2 selected");
     act(() => useCanvasStore.setState({ editingObjectId: "a" }));
     expect(slot()).toBeNull();
     // A tap on bare board ends the selection before the edit ends: the
@@ -266,8 +272,8 @@ describe("the status slot on a compact board", () => {
 
   it("keeps off the slides while presenting, but for an open mic", () => {
     const { rerender } = render(<WhiteboardCanvas boardId={BOARD} />);
-    tap(stickyEl(0), 150, 150);
-    expect(slot()).toHaveTextContent("1 selected");
+    pickBoth();
+    expect(slot()).toHaveTextContent("2 selected");
     act(() => useCanvasStore.getState().setPresentationFrameIndex(0));
     expect(slot()).toBeNull();
     // An open mic still shows: nothing else does on a compact board.
@@ -275,7 +281,7 @@ describe("the status slot on a compact board", () => {
     expect(slot()).toHaveTextContent("Listening");
     act(() => useCanvasStore.getState().setPresentationFrameIndex(null));
     rerender(<WhiteboardCanvas boardId={BOARD} />);
-    expect(slot()).toHaveTextContent("1 selected");
+    expect(slot()).toHaveTextContent("2 selected");
   });
 });
 
@@ -284,8 +290,8 @@ describe("the status slot's button", () => {
 
   it("Done clears the selection", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
-    tap(stickyEl(0), 150, 150);
-    expect(slot()).toHaveTextContent("1 selected");
+    pickBoth();
+    expect(slot()).toHaveTextContent("2 selected");
     press("Done, clear the selection");
     expect(useCanvasStore.getState().selection).toEqual([]);
     expect(slot()).toBeNull();
@@ -293,10 +299,25 @@ describe("the status slot's button", () => {
 
   it("Done puts an armed tool away", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
-    act(() => useCanvasStore.getState().setTool("freehand"));
-    expect(slot()).toHaveTextContent("Pen on");
-    press("Done, put Pen away");
+    act(() => useCanvasStore.getState().setTool("rect"));
+    expect(slot()).toHaveTextContent("Rectangle on");
+    press("Done, put Rectangle away");
     expect(useCanvasStore.getState().tool).toBe("select");
+    expect(slot()).toBeNull();
+  });
+
+  it("leaves a tool with its colours over the dock to them", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    for (const tool of ["freehand", "sticky", "eraser"] as const) {
+      act(() => useCanvasStore.getState().setTool(tool));
+      expect(slot()).toBeNull();
+    }
+  });
+
+  it("isn't there for one object, which its selection bar already says", () => {
+    render(<WhiteboardCanvas boardId={BOARD} />);
+    tap(stickyEl(0), 150, 150);
+    expect(useCanvasStore.getState().selection).toEqual(["a"]);
     expect(slot()).toBeNull();
   });
 
@@ -327,7 +348,7 @@ describe("the status slot's button", () => {
     press("Cancel the connector");
     expect(useCanvasStore.getState().pendingConnectorFromId).toBeNull();
     expect(useCanvasStore.getState().tool).toBe("connector");
-    expect(slot()).toHaveTextContent("Tap the source object, then the target");
+    expect(slot()).toHaveTextContent("Tap the first object");
   });
 
   it("Cancel ends a Reconnect", () => {
@@ -381,7 +402,7 @@ describe("the status slot's button", () => {
         .upsertWhiteboardObject({ ...live(), ...TIMER_FINISHED, version: live().version + 1 })
     );
     // On a compact board it stands where every status does: over the
-    // dock's row, never under Amr.
+    // dock's row.
     expect(slot()).toHaveTextContent("Time's up · Retro");
     expect(slot()).toHaveAttribute("data-status", "timesUp");
     expect(slot()).toHaveClass(...STATUS_SLOT_COMPACT.split(" "));
@@ -407,10 +428,10 @@ describe("the status slot's button", () => {
       act(() => void vi.advanceTimersByTime(9_001));
       expect(slot()).toHaveTextContent("0:50");
       // A selection waits under it, then has the slot back.
-      tap(stickyEl(0), 150, 150);
+      pickBoth();
       expect(slot()).toHaveAttribute("data-status", "sessionTimer");
       press(SESSION_TIMER_ADD_NAME);
-      expect(slot()).toHaveTextContent("1 selected");
+      expect(slot()).toHaveTextContent("2 selected");
     } finally {
       vi.useRealTimers();
       closeBoardSession(BOARD);
@@ -450,7 +471,7 @@ describe("on a tablet (a touch screen, not compact)", () => {
   it("the connector's prompt says tap, with a 44 px Cancel; the banner keeps off touch", () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useCanvasStore.getState().setTool("connector"));
-    expect(slot()).toHaveTextContent("Tap the source object, then the target");
+    expect(slot()).toHaveTextContent("Tap the first object");
     // The banner (click, Esc, no button) is for a mouse only, and gives
     // way to the slot in its place.
     expect(screen.queryByTestId("connector-banner")).toBeNull();
@@ -514,14 +535,14 @@ describe("a board note in the status slot (canvas round 2)", () => {
     expect(getBoardNote()).toBeNull();
   });
 
-  it("shows on a 375x812 compact board over its dock, clear of Amr's corner; its action runs", async () => {
+  it("shows on a 375x812 compact board over its dock; its action runs", async () => {
     viewport(375, 812);
     render(<WhiteboardCanvas boardId={BOARD} />);
     const tidy = vi.fn();
     await say("No room to space these out: they overlap", tidyInstead(tidy));
     const el = slot()!;
     expect(el).toHaveTextContent("No room to space these out: they overlap");
-    // The row's box: from its start to Amr's reserve, never under him.
+    // The row's box, the board's width.
     expect(el).toHaveClass(...STATUS_SLOT_COMPACT.split(" "));
     expect(el.children[0]).toHaveClass("line-clamp-2");
     expect(el.children[0]).not.toHaveClass("truncate");
@@ -547,12 +568,12 @@ describe("a board note in the status slot (canvas round 2)", () => {
 
   it("takes the selection's place for a moment, then gives it back", async () => {
     render(<WhiteboardCanvas boardId={BOARD} />);
-    tap(stickyEl(0), 150, 150);
-    expect(slot()).toHaveTextContent("1 selected");
+    pickBoth();
+    expect(slot()).toHaveTextContent("2 selected");
     await say("Already tidy");
     expect(slot()).toHaveTextContent("Already tidy");
     fireEvent.click(within(slot()!).getByRole("button", { name: "OK, dismiss the note" }));
-    expect(slot()).toHaveTextContent("1 selected");
+    expect(slot()).toHaveTextContent("2 selected");
   });
 
   it("says the same words again as a new note: Tidy pressed twice is heard twice", async () => {
@@ -573,7 +594,7 @@ describe("a board note in the status slot (canvas round 2)", () => {
     // has the slot, and an undo's note waits behind it, but is heard.
     render(<WhiteboardCanvas boardId={BOARD} />);
     act(() => useCanvasStore.getState().setTool("connector"));
-    expect(slot()).toHaveTextContent("Tap the source object, then the target");
+    expect(slot()).toHaveTextContent("Tap the first object");
     await say("Undone: added a connector");
     expect(slot()).toHaveAttribute("data-status", "connector");
     expect(liveRegion()).toHaveTextContent("Undone: added a connector");
@@ -725,6 +746,10 @@ const NOTES: [string, string][] = [
   [HIDDEN_EDIT_NOTE, "OK"],
   [WROTE_FIRST_NOTE, "OK"],
   [HIDDEN_COPY_NOTE, "OK"],
+  // Frames as a PDF with none on the board, and a picture that has nothing
+  // to crop.
+  [NO_FRAMES_NOTE, "OK"],
+  [CROP_UNREADABLE_NOTE, "OK"],
   ...privateWritingLines(1_000),
   // A dot vote's lines wrap as a note's do too (PR 17), at two-digit
   // counts and the largest budget (dotVoteLines).
@@ -795,11 +820,8 @@ const NOTES: [string, string][] = [
  * out too, and Paste style over locked objects.
  */
 const SAID_TOGETHER: string[][] = [
-  [keptLockedNote(12), keptLiveNote("sprint")],
-  [keptLockedNote(12), keptLiveNote("story-map")],
   [HIDDEN_COPY_NOTE, keptLockedNote(12), keptLiveNote("sprint")],
-  [keptLockedNote(12), "Nothing selected takes that style"],
-  [keptLockedNote(2), "Nothing selected takes that style"],
+  [HIDDEN_COPY_NOTE, keptLockedNote(12), keptLiveNote("story-map")],
 ];
 
 /**
@@ -863,20 +885,10 @@ function dotVoteLines(voted: number, voters: number, left: number): [string, str
 
 describe("every board note on a 320 px phone", () => {
   // The slot's font-mono is JetBrains Mono: every character advances
-  // 0.6em, 7.2 px at text-xs. Its width there is the bottom row's, beside
-  // Amr in his corner (its narrowest), less its 1 px border, pl-3 and pr-2.
+  // 0.6em, 7.2 px at text-xs. Its width there is the bottom row's, less
+  // its 1 px border, pl-3 and pr-2.
   const CHAR_PX = 0.6 * 12;
-  const ROOM_PX =
-    dockPlacement(320, 16, {
-      width: 320,
-      height: 640,
-      compact: true,
-      corner: "bottomRight",
-      mounted: true,
-    }).containerPx -
-    2 -
-    12 -
-    8;
+  const ROOM_PX = 320 - 2 * DOCK_EDGE_REM * 16 - 2 - 12 - 8;
 
   /** The lines `text` wraps to in `width` px, breaking at spaces. */
   function wrap(text: string, width: number): string[] {
@@ -893,7 +905,7 @@ describe("every board note on a 320 px phone", () => {
   }
 
   it("measures the slot it fits", async () => {
-    expect(ROOM_PX).toBe(320 - DOCK_EDGE_REM * 16 - 120 - 22);
+    expect(Math.floor(ROOM_PX / CHAR_PX)).toBe(NOTE_LINE_CHARS);
     // The classes the room above takes off.
     render(<WhiteboardCanvas boardId={BOARD} />);
     await act(async () => {
@@ -931,21 +943,12 @@ describe("every board note on a 320 px phone", () => {
 });
 
 describe("private writing's lines on a 375 px phone", () => {
-  // They last minutes beside Amr, so each shares one row with its button
+  // They last minutes, so each shares one row with its button
   // there, at a count of up to 99 (more wraps, as a note does). The row
   // is the slot's width less its 1 px border and pl-3; the button
   // reaches into its pr-2 (-mr-2), past a gap-1.
   const CHAR_PX = 0.6 * 12;
-  const ROW_PX =
-    dockPlacement(375, 16, {
-      width: 375,
-      height: 812,
-      compact: true,
-      corner: "bottomRight",
-      mounted: true,
-    }).containerPx -
-    2 -
-    12;
+  const ROW_PX = 375 - 2 * DOCK_EDGE_REM * 16 - 2 - 12;
 
   it.each(privateWritingLines(99))("“%s” shares one row with its %s button", (text, label) => {
     const button = Math.max(44, 24 + label.length * CHAR_PX);
@@ -954,22 +957,12 @@ describe("private writing's lines on a 375 px phone", () => {
 });
 
 describe("a dot vote's lines on a 375 px phone", () => {
-  // As private writing's: they last the vote beside Amr, so each shares
-  // one row with its button there, at two-digit counts and the largest
-  // budget (more wraps, as a note does). The slot's width beside Amr in
-  // his corner, less its 1 px border and pl-3, the button reaching into
-  // its pr-2 past a gap-1.
+  // As private writing's: they last the vote, so each shares one row with
+  // its button there, at two-digit counts and the largest budget (more
+  // wraps, as a note does). The slot's width, less its 1 px border and
+  // pl-3, the button reaching into its pr-2 past a gap-1.
   const CHAR_PX = 0.6 * 12;
-  const ROW_PX =
-    dockPlacement(375, 16, {
-      width: 375,
-      height: 812,
-      compact: true,
-      corner: "bottomRight",
-      mounted: true,
-    }).containerPx -
-    2 -
-    12;
+  const ROW_PX = 375 - 2 * DOCK_EDGE_REM * 16 - 2 - 12;
 
   it.each(dotVoteLines(12, 15, 10))("“%s” shares one row with its %s button", (text, label) => {
     const button = Math.max(44, 24 + label.length * CHAR_PX);

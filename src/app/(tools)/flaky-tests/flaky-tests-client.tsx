@@ -41,6 +41,7 @@ import {
   flakyVerdict,
   hasRunCounts,
   ratePercent,
+  fullWeeksNewFlakies,
   weeklyNewFlakies,
   withRunCounts,
   worstOffenders,
@@ -153,6 +154,7 @@ export function FlakyTestsClient() {
   const verdict = flakyVerdict(summary);
   const offenders = useMemo(() => worstOffenders(tests, OFFENDER_BARS), [tests]);
   const weeks = useMemo(() => weeklyNewFlakies(tests), [tests]);
+  const statWeeks = useMemo(() => fullWeeksNewFlakies(tests, today), [tests, today]);
   // The sort is part of each key, so picking another sort re-sorts at once,
   // while a status change or an edit only marks the order stale.
   const { ordered, isStale, resort } = useStableOrder(
@@ -307,9 +309,9 @@ export function FlakyTestsClient() {
   const { weighted } = summary;
   const offenderChart = offendersChartText(offenders);
   const weeklyChart = weeklyChartText(weeks);
-  const counts = weeks.map((w) => w.count);
-  const control = enoughData(weeks.length, "changePoint") ? xmrLimits(counts, true) : null;
-  const trend = enoughData(weeks.length, "trend") ? mannKendall(counts) : null;
+  const counts = statWeeks.map((w) => w.count);
+  const control = enoughData(statWeeks.length, "changePoint") ? xmrLimits(counts, true) : null;
+  const trend = enoughData(statWeeks.length, "trend") ? mannKendall(counts) : null;
   const weekData = weeks.map((w) => ({ week: w.week.slice(5), count: w.count }));
 
   return (
@@ -513,14 +515,17 @@ export function FlakyTestsClient() {
                 <ChartFigure
                   label="New flaky tests per week, with control limits"
                   summary={`Weeks above ${Math.round(control.ucl * 10) / 10} new flaky tests are out of the usual run; the average is ${Math.round(control.centerLine * 10) / 10} a week.`}
-                  table={weeklyChart.table}
+                  table={weeklyChartText(statWeeks).table}
                   plotClassName="h-[220px]"
                 >
-                  <WeeklyControlChart data={weekData} control={control} />
+                  <WeeklyControlChart
+                    data={statWeeks.map((w) => ({ week: w.week.slice(5), count: w.count }))}
+                    control={control}
+                  />
                 </ChartFigure>
               ) : (
                 <NotEnoughData
-                  have={weeks.length}
+                  have={statWeeks.length}
                   need="changePoint"
                   unit={["week", "weeks"]}
                   action="Log flaky tests across"
@@ -529,7 +534,7 @@ export function FlakyTestsClient() {
               )}
               {trend ? (
                 <p className="text-sm text-text">
-                  Mann-Kendall over {weeks.length} weeks:{" "}
+                  Mann-Kendall over {statWeeks.length} full weeks:{" "}
                   {trend.trend === "none" || !trend.significant
                     ? "no clear trend in new flaky tests"
                     : `new flaky tests are trending ${trend.trend}`}{" "}
@@ -537,7 +542,7 @@ export function FlakyTestsClient() {
                 </p>
               ) : (
                 <NotEnoughData
-                  have={weeks.length}
+                  have={statWeeks.length}
                   need="trend"
                   unit={["week", "weeks"]}
                   action="Log flaky tests across"

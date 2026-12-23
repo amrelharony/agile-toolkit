@@ -11,7 +11,7 @@ import { useStorageHealth } from "@/lib/stores/storage-health";
 
 // The dialog (backup, restore, storage estimate) loads on first open; the
 // chip itself is on every tool page.
-const YourDataDialog = dynamic(
+export const YourDataDialog = dynamic(
   () => import("@/components/data/your-data-dialog").then((m) => m.YourDataDialog),
   { ssr: false }
 );
@@ -29,6 +29,11 @@ const SAVED_LABEL = "Saved in this browser";
 // tall: rounded-full turned it into an oval that cut off its own words.
 const CHIP_BOX =
   "inline-flex min-h-8 max-w-full items-center gap-1.5 rounded-[1.375rem] border px-3 text-xs pointer-coarse:min-h-11";
+
+/** The `plain` chip's box and label (see SavedChip). */
+const PLAIN_BOX =
+  "inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs pointer-coarse:min-h-11";
+const PLAIN_LABEL = "hidden @[58rem]:inline";
 
 /**
  * When the last backup was, under the chip's label: "Last backup: 3 days
@@ -101,7 +106,18 @@ function ChipText({ label, age }: { label: string; age: string | null }) {
  * reader stays offline, so holding a blank chip-sized gap in every toolbar
  * for it would only cost room.
  */
-export function SavedChip({ className }: { className?: string }) {
+export function SavedChip({
+  className,
+  plain = false,
+}: {
+  className?: string;
+  /**
+   * On a bar of the tool's own (the canvas's): the label alone, with no
+   * outline, and just the icon where the bar's row (`@container`) is
+   * narrower than 58rem. The backup's age is in its name and tooltip.
+   */
+  plain?: boolean;
+}) {
   const { settled, visitor } = useOwnerState();
   const writeFailed = useStorageHealth((s) => s.writeFailed);
   // Follows a download made anywhere on the page, or in another tab.
@@ -109,6 +125,18 @@ export function SavedChip({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState(false);
   if (!settled) {
+    if (plain) {
+      return (
+        <span
+          aria-hidden="true"
+          data-saved-chip-placeholder=""
+          className={cn(PLAIN_BOX, "invisible", className)}
+        >
+          <HardDrive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className={PLAIN_LABEL}>{SAVED_LABEL}</span>
+        </span>
+      );
+    }
     return (
       // Not a control: invisible, hidden from assistive tech, never focusable.
       <span
@@ -134,13 +162,16 @@ export function SavedChip({ className }: { className?: string }) {
         }}
         aria-haspopup="dialog"
         aria-label={`${label}. ${lastBackupText(lastBackup)}. Back up or restore your data`}
+        title={plain ? `${label}. ${lastBackupText(lastBackup)}.` : undefined}
         className={cn(
-          CHIP_BOX,
+          plain ? PLAIN_BOX : CHIP_BOX,
           "transition-colors",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
           writeFailed
             ? "border-warning/40 bg-warning/10 text-warning hover:bg-warning/15"
-            : "border-border text-sub hover:border-accent/40 hover:text-text",
+            : plain
+              ? "text-sub hover:bg-surface-deep hover:text-text"
+              : "border-border text-sub hover:border-accent/40 hover:text-text",
           className
         )}
       >
@@ -149,7 +180,11 @@ export function SavedChip({ className }: { className?: string }) {
         ) : (
           <HardDrive className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         )}
-        <ChipText label={label} age={lastBackupAge(lastBackup)} />
+        {plain ? (
+          <span className={PLAIN_LABEL}>{label}</span>
+        ) : (
+          <ChipText label={label} age={lastBackupAge(lastBackup)} />
+        )}
       </button>
       {opened && <YourDataDialog open={open} onOpenChange={setOpen} />}
     </>

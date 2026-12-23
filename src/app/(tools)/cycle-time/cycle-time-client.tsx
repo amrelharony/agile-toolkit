@@ -38,6 +38,7 @@ import { SLE_TARGET_DAYS, workflowSle } from "./workflow-sle";
 import {
   PERCENTILE_KEYS,
   SOURCE_LABEL,
+  ageingPaces,
   ageingRows,
   boardRows,
   boardStages,
@@ -166,6 +167,15 @@ export function CycleTimeClient() {
     () => boardStages(boardStories, boardCards, sources, waiting, { includeExamples: preview }),
     [boardStories, boardCards, sources, waiting, preview]
   );
+  // The person's own target when they set one, else the SLE at the percentile picked.
+  const goalDays = sleTargetDays ?? (stats.distributionQuoted ? sleDays(rows, targetPct) : null);
+  const paces = useMemo(
+    () =>
+      ageingPaces(ageing, rows, goalDays, boardStories, boardCards, sources, {
+        includeExamples: preview,
+      }),
+    [ageing, rows, goalDays, boardStories, boardCards, sources, preview]
+  );
   const typedShown = rows.filter((r) => r.source === "typed").length;
   const showStages = rows.length > typedShown || stages.approximate > 0;
   const sle = { pct: targetPct, days: sleDays(rows, targetPct) };
@@ -190,6 +200,8 @@ export function CycleTimeClient() {
     stats,
     ageing,
     sle,
+    goalDays,
+    paces,
     ...(showStages ? { stages } : {}),
   });
   // From every source, not the ones picked: switching the only source with
@@ -457,7 +469,10 @@ export function CycleTimeClient() {
                     items: rows,
                     summary: stats.summary,
                     percentiles: stats.percentiles,
-                    ageing,
+                    ageing: ageing.map((a) => ({
+                      ...a,
+                      pace: paces.get(`${a.kind}:${a.id}`) ?? null,
+                    })),
                     timeInStatus: {
                       stages: stages.stages,
                       flowEfficiency: stages.efficiency,
@@ -709,7 +724,13 @@ export function CycleTimeClient() {
                     ? `In progress or in review, oldest first. Tinted: older than the 85th percentile (${p85} days), so likely to miss it.`
                     : `In progress or in review, oldest first. Ages are checked against the 85th percentile once ${MIN_SAMPLE.distribution} items have finished.`}
                 </p>
-                <AgeingTable items={ageing} sleDays={p85} preview={preview} />
+                <AgeingTable
+                  items={ageing}
+                  sleDays={p85}
+                  goalDays={goalDays}
+                  paces={paces}
+                  preview={preview}
+                />
               </SectionCard>
             )}
 

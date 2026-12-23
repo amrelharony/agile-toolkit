@@ -27,6 +27,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { boardActions, openMenu, pickRow } from "./board-bars-harness";
 import { useMemo, type Context, type ReactNode } from "react";
 import { stubBoardLayout } from "./touch-harness";
 import { frameFixture, stickyFixture } from "./object-fixtures";
@@ -127,7 +128,7 @@ import { BoardPortalHost } from "@/app/(tools)/canvas/components/board-portal-ho
 import { BoardBottomRow } from "@/app/(tools)/canvas/components/thumb-dock";
 import { BottomRowBar } from "@/app/(tools)/canvas/components/selection-action-bar";
 import { boardMenuSize } from "@/app/(tools)/canvas/components/board-context-menu";
-import { ToolbarTop } from "@/app/(tools)/canvas/components/toolbar-top";
+import { SessionBar } from "@/app/(tools)/canvas/components/session-bar";
 import {
   WORLD_FOOT_PAIR_FIRST_CLASS,
   WORLD_FOOT_TOUCH_HIT_CLASS,
@@ -809,7 +810,7 @@ describe("on the board", () => {
           <WhiteboardCanvas boardId={BOARD} />
         )}
         {opts.bottomRow && (
-          <BoardBottomRow side="right">
+          <BoardBottomRow>
             <BottomRowBar
               role={
                 me === "owner" || me === "eve" ? "editor" : me === "cora" ? "commenter" : "viewer"
@@ -1300,30 +1301,17 @@ describe("on the board", () => {
       );
     });
 
-    it("the board toolbar's Board menu has Dot vote…, a facilitator's only", async () => {
+    it("the Session menu has Dot vote…, a facilitator's only", async () => {
       openBoardSession({ boardId: BOARD, selfId: "owner", anchorOwnerId: "owner" });
-      render(<ToolbarTop />);
-      fireEvent.pointerDown(screen.getByRole("button", { name: "Board" }), {
-        button: 0,
-        pointerType: "mouse",
-      });
-      act(() => {
-        fireEvent.click(screen.getByRole("menuitem", { name: "Dot vote…" }));
-      });
-      // Once the menu has gone (its close is a timeout).
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 30));
-      });
+      render(<SessionBar mode="editor" share={boardActions().share} />);
+      openMenu("Session");
+      await pickRow("Dot vote…");
       expect(useBoardChromeStore.getState().sheet).toBe("dotVote");
       cleanup();
       closeBoardSession(BOARD);
       openBoardSession({ boardId: BOARD, selfId: "gus", anchorOwnerId: "owner" });
-      render(<ToolbarTop />);
-      fireEvent.pointerDown(screen.getByRole("button", { name: "Board" }), {
-        button: 0,
-        pointerType: "mouse",
-      });
-      expect(screen.queryByRole("menuitem", { name: "Dot vote…" })).toBeNull();
+      render(<SessionBar mode="editor" share={boardActions().share} />);
+      expect(screen.queryByRole("button", { name: "Session" })).toBeNull();
     });
 
     it("a guest who doesn't run the board has no Dot vote… and no sheet", async () => {

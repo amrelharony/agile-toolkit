@@ -1,14 +1,13 @@
 /**
- * Thin strokes under a finger: connectors, lines, arrows and Pen strokes.
+ * Thin strokes under a pointer: connectors, lines, arrows and Pen strokes.
  *
- * Drawn 1 to 3 px wide, they are a pixel target for a fingertip. On a
- * coarse pointer each gets an invisible hit stroke along its line, as wide
- * as its own hit stroke already was or THIN_HIT_PX on screen, whichever is
- * wider (thinHitWidth). It is CSS (THIN_HIT_CLASS), set by the board's zoom
- * (BOARD_ZOOM_VAR on the world layer), so a pinch re-renders no object; the
- * line's or stroke's box stops taking presses there, so a tap beside a
- * diagonal arrow is the board's, not the arrow's. A fine pointer keeps
- * what it had: the hit stroke takes no presses there, the box still does.
+ * Drawn 1 to 3 px wide, they are a pixel target. Each has an invisible hit
+ * stroke along its line, THIN_HIT_MIN wide for a mouse, and on a coarse
+ * pointer THIN_HIT_PX on screen when that's wider (thinHitWidth). That is
+ * CSS (THIN_HIT_CLASS), set by the board's zoom (BOARD_ZOOM_VAR on the
+ * world layer), so a pinch re-renders no object. The line's or stroke's box
+ * takes no presses: one beside a diagonal arrow, or on a sticky inside a
+ * circle drawn round it, isn't the arrow's or the circle's.
  *
  * And when a finger's tap lands on no object at all, the thin stroke
  * nearest to it within THIN_PICK_PX on screen is picked
@@ -22,6 +21,8 @@ import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 
 /** A thin stroke's hit width on a coarse pointer, at least (screen px). */
 export const THIN_HIT_PX = 24;
+/** And with a mouse, at least (world px). */
+const THIN_HIT_MIN = 12;
 /** How near to a thin stroke a finger's missed tap still picks it (screen px). */
 export const THIN_PICK_PX = 12;
 
@@ -53,14 +54,14 @@ export function thinHitWidth(existing: number, zoom: number): number {
 export const THIN_HIT_WIDTH_CLASS =
   "pointer-coarse:[stroke-width:max(var(--thin-hit-w),calc(24px/var(--board-zoom,1)))]";
 
-/**
- * The hit stroke a line, an arrow or a Pen stroke adds: off for a fine
- * pointer; on a coarse one it takes presses along its line.
- */
-export const THIN_HIT_CLASS = `pointer-events-none pointer-coarse:[pointer-events:stroke] ${THIN_HIT_WIDTH_CLASS}`;
+/** The hit stroke a line, an arrow or a Pen stroke adds: presses along its line. */
+export const THIN_HIT_CLASS = `[pointer-events:stroke] ${THIN_HIT_WIDTH_CLASS}`;
 
-/** A thin stroke's box: presses on a coarse pointer go to its hit stroke only. */
-export const THIN_BOX_CLASS = "pointer-coarse:pointer-events-none";
+/** A thin stroke's box: presses go to its hit stroke only. */
+export const THIN_BOX_CLASS = "pointer-events-none";
+
+/** The hit stroke's own width for a line drawn `strokeWidth` wide (world px). */
+export const thinHitOwnWidth = (strokeWidth: number) => Math.max(THIN_HIT_MIN, strokeWidth);
 
 /** The hit stroke's own width (world px), for THIN_HIT_CLASS. */
 export function thinHitStyle(existing: number): CSSProperties {
@@ -148,7 +149,8 @@ function strokeLine(
       { x: to.x, y: to.y, w: to.w, h: to.h },
       o.routing,
       o.fromAnchor,
-      o.toAnchor
+      o.toAnchor,
+      o.bend
     );
     return pathPoints(path.d);
   }

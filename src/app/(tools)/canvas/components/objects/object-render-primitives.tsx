@@ -12,11 +12,24 @@
  * (sticky/shape/frame/…) can import them directly.
  */
 
-import React, { memo, useEffect, useId, useRef, useState } from "react";
+import React, {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { Lock, StickyNote } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../../lib/touch-text";
+import { cn } from "@/lib/utils";
+import { modKeyName } from "@/lib/whiteboard/keyboard";
 import { cleanRichHtml } from "../../lib/rich-html";
+import { isMacContextClick } from "../../lib/secondary-click";
+
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 /**
  * Render a rich-text content string for read-only display. Sanitizes
@@ -42,14 +55,38 @@ export const RichContent = memo(function RichContent({
   const clean = cleanRichHtml(html);
   if (!clean) return null;
   return (
+    // The links' own presses: the keyboard's way to one is the menu's Open
+    // link (lib/object-link).
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
     <div
-      className={className}
+      className={cn("wb-rich", className)}
       style={style}
+      onPointerDown={linkPress}
+      onPointerOver={linkHint}
       // eslint-disable-next-line react/no-danger
       dangerouslySetInnerHTML={{ __html: clean }}
     />
   );
 });
+
+const linkAt = (e: React.PointerEvent) =>
+  e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
+
+/**
+ * Ctrl+click (⌘ on a Mac) opens a link in a note. A plain press selects or
+ * drags the note, as anywhere else on it, and never opens anything.
+ */
+function linkPress(e: React.PointerEvent) {
+  if (e.button !== 0 || !(e.metaKey || e.ctrlKey) || isMacContextClick(e)) return;
+  // Kept from the board, which would capture the pointer and its click.
+  if (linkAt(e)) e.stopPropagation();
+}
+
+/** Says so, over the link. */
+function linkHint(e: React.PointerEvent) {
+  const link = linkAt(e);
+  if (link && !link.title) link.title = `${modKeyName()}+click to open ${link.href}`;
+}
 
 /**
  * Inline textarea overlay used by sticky / text / shape edit modes. Auto-
@@ -77,10 +114,18 @@ export function InlineEditor({
   fontWeight,
   align,
   padding,
+  middle = false,
   maxLength = 50_000,
+  onCommitAndNext,
 }: {
   initialText: string;
   onCommit: (text: string) => void;
+  /**
+   * A shape's: commits `text` and opens a connected shape that way (Tab to
+   * the right, Shift+Tab or Mod+Enter below). False when nothing happened
+   * (the editor stays as it is).
+   */
+  onCommitAndNext?: (text: string, dir: "right" | "below") => boolean;
   /** Accessible name — the overlay has no visible label. */
   label?: string;
   /** Text of several lines (a shape's), not a title: see above. */
@@ -91,6 +136,11 @@ export function InlineEditor({
   fontWeight?: number;
   align?: "left" | "center" | "right";
   padding?: number;
+  /**
+   * Its text stands in the middle of the box, as a shape's does when it
+   * isn't edited: it would jump to the top as the editor opens.
+   */
+  middle?: boolean;
   /** The validator's cap for the field it saves to: a note's text unless a shorter field says. */
   maxLength?: number;
 }) {
@@ -98,11 +148,26 @@ export function InlineEditor({
   // Track the committed value via ref so blur can read the latest text
   // even if a fresh keystroke arrives in the same tick as blur.
   const valueRef = useRef(initialText);
+  const endedRef = useRef(false);
   const coarse = useMediaQuery("(pointer: coarse)");
   const fit = editorFontFit(fontSize ?? 14, coarse);
   // Drawn at `scale`, so the box, its padding and its outline are that
   // much larger to land where the unscaled ones would.
   const s = fit.scale;
+  const pad = (padding ?? 10) / s;
+  // A textarea always starts at its top, so its top padding takes up half
+  // of what its lines leave.
+  const centre = useCallback(() => {
+    const ta = ref.current;
+    if (!ta || !middle) return;
+    const { height } = ta.style;
+    ta.style.paddingTop = `${pad}px`;
+    ta.style.height = "0px";
+    const lines = ta.scrollHeight;
+    ta.style.height = height;
+    ta.style.paddingTop = `${pad + Math.max(0, (ta.clientHeight - lines) / 2)}px`;
+  }, [middle, pad]);
+  useIsomorphicLayoutEffect(centre);
   useEffect(() => {
     const ta = ref.current;
     if (!ta) return;
@@ -115,6 +180,11 @@ export function InlineEditor({
     <textarea
       ref={ref}
       aria-label={label}
+      aria-description={
+        onCommitAndNext && !coarse
+          ? "Tab adds a connected shape to the right, Shift+Tab one below. Esc finishes."
+          : undefined
+      }
       // A touch keyboard's Return key says what it does here.
       enterKeyHint={multiline && coarse ? "enter" : "done"}
       // R10: maxLength matches the validator cap so a 10MB paste can't
@@ -130,6 +200,7 @@ export function InlineEditor({
       // Persisting mid-composition causes Backspace to delete the
       // wrong glyph and the IME to drop the candidate menu.
       onChange={(e) => {
+        centre();
         const native = e.nativeEvent as InputEvent;
         if (native && native.isComposing) return;
         valueRef.current = e.target.value;
@@ -137,7 +208,9 @@ export function InlineEditor({
       onCompositionEnd={(e) => {
         valueRef.current = (e.target as HTMLTextAreaElement).value;
       }}
-      onBlur={() => onCommit(valueRef.current)}
+      onBlur={() => {
+        if (!endedRef.current) onCommit(valueRef.current);
+      }}
       onKeyDown={(e) => {
         // R8: skip Enter-commits during IME composition — Enter is
         // supposed to CONFIRM the composed candidate, not submit.
@@ -148,7 +221,23 @@ export function InlineEditor({
         // as Enter does in multi-line text on a touch screen.
         // Esc also commits — discarding what the user typed feels
         // hostile and there's no undo from inside the textarea.
-        if (e.key === "Enter" && !e.shiftKey && !returnAddsLine(multiline)) {
+        const mod = e.metaKey || e.ctrlKey;
+        const next =
+          e.altKey || !onCommitAndNext
+            ? null
+            : e.key === "Tab" && !mod
+              ? e.shiftKey
+                ? "below"
+                : "right"
+              : e.key === "Enter" && mod && !e.shiftKey
+                ? "below"
+                : null;
+        if (next) {
+          e.preventDefault();
+          // Its own blur, as the next one's editor takes focus, commits nothing more.
+          endedRef.current = true;
+          endedRef.current = onCommitAndNext?.(valueRef.current, next) ?? false;
+        } else if (e.key === "Enter" && !e.shiftKey && !returnAddsLine(multiline)) {
           e.preventDefault();
           onCommit(valueRef.current);
         } else if (e.key === "Escape") {
@@ -192,7 +281,8 @@ export function InlineEditor({
         outline: `${2 / s}px solid var(--accent)`,
         outlineOffset: -1 / s,
         borderRadius: 6 / s,
-        padding: (padding ?? 10) / s,
+        padding: pad,
+        ...(middle ? { lineHeight: 1.2 } : {}),
         boxSizing: "border-box",
         fontFamily: "ui-sans-serif, system-ui, sans-serif",
         fontSize: fit.fontSize,
@@ -286,9 +376,9 @@ export function FramePresenterNotesAffordance({
           height: 22,
           padding: "0 8px",
           borderRadius: 11,
-          background: "rgba(11,15,23,0.95)",
-          border: `1px solid ${hasNotes ? "var(--accent)" : "#475569"}`,
-          color: hasNotes ? "var(--accent)" : "#94a3b8",
+          background: "var(--wb-panel, rgba(11,15,23,0.95))",
+          border: `1px solid ${hasNotes ? "var(--accent)" : "var(--wb-line, #475569)"}`,
+          color: hasNotes ? "var(--accent)" : "var(--wb-soft, #94a3b8)",
           fontFamily: "ui-monospace, SF Mono, monospace",
           fontSize: 10,
           fontWeight: 600,
@@ -318,7 +408,7 @@ export function FramePresenterNotesAffordance({
             width: 280,
             maxHeight: 200,
             zIndex: 3,
-            background: "rgba(11,15,23,0.98)",
+            background: "var(--wb-panel, rgba(11,15,23,0.98))",
             border: "1px solid var(--accent)",
             borderRadius: 6,
             padding: 8,
@@ -330,7 +420,7 @@ export function FramePresenterNotesAffordance({
             style={{
               display: "block",
               fontSize: 9,
-              color: "#94a3b8",
+              color: "var(--wb-soft, #94a3b8)",
               textTransform: "uppercase",
               letterSpacing: 1,
               marginBottom: 4,
@@ -363,10 +453,10 @@ export function FramePresenterNotesAffordance({
               width: "100%",
               height: 120,
               boxSizing: "border-box",
-              background: "rgba(15,23,42,0.5)",
-              border: "1px solid #475569",
+              background: "var(--wb-panel, rgba(15,23,42,0.5))",
+              border: "1px solid var(--wb-line, #475569)",
               borderRadius: 4,
-              color: "#e5e7eb",
+              color: "var(--wb-ink, #e5e7eb)",
               fontFamily: "ui-sans-serif, system-ui, sans-serif",
               fontSize: 12,
               padding: 6,
@@ -379,7 +469,7 @@ export function FramePresenterNotesAffordance({
             id={`${fieldId}-hint`}
             style={{
               fontSize: 9,
-              color: "#475569",
+              color: "var(--wb-line, #475569)",
               marginTop: 4,
               fontFamily: "ui-monospace, monospace",
             }}

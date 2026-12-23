@@ -9,14 +9,14 @@
  * colours). A note in any other colour, picked before the palette was
  * pastels only, shows a pressed Custom swatch, so the bar never says a
  * note is a colour it isn't. Text colours are only the inks that read on
- * every selected note (4.5:1, lib/color-contrast), after Auto: no colour
+ * every selected note (4.5:1, lib/whiteboard/color-contrast), after Auto: no colour
  * of its own, the note's default ink.
  */
 
 import { useState, type CSSProperties } from "react";
 import type { WhiteboardSticky } from "@/lib/stores/workspace-types";
 import { cn } from "@/lib/utils";
-import { readableOnAll } from "../../lib/color-contrast";
+import { readableOnAll } from "@/lib/whiteboard/color-contrast";
 import {
   AUTO_STICKY_INK,
   STICKY_COLORS,
@@ -131,7 +131,7 @@ function sharedInk(stickies: readonly WhiteboardSticky[]): string | null {
   return sharedValue(stickies, (o) => o.textColor?.toLowerCase() ?? "auto");
 }
 
-/** The inks that read on every one of `stickies` (lib/color-contrast). */
+/** The inks that read on every one of `stickies` (lib/whiteboard/color-contrast). */
 export function readableInks(stickies: readonly WhiteboardSticky[]): string[] {
   const fills = stickies.map((o) => o.color);
   return STICKY_INKS.filter((ink) => readableOnAll(ink, fills));

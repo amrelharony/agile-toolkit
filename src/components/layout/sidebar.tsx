@@ -379,6 +379,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
           of the accessibility tree. */}
       <div
         role="presentation"
+        data-sidebar-scrim=""
         className={cn(
           "md:hidden fixed inset-0 z-[101] bg-bg/70 transition-opacity duration-medium",
           mobileOpen ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
@@ -393,6 +394,9 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
         aria-label="Primary navigation"
         // The open phone menu changes pages instantly (lib/motion/page-transition).
         data-vt-instant={mobileOpen ? "" : undefined}
+        // A page can open the drawer from md too, where it has the screen to
+        // itself (a landscape phone's Canvas board: globals.css).
+        data-drawer-open={mobileOpen ? "" : undefined}
         // Auto-hide reveal: when the persisted state is collapsed (rail
         // mode), hovering the rail temporarily expands the tree as an
         // overlay. Leaving the area collapses back to the rail. We don't
@@ -444,7 +448,7 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
         )}
       >
         {/* Brand */}
-        <div className="flex items-center gap-3 px-4 py-4 md:py-5 border-b border-border pt-safe md:pt-4">
+        <div className="flex items-center gap-3 px-4 py-4 md:py-5 border-b border-border pt-[max(1rem,env(safe-area-inset-top))]">
           <Link
             href="/"
             onClick={handleNavClick}
@@ -477,7 +481,11 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
             onClick={onClose}
             aria-label="Close navigation"
             data-no-sound="true"
-            className="md:hidden ml-auto w-11 h-11 md:w-9 md:h-9 rounded-lg flex items-center justify-center text-sub hover:text-text hover:bg-accent/5"
+            // From md too while it's open as a drawer (a phone's board on its side).
+            className={cn(
+              "ml-auto w-11 h-11 rounded-lg flex items-center justify-center text-sub hover:text-text hover:bg-accent/5",
+              !mobileOpen && "md:hidden"
+            )}
           >
             <ChevronLeft className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -739,17 +747,18 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
           )}
         </nav>
 
-        {/* Collapse toggle — desktop only */}
+        {/* Collapse toggle — desktop only, and not on the drawer */}
         <button
           type="button"
           onClick={() => setCollapsed(!collapsed)}
           data-no-sound="true"
-          className="
-            hidden md:flex items-center justify-center
-            w-full py-3 pointer-coarse:min-h-11 border-t border-border
-            text-sub hover:text-accent
-            transition-all duration-default ease-spring
-          "
+          className={cn(
+            "hidden items-center justify-center",
+            "w-full py-3 pointer-coarse:min-h-11 border-t border-border",
+            "text-sub hover:text-accent",
+            "transition-all duration-default ease-spring",
+            !mobileOpen && "md:flex"
+          )}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
           <ChevronLeft

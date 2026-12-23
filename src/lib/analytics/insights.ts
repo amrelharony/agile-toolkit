@@ -1,7 +1,7 @@
 import type { Workspace } from "../stores/workspace-types";
 import { selectCompletedSprints } from "../stores/workspace-store";
 import { runAntiPatternRules, sortBySeverity, type AntiPatternSignal } from "./anti-patterns";
-import { forecastHolt, predictabilityScore } from "./forecasting";
+import { nextValue } from "./next-value";
 import { zScoreAnomalies } from "./anomaly";
 
 export interface Insight {
@@ -31,22 +31,18 @@ export function workspaceInsights(w: Workspace): Insight[] {
   const completed = selectCompletedSprints(w);
   if (completed.length >= 3) {
     const velocitySeries = completed.map((s) => s.pointsCompleted ?? 0);
-    const forecast = forecastHolt(velocitySeries, 1);
-    if (forecast.length > 0) {
-      const f = forecast[0];
-      // R8: when Holt's residualStd collapses to 0 (all observations
-      // identical), the prediction bands become NaN. `Math.round(NaN)`
-      // is NaN and the body rendered "NaN–NaN pts". Fall back to the
-      // point estimate when bands are non-finite.
-      const safeBand = (raw: number) =>
-        Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : Math.round(f.yHat);
+    // The Velocity page's own forecast, so its banner and its chart agree.
+    const f = nextValue(velocitySeries);
+    if (f) {
+      const range =
+        f.low80 === null || f.high80 === null
+          ? ""
+          : ` It lands between ${Math.round(f.low80)} and ${Math.round(f.high80)} about 4 times in 5.`;
       insights.push({
         id: "forecast-velocity",
         kind: "forecast",
-        title: `Next-sprint velocity forecast: ${Math.round(f.yHat)} pts`,
-        body: `80% confidence: ${safeBand(f.lower80)}–${safeBand(f.upper80)} pts. 95%: ${safeBand(f.lower95)}–${safeBand(f.upper95)} pts. Predictability score: ${(predictabilityScore(velocitySeries) * 100).toFixed(
-          0
-        )}%.`,
+        title: `Next-sprint velocity forecast: ${Math.round(f.value)} pts`,
+        body: `The average of the last ${f.n} finished sprints.${range}`,
         severity: "info",
         relatedTools: ["velocity", "release-planner"],
       });

@@ -36,18 +36,16 @@ export const BOARD_Z = {
   emptyCard: "z-[5]",
   /** The tool rail (ToolbarLeft). */
   toolRail: "z-10",
-  /** The board toolbar (ToolbarTop). */
+  /** The bars over a wider board's top edge (board-bar, session-bar). */
   boardToolbar: "z-10",
-  /** The tag filter row under the board toolbar. */
+  /** The tag filter row under the top bars. */
   tagFilter: "z-10",
-  /** Zoom, Undo / Redo and full-screen bars. */
+  /** The bottom-right bar: View, zoom, Help and Amr. */
   zoomControls: "z-10",
-  /** A compact board's bottom row: the thumb dock and the utility pill. */
+  /** A compact board's bottom row: the thumb dock or the selection bar. */
   bottomRow: "z-10",
   /** A compact board's top bar (board-top-bar), over the rail and its tips. */
   topBar: "z-20",
-  /** "Read-only view" / "Commenter view" badge. */
-  roleBadge: "z-20",
   /** The Find bar. */
   findBar: "z-30",
   /** The Diagrams shape menu beside the tool rail (inside the rail's own layer). */
@@ -58,7 +56,7 @@ export const BOARD_Z = {
   guestChrome: "z-overlay",
 
   // ── Inside the board viewport (its own stacking context; 1-20) ──
-  /** The touch tips under the board toolbar. */
+  /** The touch tips under the top bars. */
   touchTips: "z-[1]",
   /** The mini-map. */
   miniMap: "z-[2]",
@@ -100,8 +98,6 @@ export const BOARD_Z = {
   sessionTimer: 9,
   /** Snap guides while dragging. */
   alignGuides: 10,
-  /** The align and distribute bar. */
-  alignToolbar: 10,
   /** The property bar over a selection. */
   propertyPanel: 10,
   /** The selection's outline. */
@@ -114,6 +110,8 @@ export const BOARD_Z = {
   rotationStem: 12,
   /** Resize and rotation handles. */
   handles: 13,
+  /** A picture being cropped (image-cropper): over the board and what's on it. */
+  imageCrop: 13,
   /** "Lasso full" note at the lasso's end. */
   lassoFullNote: 13,
   /**
@@ -161,7 +159,7 @@ export const BOARD_Z = {
   objectMenu: 10000,
   /** The board's long-press menu (Paste, Add sticky here, Fit …). */
   boardMenu: 10000,
-  /** The utility pill's zoom menu and a tablet rail's tool flyouts. */
+  /** A phone's zoom menu and a tablet rail's tool flyouts. */
   chromeMenu: 10000,
   /**
    * The property bar's popovers and its ⋯ menu (colour, text colour, size,
@@ -191,7 +189,6 @@ export const IN_VIEWPORT_LAYERS = [
   "authorTag",
   "sessionTimer",
   "alignGuides",
-  "alignToolbar",
   "propertyPanel",
   "selectionOutline",
   "marquee",

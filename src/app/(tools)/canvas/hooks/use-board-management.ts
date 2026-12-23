@@ -4,9 +4,12 @@ import { useCallback, useMemo } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { Whiteboard } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
+import { toast } from "@/lib/utils/toast";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
+import { canvasAuthorInPublic } from "../lib/canvas-author";
+import { copyName, copyOfBoard } from "../lib/duplicate-board";
 import { useCanvasStore } from "../use-canvas-store";
 
 export interface BoardManagement {
@@ -18,17 +21,19 @@ export interface BoardManagement {
   switchBoard: (id: string) => void;
   /** Adds "Board N" and opens it. */
   createBoard: () => void;
+  /** Makes a copy of the open board, with everything on it, and opens it. */
+  duplicateBoard: () => void;
   /** Renames the open board (blank names become "Untitled board"). */
   renameBoard: (name: string) => void;
   /**
    * Deletes the open board, at once, and opens the next one. Asking
-   * first is the caller's job (the board toolbar arms its button).
+   * first is the caller's job (DeleteBoardDialog).
    */
   deleteBoard: () => void;
 }
 
 /**
- * Switch, create, rename and delete boards. The board toolbar's picker,
+ * Switch, create, duplicate, rename and delete boards. The board card's menu,
  * a compact board's top bar, its Boards sheet and its Board menu all use
  * this, so each logs and signals a change the same way.
  */
@@ -38,6 +43,7 @@ export function useBoardManagement(): BoardManagement {
   const activeBoardId = useCanvasStore((s) => s.activeBoardId);
   const setActiveBoard = useCanvasStore((s) => s.setActiveBoard);
   const upsertBoard = useWorkspaceStore((s) => s.upsertWhiteboard);
+  const upsertObjects = useWorkspaceStore((s) => s.upsertWhiteboardObjects);
   const removeBoard = useWorkspaceStore((s) => s.removeWhiteboard);
   const board = boards.find((b) => b.id === activeBoardId);
   // History logger — board create/delete are MILESTONE_PAIRS in
@@ -61,6 +67,44 @@ export function useBoardManagement(): BoardManagement {
       payload: { boardId: id },
     });
   }, [boards.length, upsertBoard, setActiveBoard, log]);
+
+  const duplicateBoard = useCallback(() => {
+    if (!board) return;
+    const now = new Date().toISOString();
+    const id = wbId("wb_board");
+    const live = useWorkspaceStore.getState();
+    const copy = copyOfBoard(
+      board,
+      (live.whiteboardObjects ?? []).filter((o) => o.boardId === board.id),
+      {
+        id,
+        name: copyName(
+          board.name,
+          boards.map((b) => b.name)
+        ),
+        now,
+        author: canvasAuthorInPublic(),
+      }
+    );
+    upsertBoard(copy.board);
+    upsertObjects(copy.objects);
+    setActiveBoard(id);
+    const hadComments = (live.whiteboardCommentThreads ?? []).some((t) => t.boardId === board.id);
+    toast.success(`You’re on ${copy.board.name}`, {
+      description: hadComments ? "The comments stay on the original." : undefined,
+    });
+    log(CANVAS_ACTIONS.BOARD_CREATED, {
+      boardId: id,
+      totalBoards: boards.length + 1,
+      copyOf: board.id,
+    });
+    emitSignal({
+      kind: "whiteboard.boardCreated",
+      at: now,
+      toolId: "canvas",
+      payload: { boardId: id },
+    });
+  }, [board, boards, upsertBoard, upsertObjects, setActiveBoard, log]);
 
   const renameBoard = useCallback(
     (name: string) => {
@@ -102,6 +146,7 @@ export function useBoardManagement(): BoardManagement {
     board,
     switchBoard: setActiveBoard,
     createBoard,
+    duplicateBoard,
     renameBoard,
     deleteBoard,
   };
