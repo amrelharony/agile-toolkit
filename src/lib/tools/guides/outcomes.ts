@@ -117,8 +117,8 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "Under Add an assumption, write a statement that could be proven wrong, such as “Users will pay $20/mo for the premium tier”, and a Test idea if you have one. Pick Risk and Evidence from 1 to 5, or leave them blank and it waits under Not rated. Click Add assumption.",
-      "Rate or re-rate on each card. The Ranked list holds still while you do, and Re-sort puts it back in order. The matrix places rated assumptions only.",
-      "On the top assumption click Test: it becomes a hypothesis in the Hypothesis Tracker, where you add the success metric and run it.",
+      "Rate or re-rate on each card. The Ranked list goes by box of the matrix, Test first at the top, then by score. It holds still while you rate, and Re-sort puts it back in order.",
+      "On the top assumption in Test first click Test (an empty box means nothing is left to test first): it becomes a hypothesis in the Hypothesis Tracker, where you add the success metric and run it.",
       "When its hypothesis is validated or invalidated, the assumption moves to Tested and offers Mark validated or Mark invalidated; an inconclusive test keeps it ranked to test again.",
       "Change the Status on a card yourself at any time. Edit changes the words, and delete offers Undo.",
     ],

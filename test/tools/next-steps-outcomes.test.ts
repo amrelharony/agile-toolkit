@@ -455,10 +455,34 @@ describe("riskiest-assumption", () => {
         id: "riskiest-assumption-test",
         label: "Test “Statement a2” first",
         detail:
-          "It scores 25 (risk 5, evidence 1), the riskiest on the canvas. “Test” on its card makes one in the Hypothesis Tracker.",
+          "It scores 25 (risk 5, evidence 1), the riskiest left to test. “Test” on its card makes one in the Hypothesis Tracker.",
         href: "/riskiest-assumption",
       },
     ]);
+  });
+
+  it("asks for no test once nothing is left in Test first", () => {
+    const ws = {
+      riskiestAssumptions: canvases([
+        assumption("a1", { riskLevel: 4, evidenceLevel: 4 }),
+        assumption("a2", { riskLevel: 1, evidenceLevel: 5 }),
+        assumption("a3", { riskLevel: 5, evidenceLevel: 1, sentTo: [link("hypothesis", "h1")] }),
+      ]),
+      hypothesisTrackers: trackers([hypothesis("h1", { status: "running" })]),
+    };
+    // It used to say "Test “Statement a1” next", which the matrix puts under Monitor.
+    expect(steps("riskiest-assumption", ws)).toEqual([]);
+  });
+
+  it("doesn't call a 9 the riskiest on a canvas with a 10 on it", () => {
+    // 5 and 4 scores 10 but sits in Monitor: there is evidence for it already.
+    const riskiestAssumptions = canvases([
+      assumption("a1", { riskLevel: 5, evidenceLevel: 4 }),
+      assumption("a2", { riskLevel: 3, evidenceLevel: 3 }),
+    ]);
+    expect(
+      step("riskiest-assumption", { riskiestAssumptions }, "riskiest-assumption-test")?.detail
+    ).toContain("It scores 9 (risk 3, evidence 3), the riskiest left to test.");
   });
 
   it("moves on to the next one while the riskiest is under test", () => {
@@ -490,7 +514,7 @@ describe("riskiest-assumption", () => {
         id: "riskiest-assumption-plan",
         label: "Plan the test of “Statement a2”",
         detail:
-          "It scores 25 (risk 5, evidence 1), the riskiest on the canvas, and its hypothesis is only drafted: give it what we'll do and the success metric, then set it running in the Hypothesis Tracker.",
+          "It scores 25 (risk 5, evidence 1), the riskiest left to test, and its hypothesis is only drafted: give it what we'll do and the success metric, then set it running in the Hypothesis Tracker.",
         href: "/hypothesis-tracker",
       },
     ]);

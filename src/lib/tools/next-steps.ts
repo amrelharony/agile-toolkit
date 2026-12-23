@@ -226,7 +226,7 @@ import { realResponses } from "@/lib/nps/score";
 import { RECENT_DAYS, hypothesisTag, recentResponses } from "@/app/(tools)/nps-csat/tags";
 import { formatMetric, linkedTest, missingFields, suggestVerdict } from "@/lib/hypotheses/model";
 import { missingText } from "@/app/(tools)/hypothesis-tracker/view";
-import { RA_ID, rankAssumptions, ratingOf } from "@/lib/assumptions/model";
+import { RA_ID, quadrantOf, rankAssumptions, ratingOf } from "@/lib/assumptions/model";
 import {
   experimentHypothesisSource,
   nodeTitle,
@@ -4060,7 +4060,10 @@ const RULES: Record<string, NextStepRule<object>> = {
       const assumptions = assumptionsOf(canvases);
       if (assumptions.length === 0) return [];
       const hypotheses = hypothesesOf(trackers);
-      const { ranked, unrated } = rankAssumptions(assumptions, hypotheses);
+      const all = rankAssumptions(assumptions, hypotheses);
+      const { unrated } = all;
+      // Only the ones the matrix puts in Test first are waiting for a test.
+      const ranked = all.ranked.filter((r) => quadrantOf(r.assumption) === "test-first");
       const steps: NextStep[] = [];
       // The riskiest one with no test running (a riskier one may be under
       // test): no hypothesis on it, or one only drafted, as the page counts it.
@@ -4080,9 +4083,7 @@ const RULES: Record<string, NextStepRule<object>> = {
           id: "riskiest-assumption-plan",
           label: `Plan the test of ${quote(clip(a.statement), "the untitled assumption")}`,
           detail: `It scores ${next.score} (risk ${ratingOf(a.riskLevel)}, evidence ${ratingOf(a.evidenceLevel)}), ${
-            next.rank === 1
-              ? "the riskiest on the canvas"
-              : "the riskiest whose test hasn't started"
+            next.rank === 1 ? "the riskiest left to test" : "the riskiest whose test hasn't started"
           }, and its hypothesis is only drafted: ${
             missing.length > 0
               ? `give it ${missingText(missing)}, then set it running`
@@ -4097,7 +4098,7 @@ const RULES: Record<string, NextStepRule<object>> = {
           label: `Test ${quote(clip(a.statement), "the untitled assumption")} ${next.rank === 1 ? "first" : "next"}`,
           detail: `It scores ${next.score} (risk ${ratingOf(a.riskLevel)}, evidence ${ratingOf(a.evidenceLevel)}), ${
             next.rank === 1
-              ? "the riskiest on the canvas"
+              ? "the riskiest left to test"
               : "the riskiest with no hypothesis on it yet"
           }. “Test” on its card makes one in the Hypothesis Tracker.`,
           href: "/riskiest-assumption",

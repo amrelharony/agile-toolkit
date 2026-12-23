@@ -55,6 +55,7 @@ import { assumptionsToMarkdown } from "./markdown";
 import {
   QUADRANTS,
   assumptionsVerdict,
+  boxLabel,
   canvasView,
   countedAssumptions,
   offeredStatus,
@@ -375,12 +376,15 @@ export function RiskiestAssumptionClient() {
     const r = rankOf.get(a.id) ?? asideRankOf.get(a.id);
     return {
       assumption: a,
-      rank: r ? { rank: r.rank, score: r.score } : null,
+      rank: r ? { rank: r.rank, score: r.score, box: boxLabel(a) } : null,
       result: resultText(a, hypotheses),
       test: linkedTest(a.sentTo, hypotheses),
       offered: offeredStatus(a, hypotheses),
       example: isExampleId(a.id),
-      first: view.ranked[0]?.assumption.id === a.id && view.ranked.length > 1,
+      first:
+        view.ranked[0]?.assumption.id === a.id &&
+        view.ranked.length > 1 &&
+        quadrantOf(a) === "test-first",
       onWords: saveWords,
       onRate: rate,
       onStatus: setStatus,
@@ -433,9 +437,9 @@ export function RiskiestAssumptionClient() {
             <KpiGrid cols={4}>
               <StatCard
                 variant="compact"
-                label="To test"
-                value={view.ranked.length}
-                hint="rated, not tested"
+                label="Test first"
+                value={view.quadrants["test-first"].length}
+                hint={`of ${view.ranked.length} rated and not tested`}
               />
               <StatCard
                 variant="compact"
@@ -494,7 +498,11 @@ export function RiskiestAssumptionClient() {
             <SectionCard
               title={`Ranked (${view.ranked.length})`}
               icon={ListOrdered}
-              titleSuffix={<span className="text-xs text-sub">score = risk × (6 − evidence)</span>}
+              titleSuffix={
+                <span className="text-xs text-sub">
+                  by box of the matrix, then score = risk × (6 − evidence)
+                </span>
+              }
               contentClassName="space-y-3"
             >
               <ResortChip isStale={isStale} onResort={resort} what="Ratings" />
@@ -503,7 +511,10 @@ export function RiskiestAssumptionClient() {
                   Nothing to rank: rate an assumption on both risk and evidence.
                 </p>
               ) : (
-                <ul className="space-y-3" aria-label="Ranked assumptions, test the first one first">
+                <ul
+                  className="space-y-3"
+                  aria-label="Ranked assumptions, the ones to test first at the top"
+                >
                   {ordered.map((a) => (
                     <li key={a.id} className="min-w-0">
                       <AssumptionCard {...cardProps(a)} />
