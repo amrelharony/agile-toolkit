@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { todayLocalISO } from "@/lib/utils/formatters";
 
 /**
  * Token-Cost Tracker, the typed form and the model table: a current model is
@@ -39,6 +40,96 @@ beforeEach(() => {
   render(<TokenCostTrackerClient />);
 });
 afterEach(() => vi.useRealTimers());
+
+describe("Token-Cost Tracker: prices and their date", () => {
+  const banner = () => screen.queryByText(/exceeds monthly budget/);
+
+  it("costs a month on Claude Opus 4.7 at $100, not $300, so it fits a $200 budget", () => {
+    const budget = screen.getByLabelText("Monthly budget USD");
+    fireEvent.change(budget, { target: { value: "200" } });
+    fireEvent.blur(budget);
+    type("Feature", "Support bot");
+    type("Model", "claude-opus-4-7");
+    type("Date", "2026-11-24"); // 29 days ago
+    type("Input tokens", "10000000");
+    type("Output tokens", "2000000");
+    const link = screen.getByRole("link", { name: "Anthropic's price page" });
+    expect(link).toHaveAttribute(
+      "href",
+      "https://platform.claude.com/docs/en/about-claude/pricing"
+    );
+    expect(link.closest("p")).toHaveTextContent(
+      "Prices checked on 23 December 2026 against Anthropic's price page."
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Log" }));
+    expect(spend()[0].costUsd).toBe(100);
+    expect(banner()).toBeNull();
+  });
+
+  it("says in the notice where the numbers come from", () => {
+    expect(
+      screen.getByText(
+        /Token counts come from the provider, prices from our table \(checked on 23 December 2026\)\./
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/not an estimate/)).toBeNull();
+  });
+
+  it("says that older rows keep their price, which can hold the budget warning up", () => {
+    // 30 days of Opus 4.7, logged while the table had three times its price.
+    const rows = Array.from({ length: 30 }, (_, i) => ({
+      id: `r${i}`,
+      feature: "BYOK: Retro",
+      model: "claude-opus-4-7",
+      date: todayLocalISO(new Date(2026, 11, 23 - i)),
+      inputTokens: 333_333,
+      outputTokens: 66_667,
+      costUsd: 10,
+    }));
+    act(() => useWorkspaceStore.setState({ tokenSpend: rows }));
+    const budget = screen.getByLabelText("Monthly budget USD");
+    fireEvent.change(budget, { target: { value: "200" } });
+    fireEvent.blur(budget);
+    expect(banner()).toHaveTextContent("Projected spend $300.00 exceeds monthly budget $200.");
+    expect(screen.getByText("Live auto-tracking is on.").closest("div")).toHaveTextContent(
+      "prices from our table (checked on 23 December 2026). Rows logged before that day keep the price they had then."
+    );
+  });
+
+  it("asks for the cost of a model its vendor gives no price for", () => {
+    log("glm-4.6", "2026-12-20");
+    expect(spend()).toHaveLength(0);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Zhipu's price page gives no price for glm-4.6, so type the Cost in USD."
+    );
+    expect(screen.queryByRole("link", { name: "Zhipu's price page" })).toBeNull();
+  });
+
+  it("costs GLM-4 Air at its published price, and takes GLM-4 Flash for free", () => {
+    log("glm-4-air", "2026-12-20", "6706000", "0"); // 0.5 yuan a million, 6.706 to the dollar
+    log("glm-4-flash", "2026-12-20");
+    expect(spend().map((x) => x.costUsd)).toEqual([expect.closeTo(0.5, 9), 0]);
+    expect(screen.queryByText(/cost unknown/i)).toBeNull();
+  });
+
+  it("lets a typed cost win, and leaves rows logged earlier alone", () => {
+    const old = {
+      id: "old",
+      feature: "Chat",
+      model: "claude-opus-4-7",
+      date: "2026-12-01",
+      inputTokens: 10_000_000,
+      outputTokens: 2_000_000,
+      costUsd: 300,
+    };
+    act(() => useWorkspaceStore.setState({ tokenSpend: [old] }));
+    type("Cost USD", "12.5");
+    log("claude-opus-4-7", "2026-12-20");
+    expect(spend()).toHaveLength(2);
+    expect(spend()[0]).toEqual(old);
+    expect(spend()[1].costUsd).toBe(12.5);
+  });
+});
 
 describe("Token-Cost Tracker: which models it can cost", () => {
   it("costs the suggested Claude model at its ordinary price, however large the total", () => {

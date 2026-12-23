@@ -16,8 +16,12 @@ export type TokenPrice = readonly [input: number, output: number];
 export interface ModelInfo {
   id: string;
   label: string;
-  /** Per million tokens, as printed on the vendor's price page. */
-  price: TokenPrice;
+  /**
+   * Per million tokens, as printed on the vendor's price page and in that
+   * page's currency (PRICE_LISTS). Absent when the page gives none: a price
+   * nobody published isn't guessed.
+   */
+  price?: TokenPrice;
   /** What a request costs instead when its prompt is longer than `over` tokens. */
   longPrompt?: { over: number; price: TokenPrice };
   /** A price change the vendor has announced, and the day it starts (YYYY-MM-DD). */

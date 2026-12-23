@@ -32,14 +32,22 @@ import {
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { useLlmUiStore } from "@/lib/stores/llm-ui-store";
-import { DEFAULT_MODEL_BY_PROVIDER, offeredModels, PROVIDER_META } from "@/lib/llm/pricing";
+import {
+  DEFAULT_MODEL_BY_PROVIDER,
+  offeredModels,
+  priceAt,
+  pricedModel,
+  PRICE_LISTS,
+  PROVIDER_META,
+} from "@/lib/llm/pricing";
 import { MAX_OUTPUT_TOKENS, MIN_OUTPUT_TOKENS } from "@/lib/llm/limits";
 import { longDate, modelRefusedText, modelStatus } from "@/lib/llm/model-status";
 import { getAdapter, PROVIDER_IDS } from "@/lib/llm/registry";
-import type { ProviderId, TokenPrice } from "@/lib/llm/types";
+import type { ModelInfo, ProviderId } from "@/lib/llm/types";
 import { isLlmError } from "@/lib/llm/types";
 import { OWN_KEY_DISCLOSURE } from "@/lib/site/disclosures";
 import { cn } from "@/lib/utils";
+import { PriceNote } from "./price-note";
 
 /**
  * BYOK settings dialog. Tabs across the top for each supported provider;
@@ -497,7 +505,7 @@ function ProviderPanel({
               <SelectItem key={m.id} value={m.id}>
                 <span className="font-mono">{m.label}</span>
                 <span className="ml-2 text-xs text-sub">
-                  {priceLabel(m.price)}
+                  {priceLabel(providerId, m)}
                   {m.endsOn && `, until ${longDate(m.endsOn)}`}
                 </span>
               </SelectItem>
@@ -531,6 +539,9 @@ function ProviderPanel({
           >
             {modelHint.text}
           </p>
+        )}
+        {pricedModel(providerId, model)?.price && (
+          <PriceNote provider={providerId} modelId={model} />
         )}
       </div>
 
@@ -589,10 +600,14 @@ function ProviderPanel({
   );
 }
 
-/** A price as the vendors print it: "$0.10 in, $0.50 out per 1M tokens". */
-function priceLabel([input, output]: TokenPrice): string {
-  if (input === 0 && output === 0) return "free";
-  return `$${input.toFixed(2)} in, $${output.toFixed(2)} out per 1M tokens`;
+/** Today's price as the vendor prints it: "$0.10 in, $0.50 out per 1M tokens". */
+function priceLabel(provider: ProviderId, model: ModelInfo): string {
+  const price = priceAt(model, 0);
+  if (!price) return `no price on ${PROVIDER_META[provider].company}'s page`;
+  if (price.every((n) => n === 0)) return "free";
+  const symbol = PRICE_LISTS[provider].currency?.symbol ?? "$";
+  const [input, output] = price.map((n) => symbol + (Number.isInteger(n) ? n : n.toFixed(2)));
+  return `${input} in, ${output} out per 1M tokens`;
 }
 
 /** A stored provider entry as one comparable string ("" when there is none). */

@@ -12,9 +12,11 @@ import {
   MODELS_BY_PROVIDER,
   offeredModels,
   outputLimitFor,
+  PRICE_LISTS,
 } from "@/lib/llm/pricing";
 import { DEFAULT_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS } from "@/lib/llm/limits";
 import { longDate, modelRefusedText, modelStatus } from "@/lib/llm/model-status";
+import { priceCaveats, pricesAreOld, pricesCheckedText } from "@/lib/llm/price-note";
 import { answeredInstead, retiredModel, retiredModelIds } from "@/lib/llm/retired-models";
 import { PROVIDER_IDS } from "@/lib/llm/registry";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -45,7 +47,10 @@ describe("ids that no longer work as named", () => {
     for (const p of PROVIDER_IDS) {
       for (const id of retiredModelIds(p)) expect(findModel(p, id), id).toBeUndefined();
     }
-    expect(MODELS_BY_PROVIDER.glm).toHaveLength(12);
+    const glm = "5.3 5.3-flash 5.1 5 4.7 4.6 4.5 4.5-air 4.5-flash 4-plus 4-air 4-flash".split(" ");
+    expect(MODELS_BY_PROVIDER.glm.map((m) => m.id)).toEqual(
+      expect.arrayContaining(glm.map((v) => `glm-${v}`))
+    );
   });
 
   it("aren't found through names every object has", () => {
@@ -115,7 +120,7 @@ describe("every row", () => {
         const prices = [m.price, m.longPrompt?.price, m.nextPrice?.price].filter(Boolean);
         for (const price of prices) {
           for (const n of price!) expect(Number.isFinite(n) && n >= 0, m.id).toBe(true);
-          // Dollars per million: the dearest text model today is $50 out.
+          // Per million, in dollars or yuan: the dearest one today is 50 out.
           expect(Math.max(...price!), m.id).toBeLessThanOrEqual(100);
         }
         for (const d of [m.endsOn, m.nextPrice?.from]) {
@@ -173,6 +178,90 @@ describe("what a run costs", () => {
 
   it("is nothing for no tokens", () => {
     expect(estimateCostUsd("openai", "gpt-6-luna", 0, 0)).toBe(0);
+  });
+
+  // As printed on https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-23.
+  it.each([
+    ["claude-fable-5-2", 8, 40],
+    ["claude-opus-5-6", 4, 20],
+    ["claude-opus-4-7", 5, 25],
+    ["claude-opus-4-6", 5, 25],
+    ["claude-opus-4-5", 5, 25],
+    ["claude-sonnet-5-6", 2, 10],
+    ["claude-sonnet-4-6", 3, 15],
+    ["claude-haiku-4-5", 1, 5],
+  ])("%s costs $%d in and $%d out per million", (id, input, output) => {
+    expect(estimateCostUsd("anthropic", id, 1_000_000, 0, { promptTokens: 0 })).toBe(input);
+    expect(estimateCostUsd("anthropic", id, 0, 1_000_000, { promptTokens: 0 })).toBe(output);
+  });
+
+  // As printed, in yuan, on https://docs.bigmodel.cn/cn/guide/start/pricing on 2026-12-23.
+  it.each([
+    ["glm-5.4", 1_000, 8, 28],
+    ["glm-5.3-flash", 1_000, 0.8, 2.8],
+    ["glm-5.1", 32_000, 6, 24],
+    ["glm-5.1", 32_001, 8, 28],
+    ["glm-4.7", 1_000, 3, 14],
+    ["glm-4.5-air", 40_000, 1.2, 8],
+    ["glm-4-plus", 1_000, 5, 5],
+    ["glm-4-air", 1_000, 0.5, 0.5],
+  ])("%s with a prompt of %d tokens costs %d and %d yuan per million", (id, promptTokens, i, o) => {
+    const yuan = 6.706;
+    const cost = (a: number, b: number) => estimateCostUsd("glm", id, a, b, { promptTokens })!;
+    expect(cost(1_000_000, 0) * yuan).toBeCloseTo(i, 6);
+    expect(cost(0, 1_000_000) * yuan).toBeCloseTo(o, 6);
+  });
+
+  it("tells free from unknown", () => {
+    expect(estimateCostUsd("glm", "glm-4.7-flash", 1_000_000, 1_000_000)).toBe(0);
+    expect(estimateCostUsd("glm", "glm-4.5-flash", 1_000_000, 1_000_000)).toBe(0);
+    expect(estimateCostUsd("glm", "glm-4-flash", 1_000_000, 1_000_000)).toBe(0);
+    // Listed, but Zhipu's price page gives them no price.
+    for (const id of ["glm-4.6", "glm-4.5"]) {
+      expect(estimateCostUsd("glm", id, 1_000_000, 1_000_000), id).toBeNull();
+    }
+    expect(estimateCostUsd("anthropic", "claude-in-house-9", 1_000, 1_000)).toBeNull();
+    expect(estimateCostUsd("openai", "gpt-5-mini", 1_000, 1_000)).toBeNull();
+  });
+});
+
+describe("how old the prices are", () => {
+  it("says the day, and after 90 days that they may have changed", () => {
+    expect(pricesCheckedText("2026-12-24")).toBe("checked on 23 December 2026");
+    expect(pricesCheckedText("2027-03-23")).toBe("checked on 23 December 2026");
+    expect(pricesCheckedText("2027-03-24")).toBe(
+      "checked on 23 December 2026, so they may have changed"
+    );
+    expect(pricesAreOld("openai", "2027-03-23")).toBe(false);
+    expect(pricesAreOld("openai", "2027-03-24")).toBe(true);
+    // A clock set back isn't old.
+    expect(pricesAreOld("openai", "2025-01-01")).toBe(false);
+  });
+
+  it("says what a price leaves out", () => {
+    expect(priceCaveats("anthropic", "claude-opus-4-7", DAY)).toEqual([]);
+    expect(priceCaveats("anthropic", "claude-haiku-5-5", DAY)).toEqual([
+      "A request with a prompt over 100,000 tokens costs more.",
+    ]);
+    expect(priceCaveats("glm", "glm-4-plus", DAY)).toEqual([
+      "Converted from yuan, at 6.71 to the dollar.",
+    ]);
+    expect(priceCaveats("glm", "glm-4.7-flash", DAY)).toEqual([]);
+    expect(priceCaveats("gemini", "gemini-3.8-flash", DAY)).toEqual([
+      "Google changes this price on 1 January 2027.",
+    ]);
+    expect(priceCaveats("gemini", "gemini-3.8-flash", "2027-01-01")).toEqual([]);
+    expect(priceCaveats("anthropic", "claude-opus-4-7", "2027-06-01")).toEqual([
+      "They may have changed since.",
+    ]);
+  });
+
+  it("points to each vendor's own page", () => {
+    for (const p of PROVIDER_IDS) {
+      expect(PRICE_LISTS[p].url, p).toMatch(/^https:\/\//);
+      expect(PRICE_LISTS[p].checkedOn, p).toMatch(/^20\d\d-\d\d-\d\d$/);
+      expect(PRICE_LISTS[p].checkedOn <= todayLocalISO(), p).toBe(true);
+    }
   });
 });
 

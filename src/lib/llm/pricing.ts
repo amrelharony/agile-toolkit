@@ -4,28 +4,61 @@
  * Loaded only by the settings dialog and the run panel — both of which are
  * dynamic-imported — so this stays out of the eager bundle.
  *
- * Prices are per million tokens, as the vendors print them, so a row can be
- * checked against its page at a glance. They drift over time and serve only
+ * Prices are per million tokens and in the vendor's own currency, as its page
+ * prints them, so a row can be checked against the page at a glance.
+ * PRICE_LISTS says which page that is and when it was last read: after you
+ * compare a list with its page, move its date. Prices drift, and serve only
  * the estimates here — actual billing comes from the provider's invoice.
  *
- * In each list the vendor's current models come first, cheapest first, so the
- * suggested one is at the top; then older ones that still answer. Keep the
- * lists short: every row is one more to keep right. Any other model can be
- * typed under "Custom model id…". A row whose vendor has named its last day
- * carries it in `endsOn` and leaves the picker by itself; ids that already
- * stopped working are in ./retired-models.
+ * In each list the vendor's current models come first, cheapest first; then
+ * older ones that still answer. Keep the lists short: every row is one more to
+ * keep right. Any other model can be typed under "Custom model id…". A row
+ * whose vendor has named its last day carries it in `endsOn` and leaves the
+ * picker by itself; ids that already stopped working are in ./retired-models.
  */
 
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { answeredInstead } from "./retired-models";
 import type { ModelInfo, ProviderId, TokenPrice } from "./types";
 
+export interface PriceList {
+  /** The vendor's own price page. */
+  url: string;
+  /** The day our rows were last compared with it (YYYY-MM-DD). */
+  checkedOn: string;
+  /** What the page prices in, when that isn't dollars, and how much of it a dollar buys. */
+  currency?: { name: string; symbol: string; perUsd: number };
+}
+
+export const PRICE_LISTS: Record<ProviderId, PriceList> = {
+  anthropic: {
+    url: "https://platform.claude.com/docs/en/about-claude/pricing",
+    checkedOn: "2026-12-23",
+  },
+  openai: {
+    url: "https://developers.openai.com/api/docs/pricing",
+    checkedOn: "2026-12-23",
+  },
+  gemini: {
+    url: "https://aistudio.google.com/docs/pricing",
+    checkedOn: "2026-12-23",
+  },
+  glm: {
+    // Zhipu's own site, the one our adapter calls. Z.AI's is another shop,
+    // with prices in dollars, and a key of one doesn't work on the other.
+    url: "https://docs.bigmodel.cn/cn/guide/start/pricing",
+    checkedOn: "2026-12-23",
+    // From the ECB's reference rates of 22 December 2026: a euro was 7.1692
+    // yuan and 1.0690 dollars (ecb.europa.eu/stats/eurofxref).
+    currency: { name: "yuan", symbol: "¥", perUsd: 6.706 },
+  },
+};
+
 export const MODELS_BY_PROVIDER: Record<ProviderId, readonly ModelInfo[]> = {
   anthropic: [
     // Ids: https://platform.claude.com/docs/en/models/overview
-    // Prices: https://platform.claude.com/docs/en/about-claude/pricing
     // Opus 4.5's last day: .../docs/en/about-claude/model-deprecations
-    // The four current models read there on 2026-12-23.
+    // Both read on 2026-12-23.
     {
       id: "claude-haiku-5-5",
       label: "Claude Haiku 5.5",
@@ -35,17 +68,16 @@ export const MODELS_BY_PROVIDER: Record<ProviderId, readonly ModelInfo[]> = {
     { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", price: [2, 10] },
     { id: "claude-opus-5-6", label: "Claude Opus 5.6", price: [4, 20] },
     { id: "claude-fable-5-2", label: "Claude Fable 5.2", price: [8, 40] },
-    { id: "claude-opus-4-7", label: "Claude Opus 4.7", price: [15, 75] },
-    { id: "claude-opus-4-6", label: "Claude Opus 4.6", price: [15, 75] },
+    { id: "claude-opus-4-7", label: "Claude Opus 4.7", price: [5, 25] },
+    { id: "claude-opus-4-6", label: "Claude Opus 4.6", price: [5, 25] },
     { id: "claude-sonnet-4-6", label: "Claude Sonnet 4.6", price: [3, 15] },
-    { id: "claude-opus-4-5", label: "Claude Opus 4.5", price: [15, 75], endsOn: "2027-01-22" },
-    { id: "claude-haiku-4-5", label: "Claude Haiku 4.5", price: [0.8, 4] },
+    { id: "claude-opus-4-5", label: "Claude Opus 4.5", price: [5, 25], endsOn: "2027-01-22" },
+    { id: "claude-haiku-4-5", label: "Claude Haiku 4.5", price: [1, 5] },
   ],
   openai: [
-    // Prices: https://developers.openai.com/api/docs/pricing
-    // Last days: https://developers.openai.com/api/docs/deprecations
-    // Both read on 2026-12-23. The output caps of the four older models are
-    // OpenAI's long-standing figures, not read again that day.
+    // Last days: https://developers.openai.com/api/docs/deprecations, read on
+    // 2026-12-23. The output caps of the four older models are OpenAI's
+    // long-standing figures, not read again that day.
     {
       id: "gpt-6-luna",
       label: "GPT-6 Luna",
@@ -100,10 +132,8 @@ export const MODELS_BY_PROVIDER: Record<ProviderId, readonly ModelInfo[]> = {
     },
   ],
   gemini: [
-    // Prices: https://aistudio.google.com/docs/pricing
-    // Last days: https://aistudio.google.com/docs/deprecations
-    // Both read on 2026-12-23. 2.5 Flash-Lite answers only keys that used a
-    // 2.5 model before.
+    // Last days: https://aistudio.google.com/docs/deprecations, read on
+    // 2026-12-23. 2.5 Flash-Lite answers only keys that used a 2.5 model before.
     { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite", price: [0.3, 2.5] },
     {
       id: "gemini-3.8-flash",
@@ -117,23 +147,47 @@ export const MODELS_BY_PROVIDER: Record<ProviderId, readonly ModelInfo[]> = {
     { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite", price: [0.1, 0.4] },
   ],
   glm: [
-    // Pricing is approximate USD conversion from Zhipu's CNY pricing page —
-    // update against https://open.bigmodel.cn/pricing if numbers drift.
-    // GLM-5.3 / GLM-5.3-Flash: Z.AI's USD list prices per
-    // https://docs.z.ai/guides/overview/pricing (checked 2026-11-08).
-    // Output: https://docs.bigmodel.cn/cn/guide/models/text/glm-4 (2026-12-23)
-    // gives GLM-4-Plus 4K tokens, and the "-250414" of the other two 16K.
-    { id: "glm-5.3", label: "GLM-5.3", price: [1.4, 4.4] },
-    { id: "glm-5.3-flash", label: "GLM-5.3 Flash", price: [0.15, 0.5] },
-    { id: "glm-5.1", label: "GLM-5.1", price: [1, 4] },
-    { id: "glm-5", label: "GLM-5", price: [1, 4] },
-    { id: "glm-4.7", label: "GLM-4.7", price: [0.8, 3] },
-    { id: "glm-4.6", label: "GLM-4.6", price: [0.6, 2.2] },
-    { id: "glm-4.5", label: "GLM-4.5", price: [0.5, 2] },
-    { id: "glm-4.5-air", label: "GLM-4.5 Air", price: [0.1, 0.4] },
+    // In yuan. The page prices by the length of the prompt, and GLM-4.7 and
+    // GLM-4.5-Air also by that of the answer: ours is the price for an answer
+    // of 200 tokens or more, a shorter one costs less.
+    // Ids: https://docs.bigmodel.cn/cn/guide/start/model-overview and the
+    // `model` list of its chat-completion reference, read on 2026-12-23.
+    // A row without a price isn't on the price page, but nothing says that the
+    // model is gone. GLM-4-Air and GLM-4-Flash stand there as "-250414", the
+    // snapshot, and have its price.
+    { id: "glm-4.7-flash", label: "GLM-4.7 Flash", price: [0, 0] },
+    { id: "glm-5.3-flash", label: "GLM-5.3 Flash", price: [0.8, 2.8] },
+    {
+      id: "glm-5.1",
+      label: "GLM-5.1",
+      price: [6, 24],
+      longPrompt: { over: 32_000, price: [8, 28] },
+    },
+    { id: "glm-5.4", label: "GLM-5.4", price: [8, 28] },
+    { id: "glm-5.3", label: "GLM-5.3", price: [8, 28] },
+    { id: "glm-5", label: "GLM-5", price: [4, 18], longPrompt: { over: 32_000, price: [6, 22] } },
+    {
+      id: "glm-4.7",
+      label: "GLM-4.7",
+      price: [3, 14],
+      longPrompt: { over: 32_000, price: [4, 16] },
+    },
+    { id: "glm-4.6", label: "GLM-4.6" },
+    { id: "glm-4.5", label: "GLM-4.5" },
+    {
+      id: "glm-4.5-air",
+      label: "GLM-4.5 Air",
+      price: [0.8, 6],
+      longPrompt: { over: 32_000, price: [1.2, 8] },
+    },
+    // Free, says its own page (.../cn/guide/models/free/glm-4.5-flash). The
+    // same page announced its end for 30 January 2026, yet it's still in the
+    // `model` list, so it stays.
     { id: "glm-4.5-flash", label: "GLM-4.5 Flash", price: [0, 0] },
-    { id: "glm-4-plus", label: "GLM-4 Plus", price: [7, 7], maxOutputTokens: 4_000 },
-    { id: "glm-4-air", label: "GLM-4 Air", price: [0.1, 0.1], maxOutputTokens: 16_000 },
+    // Output: .../cn/guide/models/text/glm-4 gives GLM-4-Plus 4K tokens, and
+    // the "-250414" of the other two 16K.
+    { id: "glm-4-plus", label: "GLM-4 Plus", price: [5, 5], maxOutputTokens: 4_000 },
+    { id: "glm-4-air", label: "GLM-4 Air", price: [0.5, 0.5], maxOutputTokens: 16_000 },
     { id: "glm-4-flash", label: "GLM-4 Flash", price: [0, 0], maxOutputTokens: 16_000 },
   ],
 };
@@ -218,24 +272,45 @@ export interface CostOptions {
   on?: string;
 }
 
-function priceAt(model: ModelInfo, promptTokens: number, on: string): TokenPrice {
+/**
+ * The row whose price a request for `modelId` gets on that day: the answering
+ * model's when the vendor passes the request on.
+ */
+export function pricedModel(
+  provider: ProviderId,
+  modelId: string,
+  on: string = todayLocalISO()
+): ModelInfo | undefined {
+  return findModel(provider, answeredInstead(provider, modelId, on) ?? modelId);
+}
+
+/** The price of a request whose prompt has that many tokens; 0 for the ordinary price. */
+export function priceAt(
+  model: ModelInfo,
+  promptTokens: number,
+  on: string = todayLocalISO()
+): TokenPrice | undefined {
   if (model.longPrompt && promptTokens > model.longPrompt.over) return model.longPrompt.price;
   if (model.nextPrice && on >= model.nextPrice.from) return model.nextPrice.price;
   return model.price;
 }
 
+/**
+ * What those tokens cost in US dollars, or null when we have no price for the
+ * model: unknown isn't free, so the caller has to say which it is.
+ */
 export function estimateCostUsd(
   provider: ProviderId,
   modelId: string,
   inputTokens: number,
   outputTokens: number,
   { promptTokens = inputTokens, on = todayLocalISO() }: CostOptions = {}
-): number {
-  // A request the vendor passes on to another model is billed as that model.
-  const model = findModel(provider, answeredInstead(provider, modelId, on) ?? modelId);
-  if (!model) return 0;
-  const [input, output] = priceAt(model, promptTokens, on);
-  return (inputTokens * input + outputTokens * output) / 1_000_000;
+): number | null {
+  const model = pricedModel(provider, modelId, on);
+  const price = model && priceAt(model, promptTokens, on);
+  if (!price) return null;
+  const inListCurrency = (inputTokens * price[0] + outputTokens * price[1]) / 1_000_000;
+  return inListCurrency / (PRICE_LISTS[provider].currency?.perUsd ?? 1);
 }
 
 /** Formats a USD cost into a tight string for the UI (≤3 sig figs).

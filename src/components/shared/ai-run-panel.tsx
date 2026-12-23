@@ -12,8 +12,10 @@ import {
   findModel,
   formatCostUsd,
   outputLimitFor,
+  PRICE_LISTS,
 } from "@/lib/llm/pricing";
-import { modelRefusedText } from "@/lib/llm/model-status";
+import { longDate, modelRefusedText } from "@/lib/llm/model-status";
+import { pricesAreOld } from "@/lib/llm/price-note";
 import type { ProviderId } from "@/lib/llm/types";
 import { isLlmError } from "@/lib/llm/types";
 import { withRetry } from "@/lib/llm/retry";
@@ -146,10 +148,11 @@ export default function AiRunPanel({
   // The limit this run really gets: some models take less than the user's own.
   const outputLimit =
     providerId && modelId ? outputLimitFor(providerId, modelId, maxOutputTokens) : maxOutputTokens;
-  const estIn = providerId && modelId ? estimateCostUsd(providerId, modelId, inputTokens, 0) : 0;
+  const estIn =
+    providerId && modelId ? (estimateCostUsd(providerId, modelId, inputTokens, 0) ?? 0) : 0;
   const estMaxOut =
     providerId && modelId
-      ? estimateCostUsd(providerId, modelId, 0, outputLimit, { promptTokens: inputTokens })
+      ? (estimateCostUsd(providerId, modelId, 0, outputLimit, { promptTokens: inputTokens }) ?? 0)
       : 0;
 
   /** The owner's run on the gateway: the same panel states, the text streamed from the route. */
@@ -364,7 +367,7 @@ export default function AiRunPanel({
         const outputTokens = Math.max(0, result.outputTokens);
         const actualCost = Math.max(
           0,
-          estimateCostUsd(providerId, modelId, inputTokens, outputTokens)
+          estimateCostUsd(providerId, modelId, inputTokens, outputTokens) ?? 0
         );
         const feature = toolName?.trim() ? `BYOK: ${toolName.trim()}` : "BYOK: AI Run";
         useWorkspaceStore.getState().upsertTokenSpend({
@@ -579,7 +582,10 @@ export default function AiRunPanel({
         <div className="text-xs text-sub font-mono text-right">
           Used {usage.inputTokens.toLocaleString()} in / {usage.outputTokens.toLocaleString()} out ·{" "}
           {formatCostUsd(
-            estimateCostUsd(providerId, modelId, usage.inputTokens, usage.outputTokens)
+            estimateCostUsd(providerId, modelId, usage.inputTokens, usage.outputTokens) ?? 0
+          )}
+          {pricesAreOld(providerId) && (
+            <> · prices checked on {longDate(PRICE_LISTS[providerId].checkedOn)}</>
           )}
           {ttftMs !== null && totalMs !== null && (
             <>

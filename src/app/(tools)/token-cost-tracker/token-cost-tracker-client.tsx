@@ -23,6 +23,9 @@ import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import { MODELS_BY_PROVIDER, estimateCostUsd, formatSignedCostUsd } from "@/lib/llm/pricing";
 import type { ProviderId } from "@/lib/llm/types";
 import { modelStatus } from "@/lib/llm/model-status";
+import { pricesCheckedText } from "@/lib/llm/price-note";
+import { PriceNote } from "@/components/ai/price-note";
+import { PROVIDER_META } from "@/lib/llm/registry";
 import { answeredInstead, retiredModel } from "@/lib/llm/retired-models";
 
 // Recharts loads with the chart, not the page; the placeholder fills the
@@ -85,16 +88,19 @@ function findRetired(want: string): { provider: ProviderId; modelId: string } | 
 }
 
 /**
- * The cost of tokens typed into the form. They usually add up many requests,
- * so a price that depends on the length of one prompt can't be told from them:
+ * The table's cost for tokens typed into the form, or null when it has no
+ * price for the model. They usually add up many requests, so a price that
+ * depends on the length of one prompt can't be told from them:
  * `promptTokens: 0` takes the ordinary one.
  */
-function typedCost(
-  hit: { provider: ProviderId; modelId: string },
+function tableCost(
+  model: string,
   inputTokens: number,
   outputTokens: number,
   on: string
-): number {
+): number | null {
+  const hit = findModelEverywhere(model, on);
+  if (!hit) return null;
   return estimateCostUsd(hit.provider, hit.modelId, inputTokens, outputTokens, {
     promptTokens: 0,
     on,
@@ -102,7 +108,11 @@ function typedCost(
 }
 
 /** Why the price table can't cost a model, for the line under the form. */
-function noPriceText(model: string): string {
+function noPriceText(model: string, on: string): string {
+  const listed = findModelEverywhere(model, on);
+  if (listed) {
+    return `${PROVIDER_META[listed.provider].company}'s price page gives no price for ${listed.modelId}, so type the Cost in USD.`;
+  }
   const retired = findRetired(model.trim().toLowerCase());
   const status = retired && modelStatus(retired.provider, retired.modelId);
   return retired && status
@@ -200,14 +210,15 @@ export function TokenCostTrackerClient() {
     // table instead of forcing them to type it. Keeps the user-typed
     // override when present (CSV-imported rows, custom-model pricing).
     if (!Number.isFinite(c) || c <= 0) {
-      const hit = findModelEverywhere(model, date);
       const tokensOk = Number.isFinite(it) && it >= 0 && Number.isFinite(ot) && ot >= 0;
-      if (hit && tokensOk) c = typedCost(hit, it, ot, date);
+      const fromTable = tableCost(model, tokensOk ? it : 0, tokensOk ? ot : 0, date);
+      if (fromTable !== null && tokensOk) c = fromTable;
       else if (!Number.isFinite(c)) {
         return {
-          error: hit
-            ? "Enter the input and output tokens so the cost can be worked out from the price table, or type the Cost in USD."
-            : noPriceText(model),
+          error:
+            fromTable !== null
+              ? "Enter the input and output tokens so the cost can be worked out from the price table, or type the Cost in USD."
+              : noPriceText(model, date),
         };
       }
     }
@@ -247,10 +258,9 @@ export function TokenCostTrackerClient() {
     const it = parseFloat(inputTokens);
     const ot = parseFloat(outputTokens);
     if (!Number.isFinite(it) || !Number.isFinite(ot) || it < 0 || ot < 0) return null;
-    const hit = findModelEverywhere(model, date);
-    if (!hit) return null;
-    return typedCost(hit, it, ot, date);
+    return tableCost(model, it, ot, date);
   }, [model, date, inputTokens, outputTokens]);
+  const pricedBy = previewCost !== null ? findModelEverywhere(model, date) : null;
 
   function remove(id: string) {
     removeOne(id);
@@ -434,9 +444,10 @@ export function TokenCostTrackerClient() {
           <Sparkles className="w-4 h-4 text-accent shrink-0 mt-0.5" />
           <span>
             <strong>Live auto-tracking is on.</strong> Every BYOK run anywhere in the toolkit
-            appends a <span className="font-mono text-xs">BYOK: …</span> row here automatically —
-            using the provider&apos;s actual usage payload, not an estimate. Remove individual rows
-            below to exclude specific runs from your totals.
+            appends a <span className="font-mono text-xs">BYOK: …</span> row here automatically.
+            Token counts come from the provider, prices from our table ({pricesCheckedText()}). Rows
+            logged before that day keep the price they had then. Remove individual rows below to
+            exclude specific runs from your totals.
           </span>
         </div>
 
@@ -494,6 +505,9 @@ export function TokenCostTrackerClient() {
               {formatSignedCostUsd(previewCost)}. Type a value to override (e.g. for custom-priced
               model variants).
             </p>
+          )}
+          {pricedBy && (
+            <PriceNote provider={pricedBy.provider} modelId={pricedBy.modelId} className="mt-1" />
           )}
           {logError && (
             <p id={logErrorId} role="alert" className="mt-2 text-xs text-danger">

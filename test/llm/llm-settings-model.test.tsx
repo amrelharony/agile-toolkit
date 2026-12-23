@@ -76,6 +76,22 @@ describe("AI settings: the model", () => {
     );
   });
 
+  it("shows the price with its date and the vendor's page, GLM's in yuan", () => {
+    open("glm", "glm-5.1");
+    expect(picker()).toHaveTextContent("¥6 in, ¥24 out per 1M tokens");
+    const link = screen.getByRole("link", { name: "Zhipu's price page" });
+    expect(link).toHaveAttribute("href", "https://docs.bigmodel.cn/cn/guide/start/pricing");
+    expect(link.closest("p")).toHaveTextContent(
+      "Prices checked on 23 December 2026 against Zhipu's price page. Converted from yuan, at 6.71 to the dollar. A request with a prompt over 32,000 tokens costs more."
+    );
+  });
+
+  it("says so when the vendor's page gives no price", () => {
+    open("glm", "glm-4.6");
+    expect(picker()).toHaveTextContent("no price on Zhipu's page");
+    expect(screen.queryByRole("link", { name: "Zhipu's price page" })).toBeNull();
+  });
+
   it("says nothing about a custom id it doesn't know", () => {
     open("anthropic", "claude-in-house-9");
     expect(screen.getByLabelText("Custom model id")).toHaveValue("claude-in-house-9");
