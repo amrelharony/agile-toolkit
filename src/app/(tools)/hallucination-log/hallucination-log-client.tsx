@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useShallow } from "zustand/react/shallow";
 import { AlertOctagon, Plus, Trash2, CheckCircle2, Beaker, RotateCcw } from "lucide-react";
@@ -21,12 +21,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { Hallucination, Workspace } from "@/lib/stores/workspace-types";
+import type { Hallucination, HallucinationRerun, Workspace } from "@/lib/stores/workspace-types";
 import { generateHallucinationLogPrompts } from "@/lib/ai-prompts/hallucination-log";
+import { undoable } from "@/lib/utils/undoable";
+import { RerunAnswer, SavedRerun, rerunResultText } from "./rerun-answer";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HALLUCINATION_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import type { AiRunResult } from "@/components/shared/ai-run-panel";
 import { markedToFit } from "@/lib/llm/ending";
 import { toast } from "@/lib/utils/toast";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
@@ -100,25 +103,59 @@ export function HallucinationLogClient() {
   const [expected, setExpected] = useState("");
   const [severity, setSeverity] = useState<Hallucination["severity"]>("medium");
   const [rootCause, setRootCause] = useState<NonNullable<Hallucination["rootCause"]> | "">("");
-  // BYOK reproduce-with-autofill state. When the user clicks "Reproduce with
-  // BYOK", we expand an AiRunPanel below the Input textarea that pipes the
-  // input through the active provider; its onResult callback then auto-fills
-  // the Actual field with the streamed output, under the same cap as a
-  // pasted one.
+  // BYOK reproduce state. When the user clicks "Reproduce with BYOK", we
+  // expand an AiRunPanel below the Input textarea that sends the input alone
+  // to the active provider. Its answer fills Actual only while that is
+  // empty: an answer pasted there is the evidence being logged, so a rerun
+  // is kept beside it (it used to replace it, with no way back). Both are
+  // capped at the same 8000-char ceiling the manual flow enforces.
   const [reproduceOpen, setReproduceOpen] = useState(false);
+  const [rerun, setRerun] = useState<(HallucinationRerun & { input: string }) | null>(null);
   const llm = useActiveLlm();
-  // Stable identity so AiRunPanel doesn't see a fresh function each render.
-  // The handler reads no props directly from closures (it only writes to
-  // setActual + emits a toast), so stability is essentially free.
-  const handleReproduceResult = useCallback((result: { text: string; note?: string }) => {
-    const trimmed = result.text.trim();
-    if (!trimmed) {
+  // A rerun of an input that has changed since says nothing about this one.
+  const shownRerun = rerun && rerun.input === input.trim() ? rerun : null;
+  // AiRunPanel always calls the latest handler, so this can read the form.
+  function handleReproduceResult(result: AiRunResult) {
+    const answer = result.text.trim();
+    if (!answer) {
       toast.error(result.note ?? "Provider returned an empty response");
       return;
     }
-    setActual(kept(trimmed, result.note));
-    toast.success("Auto-filled Actual response");
-  }, []);
+    const text = kept(answer, result.note);
+    // The input can be edited while the answer comes in. Kept with the input
+    // it answers, it isn't taken for the evidence of another question.
+    const asked = result.prompt.trim();
+    if (asked === input.trim() && !actual.trim()) {
+      setActual(text);
+      toast.success("Auto-filled Actual response");
+      return;
+    }
+    setRerun({
+      input: asked,
+      text,
+      at: new Date().toISOString(),
+      model: result.model ?? llm.model ?? undefined,
+    });
+  }
+
+  /** The rerun becomes the answer being logged; Undo brings the pasted one back. */
+  function replaceWithRerun() {
+    if (!shownRerun) return;
+    const before = actual;
+    undoable({
+      label: "Actual response replaced by the rerun",
+      apply: () => {
+        setActual(shownRerun.text);
+        setRerun(null);
+      },
+      // Only while the form still holds the rerun: not over text typed since,
+      // or into the next incident.
+      revert: () => {
+        setActual((now) => (now === shownRerun.text ? before : now));
+        setRerun((now) => now ?? shownRerun);
+      },
+    });
+  }
 
   function add() {
     if (!input.trim() || !actual.trim()) return;
@@ -128,6 +165,14 @@ export function HallucinationLogClient() {
       input: input.trim().slice(0, MAX),
       actual: kept(actual.trim()),
       expected: expected.trim().slice(0, MAX) || undefined,
+      rerun: shownRerun
+        ? {
+            text: shownRerun.text,
+            at: shownRerun.at,
+            model: shownRerun.model,
+            result: shownRerun.result,
+          }
+        : undefined,
       severity,
       rootCause: rootCause || undefined,
       loggedAt: new Date().toISOString(),
@@ -142,6 +187,7 @@ export function HallucinationLogClient() {
     });
     setInput("");
     setActual("");
+    setRerun(null);
     setExpected("");
     setFeature("");
     setRootCause("");
@@ -249,6 +295,8 @@ export function HallucinationLogClient() {
       "Root Cause",
       "Input",
       "Actual",
+      "Rerun",
+      "Rerun result",
       "Expected",
       "Resolved",
       "Fix applied",
@@ -260,6 +308,8 @@ export function HallucinationLogClient() {
       x.rootCause ?? "",
       x.input,
       x.actual,
+      x.rerun?.text ?? "",
+      rerunResultText(x.rerun),
       x.expected ?? "",
       x.resolvedAt ?? "",
       x.fixApplied ?? "",
@@ -339,8 +389,8 @@ export function HallucinationLogClient() {
               rows={2}
             />
             {/* Reproduce strip — sits between Input and Actual so the user
-                can run the input through their BYOK provider and have the
-                streamed output autofill the Actual field below. */}
+                can run the input through their BYOK provider. The output
+                fills an empty Actual field, or shows beside a filled one. */}
             <div className="mt-2 flex items-center gap-2 flex-wrap">
               <Button
                 type="button"
@@ -355,7 +405,7 @@ export function HallucinationLogClient() {
                       ? "Type the Input above first"
                       : reproduceOpen
                         ? "Hide reproduce panel"
-                        : "Run the input through your BYOK provider and auto-fill Actual"
+                        : "Run the input through your BYOK provider"
                 }
                 aria-expanded={reproduceOpen}
                 className="gap-1"
@@ -373,8 +423,12 @@ export function HallucinationLogClient() {
                 </button>
               )}
               {llm.isReady && (
-                <span className="text-xs text-sub">
-                  Will autofill &ldquo;Actual&rdquo; with the streamed output.
+                <span role="status" className="text-xs text-sub">
+                  {shownRerun
+                    ? "Your answer stays. The rerun is under it."
+                    : rerun
+                      ? "The last rerun was for another input, so it isn’t used here."
+                      : "Fills “Actual” if it’s empty. An answer already there stays, and the new one shows under it."}
                 </span>
               )}
             </div>
@@ -382,6 +436,7 @@ export function HallucinationLogClient() {
               <AiRunPanel
                 prompt={input}
                 toolName="Hallucination reproduce"
+                plain
                 onResult={handleReproduceResult}
               />
             )}
@@ -393,6 +448,13 @@ export function HallucinationLogClient() {
               className="mt-2"
               rows={2}
             />
+            {shownRerun && (
+              <RerunAnswer
+                rerun={shownRerun}
+                onResult={(result) => setRerun({ ...shownRerun, result })}
+                onUse={replaceWithRerun}
+              />
+            )}
             <Textarea
               placeholder="Expected (optional — what should have happened)"
               aria-label="Expected (optional)"
@@ -530,6 +592,7 @@ export function HallucinationLogClient() {
                     <p className="text-xs text-sub mt-1">
                       <span className="text-text">Out:</span> {x.actual.slice(0, 200)}
                     </p>
+                    {x.rerun && <SavedRerun rerun={x.rerun} />}
                     {x.expected && (
                       <p className="text-xs text-success mt-1">
                         Expected: {x.expected.slice(0, 200)}

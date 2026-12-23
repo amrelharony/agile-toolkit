@@ -1376,6 +1376,14 @@ const HallucinationSchema = z.object({
   input: z.string(),
   expected: z.string().optional(),
   actual: z.string(),
+  rerun: z
+    .object({
+      text: z.string(),
+      at: z.string(),
+      model: z.string().optional(),
+      result: z.enum(["still-wrong", "right-this-time"]).optional(),
+    })
+    .optional(),
   severity: z.enum(["low", "medium", "high", "critical"]),
   rootCause: z.enum(["rag-miss", "prompt", "model", "context-window", "other"]).optional(),
   fixApplied: z.string().optional(),

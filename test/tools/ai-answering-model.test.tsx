@@ -141,6 +141,7 @@ describe("the run panel", () => {
       expect(screen.queryByText(/^Answered by/)).toBeNull();
       expect(onResult.mock.calls[0][0]).toEqual({
         text: "30 days.",
+        prompt: "What is the refund window?",
         usage: { inputTokens: 1_000, outputTokens: 100 },
         ending: "finished",
         model: "gemini-3.5-flash-lite",

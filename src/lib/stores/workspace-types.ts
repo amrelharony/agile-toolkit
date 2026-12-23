@@ -637,11 +637,21 @@ export interface Hallucination {
   input: string;
   expected?: string;
   actual: string;
+  /** The same input run again while logging it, kept beside the answer it was logged for. */
+  rerun?: HallucinationRerun;
   severity: "low" | "medium" | "high" | "critical";
   rootCause?: "rag-miss" | "prompt" | "model" | "context-window" | "other";
   fixApplied?: string;
   loggedAt: ISODateString;
   resolvedAt?: ISODateString;
+}
+
+export interface HallucinationRerun {
+  text: string;
+  at: ISODateString;
+  model?: string;
+  /** What the person saw; absent when they didn't say. */
+  result?: "still-wrong" | "right-this-time";
 }
 
 export interface TokenSpend {
