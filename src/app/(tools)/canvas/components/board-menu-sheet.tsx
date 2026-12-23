@@ -12,6 +12,7 @@ import {
   ImagePlus,
   Info,
   Keyboard,
+  List,
   Magnet,
   MessageCircle,
   Mic,
@@ -237,7 +238,7 @@ const THEME_NAME = { light: "Light", dark: "Dark", hc: "High contrast" } as cons
  *  - Run a session, for its facilitators: the session timer, the dot vote
  *    and private writing (session-timer-sheet, dot-vote-sheet, private-
  *    writing-sheet), and (the owner's alone) Show who wrote stickies.
- *  - View: the zoom, the light board, the grid, snapping, and the keyboard
+ *  - View: the board as a list (board-list-sheet), the zoom, the light board, the grid, snapping, and the keyboard
  *    shortcuts (with a mouse or trackpad). No mini-map: it doesn't show on
  *    a compact board.
  *  - Filter by tag: the tag row's chips.
@@ -407,6 +408,11 @@ export function BoardMenuSheet({
         )}
 
         <Section title="View">
+          <Row
+            icon={List}
+            label="Board as a list…"
+            onClick={then(() => useBoardChromeStore.getState().openSheet("list"))}
+          />
           <ZoomRow fit={actions.fit} />
           <Row
             icon={Sun}

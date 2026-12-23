@@ -300,7 +300,8 @@ describe("View, Help and Amr", () => {
     act(() => useCanvasStore.getState().setSnapToGrid(false));
     render(<ViewMenu editor />);
     const menu = openMenu("View");
-    expect(rows(menu).slice(0, 7)).toEqual([
+    expect(rows(menu).slice(0, 8)).toEqual([
+      "Board as a list…",
       "Frames…",
       "Comments…",
       "Snap to grid",
@@ -333,7 +334,12 @@ describe("View, Help and Amr", () => {
 
   it("View has no snapping for someone who can't edit", () => {
     render(<ViewMenu editor={false} />);
-    expect(rows(openMenu("View")).slice(0, 3)).toEqual(["Frames…", "Comments…", "Minimap"]);
+    expect(rows(openMenu("View")).slice(0, 4)).toEqual([
+      "Board as a list…",
+      "Frames…",
+      "Comments…",
+      "Minimap",
+    ]);
   });
 
   it("View lists the board's frames and its comments", async () => {

@@ -5,7 +5,7 @@ import type { CommentFilter } from "../lib/comment-list";
 
 /**
  * The board's sheets and panels, one open at a time: the AI insights, a
- * comment thread, a card's details, Activity, the Frames and Comments lists, the board's earlier versions, and the Share, Import and
+ * comment thread, a card's details, Activity, the board as a list, its Frames and Comments, its earlier versions, and the Share, Import and
  * Templates dialogs; many stickies at once (many-stickies-dialog); and a compact board's own sheets, opened from its
  * top bar: its Boards, the People on it and its Board menu, from its
  * thumb dock: Tools, the Pen's colour and width and the Sticky's colour, and from its selection
@@ -24,6 +24,7 @@ export type BoardSheetId =
   | "cardDetail"
   | "activity"
   | "frames"
+  | "list"
   | "commentList"
   | "versions"
   | "share"

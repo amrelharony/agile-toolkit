@@ -126,6 +126,7 @@ type CanvasMode = "editor" | "commenter" | "viewer";
 
 // Its sortable list comes with it, when it opens.
 const FramesPanel = dynamic(() => import("./components/frames-panel"), { ssr: false });
+const BoardListSheet = dynamic(() => import("./components/board-list-sheet"), { ssr: false });
 const VersionsSheet = dynamic(() => import("./components/versions-sheet"), { ssr: false });
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
@@ -933,6 +934,14 @@ export function CanvasClient() {
               objects={objects}
               onExport={exportBoard}
               onClose={() => closeSheet("frames")}
+            />
+          )}
+          {sheet === "list" && activeBoardId && (
+            <BoardListSheet
+              key={activeBoardId}
+              objects={objects}
+              threads={comments}
+              onClose={() => closeSheet("list")}
             />
           )}
           {sheet === "versions" && activeBoardId && !readOnly && (

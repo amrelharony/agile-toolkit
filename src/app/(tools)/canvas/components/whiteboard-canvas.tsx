@@ -93,6 +93,7 @@ import {
 import { useCanvasShortcuts, usePublishBoardViewApi } from "../hooks/use-canvas-shortcuts";
 import { useAlignDistribute } from "../hooks/use-align-distribute";
 import { useFrameActions } from "../hooks/use-frame-actions";
+import { useListEdits } from "../hooks/use-list-edits";
 import { useCanvasImports } from "../hooks/use-canvas-imports";
 import { usePastePoint } from "../hooks/use-paste-point";
 import { useAddObjectAt } from "../hooks/use-add-object-at";
@@ -2149,6 +2150,21 @@ export function WhiteboardCanvas({
   // Where pasted text lands when the paste names no point: the pointer
   // over the board, or the middle of the view.
   const pastePoint = usePastePoint(viewportRef, getSafeRect);
+  // The list's adding and moving, and Sort into groups.
+  const listEdits = useListEdits({
+    boardId,
+    topZRef,
+    middle: () => pastePoint(true) ?? { x: 0, y: 0 },
+    upsertMany,
+    pushSnapshot,
+    setSelection,
+    fitRect: boardView.fitRect,
+    authorsShown,
+    log,
+    logActivity,
+    onUndoable: offerUndo,
+    readOnly,
+  });
 
   const { importImagesAt, importPdfAt } = useCanvasImports({
     boardId,
@@ -2716,6 +2732,7 @@ export function WhiteboardCanvas({
       tidyUp: onTidyUp,
       stamp: stampSelection,
       frames: frameActions,
+      list: listEdits,
     },
     pastePoint,
     fitRect: boardView.fitRect,
