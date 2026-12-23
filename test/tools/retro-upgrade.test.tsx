@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { retroFormats } from "@/lib/constants/retro-formats";
 import { addDays } from "@/lib/impediments/model";
 import { RETRO_ACTIONS } from "@/lib/history/event-actions";
+import { customFormatFrom } from "@/lib/retro/custom-format";
 import type { RetroFacts } from "@/lib/retro/facts";
 import { goalDocId } from "@/lib/sprints/goal-doc";
 import { todayIso } from "@/lib/sprints/series";
@@ -1048,6 +1049,17 @@ describe("kudos as appreciation cards", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add 1 kudos as a card in Glad" }));
     expect(current()!.cards.map((c) => c.sourceRef?.id)).toEqual(["k1", "k2"]);
     expect(current()!.cards[1].columnKey).toBe("glad");
+  });
+
+  it("picks a team's own column by its name, wherever it is", () => {
+    const format = customFormatFrom(
+      { name: "Ours", columns: ["To improve", "Went well"] },
+      "custom-ours"
+    );
+    seedBoards(board("retro:current", { sprintId: "s1", format }));
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Add 2 kudos as cards in Went well" }));
+    expect(current()!.cards.map((c) => c.columnKey)).toEqual(["went-well", "went-well"]);
   });
 });
 

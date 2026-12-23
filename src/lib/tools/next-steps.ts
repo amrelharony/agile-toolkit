@@ -58,6 +58,7 @@ import {
   isActionDone,
   rateRetros,
   targetDoneIn,
+  targetDoneOnIn,
 } from "@/lib/retro/actions";
 import { hasOwnCards } from "@/lib/retro/board";
 import { isOverallRetro } from "@/lib/retro/overall-format";
@@ -2386,12 +2387,15 @@ const RULES: Record<string, NextStepRule<object>> = {
           href: "/retro",
         });
       }
-      const back = recurringThemes(all.filter((b) => !isExampleId(b.id))).find((t) => t.cameBack);
+      const back = recurringThemes(
+        all.filter((b) => !isExampleId(b.id)),
+        { targetDone, targetDoneOn: targetDoneOnIn(sent) }
+      ).find((t) => t.cameBack);
       if (back?.cameBack) {
         steps.push({
           id: "retro-actions-came-back",
           label: `Find the root cause of “${clip(back.name)}”`,
-          detail: `It came up again after “${clip(back.cameBack.actionText)}” was marked done.`,
+          detail: `It came up again after “${clip(back.cameBack.actionText)}” was done.`,
           href: "/root-cause",
         });
       }

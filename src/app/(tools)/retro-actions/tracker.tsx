@@ -236,10 +236,8 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
       isExampleId(link.targetId) ? example?.doneTargetOn[link.targetId] : stored(link);
   }, [example, impediments, kanbanBoards, stories]);
   // Each retro's rate, as Sprint Metrics and the next step read it too.
-  const { settled, pending } = useMemo(
-    () => rateRetros(boards, { targetDone, targetDoneOn }),
-    [boards, targetDone, targetDoneOn]
-  );
+  const finished = useMemo(() => ({ targetDone, targetDoneOn }), [targetDone, targetDoneOn]);
+  const { settled, pending } = useMemo(() => rateRetros(boards, finished), [boards, finished]);
   const summary = useMemo(() => summarizeRetroActions(actions), [actions]);
   // The retro being followed up is where a quick-added action goes, and it
   // isn't rated yet: the verdict, chart and export read the others.
@@ -299,7 +297,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
     const board = boards.find((b) => b.id === boardId);
     return sprintName(board?.sprintId) ?? (board ? retroLabel(board) : "a past retro");
   };
-  const themes = useMemo(() => recurringThemes(boards), [boards]);
+  const themes = useMemo(() => recurringThemes(boards, finished), [boards, finished]);
   const markdown = actionsToMarkdown(actions, summary, {
     followThrough: settled,
     sprintName,
@@ -646,6 +644,7 @@ export function RetroActionsTracker({ onPreviewChange }: NextStepPreviewProps = 
           boards={boards}
           themes={themes}
           retroName={retroName}
+          finished={finished}
           preview={preview}
         />
       )}

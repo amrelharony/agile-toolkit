@@ -82,8 +82,9 @@ function board(key: string, format: RetroFormat, archivedAt: string, cards: Retr
  * yet: 6 of 8 for the two before it.
  *
  * Each retro also raised flaky tests and staging, so Recurring themes has
- * two to show, and flaky tests came back after Sprint 12's pairing on them
- * was marked done.
+ * two to show, and both came back: flaky tests after Sprint 12's pairing on
+ * them was done, staging after the impediment Sprint 13 raised for it was
+ * resolved.
  *
  * Everything carries `example-` ids and stays in the page's memory: the
  * cockpit and the agent never count it.

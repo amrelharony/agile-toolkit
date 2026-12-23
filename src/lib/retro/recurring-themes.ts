@@ -1,7 +1,7 @@
 /**
  * Recurring themes across past retros (Retro Actions): what keeps coming
  * up, retro after retro, and what came back after the action for it was
- * marked done.
+ * done.
  *
  * A theme is a word (stop words dropped, light stemming, as the board's
  * common words: retro/themes) that cards in three or more archived retros
@@ -11,20 +11,30 @@
  * retros or more, cards from the boards only), and these keyword themes
  * are his fallback.
  *
- * A theme "came back after done" when one of its cards is an action marked
- * done and a card on the same theme sits on a later retro, one archived
- * after both that day and the action's own retro. The action's own retro
+ * A theme "came back after done" when it was raised again after the last
+ * action on it was finished: ticked, finished in the tool it was sent to, or
+ * done on a carried copy. Raised means a card on a later retro, one archived
+ * after both that day and the retro the action was finished on; that retro
  * (often still current when the action is ticked) is where the theme was
- * raised, not where it came back. A carried-over copy of an action is the
- * same action, not the theme coming back, so copies are left out.
+ * dealt with, not where it came back. A card in a good-news column (Glad,
+ * Liked, Keep, or a team's own such as "Went well") says it is going well, so
+ * it raises nothing, unless it is an action. A carried-over copy is the same
+ * action, not the theme coming back, so copies are left out.
  *
- * Pure: the caller passes the boards.
+ * Pure: the caller passes the boards, and how to look up what was sent on.
  */
 
 import type { RetroBoard, RetroCard } from "@/lib/stores/workspace-types";
 import { RETRO_ARCHIVE_LIMIT, pastRetros } from "@/app/(tools)/retro/archive";
 import { cardWords, stem } from "@/app/(tools)/retro/themes";
 import { isExampleId } from "@/lib/utils/example-id";
+import {
+  actionFinisher,
+  closedAfter,
+  type ActionFinish,
+  type FollowThroughOptions,
+} from "./actions";
+import { isGoodNewsColumn } from "./columns";
 import { isOverallRetro } from "./overall-format";
 
 /** Retros a theme has to come up in. */
@@ -159,9 +169,10 @@ export function archivedCards(boards: readonly RetroBoard[]): ArchivedCard[] {
 }
 
 export interface CameBack {
-  /** The action that was marked done. */
+  /** The last action on the theme to be finished. */
   actionId: string;
   actionText: string;
+  /** The day (YYYY-MM-DD) or time it was finished. */
   doneAt: string;
   /** The first retro the theme came up in after that. */
   boardId: string;
@@ -174,41 +185,54 @@ export interface RecurringTheme {
   cardIds: string[];
   /** The retros it came up in, oldest first. */
   boardIds: string[];
-  /** Came back after its action was marked done; null when it didn't. */
+  /** Came back after its last action was done; null when it didn't. */
   cameBack: CameBack | null;
 }
 
+/** Whether a card praises: it sits in a column for good news and isn't an action. */
+function isPraise({ card, board }: ArchivedCard): boolean {
+  if (card.isActionItem) return false;
+  const columns = Array.isArray(board.format?.columns) ? board.format.columns : [];
+  const column = columns.find((c) => c?.key === card.columnKey);
+  return isGoodNewsColumn(column ?? { key: card.columnKey });
+}
+
 /**
- * Whether a theme came back after done: an action among its cards marked
- * done, and a card of the theme on another, later retro: one archived after
- * that time and after the action's own retro. Cards on the action's own
- * retro never count, even when the action was ticked before that retro was
- * archived: they are the theme being raised, not coming back.
+ * Whether a theme came back after done: raised again on a retro archived
+ * after its last finished action, and after the retro that action was
+ * finished on. Cards on that retro never count, even when the action was
+ * ticked before it was archived: they are the theme being raised, not
+ * coming back. Only the last action counts, so a theme whose latest fix
+ * held stops being flagged. An action finished on an unknown day can't be
+ * placed before or after a retro, so it flags nothing.
  */
-export function cameBackAfterDone(items: readonly ArchivedCard[]): CameBack | null {
-  const done = items
-    .filter(({ card }) => card.isActionItem && card.done && typeof card.doneAt === "string")
-    .sort((a, b) => (a.card.doneAt ?? "").localeCompare(b.card.doneAt ?? ""));
-  for (const { card, board: own } of done) {
-    const at = card.doneAt as string;
-    const ownAt = own.archivedAt ?? "";
-    const later = items
-      .filter(({ board }) => {
-        const archived = board.archivedAt ?? "";
-        return board.id !== own.id && archived > at && archived > ownAt;
-      })
-      .sort((a, b) => (a.board.archivedAt ?? "").localeCompare(b.board.archivedAt ?? ""))[0];
-    if (later) {
-      return {
-        actionId: card.id,
-        actionText: card.text,
-        doneAt: at,
-        boardId: later.board.id,
-        archivedAt: later.board.archivedAt ?? "",
-      };
+export function cameBackAfterDone(
+  items: readonly ArchivedCard[],
+  finish: (card: RetroCard, board: RetroBoard) => ActionFinish
+): CameBack | null {
+  let last: { card: RetroCard; on: string; at: string } | null = null;
+  for (const { card, board } of items) {
+    if (!card.isActionItem) continue;
+    const { on, board: finishedOn = board } = finish(card, board);
+    if (!on) continue;
+    if (!last || new Date(on).getTime() > new Date(last.on).getTime()) {
+      last = { card, on, at: finishedOn.archivedAt ?? "" };
     }
   }
-  return null;
+  if (!last || !last.at) return null;
+  const { card, on, at } = last;
+  const again = items
+    .filter((i) => !isPraise(i) && (i.board.archivedAt ?? "") > at && closedAfter(i.board, on))
+    .sort((a, b) => (a.board.archivedAt ?? "").localeCompare(b.board.archivedAt ?? ""))[0];
+  return again
+    ? {
+        actionId: card.id,
+        actionText: card.text,
+        doneAt: on,
+        boardId: again.board.id,
+        archivedAt: again.board.archivedAt ?? "",
+      }
+    : null;
 }
 
 /**
@@ -220,6 +244,7 @@ export function themeOf(
   name: string,
   cardIds: readonly string[],
   byId: ReadonlyMap<string, ArchivedCard>,
+  finish: (card: RetroCard, board: RetroBoard) => ActionFinish,
   minRetros: number = RECURRING_MIN_RETROS
 ): RecurringTheme | null {
   const items: ArchivedCard[] = [];
@@ -237,22 +262,27 @@ export function themeOf(
     name: name.trim(),
     cardIds: items.map((i) => i.card.id),
     boardIds,
-    cameBack: cameBackAfterDone(items),
+    cameBack: cameBackAfterDone(items, finish),
   };
 }
 
-/** The keyword themes across the archived retros, most retros first. */
+/**
+ * The keyword themes across the archived retros, most retros first. Pass
+ * `targetDone` and `targetDoneOn` so an action finished where it was sent
+ * counts as finished.
+ */
 export function recurringThemes(
   boards: readonly RetroBoard[],
-  { max = RECURRING_THEMES_MAX }: { max?: number } = {}
+  { max = RECURRING_THEMES_MAX, ...opts }: { max?: number } & FollowThroughOptions = {}
 ): RecurringTheme[] {
   const cards = archivedCards(boards);
   const byId = new Map(cards.map((c) => [c.card.id, c]));
+  const finish = actionFinisher(boards, opts);
   return keywordRecurring(
     cards.map(({ card, board }) => ({ id: card.id, retro: board.id, text: card.text })),
     { max }
   ).flatMap((g) => {
-    const t = themeOf(g.name, g.cardIds, byId);
+    const t = themeOf(g.name, g.cardIds, byId, finish);
     return t ? [t] : [];
   });
 }
@@ -337,16 +367,18 @@ function utf8Bytes(text: string): number {
 export function themesFromAi(
   boards: readonly RetroBoard[],
   ids: ReadonlyMap<string, string>,
-  themes: readonly { name: string; cardIds: readonly string[] }[]
+  themes: readonly { name: string; cardIds: readonly string[] }[],
+  opts: FollowThroughOptions = {}
 ): RecurringTheme[] {
   const byId = new Map(archivedCards(boards).map((c) => [c.card.id, c]));
+  const finish = actionFinisher(boards, opts);
   const used = new Set<string>();
   const out: RecurringTheme[] = [];
   for (const t of themes) {
     const real = t.cardIds
       .map((s) => ids.get(s))
       .filter((id): id is string => typeof id === "string" && !used.has(id));
-    const theme = themeOf(t.name, real, byId);
+    const theme = themeOf(t.name, real, byId, finish);
     if (!theme || !theme.name) continue;
     for (const id of theme.cardIds) used.add(id);
     out.push(theme);

@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { getNextStepRule, loadAllNextStepRules } from "@/lib/tools/next-steps";
 import type {
+  Impediment,
   RetroBoard,
   RetroCard,
   Risk,
@@ -11,6 +12,7 @@ import type {
   WorkshopRun,
 } from "@/lib/stores/workspace-types";
 import { blankRetroBoard } from "@/lib/retro/board";
+import { customFormatFrom } from "@/lib/retro/custom-format";
 import { OVERALL_RETRO_FORMAT, retroFormats } from "@/lib/constants/retro-formats";
 import { LS_CATALOG } from "@/lib/liberating-structures/catalog";
 import { buildRunsExample } from "@/app/(tools)/liberating-structures/example";
@@ -171,6 +173,52 @@ describe("retro-actions", () => {
     expect(ids("retro-actions", { retroBoards: [] })).toEqual([]);
   });
 
+  it("reads an action finished where it was sent, and leaves thanks alone", () => {
+    const say = (id: string, text: string, columnKey: string): RetroCard => ({
+      ...action(id, { columnKey, text }),
+      isActionItem: false,
+    });
+    const past = (day: string, cards: RetroCard[]) =>
+      board(`retro:${day}`, cards, { archivedAt: `${day}T10:00:00Z` });
+    const boards = (last: RetroCard) => [
+      past("2026-10-13", [last]),
+      past("2026-09-29", [
+        action("fix", {
+          text: "Get the staging sandbox fixed",
+          sentTo: [{ route: "impediment", targetId: "imp", at: "2026-10-01" }],
+        }),
+      ]),
+      past("2026-09-01", [say("a", "Staging was down", "stop")]),
+    ];
+    const impediments = [
+      {
+        id: "imp",
+        title: "Staging",
+        severity: "high",
+        raisedAt: "2026-10-01",
+        resolvedAt: "2026-10-08",
+      } as Impediment,
+    ];
+    const waited = boards(say("b", "Waited two days for staging", "stop"));
+    expect(steps("retro-actions", { retroBoards: waited, impediments })).toContainEqual(
+      expect.objectContaining({
+        id: "retro-actions-came-back",
+        detail: "It came up again after “Get the staging sandbox fixed” was done.",
+      })
+    );
+    const thanks = boards(say("b", "Staging held all sprint, thank you", "glad"));
+    expect(ids("retro-actions", { retroBoards: thanks, impediments })).toEqual([]);
+    // In the team's own columns too, and a problem there still counts.
+    const format = customFormatFrom({ name: "Ours", columns: ["Stop", "Wins"] }, "custom-ours");
+    const ours = (last: RetroCard) => boards(last).map((b) => ({ ...b, format }));
+    const wins = ours(say("b", "Staging held all sprint, thank you", "wins"));
+    expect(ids("retro-actions", { retroBoards: wins, impediments })).toEqual([]);
+    const stop = ours(say("b", "Waited two days for staging", "stop"));
+    expect(ids("retro-actions", { retroBoards: stop, impediments })).toEqual([
+      "retro-actions-came-back",
+    ]);
+  });
+
   it("sends a theme that came back after its action was done to Root Cause", () => {
     const past = (day: string, cards: RetroCard[]) =>
       board(`retro:${day}`, cards, { archivedAt: `${day}T10:00:00Z` });
@@ -185,7 +233,7 @@ describe("retro-actions", () => {
     expect(steps("retro-actions", { retroBoards: boards })).toContainEqual({
       id: "retro-actions-came-back",
       label: "Find the root cause of “staging”",
-      detail: "It came up again after “Fix staging data” was marked done.",
+      detail: "It came up again after “Fix staging data” was done.",
       href: "/root-cause",
     });
   });

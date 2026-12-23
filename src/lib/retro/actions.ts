@@ -18,6 +18,7 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { pastRetros } from "@/app/(tools)/retro/archive";
 import { isResolved } from "@/lib/impediments/model";
+import { todayIso } from "@/lib/sprints/series";
 import { isExampleId } from "@/lib/utils/example-id";
 import { RETRO_CARD_MAX, RETRO_CURRENT_ID, newestArchivedRetro } from "./board";
 import { isOverallRetro } from "./overall-format";
@@ -313,6 +314,57 @@ export function timeOf(value: string | undefined): number {
   return Date.parse(value ?? "");
 }
 
+/** Whether a retro closed after something was finished on `on`; on that same day when only the day is known, it isn't sure, so no. */
+export function closedAfter(board: Pick<RetroBoard, "archivedAt">, on: string): boolean {
+  const closed = Date.parse(board.archivedAt ?? "");
+  if (!Number.isFinite(closed)) return false;
+  return /^\d{4}-\d{2}-\d{2}$/.test(on) ? todayIso(new Date(closed)) > on : closed > timeOf(on);
+}
+
+/** How an action ended. */
+export interface ActionFinish {
+  done: boolean;
+  /** The first known day (YYYY-MM-DD) or time it was finished; absent when none was kept. */
+  on?: string;
+  /** The retro its finished card is on: its own, or the one a copy was carried to. */
+  board?: RetroBoard;
+}
+
+/**
+ * Reads how an action ended: ticked, finished in the tool it was sent to,
+ * or done on a copy carried onto a later board, whichever is known first.
+ */
+export function actionFinisher(
+  boards: readonly RetroBoard[],
+  { targetDone, targetDoneOn }: FollowThroughOptions = {}
+): (card: RetroCard, board: RetroBoard) => ActionFinish {
+  const copies = new Map<string, { card: RetroCard; board: RetroBoard }[]>();
+  for (const board of boards) {
+    for (const card of board.cards) {
+      if (!card.carriedFrom) continue;
+      copies.set(card.carriedFrom, [...(copies.get(card.carriedFrom) ?? []), { card, board }]);
+    }
+  }
+  const read = (card: RetroCard, board: RetroBoard, seen: Set<string>): ActionFinish => {
+    if (seen.has(card.id)) return { done: false };
+    seen.add(card.id);
+    const done = isActionDone(card, targetDone);
+    const days = [
+      ...(card.done ? [card.doneAt] : []),
+      ...(done ? (card.sentTo ?? []).map((l) => targetDoneOn?.(l)) : []),
+    ];
+    const ends: ActionFinish[] = [
+      ...days.map((on) => ({ done, on, board })),
+      ...(copies.get(card.id) ?? []).map((copy) => read(copy.card, copy.board, seen)),
+    ];
+    const known = ends
+      .filter((e) => e.done && Number.isFinite(timeOf(e.on)))
+      .sort((a, b) => timeOf(a.on) - timeOf(b.on));
+    return known[0] ?? { done: done || ends.some((e) => e.done) };
+  };
+  return (card, board) => read(card, board, new Set());
+}
+
 /**
  * How each archived retro's actions turned out, oldest first: a Scrum
  * master's "do we do what we agree?". An action carried onto a later board
@@ -321,32 +373,11 @@ export function timeOf(value: string | undefined): number {
  */
 function followThroughRows(
   boards: readonly RetroBoard[],
-  { targetDone, targetDoneOn }: FollowThroughOptions,
+  opts: FollowThroughOptions,
   counts: (card: RetroCard) => boolean
 ): RatedRetro[] {
-  const copies = new Map<string, RetroCard[]>();
-  for (const b of boards) {
-    for (const c of b.cards) {
-      if (!c.carriedFrom) continue;
-      copies.set(c.carriedFrom, [...(copies.get(c.carriedFrom) ?? []), c]);
-    }
-  }
-  /** Whether the action or a copy of it got done, and the first known time one did. */
-  const finish = (card: RetroCard, seen: Set<string>): { done: boolean; at: number } => {
-    if (seen.has(card.id)) return { done: false, at: NaN };
-    seen.add(card.id);
-    const times: number[] = [];
-    let done = isActionDone(card, targetDone);
-    if (card.done) times.push(timeOf(card.doneAt));
-    if (done) for (const l of card.sentTo ?? []) times.push(timeOf(targetDoneOn?.(l)));
-    for (const copy of copies.get(card.id) ?? []) {
-      const later = finish(copy, seen);
-      done ||= later.done;
-      times.push(later.at);
-    }
-    const known = times.filter(Number.isFinite);
-    return { done, at: known.length > 0 ? Math.min(...known) : NaN };
-  };
+  const finish = actionFinisher(boards, opts);
+  const wasCarried = carriedIds(boards);
   return [...pastRetros(boards)].reverse().map((board) => {
     const archived = timeOf(board.archivedAt);
     const doneAfter: number[] = [];
@@ -357,13 +388,13 @@ function followThroughRows(
     for (const card of board.cards) {
       if (!card.isActionItem || !isTeamCard(board, card) || !counts(card)) continue;
       agreed++;
-      const end = finish(card, new Set());
+      const end = finish(card, board);
       if (end.done) {
         done++;
-        const after = (end.at - archived) / DAY_MS;
+        const after = (timeOf(end.on) - archived) / DAY_MS;
         if (Number.isFinite(after)) doneAfter.push(after);
         else undated++;
-      } else if (copies.has(card.id)) carried++;
+      } else if (wasCarried.has(card.id)) carried++;
     }
     return {
       boardId: board.id,

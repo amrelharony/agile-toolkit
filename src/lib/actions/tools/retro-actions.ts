@@ -44,10 +44,12 @@ import {
   rateRetros,
   summarizeRetroActions,
   targetDoneIn,
+  targetDoneOnIn,
   withActionDone,
   withActionPatch,
   withAddedAction,
   type RetroAction,
+  type TargetData,
 } from "@/lib/retro/actions";
 import { todayIso } from "@/lib/sprints/series";
 import {
@@ -112,6 +114,17 @@ function boardWithAction(boards: readonly RetroBoard[], cardId: string): RetroBo
   return boards.find((b) => b.cards.some((c) => c.id === cardId && c.isActionItem));
 }
 
+/** A signed-in user's retros, and where their actions may have been sent. */
+async function serverRetrosAndTargets(userId: string) {
+  const [boards, impediments, kanbanBoards, stories] = await Promise.all([
+    serverListEntities<RetroBoard>(userId, KIND_RETRO),
+    serverListEntities<Impediment>(userId, "workspace:impediment"),
+    serverListEntities<KanbanBoard>(userId, "workspace:kanbanBoard"),
+    serverListEntities<Story>(userId, "workspace:story"),
+  ]);
+  return { boards, impediments, kanbanBoards, stories };
+}
+
 // ──────── tool.retro_actions.list ────────
 registry.register({
   id: "tool.retro_actions.list",
@@ -136,13 +149,8 @@ registry.register({
     );
   },
   mcpHandler: async (params, ctx) => {
-    const [boards, impediments, kanbanBoards, stories] = await Promise.all([
-      serverListEntities<RetroBoard>(ctx.userId, KIND_RETRO),
-      serverListEntities<Impediment>(ctx.userId, "workspace:impediment"),
-      serverListEntities<KanbanBoard>(ctx.userId, "workspace:kanbanBoard"),
-      serverListEntities<Story>(ctx.userId, "workspace:story"),
-    ]);
-    return listing(boards, params.status, targetDoneIn({ impediments, kanbanBoards, stories }));
+    const { boards, ...data } = await serverRetrosAndTargets(ctx.userId);
+    return listing(boards, params.status, targetDoneIn(data));
   },
 });
 
@@ -275,7 +283,7 @@ registry.register({
 });
 
 /** The themes as list_themes reports them: each with its retros, a few cards, and came-back. */
-function themesListing(boards: readonly RetroBoard[]) {
+function themesListing(boards: readonly RetroBoard[], data: TargetData) {
   const pastRetros = archivedRetroCount(boards);
   if (pastRetros < RECURRING_MIN_RETROS) {
     return { pastRetros, enough: false, minRetros: RECURRING_MIN_RETROS, themes: [] };
@@ -286,7 +294,10 @@ function themesListing(boards: readonly RetroBoard[]) {
     pastRetros,
     enough: true,
     minRetros: RECURRING_MIN_RETROS,
-    themes: recurringThemes(boards).map((t) => ({
+    themes: recurringThemes(boards, {
+      targetDone: targetDoneIn(data),
+      targetDoneOn: targetDoneOnIn(data),
+    }).map((t) => ({
       name: t.name,
       retros: t.boardIds.map((id) => ({ boardId: id, archivedAt: archivedAt.get(id) ?? null })),
       cardCount: t.cardIds.length,
@@ -313,9 +324,11 @@ registry.register({
   name: "list_themes",
   category: "read",
   description:
-    "Recurring themes across the past (archived) retros, up to 52: words the cards of three or more retros share, most retros first, each card in one theme at most (carried-over copies left out). A theme 'came back after done' when one of its cards is an action marked done and the theme came up again in a retro archived after that. Returns {pastRetros, enough (false below 3 past retros), minRetros, themes: {name, retros: {boardId, archivedAt}[] (oldest first), cardCount, cards: {id, boardId, text}[] (up to 12), cameBackAfterDone: {actionId, actionText, doneAt, boardId} | null}[]}.",
+    "Recurring themes across the past (archived) retros, up to 52: words the cards of three or more retros share, most retros first, each card in one theme at most (carried-over copies left out). A theme 'came back after done' when it was raised again in a retro archived after the last action on it was finished (ticked, finished where it was sent, or done on a carried copy); praise in a good-news column (Glad, Liked, Keep, or a team's own such as Went well) doesn't count. Returns {pastRetros, enough (false below 3 past retros), minRetros, themes: {name, retros: {boardId, archivedAt}[] (oldest first), cardCount, cards: {id, boardId, text}[] (up to 12), cameBackAfterDone: {actionId, actionText, doneAt, boardId} | null}[]}.",
   paramsSchema: z.object({}),
-  handler: async () => themesListing(ws().retroBoards ?? []),
-  mcpHandler: async (_params, ctx) =>
-    themesListing(await serverListEntities<RetroBoard>(ctx.userId, KIND_RETRO)),
+  handler: async () => themesListing(ws().retroBoards ?? [], ws()),
+  mcpHandler: async (_params, ctx) => {
+    const { boards, ...data } = await serverRetrosAndTargets(ctx.userId);
+    return themesListing(boards, data);
+  },
 });
