@@ -430,7 +430,8 @@ export function RunbookScorerClient() {
         </EmptyState>
       ) : (
         <SectionCard title="Runbooks" icon={BookOpen} titleSize="lg" className="mb-6">
-          <div className="overflow-x-auto -mx-4 px-4">
+          {/* relative keeps the hidden Actions label in the scroll area, not widening a phone's page. */}
+          <div className="relative overflow-x-auto -mx-4 px-4">
             <table className="w-full text-xs min-w-full md:min-w-[760px]">
               <thead>
                 <tr className="text-left text-sub border-b border-border">

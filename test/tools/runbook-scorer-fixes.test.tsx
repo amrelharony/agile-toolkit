@@ -227,6 +227,15 @@ describe("Runbook scorer: a runbook nobody opens goes stale by itself", () => {
   });
 });
 
+describe("Runbook scorer: on a phone", () => {
+  it("keeps the table's hidden Actions label inside its scroll area", () => {
+    render(<RunbookScorerClient />);
+    // jsdom has no layout. In a browser the label, placed from the page
+    // instead, made it 548 px wide on a 375 px screen.
+    expect(screen.getByText("Actions").closest(".overflow-x-auto")).toHaveClass("relative");
+  });
+});
+
 describe("Runbook scorer: a new runbook is not scored (E20/T062)", () => {
   it("adds a runbook with no scores, and it doesn't move the hygiene KPIs", () => {
     render(<RunbookScorerClient />);
