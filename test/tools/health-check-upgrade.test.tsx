@@ -676,7 +676,7 @@ describe("Markdown and the verdict", () => {
     expect(md).toMatch(
       /\| Health of Codebase \| 🔴 Red \| → Same \| 1\/1\/5 \(split\) \| Flaky checkout tests/
     );
-    expect(md).toContain("| Speed | 🟡 Yellow | ↑ Up | 2/3/2 (split) |");
+    expect(md).toContain("| Speed | 🟡 Yellow | ↑ Up | 2/3/2 (talk about it) |");
     expect(md).toContain("| On-call load |");
     expect(md).toContain("## History");
     expect(toMarkdown(doc(), { now: new Date(2026, 9, 26) })).toContain("No health checks yet.");
@@ -685,7 +685,7 @@ describe("Markdown and the verdict", () => {
   it("names what is red and what moved", () => {
     const ex = buildExample(new Date(2026, 9, 26));
     expect(healthVerdict(ex, { today: "2026-10-26", includeExamples: true })).toBe(
-      "Health 72% (yellow counts half): Health of Codebase is red; Delivering Value, Easy to Release, Speed and On-call load improved since Sprint 14."
+      "Health 72% (yellow counts half): Health of Codebase is red, and 2 of 7 voted red on Speed; Delivering Value, Easy to Release, Speed and On-call load improved since Sprint 14."
     );
     expect(healthVerdict(doc(), { today: "2026-10-26" })).toMatch(/^No health check yet/);
   });

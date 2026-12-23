@@ -12,11 +12,12 @@ import {
   allDimensions,
   checkLabel,
   entryShare,
-  redDimensions,
   scoreOf,
+  sendTalkLabel,
   sharePct,
   storedLight,
-  type HealthDimensionInfo,
+  talkDimensions,
+  type TalkDimension,
 } from "@/lib/health-check/score";
 import { cn } from "@/lib/utils";
 import { TrafficDot } from "./dimension-row";
@@ -36,9 +37,14 @@ function initials(name: string): string {
     .slice(0, 3);
 }
 
-/** Which of a check's reds are still to send (no live retro link). */
-export function unsentReds(e: HealthCheckEntry, doc: HealthCheck): HealthDimensionInfo[] {
-  return redDimensions(e, doc).filter((d) => !liveLink(scoreOf(e, d.key)?.sentTo, "retro-topic"));
+/** Which of a check's reds, and red votes behind other lights, are still to send (no live retro link). */
+export function unsentReds(e: HealthCheckEntry, doc: HealthCheck): TalkDimension[] {
+  return talkDimensions(e, doc).filter((d) => !liveLink(scoreOf(e, d.key)?.sentTo, "retro-topic"));
+}
+
+/** "red dimensions", or "dimensions" once one is there for its votes. */
+export function talkWord(dims: readonly TalkDimension[]): string {
+  return `${dims.some((d) => d.hidden) ? "" : "red "}${dims.length === 1 ? "dimension" : "dimensions"}`;
 }
 
 export interface HistoryProps {
@@ -61,7 +67,7 @@ function SendReds({
   readOnly: boolean;
   onSendReds: (e: HealthCheckEntry) => void;
 }) {
-  const reds = redDimensions(entry, doc);
+  const reds = talkDimensions(entry, doc);
   if (reds.length === 0) return <span className="text-xs text-sub">No reds</span>;
   // An example row an older build wrote into the history: its reds aren't the team's.
   if (isExampleId(entry.id)) {
@@ -83,10 +89,10 @@ function SendReds({
       className="h-7 gap-1.5 px-2 text-xs"
       disabled={readOnly}
       onClick={() => onSendReds(entry)}
-      aria-label={`Send ${unsent.length} red ${unsent.length === 1 ? "dimension" : "dimensions"} of ${checkLabel(entry)} to the retro`}
+      aria-label={`Send ${unsent.length} ${talkWord(unsent)} of ${checkLabel(entry)} to the retro`}
     >
       <Send className="h-3.5 w-3.5" aria-hidden="true" />
-      {unsent.length === reds.length ? "Send reds to retro" : `Send ${unsent.length} more`}
+      {sendTalkLabel(reds, unsent.length)}
     </Button>
   );
 }
