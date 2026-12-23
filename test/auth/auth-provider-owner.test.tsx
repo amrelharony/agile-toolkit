@@ -507,6 +507,8 @@ describe("AuthProvider sign-out", () => {
       "sb-ref-auth-token.0",
       "sb-ref-auth-token.1",
       "sb-ref-auth-token-code-verifier",
+      "sb-ref-auth-token-flows-code-verifier",
+      "sb-ref-auth-token-flow-0a1b2c3d4e5f-code-verifier",
       "ae-theme",
     ]) {
       document.cookie = `${name}=v; path=/`;

@@ -12,7 +12,8 @@ import type { SignOutResult } from "./types";
  * session or emitting SIGNED_OUT. It doesn't throw either, so a caller
  * that only catches went on to clear the toolkit's data and reload into a
  * page that restored the owner's session for whoever used the browser
- * next. And the request has no timeout, so a hung one never returned.
+ * next. 2.111 removes the session on such an error, but the request still
+ * has no timeout, so a hung one never returns.
  *
  * Here a failed or hung server call is followed by removing the session
  * from this browser anyway: the client's own storage, plus every
@@ -24,8 +25,13 @@ import type { SignOutResult } from "./types";
 const SIGN_OUT_TIMEOUT_MS = 8_000;
 const VERIFY_TIMEOUT_MS = 2_000;
 
-/** `sb-<ref>-auth-token`, its `.N` chunks, the PKCE verifier and the user copy. */
-const SB_AUTH_COOKIE = /^sb-.+-auth-token(?:-code-verifier|-user)?(?:\.\d+)?$/;
+/**
+ * `sb-<ref>-auth-token`, its `.N` chunks, the user copy and the PKCE
+ * verifiers: the plain one, one for each sign-in started (`-flow-<id>-`)
+ * and their index (`-flows-`).
+ */
+const SB_AUTH_COOKIE =
+  /^sb-.+-auth-token(?:(?:-flow-[\w-]+|-flows)?-code-verifier|-user)?(?:\.\d+)?$/;
 
 function supabaseAuthCookieNames(): string[] {
   let raw = "";
