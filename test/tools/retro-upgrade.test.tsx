@@ -284,6 +284,35 @@ describe("common words (keyword grouping)", () => {
     expect(["planned", "planning", "plan"].map(stem)).toEqual(["plan", "plan", "plan"]);
     expect(stem("process")).toBe("process");
     expect(stem("status")).toBe("status");
+    // A noun in "-ing" and its plural are one word: they used to split a theme.
+    for (const [one, many] of [
+      ["meeting", "meetings"],
+      ["setting", "settings"],
+      ["warning", "warnings"],
+      ["training", "trainings"],
+      ["string", "strings"],
+      ["thing", "things"],
+      ["ring", "rings"],
+    ]) {
+      expect(stem(many), many).toBe(stem(one));
+    }
+  });
+
+  it("puts cards about a meeting and about meetings in one theme", () => {
+    const themes = keywordThemes(
+      cards([
+        "Too many meetings",
+        "Planning meeting overran",
+        "Meetings without an agenda",
+        "Builds are slow",
+        "Slow reviews",
+        "Staging was down",
+      ])
+    );
+    expect(themes.map((t) => [t.keyword, t.cardIds.length])).toEqual([
+      ["meetings", 3],
+      ["slow", 2],
+    ]);
   });
 
   it("drops stop words, retro filler, numbers and short words", () => {

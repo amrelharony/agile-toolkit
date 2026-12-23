@@ -63,12 +63,14 @@ const STOP_WORDS = new Set(
 
 /**
  * "testing" → "test", "stories" → "story", "merged" → "merg" (with "merge"
- * and "merges"). Prefix cuts, nothing clever: enough that a team's three
- * spellings of one word land together.
+ * and "merges"), "meetings" → "meet" (with "meeting"). Prefix cuts, nothing
+ * clever: enough that a team's three spellings of one word land together.
  */
 export function stem(word: string): string {
   let t = word;
   let cut = false;
+  // The plural of an "-ing" noun, from the length its singular is cut at.
+  if (t.endsWith("ings") && t.length > 6) t = t.slice(0, -1);
   if (t.endsWith("ies") && t.length > 4) t = `${t.slice(0, -3)}y`;
   else if (t.endsWith("ing") && t.length > 5) {
     t = t.slice(0, -3);
