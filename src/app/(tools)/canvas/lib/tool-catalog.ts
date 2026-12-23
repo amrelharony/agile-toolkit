@@ -237,8 +237,10 @@ const PRESSES_OBJECTS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
  * place there: while a tool that puts something on the board stays armed
  * (toolStaysArmed), its next stroke or shape goes over whatever is under
  * it (an eye inside a drawn circle, a note over a sticky) rather than
- * selecting that. A one-shot tool's press on an object, a mouse's
- * included, still selects the object, as it always did. The Eraser's and
+ * selecting that. A mouse's one-shot tool still selects the object it
+ * presses, as it always did. A finger's or a pen's never does: a phone's
+ * screen is mostly objects, and a tool picked there that then only
+ * selected what it was tapped on looked broken. The Eraser's and
  * the Laser's always go over (they stay armed): they never select, move or
  * open what they cross. So do the Pen's and the Highlighter's, which stay
  * armed with every pointer: a stroke starts on a sticky's text or on the
@@ -247,7 +249,8 @@ const PRESSES_OBJECTS: ReadonlySet<CanvasTool> = new Set<CanvasTool>([
  */
 export function drawsOverObjects(use: ToolUse): boolean {
   if (use.tool === "line" || use.tool === "arrow") return true;
-  return placesOnBoard(use.tool) && toolStaysArmed(use);
+  if (!placesOnBoard(use.tool)) return false;
+  return use.pointerType === "touch" || use.pointerType === "pen" || toolStaysArmed(use);
 }
 
 /** Whether `tool`'s press puts something on the board, rather than picking what's there. */

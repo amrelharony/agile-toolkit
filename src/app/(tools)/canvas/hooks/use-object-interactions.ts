@@ -68,6 +68,7 @@ import { contentRects } from "../lib/selection-box";
 import { lineEndAt, withLineEnd, type LineEnd } from "../lib/line-ends";
 import { bentBy, connectorPath, withBend } from "../lib/connector-bend";
 import { nextStickyRect } from "../lib/next-sticky";
+import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { lockedHintOnce, passPressToBoard, pressPassesLocked } from "../lib/locked-background";
 import { isMacContextClick } from "../lib/secondary-click";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -131,7 +132,9 @@ function palmTook(
  *  On touch (the touch model), a finger on an unselected frame's or
  *  kanban's body, on an unselected table, or on any object for a
  *  read-only user, is a press on the board (`onBoardPress`, the pointer
- *  machine's): it pans (and its tap selects the table). A second tap on
+ *  machine's): it pans (and its tap selects the table). On a phone so is
+ *  one on anything not selected yet: its tap selects it, its hold picks it
+ *  up (the pointer machine's onPickUp), and selected, a drag moves it. A second tap on
  *  the only selected text-bearing object edits it; on the selected table,
  *  a tap edits the cell under the finger. In Select more
  *  (use-board-chrome-store) a press adds the object to the selection, a
@@ -419,6 +422,13 @@ export function useObjectInteractions(params: {
         // opens its menu. Selected, a tap edits the cell under the finger
         // and a drag moves it (below). Not a group's: that moves as one.
         if (target.type === "table" && !target.groupId && !selection.includes(id)) {
+          onBoardPress(e, id);
+          return;
+        }
+        // On a phone the objects fill the screen, so nothing that isn't
+        // selected yet comes along with a finger that means to move the
+        // board: a drag pans, a tap selects, and a hold picks it up.
+        if (isCompactBoardViewport() && !selection.includes(id)) {
           onBoardPress(e, id);
           return;
         }

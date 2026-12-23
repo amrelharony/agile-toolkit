@@ -16,6 +16,7 @@ import {
 } from "../lib/gesture-constants";
 import { doubleTapTarget } from "../lib/board-hit-test";
 import { fingerOnlyPans, ignoresTouch, inPalmWindow } from "../lib/palm-rejection";
+import { createFingersTap } from "../lib/fingers-tap";
 
 /**
  * Multi-touch gestures for the canvas viewport.
@@ -32,6 +33,9 @@ import { fingerOnlyPans, ignoresTouch, inPalmWindow } from "../lib/palm-rejectio
  *    machine owns it (a finger on bare board pans, on an object drags).
  *    A pinch that joins a running one-finger pan starts from the camera
  *    that pan reached, so the board doesn't jump at the hand-over.
+ *  - Two fingers tapped together undo, three redo (`onFingersTap`,
+ *    lib/fingers-tap). A pinch moves nothing until it has moved a little
+ *    itself (PINCH_START_PX), so such a tap leaves the board where it was.
  *
  * Double-tap and long-press are NOT routed through @use-gesture/react —
  * its `onDoubleClick` registers an `addEventListener("doubleclick", ...)`
@@ -88,6 +92,11 @@ export function pinchCamera(start: PinchStart, focal: Vec2, scale: number): Came
   const panned = panBy(start.camera, focal.x - start.focal.x, focal.y - start.focal.y);
   return zoomAt(panned, focal, start.camera.zoom * scale);
 }
+
+/** A pinch moves the board once its centre has moved this far, px… */
+const PINCH_START_PX = 4;
+/** …or its fingers have spread or closed by this share. */
+const PINCH_START_SCALE = 0.015;
 
 /**
  * A pinch made with fingers: touch pointer events, or touch events where
@@ -148,6 +157,19 @@ export function dispatchCanvasLongPress(target: EventTarget, clientX: number, cl
   target.dispatchEvent(ev);
 }
 
+/**
+ * No mouse press or click follows the finger lifting now (the browser
+ * makes them from its touchend, just after pointerup): what opens on the
+ * lift would take them as a press outside it, and close again.
+ */
+export function noClickAfterLift(): void {
+  const stop = (e: TouchEvent) => {
+    if (e.cancelable) e.preventDefault();
+  };
+  window.addEventListener("touchend", stop, { capture: true, once: true, passive: false });
+  window.setTimeout(() => window.removeEventListener("touchend", stop, true), 100);
+}
+
 /** A finger (or a pen) held still for the long-press time, in client px. */
 export interface TouchLongPress {
   pointerId: number;
@@ -187,11 +209,17 @@ export function useCanvasTouchGestures(params: {
   onLongPress?: (p: TouchLongPress) => boolean;
   /** A double-tap on an object, with the board point it landed on. */
   onObjectDoubleTap?: (id: string, world: Vec2) => void;
-  /** A double-tap on bare board; fits every object when not given. */
-  fit?: () => void;
+  /** A double-tap on bare board, with the board point it landed on; fits
+   * every object when not given. */
+  fit?: (world: Vec2) => void;
+  /** Two or more fingers tapped the board together (lib/fingers-tap). */
+  onFingersTap?: (fingers: number) => void;
 }): {
   /** Drops the pending long-press and double-tap (a pinch took over). */
   cancelPress: () => void;
+  /** Whether this finger's press came right after a tap in the same
+   * place: moved instead of lifted, it zooms (the pointer machine). */
+  isSecondTap: (pointerId: number) => boolean;
 } {
   const {
     viewportRef,
@@ -208,6 +236,7 @@ export function useCanvasTouchGestures(params: {
     onLongPress,
     onObjectDoubleTap,
     fit,
+    onFingersTap,
   } = params;
 
   // Camera + objects in refs so the gesture handlers (which `useGesture`
@@ -231,6 +260,8 @@ export function useCanvasTouchGestures(params: {
   onObjectDoubleTapRef.current = onObjectDoubleTap;
   const fitRef = useRef(fit);
   fitRef.current = fit;
+  const onFingersTapRef = useRef(onFingersTap);
+  onFingersTapRef.current = onFingersTap;
   const setCameraRef = useRef(setCamera);
   setCameraRef.current = setCamera;
   // The fingers down now include a palm: one landed while a pen was down
@@ -280,7 +311,7 @@ export function useCanvasTouchGestures(params: {
         // we capture the starting camera and centre; every event then
         // derives the camera from that start — zoom by the per-gesture
         // factor, pan by how far the centre has travelled.
-        let start = memo as PinchStart | undefined;
+        let start = memo as (PinchStart & { moving?: boolean }) | undefined;
         if (first || !start) {
           // From the camera a one-finger pan has reached, its last
           // (throttled) frame landed first: the rendered camera can be a
@@ -293,6 +324,11 @@ export function useCanvasTouchGestures(params: {
         // the origin: those keep zooming about the cursor where it is now,
         // so a cursor that drifts mid-zoom doesn't drag the board along.
         if (isTouchPinch(event)) {
+          if (!start.moving) {
+            const moved = Math.hypot(focal.x - start.focal.x, focal.y - start.focal.y);
+            if (moved < PINCH_START_PX && Math.abs(scale - 1) < PINCH_START_SCALE) return start;
+            start.moving = true;
+          }
           throttledSetCamera(pinchCamera(start, focal, scale));
         } else {
           throttledSetCamera(zoomAt(cameraRef.current, focal, start.camera.zoom * scale));
@@ -349,6 +385,8 @@ export function useCanvasTouchGestures(params: {
   } | null>(null);
   const timerRef = useRef<number | null>(null);
   const lastTapRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  /** The finger whose press followed a tap in the same place (isSecondTap). */
+  const secondTapRef = useRef<number | null>(null);
   // A finger's press only: a pen's hold is never a pinch's to take (two
   // touches under a pen are its palm, lib/palm-rejection).
   const cancelPress = useCallback(() => {
@@ -369,6 +407,7 @@ export function useCanvasTouchGestures(params: {
     // pinch's, never a tap or a long-press of its own, even when the
     // first one is on a control and has no press here.
     const touches = new Set<number>();
+    const fingers = createFingersTap();
     // When the last double-tap was handled, for the dblclick shadow.
     let lastDoubleTap = -Infinity;
 
@@ -380,10 +419,10 @@ export function useCanvasTouchGestures(params: {
       pressRef.current = null;
     };
 
-    const fireFitToContent = () => {
+    const fireFitToContent = (world: Vec2) => {
       if (presentationRef.current !== null) return;
       if (fitRef.current) {
-        fitRef.current();
+        fitRef.current(world);
         return;
       }
       const objs = objectsRef.current;
@@ -403,17 +442,17 @@ export function useCanvasTouchGestures(params: {
     // a frame's body is bare board until the frame is selected.
     const onDoubleTap = (clientX: number, clientY: number, pressed: EventTarget | null) => {
       const onObject = onObjectDoubleTapRef.current;
+      const rect = viewportRectRef.current ?? el.getBoundingClientRect();
+      const cam = getCameraRef.current?.() ?? cameraRef.current;
+      const world = screenToWorld({ x: clientX - rect.left, y: clientY - rect.top }, cam);
       if (onObject) {
-        const rect = viewportRectRef.current ?? el.getBoundingClientRect();
-        const cam = getCameraRef.current?.() ?? cameraRef.current;
-        const world = screenToWorld({ x: clientX - rect.left, y: clientY - rect.top }, cam);
         const hit = doubleTapTarget(objectsRef.current, world, selectionRef.current ?? [], pressed);
         if (hit) {
           onObject(hit.id, world);
           return;
         }
       }
-      fireFitToContent();
+      fireFitToContent(world);
     };
 
     // The press is held: after LONG_PRESS_MS still, the pointer machine
@@ -477,7 +516,12 @@ export function useCanvasTouchGestures(params: {
         touches.size > 0 ||
         (pressRef.current !== null && pressRef.current.pointerId !== e.pointerId);
       touches.add(e.pointerId);
+      fingers.down(e.pointerId, e.clientX, e.clientY, performance.now());
+      secondTapRef.current = null;
       if (ignoresTouch(e.pointerType)) palmFingersRef.current = true;
+      if (palmFingersRef.current || presentationRef.current !== null || isBoardControl(e.target)) {
+        fingers.spoil();
+      }
       // Don't compete with pinch / pan: if another touch is already
       // down, abort any pending long-press and reset double-tap.
       if (another) {
@@ -495,10 +539,19 @@ export function useCanvasTouchGestures(params: {
         lastTapRef.current = null;
         return;
       }
+      const tap = lastTapRef.current;
+      if (
+        tap &&
+        performance.now() - tap.t <= DOUBLE_TAP_MS &&
+        Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= DOUBLE_TAP_PX
+      ) {
+        secondTapRef.current = e.pointerId;
+      }
       startHold(e);
     };
 
     const onMove = (e: PointerEvent) => {
+      if (e.pointerType === "touch") fingers.move(e.pointerId, e.clientX, e.clientY);
       const press = pressRef.current;
       if (!press || e.pointerId !== press.pointerId) return;
       const dx = e.clientX - press.x;
@@ -557,8 +610,11 @@ export function useCanvasTouchGestures(params: {
     const onLift = (e: PointerEvent) => {
       if (e.pointerType !== "touch") return;
       touches.delete(e.pointerId);
+      if (e.type === "pointercancel" || palmFingersRef.current) fingers.spoil();
+      const tapped = fingers.up(e.pointerId, performance.now());
       // The palm's fingers have all lifted: the next ones are a hand's.
       if (touches.size === 0) palmFingersRef.current = false;
+      if (tapped > 0) onFingersTapRef.current?.(tapped);
     };
 
     // The browser's own dblclick for a double-tap handled above: the
@@ -609,5 +665,7 @@ export function useCanvasTouchGestures(params: {
     return () => el.removeEventListener("contextmenu", block);
   }, [viewportRef]);
 
-  return { cancelPress };
+  const isSecondTap = useCallback((pointerId: number) => secondTapRef.current === pointerId, []);
+
+  return { cancelPress, isSecondTap };
 }

@@ -361,10 +361,13 @@ describe("a table under a finger", () => {
     expect(within(objectEl("t")).queryByRole("button", { name: "Add row" })).toBeNull();
   });
 
-  it("in a group, a finger's drag moves the group, not the board", () => {
+  it("in a selected group, a finger's drag moves the group, not the board", () => {
     const sticky = stickyFixture({ id: "s", boardId: BOARD, x: 400, y: 100, groupId: "g" });
     reset([{ ...table, groupId: "g" }, sticky]);
     renderBoard();
+    // A tap takes the group whole.
+    tap(cellEl(1, 1), 250, 220);
+    expect(state().selection).toEqual(["t", "s"]);
     press(cellEl(1, 1), 250, 220);
     move(260, 220);
     move(280, 230);
@@ -1146,8 +1149,13 @@ describe("votes and timers", () => {
       lift(row, 470, 150);
       expect(menus).not.toHaveBeenCalled();
 
-      press(screen.getByText("Estimate?"), 420, 75);
+      // Held, the vote is picked up; put down where it was, its menu opens.
+      const question = screen.getByText("Estimate?");
+      press(question, 420, 75);
       act(() => vi.advanceTimersByTime(LONG_PRESS_MS + 50));
+      expect(state().selection).toEqual(["v"]);
+      expect(menus).not.toHaveBeenCalled();
+      lift(question, 420, 75);
       expect(menus).toHaveBeenCalled();
     } finally {
       document.removeEventListener("contextmenu", menus);
@@ -1287,15 +1295,19 @@ describe("a kanban's column headers", () => {
     expect(KANBAN_HEADER_HIT_CLASS).toContain("44px/var(--board-zoom,1)");
   });
 
-  it("pick the unselected kanban up, where its body pans the board", () => {
+  it("take the kanban with a tap or a hold, where its body is board", () => {
     const frames = stubFrames();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
       renderBoard();
       press(strip(), 300, 370);
+      act(() => void vi.advanceTimersByTime(LONG_PRESS_MS + 50));
+      expect(state().selection).toEqual(["k"]);
+      move(310, 370);
       move(320, 370);
       lift(board(), 320, 370);
-      expect(state().selection).toEqual(["k"]);
       expect(find("k")).toMatchObject({ x: 120, y: 360 });
+      expect(state().camera).toEqual({ x: 0, y: 0, zoom: 1 });
 
       act(() => state().setSelection([]));
       press(objectEl("k"), 300, 500);

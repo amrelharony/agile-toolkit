@@ -175,10 +175,9 @@ describe("a pinch that takes over a one-finger pan", () => {
     );
     const onPinch = gesture.handlers!.onPinch;
     const memo = onPinch({ origin: [110, 120], offset: [1, 0], event: touch, first: true });
-    expect(order).toEqual(["flush", "read", "set"]);
-    // No jump: the first frame is the camera the pan left.
-    expect(throttledSetCamera).toHaveBeenNthCalledWith(1, { x: -40, y: -20, zoom: 1 });
-    // And the pinch goes on from there.
+    // Nothing moves until the fingers do (two of them tap, too).
+    expect(order).toEqual(["flush", "read"]);
+    // And then from where the pan left it: no jump.
     onPinch({ origin: [130, 120], offset: [1, 0], event: touch, first: false, memo });
     expect(throttledSetCamera).toHaveBeenLastCalledWith({ x: -60, y: -20, zoom: 1 });
     expect(throttledSetCamera.flush).toHaveBeenCalledTimes(1);

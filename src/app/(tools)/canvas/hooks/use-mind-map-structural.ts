@@ -77,7 +77,6 @@ export function useMindMapStructural(params: {
   topZRef: MutableRefObject<number>;
   viewportRef: RefObject<HTMLElement | null>;
   size: { w: number; h: number };
-  compactBoard: boolean;
   upsertMany: (objs: WhiteboardObject[]) => void;
   removeMany: (ids: string[]) => void;
   setSelection: (ids: string[]) => void;
@@ -206,9 +205,9 @@ export function useMindMapStructural(params: {
       setEditingObjectId(added.id);
       const made = added.save.find((n) => n.id === added.id);
       const { camera } = useCanvasStore.getState();
-      const { viewportRef, size, compactBoard, setCamera } = latest.current;
+      const { viewportRef, size, setCamera } = latest.current;
       const next = made
-        ? panRectIntoView(camera, made, readBoardSafeRect(viewportRef.current, size, compactBoard))
+        ? panRectIntoView(camera, made, readBoardSafeRect(viewportRef.current, size))
         : camera;
       if (next !== camera) setCamera(next);
     };

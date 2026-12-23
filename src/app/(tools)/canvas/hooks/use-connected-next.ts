@@ -100,7 +100,6 @@ export function useConnectedNext(params: {
   topZRef: MutableRefObject<number>;
   viewportRef: RefObject<HTMLElement | null>;
   size: { w: number; h: number };
-  compactBoard: boolean;
   commitEdit: (id: string, text: string) => void;
   upsertMany: (objs: WhiteboardObject[]) => void;
   pushSnapshot: () => UndoToken | null;
@@ -116,7 +115,6 @@ export function useConnectedNext(params: {
     topZRef,
     viewportRef,
     size,
-    compactBoard,
     commitEdit,
     upsertMany,
     pushSnapshot,
@@ -154,11 +152,7 @@ export function useConnectedNext(params: {
       setSelection([box.id]);
       setEditingObjectId(box.id);
       const camera = useCanvasStore.getState().camera;
-      const next = panRectIntoView(
-        camera,
-        box,
-        readBoardSafeRect(viewportRef.current, size, compactBoard)
-      );
+      const next = panRectIntoView(camera, box, readBoardSafeRect(viewportRef.current, size));
       if (next !== camera) setCamera(next);
       return true;
     },
@@ -174,7 +168,6 @@ export function useConnectedNext(params: {
       setEditingObjectId,
       viewportRef,
       size,
-      compactBoard,
       setCamera,
     ]
   );

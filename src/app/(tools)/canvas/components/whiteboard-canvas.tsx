@@ -119,6 +119,7 @@ import { useEraser } from "../hooks/use-eraser";
 import { useLaserPointer, useLaserStore, usePeerLasers } from "../hooks/use-laser";
 import { drawsOverObjects, isSweepTool, resetToolAfterUse } from "../lib/tool-catalog";
 import { usePrefersReducedMotion } from "@/hooks/use-media-query";
+import { frameToRead } from "../lib/frame-to-read";
 import { useCanvasTouchGestures } from "../hooks/use-canvas-touch-gestures";
 import { useBoardPinchGuard } from "../hooks/use-board-pinch-guard";
 import { CanvasObjectMenu, type ObjectMenuApi } from "./canvas-object-menu";
@@ -614,6 +615,17 @@ export function WhiteboardCanvas({
   const redoPressed = useCallback(() => {
     if (!fresh.wentThisPress()) redoStep();
   }, [fresh, redoStep]);
+  const fingersTapRef = useRef<(fingers: number) => void>(() => {});
+  // Two fingers tapped together undo and three redo, for an editor (the
+  // touch gestures further down). Not while words are being edited: that
+  // undo is the keyboard's.
+  fingersTapRef.current = (fingers) => {
+    if (readOnly || useCanvasStore.getState().editingObjectId !== null) return;
+    if (fingers === 2) undoStep();
+    else if (fingers === 3) redoStep();
+    else return;
+    fire("undo");
+  };
   // "Deleted 3 objects · Undo" after Delete and Cut, and after a finger's
   // move of several objects.
   const offerUndo = useUndoToast({ boardId, isTopSnapshot, undo: undoStep });
@@ -1440,7 +1452,8 @@ export function WhiteboardCanvas({
   // wired further down, so they're reached through these refs.
   const boardLongPressRef = useRef<(p: TouchLongPress) => boolean>(() => false);
   const objectDoubleTapRef = useRef<(id: string, world: Vec2) => void>(() => {});
-  const { cancelPress: cancelTouchPress } = useCanvasTouchGestures({
+  const pickUpRef = useRef<(e: React.PointerEvent, id: string) => boolean>(() => false);
+  const { cancelPress: cancelTouchPress, isSecondTap } = useCanvasTouchGestures({
     viewportRef,
     viewportRectRef,
     camera,
@@ -1454,13 +1467,18 @@ export function WhiteboardCanvas({
     getCamera: () => useCanvasStore.getState().camera,
     onLongPress: (p) => boardLongPressRef.current(p),
     onObjectDoubleTap: (id, world) => objectDoubleTapRef.current(id, world),
+    onFingersTap: (fingers) => fingersTapRef.current(fingers),
     // Bare board: fit into the safe rect (an empty board goes home). Not
     // with an editor's Eraser or Laser on (isSweepTool): their taps erase
     // or point, and two of them move nothing. A finger's Pen, Highlighter,
     // Line or Arrow still fits, as before: a tap of theirs draws nothing.
-    fit: () => {
-      if (!readOnly && isSweepTool(useCanvasStore.getState().tool)) return;
-      if (objectsRef.current.length === 0) setCamera({ x: 0, y: 0, zoom: 1 });
+    // In a frame it fits that frame first: read a section, then go back.
+    fit: (world) => {
+      const { tool: armed, camera: at } = useCanvasStore.getState();
+      if (!readOnly && isSweepTool(armed)) return;
+      const frame = frameToRead(objectsRef.current, world, at, size);
+      if (frame) boardView.fitRect(frame, 0.1, 1.5);
+      else if (objectsRef.current.length === 0) setCamera({ x: 0, y: 0, zoom: 1 });
       else boardView.fitToContent();
     },
   });
@@ -1977,6 +1995,8 @@ export function WhiteboardCanvas({
     setActiveCommentThreadId,
     addObjectAt,
     cancelTouchPress,
+    isSecondTap,
+    onPickUp: (e, id) => pickUpRef.current(e, id),
     onHold,
     openBoardMenu,
     getEdgePanRect,
@@ -2204,6 +2224,17 @@ export function WhiteboardCanvas({
     onCommentOn: canStartThread ? commentOn : undefined,
   });
 
+  // A phone's held object, moved: its drag starts from the press that held
+  // it, and is no tap any more.
+  useEffect(() => {
+    pickUpRef.current = (e, id) => {
+      onObjectPointerDown(e, id);
+      const d = useCanvasStore.getState().drag;
+      if (d?.tap) setDrag({ ...d, tap: undefined });
+      return d !== null;
+    };
+  }, [onObjectPointerDown, setDrag]);
+
   // A press on the selection's own handles while its new note is being
   // typed in (a mouse's new sticky opens for its text at once): it's
   // being arranged, not abandoned, so it stays as that edit ends, blank
@@ -2369,7 +2400,6 @@ export function WhiteboardCanvas({
     topZRef,
     viewportRef,
     size,
-    compactBoard,
     fresh,
     commitEdit: commitObjectEdit,
     upsert,
@@ -2387,7 +2417,6 @@ export function WhiteboardCanvas({
     topZRef,
     viewportRef,
     size,
-    compactBoard,
     commitEdit: commitObjectEdit,
     upsertMany,
     pushSnapshot,
@@ -2514,7 +2543,6 @@ export function WhiteboardCanvas({
     topZRef,
     viewportRef,
     size,
-    compactBoard,
     upsertMany,
     removeMany,
     setSelection,

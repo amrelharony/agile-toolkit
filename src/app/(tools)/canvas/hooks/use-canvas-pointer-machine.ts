@@ -8,7 +8,7 @@ import {
   type RefObject,
   type MutableRefObject,
 } from "react";
-import { panBy } from "@/lib/whiteboard/canvas-transform";
+import { panBy, zoomAt } from "@/lib/whiteboard/canvas-transform";
 import {
   boundingBoxOfFlatPoints,
   pointInRect,
@@ -119,6 +119,7 @@ import { useBoardPaper } from "./use-board-paper";
 import { useStraightenHold } from "./use-straighten-hold";
 import { DEFAULT_TOOL_STYLES, stickySize } from "../lib/tool-styles";
 import type { SweepGesture } from "../lib/sweep-gesture";
+import { dispatchCanvasLongPress, noClickAfterLift } from "./use-canvas-touch-gestures";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
 
@@ -178,6 +179,9 @@ const isPresenting = () => useCanvasStore.getState().presentationFrameIndex !== 
  * holds as an object does: it selects it and opens its menu.
  */
 export type BoardTap = string | (() => void) | null;
+
+/** A finger's drag right after a tap zooms: twice as close for each of these many px down. */
+const ZOOM_DRAG_PX = 140;
 
 /**
  * Refs returned by `useCanvasPointerMachine` that cross-cut into
@@ -340,6 +344,12 @@ export function useCanvasPointerMachine(params: {
   /** Drops the touch long-press and double-tap pending in
    * use-canvas-touch-gestures: a pinch took the touch over. */
   cancelTouchPress?: () => void;
+  /** Whether this finger's press came right after a tap in the same place
+   * (use-canvas-touch-gestures): its drag zooms. */
+  isSecondTap?: (pointerId: number) => boolean;
+  /** A phone's held object moved: starts its drag from the press that held
+   * it. False when it can't be moved. */
+  onPickUp?: (e: React.PointerEvent, id: string) => boolean;
   /** A touch press on the board became a hold (client px), or ended
    * (null): the board shows its long-press ring there. */
   onHold?: (at: { clientX: number; clientY: number } | null) => void;
@@ -444,6 +454,8 @@ export function useCanvasPointerMachine(params: {
     setActiveCommentThreadId,
     addObjectAt,
     cancelTouchPress,
+    isSecondTap,
+    onPickUp,
     onHold,
     openBoardMenu,
     pushSnapshot,
@@ -524,10 +536,18 @@ export function useCanvasPointerMachine(params: {
     clientX: number;
     clientY: number;
     world: Vec2;
-    mode: "press" | "pan" | "held";
+    mode: "press" | "pan" | "zoom" | "held";
+    /** The camera as its pan or its zoom began. */
     panFrom: Camera | null;
     /** What a tap does (BoardTap); left out, a tap on bare board's. */
     tap?: BoardTap;
+    /**
+     * The press itself, kept for an object a finger holds on a phone
+     * (onTouchLongPress): moved on, it's picked up from there.
+     */
+    event?: React.PointerEvent;
+    /** The object held. */
+    heldId?: string;
   } | null>(null);
   // A finger's or a pen's press on an object with the Connector tool
   // (onConnectorPress). Past the pointer's slop it drags a connector
@@ -879,6 +899,15 @@ export function useCanvasPointerMachine(params: {
     cancelSweeps,
   ]);
 
+  /** An object and, in a group, its whole group: what a tap or a hold on it selects. */
+  const withGroup = useCallback(
+    (id: string): string[] => {
+      const group = readOnly ? undefined : objectsById.get(id)?.groupId;
+      return group ? objects.filter((o) => o.groupId === group).map((o) => o.id) : [id];
+    },
+    [readOnly, objects, objectsById]
+  );
+
   /** Starts a touch press (touchPressRef) at `e`. */
   const onBoardPress = useCallback(
     (e: React.PointerEvent, tap?: BoardTap) => {
@@ -896,6 +925,7 @@ export function useCanvasPointerMachine(params: {
         mode: "press",
         panFrom: null,
         ...(tap !== undefined ? { tap } : {}),
+        event: e,
       };
       viewportRef.current?.setPointerCapture?.(e.pointerId);
     },
@@ -1031,14 +1061,25 @@ export function useCanvasPointerMachine(params: {
         // connector's band): the hold selects it (adds it, in Select
         // more), and its menu opens as on any object (false: the hook
         // sends the marked contextmenu).
+        // On a phone the hold picks the object up instead: moved on, it
+        // comes along (a finger's plain drag there pans, over objects
+        // too: use-object-interactions), and let go where it was, its
+        // menu opens.
         if (typeof press.tap === "string" && !readOnly) {
           const id = press.tap;
-          endTouchPress();
+          const own = withGroup(id);
+          const picksUp = isCompactBoardViewport() && objectsById.get(id)?.type !== "connector";
+          if (!picksUp) endTouchPress();
           const sel = useCanvasStore.getState().selection;
           if (!sel.includes(id)) {
-            setSelection(useBoardChromeStore.getState().selectMore ? [...sel, id] : [id]);
+            const more = useBoardChromeStore.getState().selectMore;
+            setSelection(more ? [...sel, ...own.filter((x) => !sel.includes(x))] : own);
           }
-          return false;
+          if (!picksUp) return false;
+          press.mode = "held";
+          press.heldId = id;
+          onHoldRef.current?.({ clientX: press.clientX, clientY: press.clientY });
+          return true;
         }
         press.mode = "held";
         onHoldRef.current?.({ clientX: press.clientX, clientY: press.clientY });
@@ -1048,7 +1089,18 @@ export function useCanvasPointerMachine(params: {
       if (d?.tap) setDrag({ ...d, tap: undefined });
       return false;
     },
-    [endTouchPress, setDrag, setSelection, setMarquee, clientToWorld, tool, readOnly, sweepOf]
+    [
+      endTouchPress,
+      setDrag,
+      setSelection,
+      setMarquee,
+      clientToWorld,
+      tool,
+      readOnly,
+      sweepOf,
+      withGroup,
+      objectsById,
+    ]
   );
 
   // ─── Pointer down on empty canvas ────────────────────────────────────
@@ -1813,7 +1865,7 @@ export function useCanvasPointerMachine(params: {
       if (press && e.pointerId === press.pointerId) {
         const dx = e.clientX - press.clientX;
         const dy = e.clientY - press.clientY;
-        if (press.mode !== "pan") {
+        if (press.mode !== "pan" && press.mode !== "zoom") {
           if (!pastDragSlop(dx, dy, DRAG_SLOP_PX.touch)) return;
           // Presenting holds the camera on the frame (the wheel, a pinch
           // and the double-tap fit leave it be too): a finger that moves
@@ -1821,6 +1873,21 @@ export function useCanvasPointerMachine(params: {
           if (isPresenting()) {
             endTouchPress();
             return;
+          }
+          if (press.mode === "held" && press.heldId !== undefined) {
+            // An object held, then moved: it's picked up, from where the
+            // finger landed. One that can't be moved (locked) leaves the
+            // finger to pan.
+            const { event, heldId } = press;
+            onHoldRef.current?.(null);
+            press.mode = "press";
+            touchPressRef.current = null;
+            if (event && onPickUp?.(event, heldId)) {
+              fire("drag-pickup");
+              return;
+            }
+            touchPressRef.current = press;
+            press.heldId = undefined;
           }
           if (press.mode === "held" && !readOnly) {
             // Held, then moved: a marquee from where the finger landed,
@@ -1838,8 +1905,18 @@ export function useCanvasPointerMachine(params: {
             return;
           }
           if (press.mode === "held") onHoldRef.current?.(null);
-          press.mode = "pan";
+          // Right after a tap in the same place, a drag zooms about it, as
+          // on a map: one hand can hold the phone and do it.
+          press.mode = isSecondTap?.(press.pointerId) ? "zoom" : "pan";
           press.panFrom = useCanvasStore.getState().camera;
+        }
+        if (press.mode === "zoom") {
+          const from = press.panFrom ?? camera;
+          const rect = viewportRectRef.current;
+          if (!rect) return;
+          const about = { x: press.clientX - rect.left, y: press.clientY - rect.top };
+          throttledSetCamera(zoomAt(from, about, from.zoom * 2 ** (dy / ZOOM_DRAG_PX)));
+          return;
         }
         // From where the finger landed, so the board point under it
         // stays under it.
@@ -2114,6 +2191,9 @@ export function useCanvasPointerMachine(params: {
     [
       cancelForPinch,
       endTouchPress,
+      isSecondTap,
+      onPickUp,
+      viewportRectRef,
       stopEdgePan,
       straightenHold,
       readOnly,
@@ -2242,7 +2322,20 @@ export function useCanvasPointerMachine(params: {
         if (viewportRef.current?.hasPointerCapture?.(e.pointerId)) {
           viewportRef.current.releasePointerCapture(e.pointerId);
         }
-        if (e.type === "pointercancel" || press.mode === "pan") return;
+        if (e.type === "pointercancel" || press.mode === "pan" || press.mode === "zoom") return;
+        if (press.mode === "held" && press.heldId !== undefined) {
+          // The object's menu, where the finger held it.
+          const at = document.elementFromPoint?.(press.clientX, press.clientY) ?? null;
+          const board = viewportRef.current;
+          if (!board) return;
+          noClickAfterLift();
+          dispatchCanvasLongPress(
+            at && board.contains(at) ? at : board,
+            press.clientX,
+            press.clientY
+          );
+          return;
+        }
         if (press.mode === "held") {
           openBoardMenu?.({ clientX: press.clientX, clientY: press.clientY, world: press.world });
           return;
@@ -2255,10 +2348,12 @@ export function useCanvasPointerMachine(params: {
         }
         if (typeof tap === "string") {
           const sel = useCanvasStore.getState().selection;
+          const own = withGroup(tap);
           if (!readOnly && useBoardChromeStore.getState().selectMore) {
-            setSelection(sel.includes(tap) ? sel.filter((id) => id !== tap) : [...sel, tap]);
+            const others = sel.filter((id) => !own.includes(id));
+            setSelection(sel.includes(tap) ? others : [...others, ...own]);
           } else {
-            setSelection([tap]);
+            setSelection(own);
           }
           return;
         }
@@ -2779,6 +2874,7 @@ export function useCanvasPointerMachine(params: {
       cancelForPinch,
       stopEdgePan,
       endTouchPress,
+      withGroup,
       openBoardMenu,
       clearSelection,
       connect,

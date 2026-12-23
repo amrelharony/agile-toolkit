@@ -175,6 +175,19 @@ describe("resetToolAfterUse", () => {
     }
   });
 
+  it("puts a finger's or a pen's note or shape over what it's tapped on; a mouse's selects that", () => {
+    for (const tool of ["sticky", "rect", "text", "kanban"] as const) {
+      for (const pointerType of ["touch", "pen"]) {
+        expect(drawsOverObjects({ tool, pointerType })).toBe(true);
+      }
+      expect(drawsOverObjects({ tool, pointerType: "mouse" })).toBe(false);
+    }
+    // These pick what's there.
+    for (const tool of ["select", "hand", "comment", "connector"] as const) {
+      expect(drawsOverObjects({ tool, pointerType: "touch" })).toBe(false);
+    }
+  });
+
   it("leaves the drawing tools armed on touch and pen, and puts the rest back", () => {
     for (const t of TOOL_CATALOG) {
       for (const pointerType of ["touch", "pen"]) {
