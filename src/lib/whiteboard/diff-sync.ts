@@ -127,12 +127,22 @@ export interface Differ {
    * patch that just stamps `at` and `by`). Otherwise advances the
    * internal baseline to `next` automatically. `removedCopies`: the
    * baseline's copy of each removed object, for the removal's tombstones
-   * (outgoingPatches).
+   * (outgoingPatches). `replaced`: its copy of each changed one, which is
+   * what teammates had until now (recent-edits).
    */
   diff(
     next: readonly WhiteboardObject[],
     by: string
-  ): { empty: true } | { empty: false; value: WhiteboardPatch; removedCopies: WhiteboardObject[] };
+  ):
+    | { empty: true }
+    | {
+        empty: false;
+        value: WhiteboardPatch;
+        removedCopies: WhiteboardObject[];
+        replaced: WhiteboardObject[];
+      };
+  /** An object as teammates were last told of it. */
+  told(id: string): WhiteboardObject | undefined;
   /** Reset the baseline — call on boardId change so the new board's
    *  initial state isn't diffed against the old board's. */
   reset(initial?: readonly WhiteboardObject[]): void;
@@ -165,11 +175,14 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
       const upserted: WhiteboardObject[] = [];
       const removed: string[] = [];
       const removedCopies: WhiteboardObject[] = [];
+      const replaced: WhiteboardObject[] = [];
       const nextIds = new Set<string>();
       for (const o of next) {
         nextIds.add(o.id);
         const before = prevById.get(o.id);
-        if (!before || before.version !== o.version) upserted.push(o);
+        if (before && before.version === o.version) continue;
+        upserted.push(o);
+        if (before) replaced.push(before);
       }
       // Find removed by walking prevById (smaller-side iteration; with
       // mostly-stable IDs `prevById.size` ~= `next.length`, so this is
@@ -195,8 +208,10 @@ export function createDiffer(initial: readonly WhiteboardObject[] = []): Differ 
         empty: false,
         value: { upserted, removed, by, at: new Date().toISOString() },
         removedCopies,
+        replaced,
       };
     },
+    told: (id) => prevById.get(id),
     reset(initial) {
       prevById.clear();
       if (initial) for (const o of initial) prevById.set(o.id, { ...o });
@@ -470,8 +485,9 @@ export interface InboundMerge {
   /** The board after every patch. */
   merged: WhiteboardObject[];
   /**
-   * The objects new or changed: their version moved, or a vote took a
-   * ballot, or an object a stamp, at the same version.
+   * The objects new or changed: their version moved, or at the same
+   * version a vote took a ballot, an object a stamp, or a teammate's edit
+   * made at the same moment won.
    */
   upserted: WhiteboardObject[];
   /** The ids gone. */
@@ -504,13 +520,12 @@ export function mergeInbound(
   for (const o of merged) {
     kept.add(o.id);
     const was = localById.get(o.id);
-    // A vote's ballots merge at the same version (a teammate's vote cast
-    // from the same copy, a ballot a joiner asked for): applyPatch hands
-    // back a new copy only when its ballots or its reveal changed.
-    // A stamp does too (stamps.ts).
-    const merged =
-      was !== undefined && was !== o && (o.type === "voting" || o.stamps !== was.stamps);
-    if (!was || was.version !== o.version || merged) upserted.push(o);
+    // applyPatch hands back the object it was given unless the patch changed
+    // it: a later version, a vote's ballots or a stamp at the same one, or
+    // the winner of two edits made at once, which have the same version too
+    // (sameVersionWinnerIsIncoming). Left out here, that winner was never
+    // saved, and each of the two kept its own.
+    if (was !== o) upserted.push(o);
   }
   const removed = local.filter((o) => !kept.has(o.id)).map((o) => o.id);
   return { merged, upserted, removed };

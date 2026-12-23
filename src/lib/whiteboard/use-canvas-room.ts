@@ -45,6 +45,7 @@ import type { WhiteboardActivityEvent, WhiteboardObject } from "@/lib/stores/wor
 import {
   MAX_PATCH_ITEMS,
   buildHeartbeat,
+  bumpVersion,
   createDiffer,
   detectDrift,
   mergeInbound,
@@ -58,6 +59,7 @@ import { isValidObject, MAX_ID_LEN, MAX_COORD, MAX_VERSION } from "./object-vali
 import { activityForWire, forWire, guardInbound } from "./private-writing";
 import { readPrivateStash } from "./private-stash";
 import { boardChanges, noteRemoteChange } from "./remote-changes";
+import { createRecentEdits } from "./recent-edits";
 import {
   JOIN_CHUNK,
   answerDelayMs,
@@ -399,6 +401,8 @@ export function useCanvasRoom({
   // returns empty (no echo loop).
   const differRef = useRef<Differ | null>(null);
   if (differRef.current === null) differRef.current = createDiffer();
+  // What this client just changed, until its teammates have surely seen it.
+  const [recentEdits] = useState(createRecentEdits);
 
   // Stash the latest room in a ref so the effect doesn't have to
   // depend on it. `useRoom` returns a NEW object every render — passing
@@ -632,6 +636,19 @@ export function useCanvasRoom({
       const after = (useWorkspaceStore.getState().whiteboardObjects ?? []).filter(
         (o) => o.boardId === boardId
       );
+      // What I changed that a teammate's newer copy hadn't got yet: theirs
+      // with mine kept, to go back as my next change (recent-edits). A
+      // change of mine still waiting out the gap counts as one just made.
+      const now = Date.now();
+      const localById = new Map(before.map((o) => [o.id, o]));
+      const kept: WhiteboardObject[] = [];
+      for (const o of readOnly ? [] : toUpsert) {
+        const local = localById.get(o.id);
+        const told = differRef.current?.told(o.id);
+        if (local && told && told.version !== local.version) recentEdits.note(told, local, now);
+        const mine = recentEdits.keep(o, local, now);
+        if (mine) kept.push(bumpVersion(mine, me));
+      }
       differRef.current?.settle(before, after, toUpsert);
       // Teammates' changes, cascades too, for the undo to keep
       // (lib/whiteboard/remote-changes). Who: a written object's carrier
@@ -648,6 +665,7 @@ export function useCanvasRoom({
         return only;
       });
       noteRemoteChange({ boardId, changes });
+      if (kept.length > 0) upsertMany(kept);
     };
 
     const offPatch = roomRef.current.subscribeToEvent("whiteboard:patch", (raw) => {
@@ -948,7 +966,8 @@ export function useCanvasRoom({
   // so the deleted object came back with a peer's next heartbeat.
   useEffect(() => {
     differRef.current?.reset(boardSlice(boardId));
-  }, [boardId]);
+    recentEdits.clear();
+  }, [boardId, recentEdits]);
 
   // Watch the workspace store for changes on this board; broadcast diffs.
   // We compare the `whiteboardObjects` array reference between snapshots —
@@ -995,6 +1014,11 @@ export function useCanvasRoom({
       // A removal rides with its tombstones, so it sticks on every peer
       // (diff-sync's outgoingPatches); a big one in a few patches. My
       // private notes go with no words, their tombstones too.
+      const sent = new Map(result.value.upserted.map((o) => [o.id, o]));
+      for (const was of result.replaced) {
+        const is = sent.get(was.id);
+        if (is) recentEdits.note(was, is, lastSentAt);
+      }
       const change = { ...result.value, upserted: forWire(result.value.upserted, me) };
       for (const patch of outgoingPatches(change, forWire(result.removedCopies, me))) {
         roomRef.current.broadcast("whiteboard:patch", patch);
