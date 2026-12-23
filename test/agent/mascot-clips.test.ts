@@ -23,6 +23,11 @@ import {
 } from "@/components/agent/mascot/engine/sprite-poses";
 import { createTalker } from "@/components/agent/mascot/engine/talk";
 import { SCENES } from "@/components/agent/mascot/engine/scenes";
+import {
+  ACT_UPGRADES,
+  HOLD_UPGRADES,
+  MICRO_UPGRADES,
+} from "@/components/agent/mascot/engine/reaction-clips";
 
 const ALL: Clip[] = [
   ...Object.values(ACT_CLIPS),
@@ -31,6 +36,11 @@ const ALL: Clip[] = [
   LIFTED_CLIP,
   STROLL_FROM_LEFT,
 ];
+
+/** The drawn versions, whose sheets ship as they come back (mascot-reaction-sheets.test.ts). */
+const DRAWN: Clip[] = [ACT_UPGRADES, HOLD_UPGRADES, MICRO_UPGRADES].flatMap((m) =>
+  Object.values(m)
+);
 
 const CALM: ShotInput = {
   drag: null,
@@ -45,7 +55,7 @@ const LOADED: ShotInput = { ...CALM, ready: () => true };
 
 describe("the clips", () => {
   it("keeps the anchor fixed through every action, hold and scene except an intentional walk", () => {
-    for (const c of [...ALL, ...Object.values(SCENES)]) {
+    for (const c of [...ALL, ...DRAWN, ...Object.values(SCENES)]) {
       if (c === STROLL_FROM_LEFT || c === STROLL_FROM_RIGHT) continue;
       let elapsed = 0;
       for (const step of [...c.steps, ...(c.loop ?? [])]) {
@@ -69,7 +79,7 @@ describe("the clips", () => {
   });
 
   it("gives every pack a use: the core packs in the clips, each context pack in a scene", () => {
-    const used = new Set([...ALL, ...Object.values(SCENES)].flatMap(clipPacks));
+    const used = new Set([...ALL, ...DRAWN, ...Object.values(SCENES)].flatMap(clipPacks));
     expect(Array.from(used).sort()).toEqual((Object.keys(PACKS) as PackId[]).sort());
   });
 

@@ -16,7 +16,8 @@
  * or the first time a clip needs one; a live-sheet pose stands in until then.
  * That layer is painted here, frame by frame, without re-rendering React: the
  * lip-sync while a reply streams (engine/talk.ts), the dangle while he's
- * carried (with a pendulum swing), the stroll's slide along the bottom. A pack's
+ * carried (with a pendulum swing), the stroll's slide along the bottom. A reaction
+ * with a drawn version (engine/reaction-clips.ts) plays that one once it's loaded. A pack's
  * cells are taller than the live sheet's, with room on top for a raised prop, so
  * the layer stands on his floor and takes the height of the cell it paints. A
  * weather or fireworks scene also sets the air around him (mascot-fx.tsx). His
@@ -51,6 +52,7 @@ import {
   clipFrameAt,
   type Clip,
   type FrameRef,
+  type PoseHold,
 } from "./engine/clips";
 import { createAttention, scrollLook } from "./engine/attention";
 import { createGestureTracker } from "./engine/interactions/gestures";
@@ -58,19 +60,24 @@ import { restingFrame } from "./engine/interactions/sensors";
 import { MOOD_DRONE, MOOD_SPEED, moodFor, type MoodName } from "./engine/mood";
 import { createPackLoader, wantsSharp } from "./engine/packs";
 import { createProceduralAnim, springAdvance, type Spring } from "./engine/procedural-anim";
-import { createReactionFx, type MicroName } from "./engine/reactions";
+import { createReactionFx, type ActiveMicro, type MicroName } from "./engine/reactions";
 import { installSenses } from "./engine/senses";
 import {
   FIGURE_BOTTOM,
   FIGURE_TOP,
   SHEET,
-  actClip,
+  actVersion,
+  ahead,
   chooseShot,
+  holdVersion,
   lookIndex,
+  microVersion,
   reactionSeconds,
+  standIn,
   tiltLook,
   type Shot,
-  type SpritePose,
+  type Version,
+  type VersionInput,
 } from "./engine/sprite-poses";
 import { clipMs } from "./engine/clips";
 import { createTalker } from "./engine/talk";
@@ -116,6 +123,15 @@ const MOTION_STALE_MS = 700;
 /** The rain slants with the tilt up to this many degrees. */
 const SLANT_MAX_DEG = 35;
 
+/** Gestures that wait for an answer: none plays on once the answer is being said. */
+const WAITING: ReadonlySet<MascotReaction> = new Set<MascotReaction>([
+  "thinking",
+  "attentive",
+  "consider",
+  "hangOn",
+  "passTime",
+]);
+
 const IDLE_SHOT = chooseShot({
   drag: null,
   reaction: null,
@@ -153,9 +169,20 @@ function whenIdle(fn: () => void): void {
   else setTimeout(fn, 300);
 }
 
+type Connection = { effectiveType?: string; saveData?: boolean };
+const connection = (): Connection | undefined =>
+  (navigator as Navigator & { connection?: Connection }).connection;
+
 function slowConnection(): boolean {
-  const c = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection;
-  return c?.effectiveType === "slow-2g" || c?.effectiveType === "2g";
+  const type = connection()?.effectiveType;
+  return type === "slow-2g" || type === "2g";
+}
+
+/** Nothing is fetched here only to look better: today's reactions do. */
+function frugalConnection(): boolean {
+  return (
+    slowConnection() || connection()?.effectiveType === "3g" || connection()?.saveData === true
+  );
 }
 
 export default function MascotSprite({
@@ -212,7 +239,11 @@ export default function MascotSprite({
     let reactionWaited = false;
     // When each held scene first showed, so a reaction over it doesn't replay its way in.
     const holdStarts = new Map<string, number>();
-    let micro: SpritePose | null = null;
+    // The version of the reaction that's playing, and of each pose being held: picked
+    // as it starts, so a pack that arrives meanwhile never swaps it half way through.
+    let act: Clip | undefined;
+    const heldVersions = new Map<PoseHold, Clip | undefined>();
+    let micro: ActiveMicro | null = null;
     let look: number | null = null;
     let lastMoveAt = 0;
     let speed = 1;
@@ -257,6 +288,7 @@ export default function MascotSprite({
     const reactionFx = createReactionFx({
       queueReaction: (r) => useMascotStore.getState().queueReaction(r),
       setBreathTarget: (v) => procedural.setBreathTarget(v),
+      drawn: (name) => microVersion(name, loader.isReady),
     });
     // Ambient mood drone (piggybacks the sonification engine; silent unless sound
     // is enabled + the context already exists from another mascot sound).
@@ -354,6 +386,25 @@ export default function MascotSprite({
       }
     };
 
+    /** The clip a version picker chose; the drawn one it passed over is fetched for next time. */
+    const choose = (pickVersion: (input: VersionInput) => Version): Clip | undefined => {
+      const { clip, want } = pickVersion({
+        reducedMotion,
+        ready: loader.isReady,
+        frugal: frugalConnection(),
+      });
+      if (want.length) loader.ensure(want);
+      return clip;
+    };
+    const heldClip = (h: PoseHold): Clip | undefined => {
+      if (!heldVersions.has(h))
+        heldVersions.set(
+          h,
+          choose((input) => holdVersion(h, input))
+        );
+      return heldVersions.get(h);
+    };
+
     /** Show the shot the current inputs call for, if it isn't showing already. */
     const refresh = () => {
       if (disposed) return;
@@ -362,8 +413,11 @@ export default function MascotSprite({
       const next = chooseShot({
         drag: s.drag,
         holds: s.holds,
+        held: heldClip,
         reaction,
-        micro,
+        act,
+        micro: micro?.pose ?? null,
+        microClip: micro?.clip,
         talking: s.talking,
         look,
         reducedMotion,
@@ -376,8 +430,11 @@ export default function MascotSprite({
       Array.from(holdStarts.keys()).forEach((h) => {
         if (!holding.includes(h)) holdStarts.delete(h);
       });
+      Array.from(heldVersions.keys()).forEach((h) => {
+        if (!holding.includes(h)) heldVersions.delete(h);
+      });
       if (reaction && !reactionClipShown) {
-        const c = stroll ?? actClip(reaction); // the clip chooseShot plays for it
+        const c = stroll ?? act; // the clip chooseShot plays for it
         if (c && next.anim === "clip" && next.clip === c) {
           reactionClipShown = true;
           // Its pack came late: play it all from here, not what's left of its time.
@@ -420,9 +477,10 @@ export default function MascotSprite({
       reaction = r;
       reactionClipShown = false;
       reactionWaited = false;
+      act = choose((input) => actVersion(r, input));
       if (r === "land" && !reducedMotion) procedural.triggerSquashStretch("land");
-      playMascotSound(r); // reaction sound (no-op if not in the palette / muted)
-      armReaction(reactionSeconds(r, speed) * 1000);
+      playMascotSound(standIn(r) ?? r); // reaction sound (no-op if not in the palette / muted)
+      armReaction(reactionSeconds(r, speed, act) * 1000);
     };
 
     /** Take the next queued reaction and micro-expression off the store. */
@@ -433,7 +491,7 @@ export default function MascotSprite({
       if (!reaction) {
         let r = store.dequeueReaction();
         // Do not play a stale thinking/listening gesture over an answer.
-        while (store.talking && (r === "thinking" || r === "attentive" || r === "consider")) {
+        while (store.talking && r && WAITING.has(r)) {
           r = store.dequeueReaction();
         }
         if (r) startReaction(r);
@@ -454,11 +512,7 @@ export default function MascotSprite({
         playMascotSound("mood"); // soft swell on mood change (source plays 'mood')
       }
       // playNow: cut the current reaction short for the one it queued.
-      if (
-        s.interrupt !== lastInterrupt ||
-        (s.talking &&
-          (reaction === "thinking" || reaction === "attentive" || reaction === "consider"))
-      ) {
+      if (s.interrupt !== lastInterrupt || (s.talking && reaction && WAITING.has(reaction))) {
         lastInterrupt = s.interrupt;
         endReaction();
       }
@@ -523,7 +577,9 @@ export default function MascotSprite({
     // Hovering or pressing him: get the packs his touch reactions need.
     const onPointerOver = (e: PointerEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t?.closest?.("[data-mascot-hit]")) loader.ensure([...CORE_PACKS, "social", "balance"]);
+      if (!t?.closest?.("[data-mascot-hit]")) return;
+      loader.ensure([...CORE_PACKS, "social", "balance"]);
+      if (!reducedMotion && !frugalConnection()) loader.ensure(ahead("near"));
     };
 
     // Springs, quirks, the look timeout and the clip layer's frames.
@@ -557,7 +613,7 @@ export default function MascotSprite({
         isTalking: talking,
         activeReaction: !!reaction || store.holds.length > 0,
       });
-      micro = reactionFx.activeMicroExpression(t)?.pose ?? null;
+      micro = reactionFx.activeMicroExpression(t);
       if (look !== null && now - lastMoveAt > LOOK_HOLD_MS) look = null;
       refresh();
 
@@ -722,13 +778,18 @@ export default function MascotSprite({
       disposeSenses = installSenses({
         reducedMotion,
         figure: () => containerRef.current,
-        want: (packs) => loader.ensure(packs),
+        want: (packs) => {
+          loader.ensure(packs);
+          if (packs.includes("rest") && !reducedMotion && !frugalConnection())
+            loader.ensure(ahead("rest"));
+        },
         gyroBusy: () => !!reaction,
         motion,
       });
       whenIdle(() => loader.ensure(CORE_PACKS));
       laterTimer = setTimeout(() => {
         if (!slowConnection()) whenIdle(() => loader.ensure(LATER_PACKS));
+        if (!reducedMotion && !frugalConnection()) whenIdle(() => loader.ensure(ahead("later")));
       }, LATER_MS);
       pump();
       refresh();

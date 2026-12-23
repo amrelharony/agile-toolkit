@@ -23,7 +23,8 @@ export type GyroReaction =
  * One-shot reactions. Each maps to a pose or a clip (engine/sprite-poses.ts,
  * engine/clips.ts). The first twelve play rows of the live sheet; the rest play
  * the lazy packs drawn for the interactive pet (docs/mascot/AMR-ART-BRIEF.md) and
- * fall back to a live-sheet pose while their pack loads. `scene:<name>` plays a
+ * fall back to a live-sheet pose while their pack loads. Many have a drawn version
+ * that takes over once it has shipped (engine/reaction-clips.ts). `scene:<name>` plays a
  * context scene (docs/mascot/context-sheets.json).
  */
 export type MascotReaction =
@@ -101,6 +102,17 @@ export type MascotReaction =
   | "standUp"
   // Desktop stroll along the bottom of the screen
   | "stroll"
+  // Moments that came with the reaction sheets (engine/reaction-clips.ts): each
+  // plays its stand-in, or nothing, until its own sheet has shipped.
+  | "offline"
+  | "online"
+  | "welcome"
+  | "goodbye"
+  | "hangOn"
+  | "passTime"
+  | "aha"
+  | "gladly"
+  | "praise"
   // A context scene (engine/scenes.ts): weather, holidays, time of day, play.
   // Plays only once its sheet's pack has shipped; until then it's skipped.
   | `scene:${string}`;

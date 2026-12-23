@@ -9,9 +9,17 @@
  * caller renders it (engine/sprite-poses.ts picks the shot).
  */
 
+import { clipMs, type Clip } from "./clips";
 import type { SpritePose } from "./sprite-poses";
 
-export type MicroName = "eyebrowFlash" | "smirk" | "squintThink" | "wideEyes" | "pout";
+export type MicroName =
+  | "eyebrowFlash"
+  | "smirk"
+  | "squintThink"
+  | "wideEyes"
+  | "pout"
+  // Plays only once it's drawn (engine/reaction-clips.ts): idle has no row for it.
+  | "deepBreath";
 
 interface MicroDef {
   pose: SpritePose;
@@ -24,6 +32,7 @@ const MICRO_EXPRESSIONS: Record<MicroName, MicroDef> = {
   squintThink: { pose: "running", duration: 1.5 },
   wideEyes: { pose: "jumping", duration: 0.8 },
   pout: { pose: "failed", duration: 1.0 },
+  deepBreath: { pose: "idle", duration: 1.4 },
 };
 
 const QUIRK_COOLDOWN = 30; // seconds (source emotionState.quirkCooldown)
@@ -37,10 +46,14 @@ export interface QuirkCtx {
 export interface ReactionFxHooks {
   queueReaction(r: "wiggle"): void;
   setBreathTarget(v: number): void;
+  /** The expression's own drawing, when it has one and it's loaded. */
+  drawn?(name: MicroName): Clip | undefined;
 }
 
 export interface ActiveMicro {
   pose: SpritePose;
+  /** Its own drawing, picked as it started: shown instead of the pose. */
+  clip?: Clip;
 }
 
 export interface ReactionFx {
@@ -56,14 +69,15 @@ interface Quirk {
 }
 
 export function createReactionFx(hooks: ReactionFxHooks): ReactionFx {
-  let active: { name: MicroName; start: number; def: MicroDef } | null = null;
+  let active: { start: number; def: MicroDef; clip?: Clip } | null = null;
   let lastQuirkTime = 0;
 
   function triggerMicroExpression(name: MicroName, t: number): void {
     if (active) return; // one at a time
     const def = MICRO_EXPRESSIONS[name];
     if (!def) return;
-    active = { name, start: t, def };
+    const clip = hooks.drawn?.(name);
+    active = { start: t, def: clip ? { ...def, duration: clipMs(clip) / 1000 } : def, clip };
   }
 
   const QUIRKS: Quirk[] = [
@@ -81,6 +95,7 @@ export function createReactionFx(hooks: ReactionFxHooks): ReactionFx {
       action: () => {
         hooks.setBreathTarget(0.03);
         setTimeout(() => hooks.setBreathTarget(0), 2000);
+        if (hooks.drawn?.("deepBreath")) triggerMicroExpression("deepBreath", lastTick);
       },
     },
   ];
@@ -93,7 +108,7 @@ export function createReactionFx(hooks: ReactionFxHooks): ReactionFx {
       active = null;
       return null;
     }
-    return { pose: active.def.pose };
+    return { pose: active.def.pose, clip: active.clip };
   }
 
   function updateQuirks(t: number, ctx: QuirkCtx): void {

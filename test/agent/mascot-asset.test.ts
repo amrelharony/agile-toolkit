@@ -14,6 +14,7 @@ import {
 import contextSpec from "../../docs/mascot/context-sheets.json";
 import companionSpec from "../../docs/mascot/companion-scenes.json";
 import expansionSpec from "../../docs/mascot/expansion-sheets.json";
+import reactionSpec from "../../docs/mascot/reaction-sheets.json";
 import { SHEET } from "@/components/agent/mascot/engine/sprite-poses";
 import { SCENE_THUMBS, THUMB_INDEX } from "@/components/agent/mascot/engine/scene-thumbs";
 import { SCENES } from "@/components/agent/mascot/engine/scenes";
@@ -33,6 +34,9 @@ const CONTEXT_PACKS = new Set<string>(contextSpec.sheets.map((s) => s.pack));
 const COMPANION_PACKS = new Set<string>(companionSpec.sheets.map((s) => s.pack));
 /** The expansion scenes X001–X124: eight frames each, a pack of their own (nothing plays them yet). */
 const EXPANSION_PACKS = new Set<string>(expansionSpec.sheets.map((s) => s.pack));
+
+/** The drawn reactions R01–R20, which ship as their sheets come back. */
+const REACTION_PACKS = new Set<string>(reactionSpec.sheets.map((s) => s.pack));
 
 const hashOf = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex").slice(0, 8);
 
@@ -91,7 +95,11 @@ describe("Amr's lazy packs", () => {
 
   it("stays small: the ten core packs together weigh about what the live sheet does", () => {
     const core = packs.filter(
-      ([id]) => !CONTEXT_PACKS.has(id) && !COMPANION_PACKS.has(id) && !EXPANSION_PACKS.has(id)
+      ([id]) =>
+        !CONTEXT_PACKS.has(id) &&
+        !COMPANION_PACKS.has(id) &&
+        !EXPANSION_PACKS.has(id) &&
+        !REACTION_PACKS.has(id)
     );
     expect(core).toHaveLength(10);
     const total = core.reduce((sum, [, p]) => sum + p.bytes, 0);
@@ -119,6 +127,14 @@ describe("Amr's lazy packs", () => {
     for (const id of Array.from(EXPANSION_PACKS)) {
       const p = PACKS[id as PackId];
       expect(p, id).toBeDefined();
+      expect(p.bytes, id).toBeLessThan(100 * 1024);
+      expect(p.frames, id).toBe(8);
+    }
+  });
+
+  it("keeps each drawn reaction's pack small, all eight beats in one row", () => {
+    for (const [id, p] of packs) {
+      if (!REACTION_PACKS.has(id)) continue;
       expect(p.bytes, id).toBeLessThan(100 * 1024);
       expect(p.frames, id).toBe(8);
     }
