@@ -17,8 +17,9 @@ import {
 import { longDate, modelRefusedText } from "@/lib/llm/model-status";
 import { pricesAreOld } from "@/lib/llm/price-note";
 import { RUN_PREFIX, runCost } from "@/lib/token-cost/spend";
-import type { ProviderId } from "@/lib/llm/types";
+import type { AnswerEnding, ProviderId } from "@/lib/llm/types";
 import { isLlmError } from "@/lib/llm/types";
+import { endingNote, type EndingNote } from "@/lib/llm/ending";
 import { withRetry } from "@/lib/llm/retry";
 import { copyToClipboard } from "@/lib/utils/export";
 import { toast } from "@/lib/utils/toast";
@@ -42,6 +43,22 @@ export interface ProviderOverride {
   apiKey: string;
 }
 
+/** What a completed run hands to the tool around the panel. */
+export interface AiRunResult {
+  /** The full streamed text; "" when the model wrote none. */
+  text: string;
+  /** The provider's own counts; -1 means it didn't report one. */
+  usage: { inputTokens: number; outputTokens: number };
+  /** Why the answer ended, when the provider said. */
+  ending?: AnswerEnding;
+  /**
+   * Set when the text isn't a whole answer: what happened, as a sentence. A
+   * tool that keeps or grades the text shows it, so our limit isn't taken for
+   * the model's fault.
+   */
+  note?: string;
+}
+
 interface AiRunPanelProps {
   prompt: string;
   /** Optional short context hint passed as the `system` message. */
@@ -60,18 +77,16 @@ interface AiRunPanelProps {
   /**
    * Fires once when a run completes successfully (NOT on abort, NOT on
    * error). Receives the full streamed text plus the provider's exact
-   * usage payload. Used by tools that want to auto-fill a downstream
-   * form field — e.g. hallucination-log's "Actual response" textarea.
+   * usage payload, and a note when the answer isn't whole. Used by tools
+   * that want to auto-fill a downstream form field — e.g.
+   * hallucination-log's "Actual response" textarea.
    *
    * The callback should be wrapped in `useCallback` by the parent if
    * its identity matters; we deliberately do NOT add it to the `run`
    * useCallback's dep list (a fresh closure each render would tear down
    * the streaming run mid-flight).
    */
-  onResult?: (result: {
-    text: string;
-    usage: { inputTokens: number; outputTokens: number };
-  }) => void;
+  onResult?: (result: AiRunResult) => void;
 }
 
 /**
@@ -112,8 +127,8 @@ export default function AiRunPanel({
   const [ttftMs, setTtftMs] = useState<number | null>(null);
   const [totalMs, setTotalMs] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
-  /** Set when a server run's answer stopped before its end. */
-  const [stoppedEarly, setStoppedEarly] = useState(false);
+  /** Set when the last answer isn't whole: cut off, declined, empty. */
+  const [endNote, setEndNote] = useState<EndingNote | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Latest-onResult ref. The callback isn't in `run`'s dep list because we
@@ -169,7 +184,7 @@ export default function AiRunPanel({
     setUsage(null);
     setTtftMs(null);
     setTotalMs(null);
-    setStoppedEarly(false);
+    setEndNote(null);
     const controller = new AbortController();
     abortRef.current = controller;
     const startedAt = performance.now();
@@ -220,9 +235,21 @@ export default function AiRunPanel({
       });
       setTotalMs(Math.round(performance.now() - startedAt));
       if (ending && !accumulated) throw new Error(toolAiErrorText("upstream_error"));
-      if (ending) setStoppedEarly(true);
+      const ended: AnswerEnding = ending ? "stopped" : "finished";
+      const note = endingNote(ended, {
+        hasText: accumulated.trim().length > 0,
+        provider: "Amr's AI",
+        // The gateway sets its own limit, and never says it was that.
+        limit: maxOutputTokens,
+        userLimit: maxOutputTokens,
+      });
+      setEndNote(note);
       try {
-        onResultRef.current?.({ text: accumulated, usage: { inputTokens: -1, outputTokens: -1 } });
+        onResultRef.current?.({
+          text: accumulated,
+          usage: { inputTokens: -1, outputTokens: -1 },
+          ...(note ? { ending: ended, note: note.fact } : {}),
+        });
       } catch {
         /* swallow — the run itself succeeded */
       }
@@ -241,7 +268,7 @@ export default function AiRunPanel({
         abortRef.current = null;
       }
     }
-  }, [prompt, toolName]);
+  }, [prompt, toolName, maxOutputTokens]);
 
   const run = useCallback(async () => {
     if (serverRun) {
@@ -266,7 +293,7 @@ export default function AiRunPanel({
     setUsage(null);
     setTtftMs(null);
     setTotalMs(null);
-    setStoppedEarly(false);
+    setEndNote(null);
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -343,12 +370,25 @@ export default function AiRunPanel({
         },
         { signal: controller.signal }
       );
-      setUsage(result);
+      const { inputTokens: usedIn, outputTokens: usedOut, ending } = result;
+      setUsage({ inputTokens: usedIn, outputTokens: usedOut });
       setTotalMs(Math.round(performance.now() - startedAt));
+      const note = endingNote(ending, {
+        hasText: accumulated.trim().length > 0,
+        provider: PROVIDER_META[providerId].name,
+        limit: outputLimitFor(providerId, modelId, maxOutputTokens),
+        userLimit: maxOutputTokens,
+      });
+      setEndNote(note);
       // Fire the onResult hook on successful completion only. Wrapped in a
       // try so a buggy parent callback can't break the panel's state.
       try {
-        onResultRef.current?.({ text: accumulated, usage: result });
+        onResultRef.current?.({
+          text: accumulated,
+          usage: { inputTokens: usedIn, outputTokens: usedOut },
+          ending,
+          ...(note ? { note: note.fact } : {}),
+        });
       } catch {
         /* swallow — the run itself succeeded */
       }
@@ -540,7 +580,15 @@ export default function AiRunPanel({
             streamed text itself isn't live (it would be read token by token).
             Errors are announced by the error toast. */}
         <span role="status" className="sr-only">
-          {running ? "Generating response" : text && !error ? "Response ready" : ""}
+          {running
+            ? "Generating response"
+            : error
+              ? ""
+              : endNote
+                ? endNote.announce
+                : text
+                  ? "Response ready"
+                  : ""}
         </span>
       </div>
 
@@ -577,8 +625,18 @@ export default function AiRunPanel({
         </div>
       )}
 
-      {stoppedEarly && !running && (
-        <p className="text-xs text-sub">The answer stopped early. Run it again for the rest.</p>
+      {endNote && !running && !error && (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-text">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-warning" aria-hidden="true" />
+          <p className="min-w-0">
+            {endNote.fact} {endNote.advice}
+          </p>
+          {endNote.inSettings && (
+            <Button size="sm" variant="outline" onClick={active.openSettings}>
+              Open AI settings
+            </Button>
+          )}
+        </div>
       )}
 
       {usage && usage.inputTokens >= 0 && usage.outputTokens >= 0 && providerId && modelId && (

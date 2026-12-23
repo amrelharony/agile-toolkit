@@ -27,6 +27,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { HALLUCINATION_ACTIONS } from "@/lib/history/event-actions";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { useActiveLlm } from "@/lib/llm/use-active-llm";
+import { markedToFit } from "@/lib/llm/ending";
 import { toast } from "@/lib/utils/toast";
 import { useIsOwner } from "@/lib/auth/use-is-owner";
 import { themed, tint } from "@/lib/utils/theme-color";
@@ -70,6 +71,20 @@ const SEVERITY_COLORS: Record<Hallucination["severity"], string> = {
   critical: "#ff00aa",
 };
 
+/**
+ * Free-text fields hold this many characters apiece — that's already 32 KB just
+ * for the three. Without the cap a single mega-paste could bloat localStorage
+ * past the 5 MB origin quota and silently lose every other tool's state on the
+ * next write.
+ */
+const MAX = 8000;
+
+/**
+ * An answer as the log keeps it. One that isn't whole, because our own output
+ * limit or this cap cut it, isn't a hallucination: it says so at its end.
+ */
+const kept = (answer: string, note?: string) => markedToFit(answer, MAX, note);
+
 export function HallucinationLogClient() {
   const list = useWorkspaceStore((s) => s.hallucinations ?? []);
   const upsert = useWorkspaceStore((s) => s.upsertHallucination);
@@ -88,35 +103,30 @@ export function HallucinationLogClient() {
   // BYOK reproduce-with-autofill state. When the user clicks "Reproduce with
   // BYOK", we expand an AiRunPanel below the Input textarea that pipes the
   // input through the active provider; its onResult callback then auto-fills
-  // the Actual field with the streamed output, capped at the same 8000-char
-  // ceiling the manual flow enforces.
+  // the Actual field with the streamed output, under the same cap as a
+  // pasted one.
   const [reproduceOpen, setReproduceOpen] = useState(false);
   const llm = useActiveLlm();
   // Stable identity so AiRunPanel doesn't see a fresh function each render.
   // The handler reads no props directly from closures (it only writes to
   // setActual + emits a toast), so stability is essentially free.
-  const handleReproduceResult = useCallback((result: { text: string }) => {
+  const handleReproduceResult = useCallback((result: { text: string; note?: string }) => {
     const trimmed = result.text.trim();
     if (!trimmed) {
-      toast.error("Provider returned an empty response");
+      toast.error(result.note ?? "Provider returned an empty response");
       return;
     }
-    setActual(trimmed.slice(0, 8000));
+    setActual(kept(trimmed, result.note));
     toast.success("Auto-filled Actual response");
   }, []);
 
   function add() {
     if (!input.trim() || !actual.trim()) return;
-    // Cap free-text fields at 8000 chars apiece — that's already 32 KB just
-    // for these three. Without the cap a single mega-paste could bloat
-    // localStorage past the 5 MB origin quota and silently lose every other
-    // tool's state on the next write.
-    const MAX = 8000;
     const item: Hallucination = {
       id: crypto.randomUUID(),
       feature: feature.trim().slice(0, 200) || undefined,
       input: input.trim().slice(0, MAX),
-      actual: actual.trim().slice(0, MAX),
+      actual: kept(actual.trim()),
       expected: expected.trim().slice(0, MAX) || undefined,
       severity,
       rootCause: rootCause || undefined,

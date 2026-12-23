@@ -45,10 +45,23 @@ export interface LlmCallParams {
   onChunk: (text: string) => void;
 }
 
+/**
+ * Why an answer ended.
+ *   finished: the model was done.
+ *   cut_off: it reached the output limit; thinking counts toward that.
+ *   refused: the model declined.
+ *   blocked: the provider's own filter stopped it.
+ *   stopped: it ended early for another reason, or the stream just closed.
+ */
+export type AnswerEnding = "finished" | "cut_off" | "refused" | "blocked" | "stopped";
+
 export interface LlmCallResult {
-  /** Best-effort token counts; providers vary. -1 means unknown. */
+  /** Best-effort token counts; providers vary. -1 means unknown. Output
+   *  includes the tokens the model spent on thinking: they are billed too. */
   inputTokens: number;
   outputTokens: number;
+  /** Absent when the provider gave a reason we don't know. */
+  ending?: AnswerEnding;
 }
 
 export interface LlmAdapter {

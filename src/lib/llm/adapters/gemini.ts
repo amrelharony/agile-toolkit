@@ -19,6 +19,7 @@
  */
 
 import {
+  AnswerEnding,
   LlmAdapter,
   LlmAuthError,
   LlmCallParams,
@@ -32,6 +33,21 @@ import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER, outputLimitFor } from ".
 import { pumpSseStream, safeFetch } from "../stream-sse";
 
 const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+
+/**
+ * `finishReason`, https://aistudio.google.com/api-reference/generate-content.
+ * Any other one means the answer ended early.
+ */
+const ENDINGS: Readonly<Record<string, AnswerEnding | undefined>> = {
+  STOP: "finished",
+  MAX_TOKENS: "cut_off",
+  SAFETY: "blocked",
+  RECITATION: "blocked",
+  LANGUAGE: "blocked",
+  BLOCKLIST: "blocked",
+  PROHIBITED_CONTENT: "blocked",
+  SPII: "blocked",
+};
 
 function buildUrl(model: string, action: "stream" | "test"): string {
   const path = action === "stream" ? `${model}:streamGenerateContent` : `${model}:generateContent`;
@@ -140,6 +156,8 @@ export const geminiAdapter: LlmAdapter = {
 
     let inputTokens = -1;
     let outputTokens = -1;
+    // Until a reason comes, the stream may have closed half way.
+    let ending: AnswerEnding = "stopped";
 
     await pumpSseStream(response, params.signal, (ev) => {
       let payload: unknown;
@@ -152,9 +170,19 @@ export const geminiAdapter: LlmAdapter = {
       const obj = payload as {
         candidates?: Array<{
           content?: { parts?: Array<{ text?: string; thought?: boolean }> };
+          finishReason?: string;
         }>;
-        usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+        promptFeedback?: { blockReason?: string };
+        usageMetadata?: {
+          promptTokenCount?: number;
+          candidatesTokenCount?: number;
+          thoughtsTokenCount?: number;
+        };
       };
+      const reason = obj.candidates?.[0]?.finishReason;
+      if (reason) ending = ENDINGS[reason] ?? "stopped";
+      // A refused prompt has no candidate at all, only this.
+      if (obj.promptFeedback?.blockReason) ending = "blocked";
       const text = geminiPartsText(obj.candidates?.[0]?.content?.parts);
       if (text.length > 0) {
         params.onChunk(text);
@@ -163,13 +191,16 @@ export const geminiAdapter: LlmAdapter = {
         if (typeof obj.usageMetadata.promptTokenCount === "number") {
           inputTokens = obj.usageMetadata.promptTokenCount;
         }
-        if (typeof obj.usageMetadata.candidatesTokenCount === "number") {
-          outputTokens = obj.usageMetadata.candidatesTokenCount;
+        // Google counts the thinking apart from the answer, bills both as
+        // output, and leaves a count out when it is 0.
+        const { candidatesTokenCount: answer, thoughtsTokenCount: thinking } = obj.usageMetadata;
+        if (typeof answer === "number" || typeof thinking === "number") {
+          outputTokens = (answer ?? 0) + (thinking ?? 0);
         }
       }
     });
 
-    return { inputTokens, outputTokens };
+    return { inputTokens, outputTokens, ending };
   },
 
   async testKey(cfg: ProviderConfig): Promise<void> {

@@ -69,6 +69,8 @@ export function LLMEvalTrackerClient() {
   // /model-comparison's Live Compare section). Reads from the same hook the
   // header chip uses so it auto-updates when settings change.
   const llm = useActiveLlm();
+  /** Why the last answer isn't whole, when it isn't: a grade of half an answer says so. */
+  const [liveNote, setLiveNote] = useState<string | undefined>();
   const [liveDataset, setLiveDataset] = useState("");
   const [livePromptVersion, setLivePromptVersion] = useState("");
   const [livePrompt, setLivePrompt] = useState("");
@@ -94,6 +96,7 @@ export function LLMEvalTrackerClient() {
       // against MODELS_BY_PROVIDER. The user typed nothing; we pull it from
       // the BYOK store directly.
       model: llm.model,
+      ...(liveNote ? { notes: liveNote } : {}),
       dataset: liveDataset.trim(),
       score: sc,
       promptVersion: livePromptVersion.trim() || undefined,
@@ -412,8 +415,17 @@ export function LLMEvalTrackerClient() {
                   it would show a Run button that no-ops on empty input. */}
               {livePrompt.trim().length > 0 && (
                 <div className="mt-3">
-                  <AiRunPanel prompt={livePrompt} toolName="LLM Eval Tracker (live)" />
+                  <AiRunPanel
+                    prompt={livePrompt}
+                    toolName="LLM Eval Tracker (live)"
+                    onResult={(r) => setLiveNote(r.note)}
+                  />
                 </div>
+              )}
+              {liveNote && (
+                <p className="mt-3 text-xs text-text">
+                  Your score will be saved with this note: {liveNote}
+                </p>
               )}
               {/* Grade strip — always visible so the user grasps the full
                   flow at a glance, even before they've run anything. */}
@@ -562,7 +574,10 @@ export function LLMEvalTrackerClient() {
                       <tr key={e.id} className="border-t border-border">
                         <td className="p-2 font-mono text-xs">{e.recordedAt.slice(0, 10)}</td>
                         <td className="p-2">{e.model}</td>
-                        <td className="p-2 text-sub">{e.dataset}</td>
+                        <td className="p-2 text-sub">
+                          {e.dataset}
+                          {e.notes && <span className="block text-xs">{e.notes}</span>}
+                        </td>
                         <td className="p-2 font-mono text-xs">{e.promptVersion ?? "—"}</td>
                         <td className="p-2 text-right font-mono">{(e.score * 100).toFixed(1)}%</td>
                         <td className="p-2 text-right font-mono">{e.cases ?? "—"}</td>

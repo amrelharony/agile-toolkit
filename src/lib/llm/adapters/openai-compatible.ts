@@ -8,6 +8,7 @@
  *
  * SSE payloads look like:
  *   data: {"choices":[{"delta":{"content":" hello"}}]}
+ *   data: {"choices":[{"delta":{},"finish_reason":"stop"}]}
  *   data: [DONE]
  *
  * Usage tokens arrive in the final non-[DONE] event when `stream_options:
@@ -15,6 +16,7 @@
  */
 
 import {
+  AnswerEnding,
   LlmAdapter,
   LlmAuthError,
   LlmCallParams,
@@ -27,6 +29,16 @@ import {
 } from "../types";
 import { DEFAULT_MODEL_BY_PROVIDER, MODELS_BY_PROVIDER, outputLimitFor } from "../pricing";
 import { pumpSseStream, safeFetch } from "../stream-sse";
+
+/** `finish_reason`: OpenAI's, and the last two GLM's own. */
+const ENDINGS: Readonly<Record<string, AnswerEnding | undefined>> = {
+  stop: "finished",
+  length: "cut_off",
+  content_filter: "blocked",
+  model_context_window_exceeded: "stopped",
+  sensitive: "blocked",
+  network_error: "stopped",
+};
 
 function parseRetryAfter(h: Headers): number | null {
   const raw = h.get("retry-after");
@@ -198,6 +210,8 @@ function createOpenAiCompatible(
 
       let inputTokens = -1;
       let outputTokens = -1;
+      let reason: string | null = null;
+      let sawDone = false;
       // OpenAI/GLM stream emit a final `[DONE]` sentinel — once seen we tell
       // the abort signal to terminate the reader cleanly. Throwing inside
       // the callback would leak the reader, so use an explicit AbortController.
@@ -206,6 +220,7 @@ function createOpenAiCompatible(
 
       await pumpSseStream(response, combinedSignal, (ev) => {
         if (ev.data === "[DONE]") {
+          sawDone = true;
           doneSignal.abort();
           return;
         }
@@ -217,7 +232,7 @@ function createOpenAiCompatible(
         }
         if (!payload || typeof payload !== "object") return;
         const obj = payload as {
-          choices?: Array<{ delta?: { content?: string } }>;
+          choices?: Array<{ delta?: { content?: string }; finish_reason?: string | null }>;
           usage?: { prompt_tokens?: number; completion_tokens?: number };
         };
         if (obj.usage) {
@@ -225,6 +240,7 @@ function createOpenAiCompatible(
           if (typeof obj.usage.completion_tokens === "number")
             outputTokens = obj.usage.completion_tokens;
         }
+        reason = obj.choices?.[0]?.finish_reason || reason;
         const text = obj.choices?.[0]?.delta?.content;
         if (typeof text === "string" && text.length > 0) {
           params.onChunk(text);
@@ -235,7 +251,9 @@ function createOpenAiCompatible(
         throw err;
       });
 
-      return { inputTokens, outputTokens };
+      // With neither a reason nor [DONE], the stream closed half way.
+      const ending = reason ? ENDINGS[reason] : sawDone ? undefined : "stopped";
+      return { inputTokens, outputTokens, ending };
     },
 
     async testKey(cfg: ProviderConfig): Promise<void> {

@@ -10,11 +10,12 @@
  *
  * Streaming is SSE with these event kinds we care about:
  *   - `content_block_delta`  →  { delta: { type: "text_delta", text: "..." } }
- *   - `message_delta`        →  { usage: { input_tokens, output_tokens } }
+ *   - `message_delta`        →  { delta: { stop_reason }, usage: { output_tokens } }
  *   - `message_stop`         →  end-of-stream sentinel
  */
 
 import {
+  AnswerEnding,
   LlmAdapter,
   LlmAuthError,
   LlmCallParams,
@@ -29,6 +30,18 @@ import { pumpSseStream, safeFetch } from "../stream-sse";
 
 const ENDPOINT = "https://api.anthropic.com/v1/messages";
 const API_VERSION = "2023-06-01";
+
+/**
+ * https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons.
+ * A refusal comes as a normal reply, too.
+ */
+const ENDINGS: Readonly<Record<string, AnswerEnding | undefined>> = {
+  end_turn: "finished",
+  stop_sequence: "finished",
+  max_tokens: "cut_off",
+  refusal: "refused",
+  model_context_window_exceeded: "stopped",
+};
 
 function buildHeaders(apiKey: string): HeadersInit {
   return {
@@ -126,6 +139,8 @@ export const anthropicAdapter: LlmAdapter = {
 
     let inputTokens = -1;
     let outputTokens = -1;
+    // Until a reason comes, the stream may have closed half way.
+    let ending: AnswerEnding | undefined = "stopped";
 
     await pumpSseStream(response, params.signal, (ev) => {
       // Anthropic sends a final `event: message_stop` whose data line is
@@ -149,12 +164,14 @@ export const anthropicAdapter: LlmAdapter = {
         const message = obj.message as { usage?: { input_tokens?: number } } | undefined;
         if (message?.usage?.input_tokens != null) inputTokens = message.usage.input_tokens;
       } else if (type === "message_delta") {
+        const delta = obj.delta as { stop_reason?: string | null } | undefined;
+        if (delta?.stop_reason) ending = ENDINGS[delta.stop_reason];
         const usage = obj.usage as { output_tokens?: number } | undefined;
         if (usage?.output_tokens != null) outputTokens = usage.output_tokens;
       }
     });
 
-    return { inputTokens, outputTokens };
+    return { inputTokens, outputTokens, ending };
   },
 
   async testKey(cfg: ProviderConfig): Promise<void> {
