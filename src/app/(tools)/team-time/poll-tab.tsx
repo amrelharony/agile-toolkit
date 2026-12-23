@@ -596,6 +596,8 @@ function PollCard({
           const start = Date.parse(s.start);
           const tally = t[s.id];
           const isBest = best === s.id && !closed;
+          // The best of poor times isn't one that most can make.
+          const most = tally.yes + tally.maybe > poll.answers.length / 2;
           return (
             <li key={s.id} className="rounded-md border border-border p-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -603,7 +605,11 @@ function PollCard({
                   <p className="text-sm font-medium text-text">
                     {localDateTimeText(ctx.zone, start)}{" "}
                     <span className="text-xs font-normal text-sub">({slotLabel(s.start)})</span>
-                    {isBest && <span className="ml-2 text-xs text-success">most can make it</span>}
+                    {isBest && (
+                      <span className="ml-2 text-xs text-success">
+                        {most ? "most can make it" : "best so far"}
+                      </span>
+                    )}
                     {poll.chosenSlotId === s.id && (
                       <span className="ml-2 text-xs text-success">chosen</span>
                     )}

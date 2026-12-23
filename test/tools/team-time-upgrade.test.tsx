@@ -7,6 +7,7 @@ import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   WORKING_AGREEMENT_ID,
   type MeetingAudit,
+  type TeamTimeAnswer,
   type TeamTimePoll,
   type TeamTimeRotation,
   type WorkingAgreement,
@@ -491,6 +492,63 @@ describe("Shared hours", () => {
 });
 
 describe("Find a time", () => {
+  it("marks the time everyone can make over one more people prefer, and none nobody can", async () => {
+    const answers = (picks: [TeamTimeAnswer, TeamTimeAnswer][]) =>
+      picks.map(([a, b], i) => ({ name: `P${i + 1}`, picks: { a, b } }));
+    useWorkspaceStore.setState({
+      teamTimePolls: [
+        poll({
+          answers: answers([
+            ["yes", "yes"],
+            ["yes", "maybe"],
+            ["no", "maybe"],
+          ]),
+        }),
+      ],
+    });
+    await renderPage("find");
+    const times = () =>
+      within(screen.getByRole("list", { name: "Times for Review" })).getAllByRole("listitem");
+    expect(times()[0]).toHaveTextContent("2 yes · 0 if needed · 1 no");
+    expect(times()[0]).not.toHaveTextContent("most can make it");
+    expect(times()[1]).toHaveTextContent("most can make it");
+    expect(times()[1]).toHaveTextContent("1 yes · 2 if needed · 0 no");
+    expect(screen.getByTestId("export-markdown")).toHaveTextContent(
+      "1 yes, 2 if needed, 0 no (best so far)"
+    );
+    act(() => {
+      useWorkspaceStore.setState({ teamTimePolls: [poll({ answers: answers([["no", "no"]]) })] });
+    });
+    expect(screen.queryByText("most can make it")).toBeNull();
+    expect(screen.queryByText("best so far")).toBeNull();
+  });
+
+  it("says most can make the best time only when more than half can", async () => {
+    // Seven people answered: how many can make Tuesday ("a"), and none Wednesday.
+    const show = (can: TeamTimeAnswer[]) =>
+      useWorkspaceStore.setState({
+        teamTimePolls: [
+          poll({
+            answers: Array.from({ length: 7 }, (_, i) => ({
+              name: `P${i + 1}`,
+              picks: { a: can[i] ?? "no", b: "no" as const },
+            })),
+          }),
+        ],
+      });
+    show(["yes"]);
+    await renderPage("find");
+    const first = () =>
+      within(screen.getByRole("list", { name: "Times for Review" })).getAllByRole("listitem")[0];
+    expect(first()).toHaveTextContent("1 yes · 0 if needed · 6 no");
+    expect(first()).toHaveTextContent("best so far");
+    expect(first()).not.toHaveTextContent("most can make it");
+    act(() => show(["yes", "yes", "maybe"]));
+    expect(first()).toHaveTextContent("best so far");
+    act(() => show(["yes", "yes", "maybe", "maybe"]));
+    expect(first()).toHaveTextContent("most can make it");
+  });
+
   it("creates a poll from suggested times", async () => {
     useWorkspaceStore.setState({ teamTimePeople: [london, newYork] });
     await renderPage("find");
