@@ -165,6 +165,8 @@ export interface Tile {
 }
 
 const NOT_LOGGED = "Not logged yet";
+/** As Velocity and Sprint Metrics call a sprint nobody committed points to. */
+const NO_COMMITMENT = "No commitment";
 
 export interface RatingOption {
   /**
@@ -183,7 +185,9 @@ function ratingOf(status: SprintStatus, opts: RatingOption): number | null {
 
 /**
  * The hub's tiles for one sprint. `average` is the recent velocity of the
- * other finished sprints, for "committed vs average".
+ * other finished sprints, for "committed vs average". A sprint without a
+ * commitment (brought in from a tracker, or not planned here) didn't promise
+ * 0 points: nothing is measured against one.
  */
 export function hubTiles(
   sprint: Sprint,
@@ -192,30 +196,44 @@ export function hubTiles(
   opts: RatingOption = {}
 ): Tile[] {
   const logged = status.lastDay !== null;
+  const committed = status.committed > 0;
+  // Without a commitment the scope is known only from a scope the log recorded.
+  const scoped = committed || status.scopeNow > 0;
   const tiles: Tile[] = [
-    {
-      id: "committed",
-      label: "Committed",
-      value: fmt(status.committed),
-      unit: "points",
-      tone: "default",
-    },
-    {
-      id: "scope",
-      label: "Scope now",
-      value: fmt(status.scopeNow),
-      unit: "points",
-      hint:
-        status.scopeChange > 0
-          ? `+${fmt(status.scopeChange)} since the plan`
-          : status.scopeChange < 0
-            ? `−${fmt(-status.scopeChange)} since the plan`
-            : "No change since the plan",
-      tone: status.scopeChange > 0 ? "warning" : "default",
-    },
+    committed
+      ? {
+          id: "committed",
+          label: "Committed",
+          value: fmt(status.committed),
+          unit: "points",
+          tone: "default",
+        }
+      : {
+          id: "committed",
+          label: "Committed",
+          value: NO_COMMITMENT,
+          tone: "default",
+          empty: true,
+        },
+    !scoped
+      ? { id: "scope", label: "Scope now", value: NOT_LOGGED, tone: "default", empty: true }
+      : {
+          id: "scope",
+          label: "Scope now",
+          value: fmt(status.scopeNow),
+          unit: "points",
+          hint: !committed
+            ? undefined
+            : status.scopeChange > 0
+              ? `+${fmt(status.scopeChange)} since the plan`
+              : status.scopeChange < 0
+                ? `−${fmt(-status.scopeChange)} since the plan`
+                : "No change since the plan",
+          tone: committed && status.scopeChange > 0 ? "warning" : "default",
+        },
   ];
 
-  if (logged && status.done !== null) {
+  if (logged && scoped && status.done !== null) {
     tiles.push({
       id: "done",
       label: "Done",
@@ -256,7 +274,16 @@ export function hubTiles(
     });
   }
 
-  if (logged && status.gap !== null && status.idealRemaining !== null) {
+  if (!committed) {
+    // The ideal line runs from the commitment to 0: without one there is none.
+    tiles.push({
+      id: "gap",
+      label: "Pace vs ideal",
+      value: NO_COMMITMENT,
+      tone: "default",
+      empty: true,
+    });
+  } else if (logged && status.gap !== null && status.idealRemaining !== null) {
     const gap = status.gap;
     tiles.push({
       id: "gap",
@@ -323,6 +350,16 @@ export function hubTiles(
       hint: average.unpointed ? noVelocityReason(average) : "Close a sprint to compare",
       tone: "default",
       empty: true,
+    });
+  } else if (!committed) {
+    const n = average.count === 1 ? "sprint" : `${average.count} sprints`;
+    tiles.push({
+      id: "average",
+      label: "Recent average",
+      value: fmt(average.average),
+      unit: "points",
+      hint: `The last ${n}${average.atLength ? " at this length" : ""}`,
+      tone: "default",
     });
   } else {
     const diff = Math.round((status.committed - average.average) * 10) / 10;

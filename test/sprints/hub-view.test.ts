@@ -64,6 +64,58 @@ describe("tiles", () => {
     });
   });
 
+  it("never measure a sprint nobody committed to against a promise of 0", () => {
+    // Brought in from a tracker: "Committed 0 points", "Plan vs average 0 vs 10, 10 under the last sprint".
+    const s = sprint({ status: "completed", pointsPlanned: 0, pointsCompleted: 10 });
+    const average = { average: 10, count: 1 };
+    const byId = (tiles: ReturnType<typeof hubTiles>) =>
+      Object.fromEntries(tiles.map((t) => [t.id, t]));
+    const closed = byId(hubTiles(s, sprintStatus(s, undefined), average));
+    expect(closed.committed).toMatchObject({ value: "No commitment", empty: true });
+    expect(closed.committed.unit).toBeUndefined();
+    expect(closed.scope).toMatchObject({ value: "Not logged yet", empty: true });
+    expect(closed.done).toMatchObject({ value: "10", hint: "When the sprint closed" });
+    expect(closed.gap).toMatchObject({ value: "No commitment", empty: true });
+    expect(closed.average).toEqual({
+      id: "average",
+      label: "Recent average",
+      value: "10",
+      unit: "points",
+      hint: "The last sprint",
+      tone: "default",
+    });
+    // Running, with a typed log: "+13 since the plan" in amber, and "Behind by 6 points".
+    const running = sprint({ pointsPlanned: 0 });
+    const log: SprintSeries = {
+      id: "s",
+      days: [
+        { day: 0, remaining: 13 },
+        { day: 5, remaining: 6 },
+      ],
+    };
+    const open = byId(
+      hubTiles(running, sprintStatus(running, log), { average: 30, count: 3, atLength: true })
+    );
+    // Points left alone don't say how big the sprint is, nor how much of it is done.
+    expect(open.scope).toMatchObject({ value: "Not logged yet", empty: true });
+    expect(open.done).toMatchObject({ value: "Not logged yet", empty: true });
+    expect(open.gap).toMatchObject({ value: "No commitment", tone: "default", empty: true });
+    expect(open.remaining).toMatchObject({ value: "6" });
+    expect(open.average).toMatchObject({ value: "30", hint: "The last 3 sprints at this length" });
+    // A scope typed on Burnup says it.
+    const scoped: SprintSeries = {
+      ...log,
+      days: [
+        { day: 0, remaining: 13, scope: 13 },
+        { day: 5, remaining: 6, scope: 15 },
+      ],
+    };
+    const typed = byId(hubTiles(running, sprintStatus(running, scoped), average));
+    expect(typed.scope).toMatchObject({ value: "15", tone: "default" });
+    expect(typed.scope.hint).toBeUndefined();
+    expect(typed.done).toMatchObject({ value: "9", hint: "60% of the scope" });
+  });
+
   it("show a closed sprint's points when nothing was logged", () => {
     const s = sprint({ status: "completed", pointsCompleted: 18 });
     const tiles = hubTiles(s, sprintStatus(s, undefined), { average: null, count: 0 });
