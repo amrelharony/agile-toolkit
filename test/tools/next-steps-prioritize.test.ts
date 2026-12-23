@@ -604,12 +604,7 @@ describe("method rows linked to the old backlog seed", () => {
 
   it("count as the team's own once the seed is cleared", () => {
     // The link dangles: an ordinary row, scored from its own values.
-    const kano = row(
-      "Auth",
-      "kano",
-      { functional: "neutral", dysfunctional: "dislike" },
-      on("auth")
-    );
+    const kano = row("Auth", "kano", { kanoM: 16, kanoO: 2 }, on("auth"));
     expect(ids("kano-model", { prioritizations: [kano], backlogItems: [] })).toEqual([
       "kano-must-be",
     ]);
@@ -678,9 +673,9 @@ describe("eisenhower", () => {
 });
 
 describe("kano-model", () => {
-  // One person's answers: neutral if it's there, dislike if it isn't → Must-be.
+  // A survey of 20 people, 16 of whom expect it.
   const mustBe = (id: string, over: Partial<PrioritizationItem> = {}) =>
-    row(id, "kano", { functional: "neutral", dysfunctional: "dislike" }, over);
+    row(id, "kano", { kanoM: 16, kanoO: 2, kanoA: 1, kanoI: 1 }, over);
 
   it("puts the Must-be features on the backlog from their rows", () => {
     expect(steps("kano-model", { prioritizations: [mustBe("Login")], backlogItems: [] })).toEqual([
@@ -696,6 +691,14 @@ describe("kano-model", () => {
     const picked = row("Picked", "kano", { category: "must-be" });
     const few = row("Few", "kano", { kanoM: 2 });
     expect(steps("kano-model", { prioritizations: [picked, few], backlogItems: [] })).toEqual([]);
+    // Nor do one person's answers, 3 of them, or a lead of one in 20: the page
+    // says "looks like Must-be so far" and "only just Must-be" beside this step.
+    const one = row("One", "kano", { functional: "neutral", dysfunctional: "dislike" });
+    const three = row("Three", "kano", { kanoM: 3 });
+    const close = row("Close", "kano", { kanoM: 7, kanoO: 6, kanoA: 5, kanoI: 2 });
+    expect(steps("kano-model", { prioritizations: [one, three, close], backlogItems: [] })).toEqual(
+      []
+    );
   });
 
   it("follows up contradictory answers, then compares linked features across methods", () => {

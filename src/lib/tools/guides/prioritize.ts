@@ -133,7 +133,7 @@ export const GUIDES: ToolGuide[] = [
       "Type the Feature title. Under How you have the answers, pick One person's answers and answer both questions (If it has this, how do you feel? and If it doesn't have this, how do you feel?), or pick Survey counts and enter how many answer pairs came out A, O, M, I, R and Q. Click Add.",
       "To survey customers, under Ask customers press Run a live round, give your name, tick the consent and share the link with Copy link or Show QR code. Everyone answers on their own phone, anonymously; press Reveal results once 3 have answered, then Save round.",
       "With paper answers, press Enter counts and type how many people gave each answer pair into the feature's 5 × 5 grid (first answer down, second across), then Show totals and Save round. A round replaces a feature's earlier counts unless Add to earlier answers is on; Undo puts them back.",
-      "Read the lists: a feature's category is its most common answer from 3 answers, with Better (having it helps) and Worse (missing it hurts), plotted in Better vs Worse.",
+      "Read the lists: a feature's category is its most common answer from 3 answers, with Better (having it helps) and Worse (missing it hurts), plotted in Better vs Worse. Under 15 answers it's an early sign.",
       "Cover every Must-be first, invest in Performance, add a few Attractive features, and reword the question for anything Questionable.",
     ],
     scales: [

@@ -19,7 +19,7 @@ const counts = (c: KanoCounts): Values =>
 const FEATURES: [string, Values][] = [
   ["Single sign-on with Okta", counts({ A: 1, O: 3, M: 9, I: 2, R: 0, Q: 0 })],
   ["Search results in under a second", counts({ A: 2, O: 8, M: 3, I: 2, R: 0, Q: 1 })],
-  ["Dark mode", counts({ A: 10, O: 2, M: 0, I: 4, R: 1, Q: 0 })],
+  ["Dark mode", counts({ A: 11, O: 2, M: 0, I: 3, R: 1, Q: 0 })],
   ["Animated onboarding tour", counts({ A: 2, O: 0, M: 1, I: 11, R: 2, Q: 0 })],
   ["Sound effects when a task is done", counts({ A: 1, O: 0, M: 0, I: 2, R: 2, Q: 5 })],
   ["Export the board to CSV", { functional: "must", dysfunctional: "dislike" }],

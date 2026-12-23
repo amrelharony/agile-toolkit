@@ -3020,8 +3020,12 @@ const RULES: Record<string, NextStepRule<object>> = {
       // Categories from answers: a legacy one picked by hand says nothing about customers.
       const answered = features.filter((r) => r.result.extra?.source !== "picked");
       const steps: NextStep[] = [];
+      // As firmly as the page says it: from enough answers, with a real lead.
       const mustBe = answered.filter(
-        (r) => r.result.bucket === "must-be" && !linkedItem(r.row, backlog)
+        (r) =>
+          r.result.bucket === "must-be" &&
+          r.result.extra?.standing === "clear" &&
+          !linkedItem(r.row, backlog)
       );
       if (mustBe.length > 0) {
         const n = mustBe.length;
