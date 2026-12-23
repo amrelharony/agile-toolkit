@@ -476,7 +476,7 @@ describe("the read", () => {
     const items = within(bars).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent(/W\d{2} \(so far\)/);
     expect(items[1]).not.toHaveTextContent("so far");
-    expect(screen.getByText(/8 more full weeks to see a trend in repeat work/)).toBeInTheDocument();
+    expect(screen.getByText(/4 more full weeks to see a trend in repeat work/)).toBeInTheDocument();
   });
 
   it("reads a shorter window", async () => {

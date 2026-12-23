@@ -333,7 +333,7 @@ export function fullPeriods<T extends Pick<MixPeriod, "open">>(periods: readonly
 /**
  * The periods the repeat-work trend reads: every one that is over and
  * finished work. This week, still under way, would count as a whole week
- * and could pass the trend's 10-period gate on its own.
+ * and could reach the trend's minimum (FLOW_TREND_MIN) on its own.
  */
 export function trendPeriods(periods: readonly MixPeriod[]): MixPeriod[] {
   return fullPeriods(periods).filter((p) => p.failurePct !== null);
