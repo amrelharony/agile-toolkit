@@ -636,10 +636,14 @@ describe("verdict, tiles and minimum samples", () => {
     expect(
       screen.getAllByText(/^Closed with no points planned or done, so it doesn't count/)
     ).toHaveLength(4);
-    // The tile asked for a closed sprint.
+    // The tile asked for a closed sprint, and the plan box for the first one.
     expect(
       screen.getByText("The 4 finished sprints were closed with no points planned or done")
     ).toBeInTheDocument();
+    expect(
+      screen.getByText("Optional. There is no velocity to suggest a number from.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Close a sprint/)).toBeNull();
     // Five more sprints like these four wouldn't show it.
     expect(
       screen.getByText("Close 5 more finished sprints with points to see the spread.")

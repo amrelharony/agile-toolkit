@@ -153,7 +153,9 @@ describe("how far off the velocity a sprint may land", () => {
   };
 
   it("gives the 80% range from the fourth finished sprint on", () => {
-    expect(text(30, 24, 36, 30)).toBe("The next one lands between 21 and 39 about 4 times in 5.");
+    expect(text(30, 24, 36, 30)).toBe(
+      "A sprint this long lands between 21 and 39 about 4 times in 5."
+    );
   });
 
   it("gives the lowest and highest before that, never as a forecast", () => {

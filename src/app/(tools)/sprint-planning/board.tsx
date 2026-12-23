@@ -829,7 +829,8 @@ export function PlanningBoard({
     onCommitted?.();
   };
 
-  const spread = velocityRangeText(expected, recent.points);
+  // On a closed sprint it would read as a second forecast of the next one.
+  const spread = closed ? null : velocityRangeText(expected, recent.points);
   const capacityNote = !capacity.plan
     ? "No capacity plan yet"
     : capacity.people === 0

@@ -60,6 +60,7 @@ import {
   finishedRows,
   nextSprintDates,
   perDayText,
+  sprintDates,
   sprintSpan,
   statusLabel,
   toVelocityRows,
@@ -94,15 +95,17 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** Where a new sprint came from, for its history event. */
 type NewSprintSource = "add" | "plan";
 
-/** Where the suggested points come from, and how far off the sprint may land. */
-function suggestionHint(suggested: number, sprint: NextSprint | null): string {
-  const byLength = sprint && byLengthText(sprint);
+/**
+ * Where the suggested points come from, and how far off the sprint may land.
+ * `dates` names the sprint: once the next one is planned, the chart's "next
+ * sprint" is that one, and this box makes the one after it.
+ */
+function suggestionHint(suggested: number, sprint: NextSprint | null, dates: string | null) {
+  const byLength = sprint && byLengthText(sprint, "this one's");
   const range = sprint && rangeText(sprint);
   return [
-    byLength
-      ? `Optional. Blank: ${points(suggested)}: ${byLength}.`
-      : `Optional. Blank: the velocity, ${points(suggested)}.`,
-    ...(range ? [`The next sprint lands ${range}.`] : []),
+    `Optional. Blank: ${points(suggested)} (${byLength ?? "the velocity"}).`,
+    ...(range ? [`${dates ? `A sprint on ${dates}` : "It"} lands ${range}.`] : []),
   ].join(" ");
 }
 
@@ -410,13 +413,17 @@ export function VelocityClient() {
   const nextDates = useMemo(() => nextSprintDates(ownSprints, cadence), [ownSprints, cadence]);
   // The plan box is about the sprint it would create, which comes after any
   // already planned: its own dates, so its own number.
-  const newSprint = useMemo(() => {
-    const { start, lengthDays } = nextDates;
-    return nextSprint(ownSprints, {
-      next: { startDate: start, endDate: endDateFor(start, lengthDays) },
-      cadence,
-    });
-  }, [ownSprints, nextDates, cadence]);
+  const newDates = useMemo(
+    () => ({
+      startDate: nextDates.start,
+      endDate: endDateFor(nextDates.start, nextDates.lengthDays),
+    }),
+    [nextDates]
+  );
+  const newSprint = useMemo(
+    () => nextSprint(ownSprints, { next: newDates, cadence }),
+    [ownSprints, newDates, cadence]
+  );
   const suggested = newSprint === null || preview ? undefined : Math.round(newSprint.points);
   const [planDraft, setPlanDraft] = useState("");
   const [planError, setPlanError] = useState<string | null>(null);
@@ -746,8 +753,10 @@ export function VelocityClient() {
               label="Points to commit"
               hint={
                 suggested === undefined
-                  ? "Optional. Close a sprint first to get a suggestion from the velocity."
-                  : suggestionHint(suggested, newSprint)
+                  ? v.unpointed
+                    ? "Optional. There is no velocity to suggest a number from."
+                    : "Optional. Close a sprint first to get a suggestion from the velocity."
+                  : suggestionHint(suggested, newSprint, sprintDates(newDates))
               }
               error={planError ?? undefined}
             >

@@ -67,11 +67,13 @@ export function bootstrapPredictions(): void {
     };
   });
 
-  // The general plan belongs to no sprint, and the planner takes leave and
-  // holidays out itself: a usual sprint, or they would come off twice.
+  // The general plan belongs to no sprint: the team's usual one. The planner
+  // takes leave and holidays out itself, so they stay in here, or they would
+  // come off twice.
   registerPredictor<number>("capacity-planner", "pointsCommitted", (ctx) => {
     const series = finishedPoints(ctx.workspace.sprints);
-    const next = nextSprint(ctx.workspace.sprints);
+    const cadence = { ...cadenceOf(ctx.workspace), holidays: [] };
+    const next = nextSprint(ctx.workspace.sprints, { cadence });
     if (!next) return { value: 0, confidence: "none" };
     return {
       value: Math.round(next.points),

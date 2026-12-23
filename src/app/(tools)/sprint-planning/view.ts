@@ -380,11 +380,7 @@ export function velocityRangeText(
 ): string | null {
   if (!expected || recent.length === 0) return null;
   const range = rangeText(expected);
-  if (range) {
-    return expected.byLength
-      ? `A sprint this long lands ${range}.`
-      : `The next one lands ${range}.`;
-  }
+  if (range) return `A sprint this long lands ${range}.`;
   if (recent.length < MIN_SAMPLE.average) {
     return `${recent.length === 1 ? "One sprint isn't" : "Two sprints aren't"} a pattern yet: plan with care.`;
   }
@@ -411,7 +407,7 @@ export function forecastText(
       : read.people === 0
         ? "The capacity plan has nobody in it yet"
         : "The capacity plan's settings leave no working hours";
-    const byLength = expected && byLengthText(expected);
+    const byLength = expected && byLengthText(expected, "this one's");
     if (byLength) {
       return `${why}, so the suggestion is the velocity at this sprint's length: about ${pointsCount(expected.points)} (${byLength}).`;
     }

@@ -145,6 +145,23 @@ describe("the next sprint", () => {
     expect(suggested(w, "capacity-planner", "pointsCommitted")).toBe(31);
   });
 
+  it("offers the capacity plan a sprint of the length the team picked", () => {
+    // Two sprints of two weeks, then two of one: 3 points a working day. The
+    // general plan offered 30, for two weeks, beside 15 on every other page.
+    const team = [30, 30, 15, 15].map((pointsCompleted, i) => ({
+      ...finished([0])[0],
+      id: `m${i}`,
+      name: `Sprint ${i + 1}`,
+      startDate: day(i < 2 ? i * 14 - 42 : i * 7 - 28),
+      endDate: day((i < 2 ? i * 14 - 42 : i * 7 - 28) + (i < 2 ? 13 : 6)),
+      pointsCompleted,
+    }));
+    const w = workspace(team, HOLIDAYS);
+    const cadence = { ...w.ceremonyCadences![0], sprintLengthDays: 7, sprintLengthSet: true };
+    const weekly = { ...w, ceremonyCadences: [cadence] } as Workspace;
+    expect(suggested(weekly, "capacity-planner", "pointsCommitted")).toBe(15);
+  });
+
   it("says in the card why it is lower", () => {
     const w = workspace(finished([28, 32, 30, 30]), HOLIDAYS);
     expect(workspaceInsights(w).find((i) => i.id === "forecast-velocity")!.body).toMatch(
