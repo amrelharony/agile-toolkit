@@ -15,7 +15,7 @@ import {
 import { QUESTION_FLAG_NAME } from "@/lib/hiring/flags";
 import { plural, withQuestionChanged } from "@/lib/hiring/model";
 import { HIRING_KIT_ACTIONS } from "@/lib/history/event-actions";
-import { HIRING_REVIEW_AI_LINE } from "@/lib/site/hiring-disclosure";
+import { HIRING_CHECK_LIMITS_LINE, HIRING_REVIEW_AI_LINE } from "@/lib/site/hiring-disclosure";
 import type { HiringPlan, HiringQuestion } from "@/lib/stores/workspace-types";
 import type { HiringHandle } from "./hiring-handle";
 
@@ -29,7 +29,8 @@ const issuesText = (r: QuestionReview) => r.issues.map((i) => QUESTION_FLAG_NAME
  * Check the questions: Amr's review of every question in the plan (or,
  * without AI, the same question checks), listing only the ones with an
  * issue. A suggested rewrite replaces the question's words when used, with
- * Undo. Off on a locked plan, whose questions stay as they are.
+ * Undo. Off on a locked plan, whose questions stay as they are. It always
+ * says that the checks miss some: a question with no flag can be unfair.
  */
 export function ReviewPanel({
   plan,
@@ -140,6 +141,7 @@ export function ReviewPanel({
         {!disabledReason && (ai.available || ai.reason === "loading") && (
           <p className="text-xs text-sub">{HIRING_REVIEW_AI_LINE}</p>
         )}
+        <p className="text-xs text-sub">{HIRING_CHECK_LIMITS_LINE}</p>
       </div>
       {result && (
         <div className="space-y-3">

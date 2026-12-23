@@ -422,7 +422,7 @@ function QuestionItem({
         {HIRING_KIND_LABEL[q.kind]}
         {q.bankId ? " · from the bank" : ""}
       </p>
-      <FlagList flags={flags} />
+      <FlagList flags={flags} text={q.text} />
       {q.lookFor.length > 0 && (
         <div className="min-w-0 text-xs">
           <p className="font-semibold text-sub">Listen for</p>
