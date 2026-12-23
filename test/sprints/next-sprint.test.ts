@@ -428,6 +428,188 @@ describe("a sprint set up late", () => {
   });
 });
 
+describe("a team whose sprints leave a day out, or stopped early once", () => {
+  type Row = [start: string, end: string, points: number];
+  const ran = (...rows: Row[]): Sprint[] =>
+    rows.map(([startDate, endDate, points], i) => ({
+      id: `s${i + 1}`,
+      name: `Sprint ${i + 1}`,
+      startDate,
+      endDate,
+      pointsPlanned: points,
+      pointsCompleted: points,
+      status: "completed",
+    }));
+  const after = (sprints: Sprint[], today: string, cadence = DEFAULT_CADENCE) =>
+    sprintAfter(sprints[sprints.length - 1], sprints, cadence, today);
+  const dates = (startDate: string, endDate: string) => ({ startDate, endDate });
+
+  // One-week sprints, Monday to Thursday, 26 October to 3 December 2026.
+  const thursdays = ran(
+    ["2026-10-26", "2026-10-29", 15],
+    ["2026-11-02", "2026-11-05", 14],
+    ["2026-11-09", "2026-11-12", 16],
+    ["2026-11-16", "2026-11-19", 15],
+    ["2026-11-23", "2026-11-26", 16],
+    ["2026-11-30", "2026-12-03", 14]
+  );
+
+  it("starts again on its Monday, not on the Friday it doesn't work", () => {
+    // It gave Friday 4 to Thursday 10 December, and Home 19 points for its 5 days.
+    expect(after(thursdays, "2026-12-04")).toEqual(dates("2026-12-07", "2026-12-10"));
+    const f = forecastNextSprint(thursdays, DEFAULT_CADENCE, "2026-12-04")!;
+    expect(f).toMatchObject({ points: 15, byLength: null });
+    expect(rangeText(f)).toBe("between 14 and 17 about 4 times in 5");
+    // Two weeks, Monday to Thursday, also when it is set up on the Monday.
+    const fortnights = ran(
+      ["2026-08-03", "2026-08-13", 30],
+      ["2026-08-17", "2026-08-27", 31],
+      ["2026-08-31", "2026-09-10", 29]
+    );
+    for (const today of ["2026-09-11", "2026-09-14"]) {
+      expect(after(fortnights, today)).toEqual(dates("2026-09-14", "2026-09-24"));
+    }
+    // Sunday to Thursday, by a team that never said so.
+    const sundays = ran(
+      ["2026-11-15", "2026-11-19", 15],
+      ["2026-11-22", "2026-11-26", 15],
+      ["2026-11-29", "2026-12-03", 15]
+    );
+    expect(after(sundays, "2026-12-04")).toEqual(dates("2026-12-06", "2026-12-10"));
+  });
+
+  it("goes back to the team's weekday and its Friday after one that stopped early", () => {
+    const mondays: Row[] = [
+      ["2026-11-09", "2026-11-20", 30],
+      ["2026-11-23", "2026-12-04", 30],
+      ["2026-12-07", "2026-12-18", 30],
+    ];
+    // Stopped on the Wednesday: the Thursday after it to a Wednesday, for good.
+    const early = ran(...mondays, ["2026-12-21", "2026-12-23", 9]);
+    expect(after(early, "2026-12-23")).toEqual(dates("2026-12-28", "2027-01-08"));
+    // Closed on a Tuesday, two days over.
+    const over = ran(...mondays.slice(0, 2), ["2026-12-07", "2026-12-22", 30]);
+    expect(after(over, "2026-12-22")).toEqual(dates("2026-12-28", "2027-01-08"));
+    // Monday to Sunday, and the last one to its Friday: to a Sunday again.
+    const sundays = ran(
+      ["2026-11-09", "2026-11-22", 30],
+      ["2026-11-23", "2026-12-06", 30],
+      ["2026-12-07", "2026-12-18", 30]
+    );
+    expect(after(sundays, "2026-12-18")).toEqual(dates("2026-12-21", "2027-01-03"));
+    // With only one other sprint to go by, still the longer of the two.
+    const two = ran(mondays[2], ["2026-12-21", "2026-12-23", 9]);
+    expect(after(two, "2026-12-23")!.startDate).toBe("2026-12-28");
+    expect(new Date(after(two, "2026-12-23")!.endDate).getUTCDay()).toBe(5);
+  });
+
+  it("follows a team that moves to another weekday at once", () => {
+    const moved = ran(
+      ["2026-11-02", "2026-11-13", 30],
+      ["2026-11-16", "2026-11-27", 30],
+      ["2026-12-03", "2026-12-16", 30]
+    );
+    expect(after(moved, "2026-12-16")).toEqual(dates("2026-12-17", "2026-12-30"));
+    // Monday to Thursday, then twice Tuesday to Friday: the Tuesday it is.
+    const later = ran(
+      ["2026-10-26", "2026-10-29", 15],
+      ["2026-11-02", "2026-11-05", 15],
+      ["2026-11-09", "2026-11-12", 15],
+      ["2026-11-17", "2026-11-20", 15],
+      ["2026-11-24", "2026-11-27", 15]
+    );
+    expect(after(later, "2026-11-27")).toEqual(dates("2026-12-01", "2026-12-04"));
+    // Once could be an exception: Monday, as before.
+    expect(after(later.slice(0, 4), "2026-11-20")!.startDate).toBe("2026-11-23");
+  });
+
+  it("follows straight on after sprints that aren't whole weeks", () => {
+    // Eleven days each. Thursday 15 to Sunday 25 October, after one that began on
+    // a Monday: waiting for its own weekday would leave Monday to Wednesday out.
+    const two = ran(["2026-09-21", "2026-10-01", 20], ["2026-10-15", "2026-10-25", 20]);
+    expect(after(two, "2026-10-22")).toEqual(dates("2026-10-26", "2026-11-05"));
+    // Eight in a row, from Monday 3 August on: the last one began on a Monday
+    // again, and two of eight are no rule. Friday follows its Thursday.
+    const iso = (days: number) => new Date(Date.UTC(2026, 7, 3 + days)).toISOString().slice(0, 10);
+    const eight = Array.from({ length: 8 }, (_, i): Row => [iso(11 * i), iso(11 * i + 10), 20]);
+    expect(after(ran(...eight), "2026-10-28")).toEqual(dates("2026-10-30", "2026-11-09"));
+  });
+
+  it("goes by the sprint itself when there is no other", () => {
+    expect(after(ran(["2026-11-30", "2026-12-03", 10]), "2026-12-04")!.startDate).toBe(
+      "2026-12-07"
+    );
+    // A first sprint that began on a Wednesday: Monday follows its Friday, not the next Wednesday.
+    expect(after(ran(["2026-12-02", "2026-12-11", 10]), "2026-12-11")!.startDate).toBe(
+      "2026-12-14"
+    );
+  });
+
+  describe("and the team's holidays", () => {
+    const off = (from: string, to: string) => {
+      const holidays: string[] = [];
+      for (let t = Date.parse(from); t <= Date.parse(to); t += 86_400_000) {
+        holidays.push(new Date(t).toISOString().slice(0, 10));
+      }
+      return { ...DEFAULT_CADENCE, holidays };
+    };
+    const mondays: Row[] = [
+      ["2026-10-26", "2026-11-06", 30],
+      ["2026-11-09", "2026-11-20", 29],
+      ["2026-11-23", "2026-12-04", 31],
+      ["2026-12-07", "2026-12-18", 30],
+    ];
+    const january = dates("2027-01-04", "2027-01-15");
+
+    it("waits for the week the team is back", () => {
+      // It gave 21 December to 1 January, with no working day in it, and 3 points.
+      const cadence = off("2026-12-21", "2027-01-01");
+      const team = ran(...mondays);
+      expect(after(team, "2026-12-18", cadence)).toEqual(january);
+      expect(forecastNextSprint(team, cadence, "2026-12-18")).toMatchObject({ points: 30 });
+      expect(nextSprintDates(team, cadence, "2026-12-18")).toEqual({
+        start: "2027-01-04",
+        lengthDays: 11,
+      });
+    });
+
+    it("also after a short sprint before the break, whatever day it is", () => {
+      // Thursday 24 December, a day off, to Wednesday 6 January; in January, Thursday the 7th.
+      const cadence = off("2026-12-24", "2027-01-01");
+      const team = ran(...mondays, ["2026-12-21", "2026-12-23", 9]);
+      for (const today of ["2026-12-23", "2026-12-30", "2027-01-04"]) {
+        expect(after(team, today, cadence)).toEqual(january);
+      }
+      // 70 points in the 23 working days of the last three, over 10 days.
+      expect(forecastNextSprint(team, cadence, "2026-12-23")!.points).toBeCloseTo(30.4, 1);
+    });
+
+    it("keeps the dates of a week with some of it off", () => {
+      // Good Friday and Easter Monday 2027: Monday stays the first day.
+      const easter = { ...DEFAULT_CADENCE, holidays: ["2027-03-26", "2027-03-29"] };
+      const team = ran(
+        ["2027-02-15", "2027-02-26", 30],
+        ["2027-03-01", "2027-03-12", 30],
+        ["2027-03-15", "2027-03-25", 27]
+      );
+      expect(after(team, "2027-03-25", easter)).toEqual(dates("2027-03-29", "2027-04-09"));
+    });
+
+    it("counts nothing for a sprint the team dated over its own break", () => {
+      const cadence = off("2026-12-21", "2027-01-01");
+      const planned = { ...ran(["2026-12-21", "2027-01-01", 0])[0], id: "p", status: "planned" };
+      const f = forecastNextSprint([...ran(...mondays), planned as Sprint], cadence, "2026-12-18")!;
+      expect(f).toMatchObject({ points: 0, low80: 0, high80: 0 });
+      expect(byLengthText(f)).toBe("no working day in it, as the team is off");
+    });
+
+    it("gives up looking after half a year without a working day", () => {
+      const cadence = off("2026-12-19", "2027-12-31");
+      expect(after(ran(...mondays), "2026-12-18", cadence)!.startDate).toBe("2027-06-21");
+    });
+  });
+});
+
 describe("points to compare sprints by", () => {
   it("are per working day once the lengths differ, so a steady team stays steady", () => {
     const moved = team([2, 30], [2, 31], [1, 15], [1, 16]);

@@ -275,7 +275,7 @@ export function sprintLength(
 
 /** A dated sprint's working days, two ways. */
 export interface SprintDays {
-  /** As `sprintLength` counts them: up to the last day, which isn't counted. */
+  /** Up to the last day, which isn't counted, as `sprintLength` does. */
   days: number;
   /** With the last day, unless it is the next sprint's first (`comparableDays`). */
   full: number;
@@ -283,10 +283,10 @@ export interface SprintDays {
 
 type SprintDates = Pick<Sprint, "startDate" | "endDate">;
 
-const modWeek = (n: number) => ((n % 7) + 7) % 7;
+export const modWeek = (n: number) => ((n % 7) + 7) % 7;
 
 /** The most common value; of two as common, the later one. Null for none. */
-function mostCommon(values: readonly number[]): number | null {
+export function mostCommon(values: readonly number[]): number | null {
   const times = (v: number) => values.filter((x) => x === v).length;
   return values.reduce<number | null>(
     (best, v) => (best === null || times(v) >= times(best) ? v : best),
@@ -304,6 +304,9 @@ function mostCommon(values: readonly number[]): number | null {
  * it, or the sprint ends on the weekday it began. It does count when the next
  * sprint starts later, or would after no more working days. Any other sprint,
  * such as one that ends in the middle of a week, goes by the finished ones.
+ *
+ * A finished sprint has a day at least. The one being planned has none when
+ * the team is off all through it: it isn't a day's work.
  */
 export function comparableDays(
   {
@@ -322,12 +325,10 @@ export function comparableDays(
 ): { sprint: SprintDays | null; past: (SprintDays | null)[] } {
   const calendar = cadenceCalendar(cadence);
   const dated = (s: SprintDates | undefined) => {
-    const { source, workingDays } = sprintLength(s, cadence);
-    return s && source === "dates"
+    return s && sprintLength(s, cadence).source === "dates"
       ? {
           first: isoDayNumber(s.startDate) as number,
           last: isoDayNumber(s.endDate) as number,
-          days: workingDays,
         }
       : null;
   };
@@ -347,15 +348,13 @@ export function comparableDays(
   };
   const said = known.map(lastDayCounts);
   const team = said.filter((v) => v === false).length <= said.filter((v) => v === true).length;
-  const read = (s: Dated | null): SprintDays | null =>
-    s && {
-      days: s.days,
-      full:
-        (lastDayCounts(s) ?? team)
-          ? Math.max(1, countWorkingDays(s.first, s.last + 1, calendar))
-          : s.days,
-    };
-  return { sprint: read(dated(sprint)), past: finished.map(read) };
+  const read = (s: Dated | null, least: 0 | 1): SprintDays | null => {
+    if (!s) return null;
+    const days = Math.max(least, countWorkingDays(s.first, s.last, calendar));
+    const withLast = countWorkingDays(s.first, s.last + 1, calendar);
+    return { days, full: (lastDayCounts(s) ?? team) ? Math.max(least, withLast) : days };
+  };
+  return { sprint: read(dated(sprint), 0), past: finished.map((s) => read(s, 1)) };
 }
 
 export interface CeremonyOccurrence {
