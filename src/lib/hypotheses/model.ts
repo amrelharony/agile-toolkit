@@ -162,6 +162,10 @@ export function suggestVerdict(h: Pick<Hypothesis, "target" | "actual">): Verdic
   };
 }
 
+/** A hypothesis as its card heads it: what we believe, or "Untitled hypothesis". */
+export const hypothesisTitle = (h: Pick<Hypothesis, "believe">): string =>
+  h.believe?.trim() || "Untitled hypothesis";
+
 /** A number with its unit: "14%", "40 sign-ups", "3.5". */
 export function formatMetric(value: number, unit?: string): string {
   const rounded = Math.round(value * 100) / 100;

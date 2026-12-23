@@ -387,3 +387,94 @@ describe("suggest_charters", () => {
     expect(out.charters.map((c) => c.using)).not.toContain("other dates, times and time zones");
   });
 });
+
+describe("confirm cards", () => {
+  const detail = (verb: string, p: Record<string, unknown>) => {
+    const action = registry.get(`tool.test_sessions.${verb}`)!;
+    return action.confirmDetail!(action.paramsSchema.parse(p) as never);
+  };
+  /** The session's charter as the page's sentence, cut as a card cuts it. */
+  const SESSION = "Session: “Look at Saved addresses, to learn wheth…”";
+  const running = (over: Partial<TestSession> = {}) =>
+    session({ status: "running", startedAt: new Date().toISOString(), ...over });
+
+  it("start_session names the session by its charter, and its tester", async () => {
+    useWorkspaceStore.setState({
+      testSessions: [
+        session({ tester: "Priya" }),
+        session({ id: "example-session", createdAt: "2026-11-20T07:00:00Z" }),
+      ],
+    });
+    expect(await detail("start_session", { id: "tsess_a" })).toBe(`${SESSION} · Tester: “Priya”`);
+    // Refused: no such session, an example's, one already running, another running.
+    expect(await detail("start_session", { id: "nope" })).toBeNull();
+    expect(await detail("start_session", { id: "example-session" })).toBeNull();
+    useWorkspaceStore.setState({
+      testSessions: [running(), session({ id: "tsess_b", createdAt: "2026-11-20T08:30:00Z" })],
+    });
+    expect(await detail("start_session", { id: "tsess_a" })).toBeNull();
+    expect(await detail("start_session", { id: "tsess_b" })).toBeNull();
+  });
+
+  it("add_note names the session and the note by its kind", async () => {
+    useWorkspaceStore.setState({ testSessions: [running(), session({ id: "tsess_p" })] });
+    expect(
+      await detail("add_note", { id: "tsess_a", kind: "bug", text: "Card form loses the name" })
+    ).toBe(`${SESSION} · Bug: “Card form loses the name”`);
+    expect(
+      await detail("add_note", { id: "tsess_a", kind: "question", text: "Is a PO box allowed?" })
+    ).toBe(`${SESSION} · Question: “Is a PO box allowed?”`);
+    // Refused: a planned session, or none.
+    expect(await detail("add_note", { id: "tsess_p", kind: "note", text: "x" })).toBeNull();
+    expect(await detail("add_note", { id: "nope", kind: "note", text: "x" })).toBeNull();
+  });
+
+  it("end_session names the session and its debrief in the page's words", async () => {
+    useWorkspaceStore.setState({ testSessions: [running(), session({ id: "tsess_p" })] });
+    expect(
+      await detail("end_session", {
+        id: "tsess_a",
+        coverage: "most",
+        split: { testing: 70, bugs: 20, setup: 10 },
+        debrief: "Prices follow the address.",
+      })
+    ).toBe(
+      `${SESSION} · Covered: Most of it · Time: testing 70%, bugs 20%, setup 10% · Learned: “Prices follow the address.”`
+    );
+    expect(await detail("end_session", { id: "tsess_a" })).toBe(SESSION);
+    useWorkspaceStore.setState({ testSessions: [running({ status: "done" })] });
+    expect(await detail("end_session", { id: "tsess_a", coverage: "all" })).toBe(
+      `${SESSION} · Updates the debrief · Covered: All of it`
+    );
+    // Refused: a planned session, or none.
+    useWorkspaceStore.setState({ testSessions: [session()] });
+    expect(await detail("end_session", { id: "tsess_a" })).toBeNull();
+    expect(await detail("end_session", { id: "nope" })).toBeNull();
+  });
+
+  it("send_bugs names the session and the bugs by the titles they will get", async () => {
+    const notes: TestSession["notes"] = [
+      { id: "n1", at: "2026-11-20T09:10:00Z", kind: "bug", text: "The list jumps\nto the top" },
+      { id: "n2", at: "2026-11-20T09:20:00Z", kind: "bug", text: "Prices stay wrong" },
+      { id: "n3", at: "2026-11-20T09:25:00Z", kind: "idea", text: "Try a phone" },
+    ];
+    useWorkspaceStore.setState({
+      testSessions: [
+        session({ status: "done", notes }),
+        session({ id: "example-s", status: "done", notes, createdAt: "2026-11-20T07:00:00Z" }),
+        session({ id: "tsess_none", status: "done", createdAt: "2026-11-20T06:00:00Z" }),
+      ],
+    });
+    expect(await detail("send_bugs", { id: "tsess_a" })).toBe(
+      `${SESSION} · Bugs: “The list jumps”, “Prices stay wrong” · To: Bug Triage`
+    );
+    expect(await detail("send_bugs", { id: "tsess_a", noteIds: ["n2"] })).toBe(
+      `${SESSION} · Bug: “Prices stay wrong” · To: Bug Triage`
+    );
+    // Refused: an example's, no bug notes, none left of those named, no such session.
+    expect(await detail("send_bugs", { id: "example-s" })).toBeNull();
+    expect(await detail("send_bugs", { id: "tsess_none" })).toBeNull();
+    expect(await detail("send_bugs", { id: "tsess_a", noteIds: ["n3"] })).toBeNull();
+    expect(await detail("send_bugs", { id: "nope" })).toBeNull();
+  });
+});

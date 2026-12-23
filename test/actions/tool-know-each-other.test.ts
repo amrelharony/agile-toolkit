@@ -12,7 +12,9 @@
  *      Working Agreement, in the browser and over MCP.
  *   3. add_person, set_prompts and remove_person in the browser (a live game
  *      holds a person: "in_room"; examples refused) and over MCP (rows and
- *      the settings blob through the stores' own readers).
+ *      the settings blob through the stores' own readers); remove_person's
+ *      confirm card names the person and the parts that go, never their words;
+ *      set_prompts' names the list as its tab heads it and quotes the lines.
  *   4. get_fill_link: a read open to visitors that makes the fill-in link
  *      from the page's settings (or the user's synced ones over MCP), with
  *      the parts and name asked for, says why when there's none, writes
@@ -343,6 +345,45 @@ describe("tool.know_each_other.set_prompts", () => {
     ).toEqual({ set: false, reason: "nothing_new" });
   });
 
+  it("names the list and quotes the lines it adds or replaces on the confirm card", async () => {
+    const action = registry.get("tool.know_each_other.set_prompts")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    useKnowSettings.setState({ mapBranches: KNOW_SETTINGS_INITIAL.mapBranches.slice(0, 6) });
+    // The list as its tab heads it; a line the list has, or past its cap, skipped.
+    expect(
+      await detail({
+        part: "map",
+        items: [
+          { label: "What I do for fun", text: "Again" },
+          { label: "Music", text: "What do you listen to?" },
+          { label: "Books", text: "What are you reading?" },
+          { label: "Films", text: "What did you last watch?" },
+        ],
+      })
+    ).toBe("Personal map branches: “Music”, “Books” · 2 branches skipped");
+    expect(
+      await detail({
+        part: "manual",
+        items: [
+          { label: "Focus", text: "When?" },
+          { label: "Energy", text: "What gives you energy?" },
+          { label: "Pace", text: "How fast?" },
+        ],
+      })
+    ).toBe("User manual prompts: “Focus”, “Energy” · 1 prompt skipped");
+    // A replace names what goes.
+    expect(
+      await detail({ part: "facts", items: [{ label: "One", text: "A fact?" }], replace: true })
+    ).toBe("Fact prompts: “One” · In place of: “Surprise us”, “Hidden skill” and 8 more");
+    // set_prompts would refuse: the card falls back to its own reading.
+    expect(
+      await detail({ part: "facts", items: [{ label: "surprise US", text: "Other?" }] })
+    ).toBeNull();
+    useKnowSettings.setState({ mapBranches: KNOW_SETTINGS_INITIAL.mapBranches });
+    expect(await detail({ part: "map", items: [{ label: "More", text: "Another?" }] })).toBeNull();
+  });
+
   it("patches the user's settings blob over MCP through its normaliser", async () => {
     blob.row = { manualPrompts: [], factsAsked: 3, junk: 1 };
     const r = await runMcp("tool.know_each_other.set_prompts", {
@@ -386,6 +427,43 @@ describe("tool.know_each_other.remove_person", () => {
       name: "Maya",
     });
     expect(ws().knowProfiles!.map((p) => p.id)).toEqual([exampleId("know-omar")]);
+  });
+
+  it("names the person on the confirm card and what of theirs goes, never what they wrote", async () => {
+    const action = registry.get("tool.know_each_other.remove_person")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    useWorkspaceStore.setState({
+      knowProfiles: [
+        maya(),
+        maya({ id: "know_sam", name: "Sam", map: undefined, windows: undefined }),
+        maya({
+          id: "know_ana",
+          name: "Ana",
+          manual: undefined,
+          map: undefined,
+          windows: undefined,
+        }),
+        { id: "know_bo", name: "Bo", createdAt: AT, updatedAt: AT },
+        example(),
+      ],
+    });
+    // The parts in the page's removal note's words, where the card said nothing.
+    const card = await detail({ profileId: "know_maya" });
+    expect(card).toBe("Person: “Maya” · Removes their manual, map, game facts and Johari words");
+    expect(card).not.toContain(SENTINEL);
+    expect(await detail({ profileId: "know_sam" })).toBe(
+      "Person: “Sam” · Removes their manual and game facts"
+    );
+    expect(await detail({ profileId: "know_ana" })).toBe(
+      "Person: “Ana” · Removes their game facts"
+    );
+    expect(await detail({ profileId: "know_bo" })).toBe("Person: “Bo” · Nothing filled in yet");
+    // remove_person would refuse: the card falls back to its own reading.
+    expect(await detail({ profileId: exampleId("know-omar") })).toBeNull();
+    expect(await detail({ profileId: "nope" })).toBeNull();
+    registerKnowLive({ kind: "game", profileIds: ["know_maya"] });
+    expect(await detail({ profileId: "know_maya" })).toBeNull();
   });
 
   it("deletes the row over MCP, where no tab can hold a game", async () => {

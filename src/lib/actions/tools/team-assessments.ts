@@ -42,10 +42,10 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
-import { dateWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
+import { countWords, dateWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverDeleteEntity, serverListEntities, serverUpsertEntity } from "../server-store";
-import { loadInstrument } from "@/lib/assessments/catalog";
+import { instrumentMeta, loadInstrument } from "@/lib/assessments/catalog";
 import { addSheet, checkCounts, withheldBelow } from "@/lib/assessments/counts";
 import { defaultRoundName, minNFor, newAssessmentRoundId } from "@/lib/assessments/rounds";
 import { scoreRound } from "@/lib/assessments/score";
@@ -147,6 +147,22 @@ const latestDay = (onServer: boolean) => {
   const today = todayLocalISO();
   return onServer ? addDays(today, 1) : today;
 };
+
+/** A round as the page's pair section names one: "“Outside view”, 2 Nov 2026". */
+const roundWords = (r: AssessmentRound) => {
+  const day = dateWords(r.date);
+  return day ? `${quotedWords(r.name)}, ${day}` : quotedWords(r.name);
+};
+
+/**
+ * A round on a confirm card: under its check's name as the page heads its
+ * results ("Five layers of teamwork: “Round 1”, 2 Nov 2026"), or, for a
+ * coach's own conflict view, as "Your view".
+ */
+const roundField = (r: AssessmentRound, checkName?: string): DetailField =>
+  isConflictView(r)
+    ? ["Your view", roundWords(r)]
+    : [checkName ?? instrumentMeta(r.instrumentId)?.name ?? "Round", roundWords(r)];
 
 /* ── list_state ─────────────────────────────────────────────────────── */
 
@@ -335,7 +351,15 @@ const LogParams = z.object({
   responses: z.number().int().min(1).max(999).describe("How many people answered."),
 });
 
-async function logRound(store: Store, params: z.infer<typeof LogParams>, onServer: boolean) {
+type LogInput = z.infer<typeof LogParams>;
+
+/**
+ * The round log_round saves, or why not: the check and the row as it will
+ * be written (thin statements held back, the name 'Round N' when none is
+ * given). Shared with its confirm line, so the card reads the rules the
+ * write does.
+ */
+async function planLogRound(store: Store, params: LogInput, onServer: boolean) {
   const inst = await loadInstrument(params.instrument);
   if (!inst) {
     return { logged: false as const, reason: "That isn't one of Team Assessments' checks." };
@@ -383,6 +407,13 @@ async function logRound(store: Store, params: z.infer<typeof LogParams>, onServe
     createdAt: now,
     updatedAt: now,
   };
+  return { inst, row };
+}
+
+async function logRound(store: Store, params: LogInput, onServer: boolean) {
+  const plan = await planLogRound(store, params, onServer);
+  if ("reason" in plan) return plan;
+  const { inst, row } = plan;
   await store.put(row);
   const score = scoreRound(inst, row);
   return {
@@ -398,6 +429,30 @@ async function logRound(store: Store, params: z.infer<typeof LogParams>, onServe
   };
 }
 
+/**
+ * log_round's confirm card line: the round under its check's name, as the
+ * page heads its results, with its name and day, then how many people
+ * answered and how many statements it keeps ("Five layers of teamwork:
+ * “Round 2”, 8 Dec 2026 · Responses: 6 · 25 statements"), and its sprint by
+ * name; never a statement's id. It reads log_round's own plan; null, for
+ * the arguments read one by one, when log_round would refuse.
+ */
+async function logRoundDetail(params: LogInput): Promise<string | null> {
+  const plan = await planLogRound(browserStore, params, false);
+  if ("reason" in plan) return null;
+  const { inst, row } = plan;
+  const fields: DetailField[] = [
+    roundField(row, inst.name),
+    ["Responses", String(row.responses)],
+    ["", countWords(Object.keys(row.counts).length, "statement")],
+  ];
+  const sprint = row.sprintId
+    ? (await browserStore.sprints()).find((s) => s.id === row.sprintId)
+    : undefined;
+  if (sprint) fields.push(["Sprint", quotedWords(sprint.name)]);
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.team_assessments.log_round",
   toolId: "tool.team_assessments",
@@ -407,6 +462,7 @@ registry.register({
   description:
     "Save a round of a team check as totals only, as the page's Enter counts does: answers counted on paper, or by a show of hands only on a check that isn't sensitive (sensitive in list_state and get_instrument: Five layers of teamwork, Team dynamics, Team stage, Team journey and the Culture check are counted from paper slips only, so nobody's answer is seen). For the Zombie Scrum check's stakeholders, log zombie-scrum-outside (saved as a stakeholders' round; pair it with set_round). Not for conflict-level: use log_conflict_view. Params: {instrument, name? (≤80; blank: 'Round N'), date?: YYYY-MM-DD (not in the future; default today; pass the user's local date: over MCP the default is the server's (UTC) day, and the day after it is still accepted), sprintId? (an existing sprint), counts: {statementId: [n per scale point]} (get_instrument lists them), responses (people who answered)}. Needs at least the check's minN people (5 on sensitive checks, else 3) and no statement with more answers than people; a statement with fewer than minN answers is held back. Returns {logged: true, roundId, verdict, dimensions: {id, label, score|null, band|null}[]} or {logged: false, reason}.",
   paramsSchema: LogParams,
+  confirmDetail: logRoundDetail,
   handler: (params) => logRound(browserStore, params, false),
   mcpHandler: (params, ctx) => logRound(serverStore(ctx.userId), params, true),
 });
@@ -432,11 +488,14 @@ const ConflictParams = z.object({
     ),
 });
 
-async function logConflictView(
-  store: Store,
-  params: z.infer<typeof ConflictParams>,
-  onServer: boolean
-) {
+type ConflictInput = z.infer<typeof ConflictParams>;
+
+/**
+ * The view log_conflict_view saves, or why not: Levels of conflict and the
+ * row as it will be written, every statement answered on its scale. Shared
+ * with its confirm line, so the card reads the rules the write does.
+ */
+async function planConflictView(params: ConflictInput, onServer: boolean) {
   const inst = await loadInstrument(CONFLICT_CHECK);
   if (!inst) return { logged: false as const, reason: "Levels of conflict couldn't be loaded." };
   const values = inst.scale.points.map((p) => p.value);
@@ -476,8 +535,35 @@ async function logConflictView(
   };
   const problem = teamRoundProblem(row, latestDay(onServer));
   if (problem) return { logged: false as const, reason: problem };
+  return { inst, row };
+}
+
+async function logConflictView(store: Store, params: ConflictInput, onServer: boolean) {
+  const plan = await planConflictView(params, onServer);
+  if ("reason" in plan) return plan;
+  const { inst, row } = plan;
   await store.put(row);
   return { logged: true as const, roundId: row.id, level: viewOf(inst, row).level };
+}
+
+/**
+ * log_conflict_view's confirm card line: the view by its situation and day,
+ * as the page's list names it, the level it reaches by the check's label
+ * ("Level 3: Trying to win"; "No clear level" when none shows) and how many
+ * statements were answered, never a statement's id or an answer. It reads
+ * log_conflict_view's own plan; null, for the arguments read one by one,
+ * when log_conflict_view would refuse.
+ */
+async function logConflictViewDetail(params: ConflictInput): Promise<string | null> {
+  const plan = await planConflictView(params, false);
+  if ("reason" in plan) return null;
+  const { inst, row } = plan;
+  const level = conflictLevel(inst, scoreRound(inst, row));
+  return detailLine([
+    roundField(row),
+    [level ? level.label : "No clear level", ""],
+    ["", countWords(Object.keys(params.answers).length, "statement")],
+  ]);
 }
 
 registry.register({
@@ -489,6 +575,7 @@ registry.register({
   description:
     "Save the user's own view of a conflict with Levels of conflict (conflict-level), answered alone about what they see and hear; it never opens a room and is never sent to another tool. Params: {name (the situation, ≤80; describe it without people's names), date?: YYYY-MM-DD (not in the future; default today; over MCP the server's UTC day and the day after it are accepted), answers: {statementId: 1 'Not seen' | 2 'Now and then' | 3 'Often'} for every statement get_instrument lists}. Returns {logged: true, roundId, level (1-5, the highest level whose signals show; null: none)} or {logged: false, reason}. Afterwards you see only its date and level.",
   paramsSchema: ConflictParams,
+  confirmDetail: logConflictViewDetail,
   handler: (params) => logConflictView(browserStore, params, false),
   mcpHandler: (params, ctx) => logConflictView(serverStore(ctx.userId), params, true),
 });
@@ -630,12 +717,6 @@ async function setRound(store: Store, params: SetRoundInput, onServer: boolean) 
   };
 }
 
-/** A round as the page's pair section names one: "“Outside view”, 2 Nov 2026". */
-const roundWords = (r: AssessmentRound) => {
-  const day = dateWords(r.date);
-  return day ? `${quotedWords(r.name)}, ${day}` : quotedWords(r.name);
-};
-
 /**
  * set_round's confirm card line: the round by its name, then what the call
  * changes in the page's words: the round it pairs with or is unpaired from,
@@ -696,6 +777,18 @@ async function removeRound(store: Store, params: z.infer<typeof RemoveParams>) {
   return { removed: true as const };
 }
 
+/**
+ * remove_round's confirm card line: the round under its check's name with
+ * its name and day ("Five layers of teamwork: “Round 1”, 2 Nov 2026"), or a
+ * coach's own view by its situation ("Your view: …"), never its id. Null,
+ * for the arguments read one by one, when remove_round would refuse.
+ */
+async function removeRoundDetail(params: z.infer<typeof RemoveParams>): Promise<string | null> {
+  const found = await writable(browserStore, params.roundId);
+  if (!("round" in found)) return null;
+  return detailLine([roundField(found.round)]);
+}
+
 registry.register({
   id: "tool.team_assessments.remove_round",
   toolId: "tool.team_assessments",
@@ -705,6 +798,7 @@ registry.register({
   description:
     "Delete a round by id (from list_state). The page offers Undo; an agent's removal is final, so confirm with the user first. Returns {removed: true} or {removed: false, reason: 'not_found' | 'example' (example rounds aren't removed here: Clear example on the page does it)}.",
   paramsSchema: RemoveParams,
+  confirmDetail: removeRoundDetail,
   handler: (params) => removeRound(browserStore, params),
   mcpHandler: (params, ctx) => removeRound(serverStore(ctx.userId), params),
 });

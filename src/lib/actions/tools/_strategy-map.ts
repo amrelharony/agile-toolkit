@@ -34,6 +34,7 @@ import {
   type ProductGoal,
   type Story,
   type StrategyMap,
+  type StrategyMapNode,
 } from "@/lib/stores/workspace-types";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import { withLink } from "@/lib/handoffs/links";
@@ -78,6 +79,9 @@ const ROUTES: Readonly<Record<StrategySendRoute, HandoffRoute>> = {
 };
 
 const isSendRoute = (r: string): r is StrategySendRoute => r in ROUTES;
+
+/** Where a route sends, as the page's "Send to…" menu names it ("Backlog story"). */
+export const sendRouteLabel = (route: StrategySendRoute): string => ROUTES[route].label;
 
 /** Where the maps (and what they were sent to) live: the browser's workspace, or the server. */
 export interface StrategyStore {
@@ -205,15 +209,13 @@ export type SaveResult =
   | { ok: false; reason: "rules" | "too_big"; message: string };
 
 /**
- * Save `next` (the map after the change; `current` before it, undefined
- * for a new one), stamped, if it keeps the rules and still fits its row (a
- * change that doesn't grow a row too big to save is still saved).
+ * `next` (the map after the change; `current` before it, undefined for a
+ * new one) stamped, if it keeps the rules and still fits its row (a change
+ * that doesn't grow a row too big to save is still saved); else why not.
+ * Writes nothing: saveMap writes it, and a confirm card reads the same
+ * check.
  */
-export async function saveMap(
-  store: StrategyStore,
-  next: StrategyMap,
-  current: StrategyMap | undefined
-): Promise<SaveResult> {
+export function checkSave(next: StrategyMap, current: StrategyMap | undefined): SaveResult {
   const problems = strategyMapProblems(next, current);
   if (problems.length > 0) return { ok: false, reason: "rules", message: problems.join(" ") };
   const now = new Date().toISOString();
@@ -225,36 +227,49 @@ export async function saveMap(
   if (!fitsRow(stamped) && (!current || jsonBytes(stamped) > jsonBytes(current))) {
     return { ok: false, reason: "too_big", message: TOO_BIG };
   }
-  await store.put(stamped);
   return { ok: true, map: stamped };
+}
+
+/** Save `next` over `current`, stamped, when checkSave lets it through. */
+export async function saveMap(
+  store: StrategyStore,
+  next: StrategyMap,
+  current: StrategyMap | undefined
+): Promise<SaveResult> {
+  const checked = checkSave(next, current);
+  if (checked.ok) await store.put(checked.map);
+  return checked;
 }
 
 /* ── Sending a node ──────────────────────────────────────────────────── */
 
+export type SendRefusal = {
+  sent: false;
+  reason: "not_found" | "example" | "level" | "already_sent" | "blank" | "too_big";
+  message?: string;
+  targetId?: string;
+};
+
 export type SendOutcome =
   | { sent: true; route: StrategySendRoute; targetId: string; title: string }
-  | {
-      sent: false;
-      reason: "not_found" | "example" | "level" | "already_sent" | "blank" | "too_big";
-      message?: string;
-      targetId?: string;
-    };
+  | SendRefusal;
+
+/** What sendNode sends: the map, the node and what the route makes of it; or why not. */
+export type SendPlan =
+  | { map: StrategyMap; node: StrategyMapNode; src: HandoffSource }
+  | SendRefusal;
 
 /**
- * Send the node `nodeId` of the map `mapId` on `route`, as the page does:
- * only from a level that takes the route, never an example, once while
- * the target exists (a target that is gone can be sent again), with the
- * link written on the node; a map whose row can't hold the link is refused
- * (too_big) before the target is made, and so is a send the target refuses
- * (too_big with the route's message: a full Hypothesis Tracker says
- * TRACKER_FULL, as the page does). `want` names the map's tool: an impact map's
- * verb never sends a tree's node, and the other way round.
+ * Whether sendNode would send the node `nodeId` of the map `mapId` on
+ * `route`, and what it would send: every refusal sendNode makes before it
+ * makes the target (see sendNode). Writes nothing, so a confirm card reads
+ * the same rules.
  */
-export async function sendNode(
+export async function planSendNode(
   store: StrategyStore,
   p: { mapId: string; nodeId: string; route: StrategySendRoute },
   want: (m: StrategyMap) => boolean
-): Promise<SendOutcome> {
+): Promise<SendPlan> {
   const map = (await store.maps()).find((m) => m.id === p.mapId && want(m));
   const node = map?.nodes.find((n) => n.id === p.nodeId);
   if (!map || !node) return { sent: false, reason: "not_found" };
@@ -279,6 +294,27 @@ export async function sendNode(
   // would leave every later tracker write refused by the database.
   const refused = await store.problem(p.route, src);
   if (refused) return { sent: false, reason: "too_big", message: refused };
+  return { map, node, src };
+}
+
+/**
+ * Send the node `nodeId` of the map `mapId` on `route`, as the page does:
+ * only from a level that takes the route, never an example, once while
+ * the target exists (a target that is gone can be sent again), with the
+ * link written on the node; a map whose row can't hold the link is refused
+ * (too_big) before the target is made, and so is a send the target refuses
+ * (too_big with the route's message: a full Hypothesis Tracker says
+ * TRACKER_FULL, as the page does). `want` names the map's tool: an impact map's
+ * verb never sends a tree's node, and the other way round.
+ */
+export async function sendNode(
+  store: StrategyStore,
+  p: { mapId: string; nodeId: string; route: StrategySendRoute },
+  want: (m: StrategyMap) => boolean
+): Promise<SendOutcome> {
+  const plan = await planSendNode(store, p, want);
+  if (!("src" in plan)) return plan;
+  const { map, node, src } = plan;
   const targetId = await store.send(p.route, src);
   const link: HandoffLink = { route: p.route, targetId, at: new Date().toISOString() };
   const next: StrategyMap = {

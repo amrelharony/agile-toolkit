@@ -32,7 +32,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
-import { detailLine, quotedWords } from "../confirm-words";
+import { countWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -43,7 +43,9 @@ import {
   BUG_SEVERITIES,
   INTERRUPT_ITEM_KIND,
   TOOL_TEXT_MAX,
+  type BugPriority,
   type BugReport,
+  type BugSeverity,
   type HandoffLink,
   type InterruptItem,
   type Sprint,
@@ -65,6 +67,9 @@ import {
   CELL_ADVICE,
   CLOSE_REASON_LABEL,
   FIX_BY_DAYS,
+  PRIORITY_LABEL,
+  ROUTE_BUTTON,
+  SEVERITY_LABEL,
   ageDays,
   bugCounts,
   bugLinks,
@@ -76,6 +81,7 @@ import {
   gridCounts,
   keptLink,
   mismatched,
+  needsTriage,
   newBug,
   oldestFirst,
   oneLine,
@@ -313,12 +319,25 @@ const TriageParams = z.object({
   checks: ChecksParam.optional(),
 });
 
+/** The bug triage places, or why not: none with that id, or a closed one. */
+function planTriage(
+  bugs: readonly BugReport[],
+  id: string
+): { bug: BugReport } | { reason: "not_found" | "closed" } {
+  const bug = bugs.find((b) => b.id === id);
+  if (!bug) return { reason: "not_found" };
+  if (bug.status === "closed") return { reason: "closed" };
+  return { bug };
+}
+
 async function triage(store: BugStore, p: z.infer<typeof TriageParams>): Promise<Out> {
-  const bug = (await store.bugs()).find((b) => b.id === p.id);
-  if (!bug) return { triaged: false, reason: "not_found" };
-  if (bug.status === "closed") {
-    return { triaged: false, reason: "closed", message: "Reopen it first (reopen)." };
+  const plan = planTriage(await store.bugs(), p.id);
+  if (!("bug" in plan)) {
+    return plan.reason === "closed"
+      ? { triaged: false, reason: "closed", message: "Reopen it first (reopen)." }
+      : { triaged: false, reason: plan.reason };
   }
+  const bug = plan.bug;
   const next = triageBug(bug, p, nowIso());
   await store.put(next);
   return {
@@ -332,6 +351,33 @@ async function triage(store: BugStore, p: z.infer<typeof TriageParams>): Promise
   };
 }
 
+/** A grid cell as the page names it: "Critical × Now". */
+const cellWords = (severity: BugSeverity, priority: BugPriority) =>
+  `${SEVERITY_LABEL[severity]} × ${PRIORITY_LABEL[priority]}`;
+
+/**
+ * triage's confirm card line: the bug by its title and the cell it goes to
+ * as the page's toast says it ("Place at: Critical × Now", "Move to" for one
+ * already on the grid), then how many quick checks it answers, or that it
+ * clears them. Never the bug's id. Null, for the arguments read one by one,
+ * when triage would refuse: no such bug, or a closed one.
+ */
+function triageConfirmDetail(p: z.infer<typeof TriageParams>): string | null {
+  const plan = planTriage(readBugs(ws().bugReports), p.id);
+  if (!("bug" in plan)) return null;
+  const { bug } = plan;
+  const fields: DetailField[] = [
+    ["Bug", quotedWords(bug.title)],
+    [needsTriage(bug) ? "Place at" : "Move to", cellWords(p.severity, p.priority)],
+  ];
+  if (p.checks) {
+    const answered = Object.values(p.checks).filter((v) => v !== undefined).length;
+    if (answered > 0) fields.push(["Quick checks", countWords(answered, "answer")]);
+    else if (bug.checks) fields.push(["Clears the quick checks", ""]);
+  }
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.bug_triage.triage",
   toolId: "tool.bug_triage",
@@ -341,6 +387,7 @@ registry.register({
   description:
     "Place a bug on the triage grid, as the page's Save does: its severity (critical | major | minor | cosmetic: how bad), priority (now | next | later | someday: how soon) and the quick checks, and mark it triaged. A closed bug is refused ('closed'). Params: id, severity, priority, checks? {dataLoss?, security?, workaround?, blocksRelease?, reach?: one | some | many | all}. Returns {triaged: true, id, severity, priority, advice (the cell's), check (the two don't sit well together: say so), route ('interrupt' for now, 'backlog-story' for next or later, null for some day: then suggest close)} or {triaged: false, reason: 'not_found' | 'closed'}.",
   paramsSchema: TriageParams,
+  confirmDetail: triageConfirmDetail,
   handler: async (p) => triage(browserStore, p),
   mcpHandler: async (p, ctx) => triage(serverStore(ctx.userId), p),
 });
@@ -396,13 +443,34 @@ const SendParams = z.object({
     ),
 });
 
-async function send(store: BugStore, p: z.infer<typeof SendParams>): Promise<Out> {
-  const bug = (await store.bugs()).find((b) => b.id === p.id);
-  if (!bug) return { sent: false, reason: "not_found" };
-  if (isExampleId(bug.id)) return { sent: false, reason: "example" };
-  if (bug.status === "closed") return { sent: false, reason: "closed" };
-  const kept = keptLink(bug, p.route, await store.slices());
-  if (kept) return { sent: false, reason: "already_sent", targetId: kept.targetId };
+type SendInput = z.infer<typeof SendParams>;
+
+/**
+ * The bug send sends on, or why not, before it makes anything: no such bug,
+ * an example, a closed one, or one already sent by that route to an item
+ * still there. (No sprint running is the interrupt route's own refusal.)
+ */
+function planSend(
+  bugs: readonly BugReport[],
+  p: SendInput,
+  slices: BugLinkSlices
+):
+  | { bug: BugReport }
+  | { reason: "not_found" | "example" | "closed" }
+  | { reason: "already_sent"; targetId: string } {
+  const bug = bugs.find((b) => b.id === p.id);
+  if (!bug) return { reason: "not_found" };
+  if (isExampleId(bug.id)) return { reason: "example" };
+  if (bug.status === "closed") return { reason: "closed" };
+  const kept = keptLink(bug, p.route, slices);
+  if (kept) return { reason: "already_sent", targetId: kept.targetId };
+  return { bug };
+}
+
+async function send(store: BugStore, p: SendInput): Promise<Out> {
+  const plan = planSend(await store.bugs(), p, await store.slices());
+  if (!("bug" in plan)) return { sent: false, ...plan };
+  const bug = plan.bug;
   const made = await store.send(p.route, bug);
   if (!made) {
     return {
@@ -416,6 +484,22 @@ async function send(store: BugStore, p: z.infer<typeof SendParams>): Promise<Out
   return { sent: true, route: p.route, targetId: made.targetId, href: made.href };
 }
 
+/**
+ * send's confirm card line: the bug by its title, then the send button the
+ * bug's panel shows for the route ("Log as an interrupt", "Add to the
+ * backlog"). Never the bug's id. Null, for the arguments read one by one,
+ * when send would refuse (its plan, and for an interrupt no sprint running).
+ */
+async function sendConfirmDetail(p: SendInput): Promise<string | null> {
+  const plan = planSend(readBugs(ws().bugReports), p, await browserStore.slices());
+  if (!("bug" in plan)) return null;
+  if (p.route === "interrupt" && interruptRoute.problem?.(bugSource(plan.bug))) return null;
+  return detailLine([
+    ["Bug", quotedWords(plan.bug.title)],
+    ["", ROUTE_BUTTON[p.route]],
+  ]);
+}
+
 registry.register({
   id: "tool.bug_triage.send",
   toolId: "tool.bug_triage",
@@ -425,6 +509,7 @@ registry.register({
   description:
     "Send a bug on, as the page does for its cell: fix now logs it as an interrupt in the running sprint (route interrupt; a critical bug counts as an emergency), next or later adds it to the backlog as a story tagged bug with its steps and what happened as notes (route backlog-story). The new item links back to the bug, and the bug records where it went (sentTo); its work done there shows in list_state as workDone. Example and closed bugs are never sent. Params: id, route. Returns {sent: true, route, targetId, href} or {sent: false, reason: 'not_found' | 'example' | 'closed' | 'already_sent' | 'no_sprint', targetId?, message?}.",
   paramsSchema: SendParams,
+  confirmDetail: sendConfirmDetail,
   handler: async (p) => send(browserStore, p),
   mcpHandler: async (p, ctx) => send(serverStore(ctx.userId), p),
 });
@@ -496,13 +581,42 @@ registry.register({
 
 /* ── tool.bug_triage.reopen ──────────────────────────────────────────── */
 
+/** The closed bug reopen opens, or why not: none with that id, or one still open. */
+function planReopen(
+  bugs: readonly BugReport[],
+  id: string
+): { bug: BugReport } | { reason: "not_found" | "open" } {
+  const bug = bugs.find((b) => b.id === id);
+  if (!bug) return { reason: "not_found" };
+  if (bug.status !== "closed") return { reason: "open" };
+  return { bug };
+}
+
 async function reopen(store: BugStore, p: { id: string }): Promise<Out> {
-  const bug = (await store.bugs()).find((b) => b.id === p.id);
-  if (!bug) return { reopened: false, reason: "not_found" };
-  if (bug.status !== "closed") return { reopened: false, reason: "open" };
+  const plan = planReopen(await store.bugs(), p.id);
+  if (!("bug" in plan)) return { reopened: false, reason: plan.reason };
+  const bug = plan.bug;
   const next = reopenBug(bug, nowIso());
   await store.put(next);
   return { reopened: true, id: next.id, status: next.status };
+}
+
+/**
+ * reopen's confirm card line: the bug by its title and where it goes back,
+ * as the page's toast says it: on the grid in its cell, or in the triage
+ * queue. Never the bug's id. Null, for the arguments read one by one, when
+ * reopen would refuse: no such bug, or one still open.
+ */
+function reopenConfirmDetail(p: { id: string }): string | null {
+  const plan = planReopen(readBugs(ws().bugReports), p.id);
+  if (!("bug" in plan)) return null;
+  const back = reopenBug(plan.bug, nowIso());
+  return detailLine([
+    ["Bug", quotedWords(plan.bug.title)],
+    back.status === "triaged" && back.severity && back.priority
+      ? ["Back on the grid", cellWords(back.severity, back.priority)]
+      : ["Back in the triage queue", ""],
+  ]);
 }
 
 registry.register({
@@ -514,6 +628,7 @@ registry.register({
   description:
     "Open a closed bug again: back on the grid in its cell when it was triaged, otherwise in the triage queue. Its close reason goes. Params: id. Returns {reopened: true, id, status} or {reopened: false, reason: 'not_found' | 'open'}.",
   paramsSchema: z.object({ id: BugId }),
+  confirmDetail: reopenConfirmDetail,
   handler: async (p) => reopen(browserStore, p),
   mcpHandler: async (p, ctx) => reopen(serverStore(ctx.userId), p),
 });

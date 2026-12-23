@@ -39,6 +39,15 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import {
+  countWords,
+  dateWords,
+  detailLine,
+  quotedList,
+  quotedWords,
+  shownList,
+  type DetailField,
+} from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -57,6 +66,7 @@ import { CHARTER_FORMAT, charterOf, charterGapLines } from "@/lib/community/char
 import { nextSessionDays } from "@/lib/community/cadence";
 import { communityHealth } from "@/lib/community/health";
 import {
+  FORMAT_LABELS,
   buildSession,
   fitsRow,
   newPartId,
@@ -334,18 +344,54 @@ const SetVotesParams = z.object({
     .max(TOOL_LIST_MAX.communityTopics),
 });
 
-async function setVotes(store: Store, params: z.infer<typeof SetVotesParams>) {
-  const found = await writable(store, params.communityId);
-  if (!("community" in found)) return { set: false as const, reason: found.reason };
-  const now = nowIso();
-  const result = withVotes(found.community, params.votes, now);
-  if ("unknown" in result) return { set: false as const, reason: "unknown_topic" as const };
+type SetVotesInput = z.infer<typeof SetVotesParams>;
+
+/**
+ * The community with set_votes' counts, as it was and after, and how many
+ * changed, or why not. Shared with its confirm line, so the card reads the
+ * rules the write does.
+ */
+function planVotes(
+  found: Awaited<ReturnType<typeof writable>>,
+  votes: SetVotesInput["votes"]
+):
+  | { before: PracticeCommunity; community: PracticeCommunity; updated: number }
+  | { reason: "not_found" | "example" | "unknown_topic" | "too_large" } {
+  if (!("community" in found)) return { reason: found.reason };
+  const result = withVotes(found.community, votes, nowIso());
+  if ("unknown" in result) return { reason: "unknown_topic" };
   // A count with more digits grows the row: it must still fit one synced row.
-  if (result.updated > 0 && !fitsRow(result.community)) {
-    return { set: false as const, reason: "too_large" as const };
-  }
-  if (result.updated > 0) await store.putCommunity(result.community);
-  return { set: true as const, updated: result.updated };
+  if (result.updated > 0 && !fitsRow(result.community)) return { reason: "too_large" };
+  return { before: found.community, community: result.community, updated: result.updated };
+}
+
+async function setVotes(store: Store, params: SetVotesInput) {
+  const plan = planVotes(await writable(store, params.communityId), params.votes);
+  if ("reason" in plan) return { set: false as const, reason: plan.reason };
+  if (plan.updated > 0) await store.putCommunity(plan.community);
+  return { set: true as const, updated: plan.updated };
+}
+
+/**
+ * set_votes' confirm card line: the community by its name, then the first
+ * topics voted on, each by its title with the count it gets ("“Trunk-based
+ * development” (5 votes)"), never a topic's id. It reads set_votes' own
+ * plan; null, for the arguments read one by one, when set_votes would
+ * refuse.
+ */
+async function setVotesDetail(params: SetVotesInput): Promise<string | null> {
+  const plan = planVotes(await writable(browserCommunityStore, params.communityId), params.votes);
+  if ("reason" in plan) return null;
+  const topics = new Map((plan.community.topics ?? []).map((t) => [t.id, t]));
+  const ids = Array.from(new Set(params.votes.map((v) => v.topicId)));
+  const lines = ids.flatMap((id) => {
+    const t = topics.get(id);
+    return t ? [`${quotedWords(t.title)} (${countWords(t.votes, "vote")})`] : [];
+  });
+  return detailLine([
+    ["Community", quotedWords(plan.before.name)],
+    ["Votes", shownList(lines)],
+  ]);
 }
 
 // ──────── tool.community_of_practice.set_votes ────────
@@ -355,6 +401,7 @@ registry.register({
   name: "set_votes",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: setVotesDetail,
   description:
     "Set topics' vote counts in a community (0–999 each), as counted in the room or a poll. Returns {set: true, updated (how many changed)}, or {set: false, reason: 'not_found' | 'example' | 'unknown_topic' | 'too_large' (the community is too big to save these counts); nothing is changed then}.",
   paramsSchema: SetVotesParams,
@@ -384,16 +431,30 @@ const LogSessionParams = z.object({
   notes: z.string().trim().max(TOOL_TEXT_MAX.text).optional(),
 });
 
-async function logSession(store: Store, params: z.infer<typeof LogSessionParams>) {
-  const found = await writable(store, params.communityId);
-  if (!("community" in found)) return { logged: false as const, reason: found.reason };
+type LogSessionInput = z.infer<typeof LogSessionParams>;
+
+/**
+ * The session log_session saves, the community with its covered topics
+ * marked done (and how many), or why not. Shared with its confirm line, so
+ * the card reads the rules the write does.
+ */
+function planSession(
+  found: Awaited<ReturnType<typeof writable>>,
+  params: LogSessionInput
+):
+  | {
+      before: PracticeCommunity;
+      session: ReturnType<typeof buildSession>;
+      community: PracticeCommunity;
+      done: number;
+    }
+  | { reason: "not_found" | "example" | "unknown_topic" | "future" | "invalid" | "too_large" } {
+  if (!("community" in found)) return { reason: found.reason };
   const c = found.community;
   const known = new Set((c.topics ?? []).map((t) => t.id));
-  if ((params.topicIds ?? []).some((id) => !known.has(id))) {
-    return { logged: false as const, reason: "unknown_topic" as const };
-  }
+  if ((params.topicIds ?? []).some((id) => !known.has(id))) return { reason: "unknown_topic" };
   // The page's rule: a session is logged once it has met.
-  if (params.date > latestDay()) return { logged: false as const, reason: "future" as const };
+  if (params.date > latestDay()) return { reason: "future" };
   const checked = validateSession(
     {
       date: params.date,
@@ -407,15 +468,46 @@ async function logSession(store: Store, params: z.infer<typeof LogSessionParams>
     },
     latestDay()
   );
-  if (!checked.ok) return { logged: false as const, reason: "invalid" as const };
+  if (!checked.ok) return { reason: "invalid" };
   const now = nowIso();
   const session = buildSession(checked.values, c.id, newSessionId(), now);
   const { community, done } = withSessionLogged(c, session, now);
-  if (done > 0 && !fitsRow(community))
-    return { logged: false as const, reason: "too_large" as const };
+  if (done > 0 && !fitsRow(community)) return { reason: "too_large" };
+  return { before: c, session, community, done };
+}
+
+async function logSession(store: Store, params: LogSessionInput) {
+  const plan = planSession(await writable(store, params.communityId), params);
+  if ("reason" in plan) return { logged: false as const, reason: plan.reason };
+  const { session, community, done } = plan;
   await store.putSession(session);
   if (done > 0) await store.putCommunity(community);
   return { logged: true as const, sessionId: session.id, topicsDone: done };
+}
+
+/**
+ * log_session's confirm card line: the community by its name, the session
+ * by its title, its format as the page labels it and its day ("“Testing
+ * tools” (Lean Coffee), 2 Dec 2026"), and the topics it covers by their
+ * titles, never their ids; then the host and how many came. It reads
+ * log_session's own plan; null, for the arguments read one by one, when
+ * log_session would refuse.
+ */
+async function logSessionDetail(params: LogSessionInput): Promise<string | null> {
+  const plan = planSession(await writable(browserCommunityStore, params.communityId), params);
+  if ("reason" in plan) return null;
+  const { session } = plan;
+  const titles = new Map((plan.before.topics ?? []).map((t) => [t.id, t.title]));
+  const covered = Array.from(new Set(params.topicIds ?? [])).map((id) => titles.get(id) ?? "");
+  const day = dateWords(session.date) ?? session.date;
+  const fields: DetailField[] = [
+    ["Community", quotedWords(plan.before.name)],
+    ["Session", `${quotedWords(session.title)} (${FORMAT_LABELS[session.format]}), ${day}`],
+  ];
+  if (covered.length > 0) fields.push(["Topics", quotedList(covered)]);
+  if (session.host) fields.push(["Host", session.host]);
+  if (session.attendees !== undefined) fields.push(["People", String(session.attendees)]);
+  return detailLine(fields);
 }
 
 // ──────── tool.community_of_practice.log_session ────────
@@ -428,6 +520,7 @@ registry.register({
   description:
     "Log a session a community held, with the topics it covered (each open one is marked done in it), the host, how many came and notes. Takeaways are added on the page. Returns {logged: true, sessionId, topicsDone}, or {logged: false, reason: 'not_found' | 'example' | 'unknown_topic' | 'future' (a session is logged once it has met) | 'invalid' (a day that doesn't exist) | 'too_large'}.",
   paramsSchema: LogSessionParams,
+  confirmDetail: logSessionDetail,
   handler: (params) => logSession(browserCommunityStore, params),
   mcpHandler: (params, ctx) => logSession(serverCommunityStore(ctx.userId), params),
 });

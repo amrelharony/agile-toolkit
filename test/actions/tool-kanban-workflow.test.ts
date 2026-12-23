@@ -223,6 +223,87 @@ describe("update_workflow and get_workflow", () => {
   });
 });
 
+describe("update_workflow's confirm card", () => {
+  const detail = (params: Record<string, unknown>) => {
+    const a = registry.get("tool.kanban.update_workflow")!;
+    return a.confirmDetail!(a.paramsSchema.parse(params) as never);
+  };
+
+  it("names each section it changes in the page's words, never a key", async () => {
+    expect(
+      await detail({
+        board: "flow",
+        workItem: "A support request",
+        policies: [
+          { stage: "review", exit: "Checked by someone else" },
+          { stage: "in_progress", enter: "Someone owns it" },
+          { stage: "done", enter: "Shipped" },
+        ],
+      })
+    ).toBe(
+      "It describes: Flow board · What one work item is: “A support request” · Policies per stage: Review, In progress"
+    );
+    expect(await detail({ sle: { days: 10, pct: 85 } })).toBe(
+      "Service level expectation: 85% within 10 days"
+    );
+    expect(await detail({ targetSplit: { feature: 60, defect: 20, debt: 10, risk: 10 } })).toBe(
+      "Target mix: Feature 60%, Defect 20%, Debt 10%, Risk 10%"
+    );
+    expect(
+      await detail({
+        pullPolicy: "Oldest first",
+        classPolicies: [{ class: "expedite", policy: "Drop everything" }],
+        meanings: { debt: "Clean-up", risk: null },
+      })
+    ).toBe(
+      "Pull policy: “Oldest first” · Classes of service: Expedite · What it means here: Debt · 1 more"
+    );
+    expect(
+      await detail({
+        statik: { inside: "Too much at once", demand: "" },
+        cadences: [
+          { name: "Replenishment", cadence: "weekly" },
+          { name: "Delivery planning", cadence: "fortnightly" },
+          { name: "Risk review", cadence: "monthly" },
+        ],
+      })
+    ).toBe(
+      "STATIK notes: Inside the team · Clears STATIK notes: Kinds of requests · Kanban cadences: “Replenishment”, “Delivery planning” and 1 more"
+    );
+  });
+
+  it("says what a null clears", async () => {
+    expect(await detail({ cadences: null })).toBe("Clears the cadences");
+    expect(await detail({ targetSplit: null })).toBe("Clears the target mix");
+    expect(
+      await detail({ targetSplit: { feature: null, defect: null, debt: null, risk: null } })
+    ).toBe("Clears the target mix");
+    expect(await detail({ sle: null, pullPolicy: null, board: null })).toBe(
+      "Clears the board it describes · Clears the pull policy · Clears the service level expectation"
+    );
+    expect(await detail({ policies: [], startPoint: "" })).toBe(
+      "Clears when work starts · Clears the policies per stage"
+    );
+  });
+
+  it("falls back to the arguments when update_workflow would refuse", async () => {
+    expect(
+      await detail({ targetSplit: { feature: 60, defect: 20, debt: 10, risk: 5 } })
+    ).toBeNull();
+    expect(
+      await detail({ board: "flow", policies: [{ stage: "In progress", exit: "Tests pass" }] })
+    ).toBeNull();
+    await run("tool.kanban.update_workflow", { board: "flow" });
+    expect(await detail({ policies: [{ stage: "todo", enter: "Planned" }] })).toBeNull();
+    // The Sprint board names its stages in its own words.
+    expect(await detail({ board: "sprint", policies: [{ stage: "todo", enter: "Planned" }] })).toBe(
+      "It describes: Sprint board · Policies per stage: To do"
+    );
+    // The card reads; it writes nothing.
+    expect(def()?.board).toBe("flow");
+  });
+});
+
 describe("versions", () => {
   it("refuses a version before there is a definition", async () => {
     expect(await run("tool.kanban.save_workflow_version", {})).toMatchObject({

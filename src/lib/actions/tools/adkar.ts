@@ -41,6 +41,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { dateWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverGetEntity,
@@ -56,16 +57,28 @@ import {
   LEAN_CHANGE_DECISIONS,
   LEAN_CHANGE_STAGES,
   type AdkarDoc,
+  type AdkarGroup,
   type AdkarInitiative,
+  type AdkarKotterStep,
   type AdkarScore,
+  type LeanChangeExperiment,
   type TeamMember,
 } from "@/lib/stores/workspace-types";
 import { findRosterMember, nameKey } from "@/lib/team/names";
 import { todayLocalISO } from "@/lib/utils/formatters";
 import { jsonBytes } from "@/lib/utils/json-bytes";
-import { kotterDayError, kotterStatusOf, kotterSummary, withKotterStep } from "@/lib/adkar/kotter";
+import {
+  KOTTER_LABEL,
+  KOTTER_STATUS_LABEL,
+  kotterDayError,
+  kotterStatusOf,
+  kotterSummary,
+  withKotterStep,
+} from "@/lib/adkar/kotter";
 import {
   LEAN_CAPS,
+  LEAN_DECISION_LABEL,
+  LEAN_STAGE_LABEL,
   isOverdue,
   leanAddProblem,
   leanAddText,
@@ -74,6 +87,7 @@ import {
   withLeanItem,
 } from "@/lib/adkar/lean-change";
 import {
+  CURVE_LABEL,
   CURVE_TOO_OLD,
   curveDayError,
   latestReading,
@@ -210,13 +224,38 @@ async function update(
   const out = fn(doc, today, await store.roster(), legacy);
   if (out.doc) {
     const next = { ...out.doc, id: ADKAR_DOC_ID };
-    const size = jsonBytes(next);
-    if (size > ENTITY_ROW_MAX_BYTES && size > jsonBytes(doc)) {
+    if (growsTooBig(doc, next)) {
       return { [flag]: false, reason: "too_big", message: ADKAR_TOO_BIG };
     }
     await store.putDoc(next);
   }
   return out.result;
+}
+
+/** Whether `next` grows the document past ENTITY_ROW_MAX_BYTES, which update refuses. */
+function growsTooBig(doc: AdkarDoc, next: AdkarDoc): boolean {
+  const size = jsonBytes({ ...next, id: ADKAR_DOC_ID });
+  return size > ENTITY_ROW_MAX_BYTES && size > jsonBytes(doc);
+}
+
+/**
+ * A lens verb's plan for update: the doc it writes with what its confirm
+ * card names (`ok`), or only the refusal it answers.
+ */
+type LensPlan<T> =
+  | { result: Result; doc?: undefined; ok?: undefined }
+  | { result: Result; doc: AdkarDoc; ok: T };
+
+/**
+ * A lens verb's plan over the doc the page shows, for its confirm line:
+ * what the card names, or null when the verb would refuse (its plan
+ * writes nothing, or update would refuse the write as too big).
+ */
+async function browserLens<T>(plan: (doc: AdkarDoc, today: string) => LensPlan<T>) {
+  const today = todayLocalISO();
+  const { doc } = await load(browserStore, today);
+  const out = plan(doc, today);
+  return out.doc && !growsTooBig(doc, out.doc) ? (out.ok ?? null) : null;
 }
 
 const find = (doc: AdkarDoc, id: string) => doc.initiatives.find((i) => i.id === id);
@@ -666,27 +705,63 @@ const KotterParams = z.object({
   on: IsoDay.optional().describe("The day it was checked; defaults to today, never in the future."),
 });
 
-async function setKotterStep(store: AdkarStore, p: z.infer<typeof KotterParams>, onServer = false) {
-  return update(store, "set", (doc, today) => {
-    const i = find(doc, p.initiativeId);
-    if (!i) return { result: { set: false, reason: "not_found" } };
-    const on = p.on ?? today;
-    const error = kotterDayError(on, latestDay(today, onServer));
-    if (error) {
-      return {
-        result: {
-          set: false,
-          reason: cleanDay(on) ? "future_date" : "invalid_date",
-          message: error,
-        },
-      };
-    }
-    const next = withKotterStep(i, p.step, { status: p.status, note: p.note, on });
+type KotterInput = z.infer<typeof KotterParams>;
+
+/** set_kotter_step's write, or its refusal; the card names the initiative and the step as set. */
+function planKotter(
+  doc: AdkarDoc,
+  today: string,
+  p: KotterInput,
+  onServer: boolean
+): LensPlan<{ initiative: AdkarInitiative; step: AdkarKotterStep | undefined }> {
+  const i = find(doc, p.initiativeId);
+  if (!i) return { result: { set: false, reason: "not_found" } };
+  const on = p.on ?? today;
+  const error = kotterDayError(on, latestDay(today, onServer));
+  if (error) {
     return {
-      doc: withInitiative(doc, i.id, () => next),
-      result: { set: true, kotter: kotterSummary(next.kotter) },
+      result: {
+        set: false,
+        reason: cleanDay(on) ? "future_date" : "invalid_date",
+        message: error,
+      },
     };
-  });
+  }
+  const next = withKotterStep(i, p.step, { status: p.status, note: p.note, on });
+  return {
+    doc: withInitiative(doc, i.id, () => next),
+    result: { set: true, kotter: kotterSummary(next.kotter) },
+    ok: { initiative: i, step: next.kotter?.[p.step] },
+  };
+}
+
+async function setKotterStep(store: AdkarStore, p: KotterInput, onServer = false) {
+  return update(store, "set", (doc, today) => planKotter(doc, today, p, onServer));
+}
+
+/**
+ * set_kotter_step's confirm card line, in the Kotter check's words: the
+ * initiative by its name, the step as the check words it ("People see why
+ * it can't wait") and its status (Not yet, Partly, Done), then the note
+ * sent ("Clears the note" for null or "") and the day given. It reads
+ * set_kotter_step's own plan; null, for the arguments read one by one,
+ * when set_kotter_step would refuse.
+ */
+async function setKotterStepDetail(p: KotterInput): Promise<string | null> {
+  const ok = await browserLens((doc, today) => planKotter(doc, today, p, false));
+  if (!ok) return null;
+  const fields: DetailField[] = [
+    ["Initiative", quotedWords(ok.initiative.name)],
+    ["Step", KOTTER_LABEL[p.step]],
+    ["Status", KOTTER_STATUS_LABEL[p.status]],
+  ];
+  if (p.note !== undefined) {
+    const note = quotedWords(ok.step?.note ?? "");
+    fields.push(note ? ["Note", note] : ["Clears the note", ""]);
+  }
+  const day = p.on ? dateWords(p.on) : null;
+  if (day) fields.push(["Checked on", day]);
+  return detailLine(fields);
 }
 
 registry.register({
@@ -695,6 +770,9 @@ registry.register({
   name: "set_kotter_step",
   category: "write",
   requiresConfirmation: false,
+  // The verb read from the name would say "the kotter step": Kotter is a name.
+  confirmLabel: "Set this Kotter step",
+  confirmDetail: setKotterStepDetail,
   description:
     "Check an initiative against one of Kotter's 8 steps for leading a change (the page's Kotter check): not-yet, partly or done, with an optional note. Returns {set: false, reason: 'not_found' | 'invalid_date' | 'future_date' | 'too_big', message?} or {set: true, kotter: {done, partly, firstGap}}.",
   paramsSchema: KotterParams,
@@ -782,32 +860,75 @@ const ExperimentParams = z.object({
     .describe("The day to look back on it (any real day); null clears it."),
 });
 
-async function moveExperiment(store: AdkarStore, p: z.infer<typeof ExperimentParams>) {
-  return update(store, "moved", (doc, today) => {
-    const i = find(doc, p.initiativeId);
-    if (!i) return { result: { moved: false, reason: "not_found" } };
-    if (!leanOf(i).experiments.some((e) => e.id === p.experimentId)) {
-      return { result: { moved: false, reason: "unknown_experiment" } };
-    }
-    if (p.reviewOn && !cleanDay(p.reviewOn)) {
-      return { result: { moved: false, reason: "invalid_date", message: "Pick a real day." } };
-    }
-    const next = withExperiment(
-      i,
-      p.experimentId,
-      {
-        stage: p.stage,
-        ...(p.learned !== undefined ? { learned: p.learned } : {}),
-        ...(p.decision !== undefined ? { decision: p.decision } : {}),
-        ...(p.reviewOn !== undefined ? { reviewOn: p.reviewOn } : {}),
-      },
-      today
+type ExperimentInput = z.infer<typeof ExperimentParams>;
+
+/** move_experiment's write, or its refusal; the card names the experiment as it was and as moved. */
+function planExperiment(
+  doc: AdkarDoc,
+  today: string,
+  p: ExperimentInput
+): LensPlan<{ before: LeanChangeExperiment; after: LeanChangeExperiment | undefined }> {
+  const i = find(doc, p.initiativeId);
+  if (!i) return { result: { moved: false, reason: "not_found" } };
+  const before = leanOf(i).experiments.find((e) => e.id === p.experimentId);
+  if (!before) return { result: { moved: false, reason: "unknown_experiment" } };
+  if (p.reviewOn && !cleanDay(p.reviewOn)) {
+    return { result: { moved: false, reason: "invalid_date", message: "Pick a real day." } };
+  }
+  const next = withExperiment(
+    i,
+    p.experimentId,
+    {
+      stage: p.stage,
+      ...(p.learned !== undefined ? { learned: p.learned } : {}),
+      ...(p.decision !== undefined ? { decision: p.decision } : {}),
+      ...(p.reviewOn !== undefined ? { reviewOn: p.reviewOn } : {}),
+    },
+    today
+  );
+  return {
+    doc: withInitiative(doc, i.id, () => next),
+    result: { moved: true, stage: p.stage },
+    ok: { before, after: leanOf(next).experiments.find((e) => e.id === p.experimentId) },
+  };
+}
+
+async function moveExperiment(store: AdkarStore, p: ExperimentInput) {
+  return update(store, "moved", (doc, today) => planExperiment(doc, today, p));
+}
+
+/**
+ * move_experiment's confirm card line, in the Lean Change tab's words: the
+ * experiment by its words, the stage as its toggle labels it ("Trying
+ * it", not "introduce"), then what else was sent: What we learned, the
+ * Decision and the Look back on day, or that it clears one. It reads
+ * move_experiment's own plan; null, for the arguments read one by one,
+ * when move_experiment would refuse.
+ */
+async function moveExperimentDetail(p: ExperimentInput): Promise<string | null> {
+  const ok = await browserLens((doc, today) => planExperiment(doc, today, p));
+  if (!ok) return null;
+  const { before, after } = ok;
+  const fields: DetailField[] = [
+    ["Experiment", quotedWords(before.text)],
+    ["Stage", LEAN_STAGE_LABEL[p.stage]],
+  ];
+  if (p.learned !== undefined) {
+    const learned = quotedWords(after?.learned ?? "");
+    fields.push(learned ? ["What we learned", learned] : ["Clears what we learned", ""]);
+  }
+  if (p.decision !== undefined) {
+    fields.push(
+      after?.decision
+        ? ["Decision", LEAN_DECISION_LABEL[after.decision]]
+        : ["Clears the decision", ""]
     );
-    return {
-      doc: withInitiative(doc, i.id, () => next),
-      result: { moved: true, stage: p.stage },
-    };
-  });
+  }
+  if (p.reviewOn !== undefined) {
+    const day = after?.reviewOn ? dateWords(after.reviewOn) : null;
+    fields.push(day ? ["Look back on", day] : ["Clears the look-back day", ""]);
+  }
+  return detailLine(fields);
 }
 
 registry.register({
@@ -816,6 +937,7 @@ registry.register({
   name: "move_experiment",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: moveExperimentDetail,
   description:
     "Move a Lean Change experiment to a stage, and note what was learned, the decision and the day to look back on it. Its first move past prepare dates when it started. Returns {moved: false, reason: 'not_found' | 'unknown_experiment' | 'invalid_date' | 'too_big', message?} or {moved: true, stage}.",
   paramsSchema: ExperimentParams,
@@ -836,32 +958,64 @@ const CurveParams = z.object({
   on: IsoDay.optional().describe("The day; defaults to today, never in the future."),
 });
 
-async function setCurve(store: AdkarStore, p: z.infer<typeof CurveParams>, onServer = false) {
-  return update(store, "set", (doc, today) => {
-    const i = find(doc, p.initiativeId);
-    if (!i) return { result: { set: false, reason: "not_found" } };
-    const group = (i.groups ?? []).find((g) => g.id === p.groupId);
-    if (!group) return { result: { set: false, reason: "unknown_group" } };
-    const on = p.on ?? today;
-    const error = curveDayError(on, latestDay(today, onServer));
-    if (error) {
-      return {
-        result: {
-          set: false,
-          reason: cleanDay(on) ? "future_date" : "invalid_date",
-          message: error,
-        },
-      };
-    }
-    const id = `curve_${crypto.randomUUID().slice(0, 12)}`;
-    const reading = { id, stage: p.stage, on: on.slice(0, 10), source: "typed" as const };
-    // Older than every kept reading: it would drop off at once, so nothing is written.
-    if (!readingKept(group, reading)) {
-      return { result: { set: false, reason: "too_old", message: CURVE_TOO_OLD } };
-    }
-    const next = withGroup(i, group.id, (g) => withReading(g, reading));
-    return { doc: withInitiative(doc, i.id, () => next), result: { set: true, id } };
-  });
+type CurveInput = z.infer<typeof CurveParams>;
+
+/** set_curve's write, or its refusal; the card names the initiative, the group and the day. */
+function planCurve(
+  doc: AdkarDoc,
+  today: string,
+  p: CurveInput,
+  onServer: boolean
+): LensPlan<{ initiative: AdkarInitiative; group: AdkarGroup; on: string }> {
+  const i = find(doc, p.initiativeId);
+  if (!i) return { result: { set: false, reason: "not_found" } };
+  const group = (i.groups ?? []).find((g) => g.id === p.groupId);
+  if (!group) return { result: { set: false, reason: "unknown_group" } };
+  const on = p.on ?? today;
+  const error = curveDayError(on, latestDay(today, onServer));
+  if (error) {
+    return {
+      result: {
+        set: false,
+        reason: cleanDay(on) ? "future_date" : "invalid_date",
+        message: error,
+      },
+    };
+  }
+  const id = `curve_${crypto.randomUUID().slice(0, 12)}`;
+  const reading = { id, stage: p.stage, on: on.slice(0, 10), source: "typed" as const };
+  // Older than every kept reading: it would drop off at once, so nothing is written.
+  if (!readingKept(group, reading)) {
+    return { result: { set: false, reason: "too_old", message: CURVE_TOO_OLD } };
+  }
+  const next = withGroup(i, group.id, (g) => withReading(g, reading));
+  return {
+    doc: withInitiative(doc, i.id, () => next),
+    result: { set: true, id },
+    ok: { initiative: i, group, on: reading.on },
+  };
+}
+
+async function setCurve(store: AdkarStore, p: CurveInput, onServer = false) {
+  return update(store, "set", (doc, today) => planCurve(doc, today, p, onServer));
+}
+
+/**
+ * set_curve's confirm card line: the initiative by its name, the group by
+ * its name, and the stage as the change curve labels it ("Pushing back",
+ * not "resisting"), with the day when one is given. It reads set_curve's
+ * own plan; null, for the arguments read one by one, when set_curve would
+ * refuse.
+ */
+async function setCurveDetail(p: CurveInput): Promise<string | null> {
+  const ok = await browserLens((doc, today) => planCurve(doc, today, p, false));
+  if (!ok) return null;
+  const day = p.on ? dateWords(ok.on) : null;
+  return detailLine([
+    ["Initiative", quotedWords(ok.initiative.name)],
+    ["Group", quotedWords(ok.group.name)],
+    ["Stage", day ? `${CURVE_LABEL[p.stage]} on ${day}` : CURVE_LABEL[p.stage]],
+  ]);
 }
 
 registry.register({
@@ -870,6 +1024,7 @@ registry.register({
   name: "set_curve",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: setCurveDetail,
   description:
     "Record where a group affected by an initiative is on the change curve (the page's Where are they now?). A group keeps its latest 24 readings; the oldest goes, and a reading dated before all 24 kept ones is refused (too_old), as on the page. Readings collected from phones are the page's own (Ask the group). Returns {set: false, reason: 'not_found' | 'unknown_group' | 'invalid_date' | 'future_date' | 'too_old' | 'too_big', message?} or {set: true, id}.",
   paramsSchema: CurveParams,

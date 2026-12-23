@@ -60,12 +60,15 @@ import {
 } from "@/lib/stores/workspace-types";
 import { circuitBreaker, cycles, placeBet } from "@/lib/product-canvas/bets";
 import {
+  BET_STATUS_LABEL,
   CYCLE_MAX,
   NOTE_MAX,
   IDEA_STATUS_LABEL,
   REQUESTER_MAX,
+  VERDICT_LABEL,
   WEEKS_MAX,
   cycleEnd,
+  cycleName,
   likelyDuplicates,
 } from "@/lib/product-canvas/fields";
 import { ideasOf, inboxCounts, mergeIdeas, rootOf, unmergeIdea } from "@/lib/product-canvas/intake";
@@ -446,6 +449,20 @@ async function createCanvas(store: Store, p: z.infer<typeof CreateParams>) {
   };
 }
 
+/**
+ * create_canvas's confirm card line: the format by the name the page gives
+ * it ("PR/FAQ", never the stored "pr-faq"), the canvas's name, and whether
+ * it starts from the Product Goal. It never refuses.
+ */
+function createCanvasDetail(p: z.infer<typeof CreateParams>): string {
+  const fields: DetailField[] = [
+    ["Format", PRODUCT_FORMATS[p.format]?.name ?? p.format],
+    ["Title", quotedWords(p.title)],
+  ];
+  if (p.fromGoal) fields.push(["Starts from the Product Goal", ""]);
+  return detailLine(fields);
+}
+
 // ──────── tool.product_canvas.create_canvas ────────
 registry.register({
   id: "tool.product_canvas.create_canvas",
@@ -456,6 +473,7 @@ registry.register({
   description:
     "Start a product canvas in a format, by name. With fromGoal it starts from the Product Goal, the vision and the backlog's common theme (no AI): empty boxes get those words, or a starter line with [brackets] to fill in, and every drafted line on a fact-or-guess box is marked a guess. Returns {created: true, id, format, lines, fromGoal}.",
   paramsSchema: CreateParams,
+  confirmDetail: createCanvasDetail,
   handler: (params) => createCanvas(browserStore, params),
   mcpHandler: (params, ctx) => createCanvas(serverStore(ctx.userId), params),
 });
@@ -504,16 +522,18 @@ const browserCanvas = (id: string) =>
   readCanvas((ws().productCanvases ?? []).find((c) => c.id === id));
 
 /**
- * add_items' confirm card line: the box by its label in the canvas's format
- * and its first lines quoted ("Box: What they hope for · Lines: “One-click
- * export”, “Saved filters”"), never the box's id. Null, for the arguments
- * read one by one, when the add would be refused (the model's withItems).
+ * add_items' confirm card line: the canvas by its name, the box by its label
+ * in the canvas's format and its first lines quoted ("Canvas: “Tapline” ·
+ * Box: What they hope for · Lines: “One-click export”, “Saved filters”"),
+ * never the box's id. Null, for the arguments read one by one, when the add
+ * would be refused (the model's withItems).
  */
 function addItemsConfirmDetail(p: z.infer<typeof AddItemsParams>): string | null {
   const c = browserCanvas(p.canvasId);
   const def = c ? sectionDef(formatOf(c), p.section) : null;
   if (!c || !def || !withItems(c, p.section, p.items, nowIso()).ok) return null;
   return detailLine([
+    ["Canvas", quotedWords(c.title)],
     ["Box", def.label],
     [p.items.length === 1 ? "Line" : "Lines", quotedList(p.items.map((i) => i.text))],
   ]);
@@ -905,10 +925,14 @@ const DecisionParams = z.object({
     .describe("Why, in the team's words; null or empty clears it, left out it stays."),
 });
 
+/** set_decision's note as the model takes it: left out it stays, empty clears it. */
+const decisionNote = (p: z.infer<typeof DecisionParams>) =>
+  p.note === undefined ? undefined : p.note || null;
+
 async function setDecision(store: Store, p: z.infer<typeof DecisionParams>) {
   const c = readCanvas(await store.get(p.canvasId));
   if (!c) return { decided: false as const, reason: "not_found" as const };
-  const w = withDecision(c, p.verdict, p.note === undefined ? undefined : p.note || null, nowIso());
+  const w = withDecision(c, p.verdict, decisionNote(p), nowIso());
   if (!w.ok) return { decided: false as const, ...refused(w) };
   await store.put(w.canvas);
   return {
@@ -916,6 +940,26 @@ async function setDecision(store: Store, p: z.infer<typeof DecisionParams>) {
     verdict: p.verdict,
     decidedAt: w.canvas.decision?.decidedAt ?? null,
   };
+}
+
+/**
+ * set_decision's confirm card line: the business case by its name, the
+ * verdict as the page's buttons say it ("No go", never "no-go") and its
+ * Why quoted, or "Clears the why" for an empty one. Null, for the arguments
+ * read one by one, when the model's withDecision would refuse it (no such
+ * canvas, not a business case, a note too long, a row too big).
+ */
+function setDecisionDetail(p: z.infer<typeof DecisionParams>): string | null {
+  const c = browserCanvas(p.canvasId);
+  if (!c || !withDecision(c, p.verdict, decisionNote(p), nowIso()).ok) return null;
+  const fields: DetailField[] = [
+    ["Business case", quotedWords(c.title)],
+    ["Verdict", VERDICT_LABEL[p.verdict]],
+  ];
+  const note = decisionNote(p);
+  if (note === null) fields.push(["Clears the why", ""]);
+  else if (note) fields.push(["Why", quotedWords(note)]);
+  return detailLine(fields);
 }
 
 // ──────── tool.product_canvas.set_decision ────────
@@ -928,6 +972,7 @@ registry.register({
   description:
     "Record the verdict on a lean business case: go, no-go, change (change it and come back) or pending, with a note. The day it was decided is stamped when the verdict changes. A record in the Decision Log is made on the page. Returns {decided: true, verdict, decidedAt}, or {decided: false, reason: 'not_found' | 'wrong_format' | 'too_long' | 'too_big', message}.",
   paramsSchema: DecisionParams,
+  confirmDetail: setDecisionDetail,
   handler: (params) => setDecision(browserStore, params),
   mcpHandler: (params, ctx) => setDecision(serverStore(ctx.userId), params),
 });
@@ -962,11 +1007,13 @@ const BetParams = z.object({
     .describe("The cycle's weeks: taken from a known cycle, 6 for a new one unless given."),
 });
 
-async function setBet(store: Store, p: z.infer<typeof BetParams>) {
-  const rows = readCanvases(await store.list());
-  const pitch = rows.find((c) => c.id === p.canvasId) ?? readCanvas(await store.get(p.canvasId));
-  if (!pitch) return { placed: false as const, reason: "not_found" as const };
-  const w = placeBet(
+/** place_bet's write on a pitch beside the canvases it is read with (the model's placeBet). */
+const planBet = (
+  pitch: ProductCanvas,
+  rows: readonly ProductCanvas[],
+  p: z.infer<typeof BetParams>
+) =>
+  placeBet(
     pitch,
     sameWorld(pitch, rows),
     {
@@ -977,6 +1024,12 @@ async function setBet(store: Store, p: z.infer<typeof BetParams>) {
     },
     nowIso()
   );
+
+async function setBet(store: Store, p: z.infer<typeof BetParams>) {
+  const rows = readCanvases(await store.list());
+  const pitch = rows.find((c) => c.id === p.canvasId) ?? readCanvas(await store.get(p.canvasId));
+  if (!pitch) return { placed: false as const, reason: "not_found" as const };
+  const w = planBet(pitch, rows, p);
   if (!w.ok) return { placed: false as const, ...refused(w) };
   await store.put(w.canvas);
   const bet = w.canvas.bet;
@@ -990,6 +1043,36 @@ async function setBet(store: Store, p: z.infer<typeof BetParams>) {
   };
 }
 
+/**
+ * place_bet's confirm card line: the pitch by its name, where it goes as the
+ * betting table says it ("On the table", never "table") and, for a pitch on
+ * a cycle, the cycle with its dates as the bet controls show them ("Cycle:
+ * Cycle 4, 4 Jan 2027 to 14 Feb 2027"), read from the bet the write would
+ * store (a known cycle's dates taken). Null, for the arguments read one by
+ * one, when the model's placeBet would refuse it.
+ */
+function placeBetDetail(p: z.infer<typeof BetParams>): string | null {
+  const rows = readCanvases(ws().productCanvases);
+  const pitch = rows.find((c) => c.id === p.canvasId);
+  const w = pitch ? planBet(pitch, rows, p) : null;
+  if (!pitch || !w?.ok) return null;
+  const fields: DetailField[] = [
+    ["Pitch", quotedWords(pitch.title)],
+    ["Status", BET_STATUS_LABEL[p.status]],
+  ];
+  const bet = w.canvas.bet;
+  if (bet?.cycle !== undefined) {
+    const end = cycleEnd(bet.start, bet.weeks);
+    const from = bet.start ? dateWords(bet.start) : null;
+    const to = end ? dateWords(end) : null;
+    fields.push([
+      "Cycle",
+      from && to ? `${cycleName(bet.cycle)}, ${from} to ${to}` : cycleName(bet.cycle),
+    ]);
+  }
+  return detailLine(fields);
+}
+
 // ──────── tool.product_canvas.place_bet ────────
 registry.register({
   id: "tool.product_canvas.place_bet",
@@ -1000,6 +1083,7 @@ registry.register({
   description:
     "Place a Shape Up pitch on the betting table: on the table, bet on a cycle, not this time (passed), shipped or cut. A bet needs a cycle: a known cycle's start and weeks are taken when left out, and dates that disagree with it are refused (every bet in a cycle shares its dates); a new cycle needs its start day. Once a cycle ends, a pitch still bet on it is out of time: ship what's done, cut it, or put it back on the table to reshape it. Bets don't roll over. Returns {placed: true, status, cycle, start, weeks, end}, or {placed: false, reason: 'not_found' | 'wrong_format' | 'bad_bet' | 'too_big', message}.",
   paramsSchema: BetParams,
+  confirmDetail: placeBetDetail,
   handler: (params) => setBet(browserStore, params),
   mcpHandler: (params, ctx) => setBet(serverStore(ctx.userId), params),
 });

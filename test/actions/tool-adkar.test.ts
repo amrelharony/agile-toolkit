@@ -35,6 +35,8 @@ vi.mock("@/lib/actions/server-store", async (importOriginal) => {
 });
 
 import { registry } from "@/lib/actions/registry";
+import { dateWords } from "@/lib/actions/confirm-words";
+import { confirmWords } from "@/lib/agent/execute-tool";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { ADKAR_DOC_ID, ADKAR_KIND, ADKAR_LEGACY_KEY, ADKAR_MOVED_KEY } from "@/lib/adkar/model";
 import { todayLocalISO } from "@/lib/utils/formatters";
@@ -534,6 +536,84 @@ describe("tool.adkar — Kotter, Lean Change and the change curve", () => {
       "resisting",
       "low",
     ]);
+  });
+
+  it("names the change and what it sets on the confirm cards, in the lenses' own labels", async () => {
+    const { id, groupId } = await seedOne();
+    const e = await run<{ id: string }>("add_lean_item", {
+      initiativeId: id,
+      kind: "experiment",
+      text: "Flags on billing",
+    });
+    const detail = (verb: string, p: Record<string, unknown>) => {
+      const action = registry.get(`tool.adkar.${verb}`)!;
+      return action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    };
+    // Kotter: a name, so the card's question says it with its capital.
+    const kotter = registry.get("tool.adkar.set_kotter_step")!;
+    expect(kotter.confirmLabel).toBe("Set this Kotter step");
+    expect(confirmWords(kotter, {}).question).toBe("Set this Kotter step?");
+    // Kotter: the step as the check words it, and its status.
+    expect(
+      await detail("set_kotter_step", { initiativeId: id, step: "urgency", status: "done" })
+    ).toBe("Initiative: “Pairing” · Step: People see why it can't wait · Status: Done");
+    expect(
+      await detail("set_kotter_step", {
+        initiativeId: id,
+        step: "wins",
+        status: "not-yet",
+        note: null,
+      })
+    ).toBe("Initiative: “Pairing” · Step: Early wins are shown · Status: Not yet · 1 more");
+    // The change curve: the group by its name, the stage by its label.
+    expect(await detail("set_curve", { initiativeId: id, groupId, stage: "resisting" })).toBe(
+      "Initiative: “Pairing” · Group: “Support” · Stage: Pushing back"
+    );
+    expect(
+      await detail("set_curve", { initiativeId: id, groupId, stage: "owning", on: ago(3) })
+    ).toBe(
+      `Initiative: “Pairing” · Group: “Support” · Stage: Making it ours on ${dateWords(ago(3))}`
+    );
+    // Lean Change: the experiment by its words, the stage as its toggle says it.
+    expect(
+      await detail("move_experiment", { initiativeId: id, experimentId: e.id, stage: "introduce" })
+    ).toBe("Experiment: “Flags on billing” · Stage: Trying it");
+    expect(
+      await detail("move_experiment", {
+        initiativeId: id,
+        experimentId: e.id,
+        stage: "done",
+        learned: "Rollbacks got faster",
+        decision: "keep",
+        reviewOn: null,
+      })
+    ).toBe(
+      "Experiment: “Flags on billing” · Stage: Done · What we learned: “Rollbacks got faster” · 2 more"
+    );
+    expect(
+      await detail("move_experiment", {
+        initiativeId: id,
+        experimentId: e.id,
+        stage: "review",
+        decision: null,
+      })
+    ).toBe("Experiment: “Flags on billing” · Stage: Looking back · Clears the decision");
+    // Each would refuse: the card falls back to its own reading.
+    const refused: [string, Record<string, unknown>][] = [
+      ["set_kotter_step", { initiativeId: "nope", step: "urgency", status: "done" }],
+      [
+        "set_kotter_step",
+        { initiativeId: id, step: "urgency", status: "done", on: addDays(TODAY, 1) },
+      ],
+      ["set_curve", { initiativeId: id, groupId: "nope", stage: "low" }],
+      ["set_curve", { initiativeId: id, groupId, stage: "low", on: addDays(TODAY, 2) }],
+      ["move_experiment", { initiativeId: id, experimentId: "nope", stage: "review" }],
+      [
+        "move_experiment",
+        { initiativeId: id, experimentId: e.id, stage: "review", reviewOn: "2026-02-30" },
+      ],
+    ];
+    for (const [verb, p] of refused) expect(await detail(verb, p), verb).toBeNull();
   });
 
   it("refuses a reading older than all 24 kept ones, writing nothing", async () => {

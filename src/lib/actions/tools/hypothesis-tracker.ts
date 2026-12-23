@@ -45,6 +45,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import { dateWords, detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import type {
@@ -79,7 +80,9 @@ import {
   isValueCheck,
   keyResultRef,
   measuredByOf,
+  measuredByText,
   readMeasure,
+  readingText,
   shippedCandidates,
   trackerFits,
   validateValueCheck,
@@ -101,6 +104,7 @@ import {
   HYPOTHESIS_UNIT_MAX,
   applyHypothesisValues,
   hypothesisDraftFrom,
+  hypothesisTitle,
   hypothesisVerdict,
   isDay,
   isResolved,
@@ -695,12 +699,30 @@ const AddValueCheckSchema = z.object({
   successMetric: Text.optional(),
 });
 
-async function addValueCheck(store: TrackerStore, p: z.infer<typeof AddValueCheckSchema>) {
+/** A measure as a card says it: a metric or key result by name and kind, words quoted. */
+function measureWords(m: HypothesisMeasuredBy, sources: ValueCheckSources): string {
+  return m.kind === "words" ? quotedWords(m.note ?? "") : (measuredByText(m, sources) ?? "");
+}
+
+/** A hypothesis as a confirm card names it, by its title. */
+const hypothesisField = (h: Hypothesis): DetailField => [
+  "Hypothesis",
+  quotedWords(hypothesisTitle(h)),
+];
+
+/**
+ * What add_value_check writes: the tracker with the new check first, the
+ * check, and what its measure is read against; or why not: shipped work
+ * already checked, work that isn't a candidate, an epic with no day, a form
+ * the page would refuse, or a tracker with no room. Shared with its confirm
+ * line.
+ */
+async function planValueCheck(store: TrackerStore, p: z.infer<typeof AddValueCheckSchema>) {
   const today = todayLocalISO();
   const [doc, work, sources] = await Promise.all([store.get(), store.work(), store.sources()]);
   const hypotheses = doc?.hypotheses ?? [];
   if (hypotheses.some((h) => h.shipped?.kind === p.kind && h.shipped.id === p.id)) {
-    return { added: false, reason: "already_checked" };
+    return { reason: "already_checked" };
   }
   const candidate = shippedCandidates(
     { stories: work.stories, roadmaps: work.roadmaps, hypotheses },
@@ -708,7 +730,6 @@ async function addValueCheck(store: TrackerStore, p: z.infer<typeof AddValueChec
   ).find((c) => c.kind === p.kind && c.id === p.id);
   if (!candidate) {
     return {
-      added: false,
       reason: "not_found",
       message:
         "Not a story done or an epic finished in the last 90 days: see list_value_candidates.",
@@ -716,7 +737,6 @@ async function addValueCheck(store: TrackerStore, p: z.infer<typeof AddValueChec
   }
   if (!candidate.doneAt && !p.doneAt) {
     return {
-      added: false,
       reason: "needs_day",
       message:
         "None of this epic's stories says when it was done: give doneAt, agreed with the user.",
@@ -747,13 +767,39 @@ async function addValueCheck(store: TrackerStore, p: z.infer<typeof AddValueChec
         v ?? "",
       ])
     );
-    return { added: false, reason: "invalid", errors };
+    return { reason: "invalid", errors };
   }
   const h = applyValueCheck({ id: nanoid(8) }, checked.values);
   const next = withHypothesis(doc, h);
-  if (!trackerFits(next)) return { added: false, reason: "too_large", message: TRACKER_FULL };
+  if (!trackerFits(next)) return { reason: "too_large", message: TRACKER_FULL };
+  return { next, h, sources };
+}
+
+async function addValueCheck(store: TrackerStore, p: z.infer<typeof AddValueCheckSchema>) {
+  const plan = await planValueCheck(store, p);
+  if ("reason" in plan) return { added: false, ...plan };
+  const { next, h } = plan;
   await store.put(next);
   return { added: true, id: h.id, checkOn: h.checkOn, shipped: h.shipped };
+}
+
+/**
+ * add_value_check's confirm card line: the shipped story or epic by its
+ * title, the day the check reads it, and how it is measured, as the card's
+ * "Measured by" says it. Never an id. Null, for the arguments read one by
+ * one, when add_value_check would refuse.
+ */
+async function addValueCheckDetail(p: z.infer<typeof AddValueCheckSchema>): Promise<string | null> {
+  const plan = await planValueCheck(browserStore, p);
+  if ("reason" in plan) return null;
+  const { h, sources } = plan;
+  const fields: DetailField[] = [
+    [p.kind === "epic" ? "Epic" : "Story", quotedWords(h.shipped?.title ?? "")],
+  ];
+  const checkOn = h.checkOn ? dateWords(h.checkOn) : null;
+  if (checkOn) fields.push(["Check on", checkOn]);
+  if (h.measuredBy) fields.push(["Measured by", measureWords(h.measuredBy, sources)]);
+  return detailLine(fields);
 }
 
 registry.register({
@@ -765,6 +811,7 @@ registry.register({
   description:
     "Check the value of shipped work, as the page's 'Check its value' form does: a running hypothesis that follows a story or epic from list_value_candidates, first in the list. Params: kind, id, doneAt? (the ship day; needed when the candidate has none), lookAfterDays? (7, 14, 30, 60 or 90; default 30; checkOn = doneAt + these days, never before the ship day), measuredBy {kind: metric (metricId) | key-result (okrId, keyResultId) | words (note ≤200)}, target? (needed for a metric or a key result: {direction, value, unit?, baseline?}), and the four lines believe, willDo, toLearn, successMetric (each optional, pre-filled from the title as on the page). Returns {added: true, id, checkOn, shipped} or {added: false, reason: 'already_checked' | 'not_found' | 'needs_day' (with a message) | 'invalid' (with errors: {param: message}) | 'too_large' (the tracker's one synced row has no room: the user deletes old value checks or hypotheses first; with a message)}.",
   paramsSchema: AddValueCheckSchema,
+  confirmDetail: addValueCheckDetail,
   handler: async (params) => addValueCheck(browserStore, params),
   mcpHandler: async (params, ctx) => addValueCheck(serverStore(ctx.userId), params),
 });
@@ -776,24 +823,49 @@ const SetMeasuredBySchema = z.object({
   measuredBy: MeasuredBySchema.nullable().describe("null clears it."),
 });
 
-async function setMeasuredBy(store: TrackerStore, p: z.infer<typeof SetMeasuredBySchema>) {
+/**
+ * The hypothesis set_measured_by changes and its measure (null clears it),
+ * or why not: no such hypothesis, or a metric or key result that isn't
+ * there. Shared with its confirm line.
+ */
+async function planMeasuredBy(store: TrackerStore, p: z.infer<typeof SetMeasuredBySchema>) {
   const [doc, sources] = await Promise.all([store.get(), store.sources()]);
   const h = doc?.hypotheses.find((x) => x.id === p.hypothesisId);
-  if (!doc || !h) return { updated: false, reason: "not_found" };
+  if (!doc || !h) return { reason: "not_found" };
   let measuredBy: HypothesisMeasuredBy | null = null;
   if (p.measuredBy) {
     const r = measuredByOf(measureDraftOf(p.measuredBy), sources);
     if (!r.ok) {
-      return {
-        updated: false,
-        reason: "invalid",
-        errors: { [VALUE_PARAM_OF[r.field] ?? r.field]: r.error },
-      };
+      return { reason: "invalid", errors: { [VALUE_PARAM_OF[r.field] ?? r.field]: r.error } };
     }
     measuredBy = r.measuredBy;
   }
+  return { doc, h, measuredBy, sources };
+}
+
+async function setMeasuredBy(store: TrackerStore, p: z.infer<typeof SetMeasuredBySchema>) {
+  const plan = await planMeasuredBy(store, p);
+  if ("reason" in plan) return { updated: false, ...plan };
+  const { doc, h, measuredBy } = plan;
   await store.put(withHypothesis(doc, withMeasuredBy(h, measuredBy)));
   return { updated: true, id: h.id, measuredBy };
+}
+
+/**
+ * set_measured_by's confirm card line: the hypothesis by its title and the
+ * measure as the card's "Measured by" says it ("Sign-ups (a product
+ * metric)", or the words, quoted), or "Clears the measure" for null. Never
+ * an id. Null, for the arguments read one by one, when the verb would
+ * refuse.
+ */
+async function measuredByDetail(p: z.infer<typeof SetMeasuredBySchema>): Promise<string | null> {
+  const plan = await planMeasuredBy(browserStore, p);
+  if ("reason" in plan) return null;
+  const { h, measuredBy, sources } = plan;
+  return detailLine([
+    hypothesisField(h),
+    measuredBy ? ["Measured by", measureWords(measuredBy, sources)] : ["Clears the measure", ""],
+  ]);
 }
 
 registry.register({
@@ -805,6 +877,7 @@ registry.register({
   description:
     "Say how a hypothesis is measured, as the card's 'Measured by' does (any hypothesis, not only a value check): measuredBy {kind: metric (metricId of a product metric) | key-result (okrId and keyResultId) | words (note ≤200)}, or null to clear it. The metric or key result must exist. Returns {updated: true, id, measuredBy | null} or {updated: false, reason: 'not_found' | 'invalid' (with errors)}.",
   paramsSchema: SetMeasuredBySchema,
+  confirmDetail: measuredByDetail,
   handler: async (params) => setMeasuredBy(browserStore, params),
   mcpHandler: async (params, ctx) => setMeasuredBy(serverStore(ctx.userId), params),
 });
@@ -852,16 +925,29 @@ registry.register({
 
 /* ── use_ab_result ───────────────────────────────────────────────────── */
 
-async function applyAbResult(store: TrackerStore, p: z.infer<typeof HypothesisIdSchema>) {
+/**
+ * What use_ab_result writes: the hypothesis, its A/B test, the update and
+ * the tracker with it; or why not: no such hypothesis, no test linked, no
+ * result, one used already, no room in what we learned or in the tracker.
+ * Shared with its confirm line.
+ */
+async function planAbResult(store: TrackerStore, p: z.infer<typeof HypothesisIdSchema>) {
   const [doc, tests] = await Promise.all([store.get(), store.tests()]);
   const h = doc?.hypotheses.find((x) => x.id === p.hypothesisId);
-  if (!doc || !h) return { updated: false, reason: "not_found" };
+  if (!doc || !h) return { reason: "not_found" };
   const test = testForHypothesis(tests, h.id);
-  if (!test) return { updated: false, reason: "no_test", message: AB_RESULT_REASON.no_test };
+  if (!test) return { reason: "no_test", message: AB_RESULT_REASON.no_test };
   const r = abResultUpdate(h, test);
-  if (!r.ok) return { updated: false, reason: r.reason, message: AB_RESULT_REASON[r.reason] };
+  if (!r.ok) return { reason: r.reason, message: AB_RESULT_REASON[r.reason] };
   const next = withHypothesis(doc, r.next);
-  if (!trackerFits(next)) return { updated: false, reason: "too_large", message: TRACKER_FULL };
+  if (!trackerFits(next)) return { reason: "too_large", message: TRACKER_FULL };
+  return { h, test, r, next };
+}
+
+async function applyAbResult(store: TrackerStore, p: z.infer<typeof HypothesisIdSchema>) {
+  const plan = await planAbResult(store, p);
+  if ("reason" in plan) return { updated: false, ...plan };
+  const { test, r, next } = plan;
   await store.put(next);
   return {
     updated: true,
@@ -873,6 +959,26 @@ async function applyAbResult(store: TrackerStore, p: z.infer<typeof HypothesisId
   };
 }
 
+/**
+ * use_ab_result's confirm card line: the hypothesis by its title, the A/B
+ * test by its name, and the measured result it sets, in the target's unit,
+ * when it sets one. Never an id. Null, for the arguments read one by one,
+ * when use_ab_result would refuse.
+ */
+async function abResultDetail(p: z.infer<typeof HypothesisIdSchema>): Promise<string | null> {
+  const plan = await planAbResult(browserStore, p);
+  if ("reason" in plan) return null;
+  const { h, test, r } = plan;
+  const fields: DetailField[] = [
+    hypothesisField(h),
+    ["A/B test", quotedWords(test.name.trim() || "Untitled")],
+  ];
+  if (r.actualSet && r.next.actual !== undefined) {
+    fields.push(["Measured result", readingText(r.next.actual, h.target?.unit)]);
+  }
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.hypothesis_tracker.use_ab_result",
   toolId: "tool.hypothesis_tracker",
@@ -882,6 +988,7 @@ registry.register({
   description:
     "Use a hypothesis's A/B test result, as the card's 'Use the A/B result' does: the test linked to it in the A/B Calculator (hypothesisId; the most recently updated one) adds its result sentence to what we learned, on its own line and once; below the plan's sample a version the line starts 'Too early to call: <smaller> of <planned> per variant. So far:', so an early look is never written as a result. It sets the measured result (B's rate in %) only when the target's unit is '%', the test has its planned sample a version and the result is significant at the plan's confidence. It never sets the status: apply suggestedVerdict with set_status once the user agrees. Returns {updated: true, testId, sentence, actualSet, actual?, suggestedVerdict | null} or {updated: false, reason: 'not_found' | 'no_test' | 'no_result' (no counts yet) | 'already_used' | 'too_long' (what we learned has no room) | 'too_large' (the tracker's one synced row has no room), message?}.",
   paramsSchema: HypothesisIdSchema,
+  confirmDetail: abResultDetail,
   handler: async (params) => applyAbResult(browserStore, params),
   mcpHandler: async (params, ctx) => applyAbResult(serverStore(ctx.userId), params),
 });

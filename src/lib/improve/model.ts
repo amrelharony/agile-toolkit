@@ -80,6 +80,11 @@ export const OBSTACLE_STATUS_LABEL: Record<KataObstacleStatus, string> = {
   cleared: "Cleared",
 };
 
+/** A step as the page heads it: "Countermeasure 2" on an A3, "Experiment 2" on a Kata. */
+export function stepLabel(method: ImprovementMethod, index: number): string {
+  return `${method === "kata" ? "Experiment" : "Countermeasure"} ${index + 1}`;
+}
+
 /** Where an A3's countermeasure can be sent, in menu order (one of them, once). */
 export const STEP_ROUTES = ["retro-action", "backlog-story"] as const;
 export type StepRoute = (typeof STEP_ROUTES)[number];

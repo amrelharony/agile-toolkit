@@ -275,3 +275,69 @@ describe("tool.persona_library.add_points", () => {
     });
   });
 });
+
+describe("tool.persona_library confirm cards", () => {
+  const detail = (verb: string, p: Record<string, unknown>) => {
+    const action = registry.get(`tool.persona_library.${verb}`)!;
+    return action.confirmDetail!(action.paramsSchema.parse(p) as never);
+  };
+
+  it("add_persona names the tier and the evidence as the page labels them, defaults included", async () => {
+    expect(
+      await detail("add_persona", {
+        name: "  Maya ",
+        role: "Shift nurse",
+        goals: ["Dinner in 30 minutes", " ", "dinner in 30 minutes"],
+      })
+    ).toBe(
+      "Name: “Maya” · Role: “Shift nurse” · Tier: Main · Evidence: Our guess · Goals: “Dinner in 30 minutes”"
+    );
+    useWorkspaceStore.setState({ personas: [persona("persona_maya", { name: "Maya" })] });
+    expect(
+      await detail("add_persona", {
+        name: "Rex",
+        role: "Bargain hunter",
+        tier: "anti",
+        evidence: "researched",
+        pains: ["Paying full price"],
+        behaviours: ["Waits for sales"],
+      })
+    ).toBe(
+      "Name: “Rex” · Role: “Bargain hunter” · Tier: Not for us · Evidence: Researched · Frustrations: “Paying full price” · 1 more"
+    );
+    // Refused: the name is taken, in any case.
+    expect(await detail("add_persona", { name: "MAYA", role: "Someone" })).toBeNull();
+  });
+
+  it("add_points names the persona and the points under the list's heading", async () => {
+    useWorkspaceStore.setState({
+      personas: [
+        persona("persona_maya", { name: "Maya", pains: ["Late rotas"], goals: ["Eat well"] }),
+        persona("persona_full", { pains: Array.from({ length: 8 }, (_, i) => `p${i}`) }),
+      ],
+    });
+    expect(
+      await detail("add_points", {
+        personaId: "persona_maya",
+        list: "pains",
+        items: ["late ROTAS", "Cold dinners", "Long shifts"],
+      })
+    ).toBe("Persona: “Maya” · Frustrations: “Cold dinners”, “Long shifts” · 1 skipped");
+    expect(
+      await detail("add_points", {
+        personaId: "persona_maya",
+        list: "behaviours",
+        items: ["Orders on Sunday"],
+      })
+    ).toBe("Persona: “Maya” · Habits: “Orders on Sunday”");
+    // Refused: nothing new, a full list, no such persona.
+    const points = (personaId: string, list: string, items: string[]) => ({
+      personaId,
+      list,
+      items,
+    });
+    expect(await detail("add_points", points("persona_maya", "goals", ["eat well"]))).toBeNull();
+    expect(await detail("add_points", points("persona_full", "pains", ["one more"]))).toBeNull();
+    expect(await detail("add_points", points("nope", "goals", ["x"]))).toBeNull();
+  });
+});

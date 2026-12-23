@@ -35,6 +35,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { countWords, detailLine, quotedWords } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverGetUserStateBlob,
@@ -85,6 +86,7 @@ import {
 import {
   FEEDBACK_LIMITS,
   FEEDBACK_ROLES,
+  FEEDBACK_ROLE_LABELS,
   FEEDBACK_STUDIO_STORE_KEY,
   FEEDBACK_TOO_BIG,
   normalizeFeedbackStudioState,
@@ -478,7 +480,14 @@ const LogParams = z.object({
     ),
 });
 
-async function logCounts(store: Store, p: z.infer<typeof LogParams>) {
+type LogInput = z.infer<typeof LogParams>;
+
+/**
+ * What log_counts saves, or why not: the round asked, its statements, and
+ * the counts as checked, a statement with too few answers held back.
+ * Shared with its confirm line, so the card reads the rules the write does.
+ */
+async function planLogCounts(store: Store, p: LogInput) {
   const no = (code: string, reason: string) => ({ logged: false as const, code, reason });
   const state = await store.state();
   const ask = state.asks.find((a) => a.id === p.askId);
@@ -511,6 +520,13 @@ async function logCounts(store: Store, p: z.infer<typeof LogParams>) {
       `Every statement had fewer than ${minN} answers, so there is nothing to save.`
     );
   }
+  return { ask, inst, audience, minN, responses: check.responses, counts };
+}
+
+async function logCounts(store: Store, p: LogInput) {
+  const plan = await planLogCounts(store, p);
+  if ("reason" in plan) return plan;
+  const { ask, inst, audience, minN, counts } = plan;
   const now = nowIso();
   const row: AssessmentRound = {
     id: newAssessmentRoundId(),
@@ -522,7 +538,7 @@ async function logCounts(store: Store, p: z.infer<typeof LogParams>) {
     audience,
     pairId: ask.id,
     source: "count",
-    responses: check.responses,
+    responses: plan.responses,
     minN,
     counts,
     createdAt: now,
@@ -538,6 +554,24 @@ async function logCounts(store: Store, p: z.infer<typeof LogParams>) {
   return { logged: true as const, roundId: row.id, withheld };
 }
 
+/**
+ * log_counts' confirm card line: the round as the page's list names it, by
+ * who it is about and the role ("Round: “Alex” (Scrum Master)"), then how
+ * many people answered and how many statements it keeps, never a
+ * statement's id. It reads log_counts' own plan; null, for the arguments
+ * read one by one, when log_counts would refuse.
+ */
+async function logCountsDetail(p: LogInput): Promise<string | null> {
+  const plan = await planLogCounts(browserStore, p);
+  if ("reason" in plan) return null;
+  const { ask } = plan;
+  return detailLine([
+    ["Round", `${quotedWords(ask.subject)} (${FEEDBACK_ROLE_LABELS[ask.role]})`],
+    ["Responses", String(plan.responses)],
+    ["", countWords(Object.keys(plan.counts).length, "statement")],
+  ]);
+}
+
 registry.register({
   id: "tool.feedback_studio.log_counts",
   toolId: "tool.feedback_studio",
@@ -546,6 +580,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Save the totals of a feedback round from paper slips that someone other than the person rated collected, shuffled and counted: never one person's answers. At least 5 people; a statement fewer than 5 answered is left out (withheld). A round is asked once: once its results showed or counts were saved, it refuses. Returns {logged: true, roundId, withheld: statement ids} or {logged: false, code ('not_found'|'example'|'asked'|'too_few'|'bad_counts'), reason}. ${DIRTY_TAB}`,
   paramsSchema: LogParams,
+  confirmDetail: logCountsDetail,
   handler: (p) => logCounts(browserStore, p),
   mcpHandler: (p, ctx) => logCounts(serverStore(ctx.userId), p),
 });

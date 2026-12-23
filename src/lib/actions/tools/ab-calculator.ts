@@ -27,6 +27,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { detailLine, quotedWords, type DetailField } from "../confirm-words";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
@@ -40,9 +41,11 @@ import { isExampleId } from "@/lib/utils/example-id";
 import { HOW_TO_READ, type ConversionAnalysis } from "@/lib/experiments/ab";
 import {
   COUNT_MAX,
+  DECISION_LABEL,
   PLAN_CONFIDENCES,
   PLAN_POWERS,
   abTests,
+  countText,
   effectTable,
   planResult,
   readResult,
@@ -296,17 +299,27 @@ async function findTest(store: TestStore, id: string): Promise<AbTest | null> {
   return abTests(await store.list()).find((t) => t.id === id) ?? null;
 }
 
-async function recordCounts(store: TestStore, p: z.infer<typeof RecordParams>): Promise<Out> {
+/** A test as a confirm card names it: by its name, as its card heads it. */
+const testField = (t: AbTest): DetailField => [
+  "A/B test",
+  quotedWords(t.name.trim() || "Untitled test"),
+];
+
+/**
+ * The test record_counts writes and both versions' counts, A's first; or
+ * why not (no such test, or counts not for its two versions). Shared with
+ * its confirm line.
+ */
+async function planCounts(store: TestStore, p: z.infer<typeof RecordParams>) {
   const t = await findTest(store, p.testId);
-  if (!t) return { updated: false, reason: "not_found" };
+  if (!t) return { reason: "not_found" as const };
   const byId = new Map(p.variants.map((v) => [v.id, v]));
   const [a, b] = t.variants;
   const va = byId.get(a.id);
   const vb = byId.get(b.id);
   if (!va || !vb || va === vb) {
     return {
-      updated: false,
-      reason: "unknown_variant",
+      reason: "unknown_variant" as const,
       message: `Give the counts for the versions ${a.id} and ${b.id}.`,
     };
   }
@@ -314,6 +327,13 @@ async function recordCounts(store: TestStore, p: z.infer<typeof RecordParams>): 
     a: { visitors: va.visitors, conversions: va.conversions },
     b: { visitors: vb.visitors, conversions: vb.conversions },
   };
+  return { t, counts };
+}
+
+async function recordCounts(store: TestStore, p: z.infer<typeof RecordParams>): Promise<Out> {
+  const plan = await planCounts(store, p);
+  if ("reason" in plan) return { updated: false, ...plan };
+  const { t, counts } = plan;
   const next: AbTest = {
     ...t,
     variants: withCounts(t.variants, counts),
@@ -322,6 +342,23 @@ async function recordCounts(store: TestStore, p: z.infer<typeof RecordParams>): 
   await store.put(next);
   const s = testSummary(next);
   return { updated: true, id: t.id, result: s.result ? readingOut(s.result) : null };
+}
+
+/**
+ * record_counts' confirm card line: the test by its name, then each
+ * version by its name with its counts, as the counts form asks for them
+ * ("A: 2,010 visitors, 201 conversions"). Never an id. Null, for the
+ * arguments read one by one, when record_counts would refuse.
+ */
+async function recordCountsDetail(p: z.infer<typeof RecordParams>): Promise<string | null> {
+  const plan = await planCounts(browserStore, p);
+  if ("reason" in plan) return null;
+  const { t, counts } = plan;
+  const version = (i: 0 | 1, c: { visitors: number; conversions: number }): DetailField => [
+    t.variants[i].name.trim() || (i === 0 ? "A" : "B"),
+    `${countText(c.visitors)} visitors, ${countText(c.conversions)} conversions`,
+  ];
+  return detailLine([testField(t), version(0, counts.a), version(1, counts.b)]);
 }
 
 registry.register({
@@ -333,6 +370,7 @@ registry.register({
   description:
     "Record a saved test's visitors and conversions so far, as the page's Save counts does: both versions, by their ids (see list_state), whole numbers, conversions at most visitors. Returns {updated: true, id, result (as list_state's, null while a version has no visitors)} or {updated: false, reason: 'not_found' | 'unknown_variant' (with a message)}. Below the planned sample the verdict is 'Too early to call': don't call a winner early.",
   paramsSchema: RecordParams,
+  confirmDetail: recordCountsDetail,
   handler: async (params) => recordCounts(browserStore, params),
   mcpHandler: async (params, ctx) => recordCounts(serverStore(ctx.userId), params),
 });
@@ -372,6 +410,26 @@ async function setDecision(store: TestStore, p: z.infer<typeof DecisionParams>):
   };
 }
 
+/**
+ * set_decision's confirm card line: the test by its name, the decision as
+ * its buttons name it ("Ship B", or "Clears the decision"), and the note
+ * when given ("Clears the note" for ''). Never an id. Null, for the
+ * arguments read one by one, when there is no such test.
+ */
+async function setDecisionDetail(p: z.infer<typeof DecisionParams>): Promise<string | null> {
+  const t = await findTest(browserStore, p.testId);
+  if (!t) return null;
+  const fields: DetailField[] = [
+    testField(t),
+    p.decision ? ["Decision", DECISION_LABEL[p.decision]] : ["Clears the decision", ""],
+  ];
+  if (p.note !== undefined) {
+    const note = quotedWords(p.note);
+    fields.push(note ? ["Note", note] : ["Clears the note", ""]);
+  }
+  return detailLine(fields);
+}
+
 registry.register({
   id: "tool.ab_calculator.set_decision",
   toolId: "tool.ab_calculator",
@@ -381,6 +439,7 @@ registry.register({
   description:
     "Record what the team decided on a test, as the page's decision buttons do: ship (B goes to everyone), keep (A stays) or rerun, or null to clear it; with a note, which replaces the test's note when given ('' clears it). Agree it with the user first: it is the team's call. A linked hypothesis isn't changed here: tool.hypothesis_tracker.use_ab_result puts the result on its card. Returns {updated: true, id, decision | null, hypothesisId | null} or {updated: false, reason: 'not_found'}.",
   paramsSchema: DecisionParams,
+  confirmDetail: setDecisionDetail,
   handler: async (params) => setDecision(browserStore, params),
   mcpHandler: async (params, ctx) => setDecision(serverStore(ctx.userId), params),
 });

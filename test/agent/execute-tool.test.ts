@@ -783,6 +783,15 @@ describe("confirmWords — every registered change asks a plain question", () =>
     expect(ask("tool.adkar.step_back")).toBe("Step back in ADKAR Change Tracker?");
   });
 
+  it("gives a canvas its article: it ends in -s but is no plural", () => {
+    expect(ask("tool.product_canvas.create_canvas")).toBe("Create a canvas in Product Canvas?");
+    expect(ask("workspace.product_canvas.delete")).toBe(
+      "Delete this product canvas from your workspace?"
+    );
+    // A plural in -as still reads bare.
+    expect(ask("tool.management_kit.add_areas")).toBe("Add areas to Management Kit?");
+  });
+
   it("gives a thing of more than one word its article, even one that starts like a participle", () => {
     expect(ask("workspace.weighted_criterion.create")).toBe(
       "Create a weighted criterion in your workspace?"

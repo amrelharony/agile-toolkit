@@ -27,6 +27,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
+import { detailLine, quotedList, quotedWords } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -41,6 +42,7 @@ import { newCompetencyId, newQuestionId } from "@/lib/hiring/ids";
 import { hiringPlanLockProblem, isLocked } from "@/lib/hiring/lock";
 import {
   HIRING_MAX,
+  HIRING_STATUS_LABEL,
   planGaps,
   questionsOf,
   readHiringPlans,
@@ -245,18 +247,32 @@ type AddQuestionsResult =
       reason: "not_found" | "example" | "locked" | "full" | "unknown_competency" | "nothing_new";
     };
 
-async function addQuestions(
-  store: Store,
-  p: z.infer<typeof AddQuestionsParams>
-): Promise<AddQuestionsResult> {
-  const found = await planFor(store, p.planId);
-  if ("refused" in found) return { added: false, reason: found.refused };
+type AddQuestionsInput = z.infer<typeof AddQuestionsParams>;
+type AddQuestionsRefusal = Extract<AddQuestionsResult, { added: false }>["reason"];
+
+/**
+ * The plan with add_questions' questions in, its competency, the ids that
+ * went in and how many were left out, or why not. Shared with its confirm
+ * line, so the card reads the rules the write does.
+ */
+function planAddQuestions(
+  found: Awaited<ReturnType<typeof planFor>>,
+  p: AddQuestionsInput
+):
+  | {
+      plan: HiringPlan;
+      next: HiringPlan;
+      competency: HiringPlan["competencies"][number];
+      added: string[];
+      skipped: number;
+    }
+  | { reason: AddQuestionsRefusal } {
+  if ("refused" in found) return { reason: found.refused };
   const { plan } = found;
-  if (!plan.competencies.some((c) => c.id === p.competencyId)) {
-    return { added: false, reason: "unknown_competency" };
-  }
-  if (isLocked(plan)) return { added: false, reason: "locked" };
-  if (plan.questions.length >= HIRING_MAX.questions) return { added: false, reason: "full" };
+  const competency = plan.competencies.find((c) => c.id === p.competencyId);
+  if (!competency) return { reason: "unknown_competency" };
+  if (isLocked(plan)) return { reason: "locked" };
+  if (plan.questions.length >= HIRING_MAX.questions) return { reason: "full" };
   const typed: NewQuestion[] = (p.questions ?? []).map((q) => ({
     text: q.text,
     kind: q.kind,
@@ -275,17 +291,49 @@ async function addQuestions(
   const items = [...typed, ...banked];
   const fair = items.filter((q) => !asksBeyondWork(q));
   const out = withQuestions(plan, p.competencyId, fair, newQuestionId);
-  if (typeof out === "string") return { added: false, reason: "nothing_new" };
-  if (!(await save(store, plan, out.plan))) return { added: false, reason: "locked" };
-  const addedIds = new Set(out.added);
+  if (typeof out === "string") return { reason: "nothing_new" };
+  if (hiringPlanLockProblem(out.plan, plan).length > 0) return { reason: "locked" };
   return {
-    added: out.added.length,
+    plan,
+    next: out.plan,
+    competency,
+    added: out.added,
     skipped: out.skipped + (items.length - fair.length) + unknownBank,
-    flags: out.plan.questions
+  };
+}
+
+async function addQuestions(store: Store, p: AddQuestionsInput): Promise<AddQuestionsResult> {
+  const planned = planAddQuestions(await planFor(store, p.planId), p);
+  if ("reason" in planned) return { added: false, reason: planned.reason };
+  if (!(await save(store, planned.plan, planned.next))) return { added: false, reason: "locked" };
+  const addedIds = new Set(planned.added);
+  return {
+    added: planned.added.length,
+    skipped: planned.skipped,
+    flags: planned.next.questions
       .filter((q) => addedIds.has(q.id))
       .map((q) => ({ questionId: q.id, codes: questionFlags(q.text) }))
       .filter((f) => f.codes.length > 0),
   };
+}
+
+/**
+ * add_questions' confirm card line: the plan by its role, the competency
+ * by its name, and the first questions that go in, quoted, never a bank id
+ * ("Questions: “Tell me about a time…”, … and 1 more"). It reads
+ * add_questions' own plan, so a repeat or a question about something that
+ * isn't the work is left out as the write leaves it out; null, for the
+ * arguments read one by one, when add_questions would refuse.
+ */
+async function addQuestionsDetail(p: AddQuestionsInput): Promise<string | null> {
+  const planned = planAddQuestions(await planFor(browserStore, p.planId), p);
+  if ("reason" in planned) return null;
+  const text = new Map(planned.next.questions.map((q) => [q.id, q.text]));
+  return detailLine([
+    ["Role", quotedWords(planned.plan.role)],
+    ["Competency", quotedWords(planned.competency.name)],
+    ["Questions", quotedList(planned.added.map((id) => text.get(id) ?? ""))],
+  ]);
 }
 
 // ──────── tool.hiring_kit.add_questions ────────
@@ -297,6 +345,7 @@ registry.register({
   requiresConfirmation: false,
   description: `Add questions to one competency of a Hiring Kit plan: written ones (questions) and bank ones (bankIds from suggest_questions), ${HIRING_MAX.questions} questions a plan at most. A question the plan already has is skipped, and a question whose words, lookFor or followUps ask about something that isn't the work (age, family, health, beliefs, origin and the like) is never added. Returns {added (how many), skipped, flags: {questionId, codes}[] (the question checks raised on what was added: closed, leading, two-in-one, vague)}, or {added: false, reason: 'not_found' | 'example' (example plans change on the page) | 'locked' (the plan has scores: Save a copy on the page to change it) | 'full' | 'unknown_competency' | 'nothing_new'}.`,
   paramsSchema: AddQuestionsParams,
+  confirmDetail: addQuestionsDetail,
   handler: (p) => addQuestions(browserStore, p),
   mcpHandler: (p, ctx) => addQuestions(serverStore(ctx.userId), p),
 });
@@ -374,6 +423,20 @@ async function setStatus(store: Store, p: z.infer<typeof SetStatusParams>) {
   return { set: true as const, status: p.status };
 }
 
+/**
+ * set_status' confirm card line: the plan by its role, then the status as
+ * the plan's Status field labels it. Null, for the arguments read one by
+ * one, when set_status would refuse (a plan it can't find, or an example).
+ */
+async function setStatusDetail(p: z.infer<typeof SetStatusParams>): Promise<string | null> {
+  const found = await planFor(browserStore, p.planId);
+  if ("refused" in found) return null;
+  return detailLine([
+    ["Role", quotedWords(found.plan.role)],
+    ["Status", HIRING_STATUS_LABEL[p.status]],
+  ]);
+}
+
 // ──────── tool.hiring_kit.set_status ────────
 registry.register({
   id: "tool.hiring_kit.set_status",
@@ -381,6 +444,7 @@ registry.register({
   name: "set_status",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: setStatusDetail,
   description:
     "Set a Hiring Kit plan's status: draft, open or closed. Closing stamps closedAt and reopening clears it; a locked plan can still change status. Removing a closed role's candidates stays on the page. Returns {set: true, status}, or {set: false, reason: 'not_found' | 'example'}.",
   paramsSchema: SetStatusParams,

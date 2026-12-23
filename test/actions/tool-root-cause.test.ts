@@ -475,6 +475,33 @@ describe("tool.root_cause: the causal loop verbs", () => {
     expect(schema.safeParse({ analysisId: "rca_1", text: "x".repeat(121) }).success).toBe(false);
   });
 
+  it("add_loop_node's confirm card names the analysis and the thing, null where the add refuses", async () => {
+    ws().upsertRootCauseAnalysis(
+      analysis({ id: "rca_1", loop: { nodes: [{ id: "n1", text: "Support tickets" }], links: [] } })
+    );
+    const action = registry.get("tool.root_cause.add_loop_node")!;
+    const detail = (p: Record<string, unknown>) =>
+      action.confirmDetail!(action.paramsSchema.parse(p) as never);
+    expect(await detail({ analysisId: "rca_1", text: "  Time spent   firefighting " })).toBe(
+      "Analysis: “Releases rolled back” · Thing: “Time spent firefighting”"
+    );
+    expect(await detail({ analysisId: "rca_1", text: "support TICKETS" })).toBeNull();
+    expect(await detail({ analysisId: "rca_gone", text: "X" })).toBeNull();
+    ws().upsertRootCauseAnalysis(
+      analysis({
+        id: "rca_full",
+        loop: {
+          nodes: Array.from({ length: TOOL_LIST_MAX.loopNodes }, (_, i) => ({
+            id: `n${i}`,
+            text: `T${i}`,
+          })),
+          links: [],
+        },
+      })
+    );
+    expect(await detail({ analysisId: "rca_full", text: "One more" })).toBeNull();
+  });
+
   it("add_loop_link draws an arrow and says which loops it closes", async () => {
     ws().upsertRootCauseAnalysis(
       analysis({

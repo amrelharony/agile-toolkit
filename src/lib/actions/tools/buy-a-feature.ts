@@ -46,6 +46,7 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import { dateWords, detailLine, quotedList, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   serverBulkUpsertEntities,
@@ -68,6 +69,7 @@ import {
   type HandoffRouteId,
   type PrioritizationItem,
   type ProductGame,
+  type ProductTreeLeaf,
   type Story,
 } from "@/lib/stores/workspace-types";
 import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
@@ -82,6 +84,8 @@ import {
   PRODUCT_GAME_NAMES,
   PRODUCT_QUESTION_MAX,
   PRODUCT_TITLE_MAX,
+  TREE_RING_LABELS,
+  TREE_TRAY_LABEL,
   aYearOn,
   addAnswers,
   addLeaves,
@@ -108,6 +112,7 @@ import {
   foldAllocationTotals,
   revealAllocation,
   toAllocationResult,
+  type AllocationRoundResult,
 } from "@/lib/realtime/vote-room/allocation";
 import { VOTE_LIMITS } from "@/lib/realtime/vote-room/protocol";
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
@@ -148,6 +153,7 @@ import {
   unitOf,
   withRaised,
   type FeatureLedger,
+  type RoundApplied,
 } from "@/lib/buy-a-feature/game";
 
 const KIND_PRIORITIZATION = "workspace:prioritization";
@@ -501,18 +507,37 @@ const recordRoundParams = z.object({
     ),
 });
 
-async function recordRound(
+type RecordRoundInput = z.infer<typeof recordRoundParams>;
+
+/** What record_round saves: the round as the page reads it, its result and what it does to the features. */
+interface RoundPlan {
+  rows: PrioritizationItem[];
+  features: FeatureLedger[];
+  unit: string;
+  number: number;
+  budget: number;
+  date: string;
+  result: AllocationRoundResult;
+  applied: RoundApplied;
+  now: string;
+}
+
+/**
+ * The round record_round saves, or why not (in a sentence). Shared with
+ * its confirm line, so the card reads the rules the write does.
+ */
+async function planRound(
   store: GameStore,
-  params: z.infer<typeof recordRoundParams>,
+  params: RecordRoundInput,
   onServer: boolean
-) {
+): Promise<RoundPlan | { reason: string }> {
   const [rows, game, allRounds] = await Promise.all([store.rows(), store.game(), store.rounds()]);
   const features = rows.map(featureLedger);
   const unit = unitOf(game);
   const rounds = gameRounds(allRounds);
   const next = nextRound(features, game, rounds);
   if (!next.sheet || next.budget === null) {
-    return { saved: false, reason: next.blocked ?? "The round can't run." };
+    return { reason: next.blocked ?? "The round can't run." };
   }
   // The page's rule: backdatable, never in the future, never before the
   // game's last round (rounds follow each other). The server's day (UTC on
@@ -521,15 +546,12 @@ async function recordRound(
   const earliest = rounds[0]?.date ?? null;
   const date = params.date ?? (earliest && earliest > today ? earliest : today);
   const dayProblem = roundDayProblem(date, onServer ? addDays(today, 1) : today, earliest);
-  if (dayProblem) return { saved: false, reason: dayProblem };
+  if (dayProblem) return { reason: dayProblem };
   const sheet = next.sheet;
   const offered = new Set(sheet.items.map((x) => x.id));
   const unknown = Object.keys(params.totals).filter((id) => !offered.has(id));
   if (unknown.length > 0) {
-    return {
-      saved: false,
-      reason: `Not in this round (funded, unpriced or unknown): ${unknown.join(", ")}.`,
-    };
+    return { reason: `Not in this round (funded, unpriced or unknown): ${unknown.join(", ")}.` };
   }
   const totals = sheet.items.map((x) => params.totals[x.id] ?? 0);
   const tally = foldAllocationTotals(
@@ -540,7 +562,6 @@ async function recordRound(
   );
   if (!tally) {
     return {
-      saved: false,
       reason: `These totals can't come from ${params.players} people with ${next.budget} each: each feature takes at most ${params.players} × what it still needs (or the budget), and the totals add up to at least ${params.players} and at most ${params.players} × ${next.budget}.`,
     };
   }
@@ -558,10 +579,27 @@ async function recordRound(
         spreadKnown: false,
       })
     : null;
-  if (!result) return { saved: false, reason: `Results need ${minN} people.` };
+  if (!result) return { reason: `Results need ${minN} people.` };
   const applied = applyAllocationRound(features, result);
   const problem = roundPoolProblem(applied, pool(game, features), unit);
-  if (problem) return { saved: false, reason: problem };
+  if (problem) return { reason: problem };
+  return {
+    rows,
+    features,
+    unit,
+    number: next.number,
+    budget: next.budget,
+    date,
+    result,
+    applied,
+    now,
+  };
+}
+
+async function recordRound(store: GameStore, params: RecordRoundInput, onServer: boolean) {
+  const plan = await planRound(store, params, onServer);
+  if ("reason" in plan) return { saved: false, reason: plan.reason };
+  const { rows, features, unit, date, result, applied, now } = plan;
   const byId = new Map(rows.map((r) => [r.id, r]));
   const changed = Array.from(applied.next).flatMap(([id, raised]) => {
     const row = byId.get(id);
@@ -574,9 +612,9 @@ async function recordRound(
   return {
     saved: true,
     id: round.id,
-    round: next.number,
+    round: plan.number,
     date,
-    budgetPerPlayer: next.budget,
+    budgetPerPlayer: plan.budget,
     spent: applied.spends,
     refunded: applied.refunded,
     funded: applied.funded.map((id) => ({ id, title: title.get(id) ?? id })),
@@ -585,12 +623,34 @@ async function recordRound(
   };
 }
 
+/**
+ * record_round's confirm card line: the round by its number (and its day,
+ * when one is given), how many players split their budget, and the
+ * features the round funds, by their titles, never their ids ("No feature
+ * funded yet" when it funds none). It reads record_round's own plan; null,
+ * for the arguments read one by one, when record_round would refuse.
+ */
+async function recordRoundDetail(params: RecordRoundInput): Promise<string | null> {
+  const plan = await planRound(browserStore, params, false);
+  if ("reason" in plan) return null;
+  const title = new Map(plan.features.map((f) => [f.id, f.title]));
+  const funded = plan.applied.funded.map((id) => title.get(id) ?? "");
+  const day = params.date ? dateWords(plan.date) : null;
+  return detailLine([
+    [day ? `Round ${plan.number}, ${day}` : `Round ${plan.number}`, ""],
+    ["Players", String(params.players)],
+    // A round's totals add up to at least one per player: it always spends.
+    funded.length > 0 ? ["Funds", quotedList(funded)] : ["No feature funded yet", ""],
+  ]);
+}
+
 registry.register({
   id: "tool.buy_a_feature.record_round",
   toolId: "tool.buy_a_feature",
   name: "record_round",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: recordRoundDetail,
   description:
     "Record a round whose totals were added up by hand (paper splits). Each player split the next round's budget (list_state nextRound.budgetPerPlayer: round 1 the budget per player, later the pool's leftover split evenly) across nextRound.features. Params: {totals: {featureId: whole total}, players (people who split, ≥3), date? (YYYY-MM-DD the round was held: backdatable, not in the future, not before the game's last round; default today)}. Each feature's total is capped at what it still needs, the rest goes back to the pool; a short feature keeps its pledge. Saved as a round with totals only (the spread isn't known for typed totals). Refused when the round can't run (nextRound.blocked), the date can't be used, the totals can't come from that many splits, or it would spend more than the pool has left. Returns {saved: true, id, round, date, budgetPerPlayer, spent, refunded, funded: {id, title}[], short: {id, title, by}[], outcome} or {saved: false, reason}.",
   paramsSchema: recordRoundParams,
@@ -842,11 +902,19 @@ async function writableGame(
   return { game };
 }
 
+/** A changed game stamped as putGame writes it. */
+const stampedGame = (game: ProductGame): ProductGame => ({
+  ...game,
+  updatedAt: new Date().toISOString(),
+});
+
+/** Whether a changed game still fits its row once stamped (putGame refuses one that doesn't). */
+const gameFits = (game: ProductGame) => jsonBytes(stampedGame(game)) <= ENTITY_ROW_MAX_BYTES;
+
 /** Write a changed game, stamped, unless it would pass the row's size. */
 async function putGame(store: GamesStore, game: ProductGame): Promise<boolean> {
-  const next = { ...game, updatedAt: new Date().toISOString() };
-  if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) return false;
-  await store.put(next);
+  if (!gameFits(game)) return false;
+  await store.put(stampedGame(game));
   return true;
 }
 
@@ -886,23 +954,29 @@ function wrongKind(kind: ProductGame["kind"], i: z.infer<typeof ItemParam>): boo
   return ringed || boxed;
 }
 
-async function addItems(store: GamesStore, params: z.infer<typeof addItemsParams>) {
-  const all = params.items.length;
-  const found = await writableGame(store, params.gameId);
-  // A refusal reads as one in Amr's chat: `added: false` with its reason.
-  if (!("game" in found)) return { added: false, skipped: all, reason: found.reason };
+type AddItemsInput = z.infer<typeof addItemsParams>;
+
+/**
+ * The game with add_product_game_items' items in, the ids of those that
+ * went in (in the order asked) and why any didn't, or why none could
+ * (`refused`). Shared with its confirm line, so the card reads the rules
+ * the write does.
+ */
+function planItems(
+  found: Awaited<ReturnType<typeof writableGame>>,
+  params: AddItemsInput
+): { game: ProductGame; ids: string[]; reason?: GameRefusal } | { refused: GameRefusal } {
+  if (!("game" in found)) return { refused: found.reason };
   let game = found.game;
-  if (params.items.some((i) => wrongKind(game.kind, i))) {
-    return { added: false, skipped: all, reason: "wrong_kind" as GameRefusal };
-  }
-  let added = 0;
+  if (params.items.some((i) => wrongKind(game.kind, i))) return { refused: "wrong_kind" };
+  const ids: string[] = [];
   let reason: GameRefusal | undefined;
   if (game.kind === "tree") {
     for (const item of params.items) {
       const r = addLeaves(game, [item.text], { ring: item.ring ?? null, branch: item.branch });
       if (r.added.length > 0) {
         game = r.game;
-        added += 1;
+        ids.push(...r.added);
       } else if (r.refused) {
         reason = r.refused.startsWith("There's no branch") ? "not_found" : "full";
       }
@@ -927,10 +1001,11 @@ async function addItems(store: GamesStore, params: z.infer<typeof addItemsParams
         reason = "full";
         continue;
       }
-      const r = setBoxSection(game, box.id, side, [...cur, { id: newPointId(), text }]);
+      const id = newPointId();
+      const r = setBoxSection(game, box.id, side, [...cur, { id, text }]);
       if (r.refused) continue;
       game = r.game;
-      added += 1;
+      ids.push(id);
     }
   } else {
     const r = addAnswers(
@@ -938,15 +1013,52 @@ async function addItems(store: GamesStore, params: z.infer<typeof addItemsParams
       params.items.map((i) => i.text)
     );
     game = r.game;
-    added = r.added.length;
+    ids.push(...r.added);
     if (r.refused) reason = "full";
   }
-  if (added > 0 && !(await putGame(store, game))) {
+  if (ids.length > 0 && !gameFits(game)) return { refused: "too_large" };
+  // Nothing in, for a reason (no such box, a full side): a refusal too.
+  if (ids.length === 0 && reason) return { refused: reason };
+  return { game, ids, ...(reason ? { reason } : {}) };
+}
+
+async function addItems(store: GamesStore, params: AddItemsInput) {
+  const all = params.items.length;
+  const plan = planItems(await writableGame(store, params.gameId), params);
+  // A refusal reads as one in Amr's chat: `added: false` with its reason.
+  if ("refused" in plan) return { added: false, skipped: all, reason: plan.refused };
+  const { reason } = plan;
+  const added = plan.ids.length;
+  if (added > 0 && !(await putGame(store, plan.game))) {
     return { added: false, skipped: all, reason: "too_large" as GameRefusal };
   }
-  // Nothing in, for a reason (no such box, a full side): a refusal too.
-  if (added === 0 && reason) return { added: false, skipped: all, reason };
   return { added, skipped: all - added, ...(reason ? { reason } : {}) };
+}
+
+/** What a game's items are called, by its kind. */
+const ITEMS_WORD: Readonly<Record<ProductGame["kind"], string>> = {
+  tree: "Leaves",
+  box: "Points",
+  future: "Answers",
+};
+
+/**
+ * add_product_game_items' confirm card line: the game by its kind's name
+ * and its title ("Feature tree: “Checkout app”"), then the first items
+ * that go in, quoted: leaves, a box's points or a look-back's answers. It
+ * reads add_product_game_items' own plan ("Nothing new to add" when every
+ * item is already there); null, for the arguments read one by one, when it
+ * would refuse.
+ */
+async function addItemsDetail(params: AddItemsInput): Promise<string | null> {
+  const plan = planItems(await writableGame(browserGames, params.gameId), params);
+  if ("refused" in plan) return null;
+  const text = new Map(gameItems(plan.game).map((i) => [i.id, i.text]));
+  const texts = plan.ids.map((id) => text.get(id) ?? "");
+  return detailLine([
+    [PRODUCT_GAME_NAMES[plan.game.kind], quotedWords(plan.game.title)],
+    texts.length > 0 ? [ITEMS_WORD[plan.game.kind], quotedList(texts)] : ["Nothing new to add", ""],
+  ]);
 }
 
 registry.register({
@@ -955,6 +1067,7 @@ registry.register({
   name: "add_product_game_items",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: addItemsDetail,
   description:
     "Add items to an open product game. Params: {gameId, items: {text (≤280), ring?, branch?, box?, side?}[] (1–10)}. A tree takes leaves: ring roots|trunk|near|later|someday|off, or none for Not placed yet; branch by id or label (default the first); text cut to 200. A box game takes points: box (its id; may be left out when there is one box) and side front (at most 5) or back (at most 8); text cut to 200. A look-back takes answers (text only). Blank and repeated lines are skipped. Returns {added (a count), skipped, reason?}, or {added: false, skipped, reason} when nothing could go in for a reason: not_found (no such game, box or branch), example (example games can't change), finished (reopen it on the page first), wrong_kind (a field the game's kind doesn't take), full (a tree holds 120 leaves, a look-back 60 answers, a side its points), too_large (the row would be too big to save).",
   paramsSchema: addItemsParams,
@@ -986,19 +1099,57 @@ const placeOf = (game: ProductGame, leafId: string) => {
   return leaf ? { ring: leafRing(leaf), branch: branchOf(game, leaf) } : null;
 };
 
-async function moveLeafAction(store: GamesStore, params: z.infer<typeof moveLeafParams>) {
-  const found = await writableGame(store, params.gameId);
-  if (!("game" in found)) return { moved: false, reason: found.reason };
+type MoveLeafInput = z.infer<typeof moveLeafParams>;
+
+/**
+ * The tree as it is and with the leaf moved, and the leaf, or why not (a
+ * GameRefusal, or the board's reason in words). Shared with its confirm
+ * line, so the card reads the rules the write does.
+ */
+function planMoveLeaf(
+  found: Awaited<ReturnType<typeof writableGame>>,
+  params: MoveLeafInput
+): { game: ProductGame; next: ProductGame; leaf: ProductTreeLeaf } | { reason: string } {
+  if (!("game" in found)) return { reason: found.reason };
   const game = found.game;
-  if (game.kind !== "tree") return { moved: false, reason: "wrong_kind" as GameRefusal };
-  const from = placeOf(game, params.leafId);
-  if (!from) return { moved: false, reason: "not_found" as GameRefusal };
+  if (game.kind !== "tree") return { reason: "wrong_kind" satisfies GameRefusal };
+  const leaf = (game.leaves ?? []).find((l) => l.id === params.leafId);
+  if (!leaf) return { reason: "not_found" satisfies GameRefusal };
   const r = moveLeaf(game, params.leafId, params.ring, params.branch);
-  if (r.refused) return { moved: false, reason: r.refused };
-  if (r.game !== game && !(await putGame(store, r.game))) {
+  if (r.refused) return { reason: r.refused };
+  if (r.game !== game && !gameFits(r.game)) return { reason: "too_large" satisfies GameRefusal };
+  return { game, next: r.game, leaf };
+}
+
+async function moveLeafAction(store: GamesStore, params: MoveLeafInput) {
+  const plan = planMoveLeaf(await writableGame(store, params.gameId), params);
+  if ("reason" in plan) return { moved: false, reason: plan.reason };
+  const { game, next } = plan;
+  if (next !== game && !(await putGame(store, next))) {
     return { moved: false, reason: "too_large" as GameRefusal };
   }
-  return { moved: true, from, to: placeOf(r.game, params.leafId) };
+  return { moved: true, from: placeOf(game, params.leafId), to: placeOf(next, params.leafId) };
+}
+
+/**
+ * move_leaf's confirm card line, in the tree's words: the leaf by its
+ * words, the ring it goes to as the board labels it ("Near", "Taken off",
+ * or "Not placed yet" for the tray), and its branch by its label, never
+ * the branch's id. It reads move_leaf's own plan; null, for the arguments
+ * read one by one, when move_leaf would refuse.
+ */
+async function moveLeafDetail(params: MoveLeafInput): Promise<string | null> {
+  const plan = planMoveLeaf(await writableGame(browserGames, params.gameId), params);
+  if ("reason" in plan) return null;
+  const leaf = (plan.next.leaves ?? []).find((l) => l.id === params.leafId) ?? plan.leaf;
+  const ring = leafRing(leaf);
+  const branch = branchOf(plan.next, leaf);
+  const fields: DetailField[] = [
+    ["Leaf", quotedWords(plan.leaf.text)],
+    ring ? ["Ring", TREE_RING_LABELS[ring]] : [TREE_TRAY_LABEL, ""],
+  ];
+  if (branch) fields.push(["Branch", quotedWords(branch)]);
+  return detailLine(fields);
 }
 
 registry.register({
@@ -1007,6 +1158,7 @@ registry.register({
   name: "move_leaf",
   category: "write",
   requiresConfirmation: false,
+  confirmDetail: moveLeafDetail,
   description:
     "Move a leaf on an open feature tree. Params: {gameId, leafId, ring: roots|trunk|near|later|someday|off|null (null: Not placed yet), branch? (id or label)}. A leaf moved off a ring keeps the ring it was on (the page shows 'Taken off, was Near'). Returns {moved: true, from: {ring, branch}, to: {ring, branch}} or {moved: false, reason} (not_found, example, finished, wrong_kind, too_large, or the board's reason in words).",
   paramsSchema: moveLeafParams,

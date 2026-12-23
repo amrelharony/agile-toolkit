@@ -30,7 +30,7 @@
 
 import { z } from "zod";
 import { registry } from "../registry";
-import { detailLine, quotedList, quotedWords, type DetailField } from "../confirm-words";
+import { dateWords, detailLine, quotedList, quotedWords, type DetailField } from "../confirm-words";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import {
@@ -42,6 +42,7 @@ import {
   TRAINING_PLAN_KIND,
   type FourC,
   type HandoffRouteId,
+  type TrainingDelivery,
   type TrainingModule,
   type TrainingPart,
   type TrainingPlan,
@@ -68,10 +69,13 @@ import {
   readPlans,
   rotiAverage,
   rotiResponses,
+  rotiWords,
   trainingGaps,
   withPart,
 } from "@/lib/training/model";
-import { TRAINING_TOOL_IDS, isTrainingToolId } from "@/lib/training/parts";
+import { FOUR_C_LABEL, TRAINING_TOOL_IDS, isTrainingToolId } from "@/lib/training/parts";
+import { getToolById } from "@/lib/constants/tools";
+import { unitAfter } from "@/lib/utils/unit-after";
 import { cutText } from "@/lib/utils/cut-text";
 import { isExampleId } from "@/lib/utils/example-id";
 
@@ -198,6 +202,9 @@ async function writable(
   if (isExampleId(plan.id)) return { reason: "example" };
   return { plan };
 }
+
+/** Whether `next`, stamped as save writes it, fits the plan's row. */
+const fits = (next: TrainingPlan) => fitsRow({ ...next, updatedAt: nowIso() });
 
 /** Write `next`, stamped, unless its row is too big. */
 async function save(store: Store, next: TrainingPlan): Promise<boolean> {
@@ -357,29 +364,73 @@ const SetPartParams = z.object({
     .describe("A tool that helps, or null to take the tool off."),
 });
 
-async function setPart(store: Store, params: z.infer<typeof SetPartParams>) {
-  const refuse = (reason: "not_found" | "example" | "unknown_tool" | "too_long" | "too_big") => ({
-    updated: false as const,
-    reason,
-  });
-  const found = await writable(store, params.planId);
-  if (!("plan" in found)) return refuse(found.reason);
+type SetPartInput = z.infer<typeof SetPartParams>;
+type SetPartReason = "not_found" | "example" | "unknown_tool" | "too_long" | "too_big";
+
+/**
+ * The plan with set_part's part changed, the module as it was and as it
+ * will be, or why not. Shared with its confirm line, so the card reads the
+ * rules the write does.
+ */
+function planSetPart(
+  found: Awaited<ReturnType<typeof writable>>,
+  params: SetPartInput
+):
+  | { next: TrainingPlan; target: TrainingModule; module: TrainingModule }
+  | { reason: SetPartReason } {
+  if (!("plan" in found)) return { reason: found.reason };
   const plan = found.plan;
   const target = plan.modules.find((m) => m.id === params.moduleId);
-  if (!target) return refuse("not_found");
-  if (params.tool && !isTrainingToolId(params.tool)) return refuse("unknown_tool");
+  if (!target) return { reason: "not_found" };
+  if (params.tool && !isTrainingToolId(params.tool)) return { reason: "unknown_tool" };
   const changed = withPart(target, params.c, {
     ...(params.minutes !== undefined ? { minutes: params.minutes } : {}),
     ...(params.activity !== undefined ? { activity: params.activity } : {}),
     ...(params.tool !== undefined ? { tool: params.tool ?? undefined } : {}),
   });
-  if (!changed.ok) return refuse("too_long");
+  if (!changed.ok) return { reason: "too_long" };
   const next = {
     ...plan,
     modules: plan.modules.map((m) => (m.id === target.id ? changed.module : m)),
   };
-  if (!(await save(store, next))) return refuse("too_big");
-  return { updated: true as const, moduleMinutes: moduleMinutes(changed.module) };
+  if (!fits(next)) return { reason: "too_big" };
+  return { next, target, module: changed.module };
+}
+
+async function setPart(store: Store, params: SetPartInput) {
+  const refuse = (reason: SetPartReason) => ({ updated: false as const, reason });
+  const plan = planSetPart(await writable(store, params.planId), params);
+  if ("reason" in plan) return refuse(plan.reason);
+  if (!(await save(store, plan.next))) return refuse("too_big");
+  return { updated: true as const, moduleMinutes: moduleMinutes(plan.module) };
+}
+
+/**
+ * set_part's confirm card line, in the module card's words: the part by
+ * its 4Cs name and the module by its title ("Concrete practice in “Why
+ * Scrum”"), then what changes: its minutes, what happens ("Clears what
+ * happens" for none) and the tool by its name ("Takes the tool off" for
+ * null). It reads set_part's own plan; null, for the arguments read one by
+ * one, when set_part would refuse.
+ */
+async function setPartDetail(params: SetPartInput): Promise<string | null> {
+  const plan = planSetPart(await writable(browserStore, params.planId), params);
+  if ("reason" in plan) return null;
+  const part = plan.module.parts.find((p) => p.c === params.c);
+  const fields: DetailField[] = [
+    [`${FOUR_C_LABEL[params.c]} in ${quotedWords(plan.target.title)}`, ""],
+  ];
+  if (params.minutes !== undefined) fields.push(["Minutes", String(params.minutes)]);
+  if (params.activity !== undefined) {
+    fields.push(
+      part?.activity ? ["What happens", quotedWords(part.activity)] : ["Clears what happens", ""]
+    );
+  }
+  if (params.tool !== undefined) {
+    const tool = params.tool ? getToolById(params.tool) : undefined;
+    fields.push(params.tool ? ["Tool", tool?.name ?? params.tool] : ["Takes the tool off", ""]);
+  }
+  return detailLine(fields);
 }
 
 // ──────── tool.training_planner.set_part ────────
@@ -392,6 +443,7 @@ registry.register({
   description:
     "Change one part of a training module: its minutes (0-240), what happens (activity) or the tool that helps (null takes it off). Returns {updated: true, moduleMinutes}, or {updated: false, reason: 'not_found' (no such plan or module) | 'example' | 'unknown_tool' | 'too_long' (the module would run past 240 minutes) | 'too_big'}.",
   paramsSchema: SetPartParams,
+  confirmDetail: setPartDetail,
   handler: (params) => setPart(browserStore, params),
   mcpHandler: (params, ctx) => setPart(serverStore(ctx.userId), params),
 });
@@ -423,22 +475,28 @@ const LogDeliveryParams = z.object({
     .describe("The modules it ran, by id."),
 });
 
-async function logDelivery(store: Store, params: z.infer<typeof LogDeliveryParams>) {
-  const refuse = (
-    reason: "not_found" | "example" | "full" | "future" | "unknown_module" | "too_big"
-  ) => ({ logged: false as const, reason });
-  const found = await writable(store, params.planId);
-  if (!("plan" in found)) return refuse(found.reason);
+type LogDeliveryInput = z.infer<typeof LogDeliveryParams>;
+type LogDeliveryReason = "not_found" | "example" | "full" | "future" | "unknown_module" | "too_big";
+
+/**
+ * The plan with log_delivery's session logged, and the session, or why
+ * not. Shared with its confirm line, so the card reads the rules the write
+ * does.
+ */
+function planDelivery(
+  found: Awaited<ReturnType<typeof writable>>,
+  params: LogDeliveryInput
+): { next: TrainingPlan; delivery: TrainingDelivery } | { reason: LogDeliveryReason } {
+  if (!("plan" in found)) return { reason: found.reason };
   const plan = found.plan;
-  if (params.date > latestToday()) return refuse("future");
-  if ((plan.deliveries ?? []).length >= TOOL_LIST_MAX.trainingDeliveries) return refuse("full");
+  if (params.date > latestToday()) return { reason: "future" };
+  if ((plan.deliveries ?? []).length >= TOOL_LIST_MAX.trainingDeliveries) return { reason: "full" };
   const moduleIds = new Set(plan.modules.map((m) => m.id));
   const ran = Array.from(new Set(params.moduleIds ?? []));
-  if (ran.some((id) => !moduleIds.has(id))) return refuse("unknown_module");
+  if (ran.some((id) => !moduleIds.has(id))) return { reason: "unknown_module" };
   const change = params.change?.trim();
   const roti = params.roti && params.roti.some((n) => n > 0) ? params.roti : undefined;
-  const now = nowIso();
-  const delivery = {
+  const delivery: TrainingDelivery = {
     id: newTrainingItemId(),
     date: params.date,
     ...(params.people !== undefined ? { people: params.people } : {}),
@@ -446,12 +504,46 @@ async function logDelivery(store: Store, params: z.infer<typeof LogDeliveryParam
     source: "typed" as const,
     ...(change ? { change } : {}),
     ...(ran.length > 0 ? { moduleIds: ran } : {}),
-    createdAt: now,
+    createdAt: nowIso(),
   };
-  if (!(await save(store, { ...plan, deliveries: [...(plan.deliveries ?? []), delivery] }))) {
-    return refuse("too_big");
-  }
-  return { logged: true as const, deliveryId: delivery.id };
+  const next = { ...plan, deliveries: [...(plan.deliveries ?? []), delivery] };
+  if (!fits(next)) return { reason: "too_big" };
+  return { next, delivery };
+}
+
+async function logDelivery(store: Store, params: LogDeliveryInput) {
+  const refuse = (reason: LogDeliveryReason) => ({ logged: false as const, reason });
+  const plan = planDelivery(await writable(store, params.planId), params);
+  if ("reason" in plan) return refuse(plan.reason);
+  if (!(await save(store, plan.next))) return refuse("too_big");
+  return { logged: true as const, deliveryId: plan.delivery.id };
+}
+
+/**
+ * log_delivery's confirm card line, in the plan's Sessions words: the plan
+ * by its title, the session by its day and how many came ("2 Dec 2026, 12
+ * people"), and its ROTI as the Sessions list says it ("ROTI 3.2 of 4 from
+ * 5 answers"). It reads log_delivery's own plan; null, for the arguments
+ * read one by one, when log_delivery would refuse.
+ */
+async function logDeliveryDetail(params: LogDeliveryInput): Promise<string | null> {
+  const found = await writable(browserStore, params.planId);
+  const plan = planDelivery(found, params);
+  if ("reason" in plan || !("plan" in found)) return null;
+  const d = plan.delivery;
+  const session = [
+    dateWords(d.date) ?? d.date,
+    d.people !== undefined ? `${d.people} ${unitAfter(d.people, "people")}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const fields: DetailField[] = [
+    ["Plan", quotedWords(found.plan.title)],
+    ["Session", session],
+  ];
+  if (d.roti) fields.push([rotiWords(d.roti), ""]);
+  if (d.change) fields.push(["Change next time", quotedWords(d.change)]);
+  return detailLine(fields);
 }
 
 // ──────── tool.training_planner.log_delivery ────────
@@ -461,9 +553,12 @@ registry.register({
   name: "log_delivery",
   category: "write",
   requiresConfirmation: false,
+  // The page's own words: Sessions, "Log a session".
+  confirmLabel: "Log this session",
   description:
     "Log a session of a training plan that ran (source 'typed'): the day, how many came, the ROTI's five counts and what to change next time. Returns {logged: true, deliveryId}, or {logged: false, reason: 'not_found' | 'example' | 'full' (24 sessions at most) | 'future' (a session is logged on the day it ran, today or before) | 'unknown_module' | 'too_big'}.",
   paramsSchema: LogDeliveryParams,
+  confirmDetail: logDeliveryDetail,
   handler: (params) => logDelivery(browserStore, params),
   mcpHandler: (params, ctx) => logDelivery(serverStore(ctx.userId), params),
 });

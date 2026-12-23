@@ -60,6 +60,13 @@
 import { z } from "zod";
 import { nanoid } from "nanoid";
 import { registry } from "../registry";
+import {
+  countWords,
+  detailLine,
+  quotedList,
+  quotedWords,
+  type DetailField,
+} from "../confirm-words";
 import { serverGetEntity, serverListEntities, serverUpsertEntity } from "../server-store";
 import { NO_LIVE_QUIZ, liveQuiz, type LiveQuizControl } from "@/lib/quiz/live";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
@@ -72,7 +79,12 @@ import {
   type QuizRun,
 } from "@/lib/stores/workspace-types";
 import { playableQuestions, questionProblems, readQuizBank, readQuizBanks } from "@/lib/quiz/bank";
-import { BUILT_IN_SETS, loadBuiltInSet, type BuiltInQuestion } from "@/lib/quiz/banks";
+import {
+  BUILT_IN_SETS,
+  loadBuiltInSet,
+  type BuiltInQuestion,
+  type BuiltInSet,
+} from "@/lib/quiz/banks";
 import { draftQuestionsFor } from "@/lib/quiz/drafts";
 import { QUIZ_CAPS, QUIZ_ITEM_KINDS } from "@/lib/quiz/limits";
 import { builtInLink } from "@/lib/quiz-tool/links";
@@ -81,6 +93,7 @@ import {
   COPY_AT_ONCE,
   copyIntoQuiz,
   holdsBuiltIn,
+  type CopyResult,
   practicePool,
   toCheckCount,
   type PracticeQuestion,
@@ -531,6 +544,12 @@ function refusal(reason: string, skipped: number, message: string): Out {
   return { added: false, skipped, reason, message };
 }
 
+/** A grown quiz stamped as saveGrown saves it. */
+const stamped = (bank: QuizBank): QuizBank => ({ ...bank, updatedAt: new Date().toISOString() });
+
+/** Whether a grown quiz still fits its row (saveGrown refuses one that doesn't). */
+const fitsRow = (bank: QuizBank) => jsonBytes(stamped(bank)) <= ENTITY_ROW_MAX_BYTES;
+
 /** Save a grown quiz, or say it's too big. */
 async function saveGrown(
   store: QuizStore,
@@ -538,26 +557,25 @@ async function saveGrown(
   added: QuizItem[],
   skipped: number
 ): Promise<Out> {
-  const next = { ...bank, updatedAt: new Date().toISOString() };
-  if (jsonBytes(next) > ENTITY_ROW_MAX_BYTES) {
-    return refusal("too_large", skipped + added.length, TOO_LARGE);
-  }
-  await store.put(next);
+  if (!fitsRow(bank)) return refusal("too_large", skipped + added.length, TOO_LARGE);
+  await store.put(stamped(bank));
   return { added: added.length, skipped, ids: added.map((q) => q.id) };
 }
 
-async function addQuestions(
-  store: QuizStore,
-  params: z.infer<typeof AddQuestionsParams>
-): Promise<Out> {
-  const total = params.questions.length;
-  const bank = await quizOf(store, params.quizId);
-  if (!bank) return refusal("not_found", total, NOT_FOUND_QUIZ);
-  if (isExampleId(bank.id)) return refusal("example", total, EXAMPLE_QUIZ);
+/**
+ * The quiz with add_questions' questions in, and the ones that went in (a
+ * repeat, one that isn't well formed and any past the quiz's room are left
+ * out; noRoom counts the last). Shared with its confirm line, so the card
+ * names what the write adds.
+ */
+function planAdd(
+  bank: QuizBank,
+  questions: z.infer<typeof AddQuestionsParams>["questions"]
+): { next: QuizBank; added: QuizItem[]; noRoom: number } {
   let next = bank;
   const added: QuizItem[] = [];
   let noRoom = 0;
-  for (const q of params.questions) {
+  for (const q of questions) {
     const drafted = draftQuestionsFor(next, [q], { source: "ai" });
     const item = drafted.questions[0];
     if (!item) {
@@ -570,6 +588,24 @@ async function addQuestions(
     next = { ...next, questions: [...next.questions, kept] };
     added.push(kept);
   }
+  return { next, added, noRoom };
+}
+
+/** A quiz Amr may write, or null: one of Quiz's own, not an example. */
+async function writableQuiz(store: QuizStore, quizId: string): Promise<QuizBank | null> {
+  const bank = await quizOf(store, quizId);
+  return bank && !isExampleId(bank.id) ? bank : null;
+}
+
+async function addQuestions(
+  store: QuizStore,
+  params: z.infer<typeof AddQuestionsParams>
+): Promise<Out> {
+  const total = params.questions.length;
+  const bank = await quizOf(store, params.quizId);
+  if (!bank) return refusal("not_found", total, NOT_FOUND_QUIZ);
+  if (isExampleId(bank.id)) return refusal("example", total, EXAMPLE_QUIZ);
+  const { next, added, noRoom } = planAdd(bank, params.questions);
   if (added.length === 0) {
     return noRoom > 0
       ? refusal("full", total, FULL)
@@ -582,12 +618,31 @@ async function addQuestions(
   return saveGrown(store, next, added, total - added.length);
 }
 
+/**
+ * add_questions' confirm card line: the quiz by its title, then the first
+ * questions that go in, quoted ("“Who reviews our code?” and 2 more"). It
+ * reads add_questions' own plan; null, for the arguments read one by one,
+ * when add_questions would refuse (an unknown or example quiz, nothing that
+ * goes in, or a quiz too big to save).
+ */
+async function addQuestionsDetail(params: z.infer<typeof AddQuestionsParams>) {
+  const bank = await writableQuiz(browserStore, params.quizId);
+  if (!bank) return null;
+  const { next, added } = planAdd(bank, params.questions);
+  if (added.length === 0 || !fitsRow(next)) return null;
+  return detailLine([
+    ["Quiz", quotedWords(bank.title)],
+    ["Questions", quotedList(added.map((q) => q.prompt))],
+  ]);
+}
+
 registry.register({
   id: `${TOOL}.add_questions`,
   toolId: TOOL,
   name: "add_questions",
   category: "write",
   confirmLabel: "Add these questions to the quiz",
+  confirmDetail: addQuestionsDetail,
   description:
     "Add 1 to 10 of your own questions to one of the person's quizzes. Each arrives as a draft to check (source 'ai', unchecked): it can't be played until the person marks it as checked on the page, which Amr never does. A question already in the quiz (same prompt), one that isn't well formed and any past the quiz's 80 are skipped. Write in your own words; never copy the Scrum Guide's sentences. Returns {added: n, skipped, ids}, or {added: false, skipped, reason: 'not_found' | 'example' | 'full' | 'invalid' | 'too_large', message} when none was added.",
   paramsSchema: AddQuestionsParams,
@@ -609,6 +664,28 @@ const CopyQuestionsParams = z.object({
     ),
 });
 
+/**
+ * What copy_questions copies from a built-in set into the quiz: the
+ * questions asked for that the set holds (or, with none asked, the first
+ * the quiz doesn't hold yet) and the copy itself. Shared with its confirm
+ * line, so the card names what the write copies.
+ */
+function planCopy(
+  bank: QuizBank,
+  set: BuiltInSet,
+  questionIds: readonly string[] | undefined
+): { picked: BuiltInQuestion[]; unknown: number; result: CopyResult<QuizBank> } {
+  const byId = new Map(set.questions.map((q) => [q.id, q]));
+  const picked = questionIds
+    ? questionIds.flatMap((id) => {
+        const q = byId.get(id);
+        return q ? [q] : [];
+      })
+    : set.questions.filter((q) => !holdsBuiltIn(bank, q)).slice(0, COPY_AT_ONCE);
+  const unknown = questionIds ? questionIds.length - picked.length : 0;
+  return { picked, unknown, result: copyIntoQuiz(bank, picked, { checked: false }) };
+}
+
 async function copyQuestions(
   store: QuizStore,
   params: z.infer<typeof CopyQuestionsParams>
@@ -619,15 +696,7 @@ async function copyQuestions(
   if (isExampleId(bank.id)) return refusal("example", asked, EXAMPLE_QUIZ);
   const set = await loadBuiltInSet(params.builtInId);
   if (!set) return refusal("not_found", asked, "No built-in set with that id (see list_state).");
-  const byId = new Map(set.questions.map((q) => [q.id, q]));
-  const picked = params.questionIds
-    ? params.questionIds.flatMap((id) => {
-        const q = byId.get(id);
-        return q ? [q] : [];
-      })
-    : set.questions.filter((q) => !holdsBuiltIn(bank, q)).slice(0, COPY_AT_ONCE);
-  const unknown = params.questionIds ? params.questionIds.length - picked.length : 0;
-  const result = copyIntoQuiz(bank, picked, { checked: false });
+  const { picked, unknown, result } = planCopy(bank, set, params.questionIds);
   const skipped = unknown + result.repeated + result.noRoom;
   if (result.added.length === 0) {
     if (result.noRoom > 0) return refusal("full", skipped, FULL);
@@ -642,12 +711,37 @@ async function copyQuestions(
   return saveGrown(store, result.bank, result.added, skipped);
 }
 
+/**
+ * copy_questions' confirm card line: the quiz by its title, the built-in
+ * set by its name, then the questions copied: the first quoted when they
+ * were picked, or, with none picked, how many of the set ("All 20
+ * questions", "18 of its 20 questions"). It reads copy_questions' own plan;
+ * null, for the arguments read one by one, when copy_questions would refuse.
+ */
+async function copyQuestionsDetail(params: z.infer<typeof CopyQuestionsParams>) {
+  const bank = await writableQuiz(browserStore, params.quizId);
+  const set = bank ? await loadBuiltInSet(params.builtInId) : null;
+  if (!bank || !set) return null;
+  const { added, bank: next } = planCopy(bank, set, params.questionIds).result;
+  if (added.length === 0 || !fitsRow(next)) return null;
+  const all = set.questions.length;
+  const fields: DetailField[] = [
+    ["Quiz", quotedWords(bank.title)],
+    ["Built-in set", set.title],
+  ];
+  if (params.questionIds) fields.push(["Questions", quotedList(added.map((q) => q.prompt))]);
+  else if (added.length === all) fields.push([`All ${countWords(all, "question")}`, ""]);
+  else fields.push([`${added.length} of its ${countWords(all, "question")}`, ""]);
+  return detailLine(fields);
+}
+
 registry.register({
   id: `${TOOL}.copy_questions`,
   toolId: TOOL,
   name: "copy_questions",
   category: "write",
   confirmLabel: "Copy these questions into the quiz",
+  confirmDetail: copyQuestionsDetail,
   description: `Copy up to ${COPY_AT_ONCE} questions from a built-in set into one of the person's quizzes. Copies Amr makes arrive as drafts to check (source 'bank', unchecked), like add_questions: the person marks them as checked on the page before they play. Questions the quiz already holds and any past its 80 are skipped. Returns {added: n, skipped, ids}, or {added: false, skipped, reason: 'not_found' | 'example' | 'full' | 'invalid' | 'too_large', message} when none was added.`,
   paramsSchema: CopyQuestionsParams,
   handler: async (params) => copyQuestions(browserStore, params),
@@ -683,12 +777,29 @@ async function removeQuestion(
   return { removed: true };
 }
 
+/**
+ * remove_question's confirm card line: the quiz by its title and the
+ * question by its words. Null, for the arguments read one by one, when
+ * remove_question would refuse (an unknown or example quiz, or a question
+ * it doesn't hold).
+ */
+async function removeQuestionDetail(params: z.infer<typeof RemoveQuestionParams>) {
+  const bank = await writableQuiz(browserStore, params.quizId);
+  const question = bank?.questions.find((q) => q.id === params.questionId);
+  if (!bank || !question) return null;
+  return detailLine([
+    ["Quiz", quotedWords(bank.title)],
+    ["Question", quotedWords(question.prompt)],
+  ]);
+}
+
 registry.register({
   id: `${TOOL}.remove_question`,
   toolId: TOOL,
   name: "remove_question",
   category: "write",
   confirmLabel: "Remove this question from the quiz",
+  confirmDetail: removeQuestionDetail,
   description:
     "Take one question out of one of the person's quizzes. A live quiz already running plays its own copy, so a removal never reaches it. Returns {removed: true}, or {removed: false, reason: 'not_found' | 'example', message}.",
   paramsSchema: RemoveQuestionParams,

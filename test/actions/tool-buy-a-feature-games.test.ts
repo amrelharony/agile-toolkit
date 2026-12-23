@@ -32,7 +32,14 @@ import { claudeNameFromId, registry } from "@/lib/actions/registry";
 import { readsOnly, toolLabel } from "@/lib/agent/tool-label";
 import { classifyResult } from "@/lib/agent/tool-result-text";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import { PRODUCT_GAME_KIND, type ProductGame } from "@/lib/stores/workspace-types";
+import {
+  BUY_A_FEATURE_ID,
+  PRODUCT_GAME_KIND,
+  type BuyAFeatureGame,
+  type PrioritizationItem,
+  type ProductGame,
+} from "@/lib/stores/workspace-types";
+import { dateWords } from "@/lib/actions/confirm-words";
 import { HYPOTHESIS_TRACKER_ID } from "@/lib/hypotheses/model";
 import { addLeaves, newProductGame, readProductGame } from "@/lib/buy-a-feature/product-games";
 import { onProductGameStarted } from "@/lib/buy-a-feature/live";
@@ -417,6 +424,162 @@ describe("move_leaf and set_box", () => {
       set: false,
       reason: "full",
     });
+  });
+});
+
+describe("confirm cards", () => {
+  const detail = async (name: string, p: Record<string, unknown>) => {
+    const action = registry.get(`tool.buy_a_feature.${name}`)!;
+    return action.confirmDetail!(action.paramsSchema.parse(p) as never);
+  };
+
+  it("add_product_game_items names the game and quotes what goes in, null when it would refuse", async () => {
+    const tree = newProductGame("tree", { id: "pgame_t", title: "App", now: NOW });
+    put({ ...tree, branches: [{ id: "br-pay", label: "Payments" }] });
+    expect(
+      await detail("add_product_game_items", {
+        gameId: "pgame_t",
+        items: [
+          { text: "Saved cards", ring: "near", branch: "payments" },
+          { text: "Drones" },
+          { text: "saved cards" },
+        ],
+      })
+    ).toBe("Feature tree: “App” · Leaves: “Saved cards”, “Drones”");
+    // The card reads the plan only: nothing is written.
+    expect(game("pgame_t")?.leaves).toEqual([]);
+
+    put(newProductGame("box", { id: "pgame_b", title: "Wallet", now: NOW }));
+    await run("set_box", { gameId: "pgame_b", box: { team: "Blue", name: "Tap & Go" } });
+    expect(
+      await detail("add_product_game_items", {
+        gameId: "pgame_b",
+        items: [
+          { text: "Pay in one tap" },
+          { text: "Receipts by email", side: "back" },
+          { text: "No queues" },
+        ],
+      })
+    ).toBe("Design the box: “Wallet” · Points: “Pay in one tap”, “Receipts by email” and 1 more");
+
+    put(
+      newProductGame("future", { id: "pgame_f", title: "Next year", date: "2027-01-01", now: NOW })
+    );
+    await run("add_product_game_items", { gameId: "pgame_f", items: [{ text: "Fast" }] });
+    expect(
+      await detail("add_product_game_items", { gameId: "pgame_f", items: [{ text: "fast" }] })
+    ).toBe("Future look-back: “Next year” · Nothing new to add");
+
+    // Refusals: not found, example, finished, wrong kind, no such branch.
+    put(buildProductGameExample("future", NOW));
+    put({
+      ...newProductGame("box", { id: "pgame_done", title: "B", now: NOW }),
+      status: "finished",
+    });
+    const items = [{ text: "x" }];
+    expect(await detail("add_product_game_items", { gameId: "nope", items })).toBeNull();
+    expect(
+      await detail("add_product_game_items", { gameId: "example-pgame-future", items })
+    ).toBeNull();
+    expect(await detail("add_product_game_items", { gameId: "pgame_done", items })).toBeNull();
+    expect(
+      await detail("add_product_game_items", {
+        gameId: "pgame_t",
+        items: [{ text: "x", box: "b1" }],
+      })
+    ).toBeNull();
+    expect(
+      await detail("add_product_game_items", {
+        gameId: "pgame_t",
+        items: [{ text: "x", ring: "near", branch: "Moon" }],
+      })
+    ).toBeNull();
+  });
+
+  it("move_leaf names the leaf, the ring as the board labels it and the branch by its label", async () => {
+    const tree = newProductGame("tree", { id: "pgame_t", title: "App", now: NOW });
+    const g = addLeaves(
+      {
+        ...tree,
+        branches: [
+          { id: "br-pay", label: "Payments" },
+          { id: "br-ship", label: "Shipping" },
+        ],
+      },
+      ["Fax"],
+      { makeId: () => "l1", ring: "later" }
+    ).game;
+    put(g);
+    expect(
+      await detail("move_leaf", {
+        gameId: "pgame_t",
+        leafId: "l1",
+        ring: "near",
+        branch: "br-ship",
+      })
+    ).toBe("Leaf: “Fax” · Ring: Near · Branch: “Shipping”");
+    expect(await detail("move_leaf", { gameId: "pgame_t", leafId: "l1", ring: "off" })).toBe(
+      "Leaf: “Fax” · Ring: Taken off · Branch: “Payments”"
+    );
+    expect(await detail("move_leaf", { gameId: "pgame_t", leafId: "l1", ring: null })).toBe(
+      "Leaf: “Fax” · Not placed yet"
+    );
+    // The card reads the plan only: the leaf stays where it was.
+    expect((game("pgame_t")?.leaves ?? [])[0]).toMatchObject({ col: "later", row: "br-pay" });
+
+    // Refusals: no such game or leaf, no such branch, not a tree.
+    expect(await detail("move_leaf", { gameId: "nope", leafId: "l1", ring: "near" })).toBeNull();
+    expect(
+      await detail("move_leaf", { gameId: "pgame_t", leafId: "nope", ring: "near" })
+    ).toBeNull();
+    expect(
+      await detail("move_leaf", { gameId: "pgame_t", leafId: "l1", ring: "near", branch: "Moon" })
+    ).toBeNull();
+    put(newProductGame("box", { id: "pgame_b", title: "B", now: NOW }));
+    expect(await detail("move_leaf", { gameId: "pgame_b", leafId: "l1", ring: "near" })).toBeNull();
+  });
+
+  it("record_round names the round, the players and the features it funds, null when it would refuse", async () => {
+    const feature = (id: string, title: string, price: number, raised = 0): PrioritizationItem => ({
+      id,
+      framework: "buy-feature",
+      title,
+      score: raised,
+      fields: { price, raised },
+      status: "open",
+      updatedAt: "2026-10-01T09:00:00.000Z",
+    });
+    const rows = [
+      feature("a", "Search", 60),
+      feature("b", "Exports", 40, 10),
+      feature("c", "SSO", 120),
+    ];
+    const buyGame: BuyAFeatureGame = {
+      id: BUY_A_FEATURE_ID,
+      players: 5,
+      budgetPerPlayer: 30,
+      updatedAt: "2026-10-01T09:00:00.000Z",
+    };
+    useWorkspaceStore.setState({ prioritizations: [], buyAFeatureGames: [], allocationRounds: [] });
+    // No game set yet: the round can't run.
+    expect(await detail("record_round", { totals: { a: 70 }, players: 5 })).toBeNull();
+    useWorkspaceStore.setState({ prioritizations: rows, buyAFeatureGames: [buyGame] });
+    const totals = { a: 70, b: 34, c: 28 };
+    expect(await detail("record_round", { totals, players: 5 })).toBe(
+      "Round 1 · Players: 5 · Funds: “Search”, “Exports”"
+    );
+    expect(await detail("record_round", { totals, players: 5, date: "2026-11-02" })).toBe(
+      `Round 1, ${dateWords("2026-11-02")} · Players: 5 · Funds: “Search”, “Exports”`
+    );
+    expect(await detail("record_round", { totals: { a: 10, b: 5, c: 5 }, players: 5 })).toBe(
+      "Round 1 · Players: 5 · No feature funded yet"
+    );
+    // The card reads the plan only: nothing is saved.
+    expect(useWorkspaceStore.getState().allocationRounds).toEqual([]);
+    // Refusals: an id not in the round, totals no 5 people could give, a day ahead.
+    expect(await detail("record_round", { totals: { a: 70, zz: 5 }, players: 5 })).toBeNull();
+    expect(await detail("record_round", { totals: { a: 141, b: 0, c: 0 }, players: 5 })).toBeNull();
+    expect(await detail("record_round", { totals, players: 5, date: "2099-01-01" })).toBeNull();
   });
 });
 

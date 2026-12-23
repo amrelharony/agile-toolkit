@@ -35,6 +35,7 @@ import {
   STEP_REFUSAL_TEXT,
   STEP_ROUTES,
   STEP_STATUS_LABEL,
+  stepLabel,
   doneElsewhere,
   isDay,
   type StepDone,
@@ -118,7 +119,7 @@ function StepRow({
   const patch = (p: Parameters<ItemActions["patchStep"]>[1]) =>
     setError(actions.patchStep(step.id, p));
   const sentOn = STEP_ROUTES.find((r) => liveLink(step.sentTo, r));
-  const label = `${kata ? "Experiment" : "Countermeasure"} ${index + 1}`;
+  const label = stepLabel(item.method, index);
 
   return (
     <li className="space-y-3 rounded-lg border border-border bg-card p-3">

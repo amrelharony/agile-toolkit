@@ -38,6 +38,8 @@ import {
   type TrainingPlan,
 } from "@/lib/stores/workspace-types";
 import { normalizeTrainingPlan } from "@/lib/training/model";
+import { dateWords } from "@/lib/actions/confirm-words";
+import { confirmWords } from "@/lib/agent/execute-tool";
 import { exampleId } from "@/lib/utils/example-id";
 
 import "@/lib/actions/tools/training-planner";
@@ -311,6 +313,38 @@ describe("set_part", () => {
     expect(await set({ tool: "kanban" })).toEqual({ updated: false, reason: "unknown_tool" });
     expect(await set({ moduleId: "nope" })).toEqual({ updated: false, reason: "not_found" });
   });
+
+  it("names the part by its 4Cs name, the module by its title and what changes on the confirm card", async () => {
+    const detail = (p: Record<string, unknown>) => {
+      const action = registry.get("tool.training_planner.set_part")!;
+      return action.confirmDetail!(
+        action.paramsSchema.parse({
+          planId: "tplan_a",
+          moduleId: "m1",
+          c: "practice",
+          ...p,
+        }) as never
+      );
+    };
+    expect(await detail({ minutes: 150 })).toBe("Concrete practice in “Module m1” · Minutes: 150");
+    expect(await detail({ activity: "Map a story", tool: "example-mapping" })).toBe(
+      "Concrete practice in “Module m1” · What happens: “Map a story” · Tool: Example Mapping"
+    );
+    expect(await detail({ c: "connections", activity: "", tool: null })).toBe(
+      "Connections in “Module m1” · Clears what happens · Takes the tool off"
+    );
+    // The card reads the plan only: nothing is written.
+    expect(stored().modules[0].parts[2]).toMatchObject({ minutes: 200, activity: "Do practice" });
+    // Refusals: past 240 minutes, no such module or plan, an example (an
+    // unknown tool never reaches the card: the schema refuses it first).
+    expect(await detail({ minutes: 201 })).toBeNull();
+    expect(await detail({ moduleId: "nope" })).toBeNull();
+    expect(await detail({ planId: "nope" })).toBeNull();
+    useWorkspaceStore.setState({
+      trainingPlans: [plan({ id: exampleId("plan-1"), modules: [mod("m1", [10, 20, 30, 10])] })],
+    });
+    expect(await detail({ planId: exampleId("plan-1"), minutes: 5 })).toBeNull();
+  });
 });
 
 describe("log_delivery", () => {
@@ -363,6 +397,49 @@ describe("log_delivery", () => {
       ],
     });
     expect(await log({})).toEqual({ logged: false, reason: "full" });
+  });
+
+  it("names the plan, the day, how many came and the ROTI as Sessions says it on the confirm card", async () => {
+    const detail = (p: Record<string, unknown>) => {
+      const action = registry.get("tool.training_planner.log_delivery")!;
+      return action.confirmDetail!(
+        action.paramsSchema.parse({ planId: "tplan_a", date: "2026-11-19", ...p }) as never
+      );
+    };
+    // The card asks in the page's words: a session, not a delivery.
+    const log = registry.get("tool.training_planner.log_delivery")!;
+    expect(log.confirmLabel).toBe("Log this session");
+    expect(confirmWords(log, {}).question).toBe("Log this session?");
+    const day = dateWords("2026-11-19");
+    expect(await detail({ people: 12, roti: [0, 1, 3, 5, 2] })).toBe(
+      `Plan: “Scrum in a morning” · Session: ${day}, 12 people · ROTI 2.7 of 4 from 11 answers`
+    );
+    expect(await detail({ people: 1, roti: [0, 0, 1, 1, 0], change: "More practice" })).toBe(
+      `Plan: “Scrum in a morning” · Session: ${day}, 1 person · ROTI: not enough answers (fewer than 3) · 1 more`
+    );
+    // All-zero counts are no ROTI, as the write keeps them.
+    expect(await detail({ roti: [0, 0, 0, 0, 0], change: "More practice" })).toBe(
+      `Plan: “Scrum in a morning” · Session: ${day} · Change next time: “More practice”`
+    );
+    // The card reads the plan only: nothing is logged.
+    expect(stored().deliveries ?? []).toEqual([]);
+    // Refusals: a day ahead, an unknown module, no such plan, a full list.
+    expect(await detail({ date: "2999-01-01" })).toBeNull();
+    expect(await detail({ moduleIds: ["m9"] })).toBeNull();
+    expect(await detail({ planId: "nope" })).toBeNull();
+    useWorkspaceStore.setState({
+      trainingPlans: [
+        plan({
+          deliveries: Array.from({ length: 24 }, (_, i) => ({
+            id: `d${i}`,
+            date: "2026-11-01",
+            source: "typed" as const,
+            createdAt: AT,
+          })),
+        }),
+      ],
+    });
+    expect(await detail({})).toBeNull();
   });
 });
 

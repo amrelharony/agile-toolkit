@@ -281,6 +281,70 @@ describe("set_cluster", () => {
   });
 });
 
+describe("set_cluster's confirm card", () => {
+  const detail = (p: Record<string, unknown>) => {
+    const a = registry.get("tool.impediments.set_cluster")!;
+    return a.confirmDetail!(a.paramsSchema.parse(p) as never);
+  };
+
+  it("names the blocker by its title, the cluster, and its side as the page's picker says it", async () => {
+    const from = ago(4);
+    useWorkspaceStore.setState({
+      impediments: [
+        imp("i1", { title: "Legal review stalls", cluster: "Legal", blockSide: "external" }),
+      ],
+      stories: [story("a", { title: "Pay by card", blocked: true, blockLog: [{ from: ago(2) }] })],
+      kanbanBoards: [
+        board([card("c1", { title: "Refund emails", blockLog: [{ from, to: ago(3) }] })]),
+      ],
+    });
+    expect(
+      await detail({
+        kind: "impediment",
+        id: "i1",
+        cluster: "  A decision   or approval ",
+        side: "external",
+      })
+    ).toBe(
+      "Impediment: “Legal review stalls” · Cluster: “A decision or approval” · Inside or outside the team: Outside"
+    );
+    // A cluster of the team's own keeps the side the impediment already has.
+    expect(await detail({ kind: "impediment", id: "i1", cluster: "Waiting on legal" })).toBe(
+      "Impediment: “Legal review stalls” · Cluster: “Waiting on legal” · Inside or outside the team: Outside"
+    );
+    expect(await detail({ kind: "impediment", id: "i1", cluster: null })).toBe(
+      "Impediment: “Legal review stalls” · Clears the cluster"
+    );
+    expect(await detail({ kind: "story", id: "a", cluster: "Waiting for a review" })).toBe(
+      "Story: “Pay by card” · Cluster: “Waiting for a review” · Inside or outside the team: Inside"
+    );
+    expect(await detail({ kind: "story", id: "a", cluster: "Our own cluster" })).toBe(
+      "Story: “Pay by card” · Cluster: “Our own cluster”"
+    );
+    expect(await detail({ kind: "card", id: "c1", spellFrom: from, cluster: "Another team" })).toBe(
+      "Card: “Refund emails” · Cluster: “Another team” · Inside or outside the team: Outside"
+    );
+    // Nothing is written by the card.
+    expect(state().impediments[0].cluster).toBe("Legal");
+    expect(state().stories[0].blockLog?.[0]).not.toHaveProperty("cluster");
+  });
+
+  it("falls back to the arguments when set_cluster would refuse", async () => {
+    const from = ago(4);
+    useWorkspaceStore.setState({
+      impediments: [imp("example-i")],
+      stories: [story("b")],
+      kanbanBoards: [board([card("c1", { blockLog: [{ from, to: ago(3) }] })])],
+    });
+    expect(await detail({ kind: "impediment", id: "example-i", cluster: "X" })).toBeNull();
+    expect(await detail({ kind: "impediment", id: "nope", cluster: "X" })).toBeNull();
+    expect(await detail({ kind: "story", id: "nope", cluster: "X" })).toBeNull();
+    expect(await detail({ kind: "story", id: "b", cluster: "X" })).toBeNull();
+    expect(await detail({ kind: "card", id: "nope", cluster: "X" })).toBeNull();
+    expect(await detail({ kind: "card", id: "c1", spellFrom: "nope", cluster: "X" })).toBeNull();
+  });
+});
+
 describe("raise_cluster", () => {
   it("raises a cluster as one impediment, then refuses a second while it is open", async () => {
     useWorkspaceStore.setState({
