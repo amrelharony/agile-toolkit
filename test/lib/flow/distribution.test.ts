@@ -2,8 +2,8 @@
  * lib/flow/distribution: how a finished story or card is sorted (set, its
  * story kind, tags, where it came from; title words only in the keyword
  * fallback), what counts as repeat work, the mix per sprint and per week,
- * examples left out, the gaps to a target, and the trend gate at 10 over
- * every period.
+ * examples left out, the gaps to a target, the trend gate at 6 over
+ * every period, and the Flow board's week still under way said apart.
  */
 
 import { describe, expect, it } from "vitest";
@@ -14,6 +14,7 @@ import {
   defaultBoard,
   failureTrend,
   flowInsights,
+  fullPeriods,
   gapLabel,
   guessWorkType,
   isFailureDemand,
@@ -21,11 +22,14 @@ import {
   mixByPeriod,
   mixTotals,
   targetGaps,
+  trendPeriods,
   unsortedItems,
   windowOf,
 } from "@/lib/flow/distribution";
 import { withTargetSplit } from "@/lib/flow/work-types";
 import { addDays } from "@/lib/flow";
+import { buildExample } from "@/app/(tools)/flow-insights/example";
+import { toMarkdown } from "@/app/(tools)/flow-insights/markdown";
 import { card, local, sprint, story } from "./fixtures";
 
 const done = (id: string, sprintId: string, day: string, patch: Partial<Story> = {}): Story =>
@@ -75,6 +79,18 @@ describe("guessing a work type", () => {
       "defect"
     );
     expect(guessWorkType(story("h", { title: "Checkout with Apple Pay" }))).toBeNull();
+  });
+
+  it("reads a feature from its tags, after every other kind's", () => {
+    expect(guessWorkType(story("a", { tags: ["Feature"] }))).toEqual({
+      type: "feature",
+      by: "tag",
+    });
+    expect(guessWorkType(story("b", { tags: ["enhancement"] }))?.type).toBe("feature");
+    expect(guessWorkType(story("c", { tags: ["feature", "refactor"] }))?.type).toBe("debt");
+    expect(guessWorkType(story("d", { title: "Fix the login", tags: ["feature"] }))?.type).toBe(
+      "defect"
+    );
   });
 
   it("reads a card by where it came from only (cards have no tags)", () => {
@@ -225,14 +241,37 @@ describe("against the target", () => {
     const periods = mixByPeriod({ board: "sprint", stories, sprints: [s1], cards: [] });
     const gaps = targetGaps(periods, { feature: 60, defect: 15, debt: 15, risk: 10 });
     expect(gaps).toEqual([
-      { type: "feature", target: 60, delivered: 75, gap: 15 },
-      { type: "defect", target: 15, delivered: 25, gap: 10 },
-      { type: "debt", target: 15, delivered: 0, gap: -15 },
-      { type: "risk", target: 10, delivered: 0, gap: -10 },
+      { type: "feature", target: 60, delivered: 75, gap: 15, count: 3, guessed: 0, sorted: 4 },
+      { type: "defect", target: 15, delivered: 25, gap: 10, count: 1, guessed: 0, sorted: 4 },
+      { type: "debt", target: 15, delivered: 0, gap: -15, count: 0, guessed: 0, sorted: 4 },
+      { type: "risk", target: 10, delivered: 0, gap: -10, count: 0, guessed: 0, sorted: 4 },
     ]);
-    expect(gapLabel(gaps[2])).toBe("Debt 0% vs 15% target");
+    expect(gapLabel(gaps[2])).toBe("Debt 0 of 4 sorted (0%) vs 15% target");
     expect(targetGaps(periods, null)).toEqual([]);
     expect(mixTotals(periods)).toMatchObject({ finished: 5, unsorted: 1 });
+  });
+
+  it("says what each share is of, and how much of it is a guess (T146)", () => {
+    const s1 = sprintN(1);
+    const stories = [
+      done("a", "s1", endOf(1), { workType: "feature" }),
+      done("b", "s1", endOf(1), { workType: "defect" }),
+      done("c", "s1", endOf(1), { title: "Fix the totals" }),
+      done("d", "s1", endOf(1), { title: "Bug: VAT rounding" }),
+      done("e", "s1", endOf(1), { title: "Pay with a saved card" }),
+    ];
+    const periods = mixByPeriod({ board: "sprint", stories, sprints: [s1], cards: [] });
+    const gaps = targetGaps(periods, { feature: 60, defect: 15, debt: 15, risk: 10 });
+    // 4 sorted (1 feature, 3 defects, 2 of them guessed from "Fix"/"Bug"); "e" isn't.
+    expect(gaps[1]).toMatchObject({ count: 3, guessed: 2, sorted: 4, delivered: 75 });
+    expect(gapLabel(gaps[0])).toBe("Feature 1 of 4 sorted (25%) vs 60% target");
+    expect(gapLabel(gaps[1])).toBe("Defect 3 of 4 sorted (75%: 1 set, 2 guessed) vs 15% target");
+    // Nothing sorted: no share, and no "0 of 0".
+    const none = targetGaps(
+      mixByPeriod({ board: "sprint", stories: [stories[4]], sprints: [s1], cards: [] }),
+      { feature: 60, defect: 15, debt: 15, risk: 10 }
+    );
+    expect(gapLabel(none[0])).toBe("Feature —% vs 60% target");
   });
 });
 
@@ -262,6 +301,86 @@ describe("the repeat-work trend", () => {
     expect(trend?.n).toBe(12);
     expect(trend?.sentence).toMatch(/over the last 12 sprints \(Mann-Kendall p = /);
     expect(windowOf(all, 3)).toHaveLength(3);
+  });
+});
+
+describe("this week, still under way, on the Flow board", () => {
+  // Tuesday 20 Oct 2026, two days into 2026-W43; W42 began on Monday 12 Oct.
+  const today = "2026-10-20";
+  const doneOn = (id: string, day: string, patch: Partial<KanbanCard> = {}) =>
+    card(id, { column: "done", startedAt: local(day, 9), completedAt: local(day, 15), ...patch });
+  /** `weeks` whole weeks up to W42, four cards each, one in three a defect. */
+  const fullWeeks = (weeks: number) =>
+    Array.from({ length: weeks }, (_, w) => {
+      const monday = addDays("2026-10-12", -7 * (weeks - 1 - w)) as string;
+      return Array.from({ length: 4 }, (_, k) =>
+        doneOn(
+          `w${w}-${k}`,
+          addDays(monday, k) as string,
+          k === 0 && w % 3 === 0 ? { workType: "defect" } : {}
+        )
+      );
+    }).flat();
+  const mondayDefect = doneOn("now", "2026-10-19", { workType: "defect" });
+  const read = (cards: KanbanCard[]) =>
+    flowInsights({
+      board: "flow",
+      stories: [],
+      sprints: [],
+      cards,
+      plans: [],
+      workflow: null,
+      periods: 12,
+      today,
+      now: Date.parse(`${today}T12:00:00Z`),
+    });
+
+  it("marks it so far and leaves it out of the trend's 6 periods", () => {
+    const cards = [...fullWeeks(5), mondayDefect];
+    const all = mixByPeriod({ board: "flow", stories: [], sprints: [], cards, today });
+    expect(all).toHaveLength(6);
+    expect(all[5]).toMatchObject({
+      id: "2026-W43",
+      label: "2026-W43 (so far)",
+      open: true,
+      finished: 1,
+      failurePct: 100,
+    });
+    expect(all.slice(0, 5).every((p) => !p.open && p.label === p.id)).toBe(true);
+    expect(fullPeriods(all)).toHaveLength(5);
+    expect(trendPeriods(all)).toHaveLength(5);
+    // A two-day-old week read as a whole one passed the gate: "over the last 6 weeks".
+    expect(failureTrend(all, "flow")).toBeNull();
+    // Without today nothing is known to be under way.
+    expect(
+      mixByPeriod({ board: "flow", stories: [], sprints: [], cards }).some((p) => p.open)
+    ).toBe(false);
+
+    const six = mixByPeriod({
+      board: "flow",
+      stories: [],
+      sprints: [],
+      cards: [...fullWeeks(6), mondayDefect],
+      today,
+    });
+    const trend = failureTrend(six, "flow");
+    expect(trend?.n).toBe(6);
+    expect(trend?.sentence).toMatch(/over the last 6 weeks \(Mann-Kendall p = /);
+  });
+
+  it("says it apart in the verdict and the export, never as a whole week", () => {
+    const x = read([...fullWeeks(5), mondayDefect]);
+    expect(x.periods).toHaveLength(6);
+    // It read "21 items finished over the last 6 weeks".
+    expect(x.verdict).toMatch(/^21 items finished over the last 5 weeks and this week so far, /);
+    expect(x.trend).toBeNull();
+    const md = toMarkdown(x, today);
+    expect(md).toContain("A trend needs 6 full weeks with finished work; there are 5.");
+    expect(md).toContain("| 2026-W43 (so far) | 1 |");
+
+    expect(read([mondayDefect]).verdict).toBe(
+      "1 item finished this week so far, 1 of 1 repeat work (100%)."
+    );
   });
 });
 
@@ -298,12 +417,54 @@ describe("the whole read", () => {
     expect(x.board).toBe("sprint");
     expect(x.target).toEqual({ feature: 60, defect: 15, debt: 15, risk: 10 });
     expect(x.verdict).toContain("3 items finished over the last 2 sprints");
-    expect(x.verdict).toContain("33% of it repeat work");
-    expect(x.verdict).toContain("1 isn't sorted yet.");
+    expect(x.verdict).toContain(
+      "3 items finished over the last 2 sprints, 1 of them repeat work (33%), Defect 1 of 2 sorted (50%) vs 15% target. 1 isn't sorted yet."
+    );
     expect(x.verdict).toContain("The team changed in Sprint 2 (1 joined, 1 left).");
     expect(x.verdict).not.toMatch(/Ana|Ben/);
     expect(x.cycleP85).toBeNull();
     expect(x.blocked.pct).toBeNull();
+  });
+
+  it("puts each share's denominator in the headline: the example's 62 items (T146)", () => {
+    const today = "2026-12-15";
+    const ex = buildExample(today);
+    const x = flowInsights({
+      board: "sprint",
+      stories: ex.stories,
+      sprints: ex.sprints,
+      cards: [],
+      plans: ex.plans,
+      workflow: ex.workflow,
+      periods: 6,
+      today,
+      now: Date.parse(`${today}T12:00:00Z`),
+      includeExamples: true,
+    });
+    // Repeat work is of all 62; the feature share of the 50 sorted only.
+    // It read "27% of it repeat work, Feature 42% vs 60% target".
+    expect(x.verdict).toMatch(
+      /^62 items finished over the last 6 sprints, 17 of them repeat work \(27%\), Feature 21 of 50 sorted \(42%\) vs 60% target\. 12 aren't sorted yet\./
+    );
+    expect(x.gaps.map(gapLabel)).toEqual([
+      "Feature 21 of 50 sorted (42%) vs 60% target",
+      "Defect 15 of 50 sorted (30%: 6 set, 9 guessed) vs 15% target",
+      "Debt 8 of 50 sorted (16%: 0 set, 8 guessed) vs 15% target",
+      "Risk 6 of 50 sorted (12%: 5 set, 1 guessed) vs 10% target",
+    ]);
+
+    const one = flowInsights({
+      board: "sprint",
+      stories: [done("a", "s1", endOf(1), { title: "Fix the totals" })],
+      sprints: [sprintN(1)],
+      cards: [],
+      plans: [],
+      workflow: null,
+      periods: 3,
+      today: "2026-02-10",
+      now: Date.parse("2026-02-10T12:00:00Z"),
+    });
+    expect(one.verdict).toBe("1 item finished over the last 1 sprint, 1 of 1 repeat work (100%).");
   });
 
   it("says when nothing has finished", () => {

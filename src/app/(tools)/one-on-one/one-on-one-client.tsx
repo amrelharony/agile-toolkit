@@ -428,6 +428,7 @@ export function OneOnOneClient() {
       title="1:1 Meeting Tracker"
       description="Manager-IC 1:1 log with a rolling agenda, action items through to done, and a cadence alert per report."
       category="Ceremonies"
+      nextStep={{ preview }}
     >
       <ActionRow>
         <AiPromptGenerator config={promptConfig} />

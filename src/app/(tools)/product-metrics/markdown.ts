@@ -19,6 +19,7 @@ import {
   northStarView,
   pctText,
   pointsText,
+  progressFromText,
   progressText,
   sortedReadings,
   trendText,
@@ -46,12 +47,14 @@ export function toMarkdown({
   out.push("## North Star", "");
   if (northStar) {
     const latest = latestReading(northStar);
+    const progress = metricProgress(northStar);
+    const from = progress !== null ? progressFromText(northStar) : "";
     out.push(`**${cell(northStar.name)}**`);
     if (northStar.definition) out.push("", cell(northStar.definition));
     out.push(
       "",
       `- Latest: ${latestText(northStar)}${latest ? ` (${latest.date})` : ""}`,
-      `- Target: ${target(northStar)} · progress ${progressText(metricProgress(northStar))}`,
+      `- Target: ${target(northStar)} · progress ${progressText(progress)}${from ? `, ${from}` : ""}`,
       `- ${trendText(metricTrend(northStar))}`,
       ""
     );

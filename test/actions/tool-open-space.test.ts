@@ -476,6 +476,19 @@ describe("tool.open_space writes", () => {
       reason: "example",
     });
   });
+
+  // T161: as the page asks first, closing says how many sessions it leaves off the agenda.
+  it("says how many sessions closing leaves off the agenda", async () => {
+    seed(event({ sessions: [session("a", "Tests"), session("b", "Builds")] }));
+    expect(await run("set_status", { eventId: "ospace_1", status: "closed" })).toEqual({
+      set: true,
+      status: "closed",
+      unplaced: 2,
+    });
+    expect(registry.get("tool.open_space.set_status")!.description).toMatch(
+      /asks first when sessions aren't on the agenda yet/
+    );
+  });
 });
 
 describe("tool.open_space over MCP", () => {

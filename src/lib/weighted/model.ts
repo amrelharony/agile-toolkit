@@ -236,6 +236,29 @@ export interface MatrixResult {
   verdict: string;
 }
 
+/**
+ * Each counted criterion's share as a whole percent, the percents adding up
+ * to 100 (largest remainder; an equal remainder goes to the earlier
+ * criterion). Rounding each share alone can total 101 (3/2/2/1 reads 38%,
+ * 25%, 25%, 13%). The page, the Markdown and the AI prompt show these;
+ * criteria not counted are left out.
+ */
+export function sharePercents(criteria: readonly CriterionShare[]): Map<string, number> {
+  const on = criteria.filter((c) => c.active && c.share > 0);
+  const raw = on.map((c) => c.share * 100);
+  const out = raw.map((v) => Math.floor(v + 1e-9));
+  let left = on.length > 0 ? 100 - out.reduce((s, n) => s + n, 0) : 0;
+  const order = raw
+    .map((v, k) => ({ k, rest: v - out[k] }))
+    .sort((a, b) => b.rest - a.rest || a.k - b.k);
+  for (const { k } of order) {
+    if (left <= 0) break;
+    out[k] += 1;
+    left -= 1;
+  }
+  return new Map(on.map((c, k) => [c.id, out[k]]));
+}
+
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 /** The rank order the results and the table's default sort share. */

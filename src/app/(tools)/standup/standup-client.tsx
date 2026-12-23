@@ -659,6 +659,8 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
           choose(name, form.draft.date || today);
         }}
         onDateChange={(date) => choose(form.draft.member, date)}
+        // The walk fills in the example's speakers: they stay off the real team.
+        offerAddToRoster={!isExamplePerson(form.draft.member)}
       />
     </>
   );
@@ -674,6 +676,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
       title={page.title}
       description={page.description}
       category="Ceremonies"
+      nextStep={{ preview: exampleLoaded }}
     >
       {exampleLoaded && <ExampleNotice onClear={clearExample} />}
       <div className="space-y-6">
@@ -806,6 +809,7 @@ export function StandupClient({ mode = "live" }: { mode?: StandupMode }) {
               entries={entries}
               today={today}
               notYet={notYet}
+              hasRoster={roster.length > 0}
               editingId={editingId}
               actions={actions}
               onLoadExample={loadExample}

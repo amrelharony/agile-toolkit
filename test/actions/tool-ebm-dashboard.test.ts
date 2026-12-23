@@ -111,6 +111,36 @@ describe("list_state", () => {
     expect(r.exampleLoaded).toBe(true);
     expect(r.ladder.strategic).toBeNull();
   });
+
+  it("says where each measure's latest reading came from (T145)", async () => {
+    const ex = buildEbmExample(todayLocalISO(), NOW);
+    useWorkspaceStore.setState({
+      productMetrics: [
+        ...ex.metrics,
+        {
+          id: "metric_old",
+          name: "Old",
+          direction: "increase",
+          kva: "current-value",
+          source: "nps-90d",
+          readings: [{ id: "r", date: "2026-10-01", value: 3 }],
+          createdAt: NOW,
+          updatedAt: NOW,
+        },
+      ],
+    });
+    const r = await run<{
+      areas: { measures: { id: string; latest: { origin?: string } | null }[] }[];
+    }>("tool.ebm_dashboard.list_state");
+    const all = r.areas.flatMap((a) => a.measures);
+    // The example's NPS is linked to the NPS tool, but its readings were typed.
+    expect(all.find((m) => m.id === "example-ebm-nps")?.latest?.origin).toBe("typed");
+    // A reading saved before origins were kept says nothing it can't know.
+    expect(all.find((m) => m.id === "metric_old")?.latest).toEqual({
+      date: "2026-10-01",
+      value: 3,
+    });
+  });
 });
 
 describe("add_measure", () => {
@@ -274,6 +304,13 @@ describe("read_sources and accept_source_reading", () => {
     );
     expect(a).toMatchObject({ recorded: true, value: 2 });
     expect(metrics()[0].readings.map((x) => x.value)).toEqual([2]);
+    // T145: the reading keeps its source as its origin, and list_state says so.
+    expect(metrics()[0].readings[0].origin).toBe("open-tech-debt");
+    const state = await run<{
+      areas: { measures: { id: string; latest: { origin?: string } | null }[] }[];
+    }>("tool.ebm_dashboard.list_state");
+    const debtMeasure = state.areas.flatMap((x) => x.measures).find((m) => m.id === "metric_debt");
+    expect(debtMeasure?.latest?.origin).toBe("open-tech-debt");
   });
 
   it("says why it can't read a source", async () => {
@@ -349,6 +386,42 @@ describe("the board", () => {
     expect(Object.keys(r.areas)).toHaveLength(4);
     expect(r.reviewId).toMatch(/^example-ebm-review_/);
     expect(board()?.reviews).toHaveLength(1);
+  });
+
+  it("ranks on unrounded progress, and says when every area has reached its targets (CALC-08)", async () => {
+    const four = (values: number[]): ProductMetric[] =>
+      (["current-value", "unrealized-value", "time-to-market", "ability-to-innovate"] as const).map(
+        (kva, i) => ({
+          id: `metric_${kva}`,
+          name: kva,
+          direction: "increase",
+          kva,
+          baseline: 0,
+          target: 1000,
+          readings: [{ id: `r_${kva}`, date: "2026-10-01", value: values[i] }],
+          createdAt: NOW,
+          updatedAt: NOW,
+        })
+      );
+    useWorkspaceStore.setState({ productMetrics: four([1000, 996, 1000, 1000]) });
+    const state = await run<{ weakestArea: string | null }>("tool.ebm_dashboard.list_state");
+    expect(state.weakestArea).toBe("unrealized-value");
+    const near = await run<{ focus: string; allAtTarget: boolean }>(
+      "tool.ebm_dashboard.suggest_focus"
+    );
+    expect(near).toMatchObject({ focus: "unrealized-value", allAtTarget: false });
+
+    for (const m of four([1000, 1000, 1000, 1000])) rows.set(`${PRODUCT_METRIC_KIND}/${m.id}`, m);
+    const done = await mcp<{ summary: string; steps: string[]; allAtTarget: boolean }>(
+      "tool.ebm_dashboard.suggest_focus"
+    );
+    expect(done).toMatchObject({ steps: [], allAtTarget: true });
+    expect(done.summary).toMatch(/Every area has reached its targets/);
+    const doneState = await mcp<{ weakestArea: string | null; verdict: string }>(
+      "tool.ebm_dashboard.list_state"
+    );
+    expect(doneState.weakestArea).toBeNull();
+    expect(doneState.verdict).toMatch(/^4 of 4 areas measured, all at their targets\./);
   });
 
   it("suggests and records over the team's own measures once it has one, as the page does", async () => {

@@ -227,7 +227,7 @@ export function PeoplePanel({
             onOpenChange={setConfirming}
             title="Remove everyone's entries?"
             description={[
-              `Everything saved here about ${everyone} ${unitAfter(everyone, "people")} goes: manuals, maps, game facts and Johari words. Undo brings it back for a few seconds.`,
+              `Everything saved here about ${everyone} ${unitAfter(everyone, "people")} goes: manuals, maps, game facts and Johari words. Share links you already sent can't be called back. Undo brings it back for a few seconds.`,
               removeEveryoneAlso,
             ]
               .filter(Boolean)

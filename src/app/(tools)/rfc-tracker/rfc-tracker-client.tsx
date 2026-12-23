@@ -9,6 +9,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { KpiGrid } from "@/components/shared/kpi-grid";
 import { EmptyState } from "@/components/shared/empty-state";
 import { BlurTextarea } from "@/components/shared/blur-fields";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -82,6 +83,22 @@ function daysSince(iso: string): number {
   const now = new Date();
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   return Math.max(0, Math.floor((today - opened) / (1000 * 60 * 60 * 24)));
+}
+
+/**
+ * Deciding an RFC nobody reviewed or commented on is allowed (a small call
+ * may need no review), but said: the warning, or null when someone has.
+ * It asks for the decision only when none is written yet.
+ */
+export function unreviewedDecisionWarning(rfc: {
+  title: string;
+  reviewers: readonly string[];
+  comments: readonly unknown[];
+  decision?: string;
+}): string | null {
+  if (rfc.reviewers.length > 0 || rfc.comments.length > 0) return null;
+  const said = `“${rfc.title}” is decided with no reviewers and no comments, so nobody else has weighed in.`;
+  return rfc.decision?.trim() ? said : `${said} Write the decision and why below.`;
 }
 
 export function RfcTrackerClient() {
@@ -168,6 +185,8 @@ export function RfcTrackerClient() {
       })
     );
     if (isFirstDecide) {
+      const warning = prev ? unreviewedDecisionWarning(prev) : null;
+      if (warning) toast.warning(warning);
       log(RFC_TRACKER_ACTIONS.RFC_DECIDED, { rfcId: id });
     } else {
       log(RFC_TRACKER_ACTIONS.RFC_UPDATED, { rfcId: id, fields: ["status"] });
@@ -365,51 +384,54 @@ export function RfcTrackerClient() {
       {/* New RFC form */}
       <Card className="bg-surface border-border mb-4">
         <CardContent className="p-4 space-y-2">
-          <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr_auto] gap-2">
-            <div>
-              <Label htmlFor="rfc-new-title" className="text-xs text-sub">
-                Title
-              </Label>
-              <Input
-                id="rfc-new-title"
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder="RFC-0001: Replace polling with SSE"
-                className="bg-bg border-border"
-                aria-label="RFC title"
-              />
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr_auto] gap-2">
+              <div>
+                <Label htmlFor="rfc-new-title" className="text-xs text-sub">
+                  Title
+                </Label>
+                <Input
+                  id="rfc-new-title"
+                  value={newTitle}
+                  onChange={(e) => setNewTitle(e.target.value)}
+                  placeholder="RFC-0001: Replace polling with SSE"
+                  className="bg-bg border-border"
+                  aria-label="RFC title"
+                />
+              </div>
+              <div>
+                <Label htmlFor="rfc-new-author" className="text-xs text-sub">
+                  Author
+                </Label>
+                <Input
+                  id="rfc-new-author"
+                  value={newAuthor}
+                  onChange={(e) => setNewAuthor(e.target.value)}
+                  placeholder="Jane Doe"
+                  className="bg-bg border-border"
+                  aria-label="RFC author"
+                />
+              </div>
+              <div className="flex items-end">
+                <Button
+                  onClick={addRfc}
+                  className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
+                >
+                  <Plus className="w-4 h-4" />
+                  New RFC
+                </Button>
+              </div>
             </div>
-            <div>
-              <Label htmlFor="rfc-new-author" className="text-xs text-sub">
-                Author
-              </Label>
-              <Input
-                id="rfc-new-author"
-                value={newAuthor}
-                onChange={(e) => setNewAuthor(e.target.value)}
-                placeholder="Jane Doe"
-                className="bg-bg border-border"
-                aria-label="RFC author"
-              />
-            </div>
-            <div className="flex items-end">
-              <Button
-                onClick={addRfc}
-                className="gap-2 bg-accent text-bg hover:bg-accent/90 w-full"
-              >
-                <Plus className="w-4 h-4" />
-                New RFC
-              </Button>
-            </div>
-          </div>
-          <Textarea
-            value={newDescription}
-            onChange={(e) => setNewDescription(e.target.value)}
-            placeholder="Description / problem statement (optional)..."
-            rows={2}
-            className="bg-bg border-border resize-none text-xs"
-            aria-label="Description"
-          />
+            <Textarea
+              value={newDescription}
+              onChange={(e) => setNewDescription(e.target.value)}
+              placeholder="Description / problem statement (optional)..."
+              rows={2}
+              className="bg-bg border-border resize-none text-xs"
+              aria-label="Description"
+            />
+          </ReadyFieldset>
         </CardContent>
       </Card>
 

@@ -332,11 +332,35 @@ export const HANDOFF_ROUTE_IDS = [
 
 export type HandoffRouteId = (typeof HANDOFF_ROUTE_IDS)[number];
 
+/**
+ * An item's title and points as its link keeps them, so the source can
+ * tell when the item has changed since (a story-map card sent to the
+ * backlog: its title and the points a story takes from it, absent when it
+ * has none to give, 0 included).
+ */
+export interface HandoffSentSnapshot {
+  title: string;
+  points?: number;
+}
+
 /** Where an item was sent. */
 export interface HandoffLink {
   route: HandoffRouteId;
   targetId: string;
   at: ISODateString;
+  /**
+   * What the target took from the item (Story Mapper's backlog sends): at
+   * the send, or since through "Update story", field by field. Absent on
+   * links sent before, or by other tools.
+   */
+  sent?: HandoffSentSnapshot;
+  /**
+   * What the item held when the user last chose on a change since `sent`
+   * ("Keep separate", or an "Update story" that kept a field): the item
+   * asks again only once it differs from this too. Absent while that
+   * matches `sent`.
+   */
+  seen?: HandoffSentSnapshot;
 }
 
 /** A 1–5 rating (a risk's probability or impact, before or after mitigation). */
@@ -1108,6 +1132,12 @@ export interface CharterConsent {
   at: ISODateString;
 }
 
+/** Answers given to an earlier wording of a rule, and that wording. */
+export interface CharterEarlierConsent {
+  text: string;
+  consent: CharterConsent[];
+}
+
 export interface CharterRule {
   id: string;
   category: CharterRuleCategory;
@@ -1122,6 +1152,10 @@ export interface CharterRule {
   stillWorking?: boolean | "partly";
   /** Each person's answer; the source of truth for `agreedBy` once present. */
   consent?: CharterConsent[];
+  /** Answers given to an earlier wording. A hand edit that rewords the
+   *  rule moves its answers here, so they stop counting as consent to the
+   *  new text; rewording it back brings them back (model `withRuleText`). */
+  earlierConsent?: CharterEarlierConsent;
   /** The item it was sent from (a kickoff's rule). */
   sourceRef?: HandoffRef;
   /** The charter template that wrote it, and which of its lines (slot, at most 40 characters). */
@@ -1153,12 +1187,23 @@ export interface CharterCheckIn {
   note?: string;
 }
 
+/** How the team had answered a rule when its version was published: counts, no names. */
+export interface CharterVersionConsent {
+  consented: number;
+  concerns: number;
+  objections: number;
+  /** Who it needed an answer from: the roster then, plus anyone else who answered. */
+  of: number;
+}
+
 /** A rule as it read in a published version. */
 export interface CharterVersionRule {
   id: string;
   category: CharterRuleCategory;
   text: string;
   description?: string;
+  /** Its answers when published; absent on versions published before they were kept. */
+  consent?: CharterVersionConsent;
 }
 
 /** A published version of the agreement, kept so versions can be compared. */
@@ -1168,6 +1213,8 @@ export interface CharterVersion {
   teamName?: string;
   description?: string;
   rules: CharterVersionRule[];
+  /** The roster's size when published; absent on versions published before consent was kept. */
+  rosterSize?: number;
 }
 
 export interface WorkingAgreement {
@@ -1348,9 +1395,13 @@ export interface Runbook {
   name: string;
   owner?: string;
   lastReviewedAt?: string;
-  freshness: ScoreValue;
-  completeness: ScoreValue;
-  testedRecently: boolean;
+  /**
+   * The three hygiene answers are absent until someone gives them: a new
+   * runbook is "not scored", not a 3 / 3 / untested rating (audit E20/T062).
+   */
+  freshness?: ScoreValue;
+  completeness?: ScoreValue;
+  testedRecently?: boolean;
   description?: string;
 }
 
@@ -4630,14 +4681,26 @@ export const METRIC_SOURCE_IDS = [
 ] as const;
 export type MetricSourceId = (typeof METRIC_SOURCE_IDS)[number];
 
+/**
+ * Where a metric's reading came from: "typed" (by a person, a paste or an
+ * agent's add_reading) or the toolkit source it was read from.
+ */
+export type MetricReadingOrigin = "typed" | MetricSourceId;
+
 /** One dated reading of a product metric. */
 export interface MetricReading {
   id: string;
-  /** YYYY-MM-DD. */
+  /** YYYY-MM-DD: the day it reads (a source's own day for a toolkit reading). */
   date: string;
   value: number;
   /** At most "short". */
   note?: string;
+  /**
+   * Where it came from. The pages and the agent verbs write one on every
+   * new reading; a reading saved before readings kept their origin has
+   * none, and where it came from isn't known.
+   */
+  origin?: MetricReadingOrigin;
 }
 
 /** A number the product lives by (Product Metrics), or an EBM measure (`kva`). */
@@ -6386,6 +6449,8 @@ export interface DelegationArea {
   /** At most "text". */
   note?: string;
   lastRound?: DelegationRound;
+  /** The round before lastRound, kept when a new round is saved over it. */
+  previousRound?: DelegationRound;
   /** At most MANAGEMENT_KIT_MAX.areaHistory. */
   history?: { at: ISODateString; level: DelegationLevel }[];
   sentTo?: HandoffLink[];

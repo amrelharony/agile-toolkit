@@ -17,7 +17,14 @@ import { useAnnounce } from "@/components/a11y/live-announcer";
 import { cn } from "@/lib/utils";
 import { nudge, valueAtFraction, type MatrixAxis } from "@/lib/utils/matrix";
 import type { HillScope } from "@/lib/stores/workspace-types";
-import { HILL_DONE, SIDE_LABEL, hillY, positionText, sideOf } from "@/lib/hill-chart/model";
+import {
+  HILL_DONE,
+  HILL_TOP,
+  SIDE_LABEL,
+  hillY,
+  positionText,
+  sideOf,
+} from "@/lib/hill-chart/model";
 
 /** The one axis: a whole number from 0 to 100. */
 const AXIS: MatrixAxis = { kind: "linear", min: 0, max: HILL_DONE, step: 1 };
@@ -248,8 +255,10 @@ export function HillView({ scopes, stuckIds, onMove, className }: HillViewProps)
           );
         })}
       </div>
-      <div className="grid grid-cols-2 gap-2 text-xs text-sub" aria-hidden="true">
+      <div className="grid grid-cols-[1fr_auto_1fr] gap-2 text-xs text-sub" aria-hidden="true">
         <span>← {SIDE_LABEL.uphill}</span>
+        {/* The crest: a scope at 50 already counts as over the hill. */}
+        <span className="text-center">Top of the hill: {HILL_TOP} counts as over</span>
         <span className="text-right">{SIDE_LABEL.downhill} →</span>
       </div>
     </div>

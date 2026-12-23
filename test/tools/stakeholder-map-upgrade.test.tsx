@@ -426,12 +426,33 @@ describe("Stakeholder page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Contacted Marco today" }));
     expect(stored()[0].lastContactAt).toBe(TODAY);
     expect(stored()[0]).not.toHaveProperty("nextTouchAt");
-    expect(card("Touches overdue")).toBe("Touches overdue0");
+    // Contacted, with no next touch planned: said beside the zero (T083).
+    expect(card("Touches overdue")).toBe("Touches overdue01 with no touch planned");
     // Clearing the current sentiment sticks (no fallback to an old value).
     fireEvent.change(screen.getByLabelText("Current sentiment for Marco"), {
       target: { value: "" },
     });
     expect(stored()[0].currentSentiment).toBeNull();
+  });
+
+  // T083: a stakeholder with no next touch hid behind "Touches overdue 0".
+  it("counts the stakeholders with no touch planned beside the overdue ones", () => {
+    seed([
+      stakeholder("ana", {
+        name: "Ana",
+        interest: 8,
+        authority: 8,
+        currentSentiment: "blocker",
+        desiredSentiment: "champion",
+      }),
+      stakeholder("bo", { name: "Bo", nextTouchAt: day(3) }),
+    ]);
+    renderPage();
+    expect(card("Touches overdue")).toBe("Touches overdue01 with no touch planned");
+    fireEvent.change(screen.getByLabelText("Next touch with Ana"), { target: { value: day(1) } });
+    expect(card("Touches overdue")).toBe("Touches overdue0");
+    // Scheduling a touch leaves the sentiment gap as it was.
+    expect(screen.getByText("4 steps short")).toBeInTheDocument();
   });
 
   it("keeps a name when it's emptied in place", () => {

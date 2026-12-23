@@ -21,14 +21,31 @@ export interface IcebreakerVerdictInput {
   hiddenRecent: number;
   /** When nothing matches: the filter that would bring the most back. */
   relax?: { filter: RelaxableFilter; count: number } | null;
+  /**
+   * People holds a number the filter can't use (its field shows why), so
+   * `people` is null: said, rather than reading as "any size" on purpose.
+   */
+  peopleInvalid?: boolean;
 }
+
+/** The verdict with group size left out because People can't be used. */
+const IGNORED_PEOPLE = "People isn't a number the filter can use, so group size is ignored";
 
 /**
  * The one-sentence answer above the cards: how many activities fit the
  * group and the time, what "used recently" hides, and with no match, which
- * filter to relax.
+ * filter to relax. A People value the filter can't use is named as
+ * ignored, and Random Pick waits for it (the page disables it).
  */
-export function icebreakerVerdict({
+export function icebreakerVerdict(input: IcebreakerVerdictInput): string {
+  const text = verdictText(input);
+  if (!input.peopleInvalid) return text;
+  const rest = text.replace("your filters", "your other filters");
+  const pick = input.matches > 0 ? " Fix People to use Random Pick." : "";
+  return `${IGNORED_PEOPLE}: ${rest.charAt(0).toLowerCase()}${rest.slice(1)}${pick}`;
+}
+
+function verdictText({
   matches,
   people,
   maxMinutes,

@@ -135,6 +135,12 @@ describe("tool.quiz room verbs", () => {
     expect(typeof label === "function" ? label({ seconds: 30 }) : label).toBe("Add 30 seconds");
   });
 
+  it("say that added time gives no more speed points", () => {
+    expect(registry.get("tool.quiz.add_time")!.description).toContain(
+      "Speed points still count down over the question's own time limit: the added seconds give more time to answer, not more speed points."
+    );
+  });
+
   it("say on next's button whether it moves the quiz on or starts a finished one again", () => {
     const label = registry.get("tool.quiz.next")!.confirmLabel;
     const words = () => (typeof label === "function" ? label({}) : label);

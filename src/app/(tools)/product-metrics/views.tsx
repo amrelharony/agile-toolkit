@@ -28,6 +28,8 @@ import {
   isEbmExample,
   latestReading,
   latestText,
+  leakWords,
+  progressFromText,
   metricChange,
   metricChips,
   metricProgress,
@@ -35,6 +37,7 @@ import {
   pctText,
   pointsText,
   progressText,
+  readingOriginText,
   sortedReadings,
   trendText,
   type FunnelView,
@@ -70,9 +73,13 @@ export function Sparkline({ metric, className }: { metric: ProductMetric; classN
   );
 }
 
-/** Progress as a bar with its words; "not measured" has no bar. */
+/**
+ * Progress as a bar with its words, and where it is measured from ("from
+ * 42 teams (the first reading)"); "not measured" has no bar.
+ */
 export function ProgressLine({ metric }: { metric: ProductMetric }) {
   const p = metricProgress(metric);
+  const from = progressFromText(metric);
   return (
     <div className="flex min-w-0 items-center gap-2 text-xs text-sub">
       {p !== null && (
@@ -84,7 +91,9 @@ export function ProgressLine({ metric }: { metric: ProductMetric }) {
         </span>
       )}
       <span>
-        {p === null ? "Progress: not measured" : `${progressText(p)} of the way to the target`}
+        {p === null
+          ? "Progress: not measured"
+          : `${progressText(p)} of the way to the target${from ? `, ${from}` : ""}`}
       </span>
     </div>
   );
@@ -105,11 +114,18 @@ export function MetricNumbers({
 }) {
   const latest = latestReading(metric);
   const change = changeText(metric);
+  // On a measure that reads a toolkit source, say whether the reading came from it.
+  const origin = latest ? readingOriginText(metric, latest) : null;
   return (
     <div className="min-w-0 space-y-1">
       <p className={cn("flex flex-wrap items-baseline gap-x-2", large ? "text-2xl" : "text-base")}>
         <span className="font-data font-semibold text-text">{latestText(metric)}</span>
-        {latest && <span className="text-xs text-sub">on {latest.date}</span>}
+        {latest && (
+          <span className="text-xs text-sub">
+            on {latest.date}
+            {origin && `, ${origin}`}
+          </span>
+        )}
         {change && <span className={cn("text-xs", changeClass(metric))}>{change}</span>}
       </p>
       <p className="text-xs text-sub">
@@ -414,7 +430,12 @@ export function FunnelPanel({
   onSetUp: () => void;
   periodForm: React.ReactNode;
 }) {
-  const leak = funnel.leakiest ? funnel.stages.find((s) => s.stage === funnel.leakiest) : undefined;
+  // The leak names the two steps it is weighed on: "35% of Acquisition",
+  // and the other of Activation and Retention when it has a share.
+  const words = leakWords(funnel);
+  const leak = words?.stage;
+  const share = words?.share ?? "";
+  const otherText = words?.against ? `; ${words.against}` : "";
   const acquired = funnel.stages[0]?.count ?? null;
   const table = {
     columns: ["Stage", "Count", "Of the stage before", "Of everyone acquired"],
@@ -450,7 +471,7 @@ export function FunnelPanel({
           summary={`Period of ${funnel.date}. ${
             funnel.nested
               ? leak
-                ? `${AARRR_LABEL[leak.stage]} is the leakiest stage, at ${pctText(leak.ofBefore)} of the stage before.`
+                ? `${AARRR_LABEL[leak.stage]} is the leakiest stage, at ${share}${otherText}.`
                 : "Add counts for Activation and Retention to find the leakiest stage."
               : "These counts don't nest: check the period's numbers."
           }`}
@@ -510,8 +531,9 @@ export function FunnelPanel({
         <p className="flex flex-wrap items-center gap-2 text-sm text-text">
           <span>
             Leakiest stage: <span className="font-medium">{AARRR_LABEL[leak.stage]}</span>, at{" "}
-            {pctText(leak.ofBefore)} of the stage before
-            {leak.change !== null ? ` (${pointsText(leak.change)} since the period before)` : ""}.
+            {share}
+            {leak.change !== null ? ` (${pointsText(leak.change)} since the period before)` : ""}
+            {otherText}.
           </span>
           <Link href={testFixHref(leak.metric.id)} className="text-accent hover:underline">
             Test a fix

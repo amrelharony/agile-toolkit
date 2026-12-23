@@ -761,4 +761,20 @@ describe("migrationSummary", () => {
       "Moved 3 sprints from Burndown, Velocity and Sprint Comparison into shared sprints"
     );
   });
+
+  it("names a tool whose saved data couldn't be read, even when nothing else moved", () => {
+    // Audit V3 DATA-10: an unreadable store was backed up and removed without a word.
+    const both = plan({
+      burndown: "{not json",
+      velocity: persisted({
+        sprints: [{ id: "uuid-a", name: "Sprint 4", committed: 30, completed: 26 }],
+      }),
+    });
+    expect(migrationSummary(both.report)).toBe(
+      "Moved 1 sprint from Velocity into shared sprints. What Burndown saved couldn't be read, so it wasn't moved; a copy is kept in this browser."
+    );
+    expect(migrationSummary(plan({ burndown: "{not json", compare: "[" }).report)).toBe(
+      "What Burndown and Sprint Comparison saved in this browser couldn't be read, so it wasn't moved; a copy is kept in this browser."
+    );
+  });
 });

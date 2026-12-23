@@ -33,6 +33,7 @@ import { AiPromptGenerator } from "@/components/shared/ai-prompt-generator";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExportButton } from "@/components/shared/export-button";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { ResetButton } from "@/components/shared/reset-button";
 import { ResortChip } from "@/components/shared/resort-chip";
 import { SectionCard } from "@/components/shared/section-card";
@@ -222,35 +223,39 @@ export function KanoModelClient() {
       toolId="kano-model"
       title="Kano Model Builder"
       description={KANO_CONFIG.description}
+      nextStep={{ preview: hasExampleItems(rows) }}
     >
       <div ref={exportRef} className="space-y-4">
         {hasExampleItems(rows) && <ExampleNotice onClear={actions.clearExample} />}
 
         <SectionCard title="Add feature" icon={Plus}>
-          <ItemForm
-            form={form}
-            submitLabel="Add"
-            submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-            footer={<ImportFromBacklog link={backlog} onRoutedToEdit={focusEditor} />}
-          >
-            <Field label={KANO_CONFIG.titleLabel} error={form.errors.title} required>
-              {(props) => (
-                <Input
-                  {...props}
-                  value={form.draft.title}
-                  onChange={(e) => form.update({ title: e.target.value })}
-                  placeholder={KANO_CONFIG.titlePlaceholder}
-                />
-              )}
-            </Field>
-            <KanoInputs
-              method={KANO}
-              draft={form.draft}
-              update={form.update}
-              errors={form.errors}
-              size="md"
-            />
-          </ItemForm>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset>
+            <ItemForm
+              form={form}
+              submitLabel="Add"
+              submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+              footer={<ImportFromBacklog link={backlog} onRoutedToEdit={focusEditor} />}
+            >
+              <Field label={KANO_CONFIG.titleLabel} error={form.errors.title} required>
+                {(props) => (
+                  <Input
+                    {...props}
+                    value={form.draft.title}
+                    onChange={(e) => form.update({ title: e.target.value })}
+                    placeholder={KANO_CONFIG.titlePlaceholder}
+                  />
+                )}
+              </Field>
+              <KanoInputs
+                method={KANO}
+                draft={form.draft}
+                update={form.update}
+                errors={form.errors}
+                size="md"
+              />
+            </ItemForm>
+          </ReadyFieldset>
         </SectionCard>
 
         {ranked.length === 0 ? (
@@ -374,20 +379,23 @@ export function KanoModelClient() {
                   {survey.left === 1 ? "1 is" : `${survey.left} are`} left for the next round.
                 </p>
               )}
-              <label className="flex items-start gap-2 text-sm text-text">
-                <input
-                  type="checkbox"
-                  className="mt-1 h-4 w-4"
-                  checked={addToEarlier}
-                  onChange={(e) => setAddToEarlier(e.target.checked)}
-                />
-                <span>
-                  Add to earlier answers
-                  <span className="block text-xs text-sub">
-                    Off: a round&apos;s counts replace a feature&apos;s earlier answers.
+              {/* Disabled until hydration: text typed earlier would be lost. */}
+              <ReadyFieldset>
+                <label className="flex items-start gap-2 text-sm text-text">
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-4 w-4"
+                    checked={addToEarlier}
+                    onChange={(e) => setAddToEarlier(e.target.checked)}
+                  />
+                  <span>
+                    Add to earlier answers
+                    <span className="block text-xs text-sub">
+                      Off: a round&apos;s counts replace a feature&apos;s earlier answers.
+                    </span>
                   </span>
-                </span>
-              </label>
+                </label>
+              </ReadyFieldset>
               <VoteRoundPanel
                 tool="kano-model"
                 toolName="Kano survey"
@@ -395,6 +403,8 @@ export function KanoModelClient() {
                 minN={KANO_MIN_RESPONSES}
                 onSave={saveRound}
                 renderResults={(r) => <KanoRoundPreview result={r} rows={all} add={addToEarlier} />}
+                // Answered anonymously: every way to count it asks for paper, never hands.
+                paperOnly
               />
             </>
           )}

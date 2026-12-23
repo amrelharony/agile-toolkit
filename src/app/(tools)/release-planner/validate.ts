@@ -7,6 +7,7 @@
  */
 
 import { parseNumber, type Validation } from "@/lib/utils/form";
+import { SCOPE_CHANGE_PCT, SPRINT_LENGTH_DAYS } from "@/lib/sprints/release-forecast";
 
 export type NumberCheck = (raw: string) => Validation<number | null, "value">;
 
@@ -47,12 +48,13 @@ function percentText(raw: string): string {
     .replace(/^([-+]?\d*),(\d{1,2})$/, "$1.$2");
 }
 
-/** Expected scope change: −90% to +300%. */
+/** Expected scope change: −90% to +300% (the forecast action's range too). */
 export const validateScopeChange: NumberCheck = (raw) => {
   const n = parseNumber(percentText(raw));
   if (n === undefined) return { ok: true, values: null };
   if (!Number.isFinite(n)) return fail("Enter a percentage, such as 10 or -5.");
-  if (n < -90 || n > 300) return fail("Use a change from −90% to +300%.");
+  const { min, max } = SCOPE_CHANGE_PCT;
+  if (n < min || n > max) return fail(`Use a change from −${-min}% to +${max}%.`);
   return { ok: true, values: n };
 };
 
@@ -67,12 +69,13 @@ export const validateItemCount: NumberCheck = (raw) => {
   return { ok: true, values: n };
 };
 
-/** Sprint length: a whole number of days, 1 to 90. */
+/** Sprint length: a whole number of days, 1 to 90 (the forecast action's range too). */
 export const validateSprintLength: NumberCheck = (raw) => {
   const n = parseNumber(raw);
   if (n === undefined) return { ok: true, values: null };
-  if (!Number.isFinite(n) || !Number.isInteger(n) || n < 1 || n > 90) {
-    return fail("Use a whole number of days from 1 to 90.");
+  const { min, max } = SPRINT_LENGTH_DAYS;
+  if (!Number.isFinite(n) || !Number.isInteger(n) || n < min || n > max) {
+    return fail(`Use a whole number of days from ${min} to ${max}.`);
   }
   return { ok: true, values: n };
 };

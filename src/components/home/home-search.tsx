@@ -4,18 +4,21 @@ import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from 
 import Link from "@/components/motion/transition-link";
 import { ArrowUpRight, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { useHydrated } from "@/hooks/use-hydrated";
 import type { ToolDefinition } from "@/lib/constants/tools";
 import { isShelved } from "@/lib/tools/catalog";
 import { useToolVisibility } from "@/lib/tools/use-visible-tools";
 import { useVisibleArea } from "@/lib/layout/use-visible-area";
-import { searchTools } from "@/lib/search/tool-search";
+import { searchToolGroups } from "@/lib/search/tool-search";
 
 function ResultLink({
   tool,
   onKeyDown,
+  shelfNote = false,
 }: {
   tool: ToolDefinition;
   onKeyDown: (e: KeyboardEvent<HTMLElement>) => void;
+  shelfNote?: boolean;
 }) {
   const Icon = tool.icon;
   return (
@@ -27,7 +30,18 @@ function ResultLink({
     >
       <Icon className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium text-text">{tool.name}</span>
+        <span className="block text-sm font-medium text-text">
+          {tool.name}
+          {/* A "More tools" tool named outright, listed outside the shelf's group. */}
+          {shelfNote && (
+            <>
+              {" "}
+              <span className="ml-1 rounded-md border border-border px-1 text-xs font-normal text-sub">
+                More tools
+              </span>
+            </>
+          )}
+        </span>
         <span className="line-clamp-2 text-xs text-sub">{tool.description}</span>
       </span>
       <ArrowUpRight size={16} className="shrink-0 text-sub" aria-hidden="true" />
@@ -39,10 +53,13 @@ function ResultLink({
  * Inline tool search on the home page — the same synonym-aware ranking as
  * the Ctrl/Cmd+K palette, without having to know the shortcut. Hits from the
  * "More tools" shelf are listed under their own heading unless the visitor
- * has turned "Show all tools" on.
+ * has turned "Show all tools" on; a tool's whole name, id or alias
+ * (TOOL_ALIASES in lib/search/tool-search, such as "A/B") lists it first,
+ * whatever its shelf.
  */
 export function HomeSearch() {
   const [query, setQuery] = useState("");
+  const hydrated = useHydrated(); // Text typed before hydration would be lost.
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   function resetSearch() {
@@ -68,9 +85,11 @@ export function HomeSearch() {
       window.scrollBy({ top: Math.min(above, needed), behavior: "instant" });
   }, [compact, area?.height]);
 
-  const results = useMemo(() => (trimmed ? searchTools(trimmed, 6) : []), [trimmed]);
-  const main = showAll ? results : results.filter((t) => !isShelved(t));
-  const shelved = showAll ? [] : results.filter(isShelved);
+  const { main, shelved } = useMemo(
+    () => searchToolGroups(trimmed, 6, showAll),
+    [trimmed, showAll]
+  );
+  const count = main.length + shelved.length;
 
   function navigateSearch(e: KeyboardEvent<HTMLElement>) {
     if (e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -119,6 +138,7 @@ export function HomeSearch() {
         type="search"
         enterKeyHint="search"
         value={query}
+        disabled={!hydrated}
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Search tools, e.g. retro"
         className="pl-11 pr-12"
@@ -143,21 +163,25 @@ export function HomeSearch() {
           aria-label="Search results"
           aria-live="polite"
         >
-          {results.length === 0 ? (
+          {count === 0 ? (
             <p className="px-3 py-2 text-sm text-sub">
               No tools match “{trimmed}”. Try a task (retro, estimate) or a method (OKR, WSJF).
             </p>
           ) : (
             <>
               <p className="px-3 py-2 text-xs text-sub">
-                {results.length} {results.length === 1 ? "match" : "matches"} shown
+                {count} {count === 1 ? "match" : "matches"} shown
                 <span className="hidden md-fine:inline"> · Use ↑ ↓ to select, Enter to open</span>
               </p>
               {main.length > 0 && (
                 <ul>
                   {main.map((tool) => (
                     <li key={tool.id}>
-                      <ResultLink tool={tool} onKeyDown={navigateSearch} />
+                      <ResultLink
+                        tool={tool}
+                        onKeyDown={navigateSearch}
+                        shelfNote={!showAll && isShelved(tool)}
+                      />
                     </li>
                   ))}
                 </ul>

@@ -1,5 +1,6 @@
 import { registry } from "@/lib/actions/registry";
 import { makeContext } from "@/lib/actions/context";
+import { runInWriteUnit } from "./write-unit-runner";
 
 /**
  * Minimal MCP HTTP transport — implements the subset of JSON-RPC 2.0
@@ -129,20 +130,31 @@ export async function handleJsonRpc(
           `Invalid arguments: ${parsed.error?.message ?? "schema violation"}`
         );
       }
-      const ctx = makeContext(userId, "mcp", undefined, squadProfileIds);
       // C1: dispatch to mcpHandler if the action defined one — it reads/
       // writes Supabase directly via server-store.ts. Without it, the
       // fallback `handler` operates on the empty server-side Zustand
       // singleton and silently no-ops for the real user.
       const fn = action.mcpHandler ?? action.handler;
-      // Wrap handler call so semantic failures surface as isError:true in
-      // the content block rather than -32603 internal errors. MCP clients
-      // distinguish these.
+      // FLOW-01: the call runs as a write unit. Its entity writes are saved
+      // when it returns, each only if the row is still the one it read; when
+      // another call (a parallel tools/call, or the next element of this
+      // batch) changed one in between, nothing is saved and the handler runs
+      // again on the new rows. A run after the first gets a fresh copy of the
+      // arguments and context, in case the first changed them.
+      const pristine = copyArgs(parsed.data);
       const startedAt = Date.now();
       let payload: unknown;
       let isError = false;
+      // Wrap handler call so semantic failures surface as isError:true in
+      // the content block rather than -32603 internal errors. MCP clients
+      // distinguish these.
       try {
-        payload = await fn(parsed.data, ctx);
+        payload = await runInWriteUnit((attempt) =>
+          fn(
+            attempt === 1 ? parsed.data : copyArgs(pristine),
+            makeContext(userId, "mcp", undefined, squadProfileIds)
+          )
+        );
       } catch (err) {
         isError = true;
         // Surface the message of intentional handler errors (a plain Error,
@@ -203,4 +215,13 @@ export async function handleJsonRpc(
 
 function jsonRpcError(id: string | number | null, code: number, message: string): JsonRpcResponse {
   return { jsonrpc: "2.0", id, error: { code, message } };
+}
+
+/** A deep copy of parsed arguments; the value itself when it can't be copied (a function in it). */
+function copyArgs<T>(value: T): T {
+  try {
+    return structuredClone(value);
+  } catch {
+    return value;
+  }
 }

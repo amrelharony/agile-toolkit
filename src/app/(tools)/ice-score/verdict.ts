@@ -17,7 +17,7 @@ export function iceVerdict(rows: readonly RankedRow[]): string {
   const top = rows.filter((r) => r.rank === 1 && r.result.score !== null);
   const unscored = rows.filter((r) => r.result.score === null).length;
   if (top.length === 0) return `None of the ${plural(rows.length, "idea")} is scored yet.`;
-  const score = ICE.format(top[0].result.score as number);
+  const score = ICE.format(top[0].result.score as number, top[0].extraPlaces);
   const names = listAnd(top.map((r) => `“${shortName(r.row.title)}”`));
   const lead =
     top.length === 1

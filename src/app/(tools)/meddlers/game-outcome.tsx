@@ -21,6 +21,7 @@ import {
   EXAMPLE_ON_MAP,
   MEDDLERS_TOOL,
   compareStructures,
+  incompleteComparison,
   labelOnlyCount,
   mapHasExample,
   mapTeamsFromChoice,
@@ -182,6 +183,8 @@ export function GameOutcome({
     });
   };
 
+  // A mean over some of the challenges only: said under the cards.
+  const incomplete = incompleteComparison(game);
   const labelsOnly = labelOnlyCount(game);
   const planMoves =
     chosen && today
@@ -219,7 +222,14 @@ export function GameOutcome({
                   </h3>
                   <p className="text-sm text-text">
                     Mean {score(c.mean)} · lowest {score(c.lowest)}
-                    <span className="text-sub"> ({plural(c.rated, "challenge")} rated)</span>
+                    <span className="text-sub">
+                      {" "}
+                      (
+                      {c.rated < game.challenges.length
+                        ? `${c.rated} of ${plural(game.challenges.length, "challenge")}`
+                        : plural(c.rated, "challenge")}{" "}
+                      rated)
+                    </span>
                   </p>
                   {game.challenges.length > 0 && (
                     <ul className="space-y-0.5 text-xs text-sub">
@@ -262,6 +272,7 @@ export function GameOutcome({
               );
             })}
           </ul>
+          {incomplete && <p className="text-sm text-warning">{incomplete}</p>}
         </div>
       </SectionCard>
 

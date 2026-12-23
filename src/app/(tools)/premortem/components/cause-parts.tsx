@@ -8,6 +8,7 @@ import { PersonPicker } from "@/components/team/person-picker";
 import { IconButton } from "@/components/ui/icon-button";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { findRosterMember } from "@/lib/team/use-team-roster";
+import { isExampleId } from "@/lib/utils/example-id";
 import type { PremortemCause } from "../model";
 
 /** Who a cause is, in a control's name: "“Scope creep”". */
@@ -111,7 +112,8 @@ export function RiskLink() {
  * The cause's owner, from the team roster. The name is saved when the
  * field is left or Enter is pressed (not on every keystroke, which wrote
  * the synced blob per character); a name picked from the team, or just
- * added to it, is saved at once, since no blur follows that click.
+ * added to it, is saved at once, since no blur follows that click. An
+ * example cause's owner is a sample name: it is never offered to the team.
  */
 export function OwnerField({
   cause,
@@ -144,6 +146,7 @@ export function OwnerField({
         hideLabel
         value={draft}
         placeholder="Owner"
+        offerAddToRoster={!isExampleId(cause.id)}
         onChange={(name) => {
           setDraft(name);
           // Read the roster now: "Add to the team" has just added this name.

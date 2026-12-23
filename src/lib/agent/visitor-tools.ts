@@ -43,7 +43,11 @@
 import { registry, claudeNameFromId, zodToJsonSchema } from "@/lib/actions/registry";
 import type { AnyToolAction } from "@/lib/actions/types";
 import { inLiveVisitorRoom } from "@/lib/realtime/live-visitor-room";
-import { VISITOR_LIMITS, type VisitorWireTool } from "@/lib/visitor-ai/contract";
+import {
+  VISITOR_LIMITS,
+  cutToolDescription,
+  type VisitorWireTool,
+} from "@/lib/visitor-ai/contract";
 import { getRegistryKbIndex, matchKb } from "./mascot/kb";
 import { CORE_WORKSPACE_GROUPS, pageActions, toolNamesInHistory } from "./tool-selection";
 import { resolvePageTool } from "./page-tool";
@@ -197,13 +201,20 @@ function rankedActionIds(text: string): string[] {
   return res.matches.map((m) => m.entry.id);
 }
 
-/** One action as an OpenAI function tool. */
-function wireTool(a: AnyToolAction): VisitorWireTool {
+/**
+ * One action as an OpenAI function tool, as the visitor route keeps it: the
+ * description is cut here with the server's own cut (cutToolDescription), so
+ * the model sees the same tool as when the whole description was sent, and the
+ * part of a long description past the cut no longer counts against the route's
+ * body cap. The route's 48 KiB limit on all the tools together stays on the
+ * server: which tools it may leave out depends on what the history calls.
+ */
+export function visitorWireTool(a: AnyToolAction): VisitorWireTool {
   return {
     type: "function",
     function: {
       name: claudeNameFromId(a.id),
-      description: a.description,
+      description: cutToolDescription(a.description),
       parameters: zodToJsonSchema(a.paramsSchema),
     },
   };
@@ -238,6 +249,6 @@ export function buildVisitorTurnTools(
   });
   return ids.flatMap((id) => {
     const a = registry.get(id);
-    return a ? [wireTool(a)] : [];
+    return a ? [visitorWireTool(a)] : [];
   });
 }

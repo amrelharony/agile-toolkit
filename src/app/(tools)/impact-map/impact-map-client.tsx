@@ -397,15 +397,11 @@ export function ImpactMapClient() {
         withNodePatch(m, node.id, { sentTo: next.length > 0 ? next : undefined })
       );
       // A backstop: canLink refuses a send the row can't hold before anything is
-      // made. Should the write still refuse the link (it says so inline), the story
-      // or epic is taken back at once rather than left with no link back for a
+      // made. Should the write still refuse the link (it says so inline), false
+      // tells the send (lib/handoffs/send) to take the story or epic back at once
+      // and say it couldn't send, rather than leave it with no link back for a
       // second send to duplicate. Nothing was sent, so nothing is logged.
-      if (!saved) {
-        for (const link of addedLinks(before, next)) {
-          getHandoffRoute(link.route).remove(link.targetId);
-        }
-        return;
-      }
+      if (!saved) return false;
       // A send adds a live link. An Undo may put back an older, dead one: not a send.
       for (const link of addedLinks(before, next)) {
         if (link.route === "hypothesis" || liveLink(next, link.route) !== link) continue;
@@ -749,6 +745,7 @@ export function ImpactMapClient() {
       toolId="impact-map"
       title="Impact Map"
       description="From a goal to who can move it, how, and what to build."
+      nextStep={{ preview: hasExampleItems(maps) }}
     >
       <OnSearchParams
         onChange={(search) => {

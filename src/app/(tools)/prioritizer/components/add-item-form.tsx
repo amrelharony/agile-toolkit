@@ -10,6 +10,7 @@
 
 import { Plus } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -37,45 +38,48 @@ export function AddItemForm({
     onSave: onAdd,
   });
   const twin = sameNameItem(items, form.draft.name);
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel="Add item"
-      submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-    >
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <Field
-          label="Item"
-          required
-          error={form.errors.name}
-          hint={
-            twin
-              ? `“${itemName(twin.name, 60)}” is already on the backlog; adding makes a second item.`
-              : "Every method starts Not scored: score it below or in a method's tool."
-          }
-        >
-          {(props) => (
-            <Input
-              {...props}
-              value={form.draft.name}
-              maxLength={NAME_MAX + 20}
-              onChange={(e) => form.update({ name: e.target.value })}
-              placeholder="e.g. Guest checkout without an account"
-            />
-          )}
-        </Field>
-        <Field label="Description" hint="Optional.">
-          {(props) => (
-            <Textarea
-              {...props}
-              rows={1}
-              value={form.draft.description}
-              onChange={(e) => form.update({ description: e.target.value })}
-              className="min-h-9 resize-y"
-            />
-          )}
-        </Field>
-      </div>
-    </ItemForm>
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel="Add item"
+        submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+      >
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <Field
+            label="Item"
+            required
+            error={form.errors.name}
+            hint={
+              twin
+                ? `“${itemName(twin.name, 60)}” is already on the backlog; adding makes a second item.`
+                : "Every method starts Not scored: score it below or in a method's tool."
+            }
+          >
+            {(props) => (
+              <Input
+                {...props}
+                value={form.draft.name}
+                maxLength={NAME_MAX + 20}
+                onChange={(e) => form.update({ name: e.target.value })}
+                placeholder="e.g. Guest checkout without an account"
+              />
+            )}
+          </Field>
+          <Field label="Description" hint="Optional.">
+            {(props) => (
+              <Textarea
+                {...props}
+                rows={1}
+                value={form.draft.description}
+                onChange={(e) => form.update({ description: e.target.value })}
+                className="min-h-9 resize-y"
+              />
+            )}
+          </Field>
+        </div>
+      </ItemForm>
+    </ReadyFieldset>
   );
 }

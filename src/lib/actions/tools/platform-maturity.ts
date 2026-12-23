@@ -8,8 +8,13 @@
  * Backing CRUD : workspace.platform_maturity.* (auto-generated). Singleton:
  *                one PlatformMaturity document under a fixed id.
  *
- *   1. list_state     — per-dimension score + note + overall average.
- *   2. set_dimension  — set one dimension's level (1..5) + optional note.
+ *   1. list_state     — per-dimension score (null = not assessed) + note +
+ *                       the average over assessed dimensions.
+ *   2. set_dimension  — set one dimension's level (1..5, or null to clear it
+ *                       back to not assessed) + optional note.
+ *
+ * Not assessed is never level 1 ("ad hoc or missing"): a partial assessment
+ * used to average the unrated dimensions in as 1s (audit T057).
  *
  * The DIMENSIONS list MIRRORS the DimensionId union in
  * platform-maturity-client.tsx — the ids are the contract. Entity kind
@@ -43,11 +48,11 @@ const ws = () => useWorkspaceStore.getState();
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Default assessment: every dimension at level 1 (matches the client). */
+/** Default assessment: no dimension assessed yet (matches the client). */
 function emptyDoc(): PlatformMaturity {
   return {
     id: PM_ID,
-    dimensions: Object.fromEntries(DIMENSIONS.map((d) => [d, 1])),
+    dimensions: {},
     notes: {},
   };
 }
@@ -59,14 +64,21 @@ function browserDoc(): PlatformMaturity | null {
 function summarize(doc: PlatformMaturity | null) {
   const dimensions = doc?.dimensions ?? {};
   const notes = doc?.notes ?? {};
-  // Always report all 8 dimensions; unset ones default to level 1.
-  const byDimension = DIMENSIONS.map((id) => ({
-    id,
-    score: dimensions[id] ?? 1,
-    note: notes[id] ?? "",
-  }));
-  const averageScore = round2(byDimension.reduce((a, d) => a + d.score, 0) / byDimension.length);
-  return { exists: doc !== null, averageScore, byDimension };
+  // Always report all 8 dimensions; an unset one is null (not assessed),
+  // clamped into 1..5 like the page.
+  const byDimension = DIMENSIONS.map((id) => {
+    const v = dimensions[id];
+    return {
+      id,
+      score: typeof v === "number" && Number.isFinite(v) ? Math.min(5, Math.max(1, v)) : null,
+      note: notes[id] ?? "",
+    };
+  });
+  const scores = byDimension.flatMap((d) => (d.score === null ? [] : [d.score]));
+  const averageScore = scores.length
+    ? round2(scores.reduce((a, s) => a + s, 0) / scores.length)
+    : null;
+  return { exists: doc !== null, assessedCount: scores.length, averageScore, byDimension };
 }
 
 // ──────── tool.platform_maturity.list_state ────────
@@ -76,7 +88,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Summarise the platform-maturity assessment. Returns {exists, averageScore (1..5), byDimension: {id, score (1..5; unset → 1), note}[]} across the 8 fixed dimensions.",
+    "Summarise the platform-maturity assessment. Returns {exists, assessedCount (0..8), averageScore (1..5 over the assessed dimensions only; null when none is assessed), byDimension: {id, score (1..5, or null when not assessed yet — never read null as level 1), note}[]} across the 8 fixed dimensions.",
   paramsSchema: z.object({}),
   handler: async () => summarize(browserDoc()),
   mcpHandler: async (_params, ctx) => {
@@ -93,10 +105,16 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Set one dimension's maturity level (1..5) and optionally its note. dimensionId must be one of the 8 dimensions (see list_state). Creates the assessment if absent. Returns {updated: false} when the dimensionId is unknown.",
+    "Set one dimension's maturity level (1..5), or score null to clear it back to not assessed, and optionally its note. dimensionId must be one of the 8 dimensions (see list_state). Creates the assessment if absent; the other dimensions stay as they are (not assessed in a new one). Returns {updated: false} when the dimensionId is unknown.",
   paramsSchema: z.object({
     dimensionId: z.string(),
-    score: z.number().int().min(1).max(5),
+    score: z
+      .number()
+      .int()
+      .min(1)
+      .max(5)
+      .nullable()
+      .describe("1..5, or null to clear the dimension back to not assessed."),
     note: z.string().max(2000).optional(),
   }),
   handler: async (params) => {
@@ -116,12 +134,15 @@ registry.register({
 
 function applySet(
   base: PlatformMaturity,
-  params: { dimensionId: string; score: number; note?: string }
+  params: { dimensionId: string; score: number | null; note?: string }
 ): PlatformMaturity {
+  const dimensions = { ...base.dimensions };
+  if (params.score === null) delete dimensions[params.dimensionId];
+  else dimensions[params.dimensionId] = params.score;
   return {
     ...base,
     id: PM_ID,
-    dimensions: { ...base.dimensions, [params.dimensionId]: params.score },
+    dimensions,
     notes:
       params.note !== undefined ? { ...base.notes, [params.dimensionId]: params.note } : base.notes,
   };

@@ -73,6 +73,7 @@ import {
   allDecisions,
   decide,
   decideError,
+  decisionAdvice,
   decisionIssues,
   decisionLabel,
   decisionVerdict,
@@ -291,6 +292,7 @@ export function recordView(
     label: decisionLabel(d),
     options: optionsOf(d),
     issues: decisionIssues(d, today),
+    advice: decisionAdvice(d),
     supersedes: all.filter((x) => x.supersededBy === d.id && x.id !== d.id).map((x) => x.id),
     onTeam: onTeam(d, roster),
     example: isExampleId(d.id),
@@ -462,7 +464,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "List the decision records (Decision Log, DACI and RAPID share them) as the Decision Log page shows them. Params: template? (adr|daci|rapid) and status? (proposed|accepted|deprecated|superseded) filter the items. Returns {total, byStatus, byTemplate, pending (old Decision Log rows not moved in yet), items: Decision & {template, label ('ADR-0003'), options [{id,text,note?}], issues [{kind,message}], supersedes: ids, onTeam: {name: boolean}, example, pending}, verdict, timeToDecide: {medianDays, n} | null (null below 3 decided records)}.",
+    "List the decision records (Decision Log, DACI and RAPID share them) as the Decision Log page shows them. Params: template? (adr|daci|rapid) and status? (proposed|accepted|deprecated|superseded) filter the items. Returns {total, byStatus, byTemplate, pending (old Decision Log rows not moved in yet), items: Decision & {template, label ('ADR-0003'), options [{id,text,note?}], issues [{kind,message}], advice [{kind,message}] (not a thing to fix: 'driver_is_approver', a proposed DACI record whose Driver is also its Approver), supersedes: ids, onTeam: {name: boolean}, example, pending}, verdict, timeToDecide: {medianDays, n} | null (null below 3 decided records)}.",
   paramsSchema: z.object({
     template: TemplateSchema.optional(),
     status: StatusSchema.optional(),

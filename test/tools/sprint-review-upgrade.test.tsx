@@ -67,6 +67,7 @@ import {
   demoCandidates,
   demoIdFor,
   demoLength,
+  demoLengthText,
   featureFromStory,
   feedbackStoryTitle,
   isStarterDraft,
@@ -618,7 +619,7 @@ describe("Markdown export", () => {
       [
         "# Demo script — Sprint 12",
         "",
-        "Estimated length: 5 min (1 item not timed)",
+        "Estimated length: at least 5 min (1 item not timed)",
         "",
         "## 1. Login (5 min)",
         "What: SSO",
@@ -628,6 +629,34 @@ describe("Markdown export", () => {
         "",
       ].join("\n")
     );
+  });
+});
+
+describe("the demo's length", () => {
+  it("is a lower bound while items aren't timed, everywhere it is shown", () => {
+    // Audit V3 T024: "Estimated length: 13 min" read as the whole demo.
+    expect(demoLengthText({ minutes: 13, untimed: 0 }, " · ")).toBe("13 min");
+    expect(demoLengthText({ minutes: 13, untimed: 2 }, " · ")).toBe(
+      "at least 13 min · 2 not timed"
+    );
+    expect(demoLengthText({ minutes: 0, untimed: 2 }, ", ")).toBe("2 not timed");
+    const feature = (id: string, timeMinutes: number) => ({
+      id,
+      name: id,
+      description: "",
+      acceptanceCriteria: "",
+      timeMinutes,
+    });
+    const timed = { ...blankReview(s12), features: [feature("a", 8), feature("b", 0)] };
+    expect(
+      toMarkdown(timed, { facts: null, numbers: reviewNumbers(timed, null) }, new Date(2026, 9, 24))
+    ).toContain("## Demo script (at least 8 min, 1 not timed)");
+    const untimed = { ...blankReview(s12), features: [feature("a", 0), feature("b", 0)] };
+    expect(demoScript(untimed, "Sprint 12")).toContain(
+      "Estimated length: not known yet (2 items not timed)"
+    );
+    const all = { ...blankReview(s12), features: [feature("a", 8)] };
+    expect(demoScript(all, "Sprint 12")).toContain("Estimated length: 8 min\n");
   });
 });
 
@@ -707,6 +736,10 @@ describe("the page, for a sprint", () => {
     fireEvent.change(minutes, { target: { value: "4" } });
     fireEvent.click(within(script).getByRole("button", { name: "Save" }));
     expect(reviewById("sprint-review:sprint:s12")!.features[1].timeMinutes).toBe(4);
+    // Audit V3 T024: with an item not timed, the length is a lower bound.
+    expect(screen.getByRole("heading", { name: /^Demo script\s*—/ })).toHaveTextContent(
+      /at least 4 min · 1 not timed$/
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Move Receipts by email up" }));
     expect(reviewById("sprint-review:sprint:s12")!.features.map((f) => f.id)).toEqual([

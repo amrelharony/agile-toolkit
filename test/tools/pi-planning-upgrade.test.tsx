@@ -193,6 +193,25 @@ describe("verdict", () => {
     );
   });
 
+  it("says how many features aren't sized, since the points leave them out", () => {
+    const s = board({
+      items: [
+        item("a", { points: 5 }),
+        item("b", { points: undefined }),
+        item("c", { teamId: "t2", iteration: 2, points: undefined }),
+        // Outside the board's iterations: not counted anywhere.
+        item("d", { iteration: 5, points: undefined }),
+      ],
+    });
+    expect(piVerdict(s, { nodes: [], edges: [] }, TODAY)).toBe(
+      "2 teams plan 5 feature points against a capacity of 54 (9%), not counting 2 features that aren't sized yet; no team is over capacity."
+    );
+    const one = board({ items: [item("b", { points: undefined })] });
+    expect(piVerdict(one, { nodes: [], edges: [] }, TODAY)).toBe(
+      "2 teams plan 0 feature points against a capacity of 54 (0%), not counting 1 feature that isn't sized yet; no team is over capacity."
+    );
+  });
+
   it("reads dependency status from the map edge", () => {
     const s = board({ items: [item("d", { kind: "dependency", edgeId: "e1" })] });
     const graph = {
@@ -412,7 +431,7 @@ describe("PI Planning page", () => {
     expect(screen.getByText(/Example data\./)).toBeInTheDocument();
     expect(
       screen.getByText(
-        "3 teams plan 133 feature points against a capacity of 375 (35%); over capacity: Checkout in iteration 2; 2 open dependencies (1 overdue)."
+        "3 teams plan 133 feature points against a capacity of 375 (35%), not counting 1 feature that isn't sized yet; over capacity: Checkout in iteration 2; 2 open dependencies (1 overdue)."
       )
     ).toBeInTheDocument();
     expect(map().edges).toHaveLength(2);

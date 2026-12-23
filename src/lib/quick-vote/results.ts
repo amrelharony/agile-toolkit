@@ -512,7 +512,13 @@ export function valuePicks(r: StoredRoundResult): number[] {
     .filter((n) => Number.isFinite(n));
 }
 
-/** One sentence for a saved round: who answered and what came out on top. */
+/**
+ * One sentence for a saved round: who answered and what came out on top. A
+ * fist of five with anyone under 3 says its blocks and votes under 3 first
+ * (`blockLine`), and gradients of agreement its blocks and votes below "I
+ * can live with it" (`consentBlockLine`): an average, a most-given or a top
+ * answer can't show a block.
+ */
 export function resultSummary(saved: SavedResult): string {
   const r = saved.result;
   const who = `${people(r.ballots)} answered`;
@@ -525,7 +531,9 @@ export function resultSummary(saved: SavedResult): string {
       const d = s.questions[0].distribution as number[];
       const most = Math.max(...d);
       const modes = s.scale.points.filter((_, i) => d[i] === most).map((p) => p.label);
-      return `${who}. Average ${round1(mean)} of ${top}; most said ${listAnd(modes)} (${most}).`;
+      const block = blockLine(saved.presetId, s.scale.points, d);
+      const head = block ? `${who}: ${block}.` : `${who}.`;
+      return `${head} Average ${round1(mean)} of ${top}; most said ${listAnd(modes)} (${most}).`;
     }
     case "choice": {
       const c = r as StoredChoiceResult;
@@ -533,9 +541,14 @@ export function resultSummary(saved: SavedResult): string {
       if (texts.length === 0) return `${who}; nothing was picked.`;
       const what =
         c.mode === "dots" ? (total === 1 ? "dot" : "dots") : total === 1 ? "vote" : "votes";
+      const block = consentBlockLine(
+        saved.presetId,
+        c.options.map((o) => o.total)
+      );
+      const head = block ? `${who}: ${block}.` : `${who}.`;
       return texts.length === 1
-        ? `${who}. Top: ${texts[0]} (${total} ${what}).`
-        : `${who}. Tied at the top: ${listAnd(texts)} (${total} ${what} each).`;
+        ? `${head} Top: ${texts[0]} (${total} ${what}).`
+        : `${head} Tied at the top: ${listAnd(texts)} (${total} ${what} each).`;
     }
     case "rank": {
       const k = r as StoredRankResult;
@@ -585,11 +598,88 @@ export function guessVerdict(r: StoredNumberResult, real: number): string {
   return `${median} ${where}`;
 }
 
+/** Answers whose point's value passes `test`, in one question's counts on `points`. */
+function countWhere(
+  points: VoteScale["points"],
+  d: readonly number[],
+  test: (value: number) => boolean
+): number {
+  return points.reduce((n, p, i) => (test(p.value) ? n + (d[i] ?? 0) : n), 0);
+}
+
 /** Answers on a scale at or below `value`, in a scale result's first question. */
 function atOrBelow(r: StoredScaleResult, value: number): number {
   const d = r.questions[0]?.distribution;
   if (!d) return 0;
-  return r.scale.points.reduce((n, p, i) => (p.value <= value ? n + d[i] : n), 0);
+  return countWhere(r.scale.points, d, (v) => v <= value);
+}
+
+/** Fist of five's fist, its 0: a block. */
+const FIST_BLOCK = 0;
+/** Fist of five's highest answer under 3: from here down, a vote is heard out first. */
+const FIST_CONCERN = 2;
+/** Fist of five's five: full support. */
+const FIST_FULL = 5;
+
+/**
+ * What a fist of five's totals must never leave out, on one question: its
+ * blocks (fists), its other votes under 3 and its full support, each left
+ * out at 0: "1 block · 1 more vote under 3 · 2 full support". Null when
+ * nobody is under 3 (the agreement `showsAgreement` cheers), and for every
+ * other format: fist of five is the only scale with a block.
+ */
+export function blockLine(
+  presetId: PresetId | null,
+  points: VoteScale["points"],
+  d: readonly number[]
+): string | null {
+  if (presetId !== "fist-of-five") return null;
+  const under = countWhere(points, d, (v) => v <= FIST_CONCERN);
+  if (under === 0) return null;
+  const blocks = countWhere(points, d, (v) => v === FIST_BLOCK);
+  const full = countWhere(points, d, (v) => v === FIST_FULL);
+  const parts = concernParts(blocks, under, "under 3");
+  if (full > 0) parts.push(`${full} full support`);
+  return parts.join(" · ");
+}
+
+/**
+ * "1 block", then "2 more votes under 3": the blocks, and the other votes at
+ * or past the line (`concerns` counts the blocks too), each left out at 0.
+ */
+function concernParts(blocks: number, concerns: number, past: string): string[] {
+  const parts: string[] = [];
+  if (blocks > 0) parts.push(`${blocks} ${blocks === 1 ? "block" : "blocks"}`);
+  const more = concerns - blocks;
+  if (more > 0) {
+    parts.push(`${more} ${blocks > 0 ? "more " : ""}${more === 1 ? "vote" : "votes"} ${past}`);
+  }
+  return parts;
+}
+
+/** Gradients of agreement's eight steps, "Fully in favour" to "I block this". */
+const CONSENT_STEPS = 8;
+/** Its first step below "I can live with it": from here on, a reason to talk first. */
+const CONSENT_CONCERN = 4;
+/** Its last step, "I block this". */
+const CONSENT_BLOCK = 7;
+
+/**
+ * Gradients of agreement's `blockLine`, on its eight steps' totals: its
+ * blocks ("I block this") and its other votes below "I can live with it",
+ * each left out at 0: "1 block · 2 more votes below “I can live with it”".
+ * Null when nobody is below it (the agreement `showsAgreement` cheers), and
+ * for every other format. The steps can't be edited, so the places hold.
+ */
+export function consentBlockLine(
+  presetId: PresetId | null,
+  totals: readonly number[]
+): string | null {
+  if (presetId !== "consent" || totals.length !== CONSENT_STEPS) return null;
+  const concerns = totals.slice(CONSENT_CONCERN).reduce((n, t) => n + t, 0);
+  if (concerns === 0) return null;
+  const blocks = totals[CONSENT_BLOCK] ?? 0;
+  return concernParts(blocks, concerns, "below “I can live with it”").join(" · ");
 }
 
 /**
@@ -602,11 +692,14 @@ export function showsAgreement(saved: SavedResult): boolean {
   const r = saved.result;
   if (saved.presetId === "fist-of-five" && resultKind(r) === "scale") {
     const s = r as StoredScaleResult;
-    return scaleMean(s) !== null && atOrBelow(s, 2) === 0;
+    return scaleMean(s) !== null && atOrBelow(s, FIST_CONCERN) === 0;
   }
   if (saved.presetId === "consent" && resultKind(r) === "choice") {
     const c = r as StoredChoiceResult;
-    return c.options.length === 8 && c.options.slice(4).every((o) => o.total === 0);
+    return (
+      c.options.length === CONSENT_STEPS &&
+      c.options.slice(CONSENT_CONCERN).every((o) => o.total === 0)
+    );
   }
   if (saved.presetId === "roman" && resultKind(r) === "choice") {
     const c = r as StoredChoiceResult;

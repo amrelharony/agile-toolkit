@@ -240,7 +240,7 @@ export const RICE: PrioritizationMethod = {
       },
     };
   },
-  format: (score) => formatNumber(score, 1),
+  format: (score, extra = 0) => formatNumber(score, 1 + extra),
   owns: ["reach", "reachPeriod", "impact", "confidence", "effort"],
   fromBacklog(item) {
     const r = readBacklogItem(item);

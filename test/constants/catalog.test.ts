@@ -82,4 +82,24 @@ describe("the More tools shelf", () => {
     expect(groups.every((g) => g.tools.length > 0)).toBe(true);
     expect(groups.flatMap((g) => g.tools)).toHaveLength(48);
   });
+
+  it("leaves out a shelved tool held back with pendingApproval, as every list does", () => {
+    const shelved = tools.find((t) => isShelved(t) && t.access !== "vip")!;
+    const held: (typeof tools)[number] = {
+      ...shelved,
+      id: "held-back",
+      path: "/held-back",
+      pendingApproval: true,
+    };
+    tools.push(held);
+    try {
+      expect(getShelfTools().map((t) => t.id)).not.toContain("held-back");
+      expect(getShelfTools()).toHaveLength(48);
+      expect(getShelfToolsByCategory().flatMap((g) => g.tools)).not.toContain(held);
+      expect(getVisibleTools(true)).not.toContain(held);
+    } finally {
+      tools.splice(tools.indexOf(held), 1);
+    }
+    expect(tools.some((t) => t.id === "held-back")).toBe(false);
+  });
 });

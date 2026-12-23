@@ -12,6 +12,7 @@ import { FavoriteButton } from "@/components/tool-frame/favorite-button";
 import { InkArt } from "@/components/ink/ink-art";
 import { useToolArt } from "@/components/ink/tool-art-context";
 import type { InkDrawing } from "@/lib/ink/types";
+import type { NextStepPage } from "@/components/tool-frame/next-step-page";
 import { growFrom } from "@/lib/motion/grow-from";
 import { isFrameLanding, takeGrowSpot } from "@/lib/motion/page-transition";
 import { cn } from "@/lib/utils";
@@ -77,6 +78,13 @@ interface ToolPageWrapperProps {
    * leaves every other tool exactly as it was.
    */
   layout?: "page" | "board";
+  /**
+   * What the page shows that its next-step rule can't read from the
+   * workspace (components/tool-frame/next-step-page): an example held in
+   * the page's own state (`preview`), or the tool's own data for the rule
+   * (`data`). Left out, the card shows the workspace's step as ever.
+   */
+  nextStep?: NextStepPage;
   children: React.ReactNode;
 }
 
@@ -148,6 +156,7 @@ export function ToolPageWrapper({
   showHistory = true,
   art,
   layout = "page",
+  nextStep,
   children,
 }: ToolPageWrapperProps) {
   const board = layout === "board";
@@ -251,7 +260,7 @@ export function ToolPageWrapper({
         </div>
       )}
       {children}
-      {toolId && <NextStepCard toolId={toolId} />}
+      {toolId && <NextStepCard toolId={toolId} page={nextStep} />}
       {toolId && <RelatedTools toolId={toolId} />}
     </div>
   );

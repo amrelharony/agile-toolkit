@@ -56,6 +56,7 @@ import {
   completedPointsPatch,
   nextSprintDates,
   shouldOfferClose,
+  sprintSpan,
   toVelocityRows,
   velocitySummary,
 } from "@/app/(tools)/velocity/view";
@@ -524,13 +525,52 @@ describe("verdict, tiles and minimum samples", () => {
     const verdict = velocityVerdict(toVelocityRows(sprints), summary);
     expect(verdict).toContain("3 of the last 4 sprints with a commitment met it (90–110%)");
     const md = toMarkdown(toVelocityRows(sprints), new Date(2026, 9, 22), { summary, verdict });
-    expect(md).toContain("**Say/do:** 3 of the last 4 sprints with a commitment met it (90–110%)");
+    expect(md).toContain(
+      "**Say/do:** 3 of the last 4 sprints with a commitment (Sprint 1 to Sprint 4) met it (90–110%)"
+    );
     useWorkspaceStore.setState({ sprints });
     renderVelocity();
     expect(screen.getByText("3 of 4")).toBeInTheDocument();
     expect(
-      screen.getByText(/^Last 4 sprints with a commitment, 90–110% of it/)
+      screen.getByText(/^Last 4 sprints with a commitment \(Sprint 1 to Sprint 4\), 90–110% of it/)
     ).toBeInTheDocument();
+  });
+
+  it("names the sprints behind each figure, since each reads its own window", () => {
+    // Audit V3 T016: velocity, say/do and per person-day each use a different window.
+    // Five finished sprints, plans for the last three: velocity and person-days read
+    // Sprint 3 to Sprint 5, say/do all five.
+    const sprints = finishedRun([29, 31, 25, 30, 28]);
+    const plans = sprints.slice(2).map((s) => capacity(s.id, [{ availability: 100, daysOff: 0 }]));
+    useWorkspaceStore.setState({ sprints, capacityPlans: plans });
+    renderVelocity();
+    expect(
+      screen.getByText("Last 3 finished sprints, by end date (Sprint 3 to Sprint 5)")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/^Last 5 sprints with a commitment \(Sprint 1 to Sprint 5\), 90–110% of it/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Last 3 sprints, from their capacity plans (Sprint 3 to Sprint 5)")
+    ).toBeInTheDocument();
+    const md = toMarkdown(toVelocityRows(sprints, plans), new Date(2026, 9, 22), {
+      summary: velocitySummary(sprints, plans),
+    });
+    expect(md).toContain(
+      "**Velocity:** 27.7 points, the average of the last 3 finished sprints by end date (Sprint 3 to Sprint 5)"
+    );
+    expect(md).toContain(
+      "**Say/do:** 4 of the last 5 sprints with a commitment (Sprint 1 to Sprint 5) met it (90–110%)"
+    );
+    expect(md).toContain("(3 sprints with a capacity plan: Sprint 3 to Sprint 5)");
+  });
+
+  it("names one or two sprints in full", () => {
+    const rows = toVelocityRows(finishedRun([20, 22, 24]));
+    expect(sprintSpan(["f3"], rows)).toBe("Sprint 3");
+    expect(sprintSpan(["f1", "f3"], rows)).toBe("Sprint 1 and Sprint 3");
+    expect(sprintSpan(["f1", "f2", "f3"], rows)).toBe("Sprint 1 to Sprint 3");
+    expect(sprintSpan([], rows)).toBe("");
   });
 
   it("keeps spread, forecast, trend and change points behind their minimum samples", () => {
@@ -610,7 +650,9 @@ describe("verdict, tiles and minimum samples", () => {
       toMarkdown(toVelocityRows(sprints, planned), new Date(2026, 9, 22), {
         summary: velocitySummary(sprints, planned),
       })
-    ).toContain("**Per person-day:** 3.03 points (3 sprints with a capacity plan)");
+    ).toContain(
+      "**Per person-day:** 3.03 points (3 sprints with a capacity plan: Sprint 1 to Sprint 3)"
+    );
   });
 
   it("asks for finished sprints before plans when the velocity's window isn't full", () => {

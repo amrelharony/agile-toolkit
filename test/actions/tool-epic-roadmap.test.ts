@@ -137,4 +137,18 @@ describe("tool.epic_roadmap rolls progress up from stories", () => {
     expect(epic).toMatchObject({ startQuarter: "2027 Q1", endQuarter: "2027 Q2" });
     expect(epic && "color" in epic).toBe(false);
   });
+
+  it("refuses a quarter with extra digits instead of storing another quarter", () => {
+    const schema = registry.get("tool.epic_roadmap.add_epic")!.paramsSchema;
+    // "2026 Q14" used to pass and be stored as 2026 Q1.
+    for (const q of ["2026 Q14", "2026-Q10", "12026 Q3"]) {
+      expect(
+        schema.safeParse({ title: "x", startQuarter: q, endQuarter: "2026 Q4" }).success,
+        q
+      ).toBe(false);
+    }
+    expect(
+      schema.safeParse({ title: "x", startQuarter: "2026 Q1", endQuarter: "2026 Q4" }).success
+    ).toBe(true);
+  });
 });

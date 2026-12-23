@@ -11,6 +11,7 @@ import { StatCard } from "@/components/shared/stat-card";
 import { SectionCard } from "@/components/shared/section-card";
 import { ChartCard } from "@/components/shared/chart-card";
 import { EmptyState } from "@/components/shared/empty-state";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -39,7 +40,7 @@ import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { VULN_ACTIONS } from "@/lib/history/event-actions";
 import { SEVERITY_SCALE } from "@/lib/utils/severity-color";
 import { tint } from "@/lib/utils/theme-color";
-import { undoable } from "@/lib/utils/undoable";
+import { removeWithUndo, undoable } from "@/lib/utils/undoable";
 import { todayIso } from "@/lib/sprints/series";
 import {
   SEVERITY_SLA,
@@ -231,10 +232,15 @@ export function VulnBurndownClient() {
     }
   };
 
-  const remove = (id: string) => {
-    const v = state.vulns.find((x) => x.id === id);
-    setState((s) => ({ vulns: s.vulns.filter((x) => x.id !== id) }));
-    log(VULN_ACTIONS.VULN_REMOVED, { vulnId: id, cve: v?.cve });
+  // Deleted at once, with Undo: the vuln goes back exactly as it was, at its
+  // old place in the list.
+  const remove = (v: Vuln) => {
+    removeWithUndo<Vuln>({
+      label: `Deleted “${vulnLabel(v)}”`,
+      update: (fn) => setState((s) => ({ vulns: fn(s.vulns) })),
+      match: (x) => x.id === v.id,
+    });
+    log(VULN_ACTIONS.VULN_REMOVED, { vulnId: v.id, cve: v.cve });
   };
 
   /* ── Aggregations ───────────────────────────────────────────────────── */
@@ -411,147 +417,153 @@ export function VulnBurndownClient() {
       </KpiGrid>
 
       <SectionCard title="Log a vulnerability" icon={Bug} className="mb-6 bg-surface border-border">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="vuln-cve" className="text-xs text-sub">
-              CVE (optional)
-            </Label>
-            <Input
-              id="vuln-cve"
-              value={cve}
-              onChange={(e) => setCve(e.target.value)}
-              placeholder="CVE-2024-12345"
-              className="bg-bg border-border font-data"
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="vuln-severity" className="text-xs text-sub">
-              Severity
-            </Label>
-            <Select value={severity} onValueChange={(v) => setSeverity(v as Severity)}>
-              <SelectTrigger id="vuln-severity" className="bg-bg border-border capitalize">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SEVERITY_OPTIONS.map((o) => (
-                  <SelectItem key={o.value} value={o.value}>
-                    {o.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="vuln-sla" className="text-xs text-sub">
-              SLA target (days)
-            </Label>
-            {severity === "critical" ? (
-              <SmartInput<number>
-                predicted={slaCriticalPrediction}
-                onAccept={(v) => {
-                  slaOverriddenRef.current.add(severity);
-                  setSlaDraft(String(v));
-                }}
-                render={({ ghost, chip, accept }) => (
-                  <>
-                    <Input
-                      id="vuln-sla"
-                      type="text"
-                      inputMode="numeric"
-                      value={slaDraft}
-                      placeholder={ghost ?? "e.g. 7"}
-                      onKeyDown={(e) => {
-                        if (e.key === "Tab" && slaDraft === "") {
-                          e.preventDefault();
-                          accept();
-                        }
-                      }}
-                      onChange={(e) => {
-                        slaOverriddenRef.current.add(severity);
-                        setSlaDraft(e.target.value);
-                      }}
-                      onBlur={() => {
-                        const n = Number(slaDraft);
-                        if (!Number.isFinite(n) || n < 1) {
-                          slaOverriddenRef.current.delete(severity);
-                          setSlaDraft(String(suggested));
-                        } else {
-                          setSlaDraft(String(Math.round(n)));
-                        }
-                      }}
-                      className="bg-bg border-border font-data"
-                    />
-                    {chip}
-                  </>
-                )}
-              />
-            ) : (
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="vuln-cve" className="text-xs text-sub">
+                CVE (optional)
+              </Label>
               <Input
-                id="vuln-sla"
-                type="text"
-                inputMode="numeric"
-                value={slaDraft}
-                onChange={(e) => {
-                  slaOverriddenRef.current.add(severity);
-                  setSlaDraft(e.target.value);
-                }}
-                onBlur={() => {
-                  const n = Number(slaDraft);
-                  if (!Number.isFinite(n) || n < 1) {
-                    // Reset to severity default and treat as unmodified again.
-                    slaOverriddenRef.current.delete(severity);
-                    setSlaDraft(String(suggested));
-                  } else {
-                    setSlaDraft(String(Math.round(n)));
-                  }
-                }}
-                placeholder="e.g. 30"
+                id="vuln-cve"
+                value={cve}
+                onChange={(e) => setCve(e.target.value)}
+                placeholder="CVE-2024-12345"
                 className="bg-bg border-border font-data"
               />
-            )}
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="vuln-owner" className="text-xs text-sub">
-              Owner (optional)
-            </Label>
-            <Input
-              id="vuln-owner"
-              value={owner}
-              onChange={(e) => setOwner(e.target.value)}
-              placeholder="Team or DRI"
-              className="bg-bg border-border"
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="vuln-severity" className="text-xs text-sub">
+                Severity
+              </Label>
+              <Select value={severity} onValueChange={(v) => setSeverity(v as Severity)}>
+                <SelectTrigger id="vuln-severity" className="bg-bg border-border capitalize">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SEVERITY_OPTIONS.map((o) => (
+                    <SelectItem key={o.value} value={o.value}>
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="vuln-sla" className="text-xs text-sub">
+                SLA target (days)
+              </Label>
+              {severity === "critical" ? (
+                <SmartInput<number>
+                  predicted={slaCriticalPrediction}
+                  onAccept={(v) => {
+                    slaOverriddenRef.current.add(severity);
+                    setSlaDraft(String(v));
+                  }}
+                  render={({ ghost, chip, accept }) => (
+                    <>
+                      <Input
+                        id="vuln-sla"
+                        type="text"
+                        inputMode="numeric"
+                        value={slaDraft}
+                        placeholder={ghost ?? "e.g. 7"}
+                        onKeyDown={(e) => {
+                          if (e.key === "Tab" && slaDraft === "") {
+                            e.preventDefault();
+                            accept();
+                          }
+                        }}
+                        onChange={(e) => {
+                          slaOverriddenRef.current.add(severity);
+                          setSlaDraft(e.target.value);
+                        }}
+                        onBlur={() => {
+                          const n = Number(slaDraft);
+                          if (!Number.isFinite(n) || n < 1) {
+                            slaOverriddenRef.current.delete(severity);
+                            setSlaDraft(String(suggested));
+                          } else {
+                            setSlaDraft(String(Math.round(n)));
+                          }
+                        }}
+                        className="bg-bg border-border font-data"
+                      />
+                      {chip}
+                    </>
+                  )}
+                />
+              ) : (
+                <Input
+                  id="vuln-sla"
+                  type="text"
+                  inputMode="numeric"
+                  value={slaDraft}
+                  onChange={(e) => {
+                    slaOverriddenRef.current.add(severity);
+                    setSlaDraft(e.target.value);
+                  }}
+                  onBlur={() => {
+                    const n = Number(slaDraft);
+                    if (!Number.isFinite(n) || n < 1) {
+                      // Reset to severity default and treat as unmodified again.
+                      slaOverriddenRef.current.delete(severity);
+                      setSlaDraft(String(suggested));
+                    } else {
+                      setSlaDraft(String(Math.round(n)));
+                    }
+                  }}
+                  placeholder="e.g. 30"
+                  className="bg-bg border-border font-data"
+                />
+              )}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="vuln-owner" className="text-xs text-sub">
+                Owner (optional)
+              </Label>
+              <Input
+                id="vuln-owner"
+                value={owner}
+                onChange={(e) => setOwner(e.target.value)}
+                placeholder="Team or DRI"
+                className="bg-bg border-border"
+              />
+            </div>
+            <RiskFields
+              idPrefix="vuln"
+              today={today}
+              foundOn={foundOn || today}
+              onFoundOn={setFoundOn}
+              exploited={exploited}
+              onExploited={setExploited}
+              exposed={exposed}
+              onExposed={setExposed}
             />
+            <div className="sm:col-span-2 lg:col-span-3 space-y-1">
+              <Label htmlFor="vuln-description" className="text-xs text-sub">
+                Description (optional)
+              </Label>
+              <Textarea
+                id="vuln-description"
+                rows={2}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Affected component, exploit details, observed impact..."
+                className="bg-bg border-border text-sm"
+              />
+            </div>
+            <div className="flex items-end">
+              <Button
+                onClick={addVuln}
+                className="gap-2 w-full bg-accent text-bg hover:bg-accent/90"
+              >
+                <Plus className="w-4 h-4" />
+                Add vuln
+              </Button>
+            </div>
           </div>
-          <RiskFields
-            idPrefix="vuln"
-            today={today}
-            foundOn={foundOn || today}
-            onFoundOn={setFoundOn}
-            exploited={exploited}
-            onExploited={setExploited}
-            exposed={exposed}
-            onExposed={setExposed}
-          />
-          <div className="sm:col-span-2 lg:col-span-3 space-y-1">
-            <Label htmlFor="vuln-description" className="text-xs text-sub">
-              Description (optional)
-            </Label>
-            <Textarea
-              id="vuln-description"
-              rows={2}
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Affected component, exploit details, observed impact..."
-              className="bg-bg border-border text-sm"
-            />
-          </div>
-          <div className="flex items-end">
-            <Button onClick={addVuln} className="gap-2 w-full bg-accent text-bg hover:bg-accent/90">
-              <Plus className="w-4 h-4" />
-              Add vuln
-            </Button>
-          </div>
-        </div>
+        </ReadyFieldset>
       </SectionCard>
 
       {chartData.length > 0 && (
@@ -615,7 +627,7 @@ export function VulnBurndownClient() {
                       <Select value={v.status} onValueChange={(s) => setStatus(v.id, s as Status)}>
                         <SelectTrigger
                           className="h-8 w-36 bg-bg border-border text-xs capitalize"
-                          aria-label={`Status for ${v.cve ?? "vuln"}`}
+                          aria-label={`Status for ${vulnLabel(v)}`}
                         >
                           <SelectValue />
                         </SelectTrigger>
@@ -641,9 +653,9 @@ export function VulnBurndownClient() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => remove(v.id)}
+                        onClick={() => remove(v)}
                         className="text-sub hover:text-danger min-touch-coarse"
-                        aria-label={`Remove vuln ${v.cve ?? ""}`.trim()}
+                        aria-label={`Remove ${vulnLabel(v)}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </Button>

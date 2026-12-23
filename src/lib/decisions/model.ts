@@ -705,6 +705,34 @@ export function decisionIssues(d: Decision, today: string = todayLocalISO()): De
   return issues;
 }
 
+export type DecisionAdviceKind = "driver_is_approver";
+
+export interface DecisionAdvice {
+  kind: DecisionAdviceKind;
+  message: string;
+}
+
+/**
+ * Advice on a record, not a fault: it blocks nothing and isn't counted
+ * with decisionIssues' things to fix. A proposed DACI record whose Driver
+ * is also its Approver (the same name, any case) has nobody else check the
+ * proposal before it's approved: fine for a small call, worth a second
+ * person for a big one. The card shows it under People, and the agents'
+ * list_state returns it as `advice`.
+ */
+export function decisionAdvice(d: Decision): DecisionAdvice[] {
+  if (d.status !== "proposed" || templateOf(d) !== "daci") return [];
+  const driver = roleHolders(d, "driver")[0];
+  const approver = textOf(d.decider);
+  if (!driver || !approver || nameKey(driver) !== nameKey(approver)) return [];
+  return [
+    {
+      kind: "driver_is_approver",
+      message: `${approver} is both the Driver and the Approver, so nobody else checks the proposal before it's approved. That's fine for a small call; for a bigger one, name another Approver.`,
+    },
+  ];
+}
+
 /**
  * The log in one sentence: "12 decisions: 3 proposed (oldest waiting 21
  * days), 8 accepted, 1 superseded." Accepted records without an outcome

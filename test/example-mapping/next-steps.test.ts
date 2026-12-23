@@ -78,6 +78,26 @@ describe("exampleMappingSteps", () => {
     expect(exampleMappingSteps({ maps: [sent], stories: [{ ...withGwt, points: 3 }] })).toEqual([]);
   });
 
+  it("never asks to send a ready map with no rules, whose Send is off", () => {
+    const empty = map({ storyId: "st1", verdict: "ready", rules: [] });
+    expect(exampleMappingSteps({ maps: [empty], stories: [story()] })).toEqual([]);
+    // The next map with rules is the one it asks to send.
+    const older = map({
+      id: "exmap_rules",
+      title: "Refund a payment",
+      storyId: "st1",
+      verdict: "ready",
+    });
+    expect(
+      exampleMappingSteps({
+        maps: [older, { ...empty, updatedAt: "2026-11-21T09:00:00.000Z" }],
+        stories: [story()],
+      })
+    ).toMatchObject([
+      { id: "example-mapping-send-to-story", href: "/example-mapping?map=exmap_rules" },
+    ]);
+  });
+
   it("leaves the example's maps and done stories out", () => {
     expect(
       exampleMappingSteps({

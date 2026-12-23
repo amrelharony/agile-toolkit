@@ -66,7 +66,7 @@ export function generateFeatureFlagPrompts(data: {
       prompt:
         buildPreamble(
           "Feature Flag Tracker",
-          `${s.live} live flag(s), ${s.stale} stale (${s.pastRemoval} past their removal date, ${s.overLifetime} over their purpose's typical lifetime: rollouts 30 days, experiments 60), ${s.exempt} exempt (kill switches, and permission flags with no removal date). ${s.noOwner} live flag(s) have no owner. Retired this quarter: ${s.retiredThisQuarter}.`
+          `${s.live} flag(s) not retired (${s.on} on, ${s.off} off), ${s.stale} stale (${s.pastRemoval} past their removal date, ${s.overLifetime} over their purpose's typical lifetime: rollouts 30 days, experiments 60), ${s.exempt} exempt (kill switches, and permission flags with no removal date). ${s.noOwner} of them have no owner. Retired this quarter: ${s.retiredThisQuarter}.`
         ) +
         `## Stale flags\n\n${staleTable}\n\n## All flags\n\n${flagTable}\n\n## Questions\n\n1. Which stale flags are safest to remove first?\n2. Group the cleanup work into 3 batches with rollout/rollback notes.\n3. What policy (removal dates, owners, retirement gates) would prevent the next wave of stale flags?`,
     },
@@ -77,7 +77,7 @@ export function generateFeatureFlagPrompts(data: {
       prompt:
         buildPreamble(
           "Feature Flag Tracker",
-          `Live flags by purpose: rollout ${s.byPurpose.rollout}, experiment ${s.byPurpose.experiment}, kill switch ${s.byPurpose.kill_switch}, permission ${s.byPurpose.permission}.`
+          `Flags not retired, by purpose: rollout ${s.byPurpose.rollout}, experiment ${s.byPurpose.experiment}, kill switch ${s.byPurpose.kill_switch}, permission ${s.byPurpose.permission}.`
         ) +
         `## Flags\n\n${flagTable}\n\n## Questions\n\n1. Which flags look like the wrong purpose given their name and description (a "kill switch" that is really a rollout escapes the staleness check)?\n2. Are experiments outliving their measurement window?\n3. Suggest a purpose-by-purpose retirement playbook (e.g., experiments retire after the readout, rollouts after 100% saturation, …).`,
     },

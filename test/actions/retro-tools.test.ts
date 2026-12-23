@@ -240,7 +240,7 @@ describe("tool.retro", () => {
     useWorkspaceStore.setState({
       retroBoards: [{ ...blankRetroBoard(retroFormats[0]), sprintId: "s1" }],
       stories: [
-        { id: "a", title: "A", points: 5, status: "done", sprintId: "s1", doneAt: "2026-10-22" },
+        { id: "a", title: "A", points: 8, status: "done", sprintId: "s1", doneAt: "2026-10-22" },
       ],
       impediments: [{ id: "i", title: "VPN", severity: "high", raisedAt: "2026-10-14" }],
     });
@@ -250,7 +250,9 @@ describe("tool.retro", () => {
     expect(r.sprintId).toBe("s1");
     expect(r.facts).toMatchObject({
       sprintName: "Sprint 1",
-      completed: 5,
+      committed: 8,
+      completed: 8,
+      ended: true,
       impediments: { raised: 1, stillOpen: 1 },
       burndown: { shape: "late" },
     });
@@ -350,13 +352,22 @@ describe("tool.retro", () => {
       "tool.retro.list_state",
       { sprintId: "s2" }
     );
-    expect(early.facts).toMatchObject({ committed: 20, completed: 0 });
+    // Running: no grade and no burndown shape yet.
+    expect(early.facts).toMatchObject({
+      committed: 20,
+      completed: 0,
+      ended: false,
+      sayDo: null,
+      burndown: { shape: null, lateShare: null },
+    });
     expect(early.suggestedFormat).toBeNull();
     // On its last day the open work is unfinished.
     vi.setSystemTime(new Date("2026-11-04T16:00:00"));
-    const last = await call<{ suggestedFormat: unknown }>("tool.retro.list_state", {
-      sprintId: "s2",
-    });
+    const last = await call<{ facts: Record<string, unknown>; suggestedFormat: unknown }>(
+      "tool.retro.list_state",
+      { sprintId: "s2" }
+    );
+    expect(last.facts).toMatchObject({ ended: true, burndown: { shape: "none" } });
     expect(last.suggestedFormat).toMatchObject({ formatId: "daki" });
   });
 

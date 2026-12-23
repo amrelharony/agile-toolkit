@@ -380,6 +380,7 @@ export function DependencyMapClient() {
       title="Dependency Map"
       description="Model inter-team/inter-story dependencies. Auto-detects cycles and the longest critical path."
       category="Flow & Delivery"
+      nextStep={{ preview: hasExampleItems(map.nodes) || hasExampleItems(map.edges) }}
     >
       <div ref={exportRef} className="space-y-4">
         {/* Edges too: an example's edge is example data whichever nodes it joins. */}

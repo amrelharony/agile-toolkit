@@ -15,10 +15,16 @@ import { Switch } from "@/components/ui/switch";
 import { dayNumber } from "@/lib/flow/days";
 import type { Vulnerability } from "@/lib/stores/workspace-types";
 
-/** What a vulnerability is called in a toast and in its row's buttons. */
-export function vulnLabel(v: Pick<Vulnerability, "cve" | "description" | "severity">): string {
+/**
+ * What a vulnerability is called in its toasts and in its row's Status, Edit
+ * and Remove controls: its CVE, else the start of its description, else its
+ * severity and the day it was found, so two rows with neither differ too.
+ */
+export function vulnLabel(
+  v: Pick<Vulnerability, "cve" | "description" | "severity" | "openedAt">
+): string {
   const text = v.cve || (v.description ?? "").replace(/\s+/g, " ").trim();
-  if (!text) return `${v.severity} vulnerability`;
+  if (!text) return `${v.severity} vulnerability found ${v.openedAt.slice(0, 10)}`;
   const chars = Array.from(text);
   return chars.length > 40 ? `${chars.slice(0, 39).join("").trimEnd()}…` : text;
 }

@@ -12,7 +12,7 @@ export function LiveRoomsOff() {
         </h1>
         <p className="text-sm text-sub">
           This site isn&apos;t running live rooms at the moment, so this link can&apos;t connect.
-          You can still run the tools on one shared screen, or ask the host to count hands.
+          You can still run the tools on one shared screen, or ask the host to collect paper slips.
         </p>
         <Link
           href="/"

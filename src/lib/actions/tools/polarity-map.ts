@@ -24,11 +24,11 @@
  *                            Lets the agent plan a session ("which
  *                            polarities are still missing their purpose
  *                            anchor?") without paging every record.
- *   2. create_polarity     — convenience over workspace.polarity.create
- *                            with the framework-shaped fields named
- *                            explicitly (title / greaterPurpose / deeperFear).
- *                            Saves the agent from marshalling a generic
- *                            {value: {…}} envelope.
+ *   2. create_polarity     — creates a polarity the way the page's Create
+ *                            polarity does: the Polarity row AND its left
+ *                            and right PolarityPole rows, both labels
+ *                            required (lib/polarity/model). The page only
+ *                            draws a polarity with both poles.
  *   3. set_greater_purpose — single-field convenience update. The
  *                            "Greater Purpose" anchor sits ABOVE both
  *                            poles in Johnson's diagram and is often
@@ -59,13 +59,11 @@
  * label, upsides[], downsides[]}), stored under kind
  * "workspace:polarityPole". The Polarity row itself only carries
  * {title, greaterPurpose, deeperFear} — the upsides / downsides /
- * pole labels live on the pole rows. This action file is scoped to
- * the POLARITY entity per the squad-13 brief. A future
- * `tool.polarity_map.set_pole_label` / `add_upside` / `add_downside`
- * surface would be a separate, larger expansion (and requires an
- * auto-generated workspace.polarity_pole.* CRUD which doesn't yet
- * exist — adding one would touch workspace/index.ts which this file
- * is forbidden from editing).
+ * pole labels live on the pole rows. create_polarity writes both
+ * poles (empty upsides / downsides). Editing a pole's label, upsides
+ * or downsides is not on the agent surface yet (no
+ * workspace.polarity_pole.* CRUD exists); a polarity stored without
+ * poles shows on the page, which asks for its pole labels.
  * ─────────────────────────────────────────────────────────────────────
  */
 
@@ -73,12 +71,13 @@ import { z } from "zod";
 import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverGetEntity, serverUpsertEntity } from "../server-store";
-import type { Polarity } from "@/lib/stores/workspace-types";
-
-/** Server-side entity kind. Matches kindFromToolId("workspace.polarity")
- *  used by the auto-generated CRUD in src/lib/actions/workspace/index.ts.
- *  Single-word entity — no underscore→camelCase asymmetry to navigate. */
-const KIND_POLARITY = "workspace:polarity";
+import type { Polarity, PolarityPole } from "@/lib/stores/workspace-types";
+import {
+  KIND_POLARITY,
+  KIND_POLARITY_POLE,
+  newPolarityWithPoles,
+  samePoleLabels,
+} from "@/lib/polarity/model";
 
 const ws = () => useWorkspaceStore.getState();
 
@@ -90,6 +89,10 @@ const ws = () => useWorkspaceStore.getState();
  *  base36 (~41 bits) is still negligible for per-user polarity counts. */
 function newPolarityId(): string {
   return `polarity_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function newPoleId(): string {
+  return `polarityPole_${Math.random().toString(36).slice(2, 10)}`;
 }
 
 // ──────── tool.polarity_map.list_state ────────
@@ -138,43 +141,56 @@ function summarize(items: Polarity[]) {
 }
 
 // ──────── tool.polarity_map.create_polarity ────────
-// Convenience over workspace.polarity.create. Named with framework
-// vocabulary (title / greaterPurpose / deeperFear) so the agent doesn't
-// have to wrap fields in a generic {value: {...}} envelope. Generates
-// an id matching the CRUD format so downstream consumers can't tell
-// the difference. Returns {id} so the agent can chain a follow-up
-// (set_greater_purpose, etc.) without re-listing.
+// Creates what the page's Create polarity creates (lib/polarity/model):
+// the Polarity row and its left and right PolarityPole rows. The page
+// draws a polarity only with both poles, so a title-only polarity (what
+// this verb used to write) never showed there. Returns the ids so the
+// agent can chain a follow-up (set_greater_purpose, etc.).
+const createFields = z.object({
+  title: z.string().trim().min(1).max(200),
+  leftPole: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .describe("Label of the left pole, e.g. 'Autonomy'. Required, as on the page."),
+  rightPole: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .describe("Label of the right pole, e.g. 'Standardisation'. Required, as on the page."),
+  greaterPurpose: z.string().max(500).optional(),
+  deeperFear: z.string().max(500).optional(),
+});
+// The page's rule (lib/polarity/model): one label on both poles is refused.
+const createParams = createFields.refine((p) => !samePoleLabels(p), {
+  message:
+    "rightPole must differ from leftPole (compared trimmed, in any case): a polarity is a tension between two things.",
+  path: ["rightPole"],
+});
+
 registry.register({
   id: "tool.polarity_map.create_polarity",
   toolId: "tool.polarity_map",
   name: "create_polarity",
   category: "write",
   description:
-    "Create a new polarity (a chronic tension to be MANAGED, not solved — e.g. 'Autonomy ↔ Standardisation'). Required: title. Optional: greaterPurpose (the shared aspiration that sits ABOVE both poles) and deeperFear (the shared dread that sits BELOW both poles). Returns {id}. NOTE: the in-app tool also stores left/right pole labels + upsides/downsides on a separate PolarityPole entity not exposed here — agent-created polarities will appear in the UI but with no poles attached.",
-  paramsSchema: z.object({
-    title: z.string().min(1).max(200),
-    greaterPurpose: z.string().max(500).optional(),
-    deeperFear: z.string().max(500).optional(),
-  }),
+    "Create a new polarity (a chronic tension to be MANAGED, not solved — e.g. 'Autonomy ↔ Standardisation') the way the page's Create polarity does: the polarity plus its left and right poles. Required: title, leftPole and rightPole (the pole labels; blank is refused, and so is the same label on both). Optional: greaterPurpose (the shared aspiration that sits ABOVE both poles) and deeperFear (the shared dread that sits BELOW both poles). Both poles start with no upsides or downsides; they are filled in on the page. Returns {id, poleIds: {left, right}}.",
+  paramsSchema: createParams,
   handler: async (params) => {
-    const id = newPolarityId();
-    ws().upsertPolarity({
-      id,
-      title: params.title.trim(),
-      greaterPurpose: params.greaterPurpose?.trim() || undefined,
-      deeperFear: params.deeperFear?.trim() || undefined,
-    });
-    return { id };
+    const { polarity, poles } = newPolarityWithPoles(params, newPoleId, newPolarityId());
+    ws().upsertPolarity(polarity);
+    for (const pole of poles) ws().upsertPolarityPole(pole);
+    return { id: polarity.id, poleIds: { left: poles[0].id, right: poles[1].id } };
   },
   mcpHandler: async (params, ctx) => {
-    const id = newPolarityId();
-    await serverUpsertEntity<Polarity>(ctx.userId, KIND_POLARITY, {
-      id,
-      title: params.title.trim(),
-      greaterPurpose: params.greaterPurpose?.trim() || undefined,
-      deeperFear: params.deeperFear?.trim() || undefined,
-    });
-    return { id };
+    const { polarity, poles } = newPolarityWithPoles(params, newPoleId, newPolarityId());
+    await serverUpsertEntity<Polarity>(ctx.userId, KIND_POLARITY, polarity);
+    for (const pole of poles) {
+      await serverUpsertEntity<PolarityPole>(ctx.userId, KIND_POLARITY_POLE, pole);
+    }
+    return { id: polarity.id, poleIds: { left: poles[0].id, right: poles[1].id } };
   },
 });
 

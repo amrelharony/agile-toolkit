@@ -9,6 +9,7 @@
 
 import type { Validation } from "@/lib/utils/form";
 import { estimateCards } from "@/lib/estimation/consensus";
+import { deckRepeatsProblem } from "@/lib/estimation/decks";
 import { DEFAULT_CUSTOM_DECK, SCALES, type ScaleType } from "./types";
 import { DEFAULT_DISPLAY_NAME, DEFAULT_SESSION_NAME } from "./example";
 
@@ -61,11 +62,8 @@ export function customDeckError(cards: readonly string[]): string | null {
   if (cards.length > DECK_MAX_CARDS) return `A deck holds up to ${DECK_MAX_CARDS} cards.`;
   const long = cards.find((c) => c.length > CARD_MAX_LENGTH);
   if (long) return `Keep each card to ${CARD_MAX_LENGTH} characters (“${long.slice(0, 12)}…”).`;
-  const seen = new Set<string>();
-  for (const c of cards) {
-    if (seen.has(c)) return `“${c}” is on the deck twice.`;
-    seen.add(c);
-  }
+  const repeats = deckRepeatsProblem(cards);
+  if (repeats) return repeats;
   if (estimateCards(cards).length === 0) return "Add at least one size, not only ? or ∞.";
   return null;
 }

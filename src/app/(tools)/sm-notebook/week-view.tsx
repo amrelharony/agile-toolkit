@@ -13,6 +13,9 @@
  * focus to Previous week as it goes, and Keep or Dismiss move it to the kept
  * summary or back to the button that asked. A new week and a finished read
  * are announced.
+ *
+ * While presenting, the counts stay; Ask Amr and Amr's read go out of sight
+ * (the read kept as it was), and each note waits behind "Show the note".
  */
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -20,6 +23,7 @@ import Link from "@/components/motion/transition-link";
 import { ChevronLeft, ChevronRight, Save, X } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton } from "@/components/ai";
+import { usePresentation } from "@/components/presentation/presentation-mode";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
@@ -48,7 +52,7 @@ import {
 import { resolveSuggestedTools, type SuggestedTool } from "@/lib/notebook/tools";
 import type { NotebookEntry } from "@/lib/stores/workspace-types";
 import type { Validation } from "@/lib/utils/form";
-import { NoteCard, type NoteCardProps } from "./note-card";
+import { NoteCard, READ_HIDDEN_WHILE_PRESENTING, type NoteCardProps } from "./note-card";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -257,6 +261,7 @@ export function WeekView({
   // Whether "Ask Amr" will really send the notes to Amr's AI, or the
   // button sums the week up here without AI (it is hidden while loading).
   const ai = useToolAi(notebookWeeklySummaryTask);
+  const presenting = usePresentation((s) => s.presenting);
 
   const askRef = useRef<HTMLDivElement>(null);
   const prevRef = useRef<HTMLButtonElement>(null);
@@ -378,7 +383,8 @@ export function WeekView({
         </div>
       )}
 
-      <div className="space-y-2">
+      {presenting && <p className="text-sm text-sub">{READ_HIDDEN_WHILE_PRESENTING}</p>}
+      <div className="space-y-2" hidden={presenting}>
         <div ref={askRef}>
           <AiButton
             task={notebookWeeklySummaryTask}
@@ -405,20 +411,22 @@ export function WeekView({
       </div>
 
       {shown && (
-        <WeeklyReview
-          key={`${shown.weekStart}:${shown.source}:${shown.data.summary}`}
-          review={shown}
-          onKeep={(kept) => {
-            // The kept summary shows below; its heading takes focus from Keep.
-            focusNext.current = () => keptRef.current ?? askButton();
-            onKeep(kept);
-            setReview(null);
-          }}
-          onDismiss={() => {
-            askButton()?.focus();
-            setReview(null);
-          }}
-        />
+        <div hidden={presenting}>
+          <WeeklyReview
+            key={`${shown.weekStart}:${shown.source}:${shown.data.summary}`}
+            review={shown}
+            onKeep={(kept) => {
+              // The kept summary shows below; its heading takes focus from Keep.
+              focusNext.current = () => keptRef.current ?? askButton();
+              onKeep(kept);
+              setReview(null);
+            }}
+            onDismiss={() => {
+              askButton()?.focus();
+              setReview(null);
+            }}
+          />
+        </div>
       )}
 
       {week.summaries.length > 0 && (

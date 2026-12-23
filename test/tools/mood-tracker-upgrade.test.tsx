@@ -328,6 +328,16 @@ describe("the verdict and the export", () => {
 /* ── The page ───────────────────────────────────────────────────────── */
 
 describe("the page", () => {
+  // T051: three or more answers on one face tell the room what each person picked.
+  it("warns the facilitator that a pulse where everyone picks the same face shows each answer", () => {
+    renderPage();
+    expect(
+      screen.getByText(
+        "If everyone picks the same face, the totals show what each person chose: keep that in mind before you share them."
+      )
+    ).toBeInTheDocument();
+  });
+
   it("shows a dash, not 0.00, with nothing to average, and offers the example", () => {
     renderPage();
     expect(average()).toHaveTextContent("—");
@@ -339,6 +349,8 @@ describe("the page", () => {
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Load an example" }));
     expect(screen.getByText("Example data.")).toBeInTheDocument();
+    // A read-only preview's notice doesn't invite editing.
+    expect(screen.getByText("Example data.").parentElement).not.toHaveTextContent(/\bedit\b/i);
     expect(screen.getByText(/Low mood for 3 check-in days in a row/)).toBeInTheDocument();
     expect(useWorkspaceStore.getState().moodPulses).toEqual([]);
     expect(screen.getByRole("button", { name: /^Send to…/ })).toBeDisabled();

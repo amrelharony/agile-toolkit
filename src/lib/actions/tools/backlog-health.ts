@@ -184,7 +184,7 @@ registry.register({
   name: "list_state",
   category: "read",
   description:
-    "Run the DEEP scan on the backlog (stories with status backlog in no sprint, in the backlog's order), with the Backlog Health page's saved settings unless given. Returns {today, settings: {topN, tooBigPoints, staleWeeks}, total, topN, score (0-100) | null, verdict: healthy|needs-work|unhealthy|empty, summary, checks: {id: detailed|estimated|emergent|prioritized, label, score (0-1) | null, reasons}[], flagged: {id, title, place, points, flags: {id: vague|no-criteria|no-points|too-big|stale, reason}[]}[]}. Only the top stories need criteria and points.",
+    'Run the DEEP scan on the backlog (stories with status backlog in no sprint, in the backlog\'s order), with the Backlog Health page\'s saved settings unless given. Returns {today, settings: {topN, tooBigPoints, staleWeeks}, total, topN, score (0-100) | null, verdict: healthy|needs-work|unhealthy|empty, summary, checks: {id: detailed|estimated|emergent|prioritized, label, score (0-1) | null, reasons}[], flagged: {id, title, place, points, flags: {id: vague|no-criteria|no-points|too-big|stale, reason}[]}[]}. Only the top stories need criteria and points. A Given/When/Then scenario still ending in the page\'s template outcome ("it works, and they can see that it did", "they are told what happened and what to do next" or "I can see it worked") is a draft, not a criterion, until its outcome is written.',
   paramsSchema: ListParams,
   handler: async (p) => listState(browserStore, p),
   mcpHandler: async (p, ctx) => listState(serverStore(ctx.userId), p),

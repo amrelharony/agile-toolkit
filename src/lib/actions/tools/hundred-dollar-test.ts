@@ -25,8 +25,8 @@
  * Every number comes from lib/hundred-dollar/allocation, the code the page
  * uses, and rounds are folded by the vote-room kit's own counting
  * (addAllocation / foldAllocationTotals): totals and averages from 3
- * people, who backed what and the spread bands from 5. Splits passed in
- * are folded and dropped: nothing per person is stored.
+ * people, how many backed each item and the spread bands from 5. Splits
+ * passed in are folded and dropped: nothing per person is stored.
  */
 
 import { z } from "zod";
@@ -343,7 +343,7 @@ registry.register({
   name: "record_round",
   category: "write",
   requiresConfirmation: false,
-  description: `Save a team round counted on paper, over every current item ($100 each, given out in full). Params: {splits?: {itemId: dollars}[] (one per person, each exactly $100), or totals?: {itemId: dollars} with people? (how many split), date? (YYYY-MM-DD, backdatable)}. At least ${MIN_SAMPLE.anonymous} people. Splits are folded and dropped; only per-item totals are kept, plus who backed what and the spread bands from ${VOTE_LIMITS.minNSpread} splits (typed totals never show a spread). Returns {saved: true, id, title, date, ballots, source, spreadKnown, spreadNote, items, verdict} or {saved: false, reason}.`,
+  description: `Save a team round counted on paper, over every current item ($100 each, given out in full). Params: {splits?: {itemId: dollars}[] (one per person, each exactly $100), or totals?: {itemId: dollars} with people? (how many split), date? (YYYY-MM-DD, backdatable)}. At least ${MIN_SAMPLE.anonymous} people. Splits are folded and dropped; only per-item totals are kept, plus how many backed each item and the spread bands from ${VOTE_LIMITS.minNSpread} splits (typed totals never show a spread). Returns {saved: true, id, title, date, ballots, source, spreadKnown, spreadNote, items, verdict} or {saved: false, reason}.`,
   paramsSchema: recordRoundParams,
   handler: (params) => recordRound(browserStore, params, false),
   mcpHandler: (params, ctx) => recordRound(serverStore(ctx.userId), params, true),

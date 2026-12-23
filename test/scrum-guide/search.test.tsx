@@ -2,7 +2,8 @@
  * "Find in the Guide" (lib/scrum-guide/search): the page reads the parts
  * from its own server-rendered HTML and Amr's search_guide from the
  * generated text, and both give the same matches. Also: the best part
- * first, a phrase over loose words, snippets cut to 200 characters, and
+ * first, a phrase over loose words, snippets cut to 200 characters, a
+ * count of every part that matches (not only the eight listed), and
  * nothing for words it can't match.
  */
 
@@ -10,12 +11,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import { LiveAnnouncerProvider } from "@/components/a11y/live-announcer";
 import { GuideReader } from "@/app/(tools)/scrum-guide/guide-reader";
-import { sectionsFromDom } from "@/app/(tools)/scrum-guide/reader-tools";
+import {
+  NO_GUIDE_MATCH,
+  matchCountText,
+  sectionsFromDom,
+} from "@/app/(tools)/scrum-guide/reader-tools";
 import { GUIDE_2020 } from "@/lib/scrum-guide/guide-2020";
 import { GUIDE_SECTION_IDS } from "@/lib/scrum-guide/ids";
 import {
   GUIDE_SEARCH_MAX,
   GUIDE_SNIPPET_MAX,
+  findInGuide,
   guideSearchSections,
   guideWords,
   searchGuide,
@@ -69,6 +75,28 @@ describe("searchGuide", () => {
     for (const m of many) expect(m.snippet.length).toBeLessThanOrEqual(GUIDE_SNIPPET_MAX);
     expect(searchGuide(sections, "the and of")).toEqual([]);
     expect(searchGuide(sections, "zzz qqq")).toEqual([]);
+  });
+
+  it("counts every part that matches, beyond the eight it lists", () => {
+    const sections = guideSearchSections(GUIDE_2020);
+    // Each part searched on its own: whether it matches at all.
+    const all = (q: string) => sections.filter((s) => searchGuide([s], q).length > 0).length;
+    const goal = findInGuide(sections, "Sprint Goal");
+    expect(goal.matches).toEqual(searchGuide(sections, "Sprint Goal"));
+    expect(goal.matches).toHaveLength(GUIDE_SEARCH_MAX);
+    expect(goal.total).toBe(all("Sprint Goal"));
+    expect(goal.total).toBeGreaterThan(GUIDE_SEARCH_MAX);
+    expect(findInGuide(sections, "courage").total).toBe(all("courage"));
+    expect(findInGuide(sections, "the and of")).toEqual({ matches: [], total: 0 });
+  });
+
+  it("says the whole count, and that the list has the best when it is cut", () => {
+    expect(matchCountText(8, 24, "Sprint Goal")).toBe(
+      "24 parts match “Sprint Goal”; the best 8 are listed."
+    );
+    expect(matchCountText(3, 3, "timebox")).toBe("3 parts match “timebox”.");
+    expect(matchCountText(1, 1, "inspection")).toBe("1 part matches “inspection”.");
+    expect(matchCountText(0, 0, "zzz")).toBe(NO_GUIDE_MATCH);
   });
 
   it("matches word forms and keeps the Guide's own words that retros drop", () => {

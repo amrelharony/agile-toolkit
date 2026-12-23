@@ -65,6 +65,7 @@ import {
   relaxLsFilter,
   validatePeople,
   type LsFilters,
+  type RelaxableLsFilter,
   type TimingBucket,
 } from "./filters";
 import { toMarkdown } from "./markdown";
@@ -76,7 +77,7 @@ import {
   stopStepTimer,
   useLsSession,
 } from "./session";
-import { lsVerdict } from "./verdict";
+import { LS_FILTER_NAME, lsVerdict } from "./verdict";
 import type { RunReport } from "./run-panel";
 import { roomHolds, type RunRoomState } from "./run-handle";
 import { RunsList } from "./runs-list";
@@ -256,6 +257,25 @@ export function LiberatingStructuresClient() {
     if (value === loggedPeople.current) return;
     loggedPeople.current = value;
     logFilter({ people: value });
+  };
+
+  /**
+   * Nothing matches: drop only the filter the verdict names, keep the rest.
+   * The button goes with the empty state, so focus moves to the first card.
+   */
+  const removeFilter = (key: RelaxableLsFilter) => {
+    const first = filterStructures(LS_CATALOG, { ...filters, [key]: null })[0];
+    if (first) returnTo(`title:${first.id}`);
+    if (key === "people") {
+      setPeopleText("");
+      commitPeople("");
+      return;
+    }
+    if (key === "purpose") setPurpose(null);
+    if (key === "ceremony") setCeremony(null);
+    if (key === "timing") setTiming(null);
+    if (key === "family") setFamily(null);
+    logFilter({ [key]: "all" });
   };
 
   // ── Favourites ────────────────────────────────────────────
@@ -633,6 +653,7 @@ export function LiberatingStructuresClient() {
       title="Liberating Structures & Workshops"
       description="Liberating Structures and four other workshop formats. Filter by people, purpose, Scrum event, timing and source, open a card for the question to ask and its steps, and run them on the step timer, then capture what the room says."
       category="Workshops & Facilitation"
+      nextStep={{ preview: hasExampleItems(favorites.filter(Boolean)) || hasExampleItems(heads) }}
     >
       <OnSearchParams onChange={openFromUrl} />
       <ActionRow>
@@ -795,7 +816,8 @@ export function LiberatingStructuresClient() {
         </CardContent>
       </Card>
 
-      <p className="mb-6 text-sm font-medium text-text">{verdict}</p>
+      {/* With nothing to show, the verdict goes in the cards' place, by the buttons it names. */}
+      {matches.length > 0 && <p className="mb-6 text-sm font-medium text-text">{verdict}</p>}
 
       {/* Favorites */}
       <section className="mb-6" aria-labelledby="ls-favorites-heading">
@@ -873,9 +895,21 @@ export function LiberatingStructuresClient() {
       {matches.length === 0 ? (
         <EmptyState
           action={
-            <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
-              Clear filters
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              {relax && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => removeFilter(relax.filter)}
+                >
+                  Remove the {LS_FILTER_NAME[relax.filter]} filter
+                </Button>
+              )}
+              <Button type="button" variant="outline" size="sm" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            </div>
           }
         >
           {verdict}

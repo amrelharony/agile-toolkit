@@ -23,6 +23,12 @@ describe("tool.burndown.compute", () => {
     expect(registry.get("tool.burndown.compute")?.category).toBe("read");
   });
 
+  it("says its projected day is rounded up to a tenth", () => {
+    expect(registry.get("tool.burndown.compute")?.description).toMatch(
+      /projectedCompletionDay \([^)]*rounded up to a tenth/
+    );
+  });
+
   it("reports on-track for a perfectly linear burndown to zero", async () => {
     const action = registry.get("tool.burndown.compute");
     const r = (await action!.handler(

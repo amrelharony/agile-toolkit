@@ -1,0 +1,147 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { useWorkspaceStore } from "@/lib/stores/workspace-store";
+import { recentSignals, __resetSignalBus } from "@/lib/signals/signal-bus";
+
+/**
+ * Stacey Matrix's Plot checks agreement and certainty with the shared 0–1
+ * rule (lib/metrics/validate; audit SYS-04, S06's Stacey row): a value
+ * outside 0–1 (7 on a 1–10 scale, 1.5, -0.5) or a cleared field is an error
+ * under the form, not a clamp to 0/1 or a silent 0.5. Nothing is plotted,
+ * logged or signalled, and what was typed stays. 0 and 1 are values: the
+ * corners are plotted as typed.
+ */
+
+const hist = vi.hoisted(() => ({ log: vi.fn() }));
+
+vi.mock("@/components/layout/tool-page-wrapper", () => ({
+  ToolPageWrapper: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("@/components/shared/ai-prompt-generator", () => ({
+  AiPromptGenerator: () => null,
+}));
+vi.mock("@/components/shared/export-button", () => ({
+  ExportButton: () => null,
+}));
+vi.mock("@/lib/history/use-history-logger", () => ({
+  useHistoryLogger: () => ({ log: hist.log }),
+}));
+vi.mock("next/dynamic", () => ({
+  default: () =>
+    function DynamicStub() {
+      return null;
+    },
+}));
+
+import { StaceyMatrixClient } from "@/app/(tools)/stacey-matrix/stacey-matrix-client";
+
+const items = () => useWorkspaceStore.getState().staceyItems ?? [];
+const signals = () => recentSignals().filter((s) => s.kind === "decision.staceyClassified");
+const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
+const AGREEMENT = "Agreement (0–1)";
+const CERTAINTY = "Certainty (0–1)";
+
+function plot(title: string, agreement: string, certainty: string) {
+  fireEvent.change(field("Item or problem"), { target: { value: title } });
+  fireEvent.change(field(AGREEMENT), { target: { value: agreement } });
+  fireEvent.change(field(CERTAINTY), { target: { value: certainty } });
+  fireEvent.click(screen.getByRole("button", { name: /Plot/ }));
+}
+
+/** The message under a field, by its aria-describedby. */
+function messageFor(label: string): string | null {
+  const id = field(label).getAttribute("aria-describedby");
+  return id ? (document.getElementById(id)?.textContent ?? null) : null;
+}
+
+/** Nothing reached the store, the history or the signal bus. */
+function expectNothingPlotted() {
+  expect(items()).toEqual([]);
+  expect(hist.log).not.toHaveBeenCalled();
+  expect(signals()).toEqual([]);
+}
+
+beforeEach(() => {
+  useWorkspaceStore.setState({ staceyItems: [] });
+  hist.log.mockReset();
+  __resetSignalBus();
+});
+
+describe("Stacey Matrix: an axis outside 0–1 is an error, never a clamp", () => {
+  it("refuses 7 / 3 (a 1–10 scale) instead of storing a1.00 c1.00 Simple", () => {
+    render(<StaceyMatrixClient />);
+    plot("Pricing page", "7", "3");
+    expectNothingPlotted();
+    expect(messageFor(AGREEMENT)).toBe("Agreement: Use a number from 0 to 1.");
+    expect(messageFor(CERTAINTY)).toBe("Certainty: Use a number from 0 to 1.");
+    expect(field(AGREEMENT)).toHaveAttribute("aria-invalid", "true");
+    // What was typed stays, and the first wrong axis has focus.
+    expect(field("Item or problem").value).toBe("Pricing page");
+    expect(field(AGREEMENT).value).toBe("7");
+    expect(field(CERTAINTY).value).toBe("3");
+    expect(document.activeElement).toBe(field(AGREEMENT));
+  });
+
+  it("refuses 1.5 and -0.5, naming only the axes that are wrong", () => {
+    render(<StaceyMatrixClient />);
+    plot("Migration", "1.5", "0.4");
+    expectNothingPlotted();
+    expect(messageFor(AGREEMENT)).toBe("Agreement: Use a number from 0 to 1.");
+    expect(messageFor(CERTAINTY)).toBeNull();
+    expect(field(CERTAINTY)).not.toHaveAttribute("aria-invalid");
+
+    fireEvent.change(field(AGREEMENT), { target: { value: "0.4" } });
+    fireEvent.change(field(CERTAINTY), { target: { value: "-0.5" } });
+    expect(messageFor(AGREEMENT)).toBeNull();
+    expect(messageFor(CERTAINTY)).toBe("Certainty: Use a number from 0 to 1.");
+    fireEvent.click(screen.getByRole("button", { name: /Plot/ }));
+    expectNothingPlotted();
+  });
+
+  it("asks for a cleared axis instead of plotting it at 0.5", () => {
+    render(<StaceyMatrixClient />);
+    plot("Vendor choice", "", "0.9");
+    expectNothingPlotted();
+    expect(messageFor(AGREEMENT)).toBe("Agreement: Enter a number from 0 to 1.");
+    expect(field(AGREEMENT).value).toBe("");
+  });
+
+  it("plots once fixed, and clears the message", () => {
+    render(<StaceyMatrixClient />);
+    plot("Pricing page", "7", "0.2");
+    fireEvent.change(field(AGREEMENT), { target: { value: "0.7" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Plot/ }));
+    expect(items()).toHaveLength(1);
+    expect(items()[0]).toMatchObject({
+      title: "Pricing page",
+      agreement: 0.7,
+      certainty: 0.2,
+      region: "complicated",
+    });
+    expect(hist.log).toHaveBeenCalledTimes(1);
+    expect(signals()).toHaveLength(1);
+    expect(field(AGREEMENT).value).toBe("0.5");
+  });
+});
+
+describe("Stacey Matrix: the ends of the scale are values", () => {
+  it("plots 0 / 0 as chaotic and 1 / 1 as simple, as typed", () => {
+    render(<StaceyMatrixClient />);
+    plot("Outage", "0", "0");
+    plot("Payroll run", "1", "1");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(items().map((i) => [i.title, i.agreement, i.certainty, i.region])).toEqual([
+      ["Outage", 0, 0, "chaotic"],
+      ["Payroll run", 1, 1, "simple"],
+    ]);
+  });
+
+  it("plots the prefilled 0.5 / 0.5 as complex", () => {
+    render(<StaceyMatrixClient />);
+    fireEvent.change(field("Item or problem"), { target: { value: "New market" } });
+    fireEvent.click(screen.getByRole("button", { name: /Plot/ }));
+    expect(items()[0]).toMatchObject({ agreement: 0.5, certainty: 0.5, region: "complex" });
+  });
+});

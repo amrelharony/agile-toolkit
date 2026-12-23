@@ -100,10 +100,55 @@ describe("flowCards", () => {
       line: "4 backlog stories to size",
       href: "/refinement",
     });
+    // Sized isn't ready: without a readiness check it says so, never done.
     expect(card({ ...base, sprintStories: [stories[0]] }, "refinement")).toMatchObject({
+      state: "doing",
+      line: "All 1 sprint story sized · readiness unchecked",
+      cta: "Check readiness",
+    });
+    // Every story done: nothing left to refine.
+    const done = { ...stories[0], status: "done" as const };
+    expect(card({ ...base, sprintStories: [done] }, "refinement")).toMatchObject({
       state: "done",
       line: "All 1 sprint story sized",
     });
+  });
+
+  it("refinement: reads readiness once the team checks it (J08)", () => {
+    const ready = { checked: ["ac"], ready: true, updatedAt: "2026-10-16T10:00:00.000Z" };
+    const sized = [
+      { id: "a", title: "A", status: "todo" as const, points: 8 },
+      { id: "b", title: "B", status: "todo" as const, points: 5 },
+    ];
+    const tracked = { ...base, readinessTracked: true };
+    expect(card({ ...tracked, sprintStories: sized }, "refinement")).toMatchObject({
+      state: "doing",
+      line: "0 of 2 open sprint stories ready",
+    });
+    const one = [{ ...sized[0], readiness: ready }, sized[1]];
+    expect(card({ ...tracked, sprintStories: one }, "refinement")).toMatchObject({
+      state: "doing",
+      line: "1 of 2 open sprint stories ready",
+    });
+    const both = sized.map((s) => ({ ...s, readiness: ready }));
+    expect(card({ ...tracked, sprintStories: both }, "refinement")).toMatchObject({
+      state: "done",
+      line: "All 2 sprint stories sized and ready",
+    });
+    // The cockpit reads "tracked" from any story with a readiness record.
+    const data = gatherCockpitData({
+      sprint: SPRINT,
+      series: undefined,
+      stories: [...one.map((s) => ({ ...s, sprintId: "s2" }))],
+      impediments: [],
+      standupEntries: [],
+      teamMembers: [],
+      retroBoards: [],
+      reviews: [],
+      today: "2026-10-16",
+    });
+    expect(data.readinessTracked).toBe(true);
+    expect(card(data, "refinement").line).toBe("1 of 2 open sprint stories ready");
   });
 
   it("review and retro follow their tools' state", () => {

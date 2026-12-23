@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from "react";
 import { Plus } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -111,81 +112,84 @@ export function PremortemForm({
     [current, options]
   );
 
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel={premortem ? "Save details" : "Start premortem"}
-      submitIcon={premortem ? undefined : <Plus className="h-4 w-4" aria-hidden="true" />}
-      onCancel={onCancel}
-    >
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <Field label="Name" error={form.errors.title} required>
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel={premortem ? "Save details" : "Start premortem"}
+        submitIcon={premortem ? undefined : <Plus className="h-4 w-4" aria-hidden="true" />}
+        onCancel={onCancel}
+      >
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <Field label="Name" error={form.errors.title} required>
+            {(props) => (
+              <Input
+                {...props}
+                value={form.draft.title}
+                maxLength={120}
+                onChange={(e) => form.update({ title: e.target.value })}
+                placeholder="e.g. Mobile checkout launch"
+              />
+            )}
+          </Field>
+          <Field
+            label="For"
+            hint={
+              options.length === 0 && !orphan
+                ? "Add releases in Release Readiness or epics on the Epic Roadmap to link one."
+                : "Optional: the release or epic this premortem is about."
+            }
+            error={form.errors.link}
+          >
+            {(props) => (
+              <select
+                {...props}
+                className={SELECT_CLASS}
+                value={form.draft.link}
+                onChange={(e) => form.update({ link: e.target.value })}
+              >
+                <option value="">Not linked</option>
+                {orphan && (
+                  <option value={linkValue(orphan)}>
+                    {`${KIND_LABEL[orphan.kind]}: ${orphan.name} (removed)`}
+                  </option>
+                )}
+                {releases.length > 0 && (
+                  <optgroup label="Releases">
+                    {releases.map((o) => (
+                      <option key={linkValue(o)} value={linkValue(o)}>
+                        {o.detail ? `${o.name} (${o.detail})` : o.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {epics.length > 0 && (
+                  <optgroup label="Epics">
+                    {epics.map((o) => (
+                      <option key={linkValue(o)} value={linkValue(o)}>
+                        {o.detail ? `${o.name} (${o.detail})` : o.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            )}
+          </Field>
+        </div>
+        <Field label="Imagined failure" hint={SCENARIO_HINT} error={form.errors.scenario} required>
           {(props) => (
-            <Input
+            <Textarea
               {...props}
-              value={form.draft.title}
-              maxLength={120}
-              onChange={(e) => form.update({ title: e.target.value })}
-              placeholder="e.g. Mobile checkout launch"
+              rows={3}
+              value={form.draft.scenario}
+              maxLength={2000}
+              onChange={(e) => form.update({ scenario: e.target.value })}
+              placeholder="It's six months from now. It shipped, and it is widely seen as a failure: conversion fell and support is flooded…"
             />
           )}
         </Field>
-        <Field
-          label="For"
-          hint={
-            options.length === 0 && !orphan
-              ? "Add releases in Release Readiness or epics on the Epic Roadmap to link one."
-              : "Optional: the release or epic this premortem is about."
-          }
-          error={form.errors.link}
-        >
-          {(props) => (
-            <select
-              {...props}
-              className={SELECT_CLASS}
-              value={form.draft.link}
-              onChange={(e) => form.update({ link: e.target.value })}
-            >
-              <option value="">Not linked</option>
-              {orphan && (
-                <option value={linkValue(orphan)}>
-                  {`${KIND_LABEL[orphan.kind]}: ${orphan.name} (removed)`}
-                </option>
-              )}
-              {releases.length > 0 && (
-                <optgroup label="Releases">
-                  {releases.map((o) => (
-                    <option key={linkValue(o)} value={linkValue(o)}>
-                      {o.detail ? `${o.name} (${o.detail})` : o.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {epics.length > 0 && (
-                <optgroup label="Epics">
-                  {epics.map((o) => (
-                    <option key={linkValue(o)} value={linkValue(o)}>
-                      {o.detail ? `${o.name} (${o.detail})` : o.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-          )}
-        </Field>
-      </div>
-      <Field label="Imagined failure" hint={SCENARIO_HINT} error={form.errors.scenario} required>
-        {(props) => (
-          <Textarea
-            {...props}
-            rows={3}
-            value={form.draft.scenario}
-            maxLength={2000}
-            onChange={(e) => form.update({ scenario: e.target.value })}
-            placeholder="It's six months from now. It shipped, and it is widely seen as a failure: conversion fell and support is flooded…"
-          />
-        )}
-      </Field>
-    </ItemForm>
+      </ItemForm>
+    </ReadyFieldset>
   );
 }

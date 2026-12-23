@@ -39,7 +39,7 @@ export const GUIDES: ToolGuide[] = [
       "Agree the release or timebox you're scoping. MoSCoW only works against a deadline.",
       "Type the Scope item, pick its Bucket (none is picked for you) and, if you like, an Effort in points, then click Add.",
       "Challenge every Must have: would the release fail without it? Use Move on a row to change its bucket. Items without one wait under Not sorted yet: use Sort to file them.",
-      "Watch the Must budget: the Musts' share of the planned Must + Should + Could effort, against a marker at 60% (Won't is left out). Over the limit, it says how much Must effort to move down.",
+      "Watch the Must budget: the Musts' share of the planned Must + Should + Could effort, against a marker at 60% (Won't is left out). Over the limit, it says how much Must effort to move down, or first asks you to size a Should or Could that has no effort, since that could bring it under.",
       "A row linked to the backlog uses the item's job size as its effort, and a move writes to the backlog item too.",
     ],
     scales: [
@@ -430,7 +430,7 @@ export const GUIDES: ToolGuide[] = [
       "Observe: write down what's happening, the facts and signals.",
       "Orient: what does it mean? Note the context, your assumptions and possible biases.",
       "Decide: write the call you're making. Act: record what you did and the outcome.",
-      "Mark the cycle complete with the tick, then start a new cycle with what you learned.",
+      "Mark the cycle complete with the tick; it then shows Completed and the date, and Reopen takes it back. Start a new cycle with what you learned.",
     ],
     tips: [
       "Orient is the heart of the loop. It's where you challenge your assumptions.",

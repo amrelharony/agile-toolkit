@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "@/components/motion/transition-link";
 import { Button } from "@/components/ui/button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useOwnerState } from "@/lib/auth/use-is-owner";
 import { Users, Plus, Copy, Check, Trash2, RefreshCw, Lock } from "lucide-react";
@@ -161,27 +162,30 @@ export function SquadsClient() {
           <Plus className="w-4 h-4 text-accent" aria-hidden="true" />
           <h2 className="text-sm font-semibold text-text">New squad</h2>
         </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            type="text"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void onCreate();
-            }}
-            aria-label="Squad name"
-            placeholder="Squad name (e.g. Engineering)"
-            maxLength={80}
-            className="flex-1 bg-surface-deep border border-border rounded px-3 py-2 text-sm text-text focus:outline-none focus:border-accent focus-visible:ring-1 focus-visible:ring-ring"
-          />
-          <Button
-            onClick={() => void onCreate()}
-            disabled={creating || !newName.trim()}
-            className="bg-accent text-bg hover:bg-accent/80"
-          >
-            {creating ? "Creating…" : "Create squad"}
-          </Button>
-        </div>
+        {/* Disabled until hydration: text typed earlier would be lost. */}
+        <ReadyFieldset>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void onCreate();
+              }}
+              aria-label="Squad name"
+              placeholder="Squad name (e.g. Engineering)"
+              maxLength={80}
+              className="flex-1 bg-surface-deep border border-border rounded px-3 py-2 text-sm text-text focus:outline-none focus:border-accent focus-visible:ring-1 focus-visible:ring-ring"
+            />
+            <Button
+              onClick={() => void onCreate()}
+              disabled={creating || !newName.trim()}
+              className="bg-accent text-bg hover:bg-accent/80"
+            >
+              {creating ? "Creating…" : "Create squad"}
+            </Button>
+          </div>
+        </ReadyFieldset>
       </div>
 
       {error && (

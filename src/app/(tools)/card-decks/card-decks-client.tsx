@@ -525,6 +525,7 @@ export function CardDecksClient() {
       toolId="card-decks"
       title="Card Decks"
       description="Prompt, coaching and story-splitting cards, dealt one at a time on your screen or to everyone's phone."
+      nextStep={{ preview: hasExampleItems(state.decks) }}
     >
       {children}
     </ToolPageWrapper>
@@ -620,6 +621,7 @@ export function CardDecksClient() {
               deckName={deck.name}
               hand={hand}
               handSize={handSize}
+              left={progress.left}
               onDealForRoom={deal}
             />
           )}

@@ -147,6 +147,18 @@ async function openRoom() {
   return ch;
 }
 
+/** The host merges the post `from` into the post `into`, on the wall's own controls. */
+async function mergeInto(from: string, into: string) {
+  const merge = screen.getByRole("button", { name: `Merge: ${from}` });
+  const pick = merge.parentElement!.querySelector("select")!;
+  const target = Array.from(pick.options).find((o) => o.text === into)!;
+  fireEvent.change(pick, { target: { value: target.value } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: `Merge: ${from}` }));
+  });
+  await tick(600);
+}
+
 beforeAll(() => import("@/components/collab/wall-room/host-wall-room"));
 
 beforeEach(() => {
@@ -257,6 +269,303 @@ describe("Collect from the room", () => {
     const undo = [...toastSpy.mock.calls].reverse().find((c) => c[0] === "Saved the round");
     act(() => undo![1].action.onClick());
     expect(row("wsrun_ldj").sections.problems).toHaveLength(29);
+  });
+
+  it("saves a round again as one line per post: a merge changes its line, a repeat adds nothing", async () => {
+    const crypto = fakeVoteCrypto();
+    const onRoomChange = vi.fn();
+    wrap(
+      <RunCollectRoom
+        handle={handleFor("wsrun_ldj")}
+        sectionId="well"
+        onRoomChange={onRoomChange}
+        crypto={crypto}
+      />
+    );
+    await flush();
+    const ch = await openRoom();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const round = states(ch).at(-1)!.round!.id;
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ls000011",
+      text: "Builds are fast",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await send(ch, crypto, B.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ls000012",
+      text: "Builds are quick",
+      lock: lockOf("keyB_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    const well = () => row("wsrun_ldj").sections.well.map((i) => i.text);
+    const before = ldj.sections.well.map((i) => i.text);
+    expect([...well()].sort()).toEqual([...before, "Builds are fast", "Builds are quick"].sort());
+
+    // Merged after the save: unsaved again, and saving keeps one line for the one post.
+    await mergeInto("Builds are quick", "Builds are fast");
+    expect(onRoomChange).toHaveBeenLastCalledWith({
+      live: true,
+      unsaved: true,
+      end: expect.any(Function),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(well()).toEqual([...before, "Builds are fast (also: Builds are quick)"]);
+    expect(
+      screen.getByText("Updated this round's posts: 1 changed, 1 taken out.")
+    ).toBeInTheDocument();
+    expect(onRoomChange).toHaveBeenLastCalledWith({
+      live: true,
+      unsaved: false,
+      end: expect.any(Function),
+    });
+
+    // A post the section held before the round: nothing to add, so the round is saved as it is.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Take posts again" }));
+    });
+    await tick(5_000);
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ls000013",
+      text: before[0],
+      lock: lockOf("keyA3_0123456789abcd"),
+    });
+    expect(onRoomChange).toHaveBeenLastCalledWith({
+      live: true,
+      unsaved: true,
+      end: expect.any(Function),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(well()).toEqual([...before, "Builds are fast (also: Builds are quick)"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByText("Every post from this round is in “What's going well” already.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    expect(onRoomChange).toHaveBeenLastCalledWith({
+      live: true,
+      unsaved: false,
+      end: expect.any(Function),
+    });
+  });
+
+  it("refuses a save again into a full section when no new post fits, though a saved post was hidden since", async () => {
+    const crypto = fakeVoteCrypto();
+    const onRoomChange = vi.fn();
+    wrap(
+      <RunCollectRoom
+        handle={handleFor("wsrun_ldj")}
+        sectionId="well"
+        onRoomChange={onRoomChange}
+        crypto={crypto}
+      />
+    );
+    await flush();
+    const picker = screen.getByLabelText("Put the posts in");
+    const ch = await openRoom();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const round = states(ch).at(-1)!.round!.id;
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ls000031",
+      text: "Demos are short",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await send(ch, crypto, B.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ls000032",
+      text: "Reviews are kind",
+      lock: lockOf("keyB_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    const texts = (id: string) => (row("wsrun_ldj").sections[id] ?? []).map((i) => i.text);
+    const well = [...texts("well")];
+    expect(well).toEqual(expect.arrayContaining(["Demos are short", "Reviews are kind"]));
+    // The problems fill up: 30 of their 30 lines.
+    const run = row("wsrun_ldj");
+    act(() =>
+      ws().upsertWorkshopRun({
+        ...run,
+        sections: {
+          ...run.sections,
+          problems: [...run.sections.problems, { id: "p29", text: "Problem 29" }],
+        },
+      })
+    );
+    const problems = texts("problems");
+    expect(problems).toHaveLength(30);
+
+    // A new post, a saved one hidden, and the full section picked.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Take posts again" }));
+    });
+    await tick(5_000);
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ls000033",
+      text: "Nobody owns the release",
+      lock: lockOf("keyA3_0123456789abcd"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Hide: Reviews are kind" }));
+    });
+    await tick(600);
+    fireEvent.change(picker, { target: { value: "problems" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    // Refused: the new post has no line, so nothing changes and the round stays unsaved.
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "“Problems” is full. Delete a line there, or pick another section."
+    );
+    expect(texts("well")).toEqual(well);
+    expect(texts("problems")).toEqual(problems);
+    expect(screen.getByRole("button", { name: "Save round" })).toBeEnabled();
+    expect(onRoomChange).toHaveBeenLastCalledWith({
+      live: true,
+      unsaved: true,
+      end: expect.any(Function),
+    });
+  });
+
+  it("leaves the saved posts where they were when the section picked next has no room, and keeps the round unsaved while a post has no line", async () => {
+    const crypto = fakeVoteCrypto();
+    const onRoomChange = vi.fn();
+    wrap(
+      <RunCollectRoom
+        handle={handleFor("wsrun_ldj")}
+        sectionId="well"
+        onRoomChange={onRoomChange}
+        crypto={crypto}
+      />
+    );
+    await flush();
+    const picker = screen.getByLabelText("Put the posts in");
+    const ch = await openRoom();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Open the wall" }));
+    });
+    await tick(600);
+    const round = states(ch).at(-1)!.round!.id;
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ls000021",
+      text: "Demos are short",
+      lock: lockOf("keyA_0123456789abcdef"),
+    });
+    await send(ch, crypto, B.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ls000022",
+      text: "Reviews are kind",
+      lock: lockOf("keyB_0123456789abcdef"),
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Reveal posts" }));
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    const texts = (id: string) => (row("wsrun_ldj").sections[id] ?? []).map((i) => i.text);
+    const well = [...texts("well")];
+    expect(well).toEqual(expect.arrayContaining(["Demos are short", "Reviews are kind"]));
+    // The problems fill up: 30 of their 30 lines.
+    const run = row("wsrun_ldj");
+    act(() =>
+      ws().upsertWorkshopRun({
+        ...run,
+        sections: {
+          ...run.sections,
+          problems: [...run.sections.problems, { id: "p29", text: "Problem 29" }],
+        },
+      })
+    );
+    const problems = texts("problems");
+    expect(problems).toHaveLength(30);
+
+    // A new post since, and the host picks the full section.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Take posts again" }));
+    });
+    await tick(5_000);
+    await send(ch, crypto, A.id, {
+      t: "post",
+      r: round,
+      pid: "pid_ls000023",
+      text: "Nobody owns the release",
+      lock: lockOf("keyA3_0123456789abcd"),
+    });
+    fireEvent.change(picker, { target: { value: "problems" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    // Refused: nothing taken out of the first section, nothing added, and the round stays unsaved.
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "“Problems” is full. Delete a line there, or pick another section."
+    );
+    expect(texts("well")).toEqual(well);
+    expect(texts("problems")).toEqual(problems);
+    expect(screen.getByRole("button", { name: "Save round" })).toBeEnabled();
+    expect(onRoomChange).toHaveBeenLastCalledWith({
+      live: true,
+      unsaved: true,
+      end: expect.any(Function),
+    });
+
+    // Room for one: the post with no line takes it, and the saved ones stay where they were.
+    const full = row("wsrun_ldj");
+    act(() =>
+      ws().upsertWorkshopRun({
+        ...full,
+        sections: { ...full.sections, problems: full.sections.problems.slice(1) },
+      })
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(texts("well")).toEqual(well);
+    expect(texts("problems")).toEqual([...problems.slice(1), "Nobody owns the release"]);
+    expect(
+      screen.getByText("2 posts stay where they were: “Problems” holds 30.")
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    expect(onRoomChange).toHaveBeenLastCalledWith({
+      live: true,
+      unsaved: false,
+      end: expect.any(Function),
+    });
   });
 
   it("refuses to save the posts once the run has gone, saying why, and keeps them unsaved", async () => {

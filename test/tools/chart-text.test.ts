@@ -148,13 +148,19 @@ describe("sprint compare", () => {
   const a = { id: "a", name: "Sprint 7" };
   const b = { id: "b", name: "Sprint 8" };
 
-  it("names the highest and lowest average", () => {
+  it("names the highest and lowest average, with how many dimensions each covers (T019)", () => {
+    // Sprint 8 leads over 2 of 3 dimensions, Sprint 7 trails over all 3.
     const text = sprintRadarText(rows, [a, b]);
     expect(text.summary).toBe(
-      "2 sprints compared; Sprint 8 has the highest average score (8.5 out of 10) and Sprint 7 the lowest (7). Each shape leaves out the dimensions its sprint has no score for."
+      "2 sprints compared; Sprint 8 has the highest average score (8.5 out of 10 over 2/3 dimensions) and Sprint 7 the lowest (7 over 3/3). The averages cover different dimensions, so they don't compare like for like. Each shape leaves out the dimensions its sprint has no score for."
     );
     expect(text.table.columns).toEqual(["Dimension", "Sprint 7", "Sprint 8"]);
     expect(text.table.rows[2]).toEqual(["Morale", 8, "Not scored"]);
+    // The same dimensions scored: no coverage to point out.
+    const full = rows.map((r) => ({ ...r, b: r.b ?? 7 }));
+    expect(sprintRadarText(full, [a, b]).summary).toBe(
+      "2 sprints compared; Sprint 8 has the highest average score (8 out of 10) and Sprint 7 the lowest (7)."
+    );
   });
 
   it("describes a single sprint by its average and best dimension", () => {

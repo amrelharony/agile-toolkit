@@ -1,7 +1,7 @@
 import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import type { CfdMetrics, CfdView } from "./view";
-import { dayTotals } from "./view";
+import { dayTotals, daysText } from "./view";
 
 /** How far back the verdict looks for a widening band or a stall. */
 export const VERDICT_WINDOW = 8;
@@ -99,9 +99,9 @@ export function cfdVerdict(view: CfdView, metrics: CfdMetrics): string {
   // (c) Steady flow.
   if (metrics.littles) {
     const { throughputPerDay, leadTimeDays } = metrics.littles;
-    return `About ${fmt(throughputPerDay, 2)} ${itemNoun(view)} finished a day; at that pace an item takes ≈ ${fmt(
+    return `About ${fmt(throughputPerDay, 2)} ${itemNoun(view)} finished a day; at that pace an item takes ≈ ${daysText(
       leadTimeDays
-    )} days from start to done (Little's Law).`;
+    )} from start to done (Little's Law).`;
   }
   if (metrics.throughputPerDay !== null && metrics.throughputPerDay > 0) {
     return `About ${fmt(metrics.throughputPerDay, 2)} ${itemNoun(view)} finished a day.`;

@@ -2,6 +2,7 @@
 
 import { Plus, Save } from "lucide-react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { PersonPicker } from "@/components/team/person-picker";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -181,129 +182,132 @@ export function TestForm({
   const { draft, update, errors } = form;
   const legacy = editing !== undefined && !hasRunCounts(editing);
   const dayField = statusDayField(editing);
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel={editing ? "Save" : "Add test"}
-      submitIcon={editing ? <Save aria-hidden="true" /> : <Plus aria-hidden="true" />}
-      onCancel={onCancel}
-    >
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Test name" error={errors.name} required className="sm:col-span-2">
-          {(props) => (
-            <Input
-              {...props}
-              value={draft.name}
-              onChange={(e) => update({ name: e.target.value })}
-              placeholder="UserService › signs the user in"
-            />
-          )}
-        </Field>
-        <Field label="Suite (optional)" error={errors.suite}>
-          {(props) => (
-            <Input
-              {...props}
-              value={draft.suite}
-              onChange={(e) => update({ suite: e.target.value })}
-              placeholder="auth.spec.ts"
-              className="font-data"
-            />
-          )}
-        </Field>
-        <PersonPicker
-          label="Owner (optional)"
-          value={draft.owner}
-          onChange={(owner) => update({ owner })}
-          error={errors.owner}
-        />
-        <Field
-          label="Failed runs"
-          hint={
-            legacy ? "Blank keeps the rate logged before run counts" : "In the window you counted"
-          }
-          error={errors.failures}
-          required={!legacy}
-        >
-          {(props) => (
-            <Input
-              {...props}
-              inputMode="numeric"
-              value={draft.failures}
-              onChange={(e) => update({ failures: e.target.value })}
-              className="font-data"
-            />
-          )}
-        </Field>
-        <Field
-          label="Runs"
-          hint="Every run of the test, passed or failed"
-          error={errors.runs}
-          required={!legacy}
-        >
-          {(props) => (
-            <Input
-              {...props}
-              inputMode="numeric"
-              value={draft.runs}
-              onChange={(e) => update({ runs: e.target.value })}
-              className="font-data"
-            />
-          )}
-        </Field>
-        <Field
-          label="First seen"
-          hint={editing ? undefined : "Blank means today"}
-          error={errors.firstSeenAt}
-        >
-          {(props) => (
-            <Input
-              {...props}
-              type="date"
-              max={today}
-              value={draft.firstSeenAt}
-              onChange={(e) => update({ firstSeenAt: e.target.value })}
-            />
-          )}
-        </Field>
-        {dayField && (
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel={editing ? "Save" : "Add test"}
+        submitIcon={editing ? <Save aria-hidden="true" /> : <Plus aria-hidden="true" />}
+        onCancel={onCancel}
+      >
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Field label="Test name" error={errors.name} required className="sm:col-span-2">
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.name}
+                onChange={(e) => update({ name: e.target.value })}
+                placeholder="UserService › signs the user in"
+              />
+            )}
+          </Field>
+          <Field label="Suite (optional)" error={errors.suite}>
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.suite}
+                onChange={(e) => update({ suite: e.target.value })}
+                placeholder="auth.spec.ts"
+                className="font-data"
+              />
+            )}
+          </Field>
+          <PersonPicker
+            label="Owner (optional)"
+            value={draft.owner}
+            onChange={(owner) => update({ owner })}
+            error={errors.owner}
+          />
           <Field
-            label={dayField === "quarantinedAt" ? "Quarantined since" : "Fixed on"}
+            label="Failed runs"
             hint={
-              editing?.[dayField]
-                ? "Backdate it if it happened before it was logged"
-                : "Not recorded: blank leaves it unknown"
+              legacy ? "Blank keeps the rate logged before run counts" : "In the window you counted"
             }
-            error={errors[dayField]}
+            error={errors.failures}
+            required={!legacy}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                inputMode="numeric"
+                value={draft.failures}
+                onChange={(e) => update({ failures: e.target.value })}
+                className="font-data"
+              />
+            )}
+          </Field>
+          <Field
+            label="Runs"
+            hint="Every run of the test, passed or failed"
+            error={errors.runs}
+            required={!legacy}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                inputMode="numeric"
+                value={draft.runs}
+                onChange={(e) => update({ runs: e.target.value })}
+                className="font-data"
+              />
+            )}
+          </Field>
+          <Field
+            label="First seen"
+            hint={editing ? undefined : "Blank means today"}
+            error={errors.firstSeenAt}
           >
             {(props) => (
               <Input
                 {...props}
                 type="date"
-                min={draft.firstSeenAt || undefined}
                 max={today}
-                value={draft[dayField]}
-                onChange={(e) => update({ [dayField]: e.target.value } as Partial<TestDraft>)}
+                value={draft.firstSeenAt}
+                onChange={(e) => update({ firstSeenAt: e.target.value })}
               />
             )}
           </Field>
-        )}
-        <Field
-          label="Description (optional)"
-          error={errors.description}
-          className="sm:col-span-2 lg:col-span-1"
-        >
-          {(props) => (
-            <Textarea
-              {...props}
-              rows={1}
-              value={draft.description}
-              onChange={(e) => update({ description: e.target.value })}
-              placeholder="What seems to trigger it, links to runs"
-              className="text-sm"
-            />
+          {dayField && (
+            <Field
+              label={dayField === "quarantinedAt" ? "Quarantined since" : "Fixed on"}
+              hint={
+                editing?.[dayField]
+                  ? "Backdate it if it happened before it was logged"
+                  : "Not recorded: blank leaves it unknown"
+              }
+              error={errors[dayField]}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  type="date"
+                  min={draft.firstSeenAt || undefined}
+                  max={today}
+                  value={draft[dayField]}
+                  onChange={(e) => update({ [dayField]: e.target.value } as Partial<TestDraft>)}
+                />
+              )}
+            </Field>
           )}
-        </Field>
-      </div>
-    </ItemForm>
+          <Field
+            label="Description (optional)"
+            error={errors.description}
+            className="sm:col-span-2 lg:col-span-1"
+          >
+            {(props) => (
+              <Textarea
+                {...props}
+                rows={1}
+                value={draft.description}
+                onChange={(e) => update({ description: e.target.value })}
+                placeholder="What seems to trigger it, links to runs"
+                className="text-sm"
+              />
+            )}
+          </Field>
+        </div>
+      </ItemForm>
+    </ReadyFieldset>
   );
 }

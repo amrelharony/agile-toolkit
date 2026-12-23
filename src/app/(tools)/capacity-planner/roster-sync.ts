@@ -11,6 +11,11 @@ export interface RosterSyncResult {
   added: CapacityMember[];
   /** Existing rows the sync changed, with the values they had before. */
   changed: { id: string; before: SyncedFields }[];
+  /**
+   * Linked rows planned at another capacity than the Team page now gives
+   * them. The sync never changes a planned capacity: it says so instead.
+   */
+  differs: { id: string; name: string; planned: number; roster: number }[];
 }
 
 function clampPct(n: number | undefined): number {
@@ -50,7 +55,9 @@ function pickSynced(m: CapacityMember): SyncedFields {
  *    with the member's role and capacity.
  *
  * Every roster member ends up linked to a row whose name matches, so a
- * second run finds nothing to do and returns the same array.
+ * second run finds nothing to do and returns the same array. A row it
+ * didn't fill in keeps its planned capacity; when the Team page gives the
+ * member another one, the row is listed in `differs`.
  */
 export function syncFromRoster(
   members: CapacityMember[],
@@ -72,6 +79,16 @@ export function syncFromRoster(
     next[index] = { ...row, ...patch };
   };
 
+  const differs: RosterSyncResult["differs"] = [];
+  /** A kept row planned at another capacity than the member's on the Team page. */
+  const compare = (index: number, person: TeamMember) => {
+    if (typeof person.capacityPct !== "number" || !Number.isFinite(person.capacityPct)) return;
+    const roster = clampPct(person.capacityPct);
+    const planned = next[index].availability;
+    if (planned !== roster)
+      differs.push({ id: next[index].id, name: person.name.trim(), planned, roster });
+  };
+
   const pending: TeamMember[] = [];
   for (const person of people) {
     const linked = next.findIndex((m, i) => !taken.has(i) && m.teamMemberId === person.id);
@@ -80,6 +97,7 @@ export function syncFromRoster(
       if (nameKey(next[linked].name) !== nameKey(person.name)) {
         update(linked, { name: person.name.trim() });
       }
+      compare(linked, person);
       continue;
     }
     pending.push(person);
@@ -93,6 +111,7 @@ export function syncFromRoster(
     if (byName >= 0) {
       taken.add(byName);
       update(byName, { teamMemberId: person.id });
+      compare(byName, person);
       continue;
     }
     const blank = next.findIndex((m, i) => !taken.has(i) && isBlankStarter(m));
@@ -120,12 +139,13 @@ export function syncFromRoster(
   }
 
   if (added.length === 0 && changed.size === 0) {
-    return { members, added, changed: [] };
+    return { members, added, changed: [], differs };
   }
   return {
     members: next,
     added,
     changed: Array.from(changed, ([id, before]) => ({ id, before })),
+    differs,
   };
 }
 

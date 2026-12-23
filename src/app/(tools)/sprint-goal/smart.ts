@@ -6,8 +6,12 @@
  * Words count in the sense a goal uses them: "due to" isn't a deadline,
  * "before they pay" isn't one either, and "users can rate stories" isn't
  * a rate. "Relevant" is the user's own tick on a criterion; on the goal
- * itself it means the goal is tied to the business objective or a linked
- * OKR.
+ * itself it is only the fact that a business objective or an OKR is
+ * linked, so the goal's badge says "Objective linked".
+ *
+ * Nothing here judges whether a goal is achievable or serves its
+ * objective: the `achievable` key is a length check (one sentence of
+ * 20–300 characters), shown as "Concise". Those judgments are the team's.
  */
 
 import type { Sprint } from "@/lib/stores/workspace-types";
@@ -36,17 +40,27 @@ export const SMART_KEYS: readonly (keyof SmartResult)[] = [
   "timeBound",
 ];
 
+/** Each check by what it looks at: `achievable` is a length check, so "Concise". */
 export const SMART_LABELS: Record<keyof SmartResult, string> = {
   specific: "Specific",
   measurable: "Measurable",
-  achievable: "Achievable",
+  achievable: "Concise",
   relevant: "Relevant",
   timeBound: "Time-bound",
 };
 
+/** The goal's labels: its `relevant` is only that an objective or OKR is linked. */
+export const GOAL_LABELS: Record<keyof SmartResult, string> = {
+  ...SMART_LABELS,
+  relevant: "Objective linked",
+};
+
 /** The checks a result misses, by label, in SMART order. */
-export function smartMissing(result: SmartResult): string[] {
-  return SMART_KEYS.filter((k) => !result[k]).map((k) => SMART_LABELS[k]);
+export function smartMissing(
+  result: SmartResult,
+  labels: Record<keyof SmartResult, string> = SMART_LABELS
+): string[] {
+  return SMART_KEYS.filter((k) => !result[k]).map((k) => labels[k]);
 }
 
 // ─── Word lists ─────────────────────────────────────────────────────────────
@@ -218,9 +232,10 @@ export function validateSmart(criterion: AcceptanceCriterion): SmartResult {
 }
 
 /**
- * SMART checks for the goal sentence itself. It's relevant when it serves
- * the business objective or a linked OKR, and time-bound by its sprint
- * (a sprint goal ends with the sprint) or a time in the sentence.
+ * SMART checks for the goal sentence itself. `relevant` is true when a
+ * business objective or an OKR is linked (shown as "Objective linked":
+ * whether the goal serves it is the team's call), and it is time-bound by
+ * its sprint (a sprint goal ends with the sprint) or a time in the sentence.
  */
 export function goalSmart(
   goal: { goal: string; businessObjective: string; okrIds?: readonly string[] },

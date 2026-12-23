@@ -300,7 +300,7 @@ describe("follow-through per retro, as text", () => {
       ["Retro c", NO_VALUE, 4, 1, 1, 2, "25%"],
     ]);
     expect(text.summary).toBe(
-      "Share of each retro's actions done, oldest first: 75% and 25%. 4 of 8 actions done overall."
+      "Share of each retro's actions done, oldest first: 75% and 25%. 4 of 8 actions done in these 2 retros."
     );
   });
 
@@ -323,7 +323,7 @@ describe("follow-through per retro, as text", () => {
       ft(`r${i}`, { agreed: 1000, done: i === 0 ? 100 : 900, carried: 0 })
     );
     expect(followThroughText(many, noSprint).summary).toBe(
-      "Share of each retro's actions done, oldest first: from 10% to 90% across 12 retros. 10000 of 12000 actions done overall."
+      "Share of each retro's actions done, oldest first: from 10% to 90% across 12 retros. 10000 of 12000 actions done in these 12 retros."
     );
     // A first-to-last range reads as a trend: below MIN_SAMPLE.trend (6)
     // retros, every rate is listed instead.
@@ -331,10 +331,16 @@ describe("follow-through per retro, as text", () => {
       ft(`t${i}`, { agreed: 10, done, carried: 0 })
     );
     expect(followThroughText(rates.slice(0, 5), noSprint).summary).toBe(
-      "Share of each retro's actions done, oldest first: 10%, 20%, 30%, 40% and 50%. 15 of 50 actions done overall."
+      "Share of each retro's actions done, oldest first: 10%, 20%, 30%, 40% and 50%. 15 of 50 actions done in these 5 retros."
     );
     expect(followThroughText(rates, noSprint).summary).toBe(
-      "Share of each retro's actions done, oldest first: from 10% to 60% across 6 retros. 21 of 60 actions done overall."
+      "Share of each retro's actions done, oldest first: from 10% to 60% across 6 retros. 21 of 60 actions done in these 6 retros."
+    );
+    // Audit V3 T022: the total names its window, the retros charted, never "overall".
+    expect(
+      followThroughText([ft("one", { agreed: 2, done: 1, carried: 0 })], noSprint).summary
+    ).toBe(
+      "Share of each retro's actions done, oldest first: 50%. 1 of 2 actions done in that retro."
     );
     expect(followThroughText([], noSprint)).toMatchObject({
       summary: "No past retro has agreed an action yet.",
@@ -624,7 +630,7 @@ describe("first run", () => {
     // The follow-through chart reads the example too.
     expect(
       screen.getByText(
-        "Share of each retro's actions done, oldest first: 75% and 75%. 6 of 8 actions done overall."
+        "Share of each retro's actions done, oldest first: 75% and 75%. 6 of 8 actions done in these 2 retros."
       )
     ).toBeInTheDocument();
 
@@ -1092,7 +1098,7 @@ describe("follow-through on the page", () => {
     renderPage();
     const figure = screen.getByRole("figure", { name: "Follow-through per retro" });
     expect(figure).toHaveAccessibleDescription(
-      "Share of each retro's actions done, oldest first: 50% and 33%. 2 of 5 actions done overall."
+      "Share of each retro's actions done, oldest first: 50% and 33%. 2 of 5 actions done in these 2 retros."
     );
     fireEvent.click(within(figure).getByRole("button", { name: /table/i }));
     const table = within(figure).getByRole("table");

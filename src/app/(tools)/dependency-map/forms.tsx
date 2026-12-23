@@ -6,6 +6,7 @@ import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ItemForm, useItemForm, type ItemFormState } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { PersonPicker } from "@/components/team/person-picker";
 import type {
   DependencyEdge,
@@ -129,14 +130,17 @@ export function NodeAddForm({
     validate: (d) => validateNode(d, nodes),
     onSave: onAdd,
   });
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel="Add node"
-      submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-    >
-      <NodeFields form={form} />
-    </ItemForm>
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel="Add node"
+        submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+      >
+        <NodeFields form={form} />
+      </ItemForm>
+    </ReadyFieldset>
   );
 }
 

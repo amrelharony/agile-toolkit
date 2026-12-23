@@ -16,6 +16,9 @@
  *   1. list_state         — total, byWinner {A,B,tie}, winRateA (A over
  *                           decisive comparisons, ties excluded), tieRate.
  *   2. record_comparison  — log one pairwise judgement (loggedAt → now).
+ *                           PII is redacted from the prompt, responses,
+ *                           reviewer and reason unless redact: false, as
+ *                           the page's Log pair does (lib/rlhf/redact).
  *
  * Entity kind "workspace:rlhfPair" (kindFromToolId of "workspace.rlhf_pair")
  * matches the browser sync engine, so MCP writes round-trip into the UI.
@@ -26,6 +29,7 @@ import { registry } from "../registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { serverListEntities, serverUpsertEntity } from "../server-store";
 import type { RlhfPair } from "@/lib/stores/workspace-types";
+import { piiKeptWarning, redactRlhfText, rlhfPiiFields } from "@/lib/rlhf/redact";
 
 const KIND_RLHF = "workspace:rlhfPair";
 
@@ -70,6 +74,62 @@ registry.register({
 });
 
 // ──────── tool.rlhf_log.record_comparison ────────
+const recordParams = z.object({
+  prompt: z.string().min(1).max(8000),
+  responseA: z.string().max(8000),
+  responseB: z.string().max(8000),
+  winner: WinnerSchema,
+  reviewer: z.string().max(200).optional(),
+  reason: z.string().max(2000).optional(),
+  loggedAt: z.string().optional().describe("ISO timestamp; defaults to now when omitted."),
+  redact: z
+    .boolean()
+    .default(true)
+    .describe(
+      "Redact emails, API keys, phone and card-like numbers from the prompt, responses, reviewer and reason before saving (default true, as on the page)."
+    ),
+});
+
+/**
+ * The pair to store and what to tell the agent: with redact on (the default,
+ * as the page's checkbox), every text field is redacted by the page's rule
+ * and the redacted fields are named; with it off, PII is kept and the agent
+ * gets the warning the page shows.
+ */
+function newPair(params: z.infer<typeof recordParams>): {
+  pair: RlhfPair;
+  result: { added: true; id: string; redacted: string[]; warning?: string };
+} {
+  const given = {
+    prompt: params.prompt,
+    responseA: params.responseA,
+    responseB: params.responseB,
+    reviewer: params.reviewer,
+    reason: params.reason,
+  };
+  // Off only when asked: a caller that skips the schema's default still redacts.
+  const redact = params.redact !== false;
+  const { text, redacted } = redact
+    ? redactRlhfText(given)
+    : { text: given, redacted: [] as string[] };
+  const kept = redact ? [] : rlhfPiiFields(given);
+  const pair: RlhfPair = {
+    id: crypto.randomUUID(),
+    ...text,
+    winner: params.winner,
+    loggedAt: params.loggedAt ?? new Date().toISOString(),
+  };
+  return {
+    pair,
+    result: {
+      added: true,
+      id: pair.id,
+      redacted,
+      ...(kept.length > 0 ? { warning: piiKeptWarning(kept) } : {}),
+    },
+  };
+}
+
 registry.register({
   id: "tool.rlhf_log.record_comparison",
   toolId: "tool.rlhf_log",
@@ -77,42 +137,16 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Record one pairwise comparison. winner is 'A' | 'B' | 'tie'. loggedAt defaults to now. Returns {added: true, id}.",
-  paramsSchema: z.object({
-    prompt: z.string().min(1).max(8000),
-    responseA: z.string().max(8000),
-    responseB: z.string().max(8000),
-    winner: WinnerSchema,
-    reviewer: z.string().max(200).optional(),
-    reason: z.string().max(2000).optional(),
-    loggedAt: z.string().optional().describe("ISO timestamp; defaults to now when omitted."),
-  }),
+    "Record one pairwise comparison. winner is 'A' | 'B' | 'tie'. loggedAt defaults to now. As on the page, PII (emails, API keys, phone and card-like numbers; not names) is redacted from the prompt, both responses, the reviewer and the reason before saving unless redact is false. Returns {added: true, id, redacted: the fields that were changed}; with redact false and PII found, also a warning naming the fields stored as-is.",
+  paramsSchema: recordParams,
   handler: async (params) => {
-    const pair: RlhfPair = {
-      id: crypto.randomUUID(),
-      prompt: params.prompt,
-      responseA: params.responseA,
-      responseB: params.responseB,
-      winner: params.winner,
-      reviewer: params.reviewer,
-      reason: params.reason,
-      loggedAt: params.loggedAt ?? new Date().toISOString(),
-    };
+    const { pair, result } = newPair(params);
     ws().upsertRlhfPair(pair);
-    return { added: true, id: pair.id };
+    return result;
   },
   mcpHandler: async (params, ctx) => {
-    const pair: RlhfPair = {
-      id: crypto.randomUUID(),
-      prompt: params.prompt,
-      responseA: params.responseA,
-      responseB: params.responseB,
-      winner: params.winner,
-      reviewer: params.reviewer,
-      reason: params.reason,
-      loggedAt: params.loggedAt ?? new Date().toISOString(),
-    };
+    const { pair, result } = newPair(params);
     await serverUpsertEntity<RlhfPair>(ctx.userId, KIND_RLHF, pair);
-    return { added: true, id: pair.id };
+    return result;
   },
 });

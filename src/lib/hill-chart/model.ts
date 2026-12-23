@@ -171,6 +171,8 @@ export interface ScopeMovement {
   from: number | null;
   to: number;
   direction: MoveDirection;
+  /** Set when the chart has no check-in to compare with yet. */
+  noCheckIn?: true;
 }
 
 /**
@@ -193,12 +195,23 @@ export function movement(
           : s.position < from
             ? "back"
             : "unmoved";
-    return { scopeId: s.id, title: s.title, from, to: s.position, direction };
+    return {
+      scopeId: s.id,
+      title: s.title,
+      from,
+      to: s.position,
+      direction,
+      ...(since ? {} : { noCheckIn: true as const }),
+    };
   });
 }
 
-/** The words for a movement: "forward 20", "back 10", "not moved", "new". */
+/**
+ * The words for a movement: "forward 20", "back 10", "not moved", "new
+ * since then", or "no check-in yet" before the chart's first one.
+ */
 export function movementText(m: ScopeMovement): string {
+  if (m.noCheckIn) return "no check-in yet";
   if (m.direction === "new" || m.from === null) return "new since then";
   if (m.direction === "unmoved") return "not moved";
   const by = Math.abs(m.to - m.from);

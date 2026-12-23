@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -75,52 +76,55 @@ export function GuestbookForm() {
     // Amr answers this form's outcome himself, once the server has taken the note,
     // so its submit gets no fist pump first (engine/interactions/page.ts).
     <div data-mascot-outcome="">
-      <ItemForm
-        form={form}
-        submitLabel={status === "sending" ? "Sending..." : "Sign the guestbook"}
-      >
-        <Field label="Your name" hint="Shown with your note." required error={errors.name}>
-          {(props) => (
-            <Input
-              {...props}
-              autoComplete="nickname"
-              maxLength={GUESTBOOK_LIMITS.name}
-              value={draft.name}
-              onChange={(e) => update({ name: e.target.value })}
-            />
-          )}
-        </Field>
-        <Field label="Your note" required error={errors.message}>
-          {(props) => (
-            <Textarea
-              {...props}
-              rows={4}
-              maxLength={GUESTBOOK_LIMITS.message}
-              value={draft.message}
-              onChange={(e) => update({ message: e.target.value })}
-            />
-          )}
-        </Field>
+      {/* Disabled until hydration: text typed earlier would be lost. */}
+      <ReadyFieldset>
+        <ItemForm
+          form={form}
+          submitLabel={status === "sending" ? "Sending..." : "Sign the guestbook"}
+        >
+          <Field label="Your name" hint="Shown with your note." required error={errors.name}>
+            {(props) => (
+              <Input
+                {...props}
+                autoComplete="nickname"
+                maxLength={GUESTBOOK_LIMITS.name}
+                value={draft.name}
+                onChange={(e) => update({ name: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="Your note" required error={errors.message}>
+            {(props) => (
+              <Textarea
+                {...props}
+                rows={4}
+                maxLength={GUESTBOOK_LIMITS.message}
+                value={draft.message}
+                onChange={(e) => update({ message: e.target.value })}
+              />
+            )}
+          </Field>
 
-        {/* A trap for bots: hidden from people and from screen readers. */}
-        <div aria-hidden="true" className="sr-only">
-          <label>
-            Leave this field empty
-            <input ref={honeypot} type="text" name="website" tabIndex={-1} autoComplete="off" />
-          </label>
-        </div>
+          {/* A trap for bots: hidden from people and from screen readers. */}
+          <div aria-hidden="true" className="sr-only">
+            <label>
+              Leave this field empty
+              <input ref={honeypot} type="text" name="website" tabIndex={-1} autoComplete="off" />
+            </label>
+          </div>
 
-        {status === "sent" ? (
-          <p role="status" className="text-sm font-medium text-text">
-            Thanks for your note. It will appear here once Amr has read it.
-          </p>
-        ) : null}
-        {FAILURE[status] ? (
-          <p role="alert" className="text-sm text-danger">
-            {FAILURE[status]}
-          </p>
-        ) : null}
-      </ItemForm>
+          {status === "sent" ? (
+            <p role="status" className="text-sm font-medium text-text">
+              Thanks for your note. It will appear here once Amr has read it.
+            </p>
+          ) : null}
+          {FAILURE[status] ? (
+            <p role="alert" className="text-sm text-danger">
+              {FAILURE[status]}
+            </p>
+          ) : null}
+        </ItemForm>
+      </ReadyFieldset>
     </div>
   );
 }

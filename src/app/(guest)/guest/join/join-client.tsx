@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { AlertTriangle } from "lucide-react";
 import { SQUAD_COLORS } from "@/lib/squads/colors";
 import { InkArt } from "@/components/ink/ink-art";
@@ -88,66 +89,69 @@ export function JoinClient({ initialCode, nextUrl }: Props) {
           </div>
         )}
 
-        <form onSubmit={onSubmit} className="space-y-4">
-          <label className="block">
-            <span className="text-xs text-sub mb-1 block">Squad code</span>
-            <input
-              type="text"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="Paste your invite code"
-              // The code is case-sensitive: iOS would capitalise the first
-              // letter and the server would say it isn't valid.
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              inputMode="text"
-              // 44 px tall with 16 px text on touch at any width (iOS zooms
-              // on a focused field under 16 px, and a landscape phone is
-              // wider than md); 36 px / 14 px only for a mouse at md+.
-              className="w-full h-11 pointer-fine:md:h-9 bg-surface border border-border rounded px-3 text-base pointer-fine:md:text-sm text-text font-mono focus:outline-none focus:border-accent"
-            />
-          </label>
+        <form onSubmit={onSubmit}>
+          {/* Disabled until hydration: text typed earlier would be lost. */}
+          <ReadyFieldset className="space-y-4">
+            <label className="block">
+              <span className="text-xs text-sub mb-1 block">Squad code</span>
+              <input
+                type="text"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="Paste your invite code"
+                // The code is case-sensitive: iOS would capitalise the first
+                // letter and the server would say it isn't valid.
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                inputMode="text"
+                // 44 px tall with 16 px text on touch at any width (iOS zooms
+                // on a focused field under 16 px, and a landscape phone is
+                // wider than md); 36 px / 14 px only for a mouse at md+.
+                className="w-full h-11 pointer-fine:md:h-9 bg-surface border border-border rounded px-3 text-base pointer-fine:md:text-sm text-text font-mono focus:outline-none focus:border-accent"
+              />
+            </label>
 
-          <label className="block">
-            <span className="text-xs text-sub mb-1 block">Display name</span>
-            <input
-              type="text"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="How others will see you"
-              maxLength={60}
-              className="w-full h-11 pointer-fine:md:h-9 bg-surface border border-border rounded px-3 text-base pointer-fine:md:text-sm text-text focus:outline-none focus:border-accent"
-            />
-          </label>
+            <label className="block">
+              <span className="text-xs text-sub mb-1 block">Display name</span>
+              <input
+                type="text"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
+                placeholder="How others will see you"
+                maxLength={60}
+                className="w-full h-11 pointer-fine:md:h-9 bg-surface border border-border rounded px-3 text-base pointer-fine:md:text-sm text-text focus:outline-none focus:border-accent"
+              />
+            </label>
 
-          <fieldset className="space-y-2">
-            <legend className="text-xs text-sub">Your color</legend>
-            <div className="flex flex-wrap gap-2">
-              {SQUAD_COLORS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => setColor(c)}
-                  aria-label={`Color ${c}`}
-                  aria-pressed={color === c}
-                  style={{ backgroundColor: c }}
-                  className={`min-touch-coarse w-8 h-8 rounded-full border-2 transition ${
-                    color === c ? "border-text scale-110" : "border-transparent hover:scale-105"
-                  }`}
-                />
-              ))}
-            </div>
-          </fieldset>
+            <fieldset className="space-y-2">
+              <legend className="text-xs text-sub">Your color</legend>
+              <div className="flex flex-wrap gap-2">
+                {SQUAD_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setColor(c)}
+                    aria-label={`Color ${c}`}
+                    aria-pressed={color === c}
+                    style={{ backgroundColor: c }}
+                    className={`min-touch-coarse w-8 h-8 rounded-full border-2 transition ${
+                      color === c ? "border-text scale-110" : "border-transparent hover:scale-105"
+                    }`}
+                  />
+                ))}
+              </div>
+            </fieldset>
 
-          <Button
-            type="submit"
-            disabled={submitting}
-            className="w-full bg-accent text-bg hover:bg-accent/80"
-          >
-            {submitting ? "Joining…" : "Join squad"}
-          </Button>
+            <Button
+              type="submit"
+              disabled={submitting}
+              className="w-full bg-accent text-bg hover:bg-accent/80"
+            >
+              {submitting ? "Joining…" : "Join squad"}
+            </Button>
+          </ReadyFieldset>
         </form>
       </div>
     </main>

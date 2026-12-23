@@ -371,6 +371,7 @@ export function RiskRegisterClient() {
       title="Risk Register"
       description="Track risks on a 5×5 likelihood × impact matrix: who owns each, the plan and when it's due, the rating after mitigation, and raise one as an impediment once it happens."
       category="Risk & Governance"
+      nextStep={{ preview: hasExampleItems(records) }}
     >
       {!hydrated ? (
         <p

@@ -364,6 +364,95 @@ describe("the live board", () => {
     expect(row().sessions.map((s) => [s.id, s.interest])).toEqual([["typed", 25]]);
   });
 
+  it("saves a round again once it changed, adding each new post once", async () => {
+    const crypto = fakeVoteCrypto();
+    const onBoardChange = vi.fn();
+    wrap(<LiveBoard handle={handle()} onBoardChange={onBoardChange} crypto={crypto} />);
+    await flush();
+    const ch = await openBoard();
+    const r = await openRound(ch);
+    await send(ch, crypto, B.id, post(r, "pid_os000021", "Ops", "keyB"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(row().sessions.map((s) => s.text)).toEqual(["Docs", "Ops"]);
+    expect(onBoardChange).toHaveBeenLastCalledWith(expect.objectContaining({ unsaved: false }));
+
+    // A new post since the save: unsaved again, and saving adds only that one.
+    await send(ch, crypto, A.id, post(r, "pid_os000022", "Flaky tests", "keyA"));
+    expect(onBoardChange).toHaveBeenLastCalledWith(expect.objectContaining({ unsaved: true }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(row().sessions.map((s) => s.text)).toEqual(["Docs", "Ops", "Flaky tests"]);
+    expect(screen.getByText("Added 1 session to the marketplace.")).toBeInTheDocument();
+
+    // An upvote since: nothing to add, so saving is all it takes.
+    await send(ch, crypto, A.id, vote(r, "pid_os000021", "keyA2"));
+    expect(onBoardChange).toHaveBeenLastCalledWith(expect.objectContaining({ unsaved: true }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(row().sessions.map((s) => s.text)).toEqual(["Docs", "Ops", "Flaky tests"]);
+    expect(screen.getByText("Every post is already in the marketplace.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Round saved" })).toBeDisabled();
+    expect(onBoardChange).toHaveBeenLastCalledWith(expect.objectContaining({ unsaved: false }));
+  });
+
+  it("refuses a save again when the marketplace is full, so a post after the save isn't lost", async () => {
+    // 47 sessions: room for one more.
+    const topics = Array.from({ length: 46 }, (_, i) => ({
+      id: `t${i}`,
+      text: `Topic ${i + 1}`,
+      col: null,
+      row: null,
+      order: i + 1,
+    }));
+    useWorkspaceStore.setState({
+      openSpaceEvents: [event({ sessions: [...event().sessions, ...topics] })],
+    });
+    const crypto = fakeVoteCrypto();
+    const onBoardChange = vi.fn();
+    wrap(<LiveBoard handle={handle()} onBoardChange={onBoardChange} crypto={crypto} />);
+    await flush();
+    const ch = await openBoard();
+    const r = await openRound(ch);
+    await send(ch, crypto, B.id, post(r, "pid_os000031", "Ops", "keyB"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(row().sessions).toHaveLength(48);
+    expect(onBoardChange).toHaveBeenLastCalledWith(expect.objectContaining({ unsaved: false }));
+
+    // A post after the save, with no room for it: refused, and the round stays unsaved.
+    await send(ch, crypto, A.id, post(r, "pid_os000032", "Flaky tests", "keyA"));
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(onBoardChange).toHaveBeenLastCalledWith(expect.objectContaining({ unsaved: true }));
+    expect(liveWall()?.status()).toMatchObject({ unsaved: true });
+    expect(screen.getByRole("button", { name: "Save round" })).toBeEnabled();
+    expect(
+      screen.getByText("The marketplace is full: an open space holds 48 sessions.")
+    ).toBeInTheDocument();
+    expect(row().sessions).toHaveLength(48);
+    expect(row().sessions.some((s) => s.text === "Flaky tests")).toBe(false);
+
+    // With a session deleted, saving again adds it.
+    act(() =>
+      ws().upsertOpenSpaceEvent({
+        ...row(),
+        sessions: row().sessions.filter((s) => s.id !== "t0"),
+      })
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save round" }));
+    });
+    expect(row().sessions.some((s) => s.text === "Flaky tests")).toBe(true);
+    expect(screen.getByText("Added 1 session to the marketplace.")).toBeInTheDocument();
+    expect(onBoardChange).toHaveBeenLastCalledWith(expect.objectContaining({ unsaved: false }));
+  });
+
   it("saves a round without bringing back sessions the host merged or deleted while live", async () => {
     const crypto = fakeVoteCrypto();
     wrap(<LiveBoard handle={handle()} onBoardChange={() => {}} crypto={crypto} />);

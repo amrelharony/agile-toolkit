@@ -476,6 +476,7 @@ export function PremortemClient() {
       title="Premortem Facilitator"
       description="Imagine this project failed — what would have caused it? Write silently, group, vote, and turn the top causes into risks with preventive actions."
       category="Risk & Governance"
+      nextStep={{ preview: hasExampleItems(state.premortems) }}
     >
       {hasExampleItems(state.premortems) && <ExampleNotice onClear={clearExample} />}
 

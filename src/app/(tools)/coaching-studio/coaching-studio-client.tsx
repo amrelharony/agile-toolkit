@@ -471,6 +471,7 @@ export function CoachingStudioClient() {
       toolId="coaching-studio"
       title="Coaching Studio"
       description="Hold coaching talks and get better at them."
+      nextStep={{ preview: hasExample }}
     >
       <OnSearchParams onChange={openFromUrl} />
       {!hydrated ? (

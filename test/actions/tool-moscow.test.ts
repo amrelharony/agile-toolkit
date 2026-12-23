@@ -11,6 +11,9 @@
  *   4. classify_and_persist roundtrips through the workspace store
  *   5. persist_to_prioritization bulk-writes N items with priority
  *      scores
+ *   6. list_items' description: the first 1024 characters (all a
+ *      visitor's chat keeps) define every budget bound and say when to
+ *      advise moving Musts down
  *
  * The registry is a process-wide singleton; we import the side-effect
  * registration module once and don't unregister so the test mirrors
@@ -21,6 +24,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { registry } from "@/lib/actions/registry";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import type { PrioritizationItem } from "@/lib/stores/workspace-types";
+import { REQUEST_LIMITS } from "@/lib/visitor-ai/request";
 
 // Side-effect import — registers the actions on the singleton.
 import "@/lib/actions/tools/moscow";
@@ -200,6 +204,29 @@ describe("tool.moscow.list_items — framework filter + bucketing", () => {
     expect(result.total).toBe(1);
     expect(result.must).toEqual([]);
     expect(result.unsorted.map((x) => x.id)).toEqual(["stale"]);
+  });
+});
+
+// R07: the visitor chat offers a page's read actions and keeps only the
+// first 1024 characters of each description. With the bound cut off, Amr
+// could advise moving Musts down while the page says to size the rest first.
+describe("tool.moscow.list_items — its description", () => {
+  it("says every bound and when to advise moving Musts down within what a visitor's chat keeps", () => {
+    const description = registry.get("tool.moscow.list_items")!.description;
+    const kept = description.slice(0, REQUEST_LIMITS.toolDescriptionChars);
+    for (const words of [
+      "unsorted, never Must",
+      "Musts should take at most about 60%",
+      "share is null below 3 sized items",
+      "The share counts sized items only",
+      "bound says what sizing the rest can do",
+      "final (nothing: all sized",
+      "lower (only Musts unsized: the share can only rise, so over stays over)",
+      "upper (only Shoulds or Coulds unsized: it can only fall, so inside stays inside)",
+      "provisional (both: either way)",
+      "Advise moving Musts down only when over with bound final or lower.",
+    ])
+      expect(kept, words).toContain(words);
   });
 });
 

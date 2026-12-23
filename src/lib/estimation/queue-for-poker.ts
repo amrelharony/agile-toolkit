@@ -1,10 +1,12 @@
 /**
  * "Queue for Poker": an unsized story goes to the Planning Poker queue, the
  * same queue Sprint Planning fills. The entry names the story
- * (`sourceRef: { tool: "story" }`), so the estimate the team accepts there
- * is written back to the story's points (lib/handoffs/poker-writeback.ts)
- * and the story leaves "needs points" on its own. Its notes and acceptance
- * criteria go with it, as the description Poker shows.
+ * (`sourceRef: { tool: "story" }`), so a numeric estimate the team accepts
+ * there is written back to the story's points (lib/handoffs/poker-writeback.ts)
+ * and the story leaves "needs points" on its own. A T-shirt size or word
+ * card is only logged: the story leaves the queue still needing points, and
+ * Poker tells the host so. Its notes and acceptance criteria go with it, as
+ * the description Poker shows.
  *
  * Shared by Refinement (`refinement/poker.ts` re-exports it) and Relative
  * Sizing's "Send to Planning Poker". It reads a story's link from the queue

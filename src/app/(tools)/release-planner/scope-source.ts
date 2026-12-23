@@ -6,9 +6,10 @@
  *              hold. A story left behind in a completed or cancelled sprint
  *              is history, not release scope; the running sprint's own
  *              stories are left out too when the forecast starts after it.
- *   "slice"    one release slice of the Story Mapper's map, adding up its
- *              cards' numeric estimates. The Story Mapper's "Plan release"
- *              opens this page on it with ?slice=<id>.
+ *   "slice"    one release slice of the Story Mapper's map (its example
+ *              while none is saved), adding up its cards' numeric
+ *              estimates. The Story Mapper's "Plan release" opens this
+ *              page on it with ?slice=<id>.
  *   "typed"    a number the user types: the fallback.
  *
  * Each source also counts its items without a numeric estimate. Their
@@ -16,9 +17,10 @@
  * however big they turn out to be, and the page says so.
  */
 
-import type { Sprint, Story, StoryMap } from "@/lib/stores/workspace-types";
+import { STORY_MAP_ID, type Sprint, type Story, type StoryMap } from "@/lib/stores/workspace-types";
 import { sliceTotals } from "@/lib/story-map/points";
 import { isExampleId } from "@/components/tool-frame/example-data";
+import { buildExampleSlices, buildExampleSteps } from "@/app/(tools)/story-mapper/example";
 
 export type ScopeSource = "backlog" | "slice" | "typed";
 
@@ -101,6 +103,19 @@ export interface SliceScope {
   points: number;
   cards: number;
   unestimated: number;
+}
+
+/**
+ * The map the Story Mapper shows: the saved one, else its built-in example
+ * (story-mapper/example), which it shows until an edit saves a map. Its
+ * "Plan this release" works on the example's slices too, so this page
+ * finds them here; their `example-` ids mark them "(example)". Read only:
+ * the example is never written to the workspace from here.
+ */
+export function shownStoryMap(saved: StoryMap | undefined): StoryMap {
+  if (saved) return saved;
+  const steps = buildExampleSteps();
+  return { id: STORY_MAP_ID, steps, slices: buildExampleSlices(steps) };
 }
 
 /** Every slice of the map with its point total, in map order. */
@@ -190,11 +205,4 @@ export function resolveScope(
     items: 0,
     unestimated: 0,
   };
-}
-
-/** The scope after the expected change, rounded to a whole point; null without a scope. */
-export function effectiveScope(points: number | null, changePct: number | null): number | null {
-  if (points === null || !Number.isFinite(points) || points <= 0) return null;
-  const pct = changePct !== null && Number.isFinite(changePct) ? changePct : 0;
-  return Math.max(1, Math.round(points * (1 + pct / 100)));
 }

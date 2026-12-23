@@ -19,6 +19,7 @@ import {
   LOW_RATING,
   RATING_SCALE,
   VERDICT_LABEL,
+  costWorking,
   draftOf,
   meetingScore,
   ratedCount,
@@ -116,8 +117,7 @@ export function MeetingCard({
         )}
       </div>
       <p className="text-xs text-sub">
-        {CADENCE_LABEL[a.cadence]} · {a.minutes} min · {a.attendees}{" "}
-        {a.attendees === 1 ? "person" : "people"} ·{" "}
+        {CADENCE_LABEL[a.cadence]} · {costWorking(a)} ·{" "}
         <span className="font-medium text-text">{weeklyText(weeklyHours(a))}</span>
       </p>
       {a.purpose.trim() && <p className="break-words text-sm text-text">{a.purpose}</p>}

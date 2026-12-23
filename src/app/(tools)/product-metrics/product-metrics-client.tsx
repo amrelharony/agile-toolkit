@@ -249,7 +249,7 @@ export function ProductMetricsClient() {
       kept,
     } = withReading(
       base,
-      { id: `${READING_ID_PREFIX}${nanoid(8)}`, ...values },
+      { id: `${READING_ID_PREFIX}${nanoid(8)}`, ...values, origin: "typed" },
       new Date().toISOString()
     );
     if (!kept) return refuse(READING_TOO_OLD);
@@ -270,7 +270,11 @@ export function ProductMetricsClient() {
       left,
     } = withReadings(
       before,
-      readings.map((r) => ({ id: `${READING_ID_PREFIX}${nanoid(8)}`, ...r })),
+      readings.map((r) => ({
+        id: `${READING_ID_PREFIX}${nanoid(8)}`,
+        ...r,
+        origin: "typed" as const,
+      })),
       new Date().toISOString()
     );
     if (kept === 0) return refuse(READING_TOO_OLD);
@@ -352,6 +356,7 @@ export function ProductMetricsClient() {
           id: `${READING_ID_PREFIX}${nanoid(8)}`,
           date: values.date,
           value: values.counts[s] as number,
+          origin: "typed",
         },
         now
       )
@@ -674,6 +679,7 @@ export function ProductMetricsClient() {
       toolId="product-metrics"
       title="Product Metrics"
       description="A North Star and its inputs, HEART goals and an AARRR funnel."
+      nextStep={{ preview: hasExample }}
     >
       {content}
     </ToolPageWrapper>

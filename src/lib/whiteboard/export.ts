@@ -3,13 +3,14 @@
  *
  * - PNG, JPG and PDF are pictures of the DOM node containing the rendered
  *   canvas (`html-to-image`), or of a part of it: a frame, the selection.
+ *   The library loads on the first picture export, so the board's page
+ *   doesn't carry it.
  * - SVG export builds a fresh SVG document by walking the object list.
  *   No DOM dependency — runs server-side too. Hand-rolled so we can control
  *   the cyberpunk palette and embed text faithfully.
  * - JSON export is straight serialisation of (board, objects, comments).
  */
 
-import { toCanvas } from "html-to-image";
 import { cropWindow, isImageCrop } from "./image-crop";
 import { stampsLine } from "./stamps";
 import { THEME_COLORS } from "@/lib/theme/boot-script";
@@ -28,6 +29,15 @@ import { flatPointsToPath } from "@/lib/whiteboard/freehand";
 import { plainLines } from "@/lib/whiteboard/plain-lines";
 import { LIGHT_PAPER, onPaper, type BoardPaper } from "@/lib/whiteboard/paper-ink";
 import { isShapeObject, isShapeVariant, opacityOf, shapePath } from "@/lib/whiteboard/shape-kinds";
+
+/**
+ * Starts fetching the image library as an Export menu opens, so a picture
+ * format's click (PNG, JPG, PDF, frames as PDF pages) doesn't wait for the
+ * download. A library that can't load fails the export itself, not this.
+ */
+export function preloadImageExport(): void {
+  void import("html-to-image").catch(() => undefined);
+}
 
 /**
  * Escape a user-controlled string for safe interpolation into HTML markup
@@ -122,6 +132,8 @@ export interface CaptureOptions {
  */
 async function capture(node: HTMLElement, opts: CaptureOptions = {}): Promise<HTMLCanvasElement> {
   const { crop, only, pixelRatio = 2 } = opts;
+  // Loaded on the first picture export; one that can't load fails the export.
+  const { toCanvas } = await import("html-to-image");
   const whole = await toCanvas(node, {
     cacheBust: true,
     pixelRatio,

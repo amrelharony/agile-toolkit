@@ -9,6 +9,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  ReturningContent,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
@@ -18,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { AlertDialog } from "@/components/ui/alert-dialog";
 import { Trophy, Lock, Crown, Flag, Users, Activity, SlidersHorizontal, X } from "lucide-react";
+import { whatOpensActivity } from "@/components/notify/activity-panel";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { PHONE_MEDIA_QUERY } from "@/lib/layout/breakpoints";
 import {
@@ -93,7 +95,11 @@ export const PRESTIGE_CONFIRM = {
 /**
  * The trophy case's frame: a full-height sheet on phones (below `sm`), the
  * centred dialog on larger screens. Both are modal Radix dialogs with the
- * same title and description.
+ * same title and description, and both hand focus back as they close. The
+ * account menu's Trophies item hands focus to the menu's button itself (the
+ * shared dialog does that for an item of a menu that opens from a button).
+ * The Activity panel's Trophies button closes that panel as the case opens,
+ * so focus goes to what opens Activity (`whatOpensActivity`).
  */
 function TrophyFrame({
   open,
@@ -117,8 +123,9 @@ function TrophyFrame({
             className="fixed inset-x-0 z-modal bg-black/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 motion-reduce:animate-none"
             style={{ top: SHEET_TOP, bottom: SHEET_BOTTOM }}
           />
-          <DialogPrimitive.Content
+          <ReturningContent
             ref={contentRef}
+            fallbackFocus={whatOpensActivity}
             data-testid="trophy-sheet"
             className="fixed inset-x-0 z-modal flex flex-col border-y border-border bg-bg shadow-lg outline-none pl-safe pr-safe data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom motion-reduce:animate-none"
             style={{ top: SHEET_TOP, bottom: SHEET_BOTTOM }}
@@ -141,7 +148,7 @@ function TrophyFrame({
               </DialogPrimitive.Close>
             </div>
             <div className="flex-1 overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
-          </DialogPrimitive.Content>
+          </ReturningContent>
         </DialogPrimitive.Portal>
       </DialogPrimitive.Root>
     );
@@ -151,6 +158,7 @@ function TrophyFrame({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         ref={contentRef}
+        fallbackFocus={whatOpensActivity}
         data-testid="trophy-dialog"
         className="max-w-4xl max-h-[90dvh] overflow-y-auto bg-bg border-border"
       >

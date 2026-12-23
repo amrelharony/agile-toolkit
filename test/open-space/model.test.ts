@@ -316,6 +316,40 @@ describe("merging and the live board's posts", () => {
     expect(mergeSessions(e, "a", "zz")).toBeNull();
   });
 
+  it("keeps the merged proposal's convener and its own detail", () => {
+    const e = event({
+      sessions: [
+        session("a", "Flaky tests", { interest: 4, owner: "Ana", note: "Our CI" }),
+        session("b", "Random failures", { interest: 9, owner: "Bo", note: "Mobile\nsuite only" }),
+        session("c", "CI speed", { owner: "ana" }),
+        session("d", "Build times", { note: "Nightly builds" }),
+      ],
+    });
+    // Another convener: named in the detail, with the merged one's own detail.
+    expect(mergeSessions(e, "a", "b")!.find((s) => s.id === "a")).toMatchObject({
+      owner: "Ana",
+      interest: 9,
+      note: "Our CI (also: Random failures, convened by Bo: Mobile suite only)",
+    });
+    // The same convener, spelt another way: not named again.
+    expect(mergeSessions(e, "a", "c")!.find((s) => s.id === "a")).toMatchObject({
+      owner: "Ana",
+      note: "Our CI (also: CI speed)",
+    });
+    // No convener on the kept one: the merged one's convener becomes it.
+    const kept = mergeSessions(e, "d", "b")!.find((s) => s.id === "d")!;
+    expect(kept).toMatchObject({
+      owner: "Bo",
+      note: "Nightly builds (also: Random failures: Mobile suite only)",
+    });
+    expect(mergeSessions(e, "d", "a")!.find((s) => s.id === "d")!.owner).toBe("Ana");
+    // Nobody convenes either: still none.
+    expect(
+      "owner" in
+        mergeSessions(event({ sessions: [session("x", "One"), session("y", "Two")] }), "x", "y")![0]
+    ).toBe(false);
+  });
+
   it("prompts phones within the wall's cap", () => {
     expect(boardPrompt("What now?")).toBe(
       "Propose a session on “What now?”: one title per post. Upvote the ones you would go to."

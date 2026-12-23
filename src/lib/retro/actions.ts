@@ -8,6 +8,7 @@
 
 import type {
   HandoffLink,
+  HandoffRef,
   HandoffRouteId,
   Impediment,
   KanbanBoard,
@@ -100,6 +101,8 @@ export interface RetroAction {
   overdue: boolean;
   sentTo: HandoffLink[];
   carriedFrom?: string;
+  /** The item another tool sent this from (a parked point, a countermeasure). */
+  sourceRef?: HandoffRef;
 }
 
 export interface CollectOptions {
@@ -164,6 +167,7 @@ export function collectRetroActions(
         overdue: !done && typeof card.dueDate === "string" && card.dueDate < today,
         sentTo: card.sentTo ?? [],
         carriedFrom: card.carriedFrom,
+        sourceRef: card.sourceRef,
       });
     }
   }

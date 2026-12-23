@@ -15,6 +15,7 @@ import { FileText, NotebookPen, Plus } from "lucide-react";
 import { useAnnounce } from "@/components/a11y/live-announcer";
 import { AiButton, AiSuggestions } from "@/components/ai";
 import { ItemForm, useItemForm } from "@/components/shared/item-form";
+import { ReadyFieldset } from "@/components/shared/ready-fieldset";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -113,174 +114,177 @@ export function NoteForm({
   const addTags = (tags: readonly string[]) =>
     update({ tags: normTags([...parseTags(draft.tags), ...tags]).join(", ") });
 
+  // Disabled until hydration: text typed earlier would be lost.
   return (
-    <ItemForm
-      form={form}
-      submitLabel={submitLabel}
-      submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-      onCancel={onCancel}
-      className={className}
-    >
-      <fieldset className="flex flex-wrap items-center gap-2">
-        <legend className="mb-1.5 text-xs font-medium text-sub">Start from a template</legend>
-        {NOTE_TEMPLATES.map((t) => (
-          <Button
-            key={t.id}
-            type="button"
-            size="sm"
-            variant="outline"
-            className="min-touch-coarse gap-1"
-            onClick={() => update(draftWithTemplate(draft, t))}
-          >
-            <FileText aria-hidden="true" />
-            {t.label}
-          </Button>
-        ))}
-      </fieldset>
+    <ReadyFieldset>
+      <ItemForm
+        form={form}
+        submitLabel={submitLabel}
+        submitIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+        onCancel={onCancel}
+        className={className}
+      >
+        <fieldset className="flex flex-wrap items-center gap-2">
+          <legend className="mb-1.5 text-xs font-medium text-sub">Start from a template</legend>
+          {NOTE_TEMPLATES.map((t) => (
+            <Button
+              key={t.id}
+              type="button"
+              size="sm"
+              variant="outline"
+              className="min-touch-coarse gap-1"
+              onClick={() => update(draftWithTemplate(draft, t))}
+            >
+              <FileText aria-hidden="true" />
+              {t.label}
+            </Button>
+          ))}
+        </fieldset>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[11rem_1fr]">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[11rem_1fr]">
+          <Field
+            label="Day"
+            hint={
+              oddDay
+                ? `Saved as ${oddDay}, which isn't on the calendar. Pick the day it's about.`
+                : undefined
+            }
+            error={errors.date}
+            required
+          >
+            {(props) => (
+              <Input
+                {...props}
+                type="date"
+                max={today}
+                value={draft.date}
+                onChange={(e) => update({ date: e.target.value })}
+              />
+            )}
+          </Field>
+          <Field label="Title" hint="Optional." error={errors.title}>
+            {(props) => (
+              <Input
+                {...props}
+                maxLength={Math.max(NOTE_TITLE_MAX, stored?.title?.length ?? 0)}
+                value={draft.title}
+                onChange={(e) => update({ title: e.target.value })}
+                placeholder="Quiet Daily Scrum"
+              />
+            )}
+          </Field>
+        </div>
+
         <Field
-          label="Day"
-          hint={
-            oddDay
-              ? `Saved as ${oddDay}, which isn't on the calendar. Pick the day it's about.`
-              : undefined
-          }
-          error={errors.date}
+          label="Note"
+          hint="What you saw or tried, not what you think of people."
+          error={errors.body}
           required
         >
           {(props) => (
-            <Input
+            <Textarea
               {...props}
-              type="date"
-              max={today}
-              value={draft.date}
-              onChange={(e) => update({ date: e.target.value })}
+              rows={5}
+              maxLength={Math.max(NOTE_BODY_MAX, stored?.body.length ?? 0)}
+              value={draft.body}
+              onChange={(e) => update({ body: e.target.value })}
             />
           )}
         </Field>
-        <Field label="Title" hint="Optional." error={errors.title}>
-          {(props) => (
-            <Input
-              {...props}
-              maxLength={Math.max(NOTE_TITLE_MAX, stored?.title?.length ?? 0)}
-              value={draft.title}
-              onChange={(e) => update({ title: e.target.value })}
-              placeholder="Quiet Daily Scrum"
-            />
-          )}
-        </Field>
-      </div>
 
-      <Field
-        label="Note"
-        hint="What you saw or tried, not what you think of people."
-        error={errors.body}
-        required
-      >
-        {(props) => (
-          <Textarea
-            {...props}
-            rows={5}
-            maxLength={Math.max(NOTE_BODY_MAX, stored?.body.length ?? 0)}
-            value={draft.body}
-            onChange={(e) => update({ body: e.target.value })}
-          />
-        )}
-      </Field>
-
-      <div className="space-y-2">
-        <Field
-          label="Tags"
-          hint="Separate them with commas, such as blockers, participation."
-          error={errors.tags}
-        >
-          {(props) => (
-            <Input
-              {...props}
-              value={draft.tags}
-              onChange={(e) => update({ tags: e.target.value })}
+        <div className="space-y-2">
+          <Field
+            label="Tags"
+            hint="Separate them with commas, such as blockers, participation."
+            error={errors.tags}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                value={draft.tags}
+                onChange={(e) => update({ tags: e.target.value })}
+              />
+            )}
+          </Field>
+          <div ref={tagAskRef}>
+            <AiButton
+              task={notebookTagTask}
+              input={() =>
+                notebookTagInput(
+                  { title: draft.title, body: draft.body, tags: parseTags(draft.tags) },
+                  knownTags
+                )
+              }
+              onResult={(data, meta) => takeTags(data.tags, meta.source)}
+              label="Ask Amr for tags"
+              fallbackLabel="Suggest tags"
+              variant="outline"
+              disabledReason={blank ? "Write the note first, then ask for tags." : null}
             />
-          )}
-        </Field>
-        <div ref={tagAskRef}>
-          <AiButton
-            task={notebookTagTask}
-            input={() =>
-              notebookTagInput(
-                { title: draft.title, body: draft.body, tags: parseTags(draft.tags) },
-                knownTags
-              )
-            }
-            onResult={(data, meta) => takeTags(data.tags, meta.source)}
-            label="Ask Amr for tags"
-            fallbackLabel="Suggest tags"
-            variant="outline"
-            disabledReason={blank ? "Write the note first, then ask for tags." : null}
-          />
+          </div>
+          {suggested &&
+            (suggested.tags.length > 0 ? (
+              <AiSuggestions
+                items={suggested.tags}
+                source={suggested.source}
+                title="Suggested tags"
+                acceptLabel="Add tag"
+                onAccept={(tag) => update(draftWithTag(draft, tag))}
+                onAcceptAll={(tags) => addTags(tags)}
+                returnFocus={tagAskButton}
+                onDismiss={() => setSuggested(null)}
+              />
+            ) : (
+              // Announced when it comes (takeTags): a live region mounted with its text is often missed.
+              <p className="text-xs text-sub">No new tags to suggest for this note.</p>
+            ))}
         </div>
-        {suggested &&
-          (suggested.tags.length > 0 ? (
-            <AiSuggestions
-              items={suggested.tags}
-              source={suggested.source}
-              title="Suggested tags"
-              acceptLabel="Add tag"
-              onAccept={(tag) => update(draftWithTag(draft, tag))}
-              onAcceptAll={(tags) => addTags(tags)}
-              returnFocus={tagAskButton}
-              onDismiss={() => setSuggested(null)}
-            />
-          ) : (
-            // Announced when it comes (takeTags): a live region mounted with its text is often missed.
-            <p className="text-xs text-sub">No new tags to suggest for this note.</p>
-          ))}
-      </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Event" hint="Where you noticed it." error={errors.event}>
-          {(props) => (
-            <select
-              {...props}
-              className={SELECT_CLASS}
-              value={draft.event}
-              onChange={(e) => update({ event: e.target.value })}
-            >
-              <option value="">No event</option>
-              {NOTEBOOK_EVENTS.map((ev) => (
-                <option key={ev.id} value={ev.id}>
-                  {ev.label}
-                </option>
-              ))}
-              {draft.event && !isKnownEvent(draft.event) && (
-                <option value={draft.event}>{eventLabel(draft.event)}</option>
-              )}
-            </select>
-          )}
-        </Field>
-        <Field
-          label="About a tool"
-          hint="Optional: the tool it concerns."
-          error={errors.linkedTool}
-        >
-          {(props) => (
-            <select
-              {...props}
-              className={SELECT_CLASS}
-              value={draft.linkedTool}
-              onChange={(e) => update({ linkedTool: e.target.value })}
-            >
-              <option value="">No tool</option>
-              {tools.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-      </div>
-    </ItemForm>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Event" hint="Where you noticed it." error={errors.event}>
+            {(props) => (
+              <select
+                {...props}
+                className={SELECT_CLASS}
+                value={draft.event}
+                onChange={(e) => update({ event: e.target.value })}
+              >
+                <option value="">No event</option>
+                {NOTEBOOK_EVENTS.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.label}
+                  </option>
+                ))}
+                {draft.event && !isKnownEvent(draft.event) && (
+                  <option value={draft.event}>{eventLabel(draft.event)}</option>
+                )}
+              </select>
+            )}
+          </Field>
+          <Field
+            label="About a tool"
+            hint="Optional: the tool it concerns."
+            error={errors.linkedTool}
+          >
+            {(props) => (
+              <select
+                {...props}
+                className={SELECT_CLASS}
+                value={draft.linkedTool}
+                onChange={(e) => update({ linkedTool: e.target.value })}
+              >
+                <option value="">No tool</option>
+                {tools.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        </div>
+      </ItemForm>
+    </ReadyFieldset>
   );
 }
 

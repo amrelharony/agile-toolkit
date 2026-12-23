@@ -13,7 +13,8 @@
  *      correctly across mixed-fill seeds. Whitespace-only anchors
  *      DON'T count as filled (mirrors the client's
  *      `.trim() || undefined` pattern).
- *   4. create_polarity persists a row with all three fields, generates a
+ *   4. create_polarity persists a row with all three fields (and its two
+ *      poles, covered in tool-polarity-map-poles.test.ts), generates a
  *      `polarity_*` id, and returns it. Trims title / anchor whitespace.
  *      Optional anchors omitted on input become `undefined` on the
  *      stored row (not "" — that would break the summarize() trim check).
@@ -170,7 +171,7 @@ describe("tool.polarity_map.list_state — summary + roundtrip", () => {
 
 describe("tool.polarity_map.create_polarity — convenience create", () => {
   beforeEach(() => {
-    useWorkspaceStore.setState({ polarities: [] });
+    useWorkspaceStore.setState({ polarities: [], polarityPoles: [] });
   });
 
   it("creates a row with all three fields, returns {id}, and uses a polarity_* id", async () => {
@@ -178,6 +179,8 @@ describe("tool.polarity_map.create_polarity — convenience create", () => {
     const result = (await action!.handler(
       {
         title: "Autonomy ↔ Standardisation",
+        leftPole: "Autonomy",
+        rightPole: "Standardisation",
         greaterPurpose: "A high-performing engineering org",
         deeperFear: "An organisation we can't ship from",
       },
@@ -197,6 +200,8 @@ describe("tool.polarity_map.create_polarity — convenience create", () => {
     const result = (await action!.handler(
       {
         title: "  Speed ↔ Quality  ",
+        leftPole: "Speed",
+        rightPole: "Quality",
         greaterPurpose: "  Delight users  ",
         deeperFear: "  Ship a broken product  ",
       },
@@ -214,7 +219,10 @@ describe("tool.polarity_map.create_polarity — convenience create", () => {
     // string would also fail the .trim() check, but undefined is the
     // canonical "field not set" representation the entity uses.
     const action = registry.get("tool.polarity_map.create_polarity");
-    const result = (await action!.handler({ title: "Bare title" }, ctx())) as { id: string };
+    const result = (await action!.handler(
+      { title: "Bare title", leftPole: "Left", rightPole: "Right" },
+      ctx()
+    )) as { id: string };
 
     const stored = (useWorkspaceStore.getState().polarities ?? []).find((p) => p.id === result.id);
     expect(stored?.greaterPurpose).toBeUndefined();
@@ -224,7 +232,13 @@ describe("tool.polarity_map.create_polarity — convenience create", () => {
   it("treats whitespace-only anchors as undefined (consistent with the client)", async () => {
     const action = registry.get("tool.polarity_map.create_polarity");
     const result = (await action!.handler(
-      { title: "Plan ↔ Adapt", greaterPurpose: "   ", deeperFear: "" },
+      {
+        title: "Plan ↔ Adapt",
+        leftPole: "Plan",
+        rightPole: "Adapt",
+        greaterPurpose: "   ",
+        deeperFear: "",
+      },
       ctx()
     )) as { id: string };
 

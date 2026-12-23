@@ -641,7 +641,11 @@ async function setStatus(store: Store, params: z.infer<typeof SetStatusParams>) 
   if (!(await save(store, withStatus(e, params.status, nowIso())))) {
     return { set: false as const, reason: "too_big" as const };
   }
-  return { set: true as const, status: params.status };
+  // As the page asks before closing: how many sessions it leaves off the agenda.
+  const left = params.status === "closed" ? unplacedSessions(e).length : 0;
+  return left > 0
+    ? { set: true as const, status: params.status, unplaced: left }
+    : { set: true as const, status: params.status };
 }
 
 registry.register({
@@ -651,7 +655,7 @@ registry.register({
   category: "write",
   requiresConfirmation: false,
   description:
-    "Close an open space event once it is over, or open it again. Returns {set: true, status}, or {set: false, reason: 'not_found' | 'example' | 'too_big' (the event is too big to save)}.",
+    "Close an open space event once it is over, or open it again. The page asks first when sessions aren't on the agenda yet: say which before closing. Returns {set: true, status, unplaced? (on closing, how many sessions it left off the agenda, when any)}, or {set: false, reason: 'not_found' | 'example' | 'too_big' (the event is too big to save)}.",
   paramsSchema: SetStatusParams,
   handler: (params) => setStatus(browserStore, params),
   mcpHandler: (params, ctx) => setStatus(serverStore(ctx.userId), params),

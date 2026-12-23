@@ -30,6 +30,17 @@ describe("Team Mixer prompts", () => {
     );
   });
 
+  it("say a group of 3 in pairs as a group, not as a pair", () => {
+    const [p] = generateTeamMixerPrompts({ mode: "pairs", people: 5, groups: 2, sizes: [3, 2] });
+    expect(p.prompt).toContain("We pair 5 colleagues");
+    expect(p.prompt).toContain("(1 pair and a group of 3)");
+    expect(p.prompt).not.toContain("(2 pairs)");
+    // Sizes that are all twos read as before.
+    expect(
+      generateTeamMixerPrompts({ mode: "pairs", people: 4, groups: 2, sizes: [2, 2] })[0].prompt
+    ).toContain("(2 pairs)");
+  });
+
   it("build World Café questions for each round", () => {
     const [p] = generateTeamMixerPrompts({ mode: "cafe", people: 20, groups: 4, rounds: 3 });
     expect(p.id).toBe("team-mixer-cafe-questions");

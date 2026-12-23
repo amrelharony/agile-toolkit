@@ -12,6 +12,7 @@ import {
   CADENCE_LABEL,
   EMPTY_MEETING_DRAFT,
   MINUTES_MAX,
+  costWorking,
   validateMeetingDraft,
   weeklyText,
   weeklyHours,
@@ -57,12 +58,16 @@ function CadencePicker({
   );
 }
 
-/** What the draft would cost, once its numbers are in: "≈ 7.5 person-hours a week". */
-function costPreview(d: MeetingDraft): string | null {
+/**
+ * What the draft would cost, once its numbers are in, and the working:
+ * "≈ 7.5 person-hours a week", "6 people × 15 min × 5 days a week".
+ */
+function costPreview(d: MeetingDraft): { total: string; working: string } | null {
   const minutes = Number(d.minutes);
   const attendees = Number(d.attendees);
   if (!d.cadence || !(minutes > 0) || !(attendees >= 1)) return null;
-  return `≈ ${weeklyText(weeklyHours({ cadence: d.cadence, minutes, attendees }))}`;
+  const a = { cadence: d.cadence, minutes, attendees };
+  return { total: `≈ ${weeklyText(weeklyHours(a))}`, working: costWorking(a) };
 }
 
 /**
@@ -109,9 +114,10 @@ export function MeetingForm({
       onCancel={onCancel}
       footer={
         cost ? (
-          <p className="text-xs text-sub" aria-live="polite">
-            {cost}
-          </p>
+          <div className="text-xs text-sub" aria-live="polite">
+            <p>{cost.total}</p>
+            <p>{cost.working}</p>
+          </div>
         ) : null
       }
     >

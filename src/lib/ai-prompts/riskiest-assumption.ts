@@ -117,7 +117,11 @@ export function generateRiskiestAssumptionPrompts(
   const verdict = `Verdict: ${sanitizePromptCell(assumptionsVerdict(view), 400)}\n\n`;
   // Statements, test ideas, descriptions and the verdict that names them are user-typed.
   const body = wrapUserContent(`${verdict}${table}${more}${unrated}${tested}`);
-  const counts = `${assumptions.length} assumptions logged: ${view.ranked.length} ranked, ${view.unrated.length} not rated, ${view.tested.length} tested. ${view.untestedRisky} ranked with risk 4 or 5 and no test yet.`;
+  const counts = `${assumptions.length} assumptions logged: ${view.ranked.length} ranked, ${view.unrated.length} not rated, ${view.tested.length} tested. ${view.untestedRisky} ranked with risk 4 or 5 and no test yet${
+    view.awaitingPlan > 0
+      ? ` (${view.awaitingPlan} of them with a drafted hypothesis awaiting a test plan)`
+      : ""
+  }.`;
 
   return [
     {

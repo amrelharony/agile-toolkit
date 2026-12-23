@@ -35,14 +35,26 @@ describe("Know Each Other's appended notice lines", () => {
 
   it("pins Remove everyone's Undo lines, W3 worded for everyone", () => {
     expect(KNOW_REMOVE_ALL_TEXT_VISITOR).toBe(
-      "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy."
+      "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy. Share links you already sent can't be called back."
     );
     expect(KNOW_REMOVE_ALL_TEXT_OWNER).toBe(
-      "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser and, when it next syncs, from your account. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy."
+      "Removed everything saved here about {people}: their manuals, maps, game facts and Johari words, from this browser and, when it next syncs, from your account. Rules already proposed to the Working Agreement stay there, and backup files you downloaded keep their copy. Share links you already sent can't be called back."
     );
     // The same promises as one person's Remove (W3): the account when it syncs, and backups.
     const tail = (s: string) => s.slice(s.indexOf(", from this browser"));
     expect(tail(KNOW_REMOVE_ALL_TEXT_VISITOR)).toBe(tail(KNOW_REMOVE_TEXT_VISITOR));
     expect(tail(KNOW_REMOVE_ALL_TEXT_OWNER)).toBe(tail(KNOW_REMOVE_TEXT_OWNER));
+  });
+
+  // T153: removing here can't take back a share link already sent.
+  it("says every Remove can't call back share links already sent", () => {
+    for (const line of [
+      KNOW_REMOVE_TEXT_VISITOR,
+      KNOW_REMOVE_TEXT_OWNER,
+      KNOW_REMOVE_ALL_TEXT_VISITOR,
+      KNOW_REMOVE_ALL_TEXT_OWNER,
+    ]) {
+      expect(line).toMatch(/ Share links you already sent can't be called back\.$/);
+    }
   });
 });
