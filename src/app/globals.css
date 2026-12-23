@@ -14,14 +14,6 @@
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 @layer base {
-  :root {
-    /* The header (components/layout/header): a 56 px row (3.5rem, so it follows
-       the reader's font size like the row's h-14 did) under the top safe area,
-       which is non-zero only when the page draws under the status bar. Amr's top
-       corner on phones hangs from it. */
-    --header-h: calc(3.5rem + env(safe-area-inset-top, 0px));
-  }
-
   /* A Canvas board keeps these on the comic's paper too: saved boards hold their
      own colours, and the near-white text and pen they default to can't be read on
      paper. So `.board-stage` stays a dark ground, like a blackboard in the room,
@@ -118,6 +110,15 @@
     --neon-green: #b4c96a;
     --neon-amber: #ecb45f;
     --neon-magenta: #f6a5c4;
+  }
+
+  :root {
+    /* Not in the block above: a board's stage sets that again, and this follows
+       the page. The header (components/layout/header): a 56 px row (3.5rem, so it follows
+       the reader's font size like the row's h-14 did) under the top safe area,
+       which is non-zero only when the page draws under the status bar. Amr's top
+       corner on phones hangs from it. */
+    --header-h: calc(3.5rem + env(safe-area-inset-top, 0px));
   }
 
   * {

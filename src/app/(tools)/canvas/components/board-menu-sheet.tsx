@@ -176,10 +176,10 @@ function Tile({
       onClick={onClick}
       disabled={disabled}
       aria-label={name}
-      className="flex min-h-[4.25rem] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl bg-surface-deep px-1 py-2 text-xs text-text hover:bg-accent/10 disabled:opacity-40 disabled:hover:bg-surface-deep"
+      className="flex min-h-[4.25rem] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl bg-surface-deep px-0.5 py-2 text-xs text-text hover:bg-accent/10 disabled:opacity-40 disabled:hover:bg-surface-deep"
     >
       <Icon className="h-5 w-5 text-accent" aria-hidden="true" />
-      <span className="max-w-full truncate">{label}</span>
+      <span className="line-clamp-2 max-w-full text-center leading-tight">{label}</span>
     </button>
   );
 }

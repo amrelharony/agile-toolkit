@@ -481,7 +481,11 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
             onClick={onClose}
             aria-label="Close navigation"
             data-no-sound="true"
-            className="md:hidden ml-auto w-11 h-11 md:w-9 md:h-9 rounded-lg flex items-center justify-center text-sub hover:text-text hover:bg-accent/5"
+            // From md too while it's open as a drawer (a phone's board on its side).
+            className={cn(
+              "ml-auto w-11 h-11 rounded-lg flex items-center justify-center text-sub hover:text-text hover:bg-accent/5",
+              !mobileOpen && "md:hidden"
+            )}
           >
             <ChevronLeft className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -743,17 +747,18 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
           )}
         </nav>
 
-        {/* Collapse toggle — desktop only */}
+        {/* Collapse toggle — desktop only, and not on the drawer */}
         <button
           type="button"
           onClick={() => setCollapsed(!collapsed)}
           data-no-sound="true"
-          className="
-            hidden md:flex items-center justify-center
-            w-full py-3 pointer-coarse:min-h-11 border-t border-border
-            text-sub hover:text-accent
-            transition-all duration-default ease-spring
-          "
+          className={cn(
+            "hidden items-center justify-center",
+            "w-full py-3 pointer-coarse:min-h-11 border-t border-border",
+            "text-sub hover:text-accent",
+            "transition-all duration-default ease-spring",
+            !mobileOpen && "md:flex"
+          )}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
           <ChevronLeft
