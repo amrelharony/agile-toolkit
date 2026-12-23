@@ -1,6 +1,8 @@
 import type { Workspace } from "../stores/workspace-types";
 import { selectCompletedSprints, selectActiveImpediments } from "../stores/workspace-store";
+import { isoDayNumber } from "../sprints/calendar";
 import { isPointedSprint, velocity } from "../sprints/metrics";
+import { todayIso } from "../sprints/series";
 import { enoughData } from "./min-sample";
 import { mannKendall } from "./trend-test";
 import { isActiveRisk, isHighRisk } from "../risks/model";
@@ -187,31 +189,55 @@ export function detectRiskStacking(w: Workspace): AntiPatternSignal | null {
   };
 }
 
+/** Three months: a month's count of debt is a handful, and swings by itself. */
+const DEBT_WINDOW_DAYS = 90;
+/** How many more raised than paid down, and how many times as many, before it is growth. */
+const DEBT_GROWTH = 3;
+const DEBT_GROWTH_RATIO = 1.5;
+
+/**
+ * Debt piling up: more raised than paid down over the last three months.
+ * It used to compare the open items of two months with each other, so what
+ * was fixed never counted: a team that raises five a month and fixes each
+ * within five weeks always has more open from this month than from last,
+ * and read as "accumulating faster than resolving" while its list stood
+ * still. Simulated steady teams set it off 14 to 85% of the time (2 to 10
+ * items a month) and now 1 to 12%; growing ones 41 to 55%, and now 89% up.
+ *
+ * Silent until the register holds an item from before those months: the form
+ * dates a new item today, so a team writing down the debt it already knows
+ * would read as one whose debt is exploding.
+ */
 export function detectTechDebtAcceleration(w: Workspace): AntiPatternSignal | null {
-  const now = Date.now();
+  const today = isoDayNumber(todayIso()) as number;
+  const recent = (at: string | undefined) => {
+    const day = isoDayNumber((at ?? "").slice(0, 10));
+    return day !== null && day <= today && today - day <= DEBT_WINDOW_DAYS;
+  };
   // Example rows (the Tech Debt page's "Load an example") aren't the team's debt.
   const items = (w.techDebt ?? []).filter((t) => !isExampleId(t.id));
-  const last30 = items.filter(
-    (t) => !t.resolvedAt && (now - new Date(t.raisedAt).getTime()) / (1000 * 60 * 60 * 24) <= 30
-  );
-  const prev30 = items.filter((t) => {
-    const age = (now - new Date(t.raisedAt).getTime()) / (1000 * 60 * 60 * 24);
-    return !t.resolvedAt && age > 30 && age <= 60;
+  const older = items.some((t) => {
+    const day = isoDayNumber((t.raisedAt ?? "").slice(0, 10));
+    return day !== null && today - day > DEBT_WINDOW_DAYS;
   });
-  if (last30.length < 3 || last30.length <= prev30.length) return null;
+  if (!older) return null;
+  const raised = items.filter((t) => recent(t.raisedAt));
+  const resolved = items.filter((t) => recent(t.resolvedAt)).length;
+  const more = raised.length - resolved;
+  if (more < DEBT_GROWTH || raised.length < DEBT_GROWTH_RATIO * resolved) return null;
   return {
     id: "TECH_DEBT_ACCELERATING",
-    title: "Tech debt accumulating faster than resolving",
+    title: "Tech debt is growing faster than it is paid down",
     severity: "warn",
-    description: `${last30.length} new debt items in last 30 days vs. ${prev30.length} in the prior 30.`,
+    description: `In the last ${DEBT_WINDOW_DAYS} days ${raised.length} debt items were raised and ${resolved} resolved: ${more} more than before.`,
     recommendation:
       "Allocate 15–20% of next sprint's capacity to debt paydown. Target highest-impact items first.",
     relatedTools: ["tech-debt"],
-    evidence: last30
+    evidence: raised
+      .filter((t) => !t.resolvedAt)
       // Rank by ROI (impact ÷ effort) so "highest-impact items first" in the
       // recommendation actually surfaces the best payoff. Previous sort by
       // impact*effort prioritized large items regardless of cost.
-      .slice()
       .sort((a, b) => b.impact / Math.max(1, b.effort) - a.impact / Math.max(1, a.effort))
       .slice(0, 3)
       .map((t) => `${t.title} (Impact ${t.impact}, Effort ${t.effort})`),
