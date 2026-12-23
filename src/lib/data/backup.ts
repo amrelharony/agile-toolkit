@@ -10,6 +10,7 @@
  */
 
 import { LAST_BACKUP_KEY, LAST_RESTORE_KEY } from "@/lib/data/backup-meta";
+import { flushPacedWrites } from "@/lib/stores/paced-storage";
 import { unsavedStorageValues } from "@/lib/stores/storage-health";
 import { forgetLocalDataInMemory, LEGACY_APP_KEYS } from "@/lib/utils/clear-local-data";
 
@@ -173,9 +174,11 @@ function withoutDeviceMarks(key: string, value: string): string {
  * browser's: its localStorage, with what failed to save on top
  * (storage-health), since that is newer and lives only in memory. If the
  * storage can't be read, the file holds what was read before that plus
- * those values, and is marked partial.
+ * those values, and is marked partial. A save still waiting its turn
+ * (paced-storage) goes first, so the file holds it, saved or not.
  */
 export function collectBackup(storage?: Storage, now = new Date()): BackupFileV1 {
+  flushPacedWrites();
   const keys: Record<string, string> = {};
   let partial = false;
   try {

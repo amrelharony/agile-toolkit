@@ -5,6 +5,7 @@ import { create } from "zustand";
 import { useIsOwner, useOwnerState, OWNER_SEEN_KEY } from "@/lib/auth/use-is-owner";
 import { useHistoryStore } from "@/lib/history/history-store";
 import { resetKudosBackfillLatch } from "@/lib/kudos/backfill";
+import { flushPacedWrites } from "@/lib/stores/paced-storage";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import { emptyWorkspace } from "@/lib/stores/workspace-types";
 import { clearLocalWorkspaceData } from "@/lib/utils/clear-local-data";
@@ -175,6 +176,7 @@ function persistedState(key: string): Record<string, unknown> | null | undefined
  */
 function hasPersistedVisitorData(): boolean {
   const history = persistedState(HISTORY_STORE_KEY);
+  flushPacedWrites();
   const workspace = persistedState(WORKSPACE_STORE_KEY);
   if (history === undefined || workspace === undefined) return true;
   const events = history?.events;

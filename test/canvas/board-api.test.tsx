@@ -146,6 +146,14 @@ describe("the board's edit API", () => {
         "setFrameStickyColor",
         "toggleFrameAlone",
         "deleteWithContents",
+        // Earlier versions: Go back to this.
+        "putBack",
+        // The board as a list, and sorting notes into groups.
+        "addTo",
+        "moveTo",
+        "moveToNewFrame",
+        "groupBy",
+        "sorts",
       ].sort()
     );
     unmount();

@@ -18,6 +18,21 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: THEME_COLORS.light,
     theme_color: THEME_COLORS.light,
     categories: ["productivity", "business"],
+    // Installed, the toolkit is in the phone's share menu: a photo, a link
+    // or some words from another app go to the open Canvas board, once a tap
+    // there says so. The service worker takes the post (public/sw.js).
+    share_target: {
+      action: "/canvas?shared=1",
+      method: "POST",
+      enctype: "multipart/form-data",
+      params: {
+        title: "title",
+        text: "text",
+        url: "url",
+        files: [{ name: "photos", accept: ["image/*"] }],
+      },
+      // Next's type has `params` as a list; the spec, and Chrome, an object.
+    } as unknown as MetadataRoute.Manifest["share_target"],
     icons: [
       { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

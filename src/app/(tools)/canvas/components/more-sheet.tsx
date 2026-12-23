@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import {
   ArrowLeftToLine,
   ArrowRightToLine,
@@ -55,6 +55,7 @@ import {
 import { isHoldingFrame } from "../lib/frame-membership";
 import { mindMapActionChangesTree } from "../hooks/use-mind-map-structural";
 import { ALIGN_CHOICES, DISTRIBUTE_CHOICES } from "../lib/align-ops";
+import { SORT_CHOICES } from "../lib/sort-choices";
 import { isSendable } from "../lib/canvas-handoffs";
 import { newRoundPatch } from "../lib/vote-stats";
 import { useNewRoundTooSoon } from "../hooks/use-new-round-guard";
@@ -275,7 +276,8 @@ function SwitchRow({
  * A compact board's More sheet, opened from the selection bar's More, a
  * long-press on an object, or a mouse's right-click on one: everything
  * else that can be done to the selection, in groups. Arrange, Clipboard
- * and Group always; Align (with Tidy up) with two objects or more,
+ * and Group always; Align (with Tidy up) with two objects or more, Sort
+ * into groups for notes with a colour, a writer, a tag or votes to go by,
  * Distribute with three; a frame's bookmark, Move frame alone (a finger's
  * Alt-drag, once), Tidy contents, Select contents, Delete with contents and
  * the colour its new stickies take, a card's details, a
@@ -383,6 +385,10 @@ export function MoreSheet({
   // Paste style waits for a style copied first (Copy style).
   const styleCopied = useCanvasStore((s) => s.styleClip !== null);
   const facts = objectMenuFacts(selection, false);
+  const sorts = useMemo(
+    () => (open && selection.length > 0 ? (edit?.sorts() ?? []) : []),
+    [open, selection, edit]
+  );
   const hasLink = facts.hasLink;
   const voteable = facts.dotVote === true;
 
@@ -509,6 +515,18 @@ export function MoreSheet({
               ))}
               {/* A grid in reading order, a group as one: the Align menu's. */}
               <Tile label="Tidy up" icon={Grid2x2Check} onClick={run(edit.tidyUp)} />
+            </Section>
+          )}
+          {sorts.length > 0 && (
+            <Section title="Sort into groups">
+              {SORT_CHOICES.filter((c) => sorts.includes(c.by)).map((c) => (
+                <Tile
+                  key={c.by}
+                  label={c.label}
+                  icon={c.icon}
+                  onClick={run(() => edit.groupBy(c.by))}
+                />
+              ))}
             </Section>
           )}
           {selection.length >= 3 && (

@@ -64,10 +64,12 @@ afterEach(async () => {
 describe("auth browser client (supabase-browser.ts)", () => {
   // A PKCE code in the query string plus a code verifier in this browser:
   // exactly what a page would see if someone pointed the OAuth redirect at
-  // a public page instead of /auth/callback.
+  // a public page instead of /auth/callback. The verifier is JSON, as auth-js
+  // writes it: from 2.111 it takes anything else for no verifier at all.
   beforeEach(() => {
     setUrl("/?code=stolen-or-misrouted-code");
-    document.cookie = `${STORAGE_KEY}-code-verifier=verifier-value; path=/`;
+    const verifier = encodeURIComponent(JSON.stringify("verifier-value"));
+    document.cookie = `${STORAGE_KEY}-code-verifier=${verifier}; path=/`;
   });
 
   it("control: @supabase/ssr ignores detectSessionInUrl:false and exchanges the code", async () => {

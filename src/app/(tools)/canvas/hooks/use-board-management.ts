@@ -2,9 +2,10 @@
 
 import { useCallback, useMemo } from "react";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
-import type { Whiteboard } from "@/lib/stores/workspace-types";
+import type { Whiteboard, WhiteboardObject } from "@/lib/stores/workspace-types";
 import { emitSignal } from "@/lib/signals/signal-bus";
 import { toast } from "@/lib/utils/toast";
+import { forgetBoard } from "@/lib/whiteboard/board-versions";
 import { wbId } from "@/lib/whiteboard/clipboard";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
 import { CANVAS_ACTIONS } from "@/lib/history/event-actions";
@@ -23,6 +24,8 @@ export interface BoardManagement {
   createBoard: () => void;
   /** Makes a copy of the open board, with everything on it, and opens it. */
   duplicateBoard: () => void;
+  /** Makes a board called `name` of `objects` (an earlier version of the open one) and opens it. */
+  openAsBoard: (objects: readonly WhiteboardObject[], name: string) => void;
   /** Renames the open board (blank names become "Untitled board"). */
   renameBoard: (name: string) => void;
   /**
@@ -68,43 +71,48 @@ export function useBoardManagement(): BoardManagement {
     });
   }, [boards.length, upsertBoard, setActiveBoard, log]);
 
+  /** A copy of the open board as `objects` has it, called `name`, and opened. */
+  const openCopy = useCallback(
+    (objects: readonly WhiteboardObject[], name: string) => {
+      if (!board) return;
+      const now = new Date().toISOString();
+      const id = wbId("wb_board");
+      const copy = copyOfBoard(board, objects, { id, name, now, author: canvasAuthorInPublic() });
+      upsertBoard(copy.board);
+      upsertObjects(copy.objects);
+      setActiveBoard(id);
+      const hadComments = (useWorkspaceStore.getState().whiteboardCommentThreads ?? []).some(
+        (t) => t.boardId === board.id
+      );
+      toast.success(`You’re on ${copy.board.name}`, {
+        description: hadComments ? "The comments stay on the original." : undefined,
+      });
+      log(CANVAS_ACTIONS.BOARD_CREATED, {
+        boardId: id,
+        totalBoards: boards.length + 1,
+        copyOf: board.id,
+      });
+      emitSignal({
+        kind: "whiteboard.boardCreated",
+        at: now,
+        toolId: "canvas",
+        payload: { boardId: id },
+      });
+    },
+    [board, boards.length, upsertBoard, upsertObjects, setActiveBoard, log]
+  );
+
   const duplicateBoard = useCallback(() => {
     if (!board) return;
-    const now = new Date().toISOString();
-    const id = wbId("wb_board");
-    const live = useWorkspaceStore.getState();
-    const copy = copyOfBoard(
-      board,
-      (live.whiteboardObjects ?? []).filter((o) => o.boardId === board.id),
-      {
-        id,
-        name: copyName(
-          board.name,
-          boards.map((b) => b.name)
-        ),
-        now,
-        author: canvasAuthorInPublic(),
-      }
+    const all = useWorkspaceStore.getState().whiteboardObjects ?? [];
+    openCopy(
+      all.filter((o) => o.boardId === board.id),
+      copyName(
+        board.name,
+        boards.map((b) => b.name)
+      )
     );
-    upsertBoard(copy.board);
-    upsertObjects(copy.objects);
-    setActiveBoard(id);
-    const hadComments = (live.whiteboardCommentThreads ?? []).some((t) => t.boardId === board.id);
-    toast.success(`You’re on ${copy.board.name}`, {
-      description: hadComments ? "The comments stay on the original." : undefined,
-    });
-    log(CANVAS_ACTIONS.BOARD_CREATED, {
-      boardId: id,
-      totalBoards: boards.length + 1,
-      copyOf: board.id,
-    });
-    emitSignal({
-      kind: "whiteboard.boardCreated",
-      at: now,
-      toolId: "canvas",
-      payload: { boardId: id },
-    });
-  }, [board, boards, upsertBoard, upsertObjects, setActiveBoard, log]);
+  }, [board, boards, openCopy]);
 
   const renameBoard = useCallback(
     (name: string) => {
@@ -126,6 +134,7 @@ export function useBoardManagement(): BoardManagement {
     if (!board) return;
     const deletedId = board.id;
     removeBoard(deletedId);
+    void forgetBoard(deletedId);
     // R5: read the LIVE boards list after removal so we don't pick the
     // board we just deleted (the closure-captured `boards` still
     // contains it). Use getState() to avoid the stale closure.
@@ -147,6 +156,7 @@ export function useBoardManagement(): BoardManagement {
     switchBoard: setActiveBoard,
     createBoard,
     duplicateBoard,
+    openAsBoard: openCopy,
     renameBoard,
     deleteBoard,
   };

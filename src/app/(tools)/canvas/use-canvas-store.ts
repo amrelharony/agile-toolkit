@@ -18,6 +18,7 @@ import type { Camera, Rect, Vec2 } from "@/lib/geometry/bbox";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
 import type { AlignmentGuide } from "@/lib/whiteboard/snap";
 import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
+import { holdsForTypist } from "./lib/board-typing";
 import type { GestureStep } from "./lib/gesture-step";
 import type { StyleClip } from "./lib/style-clip";
 import {
@@ -390,7 +391,10 @@ export const useCanvasStore = create<CanvasUiState>()(
       setDragGuides: (g) => set({ dragGuides: g }),
       setSnapToGrid: (v) => set({ snapToGrid: v }),
       setSnapToObjects: (v) => set({ snapToObjects: v }),
-      setEditingObjectId: (id) => set({ editingObjectId: id }),
+      setEditingObjectId: (id) => {
+        if (id !== null && id !== get().editingObjectId && holdsForTypist(id)) return;
+        set({ editingObjectId: id });
+      },
       setEditPoint: (p) => set({ editPoint: p }),
       setTableCell: (c) =>
         set((state) => {

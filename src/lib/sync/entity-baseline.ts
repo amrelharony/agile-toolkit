@@ -17,6 +17,13 @@
  * row is applied, never per local change: markDirty runs on every frame of
  * a canvas drag.
  *
+ * The copies it describes are saved first. A big workspace is written at a
+ * pause (lib/stores/paced-storage), so its write can still be waiting when
+ * the server answers. Stored ahead of it, on a page the system then kills,
+ * the record described copies this browser never saved, and the next load
+ * took the older ones it did have for edits made here and sent them over the
+ * account's. So a write still waiting goes out before the record does.
+ *
  * An owner's restore stores one too (restore-account.ts), for the copies it
  * put in the account. Until each page reloads, this page and the other tabs
  * of this browser still hold the copies from before it, and any of them can
@@ -40,6 +47,7 @@
  * and backups leave them out (lib/data/backup.ts).
  */
 
+import { flushPacedWrites } from "@/lib/stores/paced-storage";
 import { resetOnLocalDataReplaced } from "@/lib/utils/clear-local-data";
 
 export const ENTITY_BASELINE_KEY_PREFIX = "agile-toolkit:sync:entity-baseline:";
@@ -283,7 +291,9 @@ function storeBaseline(
     const raw = window.localStorage.getItem(key);
     const merged = merge(raw);
     if (merged.size === 0) {
-      if (raw !== null) window.localStorage.removeItem(key);
+      if (raw === null) return;
+      flushPacedWrites();
+      window.localStorage.removeItem(key);
       return;
     }
     const out: StoredBaseline = { v: 1, user: userId, rows: {} };
@@ -293,6 +303,8 @@ function storeBaseline(
     const next = JSON.stringify(out);
     // Most pulls change nothing: skip the write.
     if (raw === next) return;
+    // The copies first, then what the account acknowledged of them.
+    flushPacedWrites();
     window.localStorage.setItem(key, next);
   } catch {
     // Full or blocked storage. An outdated record is worse than none (none

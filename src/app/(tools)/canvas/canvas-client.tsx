@@ -49,6 +49,7 @@ import { VoiceStatus } from "./components/voice-input-button";
 import { BoardTopBar } from "./components/board-top-bar";
 import { BoardsSheet } from "./components/boards-sheet";
 import { PeopleSheet } from "./components/people-sheet";
+import { SharedInSheet } from "./components/shared-in-sheet";
 import { BoardMenuSheet } from "./components/board-menu-sheet";
 import { BOARD_SIZE_CONTAINER, BoardBottomRow } from "./components/thumb-dock";
 import { BottomRowBar } from "./components/selection-action-bar";
@@ -62,6 +63,9 @@ import { useBoardActions } from "./hooks/use-board-actions";
 import { useAiPanel } from "./hooks/use-ai-panel";
 import { BoardPortalHost, TOUCH_INPUT_FONT_FLOOR } from "./components/board-portal-host";
 import { useBoardExport, type ExportBoard } from "./hooks/use-board-export";
+import { useBoardVersions } from "./hooks/use-board-versions";
+import { useSettled } from "./hooks/use-settled";
+import { useStillObjects } from "./hooks/use-still-objects";
 import { useVoiceInput } from "./hooks/use-voice-input";
 import { BOARD_FILL_H, BOARD_VH, useBoardFillScreen } from "./hooks/use-board-fill-screen";
 import { liveContainerOf } from "./lib/live-board-ids";
@@ -123,6 +127,8 @@ type CanvasMode = "editor" | "commenter" | "viewer";
 
 // Its sortable list comes with it, when it opens.
 const FramesPanel = dynamic(() => import("./components/frames-panel"), { ssr: false });
+const BoardListSheet = dynamic(() => import("./components/board-list-sheet"), { ssr: false });
+const VersionsSheet = dynamic(() => import("./components/versions-sheet"), { ssr: false });
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -560,7 +566,7 @@ export function CanvasClient() {
   // triggered by unrelated tools updating the store — and Zustand's default
   // Object.is would treat that as a state change, re-rendering the canvas
   // on every team-member add, story update, etc.
-  const allObjects = useWorkspaceStore((s) => s.whiteboardObjects);
+  const allObjects = useStillObjects();
   const allComments = useWorkspaceStore((s) => s.whiteboardCommentThreads);
   const objects = useMemo(
     () => (allObjects ?? []).filter((o) => o.boardId === activeBoardId),
@@ -570,6 +576,14 @@ export function CanvasClient() {
     () => (allComments ?? []).filter((c) => c.boardId === activeBoardId),
     [allComments, activeBoardId]
   );
+  // Its earlier versions, kept as it's worked on.
+  const boardIds = useMemo(() => boards.map((b) => b.id), [boards]);
+  useBoardVersions({
+    boardId: activeBoardId,
+    boardIds,
+    objects,
+    enabled: hydrated && !readOnly,
+  });
   // Sprint boards and story maps on this board follow the workspace.
   useLiveBoards({ boardId: activeBoardId, objects, readOnly });
 
@@ -594,9 +608,11 @@ export function CanvasClient() {
   // tag-mismatch). Cross-tool rules need the workspace state — pass
   // through the same snapshot the AI prompts use so both surfaces stay
   // in sync.
+  // Everything below reads the whole board, so it waits for a drag to end.
+  const settled = useSettled(objects, activeBoardId ?? "");
   const insights = useMemo(
-    () => [...boardInsights(objects), ...boardInsightsCross(objects, workspace)],
-    [objects, workspace]
+    () => [...boardInsights(settled), ...boardInsightsCross(settled, workspace)],
+    [settled, workspace]
   );
   // Use content-aware (TF-IDF bag-of-words) clustering by default —
   // semantic clusters tend to be more useful than positional clusters
@@ -610,8 +626,8 @@ export function CanvasClient() {
   // gated clusters for the overlay; this copy feeds the AI prompt
   // generator and is only meaningful while the user is looking at it.
   const clusters = useMemo(
-    () => (showAIPanel ? clusterObjects(objects, { mode: "content" }) : []),
-    [showAIPanel, objects]
+    () => (showAIPanel ? clusterObjects(settled, { mode: "content" }) : []),
+    [showAIPanel, settled]
   );
 
   const promptConfig = useMemo(
@@ -619,12 +635,12 @@ export function CanvasClient() {
       toolName: "Canvas",
       prompts: activeBoard
         ? generateCanvasPrompts(
-            { board: activeBoard, objects, comments, insights, clusters },
+            { board: activeBoard, objects: settled, comments, insights, clusters },
             workspace
           )
         : [],
     }),
-    [activeBoard, objects, comments, insights, clusters, workspace]
+    [activeBoard, settled, comments, insights, clusters, workspace]
   );
 
   const onFit = useFitToContent(objects, viewportSize);
@@ -919,6 +935,23 @@ export function CanvasClient() {
               objects={objects}
               onExport={exportBoard}
               onClose={() => closeSheet("frames")}
+            />
+          )}
+          <SharedInSheet ready={hydrated && activeBoardId !== null && !readOnly} />
+          {sheet === "list" && activeBoardId && (
+            <BoardListSheet
+              key={activeBoardId}
+              objects={objects}
+              threads={comments}
+              onClose={() => closeSheet("list")}
+            />
+          )}
+          {sheet === "versions" && activeBoardId && !readOnly && (
+            <VersionsSheet
+              key={activeBoardId}
+              boardId={activeBoardId}
+              objects={objects}
+              onClose={() => closeSheet("versions")}
             />
           )}
           {sheet === "commentList" && activeBoardId && (

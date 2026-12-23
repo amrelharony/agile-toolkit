@@ -9,7 +9,8 @@ import {
 } from "@/lib/sprints/story-status";
 import { cleanStoryFields } from "@/lib/stories/fields";
 import { stampBoardBlocks, stampStoryBlocks } from "@/lib/flow/block-stamps";
-import { persist, createJSONStorage } from "zustand/middleware";
+import { persist } from "zustand/middleware";
+import { pacedJSONStorage } from "./paced-storage";
 import { reportStorageWriteFailure, reportStorageWriteSuccess } from "./storage-health";
 import type {
   Workspace,
@@ -674,13 +675,14 @@ function withoutStories(
 const WORKSPACE_VERSION = 1;
 
 /**
- * createJSONStorage for the workspace, made safe for a copy saved by a newer
- * build (audit V3 DATA-09, lib/stores/newer-copy): that copy is kept aside as
- * it was saved, and the shell offers it as a download. Saving goes on, so
- * the copy in use and the sync baseline stay in step.
+ * The workspace's JSON storage: a big one is saved at a pause rather than at
+ * every change (lib/stores/paced-storage), and a copy saved by a newer build
+ * is safe in it (audit V3 DATA-09, lib/stores/newer-copy): that copy is kept
+ * aside as it was saved, and the shell offers it as a download. Saving goes
+ * on, so the copy in use and the sync baseline stay in step.
  */
-function workspaceJSONStorage(getStorage: Parameters<typeof createJSONStorage>[0]) {
-  return keepNewerCopy(createJSONStorage<Workspace & WorkspaceActions>(getStorage), {
+function workspaceJSONStorage(getStorage: Parameters<typeof pacedJSONStorage>[0]) {
+  return keepNewerCopy(pacedJSONStorage<Workspace & WorkspaceActions>(getStorage), {
     key: "agile-toolkit:workspace", // the persist `name` below
     version: WORKSPACE_VERSION,
   });

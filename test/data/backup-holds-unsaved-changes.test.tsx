@@ -28,6 +28,7 @@ import { downloadBackup } from "@/lib/data/download-backup";
 import { useHistoryStore } from "@/lib/history/history-store";
 import type { HistoryEvent } from "@/lib/history/types";
 import { useKudosSettingsStore } from "@/lib/stores/kudos-settings-store";
+import { flushPacedWrites } from "@/lib/stores/paced-storage";
 import { safeJSONStorage } from "@/lib/stores/safe-storage";
 import {
   reportStorageWriteSuccess,
@@ -273,6 +274,8 @@ describe("the backup after the storage fills up for real", () => {
     s().upsertStory(story("big-2", "B", 2_200_000));
     s().setTeamName("Latest");
     s().upsertStory({ id: "s-small", title: "Small story", status: "todo" } as Story);
+    // A workspace this big is saved at a pause (paced-storage): let it pass.
+    flushPacedWrites();
     expect(useStorageHealth.getState().writeFailed).toBe(true);
     expect(storedWs().teamName).toBe("Saved");
 

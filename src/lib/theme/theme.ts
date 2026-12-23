@@ -46,6 +46,18 @@ function readPreference(): ThemePreference {
   return local === "dark" || local === "light" ? local : DEFAULT_PREFERENCE;
 }
 
+let read: ThemePreference | null = null;
+/** readPreference, once for everything drawn in one go: each note on a board asks. */
+function snapshotPreference(): ThemePreference {
+  if (read === null) {
+    read = readPreference();
+    queueMicrotask(() => {
+      read = null;
+    });
+  }
+  return read;
+}
+
 function systemTheme(): AppliedTheme {
   try {
     return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -91,6 +103,7 @@ export function setThemePreference(pref: ThemePreference, share = true): void {
   } catch {
     /* preference stays for this page only */
   }
+  read = null;
   if (share && pref !== "hc") window.AmrNetwork?.remember(pref === "system" ? "auto" : pref);
   applyTheme(resolveTheme(pref, systemTheme()));
   listeners.forEach((l) => l());
@@ -127,14 +140,14 @@ function subscribe(listener: () => void) {
 
 /** The visitor's preference (the default on the server). */
 export function useThemePreference(): ThemePreference {
-  return useSyncExternalStore(subscribe, readPreference, () => DEFAULT_PREFERENCE);
+  return useSyncExternalStore(subscribe, snapshotPreference, () => DEFAULT_PREFERENCE);
 }
 
 /** The theme in effect (light on the server). */
 export function useAppliedTheme(): AppliedTheme {
   return useSyncExternalStore(
     subscribe,
-    () => resolveTheme(readPreference(), systemTheme()),
+    () => resolveTheme(snapshotPreference(), systemTheme()),
     () => "light"
   );
 }

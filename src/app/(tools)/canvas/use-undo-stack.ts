@@ -229,6 +229,16 @@ function setAvailability(boardId: string, next: UndoAvailability | null) {
   availabilityListeners.forEach((listener) => listener());
 }
 
+/** Told of each new step: what offered to undo the one before it can't any more. */
+const stepListeners = new Set<() => void>();
+
+export function onUndoStep(listener: () => void): () => void {
+  stepListeners.add(listener);
+  return () => {
+    stepListeners.delete(listener);
+  };
+}
+
 function subscribeAvailability(listener: () => void) {
   availabilityListeners.add(listener);
   return () => {
@@ -371,6 +381,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
   const push = useCallback(
     (entry: Pick<UndoEntry, "slice" | "effect" | "clock">): UndoToken => {
       lastUndoId += 1;
+      stepListeners.forEach((listener) => listener());
       // A step is discarded straight after its own push (a gesture
       // cancelled part-way), so once a newer one is recorded the step
       // below lets go of what its push took off. Kept longer, every step
@@ -426,6 +437,7 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
         // gesture discard it. Whoever held the old token can do neither.
         lastUndoId += 1;
         top.id = lastUndoId;
+        stepListeners.forEach((listener) => listener());
         // It holds the board as it is now: a teammate's change before now
         // is in it, so only the ones from here on are kept back.
         top.since = landed.current;
@@ -597,6 +609,14 @@ export function useCanvasUndoStack(activeBoardId: string | null) {
     canUndo,
     canRedo,
   };
+}
+
+/**
+ * Put the board back as an earlier version of it has it, a teammate's
+ * changes since included. The caller takes the undo step first.
+ */
+export function putBoardBack(boardId: string, version: WhiteboardObject[]): void {
+  applyBoardStep(boardId, version, () => [], [], "undo");
 }
 
 /**

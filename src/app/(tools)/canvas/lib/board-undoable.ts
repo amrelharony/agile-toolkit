@@ -2,6 +2,9 @@ import { isCompactBoardViewport } from "@/lib/layout/breakpoints";
 import { undoable } from "@/lib/utils/undoable";
 import { noteFits, sayBoardNote } from "./board-note";
 
+/** The name of the Undo beside note `label`: which note it is. */
+export const undoNoteName = (label: string) => `Undo: ${label}`;
+
 /**
  * Makes a change to the board and offers its Undo: in a toast
  * (lib/utils/undoable), or on a compact board in the board's own note over
@@ -21,6 +24,6 @@ export function boardUndoable({
 }): string | number | undefined {
   if (!isCompactBoardViewport() || !noteFits(label)) return undoable({ label, apply, revert });
   apply();
-  sayBoardNote(label, { label: "Undo", name: `Undo: ${label}`, onClick: revert });
+  sayBoardNote(label, { label: "Undo", name: undoNoteName(label), onClick: revert });
   return undefined;
 }

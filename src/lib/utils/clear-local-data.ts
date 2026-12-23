@@ -2,6 +2,14 @@ import { forgetHistoryLoggedBefore, useHistoryStore } from "@/lib/history/histor
 import { useLlmStore } from "@/lib/stores/llm-store";
 import { resetCloudPersistedRegistry } from "@/lib/sync/use-cloud-persisted";
 import { clearVipHint } from "@/lib/vip/hint";
+import { deleteLocalDatabases } from "./local-databases";
+import { forgetLocalDataInMemory } from "./local-data-resets";
+
+export {
+  forgetLocalDataInMemory,
+  resetOnLocalDataReplaced,
+  type LocalDataReplaced,
+} from "./local-data-resets";
 
 /**
  * "Clear data on this browser".
@@ -67,42 +75,6 @@ const MASCOT_NOTE_KEYS: readonly string[] = [
   "mascot_helped", // sessionStorage: where he has offered a hand (mascot/engine/interactions/intent.ts)
   "mascot_weather", // sessionStorage: the visitor's weather, kept half an hour (lib/agent/mascot/context/weather.ts)
 ];
-
-/**
- * Resets for in-memory state that a lazily loaded module holds and would
- * write straight back over this browser's stored data once that is replaced.
- * The module registers its own, so this file doesn't have to import it into
- * every page's first load. Today that is Amr's mind (lib/agent/mascot/mind.ts),
- * which saves what he remembers a moment after anything happens to him.
- */
-const registeredResets = new Set<(why: LocalDataReplaced) => void>();
-
-/**
- * What replaces this browser's stored data. A clear sweeps every app key,
- * the sync bookkeeping under `agile-toolkit:sync:` included. A restored
- * backup writes the backup's keys and leaves that bookkeeping as it is
- * (lib/data/backup.ts).
- */
-export type LocalDataReplaced = "cleared" | "restored";
-
-/**
- * Have `reset` run whenever this browser's stored data is replaced, told
- * why: on every clear, before the storage is swept, and on a restored backup,
- * before it is written (lib/data/backup.ts) or before another tab reloads to
- * read it.
- */
-export function resetOnLocalDataReplaced(reset: (why: LocalDataReplaced) => void): void {
-  registeredResets.add(reset);
-}
-
-/**
- * Run the registered resets. For whatever replaces the stored data while the
- * page is still open: the reload that follows takes a moment, and a save in
- * that moment would land over the new data.
- */
-export function forgetLocalDataInMemory(why: LocalDataReplaced): void {
-  registeredResets.forEach((reset) => attempt(() => reset(why)));
-}
 
 type ClearedMessage = { type: "cleared"; at?: number };
 
@@ -236,7 +208,10 @@ export function clearLocalWorkspaceData(
   attempt(() => clearVipHint());
 
   if (opts.scope === "tab") removeKeys(() => window.localStorage, RESET_STORE_KEYS);
-  else clearStorage(() => window.localStorage);
+  else {
+    clearStorage(() => window.localStorage);
+    attempt(deleteLocalDatabases);
+  }
   // sessionStorage belongs to this tab alone, so it is always swept.
   clearStorage(() => window.sessionStorage);
 

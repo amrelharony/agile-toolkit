@@ -264,7 +264,7 @@ const OBJECT_KIND_LABEL: Record<WhiteboardObject["type"], string> = {
 };
 
 /** What kind of thing `o` is, in the user's words: a shape by the shape it's drawn as. */
-function kindLabel(o: WhiteboardObject): string {
+export function kindLabel(o: WhiteboardObject): string {
   if (isShapeObject(o)) return shapeKindDef(shapeKindOf(o)).label;
   return OBJECT_KIND_LABEL[o.type] ?? "Object";
 }

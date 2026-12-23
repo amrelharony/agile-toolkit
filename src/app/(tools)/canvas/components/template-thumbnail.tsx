@@ -1,7 +1,8 @@
 "use client";
 
-import { memo, type ReactElement } from "react";
+import { memo, useMemo, type ReactElement } from "react";
 import type { WhiteboardObject } from "@/lib/stores/workspace-types";
+import { objectWords } from "@/lib/whiteboard/object-words";
 import { templateBounds } from "@/lib/whiteboard/templates";
 import { isShapeVariant, shapePath } from "@/lib/whiteboard/shape-kinds";
 import { onPaper, type BoardPaper } from "@/lib/whiteboard/paper-ink";
@@ -252,14 +253,62 @@ function draw(objects: readonly WhiteboardObject[], paper: BoardPaper): Drawn | 
   return drawn;
 }
 
+/** Most objects whose words a detailed picture shows. */
+const MAX_WORDS = 400;
+
+/** What's written on `o`, and a photo's photo, over its box. */
+function drawDetail(o: WhiteboardObject): ReactElement | null {
+  if (o.type === "image") {
+    return o.src ? (
+      <image key={`d-${o.id}`} href={o.src} x={o.x} y={o.y} width={o.w} height={o.h} />
+    ) : null;
+  }
+  if (o.type === "connector" || o.type === "frame" || o.type === "line" || o.type === "arrow") {
+    return null;
+  }
+  const words = objectWords(o);
+  if (!words) return null;
+  const size = Math.max(12, Math.min(28, Math.round(o.w / 10)));
+  return (
+    <foreignObject key={`d-${o.id}`} x={o.x} y={o.y} width={o.w} height={o.h}>
+      <div
+        style={{
+          padding: 8,
+          fontSize: size,
+          lineHeight: 1.25,
+          maxHeight: "100%",
+          overflow: "hidden",
+          overflowWrap: "anywhere",
+          color: o.type === "sticky" ? "#16202a" : "var(--text)",
+        }}
+      >
+        {words.slice(0, 280)}
+      </div>
+    </foreignObject>
+  );
+}
+
 export const TemplateThumbnail = memo(function TemplateThumbnail({
   objects,
   className,
+  detailed = false,
 }: {
   objects: readonly WhiteboardObject[];
   className?: string;
+  /** With the words and the photos on it, for a picture large enough to read. */
+  detailed?: boolean;
 }) {
   const drawn = draw(objects, useBoardPaper());
+  const details = useMemo(
+    () =>
+      detailed
+        ? objects
+            .slice(0, MAX_WORDS)
+            .sort((a, b) => a.z - b.z)
+            .map(drawDetail)
+        : null,
+    [objects, detailed]
+  );
   return (
     <span
       aria-hidden="true"
@@ -277,6 +326,7 @@ export const TemplateThumbnail = memo(function TemplateThumbnail({
           focusable="false"
         >
           {drawn.items}
+          {details}
         </svg>
       )}
     </span>

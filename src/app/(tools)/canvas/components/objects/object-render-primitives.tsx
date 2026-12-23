@@ -23,6 +23,7 @@ import React, {
 } from "react";
 import { Lock, StickyNote } from "lucide-react";
 import { useMediaQuery } from "@/hooks/use-media-query";
+import { useDraftSource } from "../../hooks/use-edit-draft";
 import { TOUCH_EDITOR_MIN_FONT_PX, editorFontFit, returnAddsLine } from "../../lib/touch-text";
 import { cn } from "@/lib/utils";
 import { modKeyName } from "@/lib/whiteboard/keyboard";
@@ -149,6 +150,9 @@ export function InlineEditor({
   // even if a fresh keystroke arrives in the same tick as blur.
   const valueRef = useRef(initialText);
   const endedRef = useRef(false);
+  // Saved as it's typed too (hooks/use-edit-draft).
+  const typedRef = useRef(false);
+  useDraftSource(useCallback(() => (typedRef.current ? valueRef.current : null), []));
   const coarse = useMediaQuery("(pointer: coarse)");
   const fit = editorFontFit(fontSize ?? 14, coarse);
   // Drawn at `scale`, so the box, its padding and its outline are that
@@ -173,8 +177,11 @@ export function InlineEditor({
     if (!ta) return;
     ta.focus();
     // Select all so the next keystroke replaces placeholder content
-    // ("Sticky note" / "Text"). Empty existing content is a no-op.
-    ta.setSelectionRange(0, ta.value.length);
+    // ("Sticky note" / "Text"). Empty existing content is a no-op. Not a
+    // shape's words under a finger: its first letter would wipe them.
+    ta.setSelectionRange(multiline && coarse ? ta.value.length : 0, ta.value.length);
+    // As it opens only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <textarea
@@ -204,9 +211,11 @@ export function InlineEditor({
         const native = e.nativeEvent as InputEvent;
         if (native && native.isComposing) return;
         valueRef.current = e.target.value;
+        typedRef.current = true;
       }}
       onCompositionEnd={(e) => {
         valueRef.current = (e.target as HTMLTextAreaElement).value;
+        typedRef.current = true;
       }}
       onBlur={() => {
         if (!endedRef.current) onCommit(valueRef.current);

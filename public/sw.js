@@ -12,6 +12,9 @@
  *    reached by in-app links): fetched and saved with its files if no copy
  *    of it is, or its copy is a week old (see "Pages this worker never saw"
  *    below).
+ *  - A share from another app (the manifest's share_target posts it to
+ *    /canvas?shared=1): kept in a cache of its own for the board to take
+ *    (lib/whiteboard/shared-in), and never sent to the server.
  *  - Everything else (API, auth, Supabase, AI providers, RSC fetches, the
  *    mascot sheet) is left to the network and the browser's HTTP cache.
  *
@@ -66,6 +69,9 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const KEEP_WEEKS = 4;
 /** A page saved this close to a week's start may load more files in that week. */
 const SLACK_MS = 24 * 60 * 60 * 1000;
+/** What another app shared, until the board takes it (lib/whiteboard/shared-in names it too). */
+const SHARED_CACHE = "canvas-shared";
+const SHARED_MAX_FILES = 20;
 
 /** Routes that must never come from a cache. */
 const NEVER_CACHE = /^\/(api|auth|settings|guest|not-authorized)(\/|$)/;
@@ -493,11 +499,57 @@ async function handleStatic(event, request = event.request) {
   return response;
 }
 
+/**
+ * Keeps a share for the board, then opens the board on it with a GET, so a
+ * reload doesn't post it again. The one before it goes: a share is taken
+ * once or not at all.
+ */
+async function handleShare(request) {
+  const to = new URL("/canvas?shared=1", self.location.origin).href;
+  try {
+    const form = await request.formData();
+    await caches.delete(SHARED_CACHE);
+    const cache = await caches.open(SHARED_CACHE);
+    const files = form
+      .getAll("photos")
+      .filter((f) => typeof f !== "string" && f.size > 0)
+      .slice(0, SHARED_MAX_FILES);
+    for (let i = 0; i < files.length; i++) {
+      await cache.put(
+        `/canvas-shared/${i}`,
+        new Response(files[i], {
+          headers: {
+            "Content-Type": files[i].type || "application/octet-stream",
+            "X-File-Name": encodeURIComponent(files[i].name || `photo-${i + 1}`),
+          },
+        })
+      );
+    }
+    const said = (name) => {
+      const value = form.get(name);
+      return typeof value === "string" ? value : "";
+    };
+    await cache.put(
+      "/canvas-shared/words",
+      new Response(JSON.stringify({ title: said("title"), text: said("text"), url: said("url") }), {
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+  } catch {
+    // Nothing kept: the board says the share didn't arrive.
+  }
+  return Response.redirect(to, 303);
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (request.method === "POST" && url.pathname === "/canvas" && url.searchParams.has("shared")) {
+    event.respondWith(handleShare(request));
+    return;
+  }
+  if (request.method !== "GET") return;
   if (NEVER_CACHE.test(url.pathname)) return;
 
   if (url.pathname.startsWith("/_next/static/")) {

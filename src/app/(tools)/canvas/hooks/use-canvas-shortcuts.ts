@@ -78,6 +78,7 @@ import { askTextHeights } from "../lib/text-height";
 import { asUpdates, restackEntries } from "../lib/kanban-layout";
 import { besideFrames, placedCopies, placedNew } from "../lib/frame-membership";
 import type { FrameActions } from "./use-frame-actions";
+import type { ListEdits } from "./use-list-edits";
 import { focusBoardBar } from "./use-tab-navigation";
 
 type LogFn = ReturnType<typeof useHistoryLogger>["log"];
@@ -181,11 +182,18 @@ export interface BoardEdits {
   /** Cmd+Shift+B: a frame's quick-jump bookmark. */
   toggleFrameBookmark: (frameId: string) => void;
   /**
-   * Picked photos or images, as a drop puts them: at `at` (a board
-   * point), or the middle of the view. The phone's Board menu has no
+   * Picked photos or images: around `at` (a board point), as a drop puts
+   * them, or in view and clear of the notes. The phone's Board menu has no
    * drag and drop to offer.
    */
   importImages?: (files: readonly File[], at?: Vec2) => void;
+  /**
+   * The board as `objects` has it (an earlier version of it), as one undo
+   * step said as `label` with its Undo (versions-sheet).
+   */
+  putBack?: (objects: WhiteboardObject[], label: string) => void;
+  /** The list's adding and moving, and Sort into groups (hooks/use-list-edits). */
+  list?: ListEdits;
   /** Tidy up: the selection as a grid in reading order (use-align-distribute). */
   tidyUp?: () => void;
   stamp?: (emoji: StampEmoji) => void;
@@ -201,7 +209,10 @@ export interface BoardEdits {
  * object actions; the rest are the board's edits (BoardEdits).
  */
 export interface BoardEditApi
-  extends CanvasObjectActions, Omit<BoardEdits, "mindMapStructural" | "frames"> {
+  extends
+    CanvasObjectActions,
+    Omit<BoardEdits, "mindMapStructural" | "frames" | "list">,
+    ListEdits {
   selectAll: () => void;
   tidyContents: () => void;
   selectContents: () => void;
@@ -1149,7 +1160,13 @@ export function useCanvasShortcuts(params: {
       },
       toggleFrameBookmark: (frameId) => editsRef.current?.toggleFrameBookmark(frameId),
       importImages: (files, at) => editsRef.current?.importImages?.(files, at),
+      putBack: (list, label) => editsRef.current?.putBack?.(list, label),
       tidyUp: () => editsRef.current?.tidyUp?.(),
+      addTo: (place, name, text) => editsRef.current?.list?.addTo(place, name, text) ?? [],
+      moveTo: (place, name, ids) => editsRef.current?.list?.moveTo(place, name, ids),
+      moveToNewFrame: (name, ids) => editsRef.current?.list?.moveToNewFrame(name, ids),
+      groupBy: (by) => editsRef.current?.list?.groupBy(by),
+      sorts: () => editsRef.current?.list?.sorts() ?? [],
       stamp: (emoji) => editsRef.current?.stamp?.(emoji),
       crop: () => {
         const { selection: ids } = useCanvasStore.getState();

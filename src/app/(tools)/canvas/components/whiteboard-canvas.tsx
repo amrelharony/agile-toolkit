@@ -26,7 +26,12 @@ import {
 } from "@/lib/whiteboard/mind-map-layout";
 import type { WhiteboardMindMapNode } from "@/lib/stores/workspace-types";
 import type { MindMapTreeNode } from "./ai-mind-map-section";
-import { useCanvasUndoStack, type CanvasUndoEffect, type UndoOutcome } from "../use-undo-stack";
+import {
+  putBoardBack,
+  useCanvasUndoStack,
+  type CanvasUndoEffect,
+  type UndoOutcome,
+} from "../use-undo-stack";
 import { selectToolStyles, useCanvasStore, type ResizeHandle } from "../use-canvas-store";
 import { canvasAuthor, useCanvasAuthorSource } from "../lib/canvas-author";
 import { useBoardPaperAttr } from "../hooks/use-board-paper";
@@ -64,6 +69,8 @@ import { DragGuidesLayer } from "./drag-guides-layer";
 import { CanvasModals } from "./canvas-modals";
 import { useRemoteFocusReceiver } from "../hooks/use-remote-focus-receiver";
 import { useViewportSize } from "../hooks/use-viewport-size";
+import { useEditDraft } from "../hooks/use-edit-draft";
+import { publishTypists } from "../lib/board-typing";
 import { useFollowMode } from "../hooks/use-follow-mode";
 import { usePublishBoardPresence } from "../hooks/use-board-presence";
 import { announceOnBoard, useBoardAnnouncer } from "../hooks/use-board-announcer";
@@ -86,6 +93,7 @@ import {
 import { useCanvasShortcuts, usePublishBoardViewApi } from "../hooks/use-canvas-shortcuts";
 import { useAlignDistribute } from "../hooks/use-align-distribute";
 import { useFrameActions } from "../hooks/use-frame-actions";
+import { useListEdits } from "../hooks/use-list-edits";
 import { useCanvasImports } from "../hooks/use-canvas-imports";
 import { usePastePoint } from "../hooks/use-paste-point";
 import { useAddObjectAt } from "../hooks/use-add-object-at";
@@ -788,6 +796,7 @@ export function WhiteboardCanvas({
     if (roomUserId !== self.id) publish({ roomId: roomUserId });
   }, [publish, roomUserId, self.id]);
   usePublishBoardPeople(members, { ...self, roomId: roomUserId });
+  useEffect(() => publishTypists(members, self.id), [members, self.id]);
   undoFeedbackRef.current = useUndoFeedback({
     boardId,
     viewportRef,
@@ -2141,10 +2150,24 @@ export function WhiteboardCanvas({
   // Where pasted text lands when the paste names no point: the pointer
   // over the board, or the middle of the view.
   const pastePoint = usePastePoint(viewportRef, getSafeRect);
+  // The list's adding and moving, and Sort into groups.
+  const listEdits = useListEdits({
+    boardId,
+    topZRef,
+    middle: () => pastePoint(true) ?? { x: 0, y: 0 },
+    upsertMany,
+    pushSnapshot,
+    setSelection,
+    fitRect: boardView.fitRect,
+    authorsShown,
+    log,
+    logActivity,
+    onUndoable: offerUndo,
+    readOnly,
+  });
 
   const { importImagesAt, importPdfAt } = useCanvasImports({
     boardId,
-    objects,
     upsertMany,
     setSelection,
     pushSnapshot,
@@ -2153,8 +2176,7 @@ export function WhiteboardCanvas({
     readOnly,
     editingObjectId,
     chatComposerScreen,
-    clientToWorld,
-    viewportRectRef,
+    getSafeRect,
   });
 
   const canStartThread = !readOnly || canComment;
@@ -2192,6 +2214,8 @@ export function WhiteboardCanvas({
     onObjectDoubleClick,
     onEditObject,
     onCommitObjectEdit,
+    onSaveDraft,
+    onDropDraft,
     onPatchStyles,
     onObjectMutate,
     onObjectUse,
@@ -2394,14 +2418,21 @@ export function WhiteboardCanvas({
   const commitObjectEdit = useCallback(
     (id: string, text: string) => {
       if (fresh.dropsCommit(id, text)) {
+        onDropDraft(id);
         if (useCanvasStore.getState().editingObjectId === id) setEditingObjectId(null);
         fresh.settle(id);
         return;
       }
       onCommitObjectEdit(id, text);
     },
-    [fresh, onCommitObjectEdit, setEditingObjectId]
+    [fresh, onCommitObjectEdit, onDropDraft, setEditingObjectId]
   );
+  // Saved as it's typed too, and teammates see who is typing where.
+  useEditDraft({
+    editingObjectId,
+    onSaveDraft,
+    onTyping: (id) => publish({ editing: id ?? undefined }),
+  });
   // A chain of stickies (hooks/use-sticky-chain): from a sticky's editor
   // (Tab, Shift+Tab, Mod+Enter, the edit bar's Next) and its + buttons.
   const chainSticky = useStickyChain({
@@ -2689,16 +2720,19 @@ export function WhiteboardCanvas({
       editObject: onEditObject,
       mindMapStructural: onMindMapStructural,
       toggleFrameBookmark: onToggleFrameBookmark,
-      importImages: (files, at) => {
-        const rect = viewportRectRef.current;
-        const world =
-          at ??
-          (rect ? clientToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2) : null);
-        if (world) void importImagesAt(Array.from(files), world);
+      importImages: (files, at) => void importImagesAt(files, at),
+      putBack: (list, label) => {
+        setEditingObjectId(null);
+        setSelection([]);
+        const token = pushSnapshot();
+        putBoardBack(boardId, list);
+        logActivity("version-restored", "An earlier version was put back");
+        offerUndo(label, token);
       },
       tidyUp: onTidyUp,
       stamp: stampSelection,
       frames: frameActions,
+      list: listEdits,
     },
     pastePoint,
     fitRect: boardView.fitRect,
