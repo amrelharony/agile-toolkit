@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect } from "react";
-import type { Rect, Vec2 } from "@/lib/geometry/bbox";
+import { rectUnion, type Rect, type Vec2 } from "@/lib/geometry/bbox";
+import { panRectIntoView } from "@/lib/whiteboard/canvas-transform";
 import { useWorkspaceStore } from "@/lib/stores/workspace-store";
 import {
   extractImageFiles,
@@ -156,6 +157,11 @@ export function useCanvasImports(params: {
         `${updates.length} image${updates.length === 1 ? "" : "s"} imported`
       );
       setSelection(updates.map((u) => u.id));
+      // Under a view full of notes they'd be out of sight.
+      const { camera, setCamera } = useCanvasStore.getState();
+      const all = places.reduce((a, b) => rectUnion(a, b));
+      const seen = panRectIntoView(camera, all, getSafeRect());
+      if (seen !== camera) setCamera(seen);
     },
     [boardId, upsertMany, log, pushSnapshot, setSelection, logActivity, readOnly, getSafeRect]
   );

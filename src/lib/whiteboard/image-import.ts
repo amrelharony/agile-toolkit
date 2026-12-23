@@ -237,7 +237,8 @@ function clearPlace(box: Size, view: Rect, others: readonly Rect[]): Vec2 | null
  * Where pictures added together go: in rows, all of them in `view` (the
  * part of the board nothing covers). Around `at` when they were dropped
  * there, else clear of what is on the board (`others`), smaller if that
- * takes it, or in the middle over it when there's no room at all.
+ * takes it, or under what fills the view when there's no room in it: the
+ * caller brings them into view.
  */
 export function layOutImages(
   sizes: readonly Size[],
@@ -262,15 +263,21 @@ export function layOutImages(
   const put = (rows: ReturnType<typeof inRows>, from: Vec2) =>
     rows.places.map((p) => ({ ...p, x: Math.round(from.x + p.x), y: Math.round(from.y + p.y) }));
   const rows = inRows(sizes, columns, scale);
-  const middle = at ?? { x: view.x + view.w / 2, y: view.y + view.h / 2 };
-  if (!at) {
-    for (const less of [1, 0.75, 0.55]) {
-      const smaller = less === 1 ? rows : inRows(sizes, columns, scale * less);
-      const from = clearPlace(smaller, view, others);
-      if (from) return put(smaller, from);
-    }
+  if (at) return put(rows, { x: at.x - rows.w / 2, y: at.y - rows.h / 2 });
+  for (const less of [1, 0.75, 0.55]) {
+    const smaller = less === 1 ? rows : inRows(sizes, columns, scale * less);
+    const from = clearPlace(smaller, view, others);
+    if (from) return put(smaller, from);
   }
-  return put(rows, { x: middle.x - rows.w / 2, y: middle.y - rows.h / 2 });
+  // Straight down from the view's middle, past the last thing in the way.
+  const x = view.x + (view.w - rows.w) / 2;
+  const inColumn = others.filter((o) => o.x < x + rows.w + GAP && o.x + o.w > x - GAP);
+  const y = inColumn
+    .map((o) => o.y + o.h + GAP)
+    .filter((top) => top > view.y)
+    .sort((a, b) => a - b)
+    .find((top) => !inColumn.some((o) => aabbIntersect(o, { x, y: top, w: rows.w, h: rows.h })));
+  return put(rows, { x, y: y ?? view.y + (view.h - rows.h) / 2 });
 }
 
 /** The picture as an object at `at`. The caller fills in boardId, id and z. */

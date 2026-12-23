@@ -104,9 +104,12 @@ describe("where pictures go", () => {
     }
   });
 
-  it("in the middle when the view is full of notes, and where they're dropped", () => {
-    const [full] = layOutImages([{ w: 200, h: 100 }], view, null, [view]);
-    expect(full).toEqual({ x: 95, y: 300, w: 200, h: 100 });
+  it("under what fills the view when it has no room, and where they're dropped", () => {
+    const under = { x: 0, y: view.y + view.h + 40, w: 390, h: 100 };
+    const [full] = layOutImages([{ w: 200, h: 100 }], view, null, [view, under]);
+    expect(full).toMatchObject({ x: 95, w: 200, h: 100 });
+    // Not in the 40 px between the two, which it would cover.
+    expect(full.y).toBeGreaterThanOrEqual(under.y + under.h);
     const [dropped] = layOutImages([{ w: 200, h: 100 }], view, { x: 1000, y: 50 }, [view]);
     expect(dropped).toEqual({ x: 900, y: 0, w: 200, h: 100 });
   });
@@ -157,6 +160,19 @@ describe("adding them", () => {
     expect(useCanvasStore.getState().selection).toEqual(added.map((o) => o.id));
     expect(pushSnapshot).toHaveBeenCalledTimes(1);
     expect(getBoardNote()).toBeNull();
+  });
+
+  it("brings them into view when the view had no room for them", async () => {
+    read.file = async () => picture();
+    useWorkspaceStore.setState({
+      whiteboardObjects: [stickyFixture({ id: "n", boardId: BOARD, x: 0, y: 0, w: 900, h: 900 })],
+    });
+    const add = mount();
+    await act(() => add([file("a.jpg")]));
+    const added = objects().find((o) => o.type === "image")!;
+    expect(added.y).toBeGreaterThan(900);
+    const { camera } = useCanvasStore.getState();
+    expect(added.y + added.h).toBeLessThanOrEqual(camera.y + 700 / camera.zoom);
   });
 
   it("says when one can't be opened, and leaves nothing to undo", async () => {
