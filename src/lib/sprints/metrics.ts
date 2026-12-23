@@ -243,12 +243,21 @@ export function sprintsByEndDate<T extends Sprint>(
     .map(({ s }) => s);
 }
 
-/** A finished sprint with a completed number: one velocity counts. */
-function isFinished(s: Sprint): boolean {
+/**
+ * A finished sprint velocity counts: one with a completed number. One closed
+ * with nothing planned and nothing done (a shutdown week, a placeholder, a
+ * team that doesn't estimate) says nothing about pace, so it isn't a 0:
+ * counted, a single one pulled a steady 30 down to 20, and a team without
+ * estimates was told to expect 0 points. 20 planned and 0 done is a real 0.
+ */
+export function countsForVelocity(
+  s: Pick<Sprint, "status" | "pointsPlanned" | "pointsCompleted">
+): boolean {
   return (
     s.status === "completed" &&
     typeof s.pointsCompleted === "number" &&
-    Number.isFinite(s.pointsCompleted)
+    Number.isFinite(s.pointsCompleted) &&
+    (s.pointsCompleted !== 0 || (Number.isFinite(s.pointsPlanned) && s.pointsPlanned > 0))
   );
 }
 
@@ -259,7 +268,7 @@ function isFinished(s: Sprint): boolean {
  * per-person rate, so trends and the health dashboard leave it out.
  */
 export function isPointedSprint(s: Sprint): boolean {
-  return isFinished(s) && Number.isFinite(s.pointsPlanned) && s.pointsPlanned > 0;
+  return countsForVelocity(s) && Number.isFinite(s.pointsPlanned) && s.pointsPlanned > 0;
 }
 
 function windowOf(requested: number | undefined, fallback: number): number {
@@ -277,7 +286,7 @@ function windowOf(requested: number | undefined, fallback: number): number {
 export function velocity(sprints: readonly Sprint[], options: VelocityOptions = {}): Velocity {
   const { window: requested = DEFAULT_VELOCITY_WINDOW, by = "endDate" } = options;
   const window = windowOf(requested, DEFAULT_VELOCITY_WINDOW);
-  const finished = sprintsByEndDate(sprints.filter(isFinished), by);
+  const finished = sprintsByEndDate(sprints.filter(countsForVelocity), by);
   const used = window === Number.POSITIVE_INFINITY ? finished : finished.slice(-window);
   const points = used.map((s) => s.pointsCompleted as number);
   return {
@@ -299,7 +308,7 @@ export function rollingVelocity(
   by: "endDate" | "startDate" = "endDate"
 ): { sprintId: string; average: number }[] {
   const w = windowOf(window, DEFAULT_VELOCITY_WINDOW);
-  const finished = sprintsByEndDate(sprints.filter(isFinished), by);
+  const finished = sprintsByEndDate(sprints.filter(countsForVelocity), by);
   return finished.map((s, i) => {
     const used = finished.slice(w === Number.POSITIVE_INFINITY ? 0 : Math.max(0, i - w + 1), i + 1);
     const sum = used.reduce((a, x) => a + (x.pointsCompleted as number), 0);

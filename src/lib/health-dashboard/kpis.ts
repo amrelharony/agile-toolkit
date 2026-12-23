@@ -194,7 +194,8 @@ function predictabilityKpi(sprints: readonly Sprint[], settings: HealthSettings)
     unpointed > 0 ? plural(unpointed, "unpointed sprint") : null,
     noNumber > 0 ? `${noNumber} closed without a completed number` : null,
   ].filter((r): r is string => r !== null);
-  const v = velocity(sprints.filter(isPointedSprint));
+  // The one velocity every page shows, a sprint nobody planned included.
+  const v = velocity(sprints);
   const enough = enoughData(p.count, "average");
   const leftOut = reasons.length > 0 ? ` (${reasons.join(" and ")} left out)` : "";
   const basis =

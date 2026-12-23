@@ -2,7 +2,8 @@ import type { Workspace } from "../stores/workspace-types";
 import { selectCompletedSprints } from "../stores/workspace-store";
 import { runAntiPatternRules, sortBySeverity, type AntiPatternSignal } from "./anti-patterns";
 import { cadenceOf } from "../sprints/cadence";
-import { byLengthText, forecastNextSprint, rangeText } from "../sprints/next-sprint";
+import { countsForVelocity } from "../sprints/metrics";
+import { byLengthText, comingSprint, nextSprint, rangeText } from "../sprints/next-sprint";
 import { zScoreAnomalies } from "./anomaly";
 
 export interface Insight {
@@ -29,11 +30,13 @@ export function workspaceInsights(w: Workspace): Insight[] {
     });
   }
 
-  const completed = selectCompletedSprints(w);
+  const completed = selectCompletedSprints(w).filter(countsForVelocity);
   if (completed.length >= 3) {
     const velocitySeries = completed.map((s) => s.pointsCompleted ?? 0);
     // The Velocity page's own forecast, so its banner and its chart agree.
-    const f = forecastNextSprint(w.sprints, cadenceOf(w));
+    const cadence = cadenceOf(w);
+    const coming = comingSprint(w.sprints, cadence);
+    const f = nextSprint(w.sprints, { next: coming, cadence });
     if (f) {
       const byLength = byLengthText(f);
       const range = rangeText(f);
@@ -41,7 +44,7 @@ export function workspaceInsights(w: Workspace): Insight[] {
         id: "forecast-velocity",
         kind: "forecast",
         title: `Next-sprint velocity forecast: ${Math.round(f.points)} pts`,
-        body: `${
+        body: `${coming.sprint ? `For ${coming.sprint.name}. ` : ""}${
           byLength
             ? `${byLength[0].toUpperCase()}${byLength.slice(1)}.`
             : `The average of the last ${f.count} finished sprints.`

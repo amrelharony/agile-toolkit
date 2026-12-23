@@ -18,6 +18,7 @@
 import type { CapacityPlan, Sprint } from "@/lib/stores/workspace-types";
 import {
   DEFAULT_VELOCITY_WINDOW,
+  countsForVelocity,
   predictability,
   rollingVelocity,
   sayDoRatio,
@@ -51,14 +52,6 @@ export interface VelocityRow {
 
 export type FinishedRow = VelocityRow & { completed: number };
 
-export function isFinishedSprint(s: Pick<Sprint, "status" | "pointsCompleted">): boolean {
-  return (
-    s.status === "completed" &&
-    typeof s.pointsCompleted === "number" &&
-    Number.isFinite(s.pointsCompleted)
-  );
-}
-
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}/;
 
 /** The YYYY-MM-DD part of a date, or null. */
@@ -84,7 +77,7 @@ export function toVelocityRows(
     }).perSprint.map((p) => [p.sprintId, p])
   );
   return sprintsByEndDate(sprints).map((s) => {
-    const finished = isFinishedSprint(s);
+    const finished = countsForVelocity(s);
     const committed = Number.isFinite(s.pointsPlanned) ? s.pointsPlanned : 0;
     const completed =
       typeof s.pointsCompleted === "number" && Number.isFinite(s.pointsCompleted)

@@ -30,6 +30,7 @@ import { mannKendall } from "@/lib/analytics/trend-test";
 import {
   DEFAULT_PREDICTABILITY_WINDOW,
   DEFAULT_VELOCITY_WINDOW,
+  countsForVelocity,
   predictability,
   sprintsByEndDate,
   velocity,
@@ -37,8 +38,7 @@ import {
 } from "@/lib/sprints/metrics";
 import { normalizeCadence, type CeremonyCadence } from "@/lib/sprints/cadence";
 import { velocityPerPersonDay, type PerPersonDay } from "@/lib/sprints/capacity";
-import { nextSprint, nextSprintDates } from "@/lib/sprints/next-sprint";
-import { endDateFor } from "@/lib/sprints/series";
+import { comingSprint, nextSprint } from "@/lib/sprints/next-sprint";
 import {
   CEREMONY_CADENCE_ID,
   type CapacityPlan,
@@ -53,14 +53,9 @@ const KIND_CADENCE = "workspace:ceremonyCadence";
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-const isFinished = (s: Sprint) =>
-  s.status === "completed" &&
-  typeof s.pointsCompleted === "number" &&
-  Number.isFinite(s.pointsCompleted);
-
 /** Finished sprints → parallel velocity + committed series, oldest first by end date. */
 function seriesFrom(sprints: Sprint[]): { velocities: number[]; committed: number[] } {
-  const done = sprintsByEndDate(sprints.filter(isFinished));
+  const done = sprintsByEndDate(sprints.filter(countsForVelocity));
   return {
     velocities: done.map((s) => s.pointsCompleted ?? 0),
     committed: done.map((s) => (Number.isFinite(s.pointsPlanned) ? s.pointsPlanned : 0)),
@@ -232,9 +227,8 @@ function sharedFromArray(velocities: number[]) {
 
 function compute(sprints: Sprint[], plans: CapacityPlan[], cadence: CeremonyCadence) {
   const { velocities, committed } = seriesFrom(sprints);
-  // The dates the page would create the next sprint with.
-  const { start, lengthDays } = nextSprintDates(sprints, cadence);
-  const next = { startDate: start, endDate: endDateFor(start, lengthDays) };
+  // The sprint the page's forecast is for.
+  const next = comingSprint(sprints, cadence);
   return {
     ...computeMetrics(velocities, committed, sprints, { next, cadence }),
     ...sharedNumbers(sprints, plans),

@@ -121,7 +121,7 @@ describe("the range", () => {
   });
 
   it("is never below 0, and says nothing for a team that never varies", () => {
-    expect(nextSprint(undated(0, 40, 0, 2))!.low80).toBe(0);
+    expect(nextSprint(undated(1, 40, 1, 2))!.low80).toBe(0);
     expect(rangeText(nextSprint(undated(10, 10, 10, 10))!)).toBeNull();
   });
 

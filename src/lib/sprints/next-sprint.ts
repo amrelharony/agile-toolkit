@@ -296,19 +296,40 @@ export function nextSprintDates(
   return { start: dates.startDate, lengthDays: sprintLengthDays(dates) };
 }
 
+/** The sprint that comes next: its dates, and the sprint itself once it is created. */
+export interface ComingSprint {
+  startDate: string;
+  endDate: string;
+  sprint?: Sprint;
+}
+
 /**
- * `nextSprint` at the dates the next one would be created with, the team's
- * holidays taken out. Every page that forecasts "the next sprint" without
- * one picked calls this: the Velocity page took out a Christmas week (9
- * points) while the card on Home, and the one above Velocity's own chart,
- * still said 31.
+ * The sprint that comes next: the first one planned that hasn't started,
+ * else the dates the app would give a new one (nextSprintDates).
+ */
+export function comingSprint(
+  sprints: readonly Sprint[],
+  cadence: Cadence = DEFAULT_CADENCE,
+  today?: string
+): ComingSprint {
+  const [sprint] = sprints
+    .filter((s) => s.status === "planned" && !hasSyntheticDates(s))
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  if (sprint) return { startDate: sprint.startDate, endDate: sprint.endDate, sprint };
+  const { start, lengthDays } = nextSprintDates(sprints, cadence, today);
+  return { startDate: start, endDate: endDateFor(start, lengthDays) };
+}
+
+/**
+ * `nextSprint` for the one that comes next, the team's holidays taken out.
+ * Every page that forecasts "the next sprint" without one picked calls this:
+ * the Velocity page took out a Christmas week (9 points) while the card on
+ * Home, and the one above Velocity's own chart, still said 31.
  */
 export function forecastNextSprint(
   sprints: readonly Sprint[],
   cadence: Cadence = DEFAULT_CADENCE,
   today?: string
 ): NextSprint | null {
-  const { start, lengthDays } = nextSprintDates(sprints, cadence, today);
-  const next = { startDate: start, endDate: endDateFor(start, lengthDays) };
-  return nextSprint(sprints, { next, cadence });
+  return nextSprint(sprints, { next: comingSprint(sprints, cadence, today), cadence });
 }

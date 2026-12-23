@@ -32,6 +32,7 @@ import { stdDev } from "@/lib/analytics/anomaly";
 import {
   byLengthText,
   forecastNextSprint,
+  nextSprint,
   rangeText,
   type NextSprint,
 } from "@/lib/sprints/next-sprint";
@@ -39,7 +40,7 @@ import { mannKendall } from "@/lib/analytics/trend-test";
 import { DEFAULT_VELOCITY_WINDOW, fitLine } from "@/lib/sprints/metrics";
 import { fmt, points } from "@/lib/sprints/hub-view";
 import { useSprintMigrationStatus } from "@/lib/sprints/migration-status";
-import { seriesFor, todayIso } from "@/lib/sprints/series";
+import { endDateFor, seriesFor, todayIso } from "@/lib/sprints/series";
 import { removeSprintWithSeries, updateSprint } from "@/lib/sprints/store";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
@@ -92,9 +93,9 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 type NewSprintSource = "add" | "plan";
 
 /** Where the suggested points come from, and how far off the sprint may land. */
-function suggestionHint(suggested: number, expected: NextSprint | null): string {
-  const byLength = expected && byLengthText(expected);
-  const range = expected && rangeText(expected);
+function suggestionHint(suggested: number, sprint: NextSprint | null): string {
+  const byLength = sprint && byLengthText(sprint);
+  const range = sprint && rangeText(sprint);
   return [
     byLength
       ? `Optional. Blank: ${points(suggested)}: ${byLength}.`
@@ -285,8 +286,8 @@ export function VelocityClient() {
 
   /* -- Advanced analysis: each method only from its minimum sample -------- */
 
-  // One answer for the next sprint: the plan box, this chart and the export
-  // quote the same number and range, at the length it would be created with.
+  // One answer for the sprint that comes next: this chart, the export, the
+  // card above and Home quote the same number and range.
   const expected = useMemo(() => forecastNextSprint(sprints, cadence), [sprints, cadence]);
   const forecast = enoughData(n, "forecast") ? expected : null;
   const markers = useMemo(() => buildChangepointMarkers(finished), [finished]);
@@ -382,7 +383,16 @@ export function VelocityClient() {
   /* -- Plan next sprint -------------------------------------------------- */
 
   const nextDates = useMemo(() => nextSprintDates(ownSprints, cadence), [ownSprints, cadence]);
-  const suggested = expected === null || preview ? undefined : Math.round(expected.points);
+  // The plan box is about the sprint it would create, which comes after any
+  // already planned: its own dates, so its own number.
+  const newSprint = useMemo(() => {
+    const { start, lengthDays } = nextDates;
+    return nextSprint(ownSprints, {
+      next: { startDate: start, endDate: endDateFor(start, lengthDays) },
+      cadence,
+    });
+  }, [ownSprints, nextDates, cadence]);
+  const suggested = newSprint === null || preview ? undefined : Math.round(newSprint.points);
   const [planDraft, setPlanDraft] = useState("");
   const [planError, setPlanError] = useState<string | null>(null);
   const planInput = useRef<HTMLInputElement>(null);
@@ -707,7 +717,7 @@ export function VelocityClient() {
               hint={
                 suggested === undefined
                   ? "Optional. Close a sprint first to get a suggestion from the velocity."
-                  : suggestionHint(suggested, expected)
+                  : suggestionHint(suggested, newSprint)
               }
               error={planError ?? undefined}
             >

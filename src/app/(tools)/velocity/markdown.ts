@@ -40,7 +40,7 @@ function outcome(r: VelocityRow): string {
     case "cancelled":
       return "Cancelled";
     default:
-      return "—";
+      return r.completed === 0 ? "Not counted" : "—";
   }
 }
 

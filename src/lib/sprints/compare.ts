@@ -42,7 +42,7 @@ import { MIN_SAMPLE } from "@/lib/analytics/min-sample";
 import { QUALITY_DIMENSIONS, healthCheckFor, healthShare } from "@/lib/health-check/score";
 import { moodDuring } from "@/lib/team/mood";
 import { GOAL_OUTCOME_LABEL, goalDocId } from "./goal-doc";
-import { SAY_DO_GRADE_LABEL, sayDoRatio, velocity } from "./metrics";
+import { SAY_DO_GRADE_LABEL, countsForVelocity, sayDoRatio, velocity } from "./metrics";
 import {
   SPRINT_RATING_DIMENSIONS,
   hasSyntheticDates,
@@ -245,15 +245,22 @@ function prefilledOr(
   };
 }
 
-/** A finished sprint: done, with completed points (the rule velocity counts by). */
-export const isFinishedSprint = (s: Pick<Sprint, "status" | "pointsCompleted">) =>
-  s.status === "completed" &&
-  typeof s.pointsCompleted === "number" &&
-  Number.isFinite(s.pointsCompleted);
+/**
+ * A finished sprint with something to compare: done, with completed points
+ * (countsForVelocity). One closed with nothing planned and nothing done
+ * isn't: the sprint after it "improved most on Velocity".
+ */
+export const isFinishedSprint = countsForVelocity;
+
+/** Why a sprint has no points to score. */
+const noPoints = (s: Pick<Sprint, "status" | "pointsCompleted">) =>
+  s.status === "completed" && s.pointsCompleted === 0
+    ? "Nothing was planned or done in this sprint."
+    : "Close the sprint with its completed points.";
 
 function predictabilityScore(sprint: Sprint) {
   if (!isFinishedSprint(sprint)) {
-    return { missing: "points" as const, basis: "Close the sprint with its completed points." };
+    return { missing: "points" as const, basis: noPoints(sprint) };
   }
   const sd = sayDoRatio(sprint.pointsPlanned, sprint.pointsCompleted);
   if (!sd) {
@@ -271,7 +278,7 @@ function predictabilityScore(sprint: Sprint) {
 
 function velocityScore(sprint: Sprint, sprints: readonly Sprint[]) {
   if (!isFinishedSprint(sprint)) {
-    return { missing: "points" as const, basis: "Close the sprint with its completed points." };
+    return { missing: "points" as const, basis: noPoints(sprint) };
   }
   const all = velocity([...sprints.filter((s) => s.id !== sprint.id), sprint], {
     window: Number.POSITIVE_INFINITY,
@@ -331,7 +338,7 @@ function scopeScore(
   // planned sprint's stories joined before its first day, which reads as
   // no churn at all, and a running sprint's scope can still change.
   if (!isFinishedSprint(sprint)) {
-    return { missing: "points" as const, basis: "Close the sprint with its completed points." };
+    return { missing: "points" as const, basis: noPoints(sprint) };
   }
   if (!(sprint.pointsPlanned > 0)) {
     return {
