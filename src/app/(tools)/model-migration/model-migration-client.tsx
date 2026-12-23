@@ -19,17 +19,22 @@ import { MODEL_MIGRATION_ACTIONS } from "@/lib/history/event-actions";
 
 const MIGRATION_ID = "modelMigration:current"; // MUST match MIGRATION_ID in model-migration.ts.
 
+// The starter list of a new migration; a saved one keeps its own steps. The
+// prompt is adapted before the last round of tests, so what users get in the
+// canary is the pair that was tested. The canary ends when enough answers
+// have been judged, not at a share or a number of days: 1% for a week is 70
+// requests at 1,000 a day, which can't show a 3-point drop.
 const DEFAULT_STEPS = [
-  "Run baseline eval suite on current model",
-  "Run eval suite on candidate model",
-  "Compare cost-per-request",
-  "Compare latency p50/p95",
-  "Behaviour-diff golden inputs (sample 50)",
-  "Update prompt for new model conventions",
-  "Canary roll to 1% traffic",
-  "Monitor 7 days for regressions",
-  "Roll to 100% with feature flag fallback",
-  "Deprecate old model in registry",
+  "Run the eval suite on the current model, as the baseline",
+  "Run the eval suite on the new model with today's prompt",
+  "Adapt the prompt to the new model",
+  "Run the eval suite again on the new model with the final prompt",
+  "Compare cost per request, with the final prompt",
+  "Compare latency p50/p95, with the final prompt",
+  "Compare answers to golden inputs side by side, with the final prompt",
+  "Canary: a small share of traffic, until enough answers are judged on both models in the same days. Little traffic? Replay saved requests through both models instead",
+  "Roll to 100% with a feature-flag fallback",
+  "Deprecate the old model in the registry",
 ];
 
 // Deterministic IDs for the default step list so SSR and the first client

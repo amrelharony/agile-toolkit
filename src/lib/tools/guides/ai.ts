@@ -15,7 +15,7 @@ export const GUIDES: ToolGuide[] = [
       "Fill in Model choice & justification, and Eval criteria with a measurable pass bar, e.g. accuracy ≥ 0.85 on a named test set.",
       "Set the limits: Latency budget (ms p95), Cost budget per request and per month, and Hallucination tolerance for each kind of output.",
       "Decide the Fallback if model fails and the Human-in-the-loop checkpoints, such as a reviewer approving low-confidence actions.",
-      "Write the Rollout plan (e.g. 1% canary, then 10%, then 100%) and the Success metric, then export the spec and review it with the team.",
+      "Write the Rollout plan (e.g. a small canary until enough answers are judged, then 10%, then 100%) and the Success metric, then export the spec and review it with the team.",
     ],
     tips: [
       "Write the fallback first. If the feature is useless without the model, say so and plan for outages.",
@@ -204,13 +204,15 @@ export const GUIDES: ToolGuide[] = [
     ],
     steps: [
       "In Migration overview, enter the From model and To model.",
-      "Work through the starter steps in order: evals on both models, cost and latency comparison, a behavior diff on 50 golden inputs, prompt updates, a 1% canary, 7 days of monitoring, full rollout and deprecating the old model.",
+      "Work through the starter steps in order: evals on the current model, then on the new one with today's prompt; adapt the prompt; evals, cost, latency and golden answers again with that final prompt; a canary; full rollout; and deprecating the old model.",
       "Record the results as Eval delta % (e.g. +2.1) and Cost delta % (e.g. -18).",
       "Add the steps your feature needs with Add step, remove ones that don't apply, and tick each one as it's done.",
-      "Don't go past the canary until the deltas and the behavior diff are acceptable.",
+      "Don't start the canary until the deltas and the golden answers are acceptable, and don't go past it until enough answers are judged on both models.",
     ],
     tips: [
-      "Read the behavior diff, not just the scores. A new model can score the same and still change tone, length or format.",
+      "Keep the run with today's prompt: it shows whether a change comes from the new model or from your new prompt.",
+      "How many judged answers are enough? If 95% are right today, a 3-point drop takes about 1,000 on each model to see, and a 10-point drop about 140.",
+      "Read the golden answers, not just the scores. A new model can score the same and still change tone, length or format.",
       "Run both models on the same dataset in the LLM Eval Tracker so the eval delta is like for like.",
       "Keep the rollback flag in the Feature Flag Tracker. The page tracks one migration at a time, so export it when you're done.",
     ],
