@@ -29,6 +29,7 @@ import { Field } from "@/components/ui/field";
 import { IconButton } from "@/components/ui/icon-button";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { coverageText } from "@/lib/analytics/min-sample";
 import { fmt, plural } from "@/lib/charts/chart-text";
 import { formatDay } from "@/lib/sprints/release-forecast";
 import {
@@ -391,6 +392,7 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
   const when = f.when;
   const how = f.howMany;
   const typed = plan.sample.source === "typed";
+  const coverage = coverageText(f.weeksUsed, ["week", "weeks"]);
   return (
     <SectionCard title="Forecast" icon={Calendar} titleSize="lg">
       <div className="space-y-5" ref={plotRef}>
@@ -441,6 +443,7 @@ export function ItemsResults({ plan, plotRef }: { plan: ItemsPlan; plotRef: Ref<
                 tone={when.chance !== null && when.chance < 0.5 ? "warning" : "default"}
               />
             </div>
+            {coverage && <p className="text-xs text-sub">{coverage}</p>}
             {!plan.changePct && (
               <p className="text-xs text-sub">
                 No new or split items are counted. To allow for some, set an Expected scope change.

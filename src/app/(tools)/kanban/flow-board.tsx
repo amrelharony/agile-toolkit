@@ -39,7 +39,7 @@ import {
 } from "@/components/tool-frame/example-data";
 import { nextValue } from "@/lib/analytics/next-value";
 import { xmrLimits } from "@/lib/analytics/control-chart";
-import { cusum } from "@/lib/analytics/changepoint";
+import { changeConfidence, changePoints, changeText } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { enoughData, needMore } from "@/lib/analytics/min-sample";
 import { fmt } from "@/lib/charts/chart-text";
@@ -939,15 +939,15 @@ function FlowAdvanced({
     // Throughput can't be negative: the lower limit stops at 0.
     const limits = xmrLimits(weekly, true);
     const labels = new Set(series.map((p) => p.label));
-    const annotations = cusum(weekly)
+    const annotations = changePoints(weekly)
       .map((cp): CausalAnnotationData | null => {
         const point = series[cp.index];
         if (!point) return null;
         return {
           x: point.label,
-          label: cp.direction === "up" ? "Throughput regime up" : "Throughput regime down",
-          detail: `CUSUM found a ${cp.direction === "up" ? "sustained increase" : "sustained decrease"} in weekly throughput at ${point.label}.`,
-          confidence: cp.cumulativeStat >= 6 ? "strong" : "moderate",
+          label: `Throughput ${cp.direction}`,
+          detail: `Cards finished a week ${changeText(cp)} from ${point.label}.`,
+          confidence: changeConfidence(cp),
         };
       })
       // An annotation off the chart's x-axis would add phantom ticks.
@@ -958,7 +958,7 @@ function FlowAdvanced({
       annotations,
       summary: `Control limits: centre ${fmt(limits.centerLine)}, upper ${fmt(limits.ucl)}, lower ${fmt(limits.lcl)} cards a week; ${
         shifts === 0
-          ? "no lasting shift found"
+          ? "no clear lasting shift found"
           : `${shifts} lasting ${shifts === 1 ? "shift" : "shifts"} found`
       }.`,
     };

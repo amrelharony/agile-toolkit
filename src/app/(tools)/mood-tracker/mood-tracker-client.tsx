@@ -30,7 +30,7 @@ import {
   type TeamMember,
 } from "@/lib/stores/workspace-types";
 import { trendDirection } from "@/lib/analytics/anomaly";
-import { cusum } from "@/lib/analytics/changepoint";
+import { changePoints, changeText } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { MIN_SAMPLE, enoughData } from "@/lib/analytics/min-sample";
 import { generateMoodTrackerPrompts } from "@/lib/ai-prompts/mood-tracker";
@@ -189,7 +189,7 @@ export function MoodTrackerClient() {
   const values = series.map((p) => p.avg);
   const trend = enoughData(values.length, "trend") ? trendDirection(values) : null;
   const shifts = useMemo(
-    () => (enoughData(values.length, "changePoint") ? cusum(values) : []),
+    () => (enoughData(values.length, "changePoint") ? changePoints(values) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- values follows series
     [series]
   );
@@ -588,14 +588,15 @@ export function MoodTrackerClient() {
                   <ul className="space-y-1 text-sm text-text">
                     {shifts.map((s) => (
                       <li key={s.index}>
-                        A sustained {s.direction === "up" ? "lift" : "drop"} in the daily average
-                        around {series[s.index] ? shortDay(series[s.index].date) : "—"} (CUSUM).
+                        The daily average {changeText(s)} around{" "}
+                        {series[s.index] ? shortDay(series[s.index].date) : "—"} (change-point
+                        test).
                       </li>
                     ))}
                   </ul>
                 ) : (
                   <p className="text-sm text-sub">
-                    No sustained shift in the daily average (CUSUM).
+                    No clear lasting shift in the daily average (change-point test).
                   </p>
                 )
               ) : (
@@ -604,7 +605,7 @@ export function MoodTrackerClient() {
                   need="changePoint"
                   unit={["day with check-ins", "days with check-ins"]}
                   action="Log"
-                  what="sustained shifts (CUSUM)"
+                  what="lasting shifts"
                 />
               )}
               {mk ? (

@@ -18,6 +18,8 @@
  */
 
 import type { Sprint } from "@/lib/stores/workspace-types";
+import { lastChange, type Changepoint } from "@/lib/analytics/changepoint";
+import { enoughData } from "@/lib/analytics/min-sample";
 import { comparableDays, usualSprintDays, type CeremonyCadence } from "@/lib/sprints/cadence";
 import type { WorkingCalendar } from "@/lib/sprints/calendar";
 import { velocity, type Velocity } from "@/lib/sprints/metrics";
@@ -90,8 +92,17 @@ export function sprintVelocities(sprints: readonly Sprint[]): number[] {
 
 /** How many finished sprints the page offers to replay, beside all of them. */
 export const SPRINT_WINDOWS = [6, 10, 20] as const;
-export type SprintWindow = (typeof SPRINT_WINDOWS)[number] | "all";
-export const DEFAULT_SPRINT_WINDOW: SprintWindow = 10;
+/** "change": the ones since the pace last changed, once a forecast can run on them. */
+export type SprintWindow = (typeof SPRINT_WINDOWS)[number] | "all" | "change";
+export const DEFAULT_SPRINT_WINDOW = 10;
+
+/** The latest lasting change in the pace, in points a sprint of the plan's length. */
+export interface PaceChange extends Pick<Changepoint, "direction" | "before" | "after"> {
+  /** The first sprint at the new pace. */
+  sprintId: string;
+  /** Finished sprints since, that one included. */
+  since: number;
+}
 
 /** The finished sprints a forecast replays, oldest first. */
 export interface ReplayedSprints {
@@ -102,7 +113,13 @@ export interface ReplayedSprints {
   onFile: number;
   /** Set when lengths differ: the plan's working days, and the sprints' shortest and longest. */
   at: { days: number; shortest: number; longest: number } | null;
+  /** The pace changed among them, or they're the ones since it did; null otherwise. */
+  change: PaceChange | null;
 }
+
+/** Enough sprints at the new pace to forecast from them alone. */
+export const canReplaySince = (change: PaceChange | null): boolean =>
+  change !== null && enoughData(change.since, "forecast");
 
 /**
  * The latest `window` finished sprints. Sprints of other lengths than the
@@ -115,15 +132,36 @@ export function replayedSprints(
   cadence: Pick<CeremonyCadence, "sprintLengthDays" | "workingDays" | "holidays">
 ): ReplayedSprints {
   const all = sprintSample(sprints);
-  const from = window === "all" ? 0 : Math.max(0, all.points.length - window);
-  const sprintIds = all.sprintIds.slice(from);
+  const n = all.points.length;
   const byId = new Map(sprints.map((s) => [s.id, s]));
-  const { past } = comparableDays({ past: sprintIds.map((id) => byId.get(id)), sprints }, cadence);
-  const { points, at } = pointsAtLength(
-    all.points.slice(from).map((p, i) => ({ points: p, days: past[i]?.full ?? null })),
-    usualSprintDays(cadence)
+  const { past } = comparableDays(
+    { past: all.sprintIds.map((id) => byId.get(id)), sprints },
+    cadence
   );
-  return { points, sprintIds, onFile: all.points.length, at };
+  const ran = all.points.map((points, i) => ({ points, days: past[i]?.full ?? null }));
+  const days = usualSprintDays(cadence);
+
+  // At one length first: a run of short sprints isn't a slower pace.
+  const found = lastChange(pointsAtLength(ran, days).points);
+  const change = found && {
+    direction: found.direction,
+    before: found.before,
+    after: found.after,
+    sprintId: all.sprintIds[found.index],
+    since: n - found.index,
+  };
+  const since = window === "change" && canReplaySince(change) ? change?.since : undefined;
+  const last = window === "change" ? DEFAULT_SPRINT_WINDOW : window;
+  const count = since ?? (last === "all" ? n : Math.min(last, n));
+
+  const { points, at } = pointsAtLength(ran.slice(n - count), days);
+  return {
+    points,
+    sprintIds: all.sprintIds.slice(n - count),
+    onFile: n,
+    at,
+    change: change && (since !== undefined || change.since < count) ? change : null,
+  };
 }
 
 /** Typed numbers as stand-in sprints, so the shared definition reads them in typed order. */

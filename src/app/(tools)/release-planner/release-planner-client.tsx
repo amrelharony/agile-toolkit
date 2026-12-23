@@ -65,10 +65,11 @@ import {
   replayedSprints,
   resolveVelocitySource,
   sprintEndingBefore,
+  type PaceChange,
   type SprintWindow,
   type VelocitySource,
 } from "./velocity-source";
-import { LengthHint, SprintWindowSelect, StartHint } from "./date-fields";
+import { LengthHint, SprintWindowField, StartHint } from "./plan-hints";
 import { planRelease, resolveTargetDate, signedPct, type VelocitySample } from "./plan";
 import { releaseNextStep } from "./next-step";
 import { atLengthText, headlineText, sliceDoneText, unestimatedText } from "./describe";
@@ -596,6 +597,10 @@ export function ReleasePlannerClient() {
                 sample={sample}
                 averageLine={headline.average === null ? null : `${headlineText({ headline })}.`}
                 window={config.velocityWindow ?? DEFAULT_SPRINT_WINDOW}
+                change={fromSprints.change}
+                changedAt={
+                  sprints.find((s) => s.id === fromSprints.change?.sprintId)?.name ?? "that sprint"
+                }
                 onSource={(v) => updateConfig({ velocitySource: v })}
                 onWindow={(v) =>
                   updateConfig({ velocityWindow: v === DEFAULT_SPRINT_WINDOW ? undefined : v })
@@ -888,6 +893,8 @@ function VelocityCard({
   sample,
   averageLine,
   window,
+  change,
+  changedAt,
   onSource,
   onWindow,
   onQuiet,
@@ -900,6 +907,9 @@ function VelocityCard({
   averageLine: string | null;
   /** How many finished sprints the forecast replays. */
   window: SprintWindow;
+  /** The pace changed among the sprints replayed, and the sprint it changed at. */
+  change: PaceChange | null;
+  changedAt: string;
   onSource: (v: VelocitySource) => void;
   onWindow: (v: SprintWindow) => void;
   onQuiet: (updates: Partial<ReleasePlannerConfig>) => void;
@@ -944,7 +954,13 @@ function VelocityCard({
                 </p>
                 {at && <p>{`${at.charAt(0).toUpperCase()}${at.slice(1)}.`}</p>}
                 {averageLine && <p>{averageLine}</p>}
-                <SprintWindowSelect window={window} onFile={onFile} onWindow={onWindow} />
+                <SprintWindowField
+                  window={window}
+                  onFile={onFile}
+                  change={change}
+                  changedAt={changedAt}
+                  onWindow={onWindow}
+                />
                 <p>
                   <Link href="/velocity" className={linkCls}>
                     Edit in Velocity

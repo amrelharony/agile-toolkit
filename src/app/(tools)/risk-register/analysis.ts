@@ -15,7 +15,7 @@
  * disagree with the matrix and the KPIs, which read it as closed.
  */
 
-import { cusum } from "@/lib/analytics/changepoint";
+import { changePoints, changeText } from "@/lib/analytics/changepoint";
 import { runningTotal } from "@/lib/analytics/next-value";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { periodBounds, periodLabel, periodRange } from "@/lib/analytics/periods";
@@ -242,22 +242,22 @@ export function forecastSentence(open: number[]): string {
 }
 
 /**
- * "A sustained rise in the risks raised each week from Week 40 (CUSUM)."
+ * "Risks raised a week rose from about 1 to 4 from Week 40."
  * Read on the risks raised, not the ones open: this week's open risks are
  * mostly last week's, and on that series the test found a shift in 48 of 100
  * steady simulated registers after 20 weeks, against 1 in 100 here.
  */
 export function shiftSentence(points: readonly WeekPoint[]): string {
-  const found = cusum(points.map((p) => p.raised));
-  if (found.length === 0) return "No sustained shift in the risks raised each week (CUSUM).";
+  const found = changePoints(points.map((p) => p.raised));
+  if (found.length === 0)
+    return "No clear lasting change in the risks raised each week (change-point test).";
   const parts = found.map(
     (c) =>
-      `a sustained ${c.direction === "up" ? "rise" : "drop"} in the risks raised each week from ${
+      `${changeText(c)} from ${
         points[c.index] ? weekName(points[c.index], true) : `week ${c.index + 1}`
       }`
   );
-  const text = listAnd(parts);
-  return `${text.charAt(0).toUpperCase()}${text.slice(1)} (CUSUM).`;
+  return `Risks raised a week ${listAnd(parts)} (change-point test).`;
 }
 
 /**

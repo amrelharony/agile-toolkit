@@ -466,7 +466,7 @@ describe("the page", () => {
     expect(screen.getByText("Trend").parentElement!.parentElement!).toHaveTextContent(
       /Needs 6 days/
     );
-    expect(screen.getByText(/to see sustained shifts \(CUSUM\)/)).toBeInTheDocument();
+    expect(screen.getByText(/to see lasting shifts/)).toBeInTheDocument();
   });
 
   it("gives the page and the agent the same average", async () => {

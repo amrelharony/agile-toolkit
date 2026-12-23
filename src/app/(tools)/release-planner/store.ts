@@ -241,7 +241,11 @@ export function normalizeConfig(raw: unknown): ReleasePlannerConfig {
   if (r.velocitySource === "manual" || r.velocitySource === "sprints") {
     config.velocitySource = r.velocitySource;
   }
-  if (r.velocityWindow === "all" || SPRINT_WINDOWS.some((w) => w === r.velocityWindow)) {
+  if (
+    r.velocityWindow === "all" ||
+    r.velocityWindow === "change" ||
+    SPRINT_WINDOWS.some((w) => w === r.velocityWindow)
+  ) {
     config.velocityWindow = r.velocityWindow as SprintWindow;
   }
   const target = text(r.sprintsToReleaseTarget).trim();

@@ -1,6 +1,6 @@
 /**
  * The statistics behind "Advanced analysis": XmR control limits, Western
- * Electric rules and CUSUM change points on WIP, and a Mann-Kendall trend
+ * Electric rules and lasting changes in WIP, and a Mann-Kendall trend
  * test. Each runs only from its sample floor (lib/analytics/min-sample).
  *
  * They read one WIP count a week, not one a day. All four assume readings
@@ -14,7 +14,7 @@
 
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation-list";
 import { xmrLimits, westernElectricRules } from "@/lib/analytics/control-chart";
-import { cusum } from "@/lib/analytics/changepoint";
+import { changeConfidence, changePoints, changeText } from "@/lib/analytics/changepoint";
 import { mannKendall } from "@/lib/analytics/trend-test";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { weeklyReadings } from "@/lib/flow/weekly-readings";
@@ -41,17 +41,13 @@ export function analyseWip(daily: readonly WipSeriesPoint[]): WipAnalysis {
   const signals =
     limits && limits.ucl > limits.centerLine ? westernElectricRules(values, limits) : [];
   const shifts: CausalAnnotationData[] = enoughData(values.length, "changePoint")
-    ? cusum(values).map((cp) => {
-        const point = series[cp.index];
-        const up = cp.direction === "up";
+    ? changePoints(values).map((cp) => {
+        const date = series[cp.index]?.date;
         return {
-          x: point?.date ?? cp.index,
-          label: up ? "WIP regime up" : "WIP regime down",
-          detail: `CUSUM detected a sustained ${up ? "increase" : "decrease"} in WIP at ${
-            point?.date ?? `index ${cp.index}`
-          }.`,
-          // Signed: negative for a downward shift, so compare its size.
-          confidence: Math.abs(cp.cumulativeStat) >= 6 ? "strong" : "moderate",
+          x: date ?? cp.index,
+          label: `WIP ${cp.direction}`,
+          detail: `WIP ${changeText(cp)} items from ${date ?? `count ${cp.index + 1}`}.`,
+          confidence: changeConfidence(cp),
         };
       })
     : [];

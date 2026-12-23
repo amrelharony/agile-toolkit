@@ -45,7 +45,7 @@ import { SmartInput } from "@/components/shared/smart-input";
 import { usePredictedDefault } from "@/lib/predictions/use-predicted-default";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { mannKendall } from "@/lib/analytics/trend-test";
-import { cusum } from "@/lib/analytics/changepoint";
+import { changeConfidence, changePoints, changeText } from "@/lib/analytics/changepoint";
 import type { CausalAnnotationData } from "@/components/charts/causal-annotation";
 // Which shift a page is credited to: shared with the agent's log_page.
 import { parseLocalDate, rankedOnCall, shiftsOnCallAt } from "@/lib/oncall/shifts";
@@ -439,7 +439,7 @@ export function OncallRosterClient() {
   const topPagedPerson =
     personStats[0] && personStats[0].totalPages > 0 ? personStats[0].person : null;
 
-  // ── Tier-2: weekly paging trend + CUSUM changepoints ──────────────
+  // ── Tier-2: weekly paging trend + lasting changes ─────────────────
   // Bucket pages into the most recent 26 calendar weeks: 25 full weeks
   // plus the current (partial) week as the final bucket. Older pages are
   // dropped so the chart stays focused on current paging behaviour.
@@ -533,13 +533,13 @@ export function OncallRosterClient() {
 
   const pageChangepoints = useMemo<CausalAnnotationData[]>(() => {
     if (!enoughData(fullWeekCounts.length, "changePoint")) return [];
-    return cusum(fullWeekCounts).map((cp) => ({
+    return changePoints(fullWeekCounts).map((cp) => ({
       x: weeklyPageSeries.weekLabels[cp.index] ?? String(cp.index),
-      label: cp.direction === "up" ? "Paging volume regime up" : "Paging volume regime down",
-      detail: `CUSUM detected a sustained ${
-        cp.direction === "up" ? "increase" : "decrease"
-      } in paging starting in week ${cp.index + 1}.`,
-      confidence: cp.cumulativeStat >= 6 ? "strong" : "moderate",
+      label: `Paging ${cp.direction}`,
+      detail: `Pages a week ${changeText(cp)} from ${
+        weeklyPageSeries.weekLabels[cp.index] ?? `week ${cp.index + 1}`
+      }.`,
+      confidence: changeConfidence(cp),
     }));
   }, [fullWeekCounts, weeklyPageSeries.weekLabels]);
 
@@ -673,8 +673,7 @@ export function OncallRosterClient() {
           {pageChangepoints.length > 0 && (
             <span className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider px-2 py-1 rounded-md border border-warning/40 text-warning bg-warning/10">
               <AlertTriangle className="w-3 h-3" />
-              {pageChangepoints.length} regime shift
-              {pageChangepoints.length === 1 ? "" : "s"} detected (CUSUM)
+              {pageChangepoints.map((c) => c.detail.replace(/\.$/, "")).join("; ")}
             </span>
           )}
         </div>
@@ -686,8 +685,7 @@ export function OncallRosterClient() {
             <PagingFrequencyChart data={pagingChartData} changepoints={pageChangepoints} />
           </div>
           <p className="text-xs text-sub mt-2">
-            Pages aggregated by week. Dashed vertical lines mark CUSUM-detected regime shifts
-            (sustained changes in paging volume).
+            Pages aggregated by week. Dashed vertical lines mark lasting changes in paging volume.
           </p>
         </SectionCard>
       )}

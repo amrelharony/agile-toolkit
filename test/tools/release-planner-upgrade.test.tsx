@@ -102,7 +102,7 @@ import {
 } from "@/app/(tools)/release-planner/validate";
 import { releasePrompts } from "@/app/(tools)/release-planner/prompts";
 import { estimatePoints } from "@/lib/story-map/points";
-import { bootstrapCrossCheck, recentShift } from "@/app/(tools)/release-planner/advanced";
+import { p85Range, paceChange } from "@/app/(tools)/release-planner/advanced";
 import { simulationHistogramText } from "@/app/(tools)/release-planner/chart-text";
 
 /* ── Fixtures ────────────────────────────────────────────────────────── */
@@ -572,29 +572,34 @@ describe("simulation", () => {
   });
 
   it("gates the extras behind their minimum samples", () => {
-    expect(bootstrapCrossCheck(100, [20, 20, 20, 20])).toBeNull();
-    expect(bootstrapCrossCheck(100, [20, 20, 20, 20, 20])).toEqual({
-      point: 5,
-      optimistic: 5,
-      pessimistic: 5,
+    expect(p85Range(100, [20, 21, 19])).toBeNull();
+    expect(p85Range(0, [20, 21, 19, 20])).toBeNull();
+    expect(p85Range(100, [0, 0, 0, 0])).toBeNull();
+    // Every history drawn from equal sprints is the same one.
+    expect(p85Range(100, [20, 20, 20, 20])).toEqual({ low: 5, high: 5 });
+    expect(paceChange([1, 2, 3, 4, 5, 6, 7])).toBeUndefined();
+    expect(paceChange([20, 21, 19, 20, 22, 21, 20, 21])).toBeNull();
+    expect(paceChange([30, 29, 31, 30, 28, 15, 14, 16])).toMatchObject({
+      index: 5,
+      direction: "down",
     });
-    // A slow tail of 0 has no pace to divide by.
-    expect(bootstrapCrossCheck(100, [0, 0, 0, 20, 20])).toBeNull();
-    // One 0-point sprint: the slow bound is 0, so there's no upper bound
-    // (dividing by a clamped 0.01 read "scope × 100 sprints").
-    expect(bootstrapCrossCheck(207, [23, 19, 27, 0, 22, 25, 21, 26])).toEqual({
-      point: 11,
-      optimistic: 10,
-      pessimistic: null,
-    });
-    expect(bootstrapCrossCheck(100, [20, 0, 22, 18, 21])?.pessimistic).toBeNull();
-    expect(bootstrapCrossCheck(207, [23, 19, 27, 14, 22, 25, 21, 26])).toEqual({
-      point: 11,
-      optimistic: 10,
-      pessimistic: 15,
-    });
-    expect(recentShift([1, 2, 3, 4, 5, 6, 7])).toBeNull();
-    expect(recentShift([20, 21, 19, 20, 22, 21, 20, 21])).toBe(false);
+  });
+
+  it("puts a range round the simulation's own 85% answer", () => {
+    // Dividing by the 15th-percentile velocity said 33 sprints (20 to 45)
+    // beside a simulated 22: it took every sprint for a slow one.
+    const samples = [12, 28, 20, 9, 31, 22, 18, 25];
+    for (const scope of [100, 400, 2_000]) {
+      const p85 = simulateRelease(scope, samples)!.p85!;
+      const range = p85Range(scope, samples)!;
+      expect(range.low).toBeLessThanOrEqual(p85);
+      expect(range.high).toBeGreaterThanOrEqual(p85);
+      expect(range.high).toBeGreaterThan(range.low!);
+      // And tells the same twice.
+      expect(p85Range(scope, samples)).toEqual(range);
+    }
+    // Four sprints, one of them empty: some histories hold no pace at all.
+    expect(p85Range(400, [20, 0, 0, 0])?.high).toBeNull();
   });
 
   it("describes runs that never finish in the chart summary", () => {

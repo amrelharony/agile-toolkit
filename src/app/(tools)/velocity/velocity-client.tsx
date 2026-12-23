@@ -719,7 +719,7 @@ export function VelocityClient() {
             need="changePoint"
             unit={finishedUnit}
             action="Close"
-            what="change points (CUSUM)"
+            what="lasting changes in velocity"
           />
         )}
         {trendTest ? (

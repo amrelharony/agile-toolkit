@@ -594,7 +594,7 @@ describe("verdict, tiles and minimum samples", () => {
       screen.getByText("Close 1 more finished sprint to see a forecast of the next sprint.")
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Close 5 more finished sprints to see change points (CUSUM).")
+      screen.getByText("Close 5 more finished sprints to see lasting changes in velocity.")
     ).toBeInTheDocument();
     expect(
       screen.getByText("Close 3 more finished sprints to see a trend test.")
@@ -615,7 +615,7 @@ describe("verdict, tiles and minimum samples", () => {
     expect(screen.getByText(/Mann-Kendall: velocity is trending up/)).toBeInTheDocument();
     expect(screen.queryByText(/to see the spread/)).toBeNull();
     expect(screen.queryByText(/to see a forecast/)).toBeNull();
-    expect(screen.queryByText(/to see change points/)).toBeNull();
+    expect(screen.queryByText(/to see lasting changes/)).toBeNull();
   });
 
   it("says a team that doesn't estimate has no velocity, not that it finished no sprint", () => {
@@ -721,7 +721,7 @@ describe("verdict, tiles and minimum samples", () => {
     expect(prompts.text).toContain("Standard deviation: 1.5 pts\n");
   });
 
-  it("gates the CUSUM markers at MIN_SAMPLE.changePoint", () => {
+  it("gates the change markers at MIN_SAMPLE.changePoint", () => {
     const seven = [10, 10, 10, 10, 10, 10, 30].map((completed, i) => ({
       name: `S${i + 1}`,
       completed,

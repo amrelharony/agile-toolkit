@@ -194,7 +194,76 @@ describe("the sprints it replays", () => {
     unmount();
 
     show({}, { sprints: sprints(CHANGED) });
-    expect(options()).toEqual(["The last 6", "The last 10", "All 18"]);
+    expect(options()).toEqual([
+      "The 6 since the pace changed",
+      "The last 6",
+      "The last 10",
+      "All 18",
+    ]);
+  });
+
+  it("say when the pace changed among them, and can leave out the ones before", () => {
+    // 9 to 12 points for twelve sprints, then 28 to 32 for six.
+    show(
+      { scopeSource: "typed", backlogSize: 300, startDate: "2027-01-04" },
+      { sprints: sprints(CHANGED) }
+    );
+    const note = screen.getByText(/^The pace rose from about/);
+    expect(note).toHaveTextContent(
+      "The pace rose from about 10.4 to 30 points a sprint at Sprint 13, and this replays the sprints before it too."
+    );
+    expect(screen.getByTestId("release-verdict")).toHaveTextContent(/\(16 sprints\)/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Replay only the 6 since" }));
+    expect(config().velocityWindow).toBe("change");
+    expect(screen.getByLabelText("Sprints to replay")).toHaveValue("change");
+    expect(screen.getByTestId("release-verdict")).toHaveTextContent(/\(11 sprints\)/);
+    expect(
+      screen.getByText(
+        "Only the sprints since the pace rose from about 10.4 to 30 points a sprint at Sprint 13."
+      )
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Replay only/ })).toBeNull();
+  });
+
+  it("wait for four at the new pace before leaving the others out", () => {
+    // Halved three sprints ago.
+    const halved = sprints([30, 29, 31, 30, 28, 15, 14, 16]);
+    show(
+      { scopeSource: "typed", backlogSize: 80, startDate: "2027-01-04", velocityWindow: "change" },
+      { sprints: halved }
+    );
+    expect(screen.getByText(/^The pace fell from about/)).toHaveTextContent(
+      "The pace fell from about 29.6 to 15 points a sprint at Sprint 6, and this replays the sprints before it too. Close 1 more sprint to forecast from the new pace alone."
+    );
+    expect(screen.getByLabelText("Sprints to replay")).toHaveValue("all");
+    expect(screen.queryByRole("button", { name: /^Replay only/ })).toBeNull();
+
+    const four = replayedSprints(
+      [...halved, { ...halved[7], id: "s9", startDate: "2026-04-27", endDate: "2026-05-08" }],
+      "change",
+      DEFAULT_CADENCE
+    );
+    expect(four.points).toEqual([15, 14, 16, 16]);
+    expect(four.change).toMatchObject({ sprintId: "s6", since: 4 });
+  });
+
+  it("say nothing of a steady pace, or of shorter sprints at the same one", () => {
+    expect(replayedSprints(sprints(EIGHT), "change", DEFAULT_CADENCE)).toMatchObject({
+      points: EIGHT,
+      change: null,
+    });
+    // 30 points in two weeks, then 15 in one: the same points a day.
+    const shorter = [
+      ...sprints([30, 29, 31, 30, 28, 32]),
+      ...sprints([15, 14, 16, 15, 14, 16], 7).map((s, i) => ({
+        ...s,
+        id: `w${i}`,
+        startDate: addDaysIso("2026-03-30", i * 7),
+        endDate: addDaysIso("2026-03-30", i * 7 + 4),
+      })),
+    ];
+    expect(replayedSprints(shorter, 10, DEFAULT_CADENCE).change).toBeNull();
   });
 
   it("offer no choice when there are six or fewer", () => {
@@ -206,6 +275,7 @@ describe("the sprints it replays", () => {
   it("keep only a window the page offers", () => {
     expect(normalizeConfig({ velocityWindow: 20 }).velocityWindow).toBe(20);
     expect(normalizeConfig({ velocityWindow: "all" }).velocityWindow).toBe("all");
+    expect(normalizeConfig({ velocityWindow: "change" }).velocityWindow).toBe("change");
     expect(normalizeConfig({ velocityWindow: 7 }).velocityWindow).toBeUndefined();
     expect(normalizeConfig({ velocityWindow: null }).velocityWindow).toBeUndefined();
   });

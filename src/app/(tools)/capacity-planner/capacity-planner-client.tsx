@@ -44,7 +44,8 @@ import {
 } from "@/components/tool-frame/example-data";
 import { generateCapacityPrompts } from "@/lib/ai-prompts/capacity-planner";
 import { bayesianForecastConfidence } from "@/lib/analytics/forecasting-bayesian";
-import { hasRecentChangepoint } from "@/lib/analytics/changepoint";
+import { changeText, lastChange } from "@/lib/analytics/changepoint";
+import { plural } from "@/lib/charts/chart-text";
 import { enoughData } from "@/lib/analytics/min-sample";
 import { CAPACITY_ACTIONS } from "@/lib/history/event-actions";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -70,7 +71,7 @@ import {
 } from "@/lib/sprints/capacity";
 import { sprintLength, type SprintLength } from "@/lib/sprints/cadence";
 import { averageVelocity, completedSprints } from "@/lib/sprints/hub-view";
-import { velocity as velocityOf } from "@/lib/sprints/metrics";
+import { DEFAULT_VELOCITY_WINDOW, velocity as velocityOf } from "@/lib/sprints/metrics";
 import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { sprintHref, useSelectedSprint } from "@/lib/sprints/use-selected-sprint";
 import { useTeamRoster, useWorkspaceHydrated } from "@/lib/team/use-team-roster";
@@ -1116,9 +1117,15 @@ function ForecastCard({
     () => velocityOf(sprints, { window: Number.POSITIVE_INFINITY }).points,
     [sprints]
   );
-  const confident = enoughData(history.length, "forecast");
-  const confidence = confident ? bayesianForecastConfidence(history) : null;
-  const shifted = enoughData(history.length, "changePoint") && hasRecentChangepoint(history, 3);
+  // A lasting change in pace, and the sprints since: what says how steady it is now.
+  const change = useMemo(() => lastChange(history), [history]);
+  const since = change && enoughData(history.length - change.index, "forecast") ? change.index : 0;
+  const steady = history.slice(since);
+  const confident = enoughData(steady.length, "forecast");
+  const confidence = confident ? bayesianForecastConfidence(steady) : null;
+  const changed = change
+    ? `Velocity ${changeText(change)} points a sprint ${plural(history.length - change.index, "sprint")} ago`
+    : null;
   const hint = forecastHint(plan, velocity, forecast);
 
   return (
@@ -1131,10 +1138,9 @@ function ForecastCard({
           {hint}
         </p>
       )}
-      {shifted && (
+      {changed && (
         <p className="mt-2 text-xs text-sub">
-          Velocity shifted in the last few sprints, so weigh the forecast with care (see the
-          velocity checks below).
+          {changed}. The forecast averages the last {DEFAULT_VELOCITY_WINDOW}, all of them since.
         </p>
       )}
       <Link
@@ -1153,12 +1159,13 @@ function ForecastCard({
                 "inline-flex h-9 items-center rounded-md border px-3 font-mono text-xs uppercase tracking-wider",
                 CONFIDENCE_TONE[confidence]
               )}
-              title={`Bayesian forecast confidence from ${history.length} finished sprints`}
+              title={`Bayesian forecast confidence from ${steady.length} finished sprints`}
             >
               {confidence}
             </div>
             <p className="text-xs text-sub">
-              How steady velocity has been across {history.length} finished sprints.
+              How steady velocity has been across {steady.length} finished sprints
+              {since > 0 ? " since it changed" : ""}.
             </p>
           </div>
         ) : (
@@ -1171,22 +1178,20 @@ function ForecastCard({
           />
         )}
         {enoughData(history.length, "changePoint") ? (
-          shifted ? (
+          changed ? (
             <CalloutAlert tone="warning">
               <div>
-                <div className="mb-0.5 font-semibold text-text">
-                  Recent regime shift in velocity detected
-                </div>
+                <div className="mb-0.5 font-semibold text-text">{changed}</div>
                 <div className="text-sub">
-                  CUSUM flagged a changepoint in the last few sprints, so older sprints may not be
-                  representative. Lean on the sprints since the shift before relying on the
-                  forecast.
+                  The sprints before that say little about the next one. The forecast above leaves
+                  them out: it averages the last {DEFAULT_VELOCITY_WINDOW}.
                 </div>
               </div>
             </CalloutAlert>
           ) : (
             <p className="text-xs text-sub">
-              No recent shift in velocity: the last sprints look like the ones before.
+              No clear lasting change in velocity over {history.length} sprints. On a history this
+              short, only a large one would show.
             </p>
           )
         ) : (
