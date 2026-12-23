@@ -99,6 +99,10 @@ const saved = (
   ...extra,
 });
 
+/** A poll on A, B and C. */
+const poll = (totals: number[], ballots: number) =>
+  saved(choiceResult("poll", totals, ballots, { optionsText: "A\nB\nC" }), "poll");
+
 describe("filing a kit result", () => {
   it("keeps the kit's totals as they are, under the format the sheet id names", () => {
     const kit = choiceResult("roman", [4, 1, 0], 5);
@@ -347,14 +351,14 @@ describe("reading a result", () => {
 
 describe("sending and exporting", () => {
   it("hands over the question with its headline, the options in order and the leader", () => {
-    const src = resultHandoff(saved(choiceResult("roman", [1, 3, 0], 4), "roman"));
-    expect(src).toMatchObject({
-      title: "Do we go ahead with this? Most picked: Sideways (3)",
+    const src = resultHandoff(poll([1, 3, 0], 4));
+    expect(src).toEqual({
+      title: "Which do you prefer? Most picked: B (3)",
       tone: "question",
       sourceRef: { tool: "quick-vote", id: "qvr-1" },
-      decision: { options: ["Sideways", "Thumbs up", "Thumbs down"], recommendation: "Sideways" },
+      description: "Poll. 4 people answered. Top: B (3 votes).",
+      decision: { options: ["B", "A", "C"], recommendation: "B" },
     });
-    expect(src.description).toBe("Roman vote. 4 people answered. Top: Sideways (3 votes).");
   });
 
   it("hands a fist of five on with its blocks in the title and the description (T121)", () => {
@@ -365,7 +369,7 @@ describe("sending and exporting", () => {
       "How much do you support this plan? 1 block · 2 full support · average 3.3 of 5"
     );
     expect(src.description).toBe(
-      "Fist of five. 3 people answered: 1 block · 2 full support. Average 3.3 of 5; most said 5: Full support (2)."
+      "Fist of five. 3 people answered: 1 block · 2 full support. Average 3.3 of 5; most said 5: Full support (2). All answers: Fist: I block this (1); 5: Full support (2). Not agreed: 1 person blocked it. Change the proposal and ask again."
     );
     // Nobody under 3: the average alone, as before.
     expect(
@@ -390,7 +394,7 @@ describe("sending and exporting", () => {
       "Where do you stand on this proposal? 1 block · most picked: Fully in favour (2)"
     );
     expect(src.description).toBe(
-      "Gradients of agreement. 3 people answered: 1 block. Top: Fully in favour (2 votes)."
+      "Gradients of agreement. 3 people answered: 1 block. Top: Fully in favour (2 votes). All answers: Fully in favour (2); I block this (1). Not agreed: 1 person blocked it. Change the proposal and ask again."
     );
     expect(consent([2, 0, 0, 0, 0, 0, 0, 2]).title).toBe(
       "Where do you stand on this proposal? 2 blocks · tied: Fully in favour, I block this (2 each)"
@@ -417,12 +421,96 @@ describe("sending and exporting", () => {
   });
 
   it("leaves the recommendation out of a tie, and decisions out of a scale", () => {
-    expect(resultHandoff(saved(choiceResult("roman", [2, 2, 0], 4), "roman")).decision).toEqual({
-      options: ["Thumbs up", "Sideways", "Thumbs down"],
-    });
+    expect(resultHandoff(poll([2, 2, 0], 4)).decision).toEqual({ options: ["A", "B", "C"] });
     expect(
       resultHandoff(saved(scaleResult("roti", [0, 1, 2, 3, 1]), "roti")).decision
     ).toBeUndefined();
+  });
+
+  it("sends no options for a round about one question: its answers are how people feel", () => {
+    // 3 fully in favour, 2 in favour, 2 with serious concerns, 2 blocks: the
+    // record used to weigh the eight steps and recommend "Fully in favour".
+    const consent = resultHandoff(
+      saved(choiceResult("consent", [3, 2, 0, 0, 0, 0, 2, 2], 9), "consent")
+    );
+    expect(consent.decision).toBeUndefined();
+    expect(consent.description).toContain(
+      "All answers: Fully in favour (3); In favour (2); Serious concerns: change it first (2); I block this (2)."
+    );
+    expect(consent.description).toMatch(
+      /Not agreed: 2 people blocked it\. Change the proposal and ask again\.$/
+    );
+    const roman = resultHandoff(saved(choiceResult("roman", [4, 0, 3], 7), "roman"));
+    expect(roman.decision).toBeUndefined();
+    expect(roman.description).toBe(
+      "Roman vote. 7 people answered. Top: Thumbs up (4 votes). All answers: Thumbs up (4); Thumbs down (3)."
+    );
+    const fist = resultHandoff(
+      saved(scaleResult("fist-of-five", [1, 0, 0, 0, 0, 2]), "fist-of-five")
+    );
+    expect(fist.description).toMatch(/Not agreed: 1 person blocked it\./);
+    // Nobody blocked: nothing is claimed about agreement.
+    const agreed = resultHandoff(
+      saved(scaleResult("fist-of-five", [0, 0, 0, 2, 2, 1]), "fist-of-five")
+    );
+    expect(agreed.description).not.toMatch(/Not agreed/);
+    for (const id of ["elmo", "feelings"] as const) {
+      const options = presetById(id)!.options ?? [];
+      if (options.length === 0) continue;
+      const round = choiceResult(id, [3, ...options.slice(1).map(() => 0)], 3);
+      expect(resultHandoff(saved(round, id)).decision, id).toBeUndefined();
+    }
+  });
+
+  it("names a poll's leader with its count when most people picked something else", () => {
+    const five = { optionsText: "A\nB\nC\nD\nE" };
+    const split = resultHandoff(saved(choiceResult("poll", [3, 2, 2, 2, 1], 10, five), "poll"));
+    expect(split.decision).toEqual({
+      options: ["A", "B", "C", "D", "E"],
+      recommendation: "A (3 of 10 people, no majority)",
+    });
+    const most = resultHandoff(saved(choiceResult("poll", [7, 2, 1, 0, 0], 10, five), "poll"));
+    expect(most.decision?.recommendation).toBe("A");
+    // Exactly half isn't more than half.
+    expect(resultHandoff(poll([5, 3, 2], 10)).decision?.recommendation).toBe(
+      "A (5 of 10 people, no majority)"
+    );
+    // Dots are spread, so the leader by dots is the answer however many people that is.
+    const dots = saved(
+      choiceResult("dots", [6, 5, 1], 6, { optionsText: "A\nB\nC", limit: "3" }),
+      "dots"
+    );
+    expect(resultHandoff(dots).decision?.recommendation).toBe("A");
+  });
+
+  it("names every option a ranking put level at the top, and recommends none", () => {
+    const ranking = (points: number[]) => {
+      const round = setupOf("ranking", {
+        optionsText: "Slow build\nUnclear stories\nLate reviews",
+      });
+      if (round.kind !== "rank") throw new Error("not a ranking");
+      return resultHandoff(
+        saved(
+          toRankResult(
+            round.sheet,
+            points.map((p) => ({ points: p })),
+            { ...META, ballots: 6 }
+          ),
+          "ranking"
+        )
+      );
+    };
+    // It used to read "First: Slow build" and recommend it, being typed first.
+    const level = ranking([8, 8, 2]);
+    expect(level.title).toMatch(/ Tied first: Slow build, Unclear stories$/);
+    expect(level.description).toContain("Tied first: Slow build and Unclear stories.");
+    expect(level.decision).toEqual({ options: ["Slow build", "Unclear stories", "Late reviews"] });
+    const clear = ranking([5, 9, 4]);
+    expect(clear.title).toMatch(/ First: Unclear stories$/);
+    expect(clear.decision).toEqual({
+      options: ["Unclear stories", "Slow build", "Late reviews"],
+      recommendation: "Unclear stories",
+    });
   });
 
   it("exports the kit's own tables under the format's name, with what the host added", () => {
