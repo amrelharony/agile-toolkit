@@ -58,8 +58,9 @@ const EXTRA_KEYS = ["ae-theme"];
 
 /**
  * Keys under the prefix whose value is plain text, not JSON: the sprint the
- * sprint tools last showed (lib/sprints/use-selected-sprint) and the size of
- * Amr's panel (mascot-assistant). Every other key under the prefix holds a
+ * sprint tools last showed (lib/sprints/use-selected-sprint), the size of Amr's
+ * panel (mascot-assistant) and the canvas dock's last tool
+ * (canvas/hooks/use-recent-tool). Every other key under the prefix holds a
  * store's JSON, so a file whose value for one of them isn't JSON is damaged
  * there. A legacy key's backup (`<key>:migrated`, lib/data/migrate-legacy-key)
  * holds whatever the old key held, so it can be anything too.
@@ -67,6 +68,7 @@ const EXTRA_KEYS = ["ae-theme"];
 const PLAIN_TEXT_KEYS: readonly string[] = [
   "agile-toolkit:sprint-metrics:selected",
   "agile-toolkit:amr-panel-size",
+  "agile-toolkit:canvas-recent-tool",
 ];
 const LEGACY_KEY_COPY = /:migrated(:\d+)?$/;
 

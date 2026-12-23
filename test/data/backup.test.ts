@@ -8,6 +8,7 @@ import {
   RestoreWriteError,
   serializeBackup,
 } from "@/lib/data/backup";
+import { RECENT_TOOL_KEY } from "@/app/(tools)/canvas/hooks/use-recent-tool";
 import { INTRO_KINDS, introMarkKey } from "@/lib/comics/intro";
 import { COUNTED_KEY, READING_KEY, RETIRED_KEY } from "@/lib/comics/reading";
 import { LAST_BACKUP_KEY, LAST_RESTORE_KEY, readLastBackupAt } from "@/lib/data/backup-meta";
@@ -533,10 +534,12 @@ describe("a backup whose data is damaged inside", () => {
   it("keeps the values the toolkit stores as plain text, and a legacy key's copy, as they are", () => {
     // backup.ts names these keys as literals. If one changes, this fails.
     expect(SELECTED_SPRINT_KEY).toBe("agile-toolkit:sprint-metrics:selected");
+    expect(RECENT_TOOL_KEY).toBe("agile-toolkit:canvas-recent-tool");
     const text = {
       "ae-theme": "dark",
       [SELECTED_SPRINT_KEY]: "sprint-7",
       "agile-toolkit:amr-panel-size": "large",
+      [RECENT_TOOL_KEY]: "connector",
       // What a migration couldn't read, kept as it was (lib/data/migrate-legacy-key).
       "agile-toolkit:raci:migrated": "not json {",
       "agile-toolkit:raci:migrated:1700000000000": "also not json",
