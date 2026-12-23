@@ -10,9 +10,15 @@
  *     "Check its value" form, saved as a running hypothesis through
  *     validateHypothesis;
  *   - `withMeasuredBy`: how any hypothesis is measured;
+ *   - `abComparison`: what a hypothesis's A/B test says about its "%"
+ *     target, from B against A, never from B's rate against an old baseline;
+ *   - `testToRead`: which of its linked A/B tests speaks for a hypothesis;
+ *   - `readSuggestion`: the verdict a hypothesis's numbers suggest, its A/B
+ *     test read with them: the card, the export, the AI prompt and the agent
+ *     all say this one;
  *   - `abResultUpdate`: "Use the A/B result" (the result sentence into
- *     what we learned, and the measured number only when the test has its
- *     planned sample, is significant and the target is in "%");
+ *     what we learned, and the measured number when the target reads it the
+ *     way the test does);
  *   - `valueSummary`: "Value validated: 2 of 3 decisive (67%)".
  *
  * Pure and server-safe: nothing here imports a "use client" module, React
@@ -35,7 +41,14 @@ import { addDays } from "@/lib/flow/days";
 import { doneOn } from "@/lib/flow/items";
 import { epicRollup, linkedStories } from "@/lib/roadmap/rollup";
 import { EPIC_ROADMAP_ID } from "@/lib/roadmap/epic-source";
-import { testSummary, tooEarlyText } from "@/lib/experiments/model";
+import { gainOf, readGain } from "@/lib/experiments/ab";
+import {
+  testForHypothesis,
+  testsOfHypothesis,
+  testSummary,
+  tooEarlyText,
+  type ResultReading,
+} from "@/lib/experiments/model";
 import { isExampleId } from "@/lib/utils/example-id";
 import type { FormErrors, Validation } from "@/lib/utils/form";
 import {
@@ -44,6 +57,7 @@ import {
   formatMetric,
   isDay,
   suggestVerdict,
+  suggestionText,
   validateHypothesis,
   validationRate,
   type HypothesisValues,
@@ -51,6 +65,7 @@ import {
   type VerdictSuggestion,
 } from "./model";
 import {
+  inPercent,
   isDue,
   isValueCheck,
   measureOf,
@@ -425,63 +440,264 @@ export function measuredByText(
 
 /* ── "Use the A/B result" ────────────────────────────────────────────── */
 
+const round2 = (n: number) => Math.round(n * 100) / 100;
+const points = (n: number) => `${n} ${Math.abs(n) === 1 ? "point" : "points"}`;
+
+/**
+ * The test's result read the way its hypothesis wants the rate to move: a
+ * plan saved before it could say "fall" takes the "%" target's direction,
+ * so a drop-off that went up never reads as "better".
+ */
+export function resultFor(h: Pick<Hypothesis, "target">, test: AbTest): ResultReading | null {
+  const direction = test.plan.direction ?? (inPercent(h) ? h.target?.direction : undefined);
+  const plan = direction === "decrease" ? { ...test.plan, direction } : test.plan;
+  return testSummary({ ...test, plan }).result;
+}
+
+export interface AbComparison {
+  /** What B against A says about the target; null when it doesn't settle it. */
+  verdict: "validated" | "invalidated" | null;
+  /** B against A in points, in the direction the target wants: positive is better. */
+  gain: number;
+  /** The gain's interval, at the test's own level. */
+  gainInterval: [number, number];
+  /** The points wanted: from where the rate stood to the target. */
+  wanted: number;
+  /** The comparison in words, with why there is no verdict when there isn't one. */
+  reading: string;
+}
+
+/**
+ * What a hypothesis's A/B test says about its "%" target, from B against A:
+ * both ran at the same time, so a good or a bad season moves them alike,
+ * while B's own rate against a baseline from before the test doesn't tell
+ * the change from the season. The gain wanted is the distance from where
+ * the rate stood (the target's baseline, or the plan's) to the target.
+ *   validated:   B did better, by at least the gain wanted;
+ *   invalidated: the whole interval is below the gain wanted;
+ *   otherwise    no verdict, and the reading says why.
+ * Null without a "%" target, a result that can be read (its split as
+ * planned, its sample in) or a distance to go.
+ */
+export function abComparison(h: Pick<Hypothesis, "target">, test: AbTest): AbComparison | null {
+  const t = h.target;
+  if (!t || !inPercent(h) || !Number.isFinite(t.value)) return null;
+  const result = resultFor(h, test);
+  if (!result || result.held !== null || !result.early.met) return null;
+  const from =
+    typeof t.baseline === "number" && Number.isFinite(t.baseline)
+      ? t.baseline
+      : test.plan.baseline * 100;
+  const wanted = round2(t.direction === "decrease" ? from - t.value : t.value - from);
+  if (!(wanted > 0)) return null;
+  const { gain, interval } = gainOf(result.analysis, t.direction);
+  const g = round2(gain * 100);
+  const [lo, hi] = [round2(interval[0] * 100), round2(interval[1] * 100)];
+  const base = { gain: g, gainInterval: [lo, hi] as [number, number], wanted };
+  switch (readGain({ gain, interval }, wanted / 100)) {
+    case "met":
+      break;
+    case "maybe":
+      if (g >= wanted) break;
+      return {
+        ...base,
+        verdict: null,
+        reading: `B did better than A by ${points(g)}, less than the ${wanted} wanted, but ${wanted} is still possible: no suggested verdict.`,
+      };
+    case "possible":
+      return {
+        ...base,
+        verdict: null,
+        reading: `No clear difference between A and B, and the ${points(wanted)} wanted ${wanted === 1 ? "is" : "are"} still possible: no suggested verdict.`,
+      };
+    case "smaller":
+      return {
+        ...base,
+        verdict: "invalidated",
+        reading: `B did better than A by ${points(g)}, less than the ${wanted} wanted.`,
+      };
+    default:
+      return {
+        ...base,
+        verdict: "invalidated",
+        reading:
+          hi < 0
+            ? `B did worse than A by ${points(Math.abs(g))}, where ${points(wanted)} better ${wanted === 1 ? "was" : "were"} wanted.`
+            : `At most, B did better than A by ${points(hi)}, less than the ${wanted} wanted.`,
+      };
+  }
+  return {
+    ...base,
+    verdict: "validated",
+    reading: `B did better than A by ${points(g)}, and ${wanted} ${wanted === 1 ? "was" : "were"} wanted.`,
+  };
+}
+
+/** The comparison with the verdict it suggests: "B did better than A by 2 points, and 1.5 were wanted. Suggested verdict: validated." */
+export const abComparisonText = (c: AbComparison) =>
+  c.verdict ? `${c.reading} Suggested verdict: ${c.verdict}.` : c.reading;
+
+/** B's measured rate as a result takes it: "12.5" for 12.5%. */
+const rateOfB = (r: ResultReading) => round2(r.analysis.b.rate * 100);
+
+/**
+ * Whether the measured result is the linked test's own number and the test
+ * doesn't bear it out: B's 12.5% against "at least 12%" when A ran at 14%,
+ * or a test that can't be read at all (its split off, its sample not in).
+ * What the test says then stands, not the number.
+ */
+export function abOverrules(h: Hypothesis, test: AbTest): boolean {
+  const own = suggestVerdict(h);
+  if (!own || !inPercent(h)) return false;
+  const result = resultFor(h, test);
+  if (!result || h.actual !== rateOfB(result)) return false;
+  if (result.held !== null) return true;
+  const c = abComparison(h, test);
+  return c !== null && c.verdict !== own.verdict;
+}
+
+/**
+ * The linked A/B test whose word counts: the newest that can be read (its
+ * split as planned, its sample in), else the newest with counts, else the
+ * newest. A follow-up with its first visitors doesn't speak over the full
+ * test before it.
+ */
+export function testToRead(
+  h: Pick<Hypothesis, "id" | "target">,
+  tests: readonly AbTest[] | undefined
+): AbTest | undefined {
+  return (
+    testsOfHypothesis(tests, h.id).find((t) => resultFor(h, t)?.held === null) ??
+    testForHypothesis(tests, h.id)
+  );
+}
+
+export interface HypothesisSuggestion {
+  /** The measured result against the target; null without one, or when the test overrules it. */
+  own: VerdictSuggestion | null;
+  /** What B against A says about the target; null without a test that can say. */
+  compared: AbComparison | null;
+  /** An earlier linked test that gives the other verdict; null when none does. */
+  earlier: { test: AbTest; verdict: "validated" | "invalidated"; text: string } | null;
+  /** The two in words, or why the test's own number gives no verdict; null with neither. */
+  text: string | null;
+}
+
+/**
+ * The verdict a hypothesis's numbers suggest, with its linked A/B test read
+ * beside them. One reading for the card, the export, the CSV, the AI prompt
+ * and the agent: they used to judge B's rate alone, so a B that lost to A
+ * was "validated" in all but the card. With several tests the measured
+ * result may be an earlier one's number, and what that test says about it
+ * stands; an earlier test that disagrees is named.
+ */
+export function readSuggestion(
+  h: Hypothesis,
+  tests: readonly AbTest[] | undefined
+): HypothesisSuggestion {
+  const test = testToRead(h, tests);
+  if (!test) {
+    return { own: suggestVerdict(h), compared: null, earlier: null, text: suggestionText(h) };
+  }
+  const compared = abComparison(h, test);
+  const linked = testsOfHypothesis(tests, h.id);
+  const overruling = linked.find((t) => abOverrules(h, t));
+  const own = overruling ? null : suggestVerdict(h);
+  const earlier = earlierVerdict(h, linked, test, compared?.verdict ?? own?.verdict ?? null);
+  const said = [
+    own ? suggestionText(h) : null,
+    compared && compared.verdict !== own?.verdict ? abComparisonText(compared) : null,
+  ].filter(Boolean);
+  if (said.length === 0 && overruling) {
+    said.push((resultFor(h, overruling)?.verdict ?? "").replace(/\.?$/, "."));
+  }
+  if (earlier) said.push(earlier.text);
+  return { own, compared, earlier, text: said.join(" ") || null };
+}
+
+/** The newest of the other linked tests whose verdict isn't `verdict`, in words. */
+function earlierVerdict(
+  h: Hypothesis,
+  linked: readonly AbTest[],
+  test: AbTest,
+  verdict: "validated" | "invalidated" | null
+): HypothesisSuggestion["earlier"] {
+  for (const t of linked) {
+    const c = t === test ? null : abComparison(h, t);
+    if (!c?.verdict || c.verdict === verdict) continue;
+    const name = cut(t.name, 60) || "Untitled";
+    return {
+      test: t,
+      verdict: c.verdict,
+      text: `An earlier test, “${name}”, says ${c.verdict}: ${c.reading}`,
+    };
+  }
+  return null;
+}
+
 export type AbResultUpdate =
   | {
       ok: true;
       next: Hypothesis;
-      /** "A/B test “name”: B converted better than A by …" (below the plan, "…: Too early to call: …. So far: …"). */
+      /** "A/B test “name”: B converted better than A by …. B 11.98% against A 10%." (below the plan, "…: Too early to call: …. So far: …"). */
       sentence: string;
       /** Whether the measured result was set (B's rate in %). */
       actualSet: boolean;
-      /** The verdict that result suggests, when it was set. */
-      suggestedVerdict: VerdictSuggestion | null;
+      /** What the test says about the target; null when it can't say. */
+      comparison: AbComparison | null;
     }
-  | { ok: false; reason: "no_result" | "already_used" | "too_long" };
-
-const round2 = (n: number) => Math.round(n * 100) / 100;
+  | { ok: false; reason: "no_result" | "split" | "already_used" | "too_long" };
 
 /**
- * The hypothesis with its A/B test's result: the result sentence added to
- * what we learned (on its own line, once), and B's rate × 100 as the
- * measured result only when the target is in "%", the test has its
- * planned sample per version and the result is significant at the plan's
- * confidence. Below the planned sample the line starts "Too early to
- * call: …. So far:", as the page reads it, so an early peek's
- * "significant" never stands as a result. It never sets the status.
+ * The hypothesis with its A/B test's result: the result sentence and both
+ * rates added to what we learned (on their own line, once), and B's rate ×
+ * 100 as the measured result only when the comparison gives a verdict and
+ * the target reads that rate the same way, so a card never says "Target
+ * met" over a B that lost. Below the planned sample the line starts "Too
+ * early to call: …. So far:", as the page reads it, so an early peek's
+ * "significant" never stands as a result. A test whose split is off gives
+ * nothing to use. It never sets the status.
  */
 export function abResultUpdate(h: Hypothesis, test: AbTest): AbResultUpdate {
-  const s = testSummary(test);
-  if (!s.result) return { ok: false, reason: "no_result" };
-  const { early } = s.result;
+  const result = resultFor(h, test);
+  if (!result) return { ok: false, reason: "no_result" };
+  if (result.held === "split") return { ok: false, reason: "split" };
   const reading =
-    early.planned !== null && !early.met
-      ? `${tooEarlyText(early)}. So far: ${s.result.sentence}`
-      : s.result.sentence;
-  const sentence = `A/B test “${cut(test.name, 120) || "Untitled"}”: ${reading}`;
+    result.held === "early"
+      ? `${tooEarlyText(result.early)}. So far: ${result.sentence}`
+      : result.sentence;
+  const line = `A/B test “${cut(test.name, 120) || "Untitled"}”: ${reading}`;
+  const { a, b } = result.analysis;
+  const sentence = `${line} B ${formatMetric(b.rate * 100, "%")} against A ${formatMetric(a.rate * 100, "%")}.`;
   const prev = (h.outcome ?? "").trim();
-  if (prev.includes(sentence)) return { ok: false, reason: "already_used" };
+  // The line alone, as it was written before it carried the rates, counts too.
+  if (prev.includes(line)) return { ok: false, reason: "already_used" };
   const outcome = prev ? `${prev}\n${sentence}` : sentence;
   if (outcome.length > HYPOTHESIS_TEXT_MAX) return { ok: false, reason: "too_long" };
-  const ready =
-    s.result.early.met && s.result.analysis.significant && h.target?.unit?.trim() === "%";
+  const comparison = abComparison(h, test);
   const next: Hypothesis = { ...h, outcome };
-  if (ready) next.actual = round2(s.result.analysis.b.rate * 100);
+  const measured = { ...next, actual: rateOfB(result) };
+  const agrees =
+    comparison !== null &&
+    comparison.verdict !== null &&
+    suggestVerdict(measured)?.verdict === comparison.verdict;
   return {
     ok: true,
-    next,
+    next: agrees ? measured : next,
     sentence,
-    actualSet: ready,
-    suggestedVerdict: ready ? suggestVerdict(next) : null,
+    actualSet: agrees,
+    comparison,
   };
 }
 
 /** Why "Use the A/B result" did nothing, in the page's words. */
 export const AB_RESULT_REASON: Record<
-  "no_result" | "already_used" | "too_long" | "no_test",
+  "no_result" | "split" | "already_used" | "too_long" | "no_test",
   string
 > = {
   no_test: "No A/B test is linked to it.",
   no_result: "Its A/B test has no counts yet.",
+  split: "Its A/B test's visitors didn't split as planned: find the cause before using the result.",
   already_used: "Its A/B result is in “What we learned” already.",
   too_long: "“What we learned” is too long to add the result: shorten it first.",
 };

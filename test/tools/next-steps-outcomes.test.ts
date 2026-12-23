@@ -3,6 +3,7 @@ import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { getNextStepRule, type NextStep } from "@/lib/tools/next-steps";
 import type {
+  AbTest,
   Assumption,
   CeremonyCadenceDoc,
   FlakyTest,
@@ -354,6 +355,40 @@ describe("hypothesis-tracker", () => {
         href: "/hypothesis-tracker",
       },
     ]);
+  });
+
+  it("leaves a rate to its A/B test once the test has visitors, and nothing else to it", () => {
+    const target = { direction: "increase" as const, value: 12, unit: "%", baseline: 10 };
+    const abTest = (visitors: number): AbTest => ({
+      id: "t1",
+      name: "Shorter form",
+      hypothesisId: "h1",
+      plan: {
+        baseline: 0.1,
+        mde: 0.2,
+        mdeMode: "relative",
+        confidence: 0.95,
+        power: 0.8,
+        sided: "two",
+      },
+      variants: [
+        { id: "a", name: "A", visitors, conversions: Math.round(visitors / 10) },
+        { id: "b", name: "B", visitors, conversions: Math.round(visitors / 8) },
+      ],
+      status: "running",
+      createdAt: STAMP,
+      updatedAt: STAMP,
+    });
+    const asks = (h: Partial<Hypothesis>, visitors: number) =>
+      ids("hypothesis-tracker", {
+        hypothesisTrackers: trackers([hypothesis("h1", h)]),
+        abTests: [abTest(visitors)],
+      }).includes("hypothesis-tracker-result");
+    expect(asks({ target }, 5000)).toBe(false);
+    // Planned but not started, or a target in days: a test on it used to end
+    // the reminder for good.
+    expect(asks({ target }, 0)).toBe(true);
+    expect(asks({ target: { direction: "decrease", value: 3, unit: "days" } }, 5000)).toBe(true);
   });
 
   it("cuts a long statement in a label at a word", () => {

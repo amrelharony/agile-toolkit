@@ -25,13 +25,19 @@ import type {
   ProductMetric,
 } from "@/lib/stores/workspace-types";
 import { AB_DECISIONS, AB_TEST_STATUSES, TOOL_TEXT_MAX } from "@/lib/stores/workspace-types";
-import { DECISION_LABEL, STATUS_LABEL, countText, testSummary } from "@/lib/experiments/model";
+import {
+  DECISION_LABEL,
+  STATUS_LABEL,
+  countText,
+  needText,
+  testSummary,
+} from "@/lib/experiments/model";
 import { isExampleId } from "@/lib/utils/example-id";
 import { cn } from "@/lib/utils";
 import { ResultView } from "./result-view";
 import { ToggleField } from "./plan-fields";
 import { changeText, planSettingsText } from "./markdown";
-import { hypothesisLine, metricLine } from "./view";
+import { directionNote, hypothesisLine, metricLine } from "./view";
 
 /** A check Amr (or the fixed list) suggests: a guardrail to watch, or a risk for the note. */
 export type CheckItem =
@@ -76,6 +82,7 @@ export function TestCard({
   const title = t.name.trim() || "Untitled test";
   const linked = hypothesisLine(t.hypothesisId, hypotheses);
   const metric = metricLine(t.metricId, t.metricName, metrics);
+  const wrongWay = directionNote(t, hypotheses, metrics);
   const open = linked?.hypothesis && ["drafted", "running"].includes(linked.hypothesis.status);
   const guardrails = t.guardrails ?? [];
 
@@ -147,12 +154,13 @@ export function TestCard({
             </p>
           )}
           {metric && <p className="break-words text-sub">Metric: {metric}</p>}
+          {wrongWay && <p className="break-words text-warning">{wrongWay}</p>}
         </div>
       )}
 
       <p className="text-xs text-sub">
         {s.plan
-          ? `${countText(s.plan.perVariant)} a version to find ${changeText(t)} (${planSettingsText(t)})${
+          ? `${needText(s.plan)} to find ${changeText(t)} (${planSettingsText(t)})${
               s.plan.run
                 ? `; ${s.plan.run.days} days at ${countText(t.plan.dailyTraffic ?? 0)} a day`
                 : ""

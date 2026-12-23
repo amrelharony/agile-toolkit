@@ -98,7 +98,7 @@ import { NOW_CROWDED, horizonColumns } from "@/lib/roadmap/horizons";
 import { epicRollup, linkedStories } from "@/lib/roadmap/rollup";
 import { RELEASE_DOC_ID } from "@/lib/releases/gates";
 import { releaseNotesSteps } from "@/lib/releases/notes-steps";
-import { isValueCheck, valueCheckSteps } from "@/lib/hypotheses/value-steps";
+import { answeredByTest, isValueCheck, valueCheckSteps } from "@/lib/hypotheses/value-steps";
 import { UNSIZED_BATCH_MIN, unsizedBacklog } from "@/lib/relative-sizing/unsized";
 import { asyncRevealSteps, heldQueueCount } from "@/lib/estimation/async-rounds";
 import { shipEvents, shippedBetween } from "@/lib/releases/model";
@@ -3988,8 +3988,9 @@ const RULES: Record<string, NextStepRule<object>> = {
       canvases: ws.riskiestAssumptions,
       metrics: ws.productMetrics,
       okrs: ws.okrs,
+      tests: ws.abTests,
     }),
-    steps: ({ trackers, canvases, metrics, okrs }) => {
+    steps: ({ trackers, canvases, metrics, okrs, tests }) => {
       const hypotheses = hypothesesOf(trackers);
       if (hypotheses.length === 0) return [];
       const steps: NextStep[] = [];
@@ -4021,12 +4022,14 @@ const RULES: Record<string, NextStepRule<object>> = {
         });
       }
       // Running with a number to hit and nothing measured yet, the oldest
-      // first. A value check gets its own step (valueCheckSteps, below).
+      // first. A value check gets its own step (valueCheckSteps, below), and
+      // an A/B test with its counts in answers a "%" target on the card.
       const waiting = hypotheses
         .filter(
           (h) =>
             h.status === "running" &&
             !isValueCheck(h) &&
+            !answeredByTest(h, tests) &&
             typeof h.target?.value === "number" &&
             Number.isFinite(h.target.value) &&
             suggestVerdict(h) === null

@@ -291,9 +291,9 @@ export const GUIDES: ToolGuide[] = [
       "When someone wants to stop a test early.",
     ],
     steps: [
-      "Plan it: the current rate, the smallest change worth finding, the confidence and the power give the people each version needs and the days that takes.",
+      "Plan it: the current rate, whether it should rise or fall, the smallest change worth finding, the confidence and the power give the people each version needs and the days that takes.",
       "Run the test, then type the visitors and conversions for A and B.",
-      "Read the result: the difference, its confidence interval and whether it is significant. Until the plan is met it says Too early to call.",
+      "Read the result: the difference, its confidence interval and whether it is significant. Until the plan is met it says Too early to call, and if visitors didn't split as planned it says not to read it.",
       "Save it and link it to a hypothesis, where its result shows on the card.",
       "On a saved test, Ask Amr for checks suggests guardrails and risks to add; Suggest checks gives a fixed list without AI. Nothing is added until you pick it.",
     ],

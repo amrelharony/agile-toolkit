@@ -17,11 +17,16 @@ import type {
 } from "@/lib/stores/workspace-types";
 import { ENTITY_ROW_MAX_BYTES } from "@/lib/stores/workspace-types";
 import { jsonBytes } from "@/lib/utils/json-bytes";
+import { testForHypothesis, testSummary } from "@/lib/experiments/model";
 import { validateHypothesis, hypothesisDraftFrom } from "@/lib/hypotheses/model";
 import {
   AB_RESULT_REASON,
   TRACKER_FULL,
+  abComparison,
+  abComparisonText,
+  abOverrules,
   abResultUpdate,
+  answeredByTest,
   applyValueCheck,
   isDue,
   isValueCheck,
@@ -29,6 +34,8 @@ import {
   measuredByOf,
   measuredByText,
   readMeasure,
+  readSuggestion,
+  testToRead,
   readingOnOrAfter,
   readingOnOrBefore,
   shippedCandidates,
@@ -416,15 +423,19 @@ describe("Use the A/B result", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.sentence).toBe(
-      "A/B test “Shorter form”: B converted better than A by 2.0 points (95% interval +0.6 to +3.4 points; p = 0.0045), significant at 95% confidence."
+      "A/B test “Shorter form”: B converted better than A by 2.0 points (95% interval +0.6 to +3.4 points; p = 0.0045), significant at 95% confidence. B 11.98% against A 10%."
     );
     expect(r.actualSet).toBe(true);
     expect(r.next.actual).toBe(11.98);
     expect(r.next.outcome).toBe(r.sentence);
     expect(r.next.status).toBe("running");
-    expect(r.suggestedVerdict?.verdict).toBe("validated");
-    // Once only.
+    expect(r.comparison && abComparisonText(r.comparison)).toBe(
+      "B did better than A by 1.98 points, and 1.5 were wanted. Suggested verdict: validated."
+    );
+    // Once only, also where it was added before the line carried the rates.
     expect(abResultUpdate(r.next, test())).toEqual({ ok: false, reason: "already_used" });
+    const before = { ...pct, outcome: r.sentence.replace(" B 11.98% against A 10%.", "") };
+    expect(abResultUpdate(before, test())).toEqual({ ok: false, reason: "already_used" });
   });
 
   it("adds the sentence only below the plan, when not significant, or for another unit", () => {
@@ -464,18 +475,260 @@ describe("Use the A/B result", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.sentence).toMatch(
-      /^A\/B test “Shorter form”: Too early to call: 600 of 3,841 per variant\. So far: B converted better than A by 6\.0 points .*, significant at 95% confidence\.$/
+      /^A\/B test “Shorter form”: Too early to call: 600 of 3,841 per variant\. So far: B converted better than A by 6\.0 points .*, significant at 95% confidence\. B 14% against A 8%\.$/
     );
     expect(r.next.outcome).toBe(r.sentence);
     expect(r.actualSet).toBe(false);
     expect(r.next.actual).toBeUndefined();
-    expect(r.suggestedVerdict).toBeNull();
+    expect(r.comparison).toBeNull();
     // With the sample in, the full result can still go in on its own line.
     const later = abResultUpdate(r.next, test());
     expect(later.ok && later.next.outcome?.split("\n")).toEqual([
       r.sentence,
-      "A/B test “Shorter form”: B converted better than A by 2.0 points (95% interval +0.6 to +3.4 points; p = 0.0045), significant at 95% confidence.",
+      "A/B test “Shorter form”: B converted better than A by 2.0 points (95% interval +0.6 to +3.4 points; p = 0.0045), significant at 95% confidence. B 11.98% against A 10%.",
     ]);
+  });
+
+  /* What B against A says, never B's rate against a baseline from before the test. */
+  const of = (av: number, ac: number, bv: number, bc: number, plan: Partial<AbTest["plan"]> = {}) =>
+    test({
+      plan: { ...test().plan, ...plan },
+      variants: [
+        { id: "a", name: "A", visitors: av, conversions: ac },
+        { id: "b", name: "B", visitors: bv, conversions: bc },
+      ],
+    });
+  const rise = hyp("h1", { target: { direction: "increase", value: 12, unit: "%", baseline: 10 } });
+  const fall = hyp("h1", { target: { direction: "decrease", value: 8, unit: "%", baseline: 10 } });
+
+  it("never validates the version that lost, though its rate is past the target", () => {
+    // A good season: both ran above the old 10%, and B did worse.
+    const r = abResultUpdate(rise, of(5000, 700, 5000, 625));
+    expect(r.ok && r.comparison?.verdict).toBe("invalidated");
+    expect(r.ok && r.comparison?.reading).toBe(
+      "B did worse than A by 1.5 points, where 2 points better were wanted."
+    );
+    // 12.5% on its own would read "Target met": it isn't written as the result.
+    expect(r.ok && r.actualSet).toBe(false);
+    expect(r.ok && r.next.actual).toBeUndefined();
+    expect(r.ok && r.sentence).toMatch(/B 12\.5% against A 14%\.$/);
+  });
+
+  it("never invalidates the version that won, though its rate is short of the target", () => {
+    const r = abResultUpdate(rise, of(5000, 350, 5000, 450));
+    expect(r.ok && r.comparison).toMatchObject({ verdict: "validated", gain: 2, wanted: 2 });
+    expect(r.ok && r.actualSet).toBe(false);
+  });
+
+  it("reads a target that should fall its own way, also on a plan that doesn't say", () => {
+    const worse = abResultUpdate(fall, of(5000, 300, 5000, 360));
+    expect(worse.ok && worse.comparison).toMatchObject({ verdict: "invalidated", gain: -1.2 });
+    expect(worse.ok && worse.sentence).toMatch(
+      /: B did worse than A: its rate is 1\.2 points higher/
+    );
+    const better = abResultUpdate(fall, of(5000, 500, 5000, 380));
+    expect(better.ok && better.comparison).toMatchObject({ verdict: "validated", gain: 2.4 });
+    expect(better.ok && better.next.actual).toBe(7.6);
+  });
+
+  it("says why there is no verdict while the wanted gain is still possible", () => {
+    const short = abResultUpdate(rise, of(5000, 500, 5000, 590));
+    expect(short.ok && short.comparison).toMatchObject({
+      verdict: null,
+      reading:
+        "B did better than A by 1.8 points, less than the 2 wanted, but 2 is still possible: no suggested verdict.",
+    });
+    const unclear = abResultUpdate(rise, of(4000, 400, 4000, 430));
+    expect(unclear.ok && unclear.comparison).toMatchObject({
+      verdict: null,
+      reading:
+        "No clear difference between A and B, and the 2 points wanted are still possible: no suggested verdict.",
+    });
+    expect(unclear.ok && unclear.actualSet).toBe(false);
+  });
+
+  it("rules a gain out once the whole interval is short of it", () => {
+    const none = abResultUpdate(rise, of(10000, 1000, 10000, 1010));
+    expect(none.ok && none.comparison).toMatchObject({
+      verdict: "invalidated",
+      reading: "At most, B did better than A by 0.93 points, less than the 2 wanted.",
+    });
+    const small = abResultUpdate(rise, of(60000, 6000, 60000, 6300));
+    expect(small.ok && small.comparison?.reading).toBe(
+      "B did better than A by 0.5 points, less than the 2 wanted."
+    );
+  });
+
+  it("takes the plan's rate for a target without a baseline, and needs some way to go", () => {
+    const bare = hyp("h1", { target: { direction: "increase", value: 12, unit: "%" } });
+    expect(abComparison(bare, of(5000, 500, 5000, 610))).toMatchObject({
+      verdict: "validated",
+      wanted: 2,
+    });
+    const there = hyp("h1", { target: { direction: "increase", value: 9, unit: "%" } });
+    expect(abComparison(there, of(5000, 500, 5000, 610))).toBeNull();
+  });
+
+  it("uses nothing from a test whose visitors didn't split as planned", () => {
+    const off = of(5000, 500, 4500, 563);
+    expect(abComparison(rise, off)).toBeNull();
+    expect(abResultUpdate(rise, off)).toEqual({ ok: false, reason: "split" });
+    expect(AB_RESULT_REASON.split).toMatch(/didn't split as planned/);
+    // 80/20 was the plan: it can be used.
+    expect(abResultUpdate(rise, of(16000, 1600, 4000, 500, { shareA: 0.8 })).ok).toBe(true);
+  });
+
+  it("stands over the test's own number when an older card took it as the result", () => {
+    const t = of(5000, 700, 5000, 625);
+    expect(abOverrules({ ...rise, actual: 12.5 }, t)).toBe(true);
+    // A number someone typed from elsewhere is theirs.
+    expect(abOverrules({ ...rise, actual: 13 }, t)).toBe(false);
+    expect(abOverrules({ ...pct, actual: 11.98 }, test())).toBe(false);
+  });
+
+  it("reads the measured result and the test as one, whoever asks", () => {
+    const lost = of(5000, 700, 5000, 625);
+    // The card's own number is B's: the test says it lost, so "target met" goes.
+    expect(readSuggestion({ ...rise, actual: 12.5 }, [lost])).toMatchObject({
+      own: null,
+      compared: { verdict: "invalidated" },
+      text: "B did worse than A by 1.5 points, where 2 points better were wanted. Suggested verdict: invalidated.",
+    });
+    // The two agree: one sentence, and the measured result's.
+    const won = readSuggestion(
+      { ...rise, target: { ...rise.target!, value: 11.5 }, actual: 11.98 },
+      [test()]
+    );
+    expect(won.own?.verdict).toBe("validated");
+    expect(won.text).toMatch(/^Target met: 11\.98%/);
+    expect(won.text).not.toMatch(/B did better/);
+    // Someone's own number stays beside what the test says.
+    expect(readSuggestion({ ...rise, actual: 13 }, [lost]).text).toMatch(
+      /^Target met: 13% .*Suggested verdict: validated\. B did worse than A by 1\.5 points/
+    );
+    // No test, or another hypothesis's: the measured result alone.
+    expect(readSuggestion({ ...rise, actual: 13 }, []).text).toMatch(/^Target met: 13%/);
+    expect(readSuggestion(rise, [{ ...lost, hypothesisId: "other" }])).toEqual({
+      own: null,
+      compared: null,
+      earlier: null,
+      text: null,
+    });
+  });
+
+  it("gives no verdict from a number whose test can't be read", () => {
+    // "Validated" from B's 12.5%, beside "Don't read this result yet".
+    const off = of(5000, 500, 4500, 563);
+    const own = { ...rise, actual: 12.51 };
+    expect(readSuggestion(own, [off])).toMatchObject({ own: null, compared: null });
+    expect(readSuggestion(own, [off]).text).toMatch(
+      /^Don't read this result yet: 5,000 against 4,500 visitors .*\.$/
+    );
+    // Nor from an early look at it.
+    const early = of(1000, 100, 1000, 130);
+    expect(readSuggestion({ ...rise, actual: 13 }, [early])).toMatchObject({
+      own: null,
+      text: expect.stringMatching(/^Too early to call: /),
+    });
+  });
+
+  describe("with more than one test linked", () => {
+    const on = (t: AbTest, id: string, name: string, over: Partial<AbTest> = {}): AbTest => ({
+      ...t,
+      id,
+      name,
+      ...over,
+    });
+    const counts = (t: AbTest, id: string, name: string, day: string) =>
+      on(t, id, name, { startedOn: "2026-10-01", endedOn: day });
+    const own = { ...rise, actual: 12.5 };
+    const lost = counts(of(5000, 700, 5000, 625), "lost", "Shorter form", "2026-11-20");
+    const LOST = "B did worse than A by 1.5 points, where 2 points better were wanted.";
+
+    it("keeps a losing result when a follow-up is planned, or has only just started", () => {
+      // The card said "Target met … Suggested verdict: validated", from B's own 12.5%.
+      const planned = on(of(0, 0, 0, 0), "next", "Shorter form, again", {
+        createdAt: "2026-12-01T09:00:00.000Z",
+        updatedAt: "2026-12-01T09:00:00.000Z",
+      });
+      const started = on(of(50, 5, 50, 8), "next", "Shorter form, again", {
+        startedOn: "2026-12-01",
+      });
+      for (const next of [planned, started]) {
+        expect(testToRead(own, [next, lost])?.id).toBe("lost");
+        expect(readSuggestion(own, [next, lost])).toMatchObject({
+          own: null,
+          compared: { verdict: "invalidated" },
+          earlier: null,
+          text: `${LOST} Suggested verdict: invalidated.`,
+        });
+      }
+      // Nothing else to read: the one that has just started is the one.
+      expect(testToRead(own, [started])?.id).toBe("next");
+      expect(testToRead(own, [planned])?.id).toBe("next");
+      expect(testToRead(own, [])).toBeUndefined();
+    });
+
+    it("isn't turned round by renaming the older test that won", () => {
+      const won = {
+        ...counts(of(5000, 500, 5000, 620), "won", "First try", "2026-10-20"),
+        updatedAt: "2026-12-20T09:00:00.000Z",
+      };
+      const read = readSuggestion(own, [won, lost]);
+      expect(read.compared?.verdict).toBe("invalidated");
+      // And it says that the two don't agree.
+      expect(read.earlier).toMatchObject({ test: { id: "won" }, verdict: "validated" });
+      expect(read.text).toBe(
+        `${LOST} Suggested verdict: invalidated. An earlier test, “First try”, says validated: B did better than A by 2.4 points, and 2 were wanted.`
+      );
+    });
+
+    it("lets a full newer test speak, and still names the loss before it", () => {
+      const won = counts(of(5000, 500, 5000, 620), "won", "Second try", "2026-12-10");
+      const read = readSuggestion({ ...rise, actual: 12.4 }, [lost, won]);
+      expect(read.own?.verdict).toBe("validated");
+      expect(read.text).toMatch(
+        /^Target met: 12\.4% .*Suggested verdict: validated\. An earlier test, “Shorter form”, says invalidated: B did worse/
+      );
+      // The measured result is still the losing test's own number: it says nothing for the target.
+      const stale = readSuggestion(own, [lost, won]);
+      expect(stale.own).toBeNull();
+      expect(stale.compared?.verdict).toBe("validated");
+      expect(stale.text).toMatch(/^B did better than A by 2\.4 points.* An earlier test/);
+    });
+
+    it("says nothing of an earlier test that agrees, or that has no verdict", () => {
+      const again = counts(of(5000, 700, 5000, 620), "again", "Once more", "2026-12-10");
+      expect(readSuggestion(own, [lost, again]).earlier).toBeNull();
+      const unclear = counts(of(4000, 400, 4000, 430), "unclear", "Unclear", "2026-10-10");
+      expect(readSuggestion(own, [lost, unclear]).earlier).toBeNull();
+    });
+  });
+
+  it("knows an answered hypothesis without the statistics, as they'd say", () => {
+    const empty = of(0, 0, 0, 0);
+    const cases: [Hypothesis, AbTest[], boolean][] = [
+      [rise, [test()], true],
+      [rise, [empty], false],
+      [rise, [], false],
+      [rise, [test({ hypothesisId: "other" })], false],
+      [hyp("h1", { target: { direction: "increase", value: 40, unit: "days" } }), [test()], false],
+      // A follow-up without counts doesn't take the answer back.
+      [
+        rise,
+        [
+          test({ id: "t1", updatedAt: "2026-10-01T09:00:00.000Z" }),
+          { ...empty, id: "t2", updatedAt: "2026-10-20T09:00:00.000Z" },
+        ],
+        true,
+      ],
+    ];
+    for (const [h, tests, yes] of cases) {
+      expect(answeredByTest(h, tests)).toBe(yes);
+      const t = testForHypothesis(tests, h.id);
+      const read = t && h.target?.unit === "%" ? testSummary(t).result !== null : false;
+      expect(read).toBe(yes);
+    }
   });
 
   it("refuses without counts, or with no room in what we learned", () => {

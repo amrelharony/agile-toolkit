@@ -4766,6 +4766,10 @@ export interface AbTestPlan {
   sided: "two" | "one";
   /** Visitors a day, to say how long it runs. */
   dailyTraffic?: number;
+  /** Which way the rate should move; absent means it should rise. */
+  direction?: MetricDirection;
+  /** The share of visitors planned for A, above 0 and below 1; absent means an even split. */
+  shareA?: number;
 }
 
 /** A planned or finished conversion test (A/B Calculator). */

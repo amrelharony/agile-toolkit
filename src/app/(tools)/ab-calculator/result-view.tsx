@@ -1,11 +1,13 @@
 "use client";
 
 /**
- * A result as the page shows it: the verdict first ("Too early to call"
- * until the planned sample is in, the numbers still below it), each
- * version's rate with its interval (cards on a phone, a table from md up),
- * B against A as a difference and a lift, p, and the split check. Every
- * number comes from lib/experiments.
+ * A result as the page shows it: the verdict first ("Don't read this
+ * result yet" when the visitors didn't split as planned, "Too early to
+ * call" until the planned sample is in, the numbers still below either),
+ * how it stands against the change the plan looks for, each version's rate
+ * with its interval (cards on a phone, a table from md up), B against A as
+ * a difference and a lift, p, and the split check. Every number comes from
+ * lib/experiments.
  */
 
 import { AlertTriangle } from "lucide-react";
@@ -18,13 +20,13 @@ import {
   splitPText,
   type ConversionAnalysis,
 } from "@/lib/experiments/ab";
-import { countText, type ResultReading } from "@/lib/experiments/model";
+import { SPLIT_HELP, countText, type ResultReading } from "@/lib/experiments/model";
 import { cn } from "@/lib/utils";
 
-/** A result's colour by which way it went: B won, B lost, or no clear difference. */
-export function verdictTone(r: Pick<ConversionAnalysis, "significant" | "difference">): string {
-  if (!r.significant) return "text-text";
-  return r.difference > 0 ? "text-success" : "text-danger";
+/** A result's colour by how B did, in the plan's direction: better, worse, or no clear difference. */
+export function verdictTone(r: Pick<ConversionAnalysis, "outcome">): string {
+  if (r.outcome === "unclear") return "text-text";
+  return r.outcome === "better" ? "text-success" : "text-danger";
 }
 
 export function ResultView({
@@ -39,7 +41,7 @@ export function ResultView({
 }) {
   const r = reading.analysis;
   const level = percentText(r.level);
-  const tooEarly = reading.early.planned !== null && !reading.early.met;
+  const splitOff = reading.held === "split";
   const versions = [
     { name: "A (control)", v: r.a },
     { name: "B", v: r.b },
@@ -50,20 +52,19 @@ export function ResultView({
       <p
         className={cn(
           "break-words text-sm font-medium",
-          tooEarly ? "text-warning" : verdictTone(r)
+          reading.held ? "text-warning" : verdictTone(r)
         )}
         {...(live ? { role: "status" } : {})}
       >
+        {splitOff && (
+          <AlertTriangle className="mr-1.5 inline h-4 w-4 align-text-bottom" aria-hidden="true" />
+        )}
         {reading.verdict}
       </p>
-      {tooEarly && <p className="text-xs text-sub">So far: {reading.sentence}</p>}
+      {splitOff && <p className="text-xs text-sub">{SPLIT_HELP}</p>}
+      {reading.held === "early" && <p className="text-xs text-sub">So far: {reading.sentence}</p>}
+      {reading.againstPlan && <p className="text-sm text-text">{reading.againstPlan}</p>}
       {reading.note && <p className="text-xs text-sub">{reading.note}</p>}
-      {reading.splitWarning && (
-        <p className="flex items-start gap-1.5 text-xs text-warning">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{reading.splitWarning}</span>
-        </p>
-      )}
 
       {/* A phone reads each version as a card; a wider screen as a table. */}
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 md:hidden" aria-label="Versions">
@@ -149,9 +150,11 @@ export function ResultView({
           <dd className="text-text">
             {analysisPText(r)}{" "}
             <span className="text-sub">
-              {r.significant
-                ? `significant at ${percentText(r.confidence)}`
-                : `not significant at ${percentText(r.confidence)}`}
+              {splitOff
+                ? "not to be read until the split is explained"
+                : r.significant
+                  ? `significant at ${percentText(r.confidence)}`
+                  : `not significant at ${percentText(r.confidence)}`}
             </span>
           </dd>
         </div>
@@ -159,8 +162,10 @@ export function ResultView({
       <p className="text-xs text-sub">
         Split check: p {splitPText(r.split)}
         {r.split.flagged
-          ? ", further from even than chance would make it."
-          : ", as even as planned."}
+          ? ", further from the planned split than chance would make it."
+          : reading.unevenPlan
+            ? `, as planned (${reading.unevenPlan}).`
+            : ", as even as planned."}
       </p>
     </div>
   );

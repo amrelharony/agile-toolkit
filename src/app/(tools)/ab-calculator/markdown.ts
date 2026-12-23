@@ -2,35 +2,47 @@ import type { AbTest } from "@/lib/stores/workspace-types";
 import {
   HOW_TO_READ,
   analysisPText,
+  directionSign,
   liftText,
   percentText,
   pointsText,
   rateText,
   splitPText,
 } from "@/lib/experiments/ab";
-import { DECISION_LABEL, STATUS_LABEL, countText, testSummary } from "@/lib/experiments/model";
+import {
+  DECISION_LABEL,
+  STATUS_LABEL,
+  countText,
+  isUneven,
+  needText,
+  splitText,
+  testSummary,
+} from "@/lib/experiments/model";
 
 const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, " ").trim();
 /** A table cell: one line, its pipes escaped. */
 const cell = (s: string) => oneLine(s).replace(/\|/g, "\\|");
 
-/** "+20% of the baseline" or "+2.0 points". */
+/** "+20% of the baseline" or "+2.0 points", with a minus for a rate that should fall. */
 export function changeText(t: Pick<AbTest, "plan">): string {
+  const change = directionSign(t.plan.direction) * t.plan.mde;
   return t.plan.mdeMode === "relative"
-    ? `${liftText(t.plan.mde)} of the current rate`
-    : `${pointsText(t.plan.mde)} points`;
+    ? `${liftText(change)} of the current rate`
+    : `${pointsText(change)} points`;
 }
 
-/** "95% confidence, 80% power, two-sided". */
+/** "95% confidence, 80% power, two-sided", and an uneven split: "…, split 80/20". */
 export const planSettingsText = (t: Pick<AbTest, "plan">) =>
-  `${percentText(t.plan.confidence)} confidence, ${percentText(t.plan.power)} power, ${t.plan.sided === "two" ? "two-sided" : "one-sided"}`;
+  `${percentText(t.plan.confidence)} confidence, ${percentText(t.plan.power)} power, ${t.plan.sided === "two" ? "two-sided" : "one-sided"}${isUneven(t.plan) ? `, split ${splitText(t.plan.shareA)}` : ""}`;
 
 /**
  * The saved tests as Markdown, one section per test: its plan (inputs, the
  * people each version needs and how long), each version's counts and rate
  * with its interval, B against A with the intervals and p, the verdict
- * ("Too early to call" below the plan), the split check, guardrails, the
- * decision and its note, then the two lines of "How to read this".
+ * ("Don't read this result yet" on a broken split, "Too early to call"
+ * below the plan) and how it stands against the change the plan looks for,
+ * the split check, guardrails, the decision and its note, then the two
+ * lines of "How to read this".
  */
 export function testsToMarkdown(tests: readonly AbTest[]): string {
   const lines = ["# A/B tests", ""];
@@ -61,10 +73,7 @@ function testLines(t: AbTest): string[] {
     const run = s.plan.run
       ? `, ${s.plan.run.days} days at ${countText(t.plan.dailyTraffic ?? 0)} visitors a day (${s.plan.run.weeks} ${s.plan.run.weeks === 1 ? "week" : "weeks"})`
       : "";
-    item(
-      "Sample",
-      `${countText(s.plan.perVariant)} people a version, ${countText(s.plan.total)} in all${run}`
-    );
+    item("Sample", `${needText(s.plan, true)}, ${countText(s.plan.total)} in all${run}`);
   }
   const days = [
     t.startedOn ? `started ${t.startedOn}` : null,
@@ -103,11 +112,14 @@ function testLines(t: AbTest): string[] {
     }
     item("p", `${analysisPText(r.analysis)}${r.analysis.sided === "one" ? " (one-sided)" : ""}`);
     item("Verdict", r.verdict);
+    if (r.againstPlan) item("Against the plan", r.againstPlan);
     if (r.note) item("Note", r.note);
-    item(
-      "Split check",
-      r.splitWarning ?? `p ${splitPText(r.analysis.split)}: the split is as even as planned.`
-    );
+    const split = r.splitWarning
+      ? "the split is further from the planned one than chance would make it"
+      : r.unevenPlan
+        ? `the split is as planned (${r.unevenPlan})`
+        : "the split is as even as planned";
+    item("Split check", `p ${splitPText(r.analysis.split)}: ${split}.`);
   } else {
     item("Result", "No counts yet.");
   }

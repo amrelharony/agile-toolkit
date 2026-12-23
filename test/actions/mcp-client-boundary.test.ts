@@ -127,6 +127,7 @@ describe("what the MCP handlers call", () => {
         "src/lib/estimation/three-point.ts",
         "src/lib/experiments/ab.ts",
         "src/lib/experiments/model.ts",
+        "src/lib/experiments/tests.ts",
         "src/lib/parking-lot/model.ts",
         "src/lib/parking-lot/route-rules.ts",
         "src/lib/pi-planning/confidence.ts",
