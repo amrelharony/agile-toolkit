@@ -23,9 +23,9 @@
  *
  * A week ahead that loses days to the team's holidays finishes fewer: each
  * item drawn for it stays with the share of the week that is left, so a
- * closed week finishes none. A closed week behind isn't drawn at all, or the
- * same break would count twice; one that lost a day or two stays as counted,
- * which makes the forecast a little careful.
+ * closed week finishes none. A week behind that lost more than half its days
+ * isn't drawn at all, or the same break would count twice; one that lost a
+ * day or two stays as counted, which makes the forecast a little careful.
  *
  * Every answer is read from the same runs. Run i draws its weeks from its
  * own seed (`<seed>:<i>`), so its path is the same whichever question reads
@@ -80,7 +80,10 @@ type Done = { doneOn: string | null };
  * Items finished per complete ISO week, oldest first: the `window` weeks
  * before today's week, never before the week of the first finish. Quiet
  * weeks count as 0; the week in progress isn't counted yet, nor is one the
- * team had off from end to end (`calendar`), unless something was finished.
+ * team mostly had off (`calendar`): it worked under half its usual days, so a
+ * card or two finished in it would read as a slow week. "No working day at
+ * all" isn't enough: a team that works Sunday to Thursday always has the
+ * Sunday of a closed week, the first day of its next one.
  */
 export function weeklyThroughput(
   finished: readonly Done[],
@@ -101,16 +104,16 @@ export function weeklyThroughput(
   const day = isoDayNumber(today) as number;
   // 1 January 1970 was a Thursday, so day 4 a Monday.
   const monday = day - ((day + 3) % 7);
-  const closed = (k: number) =>
+  const mostlyOff = (k: number) =>
     calendar !== undefined &&
     calendar.holidays.length > 0 &&
-    countWorkingDays(monday - 7 * k, monday - 7 * k + 7, calendar) === 0;
+    2 * countWorkingDays(monday - 7 * k, monday - 7 * k + 7, calendar) <
+      calendar.workingDays.length;
   const out: ThroughputPoint[] = [];
   for (let k = 1; out.length < window && k <= MAX_WEEKS; k++) {
     const label = weekOf(addDays(today, -7 * k));
     if (!label || label < first) break;
-    const value = counts.get(label) ?? 0;
-    if (value > 0 || !closed(k)) out.unshift({ label, value });
+    if (!mostlyOff(k)) out.unshift({ label, value: counts.get(label) ?? 0 });
   }
   return out;
 }

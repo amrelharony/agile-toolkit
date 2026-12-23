@@ -61,6 +61,8 @@ import { cycleWindow, lastDaysText } from "@/lib/flow/cycle";
 import { WORK_TYPE_LABEL } from "@/lib/flow/work-types";
 import { withSpellNote, type SpellNote } from "@/lib/flow/block-stamps";
 import { cycleWindowDaysOf } from "@/lib/health-dashboard/settings";
+import { cadenceCalendar } from "@/lib/sprints/cadence";
+import { useCeremonyCadence } from "@/lib/sprints/use-ceremony-cadence";
 import { cn } from "@/lib/utils";
 import { emit as sonify } from "@/lib/sonification/emit";
 import { useHistoryLogger } from "@/lib/history/use-history-logger";
@@ -441,12 +443,23 @@ export function FlowBoard({
   const throughput7 = useMemo(() => throughputLastWeek(state.cards, now), [state.cards, now]);
   // The chart's line and sentence read complete weeks only; this week, still
   // under way, shows apart as "so far".
-  const weeks = useMemo(() => throughputWeeks(state.cards, now), [state.cards, now]);
+  const [cadence] = useCeremonyCadence();
+  const calendar = useMemo(() => cadenceCalendar(cadence), [cadence]);
+  const weeks = useMemo(
+    () => throughputWeeks(state.cards, now, calendar),
+    [state.cards, now, calendar]
+  );
   const series = weeks.complete;
-  const chartText = useMemo(() => throughputChartText(series, weeks.open), [series, weeks.open]);
+  const chartText = useMemo(
+    () => throughputChartText(series, weeks.open, weeks.off),
+    [series, weeks.open, weeks.off]
+  );
   const chartPoints = series.length + (weeks.open ? 1 : 0);
   // The full weeks before this one: what the forecast and the tests read.
-  const statWeeks = useMemo(() => fullWeeks(state.cards, now), [state.cards, now]);
+  const statWeeks = useMemo(
+    () => fullWeeks(state.cards, now, calendar),
+    [state.cards, now, calendar]
+  );
   const statCounts = useMemo(() => statWeeks.map((p) => p.value), [statWeeks]);
   const verdict = flowVerdict(state.cards, state.wipLimits, stats, windowDays);
   const violations = flowBreaches(state.cards, state.wipLimits);
