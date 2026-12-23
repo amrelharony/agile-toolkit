@@ -194,7 +194,9 @@ export function RetroColumnPanel({
   const columnCards = useMemo(() => withDrawnFields(cards), [cards]);
   const boardCards = useMemo(() => withDrawnFields(allCards), [allCards]);
   const displayCards =
-    phase === "discuss" || phase === "actions" ? sortedByVotes(columnCards) : columnCards;
+    phase === "discuss" || phase === "actions"
+      ? sortedByVotes(columnCards, boardCards)
+      : columnCards;
   const ringed = (card: RetroCard) =>
     Boolean(
       highlightIds &&

@@ -4,7 +4,8 @@
  * A single retro card. Adapts its affordances to the current phase: delete +
  * group-with in Write, vote heart in Vote/Discuss/Actions, click-to-focus in
  * Discuss, and the action-item checkbox + assignee input in Actions. Grouped
- * child cards render indented under their parent and inherit its visual state.
+ * child cards render indented under their parent and inherit its visual state;
+ * once voting starts, the parent says how many votes they make together.
  *
  * Click-to-focus: in Discuss the card text is a button whose ::after stretches
  * over the whole card, so the card stays clickable while the vote button sits
@@ -56,6 +57,7 @@ import type { HandoffLink } from "@/lib/handoffs/types";
 import { SendToMenu } from "@/components/handoff/send-to-menu";
 import { RETRO_ACTION_ROUTES } from "@/lib/retro/actions";
 import { RETRO_CURRENT_ID } from "@/lib/retro/board";
+import { votesWithGroup } from "@/lib/retro/cards";
 import { ALL_TEAMS, ALL_TEAMS_LABEL, teamIn } from "@/lib/retro/overall-format";
 import type { BoardPhase, RetroCard } from "../types";
 import { shortText } from "../helpers";
@@ -174,6 +176,10 @@ export function RetroCardItem({
   // Grouped child cards inherit visual state from the parent and aren't toggled.
   const isDiscussClickable = canModerate && phase === "discuss" && card.groupedWith === null;
   const votesLabel = `${card.votes} ${card.votes === 1 ? "vote" : "votes"}`;
+  // The cards under this one are discussed with it, so their votes count for it.
+  const grouped =
+    card.groupedWith === null ? allCards.filter((c) => c.groupedWith === card.id) : [];
+  const groupVotes = votesWithGroup(allCards)(card);
   const isExample = isExampleId(card.id);
   const canUnvote = phase === "vote" && onUnvote !== undefined && myVotes > 0;
   const canDelete = phase === "write" && (canModerate || ownCard);
@@ -351,6 +357,14 @@ export function RetroCardItem({
           )}
         </div>
       </div>
+
+      {/* Its group's votes with its own: what the board ranks it by */}
+      {phase !== "write" && groupVotes > card.votes && (
+        <p className="mt-1.5 text-xs text-sub">
+          {groupVotes} {groupVotes === 1 ? "vote" : "votes"} with the{" "}
+          {grouped.length === 1 ? "card" : `${grouped.length} cards`} grouped here
+        </p>
+      )}
 
       {/* An overall retro: the team that raised it, or that takes an action */}
       {showTeam && teams && onTeamChange && (

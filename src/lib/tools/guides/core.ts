@@ -15,7 +15,7 @@ export const CORE_GUIDES: ToolGuide[] = [
       "In Write, read Facts from your sprint, each linked to its tool. Under Actions from the last retro, Carry over the ones still open, and add the sprint's kudos as cards.",
       "Add cards to each column; pasting several lines adds one card per line. Click a card's text to fix it. Group with… puts a card under a similar one, and the bin deletes a card, with Undo. From 10 cards, Common words rings the cards that share a word.",
       "Press Next Phase to vote. Everyone gets 3, 5 or 8 votes (Votes each); on a shared screen, pick who is voting under Voting as. Take my vote back returns one.",
-      "In Discuss the cards are sorted by votes. Click one to discuss it and timebox it with the timer. On a Lean Coffee board, merge duplicate topics first, then start them in vote order, 7 minutes each; at time's up, the room's thumbs up keeps going and thumbs down moves on.",
+      "In Discuss the cards are sorted by votes, a group's added up. Click one to discuss it and timebox it with the timer. On a Lean Coffee board, merge duplicate topics first, then start them in vote order, 7 minutes each; at time's up, the room's thumbs up keeps going and thumbs down moves on.",
       "In Actions, tick the cards the team will act on, pick each one's owner, and use Send to… to raise it as an Impediment, a Kanban card or a Backlog story. Retro Actions follows them up.",
       "Export gives the board as Markdown or JSON. New Retro moves it to Past retros, with Undo.",
     ],

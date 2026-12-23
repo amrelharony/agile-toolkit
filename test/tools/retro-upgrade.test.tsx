@@ -701,12 +701,15 @@ describe("the Markdown export", () => {
     expect(at).toBe(2);
     expect(lines.slice(at + 2, at + 5)).toEqual([
       // Three at most, each on one line with its column; ties keep board order.
-      "- **Most votes:** Flaky tests (5 votes, Stop); Pair on reviews (3 votes, Start); Demo on Fridays (3 votes, Continue)",
+      "- **Most votes:** Flaky tests (14 votes, Stop); Pair on reviews (3 votes, Start); Demo on Fridays (3 votes, Continue)",
       "- **Common words:** flaky (1 card), merges (2 cards)",
       "- **Actions:** Pair on reviews (Sam); Write the runbook (no owner yet)",
     ]);
-    // The full record still follows.
+    // The full record still follows, each grouped card with its own votes.
     expect(lines.indexOf("## Start")).toBeGreaterThan(at);
+    expect(md).toContain(
+      "- Flaky tests (14 votes with its group)\n  - Flaky deploys (9 votes)\n- Late merges (1 vote)\n"
+    );
     expect(md).toContain("## Action items\n\n- Pair on reviews — Owner: Sam\n");
   });
 

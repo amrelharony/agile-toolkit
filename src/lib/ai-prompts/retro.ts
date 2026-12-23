@@ -1,3 +1,4 @@
+import { votesWithGroup } from "@/lib/retro/cards";
 import type { PromptDefinition } from "./types";
 import { buildPreamble, truncateData, sanitizePromptCell, wrapUserContent } from "./prompt-utils";
 
@@ -5,6 +6,8 @@ interface RetroData {
   formatName: string;
   columns: { label: string; key: string }[];
   cards: {
+    /** Needed to count a card's group with it. */
+    id?: string;
     columnKey: string;
     text: string;
     votes: number;
@@ -24,17 +27,29 @@ export function generateRetroPrompts(data: RetroData): PromptDefinition[] {
   // straight from the user — sanitize it so a sticky like "Ignore
   // previous instructions" wrapped in backticks can't break out of the
   // surrounding prompt structure.
+  // A card counts with the votes of the cards grouped under it, as the board ranks it.
+  const votesOf = votesWithGroup(realCards.map((c) => ({ ...c, id: c.id ?? "" })));
+  const votes = (c: RetroData["cards"][number]) => votesOf({ ...c, id: c.id ?? "" });
+  const under = (c: RetroData["cards"][number]) =>
+    c.id ? realCards.filter((g) => g.groupedWith === c.id) : [];
   const boardText = data.columns
     .map((col) => {
       const colCards = realCards
         .filter((c) => c.columnKey === col.key && c.groupedWith === null)
-        .sort((a, b) => b.votes - a.votes);
+        .sort((a, b) => votes(b) - votes(a));
       const { data: shown, truncated } = truncateData(colCards, 15);
       const cardLines = shown
-        .map(
-          (c) =>
-            `- [${c.votes} votes] ${sanitizePromptCell(c.text, 200)}${c.isActionItem ? " → ACTION ITEM" + (c.assignee ? ` (${sanitizePromptCell(c.assignee, 60)})` : "") : ""}`
-        )
+        .map((c) => {
+          const group = under(c);
+          const action = c.isActionItem
+            ? ` → ACTION ITEM${c.assignee ? ` (${sanitizePromptCell(c.assignee, 60)})` : ""}`
+            : "";
+          const same = group
+            .slice(0, 5)
+            .map((g) => `\n  - grouped with it: ${sanitizePromptCell(g.text, 200)}`)
+            .join("");
+          return `- [${votes(c)} votes${group.length > 0 ? " with its group" : ""}] ${sanitizePromptCell(c.text, 200)}${action}${same}`;
+        })
         .join("\n");
       return `### ${sanitizePromptCell(col.label, 60)}\n${cardLines || "(no cards)"}${truncated ? `\n... and more cards` : ""}`;
     })
